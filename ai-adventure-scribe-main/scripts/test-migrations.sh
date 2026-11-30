@@ -237,6 +237,9 @@ build_replay_list() {
         # supabase/migrations/20251112_01_add_combat_system_unified.sql (#51); pinned after the
         # newest migration so the combat tables exist.
         0041_combat_intent_idempotency.sql) echo "20261127_000000	$f"; continue;;
+        # Grants service_role on the four story map tables (#1821); pinned after the
+        # newest migration so the tables exist.
+        0042_story_map_service_role_grant.sql) echo "20261129_000000	$f"; continue;;
         # Removes the two retired duplicate spell rows + their class_spells links (#1803);
         # pinned after the seed so the 20261021 seed has inserted the rows it deletes.
         0043_remove_duplicate_spell_rows.sql) echo "20261130_000000	$f"; continue;;

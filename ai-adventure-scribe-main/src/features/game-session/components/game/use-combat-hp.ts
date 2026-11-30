@@ -60,10 +60,15 @@ export function useCombatHP(characterId: string | undefined): CombatHP | null {
 
     void fetchCombatStatus();
     const interval = setInterval(() => void fetchCombatStatus(), COMBAT_STATUS_POLL_MS);
+    // #1822: the engine's new HP comes with the combat state, so read it then. The poll above is
+    // the fallback; without this, the header and the table panel showed the old HP for up to 5 s.
+    const onCombatState = (): void => void fetchCombatStatus();
+    window.addEventListener('combat-state-updated', onCombatState);
 
     return () => {
       cancelled = true;
       clearInterval(interval);
+      window.removeEventListener('combat-state-updated', onCombatState);
     };
   }, [characterId]);
 

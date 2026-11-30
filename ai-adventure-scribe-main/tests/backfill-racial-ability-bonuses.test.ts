@@ -97,6 +97,8 @@ describe('backfill-racial-ability-bonuses', () => {
     // Choices that were never persisted: these rows need manual review.
     expect(lookup.get('half-elf')?.hasChoices).toBe(true);
     expect(lookup.get('human')?.subraces.get('variant human')?.hasChoices).toBe(true);
+    expect(lookup.get('human')?.subraces.get('custom lineage')?.hasChoices).toBe(true);
+    expect(lookup.get('human')?.subraces.get('custom lineage')?.bonuses).toEqual(bonusMap({}));
   });
 
   it('repairs a pre-fix Hill Dwarf Fighter (level-1 HP 13, unarmoured AC 12)', () => {
@@ -157,6 +159,21 @@ describe('backfill-racial-ability-bonuses', () => {
       planRow(
         character({ id: 'vh-1', race: 'Human', subrace: 'Variant Human', class: 'Fighter' }),
         stats('vh-1', { strength: 16 }),
+        lookup,
+      ).kind,
+    ).toBe('needsManualReview');
+  });
+
+  it('sends Custom Lineage rows to manual review', () => {
+    const lookup = buildRaceBonusLookup();
+    // The +2 is a player choice that was never persisted (Custom Lineage has
+    // no fixed bonuses in src/data/races/human.ts), so a pre-fix row looks
+    // already correct — zero fixed bonuses change nothing — unless the
+    // subrace is flagged hasChoices like Half-Elf / Variant Human.
+    expect(
+      planRow(
+        character({ id: 'cl-1', race: 'Human', subrace: 'Custom Lineage', class: 'Fighter' }),
+        stats('cl-1', { strength: 16 }),
         lookup,
       ).kind,
     ).toBe('needsManualReview');

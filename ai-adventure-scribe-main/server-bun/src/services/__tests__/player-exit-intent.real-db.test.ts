@@ -432,7 +432,7 @@ describeWithDb('a player can leave a fight the end guard is holding open (#2580)
     // `describeResolvedAttack` says MISSED or reports the roll that hit, and either way it is a
     // die the engine threw. A refused reaction must leave no line at all, and this is the only
     // thing in the suite that would notice if one did.
-    expect(attacks[0]).toMatch(/attacked The Scholar with its Unarmed Strike/);
+    expect(attacks[0]).toMatch(/attacked The Scholar with Unarmed Strike/);
     expect(attacks[0]).toMatch(/MISS|for \d+ damage/);
     // The attack is the only thing in this flow that may cost the player hit points, and it
     // costs no more than the single blow it reports: a miss leaves them where they stood.
@@ -1021,7 +1021,7 @@ describeWithDb('a player can leave a fight the end guard is holding open (#2580)
     expect(await swarmRow()).toMatchObject({ actionUsed: false, reactionUsed: false });
   });
 
-  test('a hostile archer provokes nothing, at 30 ft or at 5 ft', async () => {
+  test('a hostile archer has no opportunity attack at 30 ft', async () => {
     await setSwarmAttack({
       name: 'Shortbow',
       attackBonus: 4,
@@ -1045,7 +1045,7 @@ describeWithDb('a player can leave a fight the end guard is holding open (#2580)
     expect(await swarmRow()).toMatchObject({ reactionUsed: false });
   });
 
-  test('a hostile archer adjacent still provokes nothing: only melee reach does', async () => {
+  test('an adjacent hostile archer makes an unarmed opportunity attack', async () => {
     await setSwarmAttack({
       name: 'Shortbow',
       attackBonus: 4,
@@ -1061,10 +1061,12 @@ describeWithDb('a player can leave a fight the end guard is holding open (#2580)
     await flee();
 
     expect(await consumeDmTacticalFacts(sessionId)).toEqual([
+      expect.stringContaining('with Unarmed Strike: CRITICAL HIT for 1 damage'),
       'The Scholar flees the fight.',
       expect.stringContaining('abandoned mid-fight'),
     ]);
-    expect(await swarmRow()).toMatchObject({ reactionUsed: false });
+    expect(await heroHp()).toBe(4);
+    expect(await swarmRow()).toMatchObject({ actionUsed: false, reactionUsed: true });
   });
 
   test('a flee concludes the encounter as abandoned (never party_defeated); a following end_turn changes nothing', async () => {

@@ -226,6 +226,11 @@ STR ${stats.strength}(${calcMod(stats.strength)}), DEX ${stats.dexterity}(${calc
 
       section += `
 <proficiency_bonus>+${proficiencyBonus(char.level)}</proficiency_bonus>`;
+
+      if (stats.current_hit_points === 0 && stats.vital_state === 'dying') {
+        section += `
+Vital state: dying`;
+      }
     }
 
     section += await CharacterContextPrompts.buildEquipmentSection(char);
