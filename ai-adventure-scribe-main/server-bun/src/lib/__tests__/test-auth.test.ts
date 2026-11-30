@@ -9,7 +9,11 @@ let workosCalls: string[] = [];
 mock.module('../db.js', () => ({ sql: async () => [{ plan: 'pro' }] }));
 mock.module('../logger.js', () => ({ logger }));
 mock.module('../user-plan-cache.js', () => ({
-  UserPlanCache: { get: () => undefined, set: () => {}, clear: () => {} },
+  // Missing readGeneration/setIfCurrent throws; the lenient wrapper then reports free.
+  UserPlanCache: {
+    get: () => undefined, set: () => {}, clear: () => {}, delete: () => {},
+    readGeneration: () => 0, setIfCurrent: () => {},
+  },
 }));
 mock.module('../../services/workos.js', () => ({
   verifyWorkOSToken: async (token: string) => {
