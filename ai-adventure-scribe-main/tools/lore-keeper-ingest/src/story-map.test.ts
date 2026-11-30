@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'bun:test';
 
 import { chunkCampaignFiles } from './chunker.js';
-import { diffPlaceKeys, replaceStoryMap } from './reingest-database.js';
+import { checkStoryMapAccess, diffPlaceKeys, replaceStoryMap } from './reingest-database.js';
 import {
   SCENE_ENVIRONMENTS,
   SCENE_SIZES,
@@ -341,4 +341,49 @@ test('diffPlaceKeys names the keys a re-ingest removes and adds (the dry run pri
       addedKeys: [],
     },
   );
+});
+
+/** A client whose story_map_places read answers `result`, recording the calls it gets. */
+function accessClient(result: { error: { message: string } | null }): {
+  client: SupabaseClient;
+  calls: string[];
+} {
+  const calls: string[] = [];
+  const client = {
+    from: (table: string) => {
+      calls.push(`from:${table}`);
+      return {
+        select: (columns: string) => {
+          calls.push(`select:${columns}`);
+          return {
+            limit: async (count: number) => {
+              calls.push(`limit:${count}`);
+              return { data: [], ...result };
+            },
+          };
+        },
+      };
+    },
+  } as unknown as SupabaseClient;
+  return { client, calls };
+}
+
+test('the start-of-run check stops with one line naming the table and the missing grant (#1821)', async () => {
+  const { client, calls } = accessClient({
+    error: { message: "Could not find the table 'public.story_map_places' in the schema cache" },
+  });
+  await assert.rejects(checkStoryMapAccess(client), (error: Error) => {
+    assert.ok(!error.message.includes('\n'), 'one line');
+    assert.match(error.message, /^Cannot read public\.story_map_places with the service-role key/);
+    assert.match(error.message, /GRANT SELECT, INSERT, UPDATE, DELETE on story_map_places/);
+    assert.match(error.message, /TO service_role \(#1821, migration 0042\)/);
+    return true;
+  });
+  assert.deepEqual(calls, ['from:story_map_places', 'select:place_key', 'limit:1']);
+});
+
+test('the start-of-run check passes when the service role can read the table', async () => {
+  const { client, calls } = accessClient({ error: null });
+  await checkStoryMapAccess(client);
+  assert.deepEqual(calls, ['from:story_map_places', 'select:place_key', 'limit:1']);
 });

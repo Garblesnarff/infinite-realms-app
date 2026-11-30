@@ -35,6 +35,7 @@ import {
 import {
   reingestCampaignChunks,
   replaceCampaignRules,
+  checkStoryMapAccess,
   diffPlaceKeys,
   readStoryMapPlaceKeys,
   replaceStoryMap,
@@ -228,6 +229,7 @@ async function main(options: Options): Promise<void> {
       const readClient = createClient(supabaseUrl, serviceRoleKey, {
         auth: { autoRefreshToken: false, persistSession: false },
       });
+      await checkStoryMapAccess(readClient);
       for (const { campaign } of loadedCampaigns) {
         const map = storyMaps.get(campaign.id)!;
         const { removedKeys, addedKeys } = diffPlaceKeys(
@@ -253,6 +255,8 @@ async function main(options: Options): Promise<void> {
   const client = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
+  // #1821: before any write, so a missing grant stops the run with nothing half-written.
+  await checkStoryMapAccess(client);
 
   if (!options.skipEmbeddings) {
     const googleApiKey =
