@@ -2,7 +2,11 @@ import { cleanup, fireEvent, render } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { registerDmAutoplayPlayer, resetDmAutoplayBridgeForTests } from '../dm-line-autoplay';
+import {
+  registerDmAutoplayPlayer,
+  requestDmAutoplay,
+  resetDmAutoplayBridgeForTests,
+} from '../dm-line-autoplay';
 import { DmLineAutoplay } from '../DmLineAutoplay';
 
 import type { ChatMessage } from '@/types/game';
@@ -60,6 +64,46 @@ describe('DmLineAutoplay', () => {
   const arm = (): void => {
     fireEvent.click(document.querySelector('button') as HTMLButtonElement);
   };
+
+  it('does not play a redelivered message with the same id', () => {
+    const { rerender } = render(
+      <>
+        <ListenButton />
+        <DmLineAutoplay messages={[dm('old')]} />
+      </>,
+    );
+    arm();
+    rerender(
+      <>
+        <ListenButton />
+        <DmLineAutoplay messages={[dm('old'), dm('new', 'The door opens.')]} />
+      </>,
+    );
+    expect(play).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <>
+        <ListenButton />
+        <DmLineAutoplay messages={[dm('old'), { ...dm('new', 'The door opens.') }]} />
+      </>,
+    );
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not play a line queued for a session that has gone', () => {
+    resetDmAutoplayBridgeForTests();
+    requestDmAutoplay('old', 'From the last table.');
+    const { unmount } = render(
+      <>
+        <ListenButton />
+        <DmLineAutoplay messages={[dm('seen')]} />
+      </>,
+    );
+    unmount();
+    const next = vi.fn();
+    registerDmAutoplayPlayer(next);
+    expect(next).not.toHaveBeenCalled();
+  });
 
   it('does not speak history, and speaks a later DM line once', () => {
     const { rerender } = render(

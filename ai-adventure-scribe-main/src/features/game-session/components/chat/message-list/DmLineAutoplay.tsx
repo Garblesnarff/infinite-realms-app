@@ -4,6 +4,7 @@ import {
   LISTEN_BUTTON_LABEL,
   autoplayVoiceAction,
   clickTargetElement,
+  clearQueuedDmAutoplay,
   isNarrationTurnedOff,
   newestDmLineToSpeak,
   rememberMessageIds,
@@ -60,7 +61,10 @@ export const DmLineAutoplay: FC<DmLineAutoplayProps> = ({
       setArmed(true);
     };
     document.addEventListener('click', onClick, true);
-    return () => document.removeEventListener('click', onClick, true);
+    return () => {
+      document.removeEventListener('click', onClick, true);
+      clearQueuedDmAutoplay();
+    };
   }, []);
 
   useEffect(() => {

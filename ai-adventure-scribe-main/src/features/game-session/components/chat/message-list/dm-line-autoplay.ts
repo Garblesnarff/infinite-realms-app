@@ -104,7 +104,11 @@ export function registerDmAutoplayPlayer(play: AutoplayPlayer): () => void {
   }
   return () => {
     playerCount -= 1;
-    if (playerCount === 0) player = null;
+    if (playerCount === 0) {
+      player = null;
+      // A line queued for this session must not play in the next session's first row.
+      queued = null;
+    }
   };
 }
 
@@ -118,6 +122,11 @@ export function requestDmAutoplay(
     return;
   }
   queued = [messageId, text, narrationSegments];
+}
+
+/** The chat host unmounted. Drop a line that no row has played yet. */
+export function clearQueuedDmAutoplay(): void {
+  queued = null;
 }
 
 export function resetDmAutoplayBridgeForTests(): void {
