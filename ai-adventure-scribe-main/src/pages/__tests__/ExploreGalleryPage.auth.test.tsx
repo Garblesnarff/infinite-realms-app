@@ -81,19 +81,19 @@ describe('ExploreGalleryPage sign-in branch (#1610)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Explore adventures' })).toBeVisible();
   });
 
-  it('auth still loading: shows the neutral skeleton and neither card layout', () => {
+  it('auth still loading: shows the public list and not the boxed card', () => {
     auth.loading = true;
     renderPage();
 
-    expect(screen.getByRole('status', { name: 'Loading campaigns' })).toBeInTheDocument();
-    expect(screen.queryByText('Begin your journey')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: 'Loading campaigns' })).not.toBeInTheDocument();
+    expect(screen.getAllByText('Begin your journey')).toHaveLength(2);
     expect(screen.queryByText('Open the box')).not.toBeInTheDocument();
   });
 
-  it('auth resolves to logged out: the layout switches to the public card with no boxed card left behind', () => {
+  it('auth resolves to logged out: the public list stays and no boxed card appears', () => {
     auth.loading = true;
     const { rerender } = renderPage();
-    expect(screen.queryByText('Begin your journey')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Begin your journey')).toHaveLength(2);
 
     auth.loading = false;
     rerender(
