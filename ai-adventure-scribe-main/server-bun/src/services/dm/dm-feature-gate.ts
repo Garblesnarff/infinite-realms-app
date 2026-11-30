@@ -91,18 +91,40 @@ const CLAIM_VERB = new RegExp(`\\b(?:${CAST_VERBS}|${USE_VERBS})\\b`, 'gi');
 const NON_ASSERTION = /\b(?:not|never|could|would|might|should|may)\b|n['’]t\b/i;
 const DIRECTIVE = /\b(?:ask|tell|order|command|instruct|urge|want|allow|let)\b/i;
 
+const CONDITIONAL = /\b(?:if|unless|whether|suppose|imagine)\b/i;
+const LEADING_CONDITIONAL = /^\s*(?:(?:and|but|then)\s+)?(?:only\s+)?(?:if|unless|whether|suppose|imagine)\b/i;
+const NAME_PREFIX = new RegExp(
+  `\\b(?:${CAST_VERBS}|${USE_VERBS})\\s+(?:(?:my|the spell|the|a|an)\\s+)?$`,
+  'i',
+);
+
 /** Mask dialogue and non-asserted verbs before any of the claim matchers see them. */
 function assertedClaimText(text: string): string {
   return text
-    .replace(/"[^"]*"|“[^”]*”|‘[^’]*’|(?<!\w)'[^'\n]+'(?!\w)/gu, ' ')
-    .split(/(?<=[.!?;])\s+|\r?\n/)
+    .replace(/"[^"]*"|“[^”]*”|‘[^’]*’|(?<!\w)'[^'\n]+'(?!\w)/gu, (quoted, offset: number) => {
+      const name = quoted.slice(1, -1);
+      return NAME_PREFIX.test(text.slice(0, offset)) && !name.match(CLAIM_VERB) ? name : ' ';
+    })
+    .split(/(?<=[.!?])\s+|(?<=;)\s*|\r?\n/)
     .map((sentence) => {
-      if (/\?\s*$|\b(?:if|unless|whether|suppose|imagine)\b/i.test(sentence)) return '';
-      return sentence.replace(CLAIM_VERB, (verb, offset: number) => {
-        const prefix = sentence.slice(0, offset);
-        const clause = prefix.split(/\b(?:and|but|then)\s+(?=I\b)/i).at(-1) ?? '';
-        return DIRECTIVE.test(prefix) || NON_ASSERTION.test(clause) ? ' '.repeat(verb.length) : verb;
-      });
+      // An opening condition governs its consequence, including across a comma.
+      if (/\?\s*$/.test(sentence) || LEADING_CONDITIONAL.test(sentence)) return '';
+      let followsConditional = false;
+      return sentence
+        .split(/,(?=\s*(?:I\b|(?:and|but|then)\b))/i)
+        .map((clause) => {
+          const isConditional = followsConditional || CONDITIONAL.test(clause);
+          followsConditional = LEADING_CONDITIONAL.test(clause);
+          if (isConditional) return '';
+          return clause.replace(CLAIM_VERB, (verb, offset: number) => {
+            const prefix = clause.slice(0, offset);
+            const actorClause = prefix.split(/\b(?:and|but|then)\s+(?=I\b)/i).at(-1) ?? '';
+            return DIRECTIVE.test(prefix) || NON_ASSERTION.test(actorClause)
+              ? ' '.repeat(verb.length)
+              : verb;
+          });
+        })
+        .join(',');
     })
     .join(' ');
 }

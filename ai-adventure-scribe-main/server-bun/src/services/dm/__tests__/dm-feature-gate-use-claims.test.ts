@@ -102,11 +102,11 @@ mock.module('../../class-features-service.js', () => ({
   },
 }));
 
-// Real spell-name parsing; the fixture paladin casts nothing here.
+// Real spell-name parsing with Shield as the fixture’s only allowed spell.
 const realCastable = await import('../castable-spells.js');
 mock.module('../castable-spells.js', () => ({
   ...realCastable,
-  castableSpells: async () => [],
+  castableSpells: async () => ['Shield'],
   castsSpells: () => false,
 }));
 
@@ -143,6 +143,7 @@ type AllowedFeatures = { character: { id: string }; features: string[] };
 
 const runGate = async (playerInput: string) => {
   let allowed: AllowedFeatures | null = null;
+  let spells: string[] = [];
   const reply = envelope('Warmth spreads through your wounds.');
   const result = await refuseFeaturesCharacterLacks({
     result: { text: reply, error: undefined },
@@ -150,11 +151,14 @@ const runGate = async (playerInput: string) => {
     sessionId: SESSION_ID,
     playerInput,
     inCombat: false,
+    onCastsAllowed: (casts) => {
+      spells = casts.spells;
+    },
     onFeaturesAllowed: (features) => {
       allowed = features as AllowedFeatures;
     },
   });
-  return { allowed: allowed as AllowedFeatures | null, result, reply };
+  return { allowed: allowed as AllowedFeatures | null, spells, result, reply };
 };
 
 describe('use-verb feature claims (#712)', () => {
@@ -187,6 +191,7 @@ describe('asserted feature claims (#886)', () => {
     it.each([
       `I don't ${verb} Lay on Hands yet.`,
       `If I ${verb} Lay on Hands, will the guard notice?`,
+      `Then if it helps, I ${verb} Lay on Hands.`,
       `I could ${verb} Lay on Hands.`,
       `Tell the paladin to ${verb} Lay on Hands on me!`,
       `I say, “I ${verb} Lay on Hands now.”`,
@@ -209,4 +214,19 @@ describe('asserted feature claims (#886)', () => {
       expect(allowed?.features).toEqual(['Lay on Hands']);
     });
   }
+});
+
+describe('mixed and quoted-name cast claims (#886)', () => {
+  it.each([
+    "I don't cast Fireball, I cast Shield.",
+    "I don't cast Fireball; I cast Shield.",
+    "I don't cast Fireball;I cast Shield.",
+    'I cast Shield, and if the goblin hits I cast Misty Step.',
+    'I cast Shield, and if the goblin hits, I cast Misty Step.',
+    'I cast "Shield".',
+  ])('claims only Shield in %s', async (input) => {
+    const { spells, result, reply } = await runGate(input);
+    expect(spells).toEqual(['Shield']);
+    expect(result.text).toBe(reply);
+  });
 });
