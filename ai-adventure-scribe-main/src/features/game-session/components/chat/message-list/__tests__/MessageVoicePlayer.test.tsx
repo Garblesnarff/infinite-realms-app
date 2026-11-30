@@ -3,6 +3,10 @@ import { describe, it, expect, vi } from 'vitest';
 
 import { MessageVoicePlayer } from '../MessageVoicePlayer';
 
+vi.mock('@/contexts/VoiceContext', () => ({
+  useVoiceContext: () => ({ playMessage: vi.fn() }),
+}));
+
 // Mock the dependent component
 vi.mock('@/components/game/voice/DMMessageVoiceControls', () => ({
   DMMessageVoiceControls: ({ messageId }: { messageId: string }) => (
