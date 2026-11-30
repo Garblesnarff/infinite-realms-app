@@ -13,6 +13,7 @@
  * @author AI Dungeon Master Team
  */
 
+import { isNpcNarrationMuted } from './voice/npc-voice-mute';
 import { VoiceAudioService } from './voice/voice-audio-service';
 import { getVoiceCategoryKey } from './voice/voice-classification';
 import { VoiceConsistencyRepository } from './voice/voice-consistency-repository';
@@ -70,7 +71,7 @@ export class VoiceDirector {
 
     for (let i = 0; i < narratableSegments.length; i++) {
       const segment = narratableSegments[i];
-      if (segment.voice_muted) continue;
+      if (segment.voice_muted || isNpcNarrationMuted(segment.npc_id)) continue;
 
       try {
         // Clean and validate text

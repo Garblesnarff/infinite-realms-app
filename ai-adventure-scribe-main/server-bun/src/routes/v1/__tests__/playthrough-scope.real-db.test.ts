@@ -340,6 +340,25 @@ describeWithDb('a playthrough is one character in one campaign (#2484)', () => {
       expect(rows.find((row) => row.id === speaker.npc_id)?.voice_id).toBe(speaker.voice_id);
       expect(Object.keys(IR_VOICES)).toContain(speaker.voice_id!);
     }
+    const replacement = (Object.keys(IR_VOICES) as string[]).find(
+      (id) => id !== 'narrator' && speakers.every((speaker) => speaker.voice_id !== id),
+    );
+    expect(replacement).toBeTruthy();
+    const npcId = speakers[0].npc_id!;
+    const changed = await call('PATCH', `/v1/npcs/${npcId}/voice`, { voice_id: replacement });
+    expect(changed.status).toBe(200);
+    expect(changed.json.voice_id).toBe(replacement);
+    const reserved = await call('PATCH', `/v1/npcs/${npcId}/voice`, { voice_id: 'narrator' });
+    expect(reserved.status).toBe(400);
+    const [savedVoice] = await sql`SELECT voice_id FROM npcs WHERE id = ${npcId}`;
+    expect(savedVoice.voice_id).toBe(replacement);
+    const foreignVoice = await call(
+      'PATCH',
+      `/v1/npcs/${npcId}/voice`,
+      { voice_id: 'fena' },
+      `${USER_PREFIX}foreign`,
+    );
+    expect(foreignVoice.status).toBe(404);
     const unauthorized = await call(
       'POST',
       `/v1/sessions/${firstSession}/voice-cast`,

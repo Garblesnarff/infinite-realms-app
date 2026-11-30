@@ -115,6 +115,12 @@ export const issue1784Api = {
       body: JSON.stringify({ segments }),
     }),
 
+  setNpcVoice: (npcId: string, voiceId: string): Promise<{ id: string; voice_id: string }> =>
+    request(`/v1/npcs/${encodeURIComponent(npcId)}/voice`, {
+      method: 'PATCH',
+      body: JSON.stringify({ voice_id: voiceId }),
+    }),
+
   getVoiceMappings: (sessionId: string): Promise<Issue1784VoiceMappingRow[]> =>
     request(`/v1/sessions/${encodeURIComponent(sessionId)}/voice-mappings`),
 
