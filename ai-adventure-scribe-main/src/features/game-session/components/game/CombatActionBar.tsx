@@ -5,7 +5,7 @@ import { facingName, rosterEntryForParticipant } from '../../../../../shared/eng
 import { slotOrdinal } from '../../../../../shared/slot-ordinal';
 import { useMoveModeArmed } from '../tactical/map-move-mode';
 import { useTacticalMapContext } from '../tactical/TacticalMapProvider';
-import { summarizeCombatTurn } from './overhaul/combat-turn-order';
+import { nearestEnemyDistanceFeet, summarizeCombatTurn } from './overhaul/combat-turn-order';
 import { useOverhaulViewModel } from './overhaul/useOverhaulViewModel';
 
 import type { ChatMessage } from '@/types/game';
@@ -57,23 +57,6 @@ export interface CombatActionBarProps {
   spellInfo: (action: LegalAction) => ActionBarSpellInfo | null;
   onAction: (action: LegalAction) => void;
   onMove: () => void;
-}
-
-/**
- * #153: the Move hint's distance, the nearest foe on the map in feet (5 ft a square, Chebyshev
- * distance between the two squares). No foe on the map, no hint.
- */
-export function nearestFoeHint(
-  actor: { x: number; y: number },
-  entities: ReadonlyArray<{ type: string; x: number; y: number; id: string; name?: string }>,
-): string | undefined {
-  let nearest: { feet: number; name: string } | null = null;
-  for (const entity of entities) {
-    if (entity.type !== 'monster') continue;
-    const feet = Math.max(Math.abs(entity.x - actor.x), Math.abs(entity.y - actor.y)) * 5;
-    if (!nearest || feet < nearest.feet) nearest = { feet, name: entity.name ?? entity.id };
-  }
-  return nearest ? `${nearest.feet} ft to ${nearest.name}` : undefined;
 }
 
 /**
@@ -521,7 +504,8 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
   );
   // #153: the Move hint is the distance to the nearest foe, not the movement budget (the Move
   // button and canMove still read movementRemaining).
-  const moveSub = mapActor ? nearestFoeHint(mapActor, map?.entities ?? []) : undefined;
+  const nearest = mapActor ? nearestEnemyDistanceFeet(encounter, map?.entities ?? []) : null;
+  const moveSub = nearest ? `${nearest.feet} ft to ${nearest.name}` : undefined;
   const spellInfo = (action: LegalAction): ActionBarSpellInfo | null => {
     const spell = allSpells.find(
       (candidate) => candidate.id === action.spellId || `Cast ${candidate.name}` === action.label,

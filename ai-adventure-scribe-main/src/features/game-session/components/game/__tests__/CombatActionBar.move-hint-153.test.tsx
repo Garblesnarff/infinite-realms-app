@@ -262,11 +262,11 @@ describe('Move hint shows the nearest foe (#153)', () => {
     };
     // Hero at (1,1). Nearest foe at (4,3): Chebyshev 3 squares = 15 ft.
     mapHolder.map = tacticalMap([
-      { id: 'a', x: 4, y: 3 },
-      { id: 'b', x: 9, y: 9 },
+      { id: 'slug-1', x: 4, y: 3 },
+      { id: 'slug-2', x: 9, y: 9 },
     ]);
     render(<CombatActionBarLive {...defaultProps} />);
-    await waitFor(() => expect(moveHint()).toContain('15 ft to Foe a'));
+    await waitFor(() => expect(moveHint()).toContain('15 ft to Slug-Thing 1'));
     expect(moveHint()).not.toContain('30 ft');
   });
 
