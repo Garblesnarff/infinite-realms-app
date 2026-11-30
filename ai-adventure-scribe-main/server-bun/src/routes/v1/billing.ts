@@ -13,10 +13,12 @@
 import { Elysia, t } from 'elysia';
 import Stripe from 'stripe';
 
+import { planHasPaidFeatures } from '../../../../shared/plan-features.js';
 import { sql } from '../../lib/db.js';
 import { env } from '../../lib/env.js';
 import { logger } from '../../lib/logger.js';
 import { UserPlanCache } from '../../lib/user-plan-cache.js';
+import { resolveUserPlanStrict } from '../../lib/user-plan.js';
 import { requireUserAuth, resolveUser } from '../../middleware/require-user-auth.js';
 import {
   claimStripeEvent,
@@ -179,7 +181,9 @@ async function getOrCreateStripeCustomer(
   return customer.id;
 }
 
-const billingUserRoutes = new Elysia({ prefix: '/v1/billing' })
+// The parent billingRoutes already prefixes /v1/billing. A prefix here is
+// concatenated again, so the client path 404s (#1832).
+const billingUserRoutes = new Elysia()
   .use(resolveUser)
   .use(requireUserAuth)
 
@@ -191,6 +195,21 @@ const billingUserRoutes = new Elysia({ prefix: '/v1/billing' })
     '/create-checkout-session',
     async ({ user, body, set }) => {
       try {
+        let plan: string;
+        try {
+          plan = await resolveUserPlanStrict(user.userId);
+        } catch (err) {
+          logger.error({ msg: 'BILLING_CHECKOUT_PLAN_LOOKUP_ERROR', error: err });
+          set.status = 503;
+          return { error: 'Plan unavailable' };
+        }
+        // A paid account already has Legend. A second Checkout would start
+        // another subscription (#1831).
+        if (planHasPaidFeatures(plan)) {
+          set.status = 409;
+          return { error: 'You are already on Legend', code: 'ALREADY_LEGEND' };
+        }
+
         const stripeClient = getStripe();
         const { priceId, successUrl, cancelUrl } = body;
 
