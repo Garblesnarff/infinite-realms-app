@@ -157,9 +157,12 @@ describeWithDb('webhook grants Legend once (#1103)', () => {
     expect(await first.json()).toEqual({ received: true });
     expect(second.status).toBe(200);
     expect(await second.json()).toEqual({ received: true, duplicate: true });
+    const stamp = (value: Date | string | undefined): string =>
+      value instanceof Date ? value.toISOString() : String(value);
     expect(afterFirst[0]?.plan).toBe('pro');
     expect(afterSecond[0]?.plan).toBe('pro');
-    expect(String(afterSecond[0]?.updated_at)).toBe(String(afterFirst[0]?.updated_at));
+    // Date#toString drops milliseconds, so two writes in one second would look equal.
+    expect(stamp(afterSecond[0]?.updated_at)).toBe(stamp(afterFirst[0]?.updated_at));
     expect(events).toHaveLength(1);
     expect(calls.retrieve).toBe(1);
   });
