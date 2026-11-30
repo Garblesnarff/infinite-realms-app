@@ -181,6 +181,43 @@ async function getOrCreateStripeCustomer(
   return customer.id;
 }
 
+/** An unpaid Checkout from the last half hour is handed back instead of starting another (#1836). */
+const OPEN_CHECKOUT_REUSE_SECONDS = 30 * 60;
+
+/**
+ * A Stripe subscription that is still on the books must not start a second Checkout.
+ * canceled and refunded may buy again. A pending Checkout has no subscription id;
+ * that case is the open-session reuse below.
+ */
+function subscriptionBlocksAnotherCheckout(subscriptionId: unknown, status: unknown): boolean {
+  if (typeof subscriptionId !== 'string' || subscriptionId.length === 0) return false;
+  const normalized = typeof status === 'string' ? status.toLowerCase() : '';
+  return normalized !== 'canceled' && normalized !== 'refunded';
+}
+
+async function findReusableCheckout(
+  stripeClient: Stripe,
+  customerId: string,
+): Promise<{ id: string; url: string } | null> {
+  const listed = await stripeClient.checkout.sessions.list({
+    customer: customerId,
+    status: 'open',
+    limit: 10,
+  });
+  const cutoff = Math.floor(Date.now() / 1000) - OPEN_CHECKOUT_REUSE_SECONDS;
+  const reusable = listed.data
+    .filter(
+      (session) =>
+        session.status === 'open' &&
+        session.created >= cutoff &&
+        typeof session.url === 'string' &&
+        session.url.length > 0,
+    )
+    .sort((a, b) => b.created - a.created)[0];
+  if (!reusable?.url) return null;
+  return { id: reusable.id, url: reusable.url };
+}
+
 // The parent billingRoutes already prefixes /v1/billing. A prefix here is
 // concatenated again, so the client path 404s (#1832).
 const billingUserRoutes = new Elysia()
@@ -207,6 +244,37 @@ const billingUserRoutes = new Elysia()
         // another subscription (#1831).
         if (planHasPaidFeatures(plan)) {
           set.status = 409;
+          return { error: 'You are already on Legend', code: 'ALREADY_LEGEND' };
+        }
+
+        // past_due (and any non-canceled subscription) keeps stripe_subscription_id
+        // while the plan column is free. A new Checkout would bill them twice (#1836).
+        let subscriptionId: unknown;
+        let subscriptionStatus: unknown;
+        try {
+          const rows = await sql`
+            SELECT stripe_subscription_id, subscription_status
+            FROM users
+            WHERE id = ${user.userId}
+            LIMIT 1
+          `;
+          subscriptionId = rows?.[0]?.stripe_subscription_id;
+          subscriptionStatus = rows?.[0]?.subscription_status;
+        } catch (err) {
+          logger.error({ msg: 'BILLING_CHECKOUT_SUBSCRIPTION_LOOKUP_ERROR', error: err });
+          set.status = 503;
+          return { error: 'Plan unavailable' };
+        }
+        if (subscriptionBlocksAnotherCheckout(subscriptionId, subscriptionStatus)) {
+          set.status = 409;
+          // past_due still has a subscription. Sending them to Checkout again
+          // would bill them twice. The portal is where the card gets updated.
+          if (String(subscriptionStatus ?? '').toLowerCase() === 'past_due') {
+            return {
+              error: 'Your last payment did not go through. Update it in the billing portal.',
+              code: 'PAYMENT_PAST_DUE',
+            };
+          }
           return { error: 'You are already on Legend', code: 'ALREADY_LEGEND' };
         }
 
@@ -240,6 +308,16 @@ const billingUserRoutes = new Elysia()
           user.userId,
           user.email || '',
         );
+
+        const reused = await findReusableCheckout(stripeClient, customerId);
+        if (reused) {
+          logger.info({
+            msg: 'BILLING_CHECKOUT_REUSED',
+            userId: user.userId,
+            sessionId: reused.id,
+          });
+          return reused;
+        }
 
         // Create checkout session
         const session = await stripeClient.checkout.sessions.create({
