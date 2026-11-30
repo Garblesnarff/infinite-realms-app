@@ -25,7 +25,9 @@ const PRICE_ID = 'price_test_legend';
 const calls = { checkout: 0, customer: 0 };
 
 class StripeMock {
-  webhooks = { constructEventAsync: async () => ({ id: 'evt_unused', type: 'noop', data: { object: {} } }) };
+  webhooks = {
+    constructEventAsync: async () => ({ id: 'evt_unused', type: 'noop', data: { object: {} } }),
+  };
   subscriptions = { retrieve: async () => ({ items: { data: [{ price: { id: PRICE_ID } }] } }) };
   customers = {
     create: async () => {
@@ -39,6 +41,7 @@ class StripeMock {
         calls.checkout += 1;
         return { id: 'cs_test', url: 'https://stripe.test/checkout' };
       },
+      list: async () => ({ data: [] }),
     },
   };
   charges = { retrieve: async () => ({}) };
@@ -103,7 +106,9 @@ if (hasRealDb) {
 }
 
 let client: ReturnType<typeof postgres> | null = null;
-const sql = (...args: Parameters<ReturnType<typeof postgres>>): ReturnType<ReturnType<typeof postgres>> => {
+const sql = (
+  ...args: Parameters<ReturnType<typeof postgres>>
+): ReturnType<ReturnType<typeof postgres>> => {
   client ??= postgres(realDbUrl, { max: 1, connect_timeout: 10, onnotice: () => {} });
   return client(...args);
 };
