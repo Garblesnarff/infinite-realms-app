@@ -160,7 +160,7 @@ describe('target numbers: attack', () => {
     // describeResolvedAttack takes no setting and prints no AC, so "on" and "off" are the same.
     const on = describeResolvedAttack('Rook', 'Goblin', outcome, 'Longsword');
     expect(on).toBe(
-      'Rook attacked Goblin with its Longsword: HIT for 4 damage. Goblin is now at 3 HP. Narrate this outcome; it already happened.',
+      'Rook attacked Goblin with Longsword: HIT for 4 damage. Goblin is now at 3 HP. Narrate this outcome; it already happened.',
     );
     expect(on).not.toMatch(TARGET_PATTERN);
     expect(describeResolvedAttack('Rook', 'Goblin', outcome, 'Longsword')).toBe(on);

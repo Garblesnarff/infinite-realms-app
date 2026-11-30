@@ -77,6 +77,10 @@ describe('checkHeroName (#1741)', () => {
 });
 
 describe('heroEpithetName (#1741)', () => {
+  it('uses the typed name alone for a premade with a personal name', () => {
+    expect(heroEpithetName('Mara', 'Esme Aldgate')).toBe('Mara');
+  });
+
   it('shows the title as an epithet after the name', () => {
     expect(heroEpithetName('Mara', 'The Seeker')).toBe('Mara, the Seeker');
   });

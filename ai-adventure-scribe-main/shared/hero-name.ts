@@ -29,6 +29,6 @@ export function checkHeroName(typed: string, title: string): HeroNameCheck {
 
 /** "Mara, the Seeker" for a hero named Mara with the title "The Seeker". */
 export function heroEpithetName(name: string, title: string): string {
-  if (name === title) return title;
-  return `${name}, ${title.replace(/^The /, 'the ')}`;
+  if (name === title || !title.startsWith('The ')) return name;
+  return `${name}, the ${title.slice(4)}`;
 }
