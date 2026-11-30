@@ -45,9 +45,10 @@
  *     determined by the created_at cutoff, not by comparing scores: pre-fix
  *     wizard saves always wrote base scores, so stored+bonus is the correct
  *     repair inside the candidate set.
- *   - needsManualReview: Half-Elf / Variant Human. The chosen +1s were never
- *     persisted (transformCharacterForStorage does not write racialAbilityChoices),
- *     so they cannot be reconstructed from the DB; a repair would be incomplete.
+ *   - needsManualReview: Half-Elf / Variant Human / Custom Lineage. The chosen
+ *     bonuses were never persisted (transformCharacterForStorage does not write
+ *     racialAbilityChoices), so they cannot be reconstructed from the DB; a
+ *     repair would be incomplete.
  *   - skipped: race/subrace not resolvable against src/data/races, missing
  *     character_stats row, or null stored scores.
  *
@@ -127,7 +128,8 @@ const normalizeName = (name: string): string => name.trim().toLowerCase();
  * Build the stored-name -> fixed-bonus lookup from the real race data
  * (src/data/races), so the script can never drift from what the wizard offers.
  * `hasChoices` marks races whose bonus partly comes from player choices that are
- * not persisted (Half-Elf, Variant Human) — those rows need manual review.
+ * not persisted (Half-Elf, Variant Human, Custom Lineage) — those rows need
+ * manual review.
  */
 export function buildRaceBonusLookup(): Map<string, RaceLookup> {
   const map = new Map<string, RaceLookup>();
@@ -138,7 +140,7 @@ export function buildRaceBonusLookup(): Map<string, RaceLookup> {
         name: subrace.name,
         bonuses: toBonusMap(subrace.abilityScoreIncrease),
         toughness: (subrace.traits ?? []).includes('Dwarven Toughness'),
-        hasChoices: subrace.id === 'variant-human',
+        hasChoices: subrace.id === 'variant-human' || subrace.id === 'custom-lineage',
       });
     }
     map.set(normalizeName(race.name), {
@@ -238,7 +240,7 @@ export function planRow(
     return {
       kind: 'needsManualReview',
       reason:
-        'Half-Elf / Variant Human: chosen +1s were never persisted ' +
+        'Half-Elf / Variant Human / Custom Lineage: chosen bonuses were never persisted ' +
         '(transformCharacterForStorage does not write racialAbilityChoices), ' +
         'so the full bonus cannot be reconstructed from the DB',
     };
