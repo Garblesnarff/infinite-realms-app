@@ -939,6 +939,11 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           );
           return { error: 'AI quota exceeded', remaining: quota.remaining, resetAt: quota.resetAt };
         }
+        // #1804: the period key is pinned at reserve time. The refund and the
+        // charge detail below carry it, so a UTC-midnight crossing during the
+        // provider call cannot move them into the next day. Captured here, past
+        // the allowed check, so a pin only exists when a unit was taken.
+        const quotaPeriodStart = quota.periodStart;
 
         // #1477: the DM reads the server's verdict for the roll this turn answers (matched by
         // `dmReply.rollRequestId`), not the client's word on its formatter line. Shadow mode: the
@@ -1422,7 +1427,13 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
             : degradedGenerateEnvelope();
           if (keyLimit) {
             try {
-              await AIUsageService.refundQuota({ userId, plan, type: quotaType, units: 1 });
+              await AIUsageService.refundQuota({
+                userId,
+                plan,
+                type: quotaType,
+                units: 1,
+                periodStart: quotaPeriodStart,
+              });
             } catch (refundError) {
               logger.error({ msg: 'LLM_GENERATE_KEY_LIMIT_REFUND_FAILED', error: refundError });
             }
@@ -1470,6 +1481,8 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
             model: result.model,
             inputTokens: result.usage.inputTokens,
             outputTokens: result.usage.outputTokens,
+            // #1804: charge detail lands in the pinned period.
+            periodStart: quotaPeriodStart,
             // #2218: only DM turns carry dmReply; other generations stay session-less.
             sessionId: dmReply ? (sessionId ?? combatEntry?.sessionId) : undefined,
           });
@@ -2193,6 +2206,8 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
                       model: retry.model,
                       inputTokens: retry.usage.inputTokens,
                       outputTokens: retry.usage.outputTokens,
+                      // #1804: charge detail lands in the pinned period.
+                      periodStart: quotaPeriodStart,
                       sessionId: castSessionId,
                     });
                     if (typeof retryUsageId === 'number') usageIds.push(retryUsageId);
