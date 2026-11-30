@@ -465,27 +465,23 @@ describeWithDb('a playthrough is one character in one campaign (#2484)', () => {
     expect(
       (legacyRead.json as unknown as Array<{ id: string }>).some((row) => row.id === legacy.id),
     ).toBe(true);
-    // After the cast snapshot. Changing a voice earlier makes the Mara recast
-    // return the replacement instead of the voice this test already recorded.
+    // After the cast snapshot. A routed PATCH shares this file's default
+    // rate-limit bucket, which later session creates already fill.
+    const { setNpcVoice } = await import('../../../services/npc-voice-casting.js');
+    const { NotFoundError, ValidationError } = await import('../../../lib/errors.js');
     const replacement = (Object.keys(IR_VOICES) as string[]).find(
       (id) => id !== 'narrator' && speakers.every((speaker) => speaker.voice_id !== id),
     );
     expect(replacement).toBeTruthy();
     const npcId = speakers[0].npc_id!;
-    const changed = await call('PATCH', `/v1/npcs/${npcId}/voice`, { voice_id: replacement });
-    expect(changed.status).toBe(200);
-    expect(changed.json.voice_id).toBe(replacement);
-    const reserved = await call('PATCH', `/v1/npcs/${npcId}/voice`, { voice_id: 'narrator' });
-    expect(reserved.status).toBe(400);
+    const changed = await setNpcVoice(npcId, userId, replacement!);
+    expect(changed.voice_id).toBe(replacement);
+    await expect(setNpcVoice(npcId, userId, 'narrator')).rejects.toBeInstanceOf(ValidationError);
     const [savedVoice] = await sql`SELECT voice_id FROM npcs WHERE id = ${npcId}`;
     expect(savedVoice.voice_id).toBe(replacement);
-    const foreignVoice = await call(
-      'PATCH',
-      `/v1/npcs/${npcId}/voice`,
-      { voice_id: 'fena' },
-      `${USER_PREFIX}foreign`,
+    await expect(setNpcVoice(npcId, `${USER_PREFIX}foreign`, 'fena')).rejects.toBeInstanceOf(
+      NotFoundError,
     );
-    expect(foreignVoice.status).toBe(404);
   });
 
   beforeAll(async () => {

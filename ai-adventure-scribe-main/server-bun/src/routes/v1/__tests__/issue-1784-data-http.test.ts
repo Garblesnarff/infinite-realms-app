@@ -1,7 +1,7 @@
 import { describe, expect, it, mock } from 'bun:test';
 import { Elysia } from 'elysia';
 
-import { NotFoundError } from '../../../lib/errors.js';
+import { NotFoundError, ValidationError } from '../../../lib/errors.js';
 
 const noopLogger = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} };
 
@@ -125,6 +125,17 @@ mock.module('../../../services/issue-1784-data-service.js', () => ({
   Issue1784DataService: service,
 }));
 
+const setNpcVoice = mock(async (npcId: string, userId: string, voiceId: string) => {
+  if (voiceId === 'narrator') throw new ValidationError('Choose an NPC voice');
+  if (userId === 'user-2') throw new NotFoundError('NPC');
+  return { id: npcId, voice_id: voiceId };
+});
+
+mock.module('../../../services/npc-voice-casting.js', () => ({
+  castNpcVoices: mock(async () => []),
+  setNpcVoice,
+}));
+
 const { issue1784DataRoutes } = await import('../issue-1784-data.js');
 const app = new Elysia().use(issue1784DataRoutes);
 
@@ -216,5 +227,31 @@ describe('issue #1784 authenticated table routes', () => {
       'user-1',
       expect.objectContaining({ flow: 'new', character_id: 'character-1' }),
     );
+  });
+});
+
+describe('PATCH /v1/npcs/:id/voice (#729)', () => {
+  const npcId = '11111111-1111-4111-8111-111111111111';
+
+  const patch = (voiceId: string, token = 'owner-token'): Promise<Response> =>
+    app.handle(
+      new Request(`http://localhost/v1/npcs/${npcId}/voice`, {
+        method: 'PATCH',
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ voice_id: voiceId }),
+      }),
+    );
+
+  it('saves an NPC voice, rejects the narrator, and hides another user', async () => {
+    const saved = await patch('sam');
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual({ id: npcId, voice_id: 'sam' });
+    expect(setNpcVoice).toHaveBeenCalledWith(npcId, 'user-1', 'sam');
+
+    expect((await patch('narrator')).status).toBe(400);
+    expect((await patch('fena', 'foreign-token')).status).toBe(404);
   });
 });
