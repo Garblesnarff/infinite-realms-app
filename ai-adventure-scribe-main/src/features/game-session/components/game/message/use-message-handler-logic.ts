@@ -45,7 +45,7 @@ import {
   settlePendingCombatEntryConfirmation,
 } from '@/services/combat/combat-entry-confirmation-bridge';
 import { registerCombatEntryPlayerSource } from '@/services/combat/combat-entry-delivery';
-import { submitDeathSave } from '@/services/combat/death-save-api';
+import { submitDeathSave, DeathSaveRejectedError } from '@/services/combat/death-save-api';
 import { decideLethalFreeTextSend } from '@/services/combat/lethal-free-text-send';
 import { settlePendingPlayerRoll } from '@/services/combat/player-roll-bridge';
 import { settlePendingSpellTargetSave } from '@/services/combat/spell-target-save-bridge';
@@ -325,7 +325,9 @@ export const useMessageHandlerLogic = ({
       const dyingStats = Array.isArray(character?.character_stats)
         ? character?.character_stats?.[0]
         : character?.character_stats;
+      // #1811: a roll answer belongs to the roll that asked for it, never to a death save.
       const isDyingOutsideFight =
+        !answersRoll &&
         !gameState.isInCombat &&
         dyingStats?.vital_state === 'dying' &&
         (dyingStats?.current_hit_points ?? 0) === 0;
@@ -367,13 +369,35 @@ export const useMessageHandlerLogic = ({
               },
             });
           }
-        } catch {
+        } catch (error) {
           await sendMessage({
             text: "You can't do that now.",
             sender: 'system',
             timestamp: new Date().toISOString(),
             persist: false,
           });
+          if (error instanceof DeathSaveRejectedError) {
+            if (error.vitalState !== null && error.currentHitPoints !== null) {
+              if (typeof dispatchCharacter === 'function') {
+                dispatchCharacter({
+                  type: 'UPDATE_CHARACTER',
+                  payload: {
+                    character_stats: characterStatsWithVitals(character, {
+                      vital_state: error.vitalState,
+                      current_hit_points: error.currentHitPoints,
+                    }),
+                  },
+                });
+              }
+            }
+            // #1811: a 409 means this client's dying/fight view is stale. The existing
+            // listeners refetch the character and the fight state, so the next message
+            // takes the normal path instead of being refused until a reload.
+            window.dispatchEvent(new CustomEvent('combat-state-updated'));
+            if (error.vitalState === 'dead') {
+              await checkRestoredDefeat(sessionId);
+            }
+          }
         }
         setComposerBlocked(false);
         return;

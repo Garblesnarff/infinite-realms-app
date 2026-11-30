@@ -43,10 +43,17 @@ vi.mock('@/contexts/GameContext', () => ({
     },
   }),
 }));
-const characterCtl = vi.hoisted(() => ({
-  character: { id: 'char-1', name: 'The Scholar' } as Record<string, unknown>,
-  dispatch: vi.fn(),
-}));
+const characterCtl = vi.hoisted(() => {
+  const ctl = {
+    character: { id: 'char-1', name: 'The Scholar' } as Record<string, unknown>,
+    dispatch: vi.fn((action: { type?: string; payload?: { character_stats?: unknown } }) => {
+      if (action?.type === 'UPDATE_CHARACTER' && action.payload?.character_stats) {
+        ctl.character = { ...ctl.character, character_stats: action.payload.character_stats };
+      }
+    }),
+  };
+  return ctl;
+});
 
 vi.mock('@/contexts/CharacterContext', () => ({
   useCharacter: () => ({
@@ -250,5 +257,86 @@ describe('useMessageHandlerLogic death save outside a fight (#1811)', () => {
     );
     expect(getAIResponseMock).not.toHaveBeenCalled();
     expect(queueCtl.handleSendMessage).not.toHaveBeenCalled();
+  });
+
+  it('a 409 resyncs vitals and fires combat-state-updated, then a second send goes to the DM', async () => {
+    fetchWithAuthMock.mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: async () => ({
+        error: 'Not dying',
+        inCombat: false,
+        vitalState: 'standing',
+        currentHitPoints: 5,
+      }),
+    });
+    const { result, rerender } = renderHandler();
+    const eventSpy = vi.fn();
+    window.addEventListener('combat-state-updated', eventSpy);
+    await act(async () => {
+      await result.current.handleSendMessage('I try to stand');
+    });
+    expect(sendMessageMock).toHaveBeenCalledWith(
+      expect.objectContaining({ text: "You can't do that now.", sender: 'system', persist: false }),
+    );
+    expect(getAIResponseMock).not.toHaveBeenCalled();
+    expect(queueCtl.handleSendMessage).not.toHaveBeenCalled();
+    expect(eventSpy).toHaveBeenCalled();
+
+    fetchWithAuthMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        roll: 12,
+        successes: 1,
+        failures: 0,
+        vitalState: 'dying',
+        currentHitPoints: 0,
+        maxHitPoints: 12,
+        terminal: false,
+        hours: null,
+        engineLines: [DEATH_LINE],
+        engineCards: [],
+      }),
+    });
+    rerender();
+    await act(async () => {
+      await result.current.handleSendMessage('second message');
+    });
+    expect(queueCtl.handleSendMessage).toHaveBeenCalledWith('second message', undefined);
+    expect(fetchWithAuthMock).toHaveBeenCalledTimes(1);
+    window.removeEventListener('combat-state-updated', eventSpy);
+  });
+
+  it('a 409 that says the hero is already dead restores the fallen end screen', async () => {
+    fetchWithAuthMock.mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: async () => ({
+        error: 'Already dead',
+        inCombat: false,
+        vitalState: 'dead',
+        currentHitPoints: 0,
+      }),
+    });
+    const { result } = renderHandler();
+    checkRestoredDefeatMock.mockClear();
+    await act(async () => {
+      await result.current.handleSendMessage('I try to stand');
+    });
+    expect(checkRestoredDefeatMock).toHaveBeenCalledWith('session-1');
+    expect(getAIResponseMock).not.toHaveBeenCalled();
+    expect(queueCtl.handleSendMessage).not.toHaveBeenCalled();
+  });
+
+  it('a roll answer while dying does not spend a death save', async () => {
+    const { result } = renderHandler();
+    await act(async () => {
+      await result.current.handleSendMessage('17', {
+        intent: 'dice_roll',
+        rollRequestId: 'roll-1',
+      });
+    });
+    expect(fetchWithAuthMock).not.toHaveBeenCalled();
+    expect(queueCtl.handleSendMessage).toHaveBeenCalled();
   });
 });

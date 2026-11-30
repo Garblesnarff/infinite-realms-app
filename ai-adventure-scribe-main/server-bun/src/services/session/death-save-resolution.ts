@@ -34,9 +34,9 @@ export interface DeathSaveResolution {
 }
 
 /** The wake line after three successes, with the engine's 1d4 hours filled in. */
-export function describeOutOfCombatWake(name: string, hours: number): string {
+export function describeOutOfCombatWake(name: string, roll: number, hours: number): string {
   const unit = hours === 1 ? 'hour' : 'hours';
-  return `${name} is stable. After ${hours} ${unit} ${name} wakes with 1 HP.`;
+  return `${name} rolled ${roll} on their death saving throw — the third success. ${name} is stable and wakes ${hours} ${unit} later with 1 HP.`;
 }
 
 export function resolveDeathSave(input: {
@@ -77,8 +77,7 @@ export function resolveDeathSave(input: {
     vitalState = 'standing';
     newCurrentHp = 1;
     hours = input.d4 ?? 0;
-    lines.push(describeDeathSave(input.name, result));
-    lines.push(describeOutOfCombatWake(input.name, hours));
+    lines.push(describeOutOfCombatWake(input.name, input.natural, hours));
   } else {
     vitalState = 'dying';
     newCurrentHp = 0;

@@ -59,7 +59,7 @@ export const deathSaveRoutes = new Elysia()
         .limit(1);
       if (open) {
         set.status = 409;
-        return { error: 'Already in a fight' };
+        return { error: 'Already in a fight', inCombat: true };
       }
 
       const characterId = session.characterId;
@@ -80,6 +80,9 @@ export const deathSaveRoutes = new Elysia()
         set.status = 409;
         return {
           error: current.vitalState === 'dead' ? 'Already dead' : 'Not dying',
+          inCombat: false,
+          vitalState: current.vitalState,
+          currentHitPoints: current.currentHitPoints,
         };
       }
 
@@ -89,7 +92,7 @@ export const deathSaveRoutes = new Elysia()
       } catch (error) {
         if (error instanceof TRPCError && error.code === 'CONFLICT') {
           set.status = 409;
-          return { error: error.message || 'Compare-and-set failed' };
+          return { error: error.message || 'Compare-and-set failed', inCombat: false };
         }
         throw error;
       }

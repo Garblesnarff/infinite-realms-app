@@ -194,7 +194,7 @@ describe('POST /v1/sessions/:id/death-save (#1811)', () => {
     activeFight = true;
     const response = await post('owner-token');
     expect(response.status).toBe(409);
-    expect(await response.json()).toEqual({ error: 'Already in a fight' });
+    expect(await response.json()).toEqual({ error: 'Already in a fight', inCombat: true });
     expect(rollCount).toBe(0);
   });
 
@@ -202,7 +202,12 @@ describe('POST /v1/sessions/:id/death-save (#1811)', () => {
     currentVitals = { ...dying(), currentHitPoints: 8, vitalState: 'standing', isConscious: true };
     const response = await post('owner-token');
     expect(response.status).toBe(409);
-    expect(await response.json()).toEqual({ error: 'Not dying' });
+    expect(await response.json()).toEqual({
+      error: 'Not dying',
+      inCombat: false,
+      vitalState: 'standing',
+      currentHitPoints: 8,
+    });
     expect(rollCount).toBe(0);
   });
 
@@ -233,9 +238,9 @@ describe('POST /v1/sessions/:id/death-save (#1811)', () => {
     expect(body.hours).toBe(2);
     expect(body.terminal).toBe(false);
     expect(body.engineLines).toEqual([
-      'Mira rolled 11 on their death saving throw — the third success. Mira is stable.',
-      'Mira is stable. After 2 hours Mira wakes with 1 HP.',
+      'Mira rolled 11 on their death saving throw — the third success. Mira is stable and wakes 2 hours later with 1 HP.',
     ]);
+    expect((body.engineCards as unknown[]).length).toBe(1);
     expect(rollCount).toBe(2);
   });
 

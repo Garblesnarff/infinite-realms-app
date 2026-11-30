@@ -59,7 +59,7 @@ describe('resolveDeathSave outside a fight (#1811)', () => {
     expect(result.lines[0]).toContain('1 HP');
   });
 
-  it('three successes write the stable line, then the 1d4 wake line, and set 1 HP standing', () => {
+  it('three successes write one wake line and set 1 HP standing', () => {
     const result = resolveDeathSave({
       vitals: dying(2, 1),
       name: 'Mira',
@@ -71,14 +71,15 @@ describe('resolveDeathSave outside a fight (#1811)', () => {
     expect(result.newCurrentHp).toBe(1);
     expect(result.hours).toBe(3);
     expect(result.vitals.isConscious).toBe(true);
-    expect(result.lines[0]).toContain('the third success');
-    expect(result.lines[1]).toBe(describeOutOfCombatWake('Mira', 3));
-    expect(result.lines[1]).toBe('Mira is stable. After 3 hours Mira wakes with 1 HP.');
+    expect(result.lines).toHaveLength(1);
+    expect(result.lines[0]).toBe(
+      'Mira rolled 11 on their death saving throw — the third success. Mira is stable and wakes 3 hours later with 1 HP.',
+    );
   });
 
   it('the wake line uses hour when the 1d4 is 1', () => {
-    expect(describeOutOfCombatWake('Mira', 1)).toBe(
-      'Mira is stable. After 1 hour Mira wakes with 1 HP.',
+    expect(describeOutOfCombatWake('Mira', 11, 1)).toBe(
+      'Mira rolled 11 on their death saving throw — the third success. Mira is stable and wakes 1 hour later with 1 HP.',
     );
   });
 });

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DEATH_SAVE_WIRE_BODY } from '../../../../shared/test-fixtures/death-save-body';
-import { submitDeathSave } from '../death-save-api';
+import { submitDeathSave, DeathSaveRejectedError } from '../death-save-api';
 
 const fetchWithAuthMock = vi.hoisted(() => vi.fn());
 
@@ -38,5 +38,30 @@ describe('submitDeathSave (#1811)', () => {
         body: JSON.stringify(DEATH_SAVE_WIRE_BODY),
       }),
     );
+  });
+
+  it('throws DeathSaveRejectedError on a 409 with fields from the body', async () => {
+    fetchWithAuthMock.mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: async () => ({
+        error: 'Not dying',
+        inCombat: false,
+        vitalState: 'standing',
+        currentHitPoints: 5,
+      }),
+    });
+    let thrown: unknown;
+    try {
+      await submitDeathSave('session-1');
+    } catch (e) {
+      thrown = e;
+    }
+    expect(thrown).toBeInstanceOf(DeathSaveRejectedError);
+    const err = thrown as DeathSaveRejectedError;
+    expect(err.status).toBe(409);
+    expect(err.inCombat).toBe(false);
+    expect(err.vitalState).toBe('standing');
+    expect(err.currentHitPoints).toBe(5);
   });
 });
