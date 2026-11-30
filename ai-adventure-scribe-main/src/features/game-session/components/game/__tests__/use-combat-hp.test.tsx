@@ -100,3 +100,36 @@ describe('useCombatHP session end (#1200)', () => {
     unmount();
   });
 });
+
+describe('useCombatHP follows the engine (#1822)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('reads the new HP when the combat state changes, without waiting for the 5 s poll', async () => {
+    const status = (hp: number) => ({ current_hp: hp, max_hp: 28, temp_hp: 0, is_conscious: true });
+    getCharacterCombatStatusMock.mockResolvedValueOnce(status(28));
+    const { result, unmount } = renderHook(() => useCombatHP('character-1'));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(result.current?.current_hp).toBe(28);
+
+    // The foe's hit: the engine publishes the combat state; the poll has not come round yet.
+    getCharacterCombatStatusMock.mockResolvedValueOnce(status(23));
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent('combat-state-updated'));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(getCharacterCombatStatusMock).toHaveBeenCalledTimes(2);
+    expect(result.current?.current_hp).toBe(23);
+    unmount();
+  });
+});
