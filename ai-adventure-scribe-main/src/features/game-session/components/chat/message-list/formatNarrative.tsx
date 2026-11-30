@@ -4,6 +4,7 @@ import {
   deduplicateNarrativeParagraphs,
   normalizeNarrativeText,
 } from './deduplicate-narrative-paragraphs';
+import { NarrationProse } from './narration-read-along';
 import { sanitizeEmphasisDelimiters } from './sanitize-emphasis';
 import { smartSplitParagraph } from './smart-split-paragraph';
 
@@ -11,6 +12,44 @@ export { sanitizeEmphasisDelimiters };
 
 const DIALOGUE_PATTERN = /^["“][\s\S]*["”]$/;
 const BULLET_PATTERN = /^[-•]/;
+
+const renderBlock = (block: string, index: number): React.ReactNode => {
+  const lines = block
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (!lines.length) return null;
+
+  const allBullets = lines.every((line) => BULLET_PATTERN.test(line));
+  if (allBullets) {
+    return (
+      <ul className="dm-list space-y-2 pl-5 list-disc">
+        {lines.map((line, lineIndex) => (
+          <li key={`li-${index}-${lineIndex}`}>
+            {formatInline(line.replace(BULLET_PATTERN, '').trim())}
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  const isDialogue = lines.length === 1 && DIALOGUE_PATTERN.test(lines[0]);
+  const className = isDialogue ? 'italic text-infinite-teal-light font-serif text-[16px]' : '';
+
+  if (lines.length === 1) {
+    return <p className={className}>{formatInline(lines[0])}</p>;
+  }
+
+  return (
+    <div className={className}>
+      {lines.map((line, lineIndex) => (
+        <p key={`p-${index}-${lineIndex}`} className="mb-3 last:mb-0">
+          {formatInline(line)}
+        </p>
+      ))}
+    </div>
+  );
+};
 
 /**
  * Convert JSON-style backslash-escape sequences that the AI occasionally emits
@@ -72,50 +111,6 @@ const formatInline = (line: string): React.ReactNode[] => {
   return nodes.length ? nodes : [line];
 };
 
-const renderBlock = (block: string, index: number): React.ReactNode => {
-  const lines = block
-    .split(/\n+/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  if (!lines.length) {
-    return null;
-  }
-
-  const allBullets = lines.every((line) => BULLET_PATTERN.test(line));
-  if (allBullets) {
-    return (
-      <ul key={`ul-${index}`} className="dm-list space-y-2 pl-5 list-disc">
-        {lines.map((line, liIndex) => (
-          <li key={`li-${index}-${liIndex}`}>
-            {formatInline(line.replace(BULLET_PATTERN, '').trim())}
-          </li>
-        ))}
-      </ul>
-    );
-  }
-
-  const isDialogue = lines.length === 1 && DIALOGUE_PATTERN.test(lines[0]);
-  const className = isDialogue ? 'italic text-infinite-teal-light font-serif text-[16px]' : '';
-
-  if (lines.length === 1) {
-    return (
-      <p key={`p-${index}`} className={className}>
-        {formatInline(lines[0])}
-      </p>
-    );
-  }
-
-  return (
-    <div key={`block-${index}`} className={className}>
-      {lines.map((line, lineIndex) => (
-        <p key={`p-${index}-${lineIndex}`} className="mb-3 last:mb-0">
-          {formatInline(line)}
-        </p>
-      ))}
-    </div>
-  );
-};
-
 export const formatNarrative = (
   text: string,
 ): { content: React.ReactNode; charCount: number; paragraphCount: number } => {
@@ -171,7 +166,11 @@ export const formatNarrative = (
 
   const nodes = (
     <div className="space-y-4">
-      {normalizedParagraphs.map((block, index) => renderBlock(block, index))}
+      {normalizedParagraphs.map((block, index) => (
+        <NarrationProse key={`block-${index}`} index={index}>
+          {renderBlock(block, index)}
+        </NarrationProse>
+      ))}
     </div>
   );
 
