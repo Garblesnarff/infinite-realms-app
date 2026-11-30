@@ -1,5 +1,9 @@
 import { createContext, useContext, type JSX, type ReactNode } from 'react';
 
+import { formatInline } from './format-inline';
+import { prepareChatDisplayText } from './prepare-chat-display-text';
+import { sanitizeEmphasisDelimiters } from './sanitize-emphasis';
+
 import type { NarrationSegment } from '@/hooks/use-ai-response';
 
 import {
@@ -11,11 +15,21 @@ import { resolveNarrationSegments } from '@/utils/narration-segments';
 const NarrationSegmentsContext = createContext<NarrationSegment[] | null>(null);
 
 type SegmentCarrier = {
+  text?: string;
   narrationSegments?: NarrationSegment[];
   context?: {
     narration_segments?: NarrationSegment[] | null;
   } | null;
 };
+
+const normalizeWhitespace = (value: string): string => value.replace(/\s+/g, ' ').trim();
+
+/** True when the segments are the same words as the prose the bubble already shows. */
+function segmentsMatchShownText(segments: readonly { text: string }[], shown: string): boolean {
+  if (segments.length === 0) return false;
+  const joined = segments.map((segment) => prepareChatDisplayText(segment.text).text).join(' ');
+  return normalizeWhitespace(joined) === normalizeWhitespace(shown);
+}
 
 /** Gives the DM bubble the segments already stored on the message. */
 export function NarrationSegmentsProvider({
@@ -25,21 +39,26 @@ export function NarrationSegmentsProvider({
   message: SegmentCarrier;
   children: ReactNode;
 }): JSX.Element {
-  const segments = resolveNarrationSegments(message) ?? null;
+  const segments = resolveNarrationSegments(message);
+  const shown = prepareChatDisplayText(message.text ?? '').text;
+  const usable = segments && segmentsMatchShownText(segments, shown) ? segments : null;
   return (
-    <NarrationSegmentsContext.Provider value={segments}>
-      {children}
-    </NarrationSegmentsContext.Provider>
+    <NarrationSegmentsContext.Provider value={usable}>{children}</NarrationSegmentsContext.Provider>
   );
 }
 
 const speaking = (highlight: NarrationHighlight, index: number, text: string): boolean =>
   highlight !== null && highlight.index === index && highlight.text === text;
 
+/** Asset tags and emphasis marks, through the same steps as a DM paragraph. */
+function formatSegmentText(text: string): ReactNode {
+  const prepared = sanitizeEmphasisDelimiters(prepareChatDisplayText(text).text);
+  return formatInline(prepared);
+}
+
 /**
- * One paragraph of the DM bubble. When the message has narration_segments, the
- * first block renders those strings as spans. The span whose audio is playing
- * is marked. Without segments, the paragraph is the same text as before.
+ * One paragraph of the DM bubble. Segments replace the paragraphs only when
+ * they are the same words. Otherwise every paragraph stays.
  */
 export function NarrationProse({
   index,
@@ -64,7 +83,7 @@ export function NarrationProse({
               aria-current={isSpeaking ? 'true' : undefined}
               className={isSpeaking ? 'block rounded bg-infinite-gold/20' : 'block'}
             >
-              {segment.text}
+              {formatSegmentText(segment.text)}
             </span>
           );
         })}

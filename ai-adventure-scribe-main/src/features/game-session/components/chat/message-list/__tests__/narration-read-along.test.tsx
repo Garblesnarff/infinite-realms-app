@@ -8,7 +8,8 @@ import {
   setNarrationHighlight,
 } from '@/services/voice/narration-highlight';
 
-const message = {
+const covered = {
+  text: 'The door opens. Come in.',
   context: {
     narration_segments: [
       { type: 'narration' as const, text: 'The door opens.' },
@@ -22,9 +23,14 @@ describe('narration read-along', () => {
     resetNarrationHighlightForTests();
   });
 
-  it('renders narration_segments as spans and marks the one that is speaking', () => {
+  it('shows every paragraph when the segments are not the whole message', () => {
     render(
-      <NarrationSegmentsProvider message={message}>
+      <NarrationSegmentsProvider
+        message={{
+          text: 'The door opens. Come in.\n\nThis paragraph is not a segment.',
+          context: covered.context,
+        }}
+      >
         <NarrationProse index={0}>
           <p>The door opens. Come in.</p>
         </NarrationProse>
@@ -34,9 +40,21 @@ describe('narration read-along', () => {
       </NarrationSegmentsProvider>,
     );
 
+    expect(screen.getByText('The door opens. Come in.')).toBeInTheDocument();
+    expect(screen.getByText('This paragraph is not a segment.')).toBeInTheDocument();
+  });
+
+  it('renders matching narration segments as spans and marks the one that is speaking', () => {
+    render(
+      <NarrationSegmentsProvider message={covered}>
+        <NarrationProse index={0}>
+          <p>The door opens. Come in.</p>
+        </NarrationProse>
+      </NarrationSegmentsProvider>,
+    );
+
     expect(screen.getByText('The door opens.')).toHaveAttribute('data-narration-segment', '0');
     expect(screen.getByText('Come in.')).toHaveAttribute('data-narration-segment', '1');
-    expect(screen.queryByText('This paragraph is not a segment.')).not.toBeInTheDocument();
 
     act(() => {
       setNarrationHighlight(1, 'Come in.');
@@ -44,6 +62,26 @@ describe('narration read-along', () => {
 
     expect(screen.getByText('Come in.')).toHaveAttribute('aria-current', 'true');
     expect(screen.getByText('The door opens.')).not.toHaveAttribute('aria-current');
+  });
+
+  it('formats emphasis and strips an asset tag inside a segment', () => {
+    const text = 'The *gate* holds. [ASSET:scene:gate]';
+    render(
+      <NarrationSegmentsProvider
+        message={{
+          text,
+          context: { narration_segments: [{ type: 'narration' as const, text }] },
+        }}
+      >
+        <NarrationProse index={0}>
+          <p>{text}</p>
+        </NarrationProse>
+      </NarrationSegmentsProvider>,
+    );
+
+    expect(screen.getByText('gate').tagName).toBe('EM');
+    expect(screen.getByText(/holds/)).toBeInTheDocument();
+    expect(screen.queryByText(/ASSET/)).not.toBeInTheDocument();
   });
 
   it('keeps a plain paragraph when the message has no narration segments', () => {

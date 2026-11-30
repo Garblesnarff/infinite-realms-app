@@ -4,6 +4,7 @@ import {
   deduplicateNarrativeParagraphs,
   normalizeNarrativeText,
 } from './deduplicate-narrative-paragraphs';
+import { formatInline } from './format-inline';
 import { NarrationProse } from './narration-read-along';
 import { sanitizeEmphasisDelimiters } from './sanitize-emphasis';
 import { smartSplitParagraph } from './smart-split-paragraph';
@@ -80,35 +81,6 @@ const cleanBrainstorming = (text: string): string => {
   cleaned = cleaned.replace(/<\/?(?:brainstorming|narrative|options)>/gi, '');
 
   return cleaned.trim();
-};
-
-const formatInline = (line: string): React.ReactNode[] => {
-  const nodes: React.ReactNode[] = [];
-  const regex = /\*(.+?)\*/g;
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-
-  while ((match = regex.exec(line)) !== null) {
-    const [fullMatch, inner] = match;
-    if (match.index > lastIndex) {
-      nodes.push(line.slice(lastIndex, match.index));
-    }
-    nodes.push(
-      <em
-        key={`em-${match.index}-${inner}`}
-        className="font-medium italic text-infinite-purple-light"
-      >
-        {inner}
-      </em>,
-    );
-    lastIndex = match.index + fullMatch.length;
-  }
-
-  if (lastIndex < line.length) {
-    nodes.push(line.slice(lastIndex));
-  }
-
-  return nodes.length ? nodes : [line];
 };
 
 export const formatNarrative = (
