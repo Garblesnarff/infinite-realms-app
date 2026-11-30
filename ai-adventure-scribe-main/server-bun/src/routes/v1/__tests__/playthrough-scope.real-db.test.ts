@@ -472,9 +472,9 @@ describeWithDb('a playthrough is one character in one campaign (#2484)', () => {
     const replacement = (Object.keys(IR_VOICES) as string[]).find(
       (id) => id !== 'narrator' && speakers.every((speaker) => speaker.voice_id !== id),
     );
-    expect(replacement).toBeTruthy();
+    if (!replacement) throw new Error('no spare IR voice');
     const npcId = speakers[0].npc_id!;
-    const changed = await setNpcVoice(npcId, userId, replacement!);
+    const changed = await setNpcVoice(npcId, userId, replacement);
     expect(changed.voice_id).toBe(replacement);
     await expect(setNpcVoice(npcId, userId, 'narrator')).rejects.toBeInstanceOf(ValidationError);
     const [savedVoice] = await sql`SELECT voice_id FROM npcs WHERE id = ${npcId}`;
