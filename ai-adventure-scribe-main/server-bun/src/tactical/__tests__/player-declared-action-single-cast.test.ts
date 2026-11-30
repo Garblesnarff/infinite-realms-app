@@ -108,8 +108,7 @@ describe('typed cast grounding (#1391 path 5)', () => {
       (a) => a.actor_id === 'rook' && a.action_type === 'cast_spell',
     );
     expect(playerCasts).toHaveLength(1);
-    expect(playerCasts[0].spell_id).toBe('fire-bolt');
-    expect(playerCasts[0].target_ids).toEqual(['goblin']);
+    expect(playerCasts[0]).toMatchObject({ spell_id: 'fire-bolt', target_ids: ['goblin'] });
     expect(actions.some((a) => a.actor_id === 'goblin' && a.action_type === 'attack')).toBe(true);
   });
 
