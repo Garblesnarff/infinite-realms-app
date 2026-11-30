@@ -379,6 +379,24 @@ export interface StoryMapWriteResult {
  * re-ingest updates rows in place; places the bible no longer has are deleted. Edges have no
  * other references, so they are replaced as a set.
  */
+/**
+ * #1821: one read of story_map_places through the ingest's own client, at the start of a run.
+ * The ingest uses the service-role key; if that role has no grant on the table, PostgREST answers
+ * "Could not find the table ... in the schema cache", which reads like a missing table. Stop
+ * instead with one line that names the table and the grant it needs.
+ */
+export async function checkStoryMapAccess(client: SupabaseClient): Promise<void> {
+  const { error } = await client.from('story_map_places').select('place_key').limit(1);
+  if (error) {
+    throw new Error(
+      `Cannot read public.story_map_places with the service-role key (${error.message}). ` +
+        'The ingest needs GRANT SELECT, INSERT, UPDATE, DELETE on story_map_places, ' +
+        'story_map_edges, story_map_progress and story_map_revealed_edges TO service_role ' +
+        '(#1821, migration 0042).',
+    );
+  }
+}
+
 /** The place keys a campaign's story map has in the database now. Read-only. */
 export async function readStoryMapPlaceKeys(
   client: SupabaseClient,
