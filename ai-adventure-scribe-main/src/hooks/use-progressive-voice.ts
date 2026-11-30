@@ -18,7 +18,7 @@ import React from 'react';
 import { useLocalStorage } from './use-local-storage';
 import { useToast } from './use-toast';
 import { useVoiceAudioControl } from './use-voice-audio-control';
-import { useVoiceProcessing } from './voice/use-voice-processing';
+import { useNarrationOffListener, useVoiceProcessing } from './voice/use-voice-processing';
 
 import type { VoiceSegment } from '@/services/voice-routing';
 
@@ -171,6 +171,8 @@ export const useProgressiveVoice = ({ sessionId }: { sessionId?: string } = {}) 
   React.useEffect(() => {
     stopPlaybackRef.current = stopPlayback;
   }, [stopPlayback]);
+
+  useNarrationOffListener(setIsVoiceEnabled, setState, stopPlaybackRef);
 
   /**
    * Pause current playback without losing state
