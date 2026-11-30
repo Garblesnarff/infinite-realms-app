@@ -3,7 +3,7 @@ import { useState, type JSX } from 'react';
 import { IR_VOICES, type IrVoiceId } from '../../../../shared/npc-voices';
 
 import { issue1784Api } from '@/services/issue-1784-api';
-import { setNpcNarrationMuted } from '@/services/voice/npc-voice-mute';
+import { npcVoiceMuteKey, setNpcNarrationMuted } from '@/services/voice/npc-voice-mute';
 import { previewNpcVoice } from '@/services/voice/npc-voice-preview';
 
 const NPC_VOICE_IDS = (Object.keys(IR_VOICES) as IrVoiceId[]).filter((id) => id !== 'narrator');
@@ -27,7 +27,9 @@ export function NpcVoiceCard({
   voiceId: string;
 }): JSX.Element {
   const [current, setCurrent] = useState(voiceId);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(
+    () => window.localStorage.getItem(npcVoiceMuteKey(campaignId, npcId)) === '1',
+  );
   const [error, setError] = useState<string | null>(null);
 
   return (

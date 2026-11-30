@@ -38,4 +38,10 @@ describe('NpcVoiceCard', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Mute' }));
     expect(window.localStorage.getItem(npcVoiceMuteKey('campaign-1', 'npc-1'))).toBe('1');
   });
+
+  it('opens muted when this browser already muted the NPC', () => {
+    window.localStorage.setItem(npcVoiceMuteKey('campaign-1', 'npc-1'), '1');
+    render(<NpcVoiceCard campaignId="campaign-1" npcId="npc-1" name="Mara" voiceId="fena" />);
+    expect(screen.getByRole('checkbox', { name: 'Mute' })).toBeChecked();
+  });
 });
