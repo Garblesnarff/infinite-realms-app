@@ -33,7 +33,7 @@ import type { Character } from '../../../../db/schema/index';
 // #1803: the two retired duplicate spell rows (Tasha's Hideous Laughter and
 // Tenser's Floating Disk, #254) map to their canonical ids. A save that names a
 // retired id must keep the spell under the canonical id instead of storing the
-// retired id — and, once migration 0042 removes the retired rows, instead of
+// retired id — and, once migration 0043 removes the retired rows, instead of
 // failing on the character_spells -> spells foreign key. The canonical ids carry
 // the same class links as the retired ones (Hideous Laughter: Bard + Wizard, a
 // superset of Tasha's Bard; Floating Disk: Wizard, the same as Tenser's Wizard),

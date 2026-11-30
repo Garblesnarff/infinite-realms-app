@@ -1,5 +1,5 @@
 /**
- * Real-DB test for #1803: migration 0042 removes the two retired duplicate
+ * Real-DB test for #1803: migration 0043 removes the two retired duplicate
  * spell rows and their class_spells links, and leaves the canonical rows and
  * links intact.
  *
@@ -14,8 +14,8 @@
  * The migration runs inside a transaction that is rolled back, so the shared
  * test database is left untouched: the deletes are asserted inside the
  * transaction, and the rows are asserted present again after the rollback.
- * Replay-order correctness (0042 runs after the 20261021 seed re-inserts the
- * rows) is covered by CI itself — scripts/test-migrations.sh pins 0042 last.
+ * Replay-order correctness (0043 runs after the 20261021 seed re-inserts the
+ * rows) is covered by CI itself — scripts/test-migrations.sh pins 0043 last.
  */
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -100,14 +100,14 @@ If you move more than 100 feet away from the disk (typically because it can't mo
 
 const TEST_CLASS_NAME = 'TestBard1803';
 
-describeWithDb('migration 0042_remove_duplicate_spell_rows (#1803)', () => {
+describeWithDb('migration 0043_remove_duplicate_spell_rows (#1803)', () => {
   const db = hasRealDb ? realDb() : (null as never);
   let testClassId = '';
   const testCharacterIds: string[] = [];
 
   async function readMigrationSql(): Promise<string> {
     const migrationPath = fileURLToPath(
-      new URL('../../../../../db/migrations/0042_remove_duplicate_spell_rows.sql', import.meta.url),
+      new URL('../../../../../db/migrations/0043_remove_duplicate_spell_rows.sql', import.meta.url),
     );
     const migrationSql = await readFile(migrationPath, 'utf8');
     expect(migrationSql).toContain(RETIRED_TASHAS_ID);
@@ -192,7 +192,7 @@ describeWithDb('migration 0042_remove_duplicate_spell_rows (#1803)', () => {
 
   it('deletes the retired rows + links and keeps the canonical rows + links', async () => {
     const migrationPath = fileURLToPath(
-      new URL('../../../../../db/migrations/0042_remove_duplicate_spell_rows.sql', import.meta.url),
+      new URL('../../../../../db/migrations/0043_remove_duplicate_spell_rows.sql', import.meta.url),
     );
     const migrationSql = await readFile(migrationPath, 'utf8');
     expect(migrationSql).toContain(RETIRED_TASHAS_ID);

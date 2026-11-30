@@ -1,5 +1,5 @@
 {
-  "id": "b2d0c26a-b7ae-4fd0-827c-7ed1c7a38d06",
+  "id": "c0a11188-9edb-481f-ad43-60924ac805a4",
   "prevId": "bf033c79-4d53-4276-8676-5a89765ccf7a",
   "version": "7",
   "dialect": "postgresql",
@@ -4311,6 +4311,18 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'custom'"
+        },
+        "starter_template_id": {
+          "name": "starter_template_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "starter_title": {
+          "name": "starter_title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",

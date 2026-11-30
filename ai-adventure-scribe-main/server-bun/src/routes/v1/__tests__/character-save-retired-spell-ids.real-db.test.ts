@@ -7,7 +7,7 @@
  * Disk (14bccb17…). The mapping lives in CharacterSpellService.saveCharacterSpells
  * (server-bun/src/services/character/character-spell-service.ts) and runs before
  * validation, so the save keeps the spell under the canonical id — and, once
- * migration 0042 removes the retired rows, instead of failing on the
+ * migration 0043 removes the retired rows, instead of failing on the
  * character_spells -> spells foreign key.
  *
  * Mirrors server-bun/src/routes/v1/__tests__/character-save-canonical-spells.real-db.test.ts
@@ -15,7 +15,7 @@
  * asserts the same stored result. The retired rows need not exist for this test
  * (mapping happens before validation) — it already proves the post-migration
  * world. The migration itself is covered by
- * spell-duplicate-rows-migration-0042.real-db.test.ts.
+ * spell-duplicate-rows-migration-0043.real-db.test.ts.
  */
 import { afterAll, beforeAll, expect, it, mock } from 'bun:test';
 import { eq } from 'drizzle-orm';
