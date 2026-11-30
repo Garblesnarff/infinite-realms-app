@@ -16,7 +16,13 @@ import {
 const PRICE_ID = 'price_test_legend';
 const REUSE_SECONDS = 30 * 60;
 
-type OpenSession = { id: string; url: string; created: number; customer: string };
+type OpenSession = {
+  id: string;
+  url: string;
+  created: number;
+  customer: string;
+  status: string;
+};
 
 const calls = { checkout: 0, customer: 0, list: 0 };
 const openSessions: OpenSession[] = [];
@@ -30,6 +36,8 @@ class StripeMock {
   };
   checkout = {
     sessions: {
+      // Ignores Stripe's status filter on purpose, so a complete session in the
+      // list proves the route checks session.status itself.
       list: async (params: { customer?: string }) => {
         calls.list += 1;
         return { data: openSessions.filter((session) => session.customer === params.customer) };
@@ -41,6 +49,7 @@ class StripeMock {
           url: `https://stripe.test/cs_${calls.checkout}`,
           created: Math.floor(Date.now() / 1000),
           customer: params.customer,
+          status: 'open',
         };
         openSessions.push(session);
         return session;
@@ -154,13 +163,15 @@ describeWithDb('a second Checkout is refused or reused (#1836)', () => {
     await insertUser('refunded', 'refunded', 'sub_refunded');
     await insertUser('pending', null, null);
     await insertUser('stale', null, null);
+    await insertUser('done', null, null);
   });
 
   afterAll(async () => {
     if (!hasRealDb) return;
     await sql`
       DELETE FROM users WHERE id IN (
-        ${ids['past-due']}, ${ids.canceled}, ${ids.refunded}, ${ids.pending}, ${ids.stale}
+        ${ids['past-due']}, ${ids.canceled}, ${ids.refunded}, ${ids.pending}, ${ids.stale},
+        ${ids.done}
       )
     `.catch(() => {});
     await client?.end({ timeout: 5 });
@@ -176,8 +187,8 @@ describeWithDb('a second Checkout is refused or reused (#1836)', () => {
     const res = await pipeline.handle(checkoutRequest('past-due'));
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({
-      error: 'You are already on Legend',
-      code: 'ALREADY_LEGEND',
+      error: 'Your last payment did not go through. Update it in the billing portal.',
+      code: 'PAYMENT_PAST_DUE',
     });
     expect(calls.checkout).toBe(0);
     expect(calls.list).toBe(0);
@@ -217,9 +228,25 @@ describeWithDb('a second Checkout is refused or reused (#1836)', () => {
       url: 'https://stripe.test/cs_old',
       created: Math.floor(Date.now() / 1000) - REUSE_SECONDS - 60,
       customer: `cus_${ids.stale}`,
+      status: 'open',
     });
 
     const res = await pipeline.handle(checkoutRequest('stale'));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ id: 'cs_1', url: 'https://stripe.test/cs_1' });
+    expect(calls.checkout).toBe(1);
+  });
+
+  test('a completed Checkout is not reused', async () => {
+    openSessions.push({
+      id: 'cs_done',
+      url: 'https://stripe.test/cs_done',
+      created: Math.floor(Date.now() / 1000),
+      customer: `cus_${ids.done}`,
+      status: 'complete',
+    });
+
+    const res = await pipeline.handle(checkoutRequest('done'));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ id: 'cs_1', url: 'https://stripe.test/cs_1' });
     expect(calls.checkout).toBe(1);

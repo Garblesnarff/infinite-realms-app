@@ -208,7 +208,10 @@ async function findReusableCheckout(
   const reusable = listed.data
     .filter(
       (session) =>
-        session.created >= cutoff && typeof session.url === 'string' && session.url.length > 0,
+        session.status === 'open' &&
+        session.created >= cutoff &&
+        typeof session.url === 'string' &&
+        session.url.length > 0,
     )
     .sort((a, b) => b.created - a.created)[0];
   if (!reusable?.url) return null;
@@ -264,6 +267,14 @@ const billingUserRoutes = new Elysia()
         }
         if (subscriptionBlocksAnotherCheckout(subscriptionId, subscriptionStatus)) {
           set.status = 409;
+          // past_due still has a subscription. Sending them to Checkout again
+          // would bill them twice. The portal is where the card gets updated.
+          if (String(subscriptionStatus ?? '').toLowerCase() === 'past_due') {
+            return {
+              error: 'Your last payment did not go through. Update it in the billing portal.',
+              code: 'PAYMENT_PAST_DUE',
+            };
+          }
           return { error: 'You are already on Legend', code: 'ALREADY_LEGEND' };
         }
 
