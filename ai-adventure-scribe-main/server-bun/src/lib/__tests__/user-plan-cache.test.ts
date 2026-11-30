@@ -49,6 +49,16 @@ describe('UserPlanCache', () => {
     expect(UserPlanCache.get(userId)).toBe(null);
   });
 
+  it('refuses a write from a generation the delete already replaced', () => {
+    const userId = 'user_123';
+    const generation = UserPlanCache.readGeneration(userId);
+    UserPlanCache.delete(userId);
+    UserPlanCache.setIfCurrent(userId, 'free', generation);
+    expect(UserPlanCache.get(userId)).toBe(null);
+    UserPlanCache.setIfCurrent(userId, 'pro', UserPlanCache.readGeneration(userId));
+    expect(UserPlanCache.get(userId)).toBe('pro');
+  });
+
   it('should handle capacity limit by clearing', () => {
     // Fill up to max entries (1000)
     for (let i = 0; i < 1000; i++) {

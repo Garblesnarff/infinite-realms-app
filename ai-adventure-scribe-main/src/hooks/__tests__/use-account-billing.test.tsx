@@ -1,12 +1,20 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { renderHook, act, waitFor } from '@testing-library/react';
+import { render, renderHook, act, screen, waitFor } from '@testing-library/react';
+import { useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-import { useAccountBilling, ACCOUNT_UPGRADE_PRICE } from '../use-account-billing';
+import { planHasPaidFeatures } from '../../../shared/plan-features';
+import {
+  useAccountBilling,
+  ACCOUNT_UPGRADE_PRICE,
+  LEGEND_RETURN_POLL_MS,
+} from '../use-account-billing';
 
+import { AccountPlanCard } from '@/pages/account/AccountPlanCard';
 import { analytics } from '@/services/analytics';
+
 
 // Mock react-router-dom
 vi.mock('react-router-dom', () => ({
@@ -71,13 +79,62 @@ describe('useAccountBilling', () => {
 
   it('should handle success redirect param', () => {
     mockSearchParams.set('success', 'true');
-    renderHook(() => useAccountBilling('free', refreshUserPlan));
+    const { unmount } = renderHook(() => useAccountBilling('free', refreshUserPlan));
 
     expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('Welcome to Legend tier'));
     expect(analytics.track).toHaveBeenCalledWith('checkout_completed', {
       source: 'stripe_redirect',
     });
     expect(refreshUserPlan).toHaveBeenCalled();
+    unmount();
+  });
+
+  it('shows Legend after a late plan refresh without signing out', async () => {
+    vi.useFakeTimers();
+    mockSearchParams.set('success', 'true');
+    let refreshCalls = 0;
+
+    function LegendReturnHarness(): JSX.Element {
+      const [plan, setPlan] = useState<'free' | 'pro'>('free');
+      const refreshUserPlan = useCallback(() => {
+        refreshCalls += 1;
+        if (refreshCalls >= 2) setPlan('pro');
+      }, []);
+      const billing = useAccountBilling(plan, refreshUserPlan);
+      return (
+        <AccountPlanCard
+          isPro={planHasPaidFeatures(plan)}
+          subscription={billing.subscription}
+          loading={billing.loading}
+          upgradePriceLabel={ACCOUNT_UPGRADE_PRICE.label}
+          onUpgrade={() => {}}
+          onManageSubscription={() => {}}
+        />
+      );
+    }
+
+    try {
+      const view = render(<LegendReturnHarness />);
+      expect(screen.getByText('Free Tier')).toBeInTheDocument();
+      expect(refreshCalls).toBe(1);
+      expect(window.location.href).toBe('');
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(LEGEND_RETURN_POLL_MS);
+      });
+
+      expect(screen.getByText('Legend Tier')).toBeInTheDocument();
+      expect(refreshCalls).toBe(2);
+      expect(window.location.href).toBe('');
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(LEGEND_RETURN_POLL_MS * 3);
+      });
+      expect(refreshCalls).toBe(2);
+      view.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('should handle canceled redirect param', () => {
