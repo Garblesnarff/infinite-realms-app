@@ -14,7 +14,9 @@ interface SupabaseEnv {
 }
 
 export function getSupabaseEnv(): SupabaseEnv {
-  const { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY } = process.env;
+  const { SUPABASE_URL, SUPABASE_ANON_KEY } = process.env;
+  const SUPABASE_SERVICE_ROLE_KEY =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SERVICE_KEY;
   if (!SUPABASE_URL?.trim() || !SUPABASE_ANON_KEY?.trim() || !SUPABASE_SERVICE_ROLE_KEY?.trim()) {
     const missing = Object.entries({ SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY })
       .filter(([, value]) => !value?.trim())

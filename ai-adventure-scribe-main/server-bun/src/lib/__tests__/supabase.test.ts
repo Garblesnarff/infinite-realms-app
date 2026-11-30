@@ -9,7 +9,7 @@ const credentials = {
 
 function runSupabaseImport(
   script: string,
-  env = credentials,
+  env: Record<string, string | undefined> = credentials,
 ): Pick<ReturnType<typeof Bun.spawnSync>, 'exitCode' | 'stdout' | 'stderr'> {
   return Bun.spawnSync({
     cmd: [process.execPath, '--no-env-file', '-e', script],
@@ -21,24 +21,37 @@ function runSupabaseImport(
 }
 
 describe('Supabase server credentials', () => {
-  it('uses each configured key for its own client', () => {
-    const result = runSupabaseImport(`
-      globalThis.fetch = async (_url, options) => {
-        console.log(new Headers(options.headers).get('apikey'));
-        return Response.json([]);
-      };
-      const { supabase, supabaseService } = await import('../supabase.ts');
-      await supabase.from('example').select();
-      await supabaseService.from('example').select();
-    `);
-
-    expect(result.stderr?.toString()).toBe('');
-    expect(result.exitCode).toBe(0);
-    expect(result.stdout?.toString().trim().split('\n')).toEqual([
-      credentials.SUPABASE_ANON_KEY,
+  it.each([
+    [
+      'the canonical key',
       credentials.SUPABASE_SERVICE_ROLE_KEY,
-    ]);
-  });
+      credentials.SUPABASE_SERVICE_ROLE_KEY,
+    ],
+    ['the legacy alias', undefined, credentials.SUPABASE_SERVICE_KEY],
+  ] as const)(
+    'uses %s only for the explicit service client',
+    (_label, canonical, expectedService) => {
+      const result = runSupabaseImport(
+        `
+        globalThis.fetch = async (_url, options) => {
+          console.log(new Headers(options.headers).get('apikey'));
+          return Response.json([]);
+        };
+        const { supabase, supabaseService } = await import('../supabase.ts');
+        await supabase.from('example').select();
+        await supabaseService.from('example').select();
+      `,
+        { ...credentials, SUPABASE_SERVICE_ROLE_KEY: canonical },
+      );
+
+      expect(result.stderr?.toString()).toBe('');
+      expect(result.exitCode).toBe(0);
+      expect(result.stdout?.toString().trim().split('\n')).toEqual([
+        credentials.SUPABASE_ANON_KEY,
+        expectedService,
+      ]);
+    },
+  );
 
   it.each(['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY'] as const)(
     'fails to initialize when %s is missing',
@@ -50,7 +63,12 @@ describe('Supabase server credentials', () => {
           console.error(error.message);
           process.exit(1);
         }`,
-        { ...credentials, [missing]: '' },
+        {
+          ...credentials,
+          SUPABASE_SERVICE_KEY:
+            missing === 'SUPABASE_SERVICE_ROLE_KEY' ? undefined : credentials.SUPABASE_SERVICE_KEY,
+          [missing]: undefined,
+        },
       );
 
       expect(result.exitCode).toBe(1);
