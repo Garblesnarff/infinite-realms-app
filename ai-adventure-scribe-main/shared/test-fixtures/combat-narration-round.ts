@@ -7,7 +7,10 @@
  *  - NPC results: shaped like `npc-turn-runner.ts`'s `advanceNpcTurns` result entries
  *    (action, round, outcomes, engineResult, actorIsPlayer:false, transcriptLines).
  *  - Engine rows: the real `buildNpcEngineMessage` (shared/npc-engine-message), stamped as
- *    the client does in `use-ai-response.ts` (npcResult + combatEncounterId + actionId).
+ *    the client does in `use-ai-response.ts` (npcResult + combatEncounterId + actionId); Boss
+ *    Move rows via `boss-move-window.ts` `writeEngineLineRow` + `storeEngineRow`; cap rows via
+ *    `npc-engine-row.ts` `writeNpcCapRow`; creature rows carry their own result in
+ *    `engineResult.engineRows` as `npc-turn-runner.ts` flattens them.
  *  - Accumulation: `combat-resolution-step.ts` — the hero entry carries the whole intent
  *    result as its `engineResult` (so the drained batch rides inside it), and each batch
  *    result is retained entry by entry with the SAME `engineResult` object reference.
@@ -21,6 +24,12 @@ import { PLAYER_HITS_ENEMY, ENEMY_HITS_PLAYER, ENEMY_HITS_COMPANION } from './en
 import { ENGINE_FACT_NOTE } from '../../src/services/combat/dm-resolved-action';
 
 export const COMBAT_ROUND_SESSION_ID = 'session-combat-round-narration';
+
+export const ROUND_BOSS_MOVE_LINE =
+  'Boss Move: Tail Sweep (legendary) — countered: Brenna braced behind her shield.';
+
+export const ROUND_CAP_LINE =
+  '⚙️ Engine: NPC turn loop stopped after 4 iterations; the encounter remains paused for safety.';
 
 const hero = (id: string, name: string, maxHp: number) => ({
   id,
@@ -121,10 +130,52 @@ const engineRowFor = (
   };
 };
 
+const bossMoveRowFor = (round: number) => {
+  const text = ROUND_BOSS_MOVE_LINE;
+  const actionId = `boss:enc-round:${round}:foe-1:legendary`;
+  return {
+    id: `boss-row-enc-round-${round}`,
+    sequence: 99 + round,
+    text,
+    kind: 'npc' as const,
+    actionId,
+    sessionId: COMBAT_ROUND_SESSION_ID,
+    timestamp: '2026-10-20T03:30:00.000Z',
+    context: {
+      intent: 'combat_npc_result',
+      round,
+      combatEngineBlocks: [{ sequence: 0, round, source: 'npc', lines: [text], cards: [] }],
+      combatEncounterId: 'enc-round',
+      actionId,
+    },
+  };
+};
+
+const capRowFor = (round: number) => {
+  const text = ROUND_CAP_LINE;
+  return {
+    id: `cap-row-enc-round-${round}`,
+    sequence: 200 + round,
+    text,
+    kind: 'npc' as const,
+    actionId: 'cap:1:foe-4',
+    sessionId: COMBAT_ROUND_SESSION_ID,
+    timestamp: '2026-10-20T03:30:00.000Z',
+    context: {
+      intent: 'combat_npc_result',
+      round,
+      combatEngineBlocks: [{ sequence: 0, round, source: 'npc', lines: [text], cards: [] }],
+      combatEncounterId: 'enc-round',
+      actionId: 'cap:1:foe-4',
+    },
+  };
+};
+
 const makeBatch = (
   foesInBatch: ReturnType<typeof foe>[],
   heroTargets: ReturnType<typeof hero>[],
   round: number,
+  options?: { includeBossMove?: boolean },
 ) => {
   // The first foe in a batch hits with ENEMY_HITS_PLAYER, any later one with ENEMY_HITS_COMPANION.
   const resultsFixed = foesInBatch.map((f, i) => {
@@ -132,9 +183,20 @@ const makeBatch = (
     const target = heroTargets[i % heroTargets.length];
     return npcResultFor(f, target, round, base as Record<string, unknown>);
   });
-  const engineRows = resultsFixed.map((r, i) =>
+  const creatureRows = resultsFixed.map((r, i) =>
     engineRowFor(foesInBatch[i], r, heroTargets[i % heroTargets.length], round),
   );
+  // Each creature result carries its own row (npc-turn-runner flattens these into the batch rows).
+  // The row is built from the plain result first, so its context.npcResult has no engineRows.
+  resultsFixed.forEach((r, i) => {
+    r.engineResult = {
+      ...(r.engineResult as Record<string, unknown>),
+      engineRows: [creatureRows[i]],
+    };
+  });
+  const engineRows = options?.includeBossMove
+    ? [bossMoveRowFor(round), ...creatureRows]
+    : creatureRows;
   const batch = {
     results: resultsFixed,
     currentParticipant: {
@@ -153,7 +215,7 @@ const makeBatch = (
   return { batch, results: resultsFixed, engineRows };
 };
 
-export function buildCombatRoundResolvedActions(): {
+export function buildCombatRoundResolvedActions(options?: { capReached?: boolean }): {
   resolvedActions: Array<Record<string, unknown>>;
   roster: Array<Record<string, unknown>>;
 } {
@@ -165,7 +227,9 @@ export function buildCombatRoundResolvedActions(): {
     ROUND_HERO_PLAYER,
     FOES[0],
   );
-  const playerBatch = makeBatch([FOES[0], FOES[1]], [ROUND_HERO_PLAYER, ROUND_HERO_A], 1);
+  const playerBatch = makeBatch([FOES[0], FOES[1]], [ROUND_HERO_PLAYER, ROUND_HERO_A], 1, {
+    includeBossMove: true,
+  });
   const playerIntentResult = {
     ...playerHit,
     npcTurns: playerBatch.batch,
@@ -224,6 +288,12 @@ export function buildCombatRoundResolvedActions(): {
     FOES[3],
   );
   const companionBBatch = makeBatch([FOES[3]], [ROUND_HERO_PLAYER], 1);
+  if (options?.capReached) {
+    companionBBatch.batch.capReached = true;
+    companionBBatch.batch.transcriptLines = [ROUND_CAP_LINE];
+    companionBBatch.batch.engineRows = [...companionBBatch.batch.engineRows, capRowFor(1)];
+    companionBBatch.engineRows = companionBBatch.batch.engineRows;
+  }
   const companionBIntentResult = {
     ...companionBHit,
     npcTurns: companionBBatch.batch,

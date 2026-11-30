@@ -37,7 +37,9 @@
  *
  * Measured with these producers: 1 creature ≈ 11,005 chars (fits), 2 ≈ 20,916
  * (422), 4 ≈ 40,739 (422). A dying turn is the worst case precisely because the
- * death-save entry embeds the whole drain.
+ * death-save entry embeds the whole drain. Since #905 the fixture also gives each
+ * creature result its own row, as npc-turn-runner does: 1 ≈ 17,787, 2 ≈ 34,326,
+ * 4 ≈ 67,405.
  */
 import { buildNpcEngineMessage } from '../npc-engine-message';
 import { ENEMY_STRIKES_DOWNED_PLAYER } from './engine-results';
@@ -148,8 +150,14 @@ export function buildDeathSaveResolvedActions(
 ): { resolvedActions: Array<Record<string, unknown>>; roster: Array<Record<string, unknown>> } {
   const combatEnded = options?.combatEnded ?? false;
   const monsters = Array.from({ length: monsterCount }, (_, i) => monster(i + 1));
-  const results = monsters.map((m) => npcResultFor(m, 9));
-  const engineRows = monsters.map((m, i) => engineRowFor(m, results[i], 9));
+  const plainResults = monsters.map((m) => npcResultFor(m, 9));
+  const engineRows = monsters.map((m, i) => engineRowFor(m, plainResults[i], 9));
+  // #905: each creature's result carries its own row, as npc-turn-runner's results do (it
+  // flattens them into the batch's engineRows). The row is built from the plain result first.
+  const results = plainResults.map((result, i) => ({
+    ...result,
+    engineResult: { ...result.engineResult, engineRows: [engineRows[i]] },
+  }));
   const batch = {
     results,
     currentParticipant: {
@@ -221,9 +229,9 @@ export function buildDeathSaveResolvedActions(
 /**
  * The JSON string `narrate()` hands to `AIService.chatWithDM` as `message` for a
  * death-save turn in a fight with `monsterCount` creatures still standing, as it
- * was before #905. It keeps the per-entry `dmFacingResolvedAction` mapping on
- * purpose: the #874 transport tests need a payload over the 20000-char cap, and
- * this untrimmed one is it. `narrate()` itself now sends
+ * was sent before #905. It keeps that per-entry `dmFacingResolvedAction` mapping
+ * on purpose: the #874 transport tests need a payload over the 20000-char cap,
+ * and this untrimmed one is it. `narrate()` itself now sends
  * `dmFacingResolvedActions`, which drops the duplicates (#905).
  */
 export function buildDeathSaveNarrationPayload(monsterCount = 4): string {
