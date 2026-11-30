@@ -1,10 +1,12 @@
 /**
- * The player shell selects in-browser Kokoro when no voice mode is saved, so the
- * first Listen does not post to the metered premium route. Kokoro is stubbed.
+ * The player shell reads the account plan. Free uses Kokoro and does not post to
+ * the metered route. Legend stays on that route. Kokoro is stubbed.
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const authPlan = vi.hoisted(() => ({ plan: 'free' as string | null }));
 
 vi.mock('@/lib/logger', () => ({
   default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -24,6 +26,10 @@ vi.mock('../../services/voice/kokoro-provider', () => ({
   },
 }));
 
+vi.mock('@/contexts/AuthContext', () => ({
+  useOptionalAuth: () => ({ userPlan: authPlan.plan, userPlanLoading: false }),
+}));
+
 vi.mock('@/services/auth/TokenService', async (importOriginal) =>
   (await import('@/test/token-service-mock')).createTokenServiceMock(importOriginal, {
     getAuthHeaders: vi.fn(() => ({ Authorization: 'Bearer jwt' })),
@@ -34,7 +40,8 @@ import { KokoroProvider } from '../../services/voice/kokoro-provider';
 
 import { VoiceProvider, useVoiceContext } from '@/contexts/VoiceContext';
 import { markAuthReady } from '@/lib/auth-gate';
-import { reloadVoiceModeStatus, setVoiceMode } from '@/services/voice/voice-mode-store';
+import { VoiceAudioService } from '@/services/voice/voice-audio-service';
+import { reloadVoiceModeStatus, setNarrationAccountPlan } from '@/services/voice/voice-mode-store';
 
 class FakeAudio {
   src = '';
@@ -85,11 +92,16 @@ const Speaker: React.FC = () => {
 };
 
 describe('VoiceProvider free narration default', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    // The previous Listen can finish caching after its assertion returns.
+    await new Promise((resolve) => setTimeout(resolve, 0));
     markAuthReady();
+    authPlan.plan = 'free';
     window.localStorage.clear();
     window.sessionStorage.clear();
+    setNarrationAccountPlan(undefined);
     reloadVoiceModeStatus();
+    VoiceAudioService.clearAudioCache();
     vi.stubGlobal('fetch', vi.fn(fetchStub));
     vi.stubGlobal('Audio', FakeAudio);
     URL.createObjectURL = vi.fn(() => 'blob:http://localhost/audio');
@@ -110,7 +122,7 @@ describe('VoiceProvider free narration default', () => {
       </VoiceProvider>,
     );
 
-    expect(window.localStorage.getItem('progressive-voice-mode')).toBe('"standard"');
+    expect(window.localStorage.getItem('progressive-voice-mode')).toBeNull();
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'speak' }));
@@ -122,16 +134,14 @@ describe('VoiceProvider free narration default', () => {
     expect(urls.some((url) => url.includes('/v1/ai-proxy/voice/'))).toBe(false);
   });
 
-  it('leaves an explicit premium choice on the metered route', async () => {
-    setVoiceMode('premium');
+  it('keeps Legend on the metered route when no mode is saved', async () => {
+    authPlan.plan = 'pro';
 
     render(
-      <VoiceProvider sessionId="session-premium">
+      <VoiceProvider sessionId="session-legend">
         <Speaker />
       </VoiceProvider>,
     );
-
-    expect(window.localStorage.getItem('progressive-voice-mode')).toBe('"premium"');
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'speak' }));

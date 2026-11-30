@@ -3,7 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { KokoroProvider, resolveStandardEngine } from '../kokoro-provider';
 import { VoiceAudioService } from '../voice-audio-service';
-import { getVoiceModeStatus, reloadVoiceModeStatus, setVoiceMode } from '../voice-mode-store';
+import {
+  getVoiceModeStatus,
+  reloadVoiceModeStatus,
+  setNarrationAccountPlan,
+  setVoiceMode,
+} from '../voice-mode-store';
 
 import type { VoiceSegment } from '@/services/voice-routing';
 
@@ -55,6 +60,7 @@ describe('VoiceAudioService provider selection', () => {
     vi.clearAllMocks();
     window.localStorage.clear();
     window.sessionStorage.clear();
+    setNarrationAccountPlan(undefined);
     reloadVoiceModeStatus();
     VoiceAudioService.clearAudioCache();
     global.fetch = vi.fn() as unknown as typeof fetch;
@@ -66,18 +72,42 @@ describe('VoiceAudioService provider selection', () => {
     window.sessionStorage.clear();
   });
 
-  it('uses premium (ElevenLabs) by default', async () => {
+  it('uses premium by default for Legend and Standard for Free', async () => {
+    setNarrationAccountPlan('pro');
     premiumResponds(200);
 
-    const result = await VoiceAudioService.generateAudio(segment);
+    const legend = await VoiceAudioService.generateAudio(segment);
 
     expect(global.fetch).toHaveBeenCalledWith(
       expect.stringContaining('/v1/ai-proxy/voice/dfZGXKiIzjizWtJ0NgPy'),
       expect.anything(),
     );
     expect(KokoroProvider.generateAudio).not.toHaveBeenCalled();
-    expect(result.provider).toBe('elevenlabs');
-    expect(result.audioUrl).toBe('blob:premium');
+    expect(legend.provider).toBe('elevenlabs');
+    expect(legend.audioUrl).toBe('blob:premium');
+
+    vi.mocked(global.fetch).mockClear();
+    vi.mocked(KokoroProvider.generateAudio).mockClear();
+    VoiceAudioService.clearAudioCache();
+    setNarrationAccountPlan('free');
+
+    const free = await VoiceAudioService.generateAudio(segment);
+
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(KokoroProvider.generateAudio).toHaveBeenCalled();
+    expect(free.provider).toBe('kokoro');
+    expect(free.audioUrl).toBe('blob:kokoro');
+  });
+
+  it('keeps a free account on Standard even when premium was saved', async () => {
+    setVoiceMode('premium');
+    setNarrationAccountPlan('free');
+    premiumResponds(200);
+
+    const result = await VoiceAudioService.generateAudio(segment);
+
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(result.provider).toBe('kokoro');
   });
 
   it('uses Standard (Kokoro) when the player setting is Standard, without calling premium', async () => {

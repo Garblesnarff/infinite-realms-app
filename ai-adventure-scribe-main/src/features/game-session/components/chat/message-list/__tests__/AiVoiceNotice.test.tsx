@@ -1,5 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const authPlan = vi.hoisted(() => ({ plan: null as string | null }));
+
+vi.mock('@/contexts/AuthContext', () => ({
+  useOptionalAuth: () => ({ userPlan: authPlan.plan, userPlanLoading: false }),
+}));
 
 import { AiVoiceNotice } from '../AiVoiceNotice';
 
@@ -12,6 +18,7 @@ import {
 
 describe('AiVoiceNotice', () => {
   beforeEach(() => {
+    authPlan.plan = null;
     window.localStorage.clear();
     reloadVoiceModeStatus();
   });
@@ -37,6 +44,13 @@ describe('AiVoiceNotice', () => {
 
     expect(window.localStorage.getItem(NARRATION_ENABLED_KEY)).toBe('0');
     expect(window.localStorage.getItem(AI_VOICE_NOTICE_KEY)).toBe('1');
+    expect(screen.queryByText(/These voices are AI/)).not.toBeInTheDocument();
+  });
+
+  it('stays hidden for a Legend account still on premium', () => {
+    authPlan.plan = 'pro';
+    render(<AiVoiceNotice />);
+
     expect(screen.queryByText(/These voices are AI/)).not.toBeInTheDocument();
   });
 

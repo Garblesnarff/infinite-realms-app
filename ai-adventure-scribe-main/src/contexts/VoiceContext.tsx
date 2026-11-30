@@ -2,9 +2,10 @@ import React, { createContext, useContext, useState, useCallback, useMemo } from
 
 import type { NarrationSegment } from '@/hooks/use-ai-response';
 
+import { useOptionalAuth } from '@/contexts/AuthContext';
 import { convertNarrationToAISegments } from '@/features/game-session/components/audio/voice-utils';
 import { useProgressiveVoice } from '@/hooks/use-progressive-voice';
-import { ensureFreeNarrationDefault } from '@/services/voice/voice-mode-store';
+import { setNarrationAccountPlan } from '@/services/voice/voice-mode-store';
 import { extractNarrativeContent } from '@/utils/parseMessageOptions';
 
 interface VoiceContextType {
@@ -49,12 +50,9 @@ export function VoiceProvider({ children, sessionId }: VoiceProviderProps) {
     text: string;
     narrationSegments?: NarrationSegment[];
   } | null>(null);
-  // Before any Listen. A missing key is Premium on the service; the shell writes Standard.
-  const freeDefaultRef = React.useRef(false);
-  if (!freeDefaultRef.current) {
-    freeDefaultRef.current = true;
-    ensureFreeNarrationDefault();
-  }
+  // Paid plans stay on Premium. Any other known plan, including one still loading, uses Kokoro.
+  const auth = useOptionalAuth();
+  if (auth) setNarrationAccountPlan(auth.userPlan);
 
   // Use the existing progressive voice hook
   const {

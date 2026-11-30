@@ -1,8 +1,11 @@
 import { Info } from 'lucide-react';
 import React from 'react';
 
+import { planDefaultsToPremiumVoice } from '../../../../../../shared/plan-features';
+
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { useOptionalAuth } from '@/contexts/AuthContext';
 import { useVoiceModeStatus } from '@/hooks/voice/use-voice-mode';
 import {
   AI_NOTICE_DISMISS_EVENT,
@@ -17,7 +20,8 @@ import {
  * A browser that cannot run Kokoro gets a separate note and stays silent.
  */
 export const AiVoiceNotice: React.FC = () => {
-  const { kokoroUnavailable } = useVoiceModeStatus();
+  const { kokoroUnavailable, mode, fallbackReason } = useVoiceModeStatus();
+  const auth = useOptionalAuth();
   const [dismissed, setDismissed] = React.useState(isAiVoiceNoticeDismissed);
 
   React.useEffect(() => {
@@ -25,6 +29,10 @@ export const AiVoiceNotice: React.FC = () => {
     window.addEventListener(AI_NOTICE_DISMISS_EVENT, onDismiss);
     return () => window.removeEventListener(AI_NOTICE_DISMISS_EVENT, onDismiss);
   }, []);
+
+  const onPremium =
+    planDefaultsToPremiumVoice(auth?.userPlan) && mode === 'premium' && fallbackReason === null;
+  if (onPremium) return null;
 
   if (kokoroUnavailable) {
     return (

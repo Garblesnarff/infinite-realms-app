@@ -4,13 +4,16 @@
  * Which voice the player gets, shared by VoiceAudioService (non-React) and the
  * player UI (via useVoiceModeStatus). Persistence:
  * - mode ("premium" | "standard"): localStorage, JSON-encoded like useLocalStorage.
- *   A missing key stays Premium for the audio service and its tests. The player
- *   shell calls ensureFreeNarrationDefault(), which writes Standard when the key
- *   is absent, so a first Listen uses in-browser Kokoro and does not bill.
+ *   A missing key is Premium until the player shell reports the account plan.
+ *   Legend (and the other paid plans) then stay on Premium. Every other account
+ *   uses Standard even if a premium value was saved. Callers that never report
+ *   a plan, including the premium fallback tests, keep Premium.
  *   "Off" is the existing 'progressive-voice-enabled' flag, not a third mode.
  * - premium fallback (429/503 switched this session to Standard): sessionStorage.
  * - standard engine (device check result): localStorage, remembered per device.
  */
+
+import { planDefaultsToPremiumVoice } from '../../../shared/plan-features';
 
 import logger from '@/lib/logger';
 
@@ -120,23 +123,23 @@ export function setVoiceMode(mode: VoiceMode): void {
 }
 
 /**
- * Player shell only. A browser with no saved mode gets Standard (Kokoro, $0).
- * An explicit premium or standard choice is left alone. Callers that never
- * mount the shell, including the premium fallback tests, keep Premium.
+ * undefined: no account plan has been reported (service tests keep Premium).
+ * null: the shell is mounted and the plan is not loaded yet, so narration
+ * stays on Standard and does not bill.
  */
-export function ensureFreeNarrationDefault(): void {
-  try {
-    if (typeof window === 'undefined') return;
-    if (window.localStorage.getItem(VOICE_MODE_KEY) !== null) return;
-    setVoiceMode('standard');
-  } catch (error) {
-    logger.warn('Could not select the free narration default:', error);
-  }
+let accountPlan: string | null | undefined = undefined;
+
+/** The player shell reports the plan from shared/plan-features. */
+export function setNarrationAccountPlan(plan: string | null | undefined): void {
+  accountPlan = plan;
 }
 
 /** True when segments should come from the Standard voice right now. */
 export function isStandardVoiceActive(): boolean {
-  return status.mode === 'standard' || status.fallbackReason !== null;
+  if (status.fallbackReason !== null) return true;
+  if (status.mode === 'standard') return true;
+  if (accountPlan !== undefined && !planDefaultsToPremiumVoice(accountPlan)) return true;
+  return false;
 }
 
 /** Returns true only for the call that switched the session over. */
