@@ -7,8 +7,7 @@
  */
 
 import { type VoiceSegment, hashCharacterName } from '../voice-routing';
-
-import { readVoiceRate } from '@/features/settings/voice-preferences';
+import { readNarrationSpeed } from './narration-speed';
 
 export function hasSpeechSynthesis(): boolean {
   return (
@@ -32,7 +31,7 @@ export function speakSegment(segment: VoiceSegment, signal?: AbortSignal): Promi
 
   return new Promise<void>((resolve) => {
     const utterance = new SpeechSynthesisUtterance(segment.text);
-    utterance.rate = readVoiceRate();
+    utterance.rate = readNarrationSpeed();
     const voice = pickVoice(segment.voiceCategory ?? 'narrator');
     if (voice) utterance.voice = voice;
 

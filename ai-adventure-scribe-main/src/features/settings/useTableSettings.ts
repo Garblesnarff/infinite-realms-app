@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import {
   DEFAULT_TABLE_SETTINGS,
@@ -8,6 +8,7 @@ import {
 } from './table-settings';
 
 import { useAuth } from '@/contexts/AuthContext';
+import { setNarrationSpeedUser } from '@/services/voice/narration-speed';
 
 /** Settings for the signed-in user. Without a user, the defaults apply and nothing is saved. */
 export const useTableSettings = (): {
@@ -16,9 +17,20 @@ export const useTableSettings = (): {
 } => {
   const { user } = useAuth();
   const userId = user?.id ?? null;
+  // Play can start in this same turn, before the effect below runs.
+  setNarrationSpeedUser(userId);
   const [settings, setSettings] = useState<TableSettings>(() =>
     userId ? readTableSettings(userId) : { ...DEFAULT_TABLE_SETTINGS },
   );
+
+  useEffect(() => {
+    setNarrationSpeedUser(userId);
+    const sync = (): void => {
+      setSettings(userId ? readTableSettings(userId) : { ...DEFAULT_TABLE_SETTINGS });
+    };
+    window.addEventListener('ir-table-settings', sync);
+    return () => window.removeEventListener('ir-table-settings', sync);
+  }, [userId]);
 
   const updateSettings = (patch: Partial<TableSettings>): void => {
     const next = { ...settings, ...patch };

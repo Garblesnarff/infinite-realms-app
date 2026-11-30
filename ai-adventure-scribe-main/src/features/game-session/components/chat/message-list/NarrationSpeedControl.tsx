@@ -1,26 +1,14 @@
-import { useEffect, useState, type JSX } from 'react';
+import type { JSX } from 'react';
 
 import { NARRATION_SPEEDS } from '@/features/settings/table-settings';
-import {
-  VOICE_RATE_KEY,
-  readVoiceRate,
-  writeVoiceNumber,
-} from '@/features/settings/voice-preferences';
+import { useTableSettings } from '@/features/settings/useTableSettings';
 
 /**
- * The three narration speeds, on the DM voice row. Same key the audio element
- * and speech synthesis read at play time, and the same three rates as Table settings.
+ * The three narration speeds, on the DM voice row. Same Table setting the
+ * settings sheet writes, and the same value playback reads.
  */
 export function NarrationSpeedControl(): JSX.Element {
-  const [speed, setSpeed] = useState(() => readVoiceRate());
-
-  useEffect(() => {
-    const onStorage = (event: StorageEvent): void => {
-      if (event.key === VOICE_RATE_KEY) setSpeed(readVoiceRate());
-    };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, []);
+  const { settings, updateSettings } = useTableSettings();
 
   return (
     <div role="radiogroup" aria-label="Narration speed" className="flex gap-1">
@@ -29,13 +17,10 @@ export function NarrationSpeedControl(): JSX.Element {
           key={value}
           type="button"
           role="radio"
-          aria-checked={speed === value}
-          onClick={() => {
-            writeVoiceNumber(VOICE_RATE_KEY, value);
-            setSpeed(value);
-          }}
+          aria-checked={settings.narrationSpeed === value}
+          onClick={() => updateSettings({ narrationSpeed: value })}
           className={`min-h-8 rounded border px-1.5 text-xs [body.ir-table-look_&]:!text-[#2a1a0c] ${
-            speed === value
+            settings.narrationSpeed === value
               ? 'border-infinite-gold text-infinite-gold'
               : 'border-white/20 text-white/70'
           }`}

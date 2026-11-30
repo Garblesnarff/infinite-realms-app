@@ -7,6 +7,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { useVoiceAudioControl } from '../use-voice-audio-control';
 
+import { readTableSettings, writeTableSettings } from '@/features/settings/table-settings';
+import { setNarrationSpeedUser } from '@/services/voice/narration-speed';
+
 // Mock logger
 vi.mock('@/lib/logger', () => ({
   default: {
@@ -56,6 +59,7 @@ describe('useVoiceAudioControl', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
+    setNarrationSpeedUser(null);
     mockAudioInstances = [];
 
     // Setup global Audio mock
@@ -152,7 +156,8 @@ describe('useVoiceAudioControl', () => {
   });
 
   it('sets playbackRate from the stored narration speed', async () => {
-    window.localStorage.setItem('progressive-voice-rate', JSON.stringify(1.25));
+    setNarrationSpeedUser('user-a');
+    writeTableSettings('user-a', { ...readTableSettings('user-a'), narrationSpeed: 1.25 });
     const { result } = renderHook(() => useVoiceAudioControl());
     const segment = {
       character: 'Narrator',

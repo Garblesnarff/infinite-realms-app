@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { VoiceSegment } from '@/services/voice-routing';
 
-import { VOICE_RATE_KEY } from '@/features/settings/voice-preferences';
+import { readTableSettings, writeTableSettings } from '@/features/settings/table-settings';
+import { setNarrationSpeedUser } from '@/services/voice/narration-speed';
 import { speakSegment } from '@/services/voice/speech-synthesis-voice';
 
 const line: VoiceSegment = {
@@ -30,6 +31,7 @@ describe('speakSegment narration speed', () => {
   beforeEach(() => {
     spoken.length = 0;
     window.localStorage.clear();
+    setNarrationSpeedUser('user-a');
     vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance);
     vi.stubGlobal('speechSynthesis', {
       getVoices: () => [],
@@ -47,7 +49,7 @@ describe('speakSegment narration speed', () => {
   });
 
   it('uses the stored narration speed as utterance.rate', async () => {
-    window.localStorage.setItem(VOICE_RATE_KEY, JSON.stringify(0.75));
+    writeTableSettings('user-a', { ...readTableSettings('user-a'), narrationSpeed: 0.75 });
     await speakSegment(line);
     expect(spoken[0]?.rate).toBe(0.75);
   });
