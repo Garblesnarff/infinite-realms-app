@@ -139,3 +139,45 @@ export function dmFacingResolvedAction(
       : withoutAttackFields(engineResult),
   };
 }
+
+/**
+ * The whole `authoritativeCombatResults` list as the DM reads it (#905). Each entry is mapped by
+ * `dmFacingResolvedAction` first, so its `engineFact` comes from the full engine result; then two
+ * copies the model already has are dropped. The narration model is the only reader of this JSON.
+ *
+ * - `engineResult.engineRows`: the chat rows the client prints. Their facts are the entries'
+ *   `engineFact`s.
+ * - `engineResult.npcTurns`: the creature turns the server ran with this action. The resolution
+ *   step also keeps each of those results as its own entry, with the same `engineResult` object.
+ *   It is dropped only when every one of its results is such an entry. A death save that ended
+ *   the fight is never kept entry by entry, so there `npcTurns` stays, without its rows.
+ */
+export function dmFacingResolvedActions(
+  entries: readonly Record<string, unknown>[],
+  roster: readonly EngineRosterEntry[] = [],
+): Record<string, unknown>[] {
+  const retainedNpcResults = new Set<unknown>();
+  for (const entry of entries) {
+    if (entry.actorIsPlayer === false && isRecord(entry.engineResult)) {
+      retainedNpcResults.add(entry.engineResult);
+    }
+  }
+  const isRetained = (result: unknown): boolean =>
+    isRecord(result) &&
+    isRecord(result.engineResult) &&
+    retainedNpcResults.has(result.engineResult);
+  return entries.map((entry) => {
+    const mapped = dmFacingResolvedAction(entry, roster);
+    if (!isRecord(mapped.engineResult)) return mapped;
+    const { engineRows: _rows, npcTurns, ...engineResult } = mapped.engineResult;
+    if (!isRecord(npcTurns) || !Array.isArray(npcTurns.results)) {
+      return {
+        ...mapped,
+        engineResult: npcTurns === undefined ? engineResult : { ...engineResult, npcTurns },
+      };
+    }
+    if (npcTurns.results.every(isRetained)) return { ...mapped, engineResult };
+    const { engineRows: _batchRows, ...batch } = npcTurns;
+    return { ...mapped, engineResult: { ...engineResult, npcTurns: batch } };
+  });
+}

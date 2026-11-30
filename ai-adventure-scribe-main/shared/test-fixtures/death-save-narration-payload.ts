@@ -136,10 +136,17 @@ const engineRowFor = (
 };
 
 /**
- * The JSON string `narrate()` hands to `AIService.chatWithDM` as `message` for a
- * death-save turn in a fight with `monsterCount` creatures still standing.
+ * The `resolvedActions` and roster the resolution step holds for a death-save turn
+ * in a fight with `monsterCount` creatures still standing (#905). With
+ * `combatEnded`, the fight ended on the save: the resolution step returns before
+ * the turn boundary, so the drained batch is never retained entry by entry and
+ * lives only inside the death-save entry's `engineResult.npcTurns`.
  */
-export function buildDeathSaveNarrationPayload(monsterCount = 4): string {
+export function buildDeathSaveResolvedActions(
+  monsterCount = 4,
+  options?: { combatEnded?: boolean },
+): { resolvedActions: Array<Record<string, unknown>>; roster: Array<Record<string, unknown>> } {
+  const combatEnded = options?.combatEnded ?? false;
   const monsters = Array.from({ length: monsterCount }, (_, i) => monster(i + 1));
   const results = monsters.map((m) => npcResultFor(m, 9));
   const engineRows = monsters.map((m, i) => engineRowFor(m, results[i], 9));
@@ -152,7 +159,7 @@ export function buildDeathSaveNarrationPayload(monsterCount = 4): string {
       vitalState: 'dying',
     },
     round: 10,
-    combatEnded: false,
+    combatEnded,
     iterationCount: monsterCount,
     iterationCap: (monsterCount + 1) * 2,
     capReached: false,
@@ -198,12 +205,29 @@ export function buildDeathSaveNarrationPayload(monsterCount = 4): string {
       outcomes: [],
       engineResult: intentResult,
     },
-    ...batch.results.map(({ transcriptLines: _dropped, ...result }) => ({
-      ...result,
-      actorIsPlayer: false,
-    })),
   ];
+  if (!combatEnded) {
+    resolvedActions.push(
+      ...batch.results.map(({ transcriptLines: _dropped, ...result }) => ({
+        ...result,
+        actorIsPlayer: false,
+      })),
+    );
+  }
   const roster = [DYING_CLERIC, ...monsters];
+  return { resolvedActions, roster };
+}
+
+/**
+ * The JSON string `narrate()` hands to `AIService.chatWithDM` as `message` for a
+ * death-save turn in a fight with `monsterCount` creatures still standing, as it
+ * was before #905. It keeps the per-entry `dmFacingResolvedAction` mapping on
+ * purpose: the #874 transport tests need a payload over the 20000-char cap, and
+ * this untrimmed one is it. `narrate()` itself now sends
+ * `dmFacingResolvedActions`, which drops the duplicates (#905).
+ */
+export function buildDeathSaveNarrationPayload(monsterCount = 4): string {
+  const { resolvedActions, roster } = buildDeathSaveResolvedActions(monsterCount);
   return JSON.stringify({
     authoritativeCombatResults: resolvedActions.map((entry) =>
       dmFacingResolvedAction(entry, roster as never),
