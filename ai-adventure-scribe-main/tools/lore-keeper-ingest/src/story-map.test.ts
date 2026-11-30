@@ -377,6 +377,7 @@ test('the start-of-run check stops with one line naming the table and the missin
     assert.match(error.message, /^Cannot read public\.story_map_places with the service-role key/);
     assert.match(error.message, /GRANT SELECT, INSERT, UPDATE, DELETE on story_map_places/);
     assert.match(error.message, /TO service_role \(#1821, migration 0042\)/);
+    assert.match(error.message, /, or the key is wrong\.$/);
     return true;
   });
   assert.deepEqual(calls, ['from:story_map_places', 'select:place_key', 'limit:1']);
