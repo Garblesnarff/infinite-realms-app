@@ -16,9 +16,9 @@ first step that prints `STOP`.
 
 ## Before you start
 
-- **Content:** the bibles need their `## Routes` sections. These are in content PR
-  `Garblesnarff/infinite-realms-clean#47`, and The Eternal Feast's routes were still pending
-  on #1757. The re-ingest (step 5) waits until that PR is merged. Steps 1 to 4 do not wait.
+- **Content:** the bibles need their `## Routes` sections. All four are on content main:
+  content PR `Garblesnarff/infinite-realms-clean#47` (`c052ee9f`) for three bibles and content
+  PR 48 (`6f323020`) for The Eternal Feast (#1757).
 - **PRs and their PASS lines:** #1775 (route function, PASS), #1762 (maps 2/5, place and
   discovery), #1774 (maps 4/5, fight board). Each merges only on its own `Strategist review —
   PASS at <sha>` with a green pull_request CI run at the same head (AGENTS §1).
@@ -182,12 +182,14 @@ the strategist confirmed on #1752 (places exclude zone overviews):
 | `a-midsummer-nights-chaos` | 40 | 8 | 9 | 8 / 1 | 17 |
 | `academy-of-arcane-gastronomy` | 20 | 4 | 6 (2 hidden) | 6 / 0 | 12 (4 hidden) |
 | `abyssal-descent` | 25 | 5 | 5 | 4 / 1 | 9 |
-| `the-eternal-feast` | 26 | 4 | to come (no `## Routes` yet) | — | 0 |
+| `the-eternal-feast` | 26 | 4 | 3 (content PR 48) | from the next dry run | from the next dry run |
 
 A two-way route (`<->`) is two edge rows and a one-way route (`->`) is one row. The Eternal Feast
-gets its routes after content PR 4's rename (#1757); until then it has places and no edges, and
-its places reach each other only within a zone. Progress and revealed rows are `0` until players
-move. The ledger has three story-map rows (0038, 0039, the route function), plus a row for #1821's 0042 if its file name contains `story_map`.
+has 3 routes on content main since content PR 48 (`6f323020`, #1757); the 11-28 dry run predates
+them, so read its direction split and edge rows from the next dry run. Progress and revealed rows
+are `0` until players move. Once 0042 is applied, the ledger query returns four story-map rows:
+`0038_story_map.sql`, `0039_story_map_progress.sql`, `20261126_replace_story_map_edges.sql` and
+`0042_story_map_service_role_grant.sql` (#1821).
 
 Then hand over to #1756 (the Playtest run).
 
