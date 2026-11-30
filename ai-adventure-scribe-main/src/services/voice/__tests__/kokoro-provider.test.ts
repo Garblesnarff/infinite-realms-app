@@ -143,6 +143,7 @@ describe('Standard voice engine resolution (device check)', () => {
     expect(window.localStorage.getItem('progressive-voice-standard-engine')).toBeNull();
     expect(getVoiceModeStatus().download.state).toBe('error');
     expect(getVoiceModeStatus().kokoroUnavailable).toBe(true);
+    expect(window.localStorage.getItem('progressive-voice-enabled')).toBe('0');
     expect(getVoiceModeStatus().standardEngine).toBeNull();
   });
 });

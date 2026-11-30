@@ -21,7 +21,7 @@ vi.mock('@/services/auth/TokenService', async (importOriginal) =>
 
 import { DMMessageVoiceControls } from '@/components/game/voice/DMMessageVoiceControls';
 import { VoiceProvider } from '@/contexts/VoiceContext';
-import { setVoiceMode } from '@/services/voice/voice-mode-store';
+import { setNarrationAccountPlan, setVoiceMode } from '@/services/voice/voice-mode-store';
 
 const MESSAGE_TEXT = 'Hello there.';
 
@@ -69,6 +69,7 @@ beforeEach(() => {
   audioElements.length = 0;
   fetchStub.mockClear();
   // The shell selects free Kokoro when no mode is saved. This fixture is the premium clip path.
+  setNarrationAccountPlan('pro');
   setVoiceMode('premium');
   // The component renders only when speech synthesis exists; jsdom has none.
   if (!('speechSynthesis' in window)) {

@@ -15,7 +15,7 @@ vi.mock('@/lib/logger', () => ({
 }));
 
 import { VoiceProvider, useVoiceContext } from '@/contexts/VoiceContext';
-import { setVoiceMode } from '@/services/voice/voice-mode-store';
+import { setNarrationAccountPlan, setVoiceMode } from '@/services/voice/voice-mode-store';
 
 const APP_TOKEN = 'app-workos-access-token';
 const MESSAGE_TEXT = 'The lantern flickers.';
@@ -65,6 +65,7 @@ beforeEach(() => {
   audioElements.length = 0;
   fetchStub.mockClear();
   // The shell selects free Kokoro when no mode is saved. This fixture is the premium token header.
+  setNarrationAccountPlan('pro');
   setVoiceMode('premium');
   window.localStorage.setItem('workos_access_token', APP_TOKEN);
   if (!('speechSynthesis' in window)) {

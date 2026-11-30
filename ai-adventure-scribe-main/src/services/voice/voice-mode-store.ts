@@ -5,9 +5,9 @@
  * player UI (via useVoiceModeStatus). Persistence:
  * - mode ("premium" | "standard"): localStorage, JSON-encoded like useLocalStorage.
  *   A missing key is Premium until the player shell reports the account plan.
- *   Legend (and the other paid plans) then stay on Premium. Every other account
- *   uses Standard even if a premium value was saved. Callers that never report
- *   a plan, including the premium fallback tests, keep Premium.
+ *   Legend (and the other paid plans) then stay on Premium. Every other account,
+ *   and a guest whose plan was never reported, uses Standard even if a premium
+ *   value was saved.
  *   "Off" is the existing 'progressive-voice-enabled' flag, not a third mode.
  * - premium fallback (429/503 switched this session to Standard): sessionStorage.
  * - standard engine (device check result): localStorage, remembered per device.
@@ -123,9 +123,9 @@ export function setVoiceMode(mode: VoiceMode): void {
 }
 
 /**
- * undefined: no account plan has been reported (service tests keep Premium).
- * null: the shell is mounted and the plan is not loaded yet, so narration
- * stays on Standard and does not bill.
+ * undefined: no account has been reported (a guest, or auth has not loaded).
+ * null: the shell is mounted and the plan is not loaded yet.
+ * Both stay on Standard and do not bill. Only a paid plan stays on Premium.
  */
 let accountPlan: string | null | undefined = undefined;
 
@@ -138,7 +138,7 @@ export function setNarrationAccountPlan(plan: string | null | undefined): void {
 export function isStandardVoiceActive(): boolean {
   if (status.fallbackReason !== null) return true;
   if (status.mode === 'standard') return true;
-  if (accountPlan !== undefined && !planDefaultsToPremiumVoice(accountPlan)) return true;
+  if (!planDefaultsToPremiumVoice(accountPlan)) return true;
   return false;
 }
 

@@ -27,7 +27,7 @@ vi.mock('@/services/auth/TokenService', async (importOriginal) =>
 
 import { VoiceProvider, useVoiceContext } from '@/contexts/VoiceContext';
 import { markAuthReady } from '@/lib/auth-gate';
-import { setVoiceMode } from '@/services/voice/voice-mode-store';
+import { setNarrationAccountPlan, setVoiceMode } from '@/services/voice/voice-mode-store';
 
 type Posted = { url: string; body: Record<string, unknown> };
 
@@ -98,6 +98,7 @@ describe('VoiceProvider (#2269)', () => {
   it('carries the session it is mounted with into the voice request', async () => {
     // The player shell writes Standard when no mode is saved. This fixture measures
     // the premium body, so it names that mode. The free default is covered beside it.
+    setNarrationAccountPlan('pro');
     setVoiceMode('premium');
     render(
       <VoiceProvider sessionId={COST_SESSION_ID}>

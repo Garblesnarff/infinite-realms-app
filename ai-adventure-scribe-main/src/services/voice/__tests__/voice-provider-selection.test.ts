@@ -72,7 +72,7 @@ describe('VoiceAudioService provider selection', () => {
     window.sessionStorage.clear();
   });
 
-  it('uses premium by default for Legend and Standard for Free', async () => {
+  it('uses premium by default for a Legend account', async () => {
     setNarrationAccountPlan('pro');
     premiumResponds(200);
 
@@ -85,10 +85,9 @@ describe('VoiceAudioService provider selection', () => {
     expect(KokoroProvider.generateAudio).not.toHaveBeenCalled();
     expect(legend.provider).toBe('elevenlabs');
     expect(legend.audioUrl).toBe('blob:premium');
+  });
 
-    vi.mocked(global.fetch).mockClear();
-    vi.mocked(KokoroProvider.generateAudio).mockClear();
-    VoiceAudioService.clearAudioCache();
+  it('uses Standard by default for a Free account', async () => {
     setNarrationAccountPlan('free');
 
     const free = await VoiceAudioService.generateAudio(segment);
@@ -97,6 +96,15 @@ describe('VoiceAudioService provider selection', () => {
     expect(KokoroProvider.generateAudio).toHaveBeenCalled();
     expect(free.provider).toBe('kokoro');
     expect(free.audioUrl).toBe('blob:kokoro');
+  });
+
+  it('uses Standard when no account plan has been reported', async () => {
+    premiumResponds(200);
+
+    const guest = await VoiceAudioService.generateAudio(segment);
+
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(guest.provider).toBe('kokoro');
   });
 
   it('keeps a free account on Standard even when premium was saved', async () => {
@@ -140,6 +148,7 @@ describe('VoiceAudioService provider selection', () => {
   });
 
   it('falls back to Standard for the session on premium 429 (quota)', async () => {
+    setNarrationAccountPlan('pro');
     premiumResponds(429, 'Too Many Requests');
 
     const first = await VoiceAudioService.generateAudio(segment);
@@ -158,6 +167,7 @@ describe('VoiceAudioService provider selection', () => {
   });
 
   it('falls back to Standard for the session on premium 503 (outage)', async () => {
+    setNarrationAccountPlan('pro');
     premiumResponds(503, 'Service Unavailable');
 
     const result = await VoiceAudioService.generateAudio(segment);
@@ -167,6 +177,7 @@ describe('VoiceAudioService provider selection', () => {
   });
 
   it('still fails the segment on a premium 4xx, without falling back', async () => {
+    setNarrationAccountPlan('pro');
     premiumResponds(400, 'Bad Request');
 
     const result = await VoiceAudioService.generateAudio(segment);
@@ -178,6 +189,7 @@ describe('VoiceAudioService provider selection', () => {
   });
 
   it('choosing Premium again clears the session fallback', async () => {
+    setNarrationAccountPlan('pro');
     premiumResponds(429, 'Too Many Requests');
     await VoiceAudioService.generateAudio(segment);
     expect(getVoiceModeStatus().fallbackReason).toBe('quota');
@@ -201,6 +213,7 @@ describe('VoiceAudioService provider selection', () => {
   });
 
   it('keys the audio cache by provider as well as voice and text', async () => {
+    setNarrationAccountPlan('pro');
     premiumResponds(200);
     await VoiceAudioService.generateAudio(segment);
     setVoiceMode('standard');
