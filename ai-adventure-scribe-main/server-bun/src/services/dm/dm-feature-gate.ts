@@ -70,22 +70,42 @@ const phraseAfter = (
     `\\b(?:${verbs})\\s+${before}(.+?)(?=\\s+(?:on|at|upon|toward|towards|into|against|to|and|then|while|again|using|with|in|as)\\b|[.,!?;:]|$)`,
     'gi',
   );
-const CAST_PHRASE = phraseAfter('cast|casts|casting');
+const CAST_VERBS = 'cast|casts|casting';
+const USE_VERBS = 'use|uses|using|activate|activates|activating|invoke|invokes|invoking';
+const CAST_PHRASE = phraseAfter(CAST_VERBS);
 /**
  * A spell the catalog does not hold is claimed only in the player's own words, named straight
  * after the verb: "I cast Witch Bolt". "I cast the Amulet of Kings into the fire" is an object,
  * and a model's roll purpose ("Casting Net Attack") is not the player's claim.
  */
 const NAMED_CAST_PHRASE = phraseAfter(
-  'cast|casts|casting',
+  CAST_VERBS,
   '(?:the\\s+spell\\s+)?(?!(?:my|the|a|an|his|her|their|our|your|some)\\s)',
 );
-const USE_PHRASE = phraseAfter(
-  'use|uses|using|activate|activates|activating|invoke|invokes|invoking',
-);
+const USE_PHRASE = phraseAfter(USE_VERBS);
 
 const phrasesAfter = (pattern: RegExp, text: string): string[] =>
   [...text.matchAll(pattern)].map((match) => (match[1] ?? '').trim()).filter(Boolean);
+
+const CLAIM_VERB = new RegExp(`\\b(?:${CAST_VERBS}|${USE_VERBS})\\b`, 'gi');
+const NON_ASSERTION = /\b(?:not|never|could|would|might|should|may)\b|n['’]t\b/i;
+const DIRECTIVE = /\b(?:ask|tell|order|command|instruct|urge|want|allow|let)\b/i;
+
+/** Mask dialogue and non-asserted verbs before any of the claim matchers see them. */
+function assertedClaimText(text: string): string {
+  return text
+    .replace(/"[^"]*"|“[^”]*”|‘[^’]*’|(?<!\w)'[^'\n]+'(?!\w)/gu, ' ')
+    .split(/(?<=[.!?;])\s+|\r?\n/)
+    .map((sentence) => {
+      if (/\?\s*$|\b(?:if|unless|whether|suppose|imagine)\b/i.test(sentence)) return '';
+      return sentence.replace(CLAIM_VERB, (verb, offset: number) => {
+        const prefix = sentence.slice(0, offset);
+        const clause = prefix.split(/\b(?:and|but|then)\s+(?=I\b)/i).at(-1) ?? '';
+        return DIRECTIVE.test(prefix) || NON_ASSERTION.test(clause) ? ' '.repeat(verb.length) : verb;
+      });
+    })
+    .join(' ');
+}
 
 type RollRequestLike = { type?: unknown; purpose?: unknown };
 type CharacterRow = typeof characters.$inferSelect;
@@ -191,7 +211,8 @@ async function checkClaims(input: FeatureGateInput): Promise<LLMResponse> {
   if (!envelope) return result;
 
   // No cast or use verb, no claim, and no database work.
-  const texts = claimTexts(input.playerInput, envelope);
+  const texts = claimTexts(input.playerInput, envelope).map(assertedClaimText);
+  const playerText = texts[0];
   const castPhrases = texts.flatMap((text) => phrasesAfter(CAST_PHRASE, text));
   const usePhrases = texts.flatMap((text) => phrasesAfter(USE_PHRASE, text));
   if (!castPhrases.length && !usePhrases.length) return result;
@@ -203,9 +224,9 @@ async function checkClaims(input: FeatureGateInput): Promise<LLMResponse> {
   // roll instead. The player's own words are sheet-checked even in combat; the DM's
   // narration (NPC spells) is still skipped in combat so the DM's own encounters are
   // never refused for spells the player doesn't know.
-  const named = spellsNamed(input.playerInput ?? '', NAMED_CAST_PHRASE);
+  const named = spellsNamed(playerText, NAMED_CAST_PHRASE);
   // The player's own casts; a roll purpose can claim a spell, but only these are reported.
-  const ownCasts = catalogNames(phrasesAfter(CAST_PHRASE, input.playerInput ?? ''));
+  const ownCasts = catalogNames(phrasesAfter(CAST_PHRASE, playerText));
   const playerCasts = new Set([...ownCasts, ...named.map((spell) => spell.name)]);
   let claimedSpells = input.inCombat
     ? [...playerCasts]

@@ -181,3 +181,32 @@ describe('use-verb feature claims (#712)', () => {
     expect(result.text).toBe(reply);
   });
 });
+
+describe('asserted feature claims (#886)', () => {
+  for (const verb of ['use', 'cast']) {
+    it.each([
+      `I don't ${verb} Lay on Hands yet.`,
+      `If I ${verb} Lay on Hands, will the guard notice?`,
+      `I could ${verb} Lay on Hands.`,
+      `Tell the paladin to ${verb} Lay on Hands on me!`,
+      `I say, “I ${verb} Lay on Hands now.”`,
+      `I ask whether I should ${verb} Divine Sense.`,
+    ])('ignores %s', async (input) => {
+      const { allowed, result, reply } = await runGate(input);
+      expect(allowed).toBeNull();
+      expect(result.text).toBe(reply);
+    });
+
+    it('still claims an action when the target is described with negation', async () => {
+      const { allowed } = await runGate(`I ${verb} Lay on Hands on the guard who can’t stand.`);
+      expect(allowed?.features).toEqual(['Lay on Hands']);
+    });
+
+    it('still claims an asserted action after quoted dialogue', async () => {
+      const { allowed } = await runGate(
+        `I say, "Stay here." Then I ${verb} Lay on Hands on myself.`,
+      );
+      expect(allowed?.features).toEqual(['Lay on Hands']);
+    });
+  }
+});
