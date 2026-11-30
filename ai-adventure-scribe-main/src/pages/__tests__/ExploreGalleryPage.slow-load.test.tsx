@@ -1,6 +1,6 @@
 /**
  * #1776 (Hark W25-002): the explore page never sits on "Loading campaigns…" past 10 s. A hung
- * campaign request or a stalled auth check ends in the list or an error with Try again.
+ * campaign request ends in an error with Try again. A stalled auth check does not (#1790).
  */
 import { act, render, screen } from '@testing-library/react';
 import { HelmetProvider } from 'react-helmet-async';
@@ -79,7 +79,7 @@ describe('ExploreGalleryPage: slow load (#1776)', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
-  it('a stalled auth check shows an error with Try again within 10 seconds', async () => {
+  it('a stalled auth check leaves the public list up and does not show an error', async () => {
     auth.loading = true;
     renderPage();
 
@@ -88,8 +88,8 @@ describe('ExploreGalleryPage: slow load (#1776)', () => {
     });
 
     expect(screen.queryByRole('status', { name: 'Loading campaigns' })).not.toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('We could not load the campaigns.');
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText('No campaigns available yet. Check back soon!')).toBeInTheDocument();
   });
 
   it('a fast load shows no error and no Try again button', async () => {
