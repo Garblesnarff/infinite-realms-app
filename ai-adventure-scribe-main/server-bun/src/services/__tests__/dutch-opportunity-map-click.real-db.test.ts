@@ -260,7 +260,7 @@ describeWithDb(
       const { result } = await response.json();
       expect(result.path).toHaveLength(4);
       expect(await heroAt()).toMatchObject({ x: 2, y: 4 });
-      expect(await attackLines()).toEqual([expect.stringContaining('with its Unarmed Strike')]);
+      expect(await attackLines()).toEqual([expect.stringContaining('with Unarmed Strike')]);
       expect(await foeRow()).toMatchObject({ actionUsed: false, reactionUsed: true });
       const rows = await db
         .select({ text: dialogueHistory.message })
@@ -268,7 +268,7 @@ describeWithDb(
         .where(eq(dialogueHistory.sessionId, sessionId));
       const reactions = rows.filter(({ text }) => text.startsWith('Opportunity attack:'));
       expect(reactions).toEqual([
-        { text: 'Opportunity attack: Dutch Pellam attacked Esme with Unarmed Strike and missed. No damage.' },
+        { text: 'Opportunity attack: Dutch Pellam attacked Esme with Unarmed Strike and MISSED. No damage.' },
       ]);
     });
     test.each([{ hp: 30, downed: false }, { hp: 2, downed: true }])(
@@ -298,8 +298,8 @@ describeWithDb(
           .where(eq(dialogueHistory.sessionId, sessionId));
         expect(rows.filter(({ text }) => text.startsWith('Opportunity attack:'))).toEqual([
           { text: downed
-            ? 'Opportunity attack: Dutch Pellam attacked Esme with Unarmed Strike and hit for 3 damage. Esme is now at 0 HP and is UNCONSCIOUS.'
-            : 'Opportunity attack: Dutch Pellam attacked Esme with Unarmed Strike and hit for 3 damage. Esme is now at 27 HP.' },
+            ? 'Opportunity attack: Dutch Pellam attacked Esme with Unarmed Strike: HIT for 3 damage. Esme is now at 0 HP and is UNCONSCIOUS. Narrate this outcome; it already happened.'
+            : 'Opportunity attack: Dutch Pellam attacked Esme with Unarmed Strike: HIT for 3 damage. Esme is now at 27 HP. Narrate this outcome; it already happened.' },
         ]);
         const [state] = await db.select().from(combatParticipantStatus)
           .where(eq(combatParticipantStatus.participantId, heroId));
