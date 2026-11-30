@@ -2,12 +2,17 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
+import { useLegendReturnPoll } from './legend-return-poll';
+
 import type { UserPlan } from '@/contexts/AuthContext';
 
 import { fetchWithAuth } from '@/infrastructure/api/rest-client';
 import logger from '@/lib/logger';
 import { analytics } from '@/services/analytics';
 import { getAccessToken } from '@/services/auth/TokenService';
+
+
+export { LEGEND_RETURN_POLL_LIMIT, LEGEND_RETURN_POLL_MS } from './legend-return-poll';
 
 export interface SubscriptionStatus {
   plan: string;
@@ -81,6 +86,8 @@ export function useAccountBilling(
       analytics.track('checkout_canceled', { source: 'stripe_redirect' });
     }
   }, [searchParams, refreshUserPlan]);
+
+  useLegendReturnPoll(searchParams.get('success') === 'true', userPlan, refreshUserPlan);
 
   // Fetch subscription and quota status
   useEffect(() => {
