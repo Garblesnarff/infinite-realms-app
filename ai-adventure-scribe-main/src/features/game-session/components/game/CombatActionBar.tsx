@@ -60,6 +60,23 @@ export interface CombatActionBarProps {
 }
 
 /**
+ * #153: the Move hint's distance, the nearest foe on the map in feet (5 ft a square, Chebyshev
+ * distance between the two squares). No foe on the map, no hint.
+ */
+export function nearestFoeHint(
+  actor: { x: number; y: number },
+  entities: ReadonlyArray<{ type: string; x: number; y: number; id: string; name?: string }>,
+): string | undefined {
+  let nearest: { feet: number; name: string } | null = null;
+  for (const entity of entities) {
+    if (entity.type !== 'monster') continue;
+    const feet = Math.max(Math.abs(entity.x - actor.x), Math.abs(entity.y - actor.y)) * 5;
+    if (!nearest || feet < nearest.feet) nearest = { feet, name: entity.name ?? entity.id };
+  }
+  return nearest ? `${nearest.feet} ft to ${nearest.name}` : undefined;
+}
+
+/**
  * #1143: where each legal-action type the engine can return (getLegalCombatActions,
  * combat-intent-service.ts; attack from buildCombatWeaponOptions) shows on the bar. A type the
  * server adds must be placed here, or the coverage test fails — so no legal action drops
@@ -502,7 +519,9 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
   const mapActor = map?.entities.find(
     (entity) => entity.id === encounter.currentTurnParticipantId && entity.type === 'pc',
   );
-  const moveSub = mapActor ? `${mapActor.movementRemaining} ft` : undefined;
+  // #153: the Move hint is the distance to the nearest foe, not the movement budget (the Move
+  // button and canMove still read movementRemaining).
+  const moveSub = mapActor ? nearestFoeHint(mapActor, map?.entities ?? []) : undefined;
   const spellInfo = (action: LegalAction): ActionBarSpellInfo | null => {
     const spell = allSpells.find(
       (candidate) => candidate.id === action.spellId || `Cast ${candidate.name}` === action.label,
