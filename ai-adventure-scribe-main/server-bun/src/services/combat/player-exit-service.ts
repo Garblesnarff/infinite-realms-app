@@ -192,6 +192,25 @@ type ReactionOutcome = {
   isCritical?: boolean;
 };
 
+function describeOpportunityAttack(
+  attacker: string,
+  target: string,
+  weapon: string,
+  outcome: ReactionOutcome,
+): string {
+  const attackName = weapon.charAt(0).toUpperCase() + weapon.slice(1);
+  const prefix = `Opportunity attack: ${attacker} attacked ${target} with ${attackName}`;
+  if (!outcome.hit) return `${prefix} and missed. No damage.`;
+  const hit = outcome.isCritical ? 'critically hit' : 'hit';
+  const status = outcome.targetIsDead
+    ? ' and is DEAD'
+    : outcome.targetIsConscious === false
+      ? ' and is UNCONSCIOUS'
+      : '';
+  const hp = outcome.targetNewHp == null ? '' : ` ${target} is now at ${outcome.targetNewHp} HP${status}.`;
+  return `${prefix} and ${hit} for ${outcome.finalDamage ?? 0} damage.${hp}`;
+}
+
 export async function resolveMovementReactions(params: {
   encounterId: string;
   sessionId: string;
@@ -249,7 +268,7 @@ export async function resolveMovementReactions(params: {
           await writeEngineLineRow(
             params.state,
             `move-reaction:${crypto.randomUUID()}`,
-            `Opportunity attack: ${line}`,
+            describeOpportunityAttack(attackerName, targetName, attacker.weapon.name, outcome),
             params.userId,
           );
         } catch (error) {
