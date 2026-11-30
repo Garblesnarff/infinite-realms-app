@@ -3,7 +3,7 @@ import { nearestNarrationSpeed } from './table-settings';
 /** Same key `useVoiceAudioControl` already reads for the audio element's volume. */
 export const VOICE_VOLUME_KEY = 'progressive-voice-volume';
 
-/** Read at play time and applied as `HTMLAudioElement.playbackRate`. */
+/** Read at play time. The audio element uses it as `playbackRate`. Speech synthesis uses it as `utterance.rate`. */
 export const VOICE_RATE_KEY = 'progressive-voice-rate';
 
 /** Writes a number the voice hook already understands, and tells same-tab listeners. */

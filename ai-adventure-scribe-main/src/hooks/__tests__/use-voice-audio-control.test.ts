@@ -27,6 +27,7 @@ vi.mock('@/lib/logger', () => ({
 class MockAudio {
   src = '';
   volume = 1;
+  playbackRate = 1;
   currentTime = 0;
   private listeners: Record<string, Set<Function>> = {};
 
@@ -114,9 +115,7 @@ describe('useVoiceAudioControl', () => {
   it('should playAudioSegment successfully', async () => {
     const onSegmentStart = vi.fn();
     const onSegmentEnd = vi.fn();
-    const { result } = renderHook(() =>
-      useVoiceAudioControl({ onSegmentStart, onSegmentEnd }),
-    );
+    const { result } = renderHook(() => useVoiceAudioControl({ onSegmentStart, onSegmentEnd }));
 
     const segment = {
       character: 'Test Character',
@@ -140,6 +139,7 @@ describe('useVoiceAudioControl', () => {
     });
 
     expect(audio.play).toHaveBeenCalled();
+    expect(audio.playbackRate).toBe(1);
 
     // Trigger ended
     act(() => {
@@ -149,6 +149,32 @@ describe('useVoiceAudioControl', () => {
     await playPromise!;
     expect(onSegmentEnd).toHaveBeenCalledWith(0, segment.audioUrl);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith(segment.audioUrl);
+  });
+
+  it('sets playbackRate from the stored narration speed', async () => {
+    window.localStorage.setItem('progressive-voice-rate', JSON.stringify(1.25));
+    const { result } = renderHook(() => useVoiceAudioControl());
+    const segment = {
+      character: 'Narrator',
+      text: 'The door opens.',
+      audioUrl: 'blob:rate',
+    } as any;
+
+    let playPromise = Promise.resolve();
+    act(() => {
+      playPromise = result.current.playAudioSegment(segment, 0);
+    });
+
+    const audio = mockAudioInstances[0];
+    act(() => {
+      audio.trigger('loadeddata');
+    });
+    expect(audio.playbackRate).toBe(1.25);
+
+    act(() => {
+      audio.trigger('ended');
+    });
+    await playPromise;
   });
 
   it('should handle missing audioUrl in playAudioSegment', async () => {
