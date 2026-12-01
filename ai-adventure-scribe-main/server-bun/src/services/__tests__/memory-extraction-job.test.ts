@@ -63,8 +63,6 @@ const row = (id: string, overrides: Record<string, unknown> = {}) => ({
 mock.module('../memory-extraction-job-store.js', () => ({
   STALE_RUNNING_JOB_MS: STALE_MS,
   MAX_MEMORY_EXTRACTION_JOB_ATTEMPTS: 3,
-  // #882: the real store nulls terminal prompts and blanks old ones; these suites do not check the retention sweep.
-  scrubTerminalMemoryExtractionPrompts: async () => 0,
   persistMemoryExtractionJob: async (r: Record<string, unknown>) => {
     const stored = { ...row(r.id as string), ...r };
     jobRows.set(stored.id, stored);
@@ -101,6 +99,8 @@ mock.module('../memory-extraction-job-store.js', () => ({
     jobRows.set(id, claimed);
     return { ...claimed };
   },
+  // #882: the job module links this export; the retention sweep is not exercised here.
+  scrubTerminalMemoryExtractionPrompts: async () => 0,
   failExhaustedMemoryExtractionJobs: async () => {
     let failed = 0;
     for (const [id, r] of jobRows) {
