@@ -32,76 +32,78 @@ mock.module('../../../services/memory-extraction-job-store.js', () => {
     return { ...stored };
   };
   return {
-  STALE_RUNNING_JOB_MS: STALE_MS,
-  persistMemoryExtractionJob: persistRow,
-  // #883: the capped persist recounts the user's active jobs at insert time
-  // and returns null once the cap is reached (the real store does it under a
-  // per-user advisory lock; this in-memory Map is single-threaded).
-  persistMemoryExtractionJobWithinActiveCap: async (
-    r: Record<string, any>,
-    maxActiveJobs: number,
-  ) => {
-    const active = [...jobRows.values()].filter(
-      (row) => row.userId === r.userId && (row.status === 'pending' || row.status === 'running'),
-    ).length;
-    if (active >= maxActiveJobs) return null;
-    return persistRow(r);
-  },
-  claimMemoryExtractionJob: async (id: string, expected: 'pending' | 'running') => {
-    const r = jobRows.get(id);
-    if (!r || r.status !== expected) return null;
-    if (expected === 'running' && Date.now() - +(r.updatedAt as Date) < STALE_MS) return null;
-    const claimed = {
-      ...r,
-      status: 'running',
-      attempts: (r.attempts as number) + 1,
-      updatedAt: new Date(),
-    };
-    jobRows.set(id, claimed);
-    return { ...claimed };
-  },
-  getMemoryExtractionJob: async (id: string) => {
-    const r = jobRows.get(id);
-    return r ? { ...r } : null;
-  },
-  listRunnableMemoryExtractionJobs: async (limit: number) =>
-    [...jobRows.values()]
-      .filter(
-        (r) =>
-          r.status === 'pending' ||
-          (r.status === 'running' && Date.now() - +(r.updatedAt as Date) >= STALE_MS),
-      )
-      .slice(0, limit)
-      .map((r) => ({ ...r })),
-  completeMemoryExtractionJob: async (id: string, charged: boolean) => {
-    const r = jobRows.get(id);
-    if (!r || r.status !== 'running') return false;
-    jobRows.set(id, { ...r, status: 'completed', charged, updatedAt: new Date() });
-    return true;
-  },
-  markMemoryExtractionJobCharged: async (id: string) => {
-    const r = jobRows.get(id);
-    if (!r || r.status !== 'completed' || r.charged) return false;
-    jobRows.set(id, { ...r, charged: true, updatedAt: new Date() });
-    return true;
-  },
-  releaseMemoryExtractionJob: async (id: string, error: string) => {
-    const r = jobRows.get(id);
-    if (!r || r.status !== 'running') return false;
-    jobRows.set(id, { ...r, status: 'pending', error, updatedAt: new Date() });
-    return true;
-  },
-  failMemoryExtractionJob: async (id: string, error: string) => {
-    const r = jobRows.get(id);
-    if (!r || r.status !== 'running') return false;
-    jobRows.set(id, { ...r, status: 'failed', error, updatedAt: new Date() });
-    return true;
-  },
-  failExhaustedMemoryExtractionJobs: async () => 0,
-  countActiveMemoryExtractionJobs: async (userId: string) =>
-    [...jobRows.values()].filter(
-      (r) => r.userId === userId && (r.status === 'pending' || r.status === 'running'),
-    ).length,
+    STALE_RUNNING_JOB_MS: STALE_MS,
+    persistMemoryExtractionJob: persistRow,
+    // #882: the retention sweep runs at resume time; this route test does not exercise it.
+    scrubTerminalMemoryExtractionPrompts: async () => 0,
+    // #883: the capped persist recounts the user's active jobs at insert time
+    // and returns null once the cap is reached (the real store does it under a
+    // per-user advisory lock; this in-memory Map is single-threaded).
+    persistMemoryExtractionJobWithinActiveCap: async (
+      r: Record<string, any>,
+      maxActiveJobs: number,
+    ) => {
+      const active = [...jobRows.values()].filter(
+        (row) => row.userId === r.userId && (row.status === 'pending' || row.status === 'running'),
+      ).length;
+      if (active >= maxActiveJobs) return null;
+      return persistRow(r);
+    },
+    claimMemoryExtractionJob: async (id: string, expected: 'pending' | 'running') => {
+      const r = jobRows.get(id);
+      if (!r || r.status !== expected) return null;
+      if (expected === 'running' && Date.now() - +(r.updatedAt as Date) < STALE_MS) return null;
+      const claimed = {
+        ...r,
+        status: 'running',
+        attempts: (r.attempts as number) + 1,
+        updatedAt: new Date(),
+      };
+      jobRows.set(id, claimed);
+      return { ...claimed };
+    },
+    getMemoryExtractionJob: async (id: string) => {
+      const r = jobRows.get(id);
+      return r ? { ...r } : null;
+    },
+    listRunnableMemoryExtractionJobs: async (limit: number) =>
+      [...jobRows.values()]
+        .filter(
+          (r) =>
+            r.status === 'pending' ||
+            (r.status === 'running' && Date.now() - +(r.updatedAt as Date) >= STALE_MS),
+        )
+        .slice(0, limit)
+        .map((r) => ({ ...r })),
+    completeMemoryExtractionJob: async (id: string, charged: boolean) => {
+      const r = jobRows.get(id);
+      if (!r || r.status !== 'running') return false;
+      jobRows.set(id, { ...r, status: 'completed', charged, updatedAt: new Date() });
+      return true;
+    },
+    markMemoryExtractionJobCharged: async (id: string) => {
+      const r = jobRows.get(id);
+      if (!r || r.status !== 'completed' || r.charged) return false;
+      jobRows.set(id, { ...r, charged: true, updatedAt: new Date() });
+      return true;
+    },
+    releaseMemoryExtractionJob: async (id: string, error: string) => {
+      const r = jobRows.get(id);
+      if (!r || r.status !== 'running') return false;
+      jobRows.set(id, { ...r, status: 'pending', error, updatedAt: new Date() });
+      return true;
+    },
+    failMemoryExtractionJob: async (id: string, error: string) => {
+      const r = jobRows.get(id);
+      if (!r || r.status !== 'running') return false;
+      jobRows.set(id, { ...r, status: 'failed', error, updatedAt: new Date() });
+      return true;
+    },
+    failExhaustedMemoryExtractionJobs: async () => 0,
+    countActiveMemoryExtractionJobs: async (userId: string) =>
+      [...jobRows.values()].filter(
+        (r) => r.userId === userId && (r.status === 'pending' || r.status === 'running'),
+      ).length,
   };
 });
 
