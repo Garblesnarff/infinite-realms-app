@@ -257,6 +257,36 @@ describe('GameMainContent region map (#1754)', () => {
     expect(screen.queryByRole('button', { name: /Open map, you are at/ })).not.toBeInTheDocument();
   });
 
+  it('phone/tablet: the plaque opens the map sheet above the dock, never over the composer', async () => {
+    render(<GameMainContent {...baseProps} sessionData={STARTER} tableHeaderSlot={header} />);
+    await user.click(
+      await screen.findByRole('button', { name: 'Open map, you are at Old Toll Bridge' }),
+    );
+    const sheet = await screen.findByTestId('story-map-sheet');
+    await screen.findByRole('tab', { name: 'Map' });
+    const composer = screen.getByRole('textbox', {
+      name: 'Describe what your character would like to do',
+    });
+    expect(sheet).not.toContainElement(composer);
+    expect(document.getElementById('story-map-sheet')).toHaveClass('absolute', 'top-0');
+  });
+
+  it('Travel here fills the real composer, focuses it, and sends nothing', async () => {
+    render(<GameMainContent {...baseProps} sessionData={STARTER} tableHeaderSlot={header} />);
+    await user.click(
+      await screen.findByRole('button', { name: 'Open map, you are at Old Toll Bridge' }),
+    );
+    await user.click(await screen.findByRole('tab', { name: 'Places' }));
+    await user.click(screen.getByRole('button', { name: 'Travel here: Barrow Gate' }));
+    const composer = screen.getByRole('textbox', {
+      name: 'Describe what your character would like to do',
+    });
+    await waitFor(() => expect(composer).toHaveValue('I travel to Barrow Gate.'));
+    expect(composer).toHaveFocus();
+    expect(harness.handleSendMessage).not.toHaveBeenCalled();
+    expect(harness.contextSend).not.toHaveBeenCalled();
+  });
+
   it('#1877: a new DM reply loads the map again; a re-render without one does not', async () => {
     const { rerender } = render(
       <GameMainContent
@@ -309,36 +339,6 @@ describe('GameMainContent region map (#1754)', () => {
       />,
     );
     await waitFor(() => expect(mapRequests()).toBe(2));
-  });
-
-  it('phone/tablet: the plaque opens the map sheet above the dock, never over the composer', async () => {
-    render(<GameMainContent {...baseProps} sessionData={STARTER} tableHeaderSlot={header} />);
-    await user.click(
-      await screen.findByRole('button', { name: 'Open map, you are at Old Toll Bridge' }),
-    );
-    const sheet = await screen.findByTestId('story-map-sheet');
-    await screen.findByRole('tab', { name: 'Map' });
-    const composer = screen.getByRole('textbox', {
-      name: 'Describe what your character would like to do',
-    });
-    expect(sheet).not.toContainElement(composer);
-    expect(document.getElementById('story-map-sheet')).toHaveClass('absolute', 'top-0');
-  });
-
-  it('Travel here fills the real composer, focuses it, and sends nothing', async () => {
-    render(<GameMainContent {...baseProps} sessionData={STARTER} tableHeaderSlot={header} />);
-    await user.click(
-      await screen.findByRole('button', { name: 'Open map, you are at Old Toll Bridge' }),
-    );
-    await user.click(await screen.findByRole('tab', { name: 'Places' }));
-    await user.click(screen.getByRole('button', { name: 'Travel here: Barrow Gate' }));
-    const composer = screen.getByRole('textbox', {
-      name: 'Describe what your character would like to do',
-    });
-    await waitFor(() => expect(composer).toHaveValue('I travel to Barrow Gate.'));
-    expect(composer).toHaveFocus();
-    expect(harness.handleSendMessage).not.toHaveBeenCalled();
-    expect(harness.contextSend).not.toHaveBeenCalled();
   });
 
   it('Escape closes the sheet and returns focus to the plaque', async () => {
