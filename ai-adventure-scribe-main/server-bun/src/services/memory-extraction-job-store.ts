@@ -71,7 +71,9 @@ export async function persistMemoryExtractionJobWithinActiveCap(
   maxActiveJobs: number,
 ): Promise<MemoryExtractionJobRow | null> {
   return db.transaction(async (tx) => {
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${row.userId}::text, 0))`);
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${row.userId}::text, 0))`,
+    );
     const [counted] = await tx
       .select({ count: sql<number>`count(*)::int` })
       .from(memoryExtractionJobs)
@@ -208,7 +210,10 @@ export async function countActiveMemoryExtractionJobs(userId: string): Promise<n
 }
 
 /** Mark a running job completed. Returns false when the row left 'running' already. */
-export async function completeMemoryExtractionJob(id: string, charged: boolean): Promise<boolean> {
+export async function completeMemoryExtractionJob(
+  id: string,
+  charged: boolean,
+): Promise<boolean> {
   const [done] = await db
     .update(memoryExtractionJobs)
     .set({
@@ -266,15 +271,22 @@ export async function failMemoryExtractionJob(id: string, error: string): Promis
   return failed !== undefined;
 }
 
+/** Rows blanked per sweep run. The sweep repeats each startup and tick, so a backlog drains over runs. */
+export const MEMORY_EXTRACTION_PROMPT_SCRUB_BATCH = 500;
+
 /**
- * Retention sweep for terminal rows (#882): null the prompt on completed or failed
- * rows last touched before `olderThan`. Covers rows that reached a terminal state
- * before the prompt was scrubbed on transition. Returns how many rows were scrubbed.
+ * Retention sweep for terminal rows (#882): null the prompt on up to `batchSize`
+ * completed or failed rows last touched before `olderThan`. Bounded so the first run
+ * after deploy does not rewrite every old prompt in one statement. Returns how many
+ * rows were scrubbed.
  */
-export async function scrubTerminalMemoryExtractionPrompts(olderThan: Date): Promise<number> {
-  const scrubbed = await db
-    .update(memoryExtractionJobs)
-    .set({ prompt: null })
+export async function scrubTerminalMemoryExtractionPrompts(
+  olderThan: Date,
+  batchSize = MEMORY_EXTRACTION_PROMPT_SCRUB_BATCH,
+): Promise<number> {
+  const batch = db
+    .select({ id: memoryExtractionJobs.id })
+    .from(memoryExtractionJobs)
     .where(
       and(
         inArray(memoryExtractionJobs.status, ['completed', 'failed']),
@@ -282,6 +294,11 @@ export async function scrubTerminalMemoryExtractionPrompts(olderThan: Date): Pro
         lt(memoryExtractionJobs.updatedAt, olderThan),
       ),
     )
+    .limit(batchSize);
+  const scrubbed = await db
+    .update(memoryExtractionJobs)
+    .set({ prompt: null })
+    .where(inArray(memoryExtractionJobs.id, batch))
     .returning({ id: memoryExtractionJobs.id });
   return scrubbed.length;
 }

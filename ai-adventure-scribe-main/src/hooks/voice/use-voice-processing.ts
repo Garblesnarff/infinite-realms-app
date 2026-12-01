@@ -26,6 +26,7 @@ export {
   VOICE_PREPARE_TIMEOUT_MESSAGE,
   VOICE_PREPARE_TIMEOUT_MS,
 } from '@/services/voice/voice-prepare';
+export { useNarrationOffListener } from './use-narration-off-listener';
 
 const PREFETCH_CONCURRENCY = 3;
 export const SEGMENT_AUDIO_CACHE_MAX = 32;

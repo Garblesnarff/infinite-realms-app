@@ -42,6 +42,7 @@ vi.mock('../use-voice-audio-control');
 import { useProgressiveVoice } from '../use-progressive-voice';
 import { useVoiceAudioControl } from '../use-voice-audio-control';
 
+import { turnNarrationOff } from '@/services/voice/voice-mode-store';
 import { VoiceDirector } from '@/services/voice-director';
 
 describe('useProgressiveVoice', () => {
@@ -194,6 +195,19 @@ describe('useProgressiveVoice', () => {
     });
 
     expect(result.current.isVoiceEnabled).toBe(false);
+    expect(mockStopPlayback).toHaveBeenCalled();
+  });
+
+  it('turns narration off when the AI-voice notice says not now', async () => {
+    const { result } = renderHook(() => useProgressiveVoice());
+    expect(result.current.isVoiceEnabled).toBe(true);
+
+    await act(async () => {
+      turnNarrationOff();
+    });
+
+    expect(result.current.isVoiceEnabled).toBe(false);
+    expect(mockSetIsVoiceEnabled).toHaveBeenCalledWith(false);
     expect(mockStopPlayback).toHaveBeenCalled();
   });
 

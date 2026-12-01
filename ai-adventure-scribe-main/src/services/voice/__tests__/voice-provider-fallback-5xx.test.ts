@@ -3,7 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { KokoroProvider, resolveStandardEngine } from '../kokoro-provider';
 import { VoiceAudioService } from '../voice-audio-service';
-import { getVoiceModeStatus, reloadVoiceModeStatus } from '../voice-mode-store';
+import {
+  getVoiceModeStatus,
+  reloadVoiceModeStatus,
+  setNarrationAccountPlan,
+} from '../voice-mode-store';
 
 import type { VoiceSegment } from '@/services/voice-routing';
 
@@ -55,6 +59,7 @@ describe('VoiceAudioService premium 5xx / network fallback (#1348)', () => {
     vi.clearAllMocks();
     window.localStorage.clear();
     window.sessionStorage.clear();
+    setNarrationAccountPlan('pro');
     reloadVoiceModeStatus();
     VoiceAudioService.clearAudioCache();
     global.fetch = vi.fn() as unknown as typeof fetch;

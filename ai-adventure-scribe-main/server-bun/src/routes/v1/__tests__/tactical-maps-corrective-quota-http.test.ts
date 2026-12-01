@@ -145,7 +145,14 @@ const usageService: UsageService = {
   }),
   checkQuotaAndConsume: async (opts) => {
     quotaConsumes.push(opts);
-    return { allowed: true, remaining: Math.max(0, quotaRemaining - 1), resetAt: '', usageId: 1 };
+    return {
+      allowed: true,
+      remaining: Math.max(0, quotaRemaining - 1),
+      resetAt: '',
+      usageId: 1,
+      // #1804: the real service returns the pinned period key; the stub mirrors the shape.
+      periodStart: '2026-10-20',
+    };
   },
   recordProviderUsage: async (opts) => {
     providerUsage.push(opts);

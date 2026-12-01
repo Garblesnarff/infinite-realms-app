@@ -16,8 +16,10 @@ import { getKokoroVoiceForCategory } from './voice-constants-kokoro';
 import {
   type StandardEngine,
   getVoiceModeStatus,
+  setKokoroUnavailable,
   setStandardEngine,
   setStandardVoiceDownload,
+  turnNarrationOff,
 } from './voice-mode-store';
 import { type VoiceProvider } from './voice-provider';
 import { irVoice } from '../../../shared/npc-voices';
@@ -171,15 +173,15 @@ async function decideEngine(): Promise<StandardEngine> {
   try {
     await client.load();
   } catch (error) {
-    if (!hasSpeechSynthesis()) throw error;
-    // Not remembered: a network failure says nothing about the device.
-    logger.warn(
-      '⚠️ Standard voice model failed to load; using speechSynthesis this session',
-      error,
-    );
-    return 'speech-synthesis';
+    // A browser that cannot run the model stays silent. A slow device still
+    // reaches the real-time-factor check below and may use speechSynthesis.
+    setKokoroUnavailable(true);
+    turnNarrationOff();
+    logger.warn('⚠️ Standard voice cannot run in this browser', error);
+    throw error;
   }
 
+  setKokoroUnavailable(false);
   if (getVoiceModeStatus().standardEngine === 'kokoro') return 'kokoro';
 
   const rtf = await measureRealTimeFactor(client);
