@@ -134,6 +134,7 @@ describe('useAccountBilling', () => {
       expect(screen.getByText('Legend Tier')).toBeInTheDocument();
       expect(refreshCalls).toBe(2);
       expect(window.location.href).toBe('');
+      expect(toast.success).toHaveBeenCalledTimes(2);
       expect(toast.success).toHaveBeenNthCalledWith(1, LEGEND_RETURN_WAITING_TOAST);
       expect(toast.success).toHaveBeenNthCalledWith(2, LEGEND_RETURN_WELCOME_TOAST);
 
@@ -186,7 +187,12 @@ describe('useAccountBilling', () => {
       expect(toast.success).toHaveBeenCalledWith(LEGEND_RETURN_WAITING_TOAST);
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(LEGEND_RETURN_POLL_MS * LEGEND_RETURN_POLL_LIMIT);
+        await vi.advanceTimersByTimeAsync(LEGEND_RETURN_POLL_MS);
+      });
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(LEGEND_RETURN_POLL_MS * (LEGEND_RETURN_POLL_LIMIT - 1));
       });
 
       expect(screen.getByRole('status').textContent?.replace(/\s+/g, ' ').trim()).toBe(

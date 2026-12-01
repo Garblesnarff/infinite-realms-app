@@ -30,6 +30,8 @@ export function useLegendReturnPoll(
 
   useEffect(() => {
     if (!success || paid) return;
+    // A new poll (a new refresh function, or a return to unpaid) starts clean.
+    setExhausted(false);
     let attempts = 0;
     const timer = setInterval(() => {
       attempts += 1;
