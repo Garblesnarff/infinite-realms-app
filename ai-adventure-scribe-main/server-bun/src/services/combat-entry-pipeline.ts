@@ -328,7 +328,9 @@ export async function applyCombatEntryGate(params: {
   });
 
   // #1873: the DM answered a self-stab with an attack roll, and the gate named the scene's hostile
-  // as the foe. The player attacked no creature, so there is no fight to offer.
+  // as the foe. The player attacked no creature, so there is no fight to offer. Keyed on the
+  // player's words only: a hostile's own attack in the same reply is dropped too, and the next
+  // turn's hostile act offers the fight again.
   if (pending && !declaredAttack && params.playerInput && isSelfHarmAct(params.playerInput)) {
     logger.info({
       msg: 'COMBAT_ENTRY_SELF_TARGETED_DROPPED',

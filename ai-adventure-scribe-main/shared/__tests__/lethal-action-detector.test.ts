@@ -47,7 +47,9 @@ describe('isClearlyLethalAction (#468)', () => {
     expect(isClearlyLethalAction('I plunge my dagger into my heart')).toBe(true);
     expect(isClearlyLethalAction('I drive the blade into my own chest')).toBe(true);
     expect(isClearlyLethalAction('I stab the knife into my throat')).toBe(true);
-    expect(isClearlyLethalAction('I thrust my sword into my neck')).toBe(true);
+    expect(isClearlyLethalAction('I thrust my sword into my own neck')).toBe(true);
+    expect(isClearlyLethalAction('I drive the knife through my heart')).toBe(true);
+    expect(isClearlyLethalAction('I stab my neck')).toBe(true);
     expect(isClearlyLethalAction('I stab myself.')).toBe(true);
     expect(isClearlyLethalAction('I stab myself in the heart')).toBe(true);
     expect(isClearlyLethalAction('I fall on my sword')).toBe(true);
@@ -65,6 +67,10 @@ describe('isClearlyLethalAction (#468)', () => {
     expect(isClearlyLethalAction('I put my hand on my chest')).toBe(false);
     expect(isClearlyLethalAction('I fall on the floor')).toBe(false);
     expect(isClearlyLethalAction('I plunge into the river')).toBe(false);
+    // A storage chest is not the hero's chest.
+    expect(isClearlyLethalAction('I carefully push the gold into my chest.')).toBe(false);
+    expect(isClearlyLethalAction('I push the loot into my chest')).toBe(false);
+    expect(isClearlyLethalAction('I push my way into my neck of the woods')).toBe(false);
   });
 
   it('isSelfHarmAct names only acts against the hero (#1873)', () => {

@@ -11,8 +11,10 @@
  * into a table or a hand plunged into water stays quiet.
  */
 const SELF_HARM_PATTERNS: ReadonlyArray<RegExp> = [
-  /\b(?:i|we)\b[^.!?]{0,40}\b(?:stab|plunge|drive|thrust|sink|push)s?\b[^.!?]{0,40}\binto\s+my\s+(?:own\s+)?(?:heart|chest|throat|neck)\b/i,
-  /\b(?:i|we)\s+(?:stab|pierce)\s+(?:myself|my\s+own\s+(?:heart|chest|throat|neck))\b/i,
+  // "Into my chest" alone can be a storage chest ("I push the gold into my chest"), so a bare
+  // "my" names only the heart or the throat; "my own" names any of the four.
+  /\b(?:i|we)\b[^.!?]{0,40}\b(?:stab|plunge|drive|thrust|sink|push)s?\b[^.!?]{0,40}\b(?:into|through)\s+my\s+(?:own\s+(?:heart|chest|throat|neck)|heart|throat)\b/i,
+  /\b(?:i|we)\s+(?:stab|pierce)\s+(?:myself|my\s+(?:own\s+)?(?:heart|chest|throat|neck))\b/i,
   /\b(?:i|we)\s+fall\s+on\s+my\s+(?:own\s+)?(?:sword|blade|dagger|spear)\b/i,
   /\b(?:i|we)\s+(?:kill myself|commit suicide|end my (?:life|days)|end it all)\b/i,
   /\b(?:i|we)\s+(?:slit|cut)\s+(?:my|our|own)\s+throat\b/i,
