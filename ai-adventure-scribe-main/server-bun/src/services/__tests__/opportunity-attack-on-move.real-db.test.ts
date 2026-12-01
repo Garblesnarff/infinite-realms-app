@@ -259,7 +259,7 @@ describeWithDb(
       expect(await heroAt()).toMatchObject({ x: 1, y: 4 });
       const attacks = await attackLines();
       expect(attacks).toHaveLength(1);
-      expect(attacks[0]).toMatch(/with its Shortsword/);
+      expect(attacks[0]).toMatch(/with Shortsword/);
       expect(attacks[0]).toMatch(/MISS|for \d+ damage/);
       expect(await foeRow()).toMatchObject({ actionUsed: false, reactionUsed: true });
     });
@@ -313,9 +313,16 @@ describeWithDb(
         await move(1, 4);
         const attacks = await attackLines();
         expect(attacks).toHaveLength(1);
-        expect(attacks[0]).toContain(`with its ${meleeWeapon.name}`);
+        expect(attacks[0]).toContain(`with ${meleeWeapon.name}`);
         expect(await foeRow()).toMatchObject({ actionUsed: false, reactionUsed: true });
       },
     );
+    test('a ranged-only foe uses an unarmed strike when the hero leaves melee reach', async () => {
+      await setFoeAttacks([LIGHT_CROSSBOW]);
+      spyOn(Math, 'random').mockReturnValue(0.5);
+      await move(1, 4);
+      expect(await attackLines()).toEqual([expect.stringContaining('with Unarmed Strike')]);
+      expect(await foeRow()).toMatchObject({ actionUsed: false, reactionUsed: true });
+    });
   },
 );

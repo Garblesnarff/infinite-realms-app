@@ -36,7 +36,7 @@ export function describeResolvedAttack(
   },
   weaponName?: string,
 ): string {
-  const weapon = weaponName ? ` with its ${weaponName}` : '';
+  const weapon = weaponName ? ` with ${weaponName.charAt(0).toUpperCase()}${weaponName.slice(1)}` : '';
   // Said out loud, never inferred. The player's own attack die is theirs to throw; when they
   // left the popup and the engine threw it for them, the record has to admit that rather than
   // present an engine die as the player's. A player who cannot tell the difference has to

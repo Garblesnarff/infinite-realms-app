@@ -23,11 +23,14 @@ export async function resolveUserPlanStrict(userId: string): Promise<string> {
   const cachedPlan = UserPlanCache.get(userId);
   if (cachedPlan) return cachedPlan;
 
+  // Read the generation before the query. A webhook that deletes the cache
+  // while this query is in flight bumps it, and the write below no-ops so
+  // the old plan cannot be cached again (#1831).
+  const generation = UserPlanCache.readGeneration(userId);
   const rows = await sql`SELECT plan FROM users WHERE id = ${userId} LIMIT 1`;
   if (rows?.[0]?.plan) {
     const plan = String(rows[0].plan).toLowerCase();
-    // ⚡ Bolt: Cache the result for 5 minutes
-    UserPlanCache.set(userId, plan);
+    UserPlanCache.setIfCurrent(userId, plan, generation);
     return plan;
   }
   return 'free';

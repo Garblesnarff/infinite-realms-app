@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 
+import { logger } from '../lib/logger.js';
 import { rooms } from '../services/collaboration/room-manager.js';
 import { mintWsTicket, resetWsTicketsForTests } from '../services/ws-ticket.js';
 import { openWsConnection, type WsUpgradeSocket } from '../ws.js';
@@ -32,9 +33,15 @@ afterEach(() => {
 
 describe('WebSocket upgrade tickets', () => {
   it('closes a connection without a ticket within 5s and does not join a room', async () => {
+    const warn = spyOn(logger, 'warn').mockImplementation(() => {});
     const ws = fakeSocket({});
     const started = Date.now();
-    await openWsConnection(ws);
+    try {
+      await openWsConnection(ws);
+      expect(warn.mock.calls).toEqual([[{ reason: 'missing_ticket' }, 'ws.ticket_rejected']]);
+    } finally {
+      warn.mockRestore();
+    }
     expect(Date.now() - started).toBeLessThan(5_000);
     expect(ws.closed?.code).toBe(4000);
     expect(ws.sent).toEqual([]);
@@ -62,8 +69,14 @@ describe('WebSocket upgrade tickets', () => {
     expect(rooms.get('lobby')?.size ?? 0).toBe(1);
 
     const started = Date.now();
+    const warn = spyOn(logger, 'warn').mockImplementation(() => {});
     const second = fakeSocket({ ticket });
-    await openWsConnection(second);
+    try {
+      await openWsConnection(second);
+      expect(warn.mock.calls).toEqual([[{ reason: 'invalid_ticket' }, 'ws.ticket_rejected']]);
+    } finally {
+      warn.mockRestore();
+    }
     expect(Date.now() - started).toBeLessThan(5_000);
     expect(second.closed?.code).toBe(4000);
     expect(second.sent).toEqual([]);

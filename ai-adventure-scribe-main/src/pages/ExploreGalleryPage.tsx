@@ -31,24 +31,24 @@ export const EXPLORE_LOAD_DEADLINE_MS = 9_500;
 
 /**
  * Logged out: the PublicExplore board (navy card). Signed in: the Campaigns board (boxed card, #1484).
- * Nothing renders as a campaign list until auth has resolved, so the wrong layout never flashes.
- * Auth and the campaign request are both bounded, so the page ends in the list or an error.
+ * The list is public, so it renders while auth is still checking (#1790). The boxed card fills in
+ * only after auth resolves. A slow auth check must not hold the list or turn into a load error.
  */
 export const ExploreGalleryPage: React.FC = () => {
   const { campaigns, isLoading, error, retry } = useStarterCampaigns({
     attemptTimeoutsMs: EXPLORE_CAMPAIGN_ATTEMPT_TIMEOUTS_MS,
   });
   const { user, loading: authLoading } = useAuth();
-  const ready = !isLoading && !authLoading;
-  const signedIn = Boolean(user);
+  const listReady = !isLoading;
+  const showSignedIn = !authLoading && Boolean(user);
   const [stalled, setStalled] = React.useState(false);
   React.useEffect(() => {
     setStalled(false);
-    if (ready) return undefined;
+    if (listReady) return undefined;
     const timer = window.setTimeout(() => setStalled(true), EXPLORE_LOAD_DEADLINE_MS);
     return () => window.clearTimeout(timer);
-  }, [ready, error]);
-  const loadFailed = Boolean(error) || (stalled && !ready);
+  }, [listReady, error]);
+  const loadFailed = Boolean(error) || (stalled && !listReady);
 
   return (
     <>
@@ -124,7 +124,7 @@ export const ExploreGalleryPage: React.FC = () => {
           </div>
 
           {/* Loading State */}
-          {!ready && !loadFailed && (
+          {!listReady && !loadFailed && (
             <div role="status" aria-label="Loading campaigns">
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-[18px]">
                 {[1, 2, 3].map((n) => (
@@ -154,8 +154,8 @@ export const ExploreGalleryPage: React.FC = () => {
               <p className="text-sm text-muted-foreground mb-3">
                 Check your connection and try again.
               </p>
-              {/* A failed list retries the campaign request. A stalled auth check cannot be
-                  retried from here, because auth runs once at page load: reload runs it again. */}
+              {/* A failed list retries the campaign request. A hung request with no error
+                  cannot be retried from here: reload runs the page load again. */}
               <Button
                 onClick={() => (error ? retry() : window.location.reload())}
                 variant="outline"
@@ -166,7 +166,7 @@ export const ExploreGalleryPage: React.FC = () => {
           )}
 
           {/* Empty State */}
-          {ready && !loadFailed && campaigns.length === 0 && (
+          {listReady && !loadFailed && campaigns.length === 0 && (
             <div className="text-center py-16">
               <p className="text-muted-foreground text-lg mb-4">
                 No campaigns available yet. Check back soon!
@@ -188,10 +188,10 @@ export const ExploreGalleryPage: React.FC = () => {
           )}
 
           {/* Campaigns Grid */}
-          {ready && !loadFailed && campaigns.length > 0 && (
+          {listReady && !loadFailed && campaigns.length > 0 && (
             <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-3 lg:gap-10">
               {campaigns.map((campaign, index) =>
-                signedIn ? (
+                showSignedIn ? (
                   <BoxedCampaign key={campaign.id} campaign={campaign} isFirst={index === 0} />
                 ) : (
                   <PublicExploreCard key={campaign.id} campaign={campaign} isFirst={index === 0} />
@@ -200,7 +200,7 @@ export const ExploreGalleryPage: React.FC = () => {
             </div>
           )}
 
-          {ready && !loadFailed && campaigns.length > 0 && (
+          {listReady && !loadFailed && campaigns.length > 0 && (
             <p className="mt-10 text-center text-base text-muted-foreground">
               More adventures are on the way.
             </p>

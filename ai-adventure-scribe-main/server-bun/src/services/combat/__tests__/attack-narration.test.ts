@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
-import { describeRefusedSpell, describeResolvedSpell } from '../attack-narration.js';
+import { describeRefusedSpell, describeResolvedAttack, describeResolvedSpell } from '../attack-narration.js';
 
 describe('spell engine narration', () => {
   it('reports a saving-throw cantrip hit with the save and damage', () => {
@@ -288,4 +288,18 @@ describe('spell engine narration', () => {
     expect(line).not.toContain('vs AC');
     expect(line).not.toContain('?');
   });
+});
+
+it('an opportunity-attack miss names the attack and reports the automatic roll', () => {
+  expect(
+    `Opportunity attack: ${describeResolvedAttack('Dutch Pellam', 'Mara', { hit: false, autoRolled: true }, 'strike')}`,
+  ).toBe('Opportunity attack: Dutch Pellam attacked Mara with Strike and MISSED (auto-rolled). No damage.');
+});
+
+it('an opportunity-attack hit names the attack and keeps the damage details', () => {
+  expect(
+    `Opportunity attack: ${describeResolvedAttack('Dutch Pellam', 'Mara', { hit: true, finalDamage: 3, targetNewHp: 5 }, 'strike')}`,
+  ).toBe(
+    'Opportunity attack: Dutch Pellam attacked Mara with Strike: HIT for 3 damage. Mara is now at 5 HP. Narrate this outcome; it already happened.',
+  );
 });
