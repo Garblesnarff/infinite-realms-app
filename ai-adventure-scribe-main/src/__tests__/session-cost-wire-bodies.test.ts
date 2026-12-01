@@ -44,6 +44,7 @@ import { openRouterService } from '@/services/openrouter-service';
 import { generateSceneImage } from '@/services/scene-image-generator';
 import { ElevenLabsProvider } from '@/services/voice/elevenlabs-provider';
 import { VoiceAudioService } from '@/services/voice/voice-audio-service';
+import { setNarrationAccountPlan } from '@/services/voice/voice-mode-store';
 
 const AVATAR_URL = 'https://cdn.example.com/avatar.png';
 
@@ -173,6 +174,7 @@ describe('in-session voice (#2269)', () => {
   });
 
   it('VoiceAudioService hands the session to the provider', async () => {
+    setNarrationAccountPlan('pro');
     const generated = await VoiceAudioService.generateAudio(
       {
         voiceId: COST_VOICE_ID,

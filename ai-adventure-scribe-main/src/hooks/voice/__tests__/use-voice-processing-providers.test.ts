@@ -5,7 +5,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearVoiceSegmentAudioCache, useVoiceProcessing } from '../use-voice-processing';
 
 import { speakSegment } from '@/services/voice/speech-synthesis-voice';
-import { reloadVoiceModeStatus, setVoiceMode } from '@/services/voice/voice-mode-store';
+import {
+  reloadVoiceModeStatus,
+  setNarrationAccountPlan,
+  setVoiceMode,
+} from '@/services/voice/voice-mode-store';
 import { VoiceDirector } from '@/services/voice-director';
 
 vi.mock('@/services/voice-director', () => ({
@@ -87,6 +91,8 @@ describe('useVoiceProcessing with voice providers', () => {
   });
 
   it('does not serve premium audio from the segment cache once Standard is active', async () => {
+    // A Legend plan is what keeps the stored Premium mode on the premium route.
+    setNarrationAccountPlan('pro');
     (VoiceDirector.generateAudio as any).mockImplementation(async (s: any) => ({
       ...s,
       audioUrl: 'blob:premium',
