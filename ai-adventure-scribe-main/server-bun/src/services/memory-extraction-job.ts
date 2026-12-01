@@ -319,7 +319,7 @@ function payloadHash(input: MemoryExtractionJobInput): string {
   return createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
 }
 
-function rowToInput(row: MemoryExtractionJobRow): MemoryExtractionJobInput {
+function rowToInput(row: MemoryExtractionJobRow, prompt: string): MemoryExtractionJobInput {
   return {
     userId: row.userId,
     plan: row.plan,
@@ -327,8 +327,7 @@ function rowToInput(row: MemoryExtractionJobRow): MemoryExtractionJobInput {
     campaignId: row.campaignId ?? undefined,
     characterId: row.characterId ?? undefined,
     kind: row.kind as MemoryExtractionKind,
-    // Pending and running rows always keep their prompt; only a terminal transition nulls it (#882).
-    prompt: row.prompt ?? '',
+    prompt,
     maxTokens: row.maxTokens,
     turn: row.turn ?? undefined,
   };
@@ -466,6 +465,16 @@ async function executeClaimedJob(
 ): Promise<MemoryExtractionOutcome> {
   const logBase = { jobId: claimed.id, sessionId: claimed.sessionId, attempt: claimed.attempts };
 
+  // Pending and running rows always keep their prompt; only a terminal transition
+  // nulls it (#882). A null here breaks that invariant: fail the job loudly rather
+  // than run it with an empty prompt, which would drop every memory unreported.
+  const prompt = claimed.prompt;
+  if (prompt === null) {
+    logger.error({ ...logBase, msg: 'memory_extraction.prompt_missing' });
+    await failMemoryExtractionJob(claimed.id, 'prompt missing').catch(() => {});
+    return { inserted: 0, status: 'failed', error: 'prompt missing' };
+  }
+
   // Idempotency: a previous execution may already have written this job's rows
   // (crash, or a shutdown release that lost the completion race below). Then there
   // is nothing to run — settle straight to completed; the charge still lands once.
@@ -481,7 +490,7 @@ async function executeClaimedJob(
   }
   const outcome = alreadyWritten
     ? { inserted: 0, status: 'completed' as const }
-    : await runMemoryExtractionJob(claimed.id, rowToInput(claimed));
+    : await runMemoryExtractionJob(claimed.id, rowToInput(claimed, prompt));
 
   const settle = async (fn: () => Promise<unknown>): Promise<boolean> => {
     try {

@@ -189,6 +189,24 @@ describeWithDb('memory extraction job store (real DB, #846)', () => {
     );
   });
 
+  test('a pending row whose prompt is missing fails loudly instead of running empty (#882)', async () => {
+    const id = randomUUID();
+    await persist(id);
+    await realDb()
+      .update(memoryExtractionJobs)
+      .set({ prompt: null })
+      .where(eq(memoryExtractionJobs.id, id));
+
+    await jobModule.resumePendingMemoryExtractionJobs();
+    // The execution is detached; poll until the settle lands.
+    let row = await store.getMemoryExtractionJob(id);
+    for (let i = 0; i < 50 && row?.status !== 'failed'; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      row = await store.getMemoryExtractionJob(id);
+    }
+    expect(row).toMatchObject({ status: 'failed', error: 'prompt missing', charged: false });
+  });
+
   test('release returns a running job to pending; fail is terminal and running-only', async () => {
     const id = randomUUID();
     await persist(id);
