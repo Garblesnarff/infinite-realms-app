@@ -24,7 +24,7 @@
  *
  * Every entry records its encounter, so a flag from an earlier fight never grants anything.
  */
-import { and, eq, sql, type SQL } from 'drizzle-orm';
+import { and, eq, ne, sql, type SQL } from 'drizzle-orm';
 
 import { getActiveConditionNames } from './data-access.js';
 import {
@@ -44,6 +44,7 @@ const RAGE_KEY = 'raging';
 const LIGHT_ATTACK_KEY = 'lightAttack';
 const RECKLESS_KEY = 'recklessAttack';
 const ATTACK_TURN_KEY = 'firstAttackTurn';
+const MOOK_ATTACK_KEY = 'mookRoundAttacks';
 /** Rage lasts 10 rounds (2014 SRD 5.1; the reduced first scope of #1638). */
 export const RAGE_DURATION_ROUNDS = 10;
 /** Conditions that make a creature unable to act for the Sneak Attack flanking clause (2014). */
@@ -171,6 +172,69 @@ export async function clearReckless(encounterId: string, participantId: string):
       updatedAt: new Date(),
     })
     .where(eq(gameSessions.id, sessionOfEncounter(encounterId)));
+}
+
+/** Count the standing pack-mates that have resolved an attack against this target this round. */
+export async function countMookPackMates(
+  encounterId: string,
+  attackerId: string,
+  targetId: string,
+  round: number,
+): Promise<number> {
+  const db = await database();
+  const roundKey = `${encounterId}:${round}`;
+  const rows = await db
+    .select({ id: combatParticipants.id })
+    .from(combatParticipants)
+    .innerJoin(combatEncounters, eq(combatEncounters.id, combatParticipants.encounterId))
+    .innerJoin(gameSessions, eq(gameSessions.id, combatEncounters.sessionId))
+    .leftJoin(
+      combatParticipantStatus,
+      eq(combatParticipantStatus.participantId, combatParticipants.id),
+    )
+    .where(
+      and(
+        eq(combatParticipants.encounterId, encounterId),
+        eq(combatParticipants.isMook, true),
+        eq(combatParticipants.isActive, true),
+        ne(combatParticipants.id, attackerId),
+        sql`COALESCE(${combatParticipantStatus.currentHp}, ${combatParticipants.maxHp}) > 0`,
+        sql`${gameSessions.sessionState} -> ${MOOK_ATTACK_KEY} ->> 'roundKey' = ${roundKey}`,
+        sql`(${gameSessions.sessionState} -> ${MOOK_ATTACK_KEY} -> 'attacks')
+        ? (${targetId}::text || ':' || ${combatParticipants.id}::text)`,
+      ),
+    );
+  return rows.length;
+}
+
+/** Record a resolved hit or miss once per attacker and target within this encounter round. */
+export async function markMookAttack(
+  encounterId: string,
+  attackerId: string,
+  targetId: string,
+  round: number,
+): Promise<void> {
+  const db = await database();
+  const roundKey = `${encounterId}:${round}`;
+  const prior = sql`${gameSessions.sessionState} -> ${MOOK_ATTACK_KEY}`;
+  await db
+    .update(gameSessions)
+    .set({
+      sessionState: sql`jsonb_set(
+      COALESCE(${gameSessions.sessionState}, '{}'::jsonb), ${`{${MOOK_ATTACK_KEY}}`}::text[],
+      jsonb_build_object('roundKey', ${roundKey}::text, 'attacks',
+        (CASE WHEN ${prior} ->> 'roundKey' = ${roundKey}
+          THEN ${prior} -> 'attacks' ELSE '{}'::jsonb END)
+        || jsonb_build_object(${`${targetId}:${attackerId}`}::text, true)
+      ), true)`,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(gameSessions.id, sessionOfEncounter(encounterId)),
+        sql`${roundOfEncounter(encounterId)} = ${round}`,
+      ),
+    );
 }
 
 /** Store the hidden mark for one participant (a successful Hide check). */
@@ -496,7 +560,7 @@ export async function clearFightFlags(
           ${`{${RAGE_KEY}}`}::text[], ${keep(RAGE_KEY)}, true),
         ${`{${LIGHT_ATTACK_KEY}}`}::text[], ${keep(LIGHT_ATTACK_KEY)}, true),
         ${`{${RECKLESS_KEY}}`}::text[], ${keep(RECKLESS_KEY)}, true),
-        ${`{${ATTACK_TURN_KEY}}`}::text[], ${keep(ATTACK_TURN_KEY)}, true)`,
+        ${`{${ATTACK_TURN_KEY}}`}::text[], ${keep(ATTACK_TURN_KEY)}, true) - ${MOOK_ATTACK_KEY}`,
       updatedAt: new Date(),
     })
     .where(eq(gameSessions.id, sessionOfEncounter(encounterId)));
@@ -511,7 +575,15 @@ export function combatTurnFlagsPreservingState(incoming: SQL): SQL {
   // The incoming blob is written once, with each turn-flag key removed from it, and the stored
   // object (when there is one) is put back beside it. A CASE per key that repeated the incoming
   // expression in both branches doubled the statement for every key (#1639 added the fourth).
-  const keys = [HIDDEN_KEY, SNEAK_KEY, RAGE_KEY, LIGHT_ATTACK_KEY, RECKLESS_KEY, ATTACK_TURN_KEY];
+  const keys = [
+    HIDDEN_KEY,
+    SNEAK_KEY,
+    RAGE_KEY,
+    LIGHT_ATTACK_KEY,
+    RECKLESS_KEY,
+    ATTACK_TURN_KEY,
+    MOOK_ATTACK_KEY,
+  ];
   const storedObject = (key: string): SQL =>
     sql`CASE WHEN jsonb_typeof(${gameSessions.sessionState} -> ${key}) = 'object'
       THEN ${gameSessions.sessionState} -> ${key} END`;
