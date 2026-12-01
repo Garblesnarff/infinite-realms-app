@@ -522,6 +522,41 @@ describeWithDb('paladin Lay on Hands llm.ts wiring (#712)', () => {
     expect(await pool()).toBe(2);
     expect((await logCount()) - logsBefore).toBe(1);
 
+    for (const unasserted of [
+      "I don't use Lay on Hands to heal myself for 3 hit points.",
+      'If I cast Lay on Hands on myself for 3 hit points, will it help?',
+      'I whisper, “I use Lay on Hands to heal myself for 3 hit points.”',
+      'Tell the paladin to cast Lay on Hands on me for 3 hit points.',
+    ]) {
+      await reset();
+      await db.insert(dialogueHistory).values({
+        sessionId: routeSessionId,
+        speakerType: 'player',
+        speakerId: routePaladinId,
+        message: unasserted,
+      });
+      const logsBeforeUnasserted = await logCount();
+      generatedText = JSON.stringify({ text: 'You pause and consider your options.' });
+      const unassertedResponse = await request('/v1/llm/generate', 'POST', {
+        prompt: 'The paladin speaks. What happens?',
+        player_input: unasserted,
+        sessionId: routeSessionId,
+        dmReply: { messageId: crypto.randomUUID(), inCombat: false },
+        combatEntry: {
+          sessionId: routeSessionId,
+          player: { name: 'Test Paladin', initiativeModifier: 2 },
+        },
+        provider: 'openrouter',
+        requestType: 'user',
+        maxTokens: 8192,
+        temperature: 0.9,
+      });
+      expect(unassertedResponse.status).toBe(200);
+      expect(await hp()).toBe(7);
+      expect(await pool()).toBe(5);
+      expect(await logCount()).toBe(logsBeforeUnasserted);
+    }
+
     // A turn that opens combat: the envelope carries combat_entry_pending,
     // so the same declaration spends nothing. Fresh message so the
     // once-per-message guard is not what blocks it.

@@ -310,22 +310,31 @@ describe('combat-action-executor', () => {
           json: async () => ({ result: 'move-success' }),
         });
 
-      const result = await executeAuthoritativeCombatIntent(
-        encounterId,
-        { type: 'move', actorId: 'actor-1', x: 1, y: 0 },
-        'dm',
-        1_700_000_000_000,
-        'typed',
-      );
+      // The 409 retry waits 1 s between resends: drive that wait with
+      // fake timers instead of real time (#1805 FIX round 1).
+      vi.useFakeTimers();
+      try {
+        const resultPromise = executeAuthoritativeCombatIntent(
+          encounterId,
+          { type: 'move', actorId: 'actor-1', x: 1, y: 0 },
+          'dm',
+          1_700_000_000_000,
+          'typed',
+        );
+        await vi.advanceTimersByTimeAsync(1000);
+        const result = await resultPromise;
 
-      expect(result).toBe('move-success');
-      expect(globalThis.fetch).toHaveBeenCalledTimes(3);
-      const ids = (globalThis.fetch as any).mock.calls.map(
-        (call: any[]) => call[1].headers['x-request-id'],
-      );
-      expect(new Set(ids).size).toBe(1);
-      expect(mockReportClientFailure).not.toHaveBeenCalled();
-    }, 10_000);
+        expect(result).toBe('move-success');
+        expect(globalThis.fetch).toHaveBeenCalledTimes(3);
+        const ids = (globalThis.fetch as any).mock.calls.map(
+          (call: any[]) => call[1].headers['x-request-id'],
+        );
+        expect(new Set(ids).size).toBe(1);
+        expect(mockReportClientFailure).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
 
     it('surfaces the failure when the recovery attempt times out too (#1805)', async () => {
       (globalThis.fetch as any).mockRejectedValue(

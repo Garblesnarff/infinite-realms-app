@@ -1475,6 +1475,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           });
           if (typeof usageDetailId === 'number') usageIds.push(usageDetailId);
           // #352: per-turn prompt-cache accounting, log-only (no storage).
+          // `outputTokens` rides along so one line shows the turn's whole token cost.
           // `cachedTokens` > 0 means the stable system prefix was served from
           // the provider's cache this turn. Only requests that carried a
           // `systemPrompt` (the DM turn) emit the line, so non-DM generations
@@ -1489,6 +1490,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
               provider: result.provider,
               model: result.model ?? safeModel ?? null,
               inputTokens: result.usage.inputTokens,
+              outputTokens: result.usage.outputTokens ?? 0,
               cachedTokens,
               cacheWriteTokens: result.usage.cacheWriteTokens ?? 0,
             });

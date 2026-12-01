@@ -16,9 +16,9 @@ first step that prints `STOP`.
 
 ## Before you start
 
-- **Content:** the bibles need their `## Routes` sections. These are in content PR
-  `Garblesnarff/infinite-realms-clean#47`, and The Eternal Feast's routes were still pending
-  on #1757. The re-ingest (step 5) waits until that PR is merged. Steps 1 to 4 do not wait.
+- **Content:** the bibles need their `## Routes` sections. All four are on content main:
+  content PR `Garblesnarff/infinite-realms-clean#47` (`c052ee9f`) for three bibles and content
+  PR 48 (`6f323020`) for The Eternal Feast (#1757).
 - **PRs and their PASS lines:** #1775 (route function, PASS), #1762 (maps 2/5, place and
   discovery), #1774 (maps 4/5, fight board). Each merges only on its own `Strategist review —
   PASS at <sha>` with a green pull_request CI run at the same head (AGENTS §1).
@@ -110,6 +110,31 @@ section still ingests; it gets places and no edges (step 6 says what to expect).
 
 ## Step 5 — re-ingest: dry run, then `--apply`, on Rob's typed line
 
+**First, check that `service_role` can read and write the four story map tables** (#1821). The
+ingest reads and writes them through the Supabase client with the service-role key, so the
+migrations' RLS lockdown must leave `service_role` its grants. 0038 and 0039 did not grant them,
+and the 11-28 dry run stopped with `Could not find the table 'public.story_map_places' in the
+schema cache`. The fix is #1821's migration 0042; apply it, on Rob's typed line, before this step.
+
+```bash
+set -euo pipefail
+docker exec supabase-db psql -U postgres -tA -c "
+  select t, has_table_privilege('service_role', 'public.' || t, 'select'),
+            has_table_privilege('service_role', 'public.' || t, 'insert'),
+            has_table_privilege('service_role', 'public.' || t, 'update'),
+            has_table_privilege('service_role', 'public.' || t, 'delete')
+  from unnest(array['story_map_places','story_map_edges','story_map_progress','story_map_revealed_edges']) as t" \
+  | tee /tmp/story-map-grants.log
+grep -q '|f' /tmp/story-map-grants.log && { echo "STOP: service_role is missing a grant above (#1821, migration 0042)"; exit 1; }
+docker exec supabase-db psql -U postgres -tAc "select has_function_privilege('service_role', 'public.replace_story_map_edges(text, jsonb)', 'execute')" | grep -qx t \
+  || { echo "STOP: service_role cannot execute replace_story_map_edges"; exit 1; }
+echo "service_role grants: OK"
+```
+
+Expected: four lines `story_map_…|t|t|t|t`, then `service_role grants: OK`. The ingest also
+checks this itself at the start of every run, dry run included, and stops with a line naming the
+table and the missing grant.
+
 The dry run reads the database (read-only) and prints, for each campaign, places, zones,
 routes and any place key that would change. A route that names an unknown place stops the run
 with its line number and writes nothing.
@@ -149,18 +174,22 @@ docker exec supabase-db psql -U postgres -c "select count(*) as revealed_rows fr
 docker exec supabase-db psql -U postgres -c "select filename, status, applied_at from public.schema_migrations where filename like '%story_map%' order by filename"
 ```
 
-What to expect, from the content counts on #1757 (places exclude zone overviews):
+What to expect, from Hetzner's 11-28 dry run on content main `c052ee9f` (content PR 47), which
+the strategist confirmed on #1752 (places exclude zone overviews):
 
-| Campaign | Places | Routes in the bible | Edge rows |
-| --- | ---: | ---: | --- |
-| `a-midsummer-nights-chaos` | 40 | 7 | 7 to 14 |
-| `academy-of-arcane-gastronomy` | 20 | 8 (2 hidden) | 8 to 16 |
-| `abyssal-descent` | 25 | 8 | 8 to 16 |
-| `the-eternal-feast` | 26 | 0 until its routes land | 0 |
+| Campaign | Places | Zones | Routes in the bible | Two-way / one-way | Edge rows |
+| --- | ---: | ---: | ---: | --- | ---: |
+| `a-midsummer-nights-chaos` | 40 | 8 | 9 | 8 / 1 | 17 |
+| `academy-of-arcane-gastronomy` | 20 | 4 | 6 (2 hidden) | 6 / 0 | 12 (4 hidden) |
+| `abyssal-descent` | 25 | 5 | 5 | 4 / 1 | 9 |
+| `the-eternal-feast` | 26 | 4 | 3 (content PR 48) | from the next dry run | from the next dry run |
 
-A two-way route (`<->`) is two edge rows and a one-way route (`->`) is one row, so edge rows fall
-between the route count and twice it. Progress and revealed rows are `0` until players move.
-There are three ledger rows: 0038, 0039 and the route function.
+A two-way route (`<->`) is two edge rows and a one-way route (`->`) is one row. The Eternal Feast
+has 3 routes on content main since content PR 48 (`6f323020`, #1757); the 11-28 dry run predates
+them, so read its direction split and edge rows from the next dry run. Progress and revealed rows
+are `0` until players move. Once 0042 is applied, the ledger query returns four story-map rows:
+`0038_story_map.sql`, `0039_story_map_progress.sql`, `20261126_replace_story_map_edges.sql` and
+`0042_story_map_service_role_grant.sql` (#1821).
 
 Then hand over to #1756 (the Playtest run).
 
