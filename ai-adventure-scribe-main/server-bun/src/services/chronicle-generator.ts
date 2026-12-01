@@ -452,6 +452,8 @@ Respond ONLY as JSON with exactly these fields:
         model: result.model,
         inputTokens: result.usage.inputTokens,
         outputTokens: result.usage.outputTokens,
+        // #1804: charge detail lands in the period the consume pinned.
+        periodStart: quota.periodStart,
         sessionId: opts.sessionId,
       });
     }

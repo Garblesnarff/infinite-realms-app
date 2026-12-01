@@ -11,7 +11,7 @@
  * test) and the provider `fetch` (no real provider is contacted). The provider API keys are stub
  * values set here, never read from the environment.
  */
-import { afterAll, beforeAll, beforeEach, expect, mock, test } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, expect, mock, setSystemTime, test } from 'bun:test';
 import { sql } from 'drizzle-orm';
 import { Elysia } from 'elysia';
 
@@ -360,6 +360,44 @@ describeWithDb('fix #2676: media calls and quota today (real routes, real ai_usa
     expect(await chargedUnits(user, 'voice')).toBe(0);
   });
 
+  // #1804: the composition the service-level rollover test cannot see. The
+  // reserve happens on 31 January; the provider answers from 1 February, so
+  // the route's release runs after the month boundary. Only the pinned key
+  // carried through the route puts the refund back in January.
+  test('a voice call that reserves in January and fails in February is refunded to January (#1804)', async () => {
+    const user = userFor('pro');
+    providerMode = 'http502';
+
+    // The provider answers from February: the clock flips mid-request,
+    // between the reserve and the release.
+    const febFetch = async (
+      input: string | URL | Request,
+      init?: RequestInit,
+    ): Promise<Response> => {
+      setSystemTime(Date.UTC(2026, 1, 1, 0, 30, 0));
+      return stubbedFetch(input, init);
+    };
+    globalThis.fetch = febFetch as unknown as typeof fetch;
+    setSystemTime(Date.UTC(2026, 0, 31, 23, 30, 0));
+    try {
+      const failed = await postVoice(user);
+      expect(failed.status).toBe(503);
+      expect(providerCalls).toEqual(['elevenlabs']);
+
+      // The clock is February now (the fetch wrapper flipped it). Back to
+      // January: the refund must have landed there, leaving the balance whole.
+      setSystemTime(Date.UTC(2026, 0, 31, 23, 30, 0));
+      expect(await chargedUnits(user, 'voice')).toBe(0);
+
+      // …and February was never touched.
+      setSystemTime(Date.UTC(2026, 1, 1, 0, 30, 0));
+      expect(await chargedUnits(user, 'voice')).toBe(0);
+    } finally {
+      globalThis.fetch = stubbedFetch as unknown as typeof fetch;
+      setSystemTime();
+    }
+  });
+
   test('fix #2676: a successful voice call still charges one unit (contrast, pro plan)', async () => {
     const user = userFor('pro');
 
@@ -623,6 +661,134 @@ describeWithDb(
       const midRefused = await consume(midUser, 'pro', 'voice', voiceQuotaUnits(100));
       expect(midRefused.allowed).toBe(false);
       expect(midRefused.remaining).toBe(0);
+    });
+
+    // #1804: the period key is pinned at reserve time. A reserve on the last
+    // evening of January and a release/charge after midnight must both land
+    // in January — the pinned period — so the January balance is whole again
+    // and February is untouched. Without the pin, the refund would land in
+    // February (the release misses) and the charge detail would too. The
+    // clock is mocked with setSystemTime; the rows are real Postgres.
+    test('a January reserve refunded and charged in February lands in the pinned period (#1804)', async () => {
+      const userId = capUser('pro-voice-rollover');
+      const database = realDb();
+      // period_start comes back as a Date or a 'YYYY-MM-DD' string depending
+      // on the driver; normalize before comparing.
+      const periodOf = (value: unknown): string =>
+        value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
+      const usageRows = async (id: string): Promise<Array<readonly [number, string]>> => {
+        const rows = (await database.execute(sql`
+          SELECT units, period_start FROM ai_usage WHERE user_id = ${id} ORDER BY id
+        `)) as unknown as Array<{ units: number; period_start: unknown }>;
+        return rows.map((row) => [Number(row.units), periodOf(row.period_start)] as const);
+      };
+
+      // Reserve on 31 January 2026, 23:30 UTC.
+      setSystemTime(Date.UTC(2026, 0, 31, 23, 30, 0));
+      try {
+        const reserve = await consume(userId, 'pro', 'voice', 1);
+        expect(reserve.allowed).toBe(true);
+        expect(reserve.periodStart).toBe('2026-01-01');
+
+        // February now: the month has rolled over.
+        setSystemTime(Date.UTC(2026, 1, 1, 0, 30, 0));
+        await AIUsageService.refundQuota({
+          userId,
+          plan: 'pro',
+          type: 'voice',
+          units: 1,
+          periodStart: reserve.periodStart,
+        });
+        const detailId = await AIUsageService.recordProviderUsage({
+          userId,
+          plan: 'pro',
+          type: 'voice',
+          provider: 'elevenlabs',
+          model: 'eleven_flash_v2_5',
+          inputTokens: 100,
+          outputTokens: 0,
+          costUsd: 0.005,
+          periodStart: reserve.periodStart,
+        });
+        expect(detailId).not.toBeNull();
+
+        // Every post-boundary row sits in January: the refund nets the
+        // reserve to zero there, and nothing landed in February.
+        expect(await usageRows(userId)).toEqual([
+          [1, '2026-01-01'],
+          [-1, '2026-01-01'],
+          [0, '2026-01-01'],
+        ]);
+
+        // The January balance is whole again…
+        setSystemTime(Date.UTC(2026, 0, 31, 23, 30, 0));
+        const january = await AIUsageService.getQuotaStatus({
+          userId,
+          plan: 'pro',
+          type: 'voice',
+        });
+        expect(january.usage).toBe(0);
+        expect(january.remaining).toBe(540);
+        // …and February was never touched.
+        setSystemTime(Date.UTC(2026, 1, 1, 0, 30, 0));
+        const february = await AIUsageService.getQuotaStatus({
+          userId,
+          plan: 'pro',
+          type: 'voice',
+        });
+        expect(february.usage).toBe(0);
+        expect(february.remaining).toBe(540);
+
+        // Contrast: without the pinned key the refund and the charge detail
+        // both land in the new period — the default computes the key fresh.
+        const unpinned = capUser('pro-voice-rollover-unpinned');
+        setSystemTime(Date.UTC(2026, 0, 31, 23, 30, 0));
+        const unpinnedReserve = await consume(unpinned, 'pro', 'voice', 1);
+        expect(unpinnedReserve.periodStart).toBe('2026-01-01');
+        setSystemTime(Date.UTC(2026, 1, 1, 0, 30, 0));
+        await AIUsageService.refundQuota({
+          userId: unpinned,
+          plan: 'pro',
+          type: 'voice',
+          units: 1,
+        });
+        const unpinnedDetailId = await AIUsageService.recordProviderUsage({
+          userId: unpinned,
+          plan: 'pro',
+          type: 'voice',
+          provider: 'elevenlabs',
+          model: 'eleven_flash_v2_5',
+          inputTokens: 100,
+          outputTokens: 0,
+          costUsd: 0.005,
+        });
+        expect(unpinnedDetailId).not.toBeNull();
+        expect(await usageRows(unpinned)).toEqual([
+          [1, '2026-01-01'],
+          [-1, '2026-02-01'],
+          [0, '2026-02-01'],
+        ]);
+        // The harm, in balances: January stays charged and February gains a
+        // free unit.
+        setSystemTime(Date.UTC(2026, 0, 31, 23, 30, 0));
+        const unpinnedJanuary = await AIUsageService.getQuotaStatus({
+          userId: unpinned,
+          plan: 'pro',
+          type: 'voice',
+        });
+        expect(unpinnedJanuary.usage).toBe(1);
+        expect(unpinnedJanuary.remaining).toBe(539);
+        setSystemTime(Date.UTC(2026, 1, 1, 0, 30, 0));
+        const unpinnedFebruary = await AIUsageService.getQuotaStatus({
+          userId: unpinned,
+          plan: 'pro',
+          type: 'voice',
+        });
+        expect(unpinnedFebruary.usage).toBe(-1);
+        expect(unpinnedFebruary.remaining).toBe(541);
+      } finally {
+        setSystemTime();
+      }
     });
 
     test('lets a pro user at 53,900 characters send a 100-character line, then refuses at 54,000 (#58)', async () => {

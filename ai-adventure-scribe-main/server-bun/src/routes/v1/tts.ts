@@ -139,7 +139,10 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
           // user is not charged for a clip that never arrived. A refund
           // failure is logged, never fatal: the response is already degraded
           // (#350 pattern in llm.ts). The guard makes the release at-most-once
-          // even if a future edit adds a second call site.
+          // even if a future edit adds a second call site. The refund carries
+          // the reservation's pinned period key (#1804): a month rollover
+          // between the reserve and this release must not move the refund
+          // into the new period.
           let released = false;
           const releaseReservation = async (): Promise<void> => {
             if (released) return;
@@ -150,6 +153,7 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
                 plan,
                 type: 'voice',
                 units,
+                periodStart: reservation.periodStart,
               });
             } catch (error) {
               logger.error({
@@ -257,7 +261,9 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
           // stands as the charge (#1789). Nothing more to consume here.
 
           // Recording is not part of the provider try. A thrown insert must not
-          // turn a successful ElevenLabs response into a 503.
+          // turn a successful ElevenLabs response into a 503. The charge
+          // detail carries the reservation's pinned period key (#1804) so the
+          // cost lands in the period the units were charged in.
           try {
             await usageService.recordProviderUsage({
               userId: user.userId,
@@ -269,6 +275,7 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
               outputTokens: 0,
               costUsd: elevenLabsCharacterCostUsd(characters),
               sessionId,
+              periodStart: reservation.periodStart,
             });
           } catch (error) {
             logger.warn({
