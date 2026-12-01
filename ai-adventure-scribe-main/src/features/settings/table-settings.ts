@@ -13,7 +13,7 @@ export interface TableSettings {
   narrationAutoPlay: boolean;
   /** 0 to 1. The narration player also reads `progressive-voice-volume`. */
   narrationVolume: number;
-  /** One of NARRATION_SPEEDS. The audio element reads `progressive-voice-rate`. */
+  /** One of NARRATION_SPEEDS. Playback and speech synthesis read this field. */
   narrationSpeed: number;
   diceSound: boolean;
   /** Kept so old saved data still parses. Nothing reads it: Table look is always on. */
