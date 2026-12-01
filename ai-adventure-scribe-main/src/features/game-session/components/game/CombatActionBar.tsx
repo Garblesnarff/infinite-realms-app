@@ -5,7 +5,7 @@ import { facingName, rosterEntryForParticipant } from '../../../../../shared/eng
 import { slotOrdinal } from '../../../../../shared/slot-ordinal';
 import { useMoveModeArmed } from '../tactical/map-move-mode';
 import { useTacticalMapContext } from '../tactical/TacticalMapProvider';
-import { summarizeCombatTurn } from './overhaul/combat-turn-order';
+import { nearestEnemyDistanceFeet, summarizeCombatTurn } from './overhaul/combat-turn-order';
 import { useOverhaulViewModel } from './overhaul/useOverhaulViewModel';
 
 import type { ChatMessage } from '@/types/game';
@@ -505,7 +505,10 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
   const mapActor = map?.entities.find(
     (entity) => entity.id === encounter.currentTurnParticipantId && entity.type === 'pc',
   );
-  const moveSub = mapActor ? `${mapActor.movementRemaining} ft` : undefined;
+  // #153: the Move hint is the distance to the nearest foe, not the movement budget (the Move
+  // button and canMove still read movementRemaining).
+  const nearest = mapActor ? nearestEnemyDistanceFeet(encounter, map?.entities ?? []) : null;
+  const moveSub = nearest ? `${nearest.feet} ft to ${nearest.name}` : undefined;
   const spellInfo = (action: LegalAction): ActionBarSpellInfo | null => {
     const spell = allSpells.find(
       (candidate) => candidate.id === action.spellId || `Cast ${candidate.name}` === action.label,
