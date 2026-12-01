@@ -2,6 +2,50 @@
 
 All notable changes to this project will be documented in this file. See [Conventional Commits](https://www.conventionalcommits.org/) for commit guidelines.
 
+## [0.60.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.59.0...v0.60.0) (2026-12-01)
+
+
+### Features
+
+* **combat:** log the narration request size and hold it to a byte budget ([#905](https://github.com/Garblesnarff/infinite-realms-app/issues/905)), merge after [#1849](https://github.com/Garblesnarff/infinite-realms-app/issues/1849) ([1f7d6bd](https://github.com/Garblesnarff/infinite-realms-app/commit/1f7d6bd9dcbf9ff8b129927def3a278d47322dcb))
+* **voice:** an NPC voice can be changed, previewed, or muted ([#729](https://github.com/Garblesnarff/infinite-realms-app/issues/729)) ([161b3d5](https://github.com/Garblesnarff/infinite-realms-app/commit/161b3d544a397923114fd2bc99d799644095da81))
+* **voice:** highlight the narration segment that is speaking ([#729](https://github.com/Garblesnarff/infinite-realms-app/issues/729)) ([3b7f568](https://github.com/Garblesnarff/infinite-realms-app/commit/3b7f5680badb6cc6879ae4d03ce7be7736b1dbaf))
+* **voice:** narration speed on the DM voice row ([#729](https://github.com/Garblesnarff/infinite-realms-app/issues/729)) ([0630688](https://github.com/Garblesnarff/infinite-realms-app/commit/0630688152e5934a2ea8348c341832757659f55a))
+
+
+### Bug Fixes
+
+* **auth:** require explicit Supabase client credentials ([#597](https://github.com/Garblesnarff/infinite-realms-app/issues/597)) ([434d31c](https://github.com/Garblesnarff/infinite-realms-app/commit/434d31c6dc29542de707543afe477b7efd4e0681))
+* **billing:** the Stripe return toast waits until the plan is paid ([#1103](https://github.com/Garblesnarff/infinite-realms-app/issues/1103)) ([c3ba12f](https://github.com/Garblesnarff/infinite-realms-app/commit/c3ba12f02fd260803a4403ff0a4df14e8a2643a2))
+* **campaigns:** a finished one-shot shows its ending, not a new session ([#1856](https://github.com/Garblesnarff/infinite-realms-app/issues/1856)) ([077359a](https://github.com/Garblesnarff/infinite-realms-app/commit/077359acf77fd63e875e8505d61ac4dca2d10705))
+* **ci:** the server typecheck gate runs both checks and reports both ([#947](https://github.com/Garblesnarff/infinite-realms-app/issues/947)) ([9b31fed](https://github.com/Garblesnarff/infinite-realms-app/commit/9b31fed89b08246ba88e891421b1d8b8e274da93))
+* **combat:** count same-target mook attacks in the round ([#889](https://github.com/Garblesnarff/infinite-realms-app/issues/889)) ([801da91](https://github.com/Garblesnarff/infinite-realms-app/commit/801da9158a8383e174c050f6173917b3b87c2d1e))
+* **combat:** guard Defy state seeding on boss presence ([#888](https://github.com/Garblesnarff/infinite-realms-app/issues/888)) ([95f3c97](https://github.com/Garblesnarff/infinite-realms-app/commit/95f3c97a5d514fbf7ca2743a38ded68ade083286))
+* **combat:** Move mode ends with the turn; the Move button shows it ([#1797](https://github.com/Garblesnarff/infinite-realms-app/issues/1797)) ([bdb3ea8](https://github.com/Garblesnarff/infinite-realms-app/commit/bdb3ea8f6cb7b801730bc3c1c920f99e2e4e2a86))
+* **combat:** the Move hint shows the distance to the nearest foe ([#153](https://github.com/Garblesnarff/infinite-realms-app/issues/153)) ([08024fb](https://github.com/Garblesnarff/infinite-realms-app/commit/08024fbefa66f5bb54ea4daa37195bcc548e55a1))
+* **maps:** Travel here for a known place in the same zone ([#1857](https://github.com/Garblesnarff/infinite-realms-app/issues/1857)) ([0e97d2b](https://github.com/Garblesnarff/infinite-realms-app/commit/0e97d2bc0bd4644bcfedfde78664ee730461f954))
+* **rolls:** recognize affirmative lock-picking with tools ([#894](https://github.com/Garblesnarff/infinite-realms-app/issues/894)) ([9843a89](https://github.com/Garblesnarff/infinite-realms-app/commit/9843a894399da5b0bc11499cbfe07951bfc7d577))
+* **security:** drop unused CDNs from report-only CSP ([#225](https://github.com/Garblesnarff/infinite-realms-app/issues/225)) ([eb6635f](https://github.com/Garblesnarff/infinite-realms-app/commit/eb6635fc353a7ebd2ea2a9c53f62ff59c457f127))
+* **spells:** forward migration removing the two duplicate spell rows ([#1803](https://github.com/Garblesnarff/infinite-realms-app/issues/1803)) ([#1817](https://github.com/Garblesnarff/infinite-realms-app/issues/1817)) ([9679f00](https://github.com/Garblesnarff/infinite-realms-app/commit/9679f000bfaf4b53ca730cbb4adf4c508ef28dc7))
+* **tts:** pin the TTS period key at reserve time ([#1804](https://github.com/Garblesnarff/infinite-realms-app/issues/1804)) ([#1846](https://github.com/Garblesnarff/infinite-realms-app/issues/1846)) ([8967083](https://github.com/Garblesnarff/infinite-realms-app/commit/8967083b0b2bcc1ccba90bdcfde622a1951e6eb6))
+* **voice:** auto-play the newest DM line after Listen ([#729](https://github.com/Garblesnarff/infinite-realms-app/issues/729)) ([5844522](https://github.com/Garblesnarff/infinite-realms-app/commit/58445220609f6785f19cbffe389157f0e4ca7156))
+* **voice:** Legend keeps premium narration; other plans use Kokoro ([#729](https://github.com/Garblesnarff/infinite-realms-app/issues/729)) ([244b209](https://github.com/Garblesnarff/infinite-realms-app/commit/244b209ea21803beed067571e132bb76c363a1e4))
+
+
+### Performance
+
+* **combat:** trim the combat narration payload to what the DM uses ([#905](https://github.com/Garblesnarff/infinite-realms-app/issues/905)) ([ab86358](https://github.com/Garblesnarff/infinite-realms-app/commit/ab8635879d1baa05461dd9b73397cf745358cba5))
+
+
+### Documentation
+
+* **ops:** document the public security headers rollout ([#225](https://github.com/Garblesnarff/infinite-realms-app/issues/225)) ([1e36444](https://github.com/Garblesnarff/infinite-realms-app/commit/1e3644463b03dccfc85b7d25796564eedb29e7c8))
+
+
+### Tests
+
+* **combat:** prove a typed cast reaches the engine once on the paths [#1786](https://github.com/Garblesnarff/infinite-realms-app/issues/1786) and grounding cover ([#1391](https://github.com/Garblesnarff/infinite-realms-app/issues/1391)) ([a3be8a5](https://github.com/Garblesnarff/infinite-realms-app/commit/a3be8a524b578bd38317210864bc2c2f82424049))
+
 ## [0.59.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.58.0...v0.59.0) (2026-11-30)
 
 
