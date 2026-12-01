@@ -139,6 +139,39 @@ describeWithDb('memory extraction job store (real DB, #846)', () => {
     expect(row).toMatchObject({ status: 'completed', charged: true });
   });
 
+  test('the prompt scrub touches at most one batch per run and drains over repeated runs (#882)', async () => {
+    const ids = [randomUUID(), randomUUID(), randomUUID()];
+    for (const id of ids) {
+      await persist(id);
+      await store.claimMemoryExtractionJob(id, 'pending');
+      await store.completeMemoryExtractionJob(id, false);
+    }
+    // Age the three rows past the retention window, as if they predate the transition scrub.
+    const db = realDb();
+    const old = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000);
+    await db
+      .update(memoryExtractionJobs)
+      .set({ prompt: 'extract: legacy', updatedAt: old })
+      .where(inArray(memoryExtractionJobs.id, ids));
+
+    const cutoff = new Date(Date.now() - jobModule.MEMORY_EXTRACTION_PROMPT_RETENTION_MS);
+    const firstRun = await store.scrubTerminalMemoryExtractionPrompts(cutoff, 2);
+    expect(firstRun).toBeLessThanOrEqual(2);
+
+    // Keep running until nothing is left: every run is bounded, the backlog still drains.
+    let total = firstRun;
+    for (let i = 0; i < 10; i += 1) {
+      const next = await store.scrubTerminalMemoryExtractionPrompts(cutoff, 2);
+      expect(next).toBeLessThanOrEqual(2);
+      if (next === 0) break;
+      total += next;
+    }
+    expect(total).toBeGreaterThanOrEqual(3);
+    for (const id of ids) {
+      expect((await store.getMemoryExtractionJob(id))!.prompt).toBeNull();
+    }
+  });
+
   test('terminal transitions null the prompt in the same write; the sweep blanks old terminal rows only (#882)', async () => {
     const completedId = randomUUID();
     const failedId = randomUUID();

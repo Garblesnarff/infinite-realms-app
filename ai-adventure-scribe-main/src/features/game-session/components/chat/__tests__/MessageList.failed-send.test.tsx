@@ -69,6 +69,13 @@ describe('MessageList failed-send wiring (#88)', () => {
     captured = null;
   });
 
+  it('shows the AI voice notice outside the scrolling log', () => {
+    window.localStorage.removeItem('progressive-voice-ai-notice-dismissed');
+    const view = render(<MessageList />);
+    const notice = view.getByText(/These voices are AI/);
+    expect(view.getByRole('log').contains(notice)).toBe(false);
+  });
+
   it('forwards failed sends and the writing state to the container', () => {
     render(<MessageList isDmWriting />);
 

@@ -177,7 +177,7 @@ export function parseExtractionText(
     if (!content) continue;
     // #353: drop memories whose grounding quote isn't in the prompt. A fake
     // quote means the model hallucinated the names/dates in the content.
-    if (!isQuoteGrounded(raw.quote, job.prompt ?? '')) {
+    if (!isQuoteGrounded(raw.quote, job.prompt)) {
       logger.warn({
         msg: 'memory_extraction.ungrounded_dropped',
         jobId,
@@ -419,12 +419,7 @@ function scheduleChargeRetry(
     return;
   }
   const delay = MEMORY_EXTRACTION_RETRY_BASE_DELAY_MS * chargeAttempt;
-  logger.info({
-    ...logBase,
-    msg: 'memory_extraction.charge_retry_scheduled',
-    chargeAttempt,
-    delayMs: delay,
-  });
+  logger.info({ ...logBase, msg: 'memory_extraction.charge_retry_scheduled', chargeAttempt, delayMs: delay });
   const timer = setTimeout(() => {
     void (async () => {
       const outcome = await attemptCharge(claimed, logBase, chargeAttempt + 1);
@@ -785,7 +780,9 @@ export const MEMORY_EXTRACTION_PROMPT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
  * (see startMemoryExtractionResumeSweep). Never throws: a failed claim logs and the
  * sweep continues.
  */
-export async function resumePendingMemoryExtractionJobs(limit = 100): Promise<{ resumed: number }> {
+export async function resumePendingMemoryExtractionJobs(
+  limit = 100,
+): Promise<{ resumed: number }> {
   let resumed = 0;
   // Rows that burned their whole attempts budget (a job that kept killing its
   // process mid-run) are terminally failed first, so resume never loops on them.
@@ -837,7 +834,10 @@ export async function resumePendingMemoryExtractionJobs(limit = 100): Promise<{ 
     if (fresh.length === 0) break;
     // Bound this call's claims by the per-sweep cap; rows past the budget are
     // left for the next sweep.
-    const claimable = fresh.slice(0, MAX_MEMORY_EXTRACTION_RESUME_PER_SWEEP - attempted.size);
+    const claimable = fresh.slice(
+      0,
+      MAX_MEMORY_EXTRACTION_RESUME_PER_SWEEP - attempted.size,
+    );
     for (const row of fresh) attempted.add(row.id);
     // Await the page's CLAIMS before listing the next page — never the
     // executions, which stay detached and tracked by the in-flight maps. A

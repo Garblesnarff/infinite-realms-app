@@ -10,6 +10,7 @@ import {
   STANDARD_FALLBACK_NOTICE_TITLE,
 } from '../use-voice-processing';
 
+import { setNarrationAccountPlan } from '@/services/voice/voice-mode-store';
 import { VoiceDirector } from '@/services/voice-director';
 
 vi.mock('@/services/voice-director', () => ({
@@ -102,7 +103,8 @@ describe('useVoiceProcessing prepare timeout (#1348)', () => {
   });
 
   it('announces the premium-to-Standard fallback once per session, not once per segment', async () => {
-    // Premium is expected, but each clip comes back from Standard (kokoro).
+    // Premium is expected for a Legend account, but each clip comes back from Standard (kokoro).
+    setNarrationAccountPlan('pro');
     (VoiceDirector.generateAudio as any).mockResolvedValue({
       character: 'DM',
       text: 'Previously, on the old road.',

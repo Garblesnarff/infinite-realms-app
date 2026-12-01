@@ -5,7 +5,7 @@ import { SettingSwitch } from './SettingSwitch';
 import { NARRATION_SPEEDS } from './table-settings';
 import { useApplyReduceMotion } from './useApplyReduceMotion';
 import { useTableSettings } from './useTableSettings';
-import { VOICE_RATE_KEY, VOICE_VOLUME_KEY, writeVoiceNumber } from './voice-preferences';
+import { VOICE_VOLUME_KEY, writeVoiceNumber } from './voice-preferences';
 import { showTargetNumbersByDefault } from '../../../shared/show-target-numbers';
 
 import { Card } from '@/components/ui/card';
@@ -60,7 +60,6 @@ export const PlayerSettings: React.FC<PlayerSettingsProps> = ({ campaignId, rule
 
   const setSpeed = (narrationSpeed: number): void => {
     updateSettings({ narrationSpeed });
-    writeVoiceNumber(VOICE_RATE_KEY, narrationSpeed);
   };
 
   const volumePercent = Math.round(settings.narrationVolume * 100);
