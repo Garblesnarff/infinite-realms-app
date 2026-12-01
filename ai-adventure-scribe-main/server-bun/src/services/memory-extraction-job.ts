@@ -8,6 +8,7 @@ import {
   failExhaustedMemoryExtractionJobs,
   failMemoryExtractionJob,
   getMemoryExtractionJob,
+  heartbeatMemoryExtractionJob,
   listRunnableMemoryExtractionJobs,
   markMemoryExtractionJobCharged,
   persistMemoryExtractionJob,
@@ -569,6 +570,66 @@ async function executeClaimedJob(
   return outcome;
 }
 
+/** How often a running job refreshes its heartbeat (#881). Far inside the stale window. */
+export const MEMORY_EXTRACTION_HEARTBEAT_INTERVAL_MS = 60 * 1000;
+
+/**
+ * Timer and store seam for the heartbeat. Production uses the real timers and the
+ * real store call; the fake-clock tests drive the interval by hand.
+ */
+export interface MemoryExtractionHeartbeatDeps {
+  intervalMs: number;
+  setInterval: (callback: () => void, ms: number) => unknown;
+  clearInterval: (handle: unknown) => void;
+  beat: (id: string, attempts: number) => Promise<boolean>;
+}
+
+const liveHeartbeatDeps: MemoryExtractionHeartbeatDeps = {
+  intervalMs: MEMORY_EXTRACTION_HEARTBEAT_INTERVAL_MS,
+  setInterval: (callback, ms) => {
+    const timer = setInterval(callback, ms);
+    // A heartbeat must never hold the process open.
+    timer.unref?.();
+    return timer;
+  },
+  clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
+  beat: heartbeatMemoryExtractionJob,
+};
+
+/**
+ * Run one execution while refreshing its heartbeat (#881). The heartbeat is what
+ * the stale-running reclaim reads, so a live execution keeps its claim however long
+ * its model calls take, and a dead process stops beating and is reclaimed after the
+ * stale window. The timer is cleared when the execution settles, success or not.
+ */
+export async function withMemoryExtractionHeartbeat<T>(
+  claimed: Pick<MemoryExtractionJobRow, 'id' | 'attempts'>,
+  run: () => Promise<T>,
+  deps: MemoryExtractionHeartbeatDeps = liveHeartbeatDeps,
+): Promise<T> {
+  const handle = deps.setInterval(() => {
+    deps.beat(claimed.id, claimed.attempts).then(
+      (live) => {
+        if (!live) {
+          logger.warn({ msg: 'memory_extraction.heartbeat_lost', jobId: claimed.id });
+        }
+      },
+      (error: unknown) => {
+        logger.warn({
+          msg: 'memory_extraction.heartbeat_failed',
+          jobId: claimed.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      },
+    );
+  }, deps.intervalMs);
+  try {
+    return await run();
+  } finally {
+    deps.clearInterval(handle);
+  }
+}
+
 /**
  * Claim a persisted job and start executing it, without awaiting the execution.
  * Returns { execution } when the claim landed — the execution is already
@@ -603,7 +664,7 @@ async function claimAndStartById(
     return null;
   }
   inFlightJobIds.add(claimed.id);
-  const execution = executeClaimedJob(claimed);
+  const execution = withMemoryExtractionHeartbeat(claimed, () => executeClaimedJob(claimed));
   inFlightExecutions.set(claimed.id, execution);
   const cleanup = (): void => {
     inFlightJobIds.delete(claimed.id);

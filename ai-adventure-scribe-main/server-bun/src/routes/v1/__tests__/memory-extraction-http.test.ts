@@ -36,6 +36,8 @@ mock.module('../../../services/memory-extraction-job-store.js', () => {
     persistMemoryExtractionJob: persistRow,
     // #882: the retention sweep runs at resume time; this route test does not exercise it.
     scrubTerminalMemoryExtractionPrompts: async () => 0,
+    // #881: the executor refreshes the heartbeat on a timer; these suites do not exercise it.
+    heartbeatMemoryExtractionJob: async () => true,
     // #883: the capped persist recounts the user's active jobs at insert time
     // and returns null once the cap is reached (the real store does it under a
     // per-user advisory lock; this in-memory Map is single-threaded).

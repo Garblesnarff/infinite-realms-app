@@ -28,7 +28,7 @@ process.env.CORS_ORIGIN ??= 'http://localhost:3000';
 process.env.WORKOS_API_KEY ??= 'test-workos-api-key';
 process.env.WORKOS_CLIENT_ID ??= 'test-workos-client-id';
 
-import { afterAll, beforeAll, expect, mock, test } from 'bun:test';
+import { afterAll, beforeAll, expect, mock, setSystemTime, test } from 'bun:test';
 import { eq, inArray, sql } from 'drizzle-orm';
 
 import {
@@ -205,6 +205,61 @@ describeWithDb('memory extraction job store (real DB, #846)', () => {
       row = await store.getMemoryExtractionJob(id);
     }
     expect(row).toMatchObject({ status: 'failed', error: 'prompt missing', charged: false });
+  });
+
+  test('heartbeat (#881): a live heartbeat keeps a running row unclaimable; a stale one makes it reclaimable', async () => {
+    const id = randomUUID();
+    await persist(id);
+    const t0 = new Date('2026-12-01T12:00:00.000Z');
+    const at = (minutes: number): Date => new Date(t0.getTime() + minutes * 60_000);
+    try {
+      setSystemTime(t0);
+      expect(await store.claimMemoryExtractionJob(id, 'pending')).toMatchObject({ attempts: 1 });
+
+      // The executor beats at 14 min. At 16 min that beat is 2 min old: inside the window.
+      setSystemTime(at(14));
+      expect(await store.heartbeatMemoryExtractionJob(id, 1)).toBe(true);
+      setSystemTime(at(16));
+      expect((await store.listRunnableMemoryExtractionJobs(100)).map((r) => r.id)).not.toContain(
+        id,
+      );
+      expect(await store.claimMemoryExtractionJob(id, 'running')).toBeNull();
+
+      // updated_at is still the claim time (t0), 16 min old: only the heartbeat keeps this row live.
+      expect((await store.getMemoryExtractionJob(id))!.updatedAt.getTime()).toBe(t0.getTime());
+
+      // No further beat: at 30 min the last heartbeat (14 min) is 16 min old, past the window.
+      setSystemTime(at(30));
+      expect((await store.listRunnableMemoryExtractionJobs(100)).map((r) => r.id)).toContain(id);
+      expect(await store.claimMemoryExtractionJob(id, 'running')).toMatchObject({ attempts: 2 });
+    } finally {
+      setSystemTime();
+    }
+  });
+
+  test('heartbeat (#881): a reclaimed executor cannot refresh the new claim (attempts fence)', async () => {
+    const id = randomUUID();
+    await persist(id);
+    await store.claimMemoryExtractionJob(id, 'pending');
+    const before = (await store.getMemoryExtractionJob(id))!.heartbeatAt;
+    // The live claim is attempts=1; an executor still holding attempts=0 must not touch it.
+    expect(await store.heartbeatMemoryExtractionJob(id, 0)).toBe(false);
+    expect((await store.getMemoryExtractionJob(id))!.heartbeatAt).toEqual(before);
+  });
+
+  test('heartbeat (#881): a legacy running row with no heartbeat falls back to updated_at', async () => {
+    const id = randomUUID();
+    await persist(id);
+    await realDb()
+      .update(memoryExtractionJobs)
+      .set({
+        status: 'running',
+        attempts: 1,
+        heartbeatAt: null,
+        updatedAt: new Date(Date.now() - 30 * 60_000),
+      })
+      .where(eq(memoryExtractionJobs.id, id));
+    expect((await store.listRunnableMemoryExtractionJobs(100)).map((r) => r.id)).toContain(id);
   });
 
   test('release returns a running job to pending; fail is terminal and running-only', async () => {
