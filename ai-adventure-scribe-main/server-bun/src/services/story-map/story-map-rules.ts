@@ -3,6 +3,8 @@
  * No database here; story-map-service.ts loads the rows and writes the results.
  */
 
+import { inSameZone } from '../../../../shared/story-map-zone';
+
 export interface MapPlace {
   placeKey: string;
   name: string;
@@ -52,13 +54,12 @@ export function usableEdges(edges: MapEdge[], progress: MapProgress): MapEdge[] 
   return edges.filter((edge) => !edge.hidden || revealed.has(edgeId(edge.fromKey, edge.toKey)));
 }
 
-/**
- * Same-zone neighbours (strategist decision on #1762): places in one zone reach each other
- * without a route line; routes are for paths between zones and hidden paths. A place with no
- * zone has no same-zone neighbours.
- */
+/** Same-zone neighbours: the rule lives in shared/story-map-zone.ts, which the client uses too (#1857). */
 export function sameZone(a: MapPlace | undefined, b: MapPlace | undefined): boolean {
-  return Boolean(a && b && a.placeKey !== b.placeKey && a.zoneKey && a.zoneKey === b.zoneKey);
+  return inSameZone(
+    a && { key: a.placeKey, zoneKey: a.zoneKey },
+    b && { key: b.placeKey, zoneKey: b.zoneKey },
+  );
 }
 
 export type PlaceDecision =
