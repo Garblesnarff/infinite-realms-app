@@ -27,9 +27,13 @@ export function NpcVoiceCard({
   voiceId: string;
 }): JSX.Element {
   const [current, setCurrent] = useState(voiceId);
-  const [muted, setMuted] = useState(
-    () => window.localStorage.getItem(npcVoiceMuteKey(campaignId, npcId)) === '1',
-  );
+  const [muted, setMuted] = useState(() => {
+    try {
+      return window.localStorage.getItem(npcVoiceMuteKey(campaignId, npcId)) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [error, setError] = useState<string | null>(null);
 
   return (

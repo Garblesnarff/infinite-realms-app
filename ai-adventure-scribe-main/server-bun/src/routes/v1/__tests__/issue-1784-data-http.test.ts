@@ -1,6 +1,7 @@
 import { describe, expect, it, mock } from 'bun:test';
 import { Elysia } from 'elysia';
 
+import { npcVoiceChangeWireBody } from '../../../../../shared/test-fixtures/npc-voice-change';
 import { NotFoundError, ValidationError } from '../../../lib/errors.js';
 
 const noopLogger = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} };
@@ -241,7 +242,7 @@ describe('PATCH /v1/npcs/:id/voice (#729)', () => {
           authorization: `Bearer ${token}`,
           'content-type': 'application/json',
         },
-        body: JSON.stringify({ voice_id: voiceId }),
+        body: JSON.stringify(npcVoiceChangeWireBody(voiceId)),
       }),
     );
 

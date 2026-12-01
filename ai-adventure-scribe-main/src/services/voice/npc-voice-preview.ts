@@ -11,13 +11,16 @@ const previewSettings: VoiceSegment['voiceSettings'] = {
 export async function previewNpcVoice(voiceId: string): Promise<void> {
   const voice = irVoice(voiceId);
   if (!voice || voiceId === 'narrator') return;
+  if (typeof Audio === 'undefined') return;
+  // Created in this turn, before the await, so the click that called us still owns it.
+  const audio = new Audio();
   const { KokoroProvider } = await import('@/services/voice/kokoro-provider');
   const generated = await KokoroProvider.generateAudio(
     'Hello.',
     { category: 'npc', voiceId },
     previewSettings,
   );
-  if (!generated.audioUrl || typeof Audio === 'undefined') return;
-  const audio = new Audio(generated.audioUrl);
+  if (!generated.audioUrl) return;
+  audio.src = generated.audioUrl;
   await audio.play();
 }

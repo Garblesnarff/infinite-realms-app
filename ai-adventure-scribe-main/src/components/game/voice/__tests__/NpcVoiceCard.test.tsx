@@ -44,4 +44,12 @@ describe('NpcVoiceCard', () => {
     render(<NpcVoiceCard campaignId="campaign-1" npcId="npc-1" name="Mara" voiceId="fena" />);
     expect(screen.getByRole('checkbox', { name: 'Mute' })).toBeChecked();
   });
+
+  it('opens unmuted when this browser blocks localStorage', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    render(<NpcVoiceCard campaignId="campaign-1" npcId="npc-1" name="Mara" voiceId="fena" />);
+    expect(screen.getByRole('checkbox', { name: 'Mute' })).not.toBeChecked();
+  });
 });
