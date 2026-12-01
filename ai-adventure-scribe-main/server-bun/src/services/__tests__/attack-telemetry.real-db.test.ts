@@ -24,6 +24,7 @@
  */
 import { afterAll, beforeAll, beforeEach, expect, mock, test } from 'bun:test';
 import { desc, eq } from 'drizzle-orm';
+import { Elysia } from 'elysia';
 
 import { closeRealDb, describeWithDb, hasRealDb, realDb, testId } from './fixtures/real-db.js';
 import {
@@ -66,6 +67,15 @@ mock.module('../../lib/logger.js', () => ({
   progressionLogger: stub(),
   errorLogSerializers: {},
 }));
+
+const mookUserId = testId('mook-group-user');
+mock.module('../../lib/auth.js', () => ({
+  authenticateRequest: async () => ({ user: { userId: mookUserId }, error: null }),
+}));
+
+const intentRoutes = hasRealDb
+  ? (await import('../../routes/v1/combat/intents.js')).intentRoutes
+  : undefined;
 
 // Do not link the real combat modules when the suite is intentionally skipped. Their import
 // graph reaches db/client, whose eager connection guard is an environment error rather than a
@@ -500,11 +510,12 @@ describeWithDb('attack resolution telemetry', () => {
 describeWithDb('mook group attack bonus', () => {
   // Read the shared connection at use time: the block above closes it in its afterAll.
   let db: ReturnType<typeof realDb>;
-  const userId = testId('mook-group-user');
+  const userId = mookUserId;
   // The stat block's own to-hit number; the pack bonus is added on top by the engine.
   const MOOK_ATTACK_BONUS = 4;
 
   let encounterId: string;
+  let sessionId: string;
   let heroId: string;
   let mookIds: string[];
 
@@ -541,6 +552,7 @@ describeWithDb('mook group attack bonus', () => {
         status: 'active',
       })
       .returning({ id: gameSessions.id });
+    sessionId = session.id;
     const [encounter] = await db
       .insert(combatEncounters)
       .values({
@@ -630,25 +642,91 @@ describeWithDb('mook group attack bonus', () => {
     return encounter.version;
   };
 
-  test('a mook attacking with two standing pack-mates gets +2 to hit', async () => {
-    const expectedVersion = await giveTurnTo(mookIds[0]!);
+  const resolveMookAttack = async (attackerId: string, targetId: string, d20 = 1) => {
+    const expectedVersion = await giveTurnTo(attackerId);
     emitted.length = 0;
-    await combatAttackService!.resolveAttack(
+    const outcome = await combatAttackService!.resolveAttack(
       encounterId,
-      {
-        attackerId: mookIds[0]!,
-        targetId: heroId,
-        expectedVersion,
-        attackType: 'melee',
-      },
+      { attackerId, targetId, expectedVersion, attackType: 'melee', providedD20: d20 },
       userId,
     );
     expect(emitted).toHaveLength(1);
     const line = emitted[0]!;
-    // Three standing mooks: +1 per extra mook, so +2 on top of the stat block's +4.
-    expect(line.attackBonus).toBe(MOOK_ATTACK_BONUS + mookGroupAttackBonus(3));
-    // The total the hit check judged against carries the same bonus.
-    expect(Number(line.totalAttack) - Number(line.d20)).toBe(MOOK_ATTACK_BONUS + 2);
+    expect(Number(line.totalAttack) - Number(line.d20)).toBe(Number(line.attackBonus));
+    return outcome;
+  };
+
+  test('two standing pack-mates that attacked the same target this round grant +2 to hit', async () => {
+    const [first, second, third] = mookIds;
+
+    // The first two are misses. Taking the swing is enough to count.
+    expect((await resolveMookAttack(first!, heroId)).attackBonus).toBe(MOOK_ATTACK_BONUS);
+    expect((await resolveMookAttack(first!, heroId)).attackBonus).toBe(MOOK_ATTACK_BONUS);
+    expect((await resolveMookAttack(second!, third!)).attackBonus).toBe(MOOK_ATTACK_BONUS);
+    expect((await resolveMookAttack(second!, heroId)).attackBonus).toBe(MOOK_ATTACK_BONUS + 1);
+    expect((await resolveMookAttack(third!, heroId, 16)).attackBonus).toBe(
+      MOOK_ATTACK_BONUS + mookGroupAttackBonus(3),
+    );
+
+    await db
+      .update(combatEncounters)
+      .set({ currentRound: 2 })
+      .where(eq(combatEncounters.id, encounterId));
+    expect((await resolveMookAttack(third!, heroId)).attackBonus).toBe(MOOK_ATTACK_BONUS);
+  });
+
+  test('the real end-turn route resolves the pack in initiative order', async () => {
+    await db
+      .update(combatEncounters)
+      .set({ currentRound: 3, currentTurnOrder: 0 })
+      .where(eq(combatEncounters.id, encounterId));
+    await saveTacticalMap!({
+      id: crypto.randomUUID(),
+      sessionId,
+      width: 5,
+      height: 5,
+      cells: Array.from({ length: 5 }, () =>
+        Array.from({ length: 5 }, () => ({
+          terrain: 'floor' as const,
+          blocksMovement: false,
+          blocksSight: false,
+          cover: 0 as const,
+          elevation: 0,
+        })),
+      ),
+      entities: [
+        { id: heroId, slug: 'pack-hero', x: 2, y: 2, type: 'pc' as const },
+        ...mookIds.map((id, i) => ({
+          id,
+          slug: `pack-mook-${i}`,
+          x: i + 1,
+          y: 1,
+          type: 'monster' as const,
+        })),
+      ].map((entity) => ({
+        ...entity,
+        size: 'medium' as const,
+        speedFeet: 30,
+        movementRemaining: 30,
+      })),
+      round: 3,
+      sceneDescription: 'Pack melee fixture',
+    });
+    emitted.length = 0;
+    const app = new Elysia({ prefix: '/v1/combat' }).use(intentRoutes!);
+    const response = await app.handle(
+      new Request(`http://localhost/v1/combat/${encounterId}/intent`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ intent: { type: 'end_turn', actorId: heroId } }),
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(emitted.map((line) => line.attackBonus)).toEqual([
+      MOOK_ATTACK_BONUS,
+      MOOK_ATTACK_BONUS + 1,
+      MOOK_ATTACK_BONUS + 2,
+    ]);
   });
 
   test('a lone mook gets no pack bonus', async () => {
