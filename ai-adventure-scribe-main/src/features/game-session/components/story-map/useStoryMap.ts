@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
+import { inSameZone } from '../../../../../shared/story-map-zone';
+
 import { fetchWithAuth } from '@/infrastructure/api/rest-client';
 
 /** One place of a starter campaign (design §4, story_map_places). x and y run 0..1. */
@@ -39,7 +41,10 @@ export type PlaceState = 'visited' | 'known';
 export interface StoryMapPlaceView extends StoryMapPlace {
   state: PlaceState;
   isCurrent: boolean;
-  /** Joined to the current place by a known route, so the player can travel there. */
+  /**
+   * Joined to the current place by a known route, or in the current place's zone (the server's
+   * same-zone rule, #1857), so the player can travel there.
+   */
   isNeighbour: boolean;
 }
 
@@ -65,7 +70,7 @@ export const PLACE_STATE_WORDS: Record<PlaceState, string> = {
   known: 'Known, not visited',
 };
 
-/** A place can be travelled to when a known route joins it to where the player stands. */
+/** A place can be travelled to when a known route or the same zone joins it to where the player stands. */
 export const canTravelTo = (place: StoryMapPlaceView): boolean =>
   place.isNeighbour && !place.isCurrent;
 
@@ -87,13 +92,14 @@ export function deriveStoryMapView(graph: StoryMapGraph): StoryMapView {
     if (edge.from === current) neighbours.add(edge.to);
     if (edge.to === current) neighbours.add(edge.from);
   }
+  const currentPlace = graph.places.find((place) => place.key === current);
   const places: StoryMapPlaceView[] = graph.places
     .filter((place) => stateByKey.has(place.key))
     .map((place) => ({
       ...place,
       state: stateByKey.get(place.key) as PlaceState,
       isCurrent: place.key === current,
-      isNeighbour: neighbours.has(place.key),
+      isNeighbour: neighbours.has(place.key) || inSameZone(currentPlace, place),
     }));
   const byKey = new Map(places.map((place) => [place.key, place]));
   const zoneOf = (key: string | null): string => key ?? '';
