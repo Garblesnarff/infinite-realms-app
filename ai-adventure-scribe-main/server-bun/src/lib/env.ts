@@ -7,6 +7,25 @@
  * environment. Throws if required variables are missing.
  */
 
+interface SupabaseEnv {
+  SUPABASE_URL: string;
+  SUPABASE_ANON_KEY: string;
+  SUPABASE_SERVICE_ROLE_KEY: string;
+}
+
+export function getSupabaseEnv(): SupabaseEnv {
+  const { SUPABASE_URL, SUPABASE_ANON_KEY } = process.env;
+  const SUPABASE_SERVICE_ROLE_KEY =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SERVICE_KEY;
+  if (!SUPABASE_URL?.trim() || !SUPABASE_ANON_KEY?.trim() || !SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+    const missing = Object.entries({ SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY })
+      .filter(([, value]) => !value?.trim())
+      .map(([name]) => name);
+    throw new Error(`Missing required environment variables: ${missing.join(', ')}`);
+  }
+  return { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY };
+}
+
 interface Env {
   // Database
   DATABASE_URL: string;
@@ -20,11 +39,6 @@ interface Env {
   // WorkOS Authentication
   WORKOS_API_KEY: string;
   WORKOS_CLIENT_ID: string;
-
-  // Supabase (optional - only needed for certain features)
-  SUPABASE_URL?: string;
-  SUPABASE_SERVICE_ROLE_KEY?: string;
-  SUPABASE_SERVICE_KEY?: string;
 
   // Optional: Node environment
   NODE_ENV?: string;
@@ -70,10 +84,6 @@ function validateEnv(): Env {
     CORS_ORIGIN: process.env.CORS_ORIGIN!,
     WORKOS_API_KEY: process.env.WORKOS_API_KEY!,
     WORKOS_CLIENT_ID: process.env.WORKOS_CLIENT_ID!,
-    SUPABASE_URL: process.env.SUPABASE_URL,
-    SUPABASE_SERVICE_ROLE_KEY:
-      process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY,
-    SUPABASE_SERVICE_KEY: process.env.SUPABASE_SERVICE_KEY,
     NODE_ENV: process.env.NODE_ENV || 'development',
     STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
     STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,
