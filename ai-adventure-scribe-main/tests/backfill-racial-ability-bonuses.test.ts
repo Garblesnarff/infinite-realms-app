@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildRaceBonusLookup,
+  DEFAULT_PROGRESS_FILE,
   parseCliArgs,
   planRow,
   RACIAL_BONUS_FIX_CUTOFF_ISO,
@@ -54,19 +55,36 @@ describe('backfill-racial-ability-bonuses', () => {
     expect(RACIAL_BONUS_FIX_CUTOFF_ISO).toBe('2026-10-11T08:29:14Z');
   });
 
-  it('defaults to dry-run with no write path: --apply is an unknown option', () => {
-    expect(parseCliArgs([])).toEqual({ excludedCampaignIds: [] });
-    // There is no --dry-run flag because dry-run is the only mode; likewise
-    // --apply does not exist — the script cannot write by construction.
-    expect(() => parseCliArgs(['--dry-run'])).toThrow('Unknown option: --dry-run');
-    expect(() => parseCliArgs(['--apply'])).toThrow('Unknown option: --apply');
+  it('defaults to dry-run; --apply opts into the guarded apply path', () => {
+    // The old version of this test asserted --apply/--dry-run threw: the
+    // script was dry-run-only by construction. The #253 apply PR adds the
+    // guarded apply path, so the contract changes: dry-run stays the default,
+    // --apply opts in explicitly (and requires DATABASE_URL at run time),
+    // --dry-run overrides it, and the last flag wins.
+    expect(parseCliArgs([])).toEqual({
+      excludedCampaignIds: [],
+      dryRun: true,
+      progressFile: DEFAULT_PROGRESS_FILE,
+    });
+    expect(parseCliArgs(['--apply'])).toMatchObject({ dryRun: false });
+    expect(parseCliArgs(['--apply', '--dry-run'])).toMatchObject({ dryRun: true });
+    expect(parseCliArgs(['--dry-run', '--apply'])).toMatchObject({ dryRun: false });
+    expect(parseCliArgs(['--no-dry-run'])).toMatchObject({ dryRun: false });
+    expect(parseCliArgs(['--progress-file', 'custom.json'])).toMatchObject({
+      progressFile: 'custom.json',
+    });
+    expect(() => parseCliArgs(['--progress-file'])).toThrow('--progress-file needs a path');
     expect(() => parseCliArgs(['--bogus'])).toThrow('Unknown option: --bogus');
   });
 
   it('collects --exclude-campaign ids and rejects a missing id', () => {
     expect(
       parseCliArgs(['--exclude-campaign', 'campaign-a', '--exclude-campaign', 'campaign-b']),
-    ).toEqual({ excludedCampaignIds: ['campaign-a', 'campaign-b'] });
+    ).toEqual({
+      excludedCampaignIds: ['campaign-a', 'campaign-b'],
+      dryRun: true,
+      progressFile: DEFAULT_PROGRESS_FILE,
+    });
     expect(() => parseCliArgs(['--exclude-campaign'])).toThrow('--exclude-campaign needs an id');
   });
 
@@ -199,6 +217,31 @@ describe('backfill-racial-ability-bonuses', () => {
       'skipped',
     );
     expect(planRow(base, { ...stats('u-1', {}), strength: null }, lookup).kind).toBe('skipped');
+  });
+
+  it('recomputes level-1 HP for Eldritch Knight / Arcane Trickster via the parent class', () => {
+    // planRow uses findSrdClassForHitPoints, not findSrdClass: Eldritch Knight
+    // resolves to Fighter (d10) and Arcane Trickster to Rogue (d8), so their
+    // level-1 HP previews recompute instead of reading null.
+    const lookup = buildRaceBonusLookup();
+    const knight = planRow(
+      character({ id: 'ek-1', race: 'Dwarf', subrace: 'Hill Dwarf', class: 'Eldritch Knight' }),
+      stats('ek-1', { constitution: 13, wisdom: 10 }),
+      lookup,
+    );
+    expect(knight.kind).toBe('needsRepair');
+    if (knight.kind === 'needsRepair') {
+      expect(knight.plan.newMaxHitPoints).toBe(10 + 2 + 1); // d10 + CON mod (+2) + Toughness
+    }
+    const trickster = planRow(
+      character({ id: 'at-1', race: 'Elf', subrace: 'High Elf', class: 'Arcane Trickster' }),
+      stats('at-1', { dexterity: 14, constitution: 12 }),
+      lookup,
+    );
+    expect(trickster.kind).toBe('needsRepair');
+    if (trickster.kind === 'needsRepair') {
+      expect(trickster.plan.newMaxHitPoints).toBe(8 + 1); // d8 + CON mod (+1)
+    }
   });
 
   it('does not recompute HP past level 1 or for an unknown class', () => {
