@@ -50,7 +50,6 @@ interface GameLayoutProps {
   /** #865: re-request the opening scene from the stalled overlay. */
   onRetryGreeting?: () => void;
   innerHandleAIResponse: (message: unknown) => Promise<void>;
-  isDM: boolean;
   spellCastHandlerRef: SpellCastHandlerRef;
   lastSafetyCommand?: {
     type: 'x_card' | 'veil' | 'pause' | 'resume';
@@ -84,7 +83,6 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
     greetingTimedOut = false,
     onRetryGreeting,
     innerHandleAIResponse,
-    isDM,
     spellCastHandlerRef,
     lastSafetyCommand,
     contentWarnings,
@@ -304,8 +302,6 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
                 <GameCombatSheet
                   showTracker={showTracker}
                   setShowTracker={setShowTracker}
-                  isDM={isDM}
-                  spellCastHandlerRef={spellCastHandlerRef}
                   sessionId={sessionId}
                 />
               )}

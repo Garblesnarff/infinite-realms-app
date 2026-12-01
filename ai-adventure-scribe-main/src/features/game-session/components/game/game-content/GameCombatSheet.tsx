@@ -3,8 +3,6 @@ import React, { memo, useMemo } from 'react';
 import { CampaignTrackerPanel } from './CampaignTrackerPanel';
 import { useShowTargetNumbers } from '../../../hooks/use-show-target-numbers';
 
-import type { SpellCastHandlerRef } from '../spell-cast-handler';
-
 import CombatInterface from '@/components/combat/CombatInterface';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { useOptionalCombat } from '@/contexts/CombatContext';
@@ -17,11 +15,6 @@ import { combatLogLines } from '@/utils/combat-log-lines';
  * Displays the combat tracker interface in a side sheet.
  * Only shown when combat is active and user opens the tracker.
  *
- * The tracker is read-only for players (#2257). `isDM` here means "campaign owner", and in a solo
- * campaign that is every player, so it does not unlock game-master controls by itself: they
- * need a dev build as well. `import.meta.env.DEV` is a build-time constant, so a production
- * bundle never shows them.
- *
  * ⚡ Bolt: Wrapped in React.memo to prevent redundant re-renders of the combat
  * tracker sheet when parent game layout updates.
  */
@@ -29,13 +22,11 @@ import { combatLogLines } from '@/utils/combat-log-lines';
 interface GameCombatSheetProps {
   showTracker: boolean;
   setShowTracker: (show: boolean) => void;
-  isDM: boolean;
-  spellCastHandlerRef?: SpellCastHandlerRef;
   sessionId: string;
 }
 
 export const GameCombatSheet: React.FC<GameCombatSheetProps> = memo(
-  ({ showTracker, setShowTracker, isDM, spellCastHandlerRef, sessionId }) => {
+  ({ showTracker, setShowTracker, sessionId }) => {
     const { messages = [] } = useMessageContext();
     const { showTargetNumbers } = useShowTargetNumbers();
     // #1095: the sheet's combat/out-of-combat branch follows server
@@ -59,12 +50,7 @@ export const GameCombatSheet: React.FC<GameCombatSheetProps> = memo(
       <Sheet open={showTracker} onOpenChange={setShowTracker}>
         <SheetContent side="right" className="w-full sm:w-[420px] sm:max-w-[480px] overflow-y-auto">
           {isInCombat ? (
-            <CombatInterface
-              isDM={isDM && import.meta.env.DEV}
-              logLines={logLines}
-              spellCastHandlerRef={spellCastHandlerRef}
-              onSpellCastStart={() => setShowTracker(false)}
-            />
+            <CombatInterface logLines={logLines} />
           ) : (
             <CampaignTrackerPanel sessionId={sessionId} />
           )}

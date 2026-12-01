@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import ActionPanel from '../ActionPanel';
 
@@ -25,14 +25,6 @@ describe('ActionPanel player controls', () => {
         <ActionPanel
           activeEncounter={{ participants: [participant] } as unknown as Encounter}
           currentParticipantId="p1"
-          selectedEnemyId={null}
-          actionValidation={null}
-          onCombatAction={vi.fn()}
-          onNextTurn={vi.fn()}
-          onOpenSpellPicker={vi.fn()}
-          onEnhancedAttack={vi.fn()}
-          onClassFeatureUse={vi.fn()}
-          onDeathSave={vi.fn()}
         />
       </TooltipProvider>,
     );
