@@ -406,13 +406,24 @@ describe('CampaignDetailPage heroes (#89)', () => {
     document.body.classList.remove('ir-table-look');
   });
 
+  it('the play button reads "Play as {typed name}" once a typed name is accepted (#1856)', () => {
+    state.campaign = campaign({});
+    state.user = { id: 'u1' };
+    state.templates = [template()];
+    renderPage();
+    expect(screen.getByRole('button', { name: 'Play as Bram' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Name your hero'), { target: { value: 'Mara' } });
+    expect(screen.getByRole('button', { name: 'Play as Mara' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Play as Bram' })).not.toBeInTheDocument();
+  });
+
   it('seeds the typed hero name on the copy, and leaves the template title alone (#1741)', async () => {
     state.campaign = campaign({});
     state.user = { id: 'u1' };
     state.templates = [template()];
     renderPage();
     fireEvent.change(screen.getByLabelText('Name your hero'), { target: { value: 'Mara' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Play as Bram' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play as Mara' }));
     await waitFor(() => expect(state.seed).toHaveBeenCalledTimes(1));
     expect(state.seed.mock.calls[0][0]).toMatchObject({ id: 't1', name: 'Mara' });
     expect(state.templates[0].name).toBe('Bram');
