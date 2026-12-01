@@ -49,7 +49,14 @@ mock.module('../../../services/ai-usage-service.js', () => ({
   AIUsageService: {
     checkQuotaAndConsume: async (input: Record<string, unknown>) => {
       quotaConsumeCalls.push(input);
-      return { allowed: true, remaining: 9, resetAt: new Date(Date.now() + 60_000), usageId: 101 };
+      return {
+        allowed: true,
+        remaining: 9,
+        resetAt: new Date(Date.now() + 60_000),
+        usageId: 101,
+        // #1804: pinned at reserve; the refund assertions below must carry it.
+        periodStart: '2026-01-01',
+      };
     },
     refundQuota: async (input: Record<string, unknown>) => {
       refundCalls.push(input);
@@ -162,8 +169,9 @@ describe('POST /v1/llm/generate degraded by a provider key limit (#350)', () => 
       { userId: 'key-limit-user', plan: 'free', type: 'llm', units: 1 },
     ]);
     // …and got it back: the player's daily DM quota is untouched.
+    // #1804: the refund carries the pinned period key from the reserve.
     expect(refundCalls).toEqual([
-      { userId: 'key-limit-user', plan: 'free', type: 'llm', units: 1 },
+      { userId: 'key-limit-user', plan: 'free', type: 'llm', units: 1, periodStart: '2026-01-01' },
     ]);
   });
 
@@ -179,8 +187,9 @@ describe('POST /v1/llm/generate degraded by a provider key limit (#350)', () => 
     const body = (await response.json()) as Record<string, unknown>;
     expect(body.degraded).toBe(true);
     expect(body.text).toBe(PLAYER_MESSAGE);
+    // #1804: the refund carries the pinned period key from the reserve.
     expect(refundCalls).toEqual([
-      { userId: 'key-limit-user', plan: 'free', type: 'llm', units: 1 },
+      { userId: 'key-limit-user', plan: 'free', type: 'llm', units: 1, periodStart: '2026-01-01' },
     ]);
     // #350 B1: a key-limit failure is never worth the #312 retry — the key is
     // dead, so retrying only burns up to 5s into a still-open breaker.
@@ -218,8 +227,9 @@ describe('POST /v1/llm/generate degraded by a provider key limit (#350)', () => 
     const body = (await response.json()) as Record<string, unknown>;
     expect(body.degraded).toBe(true);
     expect(body.text).toBe(PLAYER_MESSAGE);
+    // #1804: the refund carries the pinned period key from the reserve.
     expect(refundCalls).toEqual([
-      { userId: 'key-limit-user', plan: 'free', type: 'llm', units: 1 },
+      { userId: 'key-limit-user', plan: 'free', type: 'llm', units: 1, periodStart: '2026-01-01' },
     ]);
   });
 

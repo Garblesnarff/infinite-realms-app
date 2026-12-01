@@ -1,5 +1,7 @@
 import React from 'react';
 
+import { useRegisterDmAutoplay } from './dm-line-autoplay';
+
 import { DMMessageVoiceControls } from '@/components/game/voice/DMMessageVoiceControls';
 
 interface MessageVoicePlayerProps {
@@ -22,6 +24,7 @@ interface MessageVoicePlayerProps {
  */
 export const MessageVoicePlayer: React.FC<MessageVoicePlayerProps> = React.memo(
   ({ messageId, messageText, narrationSegments }) => {
+    useRegisterDmAutoplay();
     return (
       <div className="flex justify-end [body.ir-table-look_&_*]:!text-[#2a1a0c]">
         <DMMessageVoiceControls

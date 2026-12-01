@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 import { VoiceAudioService } from '../voice-audio-service';
+import { setNarrationAccountPlan } from '../voice-mode-store';
 
 import logger from '@/lib/logger';
 
@@ -34,6 +35,7 @@ describe('VoiceAudioService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    setNarrationAccountPlan('pro');
     VoiceAudioService.clearAudioCache();
     vi.useFakeTimers();
 

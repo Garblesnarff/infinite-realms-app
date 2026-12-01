@@ -4,10 +4,16 @@
  * Which voice the player gets, shared by VoiceAudioService (non-React) and the
  * player UI (via useVoiceModeStatus). Persistence:
  * - mode ("premium" | "standard"): localStorage, JSON-encoded like useLocalStorage.
+ *   A missing key is Premium until the player shell reports the account plan.
+ *   Legend (and the other paid plans) then stay on Premium. Every other account,
+ *   and a guest whose plan was never reported, uses Standard even if a premium
+ *   value was saved.
  *   "Off" is the existing 'progressive-voice-enabled' flag, not a third mode.
  * - premium fallback (429/503 switched this session to Standard): sessionStorage.
  * - standard engine (device check result): localStorage, remembered per device.
  */
+
+import { planDefaultsToPremiumVoice } from '../../../shared/plan-features';
 
 import logger from '@/lib/logger';
 
@@ -27,6 +33,8 @@ export interface VoiceModeStatus {
   fallbackNoticeDismissed: boolean;
   standardEngine: StandardEngine | null;
   download: StandardVoiceDownload;
+  /** This tab cannot run Kokoro. Not stored: the next load may try again. */
+  kokoroUnavailable: boolean;
 }
 
 /** What VoiceStatusAlerts tells the player when premium falls back (quota vs outage). */
@@ -39,6 +47,10 @@ export const VOICE_MODE_KEY = 'progressive-voice-mode';
 export const STANDARD_ENGINE_KEY = 'progressive-voice-standard-engine';
 export const PREMIUM_FALLBACK_KEY = 'progressive-voice-premium-fallback';
 export const FALLBACK_NOTICE_DISMISSED_KEY = 'progressive-voice-fallback-notice-dismissed';
+export const NARRATION_ENABLED_KEY = 'progressive-voice-enabled';
+export const NARRATION_OFF_EVENT = 'progressive-voice-off';
+export const AI_VOICE_NOTICE_KEY = 'progressive-voice-ai-notice-dismissed';
+export const AI_NOTICE_DISMISS_EVENT = 'progressive-voice-ai-notice-dismiss';
 
 function read(storage: 'localStorage' | 'sessionStorage', key: string): unknown {
   try {
@@ -73,6 +85,7 @@ function loadStatus(): VoiceModeStatus {
     fallbackNoticeDismissed: read('sessionStorage', FALLBACK_NOTICE_DISMISSED_KEY) === true,
     standardEngine: engine === 'kokoro' || engine === 'speech-synthesis' ? engine : null,
     download: { state: 'idle', loaded: 0, total: 0 },
+    kokoroUnavailable: false,
   };
 }
 
@@ -109,9 +122,24 @@ export function setVoiceMode(mode: VoiceMode): void {
   update({ mode, fallbackReason: null, fallbackNoticeDismissed: false });
 }
 
+/**
+ * undefined: no account has been reported (a guest, or auth has not loaded).
+ * null: the shell is mounted and the plan is not loaded yet.
+ * Both stay on Standard and do not bill. Only a paid plan stays on Premium.
+ */
+let accountPlan: string | null | undefined = undefined;
+
+/** The player shell reports the plan from shared/plan-features. */
+export function setNarrationAccountPlan(plan: string | null | undefined): void {
+  accountPlan = plan;
+}
+
 /** True when segments should come from the Standard voice right now. */
 export function isStandardVoiceActive(): boolean {
-  return status.mode === 'standard' || status.fallbackReason !== null;
+  if (status.fallbackReason !== null) return true;
+  if (status.mode === 'standard') return true;
+  if (!planDefaultsToPremiumVoice(accountPlan)) return true;
+  return false;
 }
 
 /** Returns true only for the call that switched the session over. */
@@ -135,4 +163,39 @@ export function setStandardEngine(engine: StandardEngine): void {
 
 export function setStandardVoiceDownload(download: StandardVoiceDownload): void {
   update({ download });
+}
+
+export function setKokoroUnavailable(unavailable: boolean): void {
+  update({ kokoroUnavailable: unavailable });
+}
+
+/** Same encoding as useLocalStorage booleans ('1' / '0'), plus a same-tab event. */
+export function turnNarrationOff(): void {
+  try {
+    if (typeof window === 'undefined') return;
+    window.localStorage.setItem(NARRATION_ENABLED_KEY, '0');
+    window.dispatchEvent(new Event(NARRATION_OFF_EVENT));
+  } catch (error) {
+    logger.warn('Could not turn narration off:', error);
+  }
+}
+
+export function isAiVoiceNoticeDismissed(): boolean {
+  try {
+    return (
+      typeof window !== 'undefined' && window.localStorage.getItem(AI_VOICE_NOTICE_KEY) === '1'
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function dismissAiVoiceNotice(): void {
+  try {
+    if (typeof window === 'undefined') return;
+    window.localStorage.setItem(AI_VOICE_NOTICE_KEY, '1');
+    window.dispatchEvent(new Event(AI_NOTICE_DISMISS_EVENT));
+  } catch (error) {
+    logger.warn('Could not dismiss the AI voice notice:', error);
+  }
 }

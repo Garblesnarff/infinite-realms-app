@@ -43,5 +43,6 @@ describe('DM message voice control (#1236 C)', () => {
 
     expect(screen.getByRole('button', { name: /listen to this message/i })).toBeInTheDocument();
     expect(screen.getByText('Listen')).toBeInTheDocument();
+    expect(screen.getByRole('radiogroup', { name: 'Narration speed' })).toBeInTheDocument();
   });
 });

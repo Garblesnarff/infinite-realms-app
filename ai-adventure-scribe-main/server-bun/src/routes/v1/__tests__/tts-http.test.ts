@@ -53,7 +53,7 @@ mock.module('../../../lib/auth.js', () => ({
 }));
 mock.module('../../../services/ai-usage-service.js', () => ({
   AIUsageService: {
-    checkQuotaAndConsume: async () => ({ allowed: true }),
+    checkQuotaAndConsume: async () => ({ allowed: true, periodStart: '2026-01-01' }),
     assertUsageStoreAvailable: async () => {},
     getQuotaStatus: async () => ({ remaining: 1000 }),
     recordProviderUsage: async () => {},
@@ -100,7 +100,12 @@ const app = new Elysia().use(
     usageService: {
       assertUsageStoreAvailable: async () => {},
       getQuotaStatus: async () => ({ remaining: 1000 }),
-      checkQuotaAndConsume: async () => ({ allowed: true, remaining: 1, resetAt: '' }),
+      checkQuotaAndConsume: async () => ({
+        allowed: true,
+        remaining: 1,
+        resetAt: '',
+        periodStart: '2026-01-01',
+      }),
       recordProviderUsage: async () => {},
       refundQuota: async () => {},
     } as unknown as TtsRouteOptions['usageService'],

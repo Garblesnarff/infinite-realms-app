@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Server typecheck gate (#2313).
 #
+# It also runs the CLI gate (#844). Both always run and both results are
+# printed in the same run, so a server failure no longer hides the CLI
+# diagnostics until the next run (#947). Exit 1 if either fails.
+#
 # Runs tsc against server-bun/tsconfig.typecheck.json and enforces the
 # quarantine allowlist in server-bun/typecheck-known-errors.txt:
 #   - tsc exits non-zero but produces NO per-file diagnostics (crash, bad
@@ -56,6 +60,8 @@ done < <(printf '%s\n' "$raw_output" | grep -oE '^[^ (]+\.[cm]?tsx?\([0-9]+,[0-9
 # from a bad config. These can never map to a quarantined file.
 global_errors="$(printf '%s\n' "$raw_output" | grep -E '^error TS[0-9]+' || true)"
 
+failed=0
+
 # Allowlist: "<path> : <count> # #issue ..." lines; comments and blanks ignored.
 allowed_files=()
 allowed_counts=()
@@ -67,7 +73,8 @@ while IFS= read -r line; do
   count="$(printf '%s' "${entry##*:}" | awk '{$1=$1};1')"
   if ! [[ "$count" =~ ^[0-9]+$ ]] || [ "$count" -eq 0 ]; then
     echo "FAIL: malformed allowlist entry (expected '<path> : <positive count>'): $line" >&2
-    exit 1
+    failed=1
+    continue
   fi
   file_index=-1
   i=0
@@ -95,8 +102,6 @@ if [ "${#allowed_files[@]}" -gt 0 ]; then
     i=$((i + 1))
   done
 fi
-
-failed=0
 
 # A non-zero tsc exit with no per-file diagnostics means tsc crashed or the
 # config is bad — there is nothing to attribute, so never PASS.
@@ -175,7 +180,15 @@ fi
 
 if [ "$failed" -eq 0 ]; then
   echo "server-typecheck: PASS"
-  # #844: this existing CI step also owns the headless CLI import graph.
-  bash "$APP_DIR/scripts/cli-typecheck-gate.sh" || failed=1
+else
+  echo "server-typecheck: FAIL"
 fi
-exit "$failed"
+
+# #844: this CI step also owns the headless CLI import graph. #947: run it even
+# when the server check failed, so both sets of diagnostics land in one run.
+cli_failed=0
+bash "$APP_DIR/scripts/cli-typecheck-gate.sh" || cli_failed=1
+
+status() { if [ "$1" -eq 0 ]; then echo PASS; else echo FAIL; fi; }
+echo "typecheck-gates: server $(status "$failed"), cli $(status "$cli_failed")"
+[ "$failed" -eq 0 ] && [ "$cli_failed" -eq 0 ]

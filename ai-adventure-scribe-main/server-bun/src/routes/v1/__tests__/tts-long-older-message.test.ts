@@ -25,7 +25,7 @@ mock.module('../../../lib/env.js', () => ({ env: { WORKOS_CLIENT_ID: 'test-worko
 mock.module('../../../lib/logger.js', () => ({ logger }));
 mock.module('../../../services/ai-usage-service.js', () => ({
   AIUsageService: {
-    checkQuotaAndConsume: async () => ({ allowed: true }),
+    checkQuotaAndConsume: async () => ({ allowed: true, periodStart: '2026-01-01' }),
     assertUsageStoreAvailable: async () => {},
     getQuotaStatus: async () => ({ remaining: 10_000_000 }),
     recordProviderUsage: async () => {},
@@ -54,7 +54,12 @@ const app = new Elysia().use(
     usageService: {
       assertUsageStoreAvailable: async () => {},
       getQuotaStatus: async () => ({ remaining: 10_000_000 }),
-      checkQuotaAndConsume: async () => ({ allowed: true, remaining: 1, resetAt: '' }),
+      checkQuotaAndConsume: async () => ({
+        allowed: true,
+        remaining: 1,
+        resetAt: '',
+        periodStart: '2026-01-01',
+      }),
       recordProviderUsage: async () => {},
     } as unknown as TtsRouteOptions['usageService'],
     fetchImpl: async (_input, init) => {

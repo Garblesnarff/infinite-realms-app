@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 
+import { AiVoiceNotice } from './message-list/AiVoiceNotice';
 import { MessageListContainer } from './message-list/MessageListContainer';
 import { useImageGeneration } from './message-list/useImageGeneration';
 import { useScrollBehavior } from './message-list/useScrollBehavior';
@@ -202,6 +203,8 @@ export const MessageList: React.FC<MessageListProps> = React.memo(
       // No minimum height: the stream is what shrinks when the roll tray opens below it, so the
       // tray and the chat box stay on screen and the newest line stays visible (#2252).
       <div className="flex min-h-0 flex-1 flex-col">
+        {/* Outside the scrolling log. The log pins to the newest line, which hid this note. */}
+        <AiVoiceNotice />
         <div
           className="ir-parchment ir-parchment-edge chat-scroll parchment-panel flex-1 min-h-0 min-w-0 max-w-full space-y-6 overflow-x-hidden overflow-y-auto bg-gradient-to-b from-background/50 to-background/30 px-4 py-4 md:px-6 md:py-6"
           role="log"

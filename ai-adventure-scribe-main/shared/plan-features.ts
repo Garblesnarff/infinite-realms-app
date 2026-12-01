@@ -7,3 +7,11 @@ const PAID_FEATURE_PLANS: ReadonlySet<string> = new Set(['pro', 'enterprise', 't
 export function planHasPaidFeatures(plan: string | null | undefined): boolean {
   return plan != null && PAID_FEATURE_PLANS.has(plan.toLowerCase());
 }
+
+/**
+ * Legend (pro), enterprise, and playtest accounts default to metered premium
+ * voice. Free, and a plan that has not loaded, default to in-browser Kokoro.
+ */
+export function planDefaultsToPremiumVoice(plan: string | null | undefined): boolean {
+  return planHasPaidFeatures(plan);
+}

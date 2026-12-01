@@ -207,9 +207,8 @@ export function validationIssues(
  * Security headers for every response (#225). Shared by the app's
  * onBeforeHandle (normal routes) and the pipeline's onError (404s and thrown
  * errors, which never reach onBeforeHandle — and a later onError would never
- * run, because this onError always returns a response). CSP violations show
- * only in the browser console for now (no report-uri; the strategist will
- * file a report collector as a follow-up).
+ * run, because this onError always returns a response). CSP violations are
+ * reported to POST /csp-report without blocking resources.
  */
 export function setSecurityHeaders({
   set,
@@ -229,11 +228,10 @@ export function setSecurityHeaders({
   set.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin';
 
   // Content Security Policy - report-only first (#225)
-  // report-uri collects violations at POST /csp-report (#283); the policy
-  // itself is not tightened here.
+  // report-uri collects violations at POST /csp-report (#283).
   set.headers['Content-Security-Policy-Report-Only'] = [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com",
+    "script-src 'self' 'unsafe-inline'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
     "img-src 'self' data: blob: https:",
