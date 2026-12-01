@@ -8,6 +8,8 @@ vi.mock('@/services/auth/TokenService', () => ({
   refreshAccessTokenOnce: vi.fn(),
 }));
 
+import { npcVoiceChangeWireBody } from '../../../shared/test-fixtures/npc-voice-change';
+
 import { waitForAuth } from '@/lib/auth-gate';
 import { logger } from '@/lib/logger';
 import { Issue1784ApiError, issue1784Api } from '@/services/issue-1784-api';
@@ -76,5 +78,24 @@ describe('issue1784Api.getVoiceMappings', () => {
       status: 200,
       code: 'BODY_UNPARSEABLE',
     });
+  });
+
+  it('sends the shared NPC voice body', async () => {
+    const wireBody = npcVoiceChangeWireBody('sam');
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ id: 'npc-1', voice_id: 'sam' }),
+    });
+
+    await issue1784Api.setNpcVoice('npc-1', 'sam');
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/v1/npcs/npc-1/voice'),
+      expect.objectContaining({
+        method: 'PATCH',
+        body: JSON.stringify(wireBody),
+      }),
+    );
   });
 });

@@ -465,6 +465,26 @@ describeWithDb('a playthrough is one character in one campaign (#2484)', () => {
     expect(
       (legacyRead.json as unknown as Array<{ id: string }>).some((row) => row.id === legacy.id),
     ).toBe(true);
+    // After the cast snapshot. A routed PATCH shares the process-wide default
+    // rate-limit bucket. The same call last in this file still returned 429,
+    // so the foreign refusal is this service call plus a second SELECT.
+    const { setNpcVoice } = await import('../../../services/npc-voice-casting.js');
+    const { NotFoundError, ValidationError } = await import('../../../lib/errors.js');
+    const replacement = (Object.keys(IR_VOICES) as string[]).find(
+      (id) => id !== 'narrator' && speakers.every((speaker) => speaker.voice_id !== id),
+    );
+    if (!replacement) throw new Error('no spare IR voice');
+    const npcId = speakers[0].npc_id!;
+    const changed = await setNpcVoice(npcId, userId, replacement);
+    expect(changed.voice_id).toBe(replacement);
+    await expect(setNpcVoice(npcId, userId, 'narrator')).rejects.toBeInstanceOf(ValidationError);
+    const [savedVoice] = await sql`SELECT voice_id FROM npcs WHERE id = ${npcId}`;
+    expect(savedVoice.voice_id).toBe(replacement);
+    await expect(setNpcVoice(npcId, `${USER_PREFIX}foreign`, 'fena')).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+    const [afterForeign] = await sql`SELECT voice_id FROM npcs WHERE id = ${npcId}`;
+    expect(afterForeign.voice_id).toBe(replacement);
   });
 
   beforeAll(async () => {

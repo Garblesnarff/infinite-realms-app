@@ -1,3 +1,5 @@
+import { npcVoiceChangeWireBody } from '../../shared/test-fixtures/npc-voice-change';
+
 import type { CastingSegment, CastSegment } from '../../shared/npc-voices';
 
 import { fetchWithAuth } from '@/infrastructure/api/rest-client';
@@ -113,6 +115,12 @@ export const issue1784Api = {
     request(`/v1/sessions/${encodeURIComponent(sessionId)}/voice-cast`, {
       method: 'POST',
       body: JSON.stringify({ segments }),
+    }),
+
+  setNpcVoice: (npcId: string, voiceId: string): Promise<{ id: string; voice_id: string }> =>
+    request(`/v1/npcs/${encodeURIComponent(npcId)}/voice`, {
+      method: 'PATCH',
+      body: JSON.stringify(npcVoiceChangeWireBody(voiceId)),
     }),
 
   getVoiceMappings: (sessionId: string): Promise<Issue1784VoiceMappingRow[]> =>
