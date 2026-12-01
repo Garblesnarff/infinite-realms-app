@@ -45,7 +45,7 @@ export async function reconcileMemoryExtractionJobs(
     .select({
       stuck: sql<number>`count(*) filter (where ${memoryExtractionJobs.status} = 'running' and coalesce(${memoryExtractionJobs.heartbeatAt}, ${memoryExtractionJobs.updatedAt}) < ${staleBefore}::timestamptz)::int`,
       failedRecent: sql<number>`count(*) filter (where ${memoryExtractionJobs.status} = 'failed' and ${memoryExtractionJobs.updatedAt} >= ${failedSince}::timestamptz)::int`,
-      unchargedCompleted: sql<number>`count(*) filter (where ${memoryExtractionJobs.status} = 'completed' and ${memoryExtractionJobs.charged} = false and ${memoryExtractionJobs.completedAt} < ${unchargedBefore}::timestamptz)::int`,
+      unchargedCompleted: sql<number>`count(*) filter (where ${memoryExtractionJobs.status} = 'completed' and ${memoryExtractionJobs.charged} = false and coalesce(${memoryExtractionJobs.completedAt}, ${memoryExtractionJobs.updatedAt}) < ${unchargedBefore}::timestamptz)::int`,
     })
     .from(memoryExtractionJobs);
   const result: MemoryExtractionReconciliation = {
