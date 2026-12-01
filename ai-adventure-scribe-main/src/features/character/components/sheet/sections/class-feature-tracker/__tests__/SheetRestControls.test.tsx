@@ -135,8 +135,26 @@ describe('SheetRestControls (#264)', () => {
     expect(screen.getByText(/a hit die spent now heals nothing/i)).toBeInTheDocument();
   });
 
-  it('says nothing about full HP when the character is hurt', () => {
-    render(<SheetRestControls character={characterWithDice} onUpdate={onUpdateProp} />);
+  it('reads full HP from hitPoints when the sheet has no stored row', () => {
+    const fullHp = {
+      ...characterWithDice,
+      hitPoints: { maximum: 30, current: 30, temporary: 0 },
+    } as Character;
+    render(<SheetRestControls character={fullHp} onUpdate={onUpdateProp} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /short rest/i }));
+
+    expect(screen.getByText(/you are at full hit points \(30 \/ 30\)/i)).toBeInTheDocument();
+  });
+
+  it('says nothing about full HP when the stored row says the character is hurt', () => {
+    // hitPoints says full; the stored row is authoritative and says 3 / 6.
+    const hurt = {
+      ...characterWithDice,
+      hitPoints: { maximum: 6, current: 6, temporary: 0 },
+      character_stats: { max_hit_points: 6, current_hit_points: 3 },
+    } as Character;
+    render(<SheetRestControls character={hurt} onUpdate={onUpdateProp} />);
 
     fireEvent.click(screen.getByRole('button', { name: /short rest/i }));
 

@@ -43,10 +43,14 @@ export const SheetRestControls: React.FC<SheetRestControlsProps> = ({
   const hitDice = character.hitDice;
   const diceAvailable = hitDice ? Math.max(0, hitDice.remaining) : 0;
   // #1872: a hit die spent at full HP heals nothing; say so before the player spends one.
-  // The stored row is authoritative (getCharacterSheetHitPoints); a sheet without it carries hitPoints.
-  const stored = getCharacterSheetHitPoints(character);
-  const currentHp = stored.current ?? character.hitPoints?.current ?? null;
-  const maxHp = stored.maximum ?? character.hitPoints?.maximum ?? null;
+  // The stored row is authoritative (getCharacterSheetHitPoints); a sheet without it carries
+  // hitPoints. Both values come from one source, and a sheet with no stored row is not warned about.
+  const stored = character.character_stats
+    ? getCharacterSheetHitPoints(character)
+    : { current: null, maximum: null };
+  const fromStats = stored.current !== null && stored.maximum !== null;
+  const currentHp = fromStats ? stored.current : (character.hitPoints?.current ?? null);
+  const maxHp = fromStats ? stored.maximum : (character.hitPoints?.maximum ?? null);
   const atFullHp = currentHp !== null && maxHp !== null && currentHp >= maxHp;
 
   const completeRest = async (restType: 'short' | 'long', spent: number): Promise<void> => {
