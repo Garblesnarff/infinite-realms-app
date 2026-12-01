@@ -1,6 +1,7 @@
 import { createContext, useContext, type JSX, type ReactNode } from 'react';
 
 import { formatInline } from './format-inline';
+import { narrativeCleaningChangesText } from './narrative-cleaning';
 import { prepareChatDisplayText } from './prepare-chat-display-text';
 import { sanitizeEmphasisDelimiters } from './sanitize-emphasis';
 
@@ -34,14 +35,22 @@ function segmentsMatchShownText(segments: readonly { text: string }[], shown: st
 /** Gives the DM bubble the segments already stored on the message. */
 export function NarrationSegmentsProvider({
   message,
+  shown,
   children,
 }: {
   message: SegmentCarrier;
+  /** The prose the bubble shows (`displayContent`), not the raw message. */
+  shown: string;
   children: ReactNode;
 }): JSX.Element {
   const segments = resolveNarrationSegments(message);
-  const shown = prepareChatDisplayText(message.text ?? '').text;
-  const usable = segments && segmentsMatchShownText(segments, shown) ? segments : null;
+  const prepared = prepareChatDisplayText(shown).text;
+  const usable =
+    segments &&
+    segmentsMatchShownText(segments, prepared) &&
+    !narrativeCleaningChangesText(prepared)
+      ? segments
+      : null;
   return (
     <NarrationSegmentsContext.Provider value={usable}>{children}</NarrationSegmentsContext.Provider>
   );

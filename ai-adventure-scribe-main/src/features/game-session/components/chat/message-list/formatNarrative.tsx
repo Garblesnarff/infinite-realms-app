@@ -6,6 +6,7 @@ import {
 } from './deduplicate-narrative-paragraphs';
 import { formatInline } from './format-inline';
 import { NarrationProse } from './narration-read-along';
+import { cleanBrainstorming, unescapeJsonLiteralChars } from './narrative-cleaning';
 import { sanitizeEmphasisDelimiters } from './sanitize-emphasis';
 import { smartSplitParagraph } from './smart-split-paragraph';
 
@@ -50,37 +51,6 @@ const renderBlock = (block: string, index: number): React.ReactNode => {
       ))}
     </div>
   );
-};
-
-/**
- * Convert JSON-style backslash-escape sequences that the AI occasionally emits
- * in narrative text (e.g. \" → ", \' → ', \\n → newline, \\t → tab).
- * Applied before other sanitizers so downstream logic sees clean text.
- */
-const unescapeJsonLiteralChars = (text: string): string =>
-  text.replace(/\\"/g, '"').replace(/\\'/g, "'").replace(/\\n/g, '\n').replace(/\\t/g, '\t');
-
-/**
- * Remove leaked verbalized sampling brainstorming patterns from AI response.
- * Safety filter to catch any internal reasoning that slips through.
- */
-const cleanBrainstorming = (text: string): string => {
-  let cleaned = text;
-
-  // Remove numbered scenario lists with probabilities
-  // Pattern: "1. Scenario description (prob: 0.XX)"
-  cleaned = cleaned.replace(/^\d+\.\s+[^(]+\(prob:\s*0\.\d+\)[^\n]*\n?/gm, '');
-
-  // Remove "Selected:" or "Chosen:" lines
-  cleaned = cleaned.replace(
-    /^(?:Selected|Chosen|Final selection|I'll go with|Internal brainstorming):[^\n]*\n?/gim,
-    '',
-  );
-
-  // Remove any remaining XML-like tags from verbalized sampling
-  cleaned = cleaned.replace(/<\/?(?:brainstorming|narrative|options)>/gi, '');
-
-  return cleaned.trim();
 };
 
 export const formatNarrative = (

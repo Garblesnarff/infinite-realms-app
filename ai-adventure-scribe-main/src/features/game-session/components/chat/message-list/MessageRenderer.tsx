@@ -115,6 +115,7 @@ export const MessageRenderer: React.FC<MessageRendererProps> = React.memo(
       inlineMessage && !inlineMessage.hasOptions && restoredOptions?.hasOptions
         ? { ...inlineMessage, options: restoredOptions.options, hasOptions: true }
         : inlineMessage;
+    const displayContent = parsedMessage ? parsedMessage.content || message.text : message.text;
 
     // Truncation logic
     const baseText = parsedMessage
@@ -211,13 +212,13 @@ export const MessageRenderer: React.FC<MessageRendererProps> = React.memo(
             previousEngineKey={previousEngineKey}
           />
         ) : isDM ? (
-          <NarrationSegmentsProvider message={message}>
+          <NarrationSegmentsProvider message={message} shown={displayContent}>
             <DMMessage
               message={message}
               messageId={messageId}
               isFirstInGroup={isFirstInGroup}
               isLastInGroup={isLastInGroup}
-              displayContent={parsedMessage ? parsedMessage.content || message.text : message.text}
+              displayContent={displayContent}
               isExpanded={isExpanded}
               onToggleExpanded={toggleExpanded}
               imageUrl={firstMessageImgUrl || ephemeralImgUrl}
