@@ -387,13 +387,25 @@ describe('StarterTemplateCard hero name (#1741)', () => {
     );
   };
 
-  it('starts the hero with the typed name and shows the title as an epithet', () => {
+  it.each([
+    ['The Scholar', 'Mara, the Scholar'],
+    ['Esme Aldgate', 'Mara'],
+  ])('shows the right typed name for the %s premade', (premade, expected) => {
     const onSelect = vi.fn();
-    renderWith(onSelect);
+    const template = { ...baseTemplate, name: premade };
+    render(
+      <StarterTemplateCard
+        template={template}
+        isCreating={false}
+        onSelect={onSelect}
+        getModifier={getModifier}
+      />,
+    );
     fireEvent.change(screen.getByLabelText('Name your hero'), { target: { value: 'Mara' } });
-    expect(screen.getByRole('heading', { name: 'Mara, the Scholar' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Select character: The Scholar/ }));
-    expect(onSelect).toHaveBeenCalledWith(baseTemplate, 'Mara');
+    expect(screen.getByRole('heading', { name: expected })).toBeInTheDocument();
+    expect(screen.getByText(`Playing as ${expected}`)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`Select character: ${premade}`) }));
+    expect(onSelect).toHaveBeenCalledWith(template, 'Mara');
   });
 
   it('keeps the title when the field is empty', () => {

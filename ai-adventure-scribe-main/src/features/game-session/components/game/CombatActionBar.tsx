@@ -54,6 +54,8 @@ export interface CombatActionBarProps {
   canMove: boolean;
   /** Move mode is armed on the map (#1797): the button reads as pressed. */
   moveArmed?: boolean;
+  /** The list is being re-read: its small attack arrow waits for the fresh list (#1797). */
+  listRefreshing?: boolean;
   spellInfo: (action: LegalAction) => ActionBarSpellInfo | null;
   onAction: (action: LegalAction) => void;
   onMove: () => void;
@@ -227,6 +229,7 @@ export const CombatActionBar: React.FC<CombatActionBarProps> = ({
   moveSub,
   canMove,
   moveArmed = false,
+  listRefreshing = false,
   spellInfo,
   onAction,
   onMove,
@@ -270,7 +273,7 @@ export const CombatActionBar: React.FC<CombatActionBarProps> = ({
       >
         Attack
       </BarButton>
-      {attacks.length > 1 && (
+      {attacks.length > 1 && !listRefreshing && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild disabled={!attackOn}>
             <BarButton
@@ -555,6 +558,7 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
         moveSub={moveSub}
         canMove={Boolean(mapActor && mapActor.movementRemaining > 0)}
         moveArmed={moveArmed}
+        listRefreshing={isRefreshing}
         spellInfo={spellInfo}
         onAction={(action) => run(() => runAction(action, { exitConfirmed: true }))}
         onMove={onMove}

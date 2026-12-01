@@ -215,13 +215,9 @@ export async function openWsConnection(ws: WsUpgradeSocket): Promise<void> {
 
   try {
     const ticket = query.ticket?.trim();
-    if (!ticket) {
-      closeUnauthorized(ws);
-      return;
-    }
-
-    const record = consumeWsTicket(ticket);
+    const record = ticket ? consumeWsTicket(ticket) : null;
     if (!record) {
+      logger.warn({ reason: ticket ? 'invalid_ticket' : 'missing_ticket' }, 'ws.ticket_rejected');
       closeUnauthorized(ws);
       return;
     }

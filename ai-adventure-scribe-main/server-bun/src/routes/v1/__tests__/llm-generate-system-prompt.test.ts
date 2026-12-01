@@ -152,6 +152,7 @@ describe('#352 systemPrompt on POST /v1/llm/generate', () => {
       provider: 'openrouter',
       model: 'google/gemini-3.1-flash-lite',
       inputTokens: 12000,
+      outputTokens: 120,
       cachedTokens: 9800,
       cacheWriteTokens: 0,
     });
@@ -168,7 +169,11 @@ describe('#352 systemPrompt on POST /v1/llm/generate', () => {
     expect(response.status).toBe(200);
     const cacheLines = loggedInfoEntries.filter((e) => e.msg === 'LLM_CACHE_TOKENS');
     expect(cacheLines).toHaveLength(1);
-    expect(cacheLines[0]).toMatchObject({ cachedTokens: 0, cacheWriteTokens: 0 });
+    expect(cacheLines[0]).toMatchObject({
+      outputTokens: 120,
+      cachedTokens: 0,
+      cacheWriteTokens: 0,
+    });
   });
 
   it('does not log LLM_CACHE_TOKENS for generations without a systemPrompt', async () => {

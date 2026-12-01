@@ -1698,7 +1698,7 @@ ${playerInput}
     });
   });
 
-  test('#217 FIX round 4: "I don\'t cast Detect Magic as a ritual" is not a ritual cast — with no slot left it is refused', async () => {
+  test('#217 FIX round 4: an asserted cast with a negated ritual qualifier still needs a slot', async () => {
     // The negation has to catch contractions: in "don't" the `n` is glued to a word
     // character, so the old `\bn't\b` never matched and the cast counted as a free ritual.
     const character = await wizardWithSlots(2, 2);
@@ -1706,7 +1706,7 @@ ${playerInput}
     const turn = await dmTurn({
       ...slotWizardTurn,
       existingCharacter: character,
-      playerInput: "I don't cast Detect Magic as a ritual.",
+      playerInput: "I cast Detect Magic. I don't cast it as a ritual.",
       reply,
     });
     expect(turn.status).toBe(200);
@@ -1721,6 +1721,27 @@ ${playerInput}
       expect.objectContaining({ spellLevel: 1, totalSlots: 2, usedSlots: 2 }),
     ]);
     expect(refusedLedgers.slotUses).toEqual([]);
+  });
+
+  test('#886: a negated cast does not reach the spell slot check', async () => {
+    const character = await wizardWithSlots(2, 2);
+    const reply = castReply('You leave the larder door undisturbed.');
+    const turn = await dmTurn({
+      ...slotWizardTurn,
+      existingCharacter: character,
+      playerInput: "I don't cast Detect Magic as a ritual.",
+      reply,
+    });
+    expect(turn.status).toBe(200);
+    expect(JSON.parse(String(turn.body.text))).toEqual({
+      ...reply,
+      narration_segments: [expect.objectContaining({ type: 'dm', text: reply.text })],
+    });
+    const ledgers = await ledgersOf(character.id);
+    expect(ledgers.slots).toEqual([
+      expect.objectContaining({ spellLevel: 1, totalSlots: 2, usedSlots: 2 }),
+    ]);
+    expect(ledgers.slotUses).toEqual([]);
   });
 
   /**
