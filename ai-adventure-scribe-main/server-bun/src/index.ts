@@ -9,6 +9,7 @@ import {
   settleInFlightMemoryExtractionJobs,
   startMemoryExtractionResumeSweep,
 } from './services/memory-extraction-job.js';
+import { startMemoryExtractionReconciliation } from './services/memory-extraction-reconciliation.js';
 import { startModelHealthChecks, validateConfiguredModels } from './services/model-health.js';
 
 // Validate the environment at startup. lib/env.ts validates lazily, so the server
@@ -125,6 +126,9 @@ app.listen({ port: PORT, reusePort: true }, () => {
   // by which time nothing would sweep again until a second restart. The
   // periodic sweep is what picks those orphans up (#846).
   startMemoryExtractionResumeSweep();
+  // Alert-only reconciliation (#880): one log line every 15 min counting stuck and failed
+  // extraction jobs. It writes nothing; repairs stay manual (a double charge is worse).
+  startMemoryExtractionReconciliation();
   // The server's existing scheduled path, same as the model health checks above: hourly in
   // this process rather than a crontab entry, so it needs no host change (#2556).
   startIdleEncounterSweep();
