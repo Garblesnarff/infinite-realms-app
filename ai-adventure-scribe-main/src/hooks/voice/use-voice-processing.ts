@@ -12,6 +12,7 @@ import type { ProgressiveVoiceState } from '../use-progressive-voice';
 import type { VoiceProviderId } from '@/services/voice/voice-provider';
 import type { VoiceSegment, AISegment } from '@/services/voice-routing';
 
+import { rememberVoiceCast } from '@/services/voice/npc-voice-cast-list';
 import { speakSegment } from '@/services/voice/speech-synthesis-voice';
 import { isStandardVoiceActive } from '@/services/voice/voice-mode-store';
 import {
@@ -417,6 +418,7 @@ export const useVoiceProcessing = ({
           ? await VoiceDirector.castAISegments(validatedSegments, sessionId)
           : validatedSegments;
         if (controller.signal.aborted || abortController.current !== controller) return;
+        if (sessionId) rememberVoiceCast(castSegments);
         const voiceSegments = VoiceDirector.processAISegments(castSegments);
         logger.info('🎵 Voice segments created:', voiceSegments.length);
 
