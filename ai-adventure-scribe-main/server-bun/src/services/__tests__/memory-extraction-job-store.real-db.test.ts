@@ -31,7 +31,13 @@ process.env.WORKOS_CLIENT_ID ??= 'test-workos-client-id';
 import { afterAll, beforeAll, expect, mock, test } from 'bun:test';
 import { eq, inArray, sql } from 'drizzle-orm';
 
-import { closeRealDb, describeWithDb, importWithRealDb, realDb, testId } from './fixtures/real-db.js';
+import {
+  closeRealDb,
+  describeWithDb,
+  importWithRealDb,
+  realDb,
+  testId,
+} from './fixtures/real-db.js';
 import { aiUsage, memoryExtractionJobs } from '../../../../db/schema/index';
 
 // The job module's only external effect besides the DB is the model call.
@@ -131,6 +137,56 @@ describeWithDb('memory extraction job store (real DB, #846)', () => {
 
     const row = await store.getMemoryExtractionJob(id);
     expect(row).toMatchObject({ status: 'completed', charged: true });
+  });
+
+  test('terminal transitions null the prompt in the same write; the sweep blanks old terminal rows only (#882)', async () => {
+    const completedId = randomUUID();
+    const failedId = randomUUID();
+    const pendingId = randomUUID();
+    const legacyId = randomUUID();
+    const recentId = randomUUID();
+    await persist(completedId);
+    await persist(failedId);
+    await persist(pendingId);
+    await persist(legacyId);
+    await persist(recentId);
+
+    await store.claimMemoryExtractionJob(completedId, 'pending');
+    await store.completeMemoryExtractionJob(completedId, false);
+    await store.claimMemoryExtractionJob(failedId, 'pending');
+    await store.failMemoryExtractionJob(failedId, 'terminal');
+
+    // Pending rows keep the prompt: a resume needs it.
+    expect((await store.getMemoryExtractionJob(pendingId))!.prompt).toBe(
+      'extract: the bridge is out',
+    );
+    expect((await store.getMemoryExtractionJob(completedId))!.prompt).toBeNull();
+    expect((await store.getMemoryExtractionJob(failedId))!.prompt).toBeNull();
+
+    // Rows that reached a terminal state before the transition scrub still hold their prompt.
+    // A 30-day-old legacy row is past the retention window; the recent one is not.
+    const db = realDb();
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    await db
+      .update(memoryExtractionJobs)
+      .set({ status: 'completed', completedAt: thirtyDaysAgo, updatedAt: thirtyDaysAgo })
+      .where(eq(memoryExtractionJobs.id, legacyId));
+    await db
+      .update(memoryExtractionJobs)
+      .set({ status: 'failed', updatedAt: new Date() })
+      .where(eq(memoryExtractionJobs.id, recentId));
+
+    const retentionCutoff = new Date(Date.now() - jobModule.MEMORY_EXTRACTION_PROMPT_RETENTION_MS);
+    const scrubbed = await store.scrubTerminalMemoryExtractionPrompts(retentionCutoff);
+    expect(scrubbed).toBeGreaterThanOrEqual(1);
+
+    expect((await store.getMemoryExtractionJob(legacyId))!.prompt).toBeNull();
+    expect((await store.getMemoryExtractionJob(recentId))!.prompt).toBe(
+      'extract: the bridge is out',
+    );
+    expect((await store.getMemoryExtractionJob(pendingId))!.prompt).toBe(
+      'extract: the bridge is out',
+    );
   });
 
   test('release returns a running job to pending; fail is terminal and running-only', async () => {

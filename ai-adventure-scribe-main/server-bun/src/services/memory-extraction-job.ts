@@ -13,6 +13,7 @@ import {
   persistMemoryExtractionJob,
   persistMemoryExtractionJobWithinActiveCap,
   releaseMemoryExtractionJob,
+  scrubTerminalMemoryExtractionPrompts,
   type MemoryExtractionJobRow,
 } from './memory-extraction-job-store.js';
 import { MemoryService } from './memory-service.js';
@@ -326,7 +327,8 @@ function rowToInput(row: MemoryExtractionJobRow): MemoryExtractionJobInput {
     campaignId: row.campaignId ?? undefined,
     characterId: row.characterId ?? undefined,
     kind: row.kind as MemoryExtractionKind,
-    prompt: row.prompt,
+    // Pending and running rows always keep their prompt; only a terminal transition nulls it (#882).
+    prompt: row.prompt ?? '',
     maxTokens: row.maxTokens,
     turn: row.turn ?? undefined,
   };
@@ -417,7 +419,12 @@ function scheduleChargeRetry(
     return;
   }
   const delay = MEMORY_EXTRACTION_RETRY_BASE_DELAY_MS * chargeAttempt;
-  logger.info({ ...logBase, msg: 'memory_extraction.charge_retry_scheduled', chargeAttempt, delayMs: delay });
+  logger.info({
+    ...logBase,
+    msg: 'memory_extraction.charge_retry_scheduled',
+    chargeAttempt,
+    delayMs: delay,
+  });
   const timer = setTimeout(() => {
     void (async () => {
       const outcome = await attemptCharge(claimed, logBase, chargeAttempt + 1);
@@ -698,6 +705,9 @@ export async function startMemoryExtractionJob(
  */
 export const MAX_MEMORY_EXTRACTION_RESUME_PER_SWEEP = 1000;
 
+/** How long a terminal row keeps its prompt before the resume sweep blanks it (#882). */
+export const MEMORY_EXTRACTION_PROMPT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+
 /**
  * Resume jobs that survived a restart: anything still pending, plus running jobs whose
  * last transition went stale (their process died mid-execution). Called at startup by
@@ -705,9 +715,7 @@ export const MAX_MEMORY_EXTRACTION_RESUME_PER_SWEEP = 1000;
  * (see startMemoryExtractionResumeSweep). Never throws: a failed claim logs and the
  * sweep continues.
  */
-export async function resumePendingMemoryExtractionJobs(
-  limit = 100,
-): Promise<{ resumed: number }> {
+export async function resumePendingMemoryExtractionJobs(limit = 100): Promise<{ resumed: number }> {
   let resumed = 0;
   // Rows that burned their whole attempts budget (a job that kept killing its
   // process mid-run) are terminally failed first, so resume never loops on them.
@@ -719,6 +727,21 @@ export async function resumePendingMemoryExtractionJobs(
   } catch (error: unknown) {
     logger.error({
       msg: 'memory_extraction.exhausted_sweep_failed',
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+  // Retention for terminal rows (#882): blank prompts on completed or failed rows past
+  // the retention window, so rows that predate the transition scrub are cleaned too.
+  try {
+    const scrubbed = await scrubTerminalMemoryExtractionPrompts(
+      new Date(Date.now() - MEMORY_EXTRACTION_PROMPT_RETENTION_MS),
+    );
+    if (scrubbed > 0) {
+      logger.info({ msg: 'memory_extraction.prompts_scrubbed', count: scrubbed });
+    }
+  } catch (error: unknown) {
+    logger.error({
+      msg: 'memory_extraction.prompt_scrub_failed',
       error: error instanceof Error ? error.message : String(error),
     });
   }
@@ -744,10 +767,7 @@ export async function resumePendingMemoryExtractionJobs(
     if (fresh.length === 0) break;
     // Bound this call's claims by the per-sweep cap; rows past the budget are
     // left for the next sweep.
-    const claimable = fresh.slice(
-      0,
-      MAX_MEMORY_EXTRACTION_RESUME_PER_SWEEP - attempted.size,
-    );
+    const claimable = fresh.slice(0, MAX_MEMORY_EXTRACTION_RESUME_PER_SWEEP - attempted.size);
     for (const row of fresh) attempted.add(row.id);
     // Await the page's CLAIMS before listing the next page — never the
     // executions, which stay detached and tracked by the in-flight maps. A
