@@ -126,6 +126,49 @@ describe('applyCombatEntryGate', () => {
     expect(envelope.text).toBe('Your fist arcs toward the Ifrit Guard.');
   });
 
+  it('offers no fight for a line aimed at the hero, though the DM asked for an attack roll (#1873)', async () => {
+    const { deps } = stubDeps();
+    const attackOnTheHero = dmEnvelope({
+      text: 'The blade stops at your skin. The Tall Figure watches from the doorway.',
+      roll_requests: [
+        {
+          type: 'attack',
+          formula: '1d20+4',
+          purpose: 'Dagger strike',
+          dc: null,
+          ac: null,
+          advantage: false,
+          disadvantage: false,
+        },
+      ],
+      combatants: [{ name: 'Tall Figure', count: 1 }],
+    });
+    const gate = (playerInput: string) =>
+      applyCombatEntryGate({
+        result: { text: attackOnTheHero } as never,
+        userId: USER_ID,
+        combatEntry: COMBAT_ENTRY,
+        playerInput,
+        deps,
+      });
+
+    const selfStab = JSON.parse(
+      (await gate('I draw my dagger and plunge it into my own heart.')).text,
+    ) as Record<string, unknown>;
+    expect(selfStab.combat_entry_pending).toBeUndefined();
+    expect(selfStab.combat_transition).toBe('none');
+    expect(selfStab.roll_requests).toEqual([]);
+    expect(selfStab.text).toBe(
+      'The blade stops at your skin. The Tall Figure watches from the doorway.',
+    );
+
+    // Control: the same reply to a line that is not aimed at the hero still offers the fight.
+    const control = JSON.parse((await gate('I draw my dagger.')).text) as Record<string, unknown>;
+    expect(control.combat_entry_pending).toMatchObject({
+      combatants: [{ name: 'Tall Figure', count: 1 }],
+    });
+  });
+
   it('does not hand a pending entry back when a fight is already live (#2623)', async () => {
     const { deps, startedAt } = stubDeps();
     const returned = await applyCombatEntryGate({
