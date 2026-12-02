@@ -14,7 +14,7 @@ import {
 import type { ChatMessage } from '@/types/game';
 
 import { useOptionalAuth } from '@/contexts/AuthContext';
-import { setVoiceMode } from '@/services/voice/voice-mode-store';
+import { setNarrationAccountPlan, setVoiceMode } from '@/services/voice/voice-mode-store';
 import { withheldDmRollReplies } from '@/utils/dm-roll-recovery';
 import { resolveNarrationSegments } from '@/utils/narration-segments';
 
@@ -91,6 +91,10 @@ export const DmLineAutoplay: FC<DmLineAutoplayProps> = ({
     }
     rememberMessageIds(messages, seenRef.current, hidden);
     if (action === 'standard') setVoiceMode('standard');
+    // playMessage reads the store. VoiceProvider usually reports the plan; this
+    // row does too, so a Legend line is not spoken as Standard when that report
+    // has not run yet.
+    if (auth) setNarrationAccountPlan(auth.userPlan);
     requestDmAutoplay(next.id, next.text, resolveNarrationSegments(next));
   }, [armed, auth, isDmWriting, messages, messagesReady]);
 
