@@ -12,8 +12,9 @@ export async function previewNpcVoice(voiceId: string): Promise<void> {
   const voice = irVoice(voiceId);
   if (!voice || voiceId === 'narrator') return;
   if (typeof Audio === 'undefined') return;
-  // Created in this turn, before the await, so the click that called us still owns it.
+  // Created and started in this turn, before the await, so the click still owns playback.
   const audio = new Audio();
+  void audio.play().catch(() => undefined);
   const { KokoroProvider } = await import('@/services/voice/kokoro-provider');
   const generated = await KokoroProvider.generateAudio(
     'Hello.',

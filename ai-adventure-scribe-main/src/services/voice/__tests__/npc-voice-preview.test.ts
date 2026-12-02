@@ -27,7 +27,7 @@ describe('previewNpcVoice', () => {
         order.push('audio');
       }
       play(): Promise<void> {
-        order.push('play');
+        order.push(this.src ? `play:${this.src}` : 'play');
         return Promise.resolve();
       }
     }
@@ -35,7 +35,7 @@ describe('previewNpcVoice', () => {
 
     await previewNpcVoice('fena');
 
-    expect(order).toEqual(['audio', 'generate', 'play']);
+    expect(order).toEqual(['audio', 'play', 'generate', 'play:blob:hello']);
     expect(generateAudio).toHaveBeenCalledWith(
       'Hello.',
       { category: 'npc', voiceId: 'fena' },
