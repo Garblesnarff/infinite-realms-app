@@ -112,6 +112,7 @@ import {
   playerTextDeclares,
   playerTextDeclaresLeaving,
 } from '../../../../shared/player-exit-wording';
+import { declaresKnockout } from '../../../../shared/player-knockout-wording';
 import { isPlayerCombatSpell, resolveCatalogSpell, twinnedAllowed } from '../../data/spellData.js';
 import { BusinessLogicError, NotFoundError, ValidationError } from '../../lib/errors.js';
 import { planApproach } from '../../tactical/approach.js';
@@ -1490,14 +1491,16 @@ export async function executeCombatIntent(
     // An unconscious creature cannot act (SRD 5.1): the only thing a downed player's turn
     // holds is the death saving throw. Typed actions, spells and moves are refused here, at the
     // one gate every producer passes, so no client, DM or repair path can make a body act.
+    const actorVitalState = vitalStateOf(actor as unknown as VitalsInput);
     if (
-      actor.participantType === 'player' &&
-      resolved.type !== 'death_save' &&
-      resolved.type !== 'end_turn' &&
-      // flee / yield carry their own, more specific refusal below (#2580).
-      resolved.type !== 'flee' &&
-      resolved.type !== 'yield' &&
-      vitalStateOf(actor as unknown as VitalsInput) !== 'standing'
+      actorVitalState === 'unconscious' ||
+      (actor.participantType === 'player' &&
+        resolved.type !== 'death_save' &&
+        resolved.type !== 'end_turn' &&
+        // flee / yield carry their own, more specific refusal below (#2580).
+        resolved.type !== 'flee' &&
+        resolved.type !== 'yield' &&
+        actorVitalState !== 'standing')
     ) {
       throw new BusinessLogicError('A downed character cannot act', {
         reason: 'actor_unconscious',
@@ -1718,6 +1721,7 @@ export async function executeCombatIntent(
               providedD20: intent.d20,
               providedD20Rolls: intent.d20Rolls,
               divineSmiteSlotLevel: intent.divineSmiteSlotLevel,
+              knockout: actorIsPlayer && origin === 'typed' && declaresKnockout(playerInput),
             } satisfies AttackRollInput,
             userId,
           );
@@ -1831,6 +1835,10 @@ export async function executeCombatIntent(
           d20: intent.d20,
           d20Rolls: intent.d20Rolls,
           metamagic: intent.metamagic,
+          knockout:
+            actor.participantType === 'player' &&
+            origin === 'typed' &&
+            declaresKnockout(playerInput),
           expectedVersion: intent.expectedVersion,
         } satisfies SpellAttackInput,
         userId,
