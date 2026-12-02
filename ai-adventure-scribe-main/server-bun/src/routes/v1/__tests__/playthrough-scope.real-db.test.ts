@@ -68,6 +68,14 @@ if (hasRealDb) {
   }
 }
 
+// One default rate-limit bucket serves every routed call in this file; it spent the whole minute
+// before #318 added a session-2 test, so later tests got 429. The app reads these at its dynamic
+// import below, so they are set first (as combat-entry-pending.real-db.test.ts does for the LLM
+// limits).
+for (const plan of ['FREE', 'PRO', 'ENTERPRISE']) {
+  process.env[`RATE_LIMIT_DEFAULT_IP_${plan}`] ??= '10000';
+  process.env[`RATE_LIMIT_DEFAULT_USER_${plan}`] ??= '10000';
+}
 process.env.PORT ??= '8893';
 process.env.CORS_ORIGIN ??= 'http://localhost:8891';
 process.env.WORKOS_API_KEY ??= 'test-workos-key';
