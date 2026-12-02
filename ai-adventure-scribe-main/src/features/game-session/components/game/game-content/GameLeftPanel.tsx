@@ -1,6 +1,8 @@
 import React, { memo, useEffect } from 'react';
 
 import { setFightBoardExpanded, useFightBoardExpanded } from './fight-board-state';
+import { RegionMapOffer } from '../../story-map/RegionMapOffer';
+import { useSessionStoryMapCampaign } from '../../story-map/story-map-state';
 import { TacticalMapBoard } from '../../tactical/TacticalMapBoard';
 import { useTacticalMapContext } from '../../tactical/TacticalMapProvider';
 import { LeftRailLive } from '../overhaul/LeftRailLive';
@@ -115,6 +117,8 @@ export const GameLeftPanel: React.FC<GameLeftPanelProps> = memo(
     useEffect(() => () => setFightBoardExpanded(false), [sessionId]);
     const tactical = useTacticalMapContext();
     const inCombat = useOptionalCombat()?.state.isInCombat ?? false;
+    // #1884: out of a fight, a campaign with a story map offers it here.
+    const storyMapCampaignId = useSessionStoryMapCampaign();
     if (isCollapsed) return null;
 
     // Combat keeps the battle grid. Outside combat the same map data shows as a sketch.
@@ -137,7 +141,10 @@ export const GameLeftPanel: React.FC<GameLeftPanelProps> = memo(
         }
       >
         {!showBattleGrid && tactical?.map ? (
-          <MapSketch map={tactical.map} />
+          <>
+            <MapSketch map={tactical.map} />
+            <RegionMapOffer campaignId={storyMapCampaignId} />
+          </>
         ) : (
           <>
             <h2 className="font-heading font-bold">Map</h2>
@@ -155,8 +162,10 @@ export const GameLeftPanel: React.FC<GameLeftPanelProps> = memo(
                   {mapExpanded ? 'Close full map' : 'Open full map →'}
                 </button>
               </>
-            ) : (
+            ) : showBattleGrid ? (
               <p>Map unavailable</p>
+            ) : (
+              <RegionMapOffer campaignId={storyMapCampaignId} fallback={<p>Map unavailable</p>} />
             )}
           </>
         )}
