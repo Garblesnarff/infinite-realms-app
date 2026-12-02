@@ -143,9 +143,25 @@
  *
  * Usage:
  *   bun scripts/backfill-racial-ability-bonuses.ts [--exclude-campaign <id> ...]
- *   bun scripts/backfill-racial-ability-bonuses.ts --apply [--progress-file <path>]
+ *   bun scripts/backfill-racial-ability-bonuses.ts --apply --expect-repair-set <N> [--progress-file <path>]
  *
- * Requires SUPABASE_URL (or VITE_SUPABASE_URL) and SUPABASE_SERVICE_ROLE_KEY for
+ * --expect-repair-set <N> is required with --apply: N is the dry run's
+ * "Repair set for --apply" count. Any other plan count stops the run before
+ * the first write.
+ *
+ * Re-run safety (#253 review): each repair writes a row in the data_repairs
+ * ledger (migration 0047) in the SAME transaction as the score UPDATE. A row
+ * already in the ledger is planned as already applied, and the insert's
+ * primary key rolls the transaction back if one slips through, so a second run
+ * cannot add the bonus twice even if the progress file is lost. The progress
+ * file also records the old and new armor_class, max and current hit points,
+ * so a revert can restore every column the apply wrote.
+ *
+ * A character whose characters.updated_at is after the #250 fix may already
+ * hold the bonus (a level-up or edit re-saves the scores), so it is planned as
+ * manual review, never repaired.
+ *
+ * Requires SUPABASE_URL (or VITE_SUPABASE_URL) and SUPABASE_SERVICE_ROLE_KEY (see server-bun/.env) for
  * read-only access. --apply additionally requires DATABASE_URL for the
  * transactional writes. server-bun/.env is loaded as a fallback like the other
  * backfill scripts.
@@ -270,6 +286,12 @@ export interface BackfillCharacterRow {
   class: string | null;
   level: number | null;
   created_at: string | null;
+  /**
+   * Last change to the character row. A row changed after the #250 fix may
+   * already hold the bonus (a level-up or edit re-saves the scores), so planRow
+   * sends it to manual review instead of repair.
+   */
+  updated_at?: string | null;
   /** jsonb; only read for the apply path (fighting_styles, Draconic, Tough). */
   class_features?: unknown;
   /** jsonb; only read for the apply path (AC recompute). */
@@ -374,6 +396,21 @@ export function planRow(
     if (newScores[ability] !== stored[ability]) changed = true;
   }
   if (!changed) return { kind: 'alreadyCorrect' };
+
+  // A character saved after the #250 fix (a level-up, an edit) may already hold
+  // the bonus; the stored scores alone cannot tell base from final, so a repair
+  // here could add it twice. Leave it to a person.
+  if (
+    character.updated_at &&
+    Date.parse(character.updated_at) > Date.parse(RACIAL_BONUS_FIX_CUTOFF_ISO)
+  ) {
+    return {
+      kind: 'needsManualReview',
+      reason:
+        `character changed after the #250 fix (updated_at ${character.updated_at}): ` +
+        'the stored scores may already include the racial bonus',
+    };
+  }
 
   const toughness = race.toughness || subrace?.toughness || false;
   const newArmorClass = 10 + abilityModifier(newScores.dexterity);
@@ -933,13 +970,29 @@ export function planApplyRows(input: ApplyPlanInput): {
   return { plans, breakdown };
 }
 
+/** The data_repairs.repair_name this script writes (migration 0047). */
+export const REPAIR_NAME = 'racial-ability-bonuses-253';
+
 /** The progress file: the durable record of what --apply already wrote. */
 export const DEFAULT_PROGRESS_FILE = 'backfill-racial-ability-bonuses-253-progress.json';
 
+/** The derived columns an apply may write; null = the column was null / is left alone. */
+export interface DerivedStatValues {
+  armorClass: number | null;
+  maxHitPoints: number | null;
+  currentHitPoints: number | null;
+}
+
+/**
+ * One applied row: scores AND derived stats, old and new, so a revert can
+ * restore every column the apply wrote. Ids and numbers only.
+ */
 export interface ApplyProgressEntry {
   appliedAt: string;
   previousScores: AbilityBonusMap;
   newScores: AbilityBonusMap;
+  previousDerived: DerivedStatValues;
+  newDerived: DerivedStatValues;
 }
 
 export interface ApplyProgress {
@@ -998,7 +1051,9 @@ export function loadApplyProgress(path: string): ApplyProgress {
       !entry ||
       typeof entry !== 'object' ||
       !isAbilityScoreMap((entry as { previousScores?: unknown }).previousScores) ||
-      !isAbilityScoreMap((entry as { newScores?: unknown }).newScores)
+      !isAbilityScoreMap((entry as { newScores?: unknown }).newScores) ||
+      !isDerivedStatValues((entry as { previousDerived?: unknown }).previousDerived) ||
+      !isDerivedStatValues((entry as { newDerived?: unknown }).newDerived)
     ) {
       throw new Error(
         `Progress file ${path} has a malformed entry for ${characterId}; refusing to guess.`,
@@ -1006,6 +1061,14 @@ export function loadApplyProgress(path: string): ApplyProgress {
     }
   }
   return parsed as ApplyProgress;
+}
+
+function isDerivedStatValues(value: unknown): value is DerivedStatValues {
+  if (!value || typeof value !== 'object') return false;
+  return ['armorClass', 'maxHitPoints', 'currentHitPoints'].every((key) => {
+    const stat = (value as Record<string, unknown>)[key];
+    return stat === null || (typeof stat === 'number' && Number.isFinite(stat));
+  });
 }
 
 function isAbilityScoreMap(value: unknown): value is AbilityBonusMap {
@@ -1026,19 +1089,40 @@ export function saveApplyProgress(path: string, progress: ApplyProgress): void {
   renameSync(tmpPath, path);
 }
 
-export function recordApplied(
-  progress: ApplyProgress,
-  characterId: string,
-  previousScores: AbilityBonusMap,
-  newScores: AbilityBonusMap,
-): ApplyProgress {
+/** What the apply leaves in each derived column: the new value, or the old one when it is left alone. */
+export function derivedValues(plan: ApplyRowPlan): {
+  previous: DerivedStatValues;
+  next: DerivedStatValues;
+} {
+  return {
+    previous: {
+      armorClass: plan.previousArmorClass,
+      maxHitPoints: plan.previousMaxHitPoints,
+      currentHitPoints: plan.previousCurrentHitPoints,
+    },
+    next: {
+      armorClass: plan.newArmorClass ?? plan.previousArmorClass,
+      maxHitPoints: plan.newMaxHitPoints ?? plan.previousMaxHitPoints,
+      currentHitPoints: plan.newCurrentHitPoints ?? plan.previousCurrentHitPoints,
+    },
+  };
+}
+
+export function recordApplied(progress: ApplyProgress, plan: ApplyRowPlan): ApplyProgress {
   const now = new Date().toISOString();
+  const { previous, next } = derivedValues(plan);
   return {
     ...progress,
     updatedAt: now,
     applied: {
       ...progress.applied,
-      [characterId]: { appliedAt: now, previousScores, newScores },
+      [plan.characterId]: {
+        appliedAt: now,
+        previousScores: plan.previousScores,
+        newScores: plan.newScores,
+        previousDerived: previous,
+        newDerived: next,
+      },
     },
   };
 }
@@ -1116,6 +1200,28 @@ export async function applyPlanAtomically(sql: PostgresClient, plan: ApplyRowPla
       );
     }
 
+    // The ledger row is written in the SAME transaction as the repair: if it
+    // already exists the primary key conflict returns no row and the whole
+    // transaction (including the score UPDATE below) rolls back, so a second
+    // run can never add the bonus twice even with no progress file.
+    const { previous, next } = derivedValues(plan);
+    const ledgerRows = await transaction<{ character_id: string }[]>`
+      INSERT INTO data_repairs (repair_name, character_id, previous, new)
+      VALUES (
+        ${REPAIR_NAME},
+        ${plan.characterId},
+        ${transaction.json({ scores: plan.previousScores, ...previous })},
+        ${transaction.json({ scores: plan.newScores, ...next })}
+      )
+      ON CONFLICT (repair_name, character_id) DO NOTHING
+      RETURNING character_id
+    `;
+    if (ledgerRows.length !== 1) {
+      throw new Error(
+        `${plan.characterId} is already in the data_repairs ledger for ${REPAIR_NAME}; transaction rolled back.`,
+      );
+    }
+
     const set = applySetColumns(plan);
     const updatedRows = await transaction<{ character_id: string }[]>`
       UPDATE character_stats
@@ -1171,7 +1277,7 @@ export async function applyPlans(
       );
       continue;
     }
-    running = recordApplied(running, plan.characterId, plan.previousScores, plan.newScores);
+    running = recordApplied(running, plan);
     try {
       save(progressFile, running);
     } catch (error) {
@@ -1191,9 +1297,19 @@ export async function runBackfill(options: {
   client: SupabaseClient;
   progressFile: string;
   excludedCampaignIds: string[];
+  /** --expect-repair-set <N>: required with --apply; must equal the plan's repair set. */
+  expectRepairSet?: number | null;
 }): Promise<BackfillRunResult> {
   if (!options.dryRun && !process.env.DATABASE_URL) {
     throw new Error('DATABASE_URL is required for --apply transactional writes.');
+  }
+  if (
+    !options.dryRun &&
+    (options.expectRepairSet === null || options.expectRepairSet === undefined)
+  ) {
+    throw new Error(
+      '--apply needs --expect-repair-set <N>: run the dry run, read "Repair set for --apply", and pass that number.',
+    );
   }
 
   const [characters, stats, sessions, equipment, inventory, subclasses, templates] =
@@ -1201,7 +1317,7 @@ export async function runBackfill(options: {
       selectRows<BackfillCharacterRow>(
         options.client,
         'characters',
-        'id, race, subrace, class, level, created_at, class_features, fighting_styles',
+        'id, race, subrace, class, level, created_at, updated_at, class_features, fighting_styles',
       ),
       selectRows<BackfillStatsRow>(
         options.client,
@@ -1261,6 +1377,7 @@ export async function runBackfill(options: {
   });
 
   const progress = loadApplyProgress(options.progressFile);
+  const ledgerIds = await readLedgerIds(options.client, options.dryRun);
   const premadeCopyIds = findPremadeCopyMatches(characters, stats, templates);
   const { plans, breakdown } = planApplyRows({
     rows,
@@ -1270,18 +1387,25 @@ export async function runBackfill(options: {
     inventory,
     subclasses,
     premadeCopyIds,
-    alreadyAppliedIds: new Set(Object.keys(progress.applied)),
+    alreadyAppliedIds: new Set([...Object.keys(progress.applied), ...ledgerIds]),
   });
 
   let applied = 0;
   let failed = 0;
   if (!options.dryRun) {
+    // Count guard: the operator names the repair set they reviewed; any other
+    // number stops the run before the first write.
+    if (breakdown.repairSet !== options.expectRepairSet) {
+      throw new Error(
+        `--expect-repair-set ${options.expectRepairSet} does not match the plan's repair set (${breakdown.repairSet}); nothing was written.`,
+      );
+    }
     // The repair set, printed before the first write so the log shows what
     // the apply is about to do. The real review gate is the separate dry run
     // (counts, not a row list); this is the in-invocation record.
     console.log(
       `\n--apply repair set: ${breakdown.repairSet} rows ` +
-        `(already applied: ${breakdown.alreadyApplied}, ` +
+        `(already applied — progress file or ledger: ${breakdown.alreadyApplied}, ` +
         `premade copies: ${breakdown.premadeCopyMatches}, ` +
         `AC not recomputed: ${breakdown.acNotRecomputed}, ` +
         `HP not recomputed: ${breakdown.hpNotRecomputed}).`,
@@ -1300,6 +1424,32 @@ export async function runBackfill(options: {
   }
 
   return { summary, breakdown, applied, failed };
+}
+
+/**
+ * Character ids the data_repairs ledger already holds for this repair. The
+ * ledger is the row-level proof a repair ran, so it counts even when the
+ * progress file is lost. A dry run before migration 0047 reaches prod has no
+ * ledger table yet: it warns and reads none. --apply refuses to run without it.
+ */
+export async function readLedgerIds(client: SupabaseClient, dryRun: boolean): Promise<Set<string>> {
+  try {
+    const rows = await selectRows<{ repair_name: string; character_id: string }>(
+      client,
+      'data_repairs',
+      'repair_name, character_id',
+    );
+    return new Set(
+      rows.filter((row) => row.repair_name === REPAIR_NAME).map((row) => row.character_id),
+    );
+  } catch (error) {
+    if (!dryRun) throw error;
+    console.warn(
+      `Warning: could not read the data_repairs ledger (${error instanceof Error ? error.message : String(error)}). ` +
+        'Apply migration 0047 before --apply; this dry run counts no ledger rows.',
+    );
+    return new Set();
+  }
 }
 
 export function printSummary(
@@ -1400,10 +1550,12 @@ export function parseCliArgs(argv: string[]): {
   excludedCampaignIds: string[];
   dryRun: boolean;
   progressFile: string;
+  expectRepairSet: number | null;
 } {
   const excludedCampaignIds: string[] = [];
   let dryRun = true;
   let progressFile = DEFAULT_PROGRESS_FILE;
+  let expectRepairSet: number | null = null;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--exclude-campaign') {
@@ -1420,11 +1572,19 @@ export function parseCliArgs(argv: string[]): {
       if (!path || path.startsWith('--')) throw new Error('--progress-file needs a path');
       progressFile = path;
       i += 1;
+    } else if (arg === '--expect-repair-set') {
+      const raw = argv[i + 1];
+      if (!raw || !/^\d+$/.test(raw)) {
+        throw new Error("--expect-repair-set needs a whole number (the dry run's repair set)");
+      }
+      expectRepairSet = Number(raw);
+      i += 1;
     } else if (arg === '--help' || arg === '-h') {
       console.log(
-        'Usage: bun scripts/backfill-racial-ability-bonuses.ts [--exclude-campaign <id> ...] [--apply] [--dry-run] [--progress-file <path>]\n' +
+        'Usage: bun scripts/backfill-racial-ability-bonuses.ts [--exclude-campaign <id> ...] [--apply --expect-repair-set <N>] [--dry-run] [--progress-file <path>]\n' +
           'Dry run (default): prints counts, performs no writes.\n' +
-          '--apply: repair the verified subset (explicit flag only; requires DATABASE_URL).\n' +
+          '--apply: repair the verified subset (explicit flag only; requires DATABASE_URL and --expect-repair-set).\n' +
+          '--expect-repair-set: the dry run\'s "Repair set for --apply" count; the apply stops before any write if the plan differs.\n' +
           '--progress-file: where applied rows are recorded (default ./backfill-racial-ability-bonuses-253-progress.json).',
       );
       process.exit(0);
@@ -1432,17 +1592,17 @@ export function parseCliArgs(argv: string[]): {
       throw new Error(`Unknown option: ${arg}`);
     }
   }
-  return { excludedCampaignIds, dryRun, progressFile };
+  return { excludedCampaignIds, dryRun, progressFile, expectRepairSet };
 }
 
 export async function main(argv = process.argv.slice(2)): Promise<void> {
-  let options: { excludedCampaignIds: string[]; dryRun: boolean; progressFile: string };
+  let options: ReturnType<typeof parseCliArgs>;
   try {
     options = parseCliArgs(argv);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     console.error(
-      'Usage: bun scripts/backfill-racial-ability-bonuses.ts [--exclude-campaign <id> ...] [--apply] [--dry-run] [--progress-file <path>]',
+      'Usage: bun scripts/backfill-racial-ability-bonuses.ts [--exclude-campaign <id> ...] [--apply --expect-repair-set <N>] [--dry-run] [--progress-file <path>]',
     );
     process.exitCode = 1;
     return;
@@ -1451,7 +1611,8 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
   const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!supabaseUrl || !serviceRoleKey) {
-    console.error('Missing SUPABASE_URL (or VITE_SUPABASE_URL) / SUPABASE_SERVICE_ROLE_KEY.');
+    // Names only; both values come from process.env above.
+    console.error('Missing SUPABASE_URL (or VITE_SUPABASE_URL) / SUPABASE_SERVICE_ROLE_KEY.'); // process.env names
     process.exitCode = 1;
     return;
   }
@@ -1463,6 +1624,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
       client,
       progressFile: options.progressFile,
       excludedCampaignIds: options.excludedCampaignIds,
+      expectRepairSet: options.expectRepairSet,
     });
     printSummary(result.summary, result.breakdown, options.dryRun);
 

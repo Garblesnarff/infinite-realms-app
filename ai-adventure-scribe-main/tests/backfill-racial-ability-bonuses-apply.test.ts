@@ -150,32 +150,42 @@ function planScenario(input: {
  * the postgres.js README's "Dynamic columns in updates" example:
  * `sql(user, 'name', 'age')` renders `"name" = $1, "age" = $2`.
  */
-function makeFakeSql(currentRow: CurrentStatsRow | null, seen: string[]): PostgresClient {
-  const tx = (...args: unknown[]): unknown => {
-    // Dynamic SET form: tx(setObject, ...columns) -> "col" = value, ...
-    if (
-      args.length > 0 &&
-      typeof args[0] === 'object' &&
-      args[0] !== null &&
-      !Array.isArray(args[0])
-    ) {
-      const set = args[0] as Record<string, number>;
-      const cols = args.slice(1) as string[];
-      return cols.map((col) => `"${col}" = ${set[col]}`).join(', ');
-    }
-    // Template-tag form: tx`SELECT ...` / tx`UPDATE ...`
-    const strings = args[0] as TemplateStringsArray;
-    const values = args.slice(1) as unknown[];
-    let sql = '';
-    strings.forEach((s, i) => {
-      sql += s;
-      if (i < values.length) sql += String(values[i]);
-    });
-    seen.push(sql);
-    if (/^\s*SELECT/i.test(sql)) return Promise.resolve(currentRow ? [currentRow] : []);
-    if (/^\s*UPDATE/i.test(sql)) return Promise.resolve([{ character_id: 'dwarf-apply' }]);
-    return Promise.resolve([]);
-  };
+function makeFakeSql(
+  currentRow: CurrentStatsRow | null,
+  seen: string[],
+  ledgerHasRow = false,
+): PostgresClient {
+  const tx = Object.assign(
+    (...args: unknown[]): unknown => {
+      // Dynamic SET form: tx(setObject, ...columns) -> "col" = value, ...
+      if (
+        args.length > 0 &&
+        typeof args[0] === 'object' &&
+        args[0] !== null &&
+        !Array.isArray(args[0])
+      ) {
+        const set = args[0] as Record<string, number>;
+        const cols = args.slice(1) as string[];
+        return cols.map((col) => `"${col}" = ${set[col]}`).join(', ');
+      }
+      // Template-tag form: tx`SELECT ...` / tx`UPDATE ...`
+      const strings = args[0] as TemplateStringsArray;
+      const values = args.slice(1) as unknown[];
+      let sql = '';
+      strings.forEach((s, i) => {
+        sql += s;
+        if (i < values.length) sql += String(values[i]);
+      });
+      seen.push(sql);
+      if (/^\s*SELECT/i.test(sql)) return Promise.resolve(currentRow ? [currentRow] : []);
+      if (/^\s*INSERT INTO data_repairs/i.test(sql)) {
+        return Promise.resolve(ledgerHasRow ? [] : [{ character_id: 'dwarf-apply' }]);
+      }
+      if (/^\s*UPDATE/i.test(sql)) return Promise.resolve([{ character_id: 'dwarf-apply' }]);
+      return Promise.resolve([]);
+    },
+    { json: (value: unknown) => JSON.stringify(value) },
+  );
   const sql = Object.assign(tx, {
     begin: async (fn: (t: unknown) => Promise<void>): Promise<void> => {
       await fn(tx);
@@ -573,26 +583,7 @@ describe('backfill-racial-ability-bonuses --apply', () => {
     // Simulate run 1 applying dwarf-a: record it, save, reload, re-plan.
     const progressPath = join(mkdtempSync(join(tmpdir(), 'q253-apply-')), 'progress.json');
     let progress = emptyApplyProgress();
-    progress = recordApplied(
-      progress,
-      'dwarf-a',
-      {
-        strength: 10,
-        dexterity: 10,
-        constitution: 13,
-        intelligence: 10,
-        wisdom: 10,
-        charisma: 10,
-      },
-      {
-        strength: 10,
-        dexterity: 10,
-        constitution: 15,
-        intelligence: 10,
-        wisdom: 11,
-        charisma: 10,
-      },
-    );
+    progress = recordApplied(progress, first.plans[0] as ApplyRowPlan);
     saveApplyProgress(progressPath, progress);
     const loaded = loadApplyProgress(progressPath);
     expect(Object.keys(loaded.applied)).toEqual(['dwarf-a']);
@@ -910,7 +901,7 @@ describe('backfill-racial-ability-bonuses --apply', () => {
           wisdom: 10,
           charisma: 10,
         },
-        // newScores missing: the entry cannot say what was written.
+        // newScores and the derived stats are missing: the entry cannot say what was written.
       },
     };
     saveApplyProgress(progressPath, malformedEntry);
@@ -965,20 +956,25 @@ describe('backfill-racial-ability-bonuses --apply', () => {
     };
     const seen: string[] = [];
     await applyPlanAtomically(makeFakeSql(current, seen), plan);
-    expect(seen).toHaveLength(2);
+    expect(seen).toHaveLength(3);
     expect(seen[0]).toContain('SELECT');
     expect(seen[0]).toContain('FOR UPDATE');
     expect(seen[0]).toContain('dwarf-apply');
-    expect(seen[1]).toContain('UPDATE character_stats');
+    // The ledger row is written in the same transaction, before the UPDATE.
+    expect(seen[1]).toContain('INSERT INTO data_repairs');
+    expect(seen[1]).toContain('racial-ability-bonuses-253');
     expect(seen[1]).toContain('dwarf-apply');
-    expect(seen[1]).toContain('"strength" = 12');
-    expect(seen[1]).toContain('"dexterity" = 14');
-    expect(seen[1]).toContain('"constitution" = 15');
-    expect(seen[1]).toContain('"wisdom" = 11');
-    expect(seen[1]).toContain('"armor_class" = 12');
-    expect(seen[1]).toContain('"max_hit_points" = 13');
-    expect(seen[1]).toContain('"current_hit_points" = 13');
-    expect(seen[1]).toContain('RETURNING character_id');
+    expect(seen[1]).toContain('ON CONFLICT (repair_name, character_id) DO NOTHING');
+    expect(seen[2]).toContain('UPDATE character_stats');
+    expect(seen[2]).toContain('dwarf-apply');
+    expect(seen[2]).toContain('"strength" = 12');
+    expect(seen[2]).toContain('"dexterity" = 14');
+    expect(seen[2]).toContain('"constitution" = 15');
+    expect(seen[2]).toContain('"wisdom" = 11');
+    expect(seen[2]).toContain('"armor_class" = 12');
+    expect(seen[2]).toContain('"max_hit_points" = 13');
+    expect(seen[2]).toContain('"current_hit_points" = 13');
+    expect(seen[2]).toContain('RETURNING character_id');
   });
 
   it('refuses the UPDATE when the stored row changed inside the transaction, or is gone', async () => {
@@ -1024,6 +1020,14 @@ describe('backfill-racial-ability-bonuses --apply', () => {
       /No character_stats row found/,
     );
     expect(missingSeen).toHaveLength(1);
+
+    // A ledger row already exists for this character: the insert returns no
+    // row, so the transaction throws before the UPDATE.
+    const ledgerSeen: string[] = [];
+    await expect(applyPlanAtomically(makeFakeSql(current, ledgerSeen, true), plan)).rejects.toThrow(
+      /already in the data_repairs ledger/,
+    );
+    expect(ledgerSeen.some((sqlText) => sqlText.includes('UPDATE character_stats'))).toBe(false);
   });
 
   it('pre-flights the progress file: a bad path fails before the first commit', async () => {
@@ -1125,10 +1129,10 @@ describe('backfill-racial-ability-bonuses --apply', () => {
       ),
     ).rejects.toThrow(/applied but NOT recorded/);
     expect(saves).toBe(2);
-    // Exactly one row committed (one SELECT + one UPDATE); the second row
+    // Exactly one row committed (SELECT, ledger INSERT, UPDATE); the second row
     // was never attempted.
-    expect(seen).toHaveLength(2);
-    expect(seen[1]).toContain('UPDATE character_stats');
+    expect(seen).toHaveLength(3);
+    expect(seen[2]).toContain('UPDATE character_stats');
     // The file still holds only the pre-flight (empty) progress: the applied
     // row is unrecorded, which is why the run must stop here.
     expect(Object.keys(loadApplyProgress(progressPath).applied)).toEqual([]);
@@ -1177,7 +1181,7 @@ describe('backfill-racial-ability-bonuses --apply', () => {
     );
     expect(result.applied).toBe(2);
     expect(result.failed).toBe(0);
-    expect(seen).toHaveLength(4);
+    expect(seen).toHaveLength(6);
     expect(Object.keys(loadApplyProgress(progressPath).applied).sort()).toEqual([
       'dwarf-a',
       'dwarf-b',
@@ -1232,7 +1236,7 @@ describe('backfill-racial-ability-bonuses --apply', () => {
     expect(result.failed).toBe(1);
     // Two SELECTs (one per row) but only one UPDATE (dwarf-a's). The filter
     // is anchored: a SELECT … FOR UPDATE also contains "UPDATE".
-    expect(seen).toHaveLength(3);
+    expect(seen).toHaveLength(4);
     expect(seen.filter((sql) => /^\s*UPDATE/i.test(sql))).toHaveLength(1);
     expect(Object.keys(loadApplyProgress(progressPath).applied)).toEqual(['dwarf-a']);
     rmSync(progressPath, { force: true });
@@ -1288,5 +1292,75 @@ describe('backfill-racial-ability-bonuses --apply', () => {
     await expect(selectRows(errorClient, 'characters', 'id')).rejects.toThrow(
       /Could not read characters/,
     );
+  });
+
+  it('plans a row changed after the #250 fix as manual review, not repair', () => {
+    const rows = [
+      character({
+        id: 'edited',
+        race: 'Dwarf',
+        subrace: 'Hill Dwarf',
+        class: 'Fighter',
+        updated_at: '2026-10-20T09:00:00Z',
+      }),
+      character({
+        id: 'untouched',
+        race: 'Dwarf',
+        subrace: 'Hill Dwarf',
+        class: 'Fighter',
+        updated_at: '2026-10-05T09:00:00Z',
+      }),
+      character({
+        id: 'never-set',
+        race: 'Dwarf',
+        subrace: 'Hill Dwarf',
+        class: 'Fighter',
+        updated_at: null,
+      }),
+    ];
+    const { rows: verdicts, summary } = planRacialBonusBackfill({
+      characters: rows,
+      stats: ['edited', 'untouched', 'never-set'].map((id) =>
+        stats(id, { constitution: 13, wisdom: 10 }),
+      ),
+      starterCharacterIds: new Set(),
+      excludedCampaignCharacterIds: new Set(),
+    });
+    const kinds = Object.fromEntries(verdicts.map((row) => [row.characterId, row.verdict.kind]));
+    expect(kinds).toEqual({
+      edited: 'needsManualReview',
+      untouched: 'needsRepair',
+      'never-set': 'needsRepair',
+    });
+    expect(summary.needsManualReview).toBe(1);
+    expect(summary.needingRepair).toBe(2);
+  });
+
+  it('records old and new armor class and hit points in the progress entry', () => {
+    const { plans } = planScenario({
+      characters: [
+        character({ id: 'dwarf-a', race: 'Dwarf', subrace: 'Hill Dwarf', class: 'Fighter' }),
+      ],
+      stats: [
+        stats(
+          'dwarf-a',
+          { constitution: 13, wisdom: 10 },
+          { armor_class: 10, max_hit_points: 12, current_hit_points: 9 },
+        ),
+      ],
+    });
+    const plan = plans[0] as ApplyRowPlan;
+    const entry = recordApplied(emptyApplyProgress(), plan).applied['dwarf-a'];
+    expect(entry?.previousDerived).toEqual({
+      armorClass: 10,
+      maxHitPoints: 12,
+      currentHitPoints: 9,
+    });
+    expect(entry?.newDerived).toEqual({
+      armorClass: plan.newArmorClass ?? 10,
+      maxHitPoints: plan.newMaxHitPoints ?? 12,
+      currentHitPoints: plan.newCurrentHitPoints ?? 9,
+    });
+    expect(entry?.newDerived.maxHitPoints).toBe(13);
   });
 });

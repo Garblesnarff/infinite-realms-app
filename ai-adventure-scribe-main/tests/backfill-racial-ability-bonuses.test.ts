@@ -65,6 +65,7 @@ describe('backfill-racial-ability-bonuses', () => {
       excludedCampaignIds: [],
       dryRun: true,
       progressFile: DEFAULT_PROGRESS_FILE,
+      expectRepairSet: null,
     });
     expect(parseCliArgs(['--apply'])).toMatchObject({ dryRun: false });
     expect(parseCliArgs(['--apply', '--dry-run'])).toMatchObject({ dryRun: true });
@@ -77,6 +78,13 @@ describe('backfill-racial-ability-bonuses', () => {
     expect(() => parseCliArgs(['--bogus'])).toThrow('Unknown option: --bogus');
   });
 
+  it('parses --expect-repair-set as a whole number and rejects anything else', () => {
+    expect(parseCliArgs(['--apply', '--expect-repair-set', '27']).expectRepairSet).toBe(27);
+    expect(() => parseCliArgs(['--expect-repair-set'])).toThrow(/needs a whole number/);
+    expect(() => parseCliArgs(['--expect-repair-set', 'many'])).toThrow(/needs a whole number/);
+    expect(() => parseCliArgs(['--expect-repair-set', '-1'])).toThrow(/needs a whole number/);
+  });
+
   it('collects --exclude-campaign ids and rejects a missing id', () => {
     expect(
       parseCliArgs(['--exclude-campaign', 'campaign-a', '--exclude-campaign', 'campaign-b']),
@@ -84,6 +92,7 @@ describe('backfill-racial-ability-bonuses', () => {
       excludedCampaignIds: ['campaign-a', 'campaign-b'],
       dryRun: true,
       progressFile: DEFAULT_PROGRESS_FILE,
+      expectRepairSet: null,
     });
     expect(() => parseCliArgs(['--exclude-campaign'])).toThrow('--exclude-campaign needs an id');
   });

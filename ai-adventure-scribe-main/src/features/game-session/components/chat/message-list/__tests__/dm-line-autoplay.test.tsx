@@ -49,10 +49,9 @@ describe('DmLineAutoplay', () => {
     reloadVoiceModeStatus();
     resetDmAutoplayBridgeForTests();
     authState.auth = { userPlan: 'free', userPlanLoading: false };
-    // The mocked auth never reaches the voice-mode store (the real
-    // VoiceContext reports the plan via setNarrationAccountPlan), but
-    // isStandardVoiceActive() reads the store's accountPlan — so report the
-    // plan here too, and again wherever a test changes the mocked auth.
+    // VoiceContext is mocked, so it never reports the plan. The store keeps
+    // accountPlan for the whole Vitest worker. Match this file's auth, or a
+    // neighbour that left "pro" or "free" decides this play.
     setNarrationAccountPlan('free');
     standardAtPlay.length = 0;
     play = vi.fn(() => {
@@ -63,6 +62,8 @@ describe('DmLineAutoplay', () => {
   });
 
   afterEach(() => {
+    setNarrationAccountPlan(undefined);
+    resetDmAutoplayBridgeForTests();
     vi.restoreAllMocks();
     cleanup();
   });
