@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 
 import { CampaignCompleteEndState } from './CompletionScreen';
 import { buildChooseHeroHref, FallenEndState, FallenStoryLog } from './DeathScreen';
+import { setFightBoardExpanded } from './fight-board-state';
 import { GamePanelControls } from './GamePanelControls';
 import { GameSettingsButton } from './GameSettingsButton';
 import { currentQueueRoll, queueRollLabel } from './queue-roll-label';
@@ -412,7 +413,10 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
           ? () => {
               closeStoryMap();
               if (mapInRail) {
+                // #1883: with the rail already open the board is in view but small; open it at
+                // full size, as the rail's "Open full map" does.
                 if (isLeftCollapsed) onLeftToggle();
+                else setFightBoardExpanded(true);
               } else {
                 setMapSheetOpen(true);
               }

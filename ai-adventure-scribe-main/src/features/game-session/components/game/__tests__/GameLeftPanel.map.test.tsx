@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi, afterEach } from 'vitest';
 
+import { setFightBoardExpanded } from '../game-content/fight-board-state';
 import { GameLeftPanel } from '../game-content/GameLeftPanel';
 
 const combatHolder = vi.hoisted(() => ({
@@ -63,6 +64,27 @@ vi.mock('../../tactical/TacticalMapBoard', () => ({
 describe('GameLeftPanel tactical map (#2252)', () => {
   afterEach(() => {
     combatHolder.current = undefined;
+    act(() => setFightBoardExpanded(false));
+  });
+
+  it("#1883: the plaque's request opens the board at full size; Escape closes it", () => {
+    combatHolder.current = { state: { isInCombat: true } };
+    render(
+      <GameLeftPanel sessionId="s" isCollapsed={false} onToggle={vi.fn()} onOpenSheet={vi.fn()} />,
+    );
+    expect(
+      screen.queryByRole('dialog', { name: 'Tactical map', hidden: true }),
+    ).not.toBeInTheDocument();
+    act(() => setFightBoardExpanded(true));
+    const dialog = screen.getByRole('dialog', { name: 'Tactical map', hidden: true });
+    expect(screen.getByTestId('tactical-map-board')).toHaveAttribute(
+      'data-canvas',
+      'h-[min(70vh,640px)]',
+    );
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(
+      screen.queryByRole('dialog', { name: 'Tactical map', hidden: true }),
+    ).not.toBeInTheDocument();
   });
 
   it('puts the character rail before the map sketch', () => {

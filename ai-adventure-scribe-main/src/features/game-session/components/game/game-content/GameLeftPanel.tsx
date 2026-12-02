@@ -1,5 +1,6 @@
-import React, { memo, useState } from 'react';
+import React, { memo, useEffect } from 'react';
 
+import { setFightBoardExpanded, useFightBoardExpanded } from './fight-board-state';
 import { TacticalMapBoard } from '../../tactical/TacticalMapBoard';
 import { useTacticalMapContext } from '../../tactical/TacticalMapProvider';
 import { LeftRailLive } from '../overhaul/LeftRailLive';
@@ -109,7 +110,9 @@ interface GameLeftPanelProps {
 
 export const GameLeftPanel: React.FC<GameLeftPanelProps> = memo(
   ({ sessionId, isCollapsed, chapterLabel, onOpenSheet }) => {
-    const [mapExpanded, setMapExpanded] = useState(false);
+    // #1883: the plaque's "Open fight board" expands the board too, so the flag is shared.
+    const mapExpanded = useFightBoardExpanded();
+    useEffect(() => () => setFightBoardExpanded(false), [sessionId]);
     const tactical = useTacticalMapContext();
     const inCombat = useOptionalCombat()?.state.isInCombat ?? false;
     if (isCollapsed) return null;
@@ -125,7 +128,7 @@ export const GameLeftPanel: React.FC<GameLeftPanelProps> = memo(
         aria-label={mapExpanded ? 'Tactical map' : undefined}
         aria-modal={mapExpanded ? false : undefined}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') setMapExpanded(false);
+          if (event.key === 'Escape') setFightBoardExpanded(false);
         }}
         className={
           mapExpanded
@@ -147,7 +150,7 @@ export const GameLeftPanel: React.FC<GameLeftPanelProps> = memo(
                 <button
                   type="button"
                   className="min-h-11 underline"
-                  onClick={() => setMapExpanded((expanded) => !expanded)}
+                  onClick={() => setFightBoardExpanded(!mapExpanded)}
                 >
                   {mapExpanded ? 'Close full map' : 'Open full map →'}
                 </button>

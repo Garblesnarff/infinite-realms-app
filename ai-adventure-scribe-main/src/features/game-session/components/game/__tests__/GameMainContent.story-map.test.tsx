@@ -3,12 +3,13 @@
  * ComposerDraftProvider, ChatInput, StoryMapPanel and its parts, story-map-state.
  * Same harness as the #760 option-composer test; only the plaque is left real.
  */
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetStoryMapState } from '../../story-map/story-map-state';
+import { setFightBoardExpanded, useFightBoardExpanded } from '../game-content/fight-board-state';
 import { GameMainContent } from '../game-content/GameMainContent';
 
 import type { SpellCastHandlerRef } from '../../game/spell-cast-handler';
@@ -23,6 +24,9 @@ const harness = vi.hoisted(() => ({
   contextSend: vi.fn().mockResolvedValue(undefined),
   currentRoll: null as { id: string } | null,
   rollRequest: null as { formula: string } | null,
+  // #1883: a fight with a tactical map; off unless a test turns it on.
+  fight: null as { active: boolean; round: number; combatants: unknown[] } | null,
+  tacticalMap: null as { id: string } | null,
 }));
 
 vi.mock('@/infrastructure/api/rest-client', async (importOriginal) => {
@@ -115,7 +119,12 @@ vi.mock('../overhaul/useOverhaulViewModel', () => ({
   useOverhaulViewModel: () => ({
     scene: { title: 'THE LIVE CAMPAIGN', blurb: 'The vial waits.' },
     campaign: { chapter: 'Chapter 1' },
+    ...(harness.fight ? { combat: harness.fight } : {}),
   }),
+}));
+vi.mock('../../tactical/TacticalMapProvider', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useTacticalMapContext: () => (harness.tacticalMap ? { map: harness.tacticalMap } : null),
 }));
 vi.mock('../overhaul/CombatTurnBar', () => ({ CombatTurnBarLive: () => null }));
 vi.mock('../game-content/TableContextCard', () => ({
@@ -226,6 +235,9 @@ describe('GameMainContent region map (#1754)', () => {
   });
   afterEach(() => {
     resetStoryMapState();
+    harness.fight = null;
+    harness.tacticalMap = null;
+    act(() => setFightBoardExpanded(false));
     document.body.classList.remove('ir-table-look');
   });
 
@@ -362,5 +374,46 @@ describe('GameMainContent region map (#1754)', () => {
       await screen.findByRole('button', { name: 'Open map, you are at Old Toll Bridge' }),
     );
     expect(screen.queryByTestId('story-map-sheet')).not.toBeInTheDocument();
+  });
+
+  it('#1883: with the rail open, "Open fight board" opens the board at full size', async () => {
+    harness.fight = { active: true, round: 1, combatants: [] };
+    harness.tacticalMap = { id: 'map-1' };
+    const onLeftToggle = vi.fn();
+    const expanded = renderHook(() => useFightBoardExpanded());
+    render(
+      <GameMainContent
+        {...baseProps}
+        sessionData={STARTER}
+        tableHeaderSlot={header}
+        mapInRail
+        isLeftCollapsed={false}
+        onLeftToggle={onLeftToggle}
+      />,
+    );
+    expect(expanded.result.current).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Open fight board' }));
+    expect(expanded.result.current).toBe(true);
+    expect(onLeftToggle).not.toHaveBeenCalled();
+  });
+
+  it('#1883: with the rail collapsed, "Open fight board" opens the rail as before', async () => {
+    harness.fight = { active: true, round: 1, combatants: [] };
+    harness.tacticalMap = { id: 'map-1' };
+    const onLeftToggle = vi.fn();
+    const expanded = renderHook(() => useFightBoardExpanded());
+    render(
+      <GameMainContent
+        {...baseProps}
+        sessionData={STARTER}
+        tableHeaderSlot={header}
+        mapInRail
+        isLeftCollapsed
+        onLeftToggle={onLeftToggle}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Open fight board' }));
+    expect(onLeftToggle).toHaveBeenCalledTimes(1);
+    expect(expanded.result.current).toBe(false);
   });
 });
