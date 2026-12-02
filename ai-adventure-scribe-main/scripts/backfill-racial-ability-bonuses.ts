@@ -95,8 +95,9 @@
  *      only in its own error line). The write is atomic (tmp file + rename),
  *      so a crash cannot corrupt the record — but one hole remains: if the
  *      process dies between a row's commit and the progress-file write, that
- *      row is applied but unrecorded, and a re-run would repair it again
- *      (capped at 20). Two guards bound it: the apply pre-flights the file
+ *      row is applied but unrecorded in the file. Its data_repairs ledger row
+ *      was committed in the same transaction, so a re-run still skips it
+ *      (the file is the second record, the ledger the first). Two guards bound it: the apply pre-flights the file
  *      (writes it once before the first commit, so a bad path fails before
  *      anything is applied), and a save failure mid-run aborts the run
  *      instead of continuing — so at most one row is ever unrecorded in a
@@ -400,14 +401,18 @@ export function planRow(
   // A character saved after the #250 fix (a level-up, an edit) may already hold
   // the bonus; the stored scores alone cannot tell base from final, so a repair
   // here could add it twice. Leave it to a person.
+  // Fail closed: a missing or unparseable updated_at cannot prove the row is untouched.
+  // `undefined` means the caller did not select the column (the dry-run unit fixtures); the real
+  // run always selects it, so a null there is a real missing value.
+  const changedAt = character.updated_at ? Date.parse(character.updated_at) : Number.NaN;
   if (
-    character.updated_at &&
-    Date.parse(character.updated_at) > Date.parse(RACIAL_BONUS_FIX_CUTOFF_ISO)
+    character.updated_at !== undefined &&
+    !(changedAt <= Date.parse(RACIAL_BONUS_FIX_CUTOFF_ISO))
   ) {
     return {
       kind: 'needsManualReview',
       reason:
-        `character changed after the #250 fix (updated_at ${character.updated_at}): ` +
+        `character changed after the #250 fix, or updated_at is missing (updated_at ${character.updated_at ?? 'null'}): ` +
         'the stored scores may already include the racial bonus',
     };
   }
@@ -1245,8 +1250,8 @@ export interface BackfillRunResult {
 /**
  * Apply each plan in order, recording it in the progress file after every
  * row. The progress file is the idempotency record: a row applied but not
- * recorded would be repaired again by a re-run, so two guards bound that
- * hole. (1) Pre-flight: the file is written once before the first commit,
+ * recorded is still skipped by a re-run (its ledger row is in the same
+ * transaction), but the file is the revert record, so two guards bound the hole. (1) Pre-flight: the file is written once before the first commit,
  * so a bad path (typo, read-only directory, full disk) fails before anything
  * is applied. (2) A save failure mid-run aborts the run (throws) instead of
  * continuing, so at most one row is ever left unrecorded. A DB-write failure
@@ -1284,7 +1289,7 @@ export async function applyPlans(
       // The row IS applied but NOT recorded. Continuing would commit more
       // unrecorded rows, and a re-run would repair them again — stop now.
       throw new Error(
-        `Progress-file write failed after applying ${plan.characterId} — stopping. That row was applied but NOT recorded; re-running would repair it again. Fix the progress file and verify the recorded rows before re-running. Cause: ${error instanceof Error ? error.message : String(error)}`,
+        `Progress-file write failed after applying ${plan.characterId} — stopping. That row was applied but NOT recorded in the progress file (its ledger row is committed, so a re-run skips it). Fix the progress file before re-running; it is the revert record. Cause: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
     applied += 1;
@@ -1438,6 +1443,7 @@ export async function readLedgerIds(client: SupabaseClient, dryRun: boolean): Pr
       client,
       'data_repairs',
       'repair_name, character_id',
+      'character_id',
     );
     return new Set(
       rows.filter((row) => row.repair_name === REPAIR_NAME).map((row) => row.character_id),
@@ -1518,10 +1524,12 @@ export function printSummary(
  * any table past that — the dry run undercounts, and the apply can miss a
  * starter-flow exclusion and repair a premade copy. Pages are requested
  * until a short page (or an empty one, when the row count is an exact
- * multiple of the page size). No ORDER BY: the tables are read once at the
- * start of a run, and a row created mid-read is picked up by a re-run; a
- * duplicated row is backstopped by the optimistic check (the stored state
- * no longer matches the plan, so the transaction rolls back).
+ * multiple of the page size). Pages are ordered by a unique key (`id`; the
+ * ledger uses `character_id`), so OFFSET windows cannot overlap or skip. The
+ * tables are read once at the start of a run, and a row created mid-read is
+ * picked up by a re-run; a duplicated row is backstopped by the optimistic
+ * check (the stored state no longer matches the plan, so the transaction
+ * rolls back).
  */
 const SELECT_PAGE_SIZE = 1000;
 
@@ -1529,6 +1537,7 @@ export async function selectRows<T>(
   client: SupabaseClient,
   table: string,
   columns: string,
+  orderBy = 'id',
 ): Promise<T[]> {
   const rows: T[] = [];
   let offset = 0;
@@ -1537,6 +1546,7 @@ export async function selectRows<T>(
     const { data, error } = await client
       .from(table)
       .select(columns)
+      .order(orderBy)
       .range(offset, offset + SELECT_PAGE_SIZE - 1);
     if (error) throw new Error(`Could not read ${table}: ${error.message}`);
     page = (data ?? []) as unknown as T[];

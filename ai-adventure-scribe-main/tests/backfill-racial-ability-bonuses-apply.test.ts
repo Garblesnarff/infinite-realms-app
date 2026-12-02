@@ -204,10 +204,12 @@ function makePagedClient(rowsByTable: Record<string, unknown[]>): Parameters<typ
   return {
     from: (table: string) => ({
       select: (_columns: string) => ({
-        range: (from: number, to: number) => {
-          const rows = rowsByTable[table] ?? [];
-          return Promise.resolve({ data: rows.slice(from, to + 1), error: null });
-        },
+        order: (_column: string) => ({
+          range: (from: number, to: number) => {
+            const rows = rowsByTable[table] ?? [];
+            return Promise.resolve({ data: rows.slice(from, to + 1), error: null });
+          },
+        }),
       }),
     }),
   } as unknown as Parameters<typeof selectRows>[0];
@@ -1281,11 +1283,30 @@ describe('backfill-racial-ability-bonuses --apply', () => {
     expect(readEmpty).toEqual([]);
   });
 
+  it('orders every page by a unique key so OFFSET windows cannot overlap or skip', async () => {
+    const orders: string[] = [];
+    const client = {
+      from: (_table: string) => ({
+        select: (_columns: string) => ({
+          order: (column: string) => {
+            orders.push(column);
+            return { range: () => Promise.resolve({ data: [], error: null }) };
+          },
+        }),
+      }),
+    } as unknown as Parameters<typeof selectRows>[0];
+    await selectRows(client, 'characters', 'id');
+    await selectRows(client, 'data_repairs', 'character_id', 'character_id');
+    expect(orders).toEqual(['id', 'character_id']);
+  });
+
   it('throws when a page read errors, instead of returning a partial table', async () => {
     const errorClient = {
       from: (_table: string) => ({
         select: (_columns: string) => ({
-          range: () => Promise.resolve({ data: null, error: { message: 'boom' } }),
+          order: (_column: string) => ({
+            range: () => Promise.resolve({ data: null, error: { message: 'boom' } }),
+          }),
         }),
       }),
     } as unknown as Parameters<typeof selectRows>[0];
@@ -1294,7 +1315,7 @@ describe('backfill-racial-ability-bonuses --apply', () => {
     );
   });
 
-  it('plans a row changed after the #250 fix as manual review, not repair', () => {
+  it('plans a row changed after the #250 fix, or with no updated_at, as manual review, not repair', () => {
     const rows = [
       character({
         id: 'edited',
@@ -1330,10 +1351,10 @@ describe('backfill-racial-ability-bonuses --apply', () => {
     expect(kinds).toEqual({
       edited: 'needsManualReview',
       untouched: 'needsRepair',
-      'never-set': 'needsRepair',
+      'never-set': 'needsManualReview',
     });
-    expect(summary.needsManualReview).toBe(1);
-    expect(summary.needingRepair).toBe(2);
+    expect(summary.needsManualReview).toBe(2);
+    expect(summary.needingRepair).toBe(1);
   });
 
   it('records old and new armor class and hit points in the progress entry', () => {

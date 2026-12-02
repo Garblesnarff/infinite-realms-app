@@ -30,6 +30,7 @@ import { describeWithDb, hasRealDb, realDbUrl } from './fixtures/real-db.js';
 // `@/` aliases (src/data/races), which the server tsconfig does not map. The shape below is the
 // part of the script's API this suite calls.
 interface BackfillScript {
+  applyPlanAtomically(sql: unknown, plan: unknown): Promise<void>;
   runBackfill(options: {
     dryRun: boolean;
     client: unknown;
@@ -72,24 +73,26 @@ describeWithDb('racial-bonus backfill apply, twice, on a real database (#253)', 
     ({
       from: (table: string) => ({
         select: (columns: string) => ({
-          range: async (from: number, to: number) => {
-            const scoped: Record<string, string> = {
-              characters: 'user_id = $1',
-              character_stats: 'character_id = ANY($1::uuid[])',
-              game_sessions: 'character_id = ANY($1::uuid[])',
-              character_equipment: 'character_id = ANY($1::uuid[])',
-              inventory_items: 'character_id = ANY($1::uuid[])',
-              character_subclasses: 'character_id = ANY($1::uuid[])',
-              data_repairs: 'character_id = ANY($1::uuid[])',
-            };
-            const where = scoped[table];
-            const params = where ? [table === 'characters' ? USER_ID : seededIds] : [];
-            const data = await sql.unsafe(
-              `SELECT ${columns} FROM ${table} ${where ? `WHERE ${where}` : ''} OFFSET ${from} LIMIT ${to - from + 1}`,
-              params as never,
-            );
-            return { data: [...data], error: null };
-          },
+          order: (orderBy: string) => ({
+            range: async (from: number, to: number) => {
+              const scoped: Record<string, string> = {
+                characters: 'user_id = $1',
+                character_stats: 'character_id = ANY($1::uuid[])',
+                game_sessions: 'character_id = ANY($1::uuid[])',
+                character_equipment: 'character_id = ANY($1::uuid[])',
+                inventory_items: 'character_id = ANY($1::uuid[])',
+                character_subclasses: 'character_id = ANY($1::uuid[])',
+                data_repairs: 'character_id = ANY($1::uuid[])',
+              };
+              const where = scoped[table];
+              const params = where ? [table === 'characters' ? USER_ID : seededIds] : [];
+              const data = await sql.unsafe(
+                `SELECT ${columns} FROM ${table} ${where ? `WHERE ${where}` : ''} ORDER BY ${orderBy} OFFSET ${from} LIMIT ${to - from + 1}`,
+                params as never,
+              );
+              return { data: [...data], error: null };
+            },
+          }),
         }),
       }),
     }) as never;
@@ -234,5 +237,47 @@ describeWithDb('racial-bonus backfill apply, twice, on a real database (#253)', 
       maxHitPoints: 13,
       currentHitPoints: 13,
     });
+  });
+
+  test('the ledger primary key rolls the transaction back when a row is already recorded', async () => {
+    // The plan-time ledger read can be stale. Seed a row whose stats still match the plan (so the
+    // optimistic check passes) but whose ledger row exists: only the ledger insert can stop it.
+    const guardedId = await seedCharacter(EDITED_BEFORE_FIX, 13, 10);
+    seededIds.push(guardedId);
+    await sql`
+      INSERT INTO data_repairs (repair_name, character_id, previous, new)
+      VALUES ('racial-ability-bonuses-253', ${guardedId}, '{}'::jsonb, '{}'::jsonb)`;
+    const before = await statsOf(guardedId);
+    const plan = {
+      characterId: guardedId,
+      previousScores: {
+        strength: 12,
+        dexterity: 14,
+        constitution: 13,
+        intelligence: 11,
+        wisdom: 10,
+        charisma: 9,
+      },
+      newScores: {
+        strength: 12,
+        dexterity: 14,
+        constitution: 15,
+        intelligence: 11,
+        wisdom: 11,
+        charisma: 9,
+      },
+      previousArmorClass: 12,
+      newArmorClass: 12,
+      previousMaxHitPoints: 12,
+      newMaxHitPoints: 13,
+      previousCurrentHitPoints: 12,
+      newCurrentHitPoints: 13,
+      acNotRecomputed: false,
+      hpNotRecomputed: false,
+    };
+    await expect(script!.applyPlanAtomically(sql, plan)).rejects.toThrow(
+      /already in the data_repairs ledger/,
+    );
+    expect(await statsOf(guardedId)).toEqual(before);
   });
 });
