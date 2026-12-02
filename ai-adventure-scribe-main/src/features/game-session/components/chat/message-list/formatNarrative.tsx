@@ -1,14 +1,13 @@
 import React from 'react';
 
-import {
-  deduplicateNarrativeParagraphs,
-  normalizeNarrativeText,
-} from './deduplicate-narrative-paragraphs';
 import { formatInline } from './format-inline';
 import { NarrationProse } from './narration-read-along';
-import { cleanBrainstorming, unescapeJsonLiteralChars } from './narrative-cleaning';
+import {
+  cleanBrainstorming,
+  narrativeParagraphs,
+  unescapeJsonLiteralChars,
+} from './narrative-cleaning';
 import { sanitizeEmphasisDelimiters } from './sanitize-emphasis';
-import { smartSplitParagraph } from './smart-split-paragraph';
 
 export { sanitizeEmphasisDelimiters };
 
@@ -69,42 +68,7 @@ export const formatNarrative = (
     return { content: null, charCount: 0, paragraphCount: 0 };
   }
 
-  let rawParagraphs = trimmed
-    .split(/\n\s*\n/)
-    .map((block) => block.trim())
-    .filter(Boolean);
-
-  rawParagraphs = deduplicateNarrativeParagraphs(rawParagraphs);
-
-  if (rawParagraphs.length > 1) {
-    const last = rawParagraphs[rawParagraphs.length - 1];
-    if (normalizeNarrativeText(last) === normalizeNarrativeText(trimmed)) {
-      rawParagraphs.pop();
-    }
-  }
-
-  const normalizedParagraphs = rawParagraphs.length
-    ? rawParagraphs.flatMap((block) => {
-        const needsSmartSplit =
-          (!block.includes('\n') && block.length > 400) ||
-          (rawParagraphs.length === 1 && block.length > 350);
-
-        if (needsSmartSplit) {
-          return smartSplitParagraph(block);
-        }
-        return [block];
-      })
-    : [];
-
-  if (normalizedParagraphs.length > 1) {
-    const joinedOthers = normalizeNarrativeText(normalizedParagraphs.slice(0, -1).join(' '));
-    const finalBlock = normalizeNarrativeText(
-      normalizedParagraphs[normalizedParagraphs.length - 1],
-    );
-    if (joinedOthers && joinedOthers === finalBlock) {
-      normalizedParagraphs.pop();
-    }
-  }
+  const normalizedParagraphs = narrativeParagraphs(trimmed);
 
   const nodes = (
     <div className="space-y-4">
