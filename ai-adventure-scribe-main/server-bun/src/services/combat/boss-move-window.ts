@@ -357,19 +357,23 @@ export async function runBossMoveWindow(params: {
  * Defy count `loadBossState` would use, then arm it with the conditional UPDATE.
  */
 export async function armDefy(encounterId: string): Promise<boolean> {
-  const heroes = await db
-    .select({ id: combatParticipants.id })
+  const participants = await db
+    .select({
+      participantType: combatParticipants.participantType,
+      bossMoves: combatParticipants.bossMoves,
+    })
     .from(combatParticipants)
     .where(
-      and(
-        eq(combatParticipants.encounterId, encounterId),
-        eq(combatParticipants.participantType, 'player'),
-        eq(combatParticipants.isActive, true),
-      ),
+      and(eq(combatParticipants.encounterId, encounterId), eq(combatParticipants.isActive, true)),
     );
+  if (!participants.some((p) => p.participantType !== 'player' && p.bossMoves?.length)) {
+    return false;
+  }
+
+  const heroCount = participants.filter((p) => p.participantType === 'player').length;
   await db
     .insert(combatBossState)
-    .values({ encounterId, defyLeft: defyStartingCount(heroes.length) })
+    .values({ encounterId, defyLeft: defyStartingCount(heroCount) })
     .onConflictDoNothing();
   const [row] = await db
     .update(combatBossState)

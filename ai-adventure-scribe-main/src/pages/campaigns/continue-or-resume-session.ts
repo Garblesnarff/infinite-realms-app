@@ -162,3 +162,24 @@ export async function resumeEndedSession({
     setResumingId(null);
   }
 }
+
+interface ViewSessionEndingParams {
+  session: SessionListItem;
+  campaignId: string;
+  navigate: NavigateFunction;
+}
+
+/**
+ * #1856: a finished one-shot's card opens that session's end screen. It only navigates: the game
+ * screen loads THIS session and shows its completion state. No session is created.
+ */
+export function viewSessionEnding({
+  session,
+  campaignId,
+  navigate,
+}: ViewSessionEndingParams): void {
+  if (!session.character?.id) {
+    return;
+  }
+  navigate(`/app/game/${campaignId}?character=${session.character.id}&session=${session.id}`);
+}

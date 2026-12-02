@@ -457,6 +457,12 @@ async function nextTurn(encounterId: string): Promise<AdvanceTurnResult> {
 }
 ```
 
+### Gaming set checks
+
+Infinite Realms defaults gaming set checks to Intelligence when the roll request
+omits an ability. An explicitly named ability takes precedence. This is an
+application default for unspecified checks under the 2014 rules.
+
 ### Complete Combat Workflow Example
 
 ```typescript

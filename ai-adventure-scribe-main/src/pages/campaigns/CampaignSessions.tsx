@@ -3,7 +3,11 @@ import React from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import { CampaignSessionsContent } from './CampaignSessionsContent';
-import { continueOrResumeSession, resumeEndedSession } from './continue-or-resume-session';
+import {
+  continueOrResumeSession,
+  resumeEndedSession,
+  viewSessionEnding,
+} from './continue-or-resume-session';
 import { planHasPaidFeatures } from '../../../shared/plan-features';
 
 import type { SessionListItem } from './SessionCard';
@@ -29,7 +33,7 @@ const CampaignSessions: React.FC = () => {
   const location = useLocation();
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  const { userPlan } = useAuth();
+  const { userPlan, user } = useAuth();
 
   const sessionExpiryMs = planHasPaidFeatures(userPlan)
     ? PAID_SESSION_EXPIRY_MS
@@ -75,6 +79,14 @@ const CampaignSessions: React.FC = () => {
       enabled: Boolean(campaignId),
       refetchInterval: 10_000,
     });
+
+  // #1856: the campaign's length decides whether a finished session shows its ending. Same key as the hub's campaign query.
+  const { data: campaign } = useQuery({
+    queryKey: ['campaign', campaignId, user?.id],
+    queryFn: () => userDataApi.getCampaign(campaignId as string),
+    enabled: Boolean(campaignId) && Boolean(user?.id),
+  });
+  const isOneShot = campaign?.campaign_length === 'one-shot';
 
   // #1669: which of these sessions the hero can resume (the server decides; fallen and one-shot are left out).
   const { data: resumableRows } = useQuery({
@@ -137,6 +149,15 @@ const CampaignSessions: React.FC = () => {
     [campaignId, navigate, queryClient, toast, isSessionExpired],
   );
 
+  /** #1856: a finished one-shot opens its ending. No session is created. */
+  const handleViewEnding = React.useCallback(
+    (session: SessionListItem) => {
+      if (!campaignId) return;
+      viewSessionEnding({ session, campaignId, navigate });
+    },
+    [campaignId, navigate],
+  );
+
   /** #1669: Resume session reopens this ended session (see resumeEndedSession). */
   const handleResume = React.useCallback(
     async (session: SessionListItem) => {
@@ -188,6 +209,8 @@ const CampaignSessions: React.FC = () => {
         hasNextPage={hasNextPage}
         isFetchingNextPage={isFetchingNextPage}
         fetchNextPage={() => fetchNextPage()}
+        isOneShot={isOneShot}
+        onViewEnding={handleViewEnding}
       />
     </div>
   );
