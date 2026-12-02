@@ -4,6 +4,7 @@ import React from 'react';
 import { AccountInfoCard } from './account/AccountInfoCard';
 import { AccountPlanCard } from './account/AccountPlanCard';
 import { AccountUsageCard } from './account/AccountUsageCard';
+import { LegendReturnUnresolvedNote } from './account/LegendReturnUnresolvedNote';
 import { planHasPaidFeatures } from '../../shared/plan-features';
 
 import { SendFeedbackButton } from '@/components/feedback/SendFeedbackButton';
@@ -22,8 +23,14 @@ import { ACCOUNT_UPGRADE_PRICE, useAccountBilling } from '@/hooks/use-account-bi
  */
 const AccountPage: React.FC = () => {
   const { user, userPlan, userPlanError, refreshUserPlan } = useAuth();
-  const { subscription, quota, loading, handleUpgrade, handleManageSubscription } =
-    useAccountBilling(userPlan, refreshUserPlan);
+  const {
+    subscription,
+    quota,
+    loading,
+    handleUpgrade,
+    handleManageSubscription,
+    legendReturnUnresolved,
+  } = useAccountBilling(userPlan, refreshUserPlan);
 
   const isPro = planHasPaidFeatures(userPlan);
   const isTester = userPlan === 'tester';
@@ -46,6 +53,8 @@ const AccountPage: React.FC = () => {
         className="max-w-4xl mx-auto px-4 py-8 -mt-6 relative"
         style={{ zIndex: Z_INDEX.DROPDOWN }}
       >
+        {legendReturnUnresolved && <LegendReturnUnresolvedNote />}
+
         {planUnknown ? (
           userPlanError ? (
             <Card

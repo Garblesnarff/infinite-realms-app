@@ -14,6 +14,7 @@ import type { ChatMessage } from '@/types/game';
 import {
   isStandardVoiceActive,
   reloadVoiceModeStatus,
+  setNarrationAccountPlan,
   setVoiceMode,
 } from '@/services/voice/voice-mode-store';
 
@@ -48,6 +49,10 @@ describe('DmLineAutoplay', () => {
     reloadVoiceModeStatus();
     resetDmAutoplayBridgeForTests();
     authState.auth = { userPlan: 'free', userPlanLoading: false };
+    // VoiceContext is mocked, so it never reports the plan. The store keeps
+    // accountPlan for the whole Vitest worker. Match this file's auth, or a
+    // neighbour that left "pro" or "free" decides this play.
+    setNarrationAccountPlan('free');
     standardAtPlay.length = 0;
     play = vi.fn(() => {
       standardAtPlay.push(isStandardVoiceActive());
@@ -57,6 +62,8 @@ describe('DmLineAutoplay', () => {
   });
 
   afterEach(() => {
+    setNarrationAccountPlan(undefined);
+    resetDmAutoplayBridgeForTests();
     vi.restoreAllMocks();
     cleanup();
   });
@@ -183,6 +190,7 @@ describe('DmLineAutoplay', () => {
 
   it('leaves a Legend account on premium and does not write Standard', () => {
     authState.auth = { userPlan: 'pro', userPlanLoading: false };
+    setNarrationAccountPlan('pro');
     const { rerender } = render(
       <>
         <ListenButton />
@@ -204,6 +212,7 @@ describe('DmLineAutoplay', () => {
 
   it('does not play or write a mode while the plan is still loading', () => {
     authState.auth = { userPlan: null, userPlanLoading: true };
+    setNarrationAccountPlan(null);
     const { rerender } = render(
       <>
         <ListenButton />
@@ -221,6 +230,7 @@ describe('DmLineAutoplay', () => {
     expect(localStorage.getItem('progressive-voice-mode')).toBeNull();
 
     authState.auth = { userPlan: 'free', userPlanLoading: false };
+    setNarrationAccountPlan('free');
     rerender(
       <>
         <ListenButton />

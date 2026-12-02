@@ -89,7 +89,7 @@ describe('deriveStoryMapView: fog of war (design §8)', () => {
         .filter((p) => p.isNeighbour)
         .map((p) => p.key)
         .sort(),
-    ).toEqual(['barrow-gate', 'reedhaven']);
+    ).toEqual(['barrow-gate', 'reedhaven', 'sunken-chapel']);
   });
 
   it('groups places by zone and keeps zones with nothing known', () => {
@@ -269,7 +269,32 @@ describe('PlaceList: the same content in text (Done means 5, 6, 7)', () => {
     expect(travel.map((b) => b.getAttribute('aria-label')).sort()).toEqual([
       'Travel here: Barrow Gate',
       'Travel here: Reedhaven',
+      'Travel here: Sunken Chapel',
     ]);
+  });
+
+  it('#1857: a known place in the current zone gets Travel here with no route line', () => {
+    // Old Toll Bridge and Sunken Chapel are both in The Lowmarsh; no edge joins them.
+    expect(
+      FIXTURE_STORY_MAP.edges.some(
+        (e) => [e.from, e.to].includes('toll-bridge') && [e.from, e.to].includes('sunken-chapel'),
+      ),
+    ).toBe(false);
+    render(<PlaceList view={view} onSelectPlace={() => {}} onTravel={() => {}} />);
+    expect(
+      within(screen.getByTestId('place-row-sunken-chapel')).getByRole('button', {
+        name: 'Travel here: Sunken Chapel',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('#1857: a known place in another zone with no route from here gets no Travel here', () => {
+    // Woodcutters' Camp is in Greywood; its only route goes to Reedhaven, not Old Toll Bridge.
+    render(<PlaceList view={view} onSelectPlace={() => {}} onTravel={() => {}} />);
+    expect(screen.getByTestId('place-row-woodcutters-camp')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: "Travel here: Woodcutters' Camp" }),
+    ).not.toBeInTheDocument();
   });
 
   it('rows and Travel buttons are at least 44 px tall', () => {

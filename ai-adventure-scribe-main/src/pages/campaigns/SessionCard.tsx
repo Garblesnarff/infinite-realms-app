@@ -51,6 +51,9 @@ interface SessionCardProps {
   resuming?: boolean;
   /** #1669: why Resume is off for this ended session, shown under the button. */
   resumeOffReason?: string;
+  /** #1856: the campaign is a one-shot. Its completed session shows its ending, not a new session. */
+  isOneShot?: boolean;
+  onViewEnding?: (session: SessionListItem) => void;
 }
 
 const statusStyles: Record<string, string> = {
@@ -80,6 +83,8 @@ const SessionCard: React.FC<SessionCardProps> = ({
   onResume,
   resuming,
   resumeOffReason,
+  isOneShot,
+  onViewEnding,
 }) => {
   // QA-011: an expired active session must not read Active (the overview hides Resume for it).
   const statusKey =
@@ -114,9 +119,19 @@ const SessionCard: React.FC<SessionCardProps> = ({
   // Active sessions can be "Resumed" (reopened without creating new session)
   // Completed/expired sessions require "Continue" (creates new continuation session)
   const isResumable = session.status === 'active' && !expired;
-  const buttonLabel = isResumable ? 'Resume Session' : 'Continue Session';
+  // #1856: a finished one-shot is over. Its card opens the ending; it never makes a new session.
+  const showEnding = Boolean(isOneShot && session.status === 'completed');
+  const buttonLabel = isResumable
+    ? 'Resume Session'
+    : showEnding
+      ? 'View the ending'
+      : 'Continue Session';
   const buttonVariant = isResumable ? 'default' : 'outline';
-  const helperText = isResumable ? 'Resume where you left off' : 'Create continuation session';
+  const helperText = isResumable
+    ? 'Resume where you left off'
+    : showEnding
+      ? 'See how this adventure ended'
+      : 'Create continuation session';
   // #1669: an ended session the hero can resume is offered two different things.
   const twoChoices = Boolean(canResume && onResume && session.status === 'completed');
 
@@ -190,12 +205,14 @@ const SessionCard: React.FC<SessionCardProps> = ({
             </>
           ) : (
             <Button
-              onClick={() => onContinue(session)}
+              onClick={() =>
+                showEnding && onViewEnding ? onViewEnding(session) : onContinue(session)
+              }
               disabled={continueDisabled}
               variant={buttonVariant as 'default' | 'outline'}
               className="min-h-11 w-full md:w-44"
             >
-              {continuing ? 'Continuing...' : buttonLabel}
+              {continuing && !showEnding ? 'Continuing...' : buttonLabel}
             </Button>
           )}
           {!continueDisabled && !continuing && !twoChoices && (
@@ -207,7 +224,9 @@ const SessionCard: React.FC<SessionCardProps> = ({
             </p>
           )}
           {resumeOffReason && !twoChoices && session.status === 'completed' && (
-            <p className="text-xs text-muted-foreground text-center md:text-right">{resumeOffReason}</p>
+            <p className="text-xs text-muted-foreground text-center md:text-right">
+              {resumeOffReason}
+            </p>
           )}
           {expired && session.status === 'active' && (
             <p className="text-xs text-muted-foreground text-center md:text-right">
