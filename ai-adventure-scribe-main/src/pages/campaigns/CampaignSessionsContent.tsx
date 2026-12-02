@@ -24,6 +24,9 @@ interface CampaignSessionsContentProps {
   hasNextPage?: boolean;
   isFetchingNextPage: boolean;
   fetchNextPage: () => void;
+  /** #1856: the campaign is a one-shot, so a finished session shows its ending. */
+  isOneShot?: boolean;
+  onViewEnding?: (session: SessionListItem) => void;
 }
 
 export const CampaignSessionsContent: React.FC<CampaignSessionsContentProps> = ({
@@ -43,6 +46,8 @@ export const CampaignSessionsContent: React.FC<CampaignSessionsContentProps> = (
   hasNextPage,
   isFetchingNextPage,
   fetchNextPage,
+  isOneShot,
+  onViewEnding,
 }) => {
   if (isLoading) {
     return (
@@ -102,6 +107,8 @@ export const CampaignSessionsContent: React.FC<CampaignSessionsContentProps> = (
           }
           onResume={onResume}
           resuming={resumingId === session.id}
+          isOneShot={isOneShot}
+          onViewEnding={onViewEnding}
         />
       ))}
       {hasNextPage && (

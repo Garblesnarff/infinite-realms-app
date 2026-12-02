@@ -13,6 +13,10 @@ const authState = vi.hoisted(() => ({
   refreshUserPlan: vi.fn(),
 }));
 
+const billingState = vi.hoisted(() => ({
+  legendReturnUnresolved: false,
+}));
+
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => authState,
 }));
@@ -25,6 +29,7 @@ vi.mock('@/hooks/use-account-billing', () => ({
     loading: false,
     handleUpgrade: vi.fn(),
     handleManageSubscription: vi.fn(),
+    legendReturnUnresolved: billingState.legendReturnUnresolved,
   }),
 }));
 
@@ -33,6 +38,7 @@ vi.mock('@/components/feedback/SendFeedbackButton', () => ({
 }));
 
 const setPlanState = (state: Partial<typeof authState>): void => {
+  billingState.legendReturnUnresolved = false;
   Object.assign(authState, {
     userPlan: null,
     userPlanLoading: false,
@@ -83,6 +89,20 @@ describe('AccountPage plan states (#351)', () => {
     expect(screen.getByText('Free Tier')).toBeInTheDocument();
     expect(screen.queryByTestId('plan-loading')).not.toBeInTheDocument();
     expect(screen.queryByTestId('plan-unavailable')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('shows one line when the Stripe return poll ends unpaid', () => {
+    setPlanState({ userPlan: 'free' });
+    billingState.legendReturnUnresolved = true;
+
+    render(<AccountPage />);
+
+    expect(screen.getByText('Free Tier')).toBeInTheDocument();
+    expect(screen.getByRole('status').textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Reload this page. If it still says Free, contact us.',
+    );
+    expect(screen.getByRole('link', { name: 'contact us' })).toHaveAttribute('href', '/contact');
   });
 
   it('shows the tester label once a tester plan is known', () => {
