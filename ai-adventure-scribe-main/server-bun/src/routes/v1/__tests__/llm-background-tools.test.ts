@@ -66,6 +66,10 @@ afterEach(() => {
 describe('#759 background tool through the real LLM route', () => {
   it.each([
     ["I pick the lock with my thieves' tools", "Thieves' Tools check to pick the lock"],
+    ["I use my thieves' tools to pick the lock", "Thieves' Tools check to pick the lock"],
+    ['I try to use my thieves’ tools to pick the lock.', "Thieves' Tools check to pick the lock"],
+    ["I use my thieves' tools to pick the lock?", 'Sleight of Hand to pick the lock'],
+    ["I do not use my thieves' tools to pick the lock", 'Sleight of Hand to pick the lock'],
     ["Can I pick the lock with my thieves' tools?", 'Sleight of Hand to pick the lock'],
     ["I do not pick the lock with my thieves' tools", 'Sleight of Hand to pick the lock'],
   ])('preserves only a declared tool action: %s', async (input, expectedPurpose) => {

@@ -1,7 +1,7 @@
 import { describe, expect, it, mock } from 'bun:test';
 import { Elysia } from 'elysia';
 
-import { npcVoiceChangeWireBody } from '../../../../../shared/test-fixtures/npc-voice-change';
+import { npcVoiceChangeWireBody } from '../../../../../shared/npc-voice-change';
 import { NotFoundError, ValidationError } from '../../../lib/errors.js';
 
 const noopLogger = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} };
