@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
-import { useLegendReturnPoll } from './legend-return-poll';
+import { useLegendReturnNotice } from './legend-return-poll';
 
 import type { UserPlan } from '@/contexts/AuthContext';
 
@@ -56,6 +56,8 @@ export interface UseAccountBillingReturn {
   loading: boolean;
   handleUpgrade: () => Promise<void>;
   handleManageSubscription: () => Promise<void>;
+  /** True after the Stripe-return poll ends and the plan is still unpaid. */
+  legendReturnUnresolved: boolean;
 }
 
 /**
@@ -78,7 +80,6 @@ export function useAccountBilling(
     const canceled = searchParams.get('canceled');
 
     if (success === 'true') {
-      toast.success('Welcome to Legend tier! Your subscription is now active.');
       analytics.track('checkout_completed', { source: 'stripe_redirect' });
       refreshUserPlan();
     } else if (canceled === 'true') {
@@ -87,7 +88,11 @@ export function useAccountBilling(
     }
   }, [searchParams, refreshUserPlan]);
 
-  useLegendReturnPoll(searchParams.get('success') === 'true', userPlan, refreshUserPlan);
+  const legendReturnUnresolved = useLegendReturnNotice(
+    searchParams.get('success') === 'true',
+    userPlan,
+    refreshUserPlan,
+  );
 
   // Fetch subscription and quota status
   useEffect(() => {
@@ -235,7 +240,8 @@ export function useAccountBilling(
       loading,
       handleUpgrade,
       handleManageSubscription,
+      legendReturnUnresolved,
     }),
-    [subscription, quota, loading, handleUpgrade, handleManageSubscription],
+    [subscription, quota, loading, handleUpgrade, handleManageSubscription, legendReturnUnresolved],
   );
 }

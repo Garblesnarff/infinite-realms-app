@@ -3,8 +3,9 @@ import React from 'react';
 
 import { facingName, rosterEntryForParticipant } from '../../../../../shared/engine-display-name';
 import { slotOrdinal } from '../../../../../shared/slot-ordinal';
+import { useMoveModeArmed } from '../tactical/map-move-mode';
 import { useTacticalMapContext } from '../tactical/TacticalMapProvider';
-import { summarizeCombatTurn } from './overhaul/combat-turn-order';
+import { nearestEnemyDistanceFeet, summarizeCombatTurn } from './overhaul/combat-turn-order';
 import { useOverhaulViewModel } from './overhaul/useOverhaulViewModel';
 
 import type { ChatMessage } from '@/types/game';
@@ -51,6 +52,8 @@ export interface CombatActionBarProps {
   moveSub?: string;
   /** The map can show move mode (a map exists and movement remains). */
   canMove: boolean;
+  /** Move mode is armed on the map (#1797): the button reads as pressed. */
+  moveArmed?: boolean;
   /** The list is being re-read: its small attack arrow waits for the fresh list (#1797). */
   listRefreshing?: boolean;
   spellInfo: (action: LegalAction) => ActionBarSpellInfo | null;
@@ -225,6 +228,7 @@ export const CombatActionBar: React.FC<CombatActionBarProps> = ({
   attackSub,
   moveSub,
   canMove,
+  moveArmed = false,
   listRefreshing = false,
   spellInfo,
   onAction,
@@ -331,7 +335,13 @@ export const CombatActionBar: React.FC<CombatActionBarProps> = ({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      <BarButton sub={moveSub} disabled={!enabled || !canMove} onClick={onMove}>
+      <BarButton
+        sub={moveSub}
+        disabled={!enabled || !canMove}
+        onClick={onMove}
+        aria-pressed={moveArmed}
+        className={cn(moveArmed && 'border-infinite-gold text-infinite-gold')}
+      >
         Move
       </BarButton>
       <BarButton disabled={!enabled || !dodge} onClick={() => dodge && onAction(dodge)}>
@@ -473,6 +483,7 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
     () => (encounter?.participants ?? []).map(rosterEntryForParticipant),
     [encounter?.participants],
   );
+  const moveArmed = useMoveModeArmed();
   const nameOf = React.useCallback(
     (participantId: string) => facingName(undefined, participantId, roster),
     [roster],
@@ -494,7 +505,10 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
   const mapActor = map?.entities.find(
     (entity) => entity.id === encounter.currentTurnParticipantId && entity.type === 'pc',
   );
-  const moveSub = mapActor ? `${mapActor.movementRemaining} ft` : undefined;
+  // #153: the Move hint is the distance to the nearest foe, not the movement budget (the Move
+  // button and canMove still read movementRemaining).
+  const nearest = mapActor ? nearestEnemyDistanceFeet(encounter, map?.entities ?? []) : null;
+  const moveSub = nearest ? `${nearest.feet} ft to ${nearest.name}` : undefined;
   const spellInfo = (action: LegalAction): ActionBarSpellInfo | null => {
     const spell = allSpells.find(
       (candidate) => candidate.id === action.spellId || `Cast ${candidate.name}` === action.label,
@@ -546,6 +560,7 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
         attackSub={attackSub}
         moveSub={moveSub}
         canMove={Boolean(mapActor && mapActor.movementRemaining > 0)}
+        moveArmed={moveArmed}
         listRefreshing={isRefreshing}
         spellInfo={spellInfo}
         onAction={(action) => run(() => runAction(action, { exitConfirmed: true }))}

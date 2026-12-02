@@ -34,7 +34,6 @@ import type { EngineResultCard } from '@/services/combat/engine-result-card';
 import type { AdvanceNpcTurnsResponse } from '@/services/user-data-api';
 
 import logger from '@/lib/logger';
-import { AIService } from '@/services/ai-service';
 import {
   AOE_AWAITING_CONFIRMATION,
   executeAoECombatAction,
@@ -66,8 +65,9 @@ import {
 } from '@/services/combat/combat-outcome-transcript';
 import { repairRefusedCombatAction } from '@/services/combat/combat-repair';
 import { isSameSpell } from '@/services/combat/declared-player-spell';
-import { dmFacingResolvedAction, ENGINE_FACT_NOTE } from '@/services/combat/dm-resolved-action';
+import { dmFacingResolvedActions, ENGINE_FACT_NOTE } from '@/services/combat/dm-resolved-action';
 import { endTurnUnlessAlreadyMoved } from '@/services/combat/end-turn-already-moved';
+import { chatWithDMLoggingPayloadSize } from '@/services/combat/narration-payload-size';
 import {
   askPlayerForAttackDie,
   askPlayerForDeathSaveDie,
@@ -1508,11 +1508,9 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     resolvedActions.some((entry) => !entry.actorIsPlayer);
   const narrationGated = silentTurn && !hadEngineLines;
   const narrate = (violation?: string): Promise<any> =>
-    AIService.chatWithDM({
+    chatWithDMLoggingPayloadSize({
       message: JSON.stringify({
-        authoritativeCombatResults: resolvedActions.map((entry) =>
-          dmFacingResolvedAction(entry, roster),
-        ),
+        authoritativeCombatResults: dmFacingResolvedActions(resolvedActions, roster),
         ...(resolvedActions.length ? { authoritativeCombatResultsNote: ENGINE_FACT_NOTE } : {}),
         ...(resolvedPlayerCheck
           ? {

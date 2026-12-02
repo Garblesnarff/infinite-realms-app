@@ -9,7 +9,7 @@ import {
   type CastSegment,
 } from '../../../shared/npc-voices.js';
 import { sql } from '../lib/db.js';
-import { ConflictError, NotFoundError } from '../lib/errors.js';
+import { ConflictError, NotFoundError, ValidationError } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 
 type Npc = {
@@ -158,4 +158,30 @@ export async function castNpcVoices(
       voice_muted: muted.has(index),
     }));
   });
+}
+
+const NPC_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** The player picks an IR voice for one NPC. Narrator stays reserved for the DM. */
+export async function setNpcVoice(
+  npcId: string,
+  userId: string,
+  voiceId: string,
+): Promise<{ id: string; voice_id: string }> {
+  const canonical = canonicalIrVoice(voiceId);
+  if (!canonical || canonical === 'narrator') {
+    throw new ValidationError('Choose an NPC voice');
+  }
+  if (!NPC_ID.test(npcId)) throw new NotFoundError('NPC');
+  const [row] = await sql`
+    UPDATE npcs AS n
+    SET voice_id = ${canonical}, updated_at = now()
+    FROM campaigns AS c
+    WHERE n.id = ${npcId}::uuid
+      AND c.id = n.campaign_id
+      AND c.user_id = ${userId}
+    RETURNING n.id, n.voice_id
+  `;
+  if (!row?.id || !row.voice_id) throw new NotFoundError('NPC');
+  return { id: String(row.id), voice_id: String(row.voice_id) };
 }

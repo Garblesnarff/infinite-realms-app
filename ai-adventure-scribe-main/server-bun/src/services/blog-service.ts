@@ -69,10 +69,7 @@ export class BlogService {
    * @returns True if Supabase environment variables are set
    */
   static isSupabaseConfigured(): boolean {
-    return Boolean(
-      process.env.SUPABASE_URL &&
-      (process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY)
-    );
+    return Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY);
   }
 
   /**

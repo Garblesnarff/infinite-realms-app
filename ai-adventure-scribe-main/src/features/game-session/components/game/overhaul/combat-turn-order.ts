@@ -2,8 +2,11 @@ import {
   facingName,
   rosterEntryForParticipant,
 } from '../../../../../../shared/engine-display-name';
+import { entityFootprint } from '../../tactical/tactical-map-state';
 
+import type { TacticalEntity } from '../../tactical/tactical-map-state';
 import type { CombatEncounter } from '@/types/combat-encounter';
+import type { CombatParticipant } from '@/types/combat-participants';
 
 import { isHostileParticipantType } from '@/services/combat/engine-result-card';
 import { participantVital } from '@/services/combat/participant-vital';
@@ -145,13 +148,21 @@ export interface NearestEnemy {
 }
 
 /**
- * The nearest enemy to the player, in feet (#85). Positions are grid squares and the table
- * plays 5 ft to a square, so the distance is the Chebyshev step count x 5. When either side
- * has no position there is no distance to report, and the copy omits the clause rather than
- * inventing one.
+ * The nearest live enemy to the player, in feet (#85, #153). It follows the engine's rule
+ * (player-move-line.ts and getDistance in tactical/engine.ts): the distance is the nearest cell
+ * of one footprint to the nearest cell of the other, Chebyshev x 5 ft. Only live hostiles count:
+ * not the player, not an ally or friend, above 0 HP, conscious, not dead and still in the fight.
+ * Positions and sizes come from the map when it is given (`entities`), else from the
+ * participant's own position as a medium creature. No position, no distance.
  */
 export function nearestEnemyDistanceFeet(
   encounter: Pick<CombatEncounter, 'participants'> | null,
+  entities: ReadonlyArray<{
+    id: string;
+    x: number;
+    y: number;
+    size: TacticalEntity['size'];
+  }> = [],
 ): NearestEnemy | null {
   if (!encounter) return null;
   const roster = encounter.participants
@@ -160,29 +171,61 @@ export function nearestEnemyDistanceFeet(
   const player = encounter.participants.find(
     (participant) => participant.participantType === 'player' && participant.isActive !== false,
   );
-  if (!player?.position) return null;
+  const placeOf = (
+    participant: CombatParticipant,
+  ): { x: number; y: number; size: TacticalEntity['size'] } | null => {
+    const onMap = entities.find((entity) => entity.id === participant.id);
+    if (onMap) return { x: onMap.x, y: onMap.y, size: onMap.size };
+    // With a map, only what stands on it counts, as the engine's distance does.
+    if (entities.length > 0) return null;
+    return participant.position
+      ? { x: participant.position.x, y: participant.position.y, size: 'medium' }
+      : null;
+  };
+  const here = player ? placeOf(player) : null;
+  if (!player || !here) return null;
   let best: NearestEnemy | null = null;
   for (const enemy of encounter.participants) {
-    // #1459: the engine stamps vitalState 'dead' onto isDead. A foe at 0 HP
-    // without that flag is still in the fight, so hit points are not a guess.
     if (
-      !isHostileParticipantType(enemy.participantType) ||
+      enemy.participantType === 'player' ||
       enemy.isActive === false ||
       enemy.isDead === true ||
-      !enemy.position
+      enemy.currentHitPoints <= 0 ||
+      enemy.isUnconscious === true ||
+      isAllyDisposition(enemy.disposition)
     ) {
       continue;
     }
-    const steps = Math.max(
-      Math.abs(enemy.position.x - player.position.x),
-      Math.abs(enemy.position.y - player.position.y),
-    );
-    const feet = steps * 5;
+    const there = placeOf(enemy);
+    if (!there) continue;
+    const feet = footprintDistanceFeet(here, there);
     if (best === null || feet < best.feet) {
       best = { name: facingName(undefined, enemy.id, roster), feet };
     }
   }
   return best;
+}
+
+/** Allies and friends never count as the nearest enemy (engine: isLiveHostile, #153). */
+function isAllyDisposition(disposition: string | undefined): boolean {
+  const text = (disposition ?? '').toLowerCase();
+  return text.includes('ally') || text.includes('friend');
+}
+
+/** Nearest cell of one footprint to the nearest cell of the other, in feet (5 ft a square). */
+function footprintDistanceFeet(
+  a: { x: number; y: number; size: TacticalEntity['size'] },
+  b: { x: number; y: number; size: TacticalEntity['size'] },
+): number {
+  const fa = entityFootprint(a.size);
+  const fb = entityFootprint(b.size);
+  let nearest = Number.POSITIVE_INFINITY;
+  for (let ax = a.x; ax < a.x + fa; ax++)
+    for (let ay = a.y; ay < a.y + fa; ay++)
+      for (let bx = b.x; bx < b.x + fb; bx++)
+        for (let by = b.y; by < b.y + fb; by++)
+          nearest = Math.min(nearest, Math.max(Math.abs(ax - bx), Math.abs(ay - by)));
+  return nearest * 5;
 }
 
 /**

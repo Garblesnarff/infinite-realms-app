@@ -25,6 +25,7 @@ process.env.PORT ??= '3101';
 process.env.CORS_ORIGIN ??= 'http://localhost:3101';
 process.env.SUPABASE_URL ??= 'http://127.0.0.1:1';
 process.env.SUPABASE_ANON_KEY ??= 'test-dummy-anon';
+process.env.SUPABASE_SERVICE_ROLE_KEY ??= 'test-dummy-service';
 process.env.RESEND_API_KEY ??= 'test-dummy-resend';
 
 mock.module('../lib/auth.js', () => ({
