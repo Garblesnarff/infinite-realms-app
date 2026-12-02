@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, lt, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, lt, or, sql } from 'drizzle-orm';
 
 import { db } from '../../../db/client';
 import {
@@ -172,6 +172,7 @@ export async function failExhaustedMemoryExtractionJobs(): Promise<number> {
     .set({
       status: 'failed',
       error: 'attempts exhausted without completing',
+      prompt: null,
       updatedAt: new Date(),
     })
     .where(
@@ -219,6 +220,7 @@ export async function completeMemoryExtractionJob(
       status: 'completed',
       charged,
       error: null,
+      prompt: null,
       completedAt: new Date(),
       updatedAt: new Date(),
     })
@@ -256,12 +258,47 @@ export async function releaseMemoryExtractionJob(id: string, error: string): Pro
   return released !== undefined;
 }
 
-/** Mark a running job terminally failed (attempts exhausted). Never charges. */
+/**
+ * Mark a running job terminally failed (attempts exhausted). Never charges.
+ * Nulls the prompt in the same write: a terminal row has no further use for it (#882).
+ */
 export async function failMemoryExtractionJob(id: string, error: string): Promise<boolean> {
   const [failed] = await db
     .update(memoryExtractionJobs)
-    .set({ status: 'failed', error, updatedAt: new Date() })
+    .set({ status: 'failed', error, prompt: null, updatedAt: new Date() })
     .where(and(eq(memoryExtractionJobs.id, id), eq(memoryExtractionJobs.status, 'running')))
     .returning({ id: memoryExtractionJobs.id });
   return failed !== undefined;
+}
+
+/** Rows blanked per sweep run. The sweep repeats each startup and tick, so a backlog drains over runs. */
+export const MEMORY_EXTRACTION_PROMPT_SCRUB_BATCH = 500;
+
+/**
+ * Retention sweep for terminal rows (#882): null the prompt on up to `batchSize`
+ * completed or failed rows last touched before `olderThan`. Bounded so the first run
+ * after deploy does not rewrite every old prompt in one statement. Returns how many
+ * rows were scrubbed.
+ */
+export async function scrubTerminalMemoryExtractionPrompts(
+  olderThan: Date,
+  batchSize = MEMORY_EXTRACTION_PROMPT_SCRUB_BATCH,
+): Promise<number> {
+  const batch = db
+    .select({ id: memoryExtractionJobs.id })
+    .from(memoryExtractionJobs)
+    .where(
+      and(
+        inArray(memoryExtractionJobs.status, ['completed', 'failed']),
+        isNotNull(memoryExtractionJobs.prompt),
+        lt(memoryExtractionJobs.updatedAt, olderThan),
+      ),
+    )
+    .limit(batchSize);
+  const scrubbed = await db
+    .update(memoryExtractionJobs)
+    .set({ prompt: null })
+    .where(inArray(memoryExtractionJobs.id, batch))
+    .returning({ id: memoryExtractionJobs.id });
+  return scrubbed.length;
 }
