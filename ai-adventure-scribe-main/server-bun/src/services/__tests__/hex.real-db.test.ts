@@ -623,7 +623,7 @@ describeWithDb('Bless (#902)', () => {
   // Assigned in beforeAll, not captured here: the Hex suite's afterAll closes the shared
   // fixture client, so this suite re-fetches realDb() the way the live-route suite does.
   let db: ReturnType<typeof realDb>;
-  const userId = testId('bless-user');
+  const userId = testId(LIVE_USER_PREFIX + 'bless');
 
   let campaignId: string;
   let characterId: string;
@@ -919,7 +919,26 @@ describeWithDb('Bless (#902)', () => {
   };
 
   test('casting Bless on herself claims the action, spends a slot, and writes the concentration row the sheet chip reads', async () => {
-    const resolution = await castBless([clericId]);
+    const app = new Elysia({ prefix: '/v1/combat' }).use(intentRoutes);
+    const response = await app.handle(
+      new Request(`http://localhost/v1/combat/${encounterId}/intent`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${userId}` },
+        body: JSON.stringify({
+          intent: {
+            type: 'spell',
+            actorId: clericId,
+            targetIds: [clericId],
+            spellId: 'bless',
+            spellName: 'Bless',
+            slotLevel: 1,
+            expectedVersion: await giveTurnTo(clericId),
+          },
+        }),
+      }),
+    );
+    expect(response.status).toBe(200);
+    const { result: resolution } = (await response.json()) as { result: BlessResolution };
 
     expect(resolution.results[0]?.blessed).toBe(true);
     expect(resolution.results[0]?.finalDamage).toBe(0);
@@ -938,7 +957,8 @@ describeWithDb('Bless (#902)', () => {
     const concentration = await getConcentration!(characterId);
     expect(concentration?.spellName).toBe('Bless');
     expect(concentration?.spellId).toBe('bless');
-    expect(concentration?.targetParticipantId).toBe(clericId);
+    expect(concentration?.targetParticipantId).toBeNull();
+    expect(concentration?.blessTargetParticipantId).toBe(clericId);
   });
 
   test('the next weapon attack adds the 1d4 to its total', async () => {
@@ -980,6 +1000,30 @@ describeWithDb('Bless (#902)', () => {
     expect(resolution.results[0]?.blessDie).toBeLessThanOrEqual(4);
   });
 
+  test('a Bless written before the dedicated recipient field still grants its die', async () => {
+    await db.insert(characterConcentration).values({
+      characterId: paladinCharacterId,
+      spellId: 'bless',
+      spellName: 'Bless',
+      targetParticipantId: clericId,
+    });
+    const attack = await attackWithPinnedDie(10);
+    expect(attack.blessDie).toBeGreaterThanOrEqual(1);
+    expect(attack.blessDie).toBeLessThanOrEqual(4);
+  });
+
+  test("Hunter's Mark retains its single participant association", async () => {
+    await startConcentration!(
+      characterId,
+      { name: "Hunter's Mark", id: 'hunters-mark' },
+      golemIds[0],
+    );
+    expect(await getConcentration!(characterId)).toMatchObject({
+      targetParticipantId: golemIds[0],
+      blessTargetParticipantId: null,
+    });
+  });
+
   test('when concentration drops, the row and the die both go away', async () => {
     await castBless([clericId]);
     const blessed = await attackWithPinnedDie(10);
@@ -992,7 +1036,7 @@ describeWithDb('Bless (#902)', () => {
     expect(after.blessDie).toBeUndefined();
   });
 
-  test("a caster blessed by another caster gets the die while her own Bless names someone else", async () => {
+  test('a caster blessed by another caster gets the die while her own Bless names someone else', async () => {
     // The paladin's Bless names the cleric: a targeting row on the PALADIN's concentration.
     await combatAttackService!.resolveSpellAttack(
       encounterId,
@@ -1008,13 +1052,15 @@ describeWithDb('Bless (#902)', () => {
     );
     const paladinConcentration = await getConcentration!(paladinCharacterId);
     expect(paladinConcentration?.spellName).toBe('Bless');
-    expect(paladinConcentration?.targetParticipantId).toBe(clericId);
+    expect(paladinConcentration?.targetParticipantId).toBeNull();
+    expect(paladinConcentration?.blessTargetParticipantId).toBe(clericId);
 
     // The cleric's own Bless names a golem, so her own concentration row does NOT cover
     // her: the die on her attack can only arrive through the targeting lookup.
     await castBless([golemIds[0]]);
     const ownConcentration = await getConcentration!(characterId);
-    expect(ownConcentration?.targetParticipantId).toBe(golemIds[0]);
+    expect(ownConcentration?.targetParticipantId).toBeNull();
+    expect(ownConcentration?.blessTargetParticipantId).toBe(golemIds[0]);
 
     const result = await attackWithPinnedDie(10);
     expect(result.hit).toBe(true);
@@ -1024,9 +1070,7 @@ describeWithDb('Bless (#902)', () => {
   });
 
   test("a Hex row naming the blessed creature does not shadow the paladin's Bless", async () => {
-    // Hex and Bless both store their one target in the concentration row's
-    // targetParticipantId. The warlock's Hex names the cleric (row written through
-    // startConcentration, the producer the Hex cast path uses)...
+    // The warlock's Hex names the cleric through the same storage path as a cast.
     await startConcentration!(warlockCharacterId, { name: 'Hex', id: 'hex' }, clericId);
     const hexRow = await getConcentration!(warlockCharacterId);
     expect(hexRow?.spellName).toBe('Hex');
@@ -1047,11 +1091,10 @@ describeWithDb('Bless (#902)', () => {
     );
     const paladinConcentration = await getConcentration!(paladinCharacterId);
     expect(paladinConcentration?.spellName).toBe('Bless');
-    expect(paladinConcentration?.targetParticipantId).toBe(clericId);
+    expect(paladinConcentration?.targetParticipantId).toBeNull();
+    expect(paladinConcentration?.blessTargetParticipantId).toBe(clericId);
 
-    // Two rows now name the cleric as their target. Her attack must still get the die:
-    // the targeting lookup filters to Bless rows, so the Hex row cannot be the one
-    // returned and discarded.
+    // Both spell effects name the cleric. Hex cannot shadow her Bless die.
     const result = await attackWithPinnedDie(10);
     expect(result.hit).toBe(true);
     expect(result.blessDie).toBeGreaterThanOrEqual(1);

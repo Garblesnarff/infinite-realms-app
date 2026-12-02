@@ -7,12 +7,9 @@
  * concentration rows and asks this module whether the participant making the roll is one of
  * the blessed.
  *
- * Who counts as blessed follows what the concentration row can actually say. A Bless cast
- * in combat stores its first target in `targetParticipantId`, so that participant is
- * blessed; a Bless whose row names no single target (the story and sheet-tag casts store
- * null) covers the caster themself — the reported case, "I cast Bless on myself". Anything
- * broader (a multi-target Bless tracked per creature) needs a bless-targets store the
- * schema does not have; see the #902 report.
+ * A combat cast records its first recipient. Older combat casts used the shared
+ * single-target field. Story and sheet-tag casts cover the caster when no recipient
+ * is stored.
  *
  * This module is deliberately database-free: combat-attack-service imports it at module
  * load, and pulling concentration-service (which reaches db/client) in here would break
@@ -28,6 +25,7 @@ export interface BlessConcentration {
   spellName: string;
   spellId: string | null;
   targetParticipantId: string | null;
+  blessTargetParticipantId?: string | null;
 }
 
 /** The participant making a roll: its encounter id and, for a PC, its character row id. */
@@ -56,8 +54,7 @@ export function appliesBlessDie(
   participant: BlessParticipant | null | undefined,
 ): boolean {
   if (!participant || !isBlessConcentration(concentration)) return false;
-  if (concentration.targetParticipantId) {
-    return concentration.targetParticipantId === participant.id;
-  }
+  const target = concentration.blessTargetParticipantId ?? concentration.targetParticipantId;
+  if (target) return target === participant.id;
   return !!participant.characterId && concentration.characterId === participant.characterId;
 }

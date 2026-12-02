@@ -9,8 +9,10 @@
  *
  * @module server/services/combat/concentration-service
  */
-import { and, desc, eq, or } from 'drizzle-orm';
+import { and, desc, eq, or, sql } from 'drizzle-orm';
 
+import { BLESS_SPELL_ID, BLESS_SPELL_NAME } from './bless-rider.js';
+import { HEX_SPELL_NAME } from './hex-rider.js';
 import { db } from '../../../../db/client';
 import { characterConcentration, characterStats } from '../../../../db/schema/index';
 import { abilityModifier } from '../../../../shared/ability-modifier.js';
@@ -26,6 +28,7 @@ export interface ConcentrationState {
    * Hex's extra 1d6 necrotic only applies to this participant; null for untargeted spells.
    */
   targetParticipantId: string | null;
+  blessTargetParticipantId: string | null;
   startedAt: Date | null;
 }
 
@@ -46,26 +49,26 @@ export async function startConcentration(
   spell: { name: string; id?: string },
   targetId?: string | null,
 ): Promise<void> {
+  const spellId = spell.id?.toLowerCase();
+  const spellName = spell.name.trim().toLowerCase();
+  const singleTarget =
+    spellId === 'hex' ||
+    spellId === 'hunters-mark' ||
+    (!spellId && (spellName === HEX_SPELL_NAME.toLowerCase() || spellName === "hunter's mark"));
+  const bless =
+    spellId === BLESS_SPELL_ID || (!spellId && spellName === BLESS_SPELL_NAME.toLowerCase());
+  const values = {
+    spellName: spell.name,
+    spellId: spell.id ?? null,
+    targetParticipantId: singleTarget ? (targetId ?? null) : null,
+    blessTargetParticipantId: bless ? (targetId ?? null) : null,
+    startedAt: new Date(),
+    updatedAt: new Date(),
+  };
   await db
     .insert(characterConcentration)
-    .values({
-      characterId,
-      spellName: spell.name,
-      spellId: spell.id ?? null,
-      targetParticipantId: targetId ?? null,
-      startedAt: new Date(),
-      updatedAt: new Date(),
-    })
-    .onConflictDoUpdate({
-      target: characterConcentration.characterId,
-      set: {
-        spellName: spell.name,
-        spellId: spell.id ?? null,
-        targetParticipantId: targetId ?? null,
-        startedAt: new Date(),
-        updatedAt: new Date(),
-      },
-    });
+    .values({ characterId, ...values })
+    .onConflictDoUpdate({ target: characterConcentration.characterId, set: values });
 }
 
 /** The spell the character is concentrating on, or null when they are not. */
@@ -77,6 +80,7 @@ export async function getConcentration(characterId: string): Promise<Concentrati
       spellName: characterConcentration.spellName,
       spellId: characterConcentration.spellId,
       targetParticipantId: characterConcentration.targetParticipantId,
+      blessTargetParticipantId: characterConcentration.blessTargetParticipantId,
       startedAt: characterConcentration.startedAt,
     })
     .from(characterConcentration)
@@ -85,17 +89,7 @@ export async function getConcentration(characterId: string): Promise<Concentrati
   return row ?? null;
 }
 
-/**
- * The Bless concentration row that names this participant as its target, or null (#902).
- * Bless's +1d4 follows the blessed creature, whose own `getConcentration` row is somebody
- * else's spell (or nothing), so the rider looks the target up from the other side. The
- * query filters to Bless rows: Hex also stores its cursed participant in this column, and
- * an unfiltered first row could be the Hex row — the caller would discard it as not-Bless
- * and the blessed creature would silently lose the die while both spells hold. A row only
- * exists while its caster still concentrates, because every end-of-concentration path
- * deletes it; the die never stacks (2014: the same spell's effects don't combine), so the
- * first Bless row decides.
- */
+/** The first active Bless naming this creature, including rows written before #895. */
 export async function getConcentrationTargetingParticipant(
   participantId: string,
 ): Promise<ConcentrationState | null> {
@@ -106,15 +100,16 @@ export async function getConcentrationTargetingParticipant(
       spellName: characterConcentration.spellName,
       spellId: characterConcentration.spellId,
       targetParticipantId: characterConcentration.targetParticipantId,
+      blessTargetParticipantId: characterConcentration.blessTargetParticipantId,
       startedAt: characterConcentration.startedAt,
     })
     .from(characterConcentration)
     .where(
       and(
-        eq(characterConcentration.targetParticipantId, participantId),
+        sql`COALESCE(${characterConcentration.blessTargetParticipantId}, ${characterConcentration.targetParticipantId}) = ${participantId}`,
         or(
-          eq(characterConcentration.spellId, 'bless'),
-          eq(characterConcentration.spellName, 'Bless'),
+          eq(characterConcentration.spellId, BLESS_SPELL_ID),
+          eq(characterConcentration.spellName, BLESS_SPELL_NAME),
         ),
       ),
     )
