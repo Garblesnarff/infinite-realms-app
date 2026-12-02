@@ -74,16 +74,23 @@ export const useCombatActionHandlers = ({
       if (!serverIntent) {
         return;
       }
-      await executeAuthoritativeCombatIntent(
-        activeEncounter.id,
-        serverIntent,
-        'player',
-        undefined,
-        'action_bar',
-      );
-      // #1732: a check spends the actor's Action on the server. Re-read the encounter so the
-      // legal-actions list (and the Attack button) see that the Action is gone.
-      await refreshCombatState?.();
+      // #1805: the intent may have committed on the server even when the
+      // transport times out (the recovery resend also times out). Re-read
+      // the encounter either way, so the action bar's controls come back
+      // showing the committed state instead of the pre-action snapshot.
+      try {
+        await executeAuthoritativeCombatIntent(
+          activeEncounter.id,
+          serverIntent,
+          'player',
+          undefined,
+          'action_bar',
+        );
+      } finally {
+        // #1732: a check spends the actor's Action on the server. Re-read the encounter so the
+        // legal-actions list (and the Attack button) see that the Action is gone.
+        await refreshCombatState?.();
+      }
     },
     [activeEncounter, refreshCombatState],
   );
