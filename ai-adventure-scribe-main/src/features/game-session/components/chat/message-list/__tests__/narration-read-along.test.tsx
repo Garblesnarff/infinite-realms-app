@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { formatNarrative } from '../formatNarrative';
 import { NarrationProse, NarrationSegmentsProvider } from '../narration-read-along';
+import { narrativeCleaningChangesText } from '../narrative-cleaning';
 import { prepareChatDisplayText } from '../prepare-chat-display-text';
 
 import {
@@ -181,5 +182,30 @@ describe('narration read-along', () => {
     expect(screen.queryByText(/Selected/)).not.toBeInTheDocument();
     expect(screen.getAllByText('The door opens.')).toHaveLength(1);
     expect(screen.getAllByText('Come in.')).toHaveLength(1);
+  });
+
+  it('hides a final paragraph that repeats the earlier ones, in the bubble and the gate', () => {
+    const text = 'The door opens.\n\nCome in.\n\nThe door opens. Come in.';
+    expect(narrativeCleaningChangesText(text)).toBe(true);
+    render(
+      <NarrationSegmentsProvider
+        shown={text}
+        message={{
+          text,
+          context: {
+            narration_segments: [
+              { type: 'narration' as const, text: 'The door opens.' },
+              { type: 'dialogue' as const, text: 'Come in.' },
+              { type: 'narration' as const, text: 'The door opens. Come in.' },
+            ],
+          },
+        }}
+      >
+        {formatNarrative(prepareChatDisplayText(text).text).content}
+      </NarrationSegmentsProvider>,
+    );
+    expect(screen.getAllByText('The door opens.')).toHaveLength(1);
+    expect(screen.getAllByText('Come in.')).toHaveLength(1);
+    expect(screen.queryByText('The door opens. Come in.')).not.toBeInTheDocument();
   });
 });

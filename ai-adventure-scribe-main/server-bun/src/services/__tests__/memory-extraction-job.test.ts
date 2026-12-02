@@ -99,15 +99,19 @@ mock.module('../memory-extraction-job-store.js', () => ({
     jobRows.set(id, claimed);
     return { ...claimed };
   },
+  // #882: the job module links this export; the retention sweep is not exercised here.
+  scrubTerminalMemoryExtractionPrompts: async () => 0,
   failExhaustedMemoryExtractionJobs: async () => {
     let failed = 0;
     for (const [id, r] of jobRows) {
       const stale = Date.now() - new Date(r.updatedAt).getTime() >= STALE_MS;
-      if (
-        r.attempts >= 3 &&
-        (r.status === 'pending' || (r.status === 'running' && stale))
-      ) {
-        jobRows.set(id, { ...r, status: 'failed', error: 'attempts exhausted', updatedAt: new Date() });
+      if (r.attempts >= 3 && (r.status === 'pending' || (r.status === 'running' && stale))) {
+        jobRows.set(id, {
+          ...r,
+          status: 'failed',
+          error: 'attempts exhausted',
+          updatedAt: new Date(),
+        });
         failed += 1;
       }
     }
@@ -409,7 +413,11 @@ describe('runMemoryExtractionJob (#2148)', () => {
 
   it('caps a rambling model at ten memories', () => {
     const many = {
-      memories: Array.from({ length: 30 }, (_, i) => ({ type: 'event', content: `m${i}`, quote: 'memory' })),
+      memories: Array.from({ length: 30 }, (_, i) => ({
+        type: 'event',
+        content: `m${i}`,
+        quote: 'memory',
+      })),
     };
     expect(parseExtractionText(JSON.stringify(many), job(), 'job-6')).toHaveLength(10);
   });
@@ -633,7 +641,11 @@ describe('runMemoryExtractionJob (#2148)', () => {
       // The ack was lost but the row did commit; the executor must not charge
       // it twice and must not leave it uncharged: the scheduled retry lands
       // the unit exactly once.
-      const chargedRow = await waitForRow(jobId, (r) => r.charged === true, 'charge after ack loss');
+      const chargedRow = await waitForRow(
+        jobId,
+        (r) => r.charged === true,
+        'charge after ack loss',
+      );
       expect(chargedRow.status).toBe('completed');
       expect(quotaConsumeCalls).toHaveLength(1);
       expect(insertCalls).toHaveLength(1);
@@ -645,8 +657,7 @@ describe('runMemoryExtractionJob (#2148)', () => {
   it('a charge that throws at completion is never retried; it alerts instead (#846)', async () => {
     // Cap timer delays so any scheduled retry would fire at once if one existed.
     const realSetTimeout = globalThis.setTimeout;
-    globalThis.setTimeout = ((fn: () => void) =>
-      realSetTimeout(fn, 1)) as typeof setTimeout;
+    globalThis.setTimeout = ((fn: () => void) => realSetTimeout(fn, 1)) as typeof setTimeout;
     try {
       // A throw out of checkQuotaAndConsume is ambiguous: the consume may have
       // COMMITTED with a lost ack (QuotaUnavailableError out of sql.begin after
