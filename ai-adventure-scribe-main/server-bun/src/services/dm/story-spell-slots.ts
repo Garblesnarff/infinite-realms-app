@@ -9,6 +9,7 @@
  * here; the refusal check below owns the 2014 5e slot rules.
  */
 
+import { STORY_CAST_LINE_CONTEXT } from '../../../../shared/story-cast-line.js';
 import { resolveCatalogSpell } from '../../data/spellData.js';
 import { logger } from '../../lib/logger.js';
 import { slotUsageAtOrAfter } from '../spell-slots/slot-usage-time.js';
@@ -259,7 +260,7 @@ async function postStoryCastLines(input: {
         userId,
         idSeed: `story-cast:${sessionId}:${since ? since.toISOString() : 'none'}:${casts.character.id}:${name}`,
         text,
-        context: { intent: 'story_cast', origin: 'story' },
+        context: { ...STORY_CAST_LINE_CONTEXT },
       });
     } catch (error) {
       // The slot already moved: a lost line must not fail the spend.
