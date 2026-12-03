@@ -82,7 +82,7 @@ const D5_ENCOUNTER = {
   ],
 };
 
-const invokeD5 = (): Promise<any> =>
+const invokeD5 = (playerInput?: string): Promise<any> =>
   handleDmActionsAndTransitions({
     sessionId: 'session-d5',
     characterRecord: { id: 'char-scholar' },
@@ -91,7 +91,8 @@ const invokeD5 = (): Promise<any> =>
     refreshCombatState: vi.fn().mockResolvedValue(D5_ENCOUNTER),
     aiContext: { gameState: { tacticalContext: '' } },
     conversationHistory: [],
-    playerMessage: 'I attack with Quarterstaff against Light-Eater Swarm 1.',
+    playerMessage: playerInput ?? 'I attack with Quarterstaff against Light-Eater Swarm 1.',
+    ...(playerInput ? { playerInputOrigin: 'typed' as const } : {}),
     result: {
       text: 'Your quarterstaff strikes true.',
       roll_requests: [],
@@ -153,6 +154,19 @@ describe('run D5 round 2 through the handler (#2563)', () => {
       status: 409,
       json: async () => ({ error: 'combat_end_refused_live_hostiles' }),
     } as any);
+  });
+
+  it('includes the player’s own knockout declaration in the typed attack commit', async () => {
+    await invokeD5('I knock it out.');
+    expect(executeStructuredCombatActionWithBoundary).toHaveBeenCalledWith(
+      'encounter-d5',
+      expect.objectContaining({ target_ids: [SWARM_1_ID], weapon_id: 'quarterstaff' }),
+      15,
+      undefined,
+      'typed',
+      undefined,
+      'I knock it out.',
+    );
   });
 
   it('opens the d20 dialog and posts the declare intent with the engine id before the end is evaluated', async () => {
