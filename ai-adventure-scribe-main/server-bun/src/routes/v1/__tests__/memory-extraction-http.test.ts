@@ -34,10 +34,6 @@ mock.module('../../../services/memory-extraction-job-store.js', () => {
   return {
     STALE_RUNNING_JOB_MS: STALE_MS,
     persistMemoryExtractionJob: persistRow,
-    // #882: the retention sweep runs at resume time; this route test does not exercise it.
-    scrubTerminalMemoryExtractionPrompts: async () => 0,
-    // #881: the executor refreshes the heartbeat on a timer; these suites do not exercise it.
-    heartbeatMemoryExtractionJob: async () => true,
     // #883: the capped persist recounts the user's active jobs at insert time
     // and returns null once the cap is reached (the real store does it under a
     // per-user advisory lock; this in-memory Map is single-threaded).
@@ -101,6 +97,10 @@ mock.module('../../../services/memory-extraction-job-store.js', () => {
       jobRows.set(id, { ...r, status: 'failed', error, updatedAt: new Date() });
       return true;
     },
+    // #882: the job module links this export; the retention sweep is not exercised here.
+    scrubTerminalMemoryExtractionPrompts: async () => 0,
+    // #881: the executor refreshes the heartbeat on a timer; these suites do not exercise it.
+    heartbeatMemoryExtractionJob: async () => true,
     failExhaustedMemoryExtractionJobs: async () => 0,
     countActiveMemoryExtractionJobs: async (userId: string) =>
       [...jobRows.values()].filter(

@@ -66,9 +66,7 @@ export async function persistMemoryExtractionJobWithinActiveCap(
   maxActiveJobs: number,
 ): Promise<MemoryExtractionJobRow | null> {
   return db.transaction(async (tx) => {
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${row.userId}::text, 0))`,
-    );
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${row.userId}::text, 0))`);
     const [counted] = await tx
       .select({ count: sql<number>`count(*)::int` })
       .from(memoryExtractionJobs)
@@ -233,10 +231,7 @@ export async function countActiveMemoryExtractionJobs(userId: string): Promise<n
 }
 
 /** Mark a running job completed. Returns false when the row left 'running' already. */
-export async function completeMemoryExtractionJob(
-  id: string,
-  charged: boolean,
-): Promise<boolean> {
+export async function completeMemoryExtractionJob(id: string, charged: boolean): Promise<boolean> {
   const [done] = await db
     .update(memoryExtractionJobs)
     .set({

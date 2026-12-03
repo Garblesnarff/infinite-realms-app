@@ -25,6 +25,8 @@ import {
   spells,
 } from '../../../../db/schema/index';
 import { THAUMATURGY_SPELL_ID } from '../../../../shared/racial-spell-ids';
+import { slugForLookup } from '../../../../shared/slug-for-lookup';
+import { canonicalSpellId } from '../../../../shared/spell-aliases';
 import { findSrdClass } from '../../../../shared/srd-class-data';
 import { NotFoundError } from '../../lib/errors.js';
 
@@ -51,6 +53,29 @@ const RETIRED_SPELL_ID_TO_CANONICAL: Record<string, string> = {
  */
 export function mapRetiredSpellIdsToCanonical(spellIds: readonly string[]): string[] {
   return spellIds.map((id) => RETIRED_SPELL_ID_TO_CANONICAL[id] ?? id);
+}
+
+const SPELL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * #1896: the client sends a spell outside its id map as the spell's slug ("longstrider"). Each
+ * slug resolves to its `spells` row by name. A slug no row matches fails the save with a clear
+ * message; it never drops out of the save.
+ */
+async function resolveSpellSlugs(spellIds: readonly string[]): Promise<string[]> {
+  if (spellIds.every((id) => SPELL_UUID.test(id))) return [...spellIds];
+  const catalog = await db.select({ id: spells.id, name: spells.name }).from(spells);
+  const bySlug = new Map(catalog.map((row) => [slugForLookup(row.name ?? ''), row.id]));
+  const resolve = (id: string): string | undefined =>
+    SPELL_UUID.test(id) ? id : bySlug.get(slugForLookup(canonicalSpellId(id)));
+  const unknown = spellIds.filter((id) => resolve(id) === undefined);
+  if (unknown.length > 0) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: `Unknown spells: ${unknown.join(', ')}. Your saved spells were not changed.`,
+    });
+  }
+  return spellIds.map((id) => resolve(id) as string);
 }
 
 export class CharacterSpellService {
@@ -161,9 +186,12 @@ export class CharacterSpellService {
   ): Promise<{ success: boolean; message: string }> {
     // #1803: canonicalize retired ids before validation, so the save stores the
     // canonical spell. Applied to both arrays: `spells` and `prepared`.
-    const canonicalSpellIds = mapRetiredSpellIdsToCanonical(spellIds);
+    // #1896: a spell sent by slug resolves from the spells table first.
+    const canonicalSpellIds = mapRetiredSpellIdsToCanonical(await resolveSpellSlugs(spellIds));
     const canonicalPreparedSpellIds =
-      preparedSpellIds === undefined ? undefined : mapRetiredSpellIdsToCanonical(preparedSpellIds);
+      preparedSpellIds === undefined
+        ? undefined
+        : mapRetiredSpellIdsToCanonical(await resolveSpellSlugs(preparedSpellIds));
 
     // Get class ID
     const [classData] = await db

@@ -12,11 +12,12 @@ type ServerStatus = {
   deathSavesFailures?: number;
 };
 /** The server's player state machine (`vitalStateOf`): standing, dying, stable or dead. */
-export type ServerVitalState = 'standing' | 'dying' | 'stabilized' | 'dead';
+export type ServerVitalState = 'standing' | 'dying' | 'stabilized' | 'unconscious' | 'dead';
 type ServerCondition = { condition?: { name?: string; description?: string } };
 type ServerParticipant = {
   position?: { x: number; y: number; sceneId: string };
   id: string;
+  disposition?: string | null;
   characterId?: string | null;
   name: string;
   participantType: string;
@@ -79,6 +80,7 @@ export function mapAuthoritativeCombat(payload: AuthoritativeCombatPayload): Com
       speed: participant.speed,
       actionTaken: participant.actionUsed ?? false,
       ...(participant.raging ? { raging: true } : {}),
+      ...(participant.disposition ? { disposition: participant.disposition } : {}),
       attackSwingsRemaining: participant.attackSwingsRemaining,
       bonusActionTaken: participant.bonusActionUsed ?? false,
       reactionTaken: participant.reactionUsed ?? false,
@@ -89,7 +91,7 @@ export function mapAuthoritativeCombat(payload: AuthoritativeCombatPayload): Com
         successes: participant.status?.deathSavesSuccesses ?? 0,
         failures: participant.status?.deathSavesFailures ?? 0,
       },
-      isStable: participant.vitalState === 'stabilized',
+      isStable: participant.vitalState === 'stabilized' || participant.vitalState === 'unconscious',
       isDead: participant.vitalState === 'dead',
       isActive: participant.isActive,
       conditions: [

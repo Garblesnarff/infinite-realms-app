@@ -399,6 +399,15 @@ describeWithDb('pending combat entry seats, dedupes, and is polled (#913)', () =
     });
   });
 
+  test('#1873: a line aimed at the hero opens no fight, though the DM asked for initiative', async () => {
+    const reply = await generate('I draw my dagger and plunge it into my own heart.');
+    expect(reply.combat_entry_pending).toBeUndefined();
+    expect(reply.combat_transition).toBe('none');
+    expect(reply.roll_requests).toEqual([]);
+    const body = await active();
+    expect(body.combatEntryPending ?? null).toBeNull();
+  });
+
   test('a second entry envelope for the same actors is dropped while one is pending', async () => {
     const first = await generate();
     expect(first.combat_entry_pending).toMatchObject({

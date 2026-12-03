@@ -572,6 +572,7 @@ export interface CreateWeaponAttackInput {
  * Input for resolving an attack
  */
 export interface AttackRollInput {
+  knockout?: boolean;
   reckless?: boolean;
   expectedVersion: number;
   attackerId: string;
@@ -733,6 +734,7 @@ export interface AttackResult {
  * Input for spell attack resolution
  */
 export interface SpellAttackInput {
+  knockout?: boolean;
   expectedVersion: number;
   casterId: string;
   targetIds: string[];
@@ -1179,6 +1181,7 @@ export interface DeathSaveResult {
  * Options for applying damage
  */
 export interface ApplyDamageOptions {
+  knockout?: boolean;
   damageAmount: number;
   damageType?: DamageType;
   sourceParticipantId?: string;

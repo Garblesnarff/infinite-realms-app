@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -211,4 +211,18 @@ test('the legacy option-only invocation still routes to the default ingest comma
   assert.ok(captured, 'expected the ingest action to run');
   assert.equal(captured.campaign, 'academy-of-arcane-gastronomy');
   assert.equal(captured.repoPath, '/tmp/legacy');
+});
+
+// #952 leftover after the preflight landed: the package script must pass the
+// content path, not the empty repo.
+test('#952 reingest:starters package script uses the content repo, not the empty repo', () => {
+  const packageJsonPath = fileURLToPath(new URL('../../../package.json', import.meta.url));
+  const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8')) as {
+    scripts: Record<string, string>;
+  };
+  const script = packageJson.scripts['reingest:starters'];
+  assert.ok(script, 'expected a reingest:starters script');
+  // A prefix match would also accept the old ../infinite-realms-clean path.
+  assert.match(script, /--repo-path \.\.\/infinite-realms(?:\s|$)/);
+  assert.ok(!script.includes('infinite-realms-clean'));
 });

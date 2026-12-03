@@ -8,7 +8,8 @@ import type { Character, CharacterSheetUpdateFn } from '@/types/character';
 
 import { restApi } from '@/services/rest-api';
 
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
+const { mockToast } = vi.hoisted(() => ({ mockToast: vi.fn() }));
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: mockToast }) }));
 vi.mock('@/lib/logger', () => ({ default: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }));
 vi.mock('@/services/rest-api', async (importOriginal) => {
   const mod = await importOriginal<{ restApi: typeof restApi }>();
@@ -116,6 +117,69 @@ describe('SheetRestControls (#264)', () => {
     expect(screen.queryByRole('group', { name: /spend hit dice/i })).not.toBeInTheDocument();
     await waitFor(() => {
       expect(restApi.shortRest).toHaveBeenCalledWith('char-1', 0);
+    });
+  });
+
+  // #1872: Hark's level-1 Wizard rested at 6 / 6 HP and spent their only die for nothing.
+  it('says before the spend that a hit die heals nothing at full HP', () => {
+    const fullHp = {
+      ...characterWithDice,
+      hitDice: { total: 1, remaining: 1, type: 'd6' },
+      character_stats: { max_hit_points: 6, current_hit_points: 6 },
+    } as Character;
+    render(<SheetRestControls character={fullHp} onUpdate={onUpdateProp} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /short rest/i }));
+
+    expect(screen.getByText(/you are at full hit points \(6 \/ 6\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/a hit die spent now heals nothing/i)).toBeInTheDocument();
+  });
+
+  it('reads full HP from hitPoints when the sheet has no stored row', () => {
+    const fullHp = {
+      ...characterWithDice,
+      hitPoints: { maximum: 30, current: 30, temporary: 0 },
+    } as Character;
+    render(<SheetRestControls character={fullHp} onUpdate={onUpdateProp} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /short rest/i }));
+
+    expect(screen.getByText(/you are at full hit points \(30 \/ 30\)/i)).toBeInTheDocument();
+  });
+
+  it('says nothing about full HP when the stored row says the character is hurt', () => {
+    // hitPoints says full; the stored row is authoritative and says 3 / 6.
+    const hurt = {
+      ...characterWithDice,
+      hitPoints: { maximum: 6, current: 6, temporary: 0 },
+      character_stats: { max_hit_points: 6, current_hit_points: 3 },
+    } as Character;
+    render(<SheetRestControls character={hurt} onUpdate={onUpdateProp} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /short rest/i }));
+
+    expect(screen.queryByText(/you are at full hit points/i)).not.toBeInTheDocument();
+  });
+
+  it('reports a spent die that healed nothing in the toast (#1872)', async () => {
+    vi.mocked(restApi.shortRest).mockResolvedValue({
+      ...serverShortRest,
+      hpRestored: 0,
+      hitDiceSpent: 1,
+    });
+    render(<SheetRestControls character={characterWithDice} onUpdate={onUpdateProp} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /short rest/i }));
+    fireEvent.change(screen.getByLabelText(/hit dice to spend/i), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: /take short rest/i }));
+
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Short rest complete',
+          description: 'Restored 0 HP (1 hit dice spent).',
+        }),
+      );
     });
   });
 });

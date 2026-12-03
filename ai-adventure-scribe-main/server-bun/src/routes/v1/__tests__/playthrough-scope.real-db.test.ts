@@ -41,6 +41,10 @@ import { IR_VOICES } from '../../../../../shared/npc-voices';
 import { initialMemoryWireBodies } from '../../../../../shared/test-fixtures/continuation-session-init-save';
 import { initialGreetingWireBody } from '../../../../../shared/test-fixtures/initial-greeting-save';
 import { npcVoiceCastSegments } from '../../../../../shared/test-fixtures/npc-voice-cast';
+import {
+  PLANTED_NPC_CONTENT,
+  plantedMemoryWireBodies,
+} from '../../../../../shared/test-fixtures/planted-fact-memories';
 import { setRngSeed } from '../../../lib/rng.js';
 import {
   closeRealDb,
@@ -64,6 +68,14 @@ if (hasRealDb) {
   }
 }
 
+// One default rate-limit bucket serves every routed call in this file; it spent the whole minute
+// before #318 added a session-2 test, so later tests got 429. The app reads these at its dynamic
+// import below, so they are set first (as combat-entry-pending.real-db.test.ts does for the LLM
+// limits).
+for (const plan of ['FREE', 'PRO', 'ENTERPRISE']) {
+  process.env[`RATE_LIMIT_DEFAULT_IP_${plan}`] ??= '10000';
+  process.env[`RATE_LIMIT_DEFAULT_USER_${plan}`] ??= '10000';
+}
 process.env.PORT ??= '8893';
 process.env.CORS_ORIGIN ??= 'http://localhost:8891';
 process.env.WORKOS_API_KEY ??= 'test-workos-key';
@@ -465,6 +477,26 @@ describeWithDb('a playthrough is one character in one campaign (#2484)', () => {
     expect(
       (legacyRead.json as unknown as Array<{ id: string }>).some((row) => row.id === legacy.id),
     ).toBe(true);
+    // After the cast snapshot. A routed PATCH shares the process-wide default
+    // rate-limit bucket. The same call last in this file still returned 429,
+    // so the foreign refusal is this service call plus a second SELECT.
+    const { setNpcVoice } = await import('../../../services/npc-voice-casting.js');
+    const { NotFoundError, ValidationError } = await import('../../../lib/errors.js');
+    const replacement = (Object.keys(IR_VOICES) as string[]).find(
+      (id) => id !== 'narrator' && speakers.every((speaker) => speaker.voice_id !== id),
+    );
+    if (!replacement) throw new Error('no spare IR voice');
+    const npcId = speakers[0].npc_id!;
+    const changed = await setNpcVoice(npcId, userId, replacement);
+    expect(changed.voice_id).toBe(replacement);
+    await expect(setNpcVoice(npcId, userId, 'narrator')).rejects.toBeInstanceOf(ValidationError);
+    const [savedVoice] = await sql`SELECT voice_id FROM npcs WHERE id = ${npcId}`;
+    expect(savedVoice.voice_id).toBe(replacement);
+    await expect(setNpcVoice(npcId, `${USER_PREFIX}foreign`, 'fena')).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+    const [afterForeign] = await sql`SELECT voice_id FROM npcs WHERE id = ${npcId}`;
+    expect(afterForeign.voice_id).toBe(replacement);
   });
 
   beforeAll(async () => {
@@ -1451,6 +1483,45 @@ describeWithDb('a playthrough is one character in one campaign (#2484)', () => {
     expect((await memoriesOf(aliceSession)).every((content) => content.startsWith('Alice: '))).toBe(
       true,
     );
+  });
+
+  test('session 2 recalls what session 1 planted, never another character, and not a second opening set (#318)', async () => {
+    const aliceFirst = await startFirstSession(aliceId);
+    await saveOpeningMemories(aliceFirst, 'Alice');
+    for (const wire of plantedMemoryWireBodies(aliceFirst)) {
+      expect((await call('POST', '/v1/memories', wire)).status).toBe(200);
+    }
+    // Bob plants the same facts in his own story; they must not reach Alice.
+    const bobFirst = await startFirstSession(bobId);
+    for (const wire of plantedMemoryWireBodies(bobFirst)) {
+      expect((await call('POST', '/v1/memories', wire)).status).toBe(200);
+    }
+    await complete(aliceFirst);
+
+    const aliceSecond = await continueSession(aliceId, 1);
+    await saveOpeningMemories(aliceSecond, 'Alice again');
+
+    const listed = await memoriesOf(aliceSecond);
+    expect(listed).toContain(PLANTED_NPC_CONTENT);
+    // 2 planted facts from session 1, plus session 2's own 4 opening memories. Session 1's
+    // opening set is not repeated.
+    expect(listed).toHaveLength(6);
+    expect(listed.filter((content) => content.startsWith('Alice: '))).toEqual([]);
+
+    const recall = await call('POST', '/v1/memories/recall', {
+      session_id: aliceSecond,
+      query: 'who gave me the thimble',
+      limit: 10,
+    });
+    expect(recall.status).toBe(200);
+    expect((recall.json as unknown as Json[]).map((row) => row.content)).toContain(
+      PLANTED_NPC_CONTENT,
+    );
+
+    // Bob's own session 2 sees his facts once, and Alice's session 1 is unchanged.
+    const bobSecond = await continueSession(bobId, 1);
+    expect((await memoriesOf(bobSecond)).filter((c) => c === PLANTED_NPC_CONTENT)).toHaveLength(1);
+    expect(await memoriesOf(aliceFirst)).toHaveLength(6);
   });
 
   test('one character resuming its session keeps its own memory and history', async () => {

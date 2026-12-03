@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 
 import { abilityModifier as modifierForScore } from '../../shared/ability-modifier';
+import { canonicalSpellId } from '../../shared/spell-aliases';
 
 import type { Spell, Character } from '@/types/character';
 
@@ -109,10 +110,18 @@ export function useAdvancedSpellcasting(): UseAdvancedSpellcastingReturn {
   // re-fired the auto-apply effect forever once selections were complete
   // (toast flood + frozen page). Stable inputs keep the effect quiet.
   const maxPreparableLevel = Math.min(5, Math.ceil(level / 2));
-  const availableSpells = useMemo(
-    () => allSpells.filter((spell: Spell) => spell.level >= 1 && spell.level <= maxPreparableLevel),
-    [allSpells, maxPreparableLevel],
-  );
+  // #1872: a wizard prepares from their spellbook (2014 PHB), the spells picked on the spell step.
+  // Offering the whole class list let a spell outside the book be prepared and show on the sheet
+  // as an extra spell. With no book recorded, nothing says what is in it: the class list stands.
+  const spellbook = characterClass?.id === 'wizard' ? character?.knownSpells : undefined;
+  const availableSpells = useMemo(() => {
+    const preparable = allSpells.filter(
+      (spell: Spell) => spell.level >= 1 && spell.level <= maxPreparableLevel,
+    );
+    if (!spellbook?.length) return preparable;
+    const book = new Set(spellbook.map(canonicalSpellId));
+    return preparable.filter((spell) => book.has(canonicalSpellId(spell.id)));
+  }, [allSpells, maxPreparableLevel, spellbook]);
   const availableRitualSpells = useMemo(
     () =>
       allSpells.filter(

@@ -126,8 +126,11 @@ export function dispatchMapAction(map: TacticalMap, action: MapAction): Dispatch
     action.x != null &&
     action.y != null &&
     updateCell(map, action.x, action.y, (action.changes || {}) as Partial<Cell>)
-  )
+  ) {
+    // A cell edit can open an approach for any actor and target on the board.
+    if (map.resolvedUnreachableApproaches?.length) map.resolvedUnreachableApproaches = [];
     return { applied: true, action };
+  }
   return { applied: false, action, refusal: { reason: 'invalid_cell' } };
 }
 

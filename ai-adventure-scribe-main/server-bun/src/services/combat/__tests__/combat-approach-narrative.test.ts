@@ -31,7 +31,6 @@ describe('describeUnreachableApproach', () => {
         blockingObstacle: 'wall',
         reason: 'movement_exhausted',
       },
-      'an attack with its Bite',
     );
 
     expect(sentence).toBe(
@@ -57,7 +56,6 @@ describe('describeUnreachableApproach', () => {
           reachFeet: 5,
           reason: 'movement_exhausted',
         },
-        'an attack',
       ),
     ).toContain('started 40 ft away; 35 ft path with 0 ft of movement; moved 0 ft, now 40 ft away');
   });

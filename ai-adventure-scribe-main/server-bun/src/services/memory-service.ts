@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from 'drizzle-orm';
 
 import { CampaignService } from './campaign-service.js';
 import { EmbeddingError, generateEmbedding, generateEmbeddingDetailed } from './embedding-service.js';
@@ -134,6 +134,38 @@ const isInitialMemory = (record: NewMemory): boolean =>
   (record.metadata as { is_initial_memory?: unknown } | null | undefined)?.is_initial_memory ===
     true;
 
+/**
+ * A playthrough is one character in one campaign (the rule `GET /v1/sessions/:id/journal` uses).
+ * Its memory read spans every session of that character, so session 2 recalls what happened in
+ * session 1. The opening scene memories are written once per session, so only the current
+ * session's set is returned. A session with no campaign or no character reads only itself.
+ */
+function playthroughMemoryScope(
+  session: { campaignId: string | null; characterId: string | null },
+  sessionId: string,
+) {
+  if (!session.campaignId || !session.characterId) return eq(memories.sessionId, sessionId);
+  const sameStory = inArray(
+    memories.sessionId,
+    db
+      .select({ id: gameSessions.id })
+      .from(gameSessions)
+      .where(
+        and(
+          eq(gameSessions.campaignId, session.campaignId),
+          eq(gameSessions.characterId, session.characterId),
+        ),
+      ),
+  );
+  return and(
+    sameStory,
+    or(
+      eq(memories.sessionId, sessionId),
+      sql`${memories.metadata}->>'is_initial_memory' IS DISTINCT FROM 'true'`,
+    ),
+  )!;
+}
+
 export class MemoryService {
   static async list(
     sessionId: string,
@@ -146,8 +178,8 @@ export class MemoryService {
       top?: boolean;
     } = {},
   ) {
-    await SessionService.getSessionById(sessionId, userId);
-    const conditions = [eq(memories.sessionId, sessionId)];
+    const session = await SessionService.getSessionById(sessionId, userId);
+    const conditions = [playthroughMemoryScope(session, sessionId)];
     if (options.category)
       conditions.push(sql`${memories.metadata}->>'category' = ${options.category}`);
     if (options.recentSince) conditions.push(gte(memories.createdAt, options.recentSince));
