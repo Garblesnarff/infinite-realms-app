@@ -147,6 +147,7 @@ describe('useVoiceProcessing', () => {
       text: 'The gate is shut.',
     } as any);
 
+    window.history.pushState({}, '', '/game/campaign-1');
     const { result } = renderHook(() =>
       useVoiceProcessing({ ...defaultProps, sessionId: 'session-cast' }),
     );
@@ -154,7 +155,10 @@ describe('useVoiceProcessing', () => {
       await result.current.speakAISegments(cast as any);
     });
 
-    expect(getVoiceCastNpcs()).toEqual([{ npcId: 'npc-1', name: 'Mara', voiceId: 'fena' }]);
+    expect(getVoiceCastNpcs('campaign-1')).toEqual([
+      { npcId: 'npc-1', name: 'Mara', voiceId: 'fena' },
+    ]);
+    expect(getVoiceCastNpcs('campaign-2')).toEqual([]);
   });
 
   it('does not play a stale cast after Stop and a newer request', async () => {

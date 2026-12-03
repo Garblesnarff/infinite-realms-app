@@ -19,7 +19,11 @@ export interface VoiceCastSegment {
 
 type Listener = () => void;
 
-let npcs: readonly VoiceCastNpc[] = [];
+const EMPTY: readonly VoiceCastNpc[] = [];
+
+/** The campaign whose cast this is. A different route must not show it. */
+let castCampaignId: string | null = null;
+let npcs: readonly VoiceCastNpc[] = EMPTY;
 const listeners = new Set<Listener>();
 
 export function campaignIdFromGamePath(pathname: string): string | null {
@@ -47,9 +51,28 @@ export function voiceCastNpcsFromSegments(segments: readonly VoiceCastSegment[])
   return [...byId.values()];
 }
 
-export function rememberVoiceCast(segments: readonly VoiceCastSegment[]): void {
-  npcs = voiceCastNpcsFromSegments(segments);
+function notify(): void {
   for (const listener of listeners) listener();
+}
+
+/** Remember the cast for this campaign. A blank id drops the list. */
+export function rememberVoiceCast(campaignId: string, segments: readonly VoiceCastSegment[]): void {
+  const id = campaignId.trim();
+  if (!id) {
+    castCampaignId = null;
+    npcs = EMPTY;
+  } else {
+    castCampaignId = id;
+    npcs = voiceCastNpcsFromSegments(segments);
+  }
+  notify();
+}
+
+export function clearVoiceCast(): void {
+  if (castCampaignId === null && npcs === EMPTY) return;
+  castCampaignId = null;
+  npcs = EMPTY;
+  notify();
 }
 
 export function subscribeVoiceCast(listener: Listener): () => void {
@@ -59,11 +82,14 @@ export function subscribeVoiceCast(listener: Listener): () => void {
   };
 }
 
-export function getVoiceCastNpcs(): readonly VoiceCastNpc[] {
+/** NPCs for this campaign only. Any other campaign, including none, gets nothing. */
+export function getVoiceCastNpcs(campaignId: string | null): readonly VoiceCastNpc[] {
+  if (!campaignId || campaignId !== castCampaignId) return EMPTY;
   return npcs;
 }
 
 export function resetVoiceCastForTests(): void {
-  npcs = [];
+  castCampaignId = null;
+  npcs = EMPTY;
   listeners.clear();
 }

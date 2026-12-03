@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import React, { createRef } from 'react';
+import React, { createRef, type JSX } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ChatMessage } from '@/types/game';
@@ -7,6 +7,7 @@ import type { ChatMessage } from '@/types/game';
 import { MessageListContainer } from '@/features/game-session/components/chat/message-list/MessageListContainer';
 import {
   campaignIdFromGamePath,
+  getVoiceCastNpcs,
   rememberVoiceCast,
   resetVoiceCastForTests,
   voiceCastNpcsFromSegments,
@@ -42,9 +43,9 @@ vi.mock('@/features/game-session/components/chat/message-list/MessageRenderer', 
   MessageRenderer: ({ message }: { message: ChatMessage }) => <div>{message.text}</div>,
 }));
 
-const renderTranscript = (): void => {
+const transcript = (): JSX.Element => {
   const scrollRef = createRef<HTMLDivElement>();
-  render(
+  return (
     <div ref={scrollRef}>
       <MessageListContainer
         messages={[]}
@@ -59,7 +60,7 @@ const renderTranscript = (): void => {
         onSendMessage={vi.fn().mockResolvedValue(undefined)}
         sessionId="session-1"
       />
-    </div>,
+    </div>
   );
 };
 
@@ -86,18 +87,51 @@ describe('NPC voice cast list (#729)', () => {
 
   it('mounts a voice card on the transcript for each cast NPC', () => {
     window.history.pushState({}, '', '/game/campaign-1');
-    rememberVoiceCast([{ character: 'Mara', npc_id: 'npc-1', voice_id: 'fena' }]);
+    rememberVoiceCast('campaign-1', [{ character: 'Mara', npc_id: 'npc-1', voice_id: 'fena' }]);
 
-    renderTranscript();
+    render(transcript());
 
     expect(screen.getByRole('region', { name: 'Cast' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Mara voice' })).toBeInTheDocument();
   });
 
-  it('does not mount the card off the game route', () => {
-    rememberVoiceCast([{ character: 'Mara', npc_id: 'npc-1', voice_id: 'fena' }]);
+  it('shows campaign A, then nothing on B until B is cast', () => {
+    window.history.pushState({}, '', '/game/campaign-a');
+    rememberVoiceCast('campaign-a', [{ character: 'Mara', npc_id: 'npc-1', voice_id: 'fena' }]);
+    const view = render(transcript());
 
-    renderTranscript();
+    expect(screen.getByRole('region', { name: 'Mara voice' })).toBeInTheDocument();
+
+    window.history.pushState({}, '', '/game/campaign-b');
+    view.rerender(transcript());
+
+    expect(getVoiceCastNpcs('campaign-a')).toEqual([
+      { npcId: 'npc-1', name: 'Mara', voiceId: 'fena' },
+    ]);
+    expect(screen.queryByRole('region', { name: 'Cast' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Mara voice' })).not.toBeInTheDocument();
+
+    rememberVoiceCast('campaign-b', [{ character: 'Owen', npc_id: 'npc-2', voice_id: 'oxley' }]);
+    view.rerender(transcript());
+
+    expect(screen.getByRole('region', { name: 'Owen voice' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Mara voice' })).not.toBeInTheDocument();
+  });
+
+  it('clears the cast when the list unmounts', () => {
+    window.history.pushState({}, '', '/game/campaign-a');
+    rememberVoiceCast('campaign-a', [{ character: 'Mara', npc_id: 'npc-1', voice_id: 'fena' }]);
+    const view = render(transcript());
+
+    view.unmount();
+
+    expect(getVoiceCastNpcs('campaign-a')).toEqual([]);
+  });
+
+  it('does not mount the card off the game route', () => {
+    rememberVoiceCast('campaign-1', [{ character: 'Mara', npc_id: 'npc-1', voice_id: 'fena' }]);
+
+    render(transcript());
 
     expect(screen.queryByRole('region', { name: 'Cast' })).not.toBeInTheDocument();
   });

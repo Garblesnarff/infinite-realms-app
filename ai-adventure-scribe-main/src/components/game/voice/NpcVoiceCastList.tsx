@@ -1,9 +1,10 @@
-import { useSyncExternalStore, type JSX } from 'react';
+import { useEffect, useSyncExternalStore, type JSX } from 'react';
 
 import { NpcVoiceCard } from './NpcVoiceCard';
 
 import {
   campaignIdFromGamePath,
+  clearVoiceCast,
   getVoiceCastNpcs,
   subscribeVoiceCast,
 } from '@/services/voice/npc-voice-cast-list';
@@ -14,9 +15,14 @@ import {
  * route the list stays unmounted so a missing campaign cannot write a mute key.
  */
 export function NpcVoiceCastList(): JSX.Element | null {
-  const npcs = useSyncExternalStore(subscribeVoiceCast, getVoiceCastNpcs, getVoiceCastNpcs);
   const campaignId =
     typeof window === 'undefined' ? null : campaignIdFromGamePath(window.location.pathname);
+  const npcs = useSyncExternalStore(
+    subscribeVoiceCast,
+    () => getVoiceCastNpcs(campaignId),
+    () => getVoiceCastNpcs(campaignId),
+  );
+  useEffect(() => clearVoiceCast, []);
   if (!campaignId || npcs.length === 0) return null;
 
   return (
