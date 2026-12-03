@@ -150,6 +150,8 @@ const HeroCard: React.FC<HeroCardProps> = ({
   const nameCheck = checkHeroName(heroName, template.name);
   const nameOk = nameCheck.ok;
   const chosenName = nameCheck.ok && heroName.trim() !== '' ? nameCheck.name : undefined;
+  // #1856: once a typed name is accepted, the play button names that hero.
+  const playName = chosenName ?? template.name;
   // One template with an unresolvable class must not blank the page: the
   // vitals line degrades away and the hero stays startable (a start then
   // fails honestly on the server side, which throws for the same template).
@@ -202,7 +204,7 @@ const HeroCard: React.FC<HeroCardProps> = ({
           onClick={() => onPlay(template, false, chosenName)}
           className="w-full min-h-11"
         >
-          {signedIn ? `Play as ${template.name}` : `Sign in to play as ${template.name}`}
+          {signedIn ? `Play as ${playName}` : `Sign in to play as ${playName}`}
         </Button>
         {signedIn && (
           <Button
