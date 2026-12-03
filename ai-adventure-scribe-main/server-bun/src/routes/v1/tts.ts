@@ -10,6 +10,7 @@ import {
   createElevenLabsVoiceProvider,
   resolveVoiceSynthesisProvider,
   selectedVoiceProviderId,
+  voiceUpstreamFailure,
   type VoiceSynthesisProvider,
 } from '../../services/voice/voice-synthesis-provider.js';
 
@@ -243,19 +244,20 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
           if (!upstream.ok) {
             // #1789: no usable clip, so the reservation goes back.
             await releaseReservation();
-            // Upstream 5xx maps to 503, anything else below 500 to 502; log
-            // the upstream status either way so the next run of failures
-            // says whether it was quota (402), auth (401) or a voice (422).
-            const status = upstream.status >= 500 ? 503 : 502;
+            // A provider 404 stays 502 with code voice_not_found. A provider
+            // 5xx stays 503 with code provider_unavailable. Other 4xx stay 502
+            // with code provider_rejected. The client reads `code`.
+            const failure = voiceUpstreamFailure(upstream.status);
             logger.error({
               msg: 'TTS_UPSTREAM_ERROR',
               upstreamStatus: upstream.status,
-              status,
+              status: failure.status,
+              code: failure.code,
               userId: user.userId,
               voiceId: attemptedVoiceId,
             });
-            set.status = status;
-            return { error: 'Voice request failed' };
+            set.status = failure.status;
+            return { error: 'Voice request failed', code: failure.code };
           }
 
           // The clip is usable: the reservation made before the provider call

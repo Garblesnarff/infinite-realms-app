@@ -3,6 +3,26 @@ import { elevenLabsCharacterCostUsd } from '../ai-usage-service.js';
 /** The only synthesis implementation that ships today. Launch picks another by id. */
 export const ELEVENLABS_VOICE_PROVIDER_ID = 'elevenlabs';
 
+/** A code the client can read. The prose `error` string stays "Voice request failed". */
+export type VoiceUpstreamFailureCode =
+  | 'voice_not_found'
+  | 'provider_rejected'
+  | 'provider_unavailable';
+
+/**
+ * How the route answers an upstream HTTP status.
+ * A missing voice stays 502. An upstream 5xx stays 503, so an outage is not
+ * labeled as a missing voice.
+ */
+export function voiceUpstreamFailure(upstreamStatus: number): {
+  status: 502 | 503;
+  code: VoiceUpstreamFailureCode;
+} {
+  if (upstreamStatus === 404) return { status: 502, code: 'voice_not_found' };
+  if (upstreamStatus >= 500) return { status: 503, code: 'provider_unavailable' };
+  return { status: 502, code: 'provider_rejected' };
+}
+
 const DEFAULT_ELEVENLABS_MODEL = 'eleven_flash_v2_5';
 
 /**
