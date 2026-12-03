@@ -12,6 +12,7 @@ import {
   classSpells,
   spells,
 } from '../../../../../db/schema/index';
+import { WIZARD_PREPARED_OUTSIDE_SPELLBOOK_1909 } from '../../../../../shared/test-fixtures/wizard-prepared-outside-spellbook-1909';
 import { WIZARD_SPELLBOOK_SAVE_1896 } from '../../../../../shared/test-fixtures/wizard-spellbook-save-1896';
 import {
   closeRealDb,
@@ -277,6 +278,24 @@ describeWithDb('spell catalog seed and the Wizard spell round trip (#957)', () =
     await expect(
       CharacterSpellService.saveCharacterSpells(id, userId, ['not-a-real-spell'], 'Wizard'),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+
+  it('#1909: refuses a Wizard prepared spell that is not in the spellbook, and changes nothing', async () => {
+    const id = await create();
+    const first = await saveSpells(id, 'Wizard', [MAGIC_MISSILE], [MAGIC_MISSILE]);
+    expect(first.status, await first.clone().text()).toBe(200);
+
+    const { wire } = WIZARD_PREPARED_OUTSIDE_SPELLBOOK_1909;
+    const response = await saveSpells(id, wire.className, [...wire.spells], [...wire.prepared]);
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain(
+      'Not in the spellbook, so it cannot be prepared: Longstrider. Your saved spells were not changed.',
+    );
+    const rows = await db
+      .select({ spellId: characterSpells.spellId, isPrepared: characterSpells.isPrepared })
+      .from(characterSpells)
+      .where(eq(characterSpells.characterId, id));
+    expect(rows).toEqual([{ spellId: MAGIC_MISSILE, isPrepared: true }]);
   });
 
   it('answers a known class with no catalog row with a 400 the sheet can show', async () => {

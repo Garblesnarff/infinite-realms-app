@@ -226,6 +226,26 @@ export class CharacterSpellService {
       });
     }
 
+    // #1909: a Wizard prepares only from the spellbook, which is the `spells` sent in this save.
+    if (className === 'Wizard' && canonicalPreparedSpellIds !== undefined) {
+      const spellbook = new Set(canonicalSpellIds);
+      const notInSpellbook = [...new Set(canonicalPreparedSpellIds)].filter(
+        (id) => !spellbook.has(id),
+      );
+      if (notInSpellbook.length > 0) {
+        const named = await db
+          .select({ name: spells.name })
+          .from(spells)
+          .where(inArray(spells.id, notInSpellbook));
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: `Not in the spellbook, so it cannot be prepared: ${named
+            .map((s: { name: string | null }) => s.name)
+            .join(', ')}. Your saved spells were not changed.`,
+        });
+      }
+    }
+
     const racialSpellIds = new Set<string>();
     if (canonicalSpellIds.includes(THAUMATURGY_SPELL_ID)) {
       const [catalogSpell] = await db
