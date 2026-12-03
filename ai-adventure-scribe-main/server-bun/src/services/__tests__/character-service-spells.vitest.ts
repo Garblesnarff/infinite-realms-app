@@ -186,6 +186,8 @@ describe('CharacterSpellService.saveCharacterSpells', () => {
 
     (db.select as any)
       .mockImplementation(permissiveSelect)
+      // #1909: the owner check now runs first; its exists() subquery is the first db.select call.
+      .mockReturnValueOnce(permissiveSelect())
       .mockReturnValueOnce(mockClassSelect) // For class lookup
       .mockReturnValueOnce(mockValidSpellsSelect); // For validation
 
