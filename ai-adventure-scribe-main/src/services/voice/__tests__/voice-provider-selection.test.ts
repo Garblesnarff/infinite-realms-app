@@ -176,15 +176,15 @@ describe('VoiceAudioService provider selection', () => {
     expect(getVoiceModeStatus().fallbackReason).toBe('unavailable');
   });
 
-  it('still fails the segment on a premium 4xx, without falling back', async () => {
+  it('plays a premium 4xx on Standard for that line, without switching the session (#1923)', async () => {
     setNarrationAccountPlan('pro');
     premiumResponds(400, 'Bad Request');
 
     const result = await VoiceAudioService.generateAudio(segment);
 
-    expect(result.error).toBe('ElevenLabs API error: 400 Bad Request');
-    expect(result.audioUrl).toBeUndefined();
-    expect(KokoroProvider.generateAudio).not.toHaveBeenCalled();
+    expect(result.error).toBeUndefined();
+    expect(result.provider).toBe('kokoro');
+    expect(KokoroProvider.generateAudio).toHaveBeenCalledTimes(1);
     expect(getVoiceModeStatus().fallbackReason).toBeNull();
   });
 

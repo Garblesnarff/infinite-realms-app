@@ -14,8 +14,9 @@ import type { VoiceSegment, AISegment } from '@/services/voice-routing';
 
 import { campaignIdFromGamePath, rememberVoiceCast } from '@/services/voice/npc-voice-cast-list';
 import { speakSegment } from '@/services/voice/speech-synthesis-voice';
-import { isStandardVoiceActive } from '@/services/voice/voice-mode-store';
+import { isStandardVoiceActive, markPremiumFailed } from '@/services/voice/voice-mode-store';
 import {
+  STANDARD_FALLBACK_NOTICE_DESCRIPTION,
   STANDARD_FALLBACK_NOTICE_TITLE,
   VOICE_PREPARE_TIMEOUT_MESSAGE,
   VOICE_PREPARE_TIMEOUT_MS,
@@ -111,7 +112,26 @@ class VoicePrepareTimeoutError extends Error {
  * request is aborted and the prepare rejects with VOICE_PREPARE_TIMEOUT_MESSAGE.
  * A stop from the parent signal still cancels the prepare, as before.
  */
-function prepareSegment(
+async function prepareSegment(
+  segment: VoiceSegment,
+  parentSignal?: AbortSignal,
+  sessionId?: string,
+): Promise<VoiceSegment> {
+  const premiumExpected = !isStandardVoiceActive();
+  try {
+    return await prepareSegmentOnce(segment, parentSignal, sessionId);
+  } catch (error) {
+    // #1923: a premium prepare that outlived the timeout plays this line on Standard,
+    // and premium stays off for the retry window.
+    if (error instanceof VoicePrepareTimeoutError && premiumExpected && !parentSignal?.aborted) {
+      markPremiumFailed();
+      return prepareSegmentOnce(segment, parentSignal, sessionId);
+    }
+    throw error;
+  }
+}
+
+function prepareSegmentOnce(
   segment: VoiceSegment,
   parentSignal?: AbortSignal,
   sessionId?: string,
@@ -145,8 +165,12 @@ function announceStandardFallbackOnce(toast: VoiceProcessingProps['toast']): voi
   standardFallbackAnnounced = true;
   toast({
     title: STANDARD_FALLBACK_NOTICE_TITLE,
-    description: 'Premium voice did not answer for this message. Playing the standard voice.',
+    description: STANDARD_FALLBACK_NOTICE_DESCRIPTION,
   });
+}
+
+export function resetStandardFallbackAnnouncementForTests(): void {
+  standardFallbackAnnounced = false;
 }
 
 function createDeferred<T>(): {

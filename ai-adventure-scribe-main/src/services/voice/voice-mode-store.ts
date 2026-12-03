@@ -108,6 +108,7 @@ export function getVoiceModeStatus(): VoiceModeStatus {
 
 /** Re-read persisted state. Tests use this after clearing storage. */
 export function reloadVoiceModeStatus(): void {
+  premiumRetryAt = 0;
   update(loadStatus());
 }
 
@@ -119,6 +120,7 @@ export function setVoiceMode(mode: VoiceMode): void {
   write('localStorage', VOICE_MODE_KEY, mode);
   write('sessionStorage', PREMIUM_FALLBACK_KEY, null);
   write('sessionStorage', FALLBACK_NOTICE_DISMISSED_KEY, null);
+  premiumRetryAt = 0;
   update({ mode, fallbackReason: null, fallbackNoticeDismissed: false });
 }
 
@@ -134,9 +136,24 @@ export function setNarrationAccountPlan(plan: string | null | undefined): void {
   accountPlan = plan;
 }
 
+/**
+ * After a premium call fails (any 4xx, 5xx, timeout or network error, #1923), premium is
+ * skipped for this long and every line plays on Standard. Then the next line tries premium
+ * again. Held in memory only, so a new page load tries premium at once.
+ */
+export const PREMIUM_RETRY_AFTER_FAILURE_MS = 5 * 60_000;
+let premiumRetryAt = 0;
+
+/** A premium call failed: use Standard for the next PREMIUM_RETRY_AFTER_FAILURE_MS. */
+export function markPremiumFailed(): void {
+  premiumRetryAt = Date.now() + PREMIUM_RETRY_AFTER_FAILURE_MS;
+  logger.warn('Premium voice failed; using Standard voice until the retry window ends');
+}
+
 /** True when segments should come from the Standard voice right now. */
 export function isStandardVoiceActive(): boolean {
   if (status.fallbackReason !== null) return true;
+  if (Date.now() < premiumRetryAt) return true;
   if (status.mode === 'standard') return true;
   if (!planDefaultsToPremiumVoice(accountPlan)) return true;
   return false;

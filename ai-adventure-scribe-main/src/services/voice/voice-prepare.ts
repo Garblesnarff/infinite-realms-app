@@ -14,3 +14,7 @@ export const VOICE_PREPARE_TIMEOUT_MESSAGE = 'Voice took too long to prepare';
 
 /** Toast title, announced once per page load, when a clip comes from Standard instead of premium. */
 export const STANDARD_FALLBACK_NOTICE_TITLE = 'Using the standard voice';
+
+/** Toast text for the same notice (#1923). */
+export const STANDARD_FALLBACK_NOTICE_DESCRIPTION =
+  'Premium voice is not available right now. Using the standard voice.';
