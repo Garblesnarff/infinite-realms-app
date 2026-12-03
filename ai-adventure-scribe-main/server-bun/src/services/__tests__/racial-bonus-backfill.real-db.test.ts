@@ -68,30 +68,61 @@ describeWithDb('racial-bonus backfill apply, twice, on a real database (#253)', 
   let seededIds: string[] = [];
   let previousDatabaseUrl: string | undefined;
 
+  /**
+   * One page of a table, as real rows scoped to this suite. Fixed statements (no string-built
+   * SQL): the script's `columns` argument is ignored, so a page holds every column, a superset of
+   * what the script reads. Pages are ordered by a unique key, as the script asks.
+   */
+  async function readPage(table: string, offset: number, limit: number): Promise<unknown[]> {
+    const ids = seededIds;
+    switch (table) {
+      case 'characters':
+        return [
+          ...(await sql`SELECT * FROM characters WHERE user_id = ${USER_ID} ORDER BY id OFFSET ${offset} LIMIT ${limit}`),
+        ];
+      case 'character_stats':
+        return [
+          ...(await sql`SELECT * FROM character_stats WHERE character_id = ANY(${ids}::uuid[]) ORDER BY id OFFSET ${offset} LIMIT ${limit}`),
+        ];
+      case 'game_sessions':
+        return [
+          ...(await sql`SELECT * FROM game_sessions WHERE character_id = ANY(${ids}::uuid[]) ORDER BY id OFFSET ${offset} LIMIT ${limit}`),
+        ];
+      case 'character_equipment':
+        return [
+          ...(await sql`SELECT * FROM character_equipment WHERE character_id = ANY(${ids}::uuid[]) ORDER BY id OFFSET ${offset} LIMIT ${limit}`),
+        ];
+      case 'inventory_items':
+        return [
+          ...(await sql`SELECT * FROM inventory_items WHERE character_id = ANY(${ids}::uuid[]) ORDER BY id OFFSET ${offset} LIMIT ${limit}`),
+        ];
+      case 'character_subclasses':
+        return [
+          ...(await sql`SELECT * FROM character_subclasses WHERE character_id = ANY(${ids}::uuid[]) ORDER BY id OFFSET ${offset} LIMIT ${limit}`),
+        ];
+      case 'data_repairs':
+        return [
+          ...(await sql`SELECT * FROM data_repairs WHERE character_id = ANY(${ids}::uuid[]) ORDER BY character_id OFFSET ${offset} LIMIT ${limit}`),
+        ];
+      case 'starter_character_templates':
+        return [
+          ...(await sql`SELECT * FROM starter_character_templates ORDER BY id OFFSET ${offset} LIMIT ${limit}`),
+        ];
+      default:
+        throw new Error(`readPage: unexpected table ${table}`);
+    }
+  }
+
   /** A Supabase-shaped read client over real SELECTs, limited to this suite's rows. */
   const readClient = () =>
     ({
       from: (table: string) => ({
-        select: (columns: string) => ({
-          order: (orderBy: string) => ({
-            range: async (from: number, to: number) => {
-              const scoped: Record<string, string> = {
-                characters: 'user_id = $1',
-                character_stats: 'character_id = ANY($1::uuid[])',
-                game_sessions: 'character_id = ANY($1::uuid[])',
-                character_equipment: 'character_id = ANY($1::uuid[])',
-                inventory_items: 'character_id = ANY($1::uuid[])',
-                character_subclasses: 'character_id = ANY($1::uuid[])',
-                data_repairs: 'character_id = ANY($1::uuid[])',
-              };
-              const where = scoped[table];
-              const params = where ? [table === 'characters' ? USER_ID : seededIds] : [];
-              const data = await sql.unsafe(
-                `SELECT ${columns} FROM ${table} ${where ? `WHERE ${where}` : ''} ORDER BY ${orderBy} OFFSET ${from} LIMIT ${to - from + 1}`,
-                params as never,
-              );
-              return { data: [...data], error: null };
-            },
+        select: (_columns: string) => ({
+          order: (_orderBy: string) => ({
+            range: async (from: number, to: number) => ({
+              data: await readPage(table, from, to - from + 1),
+              error: null,
+            }),
           }),
         }),
       }),
