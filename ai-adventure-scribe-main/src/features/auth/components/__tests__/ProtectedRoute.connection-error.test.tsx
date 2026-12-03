@@ -56,6 +56,34 @@ describe('ProtectedRoute connection error (#565)', () => {
     expect(refreshAuth).toHaveBeenCalledTimes(1);
   });
 
+  it('shows a connection notice over the game after transient refresh gives up (#33)', () => {
+    const rearmTransientRefresh = vi.fn();
+    useAuthMock.mockReturnValue({
+      ...baseAuth,
+      user: { id: 'u1', email: 'player@example.com' },
+      transientRefreshPaused: true,
+      rearmTransientRefresh,
+    });
+
+    render(
+      <ProtectedRoute>
+        <div>app</div>
+      </ProtectedRoute>,
+    );
+
+    expect(screen.getByText('app')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Connection problem. Your sign-in is still saved.',
+    );
+    expect(
+      screen.queryByRole('button', { name: /sign in or create an account/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Your session ended, sign in again')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(rearmTransientRefresh).toHaveBeenCalledTimes(1);
+  });
+
   it('still renders children once the user is set, even with a stale connectionError', () => {
     useAuthMock.mockReturnValue({
       ...baseAuth,

@@ -12,7 +12,15 @@ interface ProtectedRouteProps {
 }
 
 const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
-  const { user, loading, sessionEnded, connectionError, refreshAuth } = useAuth();
+  const {
+    user,
+    loading,
+    sessionEnded,
+    connectionError,
+    refreshAuth,
+    transientRefreshPaused,
+    rearmTransientRefresh,
+  } = useAuth();
 
   if (loading) {
     return (
@@ -57,7 +65,27 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
     );
   }
 
-  return <>{children}</>;
+  return (
+    <>
+      {transientRefreshPaused && (
+        <div
+          role="status"
+          className="border-b border-amber-400/40 bg-amber-950 px-4 py-3 text-center text-sm font-medium text-amber-100"
+        >
+          Connection problem. Your sign-in is still saved.
+          <Button
+            onClick={() => rearmTransientRefresh()}
+            variant="outline"
+            size="sm"
+            className="ml-3"
+          >
+            Try again
+          </Button>
+        </div>
+      )}
+      {children}
+    </>
+  );
 };
 
 export default ProtectedRoute;
