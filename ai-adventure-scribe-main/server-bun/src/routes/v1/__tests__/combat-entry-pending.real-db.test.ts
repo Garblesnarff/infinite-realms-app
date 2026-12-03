@@ -31,6 +31,10 @@ import {
   npcs,
 } from '../../../../../db/schema/index';
 import {
+  COMBAT_INTENT_NO_EVENT_CONTEXT,
+  COMBAT_INTENT_NO_EVENT_LINE,
+} from '../../../../../shared/combat-intent-no-event-line';
+import {
   closeRealDb,
   describeWithDb,
   hasRealDb,
@@ -119,6 +123,7 @@ mock.module('../../../services/llm-provider-service.js', () => ({
 const { createRequestPipelineApp } = await importWithRealDb(
   () => import('../../../http-pipeline.js'),
 );
+const { logger } = await importWithRealDb(() => import('../../../lib/logger.js'));
 const { llmRoutes } = await importWithRealDb(() => import('../llm.js'));
 const { createCombatEntryRoutes } = await importWithRealDb(() => import('../combat/entry.js'));
 const { intentRoutes } = await importWithRealDb(() => import('../combat/intents.js'));
@@ -393,64 +398,151 @@ describeWithDb('pending combat entry seats, dedupes, and is polled (#913)', () =
     }
   });
 
-  // #1908: reconstruct the two prose-only envelopes from the recorded excerpts.
+  const noEventEnvelope = (text: string): string =>
+    JSON.stringify({
+      ...JSON.parse(dmText()),
+      text,
+      combat_transition: 'none',
+      scene_spec: null,
+      combatants: [],
+      roll_requests: [],
+    });
+
+  const observeNoEventGuard = (
+    mode?: 'enforce',
+  ): {
+    logs: () => unknown[];
+    restore: () => void;
+  } => {
+    const previous = process.env.COMBAT_INTENT_NO_EVENT_GUARD;
+    if (mode) process.env.COMBAT_INTENT_NO_EVENT_GUARD = mode;
+    else delete process.env.COMBAT_INTENT_NO_EVENT_GUARD;
+    const info = spyOn(logger, 'info');
+    return {
+      logs: () =>
+        info.mock.calls.flatMap(([entry]) =>
+          entry &&
+          typeof entry === 'object' &&
+          (entry as { msg?: string }).msg === 'COMBAT_INTENT_NO_ENGINE_EVENT'
+            ? [entry]
+            : [],
+        ),
+      restore: () => {
+        info.mockRestore();
+        if (previous === undefined) delete process.env.COMBAT_INTENT_NO_EVENT_GUARD;
+        else process.env.COMBAT_INTENT_NO_EVENT_GUARD = previous;
+      },
+    };
+  };
+
   test.each([
     [
       'I draw my longsword and strike at the warmest fossil in the wall.',
-      'The blade bites through. The fossils start to move, joints flexing.',
-      'The fossils start to move, joints flexing.',
+      'The blade bites through. The fossils start to move.',
+      'combat_intent',
     ],
     [
       'Press my shield forward and hold the line.',
-      'The fossils keep moving. You drive it into the oncoming bones. A rib plate splits.',
-      'The fossils keep moving.',
+      'The fossils keep moving. A rib plate splits.',
+      'shield_press',
     ],
-    [
-      'I strike at the rope with my sword.',
-      'The blade bites through the rope. The pulley starts to move.',
-      'The blade bites through the rope. The pulley starts to move.',
-    ],
-  ])('persists only supported narration for %s', async (input, narration, accepted) => {
-    const messageId = crypto.randomUUID();
-    const envelope = await generateWithDmReply(
-      messageId,
-      sessionId,
-      input,
-      JSON.stringify({
-        ...JSON.parse(dmText()),
-        text: narration,
-        narration_segments: [
-          {
-            type: 'dm',
-            text: narration,
-            voice_category: null,
-          },
-        ],
-        combat_transition: 'none',
-        combatants: [],
-        scene_spec: null,
-        roll_requests: [],
-      }),
-    );
+  ])('#1908 logs and optionally prints a notice for %s', async (input, narration, intentClass) => {
+    for (const mode of [undefined, 'enforce'] as const) {
+      const guard = observeNoEventGuard(mode);
+      const messageId = crypto.randomUUID();
+      const existingRows = new Set((await historyRows()).map((row) => row.id));
+      try {
+        const reply = await generateWithDmReply(
+          messageId,
+          sessionId,
+          input,
+          noEventEnvelope(narration),
+        );
+        expect(reply.text).toBe(narration);
+        expect(reply.combat_entry_pending).toBeUndefined();
+        expect(guard.logs()).toEqual([
+          { msg: 'COMBAT_INTENT_NO_ENGINE_EVENT', sessionId, intentClass },
+        ]);
+        const newRows = (await historyRows()).filter((row) => !existingRows.has(row.id));
+        expect(newRows.map((row) => [row.speakerType, row.message])).toEqual(
+          mode === 'enforce'
+            ? [
+                ['dm', narration],
+                ['system', COMBAT_INTENT_NO_EVENT_LINE],
+              ]
+            : [['dm', narration]],
+        );
+        if (mode === 'enforce')
+          expect(newRows[1]?.context).toMatchObject(COMBAT_INTENT_NO_EVENT_CONTEXT);
+      } finally {
+        guard.restore();
+      }
+    }
+  });
 
-    expect(envelope.text).toBe(accepted);
-    expect(
-      (envelope.narration_segments as Array<{ text: string }>)
-        .map((segment) => segment.text)
-        .join(' '),
-    ).toBe(accepted);
-    expect(envelope.engine_lines ?? []).toEqual([]);
-    expect(envelope.combat_entry_pending).toBeUndefined();
-    expect(envelope.dmReplyPersisted).toBe(true);
-    expect((await historyRows()).find((row) => row.id === messageId)?.message).toBe(accepted);
-    const state = await active();
-    expect(state.combatEntryPending ?? null).toBeNull();
-    expect(
-      await database
-        .select()
-        .from(combatEncounters)
-        .where(eq(combatEncounters.sessionId, sessionId)),
-    ).toEqual([]);
+  test.each(['opening', 'roll', 'active', 'self-harm', 'exploration'] as const)(
+    '#1908 does not log or print a notice on the %s control',
+    async (control) => {
+      const attack = 'I strike at the warmest fossil in the wall.';
+      const input =
+        control === 'self-harm'
+          ? 'I stab myself with my dagger.'
+          : control === 'exploration'
+            ? 'I climb the ladder.'
+            : attack;
+      if (control === 'active') {
+        await generate();
+        expect((await enter()).status).toBe(200);
+      }
+      const prose = noEventEnvelope('The scene continues.');
+      const providerText =
+        control === 'opening'
+          ? dmText()
+          : control === 'roll'
+            ? JSON.stringify({
+                ...JSON.parse(prose),
+                roll_requests: [
+                  { type: 'check', formula: '1d20', purpose: 'Strength check', dc: 12 },
+                ],
+              })
+            : prose;
+      const countNotices = async (): Promise<number> =>
+        (await historyRows()).filter((row) => row.message === COMBAT_INTENT_NO_EVENT_LINE).length;
+      const before = await countNotices();
+      const guard = observeNoEventGuard('enforce');
+      try {
+        const reply = await generateWithDmReply(
+          crypto.randomUUID(),
+          sessionId,
+          input,
+          providerText,
+        );
+        if (control === 'opening') expect(reply.combat_entry_pending).toBeDefined();
+        if (control === 'roll') expect(reply.roll_requests).toHaveLength(1);
+        expect(guard.logs()).toEqual([]);
+        expect(await countNotices()).toBe(before);
+      } finally {
+        guard.restore();
+      }
+    },
+  );
+
+  test('#1908 logs a held reply without leaving an orphan system line', async () => {
+    const guard = observeNoEventGuard('enforce');
+    const before = await historyRows();
+    try {
+      const reply = await generateWithDmReply(
+        crypto.randomUUID(),
+        sessionId,
+        'I strike at the warmest fossil in the wall.',
+        noEventEnvelope('The creature wounds you.'),
+      );
+      expect(reply.dmReplyPersisted).toBe(false);
+      expect(guard.logs()).toHaveLength(1);
+      expect(await historyRows()).toEqual(before);
+    } finally {
+      guard.restore();
+    }
   });
 
   test('the pending entry is in the GET the tab polls', async () => {

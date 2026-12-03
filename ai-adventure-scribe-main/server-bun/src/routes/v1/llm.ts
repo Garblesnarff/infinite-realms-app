@@ -37,6 +37,7 @@ import {
   type DefensiveDeclaration,
   type UntargetedAttackSpell,
 } from '../../services/combat/combat-intent-gate.js';
+import { reportCombatIntentWithoutEngineEvent } from '../../services/combat/combat-intent-no-event.js';
 import { loadCombatIntentActorRoster } from '../../services/combat/combat-intent-roster.js';
 import {
   buildEncounterSizeDirective,
@@ -45,7 +46,6 @@ import {
 import { maybeStartConcentrationAfterReply } from '../../services/combat/spell-cast-concentration.js';
 import {
   applyCombatEntryGate,
-  classifyOpeningOutcomeIntent,
   stripUntargetedInitiativeRollRequests,
   type CombatEntryContext,
 } from '../../services/combat-entry-pipeline.js';
@@ -65,6 +65,7 @@ import {
 } from '../../services/dm/dm-reply-persistence.js';
 import {
   dmResponseSchema,
+  fillPhaseOmissions,
   parseLlmEnvelope,
   rewriteNarrationSegmentsFromEnvelope,
   type DmResponsePhase,
@@ -789,10 +790,6 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         })();
       };
 
-      const playerInput =
-        typeof requestedPlayerInput === 'string'
-          ? requestedPlayerInput
-          : extractPlayerInputFromPrompt(prompt);
       const generateTurn = async (
         canonicalMessageId?: string,
         onToken?: (text: string) => void,
@@ -989,6 +986,10 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         // so requests that never reach a provider call are not logged as turns.
         logPromptSections(prompt, history, sessionId ?? combatEntry?.sessionId, Boolean(dmReply));
 
+        const playerInput =
+          typeof requestedPlayerInput === 'string'
+            ? requestedPlayerInput
+            : extractPlayerInputFromPrompt(prompt);
         // #261: the dying tray's turn arrives as the chat line "Death saving throw."
         // (DEATH_SAVE_TURN_TEXT). The DM must not be asked to narrate it: the engine
         // owns the d20 and the tallies. Resolve the save here so the roll happens on
@@ -2391,6 +2392,16 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           }
         }
 
+        if (dmSessionId) {
+          await reportCombatIntentWithoutEngineEvent({
+            envelope: envelope && fillPhaseOmissions({ ...envelope }, responseSchemaPhase),
+            playerInput,
+            sessionId: dmSessionId,
+            userId,
+            persistedReplyId: dmReplyPersisted ? dmReply?.messageId : undefined,
+          });
+        }
+
         return {
           // #350 FIX round 2: parsed reflects whether the model text actually
           // parsed — the deploy smoke asserts parsed=true, so a hardcoded true
@@ -2486,12 +2497,6 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
             // The client went away; the turn still completes server-side.
           });
         };
-        // Opening attack prose may be repaired once the envelope is available. Keep provider
-        // streaming enabled, but hold its preview until the checked done payload.
-        const holdOpeningPreview =
-          Boolean(combatEntry?.sessionId) &&
-          typeof playerInput === 'string' &&
-          classifyOpeningOutcomeIntent(playerInput) !== null;
         let streamedRaw = '';
         let emittedNarration = '';
         // #633: a rejected attempt's deltas must not stay in the preview. Reset
@@ -2502,7 +2507,6 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           sendEvent({ type: 'reset' });
         };
         const onToken = (delta: string): void => {
-          if (holdOpeningPreview) return;
           streamedRaw += delta;
           const narration = extractPartialNarration(streamedRaw);
           if (

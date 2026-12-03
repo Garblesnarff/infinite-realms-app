@@ -186,44 +186,31 @@ describe('POST /v1/llm/generate — combat entry gate', () => {
     warningLogs.length = 0;
   });
 
-  it.each([
-    [
-      'I draw my longsword and strike at the skeleton.',
-      'The blade bites through. The skeletons start to move, joints flexing.',
-      'The skeletons start to move, joints flexing.',
-      [],
-    ],
-    [
-      'Press my shield forward and hold the line.',
-      'The skeletons keep moving. You drive it into the oncoming bones. A rib plate splits.',
-      'The skeletons keep moving.',
-      [],
-    ],
-    ['I climb the ladder.', 'The lantern swings.', 'The lantern swings.', ['The lantern swings.']],
-  ])('streams only eligible preview text for %s', async (input, rawText, acceptedText, deltas) => {
+  it('streams the DM preview for an attack with no structured outcome', async () => {
+    const narration = 'The blade bites through. The fossils start to move, joints flexing.';
     generatedResult = {
-      text: dmEnvelope({ text: rawText }),
+      text: dmEnvelope({ text: narration }),
       provider: 'openrouter',
       model: 'test/model',
     };
     const response = await generate({
-      prompt: input,
-      player_input: input,
+      prompt: 'I attack the fossil.',
+      player_input: 'I attack the fossil.',
       combatEntry: COMBAT_ENTRY,
       stream: true,
     });
+
     expect(response.status).toBe(200);
     const events = (await response.text())
       .split('\n\n')
       .filter((event) => event.startsWith('data: '))
       .map((event) => JSON.parse(event.slice(6)));
-    expect(events.filter((event) => event.type === 'delta').map((event) => event.text)).toEqual(
-      deltas,
+    expect(events.filter((event) => event.type === 'delta').map((event) => event.text)).toEqual([
+      narration,
+    ]);
+    expect(JSON.parse(events.find((event) => event.type === 'done').payload.text).text).toBe(
+      narration,
     );
-    const done = events.find((event) => event.type === 'done');
-    expect(JSON.parse(done.payload.text).text).toBe(acceptedText);
-    expect(generatedInputs).toHaveLength(1);
-    expect(generatedInputs[0]?.onToken).toBeFunction();
   });
 
   it('returns a pending entry for a hostile turn without seating an encounter', async () => {
