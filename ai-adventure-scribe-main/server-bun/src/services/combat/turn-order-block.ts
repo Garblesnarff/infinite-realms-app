@@ -62,7 +62,7 @@ export async function buildTurnOrderBlock(sessionId: string, userId: string): Pr
         vital === 'dying'
           ? ` UNCONSCIOUS and DYING (${hydrated.status?.deathSavesSuccesses ?? 0} death save ` +
             `successes, ${hydrated.status?.deathSavesFailures ?? 0} failures) — not dead`
-          : vital === 'stabilized'
+          : vital === 'stabilized' || vital === 'unconscious'
             ? ' UNCONSCIOUS but STABILISED — no longer dying, cannot act'
             : vital === 'dead'
               ? ' DEAD'
@@ -72,7 +72,8 @@ export async function buildTurnOrderBlock(sessionId: string, userId: string): Pr
       const entity = map ? resolveEntityRef(map.entities, participant.id) : null;
       const slug = entity ? entitySlug(entity) : slugify(participant.name ?? participant.id);
       const isCurrent = currentId !== null && participant.id === currentId;
-      const action = hydrated.actionUsed ? 'action:SPENT' : 'action:available';
+      const action =
+        vital === 'unconscious' || hydrated.actionUsed ? 'action:SPENT' : 'action:available';
       const bonus = hydrated.bonusActionUsed ? ' bonus:SPENT' : '';
       // The end-of-combat guard reads this block at generation time (#2563): without a
       // role marker it cannot tell the player or an ally from a hostile, and a standing

@@ -864,6 +864,7 @@ export class CombatAttackService {
 
     const weaponInUse = weaponAtDistance(weapon, geometry?.distanceFeet);
     const attackTypeInUse = weaponInUse !== weapon ? 'melee' : input.attackType;
+    const isMeleeWeaponAttack = attackTypeInUse === 'melee' && !weaponInUse.ranged;
 
     if (!rules.legal) {
       if (rules.refusal === 'out_of_range') {
@@ -884,7 +885,6 @@ export class CombatAttackService {
     if (input.divineSmiteSlotLevel !== undefined) {
       const slotLevel = input.divineSmiteSlotLevel;
       const attackerIsPaladin = !!attackerClassName?.toLowerCase().includes('paladin');
-      const isMeleeWeaponAttack = attackTypeInUse === 'melee' && !weaponInUse.ranged;
       // The slot row is read only once the Paladin and melee checks pass, so a refused attack
       // writes no row. It is the row the spend reads, derived from class progression when
       // missing (#2459), so the check and useSpellSlot never disagree on where a slot lives.
@@ -1197,6 +1197,10 @@ export class CombatAttackService {
             // crit against a downed creature costs it two death-save failures rather than
             // one, and the per-hit safety cap treats a crit differently from an ordinary hit.
             isCriticalHit: isCrit,
+            knockout:
+              input.knockout === true &&
+              attackerData.participant.participantType === 'player' &&
+              isMeleeWeaponAttack,
           },
           userId,
           targetParticipant,
@@ -2121,6 +2125,10 @@ export class CombatAttackService {
                   ignoreResistances: true, // Already applied in damage calculation
                   ignoreImmunities: true, // Already applied in damage calculation
                   isCriticalHit: spellIsCrit,
+                  knockout:
+                    input.knockout === true &&
+                    casterData.participant.participantType === 'player' &&
+                    spell.attackType === 'melee',
                 },
                 userId,
                 targetParticipant,

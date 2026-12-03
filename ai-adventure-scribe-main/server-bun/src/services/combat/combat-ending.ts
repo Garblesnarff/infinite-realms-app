@@ -185,14 +185,12 @@ async function recordCombatNarrativeFacts(
   // The roster read stands apart from the ledger writes below: the caller leaves
   // the dead in the DM's tactical facts from these names (#919), and a ledger
   // failure must not take the names down with it.
-  let deadParticipants: Awaited<
+  let participants: Awaited<
     ReturnType<typeof CombatEncounterService.getCombatState>
   >['participants'];
   try {
     const state = await CombatEncounterService.getCombatState(encounterId, userId);
-    deadParticipants = state.participants.filter(
-      (participant) => vitalStateOf(participant as unknown as VitalsInput) === 'dead',
-    );
+    participants = state.participants;
   } catch (error) {
     logger.warn({
       msg: 'NARRATIVE_FACT_WRITE_FAILED',
@@ -206,15 +204,20 @@ async function recordCombatNarrativeFacts(
     });
     return [];
   }
+  const outcomes = participants.map((participant) => ({
+    participant,
+    state: vitalStateOf(participant as unknown as VitalsInput),
+  }));
   try {
-    for (const participant of deadParticipants) {
+    for (const { participant, state } of outcomes) {
+      if (state !== 'dead' && state !== 'unconscious') continue;
       await NarrativeLedgerService.assertFact(
         {
           sessionId,
           subjectType: participant.participantType === 'player' ? 'party' : 'npc',
           subjectName: participant.name,
           predicate: 'status',
-          value: { state: 'dead', encounterId },
+          value: { state, encounterId },
           knownBy: ['dm'],
           source: 'engine',
         },
@@ -264,7 +267,10 @@ async function recordCombatNarrativeFacts(
       error: error instanceof Error ? error.message : String(error),
     });
   }
-  return deadParticipants.map((participant) => participant.name).filter(Boolean);
+  return outcomes
+    .filter(({ state }) => state === 'dead')
+    .map(({ participant }) => participant.name)
+    .filter(Boolean);
 }
 
 /**

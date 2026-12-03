@@ -14,7 +14,7 @@ import { useCombat } from '@/contexts/CombatContext';
 import { useCombatActionHandlers } from '@/hooks/combat/use-combat-action-handlers';
 import { useCombatMechanics } from '@/hooks/use-combat-mechanics';
 
-export const useCombatActions = (_isDM: boolean = false) => {
+export const useCombatActions = () => {
   const { state, endCombat, nextTurn, refreshCombatState } = useCombat();
 
   const { state: characterState } = useCharacter();

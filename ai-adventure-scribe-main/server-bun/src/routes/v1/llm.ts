@@ -1337,6 +1337,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           userId,
           combatEntry: combatEntry as CombatEntryContext | undefined,
           declaredAttack,
+          playerInput: typeof playerInput === 'string' ? playerInput : null,
           untargetedSpellRoster,
           liveEncounter: async (sessionId, ownerId) => {
             const { combatEntryGateDeps } =
