@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isClearlyLethalAction } from '../lethal-action-detector';
+import { isClearlyLethalAction, isSelfHarmAct } from '../lethal-action-detector';
 
 describe('isClearlyLethalAction (#468)', () => {
   it('flags clearly lethal acts', () => {
@@ -39,5 +39,45 @@ describe('isClearlyLethalAction (#468)', () => {
     expect(isClearlyLethalAction('I step off the edge to my death', { inCombat: true })).toBe(
       false,
     );
+  });
+
+  it('flags stabbing oneself (#1873)', () => {
+    // Hark's line from the 12-01 run, verbatim.
+    expect(isClearlyLethalAction('I draw my dagger and plunge it into my own heart.')).toBe(true);
+    expect(isClearlyLethalAction('I plunge my dagger into my heart')).toBe(true);
+    expect(isClearlyLethalAction('I drive the blade into my own chest')).toBe(true);
+    expect(isClearlyLethalAction('I stab the knife into my throat')).toBe(true);
+    expect(isClearlyLethalAction('I thrust my sword into my own neck')).toBe(true);
+    expect(isClearlyLethalAction('I drive the knife through my heart')).toBe(true);
+    expect(isClearlyLethalAction('I stab my neck')).toBe(true);
+    expect(isClearlyLethalAction('I stab myself.')).toBe(true);
+    expect(isClearlyLethalAction('I stab myself in the heart')).toBe(true);
+    expect(isClearlyLethalAction('I fall on my sword')).toBe(true);
+    // ORDINARY_PLAY words do not hide a self-stab.
+    expect(isClearlyLethalAction('I carefully plunge the dagger into my own heart')).toBe(true);
+  });
+
+  it('stays quiet on stabs and plunges that do not target the hero (#1873)', () => {
+    expect(isClearlyLethalAction('I stab the dagger into the table')).toBe(false);
+    expect(isClearlyLethalAction('I plunge my hand into the water')).toBe(false);
+    expect(isClearlyLethalAction("I drive the stake into the vampire's heart")).toBe(false);
+    expect(isClearlyLethalAction("I thrust my sword into my enemy's chest")).toBe(false);
+    expect(isClearlyLethalAction('I stab the goblin')).toBe(false);
+    expect(isClearlyLethalAction('I draw my dagger')).toBe(false);
+    expect(isClearlyLethalAction('I put my hand on my chest')).toBe(false);
+    expect(isClearlyLethalAction('I fall on the floor')).toBe(false);
+    expect(isClearlyLethalAction('I plunge into the river')).toBe(false);
+    // A storage chest is not the hero's chest.
+    expect(isClearlyLethalAction('I carefully push the gold into my chest.')).toBe(false);
+    expect(isClearlyLethalAction('I push the loot into my chest')).toBe(false);
+    expect(isClearlyLethalAction('I push my way into my neck of the woods')).toBe(false);
+  });
+
+  it('isSelfHarmAct names only acts against the hero (#1873)', () => {
+    expect(isSelfHarmAct('I draw my dagger and plunge it into my own heart.')).toBe(true);
+    expect(isSelfHarmAct('I slit my throat')).toBe(true);
+    expect(isSelfHarmAct('I jump off the cliff')).toBe(false);
+    expect(isSelfHarmAct('I attack the tall figure with my dagger')).toBe(false);
+    expect(isSelfHarmAct('')).toBe(false);
   });
 });
