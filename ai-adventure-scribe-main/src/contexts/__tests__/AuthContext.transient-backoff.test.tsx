@@ -14,6 +14,7 @@ import {
   isSessionEnded,
   loadCachedSession,
   persistSession,
+  SESSION_STORAGE_KEY,
 } from '@/services/auth/TokenService';
 
 vi.mock('@/lib/logger', () => ({
@@ -112,6 +113,65 @@ describe('AuthContext transient refresh backoff (#33)', () => {
 
   function installSession(accessToken: string): void {
     persistSession({ access_token: accessToken, refresh_token: 'old-refresh' });
+  }
+
+  /** Another tab's storage write. jsdom sometimes lacks StorageEvent. */
+  function dispatchStorage(key: string, newValue: string, oldValue: string | null): void {
+    let event: StorageEvent;
+    try {
+      event = new StorageEvent('storage', {
+        key,
+        newValue,
+        oldValue,
+        storageArea: window.localStorage,
+      });
+    } catch {
+      event = new window.Event('storage') as StorageEvent;
+      Object.defineProperties(event, {
+        key: { value: key },
+        newValue: { value: newValue },
+        oldValue: { value: oldValue },
+      });
+    }
+    act(() => {
+      window.dispatchEvent(event);
+    });
+  }
+
+  /** Walk the 2s/4s/8s/16s chain until the fifth 502 pauses the notice. */
+  async function signInUntilPaused(): Promise<string> {
+    const expiringToken = tokenWithExpiry(360);
+    installSession(expiringToken);
+    const fetchMock = global.fetch as unknown as ReturnType<typeof vi.fn>;
+    fetchMock.mockImplementation((url: string) => {
+      if (String(url).includes('/api/trpc/auth.me')) {
+        return Promise.resolve(jsonResponse(200, signedIn));
+      }
+      if (String(url).includes('/v1/auth/refresh')) {
+        refreshAttempts += 1;
+        return Promise.resolve(jsonResponse(502));
+      }
+      return Promise.resolve(jsonResponse(404));
+    });
+
+    render(
+      <AuthProvider>
+        <ProtectedRoute>
+          <Probe />
+        </ProtectedRoute>
+      </AuthProvider>,
+    );
+    await flush();
+    const refreshDelay = getTokenExpiry(expiringToken)! - 2 * 60 * 1000 - Date.now();
+    await advance(refreshDelay);
+    await advance(100);
+    await advance(33_000);
+    expect(refreshAttempts).toBe(5);
+    expect(probeState().transientRefreshPaused).toBe(true);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Connection problem. Your sign-in is still saved.',
+    );
+    return expiringToken;
   }
 
   it('stops after five transient failures and keeps the signed-in game', async () => {
@@ -273,5 +333,37 @@ describe('AuthContext transient refresh backoff (#33)', () => {
 
     await advance(10_000);
     expect(refreshAttempts).toBe(1);
+  });
+
+  it('clears the notice when another tab stores a fresh token', async () => {
+    const expiringToken = await signInUntilPaused();
+    const fresh = tokenWithExpiry(3_600);
+    dispatchStorage(
+      SESSION_STORAGE_KEY,
+      JSON.stringify({ access_token: fresh, refresh_token: 'other-tab-refresh' }),
+      JSON.stringify({ access_token: expiringToken, refresh_token: 'old-refresh' }),
+    );
+    await flush();
+
+    expect(probeState().transientRefreshPaused).toBe(false);
+    expect(probeState().userEmail).toBe('player@example.com');
+    expect(probeState().sessionEnded).toBe(false);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByTestId('probe')).toBeInTheDocument();
+    expect(refreshAttempts).toBe(5);
+  });
+
+  it('restarts the refresh when the browser comes online', async () => {
+    await signInUntilPaused();
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    await flush();
+    await advance(2_000);
+
+    expect(refreshAttempts).toBe(6);
+    expect(probeState().transientRefreshPaused).toBe(false);
+    expect(probeState().userEmail).toBe('player@example.com');
+    expect(probeState().sessionEnded).toBe(false);
   });
 });

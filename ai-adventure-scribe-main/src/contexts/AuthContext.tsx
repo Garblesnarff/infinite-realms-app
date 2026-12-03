@@ -420,6 +420,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       } else if (!isTokenExpiringSoon(activeSession.access_token)) {
         reportRefreshSkip('not_due', activeSession.access_token);
+        // A fresh token from another tab restarts this effect. The new
+        // closure's pause flag starts false, so the React notice would stay
+        // up — and Try again would look dead — unless this return clears it.
+        transientFailureCount = 0;
+        transientPaused = false;
+        retryDelayMs = null;
+        setTransientRefreshPaused(false);
         return;
       }
 
@@ -524,8 +531,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         void checkAndRefresh('event').finally(scheduleRefreshCheck);
       }
     };
+    const handleOnline = (): void => {
+      void checkAndRefresh('event').finally(scheduleRefreshCheck);
+    };
     window.addEventListener('focus', handleFocus);
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('online', handleOnline);
     rearmTransientRefreshRef.current = () => {
       void checkAndRefresh('event').finally(scheduleRefreshCheck);
     };
@@ -535,6 +546,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (refreshTimer !== null) window.clearTimeout(refreshTimer);
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('online', handleOnline);
     };
   }, [endSession, hasAccessToken, hasRefreshToken, session?.access_token, sessionEnded]);
 
