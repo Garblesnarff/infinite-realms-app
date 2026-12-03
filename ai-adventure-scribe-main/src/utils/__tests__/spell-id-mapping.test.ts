@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import { RETIRED_SPELL_UUIDS } from '../../../shared/spell-aliases';
+import { RETIRED_SPELL_ID_TO_CANONICAL, RETIRED_SPELL_UUIDS } from '../../../shared/spell-aliases';
 import { WIZARD_SPELLBOOK_SAVE_1896 } from '../../../shared/test-fixtures/wizard-spellbook-save-1896';
 import {
   convertSpellIdsToDatabase,
@@ -227,5 +227,15 @@ describe('spell-id-mapping', () => {
       }
       expect(logger.warn).not.toHaveBeenCalled();
     });
+  });
+
+  it('one retired-spell source: the server map and the client map name the same spells (#1909)', () => {
+    const retiredIds = Object.keys(RETIRED_SPELL_UUIDS);
+    expect(Object.keys(RETIRED_SPELL_ID_TO_CANONICAL)).toEqual(retiredIds);
+    for (const retiredId of retiredIds) {
+      expect(RETIRED_SPELL_ID_TO_CANONICAL[retiredId]).toBe(
+        SPELL_ID_MAPPING[RETIRED_SPELL_UUIDS[retiredId]],
+      );
+    }
   });
 });
