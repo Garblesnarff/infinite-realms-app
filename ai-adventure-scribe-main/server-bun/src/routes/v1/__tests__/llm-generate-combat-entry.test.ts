@@ -77,6 +77,7 @@ mock.module('../../../services/llm-provider-service.js', () => ({
   LLMProviderService: {
     generate: async (input: Record<string, unknown>) => {
       generatedInputs.push(input);
+      if (typeof input.onToken === 'function') input.onToken(generatedResult.text);
       return generatedResult;
     },
   },
@@ -183,6 +184,46 @@ describe('POST /v1/llm/generate — combat entry gate', () => {
     sizingDifficulty = null;
     infoLogs.length = 0;
     warningLogs.length = 0;
+  });
+
+  it.each([
+    [
+      'I draw my longsword and strike at the skeleton.',
+      'The blade bites through. The skeletons start to move, joints flexing.',
+      'The skeletons start to move, joints flexing.',
+      [],
+    ],
+    [
+      'Press my shield forward and hold the line.',
+      'The skeletons keep moving. You drive it into the oncoming bones. A rib plate splits.',
+      'The skeletons keep moving.',
+      [],
+    ],
+    ['I climb the ladder.', 'The lantern swings.', 'The lantern swings.', ['The lantern swings.']],
+  ])('streams only eligible preview text for %s', async (input, rawText, acceptedText, deltas) => {
+    generatedResult = {
+      text: dmEnvelope({ text: rawText }),
+      provider: 'openrouter',
+      model: 'test/model',
+    };
+    const response = await generate({
+      prompt: input,
+      player_input: input,
+      combatEntry: COMBAT_ENTRY,
+      stream: true,
+    });
+    expect(response.status).toBe(200);
+    const events = (await response.text())
+      .split('\n\n')
+      .filter((event) => event.startsWith('data: '))
+      .map((event) => JSON.parse(event.slice(6)));
+    expect(events.filter((event) => event.type === 'delta').map((event) => event.text)).toEqual(
+      deltas,
+    );
+    const done = events.find((event) => event.type === 'done');
+    expect(JSON.parse(done.payload.text).text).toBe(acceptedText);
+    expect(generatedInputs).toHaveLength(1);
+    expect(generatedInputs[0]?.onToken).toBeFunction();
   });
 
   it('returns a pending entry for a hostile turn without seating an encounter', async () => {

@@ -147,6 +147,12 @@ const anatomyBreakPattern =
 const shieldImpactPattern = /\byou\s+drive\s+(?:it|(?:your|the) shield)\s+into\b/gi;
 const shieldPressPattern = /\b(?:press|drive|push|brace)\b[^.!?]*\b(?:my|the) shield\b/i;
 
+export function classifyOpeningOutcomeIntent(playerInput: string): 'attack' | 'shield' | null {
+  if (isSelfHarmAct(playerInput)) return null;
+  if (looksLikeCombatIntent(playerInput)) return 'attack';
+  return shieldPressPattern.test(playerInput) ? 'shield' : null;
+}
+
 function suppressUnresolvedOpeningOutcome(
   result: LLMResponse,
   envelope: Record<string, unknown>,
@@ -156,18 +162,17 @@ function suppressUnresolvedOpeningOutcome(
   if (
     typeof text !== 'string' ||
     envelope.combat_transition !== 'none' ||
-    (Array.isArray(envelope.roll_requests) && envelope.roll_requests.length > 0) ||
-    isSelfHarmAct(playerInput)
+    (Array.isArray(envelope.roll_requests) && envelope.roll_requests.length > 0)
   ) {
     return result;
   }
 
-  const attacking = looksLikeCombatIntent(playerInput);
-  if (!attacking && !shieldPressPattern.test(playerInput)) return result;
-  if (!animatedTargetPattern.test(text)) return result;
-  const patterns = attacking
-    ? [weaponImpactPattern, anatomyBreakPattern]
-    : [shieldImpactPattern, anatomyBreakPattern];
+  const intent = classifyOpeningOutcomeIntent(playerInput);
+  if (!intent || !animatedTargetPattern.test(text)) return result;
+  const patterns =
+    intent === 'attack'
+      ? [weaponImpactPattern, anatomyBreakPattern]
+      : [shieldImpactPattern, anatomyBreakPattern];
   const claims = patterns.flatMap((pattern) =>
     Array.from(text.matchAll(pattern), (match) => ({ match: match[0], index: match.index })),
   );
