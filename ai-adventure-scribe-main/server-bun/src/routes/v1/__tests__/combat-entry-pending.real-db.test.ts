@@ -244,15 +244,17 @@ describeWithDb('pending combat entry seats, dedupes, and is polled (#913)', () =
   const generateWithDmReply = async (
     messageId: string,
     targetSessionId = sessionId,
+    playerInput = 'Continue the scene.',
+    providerText = dmText(),
   ): Promise<Record<string, unknown>> => {
-    generatedResult = { text: dmText(), provider: 'openrouter', model: 'test/model' };
+    generatedResult = { text: providerText, provider: 'openrouter', model: 'test/model' };
     const response = await app!.handle(
       new Request('http://localhost/v1/llm/generate', {
         method: 'POST',
         headers: { authorization: 'Bearer test', 'content-type': 'application/json' },
         body: JSON.stringify({
           prompt: 'Continue the scene.',
-          player_input: 'Continue the scene.',
+          player_input: playerInput,
           sessionId: targetSessionId,
           combatEntry: { sessionId: targetSessionId, player },
           dmReply: { messageId, inCombat: false },
@@ -389,6 +391,66 @@ describeWithDb('pending combat entry seats, dedupes, and is polled (#913)', () =
     } finally {
       await closeRealDb();
     }
+  });
+
+  // #1908: reconstruct the two prose-only envelopes from the recorded excerpts.
+  test.each([
+    [
+      'I draw my longsword and strike at the warmest fossil in the wall.',
+      'The blade bites through. The fossils start to move, joints flexing.',
+      'The fossils start to move, joints flexing.',
+    ],
+    [
+      'Press my shield forward and hold the line.',
+      'The fossils keep moving. You drive it into the oncoming bones. A rib plate splits.',
+      'The fossils keep moving.',
+    ],
+    [
+      'I strike at the rope with my sword.',
+      'The blade bites through the rope. The pulley starts to move.',
+      'The blade bites through the rope. The pulley starts to move.',
+    ],
+  ])('persists only supported narration for %s', async (input, narration, accepted) => {
+    const messageId = crypto.randomUUID();
+    const envelope = await generateWithDmReply(
+      messageId,
+      sessionId,
+      input,
+      JSON.stringify({
+        ...JSON.parse(dmText()),
+        text: narration,
+        narration_segments: [
+          {
+            type: 'dm',
+            text: narration,
+            voice_category: null,
+          },
+        ],
+        combat_transition: 'none',
+        combatants: [],
+        scene_spec: null,
+        roll_requests: [],
+      }),
+    );
+
+    expect(envelope.text).toBe(accepted);
+    expect(
+      (envelope.narration_segments as Array<{ text: string }>)
+        .map((segment) => segment.text)
+        .join(' '),
+    ).toBe(accepted);
+    expect(envelope.engine_lines ?? []).toEqual([]);
+    expect(envelope.combat_entry_pending).toBeUndefined();
+    expect(envelope.dmReplyPersisted).toBe(true);
+    expect((await historyRows()).find((row) => row.id === messageId)?.message).toBe(accepted);
+    const state = await active();
+    expect(state.combatEntryPending ?? null).toBeNull();
+    expect(
+      await database
+        .select()
+        .from(combatEncounters)
+        .where(eq(combatEncounters.sessionId, sessionId)),
+    ).toEqual([]);
   });
 
   test('the pending entry is in the GET the tab polls', async () => {

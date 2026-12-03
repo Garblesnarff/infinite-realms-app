@@ -23,6 +23,7 @@ import {
   synthesizeSceneSpec,
 } from './combat/combat-entry-gate.js';
 import { nameUnresolvedCombatants } from './combat/combat-entry-unnamed-hostile.js';
+import { looksLikeCombatIntent } from './combat/combat-intent-gate.js';
 import { expandDerivedCombatants } from './combat/encounter-sizing.js';
 import {
   actorKeyOf,
@@ -31,6 +32,7 @@ import {
 } from './combat/pending-combat-entry.js';
 import { sanitizeSceneSpec as defaultSanitizeSceneSpec } from './combat/scene-spec-sanitizer.js';
 import { isSelfHarmAct } from '../../../shared/lethal-action-detector';
+import { spliceContradictingSentences } from '../../../shared/narration-harm';
 import { isUnresolvedNpcName } from '../../../shared/unresolved-creature-name';
 import { logger } from '../lib/logger.js';
 
@@ -133,6 +135,56 @@ export function stripUntargetedInitiativeRollRequests(
 
 const declaredCombatOutcomePattern =
   /\b(?:hits?|strikes?|punch(?:es|ed)?|slashes?|stabs?|shoots?|fires?|deals?|damage|wounds?|bleeds?|falls?|collapses?|dies?|slain)\b/i;
+
+// Require a committed weapon impact or anatomical break in the context of a
+// declared attack or shield press. Motion alone also describes exploration.
+const weaponImpactPattern =
+  /\b(?:blade|sword|axe|dagger|spear)\s+(?:bites? (?:through|into)|cuts? (?:through|into)|pierces?|drives? into)\b/gi;
+const animatedTargetPattern =
+  /\b(?:joints? flex\w*|(?:bones|skeletons|remains|fossils)\s+(?:(?:start|begin) to move|keep moving|stir))\b/i;
+const anatomyBreakPattern =
+  /\b(?:ribs?(?: plates?)?|bones?|skulls?)\s+(?:splits?|shatters?|fractures?|breaks?)\b/gi;
+const shieldImpactPattern = /\byou\s+drive\s+(?:it|(?:your|the) shield)\s+into\b/gi;
+const shieldPressPattern = /\b(?:press|drive|push|brace)\b[^.!?]*\b(?:my|the) shield\b/i;
+
+function suppressUnresolvedOpeningOutcome(
+  result: LLMResponse,
+  envelope: Record<string, unknown>,
+  playerInput: string,
+): LLMResponse {
+  const text = envelope.text;
+  if (
+    typeof text !== 'string' ||
+    envelope.combat_transition !== 'none' ||
+    (Array.isArray(envelope.roll_requests) && envelope.roll_requests.length > 0) ||
+    isSelfHarmAct(playerInput)
+  ) {
+    return result;
+  }
+
+  const attacking = looksLikeCombatIntent(playerInput);
+  if (!attacking && !shieldPressPattern.test(playerInput)) return result;
+  if (!animatedTargetPattern.test(text)) return result;
+  const patterns = attacking
+    ? [weaponImpactPattern, anatomyBreakPattern]
+    : [shieldImpactPattern, anatomyBreakPattern];
+  const claims = patterns.flatMap((pattern) =>
+    Array.from(text.matchAll(pattern), (match) => ({ match: match[0], index: match.index })),
+  );
+  if (!claims.length) return result;
+
+  return {
+    ...result,
+    text: JSON.stringify({
+      ...envelope,
+      text:
+        spliceContradictingSentences(text, claims, '') ||
+        'The outcome is still unresolved. What do you do?',
+      // The downstream parser derives segments from the accepted prose.
+      narration_segments: [],
+    }),
+  };
+}
 
 const normalizeCombatantName = (value: string): string =>
   value
@@ -539,6 +591,7 @@ export async function applyCombatEntryGate(params: {
     }
   }
 
+  let checkedResult = sanitizedResult;
   if (!pending) {
     // #1595: the silent exit. Logged only when the player declared an attack or the DM wrote
     // combat actions, the two cases where "no pending" is a surprise rather than a plain narrative turn.
@@ -553,7 +606,14 @@ export async function applyCombatEntryGate(params: {
         hasCombatActions,
       });
     }
-    return sanitizedResult;
+    if (params.playerInput) {
+      checkedResult = suppressUnresolvedOpeningOutcome(
+        sanitizedResult,
+        envelope,
+        params.playerInput,
+      );
+    }
+    if (checkedResult === sanitizedResult) return sanitizedResult;
   }
 
   // A fight that is already seated is not a new entry. The menu, a reload, or a turn whose
@@ -562,6 +622,7 @@ export async function applyCombatEntryGate(params: {
     try {
       const active = await params.liveEncounter(combatEntry.sessionId, params.userId);
       if (active) {
+        if (!pending) return sanitizedResult;
         logger.info({
           msg: 'COMBAT_ENTRY_SKIPPED_LIVE_ENCOUNTER',
           sessionId: combatEntry.sessionId,
@@ -580,6 +641,11 @@ export async function applyCombatEntryGate(params: {
         error,
       });
     }
+  }
+
+  if (!pending) {
+    logger.warn({ msg: 'COMBAT_ENTRY_UNRESOLVED_OUTCOME_STRIPPED' });
+    return checkedResult;
   }
 
   // #1328: a declined offer is not re-offered for the same actors until
