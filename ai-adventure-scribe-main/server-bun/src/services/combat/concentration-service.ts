@@ -28,7 +28,7 @@ export interface ConcentrationState {
    * Hex's extra 1d6 necrotic only applies to this participant; null for untargeted spells.
    */
   targetParticipantId: string | null;
-  blessTargetParticipantId: string | null;
+  blessTargetParticipantIds: string[] | null;
   startedAt: Date | null;
 }
 
@@ -47,8 +47,9 @@ export function concentrationSaveDc(damageTaken: number): number {
 export async function startConcentration(
   characterId: string,
   spell: { name: string; id?: string },
-  targetId?: string | null,
+  targets?: string | null | readonly string[],
 ): Promise<void> {
+  const targetIds = typeof targets === 'string' ? [targets] : (targets ?? []);
   const spellId = spell.id?.toLowerCase();
   const spellName = spell.name.trim().toLowerCase();
   const singleTarget =
@@ -60,8 +61,9 @@ export async function startConcentration(
   const values = {
     spellName: spell.name,
     spellId: spell.id ?? null,
-    targetParticipantId: singleTarget ? (targetId ?? null) : null,
-    blessTargetParticipantId: bless ? (targetId ?? null) : null,
+    targetParticipantId: singleTarget ? (targetIds[0] ?? null) : null,
+    blessTargetParticipantIds:
+      bless && targetIds.length ? [...new Set(targetIds)].slice(0, 3) : null,
     startedAt: new Date(),
     updatedAt: new Date(),
   };
@@ -80,7 +82,7 @@ export async function getConcentration(characterId: string): Promise<Concentrati
       spellName: characterConcentration.spellName,
       spellId: characterConcentration.spellId,
       targetParticipantId: characterConcentration.targetParticipantId,
-      blessTargetParticipantId: characterConcentration.blessTargetParticipantId,
+      blessTargetParticipantIds: characterConcentration.blessTargetParticipantIds,
       startedAt: characterConcentration.startedAt,
     })
     .from(characterConcentration)
@@ -100,13 +102,13 @@ export async function getConcentrationTargetingParticipant(
       spellName: characterConcentration.spellName,
       spellId: characterConcentration.spellId,
       targetParticipantId: characterConcentration.targetParticipantId,
-      blessTargetParticipantId: characterConcentration.blessTargetParticipantId,
+      blessTargetParticipantIds: characterConcentration.blessTargetParticipantIds,
       startedAt: characterConcentration.startedAt,
     })
     .from(characterConcentration)
     .where(
       and(
-        sql`COALESCE(${characterConcentration.blessTargetParticipantId}, ${characterConcentration.targetParticipantId}) = ${participantId}`,
+        sql`${participantId}::uuid = ANY(COALESCE(${characterConcentration.blessTargetParticipantIds}, ARRAY[${characterConcentration.targetParticipantId}]))`,
         or(
           eq(characterConcentration.spellId, BLESS_SPELL_ID),
           eq(characterConcentration.spellName, BLESS_SPELL_NAME),

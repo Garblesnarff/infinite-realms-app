@@ -7,7 +7,7 @@
  * concentration rows and asks this module whether the participant making the roll is one of
  * the blessed.
  *
- * A combat cast records its first recipient. Older combat casts used the shared
+ * A combat cast records its recipients. Older combat casts used the shared
  * single-target field. Story and sheet-tag casts cover the caster when no recipient
  * is stored.
  *
@@ -25,7 +25,7 @@ export interface BlessConcentration {
   spellName: string;
   spellId: string | null;
   targetParticipantId: string | null;
-  blessTargetParticipantId?: string | null;
+  blessTargetParticipantIds?: readonly string[] | null;
 }
 
 /** The participant making a roll: its encounter id and, for a PC, its character row id. */
@@ -54,7 +54,10 @@ export function appliesBlessDie(
   participant: BlessParticipant | null | undefined,
 ): boolean {
   if (!participant || !isBlessConcentration(concentration)) return false;
-  const target = concentration.blessTargetParticipantId ?? concentration.targetParticipantId;
-  if (target) return target === participant.id;
+  if (concentration.blessTargetParticipantIds) {
+    return concentration.blessTargetParticipantIds.includes(participant.id);
+  }
+  if (concentration.targetParticipantId)
+    return concentration.targetParticipantId === participant.id;
   return !!participant.characterId && concentration.characterId === participant.characterId;
 }

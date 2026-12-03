@@ -3650,9 +3650,9 @@
           "primaryKey": false,
           "notNull": false
         },
-        "bless_target_participant_id": {
-          "name": "bless_target_participant_id",
-          "type": "uuid",
+        "bless_target_participant_ids": {
+          "name": "bless_target_participant_ids",
+          "type": "uuid[]",
           "primaryKey": false,
           "notNull": false
         },
