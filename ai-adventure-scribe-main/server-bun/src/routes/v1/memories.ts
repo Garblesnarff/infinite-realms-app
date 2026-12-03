@@ -2,6 +2,7 @@ import { Elysia, t } from 'elysia';
 
 import { AppError } from '../../lib/errors.js';
 import { requireAuth } from '../../middleware/auth.js';
+import { toJournalFacts } from '../../services/journal-facts.js';
 import { MemoryService } from '../../services/memory-service.js';
 
 import type { Memory } from '../../../../db/schema/index';
@@ -172,6 +173,15 @@ export const memoryRoutes = new Elysia({ prefix: '/v1/memories' })
         narrative_weight: t.Optional(t.Number({ minimum: 1, maximum: 10 })),
       }),
     },
+  )
+  .get(
+    '/journal',
+    async ({ query, user }) => {
+      // The newest 300 rows of this playthrough, then the journal types out of them.
+      const rows = await MemoryService.list(query.session_id, user!.userId, { limit: 300 });
+      return { facts: toJournalFacts(rows) };
+    },
+    { query: t.Object({ session_id: t.String() }) },
   )
   .post(
     '/recall',

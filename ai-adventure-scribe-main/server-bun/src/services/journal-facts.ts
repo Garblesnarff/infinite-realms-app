@@ -1,0 +1,50 @@
+/**
+ * The Journal's "what the story knows" list (#318): the facts and items the DM memory holds for
+ * a playthrough, read from the same rows the DM recalls, so the player sees what the DM sees.
+ */
+
+/** The memory types a player reads as journal entries, in the order the panel groups them. */
+export const JOURNAL_FACT_TYPES = ['npc', 'item', 'quest', 'location', 'plot_point'] as const;
+
+export type JournalFactType = (typeof JOURNAL_FACT_TYPES)[number];
+
+export type JournalFact = {
+  id: string;
+  type: JournalFactType;
+  content: string;
+  createdAt: string;
+};
+
+type MemoryRowLike = {
+  id: string;
+  type: string | null;
+  content: string;
+  createdAt: Date | string | null;
+  metadata?: unknown;
+};
+
+/** At most this many entries are returned: the newest ones. */
+export const MAX_JOURNAL_FACTS = 100;
+
+function isOpeningMemory(metadata: unknown): boolean {
+  return (
+    Boolean(metadata) &&
+    typeof metadata === 'object' &&
+    (metadata as { is_initial_memory?: unknown }).is_initial_memory === true
+  );
+}
+
+/** Keeps journal types only, drops the opening-scene set, newest first. */
+export function toJournalFacts(rows: MemoryRowLike[]): JournalFact[] {
+  const types = new Set<string>(JOURNAL_FACT_TYPES);
+  return rows
+    .filter((row) => row.type !== null && types.has(row.type) && !isOpeningMemory(row.metadata))
+    .map((row) => ({
+      id: row.id,
+      type: row.type as JournalFactType,
+      content: row.content,
+      createdAt: row.createdAt ? new Date(row.createdAt).toISOString() : new Date(0).toISOString(),
+    }))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, MAX_JOURNAL_FACTS);
+}

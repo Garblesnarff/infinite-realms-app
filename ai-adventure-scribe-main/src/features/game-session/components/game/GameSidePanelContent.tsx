@@ -9,7 +9,7 @@ import type { EndSessionTarget } from './game-content/EndSessionButton';
 import type { SpellCastHandlerRef } from './spell-cast-handler';
 import type { CharacterState } from '@/contexts/character/types';
 import type { ExtendedGameSession } from '@/hooks/use-game-session';
-import type { JournalHandoutEntry } from '@/services/user-data-api';
+import type { JournalFact, JournalHandoutEntry } from '@/services/user-data-api';
 import type { Memory } from '@/types/memory';
 
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -45,6 +45,7 @@ export interface GameSidePanelContentProps {
   stopDrag: () => void;
   isMobileDrawerOpen: boolean;
   journalEntries?: JournalHandoutEntry[];
+  journalFacts?: JournalFact[];
   journalLoading?: boolean;
   spellCastHandlerRef?: SpellCastHandlerRef;
 }
@@ -74,6 +75,7 @@ export const GameSidePanelContent: React.FC<GameSidePanelContentProps> = React.m
     sortedMemories,
     isInCombat,
     journalEntries = [],
+    journalFacts = [],
     journalLoading = false,
     spellCastHandlerRef,
   }) => {
@@ -165,6 +167,7 @@ export const GameSidePanelContent: React.FC<GameSidePanelContentProps> = React.m
                 handleSaveNotes={handleSaveNotes}
                 notesPlaceholder="Session notes..."
                 journalEntries={journalEntries}
+                journalFacts={journalFacts}
                 journalLoading={journalLoading}
               />
             </ScrollArea>

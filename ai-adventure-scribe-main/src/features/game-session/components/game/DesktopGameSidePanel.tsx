@@ -8,7 +8,7 @@ import { RightSheetLive } from './overhaul/RightSheetLive';
 
 import type { EndSessionTarget } from './game-content/EndSessionButton';
 import type { SpellCastHandlerRef } from './spell-cast-handler';
-import type { JournalHandoutEntry } from '@/services/user-data-api';
+import type { JournalFact, JournalHandoutEntry } from '@/services/user-data-api';
 import type { Memory } from '@/types/memory';
 
 import { Button } from '@/components/ui/button';
@@ -43,6 +43,7 @@ export interface DesktopGameSidePanelProps {
   campaignId?: string | null;
   journalLoading: boolean;
   journalEntries: JournalHandoutEntry[];
+  journalFacts?: JournalFact[];
   spellCastHandlerRef?: SpellCastHandlerRef;
 }
 
@@ -78,6 +79,7 @@ export const DesktopGameSidePanel: React.FC<DesktopGameSidePanelProps> = React.m
     campaignId,
     journalLoading,
     journalEntries,
+    journalFacts,
     spellCastHandlerRef,
   }) => {
     return (
@@ -226,6 +228,7 @@ export const DesktopGameSidePanel: React.FC<DesktopGameSidePanelProps> = React.m
                       handleSaveNotes={handleSaveNotes}
                       notesPlaceholder="Type your session notes here..."
                       journalEntries={journalEntries}
+                      journalFacts={journalFacts}
                       journalLoading={journalLoading}
                     />
                   </ScrollArea>
