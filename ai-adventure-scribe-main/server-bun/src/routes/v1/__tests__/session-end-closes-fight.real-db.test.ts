@@ -1,7 +1,9 @@
 /**
- * #1619: End session closes the session's open fight. Runs the real sessions route
- * (POST /v1/sessions/:id/complete) and the real characters route (POST
- * /v1/characters/:id/lay-on-hands) in one pipeline, against the real database.
+ * #1619 / #1885: what happens to an open fight when the player ends the session. End session
+ * leaves it active (Resume restores it through /v1/combat/sessions/:id/active); "Start new
+ * session" (POST /v1/sessions) ends it as abandoned. Runs the real sessions, combat and
+ * characters routes (lay-on-hands is the sheet's "in combat" check) in one pipeline, against the
+ * real database.
  * Runs only in the real-DB CI job (TEST_DATABASE_URL); never against a shared database.
  */
 import { afterAll, beforeAll, beforeEach, expect, it, mock } from 'bun:test';
@@ -15,6 +17,7 @@ import {
   classFeaturesLibrary,
   combatEncounters,
   combatParticipants,
+  dialogueHistory,
   featureUsageLog,
   gameSessions,
   sessionChronicles,
@@ -54,10 +57,11 @@ const pipeline = await importWithRealDb(async () => {
   const { createRequestPipelineApp } = await import('../../../http-pipeline.js');
   const { charactersRoutes } = await import('../characters.js');
   const { sessionsRoutes } = await import('../sessions.js');
-  return createRequestPipelineApp().use(sessionsRoutes).use(charactersRoutes);
+  const { combatRoutes } = await import('../combat/index.js');
+  return createRequestPipelineApp().use(sessionsRoutes).use(combatRoutes).use(charactersRoutes);
 });
 
-describeWithDb('End session closes the open fight (#1619)', () => {
+describeWithDb('End session keeps the open fight; start new abandons it (#1885)', () => {
   let db: ReturnType<typeof realDb>;
   const userId = endUserId;
   let campaignId: string;
@@ -73,6 +77,20 @@ describeWithDb('End session closes the open fight (#1619)', () => {
         headers: auth,
         body: JSON.stringify({}),
       }),
+    );
+
+  const startNewSession = (): Promise<Response> =>
+    pipeline.handle(
+      new Request('http://localhost/v1/sessions', {
+        method: 'POST',
+        headers: auth,
+        body: JSON.stringify({ campaign_id: campaignId, character_id: paladinId }),
+      }),
+    );
+
+  const readActive = (sessionId: string): Promise<Response> =>
+    pipeline.handle(
+      new Request(`http://localhost/v1/combat/sessions/${sessionId}/active`, { headers: auth }),
     );
 
   const layOnHandsHeal = (): Promise<Response> =>
@@ -166,14 +184,14 @@ describeWithDb('End session closes the open fight (#1619)', () => {
     await closeRealDb();
   });
 
-  it('End session ends the open fight, and the sheet heal is then allowed (200)', async () => {
+  it('End session leaves the fight active and Resume reads it back; start new abandons it', async () => {
     const [{ id: sessionId }] = await db
       .insert(gameSessions)
       .values({ campaignId, characterId: paladinId, sessionNumber: 3, status: 'active' })
       .returning({ id: gameSessions.id });
     const [{ id: encounterId }] = await db
       .insert(combatEncounters)
-      .values({ sessionId, status: 'active', currentRound: 1, currentTurnOrder: 0, version: 1 })
+      .values({ sessionId, status: 'active', currentRound: 2, currentTurnOrder: 1, version: 1 })
       .returning({ id: combatEncounters.id });
     const [{ id: participantId }] = await db
       .insert(combatParticipants)
@@ -187,29 +205,67 @@ describeWithDb('End session closes the open fight (#1619)', () => {
         maxHp: 12,
       })
       .returning({ id: combatParticipants.id });
+    let newSessionId: string | undefined;
+    const encounterRow = async () =>
+      (
+        await db
+          .select({
+            status: combatEncounters.status,
+            endedReason: combatEncounters.endedReason,
+            currentRound: combatEncounters.currentRound,
+            currentTurnOrder: combatEncounters.currentTurnOrder,
+          })
+          .from(combatEncounters)
+          .where(eq(combatEncounters.id, encounterId))
+      )[0];
     try {
-      // Before End session: the sheet refuses the heal because the fight is active.
-      const during = await layOnHandsHeal();
-      expect(during.status).toBe(422);
-
       const ended = await endSession(sessionId);
       expect(ended.status, await ended.clone().text()).toBe(200);
 
-      const [encounter] = await db
-        .select({ status: combatEncounters.status, endedReason: combatEncounters.endedReason })
-        .from(combatEncounters)
-        .where(eq(combatEncounters.id, encounterId));
-      expect(encounter.status).toBe('completed');
-      expect(encounter.endedReason).toBe('abandoned');
+      // The fight is still active, at the same round and turn.
+      expect(await encounterRow()).toMatchObject({
+        status: 'active',
+        endedReason: null,
+        currentRound: 2,
+        currentTurnOrder: 1,
+      });
+      // Resume reads it through the real active route.
+      const active = await readActive(sessionId);
+      expect(active.status, await active.clone().text()).toBe(200);
+      const body = (await active.json()) as {
+        combat: {
+          encounter: { id: string; currentRound: number; currentTurnOrder: number };
+        } | null;
+      };
+      expect(body.combat?.encounter.id).toBe(encounterId);
+      expect(body.combat?.encounter.currentRound).toBe(2);
+      expect(body.combat?.encounter.currentTurnOrder).toBe(1);
+      // The sheet still refuses the heal: the fight is live.
+      expect((await layOnHandsHeal()).status).toBe(422);
+
+      // Start new session ends the open fight as abandoned, with one engine line.
+      const created = await startNewSession();
+      expect(created.status, await created.clone().text()).toBe(201);
+      newSessionId = ((await created.json()) as { id: string }).id;
+      expect(await encounterRow()).toMatchObject({ status: 'completed', endedReason: 'abandoned' });
+      const lines = await db
+        .select({ message: dialogueHistory.message })
+        .from(dialogueHistory)
+        .where(
+          and(eq(dialogueHistory.sessionId, sessionId), eq(dialogueHistory.speakerType, 'system')),
+        );
+      expect(lines.filter((l) => l.message.includes('abandoned'))).toHaveLength(1);
 
       const healed = await layOnHandsHeal();
       expect(healed.status, await healed.clone().text()).toBe(200);
       expect(await hpNow()).toBe(12);
     } finally {
+      await db.delete(dialogueHistory).where(eq(dialogueHistory.sessionId, sessionId));
       await db.delete(combatParticipants).where(eq(combatParticipants.id, participantId));
       await db.delete(combatEncounters).where(eq(combatEncounters.id, encounterId));
       await db.delete(sessionChronicles).where(eq(sessionChronicles.sessionId, sessionId));
       await db.delete(gameSessions).where(eq(gameSessions.id, sessionId));
+      if (newSessionId) await db.delete(gameSessions).where(eq(gameSessions.id, newSessionId));
     }
   });
 });

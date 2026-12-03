@@ -35,37 +35,51 @@ import { deathSaveRoutes } from './death-save.js';
 import type { GameSession } from '../../../../db/schema/index';
 
 /**
- * #1619: End session closes the session's open fight. Without this the encounter stays `active`
- * until the 24-hour idle sweeper, and the sheet refuses Lay on Hands as "in combat" in that window.
- * `concludeEncounter` with reason 'abandoned' is the same function the idle sweeper calls (with
- * 'ended_idle'): it claims the ending once, tears down the tactical map and tells the DM the party broke off. It
- * writes no XP (XP is only for last_hostile_defeated) and no chronicle (the chronicle is written by
- * the route below, unchanged). Owner-filtered through the session's campaign or character.
- * Never fails End session: each failure is logged and the session is still completed.
+ * #1885: a fight open in an ended session ends here, when the player starts a NEW session for the
+ * same hero in the same campaign. End session itself leaves the fight active so Resume restores it.
+ * `concludeEncounter` with reason 'abandoned' claims the ending once, tears down the tactical map
+ * and tells the DM the party broke off. One engine line in the old session's log says so. It writes
+ * no XP and no chronicle. Owner-filtered through the session's campaign or character. Never fails
+ * the create: each failure is logged and the session is still created.
  */
-async function closeOpenEncountersOnEnd(sessionId: string, userId: string): Promise<void> {
+async function abandonOpenEncountersForNewSession(
+  campaignId: string,
+  characterId: string,
+  userId: string,
+): Promise<void> {
   try {
     // Loaded here, not at the top of the file, as story-xp.js is: the route-contract tests mock the
     // logger without `combatLogger`, and combat-ending.js needs it at import time.
     const { concludeEncounter } = await import('../../services/combat/combat-ending.js');
+    const { CombatEncounterService } =
+      await import('../../services/combat/combat-encounter-service.js');
+    const { writeEngineLineRow } = await import('../../services/combat/npc-engine-row.js');
     const openEncounters = await db
-      .select({ id: combatEncounters.id })
+      .select({ id: combatEncounters.id, sessionId: combatEncounters.sessionId })
       .from(combatEncounters)
       .innerJoin(gameSessions, eq(combatEncounters.sessionId, gameSessions.id))
       .where(
         and(
-          eq(combatEncounters.sessionId, sessionId),
+          eq(gameSessions.campaignId, campaignId),
+          eq(gameSessions.characterId, characterId),
           eq(combatEncounters.status, 'active'),
           getOwnershipCondition(userId),
         ),
       );
     for (const encounter of openEncounters) {
       try {
-        await concludeEncounter(encounter.id, sessionId, userId, 'abandoned');
+        const state = await CombatEncounterService.getCombatState(encounter.id, userId);
+        await concludeEncounter(encounter.id, encounter.sessionId, userId, 'abandoned');
+        await writeEngineLineRow(
+          state,
+          'session-abandoned',
+          'The fight was abandoned: a new session was started while it was still open.',
+          userId,
+        );
       } catch (error) {
         logger.warn({
-          msg: 'SESSION_END_ENCOUNTER_CLOSE_FAILED',
-          sessionId,
+          msg: 'SESSION_NEW_ENCOUNTER_ABANDON_FAILED',
+          sessionId: encounter.sessionId,
           encounterId: encounter.id,
           error: error instanceof Error ? error.message : String(error),
         });
@@ -73,8 +87,8 @@ async function closeOpenEncountersOnEnd(sessionId: string, userId: string): Prom
     }
   } catch (error) {
     logger.warn({
-      msg: 'SESSION_END_ENCOUNTER_LOOKUP_FAILED',
-      sessionId,
+      msg: 'SESSION_NEW_ENCOUNTER_LOOKUP_FAILED',
+      campaignId,
       error: error instanceof Error ? error.message : String(error),
     });
   }
@@ -204,6 +218,14 @@ export const sessionsRoutes = new Elysia({ prefix: '/v1/sessions' })
       const { campaign_id, character_id, session_number, status } = body;
 
       try {
+        // #1885: "Start new session" is where an open fight of this hero ends as abandoned.
+        if (campaign_id && character_id && (status || 'active') === 'active') {
+          await abandonOpenEncountersForNewSession(
+            campaign_id,
+            character_id,
+            (user as { userId: string }).userId,
+          );
+        }
         const session = await SessionService.createSession(
           {
             campaignId: campaign_id,
@@ -433,8 +455,8 @@ export const sessionsRoutes = new Elysia({ prefix: '/v1/sessions' })
           (user as { userId: string }).userId,
           summary,
         );
-        // #1619: the ended session's open fight closes with it (never fails this response).
-        await closeOpenEncountersOnEnd(id, (user as { userId: string }).userId);
+        // #1885: an open fight stays active here, so Resume session restores it. It ends as
+        // 'abandoned' when a new session is started (POST /v1/sessions).
 
         // Auto-generate chronicle for Pro/Enterprise users (fire-and-forget, never blocks response)
         // #1344: the plan on the request is lenient (authenticateRequest fails open to
