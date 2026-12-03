@@ -7,7 +7,7 @@
  */
 
 /** Where a combatant stands, as the fight-over check and the DM digest both need to ask it. */
-export type VitalState = 'standing' | 'dying' | 'stabilized' | 'dead';
+export type VitalState = 'standing' | 'dying' | 'stabilized' | 'unconscious' | 'dead';
 
 /** The three successes / three failures thresholds, named so no call site spells them. */
 export const DEATH_SAVE_SUCCESSES_TO_STABILIZE = 3;
@@ -31,17 +31,18 @@ export const isPlayerParticipant = (participantType: string): boolean =>
 /**
  * Classifies one combatant.
  *
- * Only player characters get the dying state. That is 5E as written — a monster reduced to 0
- * hit points simply dies (MM p.6) — and it is also what keeps the fight-over check meaningful:
- * if a felled monster counted as "dying", no fight would ever end in victory.
+ * Only player characters enter the dying state. A non-player at 0 HP is dead unless
+ * a melee knockout left it unconscious and stable.
  */
 export function vitalStateOf(participant: VitalsInput): VitalState {
   const currentHp = participant.status?.currentHp ?? participant.maxHp;
   if (currentHp > 0) return 'standing';
-  if (!isPlayerParticipant(participant.participantType)) return 'dead';
   const failures = participant.status?.deathSavesFailures ?? 0;
   const successes = participant.status?.deathSavesSuccesses ?? 0;
   if (failures >= DEATH_SAVE_FAILURES_TO_DIE) return 'dead';
+  if (!isPlayerParticipant(participant.participantType)) {
+    return successes >= DEATH_SAVE_SUCCESSES_TO_STABILIZE ? 'unconscious' : 'dead';
+  }
   if (successes >= DEATH_SAVE_SUCCESSES_TO_STABILIZE) return 'stabilized';
   return 'dying';
 }

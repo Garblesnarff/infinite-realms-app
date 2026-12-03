@@ -225,27 +225,21 @@ export class HPMechanics {
       newDeathSavesFailures = Math.min(3, newDeathSavesFailures + deathSaveFailuresAdded);
     }
 
-    if (massiveDamage) {
-      newDeathSavesFailures = 3;
+    const knockedOut =
+      options.targetIsPlayer === false && options.knockout === true && droppedToZero;
+    if (knockedOut) {
+      newDeathSavesSuccesses = DEATH_SAVE_LIMIT;
+    } else if (massiveDamage) {
+      newDeathSavesFailures = DEATH_SAVE_LIMIT;
       newDeathSavesSuccesses = 0;
     }
 
-    const isDead = newDeathSavesFailures >= 3;
+    const isDead =
+      newDeathSavesFailures >= DEATH_SAVE_LIMIT ||
+      (options.targetIsPlayer === false &&
+        newCurrentHp === 0 &&
+        newDeathSavesSuccesses < DEATH_SAVE_LIMIT);
     const isConscious = newCurrentHp > 0;
-
-    /**
-     * #2236: a non-player participant reduced to 0 hit points dies — MM p.6, and what
-     * `vitalStateOf` in death-saves-service.ts already assumes when it ends the fight.
-     * Before this, the damage result said UNCONSCIOUS while the encounter logic treated
-     * the same monster as dead (run 10: the engine fact said the Vitruvian Spider was
-     * unconscious; the DM, reading a dead spider, narrated a carcass).
-     *
-     * Non-lethal knockouts are not modelled yet (#2254). Players are untouched: a player
-     * at 0 HP always goes to death saves. The strict `=== false` matters —
-     * `computeVitalsAfterDamage` in character-vitals-service calls this without
-     * `targetIsPlayer`, and that out-of-combat path must not start killing.
-     */
-    const killedAtZeroHp = options.targetIsPlayer === false && newCurrentHp === 0;
 
     return {
       participantId,
@@ -256,11 +250,11 @@ export class HPMechanics {
       newCurrentHp,
       newTempHp,
       isConscious,
-      isDead: isDead || killedAtZeroHp,
+      isDead,
       wasResisted,
       wasVulnerable,
       wasImmune,
-      massiveDamage,
+      massiveDamage: massiveDamage && !knockedOut,
       overflow,
       hpMaximum: status.maxHp,
       deathSaveFailuresAdded,

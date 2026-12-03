@@ -129,7 +129,6 @@ const layoutProps = {
   isCombatDetected: false,
   isGeneratingGreeting: false,
   innerHandleAIResponse: vi.fn(),
-  isDM: false,
   spellCastHandlerRef: { current: null },
   contentWarnings: [],
   comfortLevel: 'pg13' as const,

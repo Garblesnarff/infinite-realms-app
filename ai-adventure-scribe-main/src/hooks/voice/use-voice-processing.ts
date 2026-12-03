@@ -12,6 +12,7 @@ import type { ProgressiveVoiceState } from '../use-progressive-voice';
 import type { VoiceProviderId } from '@/services/voice/voice-provider';
 import type { VoiceSegment, AISegment } from '@/services/voice-routing';
 
+import { campaignIdFromGamePath, rememberVoiceCast } from '@/services/voice/npc-voice-cast-list';
 import { speakSegment } from '@/services/voice/speech-synthesis-voice';
 import { isStandardVoiceActive } from '@/services/voice/voice-mode-store';
 import {
@@ -413,10 +414,13 @@ export const useVoiceProcessing = ({
         const validatedSegments = VoiceDirector.validateAISegments(aiSegments);
         logger.info('📝 Validated segments:', validatedSegments.length);
 
+        const campaignId =
+          typeof window === 'undefined' ? null : campaignIdFromGamePath(window.location.pathname);
         const castSegments = sessionId
           ? await VoiceDirector.castAISegments(validatedSegments, sessionId)
           : validatedSegments;
         if (controller.signal.aborted || abortController.current !== controller) return;
+        if (sessionId && campaignId) rememberVoiceCast(campaignId, castSegments);
         const voiceSegments = VoiceDirector.processAISegments(castSegments);
         logger.info('🎵 Voice segments created:', voiceSegments.length);
 

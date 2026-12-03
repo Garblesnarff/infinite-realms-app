@@ -38,7 +38,8 @@ function summaryStatus(
   vitalState: VitalState | undefined,
 ): CombatDamageSummaryParticipant['status'] {
   if (vitalState === 'dead') return 'dead';
-  if (vitalState === 'dying' || vitalState === 'stabilized') return 'unconscious';
+  if (vitalState === 'dying' || vitalState === 'stabilized' || vitalState === 'unconscious')
+    return 'unconscious';
   return 'ok';
 }
 

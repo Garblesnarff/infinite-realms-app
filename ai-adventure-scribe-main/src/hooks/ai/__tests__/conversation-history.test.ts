@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
+import { STORY_CAST_LINE_CONTEXT } from '../../../../shared/story-cast-line';
 import { conversationHistoryFrom } from '../conversation-history';
 
 import type { ChatMessage } from '@/types/game';
+
+import { declinedRollMessage } from '@/utils/dm-roll-recovery';
 
 describe('conversationHistoryFrom narration segments (#458)', () => {
   it('passes dm/character/transition segments through untouched', () => {
@@ -52,5 +55,55 @@ describe('conversationHistoryFrom narration segments (#458)', () => {
     ]);
 
     expect(history[0].narrationSegments).toBeUndefined();
+  });
+});
+
+describe('conversationHistoryFrom story cast lines (#1872)', () => {
+  it('keeps a story cast slot line out of the DM history, and keeps other system lines', () => {
+    const history = conversationHistoryFrom([
+      { id: 'p1', sender: 'player', text: 'I cast Burning Hands at the cobwebs.' },
+      { id: 'd1', sender: 'dm', text: 'Fire fans from your fingers.' },
+      {
+        id: 's1',
+        sender: 'system',
+        text: 'Burning Hands: 1st-level slot spent, 1 of 2 left.',
+        // The context the server writes on the row (story-spell-slots.ts postStoryCastLines).
+        context: { ...STORY_CAST_LINE_CONTEXT },
+      },
+      { ...declinedRollMessage('Perception check'), id: 's2' },
+    ]);
+
+    expect(history.map((entry) => [entry.speakerType, entry.content])).toEqual([
+      ['player', 'I cast Burning Hands at the cobwebs.'],
+      ['dm', 'Fire fans from your fingers.'],
+      ['system', 'You chose not to roll: Perception check.'],
+    ]);
+  });
+
+  it('sends the same history with or without the slot line', () => {
+    const turn: ChatMessage[] = [
+      {
+        id: 'p1',
+        sender: 'player',
+        text: 'I cast Burning Hands.',
+        timestamp: '2026-12-01T02:30:00Z',
+      },
+      { id: 'd1', sender: 'dm', text: 'Fire fans out.', timestamp: '2026-12-01T02:30:05Z' },
+    ];
+    const strip = (
+      entries: ReturnType<typeof conversationHistoryFrom>,
+    ): Array<Omit<(typeof entries)[number], 'id'>> => entries.map(({ id: _id, ...rest }) => rest);
+    const withLine = conversationHistoryFrom([
+      ...turn,
+      {
+        id: 's1',
+        sender: 'system',
+        text: 'Burning Hands: 1st-level slot spent, 1 of 2 left.',
+        timestamp: '2026-12-01T02:30:06Z',
+        context: { ...STORY_CAST_LINE_CONTEXT },
+      },
+    ]);
+
+    expect(strip(withLine)).toEqual(strip(conversationHistoryFrom(turn)));
   });
 });

@@ -257,6 +257,39 @@ describe('GameMainContent region map (#1754)', () => {
     expect(screen.queryByRole('button', { name: /Open map, you are at/ })).not.toBeInTheDocument();
   });
 
+  it("#1878: with no location in the chat, the plaque names the map's current place", async () => {
+    harness.messages = [
+      {
+        id: 'dm-1',
+        sender: 'dm',
+        text: 'The bridge creaks.',
+        timestamp: '2026-11-25T00:00:00.000Z',
+      },
+    ];
+    render(<GameMainContent {...baseProps} sessionData={STARTER} tableHeaderSlot={header} />);
+    const plaque = await screen.findByRole('button', {
+      name: 'Open map, you are at Old Toll Bridge',
+    });
+    expect(plaque).toHaveTextContent('Old Toll Bridge');
+  });
+
+  it("#1878: the map's current place wins over the chat's location", async () => {
+    harness.messages = [
+      {
+        id: 'dm-1',
+        sender: 'dm',
+        text: 'The bell tolls.',
+        timestamp: '2026-11-25T00:00:00.000Z',
+        context: { location: 'The Sunken Bell' },
+      },
+    ];
+    render(<GameMainContent {...baseProps} sessionData={STARTER} tableHeaderSlot={header} />);
+    expect(
+      await screen.findByRole('button', { name: 'Open map, you are at Old Toll Bridge' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('The Sunken Bell')).not.toBeInTheDocument();
+  });
+
   it('phone/tablet: the plaque opens the map sheet above the dock, never over the composer', async () => {
     render(<GameMainContent {...baseProps} sessionData={STARTER} tableHeaderSlot={header} />);
     await user.click(
