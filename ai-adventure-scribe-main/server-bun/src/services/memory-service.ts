@@ -1,11 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from 'drizzle-orm';
 
 import { CampaignService } from './campaign-service.js';
-import {
-  EmbeddingError,
-  generateEmbedding,
-  generateEmbeddingDetailed,
-} from './embedding-service.js';
+import { EmbeddingError, generateEmbedding, generateEmbeddingDetailed } from './embedding-service.js';
 import {
   RECALL_BUDGET_MS,
   recallWithBudget,
@@ -74,8 +70,7 @@ export async function attachEmbedding(
   options?: AttachEmbeddingOptions,
 ): Promise<void> {
   const maxAttempts = resolveAttachAttempts(options?.maxAttempts);
-  const sleepFn =
-    options?.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const sleepFn = options?.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
   const signal = options?.signal;
 
   let attempt = 0;
@@ -446,14 +441,7 @@ export class MemoryService {
     // cap never enters the set, and no re-rank of the set can recover it.
     // Swap in a wider-pool row that shares topical words with the query,
     // displacing a merged row that shares none.
-    const rescued = await this.rescueCrowdedSet(
-      result.rows,
-      sessionId,
-      userId,
-      query,
-      limit,
-      similarIds,
-    );
+    const rescued = await this.rescueCrowdedSet(result.rows, sessionId, userId, query, limit, similarIds);
     // #353: re-rank by entity overlap so a question naming a fact surfaces the
     // memory that contains it, even when the store is crowded.
     if (!result.fellBack) {
@@ -472,14 +460,7 @@ export class MemoryService {
    * merged rows are already a good answer, so a failed pool read (transient
    * DB error, session deleted mid-turn) degrades to the un-rescued set.
    */
-  private static async rescueCrowdedSet<
-    T extends {
-      id: string;
-      content?: string | null;
-      importance?: number | null;
-      createdAt?: string | number | Date | null;
-    },
-  >(
+  private static async rescueCrowdedSet<T extends { id: string; content?: string | null; importance?: number | null; createdAt?: string | number | Date | null }>(
     rows: T[],
     sessionId: string,
     userId: string,
@@ -490,10 +471,7 @@ export class MemoryService {
     if (rows.length < limit) return rows;
     try {
       const poolLimit = Math.max(RESCUE_POOL_LIMIT, limit * 2);
-      const pool = (await this.list(sessionId, userId, {
-        limit: poolLimit,
-        top: true,
-      })) as unknown as T[];
+      const pool = (await this.list(sessionId, userId, { limit: poolLimit, top: true })) as unknown as T[];
       if (pool.length <= rows.length) return rows;
       return rescueOverlapCandidates(rows, pool, query, limit, protectedIds);
     } catch (error) {
