@@ -339,6 +339,63 @@ describe('useCombatActionHandlers', () => {
         expect(refreshCombatState).toHaveBeenCalledTimes(1);
       });
 
+      it('re-reads the encounter when the recovery times out too, and the handler dispatches again (#1805)', async () => {
+        // The executor's recovery also times out: it surfaces the
+        // AbortError (executor.test.ts proves that shape), and the player
+        // still gets the toast — but the encounter must be re-read, because
+        // the server may have applied the action while the reply was lost.
+        vi.mocked(executeAuthoritativeCombatIntent).mockRejectedValueOnce(
+          new DOMException('The request was aborted.', 'AbortError'),
+        );
+        const refreshCombatState = vi.fn().mockResolvedValue(null);
+        const { result, rerender } = renderHook(
+          (props: typeof b2bProps & { refreshCombatState: unknown }) =>
+            useCombatActionHandlers(props as any),
+          { initialProps: { ...b2bProps, refreshCombatState } as any },
+        );
+
+        // The failure still surfaces for the toast.
+        await act(async () => {
+          await expect(
+            result.current.handleCombatAction('dash', B2B_PLAYER_ID),
+          ).rejects.toBeInstanceOf(DOMException);
+        });
+        // The state is read again, on the timeout path too.
+        expect(refreshCombatState).toHaveBeenCalledTimes(1);
+
+        // What this proves is the hook half of "the controls come back":
+        // the refresh fires on the timeout, and the handler dispatches
+        // again against the refreshed encounter (the rerender stands in
+        // for CombatContext delivering the re-read). The bar's `enabled`
+        // recompute from the committed state is verified by reading the
+        // production chain, not asserted here: CombatActionBar's
+        // `enabled={isPlayerTurn && !turnInFlight && !isRefreshing &&
+        // !running}` re-derives once the refresh cycle settles
+        // (use-combat-legal-actions refreshLegalActions re-runs on the
+        // re-read encounter). A literal bar-level assertion is follow-up
+        // scope, not part of this test.
+        vi.mocked(executeAuthoritativeCombatIntent).mockResolvedValueOnce(undefined);
+        const refreshedEncounter = {
+          ...b2bProps.activeEncounter,
+          participants: [...(b2bProps.activeEncounter as any).participants],
+        };
+        rerender({ ...b2bProps, refreshCombatState, activeEncounter: refreshedEncounter } as any);
+        await act(async () => {
+          await result.current.handleCombatAction('dodge', B2B_PLAYER_ID);
+        });
+        expect(executeAuthoritativeCombatIntent).toHaveBeenCalledTimes(2);
+        expect(executeAuthoritativeCombatIntent).toHaveBeenNthCalledWith(
+          2,
+          B2B_ENCOUNTER_ID,
+          dodgeClientIntent,
+          'player',
+          undefined,
+          'action_bar',
+        );
+        // The success path still refreshes, as #1732 requires.
+        expect(refreshCombatState).toHaveBeenCalledTimes(2);
+      });
+
       it('sends nothing to the server for grapple with no target', async () => {
         const { result } = setupHook(b2bProps);
         await act(async () => {

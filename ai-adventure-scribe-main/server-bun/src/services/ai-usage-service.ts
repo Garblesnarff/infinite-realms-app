@@ -73,6 +73,8 @@ export class AIUsageService {
      * cost is derived from model-pricing.
      */
     costUsd?: number;
+    /** Pinned period key from the reservation being charged (#1804). When omitted, the current period is used. */
+    periodStart?: string;
   }): Promise<number | null> {
     const model = opts.model || 'unknown';
     const pricing = getModelPricing(model);
@@ -101,7 +103,7 @@ export class AIUsageService {
         textOutputTokens * (pricing?.output ?? 0) +
         pricedImageOutputTokens * (pricing?.imageOutput ?? pricing?.output ?? 0)) /
         1_000_000;
-    const period = AIUsageService.periodKey(opts.type);
+    const period = opts.periodStart ?? AIUsageService.periodKey(opts.type);
 
     try {
       await AIUsageService.ensureTable();
@@ -306,7 +308,14 @@ export class AIUsageService {
     plan: string;
     type: UsageType;
     units?: number;
-  }): Promise<{ allowed: boolean; remaining: number; resetAt: string; usageId: number | null }> {
+  }): Promise<{
+    allowed: boolean;
+    remaining: number;
+    resetAt: string;
+    usageId: number | null;
+    /** Period key the consume was written under. Callers carry it to the refund/record calls so a month rollover cannot split the reservation (#1804). */
+    periodStart: string;
+  }> {
     const { userId, orgId, plan, type } = opts;
     const units = Math.max(1, Math.floor(opts.units ?? 1));
     const { limit, periodStart: pkey, resetAt } = AIUsageService.quotaWindow(plan, type);
@@ -392,7 +401,7 @@ export class AIUsageService {
         return { allowed: false, remaining: Math.max(0, limit - used), usageId: null };
       });
 
-      return { ...outcome, resetAt };
+      return { ...outcome, resetAt, periodStart: pkey };
     } catch (error) {
       // Fail closed (#2673): a per-process memory counter let a free user past the
       // daily limit while the DB was down, and limits multiplied by worker count.
@@ -409,10 +418,10 @@ export class AIUsageService {
    * provider key/credit limit) — the player must not pay for the outage.
    * Throws on DB error; callers log and move on (the turn is already degraded).
    *
-   * No advisory lock (unlike checkQuotaAndConsume): the refund runs at most
-   * once per consumed turn inside generateTurn, on the same scope columns, so
-   * concurrent refunds of the same unit cannot happen — the SUM still nets to
-   * zero. If this is ever called from anywhere else, revisit.
+   * No advisory lock (unlike checkQuotaAndConsume): each consume site refunds
+   * its own unit at most once, on the same scope columns, so concurrent
+   * refunds of the same unit cannot happen — the SUM still nets to zero. If
+   * this is ever called from anywhere else, revisit.
    */
   static async refundQuota(opts: {
     orgId?: string | null;
@@ -420,10 +429,12 @@ export class AIUsageService {
     plan: string;
     type: UsageType;
     units?: number;
+    /** Pinned period key from the reserve that took these units (#1804). When omitted, the current period is used. */
+    periodStart?: string;
   }): Promise<void> {
     const { userId, orgId, plan, type } = opts;
     const units = Math.max(1, Math.floor(opts.units ?? 1));
-    const pkey = AIUsageService.periodKey(type);
+    const pkey = opts.periodStart ?? AIUsageService.periodKey(type);
     await AIUsageService.ensureTable();
     await sql`
       INSERT INTO ai_usage (org_id, user_id, plan, type, units, period_start)

@@ -7,12 +7,18 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 import { planHasPaidFeatures } from '../../../shared/plan-features';
 import {
+  LEGEND_RETURN_POLL_LIMIT,
+  LEGEND_RETURN_WAITING_TOAST,
+  LEGEND_RETURN_WELCOME_TOAST,
+} from '../legend-return-poll';
+import {
   useAccountBilling,
   ACCOUNT_UPGRADE_PRICE,
   LEGEND_RETURN_POLL_MS,
 } from '../use-account-billing';
 
 import { AccountPlanCard } from '@/pages/account/AccountPlanCard';
+import { LegendReturnUnresolvedNote } from '@/pages/account/LegendReturnUnresolvedNote';
 import { analytics } from '@/services/analytics';
 
 
@@ -81,7 +87,9 @@ describe('useAccountBilling', () => {
     mockSearchParams.set('success', 'true');
     const { unmount } = renderHook(() => useAccountBilling('free', refreshUserPlan));
 
-    expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('Welcome to Legend tier'));
+    expect(toast.success).toHaveBeenCalledTimes(1);
+    expect(toast.success).toHaveBeenCalledWith(LEGEND_RETURN_WAITING_TOAST);
+    expect(toast.success).not.toHaveBeenCalledWith(LEGEND_RETURN_WELCOME_TOAST);
     expect(analytics.track).toHaveBeenCalledWith('checkout_completed', {
       source: 'stripe_redirect',
     });
@@ -126,11 +134,74 @@ describe('useAccountBilling', () => {
       expect(screen.getByText('Legend Tier')).toBeInTheDocument();
       expect(refreshCalls).toBe(2);
       expect(window.location.href).toBe('');
+      expect(toast.success).toHaveBeenCalledTimes(2);
+      expect(toast.success).toHaveBeenNthCalledWith(1, LEGEND_RETURN_WAITING_TOAST);
+      expect(toast.success).toHaveBeenNthCalledWith(2, LEGEND_RETURN_WELCOME_TOAST);
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(LEGEND_RETURN_POLL_MS * 3);
       });
       expect(refreshCalls).toBe(2);
+      view.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says Welcome to Legend when the return already has a paid plan', () => {
+    mockSearchParams.set('success', 'true');
+    const { unmount } = renderHook(() => useAccountBilling('pro', refreshUserPlan));
+
+    expect(toast.success).toHaveBeenCalledTimes(1);
+    expect(toast.success).toHaveBeenCalledWith(LEGEND_RETURN_WELCOME_TOAST);
+    expect(toast.success).not.toHaveBeenCalledWith(LEGEND_RETURN_WAITING_TOAST);
+    unmount();
+  });
+
+  it('shows one line when the poll ends and the plan is still unpaid', async () => {
+    vi.useFakeTimers();
+    mockSearchParams.set('success', 'true');
+
+    function UnpaidReturnHarness(): JSX.Element {
+      const billing = useAccountBilling('free', refreshUserPlan);
+      return (
+        <>
+          {billing.legendReturnUnresolved && <LegendReturnUnresolvedNote />}
+          <AccountPlanCard
+            isPro={false}
+            subscription={billing.subscription}
+            loading={billing.loading}
+            upgradePriceLabel={ACCOUNT_UPGRADE_PRICE.label}
+            onUpgrade={() => {}}
+            onManageSubscription={() => {}}
+          />
+        </>
+      );
+    }
+
+    try {
+      const view = render(<UnpaidReturnHarness />);
+      expect(screen.getByText('Free Tier')).toBeInTheDocument();
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      expect(toast.success).toHaveBeenCalledTimes(1);
+      expect(toast.success).toHaveBeenCalledWith(LEGEND_RETURN_WAITING_TOAST);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(LEGEND_RETURN_POLL_MS);
+      });
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(LEGEND_RETURN_POLL_MS * (LEGEND_RETURN_POLL_LIMIT - 1));
+      });
+
+      expect(screen.getByRole('status').textContent?.replace(/\s+/g, ' ').trim()).toBe(
+        'Reload this page. If it still says Free, contact us.',
+      );
+      expect(screen.getByRole('link', { name: 'contact us' })).toHaveAttribute('href', '/contact');
+      expect(screen.getByText('Free Tier')).toBeInTheDocument();
+      expect(toast.success).not.toHaveBeenCalledWith(LEGEND_RETURN_WELCOME_TOAST);
+      expect(refreshUserPlan).toHaveBeenCalledTimes(1 + LEGEND_RETURN_POLL_LIMIT);
       view.unmount();
     } finally {
       vi.useRealTimers();

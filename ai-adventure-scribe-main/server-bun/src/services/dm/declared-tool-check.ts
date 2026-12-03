@@ -5,7 +5,7 @@ export function preserveDeclaredToolCheck(
 ): void {
   if (
     !envelope ||
-    !/^i\s+(?:try to\s+)?pick\s+(?:the\s+)?lock\s+with\s+my\s+thieves['’]?\s+tools[.!]?$/i.test(
+    !/^i\s+(?:try to\s+)?(?:pick\s+(?:the\s+)?lock\s+with\s+my\s+thieves['’]?\s+tools|use\s+my\s+thieves['’]?\s+tools\s+to\s+pick\s+(?:the\s+)?lock)[.!]?$/i.test(
       playerInput.trim(),
     )
   )

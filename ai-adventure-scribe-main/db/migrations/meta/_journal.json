@@ -288,6 +288,20 @@
       "when": 1796007047301,
       "tag": "0042_story_map_service_role_grant",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796007074455,
+      "tag": "0043_remove_duplicate_spell_rows",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796012807000,
+      "tag": "0044_memory_extraction_prompt_nullable",
+      "breakpoints": true
     }
   ]
 }

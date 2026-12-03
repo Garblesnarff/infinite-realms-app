@@ -230,6 +230,16 @@ describe('Content-Security-Policy-Report-Only header', () => {
     expect(header).toContain('report-uri /csp-report');
   });
 
+  it('limits scripts to self and inline scripts in the report-only policy (#225)', async () => {
+    const app = createRequestPipelineApp();
+    const res = await app.handle(new Request('http://localhost/v1/nonexistent'));
+
+    expect(res.status).toBe(404);
+    expect(res.headers.get('content-security-policy')).toBeNull();
+    const directives = res.headers.get('content-security-policy-report-only')?.split('; ');
+    expect(directives).toContain("script-src 'self' 'unsafe-inline'");
+  });
+
   it('setSecurityHeaders still sends the header without the app', () => {
     const headers: Record<string, string> = {};
     setSecurityHeaders({ set: { headers } } as never);

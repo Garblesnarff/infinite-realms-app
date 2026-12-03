@@ -113,7 +113,8 @@ describe('mapStoryMapPayload: the #1754 example payload', () => {
   it('lets the player travel to a neighbour of the current place only', () => {
     const place = (key: string) => view?.places.find((p) => p.key === key);
     expect(canTravelTo(place('the-archive')!)).toBe(true);
-    expect(canTravelTo(place('the-ledge')!)).toBe(false);
+    // #1857: no route joins The Ledge to The Crypt, but both are in The Upper Reach.
+    expect(canTravelTo(place('the-ledge')!)).toBe(true);
     expect(canTravelTo(place('the-crypt')!)).toBe(false);
   });
 

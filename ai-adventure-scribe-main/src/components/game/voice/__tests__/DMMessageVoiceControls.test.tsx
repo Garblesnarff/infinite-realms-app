@@ -80,6 +80,7 @@ describe('DMMessageVoiceControls', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
     (useVoiceContext as any).mockReturnValue(mockVoiceContext);
 
     // Default to having speechSynthesis available
@@ -212,10 +213,7 @@ describe('DMMessageVoiceControls', () => {
       'true',
     );
     expect(screen.getByText('The text still works.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'See plans' })).toHaveAttribute(
-      'href',
-      '/pricing',
-    );
+    expect(screen.getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/pricing');
     expect(
       screen.queryByRole('button', { name: 'The voice failed. Try again' }),
     ).not.toBeInTheDocument();
@@ -270,6 +268,7 @@ describe('DMMessageVoiceControls', () => {
 
     expect(extractNarrativeContent).toHaveBeenCalledWith('Hello world');
     expect(mockVoiceContext.playMessage).toHaveBeenCalledWith('msg-123', 'Hello world', []);
+    expect(window.localStorage.getItem('progressive-voice-ai-notice-dismissed')).toBe('1');
   });
 
   it('calls pauseMessage when pause button is clicked', () => {

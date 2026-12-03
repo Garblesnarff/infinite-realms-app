@@ -5,7 +5,8 @@ import { GameSettingsButton } from '@/features/game-session/components/game/game
 import { TargetNumbersToggle } from '@/features/game-session/components/game/game-content/TargetNumbersToggle';
 import { PlayerSettings } from '@/features/settings/PlayerSettings';
 import { tableSettingsKey } from '@/features/settings/table-settings';
-import { VOICE_RATE_KEY, VOICE_VOLUME_KEY } from '@/features/settings/voice-preferences';
+import { VOICE_VOLUME_KEY } from '@/features/settings/voice-preferences';
+import { readNarrationSpeed } from '@/services/voice/narration-speed';
 
 const mockUser = { id: 'user-a' as string | null };
 const campaign = vi.hoisted(() => ({
@@ -154,7 +155,7 @@ describe('PlayerSettings (#1347)', () => {
     render(<PlayerSettings />);
     fireEvent.click(screen.getByRole('radio', { name: '1.25×' }));
     expect(readStored()).toMatchObject({ narrationSpeed: 1.25 });
-    expect(window.localStorage.getItem(VOICE_RATE_KEY)).toBe('1.25');
+    expect(readNarrationSpeed()).toBe(1.25);
   });
 
   it('shows the three speeds from the board as radio buttons with 1x selected', () => {

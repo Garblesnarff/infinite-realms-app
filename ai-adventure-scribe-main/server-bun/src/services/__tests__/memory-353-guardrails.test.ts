@@ -36,6 +36,8 @@ mock.module('../memory-service.js', () => ({
 // test only exercises parseExtractionText, so the store is stubbed the same
 // way the other service modules are.
 mock.module('../memory-extraction-job-store.js', () => ({
+  // #882: the job module links this export; the retention sweep is not exercised here.
+  scrubTerminalMemoryExtractionPrompts: async () => 0,
   persistMemoryExtractionJob: async () => {
     throw new Error('not implemented in this test');
   },

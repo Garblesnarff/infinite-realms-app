@@ -31,7 +31,13 @@ process.env.WORKOS_CLIENT_ID ??= 'test-workos-client-id';
 import { afterAll, beforeAll, expect, mock, test } from 'bun:test';
 import { eq, inArray, sql } from 'drizzle-orm';
 
-import { closeRealDb, describeWithDb, importWithRealDb, realDb, testId } from './fixtures/real-db.js';
+import {
+  closeRealDb,
+  describeWithDb,
+  importWithRealDb,
+  realDb,
+  testId,
+} from './fixtures/real-db.js';
 import { aiUsage, memoryExtractionJobs } from '../../../../db/schema/index';
 
 // The job module's only external effect besides the DB is the model call.
@@ -131,6 +137,107 @@ describeWithDb('memory extraction job store (real DB, #846)', () => {
 
     const row = await store.getMemoryExtractionJob(id);
     expect(row).toMatchObject({ status: 'completed', charged: true });
+  });
+
+  test('the prompt scrub touches at most one batch per run and drains over repeated runs (#882)', async () => {
+    const ids = [randomUUID(), randomUUID(), randomUUID()];
+    for (const id of ids) {
+      await persist(id);
+      await store.claimMemoryExtractionJob(id, 'pending');
+      await store.completeMemoryExtractionJob(id, false);
+    }
+    // Age the three rows past the retention window, as if they predate the transition scrub.
+    const db = realDb();
+    const old = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000);
+    await db
+      .update(memoryExtractionJobs)
+      .set({ prompt: 'extract: legacy', updatedAt: old })
+      .where(inArray(memoryExtractionJobs.id, ids));
+
+    const cutoff = new Date(Date.now() - jobModule.MEMORY_EXTRACTION_PROMPT_RETENTION_MS);
+    const firstRun = await store.scrubTerminalMemoryExtractionPrompts(cutoff, 2);
+    expect(firstRun).toBeLessThanOrEqual(2);
+
+    // Keep running until nothing is left: every run is bounded, the backlog still drains.
+    let total = firstRun;
+    for (let i = 0; i < 10; i += 1) {
+      const next = await store.scrubTerminalMemoryExtractionPrompts(cutoff, 2);
+      expect(next).toBeLessThanOrEqual(2);
+      if (next === 0) break;
+      total += next;
+    }
+    expect(total).toBeGreaterThanOrEqual(3);
+    for (const id of ids) {
+      expect((await store.getMemoryExtractionJob(id))!.prompt).toBeNull();
+    }
+  });
+
+  test('terminal transitions null the prompt in the same write; the sweep blanks old terminal rows only (#882)', async () => {
+    const completedId = randomUUID();
+    const failedId = randomUUID();
+    const pendingId = randomUUID();
+    const legacyId = randomUUID();
+    const recentId = randomUUID();
+    await persist(completedId);
+    await persist(failedId);
+    await persist(pendingId);
+    await persist(legacyId);
+    await persist(recentId);
+
+    await store.claimMemoryExtractionJob(completedId, 'pending');
+    await store.completeMemoryExtractionJob(completedId, false);
+    await store.claimMemoryExtractionJob(failedId, 'pending');
+    await store.failMemoryExtractionJob(failedId, 'terminal');
+
+    // Pending rows keep the prompt: a resume needs it.
+    expect((await store.getMemoryExtractionJob(pendingId))!.prompt).toBe(
+      'extract: the bridge is out',
+    );
+    expect((await store.getMemoryExtractionJob(completedId))!.prompt).toBeNull();
+    expect((await store.getMemoryExtractionJob(failedId))!.prompt).toBeNull();
+
+    // Rows that reached a terminal state before the transition scrub still hold their prompt.
+    // A 30-day-old legacy row is past the retention window; the recent one is not.
+    const db = realDb();
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    await db
+      .update(memoryExtractionJobs)
+      .set({ status: 'completed', completedAt: thirtyDaysAgo, updatedAt: thirtyDaysAgo })
+      .where(eq(memoryExtractionJobs.id, legacyId));
+    await db
+      .update(memoryExtractionJobs)
+      .set({ status: 'failed', updatedAt: new Date() })
+      .where(eq(memoryExtractionJobs.id, recentId));
+
+    const retentionCutoff = new Date(Date.now() - jobModule.MEMORY_EXTRACTION_PROMPT_RETENTION_MS);
+    const scrubbed = await store.scrubTerminalMemoryExtractionPrompts(retentionCutoff);
+    expect(scrubbed).toBeGreaterThanOrEqual(1);
+
+    expect((await store.getMemoryExtractionJob(legacyId))!.prompt).toBeNull();
+    expect((await store.getMemoryExtractionJob(recentId))!.prompt).toBe(
+      'extract: the bridge is out',
+    );
+    expect((await store.getMemoryExtractionJob(pendingId))!.prompt).toBe(
+      'extract: the bridge is out',
+    );
+  });
+
+  test('a pending row whose prompt is missing fails loudly instead of running empty (#882)', async () => {
+    const id = randomUUID();
+    await persist(id);
+    await realDb()
+      .update(memoryExtractionJobs)
+      .set({ prompt: null })
+      .where(eq(memoryExtractionJobs.id, id));
+
+    await jobModule.resumePendingMemoryExtractionJobs();
+    // The execution is detached; poll until the settle lands.
+    let row = await store.getMemoryExtractionJob(id);
+    for (let i = 0; i < 50 && row?.status !== 'failed'; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      row = await store.getMemoryExtractionJob(id);
+    }
+    expect(row).toMatchObject({ status: 'failed', error: 'prompt missing', charged: false });
   });
 
   test('release returns a running job to pending; fail is terminal and running-only', async () => {

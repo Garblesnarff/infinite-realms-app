@@ -5,6 +5,7 @@ import { DMMessage } from './DMMessage';
 import { DynamicOptionsSection } from './DynamicOptionsSection';
 import { engineLineFromDiceRoll, isEngineLine, parseEngineLine } from './engine-line-model';
 import { EngineLine } from './EngineLine';
+import { NarrationSegmentsProvider } from './narration-read-along';
 import { PlayerMessage } from './PlayerMessage';
 import { SystemMessage } from './SystemMessage';
 
@@ -114,6 +115,7 @@ export const MessageRenderer: React.FC<MessageRendererProps> = React.memo(
       inlineMessage && !inlineMessage.hasOptions && restoredOptions?.hasOptions
         ? { ...inlineMessage, options: restoredOptions.options, hasOptions: true }
         : inlineMessage;
+    const displayContent = parsedMessage ? parsedMessage.content || message.text : message.text;
 
     // Truncation logic
     const baseText = parsedMessage
@@ -210,21 +212,23 @@ export const MessageRenderer: React.FC<MessageRendererProps> = React.memo(
             previousEngineKey={previousEngineKey}
           />
         ) : isDM ? (
-          <DMMessage
-            message={message}
-            messageId={messageId}
-            isFirstInGroup={isFirstInGroup}
-            isLastInGroup={isLastInGroup}
-            displayContent={parsedMessage ? parsedMessage.content || message.text : message.text}
-            isExpanded={isExpanded}
-            onToggleExpanded={toggleExpanded}
-            imageUrl={firstMessageImgUrl || ephemeralImgUrl}
-            isGeneratingImage={generatingFor.has(messageId)}
-            imageError={genErrorByMessage[messageId]}
-            onGenerateImage={() => onGenerateScene(message)}
-            previousEngineKey={previousEngineKey}
-            isLatestDmMessage={isLatestDmMessage}
-          />
+          <NarrationSegmentsProvider message={message} shown={displayContent}>
+            <DMMessage
+              message={message}
+              messageId={messageId}
+              isFirstInGroup={isFirstInGroup}
+              isLastInGroup={isLastInGroup}
+              displayContent={displayContent}
+              isExpanded={isExpanded}
+              onToggleExpanded={toggleExpanded}
+              imageUrl={firstMessageImgUrl || ephemeralImgUrl}
+              isGeneratingImage={generatingFor.has(messageId)}
+              imageError={genErrorByMessage[messageId]}
+              onGenerateImage={() => onGenerateScene(message)}
+              previousEngineKey={previousEngineKey}
+              isLatestDmMessage={isLatestDmMessage}
+            />
+          </NarrationSegmentsProvider>
         ) : isCompanion ? (
           <CompanionMessage message={message} displayText={displayText} />
         ) : (

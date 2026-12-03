@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
+import { DmLineAutoplay } from './DmLineAutoplay';
 import { MessageRenderer } from './MessageRenderer';
 import { RollAutoCountdown } from './RollAutoCountdown';
 import { useLiveDmFallbackPush } from './use-live-dm-fallback-push';
@@ -262,6 +263,11 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
 
     return (
       <>
+        <DmLineAutoplay
+          messages={messages}
+          messagesReady={messagesReady}
+          isDmWriting={isDmWriting}
+        />
         <SpellTargetSaveCard pending={spellTargetSave} roster={engineRoster} />
 
         <PendingIntentConfirmation

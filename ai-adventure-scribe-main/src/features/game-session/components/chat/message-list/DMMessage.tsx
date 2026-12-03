@@ -7,6 +7,7 @@ import { MessageAssetDisplay } from './MessageAssetDisplay';
 import { NpcRollSummary } from './NpcRollSummary';
 import { SceneImageBand } from './SceneImageBand';
 import { MessageVoicePlayer } from './MessageVoicePlayer';
+import { NarrationSpeedControl } from './NarrationSpeedControl';
 import { CombatRoundDivider } from './CombatRoundDivider';
 import { HandoutCard } from '../../handouts/HandoutCard';
 import { EngineLine } from './EngineLine';
@@ -417,13 +418,16 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
 
         {/* Timestamp & voice controls */}
         <div className="mt-3 flex flex-col items-end gap-2 pr-1">
-          <MessageVoicePlayer
-            messageId={messageId}
-            messageText={displayContent}
-            narrationSegments={resolveNarrationSegments(
-              message as unknown as Parameters<typeof resolveNarrationSegments>[0],
-            )}
-          />
+          <div className="flex items-center justify-end gap-2">
+            <NarrationSpeedControl />
+            <MessageVoicePlayer
+              messageId={messageId}
+              messageText={displayContent}
+              narrationSegments={resolveNarrationSegments(
+                message as unknown as Parameters<typeof resolveNarrationSegments>[0],
+              )}
+            />
+          </div>
 
           {isLastInGroup && (!imageUrl || brokenImageUrl === imageUrl) && (
             <div aria-live="polite">

@@ -15,6 +15,13 @@
  * two concurrent route handlers cannot both take the last unit — exactly the
  * property the DB guard provides in production. The DB-level atomicity itself
  * is covered by the service's own tests.
+ *
+ * #1804: the stub pins every reserve to period `2026-01-01` (a January
+ * reserve), so these tests assert the route carries that pinned key to the
+ * refund and to the charge detail — the carry leg. The clock actually
+ * crossing the month boundary is covered by the real-DB suite
+ * (media-quota-failure.real-db.test.ts), where the service proves the
+ * refund under the pinned key restores the pinned period's balance.
  */
 import { afterAll, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { Elysia, status } from 'elysia';
@@ -59,7 +66,7 @@ mock.module('../../../lib/auth.js', () => ({
 }));
 mock.module('../../../services/ai-usage-service.js', () => ({
   AIUsageService: {
-    checkQuotaAndConsume: async () => ({ allowed: true }),
+    checkQuotaAndConsume: async () => ({ allowed: true, periodStart: '2026-01-01' }),
     assertUsageStoreAvailable: async () => {},
     getQuotaStatus: async () => ({ remaining: 1000 }),
     recordProviderUsage: async () => {},
@@ -99,6 +106,7 @@ let refundThrows = false;
 const quotaConsumes: Array<{ units?: number; type: string; userId: string; plan: string }> = [];
 const consumeOutcomes: boolean[] = [];
 const quotaRefunds: Array<{ units?: number; type: string; userId: string; plan: string }> = [];
+const providerRecordOpts: Array<Record<string, unknown>> = [];
 let providerRecords = 0;
 let providerCalls = 0;
 let fetchStatus = 200;
@@ -126,6 +134,9 @@ const app = new Elysia().use(
             remaining: Math.max(0, voiceLimit - voiceUsed),
             resetAt: new Date().toISOString(),
             usageId: null,
+            // #1804: the stub pins every reserve to January, so the tests
+            // assert the route carries this key to the refund/charge.
+            periodStart: '2026-01-01',
           };
         }
         voiceUsed += units;
@@ -135,6 +146,7 @@ const app = new Elysia().use(
           remaining: Math.max(0, voiceLimit - voiceUsed),
           resetAt: new Date().toISOString(),
           usageId: voiceUsed,
+          periodStart: '2026-01-01',
         };
       },
       refundQuota: async (opts: Parameters<TtsUsageService['refundQuota']>[0]) => {
@@ -143,7 +155,8 @@ const app = new Elysia().use(
         if (refundThrows) throw new Error('refund store unavailable');
         voiceUsed = Math.max(0, voiceUsed - units);
       },
-      recordProviderUsage: async () => {
+      recordProviderUsage: async (opts: Parameters<TtsUsageService['recordProviderUsage']>[0]) => {
+        providerRecordOpts.push(opts as unknown as Record<string, unknown>);
         providerRecords += 1;
       },
     } as unknown as TtsRouteOptions['usageService'],
@@ -169,6 +182,7 @@ beforeEach(() => {
   quotaConsumes.length = 0;
   consumeOutcomes.length = 0;
   quotaRefunds.length = 0;
+  providerRecordOpts.length = 0;
   providerRecords = 0;
   providerCalls = 0;
   logged.length = 0;
@@ -226,9 +240,16 @@ describe('POST /v1/ai-proxy/voice/:voiceId reserve before provider (#1789)', () 
     expect(quotaConsumes).toEqual([
       expect.objectContaining({ userId: 'tts-reserve-user', plan: 'pro', type: 'voice', units: 1 }),
     ]);
-    // The reservation went back: same user, plan, type and units.
+    // The reservation went back: same user, plan, type and units — and the
+    // pinned January period key (#1804), not whatever month it is now.
     expect(quotaRefunds).toEqual([
-      expect.objectContaining({ userId: 'tts-reserve-user', plan: 'pro', type: 'voice', units: 1 }),
+      expect.objectContaining({
+        userId: 'tts-reserve-user',
+        plan: 'pro',
+        type: 'voice',
+        units: 1,
+        periodStart: '2026-01-01',
+      }),
     ]);
     expect(providerRecords).toBe(0);
     expect(voiceUsed).toBe(0);
@@ -249,8 +270,15 @@ describe('POST /v1/ai-proxy/voice/:voiceId reserve before provider (#1789)', () 
 
     expect(failed.status).toBe(503);
     expect(quotaConsumes).toHaveLength(1);
+    // The refund carries the pinned January period key (#1804).
     expect(quotaRefunds).toEqual([
-      expect.objectContaining({ userId: 'tts-reserve-user', plan: 'pro', type: 'voice', units: 1 }),
+      expect.objectContaining({
+        userId: 'tts-reserve-user',
+        plan: 'pro',
+        type: 'voice',
+        units: 1,
+        periodStart: '2026-01-01',
+      }),
     ]);
     expect(providerRecords).toBe(0);
     expect(voiceUsed).toBe(0);
@@ -260,6 +288,26 @@ describe('POST /v1/ai-proxy/voice/:voiceId reserve before provider (#1789)', () 
     expect(retried.status).toBe(200);
     expect(quotaConsumes).toHaveLength(2);
     expect(quotaRefunds).toHaveLength(1);
+    expect(providerRecords).toBe(1);
+    expect(voiceUsed).toBe(1);
+  });
+
+  it('a successful provider call records the charge in the pinned period (#1804)', async () => {
+    const ok = await app.handle(speak('The lantern flickers.'));
+
+    expect(ok.status).toBe(200);
+    // The reservation stands as the charge: nothing refunded, and the charge
+    // detail carries the January key the reserve pinned — not the month the
+    // provider call happened to finish in.
+    expect(quotaRefunds).toEqual([]);
+    expect(providerRecordOpts).toEqual([
+      expect.objectContaining({
+        userId: 'tts-reserve-user',
+        plan: 'pro',
+        type: 'voice',
+        periodStart: '2026-01-01',
+      }),
+    ]);
     expect(providerRecords).toBe(1);
     expect(voiceUsed).toBe(1);
   });
