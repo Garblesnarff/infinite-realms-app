@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 
 import { JournalTabContent } from '../JournalTabContent';
@@ -91,8 +91,12 @@ describe('JournalTabContent (#1429)', () => {
       />,
     );
     expect(screen.getByRole('heading', { name: 'What the story knows' })).toBeInTheDocument();
-    for (const label of ['People', 'Items', 'Quests and promises', 'Places', 'Secrets and plot']) {
-      expect(screen.getByRole('heading', { name: label })).toBeInTheDocument();
+    for (const label of ['People', 'Items', 'Quests and promises', 'Places', 'Story so far']) {
+      expect(
+        within(screen.getByRole('region', { name: 'What the story knows' })).getByRole('heading', {
+          name: label,
+        }),
+      ).toBeInTheDocument();
     }
     expect(screen.getByText('Quillon Varr-Hesk, a cook.')).toBeInTheDocument();
     expect(
@@ -101,6 +105,15 @@ describe('JournalTabContent (#1429)', () => {
     expect(
       screen.getByText('Promised to take a sealed letter to the cellar steward by tomorrow dawn.'),
     ).toBeInTheDocument();
+  });
+
+  it('shows one loading line while the facts load, and one error line when they fail', () => {
+    vi.mocked(useOptionalCampaign).mockReturnValue(undefined as never);
+    const { rerender } = render(<JournalTabContent {...baseProps} journalFactsStatus="loading" />);
+    expect(screen.getByText('Loading what the story knows...')).toBeInTheDocument();
+    rerender(<JournalTabContent {...baseProps} journalFactsStatus="error" />);
+    expect(screen.getByText('The journal could not load. Try again later.')).toBeInTheDocument();
+    expect(screen.queryByText('Loading what the story knows...')).not.toBeInTheDocument();
   });
 
   it('shows no facts section when the memory holds none', () => {

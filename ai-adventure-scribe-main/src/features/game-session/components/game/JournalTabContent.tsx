@@ -16,7 +16,7 @@ const FACT_GROUPS: Array<{ type: JournalFact['type']; label: string }> = [
   { type: 'item', label: 'Items' },
   { type: 'quest', label: 'Quests and promises' },
   { type: 'location', label: 'Places' },
-  { type: 'plot_point', label: 'Secrets and plot' },
+  { type: 'plot_point', label: 'Story so far' },
 ];
 
 export interface JournalTabContentProps {
@@ -32,6 +32,8 @@ export interface JournalTabContentProps {
   journalLoading: boolean;
   /** Facts and items the DM memory holds for this playthrough (#318), newest first. */
   journalFacts?: JournalFact[];
+  /** Whether the facts request is running or failed; a failure shows one line, not nothing. */
+  journalFactsStatus?: 'loading' | 'error' | 'ready';
 }
 
 /**
@@ -53,6 +55,7 @@ export const JournalTabContent: React.FC<JournalTabContentProps> = ({
   journalEntries,
   journalLoading,
   journalFacts = [],
+  journalFactsStatus = 'ready',
 }) => {
   const campaign = useOptionalCampaign()?.state.campaign;
   const objective = campaign?.description || 'Your adventure awaits.';
@@ -90,11 +93,19 @@ export const JournalTabContent: React.FC<JournalTabContentProps> = ({
         ))}
       </section>
 
-      {journalFacts.length > 0 && (
+      {(journalFacts.length > 0 || journalFactsStatus !== 'ready') && (
         <section className="space-y-2" aria-label="What the story knows">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground [body.ir-table-look_&]:tracking-[0.14em] [body.ir-table-look_&]:!text-[#aab3cc]">
             What the story knows
           </h3>
+          {journalFactsStatus === 'loading' && journalFacts.length === 0 && (
+            <p className="text-xs text-muted-foreground">Loading what the story knows...</p>
+          )}
+          {journalFactsStatus === 'error' && (
+            <p className="text-xs text-muted-foreground">
+              The journal could not load. Try again later.
+            </p>
+          )}
           {FACT_GROUPS.map(({ type, label }) => {
             const facts = journalFacts.filter((fact) => fact.type === type);
             if (facts.length === 0) return null;

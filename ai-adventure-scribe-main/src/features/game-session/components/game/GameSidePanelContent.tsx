@@ -46,6 +46,7 @@ export interface GameSidePanelContentProps {
   isMobileDrawerOpen: boolean;
   journalEntries?: JournalHandoutEntry[];
   journalFacts?: JournalFact[];
+  journalFactsStatus?: 'loading' | 'error' | 'ready';
   journalLoading?: boolean;
   spellCastHandlerRef?: SpellCastHandlerRef;
 }
@@ -76,6 +77,7 @@ export const GameSidePanelContent: React.FC<GameSidePanelContentProps> = React.m
     isInCombat,
     journalEntries = [],
     journalFacts = [],
+    journalFactsStatus = 'ready',
     journalLoading = false,
     spellCastHandlerRef,
   }) => {
@@ -168,6 +170,7 @@ export const GameSidePanelContent: React.FC<GameSidePanelContentProps> = React.m
                 notesPlaceholder="Session notes..."
                 journalEntries={journalEntries}
                 journalFacts={journalFacts}
+                journalFactsStatus={journalFactsStatus}
                 journalLoading={journalLoading}
               />
             </ScrollArea>

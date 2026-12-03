@@ -44,6 +44,7 @@ export interface DesktopGameSidePanelProps {
   journalLoading: boolean;
   journalEntries: JournalHandoutEntry[];
   journalFacts?: JournalFact[];
+  journalFactsStatus?: 'loading' | 'error' | 'ready';
   spellCastHandlerRef?: SpellCastHandlerRef;
 }
 
@@ -80,6 +81,7 @@ export const DesktopGameSidePanel: React.FC<DesktopGameSidePanelProps> = React.m
     journalLoading,
     journalEntries,
     journalFacts,
+    journalFactsStatus,
     spellCastHandlerRef,
   }) => {
     return (
@@ -229,6 +231,7 @@ export const DesktopGameSidePanel: React.FC<DesktopGameSidePanelProps> = React.m
                       notesPlaceholder="Type your session notes here..."
                       journalEntries={journalEntries}
                       journalFacts={journalFacts}
+                      journalFactsStatus={journalFactsStatus}
                       journalLoading={journalLoading}
                     />
                   </ScrollArea>

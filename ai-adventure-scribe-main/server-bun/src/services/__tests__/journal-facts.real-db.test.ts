@@ -26,11 +26,19 @@ import { PLANTED_DM_TEXT } from '../../../../shared/test-fixtures/planted-fact-m
 
 const USER_ID = testId('jf-user');
 const USER = { userId: USER_ID, email: 'journal-facts@example.test', plan: 'free' };
+const STRANGER_ID = testId('jf-stranger');
+const STRANGER = {
+  userId: STRANGER_ID,
+  email: 'journal-facts-stranger@example.test',
+  plan: 'free',
+};
 
 mock.module('../../lib/auth.js', () => ({
   authenticateRequest: async (request: Request) => {
     const token = request.headers.get('authorization')?.replace(/^Bearer /, '');
-    return token === USER_ID ? { user: USER, error: null } : { user: null, error: 'Unauthorized' };
+    if (token === USER_ID) return { user: USER, error: null };
+    if (token === STRANGER_ID) return { user: STRANGER, error: null };
+    return { user: null, error: 'Unauthorized' };
   },
 }));
 
@@ -52,12 +60,15 @@ describeWithDb('journal facts route (#318)', () => {
   let aliceId = '';
   let bobId = '';
 
-  const factsOf = async (sessionId: string): Promise<Json[]> => {
-    const response = await app!.handle(
+  const journalRequest = (sessionId: string, token: string): Promise<Response> | Response =>
+    app!.handle(
       new Request(`http://localhost/v1/memories/journal?session_id=${sessionId}`, {
-        headers: { authorization: `Bearer ${USER_ID}` },
+        headers: { authorization: `Bearer ${token}` },
       }),
     );
+
+  const factsOf = async (sessionId: string): Promise<Json[]> => {
+    const response = await journalRequest(sessionId, USER_ID);
     expect(response.status).toBe(200);
     return ((await response.json()) as Json).facts as Json[];
   };
@@ -180,5 +191,44 @@ describeWithDb('journal facts route (#318)', () => {
       'Promised to take a sealed letter to the cellar steward by tomorrow dawn.',
     );
     expect(await factsOf(bobFirst)).toEqual([]);
+  });
+  test('a fact older than 300 newer rows of other types still reaches the Journal', async () => {
+    const lonely = await session(aliceId, 3);
+    const old = new Date('2026-01-01T00:00:00Z');
+    await database.insert(memories).values({
+      sessionId: lonely,
+      campaignId,
+      type: 'npc',
+      content: 'The oldest fact: Quillon Varr-Hesk, a cook.',
+      importance: 5,
+      createdAt: old,
+    });
+    await database.insert(memories).values(
+      Array.from({ length: 320 }, (_, i) => ({
+        sessionId: lonely,
+        campaignId,
+        type: 'atmosphere',
+        content: `Atmosphere ${i}`,
+        importance: 2,
+        createdAt: new Date(old.getTime() + (i + 1) * 60_000),
+      })),
+    );
+    const facts = await factsOf(lonely);
+    expect(facts.map((fact) => fact.content)).toContain(
+      'The oldest fact: Quillon Varr-Hesk, a cook.',
+    );
+    expect(facts.every((fact) => fact.type !== 'atmosphere')).toBe(true);
+  });
+
+  test("a second user's token with the first user's session id gets 404 and no facts", async () => {
+    const mine = await session(aliceId, 4);
+    await extract(mine, aliceId);
+    expect(await factsOf(mine)).not.toEqual([]);
+
+    const denied = await journalRequest(mine, STRANGER_ID);
+    expect(denied.status).toBe(404);
+    const body = await denied.text();
+    expect(body).not.toContain('Quillon');
+    expect(body).not.toContain('facts');
   });
 });
