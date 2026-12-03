@@ -37,6 +37,7 @@ import {
   insertCampaignRules,
   listStarterCampaigns,
 } from './database.js';
+import { DEFAULT_CAMPAIGN_REPO_PATH } from './default-repo-path.js';
 import { initOpenAI, generateEmbeddings, estimateCost } from './embeddings.js';
 import {
   readCampaignFiles,
@@ -73,7 +74,7 @@ config({ path: join(process.cwd(), '../../server-bun/.env') });
 config({ path: join(process.cwd(), '../../.env') }); // Try parent directories
 config({ path: join(process.cwd(), '../../../.env') });
 
-export const DEFAULT_CAMPAIGN_REPO_PATH = '../../../infinite-realms';
+export { DEFAULT_CAMPAIGN_REPO_PATH };
 
 class MissingCompletedCampaignsError extends Error {}
 

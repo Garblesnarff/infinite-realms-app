@@ -4,6 +4,7 @@
 import { join, resolve } from 'path';
 
 import { chunkCampaignFiles } from './chunker.js';
+import { DEFAULT_CAMPAIGN_REPO_PATH } from './default-repo-path.js';
 import { listCampaignDirectories, readCampaignFiles, dirToSlug } from './parser.js';
 
 import type { CampaignChunk } from './types.js';
@@ -225,9 +226,11 @@ export function findShortMechanicChunks(
   return scanBible(bible, campaignId, threshold).flagged;
 }
 
-async function main(): Promise<void> {
-  const argv = process.argv.slice(2);
-  let repoPath = resolve(process.cwd(), '../infinite-realms-clean');
+export function parseReportArgs(
+  argv: string[],
+  cwd = process.cwd(),
+): { repoPath: string; threshold: number } {
+  let repoPath = resolve(cwd, DEFAULT_CAMPAIGN_REPO_PATH);
   let threshold = 0.3;
 
   for (let i = 0; i < argv.length; i++) {
@@ -237,6 +240,12 @@ async function main(): Promise<void> {
       threshold = parseFloat(argv[++i]);
     }
   }
+
+  return { repoPath, threshold };
+}
+
+async function main(): Promise<void> {
+  const { repoPath, threshold } = parseReportArgs(process.argv.slice(2));
 
   const dirs = listCampaignDirectories(repoPath);
 
