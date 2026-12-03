@@ -426,8 +426,18 @@ mock.module('../../../../services/combat/concentration-service.js', () => ({
     concentration?.characterId === id ? concentration : null,
   getConcentrationTargetingParticipant: async () => null,
   checkConcentrationOnDamage: async () => ({ hadConcentration: false }),
-  startConcentration: async (characterId: string, spell: any, targetParticipantId: string) => {
-    concentration = { characterId, spellId: spell.id, spellName: spell.name, targetParticipantId };
+  startConcentration: async (
+    characterId: string,
+    spell: { id: string; name: string },
+    targets: string | null | readonly string[],
+  ) => {
+    concentration = {
+      characterId,
+      spellId: spell.id,
+      spellName: spell.name,
+      targetParticipantId: Array.isArray(targets) ? null : targets,
+      blessTargetParticipantIds: Array.isArray(targets) ? targets : null,
+    };
   },
 }));
 mock.module('../../../../services/combat/npc-provocation.js', () => ({
@@ -837,7 +847,8 @@ describe('#902/#709 Bless through the real intent route and resolver', () => {
     expect(concentration).toMatchObject({
       characterId: 'char-merlin',
       spellName: 'Bless',
-      targetParticipantId: MERLIN_ID,
+      targetParticipantId: null,
+      blessTargetParticipantIds: [MERLIN_ID],
     });
     holderId = MERLIN_ID;
     setPlayerRollHost(playerRolls(14));
