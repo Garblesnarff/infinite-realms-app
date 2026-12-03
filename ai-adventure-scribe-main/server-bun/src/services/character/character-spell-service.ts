@@ -234,13 +234,14 @@ export class CharacterSpellService {
       );
       if (notInSpellbook.length > 0) {
         const named = await db
-          .select({ name: spells.name })
+          .select({ id: spells.id, name: spells.name })
           .from(spells)
           .where(inArray(spells.id, notInSpellbook));
+        const nameById = new Map(named.map((s) => [s.id, s.name]));
         throw new TRPCError({
           code: 'BAD_REQUEST',
-          message: `Not in the spellbook, so it cannot be prepared: ${named
-            .map((s: { name: string | null }) => s.name)
+          message: `Not in the spellbook, so it cannot be prepared: ${notInSpellbook
+            .map((id) => nameById.get(id) ?? id)
             .join(', ')}. Your saved spells were not changed.`,
         });
       }
