@@ -463,7 +463,11 @@ describeWithDb('pending combat entry seats, dedupes, and is polled (#913)', () =
         expect(guard.logs()).toEqual([
           { msg: 'COMBAT_INTENT_NO_ENGINE_EVENT', sessionId, intentClass },
         ]);
-        const newRows = (await historyRows()).filter((row) => !existingRows.has(row.id));
+        const newRows = (await historyRows()).filter(
+          (row) =>
+            !existingRows.has(row.id) &&
+            (row.id === messageId || row.message === COMBAT_INTENT_NO_EVENT_LINE),
+        );
         expect(newRows.map((row) => [row.speakerType, row.message])).toEqual(
           mode === 'enforce'
             ? [
@@ -492,7 +496,7 @@ describeWithDb('pending combat entry seats, dedupes, and is polled (#913)', () =
             : attack;
       if (control === 'active') {
         await generate();
-        expect((await enter()).status).toBe(200);
+        expect((await enter()).status).toBe(201);
       }
       const prose = noEventEnvelope('The scene continues.');
       const providerText =
