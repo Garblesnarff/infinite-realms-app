@@ -78,6 +78,7 @@ import {
 import { metamagicOptionsLedger, spellSlotLedger, sorceryPointsLedger } from './resource-ledger.js';
 import { loadSessionEntityIndex, type SessionEntityIndex } from './session-entity-index.js';
 import { showTargetNumbersForSession } from './session-target-numbers.js';
+import { SmiteChoiceRequired, type ConfirmedSmiteHit } from './smite-choice.js';
 import { applyTacticalMapAction, recordDmTacticalFact } from './tactical-action-service.js';
 import { grantTacticalDash, resetTacticalMovementForTurn } from './tactical-combat-lifecycle.js';
 import { loadActiveTacticalMap } from './tactical-map-store.js';
@@ -153,6 +154,9 @@ export type CombatIntent =
       d20Rolls?: [number, number];
       /** #1362: the slot a Paladin spends on Divine Smite if this melee attack hits. */
       divineSmiteSlotLevel?: number;
+      offerSmite?: boolean;
+      smiteChoiceId?: string;
+      confirmedSmiteHit?: ConfirmedSmiteHit;
       /** #1639: the off-hand attack, a bonus action after the Attack action with a light melee weapon. */
       offHand?: boolean;
     }
@@ -1515,6 +1519,12 @@ export async function executeCombatIntent(
     // stalled with the player out of the order and nothing left to act.
     let yieldEndedCombat = false;
     let fleeEndedCombat = false;
+    if (intent.type === 'attack' && intent.confirmedSmiteHit &&
+        intent.confirmedSmiteHit.version !== encounter.version) {
+      throw new BusinessLogicError('The turn changed. Roll the attack again.', {
+        reason: 'stale_smite_choice',
+      });
+    }
     if (intent.type === 'move') {
       const mapBeforeMove = await loadActiveTacticalMap(encounter.sessionId);
       const moveAction = {
@@ -1721,6 +1731,10 @@ export async function executeCombatIntent(
               providedD20: intent.d20,
               providedD20Rolls: intent.d20Rolls,
               divineSmiteSlotLevel: intent.divineSmiteSlotLevel,
+              offerSmite: actorIsPlayer && origin === 'action_bar' && intent.offerSmite
+                ? { classLevels: (actor as { characterClassLevels?: unknown }).characterClassLevels }
+                : undefined,
+              confirmedSmiteHit: intent.confirmedSmiteHit,
               knockout: actorIsPlayer && origin === 'typed' && declaresKnockout(playerInput),
             } satisfies AttackRollInput,
             userId,
@@ -2572,7 +2586,7 @@ export async function executeCombatIntent(
     return settled;
   } catch (error) {
     // The outer call reports it once, after the rollback.
-    if (inNpcTransaction) throw error;
+    if (inNpcTransaction || error instanceof SmiteChoiceRequired) throw error;
     trackCombatEvent('action_refused', {
       encounterId,
       actorId: submitted.actorId,

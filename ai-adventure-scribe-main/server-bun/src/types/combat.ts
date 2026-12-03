@@ -6,6 +6,7 @@
 
 import type { PendingCombatIntent } from '../../../db/schema/index';
 import type { ConcentrationCheckResult } from '../services/combat/concentration-service.js';
+import type { ConfirmedSmiteHit } from '../services/combat/smite-choice.js';
 import type { EntitySize } from '../tactical/types.js';
 
 /**
@@ -606,6 +607,8 @@ export interface AttackRollInput {
    * means no Smite.
    */
   divineSmiteSlotLevel?: number;
+  offerSmite?: { classLevels: unknown };
+  confirmedSmiteHit?: ConfirmedSmiteHit;
   /**
    * #1639: the off-hand attack of Two-Weapon Fighting. It is a bonus action, not the Attack action, and
    * its damage takes no ability modifier unless that modifier is negative.

@@ -137,7 +137,7 @@ async function tryClaimIntent(encounterId: string, requestId: string): Promise<C
 
 type IntentRow = { response: Record<string, unknown> | null } | 'missing' | 'unavailable';
 
-async function readIntentRow(encounterId: string, requestId: string): Promise<IntentRow> {
+export async function readIntentRow(encounterId: string, requestId: string): Promise<IntentRow> {
   try {
     const { db } = await import('../../../../db/client');
     const [row] = await db

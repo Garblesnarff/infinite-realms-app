@@ -19,6 +19,7 @@ import {
   FIGHTER_FEATURE_ACTOR_ID,
   fighterFeatureChipIntentBody,
 } from '../../../../shared/test-fixtures/fighter-feature-intent';
+import { postHitSmiteAttack, postHitSmiteBody, postHitSmiteDecision } from '../../../../shared/test-fixtures/post-hit-smite-intent';
 import {
   ACTION_MISSING_DESTINATION_REASON,
   ACTION_MISSING_TARGET_REASON,
@@ -1294,6 +1295,52 @@ describe('combat-action-executor', () => {
   });
 
   // #1635 / AGENTS §4: the Cunning Action chip's hook call posts exactly the shared wire body.
+  it('asks for Smite after the hit response and posts the chosen slot', async () => {
+    const actorId = 'actor-1';
+    const targetId = 'target-1';
+    const choiceId = 'confirmed-hit';
+    const fetcher = vi.mocked(globalThis.fetch);
+    fetcher.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ result: { smiteChoice: { id: choiceId, slotLevels: [1, 2] } } }),
+    } as Response);
+    fetcher.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ result: { hit: true, finalDamage: 12 } }),
+    } as Response);
+    const dmStartedAt = 1_700_000_000_000;
+    const now = vi.spyOn(Date, 'now').mockReturnValue(dmStartedAt);
+    const prompt = vi.spyOn(window, 'prompt').mockImplementation(() => {
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      return '2';
+    });
+    try {
+      await executeStructuredCombatActionWithBoundary(
+        encounterId,
+        {
+          actor_id: actorId,
+          action_type: 'attack',
+          target_ids: [targetId],
+          weapon_id: null,
+          spell_id: null,
+          slot_level: null,
+          movement_feet: 0,
+        },
+        19,
+        undefined,
+        'action_bar',
+      );
+      expect(prompt).toHaveBeenCalledOnce();
+      expect(fetcher.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
+        postHitSmiteBody(postHitSmiteAttack(actorId, targetId, 19), dmStartedAt),
+        postHitSmiteBody(postHitSmiteDecision(actorId, targetId, choiceId, 2), dmStartedAt),
+      ]);
+    } finally {
+      now.mockRestore();
+      prompt.mockRestore();
+    }
+  });
+
   describe('cunning action wire body (#1635)', () => {
     it.each(['dash', 'disengage', 'hide'] as const)(
       'posts the %s chip body the server route test pins',
