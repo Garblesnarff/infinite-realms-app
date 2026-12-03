@@ -255,7 +255,6 @@ describe('approachForAttack', () => {
       'Shadow Roach',
       'The Seeker',
       result as Extract<typeof result, { kind: 'unreachable' }>,
-      'an attack with its Bite',
     );
     expect(narrative).toContain('no attack was rolled');
     expect(narrative).toMatch(/obstacle at \d+,\d+/);
