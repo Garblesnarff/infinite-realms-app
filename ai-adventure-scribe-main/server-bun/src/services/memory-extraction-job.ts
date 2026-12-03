@@ -13,6 +13,7 @@ import {
   persistMemoryExtractionJob,
   persistMemoryExtractionJobWithinActiveCap,
   releaseMemoryExtractionJob,
+  scrubTerminalMemoryExtractionPrompts,
   type MemoryExtractionJobRow,
 } from './memory-extraction-job-store.js';
 import { MemoryService } from './memory-service.js';
@@ -175,7 +176,7 @@ export function parseExtractionText(
     if (!content) continue;
     // #353: drop memories whose grounding quote isn't in the prompt. A fake
     // quote means the model hallucinated the names/dates in the content.
-    if (!isQuoteGrounded(raw.quote, job.prompt ?? '')) {
+    if (!isQuoteGrounded(raw.quote, job.prompt)) {
       logger.warn({
         msg: 'memory_extraction.ungrounded_dropped',
         jobId,
@@ -318,7 +319,7 @@ function payloadHash(input: MemoryExtractionJobInput): string {
   return createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
 }
 
-function rowToInput(row: MemoryExtractionJobRow): MemoryExtractionJobInput {
+function rowToInput(row: MemoryExtractionJobRow, prompt: string): MemoryExtractionJobInput {
   return {
     userId: row.userId,
     plan: row.plan,
@@ -326,7 +327,7 @@ function rowToInput(row: MemoryExtractionJobRow): MemoryExtractionJobInput {
     campaignId: row.campaignId ?? undefined,
     characterId: row.characterId ?? undefined,
     kind: row.kind as MemoryExtractionKind,
-    prompt: row.prompt,
+    prompt,
     maxTokens: row.maxTokens,
     turn: row.turn ?? undefined,
   };
@@ -459,6 +460,16 @@ async function executeClaimedJob(
 ): Promise<MemoryExtractionOutcome> {
   const logBase = { jobId: claimed.id, sessionId: claimed.sessionId, attempt: claimed.attempts };
 
+  // Pending and running rows always keep their prompt; only a terminal transition
+  // nulls it (#882). A null here breaks that invariant: fail the job loudly rather
+  // than run it with an empty prompt, which would drop every memory unreported.
+  const prompt = claimed.prompt;
+  if (prompt === null) {
+    logger.error({ ...logBase, msg: 'memory_extraction.prompt_missing' });
+    await failMemoryExtractionJob(claimed.id, 'prompt missing').catch(() => {});
+    return { inserted: 0, status: 'failed', error: 'prompt missing' };
+  }
+
   // Idempotency: a previous execution may already have written this job's rows
   // (crash, or a shutdown release that lost the completion race below). Then there
   // is nothing to run — settle straight to completed; the charge still lands once.
@@ -474,7 +485,7 @@ async function executeClaimedJob(
   }
   const outcome = alreadyWritten
     ? { inserted: 0, status: 'completed' as const }
-    : await runMemoryExtractionJob(claimed.id, rowToInput(claimed));
+    : await runMemoryExtractionJob(claimed.id, rowToInput(claimed, prompt));
 
   const settle = async (fn: () => Promise<unknown>): Promise<boolean> => {
     try {
@@ -698,6 +709,9 @@ export async function startMemoryExtractionJob(
  */
 export const MAX_MEMORY_EXTRACTION_RESUME_PER_SWEEP = 1000;
 
+/** How long a terminal row keeps its prompt before the resume sweep blanks it (#882). */
+export const MEMORY_EXTRACTION_PROMPT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+
 /**
  * Resume jobs that survived a restart: anything still pending, plus running jobs whose
  * last transition went stale (their process died mid-execution). Called at startup by
@@ -719,6 +733,21 @@ export async function resumePendingMemoryExtractionJobs(
   } catch (error: unknown) {
     logger.error({
       msg: 'memory_extraction.exhausted_sweep_failed',
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+  // Retention for terminal rows (#882): blank prompts on completed or failed rows past
+  // the retention window, so rows that predate the transition scrub are cleaned too.
+  try {
+    const scrubbed = await scrubTerminalMemoryExtractionPrompts(
+      new Date(Date.now() - MEMORY_EXTRACTION_PROMPT_RETENTION_MS),
+    );
+    if (scrubbed > 0) {
+      logger.info({ msg: 'memory_extraction.prompts_scrubbed', count: scrubbed });
+    }
+  } catch (error: unknown) {
+    logger.error({
+      msg: 'memory_extraction.prompt_scrub_failed',
       error: error instanceof Error ? error.message : String(error),
     });
   }

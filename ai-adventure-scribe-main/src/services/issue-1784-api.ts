@@ -1,4 +1,4 @@
-import { npcVoiceChangeWireBody } from '../../shared/test-fixtures/npc-voice-change';
+import { npcVoiceChangeWireBody } from '../../shared/npc-voice-change';
 
 import type { CastingSegment, CastSegment } from '../../shared/npc-voices';
 

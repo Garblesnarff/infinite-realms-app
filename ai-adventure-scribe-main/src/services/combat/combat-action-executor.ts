@@ -43,6 +43,24 @@ const COMBAT_INTENT_RETRY_BUDGET_MS = 3_000;
 const INTENT_CONFLICT_MAX_RETRIES = 3;
 const INTENT_CONFLICT_WAIT_MS = 1_000;
 
+/**
+ * #1805: an AbortError the transport raised on its own timer — the 10 s
+ * per-attempt abort or the 30 s route ceiling — while the caller did not
+ * cancel. The server may still be executing the intent, so the caller
+ * retries with the same id instead of reporting a failure. A caller abort
+ * (the DM turn's 90 s abort, an unmount) is not a timeout: `signal.aborted`
+ * tells the two apart, since both surface as AbortError.
+ */
+function isTransportTimeout(error: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return false;
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'name' in error &&
+    (error as { name?: unknown }).name === 'AbortError'
+  );
+}
+
 export interface StructuredCombatAction {
   actor_id: string;
   action_type:
@@ -337,10 +355,10 @@ export async function executeAuthoritativeCombatIntent(
     // error promptly (the combat bar shows it) instead of retrying for
     // 20 s: with a 3 s budget the error lands at ~3 s (one 1 s backoff,
     // one capped 2 s backoff), which the flee test waits for. Only that
-    // internal retry reuses the id: a per-attempt timeout surfaces instead
-    // of resubmitting, and a caller-level retry is a fresh call with a
-    // fresh id (a manual re-submit after a timeout relies on the engine's
-    // version guards).
+    // internal retry reuses the id, except for a transport timeout (#1805
+    // below): a caller-level retry is a fresh call with a fresh id (a
+    // manual re-submit after a timeout relies on the engine's version
+    // guards).
     const requestId = crypto.randomUUID();
     const postIntent = (): Promise<Response> =>
       fetchWithAuth(`/v1/combat/${encodeURIComponent(encounterId)}/intent`, {
@@ -369,7 +387,22 @@ export async function executeAuthoritativeCombatIntent(
     // a re-run of the same move while the first attempt is still executing
     // stays possible (upstream treating a 409 as transient is a follow-up
     // — see the PR Friction).
-    let response = await postIntent();
+    // #1805: a per-attempt timeout (10 s) means the server may still be
+    // executing the first attempt — the reply was lost, not the intent.
+    // Re-issue the SAME id once: the server replays the stored response
+    // if it finished, or answers 409 while it is still executing (the
+    // conflict loop below waits and replays). A caller cancel is not a
+    // timeout: when the caller's signal aborted, the error propagates
+    // with no recovery. One round only — a second timeout means the
+    // server is still executing past ~20 s or the connection is dead,
+    // and the failure surfaces like before.
+    let response: Response;
+    try {
+      response = await postIntent();
+    } catch (error) {
+      if (!isTransportTimeout(error, signal)) throw error;
+      response = await postIntent();
+    }
     for (
       let attempt = 0;
       attempt < INTENT_CONFLICT_MAX_RETRIES && response.status === 409;
