@@ -12,6 +12,7 @@ import {
   classSpells,
   spells,
 } from '../../../../../db/schema/index';
+import { WIZARD_SPELLBOOK_SAVE_1896 } from '../../../../../shared/test-fixtures/wizard-spellbook-save-1896';
 import {
   closeRealDb,
   describeWithDb,
@@ -204,6 +205,42 @@ describeWithDb('spell catalog seed and the Wizard spell round trip (#957)', () =
     const byName = (name: string) => body.spells.find((spell) => spell.name === name);
     expect(byName('Magic Missile')).toMatchObject({ id: MAGIC_MISSILE, is_prepared: true });
     expect(byName('Detect Magic')).toMatchObject({ id: DETECT_MAGIC, is_prepared: true });
+  });
+
+  it('#1896: saves a Wizard with Longstrider and Alarm, sent as slugs, to character_spells', async () => {
+    const id = await create();
+    const { wire } = WIZARD_SPELLBOOK_SAVE_1896;
+    const saved = await saveSpells(id, wire.className, [...wire.spells], [...wire.prepared]);
+    expect(saved.status, await saved.clone().text()).toBe(200);
+
+    const rows = await db
+      .select({ name: spells.name, isPrepared: characterSpells.isPrepared })
+      .from(characterSpells)
+      .innerJoin(spells, eq(characterSpells.spellId, spells.id))
+      .where(eq(characterSpells.characterId, id));
+    expect(rows.sort((a, b) => String(a.name).localeCompare(String(b.name)))).toEqual([
+      { name: 'Alarm', isPrepared: false },
+      { name: 'Fire Bolt', isPrepared: false },
+      { name: 'Longstrider', isPrepared: true },
+      { name: 'Magic Missile', isPrepared: true },
+    ]);
+  });
+
+  it('#1896: refuses a spell the catalog does not hold by name, and changes nothing', async () => {
+    const id = await create();
+    const first = await saveSpells(id, 'Wizard', [MAGIC_MISSILE], [MAGIC_MISSILE]);
+    expect(first.status, await first.clone().text()).toBe(200);
+
+    const response = await saveSpells(id, 'Wizard', [MAGIC_MISSILE, 'not-a-real-spell']);
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain(
+      'Unknown spells: not-a-real-spell. Your saved spells were not changed.',
+    );
+    const rows = await db
+      .select({ spellId: characterSpells.spellId })
+      .from(characterSpells)
+      .where(eq(characterSpells.characterId, id));
+    expect(rows).toEqual([{ spellId: MAGIC_MISSILE }]);
   });
 
   it('answers a known class with no catalog row with a 400 the sheet can show', async () => {

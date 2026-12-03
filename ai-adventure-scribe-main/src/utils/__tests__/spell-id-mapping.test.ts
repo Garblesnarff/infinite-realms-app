@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { RETIRED_SPELL_UUIDS } from '../../../shared/spell-aliases';
+import { WIZARD_SPELLBOOK_SAVE_1896 } from '../../../shared/test-fixtures/wizard-spellbook-save-1896';
 import {
   convertSpellIdsToDatabase,
   convertSpellIdsToFrontend,
@@ -41,16 +42,24 @@ describe('spell-id-mapping', () => {
       expect(logger.warn).not.toHaveBeenCalled();
     });
 
-    it('should skip invalid IDs and log a warning', () => {
+    // #1896: this case used to expect the unmapped id to be dropped. That drop is the bug: the
+    // spell vanished from the save. The id now goes as its slug, and the server resolves it from
+    // the spells table or refuses the save with the spell's name.
+    it('sends an id the map does not name as its slug, in order, and drops nothing (#1896)', () => {
       const input = ['fireball', 'invalid-spell-id', 'shield'];
       const result = convertSpellIdsToDatabase(input);
 
-      expect(result).toHaveLength(2);
-      expect(result).toContain(SPELL_ID_MAPPING['fireball']);
-      expect(result).toContain(SPELL_ID_MAPPING['shield']);
-      expect(logger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('No database mapping found for spell ID: invalid-spell-id'),
-      );
+      expect(result).toEqual([
+        SPELL_ID_MAPPING['fireball'],
+        'invalid-spell-id',
+        SPELL_ID_MAPPING['shield'],
+      ]);
+    });
+
+    it('makes the exact wire body of a Wizard with Longstrider and Alarm (#1896)', () => {
+      const save = WIZARD_SPELLBOOK_SAVE_1896;
+      expect(convertSpellIdsToDatabase([...save.frontendIds])).toEqual(save.wire.spells);
+      expect(convertSpellIdsToDatabase([...save.frontendPreparedIds])).toEqual(save.wire.prepared);
     });
 
     it('should return an empty array for empty input', () => {
