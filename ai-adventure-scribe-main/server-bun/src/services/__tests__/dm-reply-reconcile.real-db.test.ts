@@ -1511,6 +1511,105 @@ ${playerInput}
     );
   });
 
+  /** #1872: the system rows story casts posted in the test session. */
+  const storyCastLines = async (): Promise<Array<{ id: string; message: string }>> => {
+    const rows = await database
+      .select({
+        id: dialogueHistory.id,
+        message: dialogueHistory.message,
+        context: dialogueHistory.context,
+      })
+      .from(dialogueHistory)
+      .where(
+        and(eq(dialogueHistory.sessionId, sessionId), eq(dialogueHistory.speakerType, 'system')),
+      );
+    return rows
+      .filter((row) => (row.context as { intent?: unknown } | null)?.intent === 'story_cast')
+      .map((row) => ({ id: row.id, message: row.message }));
+  };
+  const newLines = (
+    before: Array<{ id: string }>,
+    after: Array<{ id: string; message: string }>,
+  ): string[] =>
+    after.filter((row) => !before.some((old) => old.id === row.id)).map((row) => row.message);
+
+  test('#1872: a story cast that spends a slot prints its engine line, and a retry prints it once', async () => {
+    const character = await wizardWithSlots(0, 2);
+    const before = await storyCastLines();
+    const reply = castReply('Fire fans from your fingers and the cobwebs flash to ash.');
+    await dmTurn({ ...slotWizardTurn, existingCharacter: character, reply });
+    // Retry: the same player message again. The spend reports already_spent; no second line.
+    await dmTurn({ ...slotWizardTurn, existingCharacter: character, reply });
+
+    const lines = newLines(before, await storyCastLines());
+    expect(lines).toEqual(['Burning Hands: 1st-level slot spent, 1 of 2 left.']);
+  });
+
+  test('#1872: a story cantrip prints that it spent no slot', async () => {
+    const character = await wizardWithSlots(0, 2);
+    const before = await storyCastLines();
+    await dmTurn({
+      ...slotWizardTurn,
+      playerInput: 'I cast Acid Splash at the lock.',
+      existingCharacter: character,
+      reply: castReply('A glob of acid hisses against the lock.'),
+    });
+
+    const lines = newLines(before, await storyCastLines());
+    expect(lines).toEqual(['Acid Splash: cantrip, no slot spent.']);
+  });
+
+  test('#1872: a cast refused for no slot left prints no engine line', async () => {
+    const character = await wizardWithSlots(2, 2);
+    const before = await storyCastLines();
+    const turn = await dmTurn({
+      ...slotWizardTurn,
+      existingCharacter: character,
+      reply: castReply('Fire fans from your fingers and the cobwebs flash to ash.'),
+    });
+
+    expect(JSON.parse(String(turn.body.text)).text).toBe(
+      `${character.name} can't cast Burning Hands: no 1st-level spell slots left.`,
+    );
+    expect(newLines(before, await storyCastLines())).toEqual([]);
+  });
+
+  test('#1872: a cast refused because the spell is not on the sheet prints no engine line', async () => {
+    const character = await wizardWithSlots(0, 2);
+    const before = await storyCastLines();
+    const turn = await dmTurn({
+      ...slotWizardTurn,
+      playerInput: 'I cast Witch Bolt at the cultist.',
+      existingCharacter: character,
+      reply: castReply('A crackling arc leaps from your hand toward the cultist.', []),
+    });
+
+    expect(JSON.parse(String(turn.body.text)).text).toBe(
+      `${character.name} can't use Witch Bolt: it isn't on their character sheet.`,
+    );
+    expect(newLines(before, await storyCastLines())).toEqual([]);
+    expect((await ledgersOf(character.id)).slotUses).toEqual([]);
+  });
+
+  test('#1872: a cast inside a live fight prints no story line; the combat engine owns that cast', async () => {
+    // In a fight the client sends no combatEntry (ai-service.ts: only when not in combat), so
+    // the story spend does not run: the engine spends the slot and prints its own line.
+    const character = await wizardWithSlots(0, 2);
+    const before = await storyCastLines();
+    const reply = castReply('Fire fans from your fingers and the cobwebs flash to ash.');
+    const turn = await dmTurn({
+      ...slotWizardTurn,
+      existingCharacter: character,
+      omitCombatEntry: true,
+      inCombat: true,
+      reply,
+    });
+
+    expect(turn.status).toBe(200);
+    expect(newLines(before, await storyCastLines())).toEqual([]);
+    expect((await ledgersOf(character.id)).slotUses).toEqual([]);
+  });
+
   test('#217 (RP-11): a dice-roll report of an already-spent cast is not refused for slots', async () => {
     // The cast went through on the earlier turn and spent the last slot; the client then saved
     // this roll report as the turn's player message before the DM turn started. The slot it
