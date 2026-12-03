@@ -99,6 +99,8 @@ mock.module('../../../services/memory-extraction-job-store.js', () => {
     },
     // #882: the job module links this export; the retention sweep is not exercised here.
     scrubTerminalMemoryExtractionPrompts: async () => 0,
+    // #881: the executor refreshes the heartbeat on a timer; these suites do not exercise it.
+    heartbeatMemoryExtractionJob: async () => true,
     failExhaustedMemoryExtractionJobs: async () => 0,
     countActiveMemoryExtractionJobs: async (userId: string) =>
       [...jobRows.values()].filter(
