@@ -184,6 +184,31 @@ export class CharacterSpellService {
     className: string,
     preparedSpellIds?: string[],
   ): Promise<{ success: boolean; message: string }> {
+    // #1909: the owner check runs first, so a caller who cannot edit the character learns
+    // nothing about the catalog (an unknown spell or class is a 404 for them, not a 400).
+    const character = await db.query.characters.findFirst({
+      where: and(
+        eq(characters.id, characterId),
+        or(
+          eq(characters.userId, userId),
+          eq(characters.ownerId, userId),
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(characterPermissions)
+              .where(
+                and(
+                  eq(characterPermissions.characterId, characters.id),
+                  eq(characterPermissions.userId, userId),
+                  inArray(characterPermissions.permissionLevel, ['editor', 'owner']),
+                ),
+              ),
+          ),
+        ),
+      ),
+    });
+    if (!character) throw new NotFoundError('Character', characterId);
+
     // #1803: canonicalize retired ids before validation, so the save stores the
     // canonical spell. Applied to both arrays: `spells` and `prepared`.
     // #1896: a spell sent by slug resolves from the spells table first.
@@ -231,28 +256,6 @@ export class CharacterSpellService {
           code: 'BAD_REQUEST',
           message: 'Thaumaturgy is temporarily unavailable. Your saved spells were not changed.',
         });
-      const character = await db.query.characters.findFirst({
-        where: and(
-          eq(characters.id, characterId),
-          or(
-            eq(characters.userId, userId),
-            eq(characters.ownerId, userId),
-            exists(
-              db
-                .select({ one: sql`1` })
-                .from(characterPermissions)
-                .where(
-                  and(
-                    eq(characterPermissions.characterId, characters.id),
-                    eq(characterPermissions.userId, userId),
-                    inArray(characterPermissions.permissionLevel, ['editor', 'owner']),
-                  ),
-                ),
-            ),
-          ),
-        ),
-      });
-      if (!character) throw new NotFoundError('Character', characterId);
       if (character.race?.trim().toLowerCase() === 'tiefling')
         racialSpellIds.add(THAUMATURGY_SPELL_ID);
     }
