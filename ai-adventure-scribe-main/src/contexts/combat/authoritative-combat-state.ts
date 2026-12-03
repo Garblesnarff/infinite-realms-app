@@ -17,6 +17,7 @@ type ServerCondition = { condition?: { name?: string; description?: string } };
 type ServerParticipant = {
   position?: { x: number; y: number; sceneId: string };
   id: string;
+  disposition?: string | null;
   characterId?: string | null;
   name: string;
   participantType: string;
@@ -79,6 +80,7 @@ export function mapAuthoritativeCombat(payload: AuthoritativeCombatPayload): Com
       speed: participant.speed,
       actionTaken: participant.actionUsed ?? false,
       ...(participant.raging ? { raging: true } : {}),
+      ...(participant.disposition ? { disposition: participant.disposition } : {}),
       attackSwingsRemaining: participant.attackSwingsRemaining,
       bonusActionTaken: participant.bonusActionUsed ?? false,
       reactionTaken: participant.reactionUsed ?? false,

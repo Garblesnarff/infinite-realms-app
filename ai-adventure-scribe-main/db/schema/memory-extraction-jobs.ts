@@ -29,8 +29,10 @@ export const memoryExtractionJobs = pgTable(
     campaignId: uuid('campaign_id'),
     characterId: text('character_id'),
     kind: text('kind').notNull(),
-    // The full prompt, so a resumed job needs nothing but this row.
-    prompt: text('prompt').notNull(),
+    // The full prompt, so a resumed job needs nothing but this row. Nulled when
+    // the job reaches a terminal state (#882): pending and running rows always
+    // keep it, completed and failed rows never need it again.
+    prompt: text('prompt'),
     // sha256 of the canonical payload, for dedup visibility and diagnostics.
     payloadHash: text('payload_hash').notNull(),
     maxTokens: integer('max_tokens').notNull(),

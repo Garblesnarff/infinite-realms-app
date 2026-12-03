@@ -12,6 +12,10 @@ import { logger } from '../lib/logger';
 import type { VoiceSegment } from '@/services/voice-routing';
 
 import { readVoiceRate } from '@/features/settings/voice-preferences';
+import {
+  clearNarrationHighlight,
+  setNarrationHighlight,
+} from '@/services/voice/narration-highlight';
 
 export interface AudioControlProps {
   onSegmentStart?: (index: number) => void;
@@ -79,12 +83,14 @@ export const useVoiceAudioControl = (props: AudioControlProps = {}) => {
               logger.info(`🎵 Successfully started playing segment ${index + 1}`);
             })
             .catch((playError) => {
+              clearNarrationHighlight();
               logger.error(`❌ Failed to start playing segment ${index + 1}:`, playError);
               resolve();
             });
         };
 
         const onEnded = () => {
+          clearNarrationHighlight();
           logger.info(`✅ Segment ${index + 1} finished playing`);
 
           // Clean up the URL after playing
@@ -100,12 +106,14 @@ export const useVoiceAudioControl = (props: AudioControlProps = {}) => {
         };
 
         const onError = (error: Event) => {
+          clearNarrationHighlight();
           logger.error(`❌ Audio error for segment ${index + 1}:`, error);
           cleanup();
           resolve();
         };
 
         const onAbort = () => {
+          clearNarrationHighlight();
           logger.info(`🛑 Audio aborted for segment ${index + 1}`);
           cleanup();
           resolve();
@@ -127,6 +135,7 @@ export const useVoiceAudioControl = (props: AudioControlProps = {}) => {
         if (onSegmentStart) {
           onSegmentStart(index);
         }
+        setNarrationHighlight(index, segment.text);
 
         audio.src = segment.audioUrl;
         audio.load();
@@ -175,6 +184,7 @@ export const useVoiceAudioControl = (props: AudioControlProps = {}) => {
     (segments: VoiceSegment[]) => {
       logger.info('🛑 Stopping progressive voice playback');
 
+      clearNarrationHighlight();
       if (currentAudio.current) {
         currentAudio.current.pause();
         currentAudio.current.currentTime = 0;

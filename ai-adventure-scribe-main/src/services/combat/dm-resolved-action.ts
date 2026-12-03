@@ -139,3 +139,83 @@ export function dmFacingResolvedAction(
       : withoutAttackFields(engineResult),
   };
 }
+
+/**
+ * The whole `authoritativeCombatResults` list as the DM reads it (#905). Each entry is mapped by
+ * `dmFacingResolvedAction` first, so its `engineFact` comes from the full engine result. Then the
+ * copies the model already has are dropped. The narration model is the only reader of this JSON.
+ * Inputs are never mutated.
+ *
+ * - `npcTurns` (the creature turns the server ran with an action): a creature result that the
+ *   resolution step also kept as its own entry (same `engineResult` object) leaves the batch. A
+ *   death save that ended the fight is never kept entry by entry, so its results stay. The batch's
+ *   other fields (whose turn it is, `capReached`, `transcriptLines`, ...) stay.
+ * - `engineRows` (the chat rows the client prints, with their cards and contexts): a row that
+ *   belongs to a kept creature entry with an `engineFact` is dropped, because that sentence states
+ *   it. Every other row (a Boss Move, the safety-cap line, a player's move or own line) is sent
+ *   once, as its text, in `engineLines`.
+ */
+export function dmFacingResolvedActions(
+  entries: readonly Record<string, unknown>[],
+  roster: readonly EngineRosterEntry[] = [],
+): Record<string, unknown>[] {
+  const mappedEntries = entries.map((entry) => dmFacingResolvedAction(entry, roster));
+  const keptCreatureResults = new Set<unknown>();
+  const statedRows = new Set<unknown>();
+  entries.forEach((entry, index) => {
+    if (entry.actorIsPlayer !== false || !isRecord(entry.engineResult)) return;
+    keptCreatureResults.add(entry.engineResult);
+    if (typeof mappedEntries[index].engineFact !== 'string') return;
+    const rows = entry.engineResult.engineRows;
+    for (const row of Array.isArray(rows) ? rows : []) {
+      if (isRecord(row)) statedRows.add(row.id ?? row.text);
+    }
+  });
+
+  const sentRows = new Set<unknown>();
+  const engineLines = (rows: unknown): Record<string, string[]> => {
+    const lines: string[] = [];
+    for (const row of Array.isArray(rows) ? rows : []) {
+      if (!isRecord(row) || typeof row.text !== 'string') continue;
+      const key = row.id ?? row.text;
+      if (statedRows.has(key) || sentRows.has(key)) continue;
+      sentRows.add(key);
+      lines.push(row.text);
+    }
+    return lines.length ? { engineLines: lines } : {};
+  };
+
+  const trimEngineResult = (result: Record<string, unknown>): Record<string, unknown> => {
+    const { engineRows, npcTurns, ...rest } = result;
+    if (!isRecord(npcTurns)) {
+      return {
+        ...rest,
+        ...(npcTurns !== undefined ? { npcTurns } : {}),
+        ...engineLines(engineRows),
+      };
+    }
+    const { results, engineRows: batchRows, ...batch } = npcTurns;
+    const unsent = (Array.isArray(results) ? results : [])
+      .filter((turn) => !(isRecord(turn) && keptCreatureResults.has(turn.engineResult)))
+      .map((turn) =>
+        isRecord(turn) && isRecord(turn.engineResult)
+          ? { ...turn, engineResult: trimEngineResult(turn.engineResult) }
+          : turn,
+      );
+    return {
+      ...rest,
+      npcTurns: {
+        ...batch,
+        ...(unsent.length ? { results: unsent } : {}),
+        ...engineLines(batchRows),
+      },
+      ...engineLines(engineRows),
+    };
+  };
+
+  return mappedEntries.map((mapped) =>
+    isRecord(mapped.engineResult)
+      ? { ...mapped, engineResult: trimEngineResult(mapped.engineResult) }
+      : mapped,
+  );
+}

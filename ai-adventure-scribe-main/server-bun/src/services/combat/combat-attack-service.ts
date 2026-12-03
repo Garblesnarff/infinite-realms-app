@@ -55,7 +55,6 @@ import {
   getActiveConditionNames,
   getEquippedWeaponProfile,
   monsterAttackSource,
-  countStandingMooks,
 } from './data-access.js';
 import {
   divineSmiteDieCount,
@@ -756,13 +755,18 @@ export class CombatAttackService {
       });
       if (refusal) throw new BusinessLogicError(refusal, { reason: 'reckless_attack_refused' });
     }
-    // #728 (house rule): a mook attacking with its pack gets +1 to hit for each extra standing
-    // mook, to a maximum of +3. Applied here, inside prepareAttack, so the proposal popup and
-    // the resolution promise and use the same number.
-    let mookGroupBonus = 0;
-    if (attackerData.participant.isMook === true) {
-      mookGroupBonus = mookGroupAttackBonus(await countStandingMooks(encounterId));
-    }
+    // The current attack pairs with standing pack-mates that already attacked this target
+    // this round. The shared preparation path gives the proposal and resolution the same bonus.
+    const attackRound: number = targetParticipant.encounter?.currentRound || 1;
+    const mookGroupBonus =
+      attackerData.participant.isMook === true
+        ? mookGroupAttackBonus(
+            1 +
+              (await (
+                await import('./combat-turn-flags.js')
+              ).countMookPackMates(encounterId, attackerId, targetId, attackRound)),
+          )
+        : 0;
     const rules =
       mookGroupBonus > 0
         ? { ...baseRules, attackBonus: baseRules.attackBonus + mookGroupBonus }
@@ -780,6 +784,7 @@ export class CombatAttackService {
       tacticalMap,
       rules,
       mookGroupBonus,
+      attackRound,
       fightingStyles: attackerProfile.fightingStyles,
       targetRaging,
       attackerRaging,
@@ -851,6 +856,7 @@ export class CombatAttackService {
       tacticalMap,
       rules,
       mookGroupBonus,
+      attackRound,
       fightingStyles,
       targetRaging,
       attackerRaging,
@@ -1005,7 +1011,6 @@ export class CombatAttackService {
       // attack-telemetry.ts for why the miss is the case that actually matters.
       // #974: the round is read where applyDamage reads it for `combat_damage_log.round_number`
       // (the prefetched target's encounter), so the result, the log line and the damage row agree.
-      const attackRound: number = targetParticipant.encounter?.currentRound || 1;
       const observed = {
         encounterId,
         sessionId: attackerData.participant.encounter?.sessionId ?? null,
@@ -1049,6 +1054,10 @@ export class CombatAttackService {
         // Miss - no damage
         await markResolvedBarbarianAttack();
         await markLightAttackAction();
+        if (attackerData.participant.isMook) {
+          const { markMookAttack } = await import('./combat-turn-flags.js');
+          await markMookAttack(encounterId, attackerId, targetId, attackRound);
+        }
         return {
           hit: false,
           d20: attackRoll,
@@ -1324,6 +1333,10 @@ export class CombatAttackService {
         };
         await markResolvedBarbarianAttack();
         await markLightAttackAction();
+        if (attackerData.participant.isMook) {
+          const { markMookAttack } = await import('./combat-turn-flags.js');
+          await markMookAttack(encounterId, attackerId, targetId, attackRound);
+        }
         return attackResult;
       } catch (error) {
         logger.error({ msg: 'Failed to apply damage to HP', error });

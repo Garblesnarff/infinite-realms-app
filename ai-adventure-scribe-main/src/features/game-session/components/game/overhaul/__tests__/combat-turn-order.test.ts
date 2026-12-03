@@ -394,7 +394,9 @@ describe('nearestEnemyDistanceFeet (#85)', () => {
     ).toBe('Round 3');
   });
 
-  it('still names a foe at 0 HP when the engine has not marked it dead', () => {
+  // #153 replaces the #1459 expectation: the engine's live-hostile rule (isLiveHostile) skips a
+  // foe at 0 HP, and the distance must match the engine's Move line.
+  it('skips a foe at 0 HP, as the engine does (#153)', () => {
     const encounter = {
       participants: [
         baseParticipant({
@@ -414,6 +416,99 @@ describe('nearestEnemyDistanceFeet (#85)', () => {
         }),
       ],
     };
-    expect(nearestEnemyDistanceFeet(encounter)).toEqual({ name: 'Spore-Zombie 2', feet: 5 });
+    expect(nearestEnemyDistanceFeet(encounter)).toBeNull();
+  });
+
+  describe('the engine rule (#153)', () => {
+    const tile = (id: string, x: number, y: number, size: 'medium' | 'large' = 'medium') => ({
+      id,
+      x,
+      y,
+      size,
+    });
+    const hero = baseParticipant({
+      id: 'hero',
+      name: 'The Veteran',
+      participantType: 'player',
+      initiative: 15,
+      position: placed(12, 10),
+    });
+
+    it('a Large foe counts from its nearest footprint cell', () => {
+      const encounter = {
+        participants: [
+          hero,
+          baseParticipant({
+            id: 'big',
+            name: 'Hill Giant',
+            initiative: 4,
+            position: placed(10, 10),
+          }),
+        ],
+      };
+      const entities = [tile('hero', 12, 10), tile('big', 10, 10, 'large')];
+      // The 2x2 footprint covers x 10-11; the hero at x 12 is one square away: 5 ft, not 10.
+      expect(nearestEnemyDistanceFeet(encounter, entities)).toEqual({
+        name: 'Hill Giant',
+        feet: 5,
+      });
+    });
+
+    it('skips an ally', () => {
+      const encounter = {
+        participants: [
+          hero,
+          baseParticipant({
+            id: 'ally',
+            name: 'Friendly Guard',
+            initiative: 6,
+            disposition: 'ally',
+            position: placed(11, 10),
+          }),
+          baseParticipant({ id: 'foe', name: 'Bandit', initiative: 4, position: placed(9, 10) }),
+        ],
+      };
+      const entities = [tile('hero', 12, 10), tile('ally', 11, 10), tile('foe', 9, 10)];
+      expect(nearestEnemyDistanceFeet(encounter, entities)).toEqual({ name: 'Bandit', feet: 15 });
+    });
+
+    it('counts a hostile NPC', () => {
+      const encounter = {
+        participants: [
+          hero,
+          baseParticipant({
+            id: 'npc',
+            name: 'Cult Herald',
+            participantType: 'npc',
+            initiative: 4,
+            disposition: 'hostile',
+            position: placed(10, 10),
+          }),
+        ],
+      };
+      const entities = [tile('hero', 12, 10), tile('npc', 10, 10)];
+      expect(nearestEnemyDistanceFeet(encounter, entities)).toEqual({
+        name: 'Cult Herald',
+        feet: 10,
+      });
+    });
+
+    it('skips a foe the engine has marked dead', () => {
+      const encounter = {
+        participants: [
+          hero,
+          baseParticipant({
+            id: 'dead',
+            name: 'Fallen Scout',
+            initiative: 4,
+            isDead: true,
+            position: placed(11, 10),
+          }),
+          baseParticipant({ id: 'foe', name: 'Bandit', initiative: 4, position: placed(8, 10) }),
+        ],
+      };
+      const entities = [tile('hero', 12, 10), tile('dead', 11, 10), tile('foe', 8, 10)];
+      expect(nearestEnemyDistanceFeet(encounter, entities)).toEqual({ name: 'Bandit', feet: 20 });
+    });
   });
 });

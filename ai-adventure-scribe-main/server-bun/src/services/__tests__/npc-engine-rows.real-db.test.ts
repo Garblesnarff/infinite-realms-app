@@ -35,6 +35,7 @@ import { parseAuthoredStatBlock } from '../combat/authored-stat-block-parser.js'
 import { resolveMonsterAttackProfile } from '../combat/monster-attack-profile.js';
 
 const userId = testId('npc-engine-rows-user');
+const bossUserId = testId('boss-move-user');
 const engineD20Pair = (await import('../../lib/dice.js')).rollD20Pair;
 const rollBossSave = mock((_advantage?: boolean) => 14);
 mock.module('../../lib/dice.js', () => ({
@@ -42,7 +43,10 @@ mock.module('../../lib/dice.js', () => ({
   rollD20Pair: () => ({ kept: 14 }),
 }));
 mock.module('../../lib/auth.js', () => ({
-  authenticateRequest: async () => ({ user: { userId }, error: null }),
+  authenticateRequest: async (request: Request) => ({
+    user: { userId: request.headers.get('x-test-user') === bossUserId ? bossUserId : userId },
+    error: null,
+  }),
 }));
 process.env.PORT ??= '8892';
 process.env.CORS_ORIGIN ??= 'http://localhost:8891';
@@ -69,6 +73,7 @@ mock.module('../combat/npc-provocation.js', () => ({
     return [];
   },
 }));
+const { actionRoutes } = await importWithRealDb(() => import('../../routes/v1/combat/actions.js'));
 const { intentRoutes } = await importWithRealDb(() => import('../../routes/v1/combat/intents.js'));
 const { writeNpcEngineRow } = await importWithRealDb(() => import('../combat/npc-engine-row.js'));
 const { CombatEncounterService } = await importWithRealDb(
@@ -814,7 +819,6 @@ describeWithDb('the server runs NPC turns on End turn (#2658 step 3)', () => {
 });
 
 describeWithDb('Boss Move window through the real database (#728)', () => {
-  const bossUserId = testId('boss-move-user');
   let encounterId: string;
   let heroId: string;
   let campaignId: string;
@@ -1032,13 +1036,47 @@ describeWithDb('Boss Move window through the real database (#728)', () => {
       .insert(combatParticipantStatus)
       .values({ participantId: freshHero!.id, currentHp: 40, maxHp: 40 });
 
-    const before = await realDb()
-      .select()
-      .from(combatBossState)
-      .where(eq(combatBossState.encounterId, fresh!.id));
-    expect(before).toHaveLength(0);
+    const app = new Elysia({ prefix: '/v1/combat' }).use(actionRoutes);
+    const postDefy = () =>
+      app.handle(
+        new Request(`http://localhost/v1/combat/${fresh!.id}/defy`, {
+          method: 'POST',
+          headers: { 'x-test-user': bossUserId },
+        }),
+      );
+    const states = () =>
+      realDb().select().from(combatBossState).where(eq(combatBossState.encounterId, fresh!.id));
 
-    expect(await armDefy(fresh!.id)).toBe(true);
+    expect((await postDefy()).status).toBe(409);
+    expect(await states()).toHaveLength(0);
+
+    const [legacy] = await realDb()
+      .insert(combatBossState)
+      .values({ encounterId: fresh!.id, defyLeft: 1 })
+      .returning();
+    expect((await postDefy()).status).toBe(409);
+    expect(await states()).toEqual([legacy]);
+    await realDb().delete(combatBossState).where(eq(combatBossState.encounterId, fresh!.id));
+
+    const [seatedBoss] = await realDb()
+      .select({ bossMoves: combatParticipants.bossMoves })
+      .from(combatParticipants)
+      .where(
+        and(eq(combatParticipants.encounterId, encounterId), eq(combatParticipants.turnOrder, 1)),
+      );
+    await realDb().insert(combatParticipants).values({
+      encounterId: fresh!.id,
+      name: 'Fresh Boss',
+      participantType: 'monster',
+      turnOrder: 1,
+      initiative: 10,
+      armorClass: 13,
+      maxHp: 30,
+      speed: 30,
+      bossMoves: seatedBoss.bossMoves,
+    });
+
+    expect((await postDefy()).status).toBe(200);
 
     const [row] = await realDb()
       .select()

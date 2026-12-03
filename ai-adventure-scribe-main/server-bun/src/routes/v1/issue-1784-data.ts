@@ -12,7 +12,7 @@ import {
   type VoiceMappingInput,
   type VoiceProfileInput,
 } from '../../services/issue-1784-data-service.js';
-import { castNpcVoices } from '../../services/npc-voice-casting.js';
+import { castNpcVoices, setNpcVoice } from '../../services/npc-voice-casting.js';
 
 const resourceIdParams = t.Object({
   id: t.String({ minLength: 1, maxLength: 255 }),
@@ -217,6 +217,22 @@ export const issue1784DataRoutes = new Elysia({ name: 'issue-1784-data-routes' }
           }),
           { maxItems: 200 },
         ),
+      }),
+    },
+  )
+  .patch(
+    '/v1/npcs/:id/voice',
+    async ({ params, body, user, set }) => {
+      try {
+        return await setNpcVoice(params.id, user.userId, body.voice_id);
+      } catch (error) {
+        return handleRouteError(set, error, 'Failed to change NPC voice');
+      }
+    },
+    {
+      params: resourceIdParams,
+      body: t.Object({
+        voice_id: t.String({ minLength: 1, maxLength: 64 }),
       }),
     },
   )
