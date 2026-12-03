@@ -116,7 +116,9 @@ export class VoiceAudioService {
           return await VoiceAudioService.generateStandard(segment, voice, signal);
         }
         // A stop (the caller's signal) is not a premium failure. Any other failure is: a 4xx,
-        // a 5xx, a timeout (an AbortError the caller did not ask for) or a network error.
+        // a 5xx, a network error, or the transport's own 30 s abort (it uses its own signal, so
+        // the caller's signal is not aborted). The hook's 60 s prepare timeout aborts the
+        // caller's signal, so that case is retried in use-voice-processing.ts prepareSegment.
         if (!signal?.aborted) {
           // #1923: this segment plays on Standard, and so does every line for the next
           // PREMIUM_RETRY_AFTER_FAILURE_MS, so a broken route costs one failed call, not one per line.
