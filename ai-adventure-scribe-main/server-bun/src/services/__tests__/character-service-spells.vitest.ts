@@ -111,7 +111,9 @@ describe('CharacterSpellService.saveCharacterSpells', () => {
   });
 
   it('should throw NotFoundError if character is not found or not owned by user', async () => {
-    // 1. Class lookup mock (must succeed for validation to reach ownership check)
+    // #1909: the owner check now runs first, so this throws before the class lookup and the
+    // transaction; the class and delete mocks below are no longer reached.
+    // 1. Class lookup mock
     const mockClassSelect = {
       from: vi.fn().mockReturnThis(),
       where: vi.fn().mockReturnThis(),
