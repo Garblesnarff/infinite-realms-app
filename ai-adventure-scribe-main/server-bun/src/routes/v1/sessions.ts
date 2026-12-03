@@ -68,14 +68,19 @@ async function abandonOpenEncountersForNewSession(
       );
     for (const encounter of openEncounters) {
       try {
-        const state = await CombatEncounterService.getCombatState(encounter.id, userId);
-        await concludeEncounter(encounter.id, encounter.sessionId, userId, 'abandoned');
-        await writeEngineLineRow(
-          state,
-          'session-abandoned',
-          'The fight was abandoned: a new session was started while it was still open.',
-          userId,
+        // The state read is only for the engine line; a failed read must not leave the fight open.
+        const state = await CombatEncounterService.getCombatState(encounter.id, userId).catch(
+          () => null,
         );
+        await concludeEncounter(encounter.id, encounter.sessionId, userId, 'abandoned');
+        if (state) {
+          await writeEngineLineRow(
+            state,
+            'session-abandoned',
+            'The fight was abandoned: a new session was started while it was still open.',
+            userId,
+          );
+        }
       } catch (error) {
         logger.warn({
           msg: 'SESSION_NEW_ENCOUNTER_ABANDON_FAILED',
@@ -218,14 +223,6 @@ export const sessionsRoutes = new Elysia({ prefix: '/v1/sessions' })
       const { campaign_id, character_id, session_number, status } = body;
 
       try {
-        // #1885: "Start new session" is where an open fight of this hero ends as abandoned.
-        if (campaign_id && character_id && (status || 'active') === 'active') {
-          await abandonOpenEncountersForNewSession(
-            campaign_id,
-            character_id,
-            (user as { userId: string }).userId,
-          );
-        }
         const session = await SessionService.createSession(
           {
             campaignId: campaign_id,
@@ -241,6 +238,16 @@ export const sessionsRoutes = new Elysia({ prefix: '/v1/sessions' })
           },
           (user as { userId: string }).userId,
         );
+        // #1885: "Start new session" is where an open fight of this hero ends as abandoned. It runs
+        // after createSession, which checks that the caller owns the campaign and the hero, so a
+        // failed create leaves the fight open for Resume.
+        if (campaign_id && character_id && session.status === 'active') {
+          await abandonOpenEncountersForNewSession(
+            campaign_id,
+            character_id,
+            (user as { userId: string }).userId,
+          );
+        }
 
         set.status = 201;
         return mapSessionToApi(session);

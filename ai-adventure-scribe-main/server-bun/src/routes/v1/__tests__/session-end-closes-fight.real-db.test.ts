@@ -254,7 +254,7 @@ describeWithDb('End session keeps the open fight; start new abandons it (#1885)'
         .where(
           and(eq(dialogueHistory.sessionId, sessionId), eq(dialogueHistory.speakerType, 'system')),
         );
-      expect(lines.filter((l) => l.message.includes('abandoned'))).toHaveLength(1);
+      expect(lines.filter((l) => l.message.startsWith('The fight was abandoned'))).toHaveLength(1);
 
       const healed = await layOnHandsHeal();
       expect(healed.status, await healed.clone().text()).toBe(200);
