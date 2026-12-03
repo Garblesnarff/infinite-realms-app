@@ -8,7 +8,7 @@ vi.mock('@/services/auth/TokenService', () => ({
   refreshAccessTokenOnce: vi.fn(),
 }));
 
-import { npcVoiceChangeWireBody } from '../../../shared/test-fixtures/npc-voice-change';
+import { npcVoiceChangeWireBody } from '../../../shared/npc-voice-change';
 
 import { waitForAuth } from '@/lib/auth-gate';
 import { logger } from '@/lib/logger';
@@ -82,6 +82,7 @@ describe('issue1784Api.getVoiceMappings', () => {
 
   it('sends the shared NPC voice body', async () => {
     const wireBody = npcVoiceChangeWireBody('sam');
+    expect(wireBody).toEqual({ voice_id: 'sam' });
     fetchMock.mockResolvedValueOnce({
       ok: true,
       status: 200,

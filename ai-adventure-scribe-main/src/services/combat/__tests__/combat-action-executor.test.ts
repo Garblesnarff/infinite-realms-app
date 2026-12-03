@@ -260,6 +260,137 @@ describe('combat-action-executor', () => {
       expect(new Set(ids).size).toBe(1);
     }, 10_000);
 
+    it('replays the stored response after the first attempt times out instead of reporting a failure (#1805)', async () => {
+      // The 10 s per-attempt abort fires while the server is still
+      // executing: the first POST's reply is lost, not the intent. The
+      // mock rejects like fetchWithTimeout does — a DOMException
+      // AbortError — and the second POST is the server's stored-response
+      // replay for the same id.
+      (globalThis.fetch as any)
+        .mockRejectedValueOnce(new DOMException('The request was aborted.', 'AbortError'))
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({ result: 'move-success' }),
+        });
+
+      const result = await executeAuthoritativeCombatIntent(
+        encounterId,
+        { type: 'move', actorId: 'actor-1', x: 1, y: 0 },
+        'dm',
+        1_700_000_000_000,
+        'typed',
+      );
+
+      expect(result).toBe('move-success');
+      expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+      const firstHeaders = (globalThis.fetch as any).mock.calls[0][1].headers;
+      const secondHeaders = (globalThis.fetch as any).mock.calls[1][1].headers;
+      expect(secondHeaders['x-request-id']).toBe(firstHeaders['x-request-id']);
+      // No failure was reported: no toast, no client-failure log.
+      expect(mockReportClientFailure).not.toHaveBeenCalled();
+      expect(mockToast).not.toHaveBeenCalled();
+    });
+
+    it('waits out a 409 after a timeout while the first attempt finishes (#1805)', async () => {
+      const conflict = {
+        ok: false,
+        status: 409,
+        json: async () => ({
+          error: 'Combat intent already in flight — retry with the same x-request-id',
+          code: 'COMBAT_INTENT_IN_FLIGHT',
+        }),
+      };
+      (globalThis.fetch as any)
+        .mockRejectedValueOnce(new DOMException('The request was aborted.', 'AbortError'))
+        .mockResolvedValueOnce(conflict)
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({ result: 'move-success' }),
+        });
+
+      // The 409 retry waits 1 s between resends: drive that wait with
+      // fake timers instead of real time (#1805 FIX round 1).
+      vi.useFakeTimers();
+      try {
+        const resultPromise = executeAuthoritativeCombatIntent(
+          encounterId,
+          { type: 'move', actorId: 'actor-1', x: 1, y: 0 },
+          'dm',
+          1_700_000_000_000,
+          'typed',
+        );
+        await vi.advanceTimersByTimeAsync(1000);
+        const result = await resultPromise;
+
+        expect(result).toBe('move-success');
+        expect(globalThis.fetch).toHaveBeenCalledTimes(3);
+        const ids = (globalThis.fetch as any).mock.calls.map(
+          (call: any[]) => call[1].headers['x-request-id'],
+        );
+        expect(new Set(ids).size).toBe(1);
+        expect(mockReportClientFailure).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('surfaces the failure when the recovery attempt times out too (#1805)', async () => {
+      (globalThis.fetch as any).mockRejectedValue(
+        new DOMException('The request was aborted.', 'AbortError'),
+      );
+
+      let caught: unknown;
+      try {
+        await executeAuthoritativeCombatIntent(
+          encounterId,
+          { type: 'move', actorId: 'actor-1', x: 1, y: 0 },
+          'dm',
+          1_700_000_000_000,
+          'typed',
+        );
+      } catch (error) {
+        caught = error;
+      }
+
+      expect((caught as Error)?.name).toBe('AbortError');
+      // One recovery round only: the second timeout surfaces instead of
+      // retrying forever while the server keeps executing.
+      expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+      expect(mockReportClientFailure).toHaveBeenCalledTimes(1);
+      expect(mockToast).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not recover a caller cancel (#1805)', async () => {
+      const controller = new AbortController();
+      controller.abort();
+      (globalThis.fetch as any).mockRejectedValueOnce(
+        new DOMException('The request was aborted.', 'AbortError'),
+      );
+
+      let caught: unknown;
+      try {
+        await executeAuthoritativeCombatIntent(
+          encounterId,
+          { type: 'move', actorId: 'actor-1', x: 1, y: 0 },
+          'dm',
+          1_700_000_000_000,
+          'typed',
+          controller.signal,
+        );
+      } catch (error) {
+        caught = error;
+      }
+
+      expect((caught as Error)?.name).toBe('AbortError');
+      // No recovery POST: the caller cancelled, so a same-id re-issue
+      // would be work the caller no longer wants. At most the one first
+      // attempt reached the wire — the race with the already-aborted
+      // signal may or may not have let it through.
+      expect((globalThis.fetch as any).mock.calls.length).toBeLessThanOrEqual(1);
+    });
+
     it('should fetch the combat status first if a player intent has no expectedVersion', async () => {
       const intent = { type: 'dash' as const, actorId: 'actor-1', expectedVersion: undefined };
 
