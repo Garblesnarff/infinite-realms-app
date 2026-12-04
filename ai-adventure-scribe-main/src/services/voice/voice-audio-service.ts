@@ -6,7 +6,10 @@ import {
   activatePremiumFallback,
   isStandardVoiceActive,
   markPremiumFailed,
+  needsStandardVoiceConsent,
+  requestStandardVoiceConsent,
 } from './voice-mode-store';
+import { STANDARD_VOICE_CONSENT_MESSAGE } from './voice-prepare';
 import {
   type VoiceProvider,
   type VoiceRef,
@@ -143,6 +146,12 @@ export class VoiceAudioService {
     voice: VoiceRef,
     signal?: AbortSignal,
   ): Promise<VoiceSegment> {
+    // #1923: no model download before the player has seen the AI-voice notice. The line stays
+    // silent, the notice shows, and the next Listen after OK starts the download.
+    if (needsStandardVoiceConsent()) {
+      requestStandardVoiceConsent();
+      throw new Error(STANDARD_VOICE_CONSENT_MESSAGE);
+    }
     const engine = await resolveStandardEngine();
     if (engine === 'speech-synthesis') {
       // Spoken at playback time by use-voice-processing; there is no blob to cache.

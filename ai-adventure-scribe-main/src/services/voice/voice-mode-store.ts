@@ -35,6 +35,8 @@ export interface VoiceModeStatus {
   download: StandardVoiceDownload;
   /** This tab cannot run Kokoro. Not stored: the next load may try again. */
   kokoroUnavailable: boolean;
+  /** A premium failure wants the Standard voice, but the player has not accepted the download (#1923). */
+  standardConsentPending: boolean;
 }
 
 /** What VoiceStatusAlerts tells the player when premium falls back (quota vs outage). */
@@ -86,6 +88,7 @@ function loadStatus(): VoiceModeStatus {
     standardEngine: engine === 'kokoro' || engine === 'speech-synthesis' ? engine : null,
     download: { state: 'idle', loaded: 0, total: 0 },
     kokoroUnavailable: false,
+    standardConsentPending: false,
   };
 }
 
@@ -215,4 +218,22 @@ export function dismissAiVoiceNotice(): void {
   } catch (error) {
     logger.warn('Could not dismiss the AI voice notice:', error);
   }
+  if (status.standardConsentPending) update({ standardConsentPending: false });
+}
+
+/**
+ * True when the Standard voice would start the ~90 MB download for a player who never saw the
+ * AI-voice notice: an account that defaults to premium (the notice is hidden for it), with no
+ * accepted notice and no model on this device (#1923). Other accounts see the notice first, and
+ * their Listen click accepts it.
+ */
+export function needsStandardVoiceConsent(): boolean {
+  if (!planDefaultsToPremiumVoice(accountPlan)) return false;
+  if (isAiVoiceNoticeDismissed()) return false;
+  return status.standardEngine === null && status.download.state !== 'ready';
+}
+
+/** Show the AI-voice notice: a line wanted the Standard voice and the download is not accepted. */
+export function requestStandardVoiceConsent(): void {
+  if (!status.standardConsentPending) update({ standardConsentPending: true });
 }

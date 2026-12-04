@@ -5,6 +5,7 @@ import { KokoroProvider, resolveStandardEngine } from '../kokoro-provider';
 import { VoiceAudioService } from '../voice-audio-service';
 import {
   PREMIUM_RETRY_AFTER_FAILURE_MS,
+  dismissAiVoiceNotice,
   getVoiceModeStatus,
   reloadVoiceModeStatus,
   setNarrationAccountPlan,
@@ -63,6 +64,7 @@ describe('VoiceAudioService premium failure fallback (#1348, #1923)', () => {
     setNarrationAccountPlan('pro');
     reloadVoiceModeStatus();
     VoiceAudioService.clearAudioCache();
+    dismissAiVoiceNotice(); // the player accepted the AI-voice notice earlier
     global.fetch = vi.fn() as unknown as typeof fetch;
     vi.mocked(resolveStandardEngine).mockResolvedValue('kokoro');
   });

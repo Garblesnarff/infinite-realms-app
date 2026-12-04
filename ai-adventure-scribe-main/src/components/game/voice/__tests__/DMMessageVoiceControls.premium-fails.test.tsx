@@ -46,6 +46,7 @@ import {
 } from '@/hooks/voice/use-voice-processing';
 import { VoiceAudioService } from '@/services/voice/voice-audio-service';
 import {
+  dismissAiVoiceNotice,
   reloadVoiceModeStatus,
   setNarrationAccountPlan,
   setVoiceMode,
@@ -128,6 +129,7 @@ beforeEach(() => {
   setNarrationAccountPlan('pro');
   setVoiceMode('premium');
   reloadVoiceModeStatus();
+  dismissAiVoiceNotice(); // the player accepted the AI-voice notice earlier
   resetStandardFallbackAnnouncementForTests();
   clearVoiceSegmentAudioCache();
   VoiceAudioService.clearAudioCache();

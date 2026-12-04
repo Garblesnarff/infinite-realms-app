@@ -3,7 +3,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 import { KokoroProvider } from '../kokoro-provider';
 import { VoiceAudioService } from '../voice-audio-service';
-import { reloadVoiceModeStatus, setNarrationAccountPlan } from '../voice-mode-store';
+import {
+  dismissAiVoiceNotice,
+  reloadVoiceModeStatus,
+  setNarrationAccountPlan,
+} from '../voice-mode-store';
 
 import logger from '@/lib/logger';
 
@@ -53,6 +57,7 @@ describe('VoiceAudioService', () => {
     setNarrationAccountPlan('pro');
     reloadVoiceModeStatus();
     VoiceAudioService.clearAudioCache();
+    dismissAiVoiceNotice(); // the player accepted the AI-voice notice earlier
     vi.useFakeTimers();
 
     // Ensure fetch is mocked

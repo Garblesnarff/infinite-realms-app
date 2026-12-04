@@ -18,6 +18,8 @@ import { isStandardVoiceActive, markPremiumFailed } from '@/services/voice/voice
 import {
   STANDARD_FALLBACK_NOTICE_DESCRIPTION,
   STANDARD_FALLBACK_NOTICE_TITLE,
+  STANDARD_VOICE_CONSENT_MESSAGE,
+  STANDARD_VOICE_CONSENT_NOTICE_DESCRIPTION,
   VOICE_PREPARE_TIMEOUT_MESSAGE,
   VOICE_PREPARE_TIMEOUT_MS,
 } from '@/services/voice/voice-prepare';
@@ -160,12 +162,15 @@ function prepareSegmentOnce(
 // Set once per page load: the player hears the Standard voice and is told once, not per clip.
 let standardFallbackAnnounced = false;
 
-function announceStandardFallbackOnce(toast: VoiceProcessingProps['toast']): void {
+function announceStandardFallbackOnce(
+  toast: VoiceProcessingProps['toast'],
+  description: string = STANDARD_FALLBACK_NOTICE_DESCRIPTION,
+): void {
   if (standardFallbackAnnounced) return;
   standardFallbackAnnounced = true;
   toast({
     title: STANDARD_FALLBACK_NOTICE_TITLE,
-    description: STANDARD_FALLBACK_NOTICE_DESCRIPTION,
+    description,
   });
 }
 
@@ -269,6 +274,8 @@ export const useVoiceProcessing = ({
             const generated = await prepareSegment(segments[i], signal, sessionId);
             if (premiumExpected && generated.provider && generated.provider !== 'elevenlabs') {
               announceStandardFallbackOnce(toast);
+            } else if (premiumExpected && generated.error === STANDARD_VOICE_CONSENT_MESSAGE) {
+              announceStandardFallbackOnce(toast, STANDARD_VOICE_CONSENT_NOTICE_DESCRIPTION);
             }
             timings[i] = {
               requestMs: performance.now() - requestStartedAt,

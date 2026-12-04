@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KokoroProvider, resolveStandardEngine } from '../kokoro-provider';
 import { VoiceAudioService } from '../voice-audio-service';
 import {
+  dismissAiVoiceNotice,
   getVoiceModeStatus,
   reloadVoiceModeStatus,
   setNarrationAccountPlan,
@@ -63,6 +64,7 @@ describe('VoiceAudioService provider selection', () => {
     setNarrationAccountPlan(undefined);
     reloadVoiceModeStatus();
     VoiceAudioService.clearAudioCache();
+    dismissAiVoiceNotice(); // the player accepted the AI-voice notice earlier
     global.fetch = vi.fn() as unknown as typeof fetch;
     vi.mocked(resolveStandardEngine).mockResolvedValue('kokoro');
   });
