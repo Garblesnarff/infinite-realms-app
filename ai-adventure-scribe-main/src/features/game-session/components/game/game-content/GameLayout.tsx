@@ -12,6 +12,7 @@ import { TableContextCard } from './TableContextCard';
 import { RAILS_SIDE_BY_SIDE, RAIL_OVER_STORY } from './use-game-rails';
 import { TacticalMapProvider } from '../../tactical/TacticalMapProvider';
 import { resolveCampaignChapterLabel } from '../overhaul/campaign-chapter';
+import { TableBackdrop, TableDefs, TableFelt } from '../table/TableMaterials';
 
 import type { SpellCastHandlerRef } from '../spell-cast-handler';
 import type { ExtendedGameSession, SessionStateUpdater } from '@/hooks/game-session/session-utils';
@@ -162,8 +163,9 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
         className="ir-table-walnut relative max-w-full overflow-x-hidden bg-background"
         style={{ ['--top-offset' as string]: `${topOffset}px` }}
       >
-        <div className="ir-table-felt pointer-events-none absolute inset-2" aria-hidden="true" />
-        <div className="ir-candle pointer-events-none absolute left-4 top-8" aria-hidden="true" />
+        {/* Explore board: walnut table, candle and the SVG filters every parchment sheet uses. */}
+        <TableDefs />
+        <TableBackdrop />
         {/* Scene background layer */}
         {currentBackgroundUrl && (
           <div
@@ -186,7 +188,7 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
           style={{ zIndex: Z_INDEX.DROPDOWN }}
         >
           {!isFallen && (
-            <div className="flex items-center justify-end gap-1 px-2 py-0">
+            <div className="relative z-20 flex items-center justify-end gap-1 px-2 py-0 xl:absolute xl:right-6 xl:top-2">
               <div
                 ref={setTableControlsSlot}
                 data-testid="table-controls-slot"
@@ -204,7 +206,7 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
             <div
               ref={setTableHeaderSlot}
               data-testid="table-header-slot"
-              className="relative shrink-0"
+              className="relative z-10 shrink-0 xl:pt-3"
             />
           )}
           <TacticalMapProvider
@@ -214,14 +216,16 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
           >
             <div
               key={sessionId}
-              className={`grid relative transition-all duration-300 ease-in-out flex-1 min-h-0 gap-2 md:gap-3 items-stretch w-full ${
+              className={`grid relative isolate transition-all duration-300 ease-in-out flex-1 min-h-0 gap-2 md:gap-3 items-stretch ${
                 isFallen
-                  ? 'grid-cols-1'
+                  ? 'grid-cols-1 w-full'
                   : tableLeftHidden
-                    ? 'grid-cols-1 grid-rows-[minmax(0,1fr)] lg:grid-rows-1 lg:grid-cols-[minmax(0,1fr)_280px]'
-                    : 'grid-cols-1 grid-rows-[auto_minmax(0,1fr)] lg:grid-rows-1 lg:grid-cols-[260px_minmax(0,1fr)_280px]'
+                    ? 'grid-cols-1 grid-rows-[minmax(0,1fr)] lg:grid-rows-1 lg:grid-cols-[minmax(0,1fr)_326px] lg:mx-6 lg:mb-4 lg:gap-8 lg:px-8 lg:pb-5 lg:pt-8'
+                    : 'grid-cols-1 grid-rows-[auto_minmax(0,1fr)] lg:grid-rows-1 lg:grid-cols-[264px_minmax(0,1fr)_326px] lg:mx-6 lg:mb-4 lg:gap-8 lg:px-8 lg:pb-5 lg:pt-8'
               }`}
             >
+              {/* The felt starts under the DM screen, so the panels overlap its top edge. */}
+              {!isFallen && <TableFelt className="-z-10 inset-0 hidden lg:block lg:-top-10" />}
               {/* Left Campaign Panel */}
               {!isFallen && leftPanel}
 

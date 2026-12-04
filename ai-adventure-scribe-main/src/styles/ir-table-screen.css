@@ -1,0 +1,375 @@
+/*
+ * The Table game screen, as drawn on the Explore board (docs/design/canvas/Explore.dc.html):
+ * walnut table, candle, navy felt, parchment sheets with torn edges, and the three angled
+ * DM-screen panels. SVG filters come from <TableDefs /> (TableMaterials.tsx).
+ * Everything here is scoped to body.ir-table-look.
+ */
+
+/* 1. Walnut table and candle */
+body.ir-table-look .ir-ts-backdrop {
+  background: linear-gradient(180deg, #3b2616 0%, #2b1a0e 52%, #1b1008 100%);
+}
+
+body.ir-table-look .ir-ts-candle {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  body.ir-table-look .ir-ts-candle {
+    display: block;
+    left: 44px;
+    top: -8px;
+    width: 100px;
+    height: 172px;
+  }
+}
+
+@keyframes ir-ts-flicker {
+  0%,
+  100% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  18% {
+    opacity: 0.72;
+    transform: scale(0.97);
+  }
+  37% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  55% {
+    opacity: 0.8;
+    transform: scale(0.99);
+  }
+  78% {
+    opacity: 0.95;
+    transform: scale(1.02);
+  }
+}
+
+@keyframes ir-ts-flame {
+  0%,
+  100% {
+    transform: scale(1, 1) skewX(0);
+  }
+  18% {
+    transform: scale(0.95, 1.09) skewX(2.6deg);
+  }
+  42% {
+    transform: scale(1.04, 0.94) skewX(-2.2deg);
+  }
+  66% {
+    transform: scale(0.98, 1.05) skewX(1.4deg);
+  }
+  84% {
+    transform: scale(1.02, 0.98) skewX(-0.8deg);
+  }
+}
+
+@keyframes ir-ts-core {
+  0%,
+  100% {
+    opacity: 0.95;
+    transform: scale(1);
+  }
+  33% {
+    opacity: 0.8;
+    transform: scale(0.94, 1.04);
+  }
+  66% {
+    opacity: 1;
+    transform: scale(1.03, 0.97);
+  }
+}
+
+@keyframes ir-ts-halo {
+  0%,
+  100% {
+    opacity: 0.85;
+    transform: scale(1);
+  }
+  30% {
+    opacity: 0.68;
+    transform: scale(0.95);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+}
+
+@keyframes ir-ts-drift {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate(40px, -220px);
+    opacity: 0;
+  }
+}
+
+body.ir-table-look .ir-ts-flame {
+  transform-origin: 50px 54px;
+}
+body.ir-table-look .ir-ts-core {
+  transform-origin: 50px 50px;
+}
+body.ir-table-look .ir-ts-halo {
+  transform-origin: 50px 38px;
+}
+
+body.ir-table-look .ir-ts-mote {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(255, 214, 150, 0.85);
+  box-shadow: 0 0 6px rgba(255, 200, 120, 0.8);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduce-motion='on']) body.ir-table-look .ir-ts-flicker {
+    animation: ir-ts-flicker 3.2s ease-in-out infinite;
+  }
+  html:not([data-reduce-motion='on']) body.ir-table-look .ir-ts-flame {
+    animation: ir-ts-flame 1.7s ease-in-out infinite;
+  }
+  html:not([data-reduce-motion='on']) body.ir-table-look .ir-ts-core {
+    animation: ir-ts-core 0.9s ease-in-out infinite;
+  }
+  html:not([data-reduce-motion='on']) body.ir-table-look .ir-ts-halo {
+    animation: ir-ts-halo 2.9s ease-in-out infinite;
+  }
+  html:not([data-reduce-motion='on']) body.ir-table-look .ir-ts-mote {
+    animation-name: ir-ts-drift;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+  }
+}
+
+/* 2. The navy felt of the DM screen */
+body.ir-table-look .ir-ts-felt {
+  border-radius: 24px;
+  background: radial-gradient(ellipse at 50% 38%, #172a52 0%, #0e1a36 55%, #070d1e 100%);
+  box-shadow:
+    0 30px 60px rgba(0, 0, 0, 0.6),
+    inset 0 0 90px rgba(0, 0, 0, 0.55),
+    inset 0 0 0 2px rgba(0, 0, 0, 0.4);
+}
+
+/* 3. Parchment: the torn edge is an SVG displacement filter on the backing layer only. */
+body.ir-table-look .ir-ts-paper {
+  filter: url(#ir-deckle);
+  border-radius: 3px;
+}
+body.ir-table-look .ir-ts-paper--page {
+  background: linear-gradient(175deg, #f2e7cd 0%, #e8d8b4 60%, #dcc79c 100%);
+  border-radius: 4px;
+}
+body.ir-table-look .ir-ts-paper--card {
+  background: linear-gradient(170deg, #f1e6cb 0%, #e5d3ab 100%);
+}
+body.ir-table-look .ir-ts-paper--map {
+  background: linear-gradient(170deg, #efe3c4 0%, #dcc89c 100%);
+}
+
+/* 4. The DM screen: three panels over the top edge of the felt. The navy backing is a
+ * ::before layer so it can fold in 3D while the text and controls on it stay flat and crisp. */
+body.ir-table-look .ir-ts-panel {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  color: #eaeefa;
+  border-radius: 6px;
+}
+body.ir-table-look .ir-ts-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(170deg, #1b2a4d 0%, #0d1730 70%, #0a1226 100%);
+  box-shadow:
+    inset 0 0 0 2px #0a0f1c,
+    inset 0 0 0 4px #b08a45,
+    inset 0 0 0 5px #0a0f1c,
+    inset 0 0 40px rgba(0, 0, 0, 0.6),
+    0 18px 30px rgba(0, 0, 0, 0.55);
+}
+body.ir-table-look .ir-ts-panel--center::before {
+  background: linear-gradient(170deg, #1d2e55 0%, #0e1832 70%, #0a1226 100%);
+  box-shadow:
+    inset 0 0 0 2px #0a0f1c,
+    inset 0 0 0 4px #d5b070,
+    inset 0 0 0 5px #0a0f1c,
+    inset 0 0 50px rgba(0, 0, 0, 0.55),
+    0 20px 34px rgba(0, 0, 0, 0.6);
+}
+
+body.ir-table-look .ir-ts-plaque {
+  background: linear-gradient(160deg, #f6e3b8 0%, #d5b070 38%, #a9823f 70%, #6e5226 100%);
+  color: #1a1206;
+  border: 1px solid #f3deb0;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.25),
+    0 6px 14px rgba(0, 0, 0, 0.45);
+  border-radius: 3px;
+  padding: 3px 14px;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+}
+
+/* From 1280 px the side panels fold like a real screen; narrower screens keep them flat. */
+@media (min-width: 1280px) {
+  body.ir-table-look .ir-ts-screen {
+    align-items: flex-end;
+  }
+  body.ir-table-look .ir-ts-panel--left::before {
+    transform-origin: right bottom;
+    transform: perspective(1400px) rotateX(8deg) rotateY(20deg);
+    border-radius: 8px 0 0 4px;
+  }
+  body.ir-table-look .ir-ts-panel--center::before {
+    transform-origin: center bottom;
+    transform: perspective(1400px) rotateX(8deg);
+    border-radius: 4px 4px 0 0;
+  }
+  body.ir-table-look .ir-ts-panel--right::before {
+    transform-origin: left bottom;
+    transform: perspective(1400px) rotateX(8deg) rotateY(-20deg);
+    border-radius: 0 8px 4px 0;
+  }
+}
+
+/* 5. The Inspiration coin, as drawn at the top right of the Explore board. */
+body.ir-table-look .ir-ts-coin {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  box-shadow: none;
+  padding: 2px 6px;
+  color: #f3deb0;
+}
+body.ir-table-look .ir-ts-coin-face {
+  display: block;
+  width: 40px;
+  height: 40px;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.55));
+}
+body.ir-table-look .ir-ts-coin-star {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  font-size: 12px;
+  color: #ffe9b0;
+  text-shadow: 0 0 8px rgba(255, 220, 150, 0.9);
+}
+body.ir-table-look .ir-ts-coin-label {
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #d5b070;
+}
+body.ir-table-look .ir-ts-coin-hint {
+  display: none;
+  max-width: 150px;
+  font-family: 'EB Garamond', Georgia, serif;
+  font-size: 13px;
+  font-style: italic;
+  line-height: 1.2;
+  text-align: center;
+  color: rgba(234, 238, 250, 0.72);
+}
+body.ir-table-look .ir-ts-coin--armed .ir-ts-coin-face {
+  filter: drop-shadow(0 0 12px rgba(255, 214, 150, 0.85));
+}
+
+@media (min-width: 1280px) {
+  /* On the folded screen the coin leaves "The Table" panel and sits at the top right, as drawn. */
+  body.ir-table-look .ir-ts-coin-slot {
+    position: absolute;
+    left: calc(100% + 36px);
+    top: 40px;
+    z-index: 30;
+  }
+  body.ir-table-look .ir-ts-coin-face {
+    width: 64px;
+    height: 64px;
+  }
+  body.ir-table-look .ir-ts-coin-hint {
+    display: block;
+  }
+}
+
+/* 6. The composer: on the board it is one parchment strip under the story page, 48 px tall,
+ * with a round brass quill to send. The keyboard hint stays below 1280 px and while reconnecting. */
+@media (min-width: 1280px) {
+  body.ir-table-look :has(> .ir-ts-composer-wrap) {
+    padding-bottom: 0;
+  }
+  body.ir-table-look .ir-ts-composer-wrap {
+    padding: 12px 0 0;
+  }
+  body.ir-table-look .ir-app .ir-ts-composer-wrap .chat-composer {
+    border-radius: 6px;
+    background: linear-gradient(180deg, #f3e9d0 0%, #e6d5ae 100%) !important;
+    border: 1px solid #a9823f !important;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.5),
+      0 10px 22px rgba(0, 0, 0, 0.45);
+  }
+  body.ir-table-look .ir-ts-composer-row {
+    align-items: center;
+    gap: 6px;
+    padding: 2px 4px 2px 8px;
+  }
+  body.ir-table-look .ir-ts-composer-row > div:first-child {
+    padding-bottom: 0;
+  }
+  body.ir-table-look .ir-app .ir-ts-composer-row textarea {
+    font-family: 'EB Garamond', Georgia, serif;
+    font-size: 19px;
+    font-style: italic;
+  }
+  body.ir-table-look .ir-ts-composer-hint {
+    display: none;
+  }
+  body.ir-table-look .ir-ts-composer-row button[aria-label*='Send'] {
+    border-radius: 9999px;
+    background: radial-gradient(
+      circle at 35% 30%,
+      #f6e3b8 0%,
+      #d5b070 45%,
+      #a9823f 80%,
+      #6e5226 100%
+    );
+    color: #1a1206;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.55),
+      0 4px 10px rgba(0, 0, 0, 0.45);
+  }
+}
+@media (min-width: 1280px) {
+  body.ir-table-look .ir-ts-send-plane {
+    display: none;
+  }
+  body.ir-table-look .ir-ts-send-quill {
+    display: block;
+  }
+}
