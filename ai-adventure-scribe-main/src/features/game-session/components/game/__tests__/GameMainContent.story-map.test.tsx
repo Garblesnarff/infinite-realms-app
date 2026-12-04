@@ -320,6 +320,60 @@ describe('GameMainContent region map (#1754)', () => {
     expect(harness.contextSend).not.toHaveBeenCalled();
   });
 
+  it('#1877: a new DM reply loads the map again; a re-render without one does not', async () => {
+    const { rerender } = render(
+      <GameMainContent
+        {...baseProps}
+        campaignIdForHandler="campaign-1877"
+        sessionData={{ ...(STARTER as object) } as never}
+        tableHeaderSlot={header}
+      />,
+    );
+    await screen.findByRole('button', { name: 'Open map, you are at Old Toll Bridge' });
+    const mapRequests = (): number =>
+      vi.mocked(fetchWithAuth).mock.calls.filter(([url]) => url === '/v1/story-map/campaign-1877')
+        .length;
+    expect(mapRequests()).toBe(1);
+
+    // GameMainContent is memo'd; a new sessionData object forces a real re-render, as a
+    // context update does in the app.
+    harness.messages = [...harness.messages];
+    rerender(
+      <GameMainContent
+        {...baseProps}
+        campaignIdForHandler="campaign-1877"
+        sessionData={{ ...(STARTER as object) } as never}
+        tableHeaderSlot={header}
+      />,
+    );
+    expect(mapRequests()).toBe(1);
+
+    harness.messages = [
+      ...harness.messages,
+      {
+        id: 'player-2',
+        sender: 'player',
+        text: 'I travel to Reedhaven.',
+        timestamp: '2026-11-25T00:01:00.000Z',
+      },
+      {
+        id: 'dm-2',
+        sender: 'dm',
+        text: 'You reach Reedhaven.',
+        timestamp: '2026-11-25T00:02:00.000Z',
+      },
+    ];
+    rerender(
+      <GameMainContent
+        {...baseProps}
+        campaignIdForHandler="campaign-1877"
+        sessionData={{ ...(STARTER as object) } as never}
+        tableHeaderSlot={header}
+      />,
+    );
+    await waitFor(() => expect(mapRequests()).toBe(2));
+  });
+
   it('Escape closes the sheet and returns focus to the plaque', async () => {
     render(<GameMainContent {...baseProps} sessionData={STARTER} tableHeaderSlot={header} />);
     const plaque = await screen.findByRole('button', {
