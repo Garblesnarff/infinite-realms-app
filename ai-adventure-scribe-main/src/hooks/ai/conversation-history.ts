@@ -1,3 +1,4 @@
+import { isCombatIntentNoEventLine } from '../../../shared/combat-intent-no-event-line';
 import { isStoryCastLine } from '../../../shared/story-cast-line';
 
 import type {
@@ -40,12 +41,16 @@ function toServiceSegments(
 /**
  * The transcript as the DM prompt's `<conversation_history>` receives it. Every row goes in,
  * with its sender as `speakerType`, so a system line (a declined roll, #2291) reads as
- * "System: …" rather than as something the DM said. A story cast's slot line (#1872) stays out:
- * the DM already has the cast, and the line must not change what the provider is sent.
+ * "System: …" rather than as something the DM said. Story cast slot lines and no-event notices
+ * are for the player's transcript only.
  */
 export function conversationHistoryFrom(messages: readonly ChatMessage[]): ServiceChatMessage[] {
   return messages
-    .filter((msg) => !(msg.sender === 'system' && isStoryCastLine(msg.context)))
+    .filter(
+      (msg) =>
+        msg.sender !== 'system' ||
+        (!isStoryCastLine(msg.context) && !isCombatIntentNoEventLine(msg.context)),
+    )
     .map((msg) => ({
       id: `msg_${Date.now()}_${Math.random()}`,
       role:
