@@ -21,6 +21,7 @@ const state = vi.hoisted(() => ({
   retry: vi.fn(),
   resolveOrCreate: vi.fn(),
   seed: vi.fn(),
+  listCampaigns: vi.fn(),
   listSessions: vi.fn(),
   listCharacters: vi.fn(),
 }));
@@ -45,7 +46,11 @@ vi.mock('@/services/character/starter-character-seeding', async (importOriginal)
   return { ...actual, seedStarterCharacter: state.seed };
 });
 vi.mock('@/services/user-data-api', () => ({
-  userDataApi: { listSessions: state.listSessions, listCharacters: state.listCharacters },
+  userDataApi: {
+    listCampaigns: state.listCampaigns,
+    listSessions: state.listSessions,
+    listCharacters: state.listCharacters,
+  },
 }));
 
 function campaign(overrides: Partial<StarterCampaign>): StarterCampaign {
@@ -166,6 +171,8 @@ beforeEach(() => {
   state.retry.mockClear();
   state.resolveOrCreate.mockReset();
   state.seed.mockReset();
+  state.listCampaigns.mockReset();
+  state.listCampaigns.mockResolvedValue([]);
   state.listSessions.mockReset();
   state.listSessions.mockResolvedValue([]);
   state.resolveOrCreate.mockResolvedValue('camp9');
@@ -543,8 +550,11 @@ describe('CampaignDetailPage heroes (#89)', () => {
         status: 'completed',
       },
     ]);
+    state.listCampaigns.mockResolvedValue([{ name: state.campaign.title, id: 'camp9' }]);
     renderPage();
-    expect(screen.getByRole('button', { name: 'Start a new game' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: 'Start over from the beginning' }),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByText('Play as Bram'));
     expect(await screen.findByText('game page')).toBeInTheDocument();
     expect(state.seed).not.toHaveBeenCalled();
@@ -581,14 +591,36 @@ describe('CampaignDetailPage heroes (#89)', () => {
     expect(navTarget.search).toContain('character=hero-b');
   });
 
-  it('starts a fresh playthrough only on the explicit choice', async () => {
+  it('hides the start-over button for a new player', async () => {
     state.campaign = campaign({});
     state.user = { id: 'u1' };
     state.templates = [template()];
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Start a new game' }));
-    expect(await screen.findByText('game page')).toBeInTheDocument();
+    await waitFor(() => expect(state.listCampaigns).toHaveBeenCalledTimes(1));
+    expect(
+      screen.queryByRole('button', { name: 'Start over from the beginning' }),
+    ).not.toBeInTheDocument();
+    expect(state.resolveOrCreate).not.toHaveBeenCalled();
     expect(state.listSessions).not.toHaveBeenCalled();
+  });
+
+  it('starts a fresh playthrough only on the explicit choice', async () => {
+    state.campaign = campaign({});
+    state.user = { id: 'u1' };
+    state.templates = [template()];
+    state.listCampaigns.mockResolvedValue([{ name: state.campaign.title, id: 'camp9' }]);
+    state.listSessions.mockResolvedValue([
+      {
+        starter_campaign_id: 'c1',
+        character_id: 'old-hero',
+        character: { name: 'Mara', starter_template_id: 't1' },
+        status: 'completed',
+      },
+    ]);
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Start over from the beginning' }));
+    expect(await screen.findByText('game page')).toBeInTheDocument();
+    expect(state.listSessions).toHaveBeenCalledTimes(1);
     expect(state.seed).toHaveBeenCalledTimes(1);
     expect(navTarget.search).toContain('new=true');
   });

@@ -13,7 +13,11 @@ import React from 'react';
 import { Helmet } from 'react-helmet-async';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { buildSavedPlaythroughs, loadPlaythroughCharacters } from './saved-playthroughs';
+import {
+  buildSavedPlaythroughs,
+  loadPlaythroughCharacters,
+  loadPlaythroughSessions,
+} from './saved-playthroughs';
 import { SavedPlaythroughList } from './SavedPlaythroughList';
 import {
   computeServerArmorClass,
@@ -135,6 +139,7 @@ interface HeroCardProps {
   isStarting: boolean;
   startDisabled: boolean;
   signedIn: boolean;
+  canStartFresh: boolean;
   onPlay: (template: StarterCharacterTemplate, fresh?: boolean, heroName?: string) => void;
 }
 
@@ -143,6 +148,7 @@ const HeroCard: React.FC<HeroCardProps> = ({
   isStarting,
   startDisabled,
   signedIn,
+  canStartFresh,
   onPlay,
 }) => {
   // #1741: the typed name; empty keeps the premade's title.
@@ -206,14 +212,14 @@ const HeroCard: React.FC<HeroCardProps> = ({
         >
           {signedIn ? `Play as ${playName}` : `Sign in to play as ${playName}`}
         </Button>
-        {signedIn && (
+        {signedIn && canStartFresh && (
           <Button
             variant="ghost"
             onClick={() => onPlay(template, true, chosenName)}
             disabled={startDisabled || !nameOk}
             className="w-full"
           >
-            Start a new game
+            Start over from the beginning
           </Button>
         )}
       </div>
@@ -249,6 +255,50 @@ const CampaignDetailPage: React.FC = () => {
   const [choices, setChoices] = React.useState<ReturnType<typeof buildSavedPlaythroughs> | null>(
     null,
   );
+  const [savedSessions, setSavedSessions] = React.useState<{
+    key: string;
+    campaignId: string;
+    sessions: unknown[];
+  } | null>(null);
+  const saveLookupUserId = user?.id;
+  const starterId = campaign?.id;
+  const starterTitle = campaign?.title;
+  const saveLookupKey = JSON.stringify([saveLookupUserId, starterId, requestedCampaignId]);
+  const canChooseHero = templates.length > 0;
+  React.useEffect(() => {
+    setSavedSessions(null);
+    if (!saveLookupUserId || !starterTitle || !canChooseHero) return;
+    let current = true;
+    async function checkSavedGames(): Promise<void> {
+      const campaignId =
+        requestedCampaignId ??
+        (await userDataApi.listCampaigns()).find((entry) => entry.name === starterTitle)?.id;
+      if (!campaignId || !current) return;
+      const sessions = await loadPlaythroughSessions(campaignId);
+      if (current) setSavedSessions({ key: saveLookupKey, campaignId, sessions });
+    }
+    void checkSavedGames().catch((error) => {
+      if (current) logger.warn('Could not check saved games', error);
+    });
+    return () => {
+      current = false;
+    };
+  }, [saveLookupUserId, starterTitle, requestedCampaignId, saveLookupKey, canChooseHero]);
+
+  const canStartFresh = (template: StarterCharacterTemplate): boolean =>
+    Boolean(
+      starterId &&
+      savedSessions?.key === saveLookupKey &&
+      buildSavedPlaythroughs({
+        sessions: savedSessions.sessions,
+        characters: [],
+        starterCampaignId: starterId,
+        starterTemplateId: template.id,
+        heroName: template.name,
+        campaignId: savedSessions.campaignId,
+      }).length,
+    );
+
   const [storyExpanded, setStoryExpanded] = React.useState(false);
   // #209: synchronous in-flight guard — the disabled button lags a render
   // behind, so a double-click would otherwise seed two characters.
@@ -320,17 +370,7 @@ const CampaignDetailPage: React.FC = () => {
             logger.info(message),
           ));
         if (!fresh) {
-          const sessions: unknown[] = [];
-          const pageSize = 100;
-          for (let offset = 0; ; offset += pageSize) {
-            const page = await userDataApi.listSessions({
-              campaignId,
-              limit: pageSize,
-              offset,
-            });
-            sessions.push(...page);
-            if (page.length < pageSize) break;
-          }
+          const sessions = await loadPlaythroughSessions(campaignId);
           const listed = {
             sessions,
             starterCampaignId: campaign.id,
@@ -801,6 +841,7 @@ const CampaignDetailPage: React.FC = () => {
                   templates={templates}
                   disabled={startingTemplate !== null}
                   signedIn={Boolean(user)}
+                  canStartFresh={canStartFresh}
                   onPlay={(candidate, fresh, heroName) => void playAs(candidate, fresh, heroName)}
                 />
               ) : (
@@ -812,6 +853,7 @@ const CampaignDetailPage: React.FC = () => {
                       isStarting={startingTemplate?.id === template.id}
                       startDisabled={startingTemplate !== null}
                       signedIn={Boolean(user)}
+                      canStartFresh={canStartFresh(template)}
                       onPlay={(candidate, fresh, heroName) =>
                         void playAs(candidate, fresh, heroName)
                       }
