@@ -32,6 +32,7 @@ import {
   combatParticipants,
   combatParticipantStatus,
   gameSessions,
+  memories,
   npcs,
   tacticalMaps,
   sessionChronicles,
@@ -41,6 +42,10 @@ import { IR_VOICES } from '../../../../../shared/npc-voices';
 import { initialMemoryWireBodies } from '../../../../../shared/test-fixtures/continuation-session-init-save';
 import { initialGreetingWireBody } from '../../../../../shared/test-fixtures/initial-greeting-save';
 import { npcVoiceCastSegments } from '../../../../../shared/test-fixtures/npc-voice-cast';
+import {
+  PLANTED_NPC_CONTENT,
+  plantedMemoryWireBodies,
+} from '../../../../../shared/test-fixtures/planted-fact-memories';
 import { setRngSeed } from '../../../lib/rng.js';
 import {
   closeRealDb,
@@ -64,6 +69,14 @@ if (hasRealDb) {
   }
 }
 
+// One default rate-limit bucket serves every routed call in this file; it spent the whole minute
+// before #318 added a session-2 test, so later tests got 429. The app reads these at its dynamic
+// import below, so they are set first (as combat-entry-pending.real-db.test.ts does for the LLM
+// limits).
+for (const plan of ['FREE', 'PRO', 'ENTERPRISE']) {
+  process.env[`RATE_LIMIT_DEFAULT_IP_${plan}`] ??= '10000';
+  process.env[`RATE_LIMIT_DEFAULT_USER_${plan}`] ??= '10000';
+}
 process.env.PORT ??= '8893';
 process.env.CORS_ORIGIN ??= 'http://localhost:8891';
 process.env.WORKOS_API_KEY ??= 'test-workos-key';
@@ -1471,6 +1484,84 @@ describeWithDb('a playthrough is one character in one campaign (#2484)', () => {
     expect((await memoriesOf(aliceSession)).every((content) => content.startsWith('Alice: '))).toBe(
       true,
     );
+  });
+
+  test('session 2 recalls what session 1 planted, never another character, and not a second opening set (#318)', async () => {
+    const aliceFirst = await startFirstSession(aliceId);
+    await saveOpeningMemories(aliceFirst, 'Alice');
+    for (const wire of plantedMemoryWireBodies(aliceFirst)) {
+      expect((await call('POST', '/v1/memories', wire)).status).toBe(200);
+    }
+    // Bob plants the same facts in his own story; they must not reach Alice.
+    const bobFirst = await startFirstSession(bobId);
+    for (const wire of plantedMemoryWireBodies(bobFirst)) {
+      expect((await call('POST', '/v1/memories', wire)).status).toBe(200);
+    }
+    await complete(aliceFirst);
+
+    const aliceSecond = await continueSession(aliceId, 1);
+    await saveOpeningMemories(aliceSecond, 'Alice again');
+
+    const listed = await memoriesOf(aliceSecond);
+    expect(listed).toContain(PLANTED_NPC_CONTENT);
+    // 2 planted facts from session 1, plus session 2's own 4 opening memories. Session 1's
+    // opening set is not repeated.
+    expect(listed).toHaveLength(6);
+    expect(listed.filter((content) => content.startsWith('Alice: '))).toEqual([]);
+
+    const recall = await call('POST', '/v1/memories/recall', {
+      session_id: aliceSecond,
+      query: 'who gave me the thimble',
+      limit: 10,
+    });
+    expect(recall.status).toBe(200);
+    expect((recall.json as unknown as Json[]).map((row) => row.content)).toContain(
+      PLANTED_NPC_CONTENT,
+    );
+
+    // Bob's own session 2 sees his facts once, and Alice's session 1 is unchanged.
+    const bobSecond = await continueSession(bobId, 1);
+    expect((await memoriesOf(bobSecond)).filter((c) => c === PLANTED_NPC_CONTENT)).toHaveLength(1);
+    expect(await memoriesOf(aliceFirst)).toHaveLength(6);
+  });
+
+  test('another user session and memory never join the playthrough read (#1909)', async () => {
+    const aliceFirst = await startFirstSession(aliceId);
+    await saveOpeningMemories(aliceFirst, 'Alice');
+    const aliceSecond = await continueSession(aliceId, 1);
+
+    // User B owns a campaign and a session of their own, with a memory that reads like a fact.
+    const strangerId = `${USER_PREFIX}stranger-${process.pid}`;
+    const [strangerCampaign] = await database
+      .insert(campaigns)
+      .values({ userId: strangerId, name: 'Stranger campaign' })
+      .returning({ id: campaigns.id });
+    const [strangerSession] = await database
+      .insert(gameSessions)
+      .values({ campaignId: strangerCampaign.id, sessionNumber: 1, status: 'active' })
+      .returning({ id: gameSessions.id });
+    await database.insert(memories).values({
+      sessionId: strangerSession.id,
+      campaignId: strangerCampaign.id,
+      type: 'npc',
+      content: 'The stranger planted this: Quillon Varr-Hesk is a spy.',
+      importance: 10,
+    });
+
+    expect(await memoriesOf(aliceSecond)).not.toContain(
+      'The stranger planted this: Quillon Varr-Hesk is a spy.',
+    );
+    const recall = await call('POST', '/v1/memories/recall', {
+      session_id: aliceSecond,
+      query: 'Quillon Varr-Hesk',
+      limit: 10,
+    });
+    expect((recall.json as unknown as Json[]).map((row) => row.content)).not.toContain(
+      'The stranger planted this: Quillon Varr-Hesk is a spy.',
+    );
+    // And the stranger cannot read Alice's session at all.
+    const denied = await call('GET', `/v1/memories?session_id=${aliceSecond}`, undefined, strangerId);
+    expect(denied.status).toBe(404);
   });
 
   test('one character resuming its session keeps its own memory and history', async () => {

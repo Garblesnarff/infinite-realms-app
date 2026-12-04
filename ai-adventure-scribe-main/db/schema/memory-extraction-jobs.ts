@@ -6,7 +6,7 @@
  * (every deploy) discarded every accepted-but-unfinished job — along with the
  * quota it consumed. Accepted jobs are persisted here before the 202, so a
  * restart loses nothing: on startup the server resumes pending jobs, and
- * running jobs whose heartbeat went stale are reclaimed by updated_at.
+ * running jobs whose heartbeat_at (#881) went stale are reclaimed.
  *
  * Quota is charged when a job completes, never when it is accepted, so a job
  * that never runs is never charged.
@@ -48,6 +48,10 @@ export const memoryExtractionJobs = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     completedAt: timestamp('completed_at', { withTimezone: true, mode: 'date' }),
+    // Liveness of a running job (#881): the executor refreshes this on a timer while
+    // the job runs. The stale-running reclaim reads it, not updated_at. Null for rows
+    // claimed before this column existed; the reclaim falls back to updated_at there.
+    heartbeatAt: timestamp('heartbeat_at', { withTimezone: true, mode: 'date' }),
   },
   (table) => ({
     statusIdx: index('idx_memory_extraction_jobs_status').on(table.status),

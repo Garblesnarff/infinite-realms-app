@@ -94,24 +94,20 @@ export const REVERSE_SPELL_ID_MAPPING: Record<string, string> = Object.fromEntri
 );
 
 /**
- * Convert frontend spell IDs to database UUIDs
+ * Convert frontend spell IDs to the ids the spell save sends.
+ * #1896: a spell this map names goes as its database UUID; any other spell goes as its
+ * canonical slug, and the server resolves it from the `spells` table (or refuses the save).
+ * No spell is dropped.
  * @param spellIds Array of kebab-case spell IDs from frontend
- * @returns Array of database UUID spell IDs
+ * @returns Database UUIDs, and canonical slugs for spells the map does not name
  */
 export function convertSpellIdsToDatabase(spellIds: string[]): string[] {
-  return spellIds
-    .map((kebabId) => {
-      // #254: a possessive alias saves under the canonical id; a raw retired
-      // duplicate UUID maps to its canonical slug first, so it still lands.
-      const canonical = RETIRED_SPELL_UUIDS[kebabId] ?? canonicalSpellId(kebabId);
-      const uuid = SPELL_ID_MAPPING[canonical];
-      if (!uuid) {
-        logger.warn(`No database mapping found for spell ID: ${kebabId}`);
-        return null;
-      }
-      return uuid;
-    })
-    .filter((uuid): uuid is string => uuid !== null);
+  return spellIds.map((kebabId) => {
+    // #254: a possessive alias saves under the canonical id; a raw retired
+    // duplicate UUID maps to its canonical slug first, so it still lands.
+    const canonical = RETIRED_SPELL_UUIDS[kebabId] ?? canonicalSpellId(kebabId);
+    return SPELL_ID_MAPPING[canonical] ?? canonical;
+  });
 }
 
 /**

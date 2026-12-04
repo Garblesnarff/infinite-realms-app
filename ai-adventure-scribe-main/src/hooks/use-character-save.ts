@@ -202,10 +202,12 @@ export const useCharacterSave = (): {
 
           try {
             // #2710: include prepared spells (they may not be in cantrips/known).
+            // #1909: not for a Wizard, who prepares only from the spellbook (knownSpells), so
+            // the server can refuse a prepared spell that is not in it.
             const frontendSpellIds = [
               ...(character.cantrips || []),
               ...(character.knownSpells || []),
-              ...(character.preparedSpellIds || []),
+              ...(character.class?.name === 'Wizard' ? [] : character.preparedSpellIds || []),
             ];
             // Dedupe: a prepared spell is also in knownSpells.
             const uniqueIds = [...new Set(frontendSpellIds)];

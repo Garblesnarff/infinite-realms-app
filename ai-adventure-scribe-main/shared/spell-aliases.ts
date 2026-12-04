@@ -26,11 +26,32 @@ export const SPELL_ID_ALIASES: Record<string, string> = {
   'tenser-s-floating-disk': 'floating-disk',
 };
 
+/**
+ * The retired duplicate catalog rows (#254), the one source for both maps below (#1909):
+ * the client reads the canonical slug, the server's spell save the canonical catalog UUID.
+ */
+const RETIRED_SPELLS: ReadonlyArray<{ retiredId: string; slug: string; canonicalId: string }> = [
+  {
+    retiredId: '2f531b61-5626-5b7b-a9f9-bf935e580864', // Tasha's Hideous Laughter
+    slug: 'hideous-laughter',
+    canonicalId: '49679c17-4b59-5e1b-b9a2-8ed2f53f209e',
+  },
+  {
+    retiredId: 'ce62cea7-640b-5439-a175-10289409f59b', // Tenser's Floating Disk
+    slug: 'floating-disk',
+    canonicalId: '14bccb17-1728-5095-ab6a-35b28812c6b7',
+  },
+];
+
 /** Retired duplicate catalog UUID -> canonical frontend slug. */
-export const RETIRED_SPELL_UUIDS: Record<string, string> = {
-  '2f531b61-5626-5b7b-a9f9-bf935e580864': 'hideous-laughter',
-  'ce62cea7-640b-5439-a175-10289409f59b': 'floating-disk',
-};
+export const RETIRED_SPELL_UUIDS: Record<string, string> = Object.fromEntries(
+  RETIRED_SPELLS.map((spell) => [spell.retiredId, spell.slug]),
+);
+
+/** Retired duplicate catalog UUID -> canonical catalog UUID (#1803). */
+export const RETIRED_SPELL_ID_TO_CANONICAL: Record<string, string> = Object.fromEntries(
+  RETIRED_SPELLS.map((spell) => [spell.retiredId, spell.canonicalId]),
+);
 
 const slugifySpellRef = (value: string): string =>
   value

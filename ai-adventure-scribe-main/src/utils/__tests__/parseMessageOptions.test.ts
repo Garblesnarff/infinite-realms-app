@@ -321,6 +321,32 @@ describe('parseMessageOptions', () => {
       );
     });
 
+    // #1905: "Step behind you" was sent as "Step behind I" because "behind"
+    // was not in the object-position preposition list.
+    it.each([
+      ['Step behind you', 'Step behind me'],
+      ['Stand between you and the door', 'Stand between me and the door'],
+      ['Leap past you', 'Leap past me'],
+      ['Look beneath you', 'Look beneath me'],
+      ['Hide beside you', 'Hide beside me'],
+      ['Walk along you', 'Walk along me'],
+      ['Turn to you', 'Turn to me'],
+      ['Shoot at you', 'Shoot at me'],
+      ['Go with you', 'Go with me'],
+      ['Thank you', 'Thank me'],
+      ['Check your pack', 'Check my pack'],
+      ['The cloak is yours', 'The cloak is mine'],
+      ['Defend yourself', 'Defend myself'],
+      ['You are ready', 'I am ready'],
+      ['You have a plan', 'I have a plan'],
+      ['You swing your sword', 'I swing my sword'],
+      ['Wait before you go', 'Wait before I go'],
+    ])('rewrites "%s" as "%s"', (input, expected) => {
+      expect(
+        createPlayerMessageFromOption({ id: 'x', number: 1, text: input, fullText: input }),
+      ).toBe(expected);
+    });
+
     // Regression: the generic "you" -> "I" rule used to fire on "you were",
     // producing "I were". Caught in a live playtest of The Eternal Feast, where
     // an option read "demand to know why you were chosen".
@@ -422,12 +448,9 @@ describe('parseMessageOptions duplicate options (#864)', () => {
 
   it('keeps options that differ only in a non-ASCII letter', () => {
     const result = parseMessageOptions(
-      [
-        NARRATION,
-        '',
-        'A. **Speak to Zoë**, by the fire.',
-        'B. **Speak to Zo**, by the fire.',
-      ].join('\n'),
+      [NARRATION, '', 'A. **Speak to Zoë**, by the fire.', 'B. **Speak to Zo**, by the fire.'].join(
+        '\n',
+      ),
     );
     expect(result.options).toHaveLength(2);
     expect(result.options.map((o) => o.text)).toEqual([

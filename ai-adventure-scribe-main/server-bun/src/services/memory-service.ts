@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from 'drizzle-orm';
 
 import { CampaignService } from './campaign-service.js';
 import { EmbeddingError, generateEmbedding, generateEmbeddingDetailed } from './embedding-service.js';
@@ -10,6 +10,7 @@ import {
   shouldRunMatch,
   takeRecallSlot,
 } from './memory-recall.js';
+import { getOwnershipCondition } from './session/session-authorization.js';
 import { SessionService } from './session-service.js';
 import { db } from '../../../db/client';
 import { gameSessions, memories, type Memory, type NewMemory } from '../../../db/schema/index';
@@ -134,6 +135,43 @@ const isInitialMemory = (record: NewMemory): boolean =>
   (record.metadata as { is_initial_memory?: unknown } | null | undefined)?.is_initial_memory ===
     true;
 
+/**
+ * A playthrough is one character in one campaign (the rule `GET /v1/sessions/:id/journal` uses).
+ * Its memory read spans every session of that character, so session 2 recalls what happened in
+ * session 1. The opening scene memories are written once per session, so only the current
+ * session's set is returned. A session with no campaign or no character reads only itself.
+ * Every session in the scope must also pass the caller's owner rule.
+ */
+function playthroughMemoryScope(
+  session: { campaignId: string | null; characterId: string | null },
+  sessionId: string,
+  userId: string,
+) {
+  if (!session.campaignId || !session.characterId) return eq(memories.sessionId, sessionId);
+  const sameStory = inArray(
+    memories.sessionId,
+    db
+      .select({ id: gameSessions.id })
+      .from(gameSessions)
+      .where(
+        and(
+          eq(gameSessions.campaignId, session.campaignId),
+          eq(gameSessions.characterId, session.characterId),
+          // The session read above proved the caller owns this story. The subquery repeats the
+          // owner rule so the scope does not rest only on how sessions were created (#1909).
+          getOwnershipCondition(userId),
+        ),
+      ),
+  );
+  return and(
+    sameStory,
+    or(
+      eq(memories.sessionId, sessionId),
+      sql`${memories.metadata}->>'is_initial_memory' IS DISTINCT FROM 'true'`,
+    ),
+  )!;
+}
+
 export class MemoryService {
   static async list(
     sessionId: string,
@@ -144,13 +182,16 @@ export class MemoryService {
       recentSince?: Date;
       minNarrativeWeight?: number;
       top?: boolean;
+      /** Only rows of these memory types, filtered in the query (#318). */
+      types?: readonly string[];
     } = {},
   ) {
-    await SessionService.getSessionById(sessionId, userId);
-    const conditions = [eq(memories.sessionId, sessionId)];
+    const session = await SessionService.getSessionById(sessionId, userId);
+    const conditions = [playthroughMemoryScope(session, sessionId, userId)];
     if (options.category)
       conditions.push(sql`${memories.metadata}->>'category' = ${options.category}`);
     if (options.recentSince) conditions.push(gte(memories.createdAt, options.recentSince));
+    if (options.types) conditions.push(inArray(memories.type, [...options.types]));
     if (options.minNarrativeWeight) {
       conditions.push(gte(memories.narrativeWeight, options.minNarrativeWeight));
     }

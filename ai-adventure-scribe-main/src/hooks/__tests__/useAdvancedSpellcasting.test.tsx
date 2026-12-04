@@ -110,6 +110,65 @@ describe('useAdvancedSpellcasting', () => {
     expect(result.current.usesRitualCasting).toBe(true);
   });
 
+  // #1872: Hark's new Wizard prepared from the whole class list and got a 7th spell on the sheet.
+  it('offers a Wizard only the spells in their spellbook to prepare', async () => {
+    const wizardList = [
+      { id: 'magic-missile', name: 'Magic Missile', level: 1, ritual: false },
+      { id: 'mage-armor', name: 'Mage Armor', level: 1, ritual: false },
+      { id: 'longstrider', name: 'Longstrider', level: 1, ritual: false },
+      { id: 'fire-bolt', name: 'Fire Bolt', level: 0, ritual: false },
+    ];
+    (spellApi.getClassSpells as any).mockResolvedValue({
+      cantrips: wizardList.filter((s) => s.level === 0),
+      spells: wizardList.filter((s) => s.level > 0),
+    });
+    (useCharacter as any).mockReturnValue({
+      state: {
+        character: {
+          id: 'char-1',
+          class: { id: 'wizard', name: 'Wizard', spellcasting: { ability: 'intelligence' } },
+          level: 1,
+          abilityScores: { intelligence: { score: 16, modifier: 3 } },
+          // The spell step's picks, as useSpellSelection stores them (kebab ids).
+          knownSpells: ['magic-missile', 'mage-armor'],
+        },
+      },
+      dispatch: mockDispatch,
+    });
+
+    const { result } = renderHook(() => useAdvancedSpellcasting());
+    await waitFor(() => {
+      expect(result.current.isLoadingSpells).toBe(false);
+    });
+
+    expect(result.current.availableSpells.map((spell) => spell.id)).toEqual([
+      'magic-missile',
+      'mage-armor',
+    ]);
+  });
+
+  it('offers a Cleric the whole class list: a cleric prepares from it, with no spellbook', async () => {
+    (useCharacter as any).mockReturnValue({
+      state: {
+        character: {
+          id: 'char-1',
+          class: { id: 'cleric', name: 'Cleric', spellcasting: { ability: 'wisdom' } },
+          level: 1,
+          abilityScores: { wisdom: { score: 16, modifier: 3 } },
+          knownSpells: ['spell-1'],
+        },
+      },
+      dispatch: mockDispatch,
+    });
+
+    const { result } = renderHook(() => useAdvancedSpellcasting());
+    await waitFor(() => {
+      expect(result.current.isLoadingSpells).toBe(false);
+    });
+
+    expect(result.current.availableSpells.map((spell) => spell.id)).toEqual(['spell-1', 'spell-2']);
+  });
+
   it('should handle spell preparation and removal for Wizard', async () => {
     (useCharacter as any).mockReturnValue({
       state: {

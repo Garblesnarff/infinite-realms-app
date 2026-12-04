@@ -1,12 +1,11 @@
 /**
- * The attack intent the combat action bar sends when a Paladin declares Divine Smite after a
- * melee hit (#1362). Shared so the client test asserts it sends exactly this, and the server
+ * The attack intent the combat action bar sends when a Paladin chooses Divine Smite for a
+ * melee attack (#1362). Shared so the client test asserts it sends exactly this, and the server
  * test posts exactly this body through the real intent route.
  *
- * Producer: `src/hooks/use-combat-mechanics.ts` `handleEnhancedAttack`, reached from the
- * SpecialActionsSection "Divine Smite (1st)" button, calls
- * `executeAuthoritativeCombatIntent(encounterId, DIVINE_SMITE_ATTACK_INTENT)`. The executor
- * adds `expectedVersion` from the status read (source 'player') and posts `{ intent, source }`.
+ * The player selects a server-provided Divine Smite option in CombatActionBar.
+ * useCombatLegalActions commits the attack with the selected slot level and the
+ * encounter version via the authoritative combat intent endpoint.
  */
 export const DIVINE_SMITE_ACTOR_ID = 'paladin-1';
 export const DIVINE_SMITE_TARGET_ID = 'orc-1';

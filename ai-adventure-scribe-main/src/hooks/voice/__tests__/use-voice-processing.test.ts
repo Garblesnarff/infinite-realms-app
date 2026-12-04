@@ -12,6 +12,7 @@ import {
 } from '../use-voice-processing';
 
 import { logger } from '@/lib/logger';
+import { getVoiceCastNpcs, resetVoiceCastForTests } from '@/services/voice/npc-voice-cast-list';
 import { VoiceDirector } from '@/services/voice-director';
 
 // Mock VoiceDirector
@@ -64,6 +65,7 @@ describe('useVoiceProcessing', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clearVoiceSegmentAudioCache();
+    resetVoiceCastForTests();
     // Ensure default state for each test
     defaultProps.state = {
       isVoiceEnabled: true,
@@ -123,6 +125,40 @@ describe('useVoiceProcessing', () => {
       expect.any(AbortSignal),
       'session-2269',
     );
+  });
+
+  it('keeps the NPCs the voice cast returned for the cast list', async () => {
+    const cast = [
+      {
+        type: 'character' as const,
+        text: 'The gate is shut.',
+        character: 'Mara',
+        npc_id: 'npc-1',
+        voice_id: 'fena',
+      },
+    ];
+    vi.mocked(VoiceDirector.castAISegments).mockResolvedValueOnce(cast as any);
+    vi.mocked(VoiceDirector.validateAISegments).mockReturnValue(cast as any);
+    vi.mocked(VoiceDirector.processAISegments).mockReturnValue([
+      { type: 'character', text: 'The gate is shut.', character: 'Mara' } as any,
+    ]);
+    vi.mocked(VoiceDirector.generateAudio).mockResolvedValue({
+      audioUrl: 'mock:mara',
+      text: 'The gate is shut.',
+    } as any);
+
+    window.history.pushState({}, '', '/game/campaign-1');
+    const { result } = renderHook(() =>
+      useVoiceProcessing({ ...defaultProps, sessionId: 'session-cast' }),
+    );
+    await act(async () => {
+      await result.current.speakAISegments(cast as any);
+    });
+
+    expect(getVoiceCastNpcs('campaign-1')).toEqual([
+      { npcId: 'npc-1', name: 'Mara', voiceId: 'fena' },
+    ]);
+    expect(getVoiceCastNpcs('campaign-2')).toEqual([]);
   });
 
   it('does not play a stale cast after Stop and a newer request', async () => {

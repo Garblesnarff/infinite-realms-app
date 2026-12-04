@@ -3,13 +3,21 @@ import React from 'react';
 import { StorySoFarLink } from './StorySoFarLink';
 
 import type { EndSessionTarget } from './game-content/EndSessionButton';
-import type { JournalHandoutEntry } from '@/services/user-data-api';
+import type { JournalFact, JournalHandoutEntry } from '@/services/user-data-api';
 
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { HandoutCard } from '@/features/game-session/components/handouts/HandoutCard';
+
+const FACT_GROUPS: Array<{ type: JournalFact['type']; label: string }> = [
+  { type: 'npc', label: 'People' },
+  { type: 'item', label: 'Items' },
+  { type: 'quest', label: 'Quests and promises' },
+  { type: 'location', label: 'Places' },
+  { type: 'plot_point', label: 'Story so far' },
+];
 
 export interface JournalTabContentProps {
   sessionId?: string;
@@ -22,6 +30,10 @@ export interface JournalTabContentProps {
   notesPlaceholder: string;
   journalEntries: JournalHandoutEntry[];
   journalLoading: boolean;
+  /** Facts and items the DM memory holds for this playthrough (#318), newest first. */
+  journalFacts?: JournalFact[];
+  /** Whether the facts request is running or failed; a failure shows one line, not nothing. */
+  journalFactsStatus?: 'loading' | 'error' | 'ready';
 }
 
 /**
@@ -42,6 +54,8 @@ export const JournalTabContent: React.FC<JournalTabContentProps> = ({
   notesPlaceholder,
   journalEntries,
   journalLoading,
+  journalFacts = [],
+  journalFactsStatus = 'ready',
 }) => {
   const campaign = useOptionalCampaign()?.state.campaign;
   const objective = campaign?.description || 'Your adventure awaits.';
@@ -78,6 +92,38 @@ export const JournalTabContent: React.FC<JournalTabContentProps> = ({
           </section>
         ))}
       </section>
+
+      {(journalFacts.length > 0 || journalFactsStatus !== 'ready') && (
+        <section className="space-y-2" aria-label="What the story knows">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground [body.ir-table-look_&]:tracking-[0.14em] [body.ir-table-look_&]:!text-[#aab3cc]">
+            What the story knows
+          </h3>
+          {journalFactsStatus === 'loading' && journalFacts.length === 0 && (
+            <p className="text-xs text-muted-foreground">Loading what the story knows...</p>
+          )}
+          {journalFactsStatus === 'error' && (
+            <p className="text-xs text-muted-foreground">
+              The journal could not load. Try again later.
+            </p>
+          )}
+          {FACT_GROUPS.map(({ type, label }) => {
+            const facts = journalFacts.filter((fact) => fact.type === type);
+            if (facts.length === 0) return null;
+            return (
+              <div key={type} className="space-y-1">
+                <h4 className="text-xs font-semibold text-muted-foreground [body.ir-table-look_&]:!text-[#aab3cc]">
+                  {label}
+                </h4>
+                <ul className="list-disc space-y-1 pl-5 text-sm [body.ir-table-look_&]:text-[#eaeefa]">
+                  {facts.map((fact) => (
+                    <li key={fact.id}>{fact.content}</li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </section>
+      )}
 
       {campaign && (
         <section className="space-y-2">
