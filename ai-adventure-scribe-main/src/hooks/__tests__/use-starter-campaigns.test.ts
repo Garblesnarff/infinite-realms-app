@@ -62,8 +62,9 @@ describe('useStarterCampaigns', () => {
 
   it('should fetch and map campaigns correctly', async () => {
     const mockFrom = vi.mocked(supabase.from);
+    const select = vi.fn().mockReturnThis();
     (mockFrom as any).mockReturnValue({
-      select: vi.fn().mockReturnThis(),
+      select,
       eq: vi.fn().mockReturnThis(),
       order: vi.fn().mockResolvedValue({ data: mockCampaigns, error: null }),
     });
@@ -76,6 +77,7 @@ describe('useStarterCampaigns', () => {
       expect(result.current.isLoading).toBe(false);
     });
 
+    expect(select).toHaveBeenCalledWith(expect.stringMatching(/\boverview\b/));
     expect(result.current.campaigns).toHaveLength(2);
     expect(result.current.campaigns[0].title).toBe('Campaign 1');
     expect(result.current.campaigns[0].isFeatured).toBe(true);
