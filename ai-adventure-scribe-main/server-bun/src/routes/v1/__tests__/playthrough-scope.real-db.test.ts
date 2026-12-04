@@ -32,6 +32,7 @@ import {
   combatParticipants,
   combatParticipantStatus,
   gameSessions,
+  memories,
   npcs,
   tacticalMaps,
   sessionChronicles,
@@ -1522,6 +1523,45 @@ describeWithDb('a playthrough is one character in one campaign (#2484)', () => {
     const bobSecond = await continueSession(bobId, 1);
     expect((await memoriesOf(bobSecond)).filter((c) => c === PLANTED_NPC_CONTENT)).toHaveLength(1);
     expect(await memoriesOf(aliceFirst)).toHaveLength(6);
+  });
+
+  test('another user session and memory never join the playthrough read (#1909)', async () => {
+    const aliceFirst = await startFirstSession(aliceId);
+    await saveOpeningMemories(aliceFirst, 'Alice');
+    const aliceSecond = await continueSession(aliceId, 1);
+
+    // User B owns a campaign and a session of their own, with a memory that reads like a fact.
+    const strangerId = `${USER_PREFIX}stranger-${process.pid}`;
+    const [strangerCampaign] = await database
+      .insert(campaigns)
+      .values({ userId: strangerId, name: 'Stranger campaign' })
+      .returning({ id: campaigns.id });
+    const [strangerSession] = await database
+      .insert(gameSessions)
+      .values({ campaignId: strangerCampaign.id, sessionNumber: 1, status: 'active' })
+      .returning({ id: gameSessions.id });
+    await database.insert(memories).values({
+      sessionId: strangerSession.id,
+      campaignId: strangerCampaign.id,
+      type: 'npc',
+      content: 'The stranger planted this: Quillon Varr-Hesk is a spy.',
+      importance: 10,
+    });
+
+    expect(await memoriesOf(aliceSecond)).not.toContain(
+      'The stranger planted this: Quillon Varr-Hesk is a spy.',
+    );
+    const recall = await call('POST', '/v1/memories/recall', {
+      session_id: aliceSecond,
+      query: 'Quillon Varr-Hesk',
+      limit: 10,
+    });
+    expect((recall.json as unknown as Json[]).map((row) => row.content)).not.toContain(
+      'The stranger planted this: Quillon Varr-Hesk is a spy.',
+    );
+    // And the stranger cannot read Alice's session at all.
+    const denied = await call('GET', `/v1/memories?session_id=${aliceSecond}`, undefined, strangerId);
+    expect(denied.status).toBe(404);
   });
 
   test('one character resuming its session keeps its own memory and history', async () => {

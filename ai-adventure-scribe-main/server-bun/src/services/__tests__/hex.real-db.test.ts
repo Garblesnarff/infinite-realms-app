@@ -623,7 +623,7 @@ describeWithDb('Bless (#902)', () => {
   // Assigned in beforeAll, not captured here: the Hex suite's afterAll closes the shared
   // fixture client, so this suite re-fetches realDb() the way the live-route suite does.
   let db: ReturnType<typeof realDb>;
-  const userId = testId('bless-user');
+  const userId = testId(LIVE_USER_PREFIX + 'bless');
 
   let campaignId: string;
   let characterId: string;
@@ -633,6 +633,7 @@ describeWithDb('Bless (#902)', () => {
   let encounterId: string;
   let clericId: string;
   let paladinId: string;
+  let warlockId: string;
   let golemIds: string[] = [];
 
   type BlessCarrier = {
@@ -707,9 +708,7 @@ describeWithDb('Bless (#902)', () => {
       speed: 30,
     });
 
-    // A warlock who never enters the encounter: the Hex-shadow test below only needs his
-    // concentration row (written through startConcentration, the same producer the cast
-    // path uses) naming the cleric as the cursed target.
+    // The warlock is the third Bless recipient and owns the Hex row in the shadow test.
     [{ id: warlockCharacterId }] = await db
       .insert(characters)
       .values({
@@ -721,6 +720,14 @@ describeWithDb('Bless (#902)', () => {
         knownSpells: 'Hex',
       })
       .returning({ id: characters.id });
+
+    await db.insert(characterStats).values({
+      characterId: warlockCharacterId,
+      armorClass: 12,
+      maxHitPoints: 30,
+      currentHitPoints: 30,
+      speed: 30,
+    });
 
     [{ id: sessionId }] = await db
       .insert(gameSessions)
@@ -787,19 +794,32 @@ describeWithDb('Bless (#902)', () => {
           maxHp: 500,
           speed: 30,
         },
+        {
+          encounterId,
+          characterId: warlockCharacterId,
+          name: 'The Warlock',
+          participantType: 'player',
+          turnOrder: 5,
+          initiative: 1,
+          armorClass: 12,
+          maxHp: 30,
+          speed: 30,
+        },
       ])
       .returning({ id: combatParticipants.id, turnOrder: combatParticipants.turnOrder });
 
     clericId = inserted.find((row) => row.turnOrder === 0)!.id;
     paladinId = inserted.find((row) => row.turnOrder === 1)!.id;
+    warlockId = inserted.find((row) => row.turnOrder === 5)!.id;
     golemIds = inserted
-      .filter((row) => row.turnOrder > 1)
+      .filter((row) => row.turnOrder >= 2 && row.turnOrder <= 4)
       .sort((a, b) => a.turnOrder - b.turnOrder)
       .map((row) => row.id);
 
     await db.insert(combatParticipantStatus).values([
       { participantId: clericId, currentHp: 30, maxHp: 30, isConscious: true },
       { participantId: paladinId, currentHp: 30, maxHp: 30, isConscious: true },
+      { participantId: warlockId, currentHp: 30, maxHp: 30, isConscious: true },
       ...golemIds.map((participantId) => ({
         participantId,
         currentHp: 500,
@@ -852,6 +872,7 @@ describeWithDb('Bless (#902)', () => {
     for (const status of [
       { participantId: clericId, currentHp: 30 },
       { participantId: paladinId, currentHp: 30 },
+      { participantId: warlockId, currentHp: 30 },
       ...golemIds.map((participantId) => ({ participantId, currentHp: 500 })),
     ]) {
       await db
@@ -918,8 +939,35 @@ describeWithDb('Bless (#902)', () => {
     return slots.reduce((total, row) => total + row.usedSlots, 0);
   };
 
+  const postIntent = async (
+    intent: { actorId: string; type: string } & Record<string, unknown>,
+  ) => {
+    const app = new Elysia({ prefix: '/v1/combat' }).use(intentRoutes);
+    return app.handle(
+      new Request(`http://localhost/v1/combat/${encounterId}/intent`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${userId}` },
+        body: JSON.stringify({
+          intent: { ...intent, expectedVersion: await giveTurnTo(intent.actorId) },
+        }),
+      }),
+    );
+  };
+
+  const postBless = (targetIds: string[]) =>
+    postIntent({
+      type: 'spell',
+      actorId: clericId,
+      targetIds,
+      spellId: 'bless',
+      spellName: 'Bless',
+      slotLevel: 1,
+    });
+
   test('casting Bless on herself claims the action, spends a slot, and writes the concentration row the sheet chip reads', async () => {
-    const resolution = await castBless([clericId]);
+    const response = await postBless([clericId]);
+    expect(response.status).toBe(200);
+    const { result: resolution } = (await response.json()) as { result: BlessResolution };
 
     expect(resolution.results[0]?.blessed).toBe(true);
     expect(resolution.results[0]?.finalDamage).toBe(0);
@@ -938,7 +986,57 @@ describeWithDb('Bless (#902)', () => {
     const concentration = await getConcentration!(characterId);
     expect(concentration?.spellName).toBe('Bless');
     expect(concentration?.spellId).toBe('bless');
-    expect(concentration?.targetParticipantId).toBe(clericId);
+    expect(concentration?.targetParticipantId).toBeNull();
+    expect(concentration?.blessTargetParticipantIds).toEqual([clericId]);
+  });
+
+  test.each([2, 3])(
+    'a level-one Bless through the intent route benefits all %i recipients',
+    async (count) => {
+      const recipients = [paladinId, warlockId, clericId].slice(0, count);
+      const response = await postBless(recipients);
+      expect(response.status).toBe(200);
+      expect(await getConcentration!(characterId)).toMatchObject({
+        targetParticipantId: null,
+        blessTargetParticipantIds: recipients,
+      });
+
+      for (const recipient of recipients) {
+        const attacked = await postIntent({
+          type: 'attack',
+          actorId: recipient,
+          targetId: golemIds[1],
+          d20: 10,
+        });
+        expect(attacked.status).toBe(200);
+        const { result: attack } = (await attacked.json()) as { result: BlessCarrier };
+        expect(attack.blessDie).toBeGreaterThanOrEqual(1);
+        expect(attack.blessDie).toBeLessThanOrEqual(4);
+        expect(attack.totalAttackRoll).toBe(
+          10 + (attack.attackBonus ?? 0) + (attack.blessDie ?? 0),
+        );
+
+        const saved = await postIntent({
+          type: 'spell',
+          actorId: clericId,
+          targetIds: [recipient],
+          spellId: 'sacred-flame',
+          spellName: 'Sacred Flame',
+        });
+        expect(saved.status).toBe(200);
+        const { result: save } = (await saved.json()) as { result: BlessResolution };
+        expect(save.results[0]?.blessDie).toBeGreaterThanOrEqual(1);
+        expect(save.results[0]?.blessDie).toBeLessThanOrEqual(4);
+      }
+    },
+  );
+
+  test('the intent route refuses a fourth recipient at level one without spending a slot', async () => {
+    const response = await postBless([clericId, ...golemIds]);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ details: { reason: 'bless_too_many_targets' } });
+    expect(await usedSlots()).toBe(0);
+    expect(await getConcentration!(characterId)).toBeNull();
   });
 
   test('the next weapon attack adds the 1d4 to its total', async () => {
@@ -980,6 +1078,30 @@ describeWithDb('Bless (#902)', () => {
     expect(resolution.results[0]?.blessDie).toBeLessThanOrEqual(4);
   });
 
+  test('a Bless written before the dedicated recipient field still grants its die', async () => {
+    await db.insert(characterConcentration).values({
+      characterId: paladinCharacterId,
+      spellId: 'bless',
+      spellName: 'Bless',
+      targetParticipantId: clericId,
+    });
+    const attack = await attackWithPinnedDie(10);
+    expect(attack.blessDie).toBeGreaterThanOrEqual(1);
+    expect(attack.blessDie).toBeLessThanOrEqual(4);
+  });
+
+  test("Hunter's Mark retains its single participant association", async () => {
+    await startConcentration!(
+      characterId,
+      { name: "Hunter's Mark", id: 'hunters-mark' },
+      golemIds[0],
+    );
+    expect(await getConcentration!(characterId)).toMatchObject({
+      targetParticipantId: golemIds[0],
+      blessTargetParticipantIds: null,
+    });
+  });
+
   test('when concentration drops, the row and the die both go away', async () => {
     await castBless([clericId]);
     const blessed = await attackWithPinnedDie(10);
@@ -992,7 +1114,7 @@ describeWithDb('Bless (#902)', () => {
     expect(after.blessDie).toBeUndefined();
   });
 
-  test("a caster blessed by another caster gets the die while her own Bless names someone else", async () => {
+  test('a caster blessed by another caster gets the die while her own Bless names someone else', async () => {
     // The paladin's Bless names the cleric: a targeting row on the PALADIN's concentration.
     await combatAttackService!.resolveSpellAttack(
       encounterId,
@@ -1008,13 +1130,15 @@ describeWithDb('Bless (#902)', () => {
     );
     const paladinConcentration = await getConcentration!(paladinCharacterId);
     expect(paladinConcentration?.spellName).toBe('Bless');
-    expect(paladinConcentration?.targetParticipantId).toBe(clericId);
+    expect(paladinConcentration?.targetParticipantId).toBeNull();
+    expect(paladinConcentration?.blessTargetParticipantIds).toEqual([clericId]);
 
     // The cleric's own Bless names a golem, so her own concentration row does NOT cover
     // her: the die on her attack can only arrive through the targeting lookup.
     await castBless([golemIds[0]]);
     const ownConcentration = await getConcentration!(characterId);
-    expect(ownConcentration?.targetParticipantId).toBe(golemIds[0]);
+    expect(ownConcentration?.targetParticipantId).toBeNull();
+    expect(ownConcentration?.blessTargetParticipantIds).toEqual([golemIds[0]]);
 
     const result = await attackWithPinnedDie(10);
     expect(result.hit).toBe(true);
@@ -1024,9 +1148,7 @@ describeWithDb('Bless (#902)', () => {
   });
 
   test("a Hex row naming the blessed creature does not shadow the paladin's Bless", async () => {
-    // Hex and Bless both store their one target in the concentration row's
-    // targetParticipantId. The warlock's Hex names the cleric (row written through
-    // startConcentration, the producer the Hex cast path uses)...
+    // The warlock's Hex names the cleric through the same storage path as a cast.
     await startConcentration!(warlockCharacterId, { name: 'Hex', id: 'hex' }, clericId);
     const hexRow = await getConcentration!(warlockCharacterId);
     expect(hexRow?.spellName).toBe('Hex');
@@ -1047,11 +1169,10 @@ describeWithDb('Bless (#902)', () => {
     );
     const paladinConcentration = await getConcentration!(paladinCharacterId);
     expect(paladinConcentration?.spellName).toBe('Bless');
-    expect(paladinConcentration?.targetParticipantId).toBe(clericId);
+    expect(paladinConcentration?.targetParticipantId).toBeNull();
+    expect(paladinConcentration?.blessTargetParticipantIds).toEqual([clericId]);
 
-    // Two rows now name the cleric as their target. Her attack must still get the die:
-    // the targeting lookup filters to Bless rows, so the Hex row cannot be the one
-    // returned and discarded.
+    // Both spell effects name the cleric. Hex cannot shadow her Bless die.
     const result = await attackWithPinnedDie(10);
     expect(result.hit).toBe(true);
     expect(result.blessDie).toBeGreaterThanOrEqual(1);
@@ -1081,19 +1202,17 @@ describeWithDb('Bless (#902)', () => {
     for (const result of resolution.results) expect(result.blessed).toBe(true);
     expect(await usedSlots()).toBe(1);
 
-    // The accepted limitation, pinned: the concentration row stores only the first
-    // target, so the first target (the cleric herself) mechanically keeps the die...
+    // The first three recipients, including the caster, mechanically receive the die.
     const attack = await attackWithPinnedDie(10);
     expect(attack.blessDie).toBeGreaterThanOrEqual(1);
     expect(attack.blessDie).toBeLessThanOrEqual(4);
 
-    // ...while a later target of the same cast gets none — its save against the cleric's
-    // Sacred Flame carries no die until a bless-targets store exists (see the PR body).
+    // ...The fourth target is outside the three-recipient limit for stored effects.
     const flame = (await combatAttackService!.resolveSpellAttack(
       encounterId,
       {
         casterId: clericId,
-        targetIds: [golemIds[1]],
+        targetIds: [golemIds[2]],
         spellId: 'sacred-flame',
         spellName: 'Sacred Flame',
         expectedVersion: await giveTurnTo(clericId),

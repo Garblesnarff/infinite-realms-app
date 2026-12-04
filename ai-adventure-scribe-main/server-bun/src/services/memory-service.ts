@@ -10,6 +10,7 @@ import {
   shouldRunMatch,
   takeRecallSlot,
 } from './memory-recall.js';
+import { getOwnershipCondition } from './session/session-authorization.js';
 import { SessionService } from './session-service.js';
 import { db } from '../../../db/client';
 import { gameSessions, memories, type Memory, type NewMemory } from '../../../db/schema/index';
@@ -139,10 +140,12 @@ const isInitialMemory = (record: NewMemory): boolean =>
  * Its memory read spans every session of that character, so session 2 recalls what happened in
  * session 1. The opening scene memories are written once per session, so only the current
  * session's set is returned. A session with no campaign or no character reads only itself.
+ * Every session in the scope must also pass the caller's owner rule.
  */
 function playthroughMemoryScope(
   session: { campaignId: string | null; characterId: string | null },
   sessionId: string,
+  userId: string,
 ) {
   if (!session.campaignId || !session.characterId) return eq(memories.sessionId, sessionId);
   const sameStory = inArray(
@@ -154,6 +157,9 @@ function playthroughMemoryScope(
         and(
           eq(gameSessions.campaignId, session.campaignId),
           eq(gameSessions.characterId, session.characterId),
+          // The session read above proved the caller owns this story. The subquery repeats the
+          // owner rule so the scope does not rest only on how sessions were created (#1909).
+          getOwnershipCondition(userId),
         ),
       ),
   );
@@ -176,13 +182,16 @@ export class MemoryService {
       recentSince?: Date;
       minNarrativeWeight?: number;
       top?: boolean;
+      /** Only rows of these memory types, filtered in the query (#318). */
+      types?: readonly string[];
     } = {},
   ) {
     const session = await SessionService.getSessionById(sessionId, userId);
-    const conditions = [playthroughMemoryScope(session, sessionId)];
+    const conditions = [playthroughMemoryScope(session, sessionId, userId)];
     if (options.category)
       conditions.push(sql`${memories.metadata}->>'category' = ${options.category}`);
     if (options.recentSince) conditions.push(gte(memories.createdAt, options.recentSince));
+    if (options.types) conditions.push(inArray(memories.type, [...options.types]));
     if (options.minNarrativeWeight) {
       conditions.push(gte(memories.narrativeWeight, options.minNarrativeWeight));
     }

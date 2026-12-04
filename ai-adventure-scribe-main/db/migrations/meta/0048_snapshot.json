@@ -1,6 +1,6 @@
 {
-  "id": "ef7ac52b-8a06-4232-ba40-a457b41aff01",
-  "prevId": "5094ff39-a12b-4e04-a4eb-179a661cd1a8",
+  "id": "e7a3cc39-4bcd-4f4a-999c-8ad55b2951c3",
+  "prevId": "c8cd3bee-da7f-48fa-9b57-ccd3180aa94a",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3796,6 +3796,12 @@
         "target_participant_id": {
           "name": "target_participant_id",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bless_target_participant_ids": {
+          "name": "bless_target_participant_ids",
+          "type": "uuid[]",
           "primaryKey": false,
           "notNull": false
         },
@@ -11677,6 +11683,12 @@
         },
         "completed_at": {
           "name": "completed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "heartbeat_at": {
+          "name": "heartbeat_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

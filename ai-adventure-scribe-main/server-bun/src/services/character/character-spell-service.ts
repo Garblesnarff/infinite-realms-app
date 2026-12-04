@@ -26,30 +26,18 @@ import {
 } from '../../../../db/schema/index';
 import { THAUMATURGY_SPELL_ID } from '../../../../shared/racial-spell-ids';
 import { slugForLookup } from '../../../../shared/slug-for-lookup';
-import { canonicalSpellId } from '../../../../shared/spell-aliases';
+import { canonicalSpellId, RETIRED_SPELL_ID_TO_CANONICAL } from '../../../../shared/spell-aliases';
 import { findSrdClass } from '../../../../shared/srd-class-data';
 import { NotFoundError } from '../../lib/errors.js';
 
 import type { Character } from '../../../../db/schema/index';
 
-// #1803: the two retired duplicate spell rows (Tasha's Hideous Laughter and
-// Tenser's Floating Disk, #254) map to their canonical ids. A save that names a
-// retired id must keep the spell under the canonical id instead of storing the
-// retired id — and, once migration 0043 removes the retired rows, instead of
-// failing on the character_spells -> spells foreign key. The canonical ids carry
-// the same class links as the retired ones (Hideous Laughter: Bard + Wizard, a
-// superset of Tasha's Bard; Floating Disk: Wizard, the same as Tenser's Wizard),
-// so class validation is unchanged by the mapping. Mirrors the alias map in
-// shared/spell-aliases.ts (#1784); this copy is self-contained because that file
-// is new in #1784 and this service cannot import it yet.
-const RETIRED_SPELL_ID_TO_CANONICAL: Record<string, string> = {
-  '2f531b61-5626-5b7b-a9f9-bf935e580864': '49679c17-4b59-5e1b-b9a2-8ed2f53f209e', // Tasha's Hideous Laughter -> Hideous Laughter
-  'ce62cea7-640b-5439-a175-10289409f59b': '14bccb17-1728-5095-ab6a-35b28812c6b7', // Tenser's Floating Disk -> Floating Disk
-};
-
 /**
  * Map any raw retired spell id to its canonical id; every other id passes
- * through unchanged. (#1803, #254.)
+ * through unchanged. (#1803, #254.) A save that names a retired id keeps the spell under
+ * the canonical id: migration 0043 removes the retired rows, and the canonical rows carry
+ * the same class links, so class validation is unchanged. The map is in
+ * shared/spell-aliases.ts, one source with the client's (#1909).
  */
 export function mapRetiredSpellIdsToCanonical(spellIds: readonly string[]): string[] {
   return spellIds.map((id) => RETIRED_SPELL_ID_TO_CANONICAL[id] ?? id);
@@ -184,6 +172,31 @@ export class CharacterSpellService {
     className: string,
     preparedSpellIds?: string[],
   ): Promise<{ success: boolean; message: string }> {
+    // #1909: the owner check runs first, so a caller who cannot edit the character learns
+    // nothing about the catalog (an unknown spell or class is a 404 for them, not a 400).
+    const character = await db.query.characters.findFirst({
+      where: and(
+        eq(characters.id, characterId),
+        or(
+          eq(characters.userId, userId),
+          eq(characters.ownerId, userId),
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(characterPermissions)
+              .where(
+                and(
+                  eq(characterPermissions.characterId, characters.id),
+                  eq(characterPermissions.userId, userId),
+                  inArray(characterPermissions.permissionLevel, ['editor', 'owner']),
+                ),
+              ),
+          ),
+        ),
+      ),
+    });
+    if (!character) throw new NotFoundError('Character', characterId);
+
     // #1803: canonicalize retired ids before validation, so the save stores the
     // canonical spell. Applied to both arrays: `spells` and `prepared`.
     // #1896: a spell sent by slug resolves from the spells table first.
@@ -213,6 +226,27 @@ export class CharacterSpellService {
       });
     }
 
+    // #1909: a Wizard prepares only from the spellbook, which is the `spells` sent in this save.
+    if (className === 'Wizard' && canonicalPreparedSpellIds !== undefined) {
+      const spellbook = new Set(canonicalSpellIds);
+      const notInSpellbook = [...new Set(canonicalPreparedSpellIds)].filter(
+        (id) => !spellbook.has(id),
+      );
+      if (notInSpellbook.length > 0) {
+        const named = await db
+          .select({ id: spells.id, name: spells.name })
+          .from(spells)
+          .where(inArray(spells.id, notInSpellbook));
+        const nameById = new Map(named.map((s) => [s.id, s.name]));
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: `Not in the spellbook, so it cannot be prepared: ${notInSpellbook
+            .map((id) => nameById.get(id) ?? id)
+            .join(', ')}. Your saved spells were not changed.`,
+        });
+      }
+    }
+
     const racialSpellIds = new Set<string>();
     if (canonicalSpellIds.includes(THAUMATURGY_SPELL_ID)) {
       const [catalogSpell] = await db
@@ -231,28 +265,6 @@ export class CharacterSpellService {
           code: 'BAD_REQUEST',
           message: 'Thaumaturgy is temporarily unavailable. Your saved spells were not changed.',
         });
-      const character = await db.query.characters.findFirst({
-        where: and(
-          eq(characters.id, characterId),
-          or(
-            eq(characters.userId, userId),
-            eq(characters.ownerId, userId),
-            exists(
-              db
-                .select({ one: sql`1` })
-                .from(characterPermissions)
-                .where(
-                  and(
-                    eq(characterPermissions.characterId, characters.id),
-                    eq(characterPermissions.userId, userId),
-                    inArray(characterPermissions.permissionLevel, ['editor', 'owner']),
-                  ),
-                ),
-            ),
-          ),
-        ),
-      });
-      if (!character) throw new NotFoundError('Character', characterId);
       if (character.race?.trim().toLowerCase() === 'tiefling')
         racialSpellIds.add(THAUMATURGY_SPELL_ID);
     }

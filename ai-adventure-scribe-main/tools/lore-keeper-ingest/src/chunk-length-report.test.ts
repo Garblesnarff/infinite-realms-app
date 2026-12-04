@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
 
 import { test } from 'bun:test';
 
-import { findShortMechanicChunks, scanBible } from './chunk-length-report.js';
+import { findShortMechanicChunks, parseReportArgs, scanBible } from './chunk-length-report.js';
 import { chunkCampaignFiles } from './chunker.js';
+
+import { DEFAULT_CAMPAIGN_REPO_PATH } from './index.js';
 
 test('two whole ### mechanics produce no flagged chunks', () => {
   const bible = `## Mechanics
@@ -180,4 +183,18 @@ Sub body.
 
   const result = scanBible(bible, 'test-campaign');
   assert.deepEqual(result.lostH4, []);
+});
+
+test('report default repo path is the ingest command default (#1909)', () => {
+  const cwd = '/work/tools/lore-keeper-ingest';
+  const args = parseReportArgs([], cwd);
+  assert.equal(args.repoPath, resolve(cwd, DEFAULT_CAMPAIGN_REPO_PATH));
+  assert.ok(!args.repoPath.endsWith('infinite-realms-clean'));
+  assert.equal(args.threshold, 0.3);
+});
+
+test('report --repo-path and --threshold override the defaults', () => {
+  const args = parseReportArgs(['--repo-path', '/x/y', '--threshold', '0.5'], '/work');
+  assert.equal(args.repoPath, '/x/y');
+  assert.equal(args.threshold, 0.5);
 });

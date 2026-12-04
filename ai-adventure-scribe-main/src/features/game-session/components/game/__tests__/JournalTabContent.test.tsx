@@ -1,9 +1,9 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 
 import { JournalTabContent } from '../JournalTabContent';
 
-import type { JournalHandoutEntry } from '@/services/user-data-api';
+import type { JournalFact, JournalHandoutEntry } from '@/services/user-data-api';
 
 const chronicleSpy = vi.fn();
 vi.mock('../chronicle/ChronicleDialog', () => ({
@@ -64,6 +64,62 @@ describe('JournalTabContent (#1429)', () => {
     expect(screen.getByText('Only you can see your notes.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save Notes' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Read the chronicle/ })).toBeInTheDocument();
+  });
+
+  it('lists the facts and items the DM memory holds, grouped, in the order given (#318)', () => {
+    vi.mocked(useOptionalCampaign).mockReturnValue(undefined as never);
+    const fact = (id: string, type: JournalFact['type'], content: string): JournalFact => ({
+      id,
+      type,
+      content,
+      createdAt: new Date().toISOString(),
+    });
+    render(
+      <JournalTabContent
+        {...baseProps}
+        journalFacts={[
+          fact('f1', 'item', 'Quillon gave the hero a brass thimble etched with a heron.'),
+          fact('f2', 'npc', 'Quillon Varr-Hesk, a cook.'),
+          fact(
+            'f3',
+            'quest',
+            'Promised to take a sealed letter to the cellar steward by tomorrow dawn.',
+          ),
+          fact('f4', 'location', 'A cracked blue tile by the east door.'),
+          fact('f5', 'plot_point', 'The saffron was poisoned by someone on the staff.'),
+        ]}
+      />,
+    );
+    expect(screen.getByRole('heading', { name: 'What the story knows' })).toBeInTheDocument();
+    for (const label of ['People', 'Items', 'Quests and promises', 'Places', 'Story so far']) {
+      expect(
+        within(screen.getByRole('region', { name: 'What the story knows' })).getByRole('heading', {
+          name: label,
+        }),
+      ).toBeInTheDocument();
+    }
+    expect(screen.getByText('Quillon Varr-Hesk, a cook.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Quillon gave the hero a brass thimble etched with a heron.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Promised to take a sealed letter to the cellar steward by tomorrow dawn.'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows one loading line while the facts load, and one error line when they fail', () => {
+    vi.mocked(useOptionalCampaign).mockReturnValue(undefined as never);
+    const { rerender } = render(<JournalTabContent {...baseProps} journalFactsStatus="loading" />);
+    expect(screen.getByText('Loading what the story knows...')).toBeInTheDocument();
+    rerender(<JournalTabContent {...baseProps} journalFactsStatus="error" />);
+    expect(screen.getByText('The journal could not load. Try again later.')).toBeInTheDocument();
+    expect(screen.queryByText('Loading what the story knows...')).not.toBeInTheDocument();
+  });
+
+  it('shows no facts section when the memory holds none', () => {
+    vi.mocked(useOptionalCampaign).mockReturnValue(undefined as never);
+    render(<JournalTabContent {...baseProps} />);
+    expect(screen.queryByRole('heading', { name: 'What the story knows' })).not.toBeInTheDocument();
   });
 
   it('falls back to "Your adventure awaits." when the campaign has no description', () => {
