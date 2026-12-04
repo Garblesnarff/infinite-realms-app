@@ -149,10 +149,13 @@ describe('backfill-racial-ability-bonuses-plan', () => {
     // A premade copy's game_sessions row carries a campaign_id but no
     // starter_campaign_id, so main() does not put it in starterCharacterIds
     // and the script cannot tell it from a wizard character. It is counted
-    // as a candidate (not excluded); excluding such copies by
-    // starter_template_id awaits #1744 (migration 0040, not yet landed).
-    // The fixture uses final scores (CON 15, WIS 11), so this also pins the
-    // upper-bound choice: an already-final row is still counted.
+    // as a candidate (not excluded): starter_template_id (#1744, migration
+    // 0040) has landed, but the column was added after the cutoff, so every
+    // pre-cutoff row has it null and it cannot exclude these copies either.
+    // The apply excludes them instead by matching stored scores against the
+    // starter template (see the --apply tests). The fixture uses final
+    // scores (CON 15, WIS 11), so this also pins the upper-bound choice: an
+    // already-final row is still counted.
     const { summary } = premadeCopyPlan();
     expect(summary.scanned).toBe(1);
     expect(summary.excludedStarterFlow).toBe(0);
@@ -174,7 +177,7 @@ describe('backfill-racial-ability-bonuses-plan', () => {
       'Needing repair: 1 (upper bound — rows already at final scores are counted)',
     );
     expect(output).toContain(
-      'premade copies with no starter_campaign_id link are counted as candidates; exclusion by starter_template_id awaits #1744.',
+      'premade copies with no starter_campaign_id link are counted as candidates; starter_template_id (#1744) is null for every pre-cutoff row, so it cannot exclude them — --apply instead skips rows whose stored scores match a starter template.',
     );
   });
 
