@@ -1,4 +1,4 @@
-import { Send, Paperclip, Smile, Dice6, Loader2 } from 'lucide-react';
+import { Send, Paperclip, Smile, Dice6, Loader2, Feather } from 'lucide-react';
 import React, { useState, useRef, useEffect, useId } from 'react';
 
 import { useClearComposerDraft, useComposerDraft } from './composer-draft';
@@ -237,9 +237,9 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
 
   return (
     <TooltipProvider>
-      <div className="px-4 pb-4">
+      <div className="ir-ts-composer-wrap px-4 pb-4">
         <div className="chat-composer transition-all duration-300 focus-within:ring-2 focus-within:ring-infinite-purple/30 focus-within:ring-offset-2 focus-within:ring-offset-background rounded-2xl bg-card/90 border border-border/60 hover:border-border hover:shadow-lg">
-          <div className="flex items-end gap-3 p-3 max-[699px]:flex-wrap max-[699px]:gap-1">
+          <div className="ir-ts-composer-row flex items-end gap-3 p-3 max-[699px]:flex-wrap max-[699px]:gap-1">
             {/* Enhanced Quick action buttons with better touch targets */}
             <div className="flex items-center gap-1 pb-1 max-[699px]:order-2 max-[699px]:flex-1">
               <Tooltip delayDuration={300}>
@@ -384,7 +384,10 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
                   {!canSend && isDisabled ? (
                     <Loader2 className="h-5 w-5 animate-spin" />
                   ) : (
-                    <Send className="h-5 w-5" />
+                    <>
+                      <Send className="ir-ts-send-plane h-5 w-5" />
+                      <Feather aria-hidden="true" className="ir-ts-send-quill hidden h-5 w-5" />
+                    </>
                   )}
                 </Button>
               </TooltipTrigger>
@@ -455,7 +458,7 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
           <div
             className={cn(
               'flex justify-between items-center mt-3 text-xs text-gray-400',
-              !isReconnecting && 'max-[699px]:hidden',
+              !isReconnecting && 'ir-ts-composer-hint max-[699px]:hidden',
             )}
           >
             <span role={isReconnecting ? 'status' : undefined} aria-live="polite">

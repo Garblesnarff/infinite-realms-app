@@ -238,7 +238,7 @@ export const TableCharacterCard: React.FC<{
   const layOnHands = character.resources?.layOnHands;
   return (
     <section
-      className="ir-index-card rounded-lg p-1 text-[#2a1a0c] md:p-4"
+      className="ir-ts-char ir-index-card rounded-lg p-1 text-[#2a1a0c] md:p-4"
       aria-label="Character summary"
     >
       <button
