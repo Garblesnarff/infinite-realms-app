@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'bun:test';
+
+import { plantedMemoryWireBodies } from '../../../../shared/test-fixtures/planted-fact-memories.js';
+import { MAX_JOURNAL_FACTS, toJournalFacts } from '../journal-facts.js';
+
+const row = (
+  id: string,
+  type: string | null,
+  content: string,
+  createdAt: string,
+  metadata: unknown = {},
+) => ({ id, type, content, createdAt: new Date(createdAt), metadata });
+
+describe('toJournalFacts (#318)', () => {
+  it('keeps the planted fixture rows, drops opening-scene and non-journal rows, newest first', () => {
+    const [npc, quest] = plantedMemoryWireBodies('s1') as Array<{
+      type: string;
+      content: string;
+      metadata: unknown;
+    }>;
+    const facts = toJournalFacts([
+      row('a', npc.type, npc.content, '2026-12-01T10:00:00Z', npc.metadata),
+      row('b', 'atmosphere', 'Rain on the roof.', '2026-12-01T10:05:00Z'),
+      row('c', quest.type, quest.content, '2026-12-01T10:10:00Z', quest.metadata),
+      row('d', 'location', 'Opening Scene: the loft.', '2026-12-01T09:00:00Z', {
+        is_initial_memory: true,
+      }),
+      row('e', null, 'untyped', '2026-12-01T10:20:00Z'),
+      row('f', 'item', 'A brass thimble etched with a heron.', '2026-12-01T10:15:00Z', null),
+    ]);
+    expect(facts.map((fact) => fact.id)).toEqual(['f', 'c', 'a']);
+    expect(facts.map((fact) => fact.type)).toEqual(['item', 'quest', 'npc']);
+  });
+
+  it('returns at most the newest MAX_JOURNAL_FACTS entries', () => {
+    const rows = Array.from({ length: MAX_JOURNAL_FACTS + 5 }, (_, i) =>
+      row(`m${i}`, 'npc', `NPC ${i}`, new Date(Date.UTC(2026, 11, 1, 0, 0, i)).toISOString()),
+    );
+    const facts = toJournalFacts(rows);
+    expect(facts).toHaveLength(MAX_JOURNAL_FACTS);
+    expect(facts[0].id).toBe(`m${MAX_JOURNAL_FACTS + 4}`);
+  });
+});

@@ -2,6 +2,11 @@ import { Elysia, t } from 'elysia';
 
 import { AppError } from '../../lib/errors.js';
 import { requireAuth } from '../../middleware/auth.js';
+import {
+  JOURNAL_FACT_TYPES,
+  MAX_JOURNAL_FACTS,
+  toJournalFacts,
+} from '../../services/journal-facts.js';
 import { MemoryService } from '../../services/memory-service.js';
 
 import type { Memory } from '../../../../db/schema/index';
@@ -172,6 +177,20 @@ export const memoryRoutes = new Elysia({ prefix: '/v1/memories' })
         narrative_weight: t.Optional(t.Number({ minimum: 1, maximum: 10 })),
       }),
     },
+  )
+  .get(
+    '/journal',
+    async ({ query, user }) => {
+      // The newest journal-type rows of this playthrough. The type filter is in the query, so
+      // newer rows of other types cannot push older facts out. The extra rows leave room for the
+      // opening-scene rows that toJournalFacts drops.
+      const rows = await MemoryService.list(query.session_id, user!.userId, {
+        limit: MAX_JOURNAL_FACTS + 20,
+        types: JOURNAL_FACT_TYPES,
+      });
+      return { facts: toJournalFacts(rows) };
+    },
+    { query: t.Object({ session_id: t.String() }) },
   )
   .post(
     '/recall',

@@ -281,12 +281,12 @@ export async function maybeStartConcentrationOnCast(
   resolution: unknown,
   spell: { id: string; name: string; concentration?: boolean | null },
   characterId: string | null | undefined,
-  targetId?: string | null,
+  targets?: string | null | readonly string[],
 ): Promise<boolean> {
   if (!spell.concentration || !characterId) return false;
   if (!resolution || typeof resolution !== 'object') return false;
   const { startConcentration } = await import('./concentration-service.js');
-  await startConcentration(characterId, { name: spell.name, id: spell.id }, targetId ?? null);
+  await startConcentration(characterId, { name: spell.name, id: spell.id }, targets ?? null);
   return true;
 }
 
@@ -1863,7 +1863,7 @@ export class CombatAttackService {
 
         // #754: Hex is a no-damage bonus-action curse. The engine acknowledges the cast here;
         // the shared path below spends the slot and claims the bonus action (castingTime is
-        // "1 bonus action"), and resolveSpellAttack starts concentration on targetIds[0] when
+        // "1 bonus action"), and resolveSpellAttack starts concentration when
         // it returns. The 1d6 necrotic rider is added by later hits, not by this cast.
         if (spell.id === 'hex') {
           return {
@@ -2363,12 +2363,12 @@ export class CombatAttackService {
       throw error;
     });
     // #709: a successfully cast concentration spell starts concentration (2014).
-    // #754: the target is stored too, so Hex's rider knows which participant it applies to.
+    // Hex tracks one cursed creature, while Bless tracks its recipients.
     await maybeStartConcentrationOnCast(
       resolution,
       spell,
       casterData.participant.characterId,
-      targetIds[0] ?? null,
+      isPlayerCombatBuffSpell(spell) ? targetIds : (targetIds[0] ?? null),
     );
     return resolution;
   }

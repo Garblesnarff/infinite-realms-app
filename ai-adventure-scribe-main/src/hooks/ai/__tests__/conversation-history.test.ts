@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import {
+  COMBAT_INTENT_NO_EVENT_CONTEXT,
+  COMBAT_INTENT_NO_EVENT_LINE,
+} from '../../../../shared/combat-intent-no-event-line';
 import { STORY_CAST_LINE_CONTEXT } from '../../../../shared/story-cast-line';
 import { conversationHistoryFrom } from '../conversation-history';
 
@@ -106,4 +110,18 @@ describe('conversationHistoryFrom story cast lines (#1872)', () => {
 
     expect(strip(withLine)).toEqual(strip(conversationHistoryFrom(turn)));
   });
+});
+
+it('keeps the no-event notice out of DM history without removing the original reply', () => {
+  const reply: ChatMessage = { id: 'd1', sender: 'dm', text: 'The blade bites through.' };
+  const notice: ChatMessage = {
+    id: 's1',
+    sender: 'system',
+    text: COMBAT_INTENT_NO_EVENT_LINE,
+    context: COMBAT_INTENT_NO_EVENT_CONTEXT,
+  };
+
+  expect(conversationHistoryFrom([reply, notice]).map((entry) => entry.content)).toEqual([
+    reply.text,
+  ]);
 });

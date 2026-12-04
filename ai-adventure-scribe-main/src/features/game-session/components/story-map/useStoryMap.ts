@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 import { inSameZone } from '../../../../../shared/story-map-zone';
 
@@ -221,6 +221,25 @@ function loadStoryMap(campaignId: string): Promise<StoryMapGraph | null> {
   return entry;
 }
 
+/** How many times each campaign's map was refreshed; a hook loads again when it changes. */
+const graphVersions = new Map<string, number>();
+const versionListeners = new Set<() => void>();
+
+function subscribeToVersions(listener: () => void): () => void {
+  versionListeners.add(listener);
+  return () => versionListeners.delete(listener);
+}
+
+/**
+ * #1877: forget the loaded map, so every hook for this campaign loads it again (still one
+ * shared request). Call it after anything that may have moved the player, such as a DM reply.
+ */
+export function refreshStoryMap(campaignId: string): void {
+  graphCache.delete(campaignId);
+  graphVersions.set(campaignId, (graphVersions.get(campaignId) ?? 0) + 1);
+  for (const listener of versionListeners) listener();
+}
+
 /** Tests only: forget loaded maps so each test fetches again. */
 export function resetStoryMapCache(): void {
   graphCache.clear();
@@ -240,6 +259,9 @@ interface LoadOutcome {
 
 export function useStoryMap(campaignId: string | null): StoryMapResult {
   const [outcome, setOutcome] = useState<LoadOutcome | null>(null);
+  const version = useSyncExternalStore(subscribeToVersions, () =>
+    campaignId ? (graphVersions.get(campaignId) ?? 0) : 0,
+  );
   useEffect(() => {
     if (!campaignId) return;
     let live = true;
@@ -250,7 +272,7 @@ export function useStoryMap(campaignId: string | null): StoryMapResult {
     return () => {
       live = false;
     };
-  }, [campaignId]);
+  }, [campaignId, version]);
   const current = outcome && outcome.campaignId === campaignId ? outcome : null;
   const graph = current?.graph ?? null;
   const view = useMemo(() => (graph ? deriveStoryMapView(graph) : null), [graph]);

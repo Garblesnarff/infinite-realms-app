@@ -16,6 +16,9 @@ vi.mock('@/contexts/MemoryContext', () => ({
 vi.mock('@/hooks/use-campaign-journal', () => ({
   useCampaignJournal: () => ({ journal: [], isLoading: false, mutate: () => {} }),
 }));
+vi.mock('@/hooks/use-journal-facts', () => ({
+  useJournalFacts: () => ({ data: { facts: [] }, isLoading: false }),
+}));
 vi.mock('@/contexts/CharacterContext', () => ({
   useCharacter: () => ({ state: { character: { theme: 'fantasy' } } }),
 }));

@@ -20,18 +20,13 @@ import {
 export type { MemoryExtractionJobRow, NewMemoryExtractionJobRow };
 
 /**
- * A running job whose updated_at is older than this is treated as orphaned by
- * a dead process and becomes claimable again. updated_at is the row's
- * last-transition time — nothing refreshes it during execution — so staleness
- * is measured from the claim. An extraction call tries up to two provider
- * candidates at up to ~60 s each (~120 s worst case at the default timeout),
- * so this is far beyond a healthy live execution; it fires after a real crash.
- * The non-model phases (dedup check, usage write, memory insert) share the
- * database and carry no timeout of their own: a pathological stall past this
- * window can race a second executor — the guarded completion still charges
- * only once, but both executors can pass the dedup check and write duplicate
- * memories. That residual risk is accepted; a real fix is an execution
- * heartbeat or timeouts on those phases.
+ * A running job whose heartbeat (heartbeat_at, falling back to updated_at) is
+ * older than this is treated as orphaned by a dead process and becomes claimable
+ * again. The executor refreshes heartbeat_at on a timer while it runs (#881), so
+ * a live execution is never reclaimed however long its model calls take; this
+ * window is only a dead-process detector. A missed heartbeat window (the process
+ * stalls, or the DB is unreachable for the whole window) can still race a second
+ * executor; the guarded completion still charges only once.
  */
 export const STALE_RUNNING_JOB_MS = 15 * 60 * 1000;
 
@@ -71,9 +66,7 @@ export async function persistMemoryExtractionJobWithinActiveCap(
   maxActiveJobs: number,
 ): Promise<MemoryExtractionJobRow | null> {
   return db.transaction(async (tx) => {
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${row.userId}::text, 0))`,
-    );
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${row.userId}::text, 0))`);
     const [counted] = await tx
       .select({ count: sql<number>`count(*)::int` })
       .from(memoryExtractionJobs)
@@ -120,19 +113,53 @@ export async function claimMemoryExtractionJob(
       : and(
           eq(memoryExtractionJobs.id, id),
           eq(memoryExtractionJobs.status, 'running'),
-          lt(memoryExtractionJobs.updatedAt, new Date(Date.now() - STALE_RUNNING_JOB_MS)),
+          staleRunningPredicate(new Date(Date.now() - STALE_RUNNING_JOB_MS)),
           attemptsUnderCap,
         );
+  const now = new Date();
   const [claimed] = await db
     .update(memoryExtractionJobs)
     .set({
       status: 'running',
       attempts: sql`attempts + 1`,
-      updatedAt: new Date(),
+      updatedAt: now,
+      heartbeatAt: now,
     })
     .where(where)
     .returning();
   return claimed ?? null;
+}
+
+/**
+ * A running row is stale when its heartbeat is older than the cutoff (#881). Rows
+ * claimed before heartbeat_at existed have no heartbeat yet, so they fall back to
+ * updated_at, which is the claim time for them.
+ */
+function staleRunningPredicate(staleBefore: Date) {
+  return sql`coalesce(${memoryExtractionJobs.heartbeatAt}, ${memoryExtractionJobs.updatedAt}) < ${staleBefore.toISOString()}::timestamptz`;
+}
+
+/**
+ * Refresh a running job's heartbeat (#881). Fenced on the attempts count from the
+ * claim: once another process has reclaimed the row (attempts bumped), this
+ * returns false and the old executor's refresh no longer touches the new claim.
+ */
+export async function heartbeatMemoryExtractionJob(
+  id: string,
+  claimedAttempts: number,
+): Promise<boolean> {
+  const [beat] = await db
+    .update(memoryExtractionJobs)
+    .set({ heartbeatAt: new Date() })
+    .where(
+      and(
+        eq(memoryExtractionJobs.id, id),
+        eq(memoryExtractionJobs.status, 'running'),
+        eq(memoryExtractionJobs.attempts, claimedAttempts),
+      ),
+    )
+    .returning({ id: memoryExtractionJobs.id });
+  return beat !== undefined;
 }
 
 /** Jobs eligible to start now: under the attempts cap, pending or orphaned running. */
@@ -148,10 +175,7 @@ export async function listRunnableMemoryExtractionJobs(
         lt(memoryExtractionJobs.attempts, MAX_MEMORY_EXTRACTION_JOB_ATTEMPTS),
         or(
           eq(memoryExtractionJobs.status, 'pending'),
-          and(
-            eq(memoryExtractionJobs.status, 'running'),
-            lt(memoryExtractionJobs.updatedAt, staleBefore),
-          ),
+          and(eq(memoryExtractionJobs.status, 'running'), staleRunningPredicate(staleBefore)),
         ),
       ),
     )
@@ -180,10 +204,7 @@ export async function failExhaustedMemoryExtractionJobs(): Promise<number> {
         sql`${memoryExtractionJobs.attempts} >= ${MAX_MEMORY_EXTRACTION_JOB_ATTEMPTS}`,
         or(
           eq(memoryExtractionJobs.status, 'pending'),
-          and(
-            eq(memoryExtractionJobs.status, 'running'),
-            lt(memoryExtractionJobs.updatedAt, staleBefore),
-          ),
+          and(eq(memoryExtractionJobs.status, 'running'), staleRunningPredicate(staleBefore)),
         ),
       ),
     )
@@ -210,10 +231,7 @@ export async function countActiveMemoryExtractionJobs(userId: string): Promise<n
 }
 
 /** Mark a running job completed. Returns false when the row left 'running' already. */
-export async function completeMemoryExtractionJob(
-  id: string,
-  charged: boolean,
-): Promise<boolean> {
+export async function completeMemoryExtractionJob(id: string, charged: boolean): Promise<boolean> {
   const [done] = await db
     .update(memoryExtractionJobs)
     .set({
