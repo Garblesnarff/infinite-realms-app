@@ -172,7 +172,7 @@ export const HeroFan: React.FC<{
         </div>
         <button
           type="button"
-          className="ir-brass-btn mt-3 min-h-11 w-full min-w-11 rounded px-4 sm:w-auto sm:whitespace-nowrap"
+          className="ir-brass-btn ir-brass-sheen mt-3 min-h-11 w-full min-w-11 rounded px-4 sm:w-auto sm:whitespace-nowrap"
           disabled={disabled || !nameCheck.ok}
           onClick={() => onPlay(selected, false, chosenName)}
         >

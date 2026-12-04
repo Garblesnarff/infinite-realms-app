@@ -551,12 +551,18 @@ const CampaignDetailPage: React.FC = () => {
         .join(' ')
     : '';
   const isHard = difficultyRaw.toLowerCase() === 'hard';
-  const metaSegments: React.ReactNode[] = [];
-  if (difficultyLabel) metaSegments.push(<span key="difficulty">{difficultyLabel}</span>);
+  // PublicCampaign board: genre chips in white, difficulty in red when Hard,
+  // level and length in gold.
+  const chips: Array<{ label: string; color: string }> = campaign.genre
+    .filter((genre) => genre.trim() !== '')
+    .map((genre) => ({ label: genre.trim(), color: '#eaeefa' }));
+  if (difficultyLabel)
+    chips.push({ label: difficultyLabel, color: isHard ? '#ef8a8a' : '#f3deb0' });
   if (campaign.levelRange) {
-    metaSegments.push(
-      <span key="level">Level {formatStarterLevelRange(campaign.levelRange)}</span>,
-    );
+    chips.push({
+      label: `Level ${formatStarterLevelRange(campaign.levelRange)}`,
+      color: '#f3deb0',
+    });
   }
   const sessionsLabel =
     formatStarterCampaignLength(campaign.overview) ??
@@ -565,14 +571,14 @@ const CampaignDetailPage: React.FC = () => {
       : campaign.estimatedSessions
         ? `${campaign.estimatedSessions} sessions`
         : null);
-  if (sessionsLabel) metaSegments.push(<span key="sessions">{sessionsLabel}</span>);
-  if (campaign.tone.length > 0) {
-    metaSegments.push(
-      <span key="tone" className="capitalize">
-        Tone: {campaign.tone.slice(0, 3).join(', ')}
-      </span>,
-    );
-  }
+  if (sessionsLabel) chips.push({ label: sessionsLabel, color: '#f3deb0' });
+  // The board's line under the title: "Terrifying · Claustrophobic · Sanity-breaking".
+  const toneLine = campaign.tone
+    .slice(0, 3)
+    .map((tone) => tone.trim())
+    .filter(Boolean)
+    .map((tone) => tone.charAt(0).toUpperCase() + tone.slice(1))
+    .join(' · ');
 
   const premise = campaign.premise?.trim();
   const pageTitle =
@@ -614,22 +620,14 @@ const CampaignDetailPage: React.FC = () => {
         />
       </Helmet>
 
-      <div className="max-w-4xl mx-auto px-6 py-8">
-        {/* Back link + step hint */}
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-          <Link
-            to="/explore"
-            className="inline-flex min-h-11 items-center text-sm text-infinite-gold hover:underline"
-          >
-            ← All campaigns
-          </Link>
-          <p className="text-[13px] text-muted-foreground">
-            1 Campaign › <strong className="text-foreground">2 Hero</strong> › 3 Play
-          </p>
-        </div>
-
-        {/* Header: art + title + hook + meta */}
-        <div className="grid lg:grid-cols-[1.1fr_1fr] gap-6 items-center mb-12">
+      {/* Banner (PublicCampaign board): the art fills the right of a 470 px band and
+          fades into the navy on its left; chips, title and tone sit over the dark side.
+          Under lg the art is a strip above the title instead. */}
+      <header
+        data-testid="campaign-banner"
+        className="relative overflow-hidden bg-[linear-gradient(90deg,#070b14_0%,#0c1220_100%)] lg:min-h-[470px]"
+      >
+        <div className="relative h-56 w-full [mask-image:linear-gradient(180deg,#000_55%,transparent)] sm:h-72 lg:absolute lg:inset-y-0 lg:right-0 lg:h-auto lg:w-[60%] lg:[mask-image:linear-gradient(90deg,transparent_0%,#000_45%)]">
           <img
             src={bannerImage}
             alt={
@@ -638,27 +636,65 @@ const CampaignDetailPage: React.FC = () => {
                 : `${campaign.title} artwork`
             }
             onError={handleBannerImageError}
-            className="w-full aspect-video max-[700px]:aspect-[21/9] object-cover rounded-[13px]"
+            className="block h-full w-full object-cover object-[50%_38%]"
           />
-          <div>
-            <h1 className="font-heading text-[34px] max-[700px]:text-[26px] leading-tight text-foreground">
-              {campaign.title}
-            </h1>
-            {/* The tagline is a second line only when it says something the title does not (#1672). */}
-            {isDistinctSubtitle(campaign.title, campaign.tagline) && (
-              <p className="text-muted-foreground mt-2 line-clamp-3">{campaign.tagline}</p>
-            )}
-            <p className="text-sm text-muted-foreground mt-3">
-              {metaSegments.map((segment, index) => (
-                <React.Fragment key={index}>
-                  {index > 0 && ' · '}
-                  {segment}
-                </React.Fragment>
-              ))}
+        </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-[120px] bg-[linear-gradient(180deg,transparent,#070b14)] lg:block"
+        />
+        {/* Back link + step hint. On a phone they sit over the top of the art strip. */}
+        <div className="absolute inset-x-0 top-0 lg:relative">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 pt-3.5">
+            <Link
+              to="/explore"
+              className="inline-flex min-h-11 items-center gap-2 rounded-[10px] bg-[rgba(7,11,20,0.7)] px-3.5 text-base text-[#eaeefa] hover:underline"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M20 12H5M11 6l-6 6 6 6"
+                  fill="none"
+                  stroke="#d5b070"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              All campaigns
+            </Link>
+            <p className="rounded-[10px] bg-[rgba(7,11,20,0.7)] px-3 py-1.5 text-[13px] text-[#d4dbef]">
+              1 Campaign › <strong className="text-[#eaeefa]">2 Hero</strong> › 3 Play
             </p>
           </div>
         </div>
+        <div className="relative mx-auto max-w-6xl px-6 pb-10 pt-2 lg:pb-16 lg:pt-[88px]">
+          <div className="max-w-[780px]">
+            {chips.length > 0 && (
+              <ul aria-label="About this campaign" className="flex flex-wrap gap-2">
+                {chips.map((chip) => (
+                  <li
+                    key={chip.label}
+                    className="rounded-full border bg-[#070b14] px-3 py-[5px] text-xs font-bold uppercase tracking-[0.06em]"
+                    style={{ borderColor: chip.color, color: chip.color }}
+                  >
+                    {chip.label}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <h1 className="mt-[18px] font-heading text-[40px] font-black leading-[1.04] tracking-[0.01em] text-[#f3deb0] sm:text-[52px] lg:text-[66px]">
+              {campaign.title}
+            </h1>
+            {toneLine && <p className="mt-3.5 text-xl text-[#d4dbef]">{toneLine}</p>}
+            {/* The tagline is a second line only when it says something the title does not (#1672). */}
+            {isDistinctSubtitle(campaign.title, campaign.tagline) && (
+              <p className="mt-2 line-clamp-3 text-lg text-[#d4dbef]">{campaign.tagline}</p>
+            )}
+          </div>
+        </div>
+      </header>
 
+      <div className="max-w-4xl mx-auto px-6 py-8">
         {/* The story: Read more / Show less (PublicCampaign board). Story as
             plain text, cut at a sentence end. Hidden when there is no story
             (#2281). */}
@@ -807,19 +843,18 @@ const CampaignDetailPage: React.FC = () => {
       </div>
 
       {/* Footer */}
-      <div className="border-t border-white/10 py-8">
-        <div className="max-w-4xl mx-auto px-6 text-center text-muted-foreground text-sm">
-          <p>
-            <Link
-              to="/"
-              className="inline-flex min-h-11 items-center hover:text-infinite-gold transition-colors"
-            >
-              Infinite Realms
-            </Link>{' '}
-            - Where Every Choice Shapes Destiny
-          </p>
-        </div>
-      </div>
+      <footer className="border-t border-[rgba(213,176,112,0.18)] py-2.5">
+        <p className="max-w-4xl mx-auto px-6 text-center text-sm text-[#8f9ab8]">
+          © {new Date().getFullYear()}{' '}
+          <Link
+            to="/"
+            className="inline-flex min-h-11 items-center hover:text-infinite-gold transition-colors"
+          >
+            Infinite Realms
+          </Link>
+          . All rights reserved.
+        </p>
+      </footer>
 
       <Dialog
         open={choices !== null}
