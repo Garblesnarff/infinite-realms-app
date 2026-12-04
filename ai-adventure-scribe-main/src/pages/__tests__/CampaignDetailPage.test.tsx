@@ -21,6 +21,7 @@ const state = vi.hoisted(() => ({
   retry: vi.fn(),
   resolveOrCreate: vi.fn(),
   seed: vi.fn(),
+  listCampaigns: vi.fn(),
   listSessions: vi.fn(),
   listCharacters: vi.fn(),
 }));
@@ -45,7 +46,11 @@ vi.mock('@/services/character/starter-character-seeding', async (importOriginal)
   return { ...actual, seedStarterCharacter: state.seed };
 });
 vi.mock('@/services/user-data-api', () => ({
-  userDataApi: { listSessions: state.listSessions, listCharacters: state.listCharacters },
+  userDataApi: {
+    listCampaigns: state.listCampaigns,
+    listSessions: state.listSessions,
+    listCharacters: state.listCharacters,
+  },
 }));
 
 function campaign(overrides: Partial<StarterCampaign>): StarterCampaign {
@@ -166,6 +171,8 @@ beforeEach(() => {
   state.retry.mockClear();
   state.resolveOrCreate.mockReset();
   state.seed.mockReset();
+  state.listCampaigns.mockReset();
+  state.listCampaigns.mockResolvedValue([]);
   state.listSessions.mockReset();
   state.listSessions.mockResolvedValue([]);
   state.resolveOrCreate.mockResolvedValue('camp9');
@@ -295,7 +302,7 @@ describe('CampaignDetailPage level and length labels (#829)', () => {
   // "3-3" (Start 3 → Finish 3) and, today, estimatedSessions "2-4" — the
   // hours range of the one-shot line — and mapCampaignRow carries the raw
   // overview onto the campaign object.
-  it('shows Level 3 and "One-shot (2–4 hours)" for a level-3 one-shot', () => {
+  it('shows Level 3 and "Single session (2–4 hours)" for a level-3 one-shot', () => {
     state.campaign = campaign({
       levelRange: '3-3',
       estimatedSessions: '2-4',
@@ -314,7 +321,7 @@ describe('CampaignDetailPage level and length labels (#829)', () => {
     renderPage();
 
     expect(screen.getByText('Level 3')).toBeInTheDocument();
-    expect(screen.getByText('One-shot (2–4 hours)')).toBeInTheDocument();
+    expect(screen.getByText('Single session (2–4 hours)')).toBeInTheDocument();
     expect(screen.queryByText('2-4 sessions')).not.toBeInTheDocument();
   });
 
@@ -366,7 +373,7 @@ describe('CampaignDetailPage difficulty chip and hard-campaign note (#1432 item 
       const { unmount } = renderPage();
       expect(
         screen.getByText(
-          'Hard campaign: target numbers (DC and AC) start hidden. You can show them in Settings.',
+          'Hard difficulty: difficulty targets (DC) and enemy defense numbers (AC) start hidden. You can show them in Settings → Table.',
         ),
       ).toBeInTheDocument();
       unmount();
@@ -379,7 +386,7 @@ describe('CampaignDetailPage difficulty chip and hard-campaign note (#1432 item 
 
     expect(
       screen.queryByText(
-        'Hard campaign: target numbers (DC and AC) start hidden. You can show them in Settings.',
+        'Hard difficulty: difficulty targets (DC) and enemy defense numbers (AC) start hidden. You can show them in Settings → Table.',
       ),
     ).not.toBeInTheDocument();
   });
@@ -446,6 +453,7 @@ describe('CampaignDetailPage heroes (#89)', () => {
     renderPage();
     fireEvent.change(screen.getByLabelText('Name your hero'), { target: { value: 'Mara' } });
     fireEvent.click(screen.getByRole('button', { name: 'Play as Mara' }));
+    expect(screen.getByText(/Setting up .* for Mara…/)).toBeInTheDocument();
     await waitFor(() => expect(state.seed).toHaveBeenCalledTimes(1));
     expect(state.seed.mock.calls[0][0]).toMatchObject({ id: 't1', name: 'Mara' });
     expect(state.templates[0].name).toBe('Bram');
@@ -496,7 +504,7 @@ describe('CampaignDetailPage heroes (#89)', () => {
     const card = screen.getByText('Play as Bram').closest('article');
     expect(card).toHaveTextContent('Human Fighter · Level 1');
     expect(card).toHaveTextContent('A brave soul.');
-    expect(card).toHaveTextContent('HP 12 · AC 11');
+    expect(card).toHaveTextContent('Health (HP) 12 · Armor Class (AC) 11');
   });
 
   it('starts the game in one click: resolve, seed, navigate', async () => {
@@ -542,8 +550,11 @@ describe('CampaignDetailPage heroes (#89)', () => {
         status: 'completed',
       },
     ]);
+    state.listCampaigns.mockResolvedValue([{ name: state.campaign.title, id: 'camp9' }]);
     renderPage();
-    expect(screen.getByRole('button', { name: 'Start a fresh playthrough' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: 'Start over from the beginning' }),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByText('Play as Bram'));
     expect(await screen.findByText('game page')).toBeInTheDocument();
     expect(state.seed).not.toHaveBeenCalled();
@@ -580,14 +591,36 @@ describe('CampaignDetailPage heroes (#89)', () => {
     expect(navTarget.search).toContain('character=hero-b');
   });
 
-  it('starts a fresh playthrough only on the explicit choice', async () => {
+  it('hides the start-over button for a new player', async () => {
     state.campaign = campaign({});
     state.user = { id: 'u1' };
     state.templates = [template()];
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Start a fresh playthrough' }));
-    expect(await screen.findByText('game page')).toBeInTheDocument();
+    await waitFor(() => expect(state.listCampaigns).toHaveBeenCalledTimes(1));
+    expect(
+      screen.queryByRole('button', { name: 'Start over from the beginning' }),
+    ).not.toBeInTheDocument();
+    expect(state.resolveOrCreate).not.toHaveBeenCalled();
     expect(state.listSessions).not.toHaveBeenCalled();
+  });
+
+  it('starts a fresh playthrough only on the explicit choice', async () => {
+    state.campaign = campaign({});
+    state.user = { id: 'u1' };
+    state.templates = [template()];
+    state.listCampaigns.mockResolvedValue([{ name: state.campaign.title, id: 'camp9' }]);
+    state.listSessions.mockResolvedValue([
+      {
+        starter_campaign_id: 'c1',
+        character_id: 'old-hero',
+        character: { name: 'Mara', starter_template_id: 't1' },
+        status: 'completed',
+      },
+    ]);
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Start over from the beginning' }));
+    expect(await screen.findByText('game page')).toBeInTheDocument();
+    expect(state.listSessions).toHaveBeenCalledTimes(1);
     expect(state.seed).toHaveBeenCalledTimes(1);
     expect(navTarget.search).toContain('new=true');
   });

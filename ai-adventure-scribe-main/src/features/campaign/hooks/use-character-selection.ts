@@ -260,7 +260,7 @@ export function useCharacterSelection({
         logger.error('Error finding saved playthroughs:', err);
         toast({
           title: 'Error',
-          description: 'Could not find your saved playthrough. Try again.',
+          description: 'We could not check your saved games. Please try again.',
           variant: 'destructive',
         });
         return;
@@ -289,7 +289,7 @@ export function useCharacterSelection({
 
         toast({
           title: 'Starting Adventure!',
-          description: `Beginning your journey with ${template.name} in ${campaignName}.`,
+          description: `Beginning your journey with ${seedTemplate.name} in ${campaignName}.`,
         });
 
         onClose();
@@ -338,7 +338,7 @@ export function useCharacterSelection({
       logger.error('Error finding existing sessions:', err);
       toast({
         title: 'Error',
-        description: 'Could not find your saved playthrough. Try again.',
+        description: 'We could not check your saved games. Please try again.',
         variant: 'destructive',
       });
       return;

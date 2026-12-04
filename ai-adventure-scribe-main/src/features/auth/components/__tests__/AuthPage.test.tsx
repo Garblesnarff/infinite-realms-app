@@ -15,7 +15,11 @@ describe('AuthPage', () => {
 
     expect(screen.getByRole('heading', { name: /your worlds are waiting/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /sign in or create an account/i })).toBeVisible();
-    expect(screen.getByRole('link', { name: /back to landing/i })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: /back to home/i })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: /explore adventures/i })).toHaveAttribute(
+      'href',
+      '/explore',
+    );
   });
 
   it('returns to the page that reported the ended session', () => {

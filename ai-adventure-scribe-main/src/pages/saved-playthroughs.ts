@@ -1,5 +1,15 @@
 import { userDataApi } from '@/services/user-data-api';
 
+export async function loadPlaythroughSessions(campaignId: string): Promise<unknown[]> {
+  const sessions: unknown[] = [];
+  const limit = 100;
+  for (let offset = 0; ; offset += limit) {
+    const page = await userDataApi.listSessions({ campaignId, limit, offset });
+    sessions.push(...page);
+    if (page.length < limit) return sessions;
+  }
+}
+
 export interface SavedPlaythrough {
   characterId: string;
   campaignId: string;

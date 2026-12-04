@@ -34,9 +34,10 @@ export const HeroFan: React.FC<{
   templates: StarterCharacterTemplate[];
   disabled: boolean;
   signedIn: boolean;
+  canStartFresh?: (template: StarterCharacterTemplate) => boolean;
   vitals: (template: StarterCharacterTemplate) => { hp: number; ac: number };
   onPlay: (template: StarterCharacterTemplate, fresh?: boolean, heroName?: string) => void;
-}> = ({ templates, disabled, signedIn, onPlay, vitals }) => {
+}> = ({ templates, disabled, signedIn, canStartFresh, onPlay, vitals }) => {
   const [selectedId, setSelectedId] = React.useState(templates[0]?.id);
   // #1741: the typed name, kept with the hero it was typed for.
   const [nameDraft, setNameDraft] = React.useState({ id: '', value: '' });
@@ -128,7 +129,8 @@ export const HeroFan: React.FC<{
                     {template.tagline && <span className="block text-xs">{template.tagline}</span>}
                     {preview && (
                       <span className="block text-xs">
-                        HP {preview.hp} · AC {preview.ac}
+                        <abbr title="Health">HP</abbr> {preview.hp} ·{' '}
+                        <abbr title="Armor Class">AC</abbr> {preview.ac}
                       </span>
                     )}
                   </span>
@@ -178,14 +180,14 @@ export const HeroFan: React.FC<{
         >
           {signedIn ? `Play as ${selected.name}` : `Sign in to play as ${selected.name}`}
         </button>
-        {signedIn && (
+        {signedIn && canStartFresh?.(selected) && (
           <button
             type="button"
             className="ml-2 min-h-11 px-3 underline"
             disabled={disabled || !nameCheck.ok}
             onClick={() => onPlay(selected, true, chosenName)}
           >
-            Start a fresh playthrough
+            Start over from the beginning
           </button>
         )}
       </div>
