@@ -33,6 +33,8 @@ import { generateAssetKey } from '../../../../src/utils/asset-key';
 
 export interface MapScope {
   campaignId: string;
+  /** The playthrough's hero (#1906): progress is kept per campaign and character. */
+  characterId: string;
   starterCampaignId: string;
   sessionId: string | null;
   /** The owner: every story_map_progress / story_map_revealed_edges query filters by it. */
@@ -47,15 +49,17 @@ export async function loadSessionMapScope(
   const [row] = await db
     .select({
       campaignId: gameSessions.campaignId,
+      characterId: gameSessions.characterId,
       starterCampaignId: gameSessions.starterCampaignId,
     })
     .from(gameSessions)
     .innerJoin(campaigns, eq(campaigns.id, gameSessions.campaignId))
     .where(and(eq(gameSessions.id, sessionId), eq(campaigns.userId, userId)))
     .limit(1);
-  if (!row?.campaignId || !row.starterCampaignId) return null;
+  if (!row?.campaignId || !row.characterId || !row.starterCampaignId) return null;
   return {
     campaignId: row.campaignId,
+    characterId: row.characterId,
     starterCampaignId: row.starterCampaignId,
     sessionId,
     userId,
@@ -63,13 +67,15 @@ export async function loadSessionMapScope(
 }
 
 /**
- * A campaign's scope by campaign id, for the owner only. The starter campaign comes from the
- * campaign's newest session that has one. Undefined = not the caller's campaign (or no such
- * campaign); null = the caller's campaign, but it has no starter map (player-made).
+ * A campaign's scope by campaign id, for the owner only. The starter campaign and the hero come
+ * from the campaign's newest starter session, of `characterId` when it is given (#1906).
+ * Undefined = not the caller's campaign (or no such campaign); null = the caller's campaign,
+ * but it has no starter map (player-made) or no session of that hero.
  */
 export async function loadCampaignMapScope(
   campaignId: string,
   userId: string,
+  characterId?: string,
 ): Promise<MapScope | null | undefined> {
   const [owned] = await db
     .select({ id: campaigns.id })
@@ -78,13 +84,29 @@ export async function loadCampaignMapScope(
     .limit(1);
   if (!owned) return undefined;
   const [session] = await db
-    .select({ starterCampaignId: gameSessions.starterCampaignId })
+    .select({
+      starterCampaignId: gameSessions.starterCampaignId,
+      characterId: gameSessions.characterId,
+    })
     .from(gameSessions)
-    .where(and(eq(gameSessions.campaignId, campaignId), isNotNull(gameSessions.starterCampaignId)))
+    .where(
+      and(
+        eq(gameSessions.campaignId, campaignId),
+        isNotNull(gameSessions.starterCampaignId),
+        isNotNull(gameSessions.characterId),
+        characterId ? eq(gameSessions.characterId, characterId) : undefined,
+      ),
+    )
     .orderBy(desc(gameSessions.createdAt))
     .limit(1);
-  if (!session?.starterCampaignId) return null;
-  return { campaignId, starterCampaignId: session.starterCampaignId, sessionId: null, userId };
+  if (!session?.starterCampaignId || !session.characterId) return null;
+  return {
+    campaignId,
+    characterId: session.characterId,
+    starterCampaignId: session.starterCampaignId,
+    sessionId: null,
+    userId,
+  };
 }
 
 async function loadMap(
@@ -124,7 +146,11 @@ async function loadProgress(scope: MapScope): Promise<MapProgress> {
     .from(storyMapProgress)
     .innerJoin(campaigns, eq(campaigns.id, storyMapProgress.campaignId))
     .where(
-      and(eq(storyMapProgress.campaignId, scope.campaignId), eq(campaigns.userId, scope.userId)),
+      and(
+        eq(storyMapProgress.campaignId, scope.campaignId),
+        eq(storyMapProgress.characterId, scope.characterId),
+        eq(campaigns.userId, scope.userId),
+      ),
     );
   const revealed = await db
     .select({ fromKey: storyMapRevealedEdges.fromKey, toKey: storyMapRevealedEdges.toKey })
@@ -133,6 +159,7 @@ async function loadProgress(scope: MapScope): Promise<MapProgress> {
     .where(
       and(
         eq(storyMapRevealedEdges.campaignId, scope.campaignId),
+        eq(storyMapRevealedEdges.characterId, scope.characterId),
         eq(campaigns.userId, scope.userId),
       ),
     );
@@ -183,22 +210,24 @@ export async function applyStoryMapPlace(input: {
   const owned = sql`FROM campaigns c WHERE c.id = ${scope.campaignId}::uuid AND c.user_id = ${scope.userId}`;
   await db.transaction(async (tx) => {
     const visited = await tx.execute(sql`
-      INSERT INTO story_map_progress (campaign_id, place_key, state, first_session_id, visited_at)
-      SELECT c.id, ${move.visit}, 'visited', ${input.sessionId}::uuid, now() ${owned}
-      ON CONFLICT (campaign_id, place_key) DO UPDATE SET state = 'visited', visited_at = now()
+      INSERT INTO story_map_progress
+        (campaign_id, character_id, place_key, state, first_session_id, visited_at)
+      SELECT c.id, ${scope.characterId}::uuid, ${move.visit}, 'visited', ${input.sessionId}::uuid, now() ${owned}
+      ON CONFLICT (campaign_id, character_id, place_key)
+      DO UPDATE SET state = 'visited', visited_at = now()
       RETURNING place_key`);
     if (visited.length === 0) throw new Error("story map write: campaign is not the caller's");
     for (const placeKey of move.know) {
       await tx.execute(sql`
-        INSERT INTO story_map_progress (campaign_id, place_key, state, first_session_id)
-        SELECT c.id, ${placeKey}, 'known', ${input.sessionId}::uuid ${owned}
-        ON CONFLICT (campaign_id, place_key) DO NOTHING`);
+        INSERT INTO story_map_progress (campaign_id, character_id, place_key, state, first_session_id)
+        SELECT c.id, ${scope.characterId}::uuid, ${placeKey}, 'known', ${input.sessionId}::uuid ${owned}
+        ON CONFLICT (campaign_id, character_id, place_key) DO NOTHING`);
     }
     for (const edge of move.reveal) {
       await tx.execute(sql`
-        INSERT INTO story_map_revealed_edges (campaign_id, from_key, to_key, session_id)
-        SELECT c.id, ${edge.fromKey}, ${edge.toKey}, ${input.sessionId}::uuid ${owned}
-        ON CONFLICT (campaign_id, from_key, to_key) DO NOTHING`);
+        INSERT INTO story_map_revealed_edges (campaign_id, character_id, from_key, to_key, session_id)
+        SELECT c.id, ${scope.characterId}::uuid, ${edge.fromKey}, ${edge.toKey}, ${input.sessionId}::uuid ${owned}
+        ON CONFLICT (campaign_id, character_id, from_key, to_key) DO NOTHING`);
     }
   });
   return decision;
@@ -229,8 +258,9 @@ export interface StoryMapPayload {
 export async function loadStoryMapPayload(
   campaignId: string,
   userId: string,
+  characterId?: string,
 ): Promise<StoryMapPayload | undefined> {
-  const scope = await loadCampaignMapScope(campaignId, userId);
+  const scope = await loadCampaignMapScope(campaignId, userId, characterId);
   if (scope === undefined) return undefined;
   const empty: StoryMapPayload = {
     campaignId,

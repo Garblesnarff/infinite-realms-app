@@ -31,6 +31,7 @@ import {
 } from './fixtures/real-db.js';
 import {
   campaigns,
+  characters,
   dialogueHistory,
   gameSessions,
   starterCampaigns,
@@ -146,6 +147,7 @@ describeWithDb('#1756 the story map end to end', () => {
   const strangerId = testId('e2e-stranger');
   const campaignIds: string[] = [];
   let campaignId = '';
+  let heroId = '';
   const prompts: string[] = [];
 
   beforeAll(async () => {
@@ -165,11 +167,17 @@ describeWithDb('#1756 the story map end to end', () => {
       .returning({ id: campaigns.id });
     campaignId = id;
     campaignIds.push(id);
+    // #1906: a starter playthrough is a campaign and a hero.
+    [{ id: heroId }] = await database
+      .insert(characters)
+      .values({ userId: ownerId, campaignId, name: 'Hero' })
+      .returning({ id: characters.id });
   });
 
   afterAll(async () => {
     if (campaignIds.length)
       await database.delete(campaigns).where(inArray(campaigns.id, campaignIds));
+    if (heroId) await database.delete(characters).where(eq(characters.id, heroId));
     await database.delete(starterCampaigns).where(eq(starterCampaigns.id, starterId));
     await raw.end({ timeout: 5 });
     await closeRealDb();
@@ -309,7 +317,13 @@ describeWithDb('#1756 the story map end to end', () => {
     // 2. Narrative replies with `place`, through the real generate route.
     const [{ id: firstSession }] = await database
       .insert(gameSessions)
-      .values({ campaignId, starterCampaignId: starterId, sessionNumber: 1, status: 'active' })
+      .values({
+        campaignId,
+        characterId: heroId,
+        starterCampaignId: starterId,
+        sessionNumber: 1,
+        status: 'active',
+      })
       .returning({ id: gameSessions.id });
 
     const opening = await turn(firstSession, {
@@ -365,7 +379,13 @@ describeWithDb('#1756 the story map end to end', () => {
     // 4. A second session of the same campaign opens at the last place.
     const [{ id: secondSession }] = await database
       .insert(gameSessions)
-      .values({ campaignId, starterCampaignId: starterId, sessionNumber: 2, status: 'active' })
+      .values({
+        campaignId,
+        characterId: heroId,
+        starterCampaignId: starterId,
+        sessionNumber: 2,
+        status: 'active',
+      })
       .returning({ id: gameSessions.id });
     await turn(secondSession, { text: 'The water is cold.' });
     expect(prompts.at(-1)).toContain('The hero is at the-sunken-gate (The Sunken Gate).');
