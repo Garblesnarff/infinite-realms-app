@@ -250,70 +250,74 @@ body.ir-table-look .ir-ts-plaque {
   }
 }
 
-/* 5. The Inspiration coin, as drawn at the top right of the Explore board. */
-body.ir-table-look .ir-ts-coin {
-  position: relative;
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
-  box-shadow: none;
-  padding: 2px 6px;
-  color: #f3deb0;
-}
-body.ir-table-look .ir-ts-coin-face {
-  display: block;
-  width: 40px;
-  height: 40px;
-  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.55));
-}
-body.ir-table-look .ir-ts-coin-star {
-  position: absolute;
-  top: 0;
-  right: 2px;
-  font-size: 12px;
-  color: #ffe9b0;
-  text-shadow: 0 0 8px rgba(255, 220, 150, 0.9);
-}
-body.ir-table-look .ir-ts-coin-label {
-  font-family: 'Cinzel', Georgia, serif;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: #d5b070;
-}
+/* 5. The Inspiration coin, as drawn at the top right of the Explore board. Below 1280 px the
+ * header has no room beside the panels, so the coin stays the ordinary pill with its label. */
+body.ir-table-look .ir-ts-coin-star,
+body.ir-table-look .ir-ts-coin-face,
 body.ir-table-look .ir-ts-coin-hint {
   display: none;
-  max-width: 150px;
-  font-family: 'EB Garamond', Georgia, serif;
-  font-size: 13px;
-  font-style: italic;
-  line-height: 1.2;
-  text-align: center;
-  color: rgba(234, 238, 250, 0.72);
-}
-body.ir-table-look .ir-ts-coin--armed .ir-ts-coin-face {
-  filter: drop-shadow(0 0 12px rgba(255, 214, 150, 0.85));
 }
 
 @media (min-width: 1280px) {
-  /* On the folded screen the coin leaves "The Table" panel and sits at the top right, as drawn. */
+  body.ir-table-look .ir-ts-coin {
+    position: relative;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    box-shadow: none;
+    padding: 2px 6px;
+    color: #f3deb0;
+  }
+  body.ir-table-look .ir-ts-coin-face {
+    display: block;
+    width: 64px;
+    height: 64px;
+    filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.55));
+  }
+  body.ir-table-look .ir-ts-coin-face svg {
+    width: 100%;
+    height: 100%;
+  }
+  body.ir-table-look .ir-ts-coin-star {
+    display: block;
+    position: absolute;
+    top: 0;
+    right: 2px;
+    font-size: 12px;
+    color: #ffe9b0;
+    text-shadow: 0 0 8px rgba(255, 220, 150, 0.9);
+  }
+  body.ir-table-look .ir-ts-coin-label {
+    font-family: 'Cinzel', Georgia, serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: #d5b070;
+  }
+  body.ir-table-look .ir-ts-coin-hint {
+    display: block;
+    max-width: 150px;
+    font-family: 'EB Garamond', Georgia, serif;
+    font-size: 13px;
+    font-style: italic;
+    line-height: 1.2;
+    text-align: center;
+    color: rgba(234, 238, 250, 0.72);
+  }
+  body.ir-table-look .ir-ts-coin--armed .ir-ts-coin-face {
+    filter: drop-shadow(0 0 12px rgba(255, 214, 150, 0.85));
+  }
+  /* On the folded screen the coin sits beside "The Table" panel, as drawn. */
   body.ir-table-look .ir-ts-coin-slot {
     position: absolute;
     left: calc(100% + 36px);
     top: 40px;
     z-index: 30;
-  }
-  body.ir-table-look .ir-ts-coin-face {
-    width: 64px;
-    height: 64px;
-  }
-  body.ir-table-look .ir-ts-coin-hint {
-    display: block;
   }
 }
 
@@ -371,5 +375,291 @@ body.ir-table-look .ir-ts-coin--armed .ir-ts-coin-face {
   }
   body.ir-table-look .ir-ts-send-quill {
     display: block;
+  }
+}
+
+/* 7. The story page: one torn parchment sheet on the felt, the DM's words set as prose,
+ * the player's lines pinned to it as blue-ink notes. The frame around the story box lives in
+ * GameMainContent, so it is reached here by what it contains. */
+@media (min-width: 1280px) {
+  body.ir-table-look .layout-main > div:has([data-testid='story-box']) {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    transform: none;
+  }
+  body.ir-table-look .layout-main > div:has([data-testid='story-box']) > div {
+    background: transparent;
+  }
+  body.ir-table-look [data-testid='story-box'] {
+    isolation: isolate;
+    overflow: visible;
+    transform: rotate(0.3deg);
+  }
+  body.ir-table-look [data-testid='story-box']::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 4px;
+    background:
+      radial-gradient(ellipse 30% 22% at 82% 14%, rgba(120, 78, 30, 0.12), transparent 70%),
+      radial-gradient(ellipse 24% 18% at 12% 86%, rgba(120, 78, 30, 0.1), transparent 70%),
+      linear-gradient(175deg, #f2e7cd 0%, #e8d8b4 60%, #dcc79c 100%);
+    box-shadow:
+      inset 0 0 60px rgba(120, 78, 30, 0.28),
+      0 22px 40px rgba(0, 0, 0, 0.55);
+    filter: url(#ir-deckle);
+  }
+  body.ir-table-look .ir-ts-page {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    padding: 34px 52px 28px 48px;
+  }
+  body.ir-table-look .ir-ts-avatar {
+    display: none;
+  }
+  body.ir-table-look .ir-ts-group--dm > div {
+    max-width: 100%;
+  }
+  body.ir-table-look .ir-ts-page .dm-bubble {
+    max-width: 66ch;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    padding: 0;
+  }
+  body.ir-table-look .ir-ts-page .dm-narrative {
+    font-family: 'EB Garamond', Georgia, serif;
+    font-size: 19px;
+    line-height: 1.6;
+  }
+  /* The player's line: a lined index card pinned to the page, in the board's blue ink. */
+  body.ir-table-look .ir-ts-page .ir-ts-group--player .ir-index-card {
+    position: relative;
+    border: 0;
+    border-radius: 2px;
+    padding: 14px 18px 10px;
+    background:
+      repeating-linear-gradient(180deg, transparent 0 25px, rgba(31, 58, 107, 0.16) 25px 26px),
+      #fbf7ea;
+    color: #1f3a6b;
+    font-family: 'Caveat', cursive;
+    font-size: 23px;
+    line-height: 26px;
+    transform: rotate(-0.8deg);
+    box-shadow: 0 8px 16px rgba(60, 40, 20, 0.28);
+  }
+  body.ir-table-look .ir-ts-page .ir-ts-group--player .ir-index-card::before {
+    content: '';
+    position: absolute;
+    top: -6px;
+    left: 50%;
+    width: 12px;
+    height: 12px;
+    margin-left: -6px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #8fb0e8, #2b4f93 60%, #13284f);
+    box-shadow: 0 2px 3px rgba(0, 0, 0, 0.45);
+  }
+  /* Notices at the top of the page (the AI-voice note) become a parchment slip inside the margins. */
+  body.ir-table-look [data-testid='story-box'] > div > [role='alert'] {
+    width: auto;
+    margin: 22px 48px 0 44px;
+    border: 1px dashed rgba(110, 82, 38, 0.55);
+    /* !important: .ir-app .bg-background paints it night-blue with !important (ir-overhaul.css). */
+    background-color: rgba(239, 227, 198, 0.85) !important;
+    color: #2a1a0c;
+  }
+  body.ir-table-look [data-testid='story-box'] > div > [role='alert'] svg,
+  body.ir-table-look [data-testid='story-box'] > div > [role='alert'] button:not(.bg-primary) {
+    color: #2a1a0c;
+  }
+  /* The message timeline becomes a thin brass rule with ink dots. */
+  body.ir-table-look [data-testid='story-box'] .timeline-track {
+    background: none;
+    border-left-color: rgba(110, 82, 38, 0.35);
+  }
+  body.ir-table-look [data-testid='story-box'] .timeline-rail .timeline-dot {
+    background: #b89a64;
+    border-color: #6e5226;
+    box-shadow: none;
+  }
+  body.ir-table-look [data-testid='story-box'] .timeline-rail .timeline-dot.active {
+    background: #7a1016;
+    border-color: #3b0a0c;
+  }
+}
+
+/* 8. The side cards, as laid on the board: the character card and the map are torn sheets,
+ * the scene is a pinned note, and the roll slot is the wooden dice tray at the foot of the column. */
+@media (min-width: 1280px) {
+  body.ir-table-look .ir-ts-char {
+    position: relative;
+    isolation: isolate;
+    background: transparent;
+    border: 0;
+    padding: 22px 22px 18px;
+    transform: rotate(-1.6deg);
+  }
+  body.ir-table-look .ir-ts-char::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 3px;
+    background:
+      radial-gradient(ellipse 40% 26% at 78% 82%, rgba(120, 78, 30, 0.12), transparent 70%),
+      linear-gradient(170deg, #f1e6cb 0%, #e5d3ab 100%);
+    box-shadow:
+      inset 0 0 40px rgba(120, 78, 30, 0.22),
+      0 16px 30px rgba(0, 0, 0, 0.55);
+    filter: url(#ir-deckle);
+  }
+  body.ir-table-look .ir-ts-char h2 {
+    font-family: 'Cinzel', Georgia, serif;
+    letter-spacing: 0.04em;
+  }
+
+  body.ir-table-look [data-testid='table-map-tile'] {
+    position: relative;
+    isolation: isolate;
+    border: 0;
+    background: transparent;
+    color: #2a1a0c;
+    padding: 16px 18px;
+    transform: rotate(1.2deg);
+  }
+  body.ir-table-look [data-testid='table-map-tile']::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 3px;
+    background:
+      repeating-linear-gradient(35deg, transparent 0 22px, rgba(110, 82, 38, 0.07) 22px 23px),
+      linear-gradient(170deg, #efe3c4 0%, #dcc89c 100%);
+    box-shadow:
+      inset 0 0 36px rgba(120, 78, 30, 0.25),
+      0 14px 26px rgba(0, 0, 0, 0.5);
+    filter: url(#ir-deckle);
+  }
+  body.ir-table-look [data-testid='table-map-tile'] h2 {
+    font-family: 'Cinzel', Georgia, serif;
+    letter-spacing: 0.1em;
+  }
+  body.ir-table-look [data-testid='table-map-tile'] p {
+    font-family: 'Caveat', cursive;
+    font-size: 21px;
+    color: #1f3a6b;
+  }
+
+  /* The scene note goes to the top of the column, as the board's pinned quest note. */
+  body.ir-table-look .ir-ts-scene-wrap {
+    order: -1;
+  }
+  body.ir-table-look [data-testid='table-context-card'] {
+    position: relative;
+    border: 0;
+    border-radius: 2px;
+    background: #fbf7ea;
+    color: #2a1a0c;
+    padding: 18px 20px 16px;
+    transform: rotate(-1deg);
+    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.45);
+  }
+  body.ir-table-look [data-testid='table-context-card']::before {
+    content: '';
+    position: absolute;
+    top: -7px;
+    left: 50%;
+    width: 14px;
+    height: 14px;
+    margin-left: -7px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #8fb0e8, #2b4f93 60%, #13284f);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+  }
+  body.ir-table-look [data-testid='table-context-card'] h2 {
+    font-family: 'Cinzel', Georgia, serif;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    font-size: 13px;
+    color: #7a1016;
+  }
+  body.ir-table-look [data-testid='table-context-card'] p {
+    font-family: 'Caveat', cursive;
+    font-size: 21px;
+    line-height: 1.2;
+    color: #1f3a6b;
+  }
+
+  /* The dice tray: a walnut frame whose head is the "Roll at the table" rail and whose
+   * floor is red felt; the lid (or the live roll controls) sits in the felt. */
+  body.ir-table-look .ir-ts-tray-head {
+    margin-top: auto;
+    border: 0;
+    border-radius: 10px 10px 0 0;
+    background: linear-gradient(180deg, #6b4526 0%, #4a2e18 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 220, 170, 0.25),
+      0 -4px 18px rgba(0, 0, 0, 0.35);
+    padding: 10px 16px;
+    text-align: center;
+  }
+  body.ir-table-look .ir-ts-tray-head h2 {
+    font-family: 'Cinzel', Georgia, serif;
+    font-size: 13px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: #f3deb0;
+  }
+  body.ir-table-look .ir-ts-tray-head + [data-testid='table-roll-slot'] {
+    margin-top: -12px;
+    min-height: 150px;
+    border: 12px solid #4a2e18;
+    border-top-width: 0;
+    border-radius: 0 0 12px 12px;
+    background: radial-gradient(ellipse at 50% 40%, #8e1d24 0%, #5f0f15 70%, #470a10 100%);
+    box-shadow:
+      inset 0 10px 24px rgba(0, 0, 0, 0.6),
+      0 18px 30px rgba(0, 0, 0, 0.55);
+    padding: 14px;
+  }
+  body.ir-table-look [data-testid='table-roll-slot'] > .ir-roll-tray-lid {
+    min-height: 110px;
+    border: 0;
+    border-radius: 6px;
+    background: linear-gradient(180deg, #7a5230 0%, #5a391e 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 220, 170, 0.3),
+      0 6px 14px rgba(0, 0, 0, 0.5);
+    font-family: 'EB Garamond', Georgia, serif;
+    font-style: italic;
+    font-size: 16px;
+    flex-direction: column;
+    gap: 4px;
+  }
+  body.ir-table-look [data-testid='table-roll-slot'] > .ir-roll-tray-lid::before {
+    content: 'Dice tray';
+    font-family: 'Cinzel', Georgia, serif;
+    font-style: normal;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: #f3deb0;
+  }
+}
+@media (min-width: 1280px) {
+  /* The tilted sheets need a little room, and must not give their columns a sideways scrollbar. */
+  body.ir-table-look .order-1:has(> * .ir-ts-char),
+  body.ir-table-look [data-testid='table-roll-column'] {
+    overflow-x: hidden;
+    padding: 10px 8px 6px;
+    margin: -10px -8px -6px;
   }
 }

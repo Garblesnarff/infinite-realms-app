@@ -220,8 +220,8 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
                 isFallen
                   ? 'grid-cols-1 w-full'
                   : tableLeftHidden
-                    ? 'grid-cols-1 grid-rows-[minmax(0,1fr)] lg:grid-rows-1 lg:grid-cols-[minmax(0,1fr)_326px] lg:mx-6 lg:mb-4 lg:gap-8 lg:px-8 lg:pb-5 lg:pt-8'
-                    : 'grid-cols-1 grid-rows-[auto_minmax(0,1fr)] lg:grid-rows-1 lg:grid-cols-[264px_minmax(0,1fr)_326px] lg:mx-6 lg:mb-4 lg:gap-8 lg:px-8 lg:pb-5 lg:pt-8'
+                    ? 'grid-cols-1 grid-rows-[minmax(0,1fr)] lg:grid-rows-1 lg:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_326px] lg:mx-3 lg:mb-3 lg:gap-4 lg:px-4 lg:pb-4 lg:pt-6 xl:mx-6 xl:mb-4 xl:gap-8 xl:px-8 xl:pb-5 xl:pt-8'
+                    : 'grid-cols-1 grid-rows-[auto_minmax(0,1fr)] lg:grid-rows-1 lg:grid-cols-[240px_minmax(0,1fr)_280px] xl:grid-cols-[264px_minmax(0,1fr)_326px] lg:mx-3 lg:mb-3 lg:gap-4 lg:px-4 lg:pb-4 lg:pt-6 xl:mx-6 xl:mb-4 xl:gap-8 xl:px-8 xl:pb-5 xl:pt-8'
               }`}
             >
               {/* The felt starts under the DM screen, so the panels overlap its top edge. */}
@@ -268,7 +268,7 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
                   data-testid="table-roll-column"
                   className="contents lg:order-3 lg:flex lg:min-h-0 lg:flex-col lg:gap-3 lg:overflow-y-auto"
                 >
-                  <div className="hidden rounded-xl border-2 border-[#a9823f] bg-[#4b1116] p-3 text-[#f6e3b8] lg:block">
+                  <div className="ir-ts-tray-head hidden rounded-xl border-2 border-[#a9823f] bg-[#4b1116] p-3 text-[#f6e3b8] lg:block">
                     <h2 className="font-heading text-lg font-bold">Roll at the table</h2>
                     <p className="ir-table-roll-wait text-sm">
                       The rules engine waits for your roll.
@@ -279,7 +279,7 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
                     data-testid="table-roll-slot"
                     className="ir-table-roll-host fixed inset-x-0 bottom-0 z-50 max-h-[70dvh] overflow-y-auto empty:hidden lg:static lg:max-h-none lg:overflow-visible"
                   />
-                  <div className="hidden lg:block">
+                  <div className="ir-ts-scene-wrap hidden lg:block">
                     <TableContextCard sessionId={sessionId} />
                   </div>
                 </aside>
