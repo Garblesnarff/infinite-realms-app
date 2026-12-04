@@ -77,7 +77,7 @@ const LaunchPage: React.FC = () => {
         />
         <meta
           name="keywords"
-          content="Infinite Realms, AI Dungeon Master, D&D AI, tabletop RPG, fantasy gaming"
+          content="Infinite Realms, AI Game Master, D&D AI, tabletop RPG, fantasy gaming"
         />
         <meta name="robots" content="index, follow" />
 
@@ -144,7 +144,7 @@ const LaunchPage: React.FC = () => {
                   data-track-cta="play_free"
                   className="inline-flex min-h-[58px] items-center justify-center rounded-xl border border-[#f3deb0] bg-gradient-to-b from-[#f6e3b8] via-[#d5b070] to-[#a9823f] px-8 font-heading text-lg font-bold tracking-[0.06em] text-[#1a1206] shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_6px_14px_rgba(0,0,0,0.45)] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#f3deb0]"
                 >
-                  Roll for Initiative (join the beta)
+                  Start playing free
                   <ArrowRight className="ml-2 h-5 w-5" aria-hidden="true" />
                 </Link>
                 <Link
@@ -169,13 +169,13 @@ const LaunchPage: React.FC = () => {
                       loading="eager"
                       fetchPriority="high"
                       decoding="async"
-                      alt="The Table game screen: the Dungeon Master's three-paragraph narration on parchment with Listen and Illustrate controls, two numbered option cards below it, the character sheet and a map sketch on the left, a roll tray and the scene picture on the right, and the message box at the bottom."
+                      alt="The Table game screen: the Game Master's three-paragraph narration on parchment with Listen and Illustrate controls, two numbered option cards below it, the character sheet and a map sketch on the left, a roll tray and the scene picture on the right, and the message box at the bottom."
                       className="block h-auto w-full rounded-lg object-cover"
                     />
                   </picture>
                 </div>
                 <figcaption className="mt-4 text-center text-base text-[#aab3cc]">
-                  Story, roll tray, sheet and map in one view.
+                  Story, dice roller, character sheet, and map in one view.
                 </figcaption>
               </figure>
               {/* #1432: the phone picture (LandingPhone board). From sm up it selects EMPTY_IMAGE. */}
@@ -192,7 +192,7 @@ const LaunchPage: React.FC = () => {
                       height={549}
                       loading="eager"
                       decoding="async"
-                      alt="The game on a phone: the Dungeon Master's narration on parchment with a Listen button, the start of the option cards cut off at the bottom, a scene chip, and the message box at the bottom."
+                      alt="The game on a phone: the Game Master's narration on parchment with a Listen button, the start of the option cards cut off at the bottom, a scene chip, and the message box at the bottom."
                       className="block h-auto w-[254px] max-w-full rounded-[14px] object-cover"
                     />
                   </picture>
@@ -226,7 +226,7 @@ const LaunchPage: React.FC = () => {
                 HEAR THE STORY, NOT JUST READ IT
               </h2>
               <p className="mt-5 text-lg leading-relaxed text-[#d4dbef] sm:text-xl">
-                Press Listen on any message and the DM reads it aloud.
+                Press Listen on any message to hear the Game Master read it aloud.
               </p>
             </div>
           </section>
@@ -249,7 +249,7 @@ const LaunchPage: React.FC = () => {
                 data-track-cta="play_free_join"
                 className="inline-flex min-h-[56px] items-center justify-center rounded-xl border border-[#f3deb0] bg-gradient-to-b from-[#f6e3b8] via-[#d5b070] to-[#a9823f] px-8 font-heading text-lg font-bold tracking-[0.06em] text-[#1a1206] shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_6px_14px_rgba(0,0,0,0.45)] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#f3deb0]"
               >
-                Join the beta
+                Explore adventures
                 <ArrowRight className="ml-2 h-5 w-5" aria-hidden="true" />
               </Link>
             </div>
@@ -264,7 +264,7 @@ const LaunchPage: React.FC = () => {
             aria-label="Footer"
             className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2"
           >
-            <span>© {new Date().getFullYear()} InfiniteRealms. All rights reserved.</span>
+            <span>© {new Date().getFullYear()} Infinite Realms. All rights reserved.</span>
             <Link
               to="/pricing"
               className="inline-flex min-h-11 min-w-11 items-center justify-center text-[#d5b070] hover:text-[#f3deb0]"

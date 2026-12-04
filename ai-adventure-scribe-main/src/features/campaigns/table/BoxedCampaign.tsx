@@ -112,12 +112,11 @@ export const BoxedCampaign: React.FC<{
             <p className="text-[17px] leading-[1.45]">{campaign.premise}</p>
             <p className="mt-auto text-[15px] text-[#3d2c18]">{footer}</p>
             <span className="ir-brass-btn mt-1 flex min-h-11 items-center justify-center rounded px-4 font-semibold">
-              Open the box
+              Explore adventure
             </span>
             <p className="text-xs text-[#3d2c18]">
-              {difficultyLabel} campaign: target numbers (DC and AC) start{' '}
-              {shown ? 'shown' : 'hidden'}. You can {shown ? 'hide' : 'show'} them in Settings →
-              Table.
+              {difficultyLabel} difficulty: dice roll targets start {shown ? 'visible' : 'hidden'}{' '}
+              (adjustable in Settings → Table).
             </p>
           </div>
         </div>

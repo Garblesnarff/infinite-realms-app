@@ -5,12 +5,13 @@ import type { StarterCampaign } from '@/hooks/use-starter-campaigns';
 
 import { tableImageUrl } from '@/features/campaigns/table/image-url';
 import { TableImage } from '@/features/campaigns/table/TableImage';
+import { formatStarterCampaignLength } from '@/utils/campaign/starter-campaign-length';
 import { formatStarterLevelRange } from '@/utils/campaign/starter-level-range';
 
 /**
  * Public Explore card, drawn from the PublicExplore board (docs/design/canvas/PublicExplore.dc.html):
  * one navy card with a gold ring, cover art under a navy fade, genre and difficulty pills, the title,
- * the hook, a meta line, and a "Begin your journey" call to action. Only /explore uses it. The boxed
+ * the hook, a meta line, and a "Explore adventure" call to action. Only /explore uses it. The boxed
  * parchment card (BoxedCampaign, #1484) is a separate component and is not changed here.
  */
 export const PUBLIC_EXPLORE_COLOURS = {
@@ -40,12 +41,14 @@ export const difficultyLabelFor = (difficulty: string | null | undefined): strin
  * missing level or session count never shows a placeholder.
  */
 export const metaLineFor = (
-  campaign: Pick<StarterCampaign, 'levelRange' | 'estimatedSessions'>,
+  campaign: Pick<StarterCampaign, 'levelRange' | 'estimatedSessions' | 'overview'>,
 ) => {
   // The level is the played range, as the detail page shows it (a glued span such as 7-10-11 is 7-11).
   const level = formatStarterLevelRange(campaign.levelRange);
   const sessions = campaign.estimatedSessions?.trim().replace(/-/g, '–');
-  const sessionsLabel = sessions === '1' ? '1 session' : sessions ? `${sessions} sessions` : null;
+  const sessionsLabel =
+    formatStarterCampaignLength(campaign.overview) ??
+    (sessions === '1' ? '1 session' : sessions ? `${sessions} sessions` : null);
   return [level ? `Level ${level}` : null, sessionsLabel].filter(Boolean).join(' · ');
 };
 
@@ -72,7 +75,7 @@ export const PublicExploreCard: React.FC<{
     <article className="flex min-w-0 flex-col">
       <Link
         to={`/explore/${campaign.slug}`}
-        aria-label={`${campaign.title}, ${difficultyLabel} difficulty. Begin your journey`}
+        aria-label={`${campaign.title}, ${difficultyLabel} difficulty. Explore adventure`}
         className="group relative block aspect-[8/9] w-full min-w-0 overflow-hidden rounded-2xl bg-[#0c1220] text-[#eaeefa] no-underline shadow-[0_0_0_1px_rgba(213,176,112,0.28),0_14px_30px_rgba(0,0,0,0.45)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#f3deb0] motion-safe:transition-[transform,box-shadow] motion-safe:duration-300 motion-safe:ease-out motion-safe:hover:-translate-y-1 motion-safe:hover:shadow-[0_0_0_2px_#d5b070,0_22px_40px_rgba(0,0,0,0.55)]"
       >
         <TableImage
@@ -135,7 +138,7 @@ export const PublicExploreCard: React.FC<{
           </p>
           <p className="m-0 flex h-[22px] items-center text-sm text-[#aab3cc]">{meta}</p>
           <span className="inline-flex min-h-7 items-center gap-1.5 text-base font-bold text-[#d5b070]">
-            Begin your journey
+            Explore adventure
             <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
               <path
                 d="M5 12h14M13 6l6 6-6 6"

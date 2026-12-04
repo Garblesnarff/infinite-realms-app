@@ -99,7 +99,7 @@ for (const width of [1280, 390]) {
           expect(heroBox?.width).toBeCloseTo(900, 0);
           expect(heroBox?.height).toBeCloseTo(561, 0);
           await expect(
-            page.getByText('Story, roll tray, sheet and map in one view.'),
+            page.getByText('Story, dice roller, character sheet, and map in one view.'),
           ).toBeVisible();
         } else {
           expect(heroBox?.width).toBeCloseTo(254, 0);
@@ -107,9 +107,9 @@ for (const width of [1280, 390]) {
         }
         await page.screenshot({ path: `${screenshotDir}/landing-${width}.png` });
       } else if (route === '/explore') {
-        // #1610: each campaign is the PublicExplore board card (navy, gold, "Begin your journey").
-        await expect(page.getByText('Begin your journey').first()).toBeVisible();
-        const boardCard = page.getByRole('link', { name: /Begin your journey$/i }).first();
+        // #1610: each campaign is the PublicExplore board card (navy, gold, "Explore adventure").
+        await expect(page.getByText('Explore adventure').first()).toBeVisible();
+        const boardCard = page.getByRole('link', { name: /Explore adventure$/i }).first();
         await expectTarget44(boardCard);
         // Navy card (#0c1220), gold ring, and gold call to action (#d5b070), as on the board.
         expect(await boardCard.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(
@@ -118,7 +118,7 @@ for (const width of [1280, 390]) {
         expect(await boardCard.evaluate((el) => getComputedStyle(el).boxShadow)).toContain(
           'rgba(213, 176, 112, 0.28)',
         );
-        const cta = boardCard.getByText('Begin your journey');
+        const cta = boardCard.getByText('Explore adventure');
         expect(await cta.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(213, 176, 112)');
       } else if (route === '/explore/abyssal-descent') {
         await expect(page.getByRole('button', { name: 'Choose Bram', exact: true })).toBeVisible();
@@ -170,7 +170,7 @@ test.describe('unstubbed voice sample (vite preview SPA fallback)', () => {
     });
     await expect(page.getByText('Open beta · Free to play · No waitlist')).toBeVisible();
     await expect(
-      page.getByText('Press Listen on any message and the DM reads it aloud.'),
+      page.getByText('Press Listen on any message to hear the Game Master read it aloud.'),
     ).toBeVisible();
     const voicePlay = page.getByRole('button', { name: /voice sample/i });
     await expect(voicePlay).toHaveCount(0);

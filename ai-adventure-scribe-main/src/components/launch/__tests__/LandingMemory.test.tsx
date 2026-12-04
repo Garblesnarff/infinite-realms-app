@@ -8,7 +8,7 @@ describe('LandingMemory', () => {
     render(<LandingMemory />);
 
     expect(screen.getByText('Example')).toBeVisible();
-    expect(screen.getByText('The DM remembers this story.')).toBeInTheDocument();
+    expect(screen.getByText('The Game Master remembers this story.')).toBeInTheDocument();
     expect(
       screen.getByText('The iron piton is new, hammered in by the last expedition.'),
     ).toBeInTheDocument();
