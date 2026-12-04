@@ -645,7 +645,7 @@ const CampaignDetailPage: React.FC = () => {
         />
         {/* Back link + step hint. On a phone they sit over the top of the art strip. */}
         <div className="absolute inset-x-0 top-0 lg:relative">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 pt-3.5">
+          <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-6 pt-3.5">
             <Link
               to="/explore"
               className="inline-flex min-h-11 items-center gap-2 rounded-[10px] bg-[rgba(7,11,20,0.7)] px-3.5 text-base text-[#eaeefa] hover:underline"
@@ -667,7 +667,7 @@ const CampaignDetailPage: React.FC = () => {
             </p>
           </div>
         </div>
-        <div className="relative mx-auto max-w-6xl px-6 pb-10 pt-2 lg:pb-16 lg:pt-[88px]">
+        <div className="relative mx-auto max-w-4xl px-6 pb-10 pt-2 lg:pb-16 lg:pt-[88px]">
           <div className="max-w-[780px]">
             {chips.length > 0 && (
               <ul aria-label="About this campaign" className="flex flex-wrap gap-2">
