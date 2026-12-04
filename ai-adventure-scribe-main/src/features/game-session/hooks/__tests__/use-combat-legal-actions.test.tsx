@@ -457,7 +457,7 @@ describe('useCombatLegalActions spell cast (#1185)', () => {
     expect(combatHolder.current.refreshCombatState).toHaveBeenCalled();
   });
 
-  it('sends a Divine Smite chip as the attack with its slot level, and a plain attack without one (#1362)', async () => {
+  it('offers the plain attack and asks for Smite only after the hit (#1362)', async () => {
     movementHolder.remaining.mockResolvedValue(0);
     const attack = {
       type: 'attack',
@@ -477,31 +477,20 @@ describe('useCombatLegalActions spell cast (#1185)', () => {
     const { result } = renderHook(() =>
       useCombatLegalActions({ enabled: true, onSendMessage: vi.fn(), onSendText: vi.fn() }),
     );
-    await waitFor(() => expect(result.current.actions).toHaveLength(2));
-
-    await act(async () => {
-      await result.current.runAction(smite as never);
-    });
-    // With no movement left the hook ends the turn after each attack, so only the attack posts count.
-    const attackPosts = () =>
-      intentCalls(fetchSpy).filter((call) => call.body.intent.type === 'attack');
-    const smiteIntents = attackPosts();
-    expect(smiteIntents).toHaveLength(1);
-    // The Smite chip commits the existing attack intent, with the slot it spends on a hit.
-    expect(smiteIntents[0].body.intent).toMatchObject({
-      type: 'attack',
-      actorId: 'pc-1',
-      targetId: 'monster-1',
-      weaponId: 'quarterstaff',
-      divineSmiteSlotLevel: 1,
-      d20: 17,
-    });
+    await waitFor(() => expect(result.current.actions).toEqual([attack]));
 
     await act(async () => {
       await result.current.runAction(attack as never);
     });
-    const plainIntent = attackPosts()[1];
-    expect(plainIntent.body.intent).toMatchObject({ type: 'attack', targetId: 'monster-1' });
+    const [plainIntent] = intentCalls(fetchSpy).filter((call) => call.body.intent.type === 'attack');
+    expect(plainIntent.body.intent).toMatchObject({
+      type: 'attack',
+      actorId: 'pc-1',
+      targetId: 'monster-1',
+      weaponId: 'quarterstaff',
+      d20: 17,
+      offerSmite: true,
+    });
     expect(plainIntent.body.intent).not.toHaveProperty('divineSmiteSlotLevel');
   });
 

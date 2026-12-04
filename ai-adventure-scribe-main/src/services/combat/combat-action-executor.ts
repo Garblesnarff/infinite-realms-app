@@ -146,6 +146,8 @@ export type ClientCombatIntent =
       d20Rolls?: [number, number];
       /** #1362: the slot a Paladin spends on Divine Smite if this melee attack hits. */
       divineSmiteSlotLevel?: number;
+      offerSmite?: true;
+      smiteChoiceId?: string;
       /** #1639: the off-hand attack, a bonus action. */
       offHand?: boolean;
       reckless?: boolean;
@@ -524,27 +526,53 @@ export async function executeStructuredCombatActionWithBoundary(
         { reason: ACTION_MISSING_TARGET_REASON, intentType: 'attack' },
       );
     }
+    const attackIntent = {
+      type: 'attack' as const,
+      actorId: action.actor_id,
+      targetId: action.target_ids[0],
+      weaponId: action.weapon_id || undefined,
+      d20: providedD20,
+      ...(providedD20Rolls ? { d20Rolls: providedD20Rolls } : {}),
+      ...(typeof action.divine_smite_slot_level === 'number'
+        ? { divineSmiteSlotLevel: action.divine_smite_slot_level }
+        : {}),
+      ...(action.off_hand === true ? { offHand: true } : {}),
+      ...(action.reckless === true ? { reckless: true } : {}),
+      ...(origin === 'action_bar' && action.divine_smite_slot_level === undefined
+        ? { offerSmite: true as const }
+        : {}),
+    };
     result = await executeAuthoritativeCombatIntent(
       encounterId,
-      {
-        type: 'attack',
-        actorId: action.actor_id,
-        targetId: action.target_ids[0],
-        weaponId: action.weapon_id || undefined,
-        d20: providedD20,
-        ...(providedD20Rolls ? { d20Rolls: providedD20Rolls } : {}),
-        ...(typeof action.divine_smite_slot_level === 'number'
-          ? { divineSmiteSlotLevel: action.divine_smite_slot_level }
-          : {}),
-        ...(action.off_hand === true ? { offHand: true } : {}),
-        ...(action.reckless === true ? { reckless: true } : {}),
-      },
+      attackIntent,
       'dm',
       dmStartedAt,
       origin,
       signal,
       playerInput,
     );
+    const choice = (result as { smiteChoice?: { id: string; slotLevels: number[] } })?.smiteChoice;
+    if (choice) {
+      const answer = window.prompt(
+        `Your attack hits. Choose a Divine Smite slot level (${choice.slotLevels.join(', ')}), or cancel to deal normal damage.`,
+      );
+      const slotLevel = Number(answer);
+      result = await executeAuthoritativeCombatIntent(
+        encounterId,
+        {
+          type: 'attack',
+          actorId: attackIntent.actorId,
+          targetId: attackIntent.targetId,
+          smiteChoiceId: choice.id,
+          ...(choice.slotLevels.includes(slotLevel) ? { divineSmiteSlotLevel: slotLevel } : {}),
+        },
+        'dm',
+        dmStartedAt,
+        origin,
+        signal,
+        playerInput,
+      );
+    }
   } else if (action.action_type === 'cast_spell') {
     const spellName = playerCombatSpellLabel(action.spell_id, action.spell_id);
     result = await executeAuthoritativeCombatIntent(

@@ -27,6 +27,7 @@ import {
   inventoryItems,
 } from '../../../../db/schema/index';
 import { divineSmiteAttackBody } from '../../../../shared/test-fixtures/divine-smite-attack-intent';
+import { postHitSmiteAttack, postHitSmiteBody, postHitSmiteDecision } from '../../../../shared/test-fixtures/post-hit-smite-intent';
 import { setRngSeed } from '../../lib/rng.js';
 import { describeResolvedAttack } from '../combat/attack-narration.js';
 
@@ -245,6 +246,80 @@ describeWithDb('Divine Smite on a melee hit (#1362)', () => {
       }),
     );
   };
+
+  const submitChoiceIntent = (
+    intent: Parameters<typeof postHitSmiteBody>[0],
+    requestId = crypto.randomUUID(),
+  ) =>
+    app!.handle(
+      new Request(`http://localhost/v1/combat/${encounterId}/intent`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${userId}`,
+          'content-type': 'application/json',
+          'x-request-id': requestId,
+        },
+        body: JSON.stringify(postHitSmiteBody(intent, 1_700_000_000_000)),
+      }),
+    );
+
+  it('offers a slot only after a hit and applies the original roll once', async () => {
+    await giveTurnToPaladin();
+    const requestId = crypto.randomUUID();
+    const intent = postHitSmiteAttack(paladinId, orcId, 19);
+    const response = await submitChoiceIntent(intent, requestId);
+    expect(response.status).toBe(200);
+    const pending = await response.json();
+    expect(pending.result.smiteChoice).toMatchObject({ id: requestId, slotLevels: [1, 2] });
+    expect(pending).not.toHaveProperty('smiteContinuation');
+    expect(await orcHp()).toBe(ORC_START_HP);
+    expect(await usedSlots()).toBe(0);
+    const replay = await submitChoiceIntent(intent, requestId);
+    expect(await replay.json()).toEqual(pending);
+
+    const decision = postHitSmiteDecision(paladinId, orcId, requestId, 1);
+    const settled = await submitChoiceIntent(decision);
+    expect(settled.status).toBe(200);
+    const { result } = await settled.json();
+    expect(result.hit).toBe(true);
+    expect(result.d20).toBe(19);
+    expect(result.transcriptLines.join('\n')).toContain('Divine Smite: 2d8 radiant');
+    expect(await usedSlots()).toBe(1);
+    const hp = await orcHp();
+    expect(hp).toBeLessThan(ORC_START_HP);
+    const repeated = await submitChoiceIntent(decision);
+    expect(repeated.status).toBeGreaterThanOrEqual(400);
+    expect(await orcHp()).toBe(hp);
+    expect(await usedSlots()).toBe(1);
+  });
+
+  it('deals ordinary damage when the player declines Smite', async () => {
+    await giveTurnToPaladin();
+    const requestId = crypto.randomUUID();
+    const response = await submitChoiceIntent(postHitSmiteAttack(paladinId, orcId, 19), requestId);
+    expect(response.status).toBe(200);
+    expect((await response.json()).result.smiteChoice.id).toBe(requestId);
+    expect(await orcHp()).toBe(ORC_START_HP);
+
+    const settled = await submitChoiceIntent(postHitSmiteDecision(paladinId, orcId, requestId));
+    expect(settled.status).toBe(200);
+    const { result } = await settled.json();
+    expect(result.hit).toBe(true);
+    expect((result.transcriptLines ?? []).join('\n')).not.toContain('Divine Smite:');
+    expect(await orcHp()).toBeLessThan(ORC_START_HP);
+    expect(await usedSlots()).toBe(0);
+  });
+
+  it('resolves a miss without a Smite choice or slot spend', async () => {
+    await giveTurnToPaladin();
+    const response = await submitChoiceIntent(postHitSmiteAttack(paladinId, orcId, 1));
+    expect(response.status).toBe(200);
+    const { result } = await response.json();
+    expect(result.hit).toBe(false);
+    expect(result).not.toHaveProperty('smiteChoice');
+    expect(await usedSlots()).toBe(0);
+    expect(await orcHp()).toBe(ORC_START_HP);
+  });
 
   it('commits the action-bar Smite through HTTP, spends its slot and returns the engine line', async () => {
     const response = await postSmite();

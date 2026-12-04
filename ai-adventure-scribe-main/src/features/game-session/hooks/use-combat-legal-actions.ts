@@ -257,7 +257,9 @@ export function useCombatLegalActions(input: {
       // chip here would send the label as a typed action to a character who cannot act.
       setLegalState({
         actorId: payload.actorId,
-        actions: (payload.actions ?? []).filter((action) => action.type !== 'death_save'),
+        actions: (payload.actions ?? []).filter(
+          (action) => action.type !== 'death_save' && action.type !== 'divine_smite',
+        ),
       });
     } catch (loadError) {
       if (sequence !== refreshSequence.current) return;

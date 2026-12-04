@@ -8,11 +8,12 @@ import {
   type CombatActionOrigin,
 } from './intent-schema.js';
 import { authenticateRequest } from '../../../lib/auth.js';
-import { AppError } from '../../../lib/errors.js';
+import { AppError, BusinessLogicError } from '../../../lib/errors.js';
 import { logger } from '../../../lib/logger.js';
 import { CombatEncounterService } from '../../../services/combat/combat-encounter-service.js';
 import {
   clientRequestIdOf,
+  readIntentRow,
   releaseIntentClaim,
   resolveIntentClaim,
   storeIntentResponse,
@@ -27,6 +28,7 @@ import { healthConditionForCombat } from '../../../services/combat/health-condit
 import { buildInitiativeOrder } from '../../../services/combat/initiative-order.js';
 import { runNpcTurnsIfNpcHolds } from '../../../services/combat/npc-turn-drain.js';
 import { readPendingCombatEntry } from '../../../services/combat/pending-combat-entry.js';
+import { SmiteChoiceRequired, type ConfirmedSmiteHit } from '../../../services/combat/smite-choice.js';
 import { loadActiveTacticalMap } from '../../../services/combat/tactical-map-store.js';
 
 const encounterIdParams = t.Object({
@@ -232,6 +234,12 @@ export const intentRoutes = new Elysia()
       // takeover owner's live row.
       let claimed = false;
       let claimToken: string | undefined;
+      let submitted = payload.intent;
+      if (submitted.type === 'attack') {
+        // A hit snapshot is only trusted when read from the engine's idempotency row below.
+        const { confirmedSmiteHit: _clientSnapshot, ...attack } = submitted;
+        submitted = attack;
+      }
       try {
         // A proposal claims nothing and resolves nothing: it answers what the attack would be
         // so the player can roll their own die against real numbers. Routed here rather than
@@ -262,7 +270,8 @@ export const intentRoutes = new Elysia()
               { requestId: dedupeId, encounterId: params.encounterId },
               'COMBAT_INTENT_DEDUPED',
             );
-            return claim.response;
+            const { smiteContinuation: _continuation, ...response } = claim.response;
+            return response;
           }
           if (claim.status === 'conflict') {
             set.status = 409;
@@ -275,11 +284,40 @@ export const intentRoutes = new Elysia()
           claimed = true;
           claimToken = claim.claimToken;
         }
+        if (submitted.type === 'attack' && submitted.offerSmite && (!claimed || payload.origin !== 'action_bar')) {
+          throw new BusinessLogicError('This Divine Smite choice needs a keyed player attack.');
+        }
+        if (submitted.type === 'attack' && submitted.smiteChoiceId) {
+          const saved = await readIntentRow(params.encounterId, submitted.smiteChoiceId);
+          const continuation = typeof saved === 'object'
+            ? saved.response?.smiteContinuation as {
+                userId: string;
+                intent: Extract<SubmittedCombatIntent, { type: 'attack' }>;
+                hit: ConfirmedSmiteHit;
+                slotLevels: number[];
+              } | undefined
+            : undefined;
+          const slot = submitted.divineSmiteSlotLevel;
+          if (
+            payload.origin !== 'action_bar' ||
+            !continuation || continuation.userId !== user.userId ||
+            (slot !== undefined && !continuation.slotLevels.includes(slot))
+          ) {
+            throw new BusinessLogicError('That Divine Smite choice is unavailable.');
+          }
+          submitted = {
+            ...continuation.intent,
+            offerSmite: undefined,
+            expectedVersion: continuation.hit.version,
+            confirmedSmiteHit: continuation.hit,
+            divineSmiteSlotLevel: slot,
+          };
+        }
         // A player acting while a creature still holds the turn gets the creature run first.
         const npcTurnsBefore = await runNpcTurnsIfNpcHolds(
           params.encounterId,
           user.userId,
-          payload.intent.actorId,
+          submitted.actorId,
         );
         // The player's own words, when this turn started from typed input (#749). A blank string
         // is the same as none: an inline option that carries no text must not be read as one.
@@ -289,7 +327,7 @@ export const intentRoutes = new Elysia()
             : undefined;
         const result = await executeCombatIntent(
           params.encounterId,
-          payload.intent,
+          submitted,
           user.userId,
           payload.source === 'dm' ? 'dm' : 'player',
           payload.dmStartedAt,
@@ -354,6 +392,23 @@ export const intentRoutes = new Elysia()
         }
         return response;
       } catch (cause) {
+        if (cause instanceof SmiteChoiceRequired && claimed && dedupeId && submitted.type === 'attack') {
+          const response = {
+            accepted: true,
+            result: { smiteChoice: { id: dedupeId, slotLevels: cause.slotLevels } },
+            engineRows: [],
+          };
+          await storeIntentResponse(params.encounterId, dedupeId, {
+            ...response,
+            smiteContinuation: {
+              userId: user.userId,
+              intent: submitted,
+              hit: cause.hit,
+              slotLevels: cause.slotLevels,
+            },
+          }, claimToken);
+          return response;
+        }
         // A refused execution (4xx, pre-commit by construction) releases
         // the claim, so a retry with the same id can proceed at once
         // instead of 409ing until the takeover window. A 5xx or a
