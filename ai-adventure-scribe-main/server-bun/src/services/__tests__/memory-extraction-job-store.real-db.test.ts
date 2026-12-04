@@ -49,6 +49,9 @@ mock.module('../llm-provider-service.js', () => ({
 
 const store = await importWithRealDb(() => import('../memory-extraction-job-store.js'));
 const jobModule = await importWithRealDb(() => import('../memory-extraction-job.js'));
+const reconciliation = await importWithRealDb(
+  () => import('../memory-extraction-reconciliation.js'),
+);
 
 const USER = testId('mej-user');
 const OTHER_USER = testId('mej-other');
@@ -293,6 +296,58 @@ describeWithDb('memory extraction job store (real DB, #846)', () => {
       })
       .where(eq(memoryExtractionJobs.id, id));
     expect((await store.listRunnableMemoryExtractionJobs(100)).map((r) => r.id)).toContain(id);
+  });
+
+  test('reconciliation (#880): counts stuck, recently failed and uncharged jobs, and writes nothing', async () => {
+    const stuckId = randomUUID();
+    const failedId = randomUUID();
+    const unchargedId = randomUUID();
+    await persist(stuckId);
+    await persist(failedId);
+    await persist(unchargedId);
+    const db = realDb();
+    const ids = [stuckId, failedId, unchargedId];
+    const snapshot = () =>
+      db
+        .select({
+          id: memoryExtractionJobs.id,
+          status: memoryExtractionJobs.status,
+          charged: memoryExtractionJobs.charged,
+          updatedAt: memoryExtractionJobs.updatedAt,
+          completedAt: memoryExtractionJobs.completedAt,
+          heartbeatAt: memoryExtractionJobs.heartbeatAt,
+        })
+        .from(memoryExtractionJobs)
+        .where(inArray(memoryExtractionJobs.id, ids))
+        .orderBy(memoryExtractionJobs.id);
+
+    const before = await reconciliation.reconcileMemoryExtractionJobs();
+
+    // stuck: running with a heartbeat 30 min old (past the 15 min window)
+    const thirtyMinAgo = new Date(Date.now() - 30 * 60_000);
+    await db
+      .update(memoryExtractionJobs)
+      .set({ status: 'running', attempts: 1, heartbeatAt: thirtyMinAgo, updatedAt: thirtyMinAgo })
+      .where(eq(memoryExtractionJobs.id, stuckId));
+    // failed: terminal failure, updated now (inside the 24 h window)
+    await store.claimMemoryExtractionJob(failedId, 'pending');
+    await store.failMemoryExtractionJob(failedId, 'boom');
+    // uncharged: completed, charge never landed, completed 2 h ago (past the 1 h threshold)
+    await store.claimMemoryExtractionJob(unchargedId, 'pending');
+    await store.completeMemoryExtractionJob(unchargedId, false);
+    await db
+      .update(memoryExtractionJobs)
+      .set({ completedAt: new Date(Date.now() - 2 * 60 * 60_000) })
+      .where(eq(memoryExtractionJobs.id, unchargedId));
+
+    const rowsBefore = await snapshot();
+    const after = await reconciliation.reconcileMemoryExtractionJobs();
+
+    expect(after.stuck - before.stuck).toBe(1);
+    expect(after.failedRecent - before.failedRecent).toBe(1);
+    expect(after.unchargedCompleted - before.unchargedCompleted).toBe(1);
+    // Alert-only: the reconciliation must not change any of the three rows.
+    expect(await snapshot()).toEqual(rowsBefore);
   });
 
   test('release returns a running job to pending; fail is terminal and running-only', async () => {
