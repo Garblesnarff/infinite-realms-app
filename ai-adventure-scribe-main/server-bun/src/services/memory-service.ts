@@ -182,6 +182,8 @@ export class MemoryService {
       recentSince?: Date;
       minNarrativeWeight?: number;
       top?: boolean;
+      /** Only rows of these memory types, filtered in the query (#318). */
+      types?: readonly string[];
     } = {},
   ) {
     const session = await SessionService.getSessionById(sessionId, userId);
@@ -189,6 +191,7 @@ export class MemoryService {
     if (options.category)
       conditions.push(sql`${memories.metadata}->>'category' = ${options.category}`);
     if (options.recentSince) conditions.push(gte(memories.createdAt, options.recentSince));
+    if (options.types) conditions.push(inArray(memories.type, [...options.types]));
     if (options.minNarrativeWeight) {
       conditions.push(gte(memories.narrativeWeight, options.minNarrativeWeight));
     }

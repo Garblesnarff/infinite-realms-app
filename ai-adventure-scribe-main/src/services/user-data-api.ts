@@ -208,6 +208,13 @@ export type JournalHandoutEntry = {
   createdAt: string;
 };
 
+export type JournalFact = {
+  id: string;
+  type: 'npc' | 'item' | 'quest' | 'location' | 'plot_point';
+  content: string;
+  createdAt: string;
+};
+
 export type WorldBuilderStats = {
   locations: number;
   npcs: number;
@@ -676,6 +683,8 @@ export const userDataApi = {
       method: 'PATCH',
       body: JSON.stringify(updates),
     }),
+  getJournalFacts: (sessionId: string): Promise<{ facts: JournalFact[] }> =>
+    request(`/v1/memories/journal?session_id=${encodeURIComponent(sessionId)}`),
   recallMemories: (sessionId: string, query: string, limit: number): Promise<any[]> =>
     request('/v1/memories/recall', {
       method: 'POST',
