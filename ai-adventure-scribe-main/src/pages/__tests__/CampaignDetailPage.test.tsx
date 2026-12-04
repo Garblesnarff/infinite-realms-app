@@ -295,7 +295,7 @@ describe('CampaignDetailPage level and length labels (#829)', () => {
   // "3-3" (Start 3 → Finish 3) and, today, estimatedSessions "2-4" — the
   // hours range of the one-shot line — and mapCampaignRow carries the raw
   // overview onto the campaign object.
-  it('shows Level 3 and "One-shot (2–4 hours)" for a level-3 one-shot', () => {
+  it('shows Level 3 and "Single session (2–4 hours)" for a level-3 one-shot', () => {
     state.campaign = campaign({
       levelRange: '3-3',
       estimatedSessions: '2-4',
@@ -314,7 +314,7 @@ describe('CampaignDetailPage level and length labels (#829)', () => {
     renderPage();
 
     expect(screen.getByText('Level 3')).toBeInTheDocument();
-    expect(screen.getByText('One-shot (2–4 hours)')).toBeInTheDocument();
+    expect(screen.getByText('Single session (2–4 hours)')).toBeInTheDocument();
     expect(screen.queryByText('2-4 sessions')).not.toBeInTheDocument();
   });
 
@@ -366,7 +366,7 @@ describe('CampaignDetailPage difficulty chip and hard-campaign note (#1432 item 
       const { unmount } = renderPage();
       expect(
         screen.getByText(
-          'Hard campaign: target numbers (DC and AC) start hidden. You can show them in Settings.',
+          'Hard difficulty: difficulty targets (DC) and enemy defense numbers (AC) start hidden. You can show them in Settings → Table.',
         ),
       ).toBeInTheDocument();
       unmount();
@@ -379,7 +379,7 @@ describe('CampaignDetailPage difficulty chip and hard-campaign note (#1432 item 
 
     expect(
       screen.queryByText(
-        'Hard campaign: target numbers (DC and AC) start hidden. You can show them in Settings.',
+        'Hard difficulty: difficulty targets (DC) and enemy defense numbers (AC) start hidden. You can show them in Settings → Table.',
       ),
     ).not.toBeInTheDocument();
   });
@@ -446,6 +446,7 @@ describe('CampaignDetailPage heroes (#89)', () => {
     renderPage();
     fireEvent.change(screen.getByLabelText('Name your hero'), { target: { value: 'Mara' } });
     fireEvent.click(screen.getByRole('button', { name: 'Play as Mara' }));
+    expect(screen.getByText(/Setting up .* for Mara…/)).toBeInTheDocument();
     await waitFor(() => expect(state.seed).toHaveBeenCalledTimes(1));
     expect(state.seed.mock.calls[0][0]).toMatchObject({ id: 't1', name: 'Mara' });
     expect(state.templates[0].name).toBe('Bram');
@@ -496,7 +497,7 @@ describe('CampaignDetailPage heroes (#89)', () => {
     const card = screen.getByText('Play as Bram').closest('article');
     expect(card).toHaveTextContent('Human Fighter · Level 1');
     expect(card).toHaveTextContent('A brave soul.');
-    expect(card).toHaveTextContent('HP 12 · AC 11');
+    expect(card).toHaveTextContent('Health (HP) 12 · Armor Class (AC) 11');
   });
 
   it('starts the game in one click: resolve, seed, navigate', async () => {
@@ -543,7 +544,7 @@ describe('CampaignDetailPage heroes (#89)', () => {
       },
     ]);
     renderPage();
-    expect(screen.getByRole('button', { name: 'Start a fresh playthrough' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start a new game' })).toBeInTheDocument();
     fireEvent.click(screen.getByText('Play as Bram'));
     expect(await screen.findByText('game page')).toBeInTheDocument();
     expect(state.seed).not.toHaveBeenCalled();
@@ -585,7 +586,7 @@ describe('CampaignDetailPage heroes (#89)', () => {
     state.user = { id: 'u1' };
     state.templates = [template()];
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Start a fresh playthrough' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start a new game' }));
     expect(await screen.findByText('game page')).toBeInTheDocument();
     expect(state.listSessions).not.toHaveBeenCalled();
     expect(state.seed).toHaveBeenCalledTimes(1);

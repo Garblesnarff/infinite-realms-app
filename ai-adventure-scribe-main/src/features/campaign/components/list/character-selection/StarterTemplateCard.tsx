@@ -146,9 +146,13 @@ export const StarterTemplateCard: React.FC<StarterTemplateCardProps> = ({
               className="flex flex-col items-center p-2 bg-secondary/20 rounded border border-border shadow-sm"
               aria-label={`Strength modifier: ${getModifier(storedScores.strength)}`}
             >
-              <span className="font-semibold text-muted-foreground" aria-hidden="true">
+              <abbr
+                title="Strength"
+                className="font-semibold text-muted-foreground"
+                aria-hidden="true"
+              >
                 STR
-              </span>
+              </abbr>
               <span className="text-lg font-bold text-foreground" aria-hidden="true">
                 {getModifier(storedScores.strength)}
               </span>
@@ -157,9 +161,13 @@ export const StarterTemplateCard: React.FC<StarterTemplateCardProps> = ({
               className="flex flex-col items-center p-2 bg-secondary/20 rounded border border-border shadow-sm"
               aria-label={`Dexterity modifier: ${getModifier(storedScores.dexterity)}`}
             >
-              <span className="font-semibold text-muted-foreground" aria-hidden="true">
+              <abbr
+                title="Dexterity"
+                className="font-semibold text-muted-foreground"
+                aria-hidden="true"
+              >
                 DEX
-              </span>
+              </abbr>
               <span className="text-lg font-bold text-foreground" aria-hidden="true">
                 {getModifier(storedScores.dexterity)}
               </span>
@@ -168,9 +176,13 @@ export const StarterTemplateCard: React.FC<StarterTemplateCardProps> = ({
               className="flex flex-col items-center p-2 bg-secondary/20 rounded border border-border shadow-sm"
               aria-label={`Constitution modifier: ${getModifier(storedScores.constitution)}`}
             >
-              <span className="font-semibold text-muted-foreground" aria-hidden="true">
+              <abbr
+                title="Constitution"
+                className="font-semibold text-muted-foreground"
+                aria-hidden="true"
+              >
                 CON
-              </span>
+              </abbr>
               <span className="text-lg font-bold text-foreground" aria-hidden="true">
                 {getModifier(storedScores.constitution)}
               </span>
@@ -179,9 +191,13 @@ export const StarterTemplateCard: React.FC<StarterTemplateCardProps> = ({
               className="flex flex-col items-center p-2 bg-secondary/20 rounded border border-border shadow-sm"
               aria-label={`Intelligence modifier: ${getModifier(storedScores.intelligence)}`}
             >
-              <span className="font-semibold text-muted-foreground" aria-hidden="true">
+              <abbr
+                title="Intelligence"
+                className="font-semibold text-muted-foreground"
+                aria-hidden="true"
+              >
                 INT
-              </span>
+              </abbr>
               <span className="text-lg font-bold text-foreground" aria-hidden="true">
                 {getModifier(storedScores.intelligence)}
               </span>
@@ -190,9 +206,13 @@ export const StarterTemplateCard: React.FC<StarterTemplateCardProps> = ({
               className="flex flex-col items-center p-2 bg-secondary/20 rounded border border-border shadow-sm"
               aria-label={`Wisdom modifier: ${getModifier(storedScores.wisdom)}`}
             >
-              <span className="font-semibold text-muted-foreground" aria-hidden="true">
+              <abbr
+                title="Wisdom"
+                className="font-semibold text-muted-foreground"
+                aria-hidden="true"
+              >
                 WIS
-              </span>
+              </abbr>
               <span className="text-lg font-bold text-foreground" aria-hidden="true">
                 {getModifier(storedScores.wisdom)}
               </span>
@@ -201,9 +221,13 @@ export const StarterTemplateCard: React.FC<StarterTemplateCardProps> = ({
               className="flex flex-col items-center p-2 bg-secondary/20 rounded border border-border shadow-sm"
               aria-label={`Charisma modifier: ${getModifier(storedScores.charisma)}`}
             >
-              <span className="font-semibold text-muted-foreground" aria-hidden="true">
+              <abbr
+                title="Charisma"
+                className="font-semibold text-muted-foreground"
+                aria-hidden="true"
+              >
                 CHA
-              </span>
+              </abbr>
               <span className="text-lg font-bold text-foreground" aria-hidden="true">
                 {getModifier(storedScores.charisma)}
               </span>
@@ -219,12 +243,12 @@ export const StarterTemplateCard: React.FC<StarterTemplateCardProps> = ({
             {isCreating ? (
               <>
                 <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                Creating...
+                Starting…
               </>
             ) : (
               <>
                 <Play className="h-4 w-4 mr-2" />
-                Start Adventure
+                Play
               </>
             )}
           </Button>

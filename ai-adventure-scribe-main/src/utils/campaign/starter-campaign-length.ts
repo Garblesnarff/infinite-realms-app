@@ -5,7 +5,7 @@
  * (2–4 hours)", but the ingest parser stored the hours range as
  * `estimated_sessions`, so the detail page rendered "2-4 sessions" (#829).
  * When the overview's Estimated Length line declares a one-shot, the label
- * comes from that line: "One-shot (2–4 hours)", or "One-shot" when the line
+ * comes from that line: "Single session (2–4 hours)", or "Single session" when the line
  * gives no hours range. Returns null when the overview declares no one-shot,
  * so the caller falls back to the stored sessions label unchanged.
  */
@@ -16,5 +16,5 @@ export function formatStarterCampaignLength(overview: string | null | undefined)
   if (!line || !/one-shot/i.test(line)) return null;
 
   const hours = line.match(/(\d+)\s*[-–]\s*(\d+)\s*hours/i);
-  return hours ? `One-shot (${hours[1]}–${hours[2]} hours)` : 'One-shot';
+  return hours ? `Single session (${hours[1]}–${hours[2]} hours)` : 'Single session';
 }

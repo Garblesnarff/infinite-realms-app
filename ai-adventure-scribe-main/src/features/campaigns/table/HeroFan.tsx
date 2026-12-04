@@ -50,6 +50,8 @@ export const HeroFan: React.FC<{
   const nameCheck = checkHeroName(heroName, selected.name);
   const chosenName = nameCheck.ok && heroName.trim() !== '' ? nameCheck.name : undefined;
 
+  const playName = chosenName ?? selected.name;
+
   const move = (event: React.KeyboardEvent, index: number): void => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
@@ -128,7 +130,8 @@ export const HeroFan: React.FC<{
                     {template.tagline && <span className="block text-xs">{template.tagline}</span>}
                     {preview && (
                       <span className="block text-xs">
-                        HP {preview.hp} · AC {preview.ac}
+                        <abbr title="Health">HP</abbr> {preview.hp} ·{' '}
+                        <abbr title="Armor Class">AC</abbr> {preview.ac}
                       </span>
                     )}
                   </span>
@@ -176,7 +179,7 @@ export const HeroFan: React.FC<{
           disabled={disabled || !nameCheck.ok}
           onClick={() => onPlay(selected, false, chosenName)}
         >
-          {signedIn ? `Play as ${selected.name}` : `Sign in to play as ${selected.name}`}
+          {signedIn ? `Play as ${playName}` : `Sign in to play as ${playName}`}
         </button>
         {signedIn && (
           <button
@@ -185,7 +188,7 @@ export const HeroFan: React.FC<{
             disabled={disabled || !nameCheck.ok}
             onClick={() => onPlay(selected, true, chosenName)}
           >
-            Start a fresh playthrough
+            Start a new game
           </button>
         )}
       </div>

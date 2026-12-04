@@ -74,13 +74,13 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
       <Dialog open={isOpen} onOpenChange={onClose}>
         <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Choose Your Character</DialogTitle>
+            <DialogTitle>
+              {isStarterCampaign ? 'Choose your hero' : 'Choose your character'}
+            </DialogTitle>
             <DialogDescription>
-              {starterTemplates
-                ? `Select a pre-built character for "${campaignName}", or bring one of your own`
-                : isStarterCampaign
-                  ? `Select a pre-built character for "${campaignName}"`
-                  : `Select a character to play in "${campaignName}"`}
+              {isStarterCampaign
+                ? `Choose a ready-made hero for "${campaignName}"`
+                : `Select a character to play in "${campaignName}"`}
             </DialogDescription>
           </DialogHeader>
 
@@ -151,7 +151,7 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
               // with no roster fallback and no Create button (pre-#2142 behavior).
               <div className="text-center py-8">
                 <p className="text-muted-foreground mb-4">
-                  No character templates available for this campaign.
+                  No heroes are available for this campaign right now.
                 </p>
               </div>
             ) : (
@@ -183,7 +183,7 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
           <DialogHeader>
             <DialogTitle>Choose a saved playthrough</DialogTitle>
             <DialogDescription>
-              More than one saved hero has this name. Choose the adventure to continue.
+              You have more than one saved game with this hero. Choose which one to continue.
             </DialogDescription>
           </DialogHeader>
           {playthroughChoices ? (
