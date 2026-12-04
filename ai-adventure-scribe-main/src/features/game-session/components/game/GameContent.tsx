@@ -1,6 +1,6 @@
 /* eslint-disable max-lines */
 import React, { useState, useCallback, useEffect } from 'react';
-import { useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 
 import { GameLoadingOverlay, GameLayout } from './game-content';
 import { CampaignCompleteEndState } from './game-content/CompletionScreen';
@@ -175,7 +175,9 @@ const GameContent: React.FC = () => {
 
   // Combine loading states
   const combinedIsLoading = isLoading || sessionState === 'loading';
-  const combinedError = error || (sessionState === 'error' ? 'Error with game session.' : null);
+  const combinedError =
+    error ||
+    (sessionState === 'error' ? 'We could not load your game session. Please try again.' : null);
 
   if (combinedIsLoading) {
     return <GameLoadingOverlay loadingPhase={loadingPhase} />;
@@ -185,7 +187,7 @@ const GameContent: React.FC = () => {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center p-10 max-w-md">
-          <div className="text-destructive mb-4">Error: {combinedError}</div>
+          <div className="text-destructive mb-4">{combinedError}</div>
           <Button onClick={() => window.location.reload()}>Retry</Button>
         </div>
       </div>
@@ -222,9 +224,11 @@ const GameContent: React.FC = () => {
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center p-10 max-w-md">
           <div className="text-destructive mb-4">
-            This game session is missing its required starter campaign link.
+            We could not load this adventure. Return to your adventures and open it again.
           </div>
-          <Button onClick={() => window.location.reload()}>Retry</Button>
+          <Button asChild>
+            <Link to="/app">Back to your adventures</Link>
+          </Button>
         </div>
       </div>
     );

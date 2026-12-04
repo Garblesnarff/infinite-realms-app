@@ -39,7 +39,7 @@ describe('equipCharacterItem wire shape (#1059)', () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: false, status: 404 } as Response);
 
     await expect(equipCharacterItem('char-1', 'Greataxe')).rejects.toThrow(
-      'Unable to equip Greataxe.',
+      'Unable to equip that item. Please try again.',
     );
   });
 });

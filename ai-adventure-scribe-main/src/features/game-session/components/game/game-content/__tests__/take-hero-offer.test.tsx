@@ -20,7 +20,8 @@ vi.mock('@/features/character/components/list/campaign-selection-modal', () => (
     isOpen ? <div data-testid="campaign-picker">{characterId}</div> : null,
 }));
 
-const GATE = 'Your hero and their story are kept. Legend lets you play them again.';
+const GATE =
+  'Your hero and their story are saved. Upgrade to the Legend plan to take them into a new adventure.';
 
 function renderFallen(props: {
   premade?: boolean;

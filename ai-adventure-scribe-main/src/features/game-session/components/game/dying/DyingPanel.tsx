@@ -75,10 +75,10 @@ export const DyingPanel: React.FC<DyingPanelProps> = ({
     }
     if (!announcedStart.current) {
       announcedStart.current = true;
-      setAnnouncement(`Auto-roll in ${autoRollSecondsLeft} s`);
+      setAnnouncement(`Auto-roll in ${autoRollSecondsLeft} seconds`);
       return;
     }
-    if (autoRollSecondsLeft === 10) setAnnouncement('Auto-roll in 10 s');
+    if (autoRollSecondsLeft === 10) setAnnouncement('Auto-roll in 10 seconds');
   }, [showClock, autoRollSecondsLeft]);
 
   return (
@@ -115,7 +115,7 @@ export const DyingPanel: React.FC<DyingPanelProps> = ({
                 </p>
                 <p className="ir-end-muted mt-0.5 text-sm text-white/65">
                   {promptOpen
-                    ? 'No modifiers. 10 or higher saves. Roll the d20 above.'
+                    ? 'No modifiers. 10 or higher saves. Roll the d20 to make your death save.'
                     : 'No modifiers. 10 or higher saves.'}
                 </p>
               </>
@@ -142,7 +142,7 @@ export const DyingPanel: React.FC<DyingPanelProps> = ({
                   data-testid="dying-panel-countdown"
                   className="ir-end-body shrink-0 text-sm tabular-nums text-white/80"
                 >
-                  Auto-roll in {autoRollSecondsLeft} s
+                  Auto-roll in {autoRollSecondsLeft}s
                 </span>
                 <div
                   aria-hidden="true"
@@ -177,7 +177,7 @@ export const DyingPanel: React.FC<DyingPanelProps> = ({
         {stable && (
           <>
             <p className="ir-end-body mt-2 text-[15px] text-white/80">
-              Unconscious. No roll. You wake with 1 HP after 1d4 hours, or when someone heals you.
+              Unconscious. No roll. You wake with 1 HP after 1–4 hours, or when someone heals you.
             </p>
             <div className="ir-display mt-2.5 inline-flex min-h-8 items-center gap-2 rounded-lg bg-slate-600 px-3 text-[13px] font-bold tracking-wide text-slate-50 [body.ir-table-look_&]:bg-[#475569] [body.ir-table-look_&]:text-[#f1f5f9]">
               <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">

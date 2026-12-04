@@ -270,7 +270,7 @@ describe('DyingComposerSlot (#2518)', () => {
     expect(onSendMessage).toHaveBeenCalledTimes(1);
     const rollButton = await screen.findByTestId('dying-panel-roll');
     expect(rollButton).toBeTruthy();
-    expect(screen.getByTestId('dying-panel-countdown').textContent).toMatch(/Auto-roll in 4[45] s/);
+    expect(screen.getByTestId('dying-panel-countdown').textContent).toMatch(/Auto-roll in 4[45]s/);
 
     // Clicking it re-opens the waiting prompt; the turn is not sent again.
     await act(async () => {

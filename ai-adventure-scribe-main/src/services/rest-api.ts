@@ -184,7 +184,7 @@ async function requestRest(
   );
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as { error?: string } | null;
-    throw new Error(body?.error || `Rest failed with status ${response.status}`);
+    throw new Error(body?.error || 'Could not complete your rest. Please try again.');
   }
   return response.json() as Promise<RestApiResult>;
 }
