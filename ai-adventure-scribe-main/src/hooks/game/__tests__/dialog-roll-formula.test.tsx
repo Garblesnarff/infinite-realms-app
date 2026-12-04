@@ -237,7 +237,7 @@ describe('dialog roll formula (#2614)', () => {
     expect(request.formula).toBe('1d20+0');
     expect(dialogFormula(null, request)).toBe('modifier unknown');
     render(<DiceRollRequest request={request} onResult={vi.fn()} onCancel={vi.fn()} />);
-    expect(screen.getByRole('status')).toHaveTextContent('modifier unknown');
+    expect(screen.getByRole('status')).toHaveTextContent('Could not calculate your bonus.');
     expect(screen.queryByRole('button', { name: /^roll /i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /dismiss roll request/i })).toBeInTheDocument();
   });

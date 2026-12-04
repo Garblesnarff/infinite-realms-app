@@ -96,9 +96,7 @@ describe('useSessionRestGate (#1239)', () => {
     const dispatch = vi.fn();
     const refreshed = characterAt(10, 10);
     vi.mocked(restApi.longRest).mockResolvedValue({} as any);
-    vi.mocked(characterLoaderService.loadCharacterWithSpells).mockResolvedValue(
-      refreshed as any,
-    );
+    vi.mocked(characterLoaderService.loadCharacterWithSpells).mockResolvedValue(refreshed as any);
 
     const { result } = renderGate({ dispatch });
     await act(async () => {
@@ -117,9 +115,7 @@ describe('useSessionRestGate (#1239)', () => {
   it('a rest whose reload returns nothing keeps the prompt with an error', async () => {
     const dispatch = vi.fn();
     vi.mocked(restApi.longRest).mockResolvedValue({} as any);
-    vi.mocked(characterLoaderService.loadCharacterWithSpells).mockResolvedValue(
-      null as any,
-    );
+    vi.mocked(characterLoaderService.loadCharacterWithSpells).mockResolvedValue(null as any);
 
     const { result } = renderGate({ dispatch });
     await act(async () => {
@@ -127,7 +123,9 @@ describe('useSessionRestGate (#1239)', () => {
     });
 
     await waitFor(() => {
-      expect(result.current.restError).toMatch(/could not be reloaded/);
+      expect(result.current.restError).toMatch(
+        /Your rest was saved, but we could not refresh your hero/,
+      );
     });
     expect(result.current.showPrompt).toBe(true);
     expect(result.current.resting).toBe(false);
@@ -144,7 +142,7 @@ describe('useSessionRestGate (#1239)', () => {
     });
 
     await waitFor(() => {
-      expect(result.current.restError).toBe('rest refused');
+      expect(result.current.restError).toBe('Could not complete your rest. Please try again.');
     });
     expect(result.current.showPrompt).toBe(true);
     expect(result.current.resting).toBe(false);

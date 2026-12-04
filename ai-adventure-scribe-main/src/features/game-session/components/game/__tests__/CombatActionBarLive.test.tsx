@@ -429,7 +429,7 @@ describe('CombatActionBarLive', () => {
 
     const placeholders = screen.getAllByTestId('placeholder');
     const last = placeholders[placeholders.length - 1];
-    expect(last.textContent).toBe("Wait — it is the Goblin's turn");
+    expect(last.textContent).toBe("Wait — it is Goblin's turn");
   });
 
   it('turn in flight: all buttons disabled on player turn', async () => {

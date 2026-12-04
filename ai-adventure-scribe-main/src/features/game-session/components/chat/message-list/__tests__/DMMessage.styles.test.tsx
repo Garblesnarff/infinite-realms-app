@@ -53,10 +53,10 @@ describe('DMMessage styles (#88)', () => {
     expect(container.querySelector('.ir-narr')).not.toBeNull();
   });
 
-  it('labels the first message in a group "Dungeon Master", above the bubble', () => {
+  it('labels the first message in a group "DM", above the bubble', () => {
     renderDm();
 
-    const label = screen.getByText('Dungeon Master');
+    const label = screen.getByText('DM');
     expect(label.className).toMatch(/text-infinite-gold/);
     expect(label.className).toMatch(/uppercase/);
   });
@@ -64,6 +64,6 @@ describe('DMMessage styles (#88)', () => {
   it('shows no label on later messages in the group', () => {
     renderDm({ isFirstInGroup: false });
 
-    expect(screen.queryByText('Dungeon Master')).not.toBeInTheDocument();
+    expect(screen.queryByText('DM')).not.toBeInTheDocument();
   });
 });

@@ -74,7 +74,6 @@ export function handleAsyncError(error: unknown, options: ErrorHandlerOptions = 
   // Show user feedback via toast
   if (showToast) {
     toast.error(userMessage, {
-      description: errorMessage,
       duration: 5000,
     });
   }
@@ -144,11 +143,11 @@ export function handleAPIError(error: unknown, options: ErrorHandlerOptions = {}
     } else if (message.includes('timeout') || message.includes('timed out')) {
       userMessage = 'Request timed out. Please try again.';
     } else if (message.includes('unauthorized') || message.includes('401')) {
-      userMessage = 'Authentication required. Please sign in again.';
+      userMessage = 'Please sign in again.';
     } else if (message.includes('forbidden') || message.includes('403')) {
       userMessage = 'You do not have permission to perform this action.';
     } else if (message.includes('not found') || message.includes('404')) {
-      userMessage = 'The requested resource was not found.';
+      userMessage = 'We could not find what you requested.';
     } else if (message.includes('500') || message.includes('server error')) {
       userMessage = 'Server error. Please try again later.';
     }
@@ -156,7 +155,7 @@ export function handleAPIError(error: unknown, options: ErrorHandlerOptions = {}
 
   handleAsyncError(error, {
     ...options,
-    userMessage: userMessage || 'Network request failed',
+    userMessage: userMessage || 'Could not connect. Check your internet connection and try again.',
   });
 }
 
