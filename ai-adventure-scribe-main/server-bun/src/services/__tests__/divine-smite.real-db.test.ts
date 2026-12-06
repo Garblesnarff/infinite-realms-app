@@ -317,10 +317,42 @@ describeWithDb('Divine Smite on a melee hit (#1362)', () => {
     expect(await orcHp()).toBe(ORC_START_HP);
   });
 
+  it('refuses other intents while a hit awaits the Smite choice', async () => {
+    await giveTurnToPaladin();
+    const response = await submitChoiceIntent(postHitSmiteAttack(paladinId, orcId, 19));
+    expect(response.status).toBe(200);
+    const { result: { smiteChoice } } = await response.json();
+    expect(smiteChoice).toBeDefined();
+    for (const intent of [
+      { type: 'move', x: 1, y: 1 },
+      { type: 'flee' },
+      { type: 'yield' },
+      { type: 'spell', spellName: 'Bless', targetIds: [paladinId] },
+    ]) {
+      const refused = await app!.handle(
+        new Request(`http://localhost/v1/combat/${encounterId}/intent`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${userId}`, 'content-type': 'application/json' },
+          body: JSON.stringify({ source: 'dm', origin: 'action_bar', intent: { ...intent, actorId: paladinId } }),
+        }),
+      );
+      expect(refused.status).toBe(422);
+      expect(await refused.json()).toMatchObject({
+        error: 'Resolve the pending Divine Smite choice first.',
+        details: { reason: 'smite_choice_pending' },
+      });
+    }
+    expect(await orcHp()).toBe(ORC_START_HP);
+    expect(await usedSlots()).toBe(0);
+    const retry = await submitChoiceIntent(postHitSmiteAttack(paladinId, orcId, 1));
+    expect((await retry.json()).result.smiteChoice).toEqual(smiteChoice);
+  });
+
   it('End turn completes the saved hit without Smite', async () => {
     await giveTurnToPaladin();
     const pending = await submitChoiceIntent(postHitSmiteAttack(paladinId, orcId, 19));
     expect((await pending.json()).result.smiteChoice).toBeDefined();
+    setRngSeed(1);
     const ended = await app!.handle(
       new Request(`http://localhost/v1/combat/${encounterId}/intent`, {
         method: 'POST',
@@ -335,7 +367,7 @@ describeWithDb('Divine Smite on a melee hit (#1362)', () => {
       }),
     );
     expect(ended.status).toBe(200);
-    expect(await orcHp()).toBeLessThan(ORC_START_HP);
+    expect(await orcHp()).toBe(ORC_START_HP - 9);
     expect(await usedSlots()).toBe(0);
     const active = await app!.handle(
       new Request(`http://localhost/v1/combat/sessions/${sessionId}/active`, {

@@ -1294,7 +1294,6 @@ describe('combat-action-executor', () => {
     });
   });
 
-  // #1635 / AGENTS §4: the Cunning Action chip's hook call posts exactly the shared wire body.
   it('returns the confirmed Smite choice for the action bar', async () => {
     const actorId = 'actor-1';
     const targetId = 'target-1';
@@ -1332,6 +1331,7 @@ describe('combat-action-executor', () => {
     }
   });
 
+  // #1635 / AGENTS §4: the Cunning Action chip's hook call posts exactly the shared wire body.
   describe('cunning action wire body (#1635)', () => {
     it.each(['dash', 'disengage', 'hide'] as const)(
       'posts the %s chip body the server route test pins',

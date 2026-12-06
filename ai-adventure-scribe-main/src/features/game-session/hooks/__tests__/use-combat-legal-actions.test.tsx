@@ -1,6 +1,10 @@
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, type MockInstance } from 'vitest';
 
+import {
+  postHitSmiteBody,
+  postHitSmiteDecision,
+} from '../../../../../shared/test-fixtures/post-hit-smite-intent';
 import { upcastAcidArrowIntent } from '../../../../../shared/test-fixtures/upcast-spell-intent';
 import { useCombatLegalActions } from '../use-combat-legal-actions';
 
@@ -355,6 +359,7 @@ describe('useCombatLegalActions spell cast (#1185)', () => {
 
   function routeFetch(
     legalActions: Array<Record<string, unknown>> = [castAction],
+    smiteChoice?: { id: string; slotLevels: number[]; targetId: string },
   ): MockInstance<typeof fetch> {
     return vi
       .spyOn(globalThis, 'fetch')
@@ -390,6 +395,9 @@ describe('useCombatLegalActions spell cast (#1185)', () => {
                 },
               }),
             } as Response;
+          }
+          if (body.intent?.type === 'attack' && smiteChoice && !('smiteChoiceId' in body.intent)) {
+            return { ok: true, json: async () => ({ result: { smiteChoice } }) } as Response;
           }
           return { ok: true, json: async () => ({ accepted: true, result: {} }) } as Response;
         }
@@ -473,7 +481,8 @@ describe('useCombatLegalActions spell cast (#1185)', () => {
       slotLevel: 1,
       smiteDice: 2,
     };
-    const fetchSpy = routeFetch([attack, smite]);
+    const smiteChoice = { id: 'confirmed-hit', slotLevels: [1, 2], targetId: 'monster-1' };
+    const fetchSpy = routeFetch([attack, smite], smiteChoice);
     const { result } = renderHook(() =>
       useCombatLegalActions({ enabled: true, onSendMessage: vi.fn(), onSendText: vi.fn() }),
     );
@@ -492,6 +501,23 @@ describe('useCombatLegalActions spell cast (#1185)', () => {
       offerSmite: true,
     });
     expect(plainIntent.body.intent).not.toHaveProperty('divineSmiteSlotLevel');
+    expect(result.current.smiteChoice).toEqual(smiteChoice);
+
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
+    try {
+      await act(async () => {
+        await result.current.chooseSmite(2);
+      });
+    } finally {
+      now.mockRestore();
+    }
+    const [, decision] = intentCalls(fetchSpy).filter((call) => call.body.intent.type === 'attack');
+    expect(decision.body).toEqual(
+      postHitSmiteBody(
+        postHitSmiteDecision('pc-1', smiteChoice.targetId, smiteChoice.id, 2),
+        1_700_000_000_000,
+      ),
+    );
   });
 
   it('sends the slot the chip names for an upcast cast (#1206)', async () => {

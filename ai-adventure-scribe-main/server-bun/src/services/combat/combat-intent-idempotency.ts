@@ -348,6 +348,6 @@ export async function readPendingSmite(encounterId: string, userId: string, acto
     return row ?? null;
   } catch (error) {
     logger.warn({ msg: 'COMBAT_PENDING_SMITE_LOOKUP_FAILED', encounterId, error });
-    return null;
+    throw error;
   }
 }
