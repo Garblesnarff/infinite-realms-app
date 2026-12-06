@@ -6,8 +6,8 @@ import { AccountPlanCard } from '@/pages/account/AccountPlanCard';
 
 const PHRASES = [
   'custom hero creation',
-  'keep a hero across adventures',
-  'higher limits',
+  'heroes you can keep across adventures',
+  'higher daily limits',
   'premium voices',
 ] as const;
 
@@ -32,7 +32,7 @@ describe('Legend adds (#1239)', () => {
     );
 
     const card = screen.getByText(
-      'Legend adds custom hero creation, lets you keep a hero across adventures, higher limits, and premium voices.',
+      'Legend adds custom hero creation, heroes you can keep across adventures, higher daily limits, and premium voices.',
     );
     expect(card).toBeInTheDocument();
     for (const phrase of PHRASES) {

@@ -35,6 +35,8 @@ export interface VoiceModeStatus {
   download: StandardVoiceDownload;
   /** This tab cannot run Kokoro. Not stored: the next load may try again. */
   kokoroUnavailable: boolean;
+  /** A premium failure wants the Standard voice, but the player has not accepted the download (#1923). */
+  standardConsentPending: boolean;
 }
 
 /** What VoiceStatusAlerts tells the player when premium falls back (quota vs outage). */
@@ -86,6 +88,7 @@ function loadStatus(): VoiceModeStatus {
     standardEngine: engine === 'kokoro' || engine === 'speech-synthesis' ? engine : null,
     download: { state: 'idle', loaded: 0, total: 0 },
     kokoroUnavailable: false,
+    standardConsentPending: false,
   };
 }
 
@@ -108,6 +111,7 @@ export function getVoiceModeStatus(): VoiceModeStatus {
 
 /** Re-read persisted state. Tests use this after clearing storage. */
 export function reloadVoiceModeStatus(): void {
+  premiumRetryAt = 0;
   update(loadStatus());
 }
 
@@ -119,6 +123,7 @@ export function setVoiceMode(mode: VoiceMode): void {
   write('localStorage', VOICE_MODE_KEY, mode);
   write('sessionStorage', PREMIUM_FALLBACK_KEY, null);
   write('sessionStorage', FALLBACK_NOTICE_DISMISSED_KEY, null);
+  premiumRetryAt = 0;
   update({ mode, fallbackReason: null, fallbackNoticeDismissed: false });
 }
 
@@ -134,9 +139,24 @@ export function setNarrationAccountPlan(plan: string | null | undefined): void {
   accountPlan = plan;
 }
 
+/**
+ * After a premium call fails (any 4xx, 5xx, timeout or network error, #1923), premium is
+ * skipped for this long and every line plays on Standard. Then the next line tries premium
+ * again. Held in memory only, so a new page load tries premium at once.
+ */
+export const PREMIUM_RETRY_AFTER_FAILURE_MS = 5 * 60_000;
+let premiumRetryAt = 0;
+
+/** A premium call failed: use Standard for the next PREMIUM_RETRY_AFTER_FAILURE_MS. */
+export function markPremiumFailed(): void {
+  premiumRetryAt = Date.now() + PREMIUM_RETRY_AFTER_FAILURE_MS;
+  logger.warn('Premium voice failed; using Standard voice until the retry window ends');
+}
+
 /** True when segments should come from the Standard voice right now. */
 export function isStandardVoiceActive(): boolean {
   if (status.fallbackReason !== null) return true;
+  if (Date.now() < premiumRetryAt) return true;
   if (status.mode === 'standard') return true;
   if (!planDefaultsToPremiumVoice(accountPlan)) return true;
   return false;
@@ -198,4 +218,22 @@ export function dismissAiVoiceNotice(): void {
   } catch (error) {
     logger.warn('Could not dismiss the AI voice notice:', error);
   }
+  if (status.standardConsentPending) update({ standardConsentPending: false });
+}
+
+/**
+ * True when the Standard voice would start the ~90 MB download for a player who never saw the
+ * AI-voice notice: an account that defaults to premium (the notice is hidden for it), with no
+ * accepted notice and no model on this device (#1923). Other accounts see the notice first, and
+ * their Listen click accepts it.
+ */
+export function needsStandardVoiceConsent(): boolean {
+  if (!planDefaultsToPremiumVoice(accountPlan)) return false;
+  if (isAiVoiceNoticeDismissed()) return false;
+  return status.standardEngine === null && status.download.state !== 'ready';
+}
+
+/** Show the AI-voice notice: a line wanted the Standard voice and the download is not accepted. */
+export function requestStandardVoiceConsent(): void {
+  if (!status.standardConsentPending) update({ standardConsentPending: true });
 }

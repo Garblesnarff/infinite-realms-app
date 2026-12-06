@@ -118,8 +118,8 @@ export function EndedSessionChoice({
       <div className="max-w-xl space-y-2">
         <h1 className="ir-display text-[24px] text-infinite-gold-light">Choose how to continue</h1>
         <p className="text-muted-foreground">
-          Start new session begins a new session in this adventure, with the scene carried over.
-          Resume session reopens one of your sessions, with its chat and its story so far.
+          “Start new session” continues this adventure from the current scene. “Resume session”
+          reopens a previous session with its full story.
         </p>
       </div>
 

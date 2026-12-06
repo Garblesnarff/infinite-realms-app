@@ -2,11 +2,7 @@ import { Maximize2, Minimize2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
-import {
-  consumeMapMoveMode,
-  setMoveModeArmed,
-  useMapMoveModeRequested,
-} from './map-move-mode';
+import { consumeMapMoveMode, setMoveModeArmed, useMapMoveModeRequested } from './map-move-mode';
 import { entityFootprint, type Point, type TacticalEntity } from './tactical-map-state';
 import { TacticalMapCanvas } from './TacticalMapCanvas';
 import { useTacticalMapContext, type TacticalMapState } from './TacticalMapProvider';
@@ -166,7 +162,11 @@ function TacticalMapBoardView({
       toast.error(
         refusal?.reason === 'insufficient_movement'
           ? `Need ${feet?.needsFeet} ft; ${feet?.hasFeet} ft remains.`
-          : (refusal?.reason ?? 'That move is not available.'),
+          : refusal?.reason === 'blocked'
+            ? 'Something blocks that space.'
+            : refusal?.reason === 'not_your_turn'
+              ? 'Wait for your turn to move.'
+              : 'That move is not available.',
       );
       return;
     }

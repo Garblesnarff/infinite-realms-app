@@ -427,7 +427,7 @@ const FallenStoryEntries: React.FC = () => {
     .filter(({ text, cards }) => text.trim() || cards.length > 0);
   if (visible.length === 0 && !hasMore) {
     return (
-      <p className="text-sm text-muted-foreground">The story so far is still being written.</p>
+      <p className="text-sm text-muted-foreground">No story entries were saved for this session.</p>
     );
   }
   let lastRenderedRound: number | undefined;

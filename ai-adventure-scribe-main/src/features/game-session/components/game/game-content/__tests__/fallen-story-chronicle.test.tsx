@@ -61,7 +61,7 @@ describe('FallenStoryLog chronicle tab (#2520 §4)', () => {
     render(<FallenStoryLog />);
 
     expect(screen.queryByRole('tablist')).toBeNull();
-    expect(screen.getByText('The story so far is still being written.')).toBeInTheDocument();
+    expect(screen.getByText('No story entries were saved for this session.')).toBeInTheDocument();
   });
 
   it('with a session id it offers Log and Chronicle, Log first', () => {

@@ -11,7 +11,7 @@ import { CharacterProvider, useCharacter } from '@/contexts/CharacterContext';
 
 // #1020: when the server completes the session at the campaign's ending, the
 // completion end state replaces the game screen — a page state, not a
-// dismissible overlay, like the fallen end state. "Read the story so far"
+// dismissible overlay, like the fallen end state. "Read the full story"
 // opens the read-only log INSIDE the end state; there is no way back to a
 // live composer from it, because the session is complete.
 
@@ -81,7 +81,7 @@ describe('CampaignCompleteEndState (#1020)', () => {
       'Explore other campaigns',
     );
     expect(screen.getByTestId('completion-screen-read-story')).toHaveTextContent(
-      'Read the story so far',
+      'Read the full story',
     );
   });
 

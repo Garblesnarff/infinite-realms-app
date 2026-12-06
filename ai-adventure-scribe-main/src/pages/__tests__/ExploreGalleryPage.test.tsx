@@ -42,9 +42,9 @@ describe('ExploreGalleryPage (#2343 item 16)', () => {
       </HelmetProvider>,
     );
 
-    expect(screen.getByRole('status', { name: 'Loading campaigns' })).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Loading adventures' })).toBeInTheDocument();
     // Sighted users see the text too (#2436): it is not the screen-reader-only kind.
-    const visibleText = screen.getByText('Loading campaigns…');
+    const visibleText = screen.getByText('Loading adventures…');
     expect(visibleText).toBeVisible();
     expect(visibleText).not.toHaveClass('sr-only');
     expect(screen.queryByText('More Adventures Coming Soon')).not.toBeInTheDocument();
@@ -59,7 +59,7 @@ describe('ExploreGalleryPage (#2343 item 16)', () => {
     );
 
     expect(screen.getByText('More Adventures Coming Soon')).toBeInTheDocument();
-    expect(screen.getByText('No campaigns available yet. Check back soon!')).toBeInTheDocument();
+    expect(screen.getByText('No adventures available yet. Check back soon!')).toBeInTheDocument();
   });
 
   it('uses the same three-column grid while loading and when loaded (#2259)', () => {
@@ -75,7 +75,7 @@ describe('ExploreGalleryPage (#2343 item 16)', () => {
     state.isLoading = true;
     const loading = renderPage();
     expect(
-      screen.getByRole('status', { name: 'Loading campaigns' }).querySelector('.grid'),
+      screen.getByRole('status', { name: 'Loading adventures' }).querySelector('.grid'),
     ).toHaveClass('grid-cols-1', 'lg:grid-cols-3');
     loading.unmount();
 
@@ -104,7 +104,7 @@ describe('ExploreGalleryPage (#2343 item 16)', () => {
       </HelmetProvider>,
     );
 
-    expect(screen.getByText('We could not load the campaigns.')).toBeInTheDocument();
+    expect(screen.getByText('We could not load the adventures.')).toBeInTheDocument();
     expect(screen.getByText('Check your connection and try again.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     state.error = null;

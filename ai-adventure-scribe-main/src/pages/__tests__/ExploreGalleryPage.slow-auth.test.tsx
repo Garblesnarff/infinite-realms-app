@@ -82,22 +82,23 @@ describe('ExploreGalleryPage slow auth (#1790)', () => {
     gate.user = { id: 'player-1' };
     renderPage();
 
-    expect(screen.getByText('Begin your journey')).toBeInTheDocument();
-    expect(screen.queryByText('Open the box')).not.toBeInTheDocument();
-    expect(screen.queryByRole('status', { name: 'Loading campaigns' })).not.toBeInTheDocument();
+    expect(screen.getByText('Explore adventure')).toBeInTheDocument();
+    expect(screen.queryByText(/dice roll targets start/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: 'Loading adventures' })).not.toBeInTheDocument();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(gate.delayMs - 1);
     });
-    expect(screen.getByText('Begin your journey')).toBeInTheDocument();
-    expect(screen.queryByText('Open the box')).not.toBeInTheDocument();
+    expect(screen.getByText('Explore adventure')).toBeInTheDocument();
+    expect(screen.queryByText(/dice roll targets start/)).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1);
     });
-    expect(screen.getByText('Open the box')).toBeInTheDocument();
-    expect(screen.queryByText('Begin your journey')).not.toBeInTheDocument();
+    expect(screen.getByText('Explore adventure')).toBeInTheDocument();
+
+    expect(screen.getByText(/dice roll targets start/)).toBeInTheDocument();
   });
 
   it('stays on the public list when the slow check resolves logged out', async () => {
@@ -105,12 +106,12 @@ describe('ExploreGalleryPage slow auth (#1790)', () => {
     gate.user = null;
     renderPage();
 
-    expect(screen.getByText('Begin your journey')).toBeInTheDocument();
+    expect(screen.getByText('Explore adventure')).toBeInTheDocument();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(gate.delayMs);
     });
-    expect(screen.getByText('Begin your journey')).toBeInTheDocument();
-    expect(screen.queryByText('Open the box')).not.toBeInTheDocument();
+    expect(screen.getByText('Explore adventure')).toBeInTheDocument();
+    expect(screen.queryByText(/dice roll targets start/)).not.toBeInTheDocument();
   });
 });

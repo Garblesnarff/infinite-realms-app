@@ -255,7 +255,7 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
                     role="status"
                     className="py-2 text-center text-sm text-muted-foreground [body.ir-table-look_&]:!text-[#2a1a0c]"
                   >
-                    modifier unknown
+                    Could not calculate your bonus.
                   </p>
                   {onCancel && (
                     <div className="flex justify-center">
@@ -330,7 +330,9 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
           {!rollCalculation.modifierUnknown && (
             <p className="hidden text-center text-xs text-muted-foreground sm:block [body.ir-table-look_&]:!text-[#2a1a0c]">
               {effectiveManualMode
-                ? 'Enter the total result of your dice roll'
+                ? request.engineOwned
+                  ? 'Enter the number on the d20 (1–20). Your bonus is added automatically.'
+                  : 'Enter the total result of your dice roll'
                 : "Roll here, or 'Enter my own roll' if you roll physical dice"}
             </p>
           )}

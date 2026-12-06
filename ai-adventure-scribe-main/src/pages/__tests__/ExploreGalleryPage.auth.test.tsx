@@ -10,7 +10,7 @@ import type { StarterCampaign } from '@/hooks/use-starter-campaigns';
 /**
  * #1610 sign-in branch on /explore. Logged out renders the PublicExplore board card; signed in
  * renders the Campaigns board's boxed card (BoxedCampaign). Both use the real cards here, so the
- * assertions read the real copy: "Begin your journey" and "Open the box".
+ * assertions distinguish the cards using the boxed card’s difficulty note.
  */
 const campaigns = vi.hoisted(() => [] as StarterCampaign[]);
 const auth = vi.hoisted(() => ({ user: null as null | { id: string }, loading: false }));
@@ -64,11 +64,11 @@ describe('ExploreGalleryPage sign-in branch (#1610)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Explore adventures' })).toBeVisible();
     expect(
       screen.getByText(
-        'Ready-made campaigns for one player and an AI Dungeon Master. Pick one and play tonight.',
+        'Ready-made adventures for one player and an AI Game Master. Pick a hero and play tonight.',
       ),
     ).toBeVisible();
-    expect(screen.getAllByText('Begin your journey')).toHaveLength(2);
-    expect(screen.queryByText('Open the box')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Explore adventure')).toHaveLength(2);
+    expect(screen.queryByText(/dice roll targets start/)).not.toBeInTheDocument();
     expect(screen.getByText('More adventures are on the way.')).toBeVisible();
   });
 
@@ -76,8 +76,9 @@ describe('ExploreGalleryPage sign-in branch (#1610)', () => {
     auth.user = { id: 'player-1' };
     renderPage();
 
-    expect(screen.getAllByText('Open the box')).toHaveLength(2);
-    expect(screen.queryByText('Begin your journey')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Explore adventure')).toHaveLength(2);
+
+    expect(screen.getAllByText(/dice roll targets start/)).toHaveLength(2);
     expect(screen.getByRole('heading', { level: 1, name: 'Explore adventures' })).toBeVisible();
   });
 
@@ -85,15 +86,15 @@ describe('ExploreGalleryPage sign-in branch (#1610)', () => {
     auth.loading = true;
     renderPage();
 
-    expect(screen.queryByRole('status', { name: 'Loading campaigns' })).not.toBeInTheDocument();
-    expect(screen.getAllByText('Begin your journey')).toHaveLength(2);
-    expect(screen.queryByText('Open the box')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: 'Loading adventures' })).not.toBeInTheDocument();
+    expect(screen.getAllByText('Explore adventure')).toHaveLength(2);
+    expect(screen.queryByText(/dice roll targets start/)).not.toBeInTheDocument();
   });
 
   it('auth resolves to logged out: the public list stays and no boxed card appears', () => {
     auth.loading = true;
     const { rerender } = renderPage();
-    expect(screen.getAllByText('Begin your journey')).toHaveLength(2);
+    expect(screen.getAllByText('Explore adventure')).toHaveLength(2);
 
     auth.loading = false;
     rerender(
@@ -103,7 +104,7 @@ describe('ExploreGalleryPage sign-in branch (#1610)', () => {
         </MemoryRouter>
       </HelmetProvider>,
     );
-    expect(screen.getAllByText('Begin your journey')).toHaveLength(2);
-    expect(screen.queryByText('Open the box')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Explore adventure')).toHaveLength(2);
+    expect(screen.queryByText(/dice roll targets start/)).not.toBeInTheDocument();
   });
 });

@@ -45,7 +45,7 @@ const AccountPage: React.FC = () => {
             <Settings className="h-8 w-8" />
             Account Settings
           </h1>
-          <p className="text-white/80 mt-2">Manage your subscription and account preferences</p>
+          <p className="text-white/80 mt-2">Manage your subscription, usage, and account details</p>
         </div>
       </div>
 

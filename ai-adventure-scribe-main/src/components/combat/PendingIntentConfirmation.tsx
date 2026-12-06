@@ -67,7 +67,10 @@ export const PendingIntentConfirmation: React.FC<PendingIntentConfirmationProps>
     const targetUnavailable = targets.some((target) => !target || isUnavailable(target));
     const firstTarget = targets.find(Boolean);
     const targetName =
-      firstTarget?.displayName || firstTarget?.name || pending.targetIds[0] || 'the declared target';
+      firstTarget?.displayName ||
+      firstTarget?.name ||
+      pending.targetIds[0] ||
+      'the declared target';
     return {
       pending,
       encounterId: encounter.id,
@@ -79,7 +82,9 @@ export const PendingIntentConfirmation: React.FC<PendingIntentConfirmationProps>
   if (!details) return null;
 
   const actionLabel =
-    details.pending.actionType === 'attack' ? 'strike' : details.pending.actionType;
+    ({ attack: 'strike', spell_cast: 'spell', use_item: 'item use' } as Record<string, string>)[
+      details.pending.actionType
+    ] ?? 'action';
   const targetStatus = details.targetUnavailable
     ? `${details.targetName} is no longer available as a target.`
     : `Your declared ${actionLabel} is ready.`;
@@ -133,11 +138,11 @@ export const PendingIntentConfirmation: React.FC<PendingIntentConfirmationProps>
             disabled={busy || !onSendFullMessage}
             onClick={promoteIntent}
           >
-            [Strike]
+            Strike
           </Button>
         )}
         <Button type="button" variant="outline" disabled={busy} onClick={clearIntent}>
-          [Do something else]
+          Do something else
         </Button>
       </div>
     </section>

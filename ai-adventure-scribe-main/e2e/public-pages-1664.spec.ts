@@ -93,7 +93,7 @@ for (const width of [1280, 390]) {
       // Item 7: the memory card sits 16 px in on phones, and the join heading is not loosely spaced.
       if (width === 390) {
         const card = await page
-          .getByText('The DM remembers this story.')
+          .getByText('The Game Master remembers this story.')
           .locator('xpath=..')
           .boundingBox();
         expect(card?.x ?? 0).toBeGreaterThanOrEqual(15.5);

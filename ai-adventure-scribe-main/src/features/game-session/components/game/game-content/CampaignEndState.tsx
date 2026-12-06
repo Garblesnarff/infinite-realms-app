@@ -65,7 +65,8 @@ function offerTakeHero(premade: boolean | undefined, premadeKept: boolean | unde
   return premade !== true || premadeKept === true;
 }
 
-const LEGEND_GATE_SENTENCE = 'Your hero and their story are kept. Legend lets you play them again.';
+const LEGEND_GATE_SENTENCE =
+  'Your hero and their story are saved. Upgrade to the Legend plan to take them into a new adventure.';
 
 function TakeHeroOffer({
   name,
@@ -188,7 +189,8 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
   const { showTargetNumbers } = useShowTargetNumbers();
 
   const name = props.characterName?.trim() || 'Your character';
-  const campaignName = props.campaignName?.trim() || 'this campaign';
+  const title = props.campaignName?.trim();
+  const campaignName = title || 'this campaign';
   const portraitUrl = props.portraitUrl ?? null;
   const identity = props.identity?.trim() || '';
   const isFallen = props.mode === 'fallen';
@@ -258,8 +260,11 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
       <div className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
         <div className="mx-auto box-border w-full max-w-[640px] px-4 pb-6 pt-7 md:px-0 md:pt-[72px]">
           <header className="flex flex-col items-center text-center">
-            <p className="ir-display ir-end-kicker text-xs font-bold uppercase tracking-[0.2em] text-infinite-gold">
-              {campaignName}
+            <p
+              className="ir-display ir-end-kicker text-xs font-bold uppercase tracking-[0.2em] text-infinite-gold"
+              hidden={!title}
+            >
+              {title}
             </p>
             <div className="mt-[22px] flex justify-center">
               <Portrait name={name} portraitUrl={portraitUrl} />
@@ -289,7 +294,7 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
             </div>
             <p className="ir-end-body mt-3.5 text-base leading-normal text-white/75">
               {isFallen
-                ? 'Their tale ends here. The campaign does not.'
+                ? 'Their story ends here. The adventure continues.'
                 : `${name} has finished ${campaignName}. The story is complete.`}
             </p>
           </header>
@@ -340,7 +345,7 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
                 id="run-summary"
                 className="ir-display ir-end-kicker mb-2 text-xs font-bold tracking-[0.16em] text-infinite-gold"
               >
-                THE RUN
+                ADVENTURE SUMMARY
               </h2>
               <dl className="ir-end-card grid grid-cols-2 overflow-hidden rounded-[10px] border border-white/10 bg-black/20 md:grid-cols-4">
                 <Stat label="Turns" value={runSummary.turns} />
@@ -394,7 +399,7 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
                     strokeLinejoin="round"
                   />
                 </svg>
-                Read the story so far
+                {isFallen ? 'Read the story so far' : 'Read the full story'}
               </span>
               <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -424,7 +429,7 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
               </button>
               <p className="ir-end-muted mt-2 text-center text-sm leading-snug text-white/60">
                 {isFallen
-                  ? `${campaignName} goes on. ${name}’s story is kept.`
+                  ? `${title || 'This campaign'} goes on. ${name}’s story is kept.`
                   : `Begin ${campaignName} again with a new hero. ${name}’s story is kept.`}
               </p>
             </div>
@@ -444,7 +449,7 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
               data-testid={`${prefix}-screen-realm`}
               className="ir-end-link inline-flex min-h-11 items-center px-3.5 text-[15px] font-bold text-infinite-gold underline underline-offset-[3px]"
             >
-              Back to your realm
+              Back to your adventures
             </a>
           </div>
 

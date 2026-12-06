@@ -79,7 +79,8 @@ for (const width of [1280, 390]) {
       );
       await page.goto(new URL(path, layoutUrl).toString());
       await expect(page.getByText('The Chasm').first()).toBeVisible();
-      if (path === '/explore') await expect(page.getByText('Open the box')).toBeVisible();
+      if (path === '/explore')
+        await expect(page.getByText(/dice roll targets start/)).toBeVisible();
       else {
         const first = page.getByRole('button', { name: 'Choose One' });
         const second = page.getByRole('button', { name: 'Choose Two' });

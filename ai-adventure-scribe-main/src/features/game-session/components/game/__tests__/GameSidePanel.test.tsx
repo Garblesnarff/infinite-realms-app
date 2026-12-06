@@ -38,6 +38,9 @@ vi.mock('@/features/game-session/hooks/use-panel-resize', () => ({
   })),
 }));
 
+vi.mock('@/hooks/use-journal-facts', () => ({
+  useJournalFacts: () => ({ data: { facts: [] }, isLoading: false }),
+}));
 // Mock useCampaignJournal hook
 vi.mock('@/hooks/use-campaign-journal', () => ({
   useCampaignJournal: vi.fn(() => ({
