@@ -137,7 +137,10 @@ vi.mock('@/hooks/use-starter-campaigns', () => ({
     error: null,
   }),
 }));
-vi.mock('@/services/ai/dm-wait', () => ({ useDmWaiting: () => false }));
+vi.mock('@/services/ai/dm-wait', () => ({
+  useDmWaiting: () => false,
+  onDmCallSettled: () => () => {},
+}));
 vi.mock('@/services/combat/sheet-cast-progress', () => ({
   useSheetCastProgress: () => ({ cast: null }),
 }));

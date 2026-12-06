@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { inSameZone } from '../../../../../shared/story-map-zone';
 
 import { fetchWithAuth } from '@/infrastructure/api/rest-client';
+import { onDmCallSettled } from '@/services/ai/dm-wait';
 
 /** One place of a starter campaign (design §4, story_map_places). x and y run 0..1. */
 export interface StoryMapPlace {
@@ -239,6 +240,15 @@ export function refreshStoryMap(campaignId: string): void {
   graphVersions.set(campaignId, (graphVersions.get(campaignId) ?? 0) + 1);
   for (const listener of versionListeners) listener();
 }
+
+/**
+ * #1877: the server writes the DM's place after the whole reply is generated, but the streamed
+ * reply shows (and the DM-reply refresh fires) earlier. A DM call settles only after the server's
+ * turn, so every loaded map is loaded again then.
+ */
+onDmCallSettled(() => {
+  for (const campaignId of [...graphCache.keys()]) refreshStoryMap(campaignId);
+});
 
 /** Tests only: forget loaded maps so each test fetches again. */
 export function resetStoryMapCache(): void {
