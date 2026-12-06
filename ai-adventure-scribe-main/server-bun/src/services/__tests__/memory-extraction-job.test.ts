@@ -63,6 +63,10 @@ const row = (id: string, overrides: Record<string, unknown> = {}) => ({
 mock.module('../memory-extraction-job-store.js', () => ({
   STALE_RUNNING_JOB_MS: STALE_MS,
   MAX_MEMORY_EXTRACTION_JOB_ATTEMPTS: 3,
+  // #882: the real store nulls terminal prompts and blanks old ones; these suites do not check the retention sweep.
+  scrubTerminalMemoryExtractionPrompts: async () => 0,
+  // #881: the executor refreshes the heartbeat on a timer; these suites do not exercise it.
+  heartbeatMemoryExtractionJob: async () => true,
   persistMemoryExtractionJob: async (r: Record<string, unknown>) => {
     const stored = { ...row(r.id as string), ...r };
     jobRows.set(stored.id, stored);
@@ -99,8 +103,6 @@ mock.module('../memory-extraction-job-store.js', () => ({
     jobRows.set(id, claimed);
     return { ...claimed };
   },
-  // #882: the job module links this export; the retention sweep is not exercised here.
-  scrubTerminalMemoryExtractionPrompts: async () => 0,
   failExhaustedMemoryExtractionJobs: async () => {
     let failed = 0;
     for (const [id, r] of jobRows) {
@@ -266,6 +268,7 @@ const {
   settleInFlightMemoryExtractionJobs,
   resumePendingMemoryExtractionJobs,
   startMemoryExtractionResumeSweep,
+  withMemoryExtractionHeartbeat,
 } = await import('../memory-extraction-job.js');
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -301,6 +304,60 @@ const job = (overrides: Partial<Parameters<typeof runMemoryExtractionJob>[1]> = 
   prompt: 'extract: Sergeant Vance guards the gate. The bridge is out. memory',
   maxTokens: 1000,
   ...overrides,
+});
+
+// #881: the heartbeat wrapper with an injected scheduler, so the cadence runs on a fake clock.
+describe('withMemoryExtractionHeartbeat (#881)', () => {
+  it('refreshes the heartbeat on each tick while the run is live, with the claim fence', async () => {
+    const beats: Array<[string, number]> = [];
+    let tick: () => void = () => {};
+    const cleared: unknown[] = [];
+    const result = await withMemoryExtractionHeartbeat(
+      { id: 'job-1', attempts: 2 },
+      async () => {
+        tick();
+        tick();
+        return 'done';
+      },
+      {
+        intervalMs: 60_000,
+        setInterval: (callback) => {
+          tick = callback;
+          return 'timer-1';
+        },
+        clearInterval: (handle) => cleared.push(handle),
+        beat: async (id, attempts) => {
+          beats.push([id, attempts]);
+          return true;
+        },
+      },
+    );
+    expect(result).toBe('done');
+    expect(beats).toEqual([
+      ['job-1', 2],
+      ['job-1', 2],
+    ]);
+    expect(cleared).toEqual(['timer-1']);
+  });
+
+  it('stops the timer when the run throws, so a failed execution leaves no heartbeat behind', async () => {
+    const cleared: unknown[] = [];
+    await expect(
+      withMemoryExtractionHeartbeat(
+        { id: 'job-2', attempts: 1 },
+        async () => {
+          throw new Error('model down');
+        },
+        {
+          intervalMs: 60_000,
+          setInterval: () => 'timer-2',
+          clearInterval: (handle) => cleared.push(handle),
+          beat: async () => true,
+        },
+      ),
+    ).rejects.toThrow('model down');
+    expect(cleared).toEqual(['timer-2']);
+  });
 });
 
 describe('runMemoryExtractionJob (#2148)', () => {

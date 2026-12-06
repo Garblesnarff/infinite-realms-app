@@ -37,6 +37,7 @@ import {
   type DefensiveDeclaration,
   type UntargetedAttackSpell,
 } from '../../services/combat/combat-intent-gate.js';
+import { reportCombatIntentWithoutEngineEvent } from '../../services/combat/combat-intent-no-event.js';
 import { loadCombatIntentActorRoster } from '../../services/combat/combat-intent-roster.js';
 import {
   buildEncounterSizeDirective,
@@ -64,6 +65,7 @@ import {
 } from '../../services/dm/dm-reply-persistence.js';
 import {
   dmResponseSchema,
+  fillPhaseOmissions,
   parseLlmEnvelope,
   rewriteNarrationSegmentsFromEnvelope,
   type DmResponsePhase,
@@ -2388,6 +2390,16 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
               error: seatError instanceof Error ? seatError.message : String(seatError),
             });
           }
+        }
+
+        if (dmSessionId) {
+          await reportCombatIntentWithoutEngineEvent({
+            envelope: envelope && fillPhaseOmissions({ ...envelope }, responseSchemaPhase),
+            playerInput,
+            sessionId: dmSessionId,
+            userId,
+            persistedReplyId: dmReplyPersisted ? dmReply?.messageId : undefined,
+          });
         }
 
         return {

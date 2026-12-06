@@ -8,6 +8,7 @@ import {
   failExhaustedMemoryExtractionJobs,
   failMemoryExtractionJob,
   getMemoryExtractionJob,
+  heartbeatMemoryExtractionJob,
   listRunnableMemoryExtractionJobs,
   markMemoryExtractionJobCharged,
   persistMemoryExtractionJob,
@@ -104,10 +105,20 @@ function clampImportance(value: unknown): number {
 /**
  * #353: normalize text for verbatim-quote verification. The model is asked to
  * copy the quote verbatim from the exchange; normalization tolerates only
- * case and whitespace differences, not paraphrase.
+ * case, whitespace and typography (curly or straight quotes, dash kinds, an
+ * ellipsis character), not paraphrase. DM text is typeset and models often
+ * return plain ASCII for it, so without this a true fact was dropped (#318).
+ * Both sides are normalized the same way, so no word can be added or changed.
  */
 function normalizeForQuoteMatch(text: string): string {
-  return text.toLowerCase().replace(/\s+/g, ' ').trim();
+  return text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\u2018\u2019\u201A\u201B\u2032\u00B4\u0060]/g, "'")
+    .replace(/[\u201C\u201D\u201E\u201F\u2033]/g, '"')
+    .replace(/[\u2010-\u2015\u2212]/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /**
@@ -418,7 +429,12 @@ function scheduleChargeRetry(
     return;
   }
   const delay = MEMORY_EXTRACTION_RETRY_BASE_DELAY_MS * chargeAttempt;
-  logger.info({ ...logBase, msg: 'memory_extraction.charge_retry_scheduled', chargeAttempt, delayMs: delay });
+  logger.info({
+    ...logBase,
+    msg: 'memory_extraction.charge_retry_scheduled',
+    chargeAttempt,
+    delayMs: delay,
+  });
   const timer = setTimeout(() => {
     void (async () => {
       const outcome = await attemptCharge(claimed, logBase, chargeAttempt + 1);
@@ -564,6 +580,66 @@ async function executeClaimedJob(
   return outcome;
 }
 
+/** How often a running job refreshes its heartbeat (#881). Far inside the stale window. */
+export const MEMORY_EXTRACTION_HEARTBEAT_INTERVAL_MS = 60 * 1000;
+
+/**
+ * Timer and store seam for the heartbeat. Production uses the real timers and the
+ * real store call; the fake-clock tests drive the interval by hand.
+ */
+export interface MemoryExtractionHeartbeatDeps {
+  intervalMs: number;
+  setInterval: (callback: () => void, ms: number) => unknown;
+  clearInterval: (handle: unknown) => void;
+  beat: (id: string, attempts: number) => Promise<boolean>;
+}
+
+const liveHeartbeatDeps: MemoryExtractionHeartbeatDeps = {
+  intervalMs: MEMORY_EXTRACTION_HEARTBEAT_INTERVAL_MS,
+  setInterval: (callback, ms) => {
+    const timer = setInterval(callback, ms);
+    // A heartbeat must never hold the process open.
+    timer.unref?.();
+    return timer;
+  },
+  clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
+  beat: heartbeatMemoryExtractionJob,
+};
+
+/**
+ * Run one execution while refreshing its heartbeat (#881). The heartbeat is what
+ * the stale-running reclaim reads, so a live execution keeps its claim however long
+ * its model calls take, and a dead process stops beating and is reclaimed after the
+ * stale window. The timer is cleared when the execution settles, success or not.
+ */
+export async function withMemoryExtractionHeartbeat<T>(
+  claimed: Pick<MemoryExtractionJobRow, 'id' | 'attempts'>,
+  run: () => Promise<T>,
+  deps: MemoryExtractionHeartbeatDeps = liveHeartbeatDeps,
+): Promise<T> {
+  const handle = deps.setInterval(() => {
+    deps.beat(claimed.id, claimed.attempts).then(
+      (live) => {
+        if (!live) {
+          logger.warn({ msg: 'memory_extraction.heartbeat_lost', jobId: claimed.id });
+        }
+      },
+      (error: unknown) => {
+        logger.warn({
+          msg: 'memory_extraction.heartbeat_failed',
+          jobId: claimed.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      },
+    );
+  }, deps.intervalMs);
+  try {
+    return await run();
+  } finally {
+    deps.clearInterval(handle);
+  }
+}
+
 /**
  * Claim a persisted job and start executing it, without awaiting the execution.
  * Returns { execution } when the claim landed — the execution is already
@@ -598,7 +674,7 @@ async function claimAndStartById(
     return null;
   }
   inFlightJobIds.add(claimed.id);
-  const execution = executeClaimedJob(claimed);
+  const execution = withMemoryExtractionHeartbeat(claimed, () => executeClaimedJob(claimed));
   inFlightExecutions.set(claimed.id, execution);
   const cleanup = (): void => {
     inFlightJobIds.delete(claimed.id);
@@ -719,9 +795,7 @@ export const MEMORY_EXTRACTION_PROMPT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
  * (see startMemoryExtractionResumeSweep). Never throws: a failed claim logs and the
  * sweep continues.
  */
-export async function resumePendingMemoryExtractionJobs(
-  limit = 100,
-): Promise<{ resumed: number }> {
+export async function resumePendingMemoryExtractionJobs(limit = 100): Promise<{ resumed: number }> {
   let resumed = 0;
   // Rows that burned their whole attempts budget (a job that kept killing its
   // process mid-run) are terminally failed first, so resume never loops on them.
@@ -773,10 +847,7 @@ export async function resumePendingMemoryExtractionJobs(
     if (fresh.length === 0) break;
     // Bound this call's claims by the per-sweep cap; rows past the budget are
     // left for the next sweep.
-    const claimable = fresh.slice(
-      0,
-      MAX_MEMORY_EXTRACTION_RESUME_PER_SWEEP - attempted.size,
-    );
+    const claimable = fresh.slice(0, MAX_MEMORY_EXTRACTION_RESUME_PER_SWEEP - attempted.size);
     for (const row of fresh) attempted.add(row.id);
     // Await the page's CLAIMS before listing the next page — never the
     // executions, which stay detached and tracked by the in-flight maps. A

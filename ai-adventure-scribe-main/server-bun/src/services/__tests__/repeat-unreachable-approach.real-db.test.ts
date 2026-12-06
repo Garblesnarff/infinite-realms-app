@@ -444,7 +444,7 @@ describeWithDb('out-of-reach melee proposals repeat safely (#1802)', () => {
     );
   }
 
-  test('#1802 (fall-through) a 0-spent resolution re-plans once the board changes', async () => {
+  async function expectApproachAfterOpeningCell(edit: 'direct board write' | 'update_cell') {
     await equip([], ['Longsword']);
     // The first proposal spends nothing (caged, movedFeet 0). Clearing the cell toward
     // the target is a board change: the repeat re-plans, finds a reaching cell, and
@@ -529,19 +529,34 @@ describeWithDb('out-of-reach melee proposals repeat safely (#1802)', () => {
       ]);
 
       // The board changes: the wall between hero and target comes down.
-      const [row] = await db
-        .select({ state: tacticalMaps.state })
-        .from(tacticalMaps)
-        .where(eq(tacticalMaps.id, mapId));
-      const state = row!.state as TacticalMap;
-      state.cells[1][2] = {
-        terrain: 'floor',
+      const floor = {
+        terrain: 'floor' as const,
         blocksMovement: false,
         blocksSight: false,
-        cover: 0,
+        cover: 0 as const,
         elevation: 0,
       };
-      await db.update(tacticalMaps).set({ state }).where(eq(tacticalMaps.id, mapId));
+      if (edit === 'update_cell') {
+        const result = await applyTacticalMapAction(sessionId, {
+          action: 'update_cell',
+          x: 2,
+          y: 1,
+          changes: floor,
+        });
+        expect(result.applied).toBe(true);
+      } else {
+        const [row] = await db
+          .select({ state: tacticalMaps.state })
+          .from(tacticalMaps)
+          .where(eq(tacticalMaps.id, mapId));
+        const state = row!.state as TacticalMap;
+        state.cells[1][2] = floor;
+        await db.update(tacticalMaps).set({ state }).where(eq(tacticalMaps.id, mapId));
+      }
+      const opened = await readMap();
+      expect(opened.resolvedUnreachableApproaches).toEqual(
+        edit === 'update_cell' ? [] : afterFirst.resolvedUnreachableApproaches,
+      );
 
       const second = await propose();
       expect(second.proposal.movementOnly).toBe(false);
@@ -553,12 +568,20 @@ describeWithDb('out-of-reach melee proposals repeat safely (#1802)', () => {
       });
       expect(afterSecond.pendingDmFacts).toHaveLength(1);
       expect(afterSecond.pendingDmFacts![0]).toBe(afterFirst.pendingDmFacts![0]);
-      expect(afterSecond.resolvedUnreachableApproaches).toEqual([
-        { actorId: heroId, targetId, movedFeet: 5 },
-      ]);
+      expect(afterSecond.resolvedUnreachableApproaches).toEqual(
+        edit === 'update_cell' ? [] : [{ actorId: heroId, targetId, movedFeet: 5 }],
+      );
     } finally {
       await db.delete(tacticalMaps).where(eq(tacticalMaps.sessionId, sessionId));
     }
+  }
+
+  test('#1802 (fall-through) a 0-spent resolution re-plans once the board changes', async () => {
+    await expectApproachAfterOpeningCell('direct board write');
+  });
+
+  test('#1823 update_cell clears the refusal marker and the same proposal reaches', async () => {
+    await expectApproachAfterOpeningCell('update_cell');
   });
 
   test('#1802 (Dash) a Dash after a failed approach clears the marker', async () => {

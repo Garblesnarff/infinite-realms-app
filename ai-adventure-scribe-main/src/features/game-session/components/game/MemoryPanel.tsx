@@ -19,6 +19,7 @@ import { useMemoryContext } from '@/contexts/MemoryContext';
 import { usePanelResize } from '@/features/game-session/hooks/use-panel-resize';
 import { useMemoryFiltering } from '@/hooks/memory/useMemoryFiltering';
 import { useCampaignJournal } from '@/hooks/use-campaign-journal';
+import { useJournalFacts } from '@/hooks/use-journal-facts';
 import { analytics } from '@/services/analytics';
 
 interface MemoryPanelProps {
@@ -127,6 +128,13 @@ export const GameSidePanel: React.FC<GameSidePanelProps> = React.memo(
 
     const { data: journal, isLoading: journalLoading } = useCampaignJournal(sessionData?.id);
     const journalEntries = journal?.entries || [];
+    const {
+      data: journalFactsData,
+      isLoading: factsLoading,
+      isError: factsError,
+    } = useJournalFacts(sessionData?.id);
+    const journalFacts = journalFactsData?.facts || [];
+    const journalFactsStatus = factsError ? 'error' : factsLoading ? 'loading' : 'ready';
     const chronicleEndSession = useMemo(
       () => ({
         campaignId: routeCampaignId ?? sessionData?.campaign_id ?? null,
@@ -228,6 +236,8 @@ export const GameSidePanel: React.FC<GameSidePanelProps> = React.memo(
                   stopDrag={stopDrag}
                   isMobileDrawerOpen={true}
                   journalEntries={journalEntries}
+                  journalFacts={journalFacts}
+                  journalFactsStatus={journalFactsStatus}
                   journalLoading={journalLoading}
                 />
               </SheetContent>
@@ -295,6 +305,8 @@ export const GameSidePanel: React.FC<GameSidePanelProps> = React.memo(
         sortedMemories={sortedMemories}
         journalLoading={journalLoading}
         journalEntries={journalEntries}
+        journalFacts={journalFacts}
+        journalFactsStatus={journalFactsStatus}
         spellCastHandlerRef={spellCastHandlerRef}
       />
     );

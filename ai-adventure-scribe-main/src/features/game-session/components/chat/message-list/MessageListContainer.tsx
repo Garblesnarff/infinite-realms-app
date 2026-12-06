@@ -20,6 +20,7 @@ import { LethalActionConfirmation } from '@/components/combat/LethalActionConfir
 import { PendingIntentConfirmation } from '@/components/combat/PendingIntentConfirmation';
 import { DiceRollRequest } from '@/components/game/DiceRollRequest';
 import { DiceRollResultFlash } from '@/components/game/DiceRollResultFlash';
+import { NpcVoiceCastList } from '@/components/game/voice/NpcVoiceCastList';
 import { Button } from '@/components/ui/button';
 import { useCombat } from '@/contexts/CombatContext';
 import { isEngineTaggedRoll } from '@/contexts/game/dice-queue-visibility';
@@ -268,6 +269,7 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
           messagesReady={messagesReady}
           isDmWriting={isDmWriting}
         />
+        <NpcVoiceCastList />
         <SpellTargetSaveCard pending={spellTargetSave} roster={engineRoster} />
 
         <PendingIntentConfirmation

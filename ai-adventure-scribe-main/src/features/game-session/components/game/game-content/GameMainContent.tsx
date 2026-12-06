@@ -20,7 +20,7 @@ import {
   useOpenStoryMapCampaign,
 } from '../../story-map/story-map-state';
 import { StoryMapPanel } from '../../story-map/StoryMapPanel';
-import { useStoryMap } from '../../story-map/useStoryMap';
+import { refreshStoryMap, useStoryMap } from '../../story-map/useStoryMap';
 import { requestMapMoveMode } from '../../tactical/map-move-mode';
 import { TacticalMapBoard } from '../../tactical/TacticalMapBoard';
 import { useTacticalMapContext } from '../../tactical/TacticalMapProvider';
@@ -424,6 +424,18 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
           : undefined,
       [sessionData.starter_campaign_id, hasTacticalMap, mapInRail, isLeftCollapsed, onLeftToggle],
     );
+    // #1877: the server writes the DM's map place before it answers, so a new DM reply may have
+    // moved the player. Load the map again; the plaque and the open map both follow.
+    const lastDmReplyId = React.useMemo(
+      () => [...messages].reverse().find((message) => message.sender === 'dm')?.id,
+      [messages],
+    );
+    const seenDmReplyId = React.useRef(lastDmReplyId);
+    React.useEffect(() => {
+      if (seenDmReplyId.current === lastDmReplyId) return;
+      seenDmReplyId.current = lastDmReplyId;
+      if (mapCampaignId) refreshStoryMap(mapCampaignId);
+    }, [mapCampaignId, lastDmReplyId]);
     // The pill covers the whole wait for the DM, not only the database write the queue reports
     // (#2418). A cast's result is shown by scrolling the feed to its newest card.
     const dmWaiting = useDmWaiting();
