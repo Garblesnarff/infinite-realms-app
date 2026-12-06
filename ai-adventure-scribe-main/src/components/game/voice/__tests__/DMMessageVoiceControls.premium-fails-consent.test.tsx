@@ -185,15 +185,25 @@ describe('premium fails for an account that never accepted the AI-voice notice (
     expect(premiumCalls).toBe(1);
   });
 
-  it('Not now keeps the line silent and downloads nothing', async () => {
+  it('Not now keeps the line silent, lasts for the session only, and the next Listen shows the notice again (#1941)', async () => {
     renderLine('The door creaks open.');
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /listen to this message/i }));
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Not now' }));
 
+    expect(screen.queryByText(/These voices are AI/)).toBeNull();
     expect(workerMessages).toEqual([]);
     expect(audioElements.some((a) => a.play.mock.calls.length > 0)).toBe(false);
-    expect(window.localStorage.getItem('progressive-voice-enabled')).toBe('0');
+    // Session only: nothing is stored for good, and narration stays on.
+    expect(window.localStorage.getItem('progressive-voice-ai-notice-dismissed')).toBeNull();
+    expect(window.localStorage.getItem('progressive-voice-enabled')).toBeNull();
+
+    // The next Listen shows the notice again and still downloads nothing.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /listen to this message|try again/i }));
+    });
+    expect(await screen.findByText(/These voices are AI/)).toBeInTheDocument();
+    expect(workerMessages).toEqual([]);
   });
 });

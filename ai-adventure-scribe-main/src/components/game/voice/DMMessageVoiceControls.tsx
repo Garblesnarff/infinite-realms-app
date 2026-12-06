@@ -7,7 +7,11 @@ import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
 import { useVoiceContext } from '@/contexts/VoiceContext';
 import { cn } from '@/lib/utils';
-import { dismissAiVoiceNotice, isStandardVoiceActive } from '@/services/voice/voice-mode-store';
+import {
+  dismissAiVoiceNotice,
+  isAiVoiceNoticeDeclined,
+  isStandardVoiceActive,
+} from '@/services/voice/voice-mode-store';
 import { VOICE_PREPARE_TIMEOUT_MESSAGE } from '@/services/voice/voice-prepare';
 import { extractNarrativeContent } from '@/utils/parseMessageOptions';
 
@@ -74,7 +78,8 @@ export const DMMessageVoiceControls: React.FC<DMMessageVoiceControlsProps> = Rea
         } else {
           // A Listen on the Standard voice accepts the notice. A Listen on premium does not: if
           // premium fails, the notice must still show before the download (#1923).
-          if (isStandardVoiceActive()) dismissAiVoiceNotice();
+          // After "Not now" it does not either: the notice shows again first (#1941).
+          if (isStandardVoiceActive() && !isAiVoiceNoticeDeclined()) dismissAiVoiceNotice();
           // Extract narrative content to exclude options from TTS
           const narrativeText = extractNarrativeContent(messageText);
           playMessage(messageId, narrativeText, narrationSegments);

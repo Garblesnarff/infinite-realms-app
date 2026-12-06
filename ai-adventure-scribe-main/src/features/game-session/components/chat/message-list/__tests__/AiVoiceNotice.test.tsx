@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const authPlan = vi.hoisted(() => ({ plan: null as string | null }));
@@ -10,9 +10,11 @@ vi.mock('@/contexts/AuthContext', () => ({
 import { AiVoiceNotice } from '../AiVoiceNotice';
 
 import {
+  AI_NOTICE_DECLINED_KEY,
   AI_VOICE_NOTICE_KEY,
   NARRATION_ENABLED_KEY,
   reloadVoiceModeStatus,
+  requestStandardVoiceConsent,
   setKokoroUnavailable,
 } from '@/services/voice/voice-mode-store';
 
@@ -20,6 +22,7 @@ describe('AiVoiceNotice', () => {
   beforeEach(() => {
     authPlan.plan = null;
     window.localStorage.clear();
+    window.sessionStorage.clear();
     reloadVoiceModeStatus();
   });
 
@@ -38,13 +41,34 @@ describe('AiVoiceNotice', () => {
     expect(window.localStorage.getItem(AI_VOICE_NOTICE_KEY)).toBe('1');
   });
 
-  it('turns narration off when the player says not now', () => {
+  it('remembers "Not now" for this session only, and stores nothing for good (#1941)', () => {
     render(<AiVoiceNotice />);
     fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
 
-    expect(window.localStorage.getItem(NARRATION_ENABLED_KEY)).toBe('0');
-    expect(window.localStorage.getItem(AI_VOICE_NOTICE_KEY)).toBe('1');
+    // The old rule wrote the same key as OK and turned narration off for good.
+    expect(window.localStorage.getItem(AI_VOICE_NOTICE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(NARRATION_ENABLED_KEY)).toBeNull();
+    expect(window.sessionStorage.getItem(AI_NOTICE_DECLINED_KEY)).toBe('true');
     expect(screen.queryByText(/These voices are AI/)).not.toBeInTheDocument();
+
+    // A new session (nothing in sessionStorage) shows the notice again.
+    window.sessionStorage.clear();
+    act(() => reloadVoiceModeStatus());
+    expect(screen.getByText(/These voices are AI/)).toBeInTheDocument();
+  });
+
+  it('shows again when a line needs the download after "Not now", and OK ends the decline', () => {
+    render(<AiVoiceNotice />);
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(screen.queryByText(/These voices are AI/)).not.toBeInTheDocument();
+
+    act(() => requestStandardVoiceConsent());
+    expect(screen.getByText(/These voices are AI/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+    expect(screen.queryByText(/These voices are AI/)).not.toBeInTheDocument();
+    expect(window.localStorage.getItem(AI_VOICE_NOTICE_KEY)).toBe('1');
+    expect(window.sessionStorage.getItem(AI_NOTICE_DECLINED_KEY)).toBeNull();
   });
 
   it('stays hidden for a Legend account still on premium', () => {

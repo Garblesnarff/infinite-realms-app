@@ -37,6 +37,8 @@ export interface VoiceModeStatus {
   kokoroUnavailable: boolean;
   /** A premium failure wants the Standard voice, but the player has not accepted the download (#1923). */
   standardConsentPending: boolean;
+  /** The player pressed "Not now" on the AI-voice notice in this tab session (#1941). */
+  noticeDeclined: boolean;
 }
 
 /** What VoiceStatusAlerts tells the player when premium falls back (quota vs outage). */
@@ -52,6 +54,8 @@ export const FALLBACK_NOTICE_DISMISSED_KEY = 'progressive-voice-fallback-notice-
 export const NARRATION_ENABLED_KEY = 'progressive-voice-enabled';
 export const NARRATION_OFF_EVENT = 'progressive-voice-off';
 export const AI_VOICE_NOTICE_KEY = 'progressive-voice-ai-notice-dismissed';
+/** sessionStorage: "Not now" lasts for this tab session only. "OK" is AI_VOICE_NOTICE_KEY, kept for good. */
+export const AI_NOTICE_DECLINED_KEY = 'progressive-voice-ai-notice-declined';
 export const AI_NOTICE_DISMISS_EVENT = 'progressive-voice-ai-notice-dismiss';
 
 function read(storage: 'localStorage' | 'sessionStorage', key: string): unknown {
@@ -89,6 +93,7 @@ function loadStatus(): VoiceModeStatus {
     download: { state: 'idle', loaded: 0, total: 0 },
     kokoroUnavailable: false,
     standardConsentPending: false,
+    noticeDeclined: read('sessionStorage', AI_NOTICE_DECLINED_KEY) === true,
   };
 }
 
@@ -218,19 +223,44 @@ export function dismissAiVoiceNotice(): void {
   } catch (error) {
     logger.warn('Could not dismiss the AI voice notice:', error);
   }
-  if (status.standardConsentPending) update({ standardConsentPending: false });
+  // OK (or a Listen on the Standard voice) accepts the download: it ends a "Not now".
+  write('sessionStorage', AI_NOTICE_DECLINED_KEY, null);
+  if (status.standardConsentPending || status.noticeDeclined) {
+    update({ standardConsentPending: false, noticeDeclined: false });
+  }
 }
 
 /**
- * True when the Standard voice would start the ~90 MB download for a player who never saw the
- * AI-voice notice: an account that defaults to premium (the notice is hidden for it), with no
- * accepted notice and no model on this device (#1923). Other accounts see the notice first, and
- * their Listen click accepts it.
+ * "Not now": no download in this tab session. Stored for the session only, so a new session
+ * shows the notice again, and nothing is stored for good (#1941). The next Listen or Preview
+ * shows the notice again (needsStandardVoiceConsent).
  */
-export function needsStandardVoiceConsent(): boolean {
-  if (!planDefaultsToPremiumVoice(accountPlan)) return false;
+export function declineAiVoiceNotice(): void {
+  write('sessionStorage', AI_NOTICE_DECLINED_KEY, true);
+  update({ noticeDeclined: true, standardConsentPending: false });
+}
+
+export function isAiVoiceNoticeDeclined(): boolean {
+  return status.noticeDeclined;
+}
+
+/**
+ * True when the Standard voice would start the ~90 MB download before the player accepted the
+ * AI-voice notice (#1923, #1941). The notice is accepted by OK, or by a Listen on the Standard
+ * voice. It is not accepted yet when:
+ * - the account defaults to premium, so the notice was hidden until a line needed it;
+ * - the player pressed "Not now" in this session;
+ * - the caller is a Preview click, which is no acceptance (`previewClick`).
+ * A model already on this device needs no download, so it needs no consent.
+ */
+export function needsStandardVoiceConsent(options?: { previewClick?: boolean }): boolean {
   if (isAiVoiceNoticeDismissed()) return false;
-  return status.standardEngine === null && status.download.state !== 'ready';
+  if (status.standardEngine !== null || status.download.state === 'ready') return false;
+  return (
+    status.noticeDeclined ||
+    planDefaultsToPremiumVoice(accountPlan) ||
+    options?.previewClick === true
+  );
 }
 
 /** Show the AI-voice notice: a line wanted the Standard voice and the download is not accepted. */

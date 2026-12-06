@@ -12,6 +12,7 @@ import { DmLineAutoplay } from '../DmLineAutoplay';
 import type { ChatMessage } from '@/types/game';
 
 import {
+  declineAiVoiceNotice,
   isStandardVoiceActive,
   reloadVoiceModeStatus,
   setNarrationAccountPlan,
@@ -71,6 +72,25 @@ describe('DmLineAutoplay', () => {
   const arm = (): void => {
     fireEvent.click(document.querySelector('button') as HTMLButtonElement);
   };
+
+  it('starts no line by itself after "Not now" in this session (#1941)', () => {
+    declineAiVoiceNotice();
+    const { rerender } = render(
+      <>
+        <ListenButton />
+        <DmLineAutoplay messages={[dm('old')]} />
+      </>,
+    );
+    arm();
+    rerender(
+      <>
+        <ListenButton />
+        <DmLineAutoplay messages={[dm('old'), dm('new')]} />
+      </>,
+    );
+
+    expect(play).not.toHaveBeenCalled();
+  });
 
   it('does not play a redelivered message with the same id', () => {
     const { rerender } = render(
