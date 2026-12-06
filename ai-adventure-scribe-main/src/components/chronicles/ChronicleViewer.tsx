@@ -115,10 +115,9 @@ const ChronicleViewer: React.FC<ChronicleViewerProps> = ({ sessionId, open, onCl
           )}
           <div className="rounded-lg border border-border bg-muted/40 p-4 space-y-3">
             <p className="text-sm text-muted-foreground">
-              Upgrade to Legend for illustrated novel-style chronicles, voiced recaps, and shareable
-              links.
+              Upgrade to Legend for full illustrated session chronicles and shareable links.
             </p>
-            <Button size="sm" onClick={() => navigate('/account')}>
+            <Button size="sm" onClick={() => navigate('/app/account')}>
               Upgrade to Legend
             </Button>
           </div>

@@ -29,6 +29,26 @@ describe('DiceRollActionButtons', () => {
     expect(screen.getByRole('button', { name: /Dismiss roll request/i })).toBeInTheDocument();
   });
 
+  it('gives Roll the brass sheen from the Explore board (one primary button per view)', () => {
+    render(
+      <DiceRollActionButtons
+        formula="1d20+5"
+        purpose="Test Check"
+        isRolling={false}
+        onAutoRoll={mockAutoRoll}
+        onEnterManually={mockEnterManually}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: /Roll 1d20\+5 for Test Check/i })).toHaveClass(
+      'ir-brass-btn',
+      'ir-brass-sheen',
+    );
+    expect(
+      screen.getByRole('button', { name: /Roll physical dice and enter result manually/i }),
+    ).not.toHaveClass('ir-brass-sheen');
+  });
+
   it('shows rolling state', () => {
     render(
       <DiceRollActionButtons

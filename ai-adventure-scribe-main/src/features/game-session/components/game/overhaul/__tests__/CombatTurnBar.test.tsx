@@ -140,7 +140,9 @@ describe('turn bar (#2417, copy #85)', () => {
     const text = screen.getByTestId('combat-turn-text');
     expect(text.textContent).toBe("Captain Sarah Reeves's turn");
     expect(text.className).toContain('text-infinite-teal');
-    expect(screen.getByTestId('combat-turn-sub').textContent).toBe('Round 2 · wait for it to act');
+    expect(screen.getByTestId('combat-turn-sub').textContent).toBe(
+      'Round 2 · waiting for Captain Sarah Reeves',
+    );
   });
 
   it('reads as one sentence for a screen reader', () => {
@@ -164,7 +166,7 @@ describe('turn bar (#2417, copy #85)', () => {
   it('reads an enemy turn, a cast and an enemy acting as one sentence too', () => {
     const enemy = bar(2, 1);
     expect(screen.getByTestId('combat-turn-sentence').textContent).toContain(
-      "Captain Sarah Reeves's turn. Round 2 · wait for it to act.",
+      "Captain Sarah Reeves's turn. Round 2 · waiting for Captain Sarah Reeves.",
     );
     enemy.unmount();
 
@@ -173,7 +175,7 @@ describe('turn bar (#2417, copy #85)', () => {
       'Captain Sarah Reeves is acting…',
     );
     expect(screen.getByTestId('combat-turn-sentence').textContent).toContain(
-      'Captain Sarah Reeves is acting. Round 2 · wait for it to act.',
+      'Captain Sarah Reeves is acting. Round 2 · waiting for Captain Sarah Reeves.',
     );
     acting.unmount();
 

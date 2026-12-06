@@ -37,7 +37,7 @@ export const ProtectedAppRoutes: React.FC = () => (
         of the session. Values mirror the index.html fallbacks.
       */}
       <Helmet>
-        <title>InfiniteRealms - Your World, Your Story, Forever</title>
+        <title>Infinite Realms - Your World, Your Story, Forever</title>
         <meta
           name="description"
           content="Create persistent worlds that evolve across generations. Build campaigns, characters, and stories that live forever in your own personal universe."

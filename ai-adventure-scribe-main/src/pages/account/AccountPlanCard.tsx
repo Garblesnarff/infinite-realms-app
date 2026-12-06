@@ -1,6 +1,8 @@
 import { Crown, CreditCard, Shield, Zap, Sparkles } from 'lucide-react';
 import React from 'react';
 
+import { subscriptionStatusLabel } from './subscription-status-label';
+
 import type { SubscriptionStatus } from '@/hooks/use-account-billing';
 
 import { Button } from '@/components/ui/button';
@@ -52,12 +54,12 @@ export const AccountPlanCard: React.FC<AccountPlanCardProps> = ({
               ? 'Playtest account with raised daily limits'
               : isPro
                 ? 'You have full access to all features'
-                : 'Legend adds custom hero creation, lets you keep a hero across adventures, higher limits, and premium voices.'}
+                : 'Legend adds custom hero creation, heroes you can keep across adventures, higher daily limits, and premium voices.'}
           </CardDescription>
         </div>
         {isPro && !isTester && subscription?.status && (
           <span className="px-3 py-1 text-sm rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
-            {subscription.status === 'active' ? 'Active' : subscription.status}
+            {subscriptionStatusLabel(subscription.status)}
           </span>
         )}
       </div>
@@ -74,24 +76,28 @@ export const AccountPlanCard: React.FC<AccountPlanCardProps> = ({
             <div className="flex items-start gap-3 p-4 rounded-lg bg-infinite-gold/10 border border-infinite-gold/30">
               <Zap className="h-5 w-5 text-infinite-gold mt-0.5" />
               <div>
-                <h4 className="font-medium text-infinite-gold">Legend: More AI Messages</h4>
+                <h4 className="font-medium text-infinite-gold">Higher daily limits</h4>
                 <p className="text-sm text-muted-foreground">
-                  More DM messages every day on Legend
+                  Take more story turns each day on Legend
                 </p>
               </div>
             </div>
             <div className="flex items-start gap-3 p-4 rounded-lg bg-infinite-purple/10 border border-infinite-purple/30">
               <Sparkles className="h-5 w-5 text-infinite-purple mt-0.5" />
               <div>
-                <h4 className="font-medium text-infinite-purple">More AI Images</h4>
-                <p className="text-sm text-muted-foreground">Bring your world to life visually</p>
+                <h4 className="font-medium text-infinite-purple">Custom and persistent heroes</h4>
+                <p className="text-sm text-muted-foreground">
+                  Create a hero and keep them across adventures
+                </p>
               </div>
             </div>
             <div className="flex items-start gap-3 p-4 rounded-lg bg-infinite-teal/10 border border-infinite-teal/30">
               <Crown className="h-5 w-5 text-infinite-teal mt-0.5" />
               <div>
-                <h4 className="font-medium text-infinite-teal">Priority Support</h4>
-                <p className="text-sm text-muted-foreground">Get help when you need it</p>
+                <h4 className="font-medium text-infinite-teal">Premium voices</h4>
+                <p className="text-sm text-muted-foreground">
+                  Hear your adventures in premium voices
+                </p>
               </div>
             </div>
           </div>

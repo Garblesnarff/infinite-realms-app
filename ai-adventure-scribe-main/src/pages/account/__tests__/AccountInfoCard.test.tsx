@@ -16,7 +16,7 @@ describe('AccountInfoCard build line (#2293)', () => {
 
   it('keeps the build tag out of the plan slot (#2343 C6)', () => {
     render(<AccountInfoCard email="t@example.test" userPlan="free" subscription={null} />);
-    const planValue = screen.getByText('free');
+    const planValue = screen.getByText('Free');
     expect(planValue.tagName).toBe('DD');
     expect(planValue.textContent).not.toContain(APP_BUILD_SHORT);
     // The only "build …" text on the card is the footer line.

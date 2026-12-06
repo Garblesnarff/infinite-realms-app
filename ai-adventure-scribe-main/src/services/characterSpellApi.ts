@@ -35,26 +35,21 @@ export interface SaveSpellsResponse {
 
 class CharacterSpellService {
   private async parseError(response: Response): Promise<string> {
-    const body = await response.json().catch(() => ({ error: 'Unknown error' }));
-    const rawMessage =
-      body?.error || body?.message || `Request failed: ${response.status} ${response.statusText}`;
+    const fallback = 'Could not update your spells. Please try again.';
+    if (response.status === 401) return 'Your session has expired. Please sign in again.';
+    if (response.status >= 500) return fallback;
 
-    if (
-      response.status === 401 &&
-      typeof rawMessage === 'string' &&
-      rawMessage.toLowerCase().includes('invalid token')
-    ) {
-      return 'Authentication expired. Please sign in again.';
-    }
+    const body = await response.json().catch(() => null);
+    const rawMessage = body?.error || body?.message;
 
-    return typeof rawMessage === 'string' ? rawMessage : 'Unknown error';
+    return typeof rawMessage === 'string' ? rawMessage : fallback;
   }
 
   private async fetchWithAuth(url: string, options: RequestInit = {}): Promise<Response> {
     try {
       await waitForAuth();
       if (!getAccessToken()) {
-        throw new Error('No authentication token found. Please log in.');
+        throw new Error('Your sign-in has expired. Please sign in again.');
       }
       const response = await fetchWithAuth(url, {
         ...options,
@@ -63,14 +58,6 @@ class CharacterSpellService {
       });
 
       if (!response.ok) {
-        if (response.status === 401) {
-          const message = await this.parseError(response);
-          // If parseError didn't return a specialized message, use a default one
-          if (message.includes('401') || message === 'Unknown error') {
-            throw new Error('Your session has expired. Please sign in again.');
-          }
-          throw new Error(message);
-        }
         const message = await this.parseError(response);
         throw new Error(message);
       }

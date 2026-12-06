@@ -129,7 +129,7 @@ export class ErrorBoundary extends Component<Props, State> {
   handleCopyDetails = async (): Promise<void> => {
     const sessionId = activeSessionId();
     const details = [
-      `error: ${this.state.error?.message || 'An unexpected error occurred. Please try again.'}`,
+      `error: ${this.state.error?.message || 'Unknown error'}`,
       `session: ${sessionId ?? 'unknown'}`,
       `build: ${APP_BUILD_SHORT}`,
       `route: ${typeof window === 'undefined' ? '' : window.location.pathname}`,
@@ -161,7 +161,8 @@ export class ErrorBoundary extends Component<Props, State> {
             </div>
 
             <p className="text-muted-foreground mb-4">
-              {this.state.error?.message || 'An unexpected error occurred. Please try again.'}
+              An unexpected error occurred. Try reloading the page, or copy the details if you need
+              help.
             </p>
 
             {/* What a player quotes when reporting this crash (#2583). */}

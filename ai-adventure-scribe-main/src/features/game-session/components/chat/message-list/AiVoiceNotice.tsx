@@ -20,7 +20,7 @@ import {
  * A browser that cannot run Kokoro gets a separate note and stays silent.
  */
 export const AiVoiceNotice: React.FC = () => {
-  const { kokoroUnavailable, mode, fallbackReason } = useVoiceModeStatus();
+  const { kokoroUnavailable, mode, fallbackReason, standardConsentPending } = useVoiceModeStatus();
   const auth = useOptionalAuth();
   const [dismissed, setDismissed] = React.useState(isAiVoiceNoticeDismissed);
 
@@ -31,7 +31,10 @@ export const AiVoiceNotice: React.FC = () => {
   }, []);
 
   const onPremium =
-    planDefaultsToPremiumVoice(auth?.userPlan) && mode === 'premium' && fallbackReason === null;
+    planDefaultsToPremiumVoice(auth?.userPlan) &&
+    mode === 'premium' &&
+    fallbackReason === null &&
+    !standardConsentPending;
   if (onPremium) return null;
 
   if (kokoroUnavailable) {
@@ -45,7 +48,7 @@ export const AiVoiceNotice: React.FC = () => {
     );
   }
 
-  if (dismissed) return null;
+  if (dismissed && !standardConsentPending) return null;
 
   return (
     <Alert className="mx-4 mt-3 md:mx-6">

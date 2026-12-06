@@ -1,8 +1,8 @@
 /**
- * Landing "Start a story tonight" row (Table 12, Landing board).
+ * Landing "Choose an adventure" row (Table 12, Landing board).
  *
  * Three real starter campaigns, one card each: a link to the campaign page, cover art,
- * difficulty chip, title, genre and the "Begin your journey" call to action.
+ * difficulty chip, title, genre and the "Explore adventure" call to action.
  */
 
 import React from 'react';
@@ -69,7 +69,7 @@ const LandingCampaignCard: React.FC<{ campaign: StarterCampaign }> = ({ campaign
           <div className="text-sm text-[#aab3cc]">{campaign.genre.slice(0, 2).join(' · ')}</div>
         )}
         <span className="inline-flex min-h-7 items-center gap-1.5 text-base font-bold text-[#d5b070]">
-          Begin your journey <span aria-hidden="true">→</span>
+          Explore adventure <span aria-hidden="true">→</span>
         </span>
       </div>
     </Link>
@@ -97,10 +97,10 @@ export const LandingCampaigns: React.FC = () => {
           id="landing-campaigns"
           className="font-heading text-3xl font-bold text-[#f3deb0] sm:text-[44px]"
         >
-          Start a story tonight
+          Choose an adventure
         </h2>
         <p className="mx-auto mt-3 max-w-[620px] text-lg leading-relaxed text-[#aab3cc]">
-          Every campaign has ready-made heroes. No setup.
+          Every adventure has ready-made heroes. No setup.
         </p>
       </div>
       {isLoading ? (

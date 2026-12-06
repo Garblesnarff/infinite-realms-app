@@ -146,7 +146,7 @@ export function quotaExceededMessage(resetAt?: string): string {
           timeZoneName: 'short',
         })}.`
       : '';
-  return `You have used today's AI limit, so the DM cannot answer yet.${when} Your message is kept in the box; send it again after the reset.`;
+  return `You've reached today's story turn limit.${when} Send your message after the reset, or upgrade to Legend on your Account page for higher limits.`;
 }
 
 /**
@@ -1350,7 +1350,7 @@ export const useMessageHandlerLogic = ({
           ? quotaExceededMessage(error.resetAt)
           : combatIntentFailure
             ? 'The server could not complete that combat action. Please try again.'
-            : 'I encountered an issue processing your message. Let me try again, or you can rephrase your action if needed.';
+            : 'Something went wrong while processing your turn. Try sending your message again or rephrasing your action.';
 
       // Add a system error message to the conversation
       if (!sessionExpired && !networkError && !timedOut) {
@@ -1448,17 +1448,21 @@ export const useMessageHandlerLogic = ({
           : keyLimitOutage
             ? 'DM unavailable'
             : quotaExceeded
-              ? 'Daily AI limit reached'
+              ? 'Daily story turn limit reached'
               : combatIntentFailure
                 ? 'Combat action failed'
-                : 'Processing Error',
+                : timedOut
+                  ? 'Response timed out'
+                  : networkError
+                    ? 'Connection lost'
+                    : 'Could not process your turn',
         description: sessionExpired
           ? SESSION_EXPIRED_MESSAGE
           : keyLimitOutage
             ? DM_KEY_LIMIT_MESSAGE
             : quotaExceeded || combatIntentFailure
               ? recoveryMessage
-              : 'I had trouble responding to your message. The conversation has been restored and you can try again.',
+              : 'Something went wrong while processing your turn. Please try again.',
         variant: 'destructive',
       });
 

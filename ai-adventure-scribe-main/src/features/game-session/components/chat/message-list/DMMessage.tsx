@@ -325,9 +325,12 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
         {/* #88 label at the #228 12px floor (text-xs), not the ticket's 11px:
             the guard forbids sub-12px classes on the game screen. */}
         {isFirstInGroup && (
-          <div className="mb-1 text-xs font-semibold uppercase tracking-[.1em] text-infinite-gold [body.ir-table-look_&]:!text-[#2a1a0c]">
-            Dungeon Master
-          </div>
+          <abbr
+            title="Dungeon Master"
+            className="mb-1 text-xs font-semibold uppercase tracking-[.1em] text-infinite-gold [body.ir-table-look_&]:!text-[#2a1a0c]"
+          >
+            DM
+          </abbr>
         )}
         {sceneArt && (
           <SceneImageBand

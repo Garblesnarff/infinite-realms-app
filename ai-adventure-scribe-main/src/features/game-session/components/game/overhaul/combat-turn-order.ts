@@ -273,12 +273,12 @@ export function turnBarSub(
     return `Round ${round} · ${remaining} ${remaining === 1 ? 'attack' : 'attacks'} remaining`;
   }
   if (active.isPlayer && active.actionTaken) {
-    return `Round ${round} · action used · bonus action and move left`;
+    return `Round ${round} · action used · bonus action and movement left`;
   }
   if (active.isPlayer) {
     return enemyDistance
       ? `Round ${round} · ${enemyDistance.name} is ${enemyDistance.feet} ft away`
       : `Round ${round}`;
   }
-  return `Round ${round} · wait for it to act`;
+  return `Round ${round} · waiting for ${active.name}`;
 }

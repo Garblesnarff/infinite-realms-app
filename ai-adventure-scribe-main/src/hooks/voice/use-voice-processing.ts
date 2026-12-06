@@ -14,9 +14,12 @@ import type { VoiceSegment, AISegment } from '@/services/voice-routing';
 
 import { campaignIdFromGamePath, rememberVoiceCast } from '@/services/voice/npc-voice-cast-list';
 import { speakSegment } from '@/services/voice/speech-synthesis-voice';
-import { isStandardVoiceActive } from '@/services/voice/voice-mode-store';
+import { isStandardVoiceActive, markPremiumFailed } from '@/services/voice/voice-mode-store';
 import {
+  STANDARD_FALLBACK_NOTICE_DESCRIPTION,
   STANDARD_FALLBACK_NOTICE_TITLE,
+  STANDARD_VOICE_CONSENT_MESSAGE,
+  STANDARD_VOICE_CONSENT_NOTICE_DESCRIPTION,
   VOICE_PREPARE_TIMEOUT_MESSAGE,
   VOICE_PREPARE_TIMEOUT_MS,
 } from '@/services/voice/voice-prepare';
@@ -111,7 +114,26 @@ class VoicePrepareTimeoutError extends Error {
  * request is aborted and the prepare rejects with VOICE_PREPARE_TIMEOUT_MESSAGE.
  * A stop from the parent signal still cancels the prepare, as before.
  */
-function prepareSegment(
+async function prepareSegment(
+  segment: VoiceSegment,
+  parentSignal?: AbortSignal,
+  sessionId?: string,
+): Promise<VoiceSegment> {
+  const premiumExpected = !isStandardVoiceActive();
+  try {
+    return await prepareSegmentOnce(segment, parentSignal, sessionId);
+  } catch (error) {
+    // #1923: a premium prepare that outlived the timeout plays this line on Standard,
+    // and premium stays off for the retry window.
+    if (error instanceof VoicePrepareTimeoutError && premiumExpected && !parentSignal?.aborted) {
+      markPremiumFailed();
+      return prepareSegmentOnce(segment, parentSignal, sessionId);
+    }
+    throw error;
+  }
+}
+
+function prepareSegmentOnce(
   segment: VoiceSegment,
   parentSignal?: AbortSignal,
   sessionId?: string,
@@ -140,13 +162,20 @@ function prepareSegment(
 // Set once per page load: the player hears the Standard voice and is told once, not per clip.
 let standardFallbackAnnounced = false;
 
-function announceStandardFallbackOnce(toast: VoiceProcessingProps['toast']): void {
+function announceStandardFallbackOnce(
+  toast: VoiceProcessingProps['toast'],
+  description: string = STANDARD_FALLBACK_NOTICE_DESCRIPTION,
+): void {
   if (standardFallbackAnnounced) return;
   standardFallbackAnnounced = true;
   toast({
     title: STANDARD_FALLBACK_NOTICE_TITLE,
-    description: 'Premium voice did not answer for this message. Playing the standard voice.',
+    description,
   });
+}
+
+export function resetStandardFallbackAnnouncementForTests(): void {
+  standardFallbackAnnounced = false;
 }
 
 function createDeferred<T>(): {
@@ -245,6 +274,8 @@ export const useVoiceProcessing = ({
             const generated = await prepareSegment(segments[i], signal, sessionId);
             if (premiumExpected && generated.provider && generated.provider !== 'elevenlabs') {
               announceStandardFallbackOnce(toast);
+            } else if (premiumExpected && generated.error === STANDARD_VOICE_CONSENT_MESSAGE) {
+              announceStandardFallbackOnce(toast, STANDARD_VOICE_CONSENT_NOTICE_DESCRIPTION);
             }
             timings[i] = {
               requestMs: performance.now() - requestStartedAt,

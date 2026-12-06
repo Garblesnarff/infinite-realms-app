@@ -105,10 +105,20 @@ function clampImportance(value: unknown): number {
 /**
  * #353: normalize text for verbatim-quote verification. The model is asked to
  * copy the quote verbatim from the exchange; normalization tolerates only
- * case and whitespace differences, not paraphrase.
+ * case, whitespace and typography (curly or straight quotes, dash kinds, an
+ * ellipsis character), not paraphrase. DM text is typeset and models often
+ * return plain ASCII for it, so without this a true fact was dropped (#318).
+ * Both sides are normalized the same way, so no word can be added or changed.
  */
 function normalizeForQuoteMatch(text: string): string {
-  return text.toLowerCase().replace(/\s+/g, ' ').trim();
+  return text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\u2018\u2019\u201A\u201B\u2032\u00B4\u0060]/g, "'")
+    .replace(/[\u201C\u201D\u201E\u201F\u2033]/g, '"')
+    .replace(/[\u2010-\u2015\u2212]/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /**

@@ -5,12 +5,7 @@ import type { CampaignCardData } from './campaign-card-types';
 
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Z_INDEX } from '@/constants/z-index';
 import logger from '@/lib/logger';
 import { cn } from '@/lib/utils';
@@ -114,17 +109,17 @@ export const CampaignCardHoverPopup: React.FC<CampaignCardHoverPopupProps> = ({
                 size="sm"
                 variant="outline"
                 className="border-infinite-teal text-infinite-teal hover:bg-infinite-teal hover:text-infinite-dark"
-                aria-label={`Enter campaign management: ${campaign.name}`}
+                aria-label={`View campaign overview: ${campaign.name}`}
                 onClick={(e) => {
                   e.stopPropagation();
                   onEnter();
                 }}
               >
-                Enter
+                Details
               </Button>
             </TooltipTrigger>
             <TooltipContent side="bottom">
-              <p>Enter campaign management: {campaign.name}</p>
+              <p>View campaign overview: {campaign.name}</p>
             </TooltipContent>
           </Tooltip>
 

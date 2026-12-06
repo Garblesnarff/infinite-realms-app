@@ -23,7 +23,7 @@ export async function equipCharacterItem(
     { method: 'POST' },
   );
   if (!response.ok) {
-    throw new Error(`Unable to equip ${itemToken}.`);
+    throw new Error(`Unable to equip that item. Please try again.`);
   }
   const body = (await response.json().catch(() => null)) as { armorClass?: unknown } | null;
   return { armorClass: typeof body?.armorClass === 'number' ? body.armorClass : null };
