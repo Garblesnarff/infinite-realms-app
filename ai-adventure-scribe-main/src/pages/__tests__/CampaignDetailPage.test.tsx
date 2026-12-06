@@ -677,11 +677,21 @@ describe('CampaignDetailPage heroes (#89)', () => {
       },
     ]);
     renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'Start over from the beginning' }));
+    const startOver = await screen.findByRole('button', { name: 'Start over from the beginning' });
+    expect(state.listSessions).toHaveBeenCalledTimes(1);
+    fireEvent.click(startOver);
     expect(await screen.findByText('game page')).toBeInTheDocument();
     expect(state.listSessions).toHaveBeenCalledTimes(1);
     expect(state.seed).toHaveBeenCalledTimes(1);
-    expect(navTarget.search).toContain('new=true');
+    expect(state.seed).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 't1' }),
+      'camp9',
+      expect.any(Function),
+    );
+    const params = new URLSearchParams(navTarget.search);
+    expect(params.get('character')).toBe('char9');
+    expect(params.get('character')).not.toBe('old-hero');
+    expect(params.get('new')).toBe('true');
   });
 
   it('says "1 session" for a single estimated session', () => {
