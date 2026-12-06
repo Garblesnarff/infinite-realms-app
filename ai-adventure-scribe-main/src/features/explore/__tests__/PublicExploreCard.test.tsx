@@ -55,24 +55,34 @@ describe('PublicExploreCard (#1610, PublicExplore board)', () => {
   it('links to the campaign page with the board accessible name', () => {
     renderCard();
     const link = screen.getByRole('link', {
-      name: 'Abyssal Descent, Hard difficulty. Begin your journey',
+      name: 'Abyssal Descent, Hard difficulty. Explore adventure',
     });
     expect(link).toHaveAttribute('href', '/explore/abyssal-descent');
   });
 
-  it('shows the board copy: title, hook, meta line and "Begin your journey"', () => {
+  it('shows the board copy: title, hook, meta line and "Explore adventure"', () => {
     renderCard();
     expect(screen.getByRole('heading', { level: 2, name: 'Abyssal Descent' })).toBeInTheDocument();
     expect(
       screen.getByText('The party joins an expedition to descend the Infinite Chasm.'),
     ).toBeInTheDocument();
     expect(screen.getByText('Level 1 · 10–15 sessions')).toBeInTheDocument();
-    expect(screen.getByText('Begin your journey')).toBeInTheDocument();
+    expect(screen.getByText('Explore adventure')).toBeInTheDocument();
   });
 
-  it('does not show the boxed card copy ("Open the box", the target-number note)', () => {
+  it('shows hours for a one-shot whose stored session estimate is an hours range', () => {
+    renderCard({
+      ...campaign,
+      estimatedSessions: '2-4',
+      overview: '**Estimated Length:** One-shot — 1 session (2–4 hours)',
+    });
+    expect(screen.getByText(/Level 1 · .*2–4 hours/)).toBeInTheDocument();
+    expect(screen.queryByText(/2–4 sessions/)).not.toBeInTheDocument();
+  });
+
+  it('does not show the boxed card’s difficulty note or hero label', () => {
     renderCard();
-    expect(screen.queryByText('Open the box')).not.toBeInTheDocument();
+    expect(screen.queryByText(/dice roll targets start/)).not.toBeInTheDocument();
     expect(screen.queryByText(/target numbers/i)).not.toBeInTheDocument();
     expect(screen.queryByText('Ready-made heroes')).not.toBeInTheDocument();
   });
@@ -97,7 +107,7 @@ describe('PublicExploreCard (#1610, PublicExplore board)', () => {
     // The card uses a fixed 8:9 aspect ratio, and its width is fluid; the 44 px floor is met
     // at 390 px (358 px wide, 402 px tall) and at 1280 px (three columns of about 384 px).
     const link = screen.getByRole('link', {
-      name: 'Abyssal Descent, Hard difficulty. Begin your journey',
+      name: 'Abyssal Descent, Hard difficulty. Explore adventure',
     });
     expect(link.className).toContain('aspect-[8/9]');
     expect(link.className).toContain('block');
@@ -123,21 +133,29 @@ describe('PublicExploreCard helpers', () => {
   });
 
   it('builds the meta line from the fields the campaign has', () => {
-    expect(metaLineFor({ levelRange: '1', estimatedSessions: '8-10' })).toBe(
+    expect(metaLineFor({ levelRange: '1', estimatedSessions: '8-10', overview: null })).toBe(
       'Level 1 · 8–10 sessions',
     );
-    expect(metaLineFor({ levelRange: null, estimatedSessions: '5' })).toBe('5 sessions');
-    expect(metaLineFor({ levelRange: null, estimatedSessions: null })).toBe('');
+    expect(metaLineFor({ levelRange: null, estimatedSessions: '5', overview: null })).toBe(
+      '5 sessions',
+    );
+    expect(metaLineFor({ levelRange: null, estimatedSessions: null, overview: null })).toBe('');
   });
 
   it('says "1 session" for one session and "N sessions" otherwise', () => {
-    expect(metaLineFor({ levelRange: '1', estimatedSessions: '1' })).toBe('Level 1 · 1 session');
-    expect(metaLineFor({ levelRange: null, estimatedSessions: '1' })).toBe('1 session');
-    expect(metaLineFor({ levelRange: null, estimatedSessions: '2' })).toBe('2 sessions');
+    expect(metaLineFor({ levelRange: '1', estimatedSessions: '1', overview: null })).toBe(
+      'Level 1 · 1 session',
+    );
+    expect(metaLineFor({ levelRange: null, estimatedSessions: '1', overview: null })).toBe(
+      '1 session',
+    );
+    expect(metaLineFor({ levelRange: null, estimatedSessions: '2', overview: null })).toBe(
+      '2 sessions',
+    );
   });
 
   it('shows the played level for the glued Abyssal Descent span (7-10-11 is 7-11)', () => {
-    expect(metaLineFor({ levelRange: '7-10-11', estimatedSessions: '10-15' })).toBe(
+    expect(metaLineFor({ levelRange: '7-10-11', estimatedSessions: '10-15', overview: null })).toBe(
       'Level 7-11 · 10–15 sessions',
     );
   });

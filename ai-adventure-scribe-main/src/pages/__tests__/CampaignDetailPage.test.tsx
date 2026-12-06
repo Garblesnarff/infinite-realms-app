@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { HelmetProvider } from 'react-helmet-async';
 import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -400,6 +400,62 @@ describe('CampaignDetailPage difficulty chip and hard-campaign note (#1432 item 
   });
 });
 
+describe('CampaignDetailPage banner (PublicCampaign board)', () => {
+  it('shows genre, difficulty, level and length as chips over the banner art', () => {
+    state.campaign = campaign({
+      genre: ['Horror', 'Survival'],
+      difficulty: 'hard',
+      levelRange: '1-1',
+      estimatedSessions: '10-15',
+      tone: ['terrifying', 'claustrophobic', 'sanity-breaking'],
+      bannerImageUrl: 'https://example.test/abyss.jpg',
+    });
+    renderPage();
+
+    const banner = screen.getByTestId('campaign-banner');
+    const chips = within(within(banner).getByRole('list', { name: 'About this campaign' }))
+      .getAllByRole('listitem')
+      .map((chip) => [chip.textContent, chip.style.color]);
+    expect(chips).toEqual([
+      ['Horror', 'rgb(234, 238, 250)'],
+      ['Survival', 'rgb(234, 238, 250)'],
+      ['Hard', 'rgb(239, 138, 138)'],
+      ['Level 1', 'rgb(243, 222, 176)'],
+      ['10-15 sessions', 'rgb(243, 222, 176)'],
+    ]);
+    expect(within(banner).getByRole('heading', { level: 1 })).toHaveTextContent(
+      'The Eternal Feast',
+    );
+    expect(
+      within(banner).getByText('Terrifying · Claustrophobic · Sanity-breaking'),
+    ).toBeInTheDocument();
+    expect(within(banner).getByRole('img', { name: 'The Eternal Feast artwork' })).toHaveAttribute(
+      'src',
+      'https://example.test/abyss.jpg',
+    );
+  });
+
+  it('draws a gold difficulty chip for a campaign that is not Hard, and no chip list when there is nothing to show', () => {
+    state.campaign = campaign({ difficulty: 'medium' });
+    const { unmount } = renderPage();
+    expect(screen.getByText('Medium').style.color).toBe('rgb(243, 222, 176)');
+    unmount();
+
+    state.campaign = campaign({ difficulty: ' ' });
+    renderPage();
+    expect(screen.queryByRole('list', { name: 'About this campaign' })).toBeNull();
+  });
+
+  it('ends on the board footer line with the year', () => {
+    state.campaign = campaign({});
+    renderPage();
+
+    expect(screen.getByRole('contentinfo')).toHaveTextContent(
+      `© ${new Date().getFullYear()} Infinite Realms. All rights reserved.`,
+    );
+  });
+});
+
 describe('CampaignDetailPage heroes (#89)', () => {
   it('starts the chosen Table hero through the existing play flow', async () => {
     document.body.classList.add('ir-table-look');
@@ -487,9 +543,12 @@ describe('CampaignDetailPage heroes (#89)', () => {
 
     expect(screen.getByRole('heading', { name: 'The Eternal Feast' })).toBeInTheDocument();
     expect(screen.getByText('A feast that never ends.')).toBeInTheDocument();
-    expect(screen.getByText('← All campaigns')).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('campaign-banner')).getByRole('link', { name: 'All campaigns' }),
+    ).toHaveAttribute('href', '/explore');
     expect(screen.getByText('2 Hero')).toBeInTheDocument();
-    expect(screen.getByText('Tone: dark, mystery')).toBeInTheDocument();
+    // PublicCampaign board: tone is the line under the title, not a meta segment.
+    expect(screen.getByText('Dark · Mystery')).toBeInTheDocument();
   });
 
   it('renders the hero card with server-rule HP/AC for a level-1 fighter', () => {
@@ -1006,7 +1065,7 @@ describe('CampaignDetailPage heroes (#89)', () => {
 
     expect(screen.getByText('Heroes for this campaign are not ready yet.')).toBeInTheDocument();
     expect(screen.getByText('Try one of the other campaigns.')).toBeInTheDocument();
-    expect(screen.getByText('All campaigns')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'All campaigns' })).toBeInTheDocument();
   });
 
   it('shows skeleton cards while heroes load, with the header visible', () => {
@@ -1080,8 +1139,10 @@ describe('CampaignDetailPage document title (#1605)', () => {
       state.campaign = campaign({});
       renderPage();
 
-      expect(screen.getByText('← All campaigns')).toHaveClass('min-h-11');
-      const footerText = screen.getByText(/Where Every Choice Shapes Destiny/);
+      expect(
+        within(screen.getByTestId('campaign-banner')).getByRole('link', { name: 'All campaigns' }),
+      ).toHaveClass('min-h-11');
+      const footerText = screen.getByText(/All rights reserved\./);
       expect(footerText.querySelector('a')).toHaveClass('min-h-11');
     });
   });
