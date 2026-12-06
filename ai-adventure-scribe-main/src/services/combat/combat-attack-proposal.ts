@@ -2,7 +2,6 @@ import type {
   ClientCombatIntent,
   CombatRefusalDetails,
 } from '@/services/combat/combat-action-executor';
-
 import type { PendingSmiteChoice } from '@/types/combat';
 
 import { logServerRequestId } from '@/infrastructure/api/request-id-log';

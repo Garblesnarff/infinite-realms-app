@@ -1,5 +1,5 @@
-import type { PendingSmiteChoice } from '@/types/combat';
 import type { StructuredCombatAction } from '@/services/combat/combat-action-executor';
+import type { PendingSmiteChoice } from '@/types/combat';
 
 import { SessionExpiredError } from '@/infrastructure/api/rest-client';
 import logger from '@/lib/logger';

@@ -250,6 +250,7 @@ describeWithDb('Divine Smite on a melee hit (#1362)', () => {
   const submitChoiceIntent = (
     intent: Parameters<typeof postHitSmiteBody>[0],
     requestId = crypto.randomUUID(),
+    phase?: 'propose',
   ) =>
     app!.handle(
       new Request(`http://localhost/v1/combat/${encounterId}/intent`, {
@@ -259,7 +260,7 @@ describeWithDb('Divine Smite on a melee hit (#1362)', () => {
           'content-type': 'application/json',
           'x-request-id': requestId,
         },
-        body: JSON.stringify(postHitSmiteBody(intent, 1_700_000_000_000)),
+        body: JSON.stringify({ ...postHitSmiteBody(intent, 1_700_000_000_000), phase }),
       }),
     );
 
@@ -308,7 +309,10 @@ describeWithDb('Divine Smite on a melee hit (#1362)', () => {
     );
     expect(active.status).toBe(200);
     expect((await active.json()).smiteChoice).toEqual(choice);
-    const second = await submitChoiceIntent(postHitSmiteAttack(paladinId, orcId, 1));
+    const anotherAttack = postHitSmiteAttack(paladinId, orcId, 1);
+    const proposal = await submitChoiceIntent(anotherAttack, crypto.randomUUID(), 'propose');
+    expect((await proposal.json()).proposal.smiteChoice).toEqual(choice);
+    const second = await submitChoiceIntent(anotherAttack);
     expect((await second.json()).result.smiteChoice).toEqual(choice);
     expect(await orcHp()).toBe(ORC_START_HP);
   });
