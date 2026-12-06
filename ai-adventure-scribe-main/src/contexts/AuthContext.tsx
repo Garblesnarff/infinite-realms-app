@@ -438,6 +438,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       logger.info('Access token expiring soon, refreshing...');
       let newTokens: Awaited<ReturnType<typeof refreshAccessTokenOnce>> = null;
+      let scheduledRetry = false;
       try {
         newTokens = await refreshAccessTokenOnce(
           activeSession.refresh_token,
@@ -446,15 +447,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } catch (error) {
         // #565: transport and temporary HTTP failures are not auth verdicts.
         // Keep the session and back off so every tab does not hammer a
-        // recovering refresh endpoint once per second.
+        // recovering refresh endpoint once per second. Any other rejection
+        // uses that same backoff. A null delay would fall through to a 1s
+        // retry while the token is already due.
         if (
-          error instanceof TokenRefreshTransportError ||
-          error instanceof TokenRefreshTransientError
+          !(
+            error instanceof TokenRefreshTransportError ||
+            error instanceof TokenRefreshTransientError
+          )
         ) {
-          scheduleTransientRetry();
-        } else {
           logger.error('Unexpected token refresh rejection:', { error });
         }
+        scheduleTransientRetry();
+        scheduledRetry = true;
       }
 
       if (newTokens) {
@@ -474,10 +479,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       } else if (isSessionEnded()) {
         endSession();
+      } else if (!scheduledRetry) {
+        // TokenService returns null for a non-terminal error that is not
+        // invalid_grant. That is not a success and must not retry every second.
+        scheduleTransientRetry();
       }
     };
 
     let refreshTimer: number | null = null;
+    let disposed = false;
     let transientFailureCount = 0;
     let transientPaused = false;
     let retryDelayMs: number | null = null;
@@ -502,6 +512,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       retryDelayMs = TOKEN_REFRESH_RETRY_INITIAL_MS;
     };
     const scheduleRefreshCheck = (): void => {
+      if (disposed) return;
       if (refreshTimer !== null) window.clearTimeout(refreshTimer);
       if (transientPaused) {
         refreshTimer = null;
@@ -542,6 +553,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     return () => {
+      disposed = true;
       rearmTransientRefreshRef.current = () => {};
       if (refreshTimer !== null) window.clearTimeout(refreshTimer);
       window.removeEventListener('focus', handleFocus);

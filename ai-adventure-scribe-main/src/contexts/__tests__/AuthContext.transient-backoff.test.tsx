@@ -366,4 +366,77 @@ describe('AuthContext transient refresh backoff (#33)', () => {
     expect(probeState().userEmail).toBe('player@example.com');
     expect(probeState().sessionEnded).toBe(false);
   });
+
+  it('backs off a non-terminal refresh error instead of retrying every second', async () => {
+    const expiringToken = tokenWithExpiry(360);
+    installSession(expiringToken);
+    const fetchMock = global.fetch as unknown as ReturnType<typeof vi.fn>;
+    fetchMock.mockImplementation((url: string) => {
+      if (String(url).includes('/api/trpc/auth.me')) {
+        return Promise.resolve(jsonResponse(200, signedIn));
+      }
+      if (String(url).includes('/v1/auth/refresh')) {
+        refreshAttempts += 1;
+        return Promise.reject(new Error('boom'));
+      }
+      return Promise.resolve(jsonResponse(404));
+    });
+
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    );
+    await flush();
+    const refreshDelay = getTokenExpiry(expiringToken)! - 2 * 60 * 1000 - Date.now();
+    await advance(refreshDelay);
+    await advance(100);
+    expect(refreshAttempts).toBe(1);
+    expect(probeState().sessionEnded).toBe(false);
+    expect(probeState().userEmail).toBe('player@example.com');
+
+    await advance(1_500);
+    expect(refreshAttempts).toBe(1);
+    await advance(1_000);
+    expect(refreshAttempts).toBe(2);
+  });
+
+  it('does not arm a refresh timer when the refresh resolves after unmount', async () => {
+    let release: (response: Response) => void = () => {};
+    const expiringToken = tokenWithExpiry(360);
+    installSession(expiringToken);
+    const fetchMock = global.fetch as unknown as ReturnType<typeof vi.fn>;
+    fetchMock.mockImplementation((url: string) => {
+      if (String(url).includes('/api/trpc/auth.me')) {
+        return Promise.resolve(jsonResponse(200, signedIn));
+      }
+      if (String(url).includes('/v1/auth/refresh')) {
+        refreshAttempts += 1;
+        return new Promise<Response>((resolve) => {
+          release = resolve;
+        });
+      }
+      return Promise.resolve(jsonResponse(404));
+    });
+
+    const view = render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    );
+    await flush();
+    const refreshDelay = getTokenExpiry(expiringToken)! - 2 * 60 * 1000 - Date.now();
+    await advance(refreshDelay);
+    await advance(100);
+    expect(refreshAttempts).toBe(1);
+
+    view.unmount();
+    await act(async () => {
+      release(jsonResponse(502));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await advance(10_000);
+    expect(refreshAttempts).toBe(1);
+  });
 });
