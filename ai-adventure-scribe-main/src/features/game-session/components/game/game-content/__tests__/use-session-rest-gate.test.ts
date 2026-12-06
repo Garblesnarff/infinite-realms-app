@@ -11,9 +11,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useSessionRestGate, type SessionRestGate } from '../use-session-rest-gate';
 
+import type * as RestApiModule from '@/services/rest-api';
 import type { Character } from '@/types/character';
 
-vi.mock('@/services/rest-api', () => ({
+vi.mock('@/services/rest-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof RestApiModule>()),
   restApi: { longRest: vi.fn() },
 }));
 vi.mock('@/services/character-loader', () => ({
@@ -24,7 +26,7 @@ vi.mock('@/lib/logger', () => ({
 }));
 
 import { characterLoaderService } from '@/services/character-loader';
-import { restApi } from '@/services/rest-api';
+import { restApi, RestRefusedError } from '@/services/rest-api';
 
 const characterAt = (current: number | null, maximum: number | null): Character =>
   ({
@@ -146,6 +148,23 @@ describe('useSessionRestGate (#1239)', () => {
     });
     expect(result.current.showPrompt).toBe(true);
     expect(result.current.resting).toBe(false);
+    expect(characterLoaderService.loadCharacterWithSpells).not.toHaveBeenCalled();
+  });
+
+  it('keeps the rest prompt and shows the refusal reason supplied by the server', async () => {
+    vi.mocked(restApi.longRest).mockRejectedValue(
+      new RestRefusedError('A long rest requires at least 1 hit point to grant its benefits.'),
+    );
+    const { result } = renderGate();
+
+    await act(async () => {
+      result.current.restFirst();
+    });
+
+    expect(result.current.restError).toBe(
+      'A long rest requires at least 1 hit point to grant its benefits.',
+    );
+    expect(result.current.showPrompt).toBe(true);
     expect(characterLoaderService.loadCharacterWithSpells).not.toHaveBeenCalled();
   });
 
