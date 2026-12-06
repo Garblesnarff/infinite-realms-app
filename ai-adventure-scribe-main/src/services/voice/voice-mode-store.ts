@@ -215,7 +215,24 @@ export function isAiVoiceNoticeDismissed(): boolean {
   }
 }
 
-export function dismissAiVoiceNotice(): void {
+/**
+ * What to run once the player presses OK: the Listen or Preview that opened the notice, so the
+ * line plays with no second click (#1941). Set by the code that asks for the notice.
+ */
+let consentResume: (() => void) | null = null;
+
+/** The latest play request, run by OK if a download notice is asked for before then. */
+export function setStandardConsentResume(resume: (() => void) | null): void {
+  consentResume = resume;
+}
+
+/**
+ * Accept the AI-voice notice. OK replays the request that opened the notice. A Listen on the
+ * Standard voice passes `resume: false`: that click is the request, so nothing is replayed.
+ */
+export function dismissAiVoiceNotice(options?: { resume?: boolean }): void {
+  const resume = options?.resume !== false && status.standardConsentPending ? consentResume : null;
+  consentResume = null;
   try {
     if (typeof window === 'undefined') return;
     window.localStorage.setItem(AI_VOICE_NOTICE_KEY, '1');
@@ -228,6 +245,8 @@ export function dismissAiVoiceNotice(): void {
   if (status.standardConsentPending || status.noticeDeclined) {
     update({ standardConsentPending: false, noticeDeclined: false });
   }
+  // After the state above, so the replayed request finds the gate open.
+  if (resume) setTimeout(resume, 0);
 }
 
 /**
@@ -236,6 +255,7 @@ export function dismissAiVoiceNotice(): void {
  * shows the notice again (needsStandardVoiceConsent).
  */
 export function declineAiVoiceNotice(): void {
+  consentResume = null;
   write('sessionStorage', AI_NOTICE_DECLINED_KEY, true);
   update({ noticeDeclined: true, standardConsentPending: false });
 }
@@ -264,6 +284,7 @@ export function needsStandardVoiceConsent(options?: { previewClick?: boolean }):
 }
 
 /** Show the AI-voice notice: a line wanted the Standard voice and the download is not accepted. */
-export function requestStandardVoiceConsent(): void {
+export function requestStandardVoiceConsent(resume?: () => void): void {
+  if (resume) consentResume = resume;
   if (!status.standardConsentPending) update({ standardConsentPending: true });
 }

@@ -62,7 +62,12 @@ export const AiVoiceNotice: React.FC = () => {
           stays on this device.
         </span>
         <span className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" variant="secondary" onClick={dismissAiVoiceNotice}>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => dismissAiVoiceNotice()}
+          >
             OK
           </Button>
           <Button type="button" size="sm" variant="ghost" onClick={declineAiVoiceNotice}>

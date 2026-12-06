@@ -101,9 +101,7 @@ describe('NPC voice preview and the AI-voice notice (#1941)', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'OK' }));
     });
-    expect(loads()).toBe(0);
-
-    await act(async () => previewNpcVoice('fena'));
+    // OK previews the voice that opened the notice, with no second click.
     await waitFor(() => expect(loads()).toBe(1));
     await waitFor(() => expect(played).toContain('blob:preview'));
   });

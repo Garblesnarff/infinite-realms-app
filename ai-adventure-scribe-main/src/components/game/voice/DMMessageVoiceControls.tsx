@@ -79,7 +79,9 @@ export const DMMessageVoiceControls: React.FC<DMMessageVoiceControlsProps> = Rea
           // A Listen on the Standard voice accepts the notice. A Listen on premium does not: if
           // premium fails, the notice must still show before the download (#1923).
           // After "Not now" it does not either: the notice shows again first (#1941).
-          if (isStandardVoiceActive() && !isAiVoiceNoticeDeclined()) dismissAiVoiceNotice();
+          if (isStandardVoiceActive() && !isAiVoiceNoticeDeclined()) {
+            dismissAiVoiceNotice({ resume: false });
+          }
           // Extract narrative content to exclude options from TTS
           const narrativeText = extractNarrativeContent(messageText);
           playMessage(messageId, narrativeText, narrationSegments);

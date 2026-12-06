@@ -15,7 +15,8 @@ export async function previewNpcVoice(voiceId: string): Promise<void> {
   if (typeof Audio === 'undefined') return;
   // A Preview click is no acceptance of the ~90 MB download: the notice shows first (#1941).
   if (needsStandardVoiceConsent({ previewClick: true })) {
-    requestStandardVoiceConsent();
+    // OK previews this voice, with no second click.
+    requestStandardVoiceConsent(() => void previewNpcVoice(voiceId));
     return;
   }
   // Created and started in this turn, before the await, so the click still owns playback.
