@@ -6,7 +6,7 @@ import type { Dispatch } from 'react';
 
 import logger from '@/lib/logger';
 import { characterLoaderService } from '@/services/character-loader';
-import { restApi } from '@/services/rest-api';
+import { restApi, RestRefusedError } from '@/services/rest-api';
 import { getCharacterSheetHitPoints } from '@/utils/character/character-sheet-hit-points';
 
 /**
@@ -121,7 +121,11 @@ export function useSessionRestGate({
         setDismissed(true);
       } catch (error) {
         logger.warn('[SessionRestGate] Long rest failed', error);
-        setRestError('Could not complete your rest. Please try again.');
+        setRestError(
+          error instanceof RestRefusedError
+            ? error.message
+            : 'Could not complete your rest. Please try again.',
+        );
       } finally {
         setResting(false);
       }
