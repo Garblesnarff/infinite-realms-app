@@ -92,7 +92,7 @@ export const launchPageContent = {
         cadence: 'forever',
         description: 'Everything you need to start your first campaign.',
         features: [
-          'Up to 15 DM messages a day',
+          'Up to 15 story turns a day',
           '1 AI image a day',
           'Standard narration voices',
           'Characters who remember your choices',
@@ -106,7 +106,7 @@ export const launchPageContent = {
         description:
           'Legend adds custom hero creation, heroes you can keep across adventures, higher daily limits, and premium voices.',
         features: [
-          'Up to 40 DM messages a day',
+          'Up to 40 story turns a day',
           'Up to 2 AI images a day',
           'Premium voice narration · 60 minutes a month',
           'Everything in Free',
