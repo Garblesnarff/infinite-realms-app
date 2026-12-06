@@ -9,6 +9,7 @@
  * here; the refusal check below owns the 2014 5e slot rules.
  */
 
+import { STORY_CAST_LINE_CONTEXT } from '../../../../shared/story-cast-line.js';
 import { resolveCatalogSpell } from '../../data/spellData.js';
 import { logger } from '../../lib/logger.js';
 import { slotUsageAtOrAfter } from '../spell-slots/slot-usage-time.js';
@@ -170,6 +171,13 @@ export async function spendStorySpellSlots(input: {
       });
     }
   }
+  await postStoryCastLines({
+    userId,
+    sessionId,
+    since: message?.createdAt ?? null,
+    casts,
+    outcomes,
+  });
   for (const [spellName, outcome] of outcomes) {
     logger.info({
       msg: 'DM_STORY_SLOT_SPEND',
@@ -197,6 +205,66 @@ export async function spendStorySpellSlots(input: {
         name: catalog.name,
         id: catalog.id,
       });
+    }
+  }
+}
+
+/**
+ * #1872: the engine line of a story cast, as a story Lay on Hands has one: a system row in the
+ * chat ("Magic Missile: 1st-level slot spent, 1 of 2 left."). A cast that spent no slot says so
+ * (a cantrip, a ritual). A replayed message (`already_spent`), a dice-roll report and a cast with
+ * no slot row print nothing new: the first spend posted its line, and the id seed is the same.
+ */
+async function postStoryCastLines(input: {
+  userId: string;
+  sessionId: string;
+  since: Date | null;
+  casts: AllowedCasts;
+  outcomes: Map<string, string>;
+}): Promise<void> {
+  const { userId, sessionId, since, casts, outcomes } = input;
+  for (const [spellName, outcome] of outcomes) {
+    try {
+      const catalog = resolveCatalogSpell(spellName, spellName);
+      const name = catalog?.name ?? spellName;
+      let text: string | null = null;
+      if (outcome === 'cantrip') text = `${name}: cantrip, no slot spent.`;
+      else if (outcome === 'ritual') text = `${name}: cast as a ritual, no slot spent.`;
+      else if (outcome === 'spent') {
+        const level = catalog?.level ?? (await storedSpellLevel(spellName));
+        if (level === null) continue;
+        const { db } = await import('../../../../db/client');
+        const { and, eq } = await import('drizzle-orm');
+        const { characterSpellSlots } = await import('../../../../db/schema/index');
+        const [slot] = await db
+          .select({
+            totalSlots: characterSpellSlots.totalSlots,
+            usedSlots: characterSpellSlots.usedSlots,
+          })
+          .from(characterSpellSlots)
+          .where(
+            and(
+              eq(characterSpellSlots.characterId, casts.character.id),
+              eq(characterSpellSlots.spellLevel, level),
+            ),
+          )
+          .limit(1);
+        text = slot
+          ? `${name}: ${ordinal(level)}-level slot spent, ${Math.max(0, slot.totalSlots - slot.usedSlots)} of ${slot.totalSlots} left.`
+          : `${name}: ${ordinal(level)}-level slot spent.`;
+      }
+      if (!text) continue;
+      const { postEngineChatLine } = await import('../engine-chat-line.js');
+      await postEngineChatLine({
+        sessionId,
+        userId,
+        idSeed: `story-cast:${sessionId}:${since ? since.toISOString() : 'none'}:${casts.character.id}:${name}`,
+        text,
+        context: { ...STORY_CAST_LINE_CONTEXT },
+      });
+    } catch (error) {
+      // The slot already moved: a lost line must not fail the spend.
+      logger.warn({ msg: 'DM_STORY_CAST_LINE_FAILED', sessionId, spellName, error });
     }
   }
 }

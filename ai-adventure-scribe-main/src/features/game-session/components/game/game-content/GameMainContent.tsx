@@ -23,7 +23,7 @@ import {
   useOpenStoryMapCampaign,
 } from '../../story-map/story-map-state';
 import { StoryMapPanel } from '../../story-map/StoryMapPanel';
-import { refreshStoryMap, useStoryMapAvailable } from '../../story-map/useStoryMap';
+import { refreshStoryMap, useStoryMap } from '../../story-map/useStoryMap';
 import { requestMapMoveMode } from '../../tactical/map-move-mode';
 import { TacticalMapBoard } from '../../tactical/TacticalMapBoard';
 import { useTacticalMapContext } from '../../tactical/TacticalMapProvider';
@@ -398,7 +398,11 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
     // #1754: no map button unless the server returns a map for this campaign. Player-made
     // campaigns, other users' campaigns and any failed load all leave the plaque plain.
     const mapCampaignId = sessionData.starter_campaign_id ? campaignIdForHandler : null;
-    const storyMapAvailable = useStoryMapAvailable(mapCampaignId ?? null);
+    const storyMap = useStoryMap(mapCampaignId ?? null);
+    const storyMapAvailable = storyMap.status === 'ready';
+    // #1878: with a story map, the plaque names the map's current place; chat messages often
+    // carry no location. Without one it keeps the newest message's location.
+    const plaqueLocation = storyMap.view?.current?.name ?? sceneLocation;
     // #1884: the left rail offers the region map too; it is a separate tree (GameLayout).
     React.useEffect(() => {
       setSessionStoryMapCampaign(mapCampaignId ?? null);
@@ -555,7 +559,7 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
               <SceneHeader
                 title={overhaul.scene.title}
                 tableExtra={<InspirationCoin />}
-                location={sceneLocation}
+                location={plaqueLocation}
                 party={overhaul.party}
                 combat={overhaul.combat}
                 blurb={showSceneBlurb ? overhaul.scene.blurb : undefined}

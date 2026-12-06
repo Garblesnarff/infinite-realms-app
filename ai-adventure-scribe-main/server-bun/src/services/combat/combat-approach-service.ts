@@ -228,7 +228,6 @@ export function describeUnreachableApproach(
   actorLabel: string,
   targetLabel: string,
   result: Extract<ApproachResult, { kind: 'unreachable' }>,
-  _intent: string,
 ): string {
   const blocker = result.blockingCell
     ? ` (${result.blockingObstacle ?? 'obstacle'} at ${result.blockingCell.x},${result.blockingCell.y})`
@@ -364,12 +363,7 @@ async function resolveRepeatUnreachableApproach(params: {
       reachFeet: weapon.normalRange,
       reason: actor.movementRemaining <= 0 ? 'movement_exhausted' : 'no_reachable_adjacent_cell',
     };
-    const narrative = describeUnreachableApproach(
-      actorLabel,
-      targetLabel,
-      approach,
-      `an attack with its ${weapon.name}`,
-    );
+    const narrative = describeUnreachableApproach(actorLabel, targetLabel, approach);
     combatLogger.info(
       { sessionId, actorId, targetId, ...approach },
       '[tactical] attack resolved as movement: repeat proposal cannot re-plan',
@@ -394,12 +388,7 @@ async function resolveRepeatUnreachableApproach(params: {
     ...(plan.blockingObstacle ? { blockingObstacle: plan.blockingObstacle } : {}),
     reason,
   };
-  const narrative = describeUnreachableApproach(
-    actorLabel,
-    targetLabel,
-    approach,
-    `an attack with its ${weapon.name}`,
-  );
+  const narrative = describeUnreachableApproach(actorLabel, targetLabel, approach);
   combatLogger.info(
     { sessionId, actorId, targetId, ...approach },
     "[tactical] attack resolved as movement: repeat proposal reuses this turn's unreachable resolution",
@@ -467,12 +456,7 @@ export async function decideAttackApproach(params: {
     return { movementOnly: false, attackType };
   }
 
-  const narrative = describeUnreachableApproach(
-    actorLabel,
-    targetLabel,
-    approach,
-    `an attack with its ${weapon.name}`,
-  );
+  const narrative = describeUnreachableApproach(actorLabel, targetLabel, approach);
   // The DM asked for a strike the board does not permit. It gets the movement it implicitly
   // asked for, plus a plain statement of what happened, rather than a silent no-op. The
   // marker lands in the same save as the fact (#1802), so a retried proposal reuses this

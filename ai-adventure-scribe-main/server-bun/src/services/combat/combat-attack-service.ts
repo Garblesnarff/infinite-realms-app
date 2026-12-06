@@ -281,12 +281,12 @@ export async function maybeStartConcentrationOnCast(
   resolution: unknown,
   spell: { id: string; name: string; concentration?: boolean | null },
   characterId: string | null | undefined,
-  targetId?: string | null,
+  targets?: string | null | readonly string[],
 ): Promise<boolean> {
   if (!spell.concentration || !characterId) return false;
   if (!resolution || typeof resolution !== 'object') return false;
   const { startConcentration } = await import('./concentration-service.js');
-  await startConcentration(characterId, { name: spell.name, id: spell.id }, targetId ?? null);
+  await startConcentration(characterId, { name: spell.name, id: spell.id }, targets ?? null);
   return true;
 }
 
@@ -864,6 +864,7 @@ export class CombatAttackService {
 
     const weaponInUse = weaponAtDistance(weapon, geometry?.distanceFeet);
     const attackTypeInUse = weaponInUse !== weapon ? 'melee' : input.attackType;
+    const isMeleeWeaponAttack = attackTypeInUse === 'melee' && !weaponInUse.ranged;
 
     if (!rules.legal) {
       if (rules.refusal === 'out_of_range') {
@@ -884,7 +885,6 @@ export class CombatAttackService {
     if (input.divineSmiteSlotLevel !== undefined) {
       const slotLevel = input.divineSmiteSlotLevel;
       const attackerIsPaladin = !!attackerClassName?.toLowerCase().includes('paladin');
-      const isMeleeWeaponAttack = attackTypeInUse === 'melee' && !weaponInUse.ranged;
       // The slot row is read only once the Paladin and melee checks pass, so a refused attack
       // writes no row. It is the row the spend reads, derived from class progression when
       // missing (#2459), so the check and useSpellSlot never disagree on where a slot lives.
@@ -1197,6 +1197,10 @@ export class CombatAttackService {
             // crit against a downed creature costs it two death-save failures rather than
             // one, and the per-hit safety cap treats a crit differently from an ordinary hit.
             isCriticalHit: isCrit,
+            knockout:
+              input.knockout === true &&
+              attackerData.participant.participantType === 'player' &&
+              isMeleeWeaponAttack,
           },
           userId,
           targetParticipant,
@@ -1859,7 +1863,7 @@ export class CombatAttackService {
 
         // #754: Hex is a no-damage bonus-action curse. The engine acknowledges the cast here;
         // the shared path below spends the slot and claims the bonus action (castingTime is
-        // "1 bonus action"), and resolveSpellAttack starts concentration on targetIds[0] when
+        // "1 bonus action"), and resolveSpellAttack starts concentration when
         // it returns. The 1d6 necrotic rider is added by later hits, not by this cast.
         if (spell.id === 'hex') {
           return {
@@ -2121,6 +2125,10 @@ export class CombatAttackService {
                   ignoreResistances: true, // Already applied in damage calculation
                   ignoreImmunities: true, // Already applied in damage calculation
                   isCriticalHit: spellIsCrit,
+                  knockout:
+                    input.knockout === true &&
+                    casterData.participant.participantType === 'player' &&
+                    spell.attackType === 'melee',
                 },
                 userId,
                 targetParticipant,
@@ -2355,12 +2363,12 @@ export class CombatAttackService {
       throw error;
     });
     // #709: a successfully cast concentration spell starts concentration (2014).
-    // #754: the target is stored too, so Hex's rider knows which participant it applies to.
+    // Hex tracks one cursed creature, while Bless tracks its recipients.
     await maybeStartConcentrationOnCast(
       resolution,
       spell,
       casterData.participant.characterId,
-      targetIds[0] ?? null,
+      isPlayerCombatBuffSpell(spell) ? targetIds : (targetIds[0] ?? null),
     );
     return resolution;
   }

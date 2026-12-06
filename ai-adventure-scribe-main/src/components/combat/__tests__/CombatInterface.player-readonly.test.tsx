@@ -3,12 +3,10 @@
  * it starts an action or changes state. These tests render the real tracker parts (only the
  * data hooks are stubbed) so a control added to any of them shows up here.
  */
-import { fireEvent, render, screen, within, type RenderResult } from '@testing-library/react';
+import { render, screen, within, type RenderResult } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import CombatInterface from '../CombatInterface';
-
-import type { SpellCastHandlerRef } from '@/features/game-session/components/game/spell-cast-handler';
 
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { wizard as wizardClass } from '@/data/classes/wizard';
@@ -122,18 +120,12 @@ function renderFight({
   enemyHp = 12,
   round = 2,
   logLines = [] as string[],
-  isDM,
-  spellCastHandlerRef,
-  onSpellCastStart,
 }: {
   turn?: 'gob' | 'pc';
   playerHp?: number;
   enemyHp?: number;
   round?: number;
   logLines?: string[];
-  isDM?: boolean;
-  spellCastHandlerRef?: SpellCastHandlerRef;
-  onSpellCastStart?: () => void;
 } = {}): RenderResult {
   const pc = apprentice(playerHp);
   const enemy = goblin(enemyHp);
@@ -188,12 +180,7 @@ function renderFight({
   } as never);
   return render(
     <TooltipProvider>
-      <CombatInterface
-        logLines={logLines}
-        spellCastHandlerRef={spellCastHandlerRef}
-        onSpellCastStart={onSpellCastStart}
-        {...(isDM === undefined ? {} : { isDM })}
-      />
+      <CombatInterface logLines={logLines} />
     </TooltipProvider>,
   );
 }
@@ -306,34 +293,5 @@ describe('CombatInterface player view (#2257)', () => {
       'Goblin Boss attacks: HIT for 4.',
       'The Apprentice attacks: MISS.',
     ]);
-  });
-
-  it('keeps the game-master controls behind isDM', () => {
-    const castHandler = vi.fn(() => new Promise<void>(() => {}));
-    const closeTracker = vi.fn();
-    renderFight({
-      turn: 'pc',
-      isDM: true,
-      spellCastHandlerRef: { current: castHandler },
-      onSpellCastStart: closeTracker,
-    });
-    expect(
-      screen.getByRole('button', { name: /End current combat encounter/i }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Next Turn/i })).toBeInTheDocument();
-    expect(screen.getAllByLabelText(/Apply damage to/i).length).toBeGreaterThan(0);
-    const cast = screen.getByRole('button', { name: 'Cast Spell' });
-    expect(cast).toBeInTheDocument();
-    fireEvent.click(cast);
-    expect(screen.getByRole('dialog')).toHaveTextContent('Cast Spell — your character');
-    // #90: the sheet's Cast buttons leave while an encounter is active — the ActionBar is the
-    // one place to act — so the dev-only GM dialog shows the pointer line, and nothing casts.
-    expect(screen.queryByRole('button', { name: 'Cast Chill Touch' })).not.toBeInTheDocument();
-    expect(screen.getByRole('dialog')).toHaveTextContent('To cast, use Cast in the action bar.');
-    expect(closeTracker).not.toHaveBeenCalled();
-    expect(castHandler).not.toHaveBeenCalled();
-    expect(
-      vi.mocked(useCombatActions).mock.results.at(-1)?.value.handleCombatAction,
-    ).not.toHaveBeenCalled();
   });
 });

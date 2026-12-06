@@ -34,6 +34,8 @@ const TOKEN_REFRESH_MARGIN_MS = 2 * 60 * 1000;
 const TOKEN_REFRESH_RETRY_INITIAL_MS = 2 * 1000;
 const TOKEN_REFRESH_RETRY_MAX_MS = 60 * 1000;
 const TOKEN_REFRESH_RETRY_JITTER_MS = 500;
+/** Transient failures stop here. The next user action starts the sequence again (#33). */
+const TOKEN_REFRESH_RETRY_MAX_ATTEMPTS = 5;
 const TOKEN_OPAQUE_REFRESH_CADENCE_MS = 4 * 60 * 1000;
 const REFRESH_SKIP_REPORT_INTERVAL_MS = 10 * 60 * 1000;
 
@@ -72,6 +74,13 @@ interface AuthContextType {
    * sign-out — and the UI should offer a retry (#565).
    */
   connectionError: boolean;
+  /**
+   * Five transient refresh tries failed while a session was still stored.
+   * The game stays up. This is not the re-login banner (#33).
+   */
+  transientRefreshPaused: boolean;
+  /** Clears the pause and lets the next refresh try run. Does not sign the player out. */
+  rearmTransientRefresh: () => void;
   blogRole: BlogRole | null;
   blogRoleLoading: boolean;
   isBlogAdmin: boolean;
@@ -107,6 +116,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [sessionEnded, setSessionEnded] = useState(() => isSessionEnded());
   const [loading, setLoading] = useState(true);
   const [connectionError, setConnectionError] = useState(false);
+  const [transientRefreshPaused, setTransientRefreshPaused] = useState(false);
+  const rearmTransientRefreshRef = React.useRef<() => void>(() => {});
   const sessionRef = React.useRef<WorkOSSession | null>(session);
   sessionRef.current = session;
 
@@ -125,6 +136,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setSession(null);
     setUser(null);
     setSessionEnded(true);
+    setTransientRefreshPaused(false);
     setLoading(false);
     markAuthReady();
   }, []);
@@ -384,6 +396,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const checkAndRefresh = async (trigger: 'initial' | 'scheduled' | 'event'): Promise<void> => {
+      if (trigger === 'event' && transientPaused) {
+        transientPaused = false;
+        transientFailureCount = 0;
+        setTransientRefreshPaused(false);
+      }
       const activeSession = sessionRef.current;
       if (!activeSession?.access_token || isSessionEnded()) return;
       if (!activeSession.refresh_token) {
@@ -403,6 +420,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       } else if (!isTokenExpiringSoon(activeSession.access_token)) {
         reportRefreshSkip('not_due', activeSession.access_token);
+        // A fresh token from another tab restarts this effect. The new
+        // closure's pause flag starts false, so the React notice would stay
+        // up — and Try again would look dead — unless this return clears it.
+        transientFailureCount = 0;
+        transientPaused = false;
+        retryDelayMs = null;
+        setTransientRefreshPaused(false);
         return;
       }
 
@@ -435,7 +459,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (newTokens) {
         transientFailureCount = 0;
+        transientPaused = false;
         retryDelayMs = null;
+        setTransientRefreshPaused(false);
         logger.info('Token refreshed successfully');
         const newSession = {
           access_token: newTokens.accessToken,
@@ -453,9 +479,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     let refreshTimer: number | null = null;
     let transientFailureCount = 0;
+    let transientPaused = false;
     let retryDelayMs: number | null = null;
     const scheduleTransientRetry = (): void => {
       transientFailureCount += 1;
+      if (transientFailureCount >= TOKEN_REFRESH_RETRY_MAX_ATTEMPTS) {
+        transientPaused = true;
+        retryDelayMs = null;
+        setTransientRefreshPaused(true);
+        return;
+      }
       const exponentialDelay = Math.min(
         TOKEN_REFRESH_RETRY_MAX_MS,
         TOKEN_REFRESH_RETRY_INITIAL_MS * 2 ** (transientFailureCount - 1),
@@ -470,6 +503,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
     const scheduleRefreshCheck = (): void => {
       if (refreshTimer !== null) window.clearTimeout(refreshTimer);
+      if (transientPaused) {
+        refreshTimer = null;
+        return;
+      }
       const activeSession = sessionRef.current;
       const expiry = activeSession ? getTokenExpiry(activeSession.access_token) : null;
       const delay =
@@ -494,13 +531,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         void checkAndRefresh('event').finally(scheduleRefreshCheck);
       }
     };
+    const handleOnline = (): void => {
+      void checkAndRefresh('event').finally(scheduleRefreshCheck);
+    };
     window.addEventListener('focus', handleFocus);
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('online', handleOnline);
+    rearmTransientRefreshRef.current = () => {
+      void checkAndRefresh('event').finally(scheduleRefreshCheck);
+    };
 
     return () => {
+      rearmTransientRefreshRef.current = () => {};
       if (refreshTimer !== null) window.clearTimeout(refreshTimer);
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('online', handleOnline);
     };
   }, [endSession, hasAccessToken, hasRefreshToken, session?.access_token, sessionEnded]);
 
@@ -568,6 +614,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       sessionEnded,
       loading,
       connectionError,
+      transientRefreshPaused,
+      rearmTransientRefresh: () => {
+        rearmTransientRefreshRef.current();
+      },
       blogRole,
       blogRoleLoading,
       isBlogAdmin,
@@ -587,6 +637,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       sessionEnded,
       loading,
       connectionError,
+      transientRefreshPaused,
       blogRole,
       blogRoleLoading,
       isBlogAdmin,

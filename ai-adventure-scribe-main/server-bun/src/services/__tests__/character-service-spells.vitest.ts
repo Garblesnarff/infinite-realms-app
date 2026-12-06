@@ -111,7 +111,9 @@ describe('CharacterSpellService.saveCharacterSpells', () => {
   });
 
   it('should throw NotFoundError if character is not found or not owned by user', async () => {
-    // 1. Class lookup mock (must succeed for validation to reach ownership check)
+    // #1909: the owner check now runs first, so this throws before the class lookup and the
+    // transaction; the class and delete mocks below are no longer reached.
+    // 1. Class lookup mock
     const mockClassSelect = {
       from: vi.fn().mockReturnThis(),
       where: vi.fn().mockReturnThis(),
@@ -155,7 +157,9 @@ describe('CharacterSpellService.saveCharacterSpells', () => {
       innerJoin: vi.fn().mockReturnThis(),
       where: vi.fn().mockReturnThis(),
       then: (onFullfilled: any) =>
-        Promise.resolve([{ spellId: 'spell-1', spellName: 'Magic Missile' }]).then(onFullfilled),
+        Promise.resolve([
+          { spellId: 'cdc94dd7-2c88-43b0-bf9f-6dbd8b928a9b', spellName: 'Magic Missile' },
+        ]).then(onFullfilled),
     };
 
     // The insert used to be an insert-select carrying the ownership check in its
@@ -177,11 +181,15 @@ describe('CharacterSpellService.saveCharacterSpells', () => {
       limit: vi.fn().mockReturnThis(),
       orderBy: vi.fn().mockReturnThis(),
       then: (onFulfilled: any) =>
-        Promise.resolve([{ one: 1, spellId: 'spell-1' }]).then(onFulfilled),
+        Promise.resolve([{ one: 1, spellId: 'cdc94dd7-2c88-43b0-bf9f-6dbd8b928a9b' }]).then(
+          onFulfilled,
+        ),
     });
 
     (db.select as any)
       .mockImplementation(permissiveSelect)
+      // #1909: the owner check now runs first; its exists() subquery is the first db.select call.
+      .mockReturnValueOnce(permissiveSelect())
       .mockReturnValueOnce(mockClassSelect) // For class lookup
       .mockReturnValueOnce(mockValidSpellsSelect); // For validation
 
@@ -209,7 +217,7 @@ describe('CharacterSpellService.saveCharacterSpells', () => {
     const result = await CharacterSpellService.saveCharacterSpells(
       mockCharacterId,
       mockUserId,
-      ['spell-1'],
+      ['cdc94dd7-2c88-43b0-bf9f-6dbd8b928a9b'],
       'Wizard',
     );
 

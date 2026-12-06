@@ -77,6 +77,7 @@ mock.module('../../../services/llm-provider-service.js', () => ({
   LLMProviderService: {
     generate: async (input: Record<string, unknown>) => {
       generatedInputs.push(input);
+      if (typeof input.onToken === 'function') input.onToken(generatedResult.text);
       return generatedResult;
     },
   },
@@ -183,6 +184,33 @@ describe('POST /v1/llm/generate — combat entry gate', () => {
     sizingDifficulty = null;
     infoLogs.length = 0;
     warningLogs.length = 0;
+  });
+
+  it('streams the DM preview for an attack with no structured outcome', async () => {
+    const narration = 'The blade bites through. The fossils start to move, joints flexing.';
+    generatedResult = {
+      text: dmEnvelope({ text: narration }),
+      provider: 'openrouter',
+      model: 'test/model',
+    };
+    const response = await generate({
+      prompt: 'I attack the fossil.',
+      player_input: 'I attack the fossil.',
+      combatEntry: COMBAT_ENTRY,
+      stream: true,
+    });
+
+    expect(response.status).toBe(200);
+    const events = (await response.text())
+      .split('\n\n')
+      .filter((event) => event.startsWith('data: '))
+      .map((event) => JSON.parse(event.slice(6)));
+    expect(events.filter((event) => event.type === 'delta').map((event) => event.text)).toEqual([
+      narration,
+    ]);
+    expect(JSON.parse(events.find((event) => event.type === 'done').payload.text).text).toBe(
+      narration,
+    );
   });
 
   it('returns a pending entry for a hostile turn without seating an encounter', async () => {
