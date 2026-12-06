@@ -1,5 +1,3 @@
-import type { SubmittedCombatIntent } from './combat-intent-service.js';
-
 export interface ConfirmedSmiteHit {
   actorId: string;
   attackRoll: number;
@@ -19,21 +17,4 @@ export class SmiteChoiceRequired extends Error {
   ) {
     super('Choose whether to spend a spell slot on Divine Smite.');
   }
-}
-
-export interface SmiteContinuation {
-  userId: string;
-  intent: Extract<SubmittedCombatIntent, { type: 'attack' }>;
-  hit: ConfirmedSmiteHit;
-  slotLevels: number[];
-}
-
-export function resumeSmite(continuation: SmiteContinuation, slot?: number) {
-  return {
-    ...continuation.intent,
-    offerSmite: undefined,
-    expectedVersion: continuation.hit.version,
-    confirmedSmiteHit: continuation.hit,
-    divineSmiteSlotLevel: slot,
-  };
 }

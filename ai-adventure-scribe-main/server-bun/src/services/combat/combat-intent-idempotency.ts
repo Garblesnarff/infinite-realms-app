@@ -74,7 +74,8 @@ import { logger } from '../../lib/logger.js';
 // best-effort — a failed import degrades to no dedup, never to a failed
 // turn — so the dynamic import lives inside the existing try/catch.
 
-import type { SmiteContinuation } from './smite-choice.js';
+import type { SubmittedCombatIntent } from './combat-intent-service.js';
+import type { ConfirmedSmiteHit } from './smite-choice.js';
 
 const INTENT_REQUEST_ID_HEADER = 'x-request-id';
 
@@ -302,6 +303,23 @@ export async function releaseIntentClaim(
       error,
     });
   }
+}
+
+export interface SmiteContinuation {
+  userId: string;
+  intent: Extract<SubmittedCombatIntent, { type: 'attack' }>;
+  hit: ConfirmedSmiteHit;
+  slotLevels: number[];
+}
+
+export function resumeSmite(continuation: SmiteContinuation, slot?: number) {
+  return {
+    ...continuation.intent,
+    offerSmite: undefined,
+    expectedVersion: continuation.hit.version,
+    confirmedSmiteHit: continuation.hit,
+    divineSmiteSlotLevel: slot,
+  };
 }
 
 /** A continuation stops being pending as soon as the encounter version advances. */

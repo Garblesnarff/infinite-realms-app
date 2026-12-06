@@ -18,6 +18,7 @@ import {
   readPendingSmite,
   releaseIntentClaim,
   resolveIntentClaim,
+  resumeSmite,
   storeIntentResponse,
 } from '../../../services/combat/combat-intent-idempotency.js';
 import {
@@ -30,7 +31,7 @@ import { healthConditionForCombat } from '../../../services/combat/health-condit
 import { buildInitiativeOrder } from '../../../services/combat/initiative-order.js';
 import { runNpcTurnsIfNpcHolds } from '../../../services/combat/npc-turn-drain.js';
 import { readPendingCombatEntry } from '../../../services/combat/pending-combat-entry.js';
-import { resumeSmite, SmiteChoiceRequired } from '../../../services/combat/smite-choice.js';
+import { SmiteChoiceRequired } from '../../../services/combat/smite-choice.js';
 import { loadActiveTacticalMap } from '../../../services/combat/tactical-map-store.js';
 
 const encounterIdParams = t.Object({
