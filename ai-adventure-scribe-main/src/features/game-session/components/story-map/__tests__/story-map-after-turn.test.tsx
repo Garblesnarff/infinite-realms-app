@@ -152,6 +152,30 @@ describe('#1877: the map follows the place the turn wrote', () => {
     await waitFor(() => expect(map.result.current.view?.current?.name).toBe('Base Camp Alpha'));
   });
 
+  it('a rejected DM call loads the map again, and the caller still gets the rejection', async () => {
+    // The stream can fail after the server wrote the place (a dropped connection after
+    // applyStoryMapPlace, before `done`), so a rejected call refreshes the map too.
+    const map = await renderMapAtTheDrop();
+    let fail!: (reason: Error) => void;
+    const call = trackDmWait(new Promise<void>((_, reject) => (fail = reject)));
+
+    replyShows();
+    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(2));
+    serverWritesPlace('base-camp-alpha');
+    const outcome = call.then(
+      () => 'resolved',
+      (error: Error) => error.message,
+    );
+    await act(async () => {
+      fail(new Error('stream dropped'));
+      await outcome;
+    });
+
+    await expect(outcome).resolves.toBe('stream dropped');
+    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(map.result.current.view?.current?.name).toBe('Base Camp Alpha'));
+  });
+
   it('a settled DM call loads a map no hook has open again on the next open', async () => {
     const first = await renderMapAtTheDrop();
     first.unmount();
