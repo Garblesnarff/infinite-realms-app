@@ -16,7 +16,7 @@ const FACT_GROUPS: Array<{ type: JournalFact['type']; label: string }> = [
   { type: 'item', label: 'Items' },
   { type: 'quest', label: 'Quests and promises' },
   { type: 'location', label: 'Places' },
-  { type: 'plot_point', label: 'Story so far' },
+  { type: 'plot_point', label: 'Plot' },
 ];
 
 export interface JournalTabContentProps {
