@@ -10,6 +10,8 @@ import { resetStoryMapCache } from '../../story-map/useStoryMap';
 import { setFightBoardExpanded } from '../game-content/fight-board-state';
 import { GameLeftPanel } from '../game-content/GameLeftPanel';
 
+import { fetchWithAuth } from '@/infrastructure/api/rest-client';
+
 const combatHolder = vi.hoisted(() => ({
   current: undefined as { state: { isInCombat: boolean } } | undefined,
 }));
@@ -217,6 +219,45 @@ describe('GameLeftPanel region map offer (#1884)', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(screen.getByText('Map unavailable')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Open region map', hidden: true }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('while the map request is open, shows no "Map unavailable", then the offer', async () => {
+    tacticalHolder.hasMap = false;
+    const { storyMapResponse } = await import('../../story-map/__tests__/story-map-response');
+    let answer!: () => void;
+    vi.mocked(fetchWithAuth).mockImplementationOnce(
+      (url) =>
+        new Promise((resolve) => {
+          answer = () => resolve(storyMapResponse(String(url)));
+        }),
+    );
+    act(() => setSessionStoryMapCampaign('campaign-1884'));
+    renderRail();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(fetchWithAuth).toHaveBeenCalledWith('/v1/story-map/campaign-1884');
+    expect(screen.queryByText('Map unavailable')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Open region map', hidden: true }),
+    ).not.toBeInTheDocument();
+
+    await act(async () => answer());
+    expect(
+      await screen.findByRole('button', { name: 'Open region map', hidden: true }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Map unavailable')).not.toBeInTheDocument();
+  });
+
+  it('a map request that fails shows "Map unavailable"', async () => {
+    tacticalHolder.hasMap = false;
+    vi.mocked(fetchWithAuth).mockRejectedValueOnce(new Error('network down'));
+    act(() => setSessionStoryMapCampaign('campaign-failed'));
+    renderRail();
+    expect(await screen.findByText('Map unavailable')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Open region map', hidden: true }),
     ).not.toBeInTheDocument();

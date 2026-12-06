@@ -462,6 +462,59 @@ describe('GameMainContent region map (#1754)', () => {
     expect(session.result.current).toBe('campaign-1');
   });
 
+  it('#1884: phone tiles show no "Map unavailable" while the map request is open', async () => {
+    const { storyMapResponse } = await import('../../story-map/__tests__/story-map-response');
+    let answer!: () => void;
+    vi.mocked(fetchWithAuth).mockImplementationOnce(
+      (url) =>
+        new Promise((resolve) => {
+          answer = () => resolve(storyMapResponse(String(url)));
+        }),
+    );
+    render(
+      <GameMainContent
+        {...baseProps}
+        campaignIdForHandler="campaign-loading"
+        sessionData={STARTER}
+        tableHeaderSlot={header}
+      />,
+    );
+    await waitFor(() =>
+      expect(fetchWithAuth).toHaveBeenCalledWith('/v1/story-map/campaign-loading'),
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const tiles = screen.getByTestId('table-phone-tiles');
+    expect(within(tiles).queryByText('Map unavailable')).not.toBeInTheDocument();
+    expect(
+      within(tiles).queryByRole('button', { name: 'Open region map' }),
+    ).not.toBeInTheDocument();
+
+    await act(async () => answer());
+    expect(
+      await within(tiles).findByRole('button', { name: 'Open region map' }),
+    ).toBeInTheDocument();
+    expect(within(tiles).queryByText('Map unavailable')).not.toBeInTheDocument();
+  });
+
+  it('#1884: phone tiles show "Map unavailable" when the map request fails', async () => {
+    vi.mocked(fetchWithAuth).mockRejectedValueOnce(new Error('network down'));
+    render(
+      <GameMainContent
+        {...baseProps}
+        campaignIdForHandler="campaign-failed"
+        sessionData={STARTER}
+        tableHeaderSlot={header}
+      />,
+    );
+    const tiles = screen.getByTestId('table-phone-tiles');
+    expect(await within(tiles).findByText('Map unavailable')).toBeInTheDocument();
+    expect(
+      within(tiles).queryByRole('button', { name: 'Open region map' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('#1884: phone tiles on a campaign with no story map keep "Map unavailable"', () => {
     render(<GameMainContent {...baseProps} tableHeaderSlot={header} />);
     const tiles = screen.getByTestId('table-phone-tiles');
