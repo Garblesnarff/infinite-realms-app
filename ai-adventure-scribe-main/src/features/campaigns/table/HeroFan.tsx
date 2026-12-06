@@ -50,6 +50,7 @@ export const HeroFan: React.FC<{
   const heroName = nameDraft.id === selected.id ? nameDraft.value : '';
   const nameCheck = checkHeroName(heroName, selected.name);
   const chosenName = nameCheck.ok && heroName.trim() !== '' ? nameCheck.name : undefined;
+  const playName = chosenName ?? selected.name;
 
   const move = (event: React.KeyboardEvent, index: number): void => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
@@ -178,7 +179,7 @@ export const HeroFan: React.FC<{
           disabled={disabled || !nameCheck.ok}
           onClick={() => onPlay(selected, false, chosenName)}
         >
-          {signedIn ? `Play as ${selected.name}` : `Sign in to play as ${selected.name}`}
+          {signedIn ? `Play as ${playName}` : `Sign in to play as ${playName}`}
         </button>
         {signedIn && canStartFresh?.(selected) && (
           <button

@@ -201,26 +201,30 @@ describe('Table start screens', () => {
     expect(onPlay).toHaveBeenCalledTimes(1);
     expect(onPlay).toHaveBeenCalledWith(second, false, undefined);
   });
-  it('passes the typed hero name to the start, and blocks an invalid one (#1741)', () => {
-    const onPlay = vi.fn();
-    const first = hero('one', 'One');
-    render(
-      <HeroFan
-        vitals={() => ({ hp: 12, ac: 15 })}
-        templates={[first]}
-        disabled={false}
-        signedIn
-        onPlay={onPlay}
-      />,
-    );
-    const field = screen.getByLabelText('Name your hero');
-    fireEvent.change(field, { target: { value: 'Mara' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Play as One' }));
-    expect(onPlay).toHaveBeenLastCalledWith(first, false, 'Mara');
-    fireEvent.change(field, { target: { value: 'R2-D2' } });
-    expect(screen.getByRole('button', { name: 'Play as One' })).toBeDisabled();
-    expect(screen.getByRole('alert')).toHaveTextContent('letters, spaces, apostrophes');
-  });
+  it.each([true, false])(
+    'uses the typed play name and blocks an invalid one (signed in: %s)',
+    (signedIn) => {
+      const onPlay = vi.fn();
+      const first = hero('one', 'One');
+      const label = signedIn ? 'Play as' : 'Sign in to play as';
+      render(
+        <HeroFan
+          vitals={() => ({ hp: 12, ac: 15 })}
+          templates={[first]}
+          disabled={false}
+          signedIn={signedIn}
+          onPlay={onPlay}
+        />,
+      );
+      const field = screen.getByLabelText('Name your hero');
+      fireEvent.change(field, { target: { value: 'Mara' } });
+      fireEvent.click(screen.getByRole('button', { name: `${label} Mara` }));
+      expect(onPlay).toHaveBeenLastCalledWith(first, false, 'Mara');
+      fireEvent.change(field, { target: { value: 'R2-D2' } });
+      expect(screen.getByRole('button', { name: `${label} One` })).toBeDisabled();
+      expect(screen.getByRole('alert')).toHaveTextContent('letters, spaces, apostrophes');
+    },
+  );
   it('states the real hero count under the fan', () => {
     const render1 = render(
       <HeroFan
