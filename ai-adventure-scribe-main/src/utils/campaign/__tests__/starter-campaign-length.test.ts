@@ -18,18 +18,18 @@ const oneShotOverview = [
 
 describe('formatStarterCampaignLength', () => {
   it('labels a one-shot with its hours range', () => {
-    expect(formatStarterCampaignLength(oneShotOverview)).toBe('One-shot (2–4 hours)');
+    expect(formatStarterCampaignLength(oneShotOverview)).toBe('Single session (2–4 hours)');
   });
 
   it('normalizes a hyphenated hours range to the en dash label', () => {
     expect(
       formatStarterCampaignLength('**Estimated Length:** One-shot — 1 session (2-4 hours)'),
-    ).toBe('One-shot (2–4 hours)');
+    ).toBe('Single session (2–4 hours)');
   });
 
   it('labels a one-shot whose line gives no hours range', () => {
     expect(formatStarterCampaignLength('**Estimated Length:** One-shot — 1 session')).toBe(
-      'One-shot',
+      'Single session',
     );
   });
 

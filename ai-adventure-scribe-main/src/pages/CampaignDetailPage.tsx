@@ -13,7 +13,11 @@ import React from 'react';
 import { Helmet } from 'react-helmet-async';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { buildSavedPlaythroughs, loadPlaythroughCharacters } from './saved-playthroughs';
+import {
+  buildSavedPlaythroughs,
+  loadPlaythroughCharacters,
+  loadPlaythroughSessions,
+} from './saved-playthroughs';
 import { SavedPlaythroughList } from './SavedPlaythroughList';
 import {
   computeServerArmorClass,
@@ -135,6 +139,7 @@ interface HeroCardProps {
   isStarting: boolean;
   startDisabled: boolean;
   signedIn: boolean;
+  canStartFresh: boolean;
   onPlay: (template: StarterCharacterTemplate, fresh?: boolean, heroName?: string) => void;
 }
 
@@ -143,6 +148,7 @@ const HeroCard: React.FC<HeroCardProps> = ({
   isStarting,
   startDisabled,
   signedIn,
+  canStartFresh,
   onPlay,
 }) => {
   // #1741: the typed name; empty keeps the premade's title.
@@ -185,7 +191,7 @@ const HeroCard: React.FC<HeroCardProps> = ({
         )}
         {vitals && (
           <p className="text-sm text-muted-foreground">
-            HP <strong className="text-foreground">{vitals.hp}</strong> · AC{' '}
+            Health (HP) <strong className="text-foreground">{vitals.hp}</strong> · Armor Class (AC){' '}
             <strong className="text-foreground">{vitals.ac}</strong>
           </p>
         )}
@@ -206,14 +212,14 @@ const HeroCard: React.FC<HeroCardProps> = ({
         >
           {signedIn ? `Play as ${playName}` : `Sign in to play as ${playName}`}
         </Button>
-        {signedIn && (
+        {signedIn && canStartFresh && (
           <Button
             variant="ghost"
             onClick={() => onPlay(template, true, chosenName)}
             disabled={startDisabled || !nameOk}
             className="w-full"
           >
-            Start a fresh playthrough
+            Start over from the beginning
           </Button>
         )}
       </div>
@@ -240,11 +246,59 @@ const CampaignDetailPage: React.FC = () => {
   const [startingTemplate, setStartingTemplate] = React.useState<StarterCharacterTemplate | null>(
     null,
   );
-  const [failedTemplate, setFailedTemplate] = React.useState<StarterCharacterTemplate | null>(null);
+  const [failedStart, setFailedStart] = React.useState<{
+    template: StarterCharacterTemplate;
+    fresh: boolean;
+    heroName?: string;
+  } | null>(null);
   const [sessionExpired, setSessionExpired] = React.useState(false);
   const [choices, setChoices] = React.useState<ReturnType<typeof buildSavedPlaythroughs> | null>(
     null,
   );
+  const [savedSessions, setSavedSessions] = React.useState<{
+    key: string;
+    campaignId: string;
+    sessions: unknown[];
+  } | null>(null);
+  const saveLookupUserId = user?.id;
+  const starterId = campaign?.id;
+  const starterTitle = campaign?.title;
+  const saveLookupKey = JSON.stringify([saveLookupUserId, starterId, requestedCampaignId]);
+  const canChooseHero = templates.length > 0;
+  React.useEffect(() => {
+    setSavedSessions(null);
+    if (!saveLookupUserId || !starterTitle || !canChooseHero) return;
+    let current = true;
+    async function checkSavedGames(): Promise<void> {
+      const campaignId =
+        requestedCampaignId ??
+        (await userDataApi.listCampaigns()).find((entry) => entry.name === starterTitle)?.id;
+      if (!campaignId || !current) return;
+      const sessions = await loadPlaythroughSessions(campaignId);
+      if (current) setSavedSessions({ key: saveLookupKey, campaignId, sessions });
+    }
+    void checkSavedGames().catch((error) => {
+      if (current) logger.warn('Could not check saved games', error);
+    });
+    return () => {
+      current = false;
+    };
+  }, [saveLookupUserId, starterTitle, requestedCampaignId, saveLookupKey, canChooseHero]);
+
+  const canStartFresh = (template: StarterCharacterTemplate): boolean =>
+    Boolean(
+      starterId &&
+      savedSessions?.key === saveLookupKey &&
+      buildSavedPlaythroughs({
+        sessions: savedSessions.sessions,
+        characters: [],
+        starterCampaignId: starterId,
+        starterTemplateId: template.id,
+        heroName: template.name,
+        campaignId: savedSessions.campaignId,
+      }).length,
+    );
+
   const [storyExpanded, setStoryExpanded] = React.useState(false);
   // #209: synchronous in-flight guard — the disabled button lags a render
   // behind, so a double-click would otherwise seed two characters.
@@ -305,8 +359,8 @@ const CampaignDetailPage: React.FC = () => {
 
       if (!campaign || startingRef.current) return;
       startingRef.current = true;
-      setStartingTemplate(template);
-      setFailedTemplate(null);
+      setStartingTemplate(heroName ? { ...template, name: heroName } : template);
+      setFailedStart(null);
       setSessionExpired(false);
 
       try {
@@ -316,17 +370,7 @@ const CampaignDetailPage: React.FC = () => {
             logger.info(message),
           ));
         if (!fresh) {
-          const sessions: unknown[] = [];
-          const pageSize = 100;
-          for (let offset = 0; ; offset += pageSize) {
-            const page = await userDataApi.listSessions({
-              campaignId,
-              limit: pageSize,
-              offset,
-            });
-            sessions.push(...page);
-            if (page.length < pageSize) break;
-          }
+          const sessions = await loadPlaythroughSessions(campaignId);
           const listed = {
             sessions,
             starterCampaignId: campaign.id,
@@ -373,7 +417,7 @@ const CampaignDetailPage: React.FC = () => {
           }
           setSessionExpired(true);
         } else {
-          setFailedTemplate(template);
+          setFailedStart({ template, fresh, heroName });
         }
       } finally {
         startingRef.current = false;
@@ -526,10 +570,21 @@ const CampaignDetailPage: React.FC = () => {
     return (
       <div className="ir-app min-h-screen bg-background flex items-center justify-center">
         <div className="text-center px-6">
-          <h1 className="text-4xl font-bold text-foreground mb-4">Campaign Not Found</h1>
-          <p className="text-muted-foreground mb-8">
-            The campaign you&apos;re looking for doesn&apos;t exist or isn&apos;t available yet.
-          </p>
+          <h1 className="text-4xl font-bold text-foreground mb-4">
+            {campaignError ? 'Could not load this campaign' : 'Campaign not found'}
+          </h1>
+          {campaignError ? (
+            <div role="alert" className="mb-8">
+              <p className="text-muted-foreground mb-4">Check your connection and try again.</p>
+              <Button variant="ir-gold" onClick={() => navigate(0)}>
+                Try again
+              </Button>
+            </div>
+          ) : (
+            <p className="text-muted-foreground mb-8">
+              The campaign you&apos;re looking for doesn&apos;t exist or isn&apos;t available yet.
+            </p>
+          )}
           <Link to="/explore" className="text-infinite-gold underline">
             All campaigns
           </Link>
@@ -725,7 +780,8 @@ const CampaignDetailPage: React.FC = () => {
         {isHard && (
           <div className="mb-12 rounded-[13px] border border-white/10 bg-[color:var(--infinite-surface)] p-4">
             <p className="text-muted-foreground leading-relaxed">
-              Hard campaign: target numbers (DC and AC) start hidden. You can show them in Settings.
+              Hard difficulty: difficulty targets (DC) and enemy defense numbers (AC) start hidden.
+              You can show them in Settings → Table.
             </p>
           </div>
         )}
@@ -734,7 +790,7 @@ const CampaignDetailPage: React.FC = () => {
         <section id="heroes" className="mb-12">
           <h2 className="font-heading text-xl text-infinite-gold mb-1">Choose your hero</h2>
           <p className="text-[13px] text-muted-foreground mb-4">
-            You can read the full sheet after you start.
+            You can view your hero’s full stats, abilities, and gear after you start.
           </p>
 
           {templatesLoading ? (
@@ -797,7 +853,7 @@ const CampaignDetailPage: React.FC = () => {
             </div>
           ) : (
             <>
-              {failedTemplate && (
+              {failedStart && (
                 <div
                   role="alert"
                   className="rounded-[13px] border border-[color:color-mix(in_srgb,var(--ir-hp-bad)_50%,transparent)] bg-[color:color-mix(in_srgb,var(--ir-hp-bad)_7%,transparent)] p-4 mb-4"
@@ -806,7 +862,9 @@ const CampaignDetailPage: React.FC = () => {
                   <p className="text-sm text-muted-foreground mt-1">Nothing was lost. Try again.</p>
                   <Button
                     variant="ir-gold"
-                    onClick={() => void playAs(failedTemplate)}
+                    onClick={() =>
+                      void playAs(failedStart.template, failedStart.fresh, failedStart.heroName)
+                    }
                     className="mt-3 min-h-11"
                   >
                     Try again
@@ -819,6 +877,7 @@ const CampaignDetailPage: React.FC = () => {
                   templates={templates}
                   disabled={startingTemplate !== null}
                   signedIn={Boolean(user)}
+                  canStartFresh={canStartFresh}
                   onPlay={(candidate, fresh, heroName) => void playAs(candidate, fresh, heroName)}
                 />
               ) : (
@@ -830,6 +889,7 @@ const CampaignDetailPage: React.FC = () => {
                       isStarting={startingTemplate?.id === template.id}
                       startDisabled={startingTemplate !== null}
                       signedIn={Boolean(user)}
+                      canStartFresh={canStartFresh(template)}
                       onPlay={(candidate, fresh, heroName) =>
                         void playAs(candidate, fresh, heroName)
                       }
@@ -866,7 +926,7 @@ const CampaignDetailPage: React.FC = () => {
           <DialogHeader>
             <DialogTitle>Choose a saved playthrough</DialogTitle>
             <DialogDescription>
-              More than one saved hero has this name. Choose the adventure to continue.
+              You have more than one saved game with this hero. Choose which one to continue.
             </DialogDescription>
           </DialogHeader>
           {choices ? (

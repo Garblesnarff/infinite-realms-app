@@ -16,10 +16,10 @@ import { fetchWithTimeout } from '@/infrastructure/api/fetch-with-timeout';
 import logger from '@/lib/logger';
 
 /** Ceiling for the one-time code exchange so a hung backend cannot leave the
- *  page on "Completing sign in..." forever (#565). */
+ *  page on "Completing sign-in…" forever (#565). */
 const AUTH_EXCHANGE_TIMEOUT_MS = 15_000;
 const RATE_LIMIT_MESSAGE = 'Too many sign-ins at once. Wait a minute, then try again.';
-const MISSING_TOKEN_MESSAGE = 'Authentication failed - no access token received';
+const MISSING_TOKEN_MESSAGE = 'We could not complete your sign-in. Please try again.';
 
 /** Our exchange limiter answers 429 with `{ error: { code: 'RATE_LIMIT_EXCEEDED' } }`
  *  (`server-bun/src/middleware/rate-limit.ts`). A provider `too_many_requests` never
@@ -154,8 +154,8 @@ export default function CallbackPage() {
         ) : (
           <>
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
-            <h1 className="text-2xl font-bold mb-2">Completing sign in...</h1>
-            <p className="text-muted-foreground">Please wait while we set up your session.</p>
+            <h1 className="text-2xl font-bold mb-2">Completing sign-in…</h1>
+            <p className="text-muted-foreground">Please wait while we get your account ready.</p>
           </>
         )}
       </div>

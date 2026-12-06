@@ -22,7 +22,10 @@ export function checkHeroName(typed: string, title: string): HeroNameCheck {
     return { ok: false, message: `Use ${HERO_NAME_MAX_LENGTH} characters or fewer.` };
   }
   if (!HERO_NAME_PATTERN.test(name)) {
-    return { ok: false, message: 'Use letters, spaces, apostrophes and hyphens only.' };
+    return {
+      ok: false,
+      message: 'Start with a letter, and use only letters, spaces, apostrophes, and hyphens.',
+    };
   }
   return { ok: true, name };
 }
