@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file. See [Conventional Commits](https://www.conventionalcommits.org/) for commit guidelines.
 
+## [0.62.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.61.0...v0.62.0) (2026-12-06)
+
+
+### Features
+
+* **memory:** alert-only reconciliation of extraction jobs ([#880](https://github.com/Garblesnarff/infinite-realms-app/issues/880)) ([#1869](https://github.com/Garblesnarff/infinite-realms-app/issues/1869)) ([79e1f9b](https://github.com/Garblesnarff/infinite-realms-app/commit/79e1f9b45f61ff668504e3342811b37bc982b12d))
+* **table:** campaign page banner and brass sheen — remaining Table canvas gaps ([#92](https://github.com/Garblesnarff/infinite-realms-app/issues/92)) ([#1936](https://github.com/Garblesnarff/infinite-realms-app/issues/1936)) ([6fd0239](https://github.com/Garblesnarff/infinite-realms-app/commit/6fd0239ae3c90bbe72ba7babebf8131ffd8cc6bf))
+
+
+### Bug Fixes
+
+* **auth:** stop a refresh timer after unmount and back off other errors ([#33](https://github.com/Garblesnarff/infinite-realms-app/issues/33)) ([#1929](https://github.com/Garblesnarff/infinite-realms-app/issues/1929)) ([77fa544](https://github.com/Garblesnarff/infinite-realms-app/commit/77fa544806a1f554fc4e6e41e06f14404fbc2ea6))
+* **classes:** return an empty subclass result before selection ([#1931](https://github.com/Garblesnarff/infinite-realms-app/issues/1931)) ([#1933](https://github.com/Garblesnarff/infinite-realms-app/issues/1933)) ([17f1e71](https://github.com/Garblesnarff/infinite-realms-app/commit/17f1e71c1032904d4bc823e94dc81af48bd39221))
+* **combat:** 'Open fight board' opens the board at full size when the rail is open ([#1883](https://github.com/Garblesnarff/infinite-realms-app/issues/1883)) ([#1899](https://github.com/Garblesnarff/infinite-realms-app/issues/1899)) ([d76e060](https://github.com/Garblesnarff/infinite-realms-app/commit/d76e060a0fcc8be8a4d1c9692b4457e3774bb456))
+* **combat:** follow tactical movement refusal codes ([#1926](https://github.com/Garblesnarff/infinite-realms-app/issues/1926)) ([#1946](https://github.com/Garblesnarff/infinite-realms-app/issues/1946)) ([3a6e2e1](https://github.com/Garblesnarff/infinite-realms-app/commit/3a6e2e146e3754d2bf0db3dbebe29d5f7f2b1ee3))
+* **journal:** label the plot group distinctly ([#1926](https://github.com/Garblesnarff/infinite-realms-app/issues/1926)) ([#1943](https://github.com/Garblesnarff/infinite-realms-app/issues/1943)) ([643c364](https://github.com/Garblesnarff/infinite-realms-app/commit/643c364e428ea08820cde05a81e84b83e534b61f))
+* **maps:** reload the story map when a DM call settles ([#1877](https://github.com/Garblesnarff/infinite-realms-app/issues/1877)) ([#1944](https://github.com/Garblesnarff/infinite-realms-app/issues/1944)) ([472aa45](https://github.com/Garblesnarff/infinite-realms-app/commit/472aa45dd897f20480d86dfa2dd4896527f520d5))
+* **memory:** the quote guard tolerates typography, not words ([#318](https://github.com/Garblesnarff/infinite-realms-app/issues/318)) ([#1934](https://github.com/Garblesnarff/infinite-realms-app/issues/1934)) ([91f9f8d](https://github.com/Garblesnarff/infinite-realms-app/commit/91f9f8de490fff61893c2be736aa9375d2b3d3ab))
+* **onboarding:** clarify campaign and hero selection copy ([#1926](https://github.com/Garblesnarff/infinite-realms-app/issues/1926)) ([#1938](https://github.com/Garblesnarff/infinite-realms-app/issues/1938)) ([3f3bda3](https://github.com/Garblesnarff/infinite-realms-app/commit/3f3bda37d2ad15a938aac7994baab9f3fd1ebc52))
+* **onboarding:** clarify game and account copy ([#1926](https://github.com/Garblesnarff/infinite-realms-app/issues/1926)) ([#1939](https://github.com/Garblesnarff/infinite-realms-app/issues/1939)) ([73842f5](https://github.com/Garblesnarff/infinite-realms-app/commit/73842f52c35f86efa428b5d6d88a7df64f4ac3b6))
+* **onboarding:** clarify landing and explore copy ([#1926](https://github.com/Garblesnarff/infinite-realms-app/issues/1926)) ([#1935](https://github.com/Garblesnarff/infinite-realms-app/issues/1935)) ([389be59](https://github.com/Garblesnarff/infinite-realms-app/commit/389be59fe95a31dcc1e97231f8cf8fb4f3a8d541))
+* **rest:** show the server refusal in the session prompt ([#1926](https://github.com/Garblesnarff/infinite-realms-app/issues/1926)) ([#1947](https://github.com/Garblesnarff/infinite-realms-app/issues/1947)) ([1be9b45](https://github.com/Garblesnarff/infinite-realms-app/commit/1be9b45225ac2ec77324de862f1a9cec99750138))
+* **server:** mount static asset routes only when their directory exists ([#1940](https://github.com/Garblesnarff/infinite-realms-app/issues/1940)) ([#1949](https://github.com/Garblesnarff/infinite-realms-app/issues/1949)) ([037a1be](https://github.com/Garblesnarff/infinite-realms-app/commit/037a1be49c88590557c19ee349829bc254cff768))
+* **story-map:** keep map progress per playthrough, campaign + character ([#1906](https://github.com/Garblesnarff/infinite-realms-app/issues/1906)) ([#1924](https://github.com/Garblesnarff/infinite-realms-app/issues/1924)) ([24dc1fa](https://github.com/Garblesnarff/infinite-realms-app/commit/24dc1fa6d08cc7f6350fa30192332987b517c1be))
+* **voice:** name a provider 404 as voice_not_found on the 502 ([#1923](https://github.com/Garblesnarff/infinite-realms-app/issues/1923)) ([#1927](https://github.com/Garblesnarff/infinite-realms-app/issues/1927)) ([77d5a1b](https://github.com/Garblesnarff/infinite-realms-app/commit/77d5a1b748309f2c5f96bb7a7e00768daf8a46ac))
+* **voice:** play a line on the standard voice when premium fails ([#1923](https://github.com/Garblesnarff/infinite-realms-app/issues/1923)) ([#1925](https://github.com/Garblesnarff/infinite-realms-app/issues/1925)) ([94b973c](https://github.com/Garblesnarff/infinite-realms-app/commit/94b973cf02754e198e5a49bc6cd185e01b820c9d))
+
 ## [0.61.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.60.0...v0.61.0) (2026-12-04)
 
 
