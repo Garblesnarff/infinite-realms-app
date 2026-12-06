@@ -12,7 +12,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
-import { campaigns, gameSessions } from './game';
+import { campaigns, characters, gameSessions } from './game';
 import { starterCampaigns } from './lore-keeper';
 
 /**
@@ -75,10 +75,12 @@ export const storyMapEdges = pgTable(
 );
 
 /**
- * Story map discovery (#1753) for one player campaign: one row per place the player knows of
- * ('known') or has been to ('visited'). Kept on the campaign, not the session, so the next
- * session of the same playthrough opens with the same map. The current place is the 'visited'
- * row with the newest visited_at. RLS is off: every query joins campaigns and filters user_id.
+ * Story map discovery (#1753) for one playthrough: one row per place the player knows of
+ * ('known') or has been to ('visited'). A playthrough is one character in one player campaign
+ * (#1906): kept on the campaign and character, not the session, so the next session of the same
+ * playthrough opens with the same map and another hero of that campaign starts fresh. The
+ * current place is the 'visited' row with the newest visited_at. RLS is off: every query joins
+ * campaigns and filters user_id.
  */
 export const storyMapProgress = pgTable(
   'story_map_progress',
@@ -86,6 +88,9 @@ export const storyMapProgress = pgTable(
     campaignId: uuid('campaign_id')
       .notNull()
       .references(() => campaigns.id, { onDelete: 'cascade' }),
+    characterId: uuid('character_id')
+      .notNull()
+      .references(() => characters.id, { onDelete: 'cascade' }),
     placeKey: text('place_key').notNull(),
     state: text('state').notNull(),
     firstSessionId: uuid('first_session_id').references(() => gameSessions.id, {
@@ -95,8 +100,9 @@ export const storyMapProgress = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   },
   (table) => ({
-    campaignPlaceUnique: uniqueIndex('story_map_progress_campaign_place_key').on(
+    campaignPlaceUnique: uniqueIndex('story_map_progress_campaign_character_place_key').on(
       table.campaignId,
+      table.characterId,
       table.placeKey,
     ),
     stateCheck: check(
@@ -106,21 +112,25 @@ export const storyMapProgress = pgTable(
   }),
 );
 
-/** A hidden route the player has found, for one player campaign (#1753). Both directions. */
+/** A hidden route the player has found, for one playthrough (#1753, #1906). Both directions. */
 export const storyMapRevealedEdges = pgTable(
   'story_map_revealed_edges',
   {
     campaignId: uuid('campaign_id')
       .notNull()
       .references(() => campaigns.id, { onDelete: 'cascade' }),
+    characterId: uuid('character_id')
+      .notNull()
+      .references(() => characters.id, { onDelete: 'cascade' }),
     fromKey: text('from_key').notNull(),
     toKey: text('to_key').notNull(),
     sessionId: uuid('session_id').references(() => gameSessions.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   },
   (table) => ({
-    campaignEdgeUnique: uniqueIndex('story_map_revealed_edges_campaign_from_to').on(
+    campaignEdgeUnique: uniqueIndex('story_map_revealed_edges_campaign_character_from_to').on(
       table.campaignId,
+      table.characterId,
       table.fromKey,
       table.toKey,
     ),

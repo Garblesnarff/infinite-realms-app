@@ -2,12 +2,15 @@
  * #1753 story map, against a real database: the DM's `place` writes progress on the player's
  * campaign, a second session of the same campaign opens where the first ended, a player-made
  * campaign gets nothing, and GET /v1/story-map/:campaignId shows the owner only what they found.
+ * #1906: progress belongs to one playthrough (campaign + character), so a second hero of the
+ * same campaign starts with only its own start place.
  */
 import { afterAll, beforeAll, describe, expect, it, mock } from 'bun:test';
 import { eq, inArray } from 'drizzle-orm';
 
 import {
   campaigns,
+  characters,
   gameSessions,
   starterCampaigns,
   storyMapEdges,
@@ -67,16 +70,27 @@ describeWithDb('#1753 story map progress and GET /v1/story-map/:campaignId', () 
   const owner = testId('user-1753');
   const stranger = testId('stranger-1753');
   const campaignIds: string[] = [];
+  const characterIds: string[] = [];
   let campaignId = '';
+  let heroOne = '';
   let firstSession = '';
   let secondSession = '';
   let playerMadeCampaign = '';
   let playerMadeSession = '';
   let looseSession = '';
 
-  const get = (id: string, as: string): Promise<Response> => {
+  const get = (id: string, as: string, character?: string): Promise<Response> => {
     authUserId = as;
-    return app.handle(new Request(`http://localhost/v1/story-map/${id}`));
+    const query = character ? `?character=${character}` : '';
+    return app.handle(new Request(`http://localhost/v1/story-map/${id}${query}`));
+  };
+  const addHero = async (campaign: string, name: string): Promise<string> => {
+    const [hero] = await realDb()
+      .insert(characters)
+      .values({ userId: owner, campaignId: campaign, name })
+      .returning({ id: characters.id });
+    characterIds.push(hero.id);
+    return hero.id;
   };
 
   beforeAll(async () => {
@@ -152,10 +166,11 @@ describeWithDb('#1753 story map progress and GET /v1/story-map/:campaignId', () 
       .returning({ id: campaigns.id });
     playerMadeCampaign = madeUp.id;
     campaignIds.push(campaignId, playerMadeCampaign);
+    heroOne = await addHero(campaignId, 'Hero one');
 
     const [s1] = await db
       .insert(gameSessions)
-      .values({ campaignId, starterCampaignId: starterId, sessionNumber: 1 })
+      .values({ campaignId, characterId: heroOne, starterCampaignId: starterId, sessionNumber: 1 })
       .returning({ id: gameSessions.id });
     firstSession = s1.id;
     const [made] = await db
@@ -174,6 +189,8 @@ describeWithDb('#1753 story map progress and GET /v1/story-map/:campaignId', () 
     const db = realDb();
     await db.delete(gameSessions).where(eq(gameSessions.id, looseSession));
     if (campaignIds.length) await db.delete(campaigns).where(inArray(campaigns.id, campaignIds));
+    if (characterIds.length)
+      await db.delete(characters).where(inArray(characters.id, characterIds));
     await db.delete(starterCampaigns).where(eq(starterCampaigns.id, starterId));
     await closeRealDb();
   });
@@ -237,7 +254,7 @@ describeWithDb('#1753 story map progress and GET /v1/story-map/:campaignId', () 
   it('a second session of the same campaign opens at the last place with the same map', async () => {
     const [s2] = await realDb()
       .insert(gameSessions)
-      .values({ campaignId, starterCampaignId: starterId, sessionNumber: 2 })
+      .values({ campaignId, characterId: heroOne, starterCampaignId: starterId, sessionNumber: 2 })
       .returning({ id: gameSessions.id });
     secondSession = s2.id;
     const directive = await service.loadStoryMapDirective({
@@ -283,9 +300,15 @@ describeWithDb('#1753 story map progress and GET /v1/story-map/:campaignId', () 
       .values({ userId: owner, name: 'Second playthrough' })
       .returning({ id: campaigns.id });
     campaignIds.push(fresh.id);
+    const freshHero = await addHero(fresh.id, 'Fresh hero');
     const [session] = await realDb()
       .insert(gameSessions)
-      .values({ campaignId: fresh.id, starterCampaignId: starterId, sessionNumber: 1 })
+      .values({
+        campaignId: fresh.id,
+        characterId: freshHero,
+        starterCampaignId: starterId,
+        sessionNumber: 1,
+      })
       .returning({ id: gameSessions.id });
     await service.applyStoryMapPlace({
       sessionId: session.id,
@@ -296,6 +319,69 @@ describeWithDb('#1753 story map progress and GET /v1/story-map/:campaignId', () 
     expect(payload.places.map((p: { key: string }) => p.key)).toEqual(['the-archive', 'the-ledge']);
     expect(JSON.stringify(payload)).not.toContain('the-crypt');
     expect(JSON.stringify(payload)).not.toContain('secret stair');
+  });
+
+  it('#1906: a second hero of the same campaign starts with only its own start place', async () => {
+    const heroTwo = await addHero(campaignId, 'Hero two');
+    const [session] = await realDb()
+      .insert(gameSessions)
+      .values({ campaignId, characterId: heroTwo, starterCampaignId: starterId, sessionNumber: 1 })
+      .returning({ id: gameSessions.id });
+
+    const directive = await service.loadStoryMapDirective({ sessionId: session.id, userId: owner });
+    expect(directive).toContain('The hero has not been placed on the map yet.');
+    expect(
+      await service.applyStoryMapPlace({ sessionId: session.id, userId: owner, place: 'the-gate' }),
+    ).toMatchObject({ accepted: true, via: 'opening' });
+
+    const payload = await (await get(campaignId, owner, heroTwo)).json();
+    expect(payload.currentPlaceKey).toBe('the-gate');
+    expect(payload.places.map((p: { key: string; state: string }) => [p.key, p.state])).toEqual([
+      ['the-gate', 'visited'],
+    ]);
+    expect(payload.edges).toEqual([]);
+    // With no character named, the map is the newest session's hero: hero two.
+    expect((await (await get(campaignId, owner)).json()).currentPlaceKey).toBe('the-gate');
+  });
+
+  it('#1906: the first hero keeps its places across sessions after a second hero plays', async () => {
+    const [s3] = await realDb()
+      .insert(gameSessions)
+      .values({ campaignId, characterId: heroOne, starterCampaignId: starterId, sessionNumber: 3 })
+      .returning({ id: gameSessions.id });
+    const directive = await service.loadStoryMapDirective({ sessionId: s3.id, userId: owner });
+    expect(directive).toContain('The hero is at the-crypt (The Crypt).');
+
+    const payload = await (await get(campaignId, owner, heroOne)).json();
+    expect(payload.currentPlaceKey).toBe('the-crypt');
+    expect(payload.places.map((p: { key: string; state: string }) => [p.key, p.state])).toEqual([
+      ['the-archive', 'visited'],
+      ['the-crypt', 'visited'],
+      ['the-gate', 'known'],
+      ['the-ledge', 'visited'],
+    ]);
+    const rows = await realDb()
+      .select({ key: storyMapProgress.placeKey, hero: storyMapProgress.characterId })
+      .from(storyMapProgress)
+      .where(eq(storyMapProgress.campaignId, campaignId));
+    expect(
+      rows
+        .filter((row) => row.hero === heroOne)
+        .map((row) => row.key)
+        .sort(),
+    ).toEqual(['the-archive', 'the-crypt', 'the-gate', 'the-ledge']);
+  });
+
+  it('#1906: a character with no session in this campaign gets no map', async () => {
+    const [other] = await realDb()
+      .insert(campaigns)
+      .values({ userId: owner, name: 'Another playthrough' })
+      .returning({ id: campaigns.id });
+    campaignIds.push(other.id);
+    const elsewhere = await addHero(other.id, 'Hero elsewhere');
+    const payload = await (await get(campaignId, owner, elsewhere)).json();
+    expect(payload.available).toBe(false);
+    expect(payload.places).toEqual([]);
   });
 
   it("another user's campaign is a 404, not the map", async () => {

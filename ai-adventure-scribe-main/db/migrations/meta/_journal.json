@@ -316,6 +316,13 @@
       "when": 1796181537389,
       "tag": "0046_bless_concentration_recipient",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796312554564,
+      "tag": "0048_map_progress_per_character",
+      "breakpoints": true
     }
   ]
 }
