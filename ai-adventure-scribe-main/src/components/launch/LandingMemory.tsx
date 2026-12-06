@@ -36,13 +36,15 @@ export const LandingMemory: React.FC = () => (
         A WORLD THAT REMEMBERS YOU
       </h2>
       <p className="mt-5 text-lg leading-relaxed text-[#d4dbef] sm:text-xl">
-        Every place, person and promise goes into the DM’s notebook. Open it any time and see what
-        the DM knows.
+        Every place, person, and promise goes into the Game Master’s notebook. Open it anytime to
+        see what it remembers.
       </p>
     </div>
     <div className="flex w-full max-w-none flex-col gap-2.5 justify-self-stretch rounded-2xl bg-[#0c1220] p-4 shadow-[0_0_0_1px_rgba(213,176,112,0.3),0_24px_50px_rgba(0,0,0,0.55)] sm:max-w-[340px] sm:justify-self-center">
       <div className="text-xs font-bold uppercase tracking-[0.12em] text-[#aab3cc]">Example</div>
-      <div className="text-[15px] font-bold text-[#f3deb0]">The DM remembers this story.</div>
+      <div className="text-[15px] font-bold text-[#f3deb0]">
+        The Game Master remembers this story.
+      </div>
       <ul className="flex flex-col gap-2.5">
         {MEMORY_EXAMPLES.map((m) => (
           <li

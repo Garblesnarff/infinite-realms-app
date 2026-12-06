@@ -177,7 +177,7 @@ describe('SheetRestControls (#264)', () => {
       expect(mockToast).toHaveBeenCalledWith(
         expect.objectContaining({
           title: 'Short rest complete',
-          description: 'Restored 0 HP (1 hit dice spent).',
+          description: 'Restored 0 HP (1 hit die spent).',
         }),
       );
     });

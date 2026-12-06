@@ -1,5 +1,5 @@
 /**
- * #1776 (Hark W25-002): the explore page never sits on "Loading campaigns…" past 10 s. A hung
+ * #1776 (Hark W25-002): the explore page never sits on "Loading adventures…" past 10 s. A hung
  * campaign request ends in an error with Try again. A stalled auth check does not (#1790).
  */
 import { act, render, screen } from '@testing-library/react';
@@ -68,14 +68,14 @@ describe('ExploreGalleryPage: slow load (#1776)', () => {
   it('a hung campaign request shows an error with Try again within 10 seconds', async () => {
     fake.script = ['hang', 'hang'];
     renderPage();
-    expect(screen.getByRole('status', { name: 'Loading campaigns' })).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Loading adventures' })).toBeInTheDocument();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000);
     });
 
-    expect(screen.queryByRole('status', { name: 'Loading campaigns' })).not.toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('We could not load the campaigns.');
+    expect(screen.queryByRole('status', { name: 'Loading adventures' })).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('We could not load the adventures.');
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
@@ -87,9 +87,9 @@ describe('ExploreGalleryPage: slow load (#1776)', () => {
       await vi.advanceTimersByTimeAsync(10_000);
     });
 
-    expect(screen.queryByRole('status', { name: 'Loading campaigns' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: 'Loading adventures' })).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByText('No campaigns available yet. Check back soon!')).toBeInTheDocument();
+    expect(screen.getByText('No adventures available yet. Check back soon!')).toBeInTheDocument();
   });
 
   it('a fast load shows no error and no Try again button', async () => {
@@ -100,6 +100,6 @@ describe('ExploreGalleryPage: slow load (#1776)', () => {
     });
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByText('No campaigns available yet. Check back soon!')).toBeInTheDocument();
+    expect(screen.getByText('No adventures available yet. Check back soon!')).toBeInTheDocument();
   });
 });

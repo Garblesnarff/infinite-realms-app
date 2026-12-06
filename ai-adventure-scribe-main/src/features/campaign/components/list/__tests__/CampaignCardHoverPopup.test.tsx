@@ -30,7 +30,7 @@ describe('CampaignCardHoverPopup Tooltips and UX', () => {
     // Verify buttons have correct aria-labels
     const playBtn = screen.getByRole('button', { name: /Play campaign: Curse of Strahd/i });
     const enterBtn = screen.getByRole('button', {
-      name: /Enter campaign management: Curse of Strahd/i,
+      name: /View campaign overview: Curse of Strahd/i,
     });
     const deleteBtn = screen.getByRole('button', { name: /Delete campaign: Curse of Strahd/i });
 
@@ -64,7 +64,7 @@ describe('CampaignCardHoverPopup Tooltips and UX', () => {
 
     const playBtn = screen.getByRole('button', { name: /Play campaign: Curse of Strahd/i });
     const enterBtn = screen.getByRole('button', {
-      name: /Enter campaign management: Curse of Strahd/i,
+      name: /View campaign overview: Curse of Strahd/i,
     });
     const deleteBtn = screen.getByRole('button', { name: /Delete campaign: Curse of Strahd/i });
 

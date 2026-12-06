@@ -1,4 +1,3 @@
-
 import { toast } from 'sonner';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -10,7 +9,6 @@ import {
 } from '../error-handler';
 
 import logger from '@/lib/logger';
-
 
 // Mock sonner toast
 vi.mock('sonner', () => ({
@@ -48,13 +46,14 @@ describe('error-handler', () => {
       const error = new Error('Test error');
       handleAsyncError(error);
 
-      expect(logger.error).toHaveBeenCalledWith('Error: An error occurred', expect.objectContaining({
-        error,
-        errorMessage: 'Test error',
-      }));
-      expect(toast.error).toHaveBeenCalledWith('An error occurred', expect.objectContaining({
-        description: 'Test error',
-      }));
+      expect(logger.error).toHaveBeenCalledWith(
+        'Error: An error occurred',
+        expect.objectContaining({
+          error,
+          errorMessage: 'Test error',
+        }),
+      );
+      expect(toast.error).toHaveBeenCalledWith('An error occurred', { duration: 5000 });
     });
 
     it('should use custom user message and log level', () => {
@@ -88,35 +87,42 @@ describe('error-handler', () => {
       const error = 'String error';
       handleAsyncError(error);
 
-      expect(logger.error).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
-        errorMessage: 'String error',
-      }));
-      expect(toast.error).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
-        description: 'String error',
-      }));
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          errorMessage: 'String error',
+        }),
+      );
+      expect(toast.error).toHaveBeenCalledWith(expect.any(String), { duration: 5000 });
     });
 
     it('should include additional context in logs', () => {
       const error = new Error('Test error');
       handleAsyncError(error, { context: { userId: '123' } });
 
-      expect(logger.error).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
-        userId: '123',
-      }));
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          userId: '123',
+        }),
+      );
     });
 
     it('should handle errors in the custom onError callback gracefully', () => {
-        const error = new Error('Initial error');
-        const onError = vi.fn(() => {
-          throw new Error('Callback error');
-        });
-
-        // This should not throw
-        handleAsyncError(error, { onError });
-
-        expect(onError).toHaveBeenCalled();
-        expect(logger.error).toHaveBeenCalledWith('Error in custom error handler:', expect.any(Error));
+      const error = new Error('Initial error');
+      const onError = vi.fn(() => {
+        throw new Error('Callback error');
       });
+
+      // This should not throw
+      handleAsyncError(error, { onError });
+
+      expect(onError).toHaveBeenCalled();
+      expect(logger.error).toHaveBeenCalledWith(
+        'Error in custom error handler:',
+        expect.any(Error),
+      );
+    });
   });
 
   describe('withErrorHandling', () => {
@@ -143,37 +149,55 @@ describe('error-handler', () => {
     it('should handle network errors', () => {
       const error = new Error('Failed to fetch');
       handleAPIError(error);
-      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Network connection error'), expect.any(Object));
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringContaining('Network connection error'),
+        expect.any(Object),
+      );
     });
 
     it('should handle timeout errors', () => {
       const error = new Error('The request timed out');
       handleAPIError(error);
-      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('timed out'), expect.any(Object));
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringContaining('timed out'),
+        expect.any(Object),
+      );
     });
 
     it('should handle unauthorized errors', () => {
       const error = new Error('401 Unauthorized');
       handleAPIError(error);
-      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Authentication required'), expect.any(Object));
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringContaining('Please sign in again.'),
+        expect.any(Object),
+      );
     });
 
     it('should handle forbidden errors', () => {
       const error = new Error('403 Forbidden');
       handleAPIError(error);
-      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('do not have permission'), expect.any(Object));
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringContaining('do not have permission'),
+        expect.any(Object),
+      );
     });
 
     it('should handle not found errors', () => {
       const error = new Error('404 Not Found');
       handleAPIError(error);
-      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('not found'), expect.any(Object));
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringContaining('could not find'),
+        expect.any(Object),
+      );
     });
 
     it('should handle server errors', () => {
       const error = new Error('500 Internal Server Error');
       handleAPIError(error);
-      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Server error'), expect.any(Object));
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringContaining('Server error'),
+        expect.any(Object),
+      );
     });
 
     it('should use custom message if provided even for known error types', () => {
@@ -188,9 +212,12 @@ describe('error-handler', () => {
       handleValidationError('Invalid input');
 
       expect(logger.warn).toHaveBeenCalledWith('Validation error:', 'Invalid input');
-      expect(toast.error).toHaveBeenCalledWith('Validation Error', expect.objectContaining({
-        description: 'Invalid input',
-      }));
+      expect(toast.error).toHaveBeenCalledWith(
+        'Validation Error',
+        expect.objectContaining({
+          description: 'Invalid input',
+        }),
+      );
     });
 
     it('should call onError with a new Error', () => {
@@ -202,8 +229,8 @@ describe('error-handler', () => {
     });
 
     it('should respect showToast: false', () => {
-        handleValidationError('Invalid input', { showToast: false });
-        expect(toast.error).not.toHaveBeenCalled();
+      handleValidationError('Invalid input', { showToast: false });
+      expect(toast.error).not.toHaveBeenCalled();
     });
   });
 });

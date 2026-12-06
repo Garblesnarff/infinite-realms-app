@@ -67,7 +67,7 @@ export const SheetRestControls: React.FC<SheetRestControlsProps> = ({
         title: restType === 'short' ? 'Short rest complete' : 'Long rest complete',
         description:
           restType === 'short' && (result.hpRestored > 0 || (result.hitDiceSpent ?? 0) > 0)
-            ? `Restored ${result.hpRestored} HP (${result.hitDiceSpent ?? 0} hit dice spent).`
+            ? `Restored ${result.hpRestored} HP (${result.hitDiceSpent ?? 0} ${result.hitDiceSpent === 1 ? 'hit die' : 'hit dice'} spent).`
             : undefined,
       });
       logger.info(`Completed ${restType} rest`, result);

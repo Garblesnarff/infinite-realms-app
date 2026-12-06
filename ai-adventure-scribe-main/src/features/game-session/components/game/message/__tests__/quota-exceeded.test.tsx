@@ -118,12 +118,12 @@ describe('MessageHandler: the daily AI quota is spent (#2443)', () => {
       .map(([message]) => message)
       .filter((message) => message.sender === 'system');
     expect(systemRows).toHaveLength(1);
-    expect(systemRows[0].text).toContain("today's AI limit");
+    expect(systemRows[0].text).toContain("today's story turn limit");
     expect(systemRows[0].text).toContain(resetText);
     expect(systemRows[0].text).not.toContain('Let me try again');
     expect(mockToast).toHaveBeenCalledWith(
       expect.objectContaining({
-        title: 'Daily AI limit reached',
+        title: 'Daily story turn limit reached',
         description: systemRows[0].text,
       }),
     );

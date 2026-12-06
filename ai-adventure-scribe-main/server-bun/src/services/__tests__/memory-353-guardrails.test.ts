@@ -196,6 +196,45 @@ describe('#353 extraction verbatim-quote guard', () => {
     expect(rows).toHaveLength(1);
   });
 
+  // The DM's text as typeset prose: curly quotes, an em dash, an ellipsis character (#318).
+  const TYPESET_PROMPT = `CONVERSATION:
+Player: I ask the cook what he wants.
+DM: Quillon Varr-Hesk leans in \u2014 \u201CTake this sealed letter to the cellar steward by tomorrow dawn,\u201D he whispers. It\u2019s etched with a heron\u2026 and he is gone.
+`;
+
+  const keptFor = (quote: string, prompt: string): number =>
+    parseExtractionText(
+      extractionJson([
+        {
+          type: 'quest',
+          content: 'Promised to take a sealed letter to the cellar steward by tomorrow dawn.',
+          importance: 8,
+          quote,
+        },
+      ]),
+      { ...jobInput(), prompt },
+      'job-1',
+    ).length;
+
+  it('keeps a true fact when the model quotes straight quotes for the DM\u2019s curly ones (#318)', () => {
+    expect(
+      keptFor('"Take this sealed letter to the cellar steward by tomorrow dawn," he whispers', TYPESET_PROMPT),
+    ).toBe(1);
+    expect(keptFor("It's etched with a heron... and he is gone", TYPESET_PROMPT)).toBe(1);
+    expect(keptFor('Quillon Varr-Hesk leans in - "Take this sealed letter', TYPESET_PROMPT)).toBe(1);
+  });
+
+  it('keeps a true fact when the model quotes curly quotes for a plain prompt (#318)', () => {
+    expect(
+      keptFor('\u201CBy tomorrow dawn,\u201D he repeats', EXCHANGE_PROMPT),
+    ).toBe(1);
+  });
+
+  it('still drops a changed word under typographic normalization (#318)', () => {
+    expect(keptFor('\u201CTake this sealed letter to the cellar steward by midnight bell,\u201D', TYPESET_PROMPT)).toBe(0);
+    expect(keptFor("It's etched with a spoon", TYPESET_PROMPT)).toBe(0);
+  });
+
   it('drops a memory with no quote (the guard cannot be bypassed by omitting quotes)', () => {
     const rows = parseExtractionText(
       extractionJson([

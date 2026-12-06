@@ -72,7 +72,7 @@ describe('Table start screens', () => {
     expect(screen.getByRole('img', { name: 'The Chasm artwork coming soon' })).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Hard campaign: target numbers (DC and AC) start hidden. You can show them in Settings → Table.',
+        'Hard difficulty: dice roll targets start hidden (adjustable in Settings → Table).',
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Explore The Chasm campaign' })).toHaveAttribute(
@@ -82,12 +82,12 @@ describe('Table start screens', () => {
   });
 
   it.each([
-    ['easy', 'Easy', 'shown', 'hide'],
-    ['Medium', 'Medium', 'shown', 'hide'],
-    ['HARD', 'Hard', 'hidden', 'show'],
-    ['deadly', 'Deadly', 'hidden', 'show'],
-    ['unknown', 'Medium', 'shown', 'hide'],
-  ])('words %s difficulty consistently', (difficulty, label, state, action) => {
+    ['easy', 'Easy', 'visible'],
+    ['Medium', 'Medium', 'visible'],
+    ['HARD', 'Hard', 'hidden'],
+    ['deadly', 'Deadly', 'hidden'],
+    ['unknown', 'Medium', 'visible'],
+  ])('words %s difficulty consistently', (difficulty, label, state) => {
     render(
       <MemoryRouter>
         <BoxedCampaign campaign={{ ...campaign, difficulty }} />
@@ -95,7 +95,7 @@ describe('Table start screens', () => {
     );
     expect(
       screen.getByText(
-        `${label} campaign: target numbers (DC and AC) start ${state}. You can ${action} them in Settings → Table.`,
+        `${label} difficulty: dice roll targets start ${state} (adjustable in Settings → Table).`,
       ),
     ).toBeInTheDocument();
     expect(screen.getByText(label, { exact: true })).toHaveClass('normal-case');
@@ -149,9 +149,7 @@ describe('Table start screens', () => {
     expect(tag).toHaveStyle({ color: c.hard });
     expect(screen.getByText('horror')).toHaveClass('bg-[#070b14]');
     expect(screen.getByText('Level 1 · Ready-made heroes')).toHaveClass('text-[#3d2c18]');
-    expect(screen.getByText(/target numbers \(DC and AC\) start hidden/)).toHaveClass(
-      'text-[#3d2c18]',
-    );
+    expect(screen.getByText(/dice roll targets start hidden/)).toHaveClass('text-[#3d2c18]');
   });
 
   it('prints the level only when the campaign has one', () => {

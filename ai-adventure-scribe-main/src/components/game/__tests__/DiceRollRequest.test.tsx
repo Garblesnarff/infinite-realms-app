@@ -437,7 +437,7 @@ describe('DiceRollRequest', () => {
 
     render(<DiceRollRequest request={defaultRequest} onResult={mockOnManualResult} />);
 
-    expect(screen.getAllByText('modifier unknown').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Could not calculate your bonus.').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: /^roll /i })).not.toBeInTheDocument();
   });
 

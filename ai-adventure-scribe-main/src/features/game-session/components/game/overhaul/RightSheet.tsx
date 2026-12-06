@@ -58,11 +58,12 @@ const CoreStats: React.FC<{ c: CharacterSheetVM }> = ({ c }) => (
   <div className="grid grid-cols-4 gap-2">
     <IRStatTile
       label="HP"
+      title="Hit points"
       value={formatCharacterSheetHitPoints({ current: c.hpCurrent, maximum: c.hpMax })}
     />
-    <IRStatTile label="AC" value={c.ac ?? MISSING_ARMOR_CLASS_LABEL} />
-    <IRStatTile label="INIT" value={c.initiative} />
-    <IRStatTile label="SPD" value={`${c.speed} ft`} />
+    <IRStatTile label="AC" title="Armor Class" value={c.ac ?? MISSING_ARMOR_CLASS_LABEL} />
+    <IRStatTile label="INIT" title="Initiative" value={c.initiative} />
+    <IRStatTile label="Speed" value={`${c.speed} ft`} />
   </div>
 );
 
@@ -245,7 +246,12 @@ const SpellsSection: React.FC<{
             </p>
           </div>
           <div>
-            <p className="ir-text-min uppercase text-muted-foreground">Save DC</p>
+            <p
+              className="ir-text-min uppercase text-muted-foreground"
+              title="Spell save difficulty class"
+            >
+              Save DC
+            </p>
             <p className="ir-text-min font-semibold text-foreground">
               {c.spellcasting.spellSaveDC ?? '—'}
             </p>
@@ -278,7 +284,7 @@ const SpellsSection: React.FC<{
           c.spellcasting?.canPrepare
             ? c.spellcasting?.hasSpellbook
               ? 'Spellbook'
-              : 'Prepared'
+              : 'Available Spells'
             : 'Known Spells'
         }
         spells={c.spells.known}
@@ -484,7 +490,7 @@ export const RightSheet: React.FC<{
             <div className="mb-1.5 flex items-center justify-between border-b border-white/5 pb-1.5 ir-text-min">
               {c.gold != null && (
                 <span className="font-semibold text-infinite-gold">
-                  {c.gold.toLocaleString()} gp
+                  {c.gold.toLocaleString()} gold
                 </span>
               )}
               {c.carriedWeight != null && (

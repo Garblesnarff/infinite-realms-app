@@ -53,15 +53,15 @@ export const ExploreGalleryPage: React.FC = () => {
   return (
     <>
       <Helmet>
-        <title>Explore Adventures | InfiniteRealms</title>
+        <title>Explore Adventures | Infinite Realms</title>
         <meta
           name="description"
-          content="Browse our collection of professionally crafted D&D campaigns. Pick a character and start your adventure immediately."
+          content="Browse ready-made D&D adventures. Pick a hero and start playing."
         />
-        <meta property="og:title" content="Explore Adventures | InfiniteRealms" />
+        <meta property="og:title" content="Explore Adventures | Infinite Realms" />
         <meta
           property="og:description"
-          content="Browse our collection of professionally crafted D&D campaigns. Pick a character and start your adventure immediately."
+          content="Browse ready-made D&D adventures. Pick a hero and start playing."
         />
         <meta property="og:type" content="website" />
         <meta property="og:url" content="https://infiniterealms.app/explore" />
@@ -70,10 +70,10 @@ export const ExploreGalleryPage: React.FC = () => {
             would wipe og:image / twitter cards set by index.html. */}
         <meta property="og:image" content="https://infiniterealms.app/og-image.png" />
         <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" content="Explore Adventures | InfiniteRealms" />
+        <meta name="twitter:title" content="Explore Adventures | Infinite Realms" />
         <meta
           name="twitter:description"
-          content="Browse our collection of professionally crafted D&D campaigns. Pick a character and start your adventure immediately."
+          content="Browse ready-made D&D adventures. Pick a hero and start playing."
         />
         <meta name="twitter:image" content="https://infiniterealms.app/og-image.png" />
         {/* Canonical URL (#355) */}
@@ -118,14 +118,14 @@ export const ExploreGalleryPage: React.FC = () => {
               Explore adventures
             </h1>
             <p className="mx-auto max-w-[640px] text-[17px] leading-relaxed text-[#aab3cc]">
-              Ready-made campaigns for one player and an AI Dungeon Master. Pick one and play
+              Ready-made adventures for one player and an AI Game Master. Pick a hero and play
               tonight.
             </p>
           </div>
 
           {/* Loading State */}
           {!listReady && !loadFailed && (
-            <div role="status" aria-label="Loading campaigns">
+            <div role="status" aria-label="Loading adventures">
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-[18px]">
                 {[1, 2, 3].map((n) => (
                   <div
@@ -135,7 +135,7 @@ export const ExploreGalleryPage: React.FC = () => {
                     <div className="aspect-video bg-white/5" />
                     <div className="p-4 min-h-[9.5rem]">
                       {n === 1 && (
-                        <p className="text-muted-foreground text-[15px]">Loading campaigns…</p>
+                        <p className="text-muted-foreground text-[15px]">Loading adventures…</p>
                       )}
                     </div>
                   </div>
@@ -150,7 +150,7 @@ export const ExploreGalleryPage: React.FC = () => {
               role="alert"
               className="rounded-[10px] border border-[color:color-mix(in_srgb,var(--ir-hp-bad)_50%,transparent)] bg-[color:color-mix(in_srgb,var(--ir-hp-bad)_7%,transparent)] p-4"
             >
-              <p className="font-semibold">We could not load the campaigns.</p>
+              <p className="font-semibold">We could not load the adventures.</p>
               <p className="text-sm text-muted-foreground mb-3">
                 Check your connection and try again.
               </p>
@@ -169,7 +169,7 @@ export const ExploreGalleryPage: React.FC = () => {
           {listReady && !loadFailed && campaigns.length === 0 && (
             <div className="text-center py-16">
               <p className="text-muted-foreground text-lg mb-4">
-                No campaigns available yet. Check back soon!
+                No adventures available yet. Check back soon!
               </p>
               <Link to="/">
                 <Button variant="outline">Return Home</Button>
@@ -180,8 +180,7 @@ export const ExploreGalleryPage: React.FC = () => {
                   More Adventures Coming Soon
                 </h2>
                 <p className="text-muted-foreground max-w-2xl mx-auto">
-                  Our team is crafting new campaigns across different genres and themes. From epic
-                  fantasy quests to mysterious horror tales, there's an adventure for every player.
+                  More adventures are in the works, from epic fantasy to mysterious horror.
                 </p>
               </div>
             </div>
@@ -211,7 +210,7 @@ export const ExploreGalleryPage: React.FC = () => {
         <footer className="border-t border-white/10 py-8 mt-12">
           <div className="max-w-7xl mx-auto px-6 text-center">
             <p className="text-muted-foreground">
-              &copy; {new Date().getFullYear()} InfiniteRealms. All rights reserved.
+              &copy; {new Date().getFullYear()} Infinite Realms. All rights reserved.
             </p>
           </div>
         </footer>

@@ -3,7 +3,7 @@ import { HelmetProvider } from 'react-helmet-async';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'sonner';
 
-import { AuthProvider } from './contexts/AuthContext';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { CampaignProvider } from './contexts/CampaignContext';
 import { CharacterProvider } from './contexts/CharacterContext';
 import { useApplyReduceMotion } from './features/settings/useApplyReduceMotion';
@@ -36,6 +36,11 @@ const StarterCharacterSelectionPage = lazyPage(
   () => import('./pages/StarterCharacterSelectionPage'),
 );
 const PricingPage = lazyPage(() => import('./pages/PricingPage'));
+
+function PricingRoute(): React.ReactElement {
+  const { user, userPlan } = useAuth();
+  return <PricingPage canUpgrade={Boolean(user) && userPlan === 'free'} />;
+}
 const PublicChroniclePage = lazyPage(() => import('./pages/PublicChroniclePage'));
 
 /** Public route table. Exported so tests can render it under MemoryRouter. */
@@ -57,7 +62,7 @@ export function AppRoutes() {
       <Route path="/auth/tester" element={withRouteSuspense(<TesterLoginPage />)} />
 
       {/* Pricing - the landing page's plans on their own URL (#227) */}
-      <Route path="/pricing" element={withRouteSuspense(<PricingPage />)} />
+      <Route path="/pricing" element={withRouteSuspense(<PricingRoute />)} />
 
       {/* Explore Gallery - browse all starter campaigns */}
       <Route path="/explore" element={withRouteSuspense(<ExploreGalleryPage />)} />
