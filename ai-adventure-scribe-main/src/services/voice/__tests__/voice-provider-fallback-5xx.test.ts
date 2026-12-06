@@ -88,6 +88,64 @@ describe('VoiceAudioService premium failure fallback (#1348, #1923)', () => {
     expect(result.premiumFailureCode).toBe('voice_not_found');
   });
 
+  it.each([
+    {
+      label: 'provider_rejected',
+      status: 502,
+      statusText: 'Bad Gateway',
+      body: { error: 'Voice request failed', code: 'provider_rejected' },
+      premiumFailureCode: 'provider_rejected' as const,
+      fallbackReason: null,
+    },
+    {
+      label: 'provider_unavailable',
+      status: 503,
+      statusText: 'Service Unavailable',
+      body: { error: 'Voice request failed', code: 'provider_unavailable' },
+      premiumFailureCode: 'provider_unavailable' as const,
+      fallbackReason: 'unavailable' as const,
+    },
+    {
+      label: 'an unknown code',
+      status: 502,
+      statusText: 'Bad Gateway',
+      body: { error: 'Voice request failed', code: 'nope' },
+      premiumFailureCode: undefined,
+      fallbackReason: null,
+    },
+    {
+      label: 'no code',
+      status: 502,
+      statusText: 'Bad Gateway',
+      body: { error: 'Voice request failed' },
+      premiumFailureCode: undefined,
+      fallbackReason: null,
+    },
+  ])(
+    'copies $label onto the Standard clip only when #1927 names a known code',
+    async ({ status, statusText, body, premiumFailureCode, fallbackReason }) => {
+      window.sessionStorage.clear();
+      reloadVoiceModeStatus();
+      VoiceAudioService.clearAudioCache();
+      dismissAiVoiceNotice();
+      (global.fetch as any).mockResolvedValue({
+        ok: false,
+        status,
+        statusText,
+        json: async () => body,
+      });
+
+      const result = await VoiceAudioService.generateAudio({
+        ...segment,
+        text: `Proxy ${status} ${'code' in body ? body.code : 'none'}`,
+      });
+
+      expect(result.provider).toBe('kokoro');
+      expect(result.premiumFailureCode).toBe(premiumFailureCode);
+      expect(getVoiceModeStatus().fallbackReason).toBe(fallbackReason);
+    },
+  );
+
   it('falls back to Standard for this segment only on premium 502, without switching the session', async () => {
     premiumResponds(502, 'Bad Gateway');
 

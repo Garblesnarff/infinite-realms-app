@@ -163,6 +163,9 @@ describe('useVoiceProcessing prepare timeout (#1348)', () => {
         description: standardFallbackNotice('voice_not_found'),
       }),
     );
+    expect(standardFallbackNotice('voice_not_found')).toBe(
+      'The premium voice for this narrator is not available. Using the standard voice.',
+    );
     expect(standardFallbackNotice('provider_unavailable')).toBe(
       STANDARD_FALLBACK_NOTICE_DESCRIPTION,
     );

@@ -22,7 +22,7 @@ export const STANDARD_FALLBACK_NOTICE_DESCRIPTION =
 /** One-time note for a proxy `code`. Any other failure keeps the sentence above. */
 export function standardFallbackNotice(code: string | undefined): string {
   if (code === 'voice_not_found') {
-    return 'This premium voice is missing. Using the standard voice.';
+    return 'The premium voice for this narrator is not available. Using the standard voice.';
   }
   if (code === 'provider_rejected') {
     return 'Premium voice turned this line down. Using the standard voice.';
