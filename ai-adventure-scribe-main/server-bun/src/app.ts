@@ -1,5 +1,6 @@
 /* eslint-disable max-lines */
 /* eslint-disable import/order */
+import { existsSync } from 'node:fs';
 import { cors } from '@elysiajs/cors';
 import { staticPlugin } from '@elysiajs/static';
 import { swagger } from '@elysiajs/swagger';
@@ -137,21 +138,27 @@ export function createApp() {
         },
       }),
     )
-    // Static file serving for /dist/assets
+    // Static file serving for /dist/assets. Mounted only when the directory exists:
+    // the plugin rejects on a missing directory (#1940).
     .use(
-      staticPlugin({
-        assets: process.env.VITE_CLIENT_DIST || 'dist',
-        prefix: '/assets',
-        alwaysStatic: true,
-      }),
+      existsSync(process.env.VITE_CLIENT_DIST || 'dist')
+        ? staticPlugin({
+            assets: process.env.VITE_CLIENT_DIST || 'dist',
+            prefix: '/assets',
+            alwaysStatic: true,
+          })
+        : (app) => app,
     )
-    // Static file serving for blog assets (uses absolute path from project root)
+    // Static file serving for blog assets (uses absolute path from project root).
+    // Mounted only when the directory exists (#1940).
     .use(
-      staticPlugin({
-        assets: '/var/www/infiniterealms/ai-adventure-scribe-main/dist/blog-assets',
-        prefix: '/blog-assets',
-        alwaysStatic: true,
-      }),
+      existsSync('/var/www/infiniterealms/ai-adventure-scribe-main/dist/blog-assets')
+        ? staticPlugin({
+            assets: '/var/www/infiniterealms/ai-adventure-scribe-main/dist/blog-assets',
+            prefix: '/blog-assets',
+            alwaysStatic: true,
+          })
+        : (app) => app,
     )
     // Health check endpoint
     .get('/health', () => buildHealthPayload(), {
