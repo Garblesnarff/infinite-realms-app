@@ -108,7 +108,7 @@ describe('CharacterSpellService', () => {
 
       // Act & Assert
       await expect(characterSpellService.getCharacterSpells(mockCharacterId)).rejects.toThrow(
-        'Internal Server Error',
+        'Could not update your spells. Please try again.',
       );
       expect(logger.warn).toHaveBeenCalled();
     });
@@ -196,7 +196,7 @@ describe('CharacterSpellService', () => {
 
       // Act & Assert
       await expect(characterSpellService.getCharacterSpells(mockCharacterId)).rejects.toThrow(
-        'No authentication token found. Please log in.',
+        'Your sign-in has expired. Please sign in again.',
       );
     });
 

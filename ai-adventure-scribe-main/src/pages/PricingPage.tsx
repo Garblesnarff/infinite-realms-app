@@ -11,7 +11,7 @@ import { FAQSection } from '@/components/launch/FAQSection';
 import { PricingSection } from '@/components/launch/PricingSection';
 import { launchPageContent } from '@/data/launchPageContent';
 
-const PricingPage: React.FC = () => (
+const PricingPage: React.FC<{ canUpgrade?: boolean }> = ({ canUpgrade }) => (
   <div className="min-h-screen bg-gray-900">
     <Helmet>
       <title>Pricing | Infinite Realms</title>
@@ -35,7 +35,7 @@ const PricingPage: React.FC = () => (
       </Link>
     </header>
     <main id="main-content" tabIndex={-1}>
-      <PricingSection />
+      <PricingSection canUpgrade={canUpgrade} />
       <div id="faq">
         <FAQSection />
       </div>

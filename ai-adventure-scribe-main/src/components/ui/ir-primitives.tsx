@@ -28,14 +28,18 @@ export const IRPanelHeader: React.FC<{
 /** A small labelled stat tile (HP / AC / INIT / SPD, ability scores, etc.). */
 export const IRStatTile: React.FC<{
   label: string;
+  title?: string;
   value: React.ReactNode;
   sub?: React.ReactNode;
   className?: string;
-}> = ({ label, value, sub, className = '' }) => (
+}> = ({ label, title, value, sub, className = '' }) => (
   <div
     className={`flex flex-col items-center justify-center rounded-md border border-white/10 bg-white/[0.03] px-1 py-2 text-center ${className}`}
   >
-    <span className="ir-display ir-text-min font-semibold uppercase tracking-[1.5px] text-infinite-gold/80">
+    <span
+      title={title}
+      className="ir-display ir-text-min font-semibold uppercase tracking-[1.5px] text-infinite-gold/80"
+    >
       {label}
     </span>
     <span className="mt-0.5 text-base font-bold leading-none text-foreground">{value}</span>

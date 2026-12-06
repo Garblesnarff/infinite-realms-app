@@ -114,7 +114,7 @@ export const LEGAL_ACTION_PLACEMENT = {
 
 /** Why a sheet spell is greyed in the Cast menu (#1171). */
 export const NARRATED_CAST_REASON =
-  'Describe it to the DM: the engine resolves attack and damage spells';
+  'Describe this spell in chat. Only attack and damage spells can be cast from this menu.';
 export const ENGINE_ONLY_ACTION_REASON = 'Reload to use this';
 
 const isMoreAction = (action: LegalAction): boolean => {
@@ -427,7 +427,7 @@ export function useCombatChatPlaceholder(): string | undefined {
   const inCombat = useOptionalCombat()?.state.isInCombat === true;
   const enemy = useEnemyTurnName();
   if (!inCombat) return undefined;
-  return enemy ? `Wait — it is the ${enemy}'s turn` : COMBAT_CHAT_PLACEHOLDER;
+  return enemy ? `Wait — it is ${enemy}'s turn` : COMBAT_CHAT_PLACEHOLDER;
 }
 
 const normalizeName = (value: string): string => value.trim().toLowerCase();
