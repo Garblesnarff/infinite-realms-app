@@ -66,7 +66,7 @@ describe('LandingCampaigns', () => {
 
     const { container } = renderRow();
 
-    expect(screen.getByText('Start a story tonight')).toBeInTheDocument();
+    expect(screen.getByText('Choose an adventure')).toBeInTheDocument();
     expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
     const skeleton = screen.getByTestId('landing-campaigns-skeleton');
     const skeletonItems = skeleton.querySelectorAll(':scope > li');
