@@ -100,7 +100,7 @@ const GameContent: React.FC = () => {
   }, [sessionId]);
 
   // Load character and campaign data
-  const { isLoading, loadingPhase, error, isDM, resolvedCharacterId, missingTarget } = useGameData(
+  const { isLoading, loadingPhase, error, resolvedCharacterId, missingTarget } = useGameData(
     characterIdFromParams,
     campaignIdFromParams,
   );
@@ -415,7 +415,6 @@ const GameContent: React.FC = () => {
         setCombatMode={setCombatMode}
         handleCombatToggle={handleCombatToggle}
         handleAIResponse={handleAIResponse}
-        isDM={isDM}
         showSceneBlurb={showSceneBlurb}
         onSceneBlurbToggle={handleSceneBlurbToggle}
       />
@@ -434,7 +433,6 @@ interface GameContentInnerProps {
   setCombatMode: (mode: boolean) => void;
   handleCombatToggle: () => void;
   handleAIResponse: (message: GameAIResponse) => Promise<void>;
-  isDM: boolean;
   showSceneBlurb: boolean;
   onSceneBlurbToggle: () => void;
 }
@@ -446,7 +444,6 @@ const GameContentInner: React.FC<GameContentInnerProps> = ({
   sessionData,
   updateGameSessionState,
   combatMode,
-  isDM,
   showSceneBlurb,
   onSceneBlurbToggle,
   handleAIResponse,
@@ -565,7 +562,6 @@ const GameContentInner: React.FC<GameContentInnerProps> = ({
       innerHandleAIResponse={
         innerHandleAIResponse as unknown as (message: unknown) => Promise<void>
       }
-      isDM={isDM}
       spellCastHandlerRef={spellCastHandlerRef}
       lastSafetyCommand={lastSafetyCommand}
       contentWarnings={contentWarnings}

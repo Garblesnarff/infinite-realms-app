@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import logger from '@/lib/logger';
 import { applyRestResultToCharacter, restApi } from '@/services/rest-api';
+import { getCharacterSheetHitPoints } from '@/utils/character/character-sheet-hit-points';
 
 interface SheetRestControlsProps {
   character: Character;
@@ -41,6 +42,16 @@ export const SheetRestControls: React.FC<SheetRestControlsProps> = ({
 
   const hitDice = character.hitDice;
   const diceAvailable = hitDice ? Math.max(0, hitDice.remaining) : 0;
+  // #1872: a hit die spent at full HP heals nothing; say so before the player spends one.
+  // The stored row is authoritative (getCharacterSheetHitPoints); a sheet without it carries
+  // hitPoints. Both values come from one source, and a sheet with no stored row is not warned about.
+  const stored = character.character_stats
+    ? getCharacterSheetHitPoints(character)
+    : { current: null, maximum: null };
+  const fromStats = stored.current !== null && stored.maximum !== null;
+  const currentHp = fromStats ? stored.current : (character.hitPoints?.current ?? null);
+  const maxHp = fromStats ? stored.maximum : (character.hitPoints?.maximum ?? null);
+  const atFullHp = currentHp !== null && maxHp !== null && currentHp >= maxHp;
 
   const completeRest = async (restType: 'short' | 'long', spent: number): Promise<void> => {
     if (!character.id || resting) return;
@@ -55,7 +66,7 @@ export const SheetRestControls: React.FC<SheetRestControlsProps> = ({
       toast({
         title: restType === 'short' ? 'Short rest complete' : 'Long rest complete',
         description:
-          restType === 'short' && result.hpRestored > 0
+          restType === 'short' && (result.hpRestored > 0 || (result.hitDiceSpent ?? 0) > 0)
             ? `Restored ${result.hpRestored} HP (${result.hitDiceSpent ?? 0} hit dice spent).`
             : undefined,
       });
@@ -107,6 +118,11 @@ export const SheetRestControls: React.FC<SheetRestControlsProps> = ({
             remaining. Roll each die and add your Constitution modifier (minimum 0 per die) to
             regain hit points. The rest restores your short-rest resources either way.
           </p>
+          {atFullHp && (
+            <p className="text-sm font-medium">
+              You are at full hit points ({currentHp} / {maxHp}). A hit die spent now heals nothing.
+            </p>
+          )}
           <div className="flex items-center gap-3">
             <Label htmlFor="hit-dice-to-spend">Hit dice to spend</Label>
             <Input

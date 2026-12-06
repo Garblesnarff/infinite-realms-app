@@ -23,6 +23,7 @@ import {
   type EngineRosterEntry,
 } from '../../../shared/engine-display-name';
 import { engineHitsOnPlayer } from '../../../shared/narration-extra-strike';
+import { declaresKnockout } from '../../../shared/player-knockout-wording';
 
 import type {
   CombatEngineResult,
@@ -780,9 +781,13 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     }
     // The player's own words travel only with the player-actor actions the server reads them on
     // (#749): a DM-declared exit stands only on those words, and the Disengage-then-move path
-    // reads them on the move that follows. Every other wire is unchanged; an NPC's action
-    // carries none — its exit is the DM's.
-    const readsPlayerWords = PLAYER_WORDING_ACTION_TYPES.has(action.action_type);
+    // reads them on the move that follows. Attack rolls read them for an explicit knockout.
+    // An NPC's action carries none.
+    const readsPlayerWords =
+      PLAYER_WORDING_ACTION_TYPES.has(action.action_type) ||
+      (origin === 'typed' &&
+        (action.action_type === 'attack' || action.action_type === 'cast_spell') &&
+        declaresKnockout(playerMessage));
     const playerInput =
       readsPlayerWords && isPlayerActor(action.actor_id, participants) ? playerMessage : undefined;
     const execution =

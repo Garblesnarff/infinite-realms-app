@@ -5,14 +5,15 @@ import { logger } from '../../lib/logger.js';
 import { resolveUserPlanStrict } from '../../lib/user-plan.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { planRateLimit } from '../../middleware/rate-limit.js';
+import { AIUsageService, voiceQuotaUnits } from '../../services/ai-usage-service.js';
 import {
-  AIUsageService,
-  elevenLabsCharacterCostUsd,
-  voiceQuotaUnits,
-} from '../../services/ai-usage-service.js';
+  createElevenLabsVoiceProvider,
+  resolveVoiceSynthesisProvider,
+  selectedVoiceProviderId,
+  type VoiceSynthesisProvider,
+} from '../../services/voice/voice-synthesis-provider.js';
 
 const VOICE_TIMEOUT_MS = 120_000;
-const DEFAULT_ELEVENLABS_MODEL = 'eleven_flash_v2_5';
 
 type TtsFetch = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
@@ -45,6 +46,10 @@ export interface TtsRouteOptions {
     | 'refundQuota'
   >;
   fetchImpl?: TtsFetch;
+  /** Defaults to ElevenLabs. Tests pass a stand-in host here. */
+  providers?: readonly VoiceSynthesisProvider[];
+  /** Defaults to VOICE_SYNTHESIS_PROVIDER, then elevenlabs. */
+  providerId?: string;
 }
 
 /**
@@ -58,6 +63,7 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
   const auth = options.auth ?? requireAuth;
   const rateLimit = options.rateLimit ?? planRateLimit('voice');
   const usageService = options.usageService ?? AIUsageService;
+  const providers = options.providers ?? [createElevenLabsVoiceProvider()];
 
   return (
     new Elysia({ prefix: '/v1/ai-proxy' })
@@ -69,7 +75,6 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
         async ({ params, body, set, user }) => {
           const characters = body.text.length;
           const { sessionId, model_id: _clientModelId, ...providerBody } = body;
-          const modelId = process.env.ELEVENLABS_MODEL?.trim() || DEFAULT_ELEVENLABS_MODEL;
           // Fail-fast read before the provider call. The atomic reserve below
           // is the gate: the pre-check alone cannot stop a parallel request
           // (#1789).
@@ -97,11 +102,14 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
             return { error: 'Voice quota exceeded' };
           }
 
-          const apiKey = process.env.ELEVENLABS_API_KEY || process.env.ELEVEN_LABS_API_KEY;
-          if (!apiKey) {
+          const providerId = options.providerId ?? selectedVoiceProviderId();
+          const provider = resolveVoiceSynthesisProvider(providerId, providers);
+          const apiKey = provider?.credential() ?? null;
+          if (!provider || !apiKey) {
             set.status = 503;
             return { error: 'Voice service unavailable' };
           }
+          const modelId = provider.modelId();
 
           // #1789: reserve the charge BEFORE the provider call. Two parallel
           // requests can both pass the getQuotaStatus read above, both reach
@@ -168,19 +176,12 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
           // with the fallback id, below). The fetch boundary is injectable
           // (options.fetchImpl) so tests stub the provider without a live call.
           const synthesize = (voiceId: string): Promise<Response> =>
-            (options.fetchImpl ?? globalThis.fetch)(
-              `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream`,
-              {
-                method: 'POST',
-                headers: {
-                  Accept: 'audio/mpeg',
-                  'Content-Type': 'application/json',
-                  'xi-api-key': apiKey,
-                },
-                signal: AbortSignal.timeout(VOICE_TIMEOUT_MS),
-                body: JSON.stringify({ ...providerBody, model_id: modelId }),
-              },
-            );
+            (options.fetchImpl ?? globalThis.fetch)(provider.requestUrl(voiceId), {
+              method: 'POST',
+              headers: provider.headers(apiKey),
+              signal: AbortSignal.timeout(VOICE_TIMEOUT_MS),
+              body: JSON.stringify({ ...providerBody, model_id: modelId }),
+            });
           const fetchFailed = async (
             error: unknown,
             voiceId: string,
@@ -220,7 +221,7 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
               userId: user.userId,
               voiceId: params.voiceId,
             });
-            const fallbackVoiceId = process.env.ELEVENLABS_FALLBACK_VOICE_ID?.trim();
+            const fallbackVoiceId = provider.fallbackVoiceId();
             if (fallbackVoiceId && fallbackVoiceId !== params.voiceId) {
               attemptedVoiceId = fallbackVoiceId;
               try {
@@ -269,11 +270,11 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
               userId: user.userId,
               plan,
               type: 'voice',
-              provider: 'elevenlabs',
+              provider: provider.id,
               model: modelId,
               inputTokens: characters,
               outputTokens: 0,
-              costUsd: elevenLabsCharacterCostUsd(characters),
+              costUsd: provider.costUsd(characters),
               sessionId,
               periodStart: reservation.periodStart,
             });

@@ -3,7 +3,7 @@
  * mapped to the view model inside fetchStoryMap. The JSON below is that comment's example
  * verbatim, so this test fails if the mapping drifts from the server's shape.
  */
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { jsonResponse } from './story-map-response';
@@ -11,6 +11,7 @@ import {
   canTravelTo,
   deriveStoryMapView,
   mapStoryMapPayload,
+  refreshStoryMap,
   resetStoryMapCache,
   useStoryMap,
   useStoryMapAvailable,
@@ -182,5 +183,32 @@ describe('useStoryMap: how GET /v1/story-map/:campaignId answers', () => {
     await waitFor(() => expect(panel.result.current.status).toBe('ready'));
     await waitFor(() => expect(plaque.result.current).toBe(true));
     expect(fetchWithAuth).toHaveBeenCalledTimes(1);
+  });
+
+  it('#1877: a refresh loads the map again for every hook, still in one request', async () => {
+    vi.mocked(fetchWithAuth).mockResolvedValueOnce(jsonResponse(SERVER_PAYLOAD));
+    const plaque = renderHook(() => useStoryMap('camp-f'));
+    const panel = renderHook(() => useStoryMap('camp-f'));
+    await waitFor(() => expect(panel.result.current.view?.current?.name).toBe('The Crypt'));
+
+    // The DM moved the player to The Archive; the server now says so.
+    const moved: StoryMapPayload = {
+      ...SERVER_PAYLOAD,
+      currentPlaceKey: 'the-archive',
+      places: SERVER_PAYLOAD.places.map((place) => ({
+        ...place,
+        current: place.key === 'the-archive',
+        state: place.key === 'the-archive' ? 'visited' : place.state,
+      })),
+    };
+    vi.mocked(fetchWithAuth).mockResolvedValueOnce(jsonResponse(moved));
+    act(() => refreshStoryMap('camp-f'));
+
+    await waitFor(() => expect(panel.result.current.view?.current?.name).toBe('The Archive'));
+    await waitFor(() => expect(plaque.result.current.view?.current?.name).toBe('The Archive'));
+    expect(
+      panel.result.current.view?.places.find((place) => place.key === 'the-archive')?.state,
+    ).toBe('visited');
+    expect(fetchWithAuth).toHaveBeenCalledTimes(2);
   });
 });

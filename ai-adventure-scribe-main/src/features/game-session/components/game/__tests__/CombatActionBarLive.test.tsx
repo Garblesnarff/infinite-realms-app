@@ -455,6 +455,32 @@ describe('CombatActionBarLive', () => {
     });
   });
 
+  it('re-enables legal actions when the NPC turn hands control back after a move-only action', async () => {
+    const refreshCombatState = vi.fn();
+    combatHolder.current = {
+      state: { isInCombat: true, activeEncounter: buildEncounter('goblin-1') },
+      refreshCombatState,
+    };
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => playerPayload,
+    } as Response);
+
+    const { rerender } = render(<CombatActionBarLive {...defaultProps} turnInFlight />);
+    expect(screen.getByRole('button', { name: /^Attack/ })).toBeDisabled();
+
+    combatHolder.current = {
+      state: { isInCombat: true, activeEncounter: buildEncounter('pc-1') },
+      refreshCombatState,
+    };
+    rerender(<CombatActionBarLive {...defaultProps} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /^Attack/ })).toBeEnabled();
+      expect(screen.getByRole('button', { name: /^End turn/ })).toBeEnabled();
+    });
+  });
+
   it('Flee and Yield from More run the exit intents through the hook (#1143)', async () => {
     combatHolder.current = {
       state: { isInCombat: true, activeEncounter: buildEncounter('pc-1') },

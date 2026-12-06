@@ -55,7 +55,7 @@ const gob = {
 
 const GM_CONTROLS = /End current combat|Next Turn|Apply damage|Apply healing|Grapple|Cast Spell/i;
 
-function renderSheet(isDM: boolean, showTracker = true): void {
+function renderSheet(showTracker = true): void {
   const encounter = {
     id: 'e',
     currentRound: 2,
@@ -85,7 +85,6 @@ function renderSheet(isDM: boolean, showTracker = true): void {
       <GameCombatSheet
         showTracker={showTracker}
         setShowTracker={vi.fn()}
-        isDM={isDM}
         sessionId="session-2257"
       />
     </TooltipProvider>,
@@ -106,28 +105,16 @@ describe('GameCombatSheet (#2257)', () => {
     vi.unstubAllEnvs();
   });
 
-  it('gives the campaign owner no game-master controls in a production build', () => {
-    vi.stubEnv('DEV', false);
-    renderSheet(true);
+  it.each([true, false])('keeps the tracker read-only in either build (DEV=%s)', (dev) => {
+    vi.stubEnv('DEV', dev);
+    renderSheet();
     expect(controls()).toEqual([]);
     expect(screen.queryAllByLabelText(/Apply damage|Apply healing/i)).toHaveLength(0);
   });
 
-  it('keeps them for the owner in a dev build, for debugging', () => {
-    vi.stubEnv('DEV', true);
-    renderSheet(true);
-    expect(controls().length).toBeGreaterThan(0);
-  });
-
-  it('never gives them to a non-owner, dev build or not', () => {
-    vi.stubEnv('DEV', true);
-    renderSheet(false);
-    expect(controls()).toEqual([]);
-  });
-
   it('is full width below sm so it is not cut off at 390 px', () => {
     vi.stubEnv('DEV', false);
-    renderSheet(false);
+    renderSheet();
     const dialog = screen.getByRole('dialog');
     expect(dialog.className).toContain('w-full');
     expect(dialog.className).toContain('sm:w-[420px]');
@@ -141,7 +128,7 @@ describe('GameCombatSheet (#2257)', () => {
       { sender: 'player', text: 'I swing back' },
       { sender: 'dm', text: '⚙️ Engine: The Apprentice attacks: MISS.\nThe blade whistles by.' },
     ] satisfies ChatMessage[];
-    renderSheet(false);
+    renderSheet();
     const entries = screen.getAllByRole('listitem').map((item) => item.textContent);
     expect(entries).toEqual(['The Apprentice attacks: MISS.', 'Goblin Boss attacks: HIT for 3.']);
     expect(screen.queryByText('Nothing has happened yet.')).toBeNull();
@@ -150,7 +137,7 @@ describe('GameCombatSheet (#2257)', () => {
   it('says nothing has happened when the chat has no engine lines', () => {
     vi.stubEnv('DEV', false);
     mocks.messages = [{ sender: 'dm', text: 'Roll for initiative.' }] satisfies ChatMessage[];
-    renderSheet(false);
+    renderSheet();
     expect(screen.getByText('Nothing has happened yet.')).toBeInTheDocument();
   });
 });

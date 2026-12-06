@@ -1,0 +1,66 @@
+import {
+  COMBAT_INTENT_NO_EVENT_CONTEXT,
+  COMBAT_INTENT_NO_EVENT_LINE,
+} from '../../../../shared/combat-intent-no-event-line.js';
+import { looksLikeCombatIntent } from '../../../../shared/combat-intent-prefilter.js';
+import { isSelfHarmAct } from '../../../../shared/lethal-action-detector.js';
+import { logger } from '../../lib/logger.js';
+
+// A shield press can engage an approaching foe without an attack verb in the input.
+const shieldPress = /\b(?:press|push|drive|brace)\b[^.!?]*\b(?:my|the) shield\b/i;
+
+export async function reportCombatIntentWithoutEngineEvent({
+  envelope,
+  playerInput,
+  sessionId,
+  userId,
+  persistedReplyId,
+}: {
+  envelope: Record<string, unknown> | null;
+  playerInput: string | null | undefined;
+  sessionId: string;
+  userId: string;
+  persistedReplyId?: string;
+}): Promise<void> {
+  if (
+    !envelope ||
+    envelope.combat_transition !== 'none' ||
+    envelope.combat_entry_pending ||
+    (Array.isArray(envelope.engine_lines) && envelope.engine_lines.length > 0) ||
+    !Array.isArray(envelope.roll_requests) ||
+    envelope.roll_requests.length !== 0 ||
+    !Array.isArray(envelope.combat_actions) ||
+    envelope.combat_actions.length !== 0 ||
+    !playerInput ||
+    isSelfHarmAct(playerInput)
+  ) {
+    return;
+  }
+
+  const intentClass = looksLikeCombatIntent(playerInput)
+    ? 'combat_intent'
+    : shieldPress.test(playerInput)
+      ? 'shield_press'
+      : null;
+  if (!intentClass) return;
+
+  try {
+    const { CombatEncounterService } = await import('./combat-encounter-service.js');
+    if (await CombatEncounterService.getActiveEncounter(sessionId, userId)) return;
+
+    logger.info({ msg: 'COMBAT_INTENT_NO_ENGINE_EVENT', sessionId, intentClass });
+    // A reply held by the narration or cancellation gate has no chat row to follow.
+    if (process.env.COMBAT_INTENT_NO_EVENT_GUARD !== 'enforce' || !persistedReplyId) return;
+
+    const { postEngineChatLine } = await import('../engine-chat-line.js');
+    await postEngineChatLine({
+      sessionId,
+      userId,
+      idSeed: `combat-intent-no-event:${sessionId}:${persistedReplyId}`,
+      text: COMBAT_INTENT_NO_EVENT_LINE,
+      context: { ...COMBAT_INTENT_NO_EVENT_CONTEXT },
+    });
+  } catch (error) {
+    logger.warn({ msg: 'COMBAT_INTENT_NO_ENGINE_EVENT_CHECK_FAILED', sessionId, error });
+  }
+}

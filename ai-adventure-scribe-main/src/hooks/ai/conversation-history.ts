@@ -1,3 +1,6 @@
+import { isCombatIntentNoEventLine } from '../../../shared/combat-intent-no-event-line';
+import { isStoryCastLine } from '../../../shared/story-cast-line';
+
 import type {
   ChatMessage as ServiceChatMessage,
   NarrationSegment as ServiceNarrationSegment,
@@ -38,26 +41,33 @@ function toServiceSegments(
 /**
  * The transcript as the DM prompt's `<conversation_history>` receives it. Every row goes in,
  * with its sender as `speakerType`, so a system line (a declined roll, #2291) reads as
- * "System: …" rather than as something the DM said.
+ * "System: …" rather than as something the DM said. Story cast slot lines and no-event notices
+ * are for the player's transcript only.
  */
 export function conversationHistoryFrom(messages: readonly ChatMessage[]): ServiceChatMessage[] {
-  return messages.map((msg) => ({
-    id: `msg_${Date.now()}_${Math.random()}`,
-    role:
-      msg.sender === 'player' || msg.sender === 'companion'
-        ? ('user' as const)
-        : ('assistant' as const),
-    content:
-      msg.sender === 'companion'
-        ? `Companion ${msg.speakerName ?? msg.characterName ?? 'Unknown'} (in-world speech): ${msg.text}`
-        : msg.text,
-    // #2609: carry the source timestamp, not "now". The roll-outcome staleness
-    // bound compares the outcome's roll_result entry against the latest DM
-    // reply; stamping every entry with the conversion time would make every
-    // reply look newer than any roll.
-    timestamp: msg.timestamp ? new Date(msg.timestamp) : new Date(),
-    narrationSegments: toServiceSegments(msg.narrationSegments),
-    speakerType: msg.sender,
-    speakerName: msg.speakerName ?? msg.characterName,
-  }));
+  return messages
+    .filter(
+      (msg) =>
+        msg.sender !== 'system' ||
+        (!isStoryCastLine(msg.context) && !isCombatIntentNoEventLine(msg.context)),
+    )
+    .map((msg) => ({
+      id: `msg_${Date.now()}_${Math.random()}`,
+      role:
+        msg.sender === 'player' || msg.sender === 'companion'
+          ? ('user' as const)
+          : ('assistant' as const),
+      content:
+        msg.sender === 'companion'
+          ? `Companion ${msg.speakerName ?? msg.characterName ?? 'Unknown'} (in-world speech): ${msg.text}`
+          : msg.text,
+      // #2609: carry the source timestamp, not "now". The roll-outcome staleness
+      // bound compares the outcome's roll_result entry against the latest DM
+      // reply; stamping every entry with the conversion time would make every
+      // reply look newer than any roll.
+      timestamp: msg.timestamp ? new Date(msg.timestamp) : new Date(),
+      narrationSegments: toServiceSegments(msg.narrationSegments),
+      speakerType: msg.sender,
+      speakerName: msg.speakerName ?? msg.characterName,
+    }));
 }

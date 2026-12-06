@@ -2,6 +2,66 @@
 
 All notable changes to this project will be documented in this file. See [Conventional Commits](https://www.conventionalcommits.org/) for commit guidelines.
 
+## [0.61.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.60.0...v0.61.0) (2026-12-04)
+
+
+### Features
+
+* **combat:** honor declared melee knockouts ([#82](https://github.com/Garblesnarff/infinite-realms-app/issues/82)) ([#1895](https://github.com/Garblesnarff/infinite-realms-app/issues/1895)) ([5065f66](https://github.com/Garblesnarff/infinite-realms-app/commit/5065f667ce04fc62516c7218e5f4b4411fe50a82))
+* **journal:** the Journal lists the facts and items the DM memory holds ([#318](https://github.com/Garblesnarff/infinite-realms-app/issues/318)) ([#1918](https://github.com/Garblesnarff/infinite-realms-app/issues/1918)) ([c20d4c1](https://github.com/Garblesnarff/infinite-realms-app/commit/c20d4c17093818dd75411095ca12b3c940ebe3d0))
+* **memory:** similarity recall spans a character earlier sessions ([#318](https://github.com/Garblesnarff/infinite-realms-app/issues/318)) ([#1919](https://github.com/Garblesnarff/infinite-realms-app/issues/1919)) ([19b22c2](https://github.com/Garblesnarff/infinite-realms-app/commit/19b22c20995f1134e8a9a28bd0868c4ecd4711f3))
+* **voice:** select the server voice host by id ([#729](https://github.com/Garblesnarff/infinite-realms-app/issues/729)) ([#1912](https://github.com/Garblesnarff/infinite-realms-app/issues/1912)) ([1160b1c](https://github.com/Garblesnarff/infinite-realms-app/commit/1160b1c21dd2f1a5cab9b86f9b98ebfef9239992))
+* **voice:** show an NPC voice card for each cast NPC ([#729](https://github.com/Garblesnarff/infinite-realms-app/issues/729)) ([#1886](https://github.com/Garblesnarff/infinite-realms-app/issues/1886)) ([73c1045](https://github.com/Garblesnarff/infinite-realms-app/commit/73c10451624001950b748761cdfe7949fe165f5c))
+
+
+### Bug Fixes
+
+* **auth:** stop transient refresh after five tries and keep the session ([#33](https://github.com/Garblesnarff/infinite-realms-app/issues/33)) ([#1911](https://github.com/Garblesnarff/infinite-realms-app/issues/1911)) ([3a5c07c](https://github.com/Garblesnarff/infinite-realms-app/commit/3a5c07cf095d5cd3aea05c6a2384b094131564e2))
+* **combat:** clear stale approach markers on cell updates ([#1823](https://github.com/Garblesnarff/infinite-realms-app/issues/1823)) ([#1893](https://github.com/Garblesnarff/infinite-realms-app/issues/1893)) ([f0378c3](https://github.com/Garblesnarff/infinite-realms-app/commit/f0378c30b90665ad5cdcd328d9a366a86621b330))
+* **combat:** drop possessive wording from approach narration inputs ([#1903](https://github.com/Garblesnarff/infinite-realms-app/issues/1903)) ([248c199](https://github.com/Garblesnarff/infinite-realms-app/commit/248c19994819c2dfcbab627491b5bbbac4f26c24))
+* **combat:** recover a timed-out intent with the same id instead of reporting a failure ([#1805](https://github.com/Garblesnarff/infinite-realms-app/issues/1805)) ([#1852](https://github.com/Garblesnarff/infinite-realms-app/issues/1852)) ([c6e884d](https://github.com/Garblesnarff/infinite-realms-app/commit/c6e884dd5cfd08e37bc36520a2e55c32ce6c8fdc))
+* **combat:** scope concentration participant targets by spell ([#895](https://github.com/Garblesnarff/infinite-realms-app/issues/895)) ([#1894](https://github.com/Garblesnarff/infinite-realms-app/issues/1894)) ([13adb40](https://github.com/Garblesnarff/infinite-realms-app/commit/13adb40bf8d9bacb36ca24a31f767c4ab9b1f525))
+* **combat:** suppress unsupported opening outcomes ([#1908](https://github.com/Garblesnarff/infinite-realms-app/issues/1908)) ([#1917](https://github.com/Garblesnarff/infinite-realms-app/issues/1917)) ([de87809](https://github.com/Garblesnarff/infinite-realms-app/commit/de87809da54facea7650808d9b8ae275386e70ce))
+* **explore:** the play button names the typed hero ([#1856](https://github.com/Garblesnarff/infinite-realms-app/issues/1856)) ([#1862](https://github.com/Garblesnarff/infinite-realms-app/issues/1862)) ([e53c254](https://github.com/Garblesnarff/infinite-realms-app/commit/e53c2544ede0dcf50bef362cd0cd0a04fcb5996d))
+* **lethal:** self-stab opens the confirm card and never a fight ([#1873](https://github.com/Garblesnarff/infinite-realms-app/issues/1873)) ([#1889](https://github.com/Garblesnarff/infinite-realms-app/issues/1889)) ([3b43ed7](https://github.com/Garblesnarff/infinite-realms-app/commit/3b43ed759c6fae646ac886a9d3a6e329ca78ec53))
+* **lore-keeper-ingest:** chunk-length-report uses the ingest default repo path ([#1909](https://github.com/Garblesnarff/infinite-realms-app/issues/1909)) ([#1922](https://github.com/Garblesnarff/infinite-realms-app/issues/1922)) ([18a6038](https://github.com/Garblesnarff/infinite-realms-app/commit/18a6038d6665ea449286024d68ed181d22341799))
+* **maps:** load the story map again after each DM reply ([#1877](https://github.com/Garblesnarff/infinite-realms-app/issues/1877)) ([#1881](https://github.com/Garblesnarff/infinite-realms-app/issues/1881)) ([49209b5](https://github.com/Garblesnarff/infinite-realms-app/commit/49209b5f1cc859a19f790020d4d6fa8b067661b1))
+* **maps:** the plaque names the map's current place ([#1878](https://github.com/Garblesnarff/infinite-realms-app/issues/1878)) ([#1880](https://github.com/Garblesnarff/infinite-realms-app/issues/1880)) ([0c656c3](https://github.com/Garblesnarff/infinite-realms-app/commit/0c656c3dcf596ab037c3cb6b957efc95ec678c82))
+* **memory:** a character memory read spans their earlier sessions ([#318](https://github.com/Garblesnarff/infinite-realms-app/issues/318)) ([#1898](https://github.com/Garblesnarff/infinite-realms-app/issues/1898)) ([af10521](https://github.com/Garblesnarff/infinite-realms-app/commit/af10521bd60a8bb3db762eb08e34070666e9888f))
+* **memory:** null the extraction prompt on terminal jobs, sweep old ones ([#882](https://github.com/Garblesnarff/infinite-realms-app/issues/882)) ([#1863](https://github.com/Garblesnarff/infinite-realms-app/issues/1863)) ([b4acdb1](https://github.com/Garblesnarff/infinite-realms-app/commit/b4acdb1f0f6ede536595df4ab1107279859f1b1b))
+* **memory:** reclaim stale extraction jobs on a heartbeat, not updated_at ([#881](https://github.com/Garblesnarff/infinite-realms-app/issues/881)) ([#1868](https://github.com/Garblesnarff/infinite-realms-app/issues/1868)) ([0f3aea1](https://github.com/Garblesnarff/infinite-realms-app/commit/0f3aea1d91fc09fa478ed3663d25880eef00ccec))
+* **memory:** the playthrough sessions subquery repeats the owner rule ([#1909](https://github.com/Garblesnarff/infinite-realms-app/issues/1909)) ([#1913](https://github.com/Garblesnarff/infinite-realms-app/issues/1913)) ([6cd5ae2](https://github.com/Garblesnarff/infinite-realms-app/commit/6cd5ae27dcf0cca44ec56d9fe54196df85745ba4))
+* **options:** rewrite "behind you" as "behind me" when an option is pressed ([#1905](https://github.com/Garblesnarff/infinite-realms-app/issues/1905)) ([#1920](https://github.com/Garblesnarff/infinite-realms-app/issues/1920)) ([8d2ea46](https://github.com/Garblesnarff/infinite-realms-app/commit/8d2ea4686942d9efd34df20d7ed11e7d128aa57f))
+* **reingest:** point reingest:starters at the content repo, not the empty one ([#952](https://github.com/Garblesnarff/infinite-realms-app/issues/952)) ([#1904](https://github.com/Garblesnarff/infinite-realms-app/issues/1904)) ([669cee5](https://github.com/Garblesnarff/infinite-realms-app/commit/669cee5cb68fee9163762648b7bab939eb78a73e))
+* **rest:** the Short Rest prompt says a hit die heals nothing at full HP ([#1872](https://github.com/Garblesnarff/infinite-realms-app/issues/1872)) ([#1890](https://github.com/Garblesnarff/infinite-realms-app/issues/1890)) ([cd00244](https://github.com/Garblesnarff/infinite-realms-app/commit/cd002445ab7ac56ba1efc199fce38e8ba41e40e4))
+* **sessions:** End session keeps an open fight; Start new session abandons it ([#1885](https://github.com/Garblesnarff/infinite-realms-app/issues/1885)) ([#1921](https://github.com/Garblesnarff/infinite-realms-app/issues/1921)) ([963e599](https://github.com/Garblesnarff/infinite-realms-app/commit/963e5995952131138d6a894963f23a411b42ce34))
+* **spells:** a new Wizard prepares only from their spellbook ([#1872](https://github.com/Garblesnarff/infinite-realms-app/issues/1872)) ([#1892](https://github.com/Garblesnarff/infinite-realms-app/issues/1892)) ([f80121b](https://github.com/Garblesnarff/infinite-realms-app/commit/f80121bf28c35a938a859a2dca67c8bdcc689b2d))
+* **spells:** a story cast prints an engine line ([#1872](https://github.com/Garblesnarff/infinite-realms-app/issues/1872)) ([#1891](https://github.com/Garblesnarff/infinite-realms-app/issues/1891)) ([fddaced](https://github.com/Garblesnarff/infinite-realms-app/commit/fddaced29e660c41998ac4caaa7b2db77d874f95))
+* **spells:** check the owner before the catalog in the spell save ([#1915](https://github.com/Garblesnarff/infinite-realms-app/issues/1915)) ([1bfe12e](https://github.com/Garblesnarff/infinite-realms-app/commit/1bfe12e7a83b5917c9d870f1f19acf3570664550))
+* **spells:** refuse a Wizard prepared spell that is not in the spellbook ([#1928](https://github.com/Garblesnarff/infinite-realms-app/issues/1928)) ([84f5c6d](https://github.com/Garblesnarff/infinite-realms-app/commit/84f5c6d73372604b66b93470068ced6171a93c42))
+* **spells:** resolve every saved spell from the catalog, never drop one ([#1902](https://github.com/Garblesnarff/infinite-realms-app/issues/1902)) ([d276eca](https://github.com/Garblesnarff/infinite-realms-app/commit/d276ecac05e1b1f910a25d698e263d0de4bc4e19)), closes [#1896](https://github.com/Garblesnarff/infinite-realms-app/issues/1896)
+* **test:** reset narration module state between autoplay tests ([#1876](https://github.com/Garblesnarff/infinite-realms-app/issues/1876)) ([#1879](https://github.com/Garblesnarff/infinite-realms-app/issues/1879)) ([89764c3](https://github.com/Garblesnarff/infinite-realms-app/commit/89764c392e80a63f579546e2b50fb05c533724f0))
+* **voice:** one shared narration cleaning for the bubble and the read-along ([#729](https://github.com/Garblesnarff/infinite-realms-app/issues/729)) ([#1887](https://github.com/Garblesnarff/infinite-realms-app/issues/1887)) ([41a55e5](https://github.com/Garblesnarff/infinite-realms-app/commit/41a55e5eb712e7a457cd739506d567a82f7a68a6))
+
+
+### Refactoring
+
+* **combat:** remove legacy session tracker controls ([#1447](https://github.com/Garblesnarff/infinite-realms-app/issues/1447)) ([#1867](https://github.com/Garblesnarff/infinite-realms-app/issues/1867)) ([d4255bb](https://github.com/Garblesnarff/infinite-realms-app/commit/d4255bb392c4b0cc6af91e00a5fd563451cb026c))
+* **spells:** one source for the retired spell ids ([#1916](https://github.com/Garblesnarff/infinite-realms-app/issues/1916)) ([fa8c115](https://github.com/Garblesnarff/infinite-realms-app/commit/fa8c115ccd82bd8eced881fe37726d0a7af3b601)), closes [#1909](https://github.com/Garblesnarff/infinite-realms-app/issues/1909)
+* **voice:** move the NPC voice body out of test-fixtures ([#729](https://github.com/Garblesnarff/infinite-realms-app/issues/729)) ([#1888](https://github.com/Garblesnarff/infinite-realms-app/issues/1888)) ([ce32086](https://github.com/Garblesnarff/infinite-realms-app/commit/ce32086a96a8b170b73ac42cb12477f44e1c7192))
+
+
+### Documentation
+
+* **voice:** Hark check for Listen, auto-play, speed, and read-along ([#729](https://github.com/Garblesnarff/infinite-realms-app/issues/729)) ([#1910](https://github.com/Garblesnarff/infinite-realms-app/issues/1910)) ([6c947e4](https://github.com/Garblesnarff/infinite-realms-app/commit/6c947e439f944710ba7b04fb5a0d0684a8c4ce27))
+
+
+### Tests
+
+* **maps:** inSameZone treats a missing zone as no zone ([#1857](https://github.com/Garblesnarff/infinite-realms-app/issues/1857)) ([#1882](https://github.com/Garblesnarff/infinite-realms-app/issues/1882)) ([f1db211](https://github.com/Garblesnarff/infinite-realms-app/commit/f1db2114854c4b22660d2ee4470dda5e06808a61))
+* **vitest:** run 23 roll and dice test files in node, not jsdom ([#126](https://github.com/Garblesnarff/infinite-realms-app/issues/126)) ([#1901](https://github.com/Garblesnarff/infinite-realms-app/issues/1901)) ([b682c94](https://github.com/Garblesnarff/infinite-realms-app/commit/b682c949a002cf033ea33b3347e05d924441cff8))
+* **vitest:** run 40 more no-DOM test files in node ([#126](https://github.com/Garblesnarff/infinite-realms-app/issues/126)) ([#1914](https://github.com/Garblesnarff/infinite-realms-app/issues/1914)) ([dd7155e](https://github.com/Garblesnarff/infinite-realms-app/commit/dd7155ed0ee6615cdc0f6022d3d08d6d0f7e1573))
+
 ## [0.60.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.59.0...v0.60.0) (2026-12-01)
 
 

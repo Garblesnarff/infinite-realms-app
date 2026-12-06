@@ -1840,6 +1840,159 @@ describeWithDb('dying and death follow SRD 5.1, one death save per player turn',
    * server row; its engine line is the client's, so the gate reads the save's result from
    * the participant rows and from the DM tactical fact the server records for it.
    */
+  test.each([
+    ['I knock it out.', 'unconscious'],
+    ['I strike the spider.', 'dead'],
+    ['Can I knock it out?', 'dead'],
+  ] as const)(
+    'a lethal melee hit declares the resulting vital state: %s',
+    async (playerInput, vitalState) => {
+      const authSpy = spyOn(authModule, 'authenticateRequest').mockResolvedValue({
+        user: { userId, email: 'gate@example.test', plan: 'free' },
+        error: null,
+      });
+      try {
+        const scene = await seedScene({ heroHp: HERO_MAX_HP, heroStrength: 14 });
+        await db
+          .update(combatParticipantStatus)
+          .set({ currentHp: 1 })
+          .where(eq(combatParticipantStatus.participantId, scene.spiderId));
+        const app = new Elysia({ prefix: '/v1/combat' }).use(intentRoutes);
+        const response = await app.handle(
+          new Request(`http://localhost/v1/combat/${scene.encounterId}/intent`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              intent: {
+                type: 'attack',
+                actorId: scene.heroId,
+                targetId: scene.spiderId,
+                expectedVersion: (await encounterOf(scene.encounterId)).version,
+                d20: 17,
+              },
+              source: 'dm',
+              origin: 'typed',
+              playerInput,
+            }),
+          }),
+        );
+        expect(response.status).toBe(200);
+        const { result } = await response.json();
+        expect(result).toMatchObject({
+          hit: true,
+          targetNewHp: 0,
+          targetIsConscious: false,
+          targetIsDead: vitalState === 'dead',
+        });
+        expect(await statusOf(scene.spiderId)).toMatchObject({
+          currentHp: 0,
+          isConscious: false,
+          deathSavesSuccesses: vitalState === 'unconscious' ? 3 : 0,
+        });
+        expect(await encounterOf(scene.encounterId)).toMatchObject({
+          status: 'completed',
+          endedReason: 'last_hostile_defeated',
+        });
+        const { NarrativeLedgerService } = await import('../narrative/narrative-ledger-service.js');
+        const facts = await NarrativeLedgerService.currentFacts(scene.sessionId, userId);
+        expect(facts).toContainEqual(
+          expect.objectContaining({
+            predicate: 'status',
+            value: { state: vitalState, encounterId: scene.encounterId },
+          }),
+        );
+      } finally {
+        authSpy.mockRestore();
+      }
+    },
+  );
+
+  test('a ranged spell attack cannot knock out its target', async () => {
+    const authSpy = spyOn(authModule, 'authenticateRequest').mockResolvedValue({
+      user: { userId, email: 'gate@example.test', plan: 'free' },
+      error: null,
+    });
+    try {
+      const scene = await seedScene({ heroHp: HERO_MAX_HP });
+      await db
+        .update(characters)
+        .set({ knownSpells: 'Fire Bolt' })
+        .where(eq(characters.id, scene.characterId));
+      await db
+        .update(combatParticipantStatus)
+        .set({ currentHp: 1 })
+        .where(eq(combatParticipantStatus.participantId, scene.spiderId));
+      const app = new Elysia({ prefix: '/v1/combat' }).use(intentRoutes);
+      const response = await app.handle(
+        new Request(`http://localhost/v1/combat/${scene.encounterId}/intent`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            intent: {
+              type: 'spell',
+              actorId: scene.heroId,
+              targetIds: [scene.spiderId],
+              spellId: 'fire-bolt',
+              spellName: 'Fire Bolt',
+              expectedVersion: (await encounterOf(scene.encounterId)).version,
+              d20: 20,
+            },
+            source: 'dm',
+            origin: 'typed',
+            playerInput: 'I cast Fire Bolt to subdue the spider.',
+          }),
+        }),
+      );
+      const body = await response.json();
+      expect({ status: response.status, body }).toMatchObject({ status: 200 });
+      const { result } = body;
+      expect(result.results[0]).toMatchObject({ hit: true, targetNewHp: 0, targetIsDead: true });
+      expect(await statusOf(scene.spiderId)).toMatchObject({
+        currentHp: 0,
+        isConscious: false,
+        deathSavesSuccesses: 0,
+      });
+    } finally {
+      authSpy.mockRestore();
+    }
+  });
+
+  test('an NPC cannot apply the knockout option to a player', async () => {
+    const authSpy = spyOn(authModule, 'authenticateRequest').mockResolvedValue({
+      user: { userId, email: 'gate@example.test', plan: 'free' },
+      error: null,
+    });
+    try {
+      const scene = await seedScene({ heroHp: 1 });
+      await db
+        .update(combatEncounters)
+        .set({ currentTurnOrder: 1 })
+        .where(eq(combatEncounters.id, scene.encounterId));
+      const app = new Elysia({ prefix: '/v1/combat' }).use(intentRoutes);
+      const response = await app.handle(
+        new Request(`http://localhost/v1/combat/${scene.encounterId}/intent`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            intent: { type: 'attack', actorId: scene.spiderId, targetId: scene.heroId, d20: 17 },
+            source: 'dm',
+            origin: 'typed',
+            playerInput: 'I knock the hero out.',
+          }),
+        }),
+      );
+      expect(response.status).toBe(200);
+      expect(await statusOf(scene.heroId)).toMatchObject({
+        currentHp: 0,
+        isConscious: false,
+        deathSavesSuccesses: 0,
+        deathSavesFailures: 0,
+      });
+    } finally {
+      authSpy.mockRestore();
+    }
+  });
+
   test('combat gate: attack → end turn → downed → death save → outcome', async () => {
     const restore: Array<() => void> = [];
     try {
