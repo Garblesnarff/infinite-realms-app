@@ -22,6 +22,17 @@ export function useDmWaiting(): boolean {
   return useSyncExternalStore(subscribe, isWaiting, isWaiting);
 }
 
+const settledListeners = new Set<() => void>();
+
+/**
+ * #1877: runs `listener` each time a DM call settles. A call settles only after the server's
+ * whole turn, so anything the turn wrote (such as the story map place) is there to read.
+ */
+export function onDmCallSettled(listener: () => void): () => void {
+  settledListeners.add(listener);
+  return () => settledListeners.delete(listener);
+}
+
 /** Counts `call` as a DM wait until it settles, and hands its outcome back unchanged. */
 export function trackDmWait<T>(call: Promise<T>): Promise<T> {
   inFlight += 1;
@@ -29,6 +40,7 @@ export function trackDmWait<T>(call: Promise<T>): Promise<T> {
   const done = (): void => {
     inFlight -= 1;
     notify();
+    settledListeners.forEach((listener) => listener());
   };
   call.then(done, done);
   return call;
