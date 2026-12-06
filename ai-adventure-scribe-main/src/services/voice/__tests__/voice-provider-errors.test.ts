@@ -77,4 +77,18 @@ describe('ElevenLabsProvider', () => {
       ErrorClass,
     );
   });
+
+  it('keeps a proxy code on the error', async () => {
+    (global.fetch as any).mockResolvedValue({
+      ok: false,
+      status: 502,
+      statusText: 'Bad Gateway',
+      json: async () => ({ error: 'Voice request failed', code: 'voice_not_found' }),
+    });
+
+    await expect(ElevenLabsProvider.generateAudio('Hello', voice, settings)).rejects.toMatchObject({
+      status: 502,
+      code: 'voice_not_found',
+    });
+  });
 });

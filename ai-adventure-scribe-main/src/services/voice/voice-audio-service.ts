@@ -13,11 +13,25 @@ import { STANDARD_VOICE_CONSENT_MESSAGE } from './voice-prepare';
 import {
   type VoiceProvider,
   type VoiceRef,
+  VoiceProviderError,
   VoiceQuotaError,
   VoiceUnavailableError,
 } from './voice-provider';
 
 import logger from '@/lib/logger';
+
+function withPremiumFailureCode(segment: VoiceSegment, error: unknown): VoiceSegment {
+  if (!(error instanceof VoiceProviderError)) return segment;
+  const code = error.code;
+  if (
+    code !== 'voice_not_found' &&
+    code !== 'provider_unavailable' &&
+    code !== 'provider_rejected'
+  ) {
+    return segment;
+  }
+  return { ...segment, premiumFailureCode: code };
+}
 
 /**
  * Voice Audio Service
@@ -112,11 +126,17 @@ export class VoiceAudioService {
       } catch (error) {
         if (error instanceof VoiceQuotaError) {
           activatePremiumFallback('quota');
-          return await VoiceAudioService.generateStandard(segment, voice, signal);
+          return withPremiumFailureCode(
+            await VoiceAudioService.generateStandard(segment, voice, signal),
+            error,
+          );
         }
         if (error instanceof VoiceUnavailableError) {
           activatePremiumFallback('unavailable');
-          return await VoiceAudioService.generateStandard(segment, voice, signal);
+          return withPremiumFailureCode(
+            await VoiceAudioService.generateStandard(segment, voice, signal),
+            error,
+          );
         }
         // A stop (the caller's signal) is not a premium failure. Any other failure is: a 4xx,
         // a 5xx, a network error, or the transport's own 30 s abort (it uses its own signal, so
@@ -127,7 +147,10 @@ export class VoiceAudioService {
           // PREMIUM_RETRY_AFTER_FAILURE_MS, so a broken route costs one failed call, not one per line.
           logger.warn(`Premium voice failed for a segment; using Standard voice:`, error);
           markPremiumFailed();
-          return await VoiceAudioService.generateStandard(segment, voice, signal);
+          return withPremiumFailureCode(
+            await VoiceAudioService.generateStandard(segment, voice, signal),
+            error,
+          );
         }
         throw error;
       }

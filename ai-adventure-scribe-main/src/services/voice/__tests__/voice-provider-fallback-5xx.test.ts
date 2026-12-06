@@ -74,6 +74,20 @@ describe('VoiceAudioService premium failure fallback (#1348, #1923)', () => {
     window.sessionStorage.clear();
   });
 
+  it('keeps a proxy code on the Standard clip', async () => {
+    (global.fetch as any).mockResolvedValue({
+      ok: false,
+      status: 502,
+      statusText: 'Bad Gateway',
+      json: async () => ({ error: 'Voice request failed', code: 'voice_not_found' }),
+    });
+
+    const result = await VoiceAudioService.generateAudio(segment);
+
+    expect(result.provider).toBe('kokoro');
+    expect(result.premiumFailureCode).toBe('voice_not_found');
+  });
+
   it('falls back to Standard for this segment only on premium 502, without switching the session', async () => {
     premiumResponds(502, 'Bad Gateway');
 

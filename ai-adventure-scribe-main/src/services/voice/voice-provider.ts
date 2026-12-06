@@ -49,11 +49,14 @@ export interface VoiceProvider {
  */
 export class VoiceProviderError extends Error {
   readonly status?: number;
+  /** Proxy body `code`, when the response named one. */
+  readonly code?: string;
 
-  constructor(message: string, status?: number) {
+  constructor(message: string, status?: number, code?: string) {
     super(message);
     this.name = 'VoiceProviderError';
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -65,15 +68,19 @@ export class VoiceQuotaError extends VoiceProviderError {
 }
 
 export class VoiceUnavailableError extends VoiceProviderError {
-  constructor(message: string) {
-    super(message, 503);
+  constructor(message: string, code?: string) {
+    super(message, 503, code);
     this.name = 'VoiceUnavailableError';
   }
 }
 
-export function voiceErrorForStatus(status: number, statusText: string): VoiceProviderError {
+export function voiceErrorForStatus(
+  status: number,
+  statusText: string,
+  code?: string,
+): VoiceProviderError {
   const message = `ElevenLabs API error: ${status} ${statusText}`;
   if (status === 429) return new VoiceQuotaError(message);
-  if (status === 503) return new VoiceUnavailableError(message);
-  return new VoiceProviderError(message, status);
+  if (status === 503) return new VoiceUnavailableError(message, code);
+  return new VoiceProviderError(message, status, code);
 }

@@ -16,7 +16,10 @@ import {
   reloadVoiceModeStatus,
   setNarrationAccountPlan,
 } from '@/services/voice/voice-mode-store';
-import { STANDARD_FALLBACK_NOTICE_DESCRIPTION } from '@/services/voice/voice-prepare';
+import {
+  STANDARD_FALLBACK_NOTICE_DESCRIPTION,
+  standardFallbackNotice,
+} from '@/services/voice/voice-prepare';
 import { VoiceDirector } from '@/services/voice-director';
 
 vi.mock('@/services/voice-director', () => ({
@@ -135,6 +138,37 @@ describe('useVoiceProcessing prepare timeout (#1348)', () => {
     );
     expect(STANDARD_FALLBACK_NOTICE_TITLE).toBe('Using the standard voice');
     expect(notices).toHaveLength(1);
+    expect(notices[0]?.[0].description).toBe(STANDARD_FALLBACK_NOTICE_DESCRIPTION);
+  });
+
+  it('names a missing premium voice in the one-time note', async () => {
+    setNarrationAccountPlan('pro');
+    (VoiceDirector.generateAudio as any).mockResolvedValue({
+      character: 'DM',
+      text: 'Previously, on the old road.',
+      audioUrl: 'blob:standard-1',
+      provider: 'kokoro',
+      premiumFailureCode: 'voice_not_found',
+    });
+
+    const { result } = renderHook(() => useVoiceProcessing(makeProps(mockSetState, mockToast)));
+
+    await act(async () => {
+      await result.current.speakAISegments(AI_SEGMENTS as any);
+    });
+
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: STANDARD_FALLBACK_NOTICE_TITLE,
+        description: standardFallbackNotice('voice_not_found'),
+      }),
+    );
+    expect(standardFallbackNotice('provider_unavailable')).toBe(
+      STANDARD_FALLBACK_NOTICE_DESCRIPTION,
+    );
+    expect(standardFallbackNotice('provider_rejected')).toBe(
+      'Premium voice turned this line down. Using the standard voice.',
+    );
   });
 
   it('a premium prepare that times out plays the line on Standard, with the note (#1923)', async () => {

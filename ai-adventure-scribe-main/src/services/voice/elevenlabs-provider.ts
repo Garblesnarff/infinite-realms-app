@@ -37,7 +37,11 @@ export const ElevenLabsProvider: VoiceProvider = {
       });
 
       if (!response.ok) {
-        throw voiceErrorForStatus(response.status, response.statusText);
+        throw voiceErrorForStatus(
+          response.status,
+          response.statusText,
+          await voiceFailureCode(response),
+        );
       }
 
       parts.push(await response.arrayBuffer());
@@ -47,3 +51,12 @@ export const ElevenLabsProvider: VoiceProvider = {
     return { audioBlob, audioUrl: URL.createObjectURL(audioBlob) };
   },
 };
+
+async function voiceFailureCode(response: Response): Promise<string | undefined> {
+  try {
+    const body = (await response.json()) as { code?: unknown };
+    return typeof body.code === 'string' ? body.code : undefined;
+  } catch {
+    return undefined;
+  }
+}

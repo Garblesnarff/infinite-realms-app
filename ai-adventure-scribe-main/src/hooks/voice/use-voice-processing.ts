@@ -18,6 +18,7 @@ import { isStandardVoiceActive, markPremiumFailed } from '@/services/voice/voice
 import {
   STANDARD_FALLBACK_NOTICE_DESCRIPTION,
   STANDARD_FALLBACK_NOTICE_TITLE,
+  standardFallbackNotice,
   STANDARD_VOICE_CONSENT_MESSAGE,
   STANDARD_VOICE_CONSENT_NOTICE_DESCRIPTION,
   VOICE_PREPARE_TIMEOUT_MESSAGE,
@@ -273,7 +274,10 @@ export const useVoiceProcessing = ({
             const premiumExpected = !isStandardVoiceActive();
             const generated = await prepareSegment(segments[i], signal, sessionId);
             if (premiumExpected && generated.provider && generated.provider !== 'elevenlabs') {
-              announceStandardFallbackOnce(toast);
+              announceStandardFallbackOnce(
+                toast,
+                standardFallbackNotice(generated.premiumFailureCode),
+              );
             } else if (premiumExpected && generated.error === STANDARD_VOICE_CONSENT_MESSAGE) {
               announceStandardFallbackOnce(toast, STANDARD_VOICE_CONSENT_NOTICE_DESCRIPTION);
             }
