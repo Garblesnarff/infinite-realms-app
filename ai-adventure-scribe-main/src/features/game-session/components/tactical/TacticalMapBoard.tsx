@@ -164,9 +164,7 @@ function TacticalMapBoardView({
           ? `Need ${feet?.needsFeet} ft; ${feet?.hasFeet} ft remains.`
           : refusal?.reason === 'blocked'
             ? 'Something blocks that space.'
-            : refusal?.reason === 'not_your_turn'
-              ? 'Wait for your turn to move.'
-              : 'That move is not available.',
+            : 'That move is not available.',
       );
       return;
     }
