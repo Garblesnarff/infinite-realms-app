@@ -201,7 +201,10 @@ describe('voice synthesis provider', () => {
     routeOptions.providerId = 'hosted';
     const response = await app.handle(speak('missing-voice', 'The lantern flickers.'));
 
+    const body = (await response.json()) as { code?: string };
+
     expect(response.status).toBe(502);
+    expect(body.code).toBe('voice_not_found');
     expect(fetched.map((call) => call.url)).toEqual(['https://voice.example/hosted/missing-voice']);
     expect(providerUsage).toHaveLength(0);
   });

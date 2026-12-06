@@ -143,10 +143,11 @@ describe('POST /v1/ai-proxy/voice/:voiceId upstream failures (#1348)', () => {
     const { app, calls } = makeApp(async () => new Response('voice not found', { status: 422 }));
 
     const response = await app.handle(request());
-    const body = (await response.json()) as { error?: string };
+    const body = (await response.json()) as { error?: string; code?: string };
 
     expect(response.status).toBe(502);
     expect(body.error).toBe('Voice request failed');
+    expect(body.code).toBe('provider_rejected');
     expect(logged).toContainEqual(
       expect.objectContaining({
         msg: 'TTS_UPSTREAM_ERROR',
@@ -167,8 +168,11 @@ describe('POST /v1/ai-proxy/voice/:voiceId upstream failures (#1348)', () => {
     const { app, calls } = makeApp(async () => new Response('bad gateway', { status: 502 }));
 
     const response = await app.handle(request());
+    const body = (await response.json()) as { error?: string; code?: string };
 
     expect(response.status).toBe(503);
+    expect(body.error).toBe('Voice request failed');
+    expect(body.code).toBe('provider_unavailable');
     expect(logged).toContainEqual(
       expect.objectContaining({
         msg: 'TTS_UPSTREAM_ERROR',
@@ -234,9 +238,7 @@ describe('POST /v1/ai-proxy/voice/:voiceId upstream 404 with fallback (#1406)', 
       }),
     );
     expect(logged.filter((entry) => entry.msg === 'TTS_VOICE_NOT_FOUND')).toHaveLength(1);
-    expect(logged).not.toContainEqual(
-      expect.objectContaining({ msg: 'TTS_UPSTREAM_ERROR' }),
-    );
+    expect(logged).not.toContainEqual(expect.objectContaining({ msg: 'TTS_UPSTREAM_ERROR' }));
     // One usable clip: charged once, not once per attempt.
     expect(calls.consume).toBe(1);
     expect(calls.refund).toBe(0);
@@ -251,10 +253,11 @@ describe('POST /v1/ai-proxy/voice/:voiceId upstream 404 with fallback (#1406)', 
     });
 
     const response = await app.handle(request());
-    const body = (await response.json()) as { error?: string };
+    const body = (await response.json()) as { error?: string; code?: string };
 
     expect(response.status).toBe(502);
     expect(body.error).toBe('Voice request failed');
+    expect(body.code).toBe('voice_not_found');
     expect(urls).toEqual(['https://api.elevenlabs.io/v1/text-to-speech/voice-1/stream']);
     expect(logged).toContainEqual(
       expect.objectContaining({
@@ -288,10 +291,11 @@ describe('POST /v1/ai-proxy/voice/:voiceId upstream 404 with fallback (#1406)', 
     });
 
     const response = await app.handle(request());
-    const body = (await response.json()) as { error?: string };
+    const body = (await response.json()) as { error?: string; code?: string };
 
     expect(response.status).toBe(502);
     expect(body.error).toBe('Voice request failed');
+    expect(body.code).toBe('voice_not_found');
     expect(urls).toEqual([
       'https://api.elevenlabs.io/v1/text-to-speech/voice-1/stream',
       'https://api.elevenlabs.io/v1/text-to-speech/voice-fallback/stream',
@@ -303,9 +307,7 @@ describe('POST /v1/ai-proxy/voice/:voiceId upstream 404 with fallback (#1406)', 
       expect.objectContaining({ msg: 'TTS_VOICE_NOT_FOUND', voiceId: 'voice-fallback' }),
     );
     expect(
-      logged.filter(
-        (entry) => entry.msg === 'TTS_VOICE_NOT_FOUND' && entry.voiceId === 'voice-1',
-      ),
+      logged.filter((entry) => entry.msg === 'TTS_VOICE_NOT_FOUND' && entry.voiceId === 'voice-1'),
     ).toHaveLength(1);
     expect(
       logged.filter(
@@ -340,9 +342,7 @@ describe('POST /v1/ai-proxy/voice/:voiceId upstream 404 with fallback (#1406)', 
 
     expect(response.status).toBe(502);
     expect(urls).toEqual(['https://api.elevenlabs.io/v1/text-to-speech/voice-1/stream']);
-    expect(
-      logged.filter((entry) => entry.msg === 'TTS_VOICE_NOT_FOUND'),
-    ).toHaveLength(1);
+    expect(logged.filter((entry) => entry.msg === 'TTS_VOICE_NOT_FOUND')).toHaveLength(1);
     // #1789: the reservation is taken before the provider call and released
     // on failure, so a failed call consumes once and refunds once (net zero).
     expect(calls.consume).toBe(1);
@@ -359,14 +359,13 @@ describe('POST /v1/ai-proxy/voice/:voiceId upstream 404 with fallback (#1406)', 
     });
 
     const response = await app.handle(request());
-    const body = (await response.json()) as { error?: string };
+    const body = (await response.json()) as { error?: string; code?: string };
 
     expect(response.status).toBe(502);
     expect(body.error).toBe('Voice request failed');
+    expect(body.code).toBe('provider_rejected');
     expect(urls).toEqual(['https://api.elevenlabs.io/v1/text-to-speech/voice-1/stream']);
-    expect(logged).not.toContainEqual(
-      expect.objectContaining({ msg: 'TTS_VOICE_NOT_FOUND' }),
-    );
+    expect(logged).not.toContainEqual(expect.objectContaining({ msg: 'TTS_VOICE_NOT_FOUND' }));
     expect(logged).toContainEqual(
       expect.objectContaining({
         msg: 'TTS_UPSTREAM_ERROR',
@@ -411,9 +410,7 @@ describe('POST /v1/ai-proxy/voice/:voiceId upstream 404 with fallback (#1406)', 
         voiceId: 'voice-fallback',
       }),
     );
-    expect(logged).not.toContainEqual(
-      expect.objectContaining({ msg: 'TTS_UPSTREAM_ERROR' }),
-    );
+    expect(logged).not.toContainEqual(expect.objectContaining({ msg: 'TTS_UPSTREAM_ERROR' }));
     // #1789: the reservation is taken before the provider call and released
     // on failure, so a failed call consumes once and refunds once (net zero).
     expect(calls.consume).toBe(1);
@@ -431,18 +428,17 @@ describe('POST /v1/ai-proxy/voice/:voiceId upstream 404 with fallback (#1406)', 
     });
 
     const response = await app.handle(request());
-    const body = (await response.json()) as { error?: string };
+    const body = (await response.json()) as { error?: string; code?: string };
 
     expect(response.status).toBe(503);
     expect(body.error).toBe('Voice request failed');
+    expect(body.code).toBe('provider_unavailable');
     expect(urls).toEqual([
       'https://api.elevenlabs.io/v1/text-to-speech/voice-1/stream',
       'https://api.elevenlabs.io/v1/text-to-speech/voice-fallback/stream',
     ]);
     expect(
-      logged.filter(
-        (entry) => entry.msg === 'TTS_VOICE_NOT_FOUND' && entry.voiceId === 'voice-1',
-      ),
+      logged.filter((entry) => entry.msg === 'TTS_VOICE_NOT_FOUND' && entry.voiceId === 'voice-1'),
     ).toHaveLength(1);
     // A retry 500 is an upstream error, not a second voice-not-found: the
     // fallback id is named only in TTS_UPSTREAM_ERROR below.
