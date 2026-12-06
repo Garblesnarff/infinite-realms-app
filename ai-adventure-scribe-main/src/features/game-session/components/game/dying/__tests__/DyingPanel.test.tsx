@@ -88,7 +88,7 @@ describe('DyingPanel', () => {
     );
 
     expect(screen.queryByTestId('dying-panel-roll')).toBeNull();
-    expect(screen.getByText(/Roll the d20 above/)).toBeTruthy();
+    expect(screen.getByText(/Roll the d20 to make your death save/)).toBeTruthy();
   });
 
   it('a stable character gets the grey stable panel: no pips, no roll', () => {
@@ -99,7 +99,7 @@ describe('DyingPanel', () => {
     expect(screen.getByTestId('dying-panel-title').textContent).toBe('The Scholar is stable');
     expect(screen.queryByTestId('dying-panel-failures')).toBeNull();
     expect(screen.queryByTestId('dying-panel-roll')).toBeNull();
-    expect(screen.getByText(/You wake with 1 HP after 1d4 hours/)).toBeInTheDocument();
+    expect(screen.getByText(/You wake with 1 HP after 1–4 hours/)).toBeInTheDocument();
     expect(screen.getByText('STABLE')).toBeInTheDocument();
   });
 
@@ -133,8 +133,10 @@ describe('DyingPanel', () => {
       />,
     );
 
-    expect(screen.getByTestId('dying-panel-countdown')).toHaveTextContent('Auto-roll in 38 s');
-    expect(screen.getByTestId('dying-panel-countdown-live')).toHaveTextContent('Auto-roll in 38 s');
+    expect(screen.getByTestId('dying-panel-countdown')).toHaveTextContent('Auto-roll in 38s');
+    expect(screen.getByTestId('dying-panel-countdown-live')).toHaveTextContent(
+      'Auto-roll in 38 seconds',
+    );
 
     view.rerender(
       <DyingPanel
@@ -146,8 +148,10 @@ describe('DyingPanel', () => {
         autoRollSecondsLeft={37}
       />,
     );
-    expect(screen.getByTestId('dying-panel-countdown')).toHaveTextContent('Auto-roll in 37 s');
-    expect(screen.getByTestId('dying-panel-countdown-live')).toHaveTextContent('Auto-roll in 38 s');
+    expect(screen.getByTestId('dying-panel-countdown')).toHaveTextContent('Auto-roll in 37s');
+    expect(screen.getByTestId('dying-panel-countdown-live')).toHaveTextContent(
+      'Auto-roll in 38 seconds',
+    );
 
     view.rerender(
       <DyingPanel
@@ -159,6 +163,8 @@ describe('DyingPanel', () => {
         autoRollSecondsLeft={10}
       />,
     );
-    expect(screen.getByTestId('dying-panel-countdown-live')).toHaveTextContent('Auto-roll in 10 s');
+    expect(screen.getByTestId('dying-panel-countdown-live')).toHaveTextContent(
+      'Auto-roll in 10 seconds',
+    );
   });
 });

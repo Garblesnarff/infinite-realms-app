@@ -87,8 +87,7 @@ export function useSessionRestGate({
     : { current: null, maximum: null };
   const isContinuation = (session?.session_number ?? 1) > 1;
   const isFresh = (session?.turn_count ?? 0) === 0;
-  const belowMax =
-    current !== null && maximum !== null && current >= 1 && current < maximum;
+  const belowMax = current !== null && maximum !== null && current >= 1 && current < maximum;
   const showPrompt = Boolean(
     sessionId && isContinuation && isFresh && belowMax && !dismissed && !isResolved(sessionId),
   );
@@ -101,8 +100,7 @@ export function useSessionRestGate({
     void (async () => {
       try {
         await restApi.longRest(characterId);
-        const refreshed =
-          await characterLoaderService.loadCharacterWithSpells(characterId);
+        const refreshed = await characterLoaderService.loadCharacterWithSpells(characterId);
         if (!refreshed) {
           // The loader returns null on any load failure — that is its real
           // failure signal, not the catch below. The rest already applied
@@ -114,7 +112,7 @@ export function useSessionRestGate({
             characterId,
           });
           setRestError(
-            'your hero could not be reloaded after the rest (the rest itself was saved) — try again or continue as you are',
+            'Your rest was saved, but we could not refresh your hero. Try again or continue as you are.',
           );
           return;
         }
@@ -122,7 +120,8 @@ export function useSessionRestGate({
         markResolved(sessionId);
         setDismissed(true);
       } catch (error) {
-        setRestError(error instanceof Error ? error.message : 'Rest failed');
+        logger.warn('[SessionRestGate] Long rest failed', error);
+        setRestError('Could not complete your rest. Please try again.');
       } finally {
         setResting(false);
       }

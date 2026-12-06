@@ -92,15 +92,15 @@ describe('PendingIntentConfirmation', () => {
     (encounter.participants as Array<Record<string, unknown>>)[1].displayName = null;
     renderConfirmation(encounter);
 
-    expect(screen.queryByRole('button', { name: '[Strike]' })).toBeNull();
-    expect(screen.getByRole('button', { name: '[Do something else]' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Strike' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Do something else' })).toBeDefined();
   });
 
   it('promotes the stored declaration and sends its source text through normal resolution', async () => {
     const user = userEvent.setup();
     const { onRefresh, onSendFullMessage } = renderConfirmation();
 
-    await user.click(screen.getByRole('button', { name: '[Strike]' }));
+    await user.click(screen.getByRole('button', { name: 'Strike' }));
 
     await waitFor(() => {
       expect(userDataApi.promotePendingCombatIntent).toHaveBeenCalledWith('encounter-1');
@@ -134,8 +134,8 @@ describe('PendingIntentConfirmation', () => {
     });
     const { onRefresh } = renderConfirmation(encounter);
 
-    expect(screen.queryByRole('button', { name: '[Strike]' })).toBeNull();
-    const doSomethingElse = screen.getByRole('button', { name: '[Do something else]' });
+    expect(screen.queryByRole('button', { name: 'Strike' })).toBeNull();
+    const doSomethingElse = screen.getByRole('button', { name: 'Do something else' });
     expect(screen.getByText(/Vance is no longer available as a target/)).toBeDefined();
 
     await user.click(doSomethingElse);

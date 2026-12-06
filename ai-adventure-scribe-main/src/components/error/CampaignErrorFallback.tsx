@@ -96,14 +96,16 @@ export const CampaignErrorFallback: React.FC<CampaignErrorFallbackProps> = ({
               size="lg"
             >
               <List className="h-4 w-4 mr-2" />
-              Return to Campaign List
+              Back to your adventures
             </Button>
           )}
 
-          <Button onClick={handleReturnHome} variant="outline" className="w-full" size="lg">
-            <Home className="h-4 w-4 mr-2" />
-            Return Home
-          </Button>
+          {!showReturnToCampaigns && (
+            <Button onClick={handleReturnHome} variant="outline" className="w-full" size="lg">
+              <Home className="h-4 w-4 mr-2" />
+              Back to your adventures
+            </Button>
+          )}
 
           <Button onClick={handleReload} variant="ghost" className="w-full" size="sm">
             Reload Page
