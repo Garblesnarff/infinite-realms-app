@@ -18,7 +18,14 @@ import type { Equipment } from '@/data/equipmentOptions';
 // Combat Encounter
 // ===========================
 
+export interface PendingSmiteChoice {
+  id: string;
+  slotLevels: number[];
+  targetId: string;
+}
+
 export interface CombatEncounter {
+  smiteChoice?: PendingSmiteChoice;
   id: string;
   sessionId: string;
 

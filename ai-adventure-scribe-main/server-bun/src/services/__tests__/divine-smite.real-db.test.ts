@@ -293,6 +293,54 @@ describeWithDb('Divine Smite on a melee hit (#1362)', () => {
     expect(await usedSlots()).toBe(1);
   });
 
+  it('recovers the pending choice on reload and before another attack roll', async () => {
+    await giveTurnToPaladin();
+    const requestId = crypto.randomUUID();
+    const attack = postHitSmiteAttack(paladinId, orcId, 19);
+    const pending = await submitChoiceIntent(attack, requestId);
+    const choice = (await pending.json()).result.smiteChoice;
+    expect(choice.id).toBe(requestId);
+
+    const active = await app!.handle(
+      new Request(`http://localhost/v1/combat/sessions/${sessionId}/active`, {
+        headers: { authorization: `Bearer ${userId}` },
+      }),
+    );
+    expect(active.status).toBe(200);
+    expect((await active.json()).smiteChoice).toEqual(choice);
+    const second = await submitChoiceIntent(postHitSmiteAttack(paladinId, orcId, 1));
+    expect((await second.json()).result.smiteChoice).toEqual(choice);
+    expect(await orcHp()).toBe(ORC_START_HP);
+  });
+
+  it('End turn completes the saved hit without Smite', async () => {
+    await giveTurnToPaladin();
+    const pending = await submitChoiceIntent(postHitSmiteAttack(paladinId, orcId, 19));
+    expect((await pending.json()).result.smiteChoice).toBeDefined();
+    const ended = await app!.handle(
+      new Request(`http://localhost/v1/combat/${encounterId}/intent`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${userId}`,
+          'content-type': 'application/json',
+          'x-request-id': crypto.randomUUID(),
+        },
+        body: JSON.stringify({
+          source: 'dm', origin: 'action_bar', intent: { type: 'end_turn', actorId: paladinId },
+        }),
+      }),
+    );
+    expect(ended.status).toBe(200);
+    expect(await orcHp()).toBeLessThan(ORC_START_HP);
+    expect(await usedSlots()).toBe(0);
+    const active = await app!.handle(
+      new Request(`http://localhost/v1/combat/sessions/${sessionId}/active`, {
+        headers: { authorization: `Bearer ${userId}` },
+      }),
+    );
+    expect((await active.json()).smiteChoice).toBeUndefined();
+  });
+
   it('deals ordinary damage when the player declines Smite', async () => {
     await giveTurnToPaladin();
     const requestId = crypto.randomUUID();

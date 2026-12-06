@@ -63,9 +63,9 @@
  * execution. Both windows need the first attempt to be stuck for a minute;
  * execution is ~100 ms.
  */
-import { and, eq, isNull, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, lt, sql } from 'drizzle-orm';
 
-import { combatIntentIdempotency } from '../../../../db/schema/index';
+import { combatEncounters, combatIntentIdempotency } from '../../../../db/schema/index';
 import { logger } from '../../lib/logger.js';
 
 // `db` is imported lazily, not at module top: `combat-intent-service.ts`
@@ -73,6 +73,8 @@ import { logger } from '../../lib/logger.js';
 // that run without a DATABASE_URL (the http suites). The lookup/store are
 // best-effort — a failed import degrades to no dedup, never to a failed
 // turn — so the dynamic import lives inside the existing try/catch.
+
+import type { SmiteContinuation } from './smite-choice.js';
 
 const INTENT_REQUEST_ID_HEADER = 'x-request-id';
 
@@ -299,5 +301,35 @@ export async function releaseIntentClaim(
       requestId,
       error,
     });
+  }
+}
+
+/** A continuation stops being pending as soon as the encounter version advances. */
+export async function readPendingSmite(encounterId: string, userId: string, actorId?: string) {
+  try {
+    const { db } = await import('../../../../db/client');
+    const state = sql`${combatIntentIdempotency.response}->'smiteContinuation'`;
+    const [row] = await db
+      .select({
+        id: combatIntentIdempotency.requestId,
+        continuation: sql<SmiteContinuation>`${state}`,
+      })
+      .from(combatIntentIdempotency)
+      .innerJoin(combatEncounters, eq(combatEncounters.id, combatIntentIdempotency.encounterId))
+      .where(and(
+        eq(combatIntentIdempotency.encounterId, encounterId),
+        eq(combatEncounters.status, 'active'),
+        sql`${state}->>'userId' = ${userId}`,
+        sql`${state}->'hit'->>'version' = ${combatEncounters.version}::text`,
+        actorId === undefined ? undefined : sql`(
+          ${state}->'hit'->>'actorId' = ${actorId} OR ${state}->'intent'->>'actorId' = ${actorId}
+        )`,
+      ))
+      .orderBy(asc(combatIntentIdempotency.createdAt), asc(combatIntentIdempotency.requestId))
+      .limit(1);
+    return row ?? null;
+  } catch (error) {
+    logger.warn({ msg: 'COMBAT_PENDING_SMITE_LOOKUP_FAILED', encounterId, error });
+    return null;
   }
 }

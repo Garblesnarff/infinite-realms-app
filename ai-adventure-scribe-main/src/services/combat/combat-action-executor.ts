@@ -551,28 +551,6 @@ export async function executeStructuredCombatActionWithBoundary(
       signal,
       playerInput,
     );
-    const choice = (result as { smiteChoice?: { id: string; slotLevels: number[] } })?.smiteChoice;
-    if (choice) {
-      const answer = window.prompt(
-        `Your attack hits. Choose a Divine Smite slot level (${choice.slotLevels.join(', ')}), or cancel to deal normal damage.`,
-      );
-      const slotLevel = Number(answer);
-      result = await executeAuthoritativeCombatIntent(
-        encounterId,
-        {
-          type: 'attack',
-          actorId: attackIntent.actorId,
-          targetId: attackIntent.targetId,
-          smiteChoiceId: choice.id,
-          ...(choice.slotLevels.includes(slotLevel) ? { divineSmiteSlotLevel: slotLevel } : {}),
-        },
-        'dm',
-        dmStartedAt,
-        origin,
-        signal,
-        playerInput,
-      );
-    }
   } else if (action.action_type === 'cast_spell') {
     const spellName = playerCombatSpellLabel(action.spell_id, action.spell_id);
     result = await executeAuthoritativeCombatIntent(
@@ -725,6 +703,7 @@ export async function executeStructuredCombatActionWithBoundary(
   if (isRecord(result) && result.skipped === 'exit_without_player_wording') {
     return { outcomes: [], boundary: null, skipped: true };
   }
+  if (isRecord(result) && result.smiteChoice) return { outcomes: [], boundary: null, result };
   const boundary = combatBoundaryFromResult(result);
   // A post-conclusion no-op has no engine outcome. In particular, do not turn the marker into a
   // fabricated empty-damage result for the narration pass.

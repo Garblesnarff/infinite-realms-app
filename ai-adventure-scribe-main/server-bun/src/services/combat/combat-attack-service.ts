@@ -1040,7 +1040,7 @@ export class CombatAttackService {
           .sort((a, b) => a - b);
         if (slotLevels.length) {
           throw new SmiteChoiceRequired(
-            { attackRoll, autoRolled, bothDice, blessDie, attackBonus: rules.attackBonus,
+            { actorId: attackerId, attackRoll, autoRolled, bothDice, blessDie, attackBonus: rules.attackBonus,
               targetAC, weaponId: weaponInUse.id, version: expectedVersion },
             slotLevels,
           );
