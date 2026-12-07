@@ -1,6 +1,6 @@
 {
   "id": "e7a3cc39-4bcd-4f4a-999c-8ad55b2951c3",
-  "prevId": "c8cd3bee-da7f-48fa-9b57-ccd3180aa94a",
+  "prevId": "53f8fd6c-8116-430e-bc4a-f66d4285a938",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -11728,6 +11728,58 @@
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.data_repairs": {
+      "name": "data_repairs",
+      "schema": "",
+      "columns": {
+        "repair_name": {
+          "name": "repair_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "character_id": {
+          "name": "character_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "previous": {
+          "name": "previous",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "new": {
+          "name": "new",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "applied_at": {
+          "name": "applied_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "data_repairs_repair_name_character_id_pk": {
+          "name": "data_repairs_repair_name_character_id_pk",
+          "columns": [
+            "repair_name",
+            "character_id"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
