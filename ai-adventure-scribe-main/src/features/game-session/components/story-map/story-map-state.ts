@@ -10,11 +10,13 @@ import { useStageComposerDraft } from '../chat/composer-draft';
 interface StoryMapState {
   /** The player's campaign whose map is open, or null when closed. */
   campaignId: string | null;
+  /** #1906: the hero whose places the open map shows; null for the server's default. */
+  characterId: string | null;
   /** The text a "Travel here" asked for; the composer bridge stages it once. */
   travel: { id: number; text: string } | null;
 }
 
-let state: StoryMapState = { campaignId: null, travel: null };
+let state: StoryMapState = { campaignId: null, characterId: null, travel: null };
 let trigger: HTMLElement | null = null;
 const listeners = new Set<() => void>();
 
@@ -29,14 +31,18 @@ const subscribe = (listener: () => void): (() => void) => {
 };
 
 /** Opens the map; `from` gets focus back on close (design §9: Escape returns to the plaque). */
-export function openStoryMap(campaignId: string, from?: HTMLElement | null): void {
+export function openStoryMap(
+  campaignId: string,
+  from?: HTMLElement | null,
+  characterId: string | null = null,
+): void {
   trigger = from ?? null;
-  set({ campaignId });
+  set({ campaignId, characterId });
 }
 
 export function closeStoryMap(): void {
   if (state.campaignId === null) return;
-  set({ campaignId: null });
+  set({ campaignId: null, characterId: null });
   const target = trigger;
   trigger = null;
   target?.focus();
@@ -48,11 +54,26 @@ export function closeStoryMap(): void {
  * map and outside a game.
  */
 let sessionCampaignId: string | null = null;
+/** #1906: the hero of this game session, so the rail asks for that hero's places. */
+let sessionCharacterId: string | null = null;
 
-export function setSessionStoryMapCampaign(campaignId: string | null): void {
-  if (sessionCampaignId === campaignId) return;
+export function setSessionStoryMapCampaign(
+  campaignId: string | null,
+  characterId: string | null = null,
+): void {
+  const hero = campaignId ? characterId : null;
+  if (sessionCampaignId === campaignId && sessionCharacterId === hero) return;
   sessionCampaignId = campaignId;
+  sessionCharacterId = hero;
   listeners.forEach((listener) => listener());
+}
+
+export function useSessionStoryMapCharacter(): string | null {
+  return useSyncExternalStore(
+    subscribe,
+    () => sessionCharacterId,
+    () => null,
+  );
 }
 
 export function useSessionStoryMapCampaign(): string | null {
@@ -72,6 +93,14 @@ export function useOpenStoryMapCampaign(): string | null {
   return useSyncExternalStore(
     subscribe,
     () => state.campaignId,
+    () => null,
+  );
+}
+
+export function useOpenStoryMapCharacter(): string | null {
+  return useSyncExternalStore(
+    subscribe,
+    () => state.characterId,
     () => null,
   );
 }
@@ -102,7 +131,8 @@ export function StoryMapTravelBridge(): null {
 /** Tests only: back to closed with no request. */
 export function resetStoryMapState(): void {
   trigger = null;
-  state = { campaignId: null, travel: null };
+  state = { campaignId: null, characterId: null, travel: null };
   sessionCampaignId = null;
+  sessionCharacterId = null;
   listeners.forEach((listener) => listener());
 }

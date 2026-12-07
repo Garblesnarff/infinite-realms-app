@@ -17,6 +17,7 @@ import {
   storyMapPlaces,
   storyMapProgress,
 } from '../../../../../db/schema/index';
+import { storyMapPath } from '../../../../../shared/story-map-path';
 import {
   closeRealDb,
   describeWithDb,
@@ -79,10 +80,10 @@ describeWithDb('#1753 story map progress and GET /v1/story-map/:campaignId', () 
   let playerMadeSession = '';
   let looseSession = '';
 
+  // #1906: the client's own path builder, so this suite posts exactly what useStoryMap sends.
   const get = (id: string, as: string, character?: string): Promise<Response> => {
     authUserId = as;
-    const query = character ? `?character=${character}` : '';
-    return app.handle(new Request(`http://localhost/v1/story-map/${id}${query}`));
+    return app.handle(new Request(`http://localhost${storyMapPath(id, character)}`));
   };
   const addHero = async (campaign: string, name: string): Promise<string> => {
     const [hero] = await realDb()

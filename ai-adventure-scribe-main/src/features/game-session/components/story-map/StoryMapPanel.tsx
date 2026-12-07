@@ -3,7 +3,7 @@ import React from 'react';
 import { PlaceCard } from './PlaceCard';
 import { PlaceList } from './PlaceList';
 import { RegionMap } from './RegionMap';
-import { closeStoryMap, requestTravel } from './story-map-state';
+import { closeStoryMap, requestTravel, useOpenStoryMapCharacter } from './story-map-state';
 import { useStoryMap, type StoryMapPlaceView } from './useStoryMap';
 
 type Tab = 'map' | 'places';
@@ -16,7 +16,8 @@ export const StoryMapPanel: React.FC<{
   campaignId: string;
   layout: 'rail' | 'sheet';
 }> = ({ campaignId, layout }) => {
-  const result = useStoryMap(campaignId);
+  // #1906: `campaignId` is always the open map's campaign; its hero comes from the same store.
+  const result = useStoryMap(campaignId, useOpenStoryMapCharacter());
   const [tab, setTab] = React.useState<Tab>('map');
   const [selectedKey, setSelectedKey] = React.useState<string | null>(null);
   const rootRef = React.useRef<HTMLDivElement>(null);

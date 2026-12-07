@@ -252,7 +252,9 @@ describe('GameMainContent region map (#1754)', () => {
         tableHeaderSlot={header}
       />,
     );
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledWith('/v1/story-map/no-map'));
+    await waitFor(() =>
+      expect(fetchWithAuth).toHaveBeenCalledWith('/v1/story-map/no-map?character=char-1'),
+    );
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
@@ -343,7 +345,9 @@ describe('GameMainContent region map (#1754)', () => {
     );
     await screen.findByRole('button', { name: 'Open map, you are at Old Toll Bridge' });
     const mapRequests = (): number =>
-      vi.mocked(fetchWithAuth).mock.calls.filter(([url]) => url === '/v1/story-map/campaign-1877')
+      vi
+        .mocked(fetchWithAuth)
+        .mock.calls.filter(([url]) => url === '/v1/story-map/campaign-1877?character=char-1')
         .length;
     expect(mapRequests()).toBe(1);
 
@@ -480,7 +484,7 @@ describe('GameMainContent region map (#1754)', () => {
       />,
     );
     await waitFor(() =>
-      expect(fetchWithAuth).toHaveBeenCalledWith('/v1/story-map/campaign-loading'),
+      expect(fetchWithAuth).toHaveBeenCalledWith('/v1/story-map/campaign-loading?character=char-1'),
     );
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -515,6 +519,31 @@ describe('GameMainContent region map (#1754)', () => {
     ).not.toBeInTheDocument();
   });
 
+  it("#1906: every map request names the session's hero, from the plaque to the open map", async () => {
+    const hero = '6f1e2d3c-4b5a-4987-8a6b-5c4d3e2f1a0b';
+    render(
+      <GameMainContent
+        {...baseProps}
+        campaignIdForHandler="campaign-1906"
+        characterIdForHandler={hero}
+        sessionData={STARTER}
+        tableHeaderSlot={header}
+      />,
+    );
+    await user.click(
+      await screen.findByRole('button', { name: 'Open map, you are at Old Toll Bridge' }),
+    );
+    await screen.findByRole('tab', { name: 'Map' });
+    const mapRequests = vi
+      .mocked(fetchWithAuth)
+      .mock.calls.map(([url]) => url)
+      .filter((url) => String(url).startsWith('/v1/story-map/campaign-1906'));
+    expect(mapRequests.length).toBeGreaterThan(0);
+    expect(new Set(mapRequests)).toEqual(
+      new Set([`/v1/story-map/campaign-1906?character=${hero}`]),
+    );
+  });
+
   it('#1884: phone tiles on a campaign with no story map keep "Map unavailable"', () => {
     render(<GameMainContent {...baseProps} tableHeaderSlot={header} />);
     const tiles = screen.getByTestId('table-phone-tiles');
@@ -529,7 +558,9 @@ describe('GameMainContent region map (#1754)', () => {
     render(<GameMainContent {...baseProps} sessionData={STARTER} tableHeaderSlot={header} />);
     // Let the map request answer, so an offer would have had time to show.
     await waitFor(() =>
-      expect(vi.mocked(fetchWithAuth)).toHaveBeenCalledWith('/v1/story-map/campaign-1'),
+      expect(vi.mocked(fetchWithAuth)).toHaveBeenCalledWith(
+        '/v1/story-map/campaign-1?character=char-1',
+      ),
     );
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));

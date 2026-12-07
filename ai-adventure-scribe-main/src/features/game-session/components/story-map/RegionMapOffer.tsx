@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { openStoryMap } from './story-map-state';
+import { openStoryMap, useSessionStoryMapCharacter } from './story-map-state';
 import { useStoryMap } from './useStoryMap';
 
 /**
@@ -12,12 +12,17 @@ import { useStoryMap } from './useStoryMap';
  */
 export function RegionMapOffer({
   campaignId,
+  characterId: heroFromCaller,
   fallback = null,
 }: {
   campaignId: string | null;
+  /** #1906: the session's hero; omitted, the hero GameMainContent stored for the session. */
+  characterId?: string | null;
   fallback?: React.ReactNode;
 }): React.ReactElement | null {
-  const map = useStoryMap(campaignId);
+  const sessionHero = useSessionStoryMapCharacter();
+  const characterId = heroFromCaller === undefined ? sessionHero : heroFromCaller;
+  const map = useStoryMap(campaignId, characterId);
   if (!campaignId || map.status === 'unavailable' || map.status === 'error') {
     return <>{fallback}</>;
   }
@@ -28,7 +33,7 @@ export function RegionMapOffer({
       <button
         type="button"
         className="min-h-11 self-start underline"
-        onClick={(event) => openStoryMap(campaignId, event.currentTarget)}
+        onClick={(event) => openStoryMap(campaignId, event.currentTarget, characterId)}
       >
         Open region map
       </button>
