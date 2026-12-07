@@ -3,12 +3,12 @@
  * ComposerDraftProvider, ChatInput, StoryMapPanel and its parts, story-map-state.
  * Same harness as the #760 option-composer test; only the plaque is left real.
  */
-import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { resetStoryMapState } from '../../story-map/story-map-state';
+import { resetStoryMapState, useSessionStoryMapCampaign } from '../../story-map/story-map-state';
 import { setFightBoardExpanded, useFightBoardExpanded } from '../game-content/fight-board-state';
 import { GameMainContent } from '../game-content/GameMainContent';
 
@@ -448,5 +448,96 @@ describe('GameMainContent region map (#1754)', () => {
     await user.click(screen.getByRole('button', { name: 'Open fight board' }));
     expect(onLeftToggle).toHaveBeenCalledTimes(1);
     expect(expanded.result.current).toBe(false);
+  });
+
+  it('#1884: phone tiles out of a fight offer the region map, not "Map unavailable"', async () => {
+    const session = renderHook(() => useSessionStoryMapCampaign());
+    render(<GameMainContent {...baseProps} sessionData={STARTER} tableHeaderSlot={header} />);
+    const tiles = screen.getByTestId('table-phone-tiles');
+    expect(
+      await within(tiles).findByRole('button', { name: 'Open region map' }),
+    ).toBeInTheDocument();
+    expect(within(tiles).getByText('You are at Old Toll Bridge')).toBeInTheDocument();
+    expect(within(tiles).queryByText('Map unavailable')).not.toBeInTheDocument();
+    expect(session.result.current).toBe('campaign-1');
+  });
+
+  it('#1884: phone tiles show no "Map unavailable" while the map request is open', async () => {
+    const { storyMapResponse } = await import('../../story-map/__tests__/story-map-response');
+    let answer!: () => void;
+    vi.mocked(fetchWithAuth).mockImplementationOnce(
+      (url) =>
+        new Promise((resolve) => {
+          answer = () => resolve(storyMapResponse(String(url)));
+        }),
+    );
+    render(
+      <GameMainContent
+        {...baseProps}
+        campaignIdForHandler="campaign-loading"
+        sessionData={STARTER}
+        tableHeaderSlot={header}
+      />,
+    );
+    await waitFor(() =>
+      expect(fetchWithAuth).toHaveBeenCalledWith('/v1/story-map/campaign-loading'),
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const tiles = screen.getByTestId('table-phone-tiles');
+    expect(within(tiles).queryByText('Map unavailable')).not.toBeInTheDocument();
+    expect(
+      within(tiles).queryByRole('button', { name: 'Open region map' }),
+    ).not.toBeInTheDocument();
+
+    await act(async () => answer());
+    expect(
+      await within(tiles).findByRole('button', { name: 'Open region map' }),
+    ).toBeInTheDocument();
+    expect(within(tiles).queryByText('Map unavailable')).not.toBeInTheDocument();
+  });
+
+  it('#1884: phone tiles show "Map unavailable" when the map request fails', async () => {
+    vi.mocked(fetchWithAuth).mockRejectedValueOnce(new Error('network down'));
+    render(
+      <GameMainContent
+        {...baseProps}
+        campaignIdForHandler="campaign-failed"
+        sessionData={STARTER}
+        tableHeaderSlot={header}
+      />,
+    );
+    const tiles = screen.getByTestId('table-phone-tiles');
+    expect(await within(tiles).findByText('Map unavailable')).toBeInTheDocument();
+    expect(
+      within(tiles).queryByRole('button', { name: 'Open region map' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('#1884: phone tiles on a campaign with no story map keep "Map unavailable"', () => {
+    render(<GameMainContent {...baseProps} tableHeaderSlot={header} />);
+    const tiles = screen.getByTestId('table-phone-tiles');
+    expect(within(tiles).getByText('Map unavailable')).toBeInTheDocument();
+    expect(
+      within(tiles).queryByRole('button', { name: 'Open region map' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('#1884: phone tiles in a fight offer no region map', async () => {
+    harness.fight = { active: true, round: 1, combatants: [] };
+    render(<GameMainContent {...baseProps} sessionData={STARTER} tableHeaderSlot={header} />);
+    // Let the map request answer, so an offer would have had time to show.
+    await waitFor(() =>
+      expect(vi.mocked(fetchWithAuth)).toHaveBeenCalledWith('/v1/story-map/campaign-1'),
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const tiles = screen.getByTestId('table-phone-tiles');
+    expect(within(tiles).getByText('Map unavailable')).toBeInTheDocument();
+    expect(
+      within(tiles).queryByRole('button', { name: 'Open region map' }),
+    ).not.toBeInTheDocument();
   });
 });

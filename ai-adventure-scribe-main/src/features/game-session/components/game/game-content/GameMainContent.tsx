@@ -14,9 +14,11 @@ import { TargetNumbersToggle } from './TargetNumbersToggle';
 import { ChatInput } from '../../chat/ChatInput';
 import { ComposerDraftProvider } from '../../chat/composer-draft';
 import { MessageList } from '../../chat/MessageList';
+import { RegionMapOffer } from '../../story-map/RegionMapOffer';
 import {
   closeStoryMap,
   openStoryMap,
+  setSessionStoryMapCampaign,
   StoryMapTravelBridge,
   useOpenStoryMapCampaign,
 } from '../../story-map/story-map-state';
@@ -401,6 +403,11 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
     // #1878: with a story map, the plaque names the map's current place; chat messages often
     // carry no location. Without one it keeps the newest message's location.
     const plaqueLocation = storyMap.view?.current?.name ?? sceneLocation;
+    // #1884: the left rail offers the region map too; it is a separate tree (GameLayout).
+    React.useEffect(() => {
+      setSessionStoryMapCampaign(mapCampaignId ?? null);
+      return () => setSessionStoryMapCampaign(null);
+    }, [mapCampaignId]);
     const openRegionMap = React.useMemo(
       () =>
         mapCampaignId && storyMapAvailable
@@ -509,6 +516,11 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
     // Saved descriptions from before #2256 may still hold "⚙️ Engine:" lines.
     const sceneBlurb = stripEngineGeneratedLines(
       stripAssetTags(sessionData.current_scene_description || ''),
+    );
+    const mapUnavailableTile = (
+      <span className="flex min-h-11 shrink-0 items-center rounded border border-[#a9823f] bg-[#0c1322] px-3 text-[#f6e3b8]">
+        Map unavailable
+      </span>
     );
     const overhaul = useOverhaulViewModel({
       chapterLabel: resolveCampaignChapterLabel(sessionData.turn_count),
@@ -767,7 +779,7 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                       className="flex shrink-0 gap-2 overflow-x-auto p-1 lg:hidden"
                       data-testid="table-phone-tiles"
                     >
-                      {showMapButton ? (
+                      {showMapButton && (
                         <Button
                           type="button"
                           variant="outline"
@@ -776,10 +788,15 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                         >
                           Open full map
                         </Button>
+                      )}
+                      {/* #1884: out of a fight, a campaign with a story map offers it here. */}
+                      {overhaul.combat?.active ? (
+                        !showMapButton && mapUnavailableTile
                       ) : (
-                        <span className="flex min-h-11 shrink-0 items-center rounded border border-[#a9823f] bg-[#0c1322] px-3 text-[#f6e3b8]">
-                          Map unavailable
-                        </span>
+                        <RegionMapOffer
+                          campaignId={mapCampaignId ?? null}
+                          fallback={showMapButton ? null : mapUnavailableTile}
+                        />
                       )}
                       <TableContextCard sessionId={sessionId} compact />
                     </div>

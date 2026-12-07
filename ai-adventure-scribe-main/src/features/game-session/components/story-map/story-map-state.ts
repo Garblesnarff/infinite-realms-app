@@ -42,6 +42,27 @@ export function closeStoryMap(): void {
   target?.focus();
 }
 
+/**
+ * #1884: the campaign whose map this game session has (GameMainContent sets it), so the left
+ * rail can offer the map without a new prop through GameLayout. Null for a campaign with no
+ * map and outside a game.
+ */
+let sessionCampaignId: string | null = null;
+
+export function setSessionStoryMapCampaign(campaignId: string | null): void {
+  if (sessionCampaignId === campaignId) return;
+  sessionCampaignId = campaignId;
+  listeners.forEach((listener) => listener());
+}
+
+export function useSessionStoryMapCampaign(): string | null {
+  return useSyncExternalStore(
+    subscribe,
+    () => sessionCampaignId,
+    () => null,
+  );
+}
+
 /** Puts "I travel to <place>." in the composer. It never sends. */
 export function requestTravel(placeName: string): void {
   set({ travel: { id: (state.travel?.id ?? 0) + 1, text: `I travel to ${placeName}.` } });
@@ -82,5 +103,6 @@ export function StoryMapTravelBridge(): null {
 export function resetStoryMapState(): void {
   trigger = null;
   state = { campaignId: null, travel: null };
+  sessionCampaignId = null;
   listeners.forEach((listener) => listener());
 }
