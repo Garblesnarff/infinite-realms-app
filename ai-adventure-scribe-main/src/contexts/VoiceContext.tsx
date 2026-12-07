@@ -5,7 +5,10 @@ import type { NarrationSegment } from '@/hooks/use-ai-response';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 import { convertNarrationToAISegments } from '@/features/game-session/components/audio/voice-utils';
 import { useProgressiveVoice } from '@/hooks/use-progressive-voice';
-import { setNarrationAccountPlan } from '@/services/voice/voice-mode-store';
+import {
+  setNarrationAccountPlan,
+  setStandardConsentResume,
+} from '@/services/voice/voice-mode-store';
 import { extractNarrativeContent } from '@/utils/parseMessageOptions';
 
 interface VoiceContextType {
@@ -78,6 +81,8 @@ export function VoiceProvider({ children, sessionId }: VoiceProviderProps) {
       // Initialize audio context for browser compatibility
       initializeAudioContext();
       lastRequestRef.current = { messageId, text, narrationSegments };
+      // If the Standard voice needs the AI-voice notice, OK plays this line (#1941).
+      setStandardConsentResume(() => playMessageRef.current?.(messageId, text, narrationSegments));
 
       // If this is the same message and it's paused, resume it
       if (currentPlayingId === messageId && isPaused) {
@@ -114,6 +119,9 @@ export function VoiceProvider({ children, sessionId }: VoiceProviderProps) {
       speakPlainText,
     ],
   );
+
+  const playMessageRef = React.useRef<typeof playMessage>();
+  playMessageRef.current = playMessage;
 
   const pauseMessage = useCallback(() => {
     pausePlayback();

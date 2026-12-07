@@ -9,10 +9,15 @@ vi.mock('@/services/voice/kokoro-provider', () => ({
 }));
 
 import { previewNpcVoice } from '../npc-voice-preview';
+import { dismissAiVoiceNotice, reloadVoiceModeStatus } from '../voice-mode-store';
 
 describe('previewNpcVoice', () => {
   beforeEach(() => {
     generateAudio.mockReset();
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    reloadVoiceModeStatus();
+    dismissAiVoiceNotice(); // the player accepted the AI-voice notice earlier
   });
 
   it('creates the audio element before Kokoro resolves', async () => {

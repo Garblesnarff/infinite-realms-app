@@ -166,18 +166,11 @@ describe('premium fails for an account that never accepted the AI-voice notice (
       ),
     ).toBe(true);
 
-    // OK accepts the download. The next Listen starts it and plays the line.
+    // OK accepts the download and plays the line that opened the notice, with no second click.
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'OK' }));
     });
     expect(screen.queryByText(/These voices are AI/)).toBeNull();
-    expect(workerMessages).toEqual([]);
-
-    await act(async () => {
-      fireEvent.click(
-        await screen.findByRole('button', { name: /listen to this message|try again/i }),
-      );
-    });
 
     await waitFor(() => expect(workerMessages.some((m) => m.type === 'LOAD')).toBe(true));
     await waitFor(() => expect(audioElements.some((a) => a.play.mock.calls.length > 0)).toBe(true));
@@ -185,15 +178,33 @@ describe('premium fails for an account that never accepted the AI-voice notice (
     expect(premiumCalls).toBe(1);
   });
 
-  it('Not now keeps the line silent and downloads nothing', async () => {
+  it('Listen, Not now, Listen, OK: the line plays with no third click (#1941)', async () => {
     renderLine('The door creaks open.');
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /listen to this message/i }));
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Not now' }));
 
+    expect(screen.queryByText(/These voices are AI/)).toBeNull();
     expect(workerMessages).toEqual([]);
     expect(audioElements.some((a) => a.play.mock.calls.length > 0)).toBe(false);
-    expect(window.localStorage.getItem('progressive-voice-enabled')).toBe('0');
+    // Session only: nothing is stored for good, and narration stays on.
+    expect(window.localStorage.getItem('progressive-voice-ai-notice-dismissed')).toBeNull();
+    expect(window.localStorage.getItem('progressive-voice-enabled')).toBeNull();
+
+    // The next Listen shows the notice again and still downloads nothing.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /listen to this message|try again/i }));
+    });
+    expect(await screen.findByText(/These voices are AI/)).toBeInTheDocument();
+    expect(workerMessages).toEqual([]);
+
+    // OK plays the line that opened the notice. No third click (#1941 review).
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+    });
+    await waitFor(() => expect(workerMessages.some((m) => m.type === 'LOAD')).toBe(true));
+    await waitFor(() => expect(audioElements.some((a) => a.play.mock.calls.length > 0)).toBe(true));
+    expect(screen.queryByText(/These voices are AI/)).toBeNull();
   });
 });

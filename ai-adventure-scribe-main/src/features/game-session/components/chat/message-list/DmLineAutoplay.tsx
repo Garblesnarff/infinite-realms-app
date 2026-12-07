@@ -14,7 +14,11 @@ import {
 import type { ChatMessage } from '@/types/game';
 
 import { useOptionalAuth } from '@/contexts/AuthContext';
-import { setNarrationAccountPlan, setVoiceMode } from '@/services/voice/voice-mode-store';
+import {
+  isAiVoiceNoticeDeclined,
+  setNarrationAccountPlan,
+  setVoiceMode,
+} from '@/services/voice/voice-mode-store';
 import { withheldDmRollReplies } from '@/utils/dm-roll-recovery';
 import { resolveNarrationSegments } from '@/utils/narration-segments';
 
@@ -73,7 +77,8 @@ export const DmLineAutoplay: FC<DmLineAutoplayProps> = ({
     if (messagesReady) seenReadyRef.current = true;
     if (!seenReadyRef.current || isDmWriting) return;
     const hidden = withheldDmRollReplies(messages);
-    if (!armed || isNarrationTurnedOff()) {
+    // After "Not now" no line starts by itself: only a Listen click shows the notice again.
+    if (!armed || isNarrationTurnedOff() || isAiVoiceNoticeDeclined()) {
       rememberMessageIds(messages, seenRef.current, hidden);
       return;
     }
