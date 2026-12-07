@@ -106,6 +106,35 @@ describe('GameLeftPanel tactical map (#2252)', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('#1953: opened from the plaque, focus moves into the board and Escape from outside closes it', () => {
+    combatHolder.current = { state: { isInCombat: true } };
+    const plaque = document.createElement('button');
+    plaque.textContent = 'Open fight board';
+    document.body.append(plaque);
+    render(
+      <GameLeftPanel sessionId="s" isCollapsed={false} onToggle={vi.fn()} onOpenSheet={vi.fn()} />,
+    );
+    plaque.focus();
+    // The plaque's "Open fight board" sets the shared flag; it is outside the rail's tree.
+    act(() => setFightBoardExpanded(true));
+    const dialog = screen.getByRole('dialog', { name: 'Tactical map', hidden: true });
+    expect(dialog).toHaveFocus();
+
+    // Hark's case: the key is pressed with focus outside the board.
+    plaque.focus();
+    fireEvent.keyDown(plaque, { key: 'Escape' });
+    expect(
+      screen.queryByRole('dialog', { name: 'Tactical map', hidden: true }),
+    ).not.toBeInTheDocument();
+
+    // Closed, the board no longer listens: Escape changes nothing and nothing throws.
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(
+      screen.queryByRole('dialog', { name: 'Tactical map', hidden: true }),
+    ).not.toBeInTheDocument();
+    plaque.remove();
+  });
+
   it('puts the character rail before the map sketch', () => {
     render(
       <GameLeftPanel sessionId="s" isCollapsed={false} onToggle={vi.fn()} onOpenSheet={vi.fn()} />,
