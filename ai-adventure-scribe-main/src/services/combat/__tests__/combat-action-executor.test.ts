@@ -19,6 +19,7 @@ import {
   FIGHTER_FEATURE_ACTOR_ID,
   fighterFeatureChipIntentBody,
 } from '../../../../shared/test-fixtures/fighter-feature-intent';
+import { postHitSmiteAttack, postHitSmiteBody } from '../../../../shared/test-fixtures/post-hit-smite-intent';
 import {
   ACTION_MISSING_DESTINATION_REASON,
   ACTION_MISSING_TARGET_REASON,
@@ -1291,6 +1292,43 @@ describe('combat-action-executor', () => {
 
       expect(intentBody()).not.toHaveProperty('playerInput');
     });
+  });
+
+  it('returns the confirmed Smite choice for the action bar', async () => {
+    const actorId = 'actor-1';
+    const targetId = 'target-1';
+    const choiceId = 'confirmed-hit';
+    const fetcher = vi.mocked(globalThis.fetch);
+    const smiteChoice = { id: choiceId, slotLevels: [1, 2], targetId };
+    fetcher.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ result: { smiteChoice } }),
+    } as Response);
+    const dmStartedAt = 1_700_000_000_000;
+    const now = vi.spyOn(Date, 'now').mockReturnValue(dmStartedAt);
+    try {
+      const execution = await executeStructuredCombatActionWithBoundary(
+        encounterId,
+        {
+          actor_id: actorId,
+          action_type: 'attack',
+          target_ids: [targetId],
+          weapon_id: null,
+          spell_id: null,
+          slot_level: null,
+          movement_feet: 0,
+        },
+        19,
+        undefined,
+        'action_bar',
+      );
+      expect(execution).toEqual({ outcomes: [], boundary: null, result: { smiteChoice } });
+      expect(fetcher.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
+        postHitSmiteBody(postHitSmiteAttack(actorId, targetId, 19), dmStartedAt),
+      ]);
+    } finally {
+      now.mockRestore();
+    }
   });
 
   // #1635 / AGENTS §4: the Cunning Action chip's hook call posts exactly the shared wire body.

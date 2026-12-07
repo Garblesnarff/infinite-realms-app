@@ -1,6 +1,6 @@
 import { createCombatParticipant } from './participant-factory';
 
-import type { CombatEncounter } from '@/types/combat';
+import type { CombatEncounter, PendingSmiteChoice } from '@/types/combat';
 
 type ServerStatus = {
   currentHp: number;
@@ -59,6 +59,7 @@ type ServerEncounter = {
 export type AuthoritativeCombatPayload = {
   encounter: ServerEncounter;
   participants: ServerParticipant[];
+  smiteChoice?: PendingSmiteChoice;
 };
 
 export function mapAuthoritativeCombat(payload: AuthoritativeCombatPayload): CombatEncounter {
@@ -137,6 +138,7 @@ export function mapAuthoritativeCombat(payload: AuthoritativeCombatPayload): Com
     .map((participant) => participant.id);
   const currentTurnParticipantId = activeIds[payload.encounter.currentTurnOrder];
   return {
+    ...(payload.smiteChoice ? { smiteChoice: payload.smiteChoice } : {}),
     id: payload.encounter.id,
     sessionId: payload.encounter.sessionId,
     phase: payload.encounter.status === 'active' ? 'active' : 'conclusion',

@@ -77,7 +77,9 @@ import {
   metamagicOptionsLedger,
   sorceryPointsLedger,
   spendMetamagicPoints,
+  spellSlotLedger,
 } from './resource-ledger.js';
+import { SmiteChoiceRequired } from './smite-choice.js';
 import {
   appliesSneakAttackRider,
   SNEAK_ATTACK_ALLY_REACH_FEET,
@@ -775,6 +777,7 @@ export class CombatAttackService {
     return {
       attackerData,
       attackerClassName: attackerProfile.className ?? null,
+      attackerLevel: attackerProfile.level,
       targetParticipant,
       targetStats,
       weapon,
@@ -833,6 +836,46 @@ export class CombatAttackService {
     };
   }
 
+  private async rollWeaponAttack(
+    { providedD20, providedD20Rolls, confirmedSmiteHit }: AttackRollInput,
+    { rules, attackerData }: Pick<
+      Awaited<ReturnType<CombatAttackService['prepareAttack']>>,
+      'rules' | 'attackerData'
+    >,
+  ) {
+    // The player's own die when they rolled one, and only then. `rollD20Pair` already applied
+    // advantage when it rolled; a provided die was rolled in the popup, which was told the
+    // advantage state by `proposeAttack` and submits the die it kept. Rolling a second die
+    // here would apply advantage twice.
+    const autoRolled = confirmedSmiteHit?.autoRolled ?? !isProvidedD20(providedD20);
+    const pair = confirmedSmiteHit
+      ? { kept: confirmedSmiteHit.attackRoll, other: confirmedSmiteHit.bothDice?.[1] }
+      : autoRolled
+      ? rollD20Pair(rules.advantage, rules.disadvantage)
+      : { kept: providedD20 as number, other: providedDroppedD20(providedD20, providedD20Rolls) };
+    const attackRoll = pair.kept;
+    // Both dice when two were rolled, so the log can show them and name the kept one
+    // (#263 CB-028). A player-supplied die without its pair is a single kept face: the
+    // popup already showed both dice to the roller.
+    const bothDice =
+      pair.other === undefined ? undefined : ([pair.kept, pair.other] as [number, number]);
+
+    // #902: a blessed attacker adds Bless's 1d4 to the roll while concentration holds.
+    const blessDie = confirmedSmiteHit?.blessDie ?? (await this.blessDieFor(attackerData.participant));
+
+    // Check if the attack hits: a natural 1 always misses, a natural 20 always hits.
+    const hitCheck = checkHit({
+      attackRoll,
+      attackBonus: rules.attackBonus,
+      targetAC: rules.targetAc,
+      advantage: rules.advantage,
+      disadvantage: rules.disadvantage,
+      blessDie,
+    });
+
+    return { attackRoll, autoRolled, bothDice, blessDie, hitCheck };
+  }
+
   /**
    * Resolve a complete attack
    */
@@ -841,12 +884,12 @@ export class CombatAttackService {
     input: AttackRollInput,
     userId: string,
   ): Promise<AttackResult> {
-    const { attackerId, expectedVersion, targetId, providedD20, providedD20Rolls, isReaction } =
-      input;
+    const { attackerId, expectedVersion, targetId, isReaction } = input;
 
     const {
       attackerData,
       attackerClassName,
+      attackerLevel,
       targetParticipant,
       targetStats,
       weapon,
@@ -864,6 +907,19 @@ export class CombatAttackService {
 
     const weaponInUse = weaponAtDistance(weapon, geometry?.distanceFeet);
     const attackTypeInUse = weaponInUse !== weapon ? 'melee' : input.attackType;
+    const confirmed = input.confirmedSmiteHit;
+    if (
+      confirmed &&
+      (confirmed.weaponId !== weaponInUse.id ||
+        confirmed.attackBonus !== rules.attackBonus ||
+        confirmed.targetAC !== rules.targetAc ||
+        attackTypeInUse !== 'melee' ||
+        weaponInUse.ranged)
+    ) {
+      throw new BusinessLogicError('The attack changed. Roll the attack again.', {
+        reason: 'stale_smite_choice',
+      });
+    }
     const isMeleeWeaponAttack = attackTypeInUse === 'melee' && !weaponInUse.ranged;
 
     if (!rules.legal) {
@@ -960,42 +1016,43 @@ export class CombatAttackService {
           await markLightAttack(encounterId, attackerId, weapon.id);
         }
       };
-      // The player's own die when they rolled one, and only then. `rollD20Pair` already applied
-      // advantage when it rolled; a provided die was rolled in the popup, which was told the
-      // advantage state by `proposeAttack` and submits the die it kept. Rolling a second die
-      // here would apply advantage twice.
-      const autoRolled = !isProvidedD20(providedD20);
-      const pair = autoRolled
-        ? rollD20Pair(rules.advantage, rules.disadvantage)
-        : { kept: providedD20 as number, other: providedDroppedD20(providedD20, providedD20Rolls) };
-      const attackRoll = pair.kept;
-      // Both dice when two were rolled, so the log can show them and name the kept one
-      // (#263 CB-028). A player-supplied die without its pair is a single kept face: the
-      // popup already showed both dice to the roller.
-      const bothDice =
-        pair.other === undefined ? undefined : ([pair.kept, pair.other] as [number, number]);
-
-      // Seated AC plus cover (half +2, three-quarters +5). The line names the bonus.
+      const { attackRoll, autoRolled, bothDice, blessDie, hitCheck } =
+        await this.rollWeaponAttack(input, { rules, attackerData });
       const targetAC = rules.targetAc;
+      const characterId = attackerData.participant.characterId;
+      if (
+        input.offerSmite &&
+        hitCheck.hit &&
+        !isReaction &&
+        attackTypeInUse === 'melee' &&
+        !weaponInUse.ranged &&
+        characterId &&
+        attackerClassName?.toLowerCase().includes('paladin')
+      ) {
+        const ledger = await spellSlotLedger(characterId, {
+          characterClass: attackerClassName,
+          characterLevel: attackerLevel,
+          characterClassLevels: input.offerSmite.classLevels,
+        });
+        const slotLevels = [...ledger.entries()]
+          .filter(([, remaining]) => remaining > 0)
+          .map(([level]) => level)
+          .sort((a, b) => a - b);
+        if (slotLevels.length) {
+          throw new SmiteChoiceRequired(
+            { actorId: attackerId, attackRoll, autoRolled, bothDice, blessDie, attackBonus: rules.attackBonus,
+              targetAC, weaponId: weaponInUse.id, version: expectedVersion },
+            slotLevels,
+          );
+        }
+      }
+      // Seated AC plus cover (half +2, three-quarters +5). The line names the bonus.
       const acFacts = {
         targetAC,
         baseAc: baseTargetAc,
         coverBonus: targetAC - baseTargetAc,
         cover: geometry?.cover ?? null,
       };
-
-      // #902: a blessed attacker adds Bless's 1d4 to the roll while concentration holds.
-      const blessDie = await this.blessDieFor(attackerData.participant);
-
-      // Check if the attack hits: a natural 1 always misses, a natural 20 always hits.
-      const hitCheck = checkHit({
-        attackRoll,
-        attackBonus: rules.attackBonus,
-        targetAC,
-        advantage: rules.advantage,
-        disadvantage: rules.disadvantage,
-        blessDie,
-      });
 
       // SRD 5.1: a melee attack within 5 ft of an unconscious creature is an automatic
       // critical hit — but only when the attack HITS. A miss is still a miss, and a miss

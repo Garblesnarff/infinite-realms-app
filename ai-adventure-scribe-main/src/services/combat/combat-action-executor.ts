@@ -146,6 +146,8 @@ export type ClientCombatIntent =
       d20Rolls?: [number, number];
       /** #1362: the slot a Paladin spends on Divine Smite if this melee attack hits. */
       divineSmiteSlotLevel?: number;
+      offerSmite?: true;
+      smiteChoiceId?: string;
       /** #1639: the off-hand attack, a bonus action. */
       offHand?: boolean;
       reckless?: boolean;
@@ -524,21 +526,25 @@ export async function executeStructuredCombatActionWithBoundary(
         { reason: ACTION_MISSING_TARGET_REASON, intentType: 'attack' },
       );
     }
+    const attackIntent = {
+      type: 'attack' as const,
+      actorId: action.actor_id,
+      targetId: action.target_ids[0],
+      weaponId: action.weapon_id || undefined,
+      d20: providedD20,
+      ...(providedD20Rolls ? { d20Rolls: providedD20Rolls } : {}),
+      ...(typeof action.divine_smite_slot_level === 'number'
+        ? { divineSmiteSlotLevel: action.divine_smite_slot_level }
+        : {}),
+      ...(action.off_hand === true ? { offHand: true } : {}),
+      ...(action.reckless === true ? { reckless: true } : {}),
+      ...(origin === 'action_bar' && action.divine_smite_slot_level === undefined
+        ? { offerSmite: true as const }
+        : {}),
+    };
     result = await executeAuthoritativeCombatIntent(
       encounterId,
-      {
-        type: 'attack',
-        actorId: action.actor_id,
-        targetId: action.target_ids[0],
-        weaponId: action.weapon_id || undefined,
-        d20: providedD20,
-        ...(providedD20Rolls ? { d20Rolls: providedD20Rolls } : {}),
-        ...(typeof action.divine_smite_slot_level === 'number'
-          ? { divineSmiteSlotLevel: action.divine_smite_slot_level }
-          : {}),
-        ...(action.off_hand === true ? { offHand: true } : {}),
-        ...(action.reckless === true ? { reckless: true } : {}),
-      },
+      attackIntent,
       'dm',
       dmStartedAt,
       origin,
@@ -697,6 +703,7 @@ export async function executeStructuredCombatActionWithBoundary(
   if (isRecord(result) && result.skipped === 'exit_without_player_wording') {
     return { outcomes: [], boundary: null, skipped: true };
   }
+  if (isRecord(result) && result.smiteChoice) return { outcomes: [], boundary: null, result };
   const boundary = combatBoundaryFromResult(result);
   // A post-conclusion no-op has no engine outcome. In particular, do not turn the marker into a
   // fabricated empty-damage result for the narration pass.
