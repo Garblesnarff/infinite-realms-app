@@ -49,8 +49,8 @@ describe('LaunchPage', () => {
     expect(pricing.textContent).toContain('Free');
     expect(pricing.textContent).toContain('Legend');
     expect(pricing.textContent).toContain(ACCOUNT_UPGRADE_PRICE.label);
-    expect(pricing.textContent).toContain('15 DM messages a day');
-    expect(pricing.textContent).toContain('40 DM messages a day');
+    expect(pricing.textContent).toContain('15 story turns a day');
+    expect(pricing.textContent).toContain('40 story turns a day');
     expect(container.textContent).not.toMatch(/unlimited/i);
     expect(container.querySelector('s, del, .line-through')).toBeNull();
   });
