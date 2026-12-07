@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file. See [Conventional Commits](https://www.conventionalcommits.org/) for commit guidelines.
 
+## [0.63.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.62.0...v0.63.0) (2026-12-07)
+
+
+### Features
+
+* **combat:** choose Divine Smite after a confirmed hit ([#1362](https://github.com/Garblesnarff/infinite-realms-app/issues/1362)) ([9dbe668](https://github.com/Garblesnarff/infinite-realms-app/commit/9dbe668fbe2458a6c064af29627ddfa2a65d67a3))
+* **voice:** name the premium fallback in the one-time note ([#1923](https://github.com/Garblesnarff/infinite-realms-app/issues/1923)) ([9a382a5](https://github.com/Garblesnarff/infinite-realms-app/commit/9a382a512fa19f6d3ec19d9c147e9e87e889df56))
+
+
+### Bug Fixes
+
+* **data:** guarded --apply path for the [#203](https://github.com/Garblesnarff/infinite-realms-app/issues/203) racial-bonus backfill ([#253](https://github.com/Garblesnarff/infinite-realms-app/issues/253)) ([#1875](https://github.com/Garblesnarff/infinite-realms-app/issues/1875)) ([fc35496](https://github.com/Garblesnarff/infinite-realms-app/commit/fc354960566cb83a74d5be1c5d86b566743be72b))
+* **maps:** the rail and phone tiles offer the region map out of a fight ([#1884](https://github.com/Garblesnarff/infinite-realms-app/issues/1884)) ([0615902](https://github.com/Garblesnarff/infinite-realms-app/commit/061590212b668931a479741e45e5d9ad2104002e))
+* **onboarding:** show the chosen Table hero name ([#1926](https://github.com/Garblesnarff/infinite-realms-app/issues/1926)) ([23bacd7](https://github.com/Garblesnarff/infinite-realms-app/commit/23bacd7cdd8978579717e756af4b037a4be219cc))
+* **pricing:** describe message quotas as story turns ([#1926](https://github.com/Garblesnarff/infinite-realms-app/issues/1926)) ([da52fe8](https://github.com/Garblesnarff/infinite-realms-app/commit/da52fe8ed7df37ff5a2edb3a029cbb6234e9e86e))
+* **voice:** 'Not now' lasts one session; the NPC preview waits for the notice ([#1941](https://github.com/Garblesnarff/infinite-realms-app/issues/1941)) ([b736e09](https://github.com/Garblesnarff/infinite-realms-app/commit/b736e09f554b6607dfe7c2722d5df6b17ff1ebb9))
+
+
+### Tests
+
+* **story-map:** a rejected DM call reloads the map ([#1877](https://github.com/Garblesnarff/infinite-realms-app/issues/1877) follow-up) ([15a1a1a](https://github.com/Garblesnarff/infinite-realms-app/commit/15a1a1a6b0f061295e2c9334f1bec13d99d8fb0a))
+
 ## [0.62.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.61.0...v0.62.0) (2026-12-06)
 
 
