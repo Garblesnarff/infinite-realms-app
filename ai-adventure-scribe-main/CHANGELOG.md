@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file. See [Conventional Commits](https://www.conventionalcommits.org/) for commit guidelines.
 
+## [0.63.1](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.63.0...v0.63.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **combat:** avoid duplicate articles in entry titles ([#1953](https://github.com/Garblesnarff/infinite-realms-app/issues/1953)) ([90f5e07](https://github.com/Garblesnarff/infinite-realms-app/commit/90f5e07d8d7f94a6bc9b5edd9a600bd1af9ac87f))
+* **fight-board:** Escape closes the full-size board opened from the plaque ([#1953](https://github.com/Garblesnarff/infinite-realms-app/issues/1953)) ([dc70c1f](https://github.com/Garblesnarff/infinite-realms-app/commit/dc70c1f7a5521a5bd06b0d46c03ff49b93412144))
+* **story-map:** ask for the session hero's map ([#1906](https://github.com/Garblesnarff/infinite-realms-app/issues/1906)) ([770c365](https://github.com/Garblesnarff/infinite-realms-app/commit/770c36562e5fce6abf98b124efef1b5006d865bc))
+
 ## [0.63.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.62.0...v0.63.0) (2026-12-07)
 
 
