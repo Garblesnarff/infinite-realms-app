@@ -117,6 +117,27 @@ describe('CombatEntryConfirmation', () => {
     expect(screen.getByText('Cast Chill Touch at the Flavor-Elemental?')).toBeTruthy();
   });
 
+  it.each([
+    [undefined, 'Fight The Gaunt Figure?'],
+    ['weapon', 'Attack The Gaunt Figure?'],
+    ['spell', 'Cast Chill Touch at The Gaunt Figure?'],
+  ] as const)('keeps the existing article for the %s title', (attackSource, title) => {
+    const target = 'The Gaunt Figure';
+    renderCard({
+      spec: spec({
+        attackSource,
+        spellName: 'Chill Touch',
+        combatantLabels: [target],
+        declaredTargets: [target],
+        combatantMonsterIds: { [target]: 'srd:wight' },
+      }),
+      confirm: vi.fn(),
+      decline: vi.fn(),
+    });
+
+    expect(screen.getByRole('dialog', { name: title })).toBeInTheDocument();
+  });
+
   it('titles two enemies with "and 1 more" (#86)', () => {
     const confirmation = {
       spec: spec({
