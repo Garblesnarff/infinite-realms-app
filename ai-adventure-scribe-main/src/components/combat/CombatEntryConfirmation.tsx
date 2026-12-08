@@ -32,8 +32,9 @@ function entryTitle(spec: CombatEntryConfirmationSpec): string {
     ? (spec.otherCombatants ?? []).length
     : Math.max(0, spec.combatantLabels.length - 1);
   const monsterId = primary ? spec.combatantMonsterIds?.[primary] : undefined;
+  const needsArticle = primary && !/^the /i.test(primary) && !nameReadsAsPerson(primary, monsterId);
   const targetPhrase = primary
-    ? `${nameReadsAsPerson(primary, monsterId) ? '' : 'the '}${primary}${extra > 0 ? ` and ${extra} more` : ''}`
+    ? `${needsArticle ? 'the ' : ''}${primary}${extra > 0 ? ` and ${extra} more` : ''}`
     : 'the opposing side';
   if (spec.attackSource === 'spell') {
     // A spell without a name has no ticket form ("Cast {Spell} at the …?");
