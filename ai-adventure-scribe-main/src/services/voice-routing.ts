@@ -50,6 +50,11 @@ export interface VoiceSegment {
   isGenerating?: boolean;
   isPlaying?: boolean;
   error?: string;
+  /**
+   * Why premium fell back to Standard for this clip, when the proxy sent a code.
+   * Absent for a timeout, a network error, or a proxy that has no code yet.
+   */
+  premiumFailureCode?: 'voice_not_found' | 'provider_unavailable' | 'provider_rejected';
 }
 
 export interface VoiceConfig {

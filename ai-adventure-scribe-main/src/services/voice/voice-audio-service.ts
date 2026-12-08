@@ -2,7 +2,14 @@ import { type VoiceSegment } from '../voice-routing';
 import { ElevenLabsProvider } from './elevenlabs-provider';
 import { KokoroProvider, resolveStandardEngine } from './kokoro-provider';
 import { getVoiceCategoryKey } from './voice-classification';
-import { activatePremiumFallback, isStandardVoiceActive } from './voice-mode-store';
+import {
+  activatePremiumFallback,
+  isStandardVoiceActive,
+  markPremiumFailed,
+  needsStandardVoiceConsent,
+  requestStandardVoiceConsent,
+} from './voice-mode-store';
+import { STANDARD_VOICE_CONSENT_MESSAGE } from './voice-prepare';
 import {
   type VoiceProvider,
   type VoiceRef,
@@ -11,8 +18,20 @@ import {
   VoiceUnavailableError,
 } from './voice-provider';
 
-import { isNetworkError } from '@/infrastructure/api/rest-client';
 import logger from '@/lib/logger';
+
+function withPremiumFailureCode(segment: VoiceSegment, error: unknown): VoiceSegment {
+  if (!(error instanceof VoiceProviderError)) return segment;
+  const code = error.code;
+  if (
+    code !== 'voice_not_found' &&
+    code !== 'provider_unavailable' &&
+    code !== 'provider_rejected'
+  ) {
+    return segment;
+  }
+  return { ...segment, premiumFailureCode: code };
+}
 
 /**
  * Voice Audio Service
@@ -77,12 +96,10 @@ export class VoiceAudioService {
    *
    * Provider order: the player's mode (Premium / Standard). A premium 429
    * (quota) or 503 (outage) switches the session to Standard and retries this
-   * segment there. A premium 5xx other than 503, or a network failure, retries
-   * this segment on Standard once without switching the session (#1348: the
-   * proxy's 502s are transient upstream failures, not a reason to abandon
-   * premium for the session). A Standard failure after a fallback ends the
-   * segment; it never loops back to premium. Any other status is returned as
-   * the segment's error.
+   * segment there. Any other premium failure (4xx, 5xx, timeout, network) plays
+   * this segment on Standard and keeps premium off for a few minutes
+   * (markPremiumFailed, #1923), without switching the session. A Standard
+   * failure after a fallback ends the segment; it never loops back to premium.
    */
   static async generateAudio(
     segment: VoiceSegment,
@@ -109,18 +126,31 @@ export class VoiceAudioService {
       } catch (error) {
         if (error instanceof VoiceQuotaError) {
           activatePremiumFallback('quota');
-          return await VoiceAudioService.generateStandard(segment, voice, signal);
+          return withPremiumFailureCode(
+            await VoiceAudioService.generateStandard(segment, voice, signal),
+            error,
+          );
         }
         if (error instanceof VoiceUnavailableError) {
           activatePremiumFallback('unavailable');
-          return await VoiceAudioService.generateStandard(segment, voice, signal);
+          return withPremiumFailureCode(
+            await VoiceAudioService.generateStandard(segment, voice, signal),
+            error,
+          );
         }
-        if (VoiceAudioService.isPremiumServerFailure(error)) {
-          // #1348: one Standard retry for this segment only. The failure is
-          // logged so a run of fallbacks is visible even though the session
-          // does not toggle (no banner) on this path.
-          logger.warn(`Premium voice failed for a segment; using Standard voice once:`, error);
-          return await VoiceAudioService.generateStandard(segment, voice, signal);
+        // A stop (the caller's signal) is not a premium failure. Any other failure is: a 4xx,
+        // a 5xx, a network error, or the transport's own 30 s abort (it uses its own signal, so
+        // the caller's signal is not aborted). The hook's 60 s prepare timeout aborts the
+        // caller's signal, so that case is retried in use-voice-processing.ts prepareSegment.
+        if (!signal?.aborted) {
+          // #1923: this segment plays on Standard, and so does every line for the next
+          // PREMIUM_RETRY_AFTER_FAILURE_MS, so a broken route costs one failed call, not one per line.
+          logger.warn(`Premium voice failed for a segment; using Standard voice:`, error);
+          markPremiumFailed();
+          return withPremiumFailureCode(
+            await VoiceAudioService.generateStandard(segment, voice, signal),
+            error,
+          );
         }
         throw error;
       }
@@ -134,28 +164,17 @@ export class VoiceAudioService {
     }
   }
 
-  /**
-   * A premium failure worth one Standard retry for this segment only: a 5xx
-   * from the proxy or a network failure reaching the proxy. 503 is excluded
-   * here on purpose even though it is >= 500: it is handled above, by the
-   * session switch, and must never take this path. Anything else (4xx, auth,
-   * abort) is not one.
-   */
-  private static isPremiumServerFailure(error: unknown): boolean {
-    return (
-      (error instanceof VoiceProviderError &&
-        error.status !== undefined &&
-        error.status >= 500 &&
-        error.status !== 503) ||
-      isNetworkError(error)
-    );
-  }
-
   private static async generateStandard(
     segment: VoiceSegment,
     voice: VoiceRef,
     signal?: AbortSignal,
   ): Promise<VoiceSegment> {
+    // #1923: no model download before the player has seen the AI-voice notice. The line stays
+    // silent, the notice shows, and the next Listen after OK starts the download.
+    if (needsStandardVoiceConsent()) {
+      requestStandardVoiceConsent();
+      throw new Error(STANDARD_VOICE_CONSENT_MESSAGE);
+    }
     const engine = await resolveStandardEngine();
     if (engine === 'speech-synthesis') {
       // Spoken at playback time by use-voice-processing; there is no blob to cache.

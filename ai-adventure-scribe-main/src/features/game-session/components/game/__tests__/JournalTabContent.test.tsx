@@ -91,7 +91,7 @@ describe('JournalTabContent (#1429)', () => {
       />,
     );
     expect(screen.getByRole('heading', { name: 'What the story knows' })).toBeInTheDocument();
-    for (const label of ['People', 'Items', 'Quests and promises', 'Places', 'Story so far']) {
+    for (const label of ['People', 'Items', 'Quests and promises', 'Places', 'Plot']) {
       expect(
         within(screen.getByRole('region', { name: 'What the story knows' })).getByRole('heading', {
           name: label,

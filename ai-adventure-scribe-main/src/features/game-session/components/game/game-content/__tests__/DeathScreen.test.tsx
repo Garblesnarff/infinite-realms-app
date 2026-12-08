@@ -115,7 +115,7 @@ describe('FallenEndState (#2456, #2517)', () => {
 
     expect(screen.queryByTestId('death-screen-final-lines')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'HOW THEY FELL' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'THE RUN' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'ADVENTURE SUMMARY' })).not.toBeInTheDocument();
     expect(screen.queryByText('The Scholar is dead.')).not.toBeInTheDocument();
   });
 
@@ -174,7 +174,7 @@ describe('FallenEndState (#2456, #2517)', () => {
     expect(screen.getByTestId('death-screen-final-lines')).toHaveTextContent(
       'Rolled 2: the third failure.',
     );
-    expect(screen.getByRole('heading', { name: 'THE RUN' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'ADVENTURE SUMMARY' })).toBeInTheDocument();
     expect(screen.getByText('16')).toBeInTheDocument();
     expect(screen.getByText('Rounds survived')).toBeInTheDocument();
     expect(screen.getByText('Last roll')).toBeInTheDocument();

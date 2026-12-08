@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-react';
 import React from 'react';
 
+import { DivineSmiteChoice } from './DivineSmiteChoice';
 import { facingName, rosterEntryForParticipant } from '../../../../../shared/engine-display-name';
 import { slotOrdinal } from '../../../../../shared/slot-ordinal';
 import { useMoveModeArmed } from '../tactical/map-move-mode';
@@ -114,7 +115,7 @@ export const LEGAL_ACTION_PLACEMENT = {
 
 /** Why a sheet spell is greyed in the Cast menu (#1171). */
 export const NARRATED_CAST_REASON =
-  'Describe it to the DM: the engine resolves attack and damage spells';
+  'Describe this spell in chat. Only attack and damage spells can be cast from this menu.';
 export const ENGINE_ONLY_ACTION_REASON = 'Reload to use this';
 
 const isMoreAction = (action: LegalAction): boolean => {
@@ -427,7 +428,7 @@ export function useCombatChatPlaceholder(): string | undefined {
   const inCombat = useOptionalCombat()?.state.isInCombat === true;
   const enemy = useEnemyTurnName();
   if (!inCombat) return undefined;
-  return enemy ? `Wait — it is the ${enemy}'s turn` : COMBAT_CHAT_PLACEHOLDER;
+  return enemy ? `Wait — it is ${enemy}'s turn` : COMBAT_CHAT_PLACEHOLDER;
 }
 
 const normalizeName = (value: string): string => value.trim().toLowerCase();
@@ -470,6 +471,8 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
     sessionEnded,
     retryLoad,
     runAction,
+    smiteChoice,
+    chooseSmite,
   } = useCombatLegalActions({
     enabled: Boolean(encounter),
     onSendMessage,
@@ -549,8 +552,15 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
           </button>
         </p>
       )}
+      {smiteChoice && (
+        <DivineSmiteChoice
+          slotLevels={smiteChoice.slotLevels}
+          disabled={!isPlayerTurn || turnInFlight || running}
+          onChoose={(slotLevel) => run(() => chooseSmite(slotLevel))}
+        />
+      )}
       <CombatActionBar
-        actions={actions}
+        actions={smiteChoice ? actions.filter((action) => action.type === 'end_turn') : actions}
         enabled={isPlayerTurn && !turnInFlight && !isRefreshing && !running}
         hasSpells={hasSpells}
         raging={encounter.participants.some(
@@ -559,7 +569,7 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
         nameOf={nameOf}
         attackSub={attackSub}
         moveSub={moveSub}
-        canMove={Boolean(mapActor && mapActor.movementRemaining > 0)}
+        canMove={!smiteChoice && Boolean(mapActor && mapActor.movementRemaining > 0)}
         moveArmed={moveArmed}
         listRefreshing={isRefreshing}
         spellInfo={spellInfo}

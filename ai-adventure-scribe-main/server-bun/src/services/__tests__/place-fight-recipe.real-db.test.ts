@@ -16,6 +16,7 @@ import {
 } from './fixtures/real-db.ts';
 import {
   campaigns,
+  characters,
   gameSessions,
   starterCampaigns,
   storyMapPlaces,
@@ -48,6 +49,7 @@ describeWithDb('#1755 loadPlaceFightRecipe', () => {
   const starterId = testId('starter-1755');
   const owner = testId('user-1755');
   const campaignIds: string[] = [];
+  let heroId = '';
   let starterSession = '';
   let playerMadeSession = '';
   let looseSession = '';
@@ -95,9 +97,19 @@ describeWithDb('#1755 loadPlaceFightRecipe', () => {
       .values({ userId: owner, name: 'My own world' })
       .returning({ id: campaigns.id });
     campaignIds.push(played.id, madeUp.id);
+    // #1906: a starter playthrough is a campaign and a hero.
+    [{ id: heroId }] = await db
+      .insert(characters)
+      .values({ userId: owner, campaignId: played.id, name: 'Hero' })
+      .returning({ id: characters.id });
     [{ id: starterSession }] = await db
       .insert(gameSessions)
-      .values({ campaignId: played.id, starterCampaignId: starterId, sessionNumber: 1 })
+      .values({
+        campaignId: played.id,
+        characterId: heroId,
+        starterCampaignId: starterId,
+        sessionNumber: 1,
+      })
       .returning({ id: gameSessions.id });
     [{ id: playerMadeSession }] = await db
       .insert(gameSessions)
@@ -113,6 +125,7 @@ describeWithDb('#1755 loadPlaceFightRecipe', () => {
     const db = realDb();
     await db.delete(gameSessions).where(eq(gameSessions.id, looseSession));
     if (campaignIds.length) await db.delete(campaigns).where(inArray(campaigns.id, campaignIds));
+    if (heroId) await db.delete(characters).where(eq(characters.id, heroId));
     await db.delete(starterCampaigns).where(eq(starterCampaigns.id, starterId));
     await closeRealDb();
   });

@@ -1,4 +1,5 @@
 import type { StructuredCombatAction } from '@/services/combat/combat-action-executor';
+import type { PendingSmiteChoice } from '@/types/combat';
 
 import { SessionExpiredError } from '@/infrastructure/api/rest-client';
 import logger from '@/lib/logger';
@@ -79,6 +80,7 @@ export async function askPlayerForAttackDie(params: PlayerAttackDieParams): Prom
   autoRolled: boolean;
   movementOnly: boolean;
   timedOut?: boolean;
+  smiteChoice?: PendingSmiteChoice;
 }> {
   const { encounterId, action, actorLabel } = params;
   const targetId = action.target_ids[0];
@@ -93,6 +95,9 @@ export async function askPlayerForAttackDie(params: PlayerAttackDieParams): Prom
       ...(action.off_hand === true ? { offHand: true } : {}),
       ...(action.reckless === true ? { reckless: true } : {}),
     });
+    if (proposal.smiteChoice) {
+      return { autoRolled: false, movementOnly: false, smiteChoice: proposal.smiteChoice };
+    }
     if (proposal.movementOnly) {
       // The attacker could not reach; the approach already moved it and there is no attack to
       // roll for. The commit below resolves the same movement rather than opening a popup.

@@ -80,8 +80,8 @@ describe('CharacterSelectionModal Accessibility', () => {
       />,
     );
 
-    // The inner "Start Adventure" button should be hidden as the card itself is the trigger
-    const startButton = screen.getByText(/Start Adventure/i).closest('button');
+    // The inner "Play" button should be hidden as the card itself is the trigger
+    const startButton = screen.getByText(/Play/i).closest('button');
     expect(startButton).toHaveAttribute('aria-hidden', 'true');
     expect(startButton).toHaveAttribute('tabIndex', '-1');
   });

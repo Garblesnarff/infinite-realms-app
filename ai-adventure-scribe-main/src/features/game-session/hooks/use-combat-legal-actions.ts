@@ -5,6 +5,7 @@ import { createThrottledTrigger } from './legal-actions-refresh-throttle';
 import { LEGAL_ACTION_TYPES } from '../../../../shared/combat-legal-action-types';
 import { chooseSpellSlotLevel } from '../../../../shared/spell-slot-choice';
 
+import type { PendingSmiteChoice } from '@/types/combat';
 import type { ChatMessage } from '@/types/game';
 
 import { useCombat } from '@/contexts/CombatContext';
@@ -198,6 +199,8 @@ export function useCombatLegalActions(input: {
   runAction: (action: LegalAction, options?: { exitConfirmed?: boolean }) => Promise<void>;
   /** #1233: the Metamagic option armed for the next spell cast, if any. */
   armedMetamagic: string | null;
+  smiteChoice?: PendingSmiteChoice;
+  chooseSmite: (slotLevel?: number) => Promise<void>;
 } {
   const { state: combatState, refreshCombatState } = useCombat();
   const showCombatMenu = input.enabled;
@@ -206,6 +209,13 @@ export function useCombatLegalActions(input: {
   // the cast carries it and the server spends the points then.
   const [armedMetamagic, setArmedMetamagic] = useState<string | null>(null);
   const encounter = combatState.activeEncounter;
+  const [localSmite, setLocalSmite] = useState<{
+    encounterId: string;
+    choice: NonNullable<typeof encounter>['smiteChoice'];
+  }>();
+  const smiteChoice = localSmite?.encounterId === encounter?.id
+    ? localSmite?.choice
+    : encounter?.smiteChoice;
   const roster = useMemo(() => engineRosterOf(encounter?.participants), [encounter?.participants]);
   // #1732: whether the current actor has spent its Action or bonus action (see refreshLegalActions).
   const currentActor = encounter?.participants.find(
@@ -257,7 +267,9 @@ export function useCombatLegalActions(input: {
       // chip here would send the label as a typed action to a character who cannot act.
       setLegalState({
         actorId: payload.actorId,
-        actions: (payload.actions ?? []).filter((action) => action.type !== 'death_save'),
+        actions: (payload.actions ?? []).filter(
+          (action) => action.type !== 'death_save' && action.type !== 'divine_smite',
+        ),
       });
     } catch (loadError) {
       if (sequence !== refreshSequence.current) return;
@@ -377,6 +389,7 @@ export function useCombatLegalActions(input: {
             actorId,
             actionId: crypto.randomUUID(),
           });
+          setLocalSmite(undefined);
           await refreshCombatState();
         } else if (
           action.type === 'move' &&
@@ -765,6 +778,10 @@ export function useCombatLegalActions(input: {
           // #566: the 45 s timer is the exception — its countdown promised the game
           // rolls for the player, so the commit below runs with no player die and the
           // engine rolls. A dismissed or refused popup still stops here.
+          if (die.smiteChoice) {
+            setLocalSmite({ encounterId: encounter.id, choice: die.smiteChoice });
+            return;
+          }
           if (!die.movementOnly && !die.timedOut && (die.autoRolled || die.d20 == null)) {
             setError(
               action.equipFirst
@@ -790,6 +807,11 @@ export function useCombatLegalActions(input: {
           } catch (failure) {
             if (failure instanceof CombatIntentRefusedError) publishEngineRollRefusal(die.rollId);
             throw failure;
+          }
+          const choice = (execution.result as { smiteChoice?: typeof smiteChoice })?.smiteChoice;
+          if (choice) {
+            setLocalSmite({ encounterId: encounter.id, choice });
+            return;
           }
           publishEngineRollOutcome(die.rollId, execution.result);
           const playerParts = [
@@ -1038,8 +1060,35 @@ export function useCombatLegalActions(input: {
     ],
   );
 
+  const chooseSmite = async (slotLevel?: number): Promise<void> => {
+    if (!encounter || !smiteChoice || !encounter.currentTurnParticipantId) return;
+    try {
+      setError(null);
+      await executeAuthoritativeCombatIntent(
+        encounter.id,
+        {
+          type: 'attack',
+          actorId: encounter.currentTurnParticipantId,
+          targetId: smiteChoice.targetId,
+          smiteChoiceId: smiteChoice.id,
+          ...(slotLevel === undefined ? {} : { divineSmiteSlotLevel: slotLevel }),
+        },
+        'dm',
+        Date.now(),
+        'action_bar',
+      );
+      await refreshCombatState();
+      setLocalSmite(undefined);
+      await refreshLegalActions();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Could not resolve Divine Smite.');
+    }
+  };
+
   return {
     armedMetamagic,
+    smiteChoice,
+    chooseSmite,
     actorId: legalState.actorId,
     actions: legalState.actions,
     isPlayerTurn,

@@ -160,7 +160,7 @@ describe('#765 Life Cleric Bless dedupe', () => {
     expect(sheet.spells.known.find((s) => s.name === 'Bless')?.alwaysPrepared).toBe(true);
     expect(screen.getByRole('button', { name: 'Cast Bless' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Unprepare Bless/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Prepared' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Available Spells' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Spellbook' })).not.toBeInTheDocument();
   });
 

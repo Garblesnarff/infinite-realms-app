@@ -154,7 +154,7 @@ describe('ErrorBoundary crash card (#2583)', () => {
     window.history.replaceState({}, '', originalUrl);
   });
 
-  it('keeps the message and names the session even when the URL carries no session param', () => {
+  it('shows recovery copy and names the session even when the URL carries no session param', () => {
     // This is the run D6 path: a brand-new game, crashed before anything put ?session= in the URL.
     setActiveClientFailureSessionId(SESSION_ID);
 
@@ -164,7 +164,10 @@ describe('ErrorBoundary crash card (#2583)', () => {
       </ErrorBoundary>,
     );
 
-    expect(screen.getByText('kaboom from Bomb')).toBeInTheDocument();
+    expect(
+      screen.getByText(/An unexpected error occurred. Try reloading the page/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('kaboom from Bomb')).not.toBeInTheDocument();
     expect(screen.getByTestId('error-boundary-context')).toHaveTextContent(
       'Session 72ff7843 · build 3fa7eefe',
     );

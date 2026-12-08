@@ -77,4 +77,79 @@ describe('ElevenLabsProvider', () => {
       ErrorClass,
     );
   });
+
+  it('keeps a proxy code on the error', async () => {
+    (global.fetch as any).mockResolvedValue({
+      ok: false,
+      status: 502,
+      statusText: 'Bad Gateway',
+      json: async () => ({ error: 'Voice request failed', code: 'voice_not_found' }),
+    });
+
+    await expect(ElevenLabsProvider.generateAudio('Hello', voice, settings)).rejects.toMatchObject({
+      status: 502,
+      code: 'voice_not_found',
+    });
+  });
+
+  it.each([
+    {
+      label: 'provider_rejected',
+      status: 502,
+      statusText: 'Bad Gateway',
+      body: { error: 'Voice request failed', code: 'provider_rejected' },
+      code: 'provider_rejected',
+      unavailable: false,
+    },
+    {
+      label: 'provider_unavailable',
+      status: 503,
+      statusText: 'Service Unavailable',
+      body: { error: 'Voice request failed', code: 'provider_unavailable' },
+      code: 'provider_unavailable',
+      unavailable: true,
+    },
+    {
+      label: 'an unknown code',
+      status: 502,
+      statusText: 'Bad Gateway',
+      body: { error: 'Voice request failed', code: 'nope' },
+      code: 'nope',
+      unavailable: false,
+    },
+    {
+      label: 'no code',
+      status: 502,
+      statusText: 'Bad Gateway',
+      body: { error: 'Voice request failed' },
+      code: undefined,
+      unavailable: false,
+    },
+  ])(
+    'reads $label from the proxy body #1927 sends',
+    async ({ status, statusText, body, code, unavailable }) => {
+      (global.fetch as any).mockResolvedValue({
+        ok: false,
+        status,
+        statusText,
+        json: async () => body,
+      });
+
+      const error = await ElevenLabsProvider.generateAudio('Hello', voice, settings).then(
+        () => {
+          throw new Error('expected the provider to reject');
+        },
+        (caught: unknown) => caught,
+      );
+
+      expect(error).toBeInstanceOf(VoiceProviderError);
+      expect(error).toMatchObject({ status });
+      expect((error as VoiceProviderError).code).toBe(code);
+      if (unavailable) {
+        expect(error).toBeInstanceOf(VoiceUnavailableError);
+      } else {
+        expect(error).not.toBeInstanceOf(VoiceUnavailableError);
+      }
+    },
+  );
 });

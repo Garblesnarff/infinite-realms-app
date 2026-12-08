@@ -34,7 +34,7 @@ describe('LaunchPage', () => {
     renderPage();
 
     const playLinks = screen
-      .getAllByRole('link', { name: /roll for initiative/i })
+      .getAllByRole('link', { name: /start playing free/i })
       .filter((a) => a.getAttribute('href') === '/explore');
     const tracked = playLinks.map((a) => a.getAttribute('data-track-cta'));
     expect(tracked).toContain('play_free');
@@ -49,8 +49,8 @@ describe('LaunchPage', () => {
     expect(pricing.textContent).toContain('Free');
     expect(pricing.textContent).toContain('Legend');
     expect(pricing.textContent).toContain(ACCOUNT_UPGRADE_PRICE.label);
-    expect(pricing.textContent).toContain('15 DM messages a day');
-    expect(pricing.textContent).toContain('40 DM messages a day');
+    expect(pricing.textContent).toContain('15 story turns a day');
+    expect(pricing.textContent).toContain('40 story turns a day');
     expect(container.textContent).not.toMatch(/unlimited/i);
     expect(container.querySelector('s, del, .line-through')).toBeNull();
   });
@@ -89,7 +89,7 @@ describe('LaunchPage', () => {
     expect(container.textContent).not.toMatch(/get updates by email/i);
     expect(screen.getByText('Be a founding adventurer')).toBeInTheDocument();
     const play = container.querySelector('[data-track-cta="play_free"]') as Node;
-    const join = screen.getByRole('link', { name: 'Join the beta' });
+    const join = screen.getByRole('link', { name: 'Explore adventures' });
     expect(join).toHaveAttribute('href', '/explore');
     expect(join).toHaveAttribute('data-track-cta', 'play_free_join');
     expect(play.compareDocumentPosition(join) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -115,7 +115,7 @@ describe('LaunchPage', () => {
       expect(screen.queryByRole('button', { name: /voice sample/i })).toBeNull();
     });
     expect(
-      screen.getByText('Press Listen on any message and the DM reads it aloud.'),
+      screen.getByText('Press Listen on any message to hear the Game Master read it aloud.'),
     ).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
@@ -137,7 +137,7 @@ describe('LaunchPage', () => {
     expect(button.className).toMatch(/h-16/);
     expect(button.className).toMatch(/w-16/);
     expect(
-      screen.getByText('Press Listen on any message and the DM reads it aloud.'),
+      screen.getByText('Press Listen on any message to hear the Game Master read it aloud.'),
     ).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
@@ -157,7 +157,7 @@ describe('LaunchPage', () => {
     });
     expect(screen.queryByRole('button', { name: /voice sample/i })).toBeNull();
     expect(
-      screen.getByText('Press Listen on any message and the DM reads it aloud.'),
+      screen.getByText('Press Listen on any message to hear the Game Master read it aloud.'),
     ).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
@@ -179,7 +179,7 @@ describe('LaunchPage', () => {
     expect(button.className).toMatch(/h-16/);
     expect(button.className).toMatch(/w-16/);
     expect(
-      screen.getByText('Press Listen on any message and the DM reads it aloud.'),
+      screen.getByText('Press Listen on any message to hear the Game Master read it aloud.'),
     ).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
@@ -191,7 +191,7 @@ describe('LaunchPage', () => {
       expect(screen.queryByRole('button', { name: /voice sample/i })).toBeNull();
     });
     expect(
-      screen.getByText('Press Listen on any message and the DM reads it aloud.'),
+      screen.getByText('Press Listen on any message to hear the Game Master read it aloud.'),
     ).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
@@ -203,7 +203,7 @@ describe('LaunchPage', () => {
       expect(screen.queryByRole('button', { name: /voice sample/i })).toBeNull();
     });
     expect(
-      screen.getByText('Press Listen on any message and the DM reads it aloud.'),
+      screen.getByText('Press Listen on any message to hear the Game Master read it aloud.'),
     ).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
@@ -231,7 +231,7 @@ describe('LaunchPage', () => {
         expect(playMock).toHaveBeenCalled();
       });
       expect(
-        screen.getByText('Press Listen on any message and the DM reads it aloud.'),
+        screen.getByText('Press Listen on any message to hear the Game Master read it aloud.'),
       ).toBeInTheDocument();
     } finally {
       HTMLMediaElement.prototype.play = originalPlay;

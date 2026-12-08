@@ -44,7 +44,7 @@ export const useSessionManagement = ({
         logger.warn('⚠️ [createGameSession] Missing required parameters', { campId, charId });
         toastRef.current({
           title: 'Error',
-          description: 'Campaign or Character ID missing for session creation.',
+          description: 'Please choose a campaign and hero before starting.',
           variant: 'destructive',
         });
         if (mountedRef.current) {
@@ -133,7 +133,7 @@ export const useSessionManagement = ({
         logger.error('[cleanupSession] Error cleaning up session:', saveError);
         toastRef.current({
           title: 'Error',
-          description: 'Failed to cleanup session properly',
+          description: 'Could not save and close your previous session.',
           variant: 'destructive',
         });
       } else {

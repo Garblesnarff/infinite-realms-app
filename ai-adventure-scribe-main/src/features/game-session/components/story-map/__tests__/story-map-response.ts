@@ -54,7 +54,10 @@ export const jsonResponse = (body: unknown, status = 200): Response =>
   });
 
 export async function storyMapResponse(path: string): Promise<Response> {
-  const campaignId = decodeURIComponent(path.split('/').pop() ?? '');
+  // #1906: the path can carry `?character=`; the fixture map is the same for every hero.
+  const campaignId = decodeURIComponent(
+    new URL(path, 'http://test').pathname.split('/').pop() ?? '',
+  );
   if (campaignId === 'no-map') return new Response(null, { status: 404 });
   return jsonResponse(payloadFromGraph(FIXTURE_STORY_MAP, campaignId));
 }

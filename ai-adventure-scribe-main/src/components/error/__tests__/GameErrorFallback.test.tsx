@@ -81,7 +81,7 @@ describe('GameErrorFallback (#173)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Restart Game Session' }));
     expect(reset).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('button', { name: 'Return to Campaign Hub' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back to your adventures' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reload Page' })).toBeInTheDocument();
   });
 });

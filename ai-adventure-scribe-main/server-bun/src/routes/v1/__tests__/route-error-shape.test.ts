@@ -22,7 +22,6 @@ const fail = (c: number, m: string, d?: unknown): never => {
   throw new AppError(c, m, undefined, d);
 };
 for (const [file, key, method, code, message] of [
-  ['class-features-service', 'ClassFeaturesService', 'getAvailableSubclasses', 403, 'hidden'],
   ['inventory-service', 'InventoryService', 'getInventory', 500, 'db down'],
   ['progression-service', 'ProgressionService', 'getXPTable', 404, 'missing'],
   ['issue-1784-data-service', 'Issue1784DataService', 'getCharacterEquipment', 500, 'boom'],
@@ -31,6 +30,15 @@ for (const [file, key, method, code, message] of [
     [key]: { [method]: () => fail(code, message) },
   }));
 }
+mock.module('../../../services/character-service.js', () => ({
+  CharacterService: { getById: async () => ({ id: 'c1', level: 1, class: 'Fighter' }) },
+}));
+mock.module('../../../services/class-features-service.js', () => ({
+  ClassFeaturesService: {
+    getAvailableSubclasses: () => fail(403, 'hidden'),
+    getCharacterSubclass: async () => null,
+  },
+}));
 process.env.COMPANIONS_ENABLED = 'true';
 const { classFeaturesRoutes } = await import('../class-features.js');
 const { inventoryRoutes } = await import('../inventory.js');
@@ -72,4 +80,12 @@ describe('route error shapes (#2674 step 6)', () => {
       expect(await res.json()).toEqual(details ? { error, details } : { error });
     }
   });
+});
+
+it('returns 200 with no subclass for an owned Fighter before subclass selection (#1931)', async () => {
+  const res = await app.handle(
+    new Request('http://localhost/v1/class-features/characters/c1/subclass/Fighter', { headers }),
+  );
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ subclass: null });
 });

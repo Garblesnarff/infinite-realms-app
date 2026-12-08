@@ -343,11 +343,6 @@ export const classFeaturesRoutes = new Elysia({ prefix: '/v1/class-features' })
           user!.userId,
         );
 
-        if (!subclass) {
-          set.status = 404;
-          return { error: 'Subclass not found for this class' };
-        }
-
         return { subclass };
       } catch (error) {
         logger.error({ msg: 'CLASS_FEATURES_GET_SUBCLASS error', error });

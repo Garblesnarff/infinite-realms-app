@@ -110,7 +110,7 @@ describe('AccountPage plan states (#351)', () => {
 
     render(<AccountPage />);
 
-    expect(screen.getByText('Tester')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Tester' })).toBeInTheDocument();
     expect(screen.queryByText('Free Tier')).not.toBeInTheDocument();
   });
 });

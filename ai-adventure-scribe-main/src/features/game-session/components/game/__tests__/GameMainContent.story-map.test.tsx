@@ -3,12 +3,13 @@
  * ComposerDraftProvider, ChatInput, StoryMapPanel and its parts, story-map-state.
  * Same harness as the #760 option-composer test; only the plaque is left real.
  */
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { resetStoryMapState } from '../../story-map/story-map-state';
+import { resetStoryMapState, useSessionStoryMapCampaign } from '../../story-map/story-map-state';
+import { setFightBoardExpanded, useFightBoardExpanded } from '../game-content/fight-board-state';
 import { GameMainContent } from '../game-content/GameMainContent';
 
 import type { SpellCastHandlerRef } from '../../game/spell-cast-handler';
@@ -23,6 +24,9 @@ const harness = vi.hoisted(() => ({
   contextSend: vi.fn().mockResolvedValue(undefined),
   currentRoll: null as { id: string } | null,
   rollRequest: null as { formula: string } | null,
+  // #1883: a fight with a tactical map; off unless a test turns it on.
+  fight: null as { active: boolean; round: number; combatants: unknown[] } | null,
+  tacticalMap: null as { id: string } | null,
 }));
 
 vi.mock('@/infrastructure/api/rest-client', async (importOriginal) => {
@@ -115,7 +119,12 @@ vi.mock('../overhaul/useOverhaulViewModel', () => ({
   useOverhaulViewModel: () => ({
     scene: { title: 'THE LIVE CAMPAIGN', blurb: 'The vial waits.' },
     campaign: { chapter: 'Chapter 1' },
+    ...(harness.fight ? { combat: harness.fight } : {}),
   }),
+}));
+vi.mock('../../tactical/TacticalMapProvider', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useTacticalMapContext: () => (harness.tacticalMap ? { map: harness.tacticalMap } : null),
 }));
 vi.mock('../overhaul/CombatTurnBar', () => ({ CombatTurnBarLive: () => null }));
 vi.mock('../game-content/TableContextCard', () => ({
@@ -226,6 +235,9 @@ describe('GameMainContent region map (#1754)', () => {
   });
   afterEach(() => {
     resetStoryMapState();
+    harness.fight = null;
+    harness.tacticalMap = null;
+    act(() => setFightBoardExpanded(false));
     document.body.classList.remove('ir-table-look');
   });
 
@@ -240,7 +252,9 @@ describe('GameMainContent region map (#1754)', () => {
         tableHeaderSlot={header}
       />,
     );
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledWith('/v1/story-map/no-map'));
+    await waitFor(() =>
+      expect(fetchWithAuth).toHaveBeenCalledWith('/v1/story-map/no-map?character=char-1'),
+    );
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
@@ -331,7 +345,9 @@ describe('GameMainContent region map (#1754)', () => {
     );
     await screen.findByRole('button', { name: 'Open map, you are at Old Toll Bridge' });
     const mapRequests = (): number =>
-      vi.mocked(fetchWithAuth).mock.calls.filter(([url]) => url === '/v1/story-map/campaign-1877')
+      vi
+        .mocked(fetchWithAuth)
+        .mock.calls.filter(([url]) => url === '/v1/story-map/campaign-1877?character=char-1')
         .length;
     expect(mapRequests()).toBe(1);
 
@@ -395,5 +411,164 @@ describe('GameMainContent region map (#1754)', () => {
       await screen.findByRole('button', { name: 'Open map, you are at Old Toll Bridge' }),
     );
     expect(screen.queryByTestId('story-map-sheet')).not.toBeInTheDocument();
+  });
+
+  it('#1883: with the rail open, "Open fight board" opens the board at full size', async () => {
+    harness.fight = { active: true, round: 1, combatants: [] };
+    harness.tacticalMap = { id: 'map-1' };
+    const onLeftToggle = vi.fn();
+    const expanded = renderHook(() => useFightBoardExpanded());
+    render(
+      <GameMainContent
+        {...baseProps}
+        sessionData={STARTER}
+        tableHeaderSlot={header}
+        mapInRail
+        isLeftCollapsed={false}
+        onLeftToggle={onLeftToggle}
+      />,
+    );
+    expect(expanded.result.current).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Open fight board' }));
+    expect(expanded.result.current).toBe(true);
+    expect(onLeftToggle).not.toHaveBeenCalled();
+  });
+
+  it('#1883: with the rail collapsed, "Open fight board" opens the rail as before', async () => {
+    harness.fight = { active: true, round: 1, combatants: [] };
+    harness.tacticalMap = { id: 'map-1' };
+    const onLeftToggle = vi.fn();
+    const expanded = renderHook(() => useFightBoardExpanded());
+    render(
+      <GameMainContent
+        {...baseProps}
+        sessionData={STARTER}
+        tableHeaderSlot={header}
+        mapInRail
+        isLeftCollapsed
+        onLeftToggle={onLeftToggle}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Open fight board' }));
+    expect(onLeftToggle).toHaveBeenCalledTimes(1);
+    expect(expanded.result.current).toBe(false);
+  });
+
+  it('#1884: phone tiles out of a fight offer the region map, not "Map unavailable"', async () => {
+    const session = renderHook(() => useSessionStoryMapCampaign());
+    render(<GameMainContent {...baseProps} sessionData={STARTER} tableHeaderSlot={header} />);
+    const tiles = screen.getByTestId('table-phone-tiles');
+    expect(
+      await within(tiles).findByRole('button', { name: 'Open region map' }),
+    ).toBeInTheDocument();
+    expect(within(tiles).getByText('You are at Old Toll Bridge')).toBeInTheDocument();
+    expect(within(tiles).queryByText('Map unavailable')).not.toBeInTheDocument();
+    expect(session.result.current).toBe('campaign-1');
+  });
+
+  it('#1884: phone tiles show no "Map unavailable" while the map request is open', async () => {
+    const { storyMapResponse } = await import('../../story-map/__tests__/story-map-response');
+    let answer!: () => void;
+    vi.mocked(fetchWithAuth).mockImplementationOnce(
+      (url) =>
+        new Promise((resolve) => {
+          answer = () => resolve(storyMapResponse(String(url)));
+        }),
+    );
+    render(
+      <GameMainContent
+        {...baseProps}
+        campaignIdForHandler="campaign-loading"
+        sessionData={STARTER}
+        tableHeaderSlot={header}
+      />,
+    );
+    await waitFor(() =>
+      expect(fetchWithAuth).toHaveBeenCalledWith('/v1/story-map/campaign-loading?character=char-1'),
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const tiles = screen.getByTestId('table-phone-tiles');
+    expect(within(tiles).queryByText('Map unavailable')).not.toBeInTheDocument();
+    expect(
+      within(tiles).queryByRole('button', { name: 'Open region map' }),
+    ).not.toBeInTheDocument();
+
+    await act(async () => answer());
+    expect(
+      await within(tiles).findByRole('button', { name: 'Open region map' }),
+    ).toBeInTheDocument();
+    expect(within(tiles).queryByText('Map unavailable')).not.toBeInTheDocument();
+  });
+
+  it('#1884: phone tiles show "Map unavailable" when the map request fails', async () => {
+    vi.mocked(fetchWithAuth).mockRejectedValueOnce(new Error('network down'));
+    render(
+      <GameMainContent
+        {...baseProps}
+        campaignIdForHandler="campaign-failed"
+        sessionData={STARTER}
+        tableHeaderSlot={header}
+      />,
+    );
+    const tiles = screen.getByTestId('table-phone-tiles');
+    expect(await within(tiles).findByText('Map unavailable')).toBeInTheDocument();
+    expect(
+      within(tiles).queryByRole('button', { name: 'Open region map' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("#1906: every map request names the session's hero, from the plaque to the open map", async () => {
+    const hero = '6f1e2d3c-4b5a-4987-8a6b-5c4d3e2f1a0b';
+    render(
+      <GameMainContent
+        {...baseProps}
+        campaignIdForHandler="campaign-1906"
+        characterIdForHandler={hero}
+        sessionData={STARTER}
+        tableHeaderSlot={header}
+      />,
+    );
+    await user.click(
+      await screen.findByRole('button', { name: 'Open map, you are at Old Toll Bridge' }),
+    );
+    await screen.findByRole('tab', { name: 'Map' });
+    const mapRequests = vi
+      .mocked(fetchWithAuth)
+      .mock.calls.map(([url]) => url)
+      .filter((url) => String(url).startsWith('/v1/story-map/campaign-1906'));
+    expect(mapRequests.length).toBeGreaterThan(0);
+    expect(new Set(mapRequests)).toEqual(
+      new Set([`/v1/story-map/campaign-1906?character=${hero}`]),
+    );
+  });
+
+  it('#1884: phone tiles on a campaign with no story map keep "Map unavailable"', () => {
+    render(<GameMainContent {...baseProps} tableHeaderSlot={header} />);
+    const tiles = screen.getByTestId('table-phone-tiles');
+    expect(within(tiles).getByText('Map unavailable')).toBeInTheDocument();
+    expect(
+      within(tiles).queryByRole('button', { name: 'Open region map' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('#1884: phone tiles in a fight offer no region map', async () => {
+    harness.fight = { active: true, round: 1, combatants: [] };
+    render(<GameMainContent {...baseProps} sessionData={STARTER} tableHeaderSlot={header} />);
+    // Let the map request answer, so an offer would have had time to show.
+    await waitFor(() =>
+      expect(vi.mocked(fetchWithAuth)).toHaveBeenCalledWith(
+        '/v1/story-map/campaign-1?character=char-1',
+      ),
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const tiles = screen.getByTestId('table-phone-tiles');
+    expect(within(tiles).getByText('Map unavailable')).toBeInTheDocument();
+    expect(
+      within(tiles).queryByRole('button', { name: 'Open region map' }),
+    ).not.toBeInTheDocument();
   });
 });

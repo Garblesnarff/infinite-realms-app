@@ -21,8 +21,8 @@ describe('AccountPlanCard (#2415)', () => {
     renderCard(false);
 
     expect(screen.getByText('Free Tier')).toBeInTheDocument();
-    expect(screen.getByText('Legend: More AI Messages')).toBeInTheDocument();
-    expect(screen.getByText('More DM messages every day on Legend')).toBeInTheDocument();
+    expect(screen.getByText('Higher daily limits')).toBeInTheDocument();
+    expect(screen.getByText('Take more story turns each day on Legend')).toBeInTheDocument();
     expect(screen.queryByText(/Unlimited/)).not.toBeInTheDocument();
   });
 
@@ -31,7 +31,7 @@ describe('AccountPlanCard (#2415)', () => {
 
     expect(screen.getByText('Legend Tier')).toBeInTheDocument();
     expect(screen.queryByText(/Unlimited/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/More AI Messages/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Higher daily limits/)).not.toBeInTheDocument();
   });
 
   it('labels a tester account Tester and offers neither Upgrade nor Manage Subscription (#2474)', () => {

@@ -1,5 +1,8 @@
-import React, { memo, useState } from 'react';
+import React, { memo, useEffect, useRef } from 'react';
 
+import { setFightBoardExpanded, useFightBoardExpanded } from './fight-board-state';
+import { RegionMapOffer } from '../../story-map/RegionMapOffer';
+import { useSessionStoryMapCampaign } from '../../story-map/story-map-state';
 import { TacticalMapBoard } from '../../tactical/TacticalMapBoard';
 import { useTacticalMapContext } from '../../tactical/TacticalMapProvider';
 import { LeftRailLive } from '../overhaul/LeftRailLive';
@@ -109,9 +112,26 @@ interface GameLeftPanelProps {
 
 export const GameLeftPanel: React.FC<GameLeftPanelProps> = memo(
   ({ sessionId, isCollapsed, chapterLabel, onOpenSheet }) => {
-    const [mapExpanded, setMapExpanded] = useState(false);
+    // #1883: the plaque's "Open fight board" expands the board too, so the flag is shared.
+    const mapExpanded = useFightBoardExpanded();
+    useEffect(() => () => setFightBoardExpanded(false), [sessionId]);
+    // #1953 item 2: the plaque opens the board while focus stays on the plaque, outside this
+    // section, so a key handler on the section never heard Escape. While the board is open at
+    // full size, Escape anywhere closes it, and focus moves into the board on open.
+    const boardRef = useRef<HTMLElement>(null);
+    useEffect(() => {
+      if (!mapExpanded) return;
+      boardRef.current?.focus();
+      const onKeyDown = (event: KeyboardEvent): void => {
+        if (event.key === 'Escape') setFightBoardExpanded(false);
+      };
+      document.addEventListener('keydown', onKeyDown);
+      return () => document.removeEventListener('keydown', onKeyDown);
+    }, [mapExpanded]);
     const tactical = useTacticalMapContext();
     const inCombat = useOptionalCombat()?.state.isInCombat ?? false;
+    // #1884: out of a fight, a campaign with a story map offers it here.
+    const storyMapCampaignId = useSessionStoryMapCampaign();
     if (isCollapsed) return null;
 
     // Combat keeps the battle grid. Outside combat the same map data shows as a sketch.
@@ -120,13 +140,12 @@ export const GameLeftPanel: React.FC<GameLeftPanelProps> = memo(
     const map = (
       <section
         key="map"
+        ref={boardRef}
+        tabIndex={mapExpanded ? -1 : undefined}
         data-testid="table-map-tile"
         role={mapExpanded ? 'dialog' : undefined}
         aria-label={mapExpanded ? 'Tactical map' : undefined}
         aria-modal={mapExpanded ? false : undefined}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') setMapExpanded(false);
-        }}
         className={
           mapExpanded
             ? 'fixed inset-4 z-50 overflow-y-auto rounded-xl border-2 border-[#a9823f] bg-[#0c1322] p-3 text-[#f6e3b8]'
@@ -134,7 +153,10 @@ export const GameLeftPanel: React.FC<GameLeftPanelProps> = memo(
         }
       >
         {!showBattleGrid && tactical?.map ? (
-          <MapSketch map={tactical.map} />
+          <>
+            <MapSketch map={tactical.map} />
+            <RegionMapOffer campaignId={storyMapCampaignId} />
+          </>
         ) : (
           <>
             <h2 className="font-heading font-bold">Map</h2>
@@ -147,13 +169,15 @@ export const GameLeftPanel: React.FC<GameLeftPanelProps> = memo(
                 <button
                   type="button"
                   className="min-h-11 underline"
-                  onClick={() => setMapExpanded((expanded) => !expanded)}
+                  onClick={() => setFightBoardExpanded(!mapExpanded)}
                 >
                   {mapExpanded ? 'Close full map' : 'Open full map →'}
                 </button>
               </>
-            ) : (
+            ) : showBattleGrid ? (
               <p>Map unavailable</p>
+            ) : (
+              <RegionMapOffer campaignId={storyMapCampaignId} fallback={<p>Map unavailable</p>} />
             )}
           </>
         )}

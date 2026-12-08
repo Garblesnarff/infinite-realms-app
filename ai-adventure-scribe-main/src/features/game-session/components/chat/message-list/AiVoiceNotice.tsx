@@ -9,9 +9,9 @@ import { useOptionalAuth } from '@/contexts/AuthContext';
 import { useVoiceModeStatus } from '@/hooks/voice/use-voice-mode';
 import {
   AI_NOTICE_DISMISS_EVENT,
+  declineAiVoiceNotice,
   dismissAiVoiceNotice,
   isAiVoiceNoticeDismissed,
-  turnNarrationOff,
 } from '@/services/voice/voice-mode-store';
 
 /**
@@ -20,7 +20,8 @@ import {
  * A browser that cannot run Kokoro gets a separate note and stays silent.
  */
 export const AiVoiceNotice: React.FC = () => {
-  const { kokoroUnavailable, mode, fallbackReason } = useVoiceModeStatus();
+  const { kokoroUnavailable, mode, fallbackReason, standardConsentPending, noticeDeclined } =
+    useVoiceModeStatus();
   const auth = useOptionalAuth();
   const [dismissed, setDismissed] = React.useState(isAiVoiceNoticeDismissed);
 
@@ -31,7 +32,10 @@ export const AiVoiceNotice: React.FC = () => {
   }, []);
 
   const onPremium =
-    planDefaultsToPremiumVoice(auth?.userPlan) && mode === 'premium' && fallbackReason === null;
+    planDefaultsToPremiumVoice(auth?.userPlan) &&
+    mode === 'premium' &&
+    fallbackReason === null &&
+    !standardConsentPending;
   if (onPremium) return null;
 
   if (kokoroUnavailable) {
@@ -45,7 +49,9 @@ export const AiVoiceNotice: React.FC = () => {
     );
   }
 
-  if (dismissed) return null;
+  if (dismissed && !standardConsentPending) return null;
+  // "Not now" hides the notice until a Listen or Preview needs the download again.
+  if (noticeDeclined && !standardConsentPending) return null;
 
   return (
     <Alert className="mx-4 mt-3 md:mx-6">
@@ -56,18 +62,15 @@ export const AiVoiceNotice: React.FC = () => {
           stays on this device.
         </span>
         <span className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" variant="secondary" onClick={dismissAiVoiceNotice}>
-            OK
-          </Button>
           <Button
             type="button"
             size="sm"
-            variant="ghost"
-            onClick={() => {
-              dismissAiVoiceNotice();
-              turnNarrationOff();
-            }}
+            variant="secondary"
+            onClick={() => dismissAiVoiceNotice()}
           >
+            OK
+          </Button>
+          <Button type="button" size="sm" variant="ghost" onClick={declineAiVoiceNotice}>
             Not now
           </Button>
         </span>

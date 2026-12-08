@@ -48,9 +48,13 @@ export async function readAuthoritativeCombat(
     if (!response.ok) return { state: 'unknown' };
     const payload = (await response.json()) as {
       combat?: AuthoritativeCombatPayload;
+      smiteChoice?: AuthoritativeCombatPayload['smiteChoice'];
       combatEntryPending?: DeliverableCombatEntry;
     };
-    if (payload.combat) return { state: 'combat', combat: payload.combat };
+    if (payload.combat) {
+      const { combat, smiteChoice } = payload;
+      return { state: 'combat', combat: smiteChoice ? { ...combat, smiteChoice } : combat };
+    }
     return payload.combatEntryPending
       ? { state: 'none', pending: payload.combatEntryPending }
       : { state: 'none' };

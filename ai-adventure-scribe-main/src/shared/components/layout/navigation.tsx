@@ -52,7 +52,7 @@ const Navigation: React.FC = () => {
             className="ir-display flex items-center space-x-2 text-xl font-semibold uppercase tracking-[1.5px] text-infinite-gold hover:text-infinite-gold/80 transition-colors"
           >
             <Sword className="h-6 w-6 text-infinite-purple" />
-            <span>InfiniteRealms</span>
+            <span>Infinite Realms</span>
           </Link>
 
           {/* Navigation Links */}

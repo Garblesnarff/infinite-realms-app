@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { Elysia, t } from 'elysia';
 
 import { verifyEncounterOwnership, verifySessionOwnership } from './helpers.js';
@@ -8,13 +10,15 @@ import {
   type CombatActionOrigin,
 } from './intent-schema.js';
 import { authenticateRequest } from '../../../lib/auth.js';
-import { AppError } from '../../../lib/errors.js';
+import { AppError, BusinessLogicError } from '../../../lib/errors.js';
 import { logger } from '../../../lib/logger.js';
 import { CombatEncounterService } from '../../../services/combat/combat-encounter-service.js';
 import {
   clientRequestIdOf,
+  readPendingSmite,
   releaseIntentClaim,
   resolveIntentClaim,
+  resumeSmite,
   storeIntentResponse,
 } from '../../../services/combat/combat-intent-idempotency.js';
 import {
@@ -27,6 +31,7 @@ import { healthConditionForCombat } from '../../../services/combat/health-condit
 import { buildInitiativeOrder } from '../../../services/combat/initiative-order.js';
 import { runNpcTurnsIfNpcHolds } from '../../../services/combat/npc-turn-drain.js';
 import { readPendingCombatEntry } from '../../../services/combat/pending-combat-entry.js';
+import { SmiteChoiceRequired } from '../../../services/combat/smite-choice.js';
 import { loadActiveTacticalMap } from '../../../services/combat/tactical-map-store.js';
 
 const encounterIdParams = t.Object({
@@ -232,13 +237,38 @@ export const intentRoutes = new Elysia()
       // takeover owner's live row.
       let claimed = false;
       let claimToken: string | undefined;
+      let submitted = payload.intent;
+      if (submitted.type === 'attack') {
+        // A hit snapshot is only trusted when read from the engine's idempotency row below.
+        const { confirmedSmiteHit: _clientSnapshot, ...attack } = submitted;
+        submitted = attack;
+      }
       try {
+        const blocksWhileChoosingSmite = ['move', 'flee', 'yield', 'spell'].includes(submitted.type);
+        const pendingSmite =
+          access.encounter?.status === 'active' &&
+          (blocksWhileChoosingSmite || submitted.type === 'attack' || submitted.type === 'end_turn')
+            ? await readPendingSmite(
+                params.encounterId,
+                user.userId,
+                blocksWhileChoosingSmite ? undefined : submitted.actorId,
+              )
+            : null;
+        if (pendingSmite && blocksWhileChoosingSmite) {
+          throw new BusinessLogicError('Resolve the pending Divine Smite choice first.', {
+            reason: 'smite_choice_pending',
+          });
+        }
+        const smiteChoice = pendingSmite
+          ? { id: pendingSmite.id, slotLevels: pendingSmite.continuation.slotLevels, targetId: pendingSmite.continuation.intent.targetId }
+          : undefined;
         // A proposal claims nothing and resolves nothing: it answers what the attack would be
         // so the player can roll their own die against real numbers. Routed here rather than
         // through a sibling endpoint so it inherits this route's authentication, ownership
         // check, and reference resolution unchanged — a proposal computed under looser rules
         // than the commit would be a proposal about a different attack.
         if (payload.phase === 'propose') {
+          if (smiteChoice) return { accepted: true, proposal: { smiteChoice } };
           const proposal = await proposeCombatAttack(
             params.encounterId,
             payload.intent,
@@ -262,7 +292,8 @@ export const intentRoutes = new Elysia()
               { requestId: dedupeId, encounterId: params.encounterId },
               'COMBAT_INTENT_DEDUPED',
             );
-            return claim.response;
+            const { smiteContinuation: _continuation, ...response } = claim.response;
+            return response;
           }
           if (claim.status === 'conflict') {
             set.status = 409;
@@ -275,11 +306,30 @@ export const intentRoutes = new Elysia()
           claimed = true;
           claimToken = claim.claimToken;
         }
+        if (submitted.type === 'attack' && submitted.offerSmite && (!claimed || payload.origin !== 'action_bar')) {
+          throw new BusinessLogicError('This Divine Smite choice needs a keyed player attack.');
+        }
+        const smiteDecision = submitted.type === 'attack' ? submitted.smiteChoiceId : undefined;
+        if (smiteDecision) {
+          const slot = submitted.type === 'attack' ? submitted.divineSmiteSlotLevel : undefined;
+          if (
+            payload.origin !== 'action_bar' ||
+            !pendingSmite || pendingSmite.id !== smiteDecision ||
+            (slot !== undefined && !pendingSmite.continuation.slotLevels.includes(slot))
+          ) {
+            throw new BusinessLogicError('That Divine Smite choice is unavailable.');
+          }
+          submitted = resumeSmite(pendingSmite.continuation, slot);
+        } else if (pendingSmite && submitted.type === 'attack') {
+          const response = { accepted: true, result: { smiteChoice }, engineRows: [] };
+          if (dedupeId) await storeIntentResponse(params.encounterId, dedupeId, response, claimToken);
+          return response;
+        }
         // A player acting while a creature still holds the turn gets the creature run first.
         const npcTurnsBefore = await runNpcTurnsIfNpcHolds(
           params.encounterId,
           user.userId,
-          payload.intent.actorId,
+          submitted.actorId,
         );
         // The player's own words, when this turn started from typed input (#749). A blank string
         // is the same as none: an inline option that carries no text must not be read as one.
@@ -287,9 +337,19 @@ export const intentRoutes = new Elysia()
           typeof payload.playerInput === 'string' && payload.playerInput.trim().length > 0
             ? payload.playerInput
             : undefined;
+        const missedSmite = pendingSmite && submitted.type === 'end_turn'
+          ? await executeCombatIntent(
+              params.encounterId,
+              resumeSmite(pendingSmite.continuation),
+              user.userId,
+              'dm',
+              payload.dmStartedAt,
+              'action_bar',
+            )
+          : null;
         const result = await executeCombatIntent(
           params.encounterId,
-          payload.intent,
+          submitted,
           user.userId,
           payload.source === 'dm' ? 'dm' : 'player',
           payload.dmStartedAt,
@@ -334,6 +394,7 @@ export const intentRoutes = new Elysia()
             : (npcTurnsAfter ?? npcTurnsBefore);
         logIntentAccepted(context, request, params, payload);
         const engineRows = [
+          ...((missedSmite as { engineRows?: unknown[] } | null)?.engineRows ?? []),
           ...((result as { engineRows?: unknown[] }).engineRows ?? []),
           ...moveRows,
           ...(npcTurns?.engineRows ?? []),
@@ -341,7 +402,7 @@ export const intentRoutes = new Elysia()
         const response = {
           accepted: true,
           result:
-            npcTurns || moveRows.length
+            npcTurns || moveRows.length || missedSmite
               ? { ...(result as object), ...(npcTurns ? { npcTurns } : {}), engineRows }
               : result,
           engineRows,
@@ -354,6 +415,23 @@ export const intentRoutes = new Elysia()
         }
         return response;
       } catch (cause) {
+        if (cause instanceof SmiteChoiceRequired && claimed && dedupeId && submitted.type === 'attack') {
+          const response = {
+            accepted: true,
+            result: { smiteChoice: { id: dedupeId, slotLevels: cause.slotLevels, targetId: submitted.targetId } },
+            engineRows: [],
+          };
+          await storeIntentResponse(params.encounterId, dedupeId, {
+            ...response,
+            smiteContinuation: {
+              userId: user.userId,
+              intent: { ...submitted, actionId: submitted.actionId ?? randomUUID() },
+              hit: cause.hit,
+              slotLevels: cause.slotLevels,
+            },
+          }, claimToken);
+          return response;
+        }
         // A refused execution (4xx, pre-commit by construction) releases
         // the claim, so a retry with the same id can proceed at once
         // instead of 409ing until the takeover window. A 5xx or a
@@ -434,8 +512,10 @@ export const intentRoutes = new Elysia()
           };
         }),
       };
+      const pendingSmite = await readPendingSmite(encounter.id, user.userId).catch(() => null);
       return {
         combat,
+        ...(pendingSmite ? { smiteChoice: { id: pendingSmite.id, slotLevels: pendingSmite.continuation.slotLevels, targetId: pendingSmite.continuation.intent.targetId } } : {}),
         initiativeOrder: buildInitiativeOrder(combat),
         tacticalMap: await loadActiveTacticalMap(params.sessionId),
       };

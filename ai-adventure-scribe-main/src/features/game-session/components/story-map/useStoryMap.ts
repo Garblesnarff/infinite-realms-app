@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
+import { storyMapPath } from '../../../../../shared/story-map-path';
 import { inSameZone } from '../../../../../shared/story-map-zone';
 
 import { fetchWithAuth } from '@/infrastructure/api/rest-client';
+import { onDmCallSettled } from '@/services/ai/dm-wait';
 
 /** One place of a starter campaign (design §4, story_map_places). x and y run 0..1. */
 export interface StoryMapPlace {
@@ -195,30 +197,41 @@ export function mapStoryMapPayload(payload: StoryMapPayload): StoryMapGraph | nu
 }
 
 /**
- * Loads the map for one campaign. A 404 means the campaign has no map (another user's
- * campaign, or a player-made one); it resolves to null with nothing logged. Other failures
- * throw. Nothing here logs.
+ * Loads the map for one campaign and hero (#1906: progress is kept per playthrough). A 404 means
+ * the campaign has no map (another user's campaign, or a player-made one); it resolves to null
+ * with nothing logged. Other failures throw. Nothing here logs.
  */
-async function fetchStoryMap(campaignId: string): Promise<StoryMapGraph | null> {
-  const res = await fetchWithAuth(`/v1/story-map/${encodeURIComponent(campaignId)}`);
+async function fetchStoryMap(
+  campaignId: string,
+  characterId: string | null,
+): Promise<StoryMapGraph | null> {
+  const res = await fetchWithAuth(storyMapPath(campaignId, characterId));
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`story map request failed: ${res.status}`);
   return mapStoryMapPayload((await res.json()) as StoryMapPayload);
 }
 
-/** One request per campaign per session: the plaque's availability check and the panel share it. */
-const graphCache = new Map<string, Promise<StoryMapGraph | null>>();
+/**
+ * One request per campaign and hero per session: the plaque's availability check and the panel
+ * share it. Keyed by the request path, so two heroes of one campaign never share a map (#1906).
+ */
+const graphCache = new Map<string, { campaignId: string; graph: Promise<StoryMapGraph | null> }>();
 
-function loadStoryMap(campaignId: string): Promise<StoryMapGraph | null> {
-  let entry = graphCache.get(campaignId);
+function loadStoryMap(
+  campaignId: string,
+  characterId: string | null,
+): Promise<StoryMapGraph | null> {
+  const key = storyMapPath(campaignId, characterId);
+  let entry = graphCache.get(key);
   if (!entry) {
-    entry = fetchStoryMap(campaignId).catch((error: unknown) => {
-      graphCache.delete(campaignId);
+    const graph = fetchStoryMap(campaignId, characterId).catch((error: unknown) => {
+      graphCache.delete(key);
       throw error;
     });
-    graphCache.set(campaignId, entry);
+    entry = { campaignId, graph };
+    graphCache.set(key, entry);
   }
-  return entry;
+  return entry.graph;
 }
 
 /** How many times each campaign's map was refreshed; a hook loads again when it changes. */
@@ -235,10 +248,22 @@ function subscribeToVersions(listener: () => void): () => void {
  * shared request). Call it after anything that may have moved the player, such as a DM reply.
  */
 export function refreshStoryMap(campaignId: string): void {
-  graphCache.delete(campaignId);
+  for (const [key, entry] of graphCache) {
+    if (entry.campaignId === campaignId) graphCache.delete(key);
+  }
   graphVersions.set(campaignId, (graphVersions.get(campaignId) ?? 0) + 1);
   for (const listener of versionListeners) listener();
 }
+
+/**
+ * #1877: the server writes the DM's place after the whole reply is generated, but the streamed
+ * reply shows (and the DM-reply refresh fires) earlier. A DM call settles only after the server's
+ * turn, so every loaded map is loaded again then.
+ */
+onDmCallSettled(() => {
+  const campaignIds = new Set([...graphCache.values()].map((entry) => entry.campaignId));
+  for (const campaignId of campaignIds) refreshStoryMap(campaignId);
+});
 
 /** Tests only: forget loaded maps so each test fetches again. */
 export function resetStoryMapCache(): void {
@@ -252,12 +277,17 @@ export type StoryMapResult =
   | { status: 'ready'; view: StoryMapView };
 
 interface LoadOutcome {
-  campaignId: string;
+  /** The request path: the campaign and the hero the outcome belongs to. */
+  key: string;
   graph: StoryMapGraph | null;
   failed: boolean;
 }
 
-export function useStoryMap(campaignId: string | null): StoryMapResult {
+/** The map of `campaignId` as `characterId` has played it (#1906); with no hero, the server's default. */
+export function useStoryMap(
+  campaignId: string | null,
+  characterId: string | null = null,
+): StoryMapResult {
   const [outcome, setOutcome] = useState<LoadOutcome | null>(null);
   const version = useSyncExternalStore(subscribeToVersions, () =>
     campaignId ? (graphVersions.get(campaignId) ?? 0) : 0,
@@ -265,15 +295,17 @@ export function useStoryMap(campaignId: string | null): StoryMapResult {
   useEffect(() => {
     if (!campaignId) return;
     let live = true;
-    loadStoryMap(campaignId).then(
-      (graph) => live && setOutcome({ campaignId, graph, failed: false }),
-      () => live && setOutcome({ campaignId, graph: null, failed: true }),
+    const key = storyMapPath(campaignId, characterId);
+    loadStoryMap(campaignId, characterId).then(
+      (graph) => live && setOutcome({ key, graph, failed: false }),
+      () => live && setOutcome({ key, graph: null, failed: true }),
     );
     return () => {
       live = false;
     };
-  }, [campaignId, version]);
-  const current = outcome && outcome.campaignId === campaignId ? outcome : null;
+  }, [campaignId, characterId, version]);
+  const current =
+    outcome && campaignId && outcome.key === storyMapPath(campaignId, characterId) ? outcome : null;
   const graph = current?.graph ?? null;
   const view = useMemo(() => (graph ? deriveStoryMapView(graph) : null), [graph]);
   if (!current) return { status: 'loading', view: null };
@@ -283,6 +315,9 @@ export function useStoryMap(campaignId: string | null): StoryMapResult {
 }
 
 /** True only when the campaign has a map the player can open. Drives the plaque button. */
-export function useStoryMapAvailable(campaignId: string | null): boolean {
-  return useStoryMap(campaignId).status === 'ready';
+export function useStoryMapAvailable(
+  campaignId: string | null,
+  characterId: string | null = null,
+): boolean {
+  return useStoryMap(campaignId, characterId).status === 'ready';
 }

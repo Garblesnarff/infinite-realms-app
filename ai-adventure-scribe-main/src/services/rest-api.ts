@@ -169,6 +169,13 @@ export function applyRestResultToCombatParticipant(
   };
 }
 
+export class RestRefusedError extends Error {
+  constructor(reason: string) {
+    super(reason);
+    this.name = 'RestRefusedError';
+  }
+}
+
 async function requestRest(
   characterId: string,
   restType: 'short' | 'long',
@@ -184,7 +191,11 @@ async function requestRest(
   );
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as { error?: string } | null;
-    throw new Error(body?.error || `Rest failed with status ${response.status}`);
+    const reason = typeof body?.error === 'string' ? body.error.trim() : '';
+    if (response.status >= 400 && response.status < 500 && reason) {
+      throw new RestRefusedError(reason);
+    }
+    throw new Error(reason || 'Could not complete your rest. Please try again.');
   }
   return response.json() as Promise<RestApiResult>;
 }

@@ -82,3 +82,6 @@ export * from './feedback';
 
 // Persisted memory extraction job queue (#846).
 export * from './memory-extraction-jobs';
+
+// One-off data repair ledger (#253).
+export * from './data-repairs';

@@ -125,7 +125,7 @@ describe('SEO meta tags (#355)', () => {
   it('/explore replaces managed tags and deletes none', async () => {
     renderPage(<ExploreGalleryPage />);
     const final = await expectFullTagSet(
-      'Explore Adventures | InfiniteRealms',
+      'Explore Adventures | Infinite Realms',
       'https://infiniterealms.app/explore',
     );
     // Tags /explore does not customize must survive with the static values.

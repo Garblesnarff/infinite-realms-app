@@ -2,6 +2,7 @@ import type {
   ClientCombatIntent,
   CombatRefusalDetails,
 } from '@/services/combat/combat-action-executor';
+import type { PendingSmiteChoice } from '@/types/combat';
 
 import { logServerRequestId } from '@/infrastructure/api/request-id-log';
 import { fetchWithAuth } from '@/infrastructure/api/rest-client';
@@ -9,6 +10,7 @@ import { CombatIntentRefusedError } from '@/services/combat/combat-action-execut
 
 /** The engine's answer to "what would this attack be?", as the popup needs to render it. */
 export interface CombatAttackProposal {
+  smiteChoice?: PendingSmiteChoice;
   movementOnly: boolean;
   legal?: boolean;
   refusal?: string | null;

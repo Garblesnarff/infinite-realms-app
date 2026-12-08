@@ -106,7 +106,7 @@ export const GameErrorFallback: React.FC<GameErrorFallbackProps> = ({ error, res
             continue:
           </p>
 
-          {error && (
+          {import.meta.env.DEV && error && (
             <p className="text-xs text-muted-foreground mt-2 font-mono">Error: {error.message}</p>
           )}
 
@@ -129,7 +129,7 @@ export const GameErrorFallback: React.FC<GameErrorFallbackProps> = ({ error, res
 
           <Button onClick={handleReturnHome} variant="outline" className="w-full" size="lg">
             <Home className="h-4 w-4 mr-2" />
-            Return to Campaign Hub
+            Back to your adventures
           </Button>
 
           <Button onClick={handleReload} variant="ghost" className="w-full" size="sm">

@@ -39,12 +39,12 @@ export const SessionRestPrompt: React.FC<SessionRestPromptProps> = ({
       </p>
       {restError ? (
         <p className="text-destructive mb-4" role="alert">
-          Rest failed: {restError}
+          {restError}
         </p>
       ) : null}
       <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
         <Button onClick={onRestFirst} disabled={resting}>
-          {resting ? 'Resting…' : 'Rest first?'}
+          {resting ? 'Resting…' : 'Take a long rest'}
         </Button>
         <Button variant="outline" onClick={onContinue} disabled={resting}>
           Continue as you are

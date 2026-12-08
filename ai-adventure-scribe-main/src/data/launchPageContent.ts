@@ -92,11 +92,11 @@ export const launchPageContent = {
         cadence: 'forever',
         description: 'Everything you need to start your first campaign.',
         features: [
-          'Up to 15 DM messages a day',
+          'Up to 15 story turns a day',
           '1 AI image a day',
           'Standard narration voices',
-          'Persistent NPC and story memory',
-          'D&D 5E rules and combat tracker',
+          'Characters who remember your choices',
+          'D&D rules and combat tracker',
         ],
       },
       {
@@ -104,11 +104,11 @@ export const launchPageContent = {
         price: ACCOUNT_UPGRADE_PRICE.label,
         cadence: '',
         description:
-          'Legend adds custom hero creation, lets you keep a hero across adventures, higher limits, and premium voices.',
+          'Legend adds custom hero creation, heroes you can keep across adventures, higher daily limits, and premium voices.',
         features: [
-          'Up to 40 DM messages a day',
+          'Up to 40 story turns a day',
           'Up to 2 AI images a day',
-          'Premium ElevenLabs narration — 60 minutes a month',
+          'Premium voice narration · 60 minutes a month',
           'Everything in Free',
           'Cancel any time',
         ],
@@ -139,7 +139,7 @@ export const launchPageContent = {
       {
         title: 'The real game, today',
         description:
-          'The Free plan has the same story memory, 5E rules and combat tracker as Legend. Legend adds custom hero creation, lets you keep a hero across adventures, higher limits, and premium voices.',
+          'The Free plan has the same story memory, 5E rules and combat tracker as Legend. Legend adds custom hero creation, heroes you can keep across adventures, higher daily limits, and premium voices.',
         icon: 'Zap',
       },
     ] as EarlyAccessPerk[],
@@ -155,7 +155,7 @@ export const launchPageContent = {
       {
         question: 'How does it solve scheduling issues?',
         answer:
-          'Play solo or async – your world persists, so pick up anytime without coordinating groups.',
+          'Play solo at your own pace – your world persists, so pick up anytime without coordinating groups.',
       },
       {
         question: 'Will NPCs really remember?',

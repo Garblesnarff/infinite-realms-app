@@ -160,7 +160,7 @@ describe('CallbackPage', () => {
 
     render(<CallbackPage />);
 
-    // "Completing sign in..." is showing; the 15 s exchange ceiling fires,
+    // "Completing sign-in…" is showing; the 15 s exchange ceiling fires,
     // then the existing error path redirects home after 3 s.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(15_000);
@@ -194,7 +194,7 @@ describe('CallbackPage', () => {
       await screen.findByText('Too many sign-ins at once. Wait a minute, then try again.'),
     ).toBeTruthy();
     expect(screen.queryByText('An error occurred during authentication')).toBeNull();
-    expect(screen.queryByText('Authentication failed - no access token received')).toBeNull();
+    expect(screen.queryByText('We could not complete your sign-in. Please try again.')).toBeNull();
     expect(screen.queryByText('Redirecting...')).toBeNull();
     await act(async () => {
       screen.getByRole('button', { name: 'Try again' }).click();
@@ -231,7 +231,7 @@ describe('CallbackPage', () => {
     render(<CallbackPage />);
 
     expect(
-      await screen.findByText('Authentication failed - no access token received'),
+      await screen.findByText('We could not complete your sign-in. Please try again.'),
     ).toBeTruthy();
     expect(screen.getByText('Redirecting...')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();

@@ -4,6 +4,7 @@ import {
   applyRestResultToCharacter,
   applyRestResultToCombatParticipant,
   restApi,
+  RestRefusedError,
   type RestApiResult,
 } from '../rest-api';
 
@@ -263,6 +264,29 @@ describe('rest API state application', () => {
     // (#2618), reset in RestService.takeLongRest. The local value passes
     // through until the participant wire refresh brings the server's 0/0.
     expect(updated.deathSaves).toEqual({ successes: 2, failures: 1 });
+  });
+
+  it('preserves the 4xx refusal from the long-rest route', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockImplementation(async () =>
+          Response.json(
+            { error: 'A long rest requires at least 1 hit point to grant its benefits.' },
+            { status: 422 },
+          ),
+        ),
+    );
+
+    try {
+      await expect(restApi.longRest('char-1')).rejects.toThrow(RestRefusedError);
+      await expect(restApi.longRest('char-1')).rejects.toThrow(
+        'A long rest requires at least 1 hit point to grant its benefits.',
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('sends the exact hit-dice spend body the server route consumes (#264)', async () => {

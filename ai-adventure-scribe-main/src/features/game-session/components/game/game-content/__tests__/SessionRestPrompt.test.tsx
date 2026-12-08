@@ -23,7 +23,7 @@ describe('SessionRestPrompt (#1239)', () => {
     render(<SessionRestPrompt {...props} />);
     expect(screen.getByRole('heading', { name: 'Rest first?' })).toBeTruthy();
     expect(screen.getByText('Sera Voss starts at 2/10 HP.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Rest first?' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Take a long rest' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Continue as you are' })).toBeTruthy();
   });
 
@@ -39,7 +39,7 @@ describe('SessionRestPrompt (#1239)', () => {
     render(<SessionRestPrompt {...props} restError="rest refused" />);
     expect(screen.getByRole('alert').textContent).toContain('rest refused');
     expect(
-      (screen.getByRole('button', { name: 'Rest first?' }) as HTMLButtonElement).disabled,
+      (screen.getByRole('button', { name: 'Take a long rest' }) as HTMLButtonElement).disabled,
     ).toBe(false);
   });
 
@@ -47,7 +47,7 @@ describe('SessionRestPrompt (#1239)', () => {
     const onRestFirst = vi.fn();
     const onContinue = vi.fn();
     render(<SessionRestPrompt {...props} onRestFirst={onRestFirst} onContinue={onContinue} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Rest first?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Take a long rest' }));
     fireEvent.click(screen.getByRole('button', { name: 'Continue as you are' }));
     expect(onRestFirst).toHaveBeenCalledTimes(1);
     expect(onContinue).toHaveBeenCalledTimes(1);

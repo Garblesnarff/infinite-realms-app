@@ -1,5 +1,8 @@
 import React from 'react';
 
+import { subscriptionStatusLabel } from './subscription-status-label';
+
+import type { UserPlan } from '@/contexts/AuthContext';
 import type { SubscriptionStatus } from '@/hooks/use-account-billing';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -7,7 +10,7 @@ import { APP_BUILD_SHORT, APP_RELEASE_VERSION } from '@/services/app-version';
 
 interface AccountInfoCardProps {
   email: string | undefined;
-  userPlan: string | null | undefined;
+  userPlan: UserPlan | null | undefined;
   subscription: SubscriptionStatus | null;
 }
 
@@ -29,12 +32,20 @@ export const AccountInfoCard: React.FC<AccountInfoCardProps> = ({
         <div className="flex justify-between py-2 border-b border-border">
           <dt className="text-muted-foreground">Plan</dt>
           {/* #351: never downgrade to "Free" while the plan is unknown. */}
-          <dd className="font-medium capitalize">{userPlan ?? '—'}</dd>
+          <dd className="font-medium capitalize">
+            {userPlan
+              ? { free: 'Free', pro: 'Legend', tester: 'Tester', enterprise: 'Enterprise' }[
+                  userPlan
+                ]
+              : '—'}
+          </dd>
         </div>
         {subscription?.subscriptionId && (
           <div className="flex justify-between py-2">
             <dt className="text-muted-foreground">Status</dt>
-            <dd className="font-medium capitalize">{subscription.status}</dd>
+            <dd className="font-medium capitalize">
+              {subscriptionStatusLabel(subscription.status)}
+            </dd>
           </div>
         )}
       </dl>

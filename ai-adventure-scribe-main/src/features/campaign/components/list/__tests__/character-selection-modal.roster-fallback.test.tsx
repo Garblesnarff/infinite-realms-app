@@ -227,7 +227,7 @@ describe('CharacterSelectionModal — empty campaign falls back to the account r
     renderPicker();
 
     expect(
-      await screen.findByText('No character templates available for this campaign.'),
+      await screen.findByText('No heroes are available for this campaign right now.'),
     ).toBeInTheDocument();
     expect(screen.queryByText('Use here')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Create/ })).not.toBeInTheDocument();

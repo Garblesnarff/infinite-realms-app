@@ -1,8 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
+import { KokoroProvider } from '../kokoro-provider';
 import { VoiceAudioService } from '../voice-audio-service';
-import { setNarrationAccountPlan } from '../voice-mode-store';
+import {
+  dismissAiVoiceNotice,
+  reloadVoiceModeStatus,
+  setNarrationAccountPlan,
+} from '../voice-mode-store';
 
 import logger from '@/lib/logger';
 
@@ -18,6 +23,20 @@ vi.mock('@/lib/logger', () => ({
 
 vi.mock('@/services/auth/TokenService', () => ({
   getAuthHeaders: vi.fn(() => ({ Authorization: 'Bearer jwt' })),
+}));
+
+// No worker, no model download: the Standard voice is a stub (#1923 falls back to it).
+vi.mock('../kokoro-provider', () => ({
+  resolveStandardEngine: vi.fn(async () => 'kokoro'),
+  prepareStandardVoice: vi.fn(),
+  KokoroProvider: {
+    id: 'kokoro',
+    resolveVoiceId: vi.fn(() => 'kokoro-voice'),
+    generateAudio: vi.fn(async () => ({
+      audioBlob: new Blob(['wav'], { type: 'audio/wav' }),
+      audioUrl: 'blob:kokoro',
+    })),
+  },
 }));
 
 // Mock URL.createObjectURL
@@ -36,7 +55,9 @@ describe('VoiceAudioService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setNarrationAccountPlan('pro');
+    reloadVoiceModeStatus();
     VoiceAudioService.clearAudioCache();
+    dismissAiVoiceNotice(); // the player accepted the AI-voice notice earlier
     vi.useFakeTimers();
 
     // Ensure fetch is mocked
@@ -124,27 +145,27 @@ describe('VoiceAudioService', () => {
       expect(requestedUrls[1]).toContain('/v1/ai-proxy/voice/guard-id');
     });
 
-    it('should surface a premium 4xx as a segment error without falling back', async () => {
-      const mockResponse = {
+    it('plays a premium 4xx on the Standard voice for that segment (#1923)', async () => {
+      (global.fetch as any).mockResolvedValue({
         ok: false,
         status: 400,
         statusText: 'Bad Request',
-      };
-      (global.fetch as any).mockResolvedValue(mockResponse);
+      });
 
       const result = await VoiceAudioService.generateAudio(mockSegment);
 
-      expect(result.error).toContain('ElevenLabs API error: 400');
-      expect(result.isGenerating).toBe(false);
-      expect(logger.error).toHaveBeenCalled();
+      expect(result.error).toBeUndefined();
+      expect(result.provider).toBe('kokoro');
+      expect(result.audioUrl).toBe('blob:kokoro');
     });
 
-    it('should handle network errors gracefully', async () => {
+    it('surfaces the error when the premium call and the Standard voice both fail', async () => {
       (global.fetch as any).mockRejectedValue(new Error('Network failure'));
+      vi.mocked(KokoroProvider.generateAudio).mockRejectedValueOnce(new Error('Kokoro boom'));
 
       const result = await VoiceAudioService.generateAudio(mockSegment);
 
-      expect(result.error).toBe('Network failure');
+      expect(result.error).toBe('Kokoro boom');
       expect(result.isGenerating).toBe(false);
       expect(logger.error).toHaveBeenCalled();
     });

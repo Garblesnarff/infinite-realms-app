@@ -176,7 +176,9 @@ describe('turn bar copy (#85)', () => {
       ],
     });
     expect(turnBarTitle(summary!, null)).toBe('Your turn');
-    expect(turnBarSub(summary!, null)).toBe('Round 2 · action used · bonus action and move left');
+    expect(turnBarSub(summary!, null)).toBe(
+      'Round 2 · action used · bonus action and movement left',
+    );
   });
 
   it('shows the engine remaining swings after an Attack action', () => {
@@ -210,7 +212,7 @@ describe('turn bar copy (#85)', () => {
       ],
     });
     expect(turnBarTitle(summary!, null)).toBe("Glass Prowler's turn");
-    expect(turnBarSub(summary!, null)).toBe('Round 2 · wait for it to act');
+    expect(turnBarSub(summary!, null)).toBe('Round 2 · waiting for Glass Prowler');
   });
 
   it('reads You are down from the dying player, and from 0 HP without the flag', () => {

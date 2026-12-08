@@ -168,7 +168,7 @@ describe('FallenStoryLog (#464)', () => {
       {
         id: 's2',
         sender: 'system',
-        text: 'I encountered an issue processing your message. Let me try again, or you can rephrase your action if needed.',
+        text: 'Something went wrong while processing your turn. Try sending your message again or rephrasing your action.',
       },
     ];
     render(<FallenStoryLog />);

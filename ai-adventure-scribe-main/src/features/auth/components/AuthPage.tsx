@@ -39,7 +39,7 @@ const AuthPage: React.FC = () => {
             <Link
               to="/"
               className="inline-flex items-center gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950"
-              aria-label="Return to Infinite Realms landing page"
+              aria-label="Return to Infinite Realms home"
             >
               <span className="flex h-9 w-9 items-center justify-center rounded-full border border-cyan-300/40 bg-cyan-300/10">
                 <Sparkles className="h-4 w-4 text-cyan-200" aria-hidden="true" />
@@ -54,7 +54,7 @@ const AuthPage: React.FC = () => {
               className="inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm text-slate-300 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              Back to landing
+              Back to home
             </Link>
           </div>
         </header>
@@ -63,7 +63,7 @@ const AuthPage: React.FC = () => {
           <section className="hidden max-w-2xl lg:block" aria-labelledby="auth-value-heading">
             <p className="mb-5 inline-flex items-center gap-2 rounded-full border border-purple-300/25 bg-purple-300/10 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-purple-200">
               <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-              Your story continues
+              Your adventure awaits
             </p>
             <h1
               id="auth-value-heading"
@@ -95,16 +95,16 @@ const AuthPage: React.FC = () => {
                   <Sparkles className="h-5 w-5 text-amber-200" aria-hidden="true" />
                 </div>
                 <p className="text-sm font-semibold uppercase tracking-[0.18em] text-amber-300">
-                  Welcome back, adventurer
+                  Welcome, adventurer
                 </p>
                 <h2
                   id="auth-heading"
                   className="mt-3 font-heading text-3xl font-semibold text-white"
                 >
-                  Step back into your realm
+                  Enter your realm
                 </h2>
                 <p className="mt-3 text-sm leading-relaxed text-slate-300">
-                  Sign in to continue your campaigns, or create an account to begin a new legend.
+                  Sign in to continue your adventures, or create a free account to begin.
                 </p>
               </div>
 
@@ -122,13 +122,12 @@ const AuthPage: React.FC = () => {
 
               <div className="mt-6 border-t border-white/10 pt-5 text-center">
                 <p className="text-xs leading-relaxed text-slate-400">
-                  Secure authentication powered by WorkOS AuthKit, with support for passwordless
-                  sign-in and SSO.
+                  Sign in or create an account with email or Google.
                 </p>
                 <p className="mt-4 text-sm text-slate-300">
                   New to Infinite Realms?{' '}
                   <Link
-                    to="/"
+                    to="/explore"
                     className="font-semibold text-amber-300 underline decoration-amber-300/40 underline-offset-4 transition-colors hover:text-amber-200"
                   >
                     Explore adventures

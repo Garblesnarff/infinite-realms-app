@@ -49,6 +49,15 @@ describe('launch page copy (#1131)', () => {
     expect(container.textContent).not.toContain('$0forever');
   });
 
+  it('takes a signed-in Free player to account from the Legend card', () => {
+    withRouter(<PricingSection canUpgrade />);
+    expect(screen.getByRole('link', { name: 'Upgrade to Legend' })).toHaveAttribute(
+      'href',
+      '/app/account',
+    );
+    expect(screen.getByRole('link', { name: 'Play free' })).toHaveAttribute('href', '/explore');
+  });
+
   it('footer has a space after the year', () => {
     const { container } = withRouter(<FooterSection />);
     expect(container.textContent).toContain('© 2026 Infinite Realms. All rights reserved.');

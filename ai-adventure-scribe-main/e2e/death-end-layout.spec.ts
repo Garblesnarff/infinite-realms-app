@@ -26,7 +26,7 @@ for (const width of [1280, 390]) {
         const story = page.getByRole('button', { name: 'Read the story so far' });
         const hero = page.getByRole('button', { name: 'Choose a new hero' });
         const explore = page.getByRole('button', { name: 'Explore other campaigns' });
-        const realm = page.getByRole('link', { name: 'Back to your realm' });
+        const realm = page.getByRole('link', { name: 'Back to your adventures' });
         await expect(story).toBeVisible();
         const order = await page.evaluate(() => {
           const ids = [

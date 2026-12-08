@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { HelmetProvider } from 'react-helmet-async';
 import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,6 +21,7 @@ const state = vi.hoisted(() => ({
   retry: vi.fn(),
   resolveOrCreate: vi.fn(),
   seed: vi.fn(),
+  listCampaigns: vi.fn(),
   listSessions: vi.fn(),
   listCharacters: vi.fn(),
 }));
@@ -45,7 +46,11 @@ vi.mock('@/services/character/starter-character-seeding', async (importOriginal)
   return { ...actual, seedStarterCharacter: state.seed };
 });
 vi.mock('@/services/user-data-api', () => ({
-  userDataApi: { listSessions: state.listSessions, listCharacters: state.listCharacters },
+  userDataApi: {
+    listCampaigns: state.listCampaigns,
+    listSessions: state.listSessions,
+    listCharacters: state.listCharacters,
+  },
 }));
 
 function campaign(overrides: Partial<StarterCampaign>): StarterCampaign {
@@ -166,6 +171,8 @@ beforeEach(() => {
   state.retry.mockClear();
   state.resolveOrCreate.mockReset();
   state.seed.mockReset();
+  state.listCampaigns.mockReset();
+  state.listCampaigns.mockResolvedValue([]);
   state.listSessions.mockReset();
   state.listSessions.mockResolvedValue([]);
   state.resolveOrCreate.mockResolvedValue('camp9');
@@ -295,7 +302,7 @@ describe('CampaignDetailPage level and length labels (#829)', () => {
   // "3-3" (Start 3 → Finish 3) and, today, estimatedSessions "2-4" — the
   // hours range of the one-shot line — and mapCampaignRow carries the raw
   // overview onto the campaign object.
-  it('shows Level 3 and "One-shot (2–4 hours)" for a level-3 one-shot', () => {
+  it('shows Level 3 and "Single session (2–4 hours)" for a level-3 one-shot', () => {
     state.campaign = campaign({
       levelRange: '3-3',
       estimatedSessions: '2-4',
@@ -314,7 +321,7 @@ describe('CampaignDetailPage level and length labels (#829)', () => {
     renderPage();
 
     expect(screen.getByText('Level 3')).toBeInTheDocument();
-    expect(screen.getByText('One-shot (2–4 hours)')).toBeInTheDocument();
+    expect(screen.getByText('Single session (2–4 hours)')).toBeInTheDocument();
     expect(screen.queryByText('2-4 sessions')).not.toBeInTheDocument();
   });
 
@@ -366,7 +373,7 @@ describe('CampaignDetailPage difficulty chip and hard-campaign note (#1432 item 
       const { unmount } = renderPage();
       expect(
         screen.getByText(
-          'Hard campaign: target numbers (DC and AC) start hidden. You can show them in Settings.',
+          'Hard difficulty: difficulty targets (DC) and enemy defense numbers (AC) start hidden. You can show them in Settings → Table.',
         ),
       ).toBeInTheDocument();
       unmount();
@@ -379,7 +386,7 @@ describe('CampaignDetailPage difficulty chip and hard-campaign note (#1432 item 
 
     expect(
       screen.queryByText(
-        'Hard campaign: target numbers (DC and AC) start hidden. You can show them in Settings.',
+        'Hard difficulty: difficulty targets (DC) and enemy defense numbers (AC) start hidden. You can show them in Settings → Table.',
       ),
     ).not.toBeInTheDocument();
   });
@@ -390,6 +397,62 @@ describe('CampaignDetailPage difficulty chip and hard-campaign note (#1432 item 
 
     expect(screen.queryByText(/^Level/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Level 1(?!-)/)).not.toBeInTheDocument();
+  });
+});
+
+describe('CampaignDetailPage banner (PublicCampaign board)', () => {
+  it('shows genre, difficulty, level and length as chips over the banner art', () => {
+    state.campaign = campaign({
+      genre: ['Horror', 'Survival'],
+      difficulty: 'hard',
+      levelRange: '1-1',
+      estimatedSessions: '10-15',
+      tone: ['terrifying', 'claustrophobic', 'sanity-breaking'],
+      bannerImageUrl: 'https://example.test/abyss.jpg',
+    });
+    renderPage();
+
+    const banner = screen.getByTestId('campaign-banner');
+    const chips = within(within(banner).getByRole('list', { name: 'About this campaign' }))
+      .getAllByRole('listitem')
+      .map((chip) => [chip.textContent, chip.style.color]);
+    expect(chips).toEqual([
+      ['Horror', 'rgb(234, 238, 250)'],
+      ['Survival', 'rgb(234, 238, 250)'],
+      ['Hard', 'rgb(239, 138, 138)'],
+      ['Level 1', 'rgb(243, 222, 176)'],
+      ['10-15 sessions', 'rgb(243, 222, 176)'],
+    ]);
+    expect(within(banner).getByRole('heading', { level: 1 })).toHaveTextContent(
+      'The Eternal Feast',
+    );
+    expect(
+      within(banner).getByText('Terrifying · Claustrophobic · Sanity-breaking'),
+    ).toBeInTheDocument();
+    expect(within(banner).getByRole('img', { name: 'The Eternal Feast artwork' })).toHaveAttribute(
+      'src',
+      'https://example.test/abyss.jpg',
+    );
+  });
+
+  it('draws a gold difficulty chip for a campaign that is not Hard, and no chip list when there is nothing to show', () => {
+    state.campaign = campaign({ difficulty: 'medium' });
+    const { unmount } = renderPage();
+    expect(screen.getByText('Medium').style.color).toBe('rgb(243, 222, 176)');
+    unmount();
+
+    state.campaign = campaign({ difficulty: ' ' });
+    renderPage();
+    expect(screen.queryByRole('list', { name: 'About this campaign' })).toBeNull();
+  });
+
+  it('ends on the board footer line with the year', () => {
+    state.campaign = campaign({});
+    renderPage();
+
+    expect(screen.getByRole('contentinfo')).toHaveTextContent(
+      `© ${new Date().getFullYear()} Infinite Realms. All rights reserved.`,
+    );
   });
 });
 
@@ -446,6 +509,7 @@ describe('CampaignDetailPage heroes (#89)', () => {
     renderPage();
     fireEvent.change(screen.getByLabelText('Name your hero'), { target: { value: 'Mara' } });
     fireEvent.click(screen.getByRole('button', { name: 'Play as Mara' }));
+    expect(screen.getByText(/Setting up .* for Mara…/)).toBeInTheDocument();
     await waitFor(() => expect(state.seed).toHaveBeenCalledTimes(1));
     expect(state.seed.mock.calls[0][0]).toMatchObject({ id: 't1', name: 'Mara' });
     expect(state.templates[0].name).toBe('Bram');
@@ -479,9 +543,12 @@ describe('CampaignDetailPage heroes (#89)', () => {
 
     expect(screen.getByRole('heading', { name: 'The Eternal Feast' })).toBeInTheDocument();
     expect(screen.getByText('A feast that never ends.')).toBeInTheDocument();
-    expect(screen.getByText('← All campaigns')).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('campaign-banner')).getByRole('link', { name: 'All campaigns' }),
+    ).toHaveAttribute('href', '/explore');
     expect(screen.getByText('2 Hero')).toBeInTheDocument();
-    expect(screen.getByText('Tone: dark, mystery')).toBeInTheDocument();
+    // PublicCampaign board: tone is the line under the title, not a meta segment.
+    expect(screen.getByText('Dark · Mystery')).toBeInTheDocument();
   });
 
   it('renders the hero card with server-rule HP/AC for a level-1 fighter', () => {
@@ -496,7 +563,7 @@ describe('CampaignDetailPage heroes (#89)', () => {
     const card = screen.getByText('Play as Bram').closest('article');
     expect(card).toHaveTextContent('Human Fighter · Level 1');
     expect(card).toHaveTextContent('A brave soul.');
-    expect(card).toHaveTextContent('HP 12 · AC 11');
+    expect(card).toHaveTextContent('Health (HP) 12 · Armor Class (AC) 11');
   });
 
   it('starts the game in one click: resolve, seed, navigate', async () => {
@@ -542,8 +609,11 @@ describe('CampaignDetailPage heroes (#89)', () => {
         status: 'completed',
       },
     ]);
+    state.listCampaigns.mockResolvedValue([{ name: state.campaign.title, id: 'camp9' }]);
     renderPage();
-    expect(screen.getByRole('button', { name: 'Start a fresh playthrough' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: 'Start over from the beginning' }),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByText('Play as Bram'));
     expect(await screen.findByText('game page')).toBeInTheDocument();
     expect(state.seed).not.toHaveBeenCalled();
@@ -580,16 +650,48 @@ describe('CampaignDetailPage heroes (#89)', () => {
     expect(navTarget.search).toContain('character=hero-b');
   });
 
-  it('starts a fresh playthrough only on the explicit choice', async () => {
+  it('hides the start-over button for a new player', async () => {
     state.campaign = campaign({});
     state.user = { id: 'u1' };
     state.templates = [template()];
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Start a fresh playthrough' }));
-    expect(await screen.findByText('game page')).toBeInTheDocument();
+    await waitFor(() => expect(state.listCampaigns).toHaveBeenCalledTimes(1));
+    expect(
+      screen.queryByRole('button', { name: 'Start over from the beginning' }),
+    ).not.toBeInTheDocument();
+    expect(state.resolveOrCreate).not.toHaveBeenCalled();
     expect(state.listSessions).not.toHaveBeenCalled();
+  });
+
+  it('starts a fresh playthrough only on the explicit choice', async () => {
+    state.campaign = campaign({});
+    state.user = { id: 'u1' };
+    state.templates = [template()];
+    state.listCampaigns.mockResolvedValue([{ name: state.campaign.title, id: 'camp9' }]);
+    state.listSessions.mockResolvedValue([
+      {
+        starter_campaign_id: 'c1',
+        character_id: 'old-hero',
+        character: { name: 'Mara', starter_template_id: 't1' },
+        status: 'completed',
+      },
+    ]);
+    renderPage();
+    const startOver = await screen.findByRole('button', { name: 'Start over from the beginning' });
+    expect(state.listSessions).toHaveBeenCalledTimes(1);
+    fireEvent.click(startOver);
+    expect(await screen.findByText('game page')).toBeInTheDocument();
+    expect(state.listSessions).toHaveBeenCalledTimes(1);
     expect(state.seed).toHaveBeenCalledTimes(1);
-    expect(navTarget.search).toContain('new=true');
+    expect(state.seed).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 't1' }),
+      'camp9',
+      expect.any(Function),
+    );
+    const params = new URLSearchParams(navTarget.search);
+    expect(params.get('character')).toBe('char9');
+    expect(params.get('character')).not.toBe('old-hero');
+    expect(params.get('new')).toBe('true');
   });
 
   it('says "1 session" for a single estimated session', () => {
@@ -973,7 +1075,7 @@ describe('CampaignDetailPage heroes (#89)', () => {
 
     expect(screen.getByText('Heroes for this campaign are not ready yet.')).toBeInTheDocument();
     expect(screen.getByText('Try one of the other campaigns.')).toBeInTheDocument();
-    expect(screen.getByText('All campaigns')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'All campaigns' })).toBeInTheDocument();
   });
 
   it('shows skeleton cards while heroes load, with the header visible', () => {
@@ -1047,8 +1149,10 @@ describe('CampaignDetailPage document title (#1605)', () => {
       state.campaign = campaign({});
       renderPage();
 
-      expect(screen.getByText('← All campaigns')).toHaveClass('min-h-11');
-      const footerText = screen.getByText(/Where Every Choice Shapes Destiny/);
+      expect(
+        within(screen.getByTestId('campaign-banner')).getByRole('link', { name: 'All campaigns' }),
+      ).toHaveClass('min-h-11');
+      const footerText = screen.getByText(/All rights reserved\./);
       expect(footerText.querySelector('a')).toHaveClass('min-h-11');
     });
   });
