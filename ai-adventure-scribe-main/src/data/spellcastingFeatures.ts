@@ -4,8 +4,6 @@ import {
   halfCasterSlots,
 } from '../../shared/spell-slot-tables';
 
-import type { AbilityScores } from '@/types/character';
-
 /**
  * Interface for metamagic options (Sorcerer feature)
  */
@@ -39,39 +37,6 @@ export interface PactMagicSystem {
   shortRestRecovery: boolean;
   spellsKnown: number;
   cantripsKnown: number;
-}
-
-/**
- * Enhanced spellcasting interface
- */
-export interface AdvancedSpellcasting {
-  ability: keyof AbilityScores;
-  cantripsKnown: number;
-  spellsKnown?: number;
-
-  // Spell Preparation
-  preparation: SpellPreparation;
-
-  // Pact Magic (Warlock)
-  pactMagic?: PactMagicSystem;
-
-  // Metamagic (Sorcerer)
-  metamagic?: {
-    available: boolean;
-    sorceryPoints: number;
-    optionsKnown: number;
-  };
-
-  // Ritual Casting
-  ritualCasting: boolean;
-
-  // Spellbook (Wizard)
-  spellbook?: {
-    hasSpellbook: boolean;
-    ritualCasting: boolean;
-    learnSpellsOnLevelUp: number;
-    canCopySpells: boolean;
-  };
 }
 
 /**

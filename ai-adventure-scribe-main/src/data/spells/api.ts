@@ -87,9 +87,6 @@ export const getSpellsBySchool = (school: string): Spell[] =>
   allSpells.filter((spell) => spell.school === school);
 export const getSpellsByLevel = (level: number): Spell[] =>
   allSpells.filter((spell) => spell.level === level);
-export const getRitualSpells = (): Spell[] => allSpells.filter((spell) => spell.ritual);
-export const getConcentrationSpells = (): Spell[] =>
-  allSpells.filter((spell) => spell.concentration);
 
 export const searchSpells = (query: string): Spell[] => {
   const q = query.toLowerCase();

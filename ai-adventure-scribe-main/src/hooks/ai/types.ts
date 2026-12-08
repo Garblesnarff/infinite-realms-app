@@ -5,26 +5,9 @@
  * and game-phase-updater to avoid circular dependencies.
  */
 
-import type { NarrationSegment } from '@/services/ai/shared/types';
 import type { EngineResultCard } from '@/services/combat/engine-result-card';
 import type { AutoRollResult } from '@/services/combat/npc-auto-roller';
 import type { RollRequest } from '@/types/roll-request';
-import type { CombatDetectionResult } from '@/utils/combatDetection';
-
-/**
- * Return type from AIService.chatWithDM
- * Replaces `as any` casts throughout the hook.
- */
-export interface ChatWithDMResult {
-  text: string;
-  narrationSegments?: NarrationSegment[];
-  narration_segments?: NarrationSegment[];
-  roll_requests?: RollRequest[];
-  dice_rolls?: unknown[];
-  combatDetection?: CombatDetectionResult;
-  image_requests?: ImageRequest[];
-  imageRequests?: ImageRequest[];
-}
 
 export interface ImageRequest {
   prompt: string;
@@ -75,14 +58,4 @@ export interface DiceRollContext {
   dc?: number;
   ac?: number;
   success?: boolean;
-}
-
-/**
- * Parameters for game phase transition evaluation
- */
-export interface GamePhaseParams {
-  combatDetection: CombatDetectionResult | undefined;
-  currentPhase: string;
-  isInCombat: boolean;
-  setGamePhase: (phase: string) => void;
 }

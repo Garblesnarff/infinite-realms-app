@@ -1,4 +1,3 @@
-
 import { combatModifiers } from './conditions/combat-modifiers';
 import { incapacitatingConditions } from './conditions/incapacitating-conditions';
 import { movementModifiers } from './conditions/movement-modifiers';
@@ -35,4 +34,3 @@ export const CONDITION_EFFECTS: Record<ConditionName, ConditionDefinition> = {
   ...(incapacitatingConditions as Record<ConditionName, ConditionDefinition>),
   ...(movementModifiers as Record<ConditionName, ConditionDefinition>),
 };
-export type { ConditionDefinition as ConditionDefinitionType };

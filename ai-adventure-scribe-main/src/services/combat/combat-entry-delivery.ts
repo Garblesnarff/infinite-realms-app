@@ -19,7 +19,6 @@ import {
 } from '@/services/combat/player-roll-bridge';
 import { reportDismissedInitiative } from '@/services/combat/seated-player-initiative';
 import {
-  buildCombatEntryPlayer,
   type CombatEntryPayload,
   type CombatEntryPlayerPayload,
 } from '@/services/combat/structured-combat-payload';
@@ -248,10 +247,4 @@ export function startCombatEntryDelivery(args: DeliveryArgs): Promise<CombatEntr
     });
   }
   return promise;
-}
-
-export function playerFromCharacter(
-  character: Record<string, unknown> | null | undefined,
-): CombatEntryPlayerPayload | null {
-  return buildCombatEntryPlayer(character);
 }

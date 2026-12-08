@@ -20,10 +20,6 @@ export function setLethalActionConfirmationHost(next: LethalActionConfirmationHo
   host = next;
 }
 
-export function hasPendingLethalActionConfirmation(): boolean {
-  return pending !== null;
-}
-
 export function settlePendingLethalActionConfirmation(confirmed = true): boolean {
   if (!pending) return false;
   const settled = pending;

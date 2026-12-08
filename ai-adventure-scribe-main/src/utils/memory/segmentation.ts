@@ -233,18 +233,3 @@ export const sanitizeForMemoryExtraction = (content: string): string => {
   text = stripBrainstorming(text);
   return finalizePlainText(text);
 };
-
-/**
- * Checks if a segment contains quoted speech
- */
-export const containsQuotedSpeech = (segment: string): boolean => {
-  return /"[^"]+"/g.test(segment);
-};
-
-/**
- * Extracts named entities from a segment
- */
-export const extractNamedEntities = (segment: string): string[] => {
-  const matches = segment.match(/[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*/g);
-  return matches || [];
-};

@@ -29,21 +29,6 @@ export const fadeInUp: Variants = {
   },
 };
 
-export const fadeInDown: Variants = {
-  hidden: {
-    opacity: 0,
-    y: -20,
-  },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: {
-      duration: duration.normal,
-      ease: easing.ease as [number, number, number, number],
-    },
-  },
-};
-
 export const fadeIn: Variants = {
   hidden: {
     opacity: 0,

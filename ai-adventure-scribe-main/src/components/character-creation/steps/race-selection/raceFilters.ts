@@ -6,15 +6,6 @@
 import type { CharacterRace } from '@/types/character';
 
 /**
- * Race category definition
- */
-export interface RaceCategory {
-  id: string;
-  name: string;
-  raceIds: string[];
-}
-
-/**
  * Category definitions for race filtering
  */
 export const RACE_CATEGORY_DEFINITIONS: Record<string, string[]> = {

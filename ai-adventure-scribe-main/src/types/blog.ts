@@ -2,13 +2,6 @@ export type BlogRole = 'viewer' | 'author' | 'admin';
 
 export type BlogPostStatus = 'draft' | 'review' | 'scheduled' | 'published' | 'archived';
 
-export interface BlogSeoMetadata {
-  title?: string | null;
-  description?: string | null;
-  keywords?: string[] | null;
-  canonicalUrl?: string | null;
-}
-
 export interface BlogAuthor {
   id: string;
   userId: string | null;
@@ -77,23 +70,6 @@ export interface BlogPost {
   tagIds?: string[];
   categories?: BlogCategory[];
   tags?: BlogTag[];
-}
-
-export interface BlogPostCategoryLink {
-  postId: string;
-  categoryId: string;
-  assignedAt: string;
-}
-
-export interface BlogPostTagLink {
-  postId: string;
-  tagId: string;
-  assignedAt: string;
-}
-
-export interface BlogUserRole {
-  userId: string;
-  role: BlogRole;
 }
 
 export type SortField = 'updatedAt' | 'createdAt' | 'title' | 'status' | 'publishedAt';

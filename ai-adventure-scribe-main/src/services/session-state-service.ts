@@ -130,5 +130,3 @@ export class SessionStateService {
     return null;
   }
 }
-
-export const sessionStateService = SessionStateService;

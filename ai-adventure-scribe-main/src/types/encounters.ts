@@ -63,14 +63,6 @@ export interface EncounterSpec {
   }>;
 }
 
-export interface EncounterGenerationInput {
-  party: PartySnapshot;
-  world: WorldContext;
-  requestedDifficulty?: Difficulty;
-  type?: EncounterType;
-  sessionId?: string;
-}
-
 export interface MonsterDef {
   id: string; // srd key
   name: string;
@@ -96,14 +88,4 @@ export interface MonsterDef {
   specialAbilities?: Array<{ name: string; desc: string }>;
   actions?: Array<Record<string, unknown>>;
   legendaryActions?: Array<Record<string, unknown>>;
-}
-
-export interface EncounterOutcome {
-  sessionId: string;
-  spec: EncounterSpec;
-  result: {
-    resourcesUsedEst?: number; // 0..1 fraction of adventuring day resources used
-    partyDowned?: number; // count
-    flee?: boolean;
-  };
 }

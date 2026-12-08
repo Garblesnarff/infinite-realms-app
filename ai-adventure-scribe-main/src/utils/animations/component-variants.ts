@@ -36,21 +36,6 @@ export const cardItem: Variants = {
   },
 };
 
-export const cardItemFast: Variants = {
-  hidden: {
-    opacity: 0,
-    y: 15,
-  },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: {
-      duration: duration.fast,
-      ease: easing.ease as [number, number, number, number],
-    },
-  },
-};
-
 /**
  * List Animations
  * Use for staggered list items
@@ -99,27 +84,6 @@ export const tooltip: Variants = {
     transition: {
       duration: duration.fast,
       ease: easing.ease as [number, number, number, number],
-    },
-  },
-};
-
-/**
- * Character Entrance Animation
- * Use for character cards, portraits appearing
- */
-export const characterEntrance: Variants = {
-  hidden: {
-    opacity: 0,
-    scale: 0.9,
-    y: 20,
-  },
-  visible: {
-    opacity: 1,
-    scale: 1,
-    y: 0,
-    transition: {
-      duration: duration.slow,
-      ease: easing.easeOut as [number, number, number, number],
     },
   },
 };

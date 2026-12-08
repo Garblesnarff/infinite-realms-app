@@ -270,14 +270,6 @@ export function extractNarrativeContent(messageContent: string): string {
   return parsed.content;
 }
 
-/**
- * Formats an option for display in a button
- */
-export function formatOptionForButton(option: ActionOption): string {
-  const prefix = option.letter ? `${option.letter}.` : `${option.number}.`;
-  return `${prefix} ${option.text}`;
-}
-
 const OBJECT_PREPOSITIONS = new Set([
   'about',
   'above',

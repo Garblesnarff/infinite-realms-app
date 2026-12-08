@@ -256,101 +256,13 @@ export interface TokenStatusEffect {
 // Token Creation/Update Types
 // ===========================
 
-/**
- * Data required to create a new token
- */
-export interface CreateTokenData {
-  sceneId: string;
-  characterId?: string;
-  name: string;
-  tokenType: TokenType;
-  x: number;
-  y: number;
-  imageUrl: string;
-  size?: TokenSize;
-  width?: number;
-  height?: number;
-  vision?: Partial<TokenVisionConfig>;
-  light?: Partial<TokenLightConfig>;
-  disposition?: TokenDisposition;
-  ownerIds?: string[];
-}
-
-/**
- * Data for updating an existing token
- */
-export interface UpdateTokenData {
-  x?: number;
-  y?: number;
-  elevation?: number;
-  rotation?: number;
-  imageUrl?: string;
-  width?: number;
-  height?: number;
-  size?: TokenSize;
-  scale?: number;
-  tint?: string;
-  alpha?: number;
-  hidden?: boolean;
-  locked?: boolean;
-  displayName?: boolean;
-  nameplate?: NameplatePosition;
-  vision?: Partial<TokenVisionConfig>;
-  light?: Partial<TokenLightConfig>;
-  bar1?: Partial<TokenResourceBar>;
-  bar2?: Partial<TokenResourceBar>;
-  statusEffects?: TokenStatusEffect[];
-  conditions?: string[];
-  disposition?: TokenDisposition;
-}
-
-/**
- * Token with minimal data for lists
- */
-export interface TokenListItem {
-  id: string;
-  sceneId: string;
-  name: string;
-  tokenType: TokenType;
-  imageUrl: string;
-  hidden: boolean;
-  disposition: TokenDisposition;
-  x: number;
-  y: number;
-}
-
 // ===========================
 // Token Movement
 // ===========================
 
-/**
- * Token movement data
- */
-export interface TokenMovement {
-  tokenId: string;
-  from: Point2D;
-  to: Point2D;
-  path?: Point2D[]; // Waypoints in movement path
-  distance: number; // Distance in feet/meters
-  timestamp: string; // ISO timestamp
-  triggeredOpportunityAttacks?: string[]; // Token IDs that can make OAs
-}
-
 // ===========================
 // Default Values
 // ===========================
-
-/**
- * Token size to grid squares mapping
- */
-export const tokenSizeToGridSquares: Record<TokenSize, number> = {
-  [TokenSize.TINY]: 0.5,
-  [TokenSize.SMALL]: 1,
-  [TokenSize.MEDIUM]: 1,
-  [TokenSize.LARGE]: 2,
-  [TokenSize.HUGE]: 3,
-  [TokenSize.GARGANTUAN]: 4,
-};
 
 /**
  * Default token vision configuration
@@ -376,25 +288,4 @@ export const defaultTokenLight: TokenLightConfig = {
   luminosity: 0.5,
   lightAngle: 360,
   colorIntensity: 0.5,
-};
-
-/**
- * Default token configuration
- */
-export const defaultTokenConfiguration: TokenConfiguration = {
-  imageUrl: '',
-  scale: 1.0,
-  rotation: 0,
-  alpha: 1.0,
-  width: 1,
-  height: 1,
-  size: TokenSize.MEDIUM,
-  displayName: true,
-  nameplate: NameplatePosition.BOTTOM,
-  displayBars: 'owner',
-  barColor: '#ff0000',
-  vision: defaultTokenVision,
-  light: defaultTokenLight,
-  lockRotation: false,
-  randomRotation: false,
 };
