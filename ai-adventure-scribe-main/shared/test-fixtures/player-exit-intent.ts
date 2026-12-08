@@ -19,9 +19,7 @@
 
 /** Ids from the D5 fight (#2563), reused so the fixture names creatures the DM knows. */
 export const EXIT_ENCOUNTER_ID = '3232069e-0000-4000-8000-000000000001';
-export const EXIT_SESSION_ID = '6c31c0c7-0000-4000-8000-000000000002';
 export const EXIT_SCHOLAR_ID = 'e7e569df-0000-4000-8000-000000000001';
-export const EXIT_SWARM_1_ID = 'faea28f4-0000-4000-8000-000000000002';
 export const EXIT_SWARM_1_SLUG = 'light-eater-swarm-1';
 export const EXIT_ENCOUNTER_VERSION = 3;
 

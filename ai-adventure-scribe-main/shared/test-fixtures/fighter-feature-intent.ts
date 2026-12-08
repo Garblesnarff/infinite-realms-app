@@ -21,7 +21,6 @@
  *    and the player union's version requirement is part of that contract.
  */
 
-export const FIGHTER_FEATURE_ENCOUNTER_ID = '3232069e-0000-4000-8000-000000000001';
 export const FIGHTER_FEATURE_ACTOR_ID = 'e7e569df-0000-4000-8000-000000000001';
 export const FIGHTER_FEATURE_ENCOUNTER_VERSION = 3;
 

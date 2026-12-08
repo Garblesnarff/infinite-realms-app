@@ -173,26 +173,6 @@ export interface GetUsageHistoryInput {
 }
 
 /**
- * Common D&D 5E ammunition types
- */
-export const AMMUNITION_TYPES = {
-  ARROWS: 'Arrows',
-  CROSSBOW_BOLTS: 'Crossbow Bolts',
-  SLING_BULLETS: 'Sling Bullets',
-  BLOWGUN_NEEDLES: 'Blowgun Needles',
-} as const;
-
-/**
- * Common D&D 5E healing potions
- */
-export const HEALING_POTIONS = {
-  HEALING: { name: 'Potion of Healing', dice: '2d4+2' },
-  GREATER_HEALING: { name: 'Potion of Greater Healing', dice: '4d4+4' },
-  SUPERIOR_HEALING: { name: 'Potion of Superior Healing', dice: '8d4+8' },
-  SUPREME_HEALING: { name: 'Potion of Supreme Healing', dice: '10d4+20' },
-} as const;
-
-/**
  * Maximum attuned items (DMG pg. 136)
  */
 export const MAX_ATTUNED_ITEMS = 3;
