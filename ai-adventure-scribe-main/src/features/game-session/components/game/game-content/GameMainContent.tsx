@@ -398,25 +398,27 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
     // #1754: no map button unless the server returns a map for this campaign. Player-made
     // campaigns, other users' campaigns and any failed load all leave the plaque plain.
     const mapCampaignId = sessionData.starter_campaign_id ? campaignIdForHandler : null;
-    const storyMap = useStoryMap(mapCampaignId ?? null);
+    // #1906: map progress is kept per campaign and hero; ask for this session's hero.
+    const mapCharacterId = characterIdForHandler ?? sessionData.character_id ?? null;
+    const storyMap = useStoryMap(mapCampaignId ?? null, mapCharacterId);
     const storyMapAvailable = storyMap.status === 'ready';
     // #1878: with a story map, the plaque names the map's current place; chat messages often
     // carry no location. Without one it keeps the newest message's location.
     const plaqueLocation = storyMap.view?.current?.name ?? sceneLocation;
     // #1884: the left rail offers the region map too; it is a separate tree (GameLayout).
     React.useEffect(() => {
-      setSessionStoryMapCampaign(mapCampaignId ?? null);
+      setSessionStoryMapCampaign(mapCampaignId ?? null, mapCharacterId);
       return () => setSessionStoryMapCampaign(null);
-    }, [mapCampaignId]);
+    }, [mapCampaignId, mapCharacterId]);
     const openRegionMap = React.useMemo(
       () =>
         mapCampaignId && storyMapAvailable
           ? (plaque: HTMLElement) => {
               setMapSheetOpen(false);
-              openStoryMap(mapCampaignId, plaque);
+              openStoryMap(mapCampaignId, plaque, mapCharacterId);
             }
           : undefined,
-      [mapCampaignId, storyMapAvailable],
+      [mapCampaignId, mapCharacterId, storyMapAvailable],
     );
     const openFightBoard = React.useMemo(
       () =>
@@ -795,6 +797,7 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                       ) : (
                         <RegionMapOffer
                           campaignId={mapCampaignId ?? null}
+                          characterId={mapCharacterId}
                           fallback={showMapButton ? null : mapUnavailableTile}
                         />
                       )}
