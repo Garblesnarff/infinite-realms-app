@@ -244,17 +244,11 @@ export const intentRoutes = new Elysia()
         submitted = attack;
       }
       try {
-        const blocksWhileChoosingSmite = ['move', 'flee', 'yield', 'spell'].includes(submitted.type);
         const pendingSmite =
-          access.encounter?.status === 'active' &&
-          (blocksWhileChoosingSmite || submitted.type === 'attack' || submitted.type === 'end_turn')
-            ? await readPendingSmite(
-                params.encounterId,
-                user.userId,
-                blocksWhileChoosingSmite ? undefined : submitted.actorId,
-              )
+          access.encounter?.status === 'active'
+            ? await readPendingSmite(params.encounterId, user.userId)
             : null;
-        if (pendingSmite && blocksWhileChoosingSmite) {
+        if (pendingSmite && submitted.type !== 'attack' && submitted.type !== 'end_turn') {
           throw new BusinessLogicError('Resolve the pending Divine Smite choice first.', {
             reason: 'smite_choice_pending',
           });
@@ -512,7 +506,10 @@ export const intentRoutes = new Elysia()
           };
         }),
       };
-      const pendingSmite = await readPendingSmite(encounter.id, user.userId).catch(() => null);
+      const pendingSmite = await readPendingSmite(encounter.id, user.userId).catch((error: unknown) => {
+        logger.warn({ msg: 'ACTIVE_COMBAT_SMITE_CHOICE_UNAVAILABLE', encounterId: encounter.id, error });
+        return null;
+      });
       return {
         combat,
         ...(pendingSmite ? { smiteChoice: { id: pendingSmite.id, slotLevels: pendingSmite.continuation.slotLevels, targetId: pendingSmite.continuation.intent.targetId } } : {}),
