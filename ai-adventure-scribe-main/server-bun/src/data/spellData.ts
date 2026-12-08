@@ -105,7 +105,7 @@ export function isPlayerCombatBuffSpell(spell: Spell | undefined): boolean {
  * Kept as an explicit list, like the curse and buff lists, so Haste, Fly, and Light
  * stay refused until the engine can record what they actually do.
  */
-export const PLAYER_COMBAT_UTILITY_SPELL_IDS = ['dancing-lights'] as const;
+export const PLAYER_COMBAT_UTILITY_SPELL_IDS = ['dancing-lights', 'mage-armor'] as const;
 
 const PLAYER_COMBAT_UTILITY_SPELL_ID_SET = new Set<string>(PLAYER_COMBAT_UTILITY_SPELL_IDS);
 

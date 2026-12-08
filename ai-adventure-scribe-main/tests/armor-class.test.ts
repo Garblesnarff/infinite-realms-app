@@ -20,6 +20,13 @@ const worn = (itemName: string, itemType: string) => ({
 });
 
 describe('computeArmorClass', () => {
+  it('uses Mage Armor as an unarmored base and leaves worn armor authoritative', () => {
+    expect(computeArmorClass([], 2, { mageArmor: true })).toBe(15);
+    expect(computeArmorClass([], -1, { mageArmor: true })).toBe(12);
+    expect(computeArmorClass([worn('Leather', 'armor')], 2, { mageArmor: true })).toBe(13);
+    expect(computeArmorClass([], 2)).toBe(12);
+  });
+
   it('gives The Faithful the 16 they should have been fighting at', () => {
     const equipment = [
       worn('Scale Mail', 'armor'),

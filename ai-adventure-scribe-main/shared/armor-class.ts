@@ -60,6 +60,7 @@ export interface ArmorClassOptions {
    * shared/class-feature-choices.ts).
    */
   draconicResilience?: boolean;
+  mageArmor?: boolean;
 }
 
 /** Unarmoured AC before any dexterity bonus (PHB pg. 14). */
@@ -229,7 +230,7 @@ export function describeArmorClass(
     : dexterityModifier;
   const base = armor
     ? armor.base
-    : options.draconicResilience
+    : options.draconicResilience || options.mageArmor
       ? DRACONIC_RESILIENCE_ARMOR_CLASS
       : UNARMORED_ARMOR_CLASS;
 

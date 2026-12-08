@@ -152,6 +152,12 @@ export async function spendStorySpellSlots(input: {
     });
     anySlotSpent = spent.includes('spent');
     toSpend.forEach(({ spellName }, index) => outcomes.set(spellName, spent[index] ?? 'unknown'));
+    if (toSpend.some(({ spellName }, index) =>
+      spent[index] === 'spent' && resolveCatalogSpell(spellName)?.id === 'mage-armor'
+    )) {
+      const { applyMageArmor } = await import('../character/character-armor-class.js');
+      await applyMageArmor(casts.character.id);
+    }
   }
   // #1085: a spent slot is sheet state like damage/items/XP — the live sheet
   // only refreshes on `character_state_updated`, and no publish followed a
