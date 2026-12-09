@@ -17,7 +17,6 @@ This Supabase Edge Function is designed to interpret and enforce game rules. It 
 ## How Components Interact
 
 1.  This function could be invoked by:
-    - The `dm-agent-execute` function when it needs to verify if a player's complex action is permissible under game rules before generating the narrative.
     - The frontend client directly, if there's a UI feature for players to ask about rules or check action validity.
     - An automated game logic service.
 2.  The payload to the function would include the current game context (e.g., character stats, location, situation) and the specific action or rule query.
