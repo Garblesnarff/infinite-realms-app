@@ -135,12 +135,13 @@ describe('useVoiceAudioControl', () => {
     const audio = mockAudioInstances[0];
     expect(audio.src).toBe(segment.audioUrl);
     expect(audio.load).toHaveBeenCalled();
-    expect(onSegmentStart).toHaveBeenCalledWith(0);
+    expect(onSegmentStart).not.toHaveBeenCalled();
 
-    // Trigger loadeddata
-    act(() => {
+    // Trigger loadeddata and let play() resolve.
+    await act(async () => {
       audio.trigger('loadeddata');
     });
+    expect(onSegmentStart).toHaveBeenCalledWith(0);
 
     expect(audio.play).toHaveBeenCalled();
     expect(audio.playbackRate).toBe(1);
@@ -208,8 +209,7 @@ describe('useVoiceAudioControl', () => {
       audio.trigger('error', new Event('error'));
     });
 
-    await playPromise!;
-    // Should resolve even on error to allow sequence to continue if needed
+    await expect(playPromise!).rejects.toThrow('Audio could not play');
   });
 
   it('should handle audio abort in playAudioSegment', async () => {
@@ -321,6 +321,23 @@ describe('useVoiceAudioControl', () => {
     expect(audio.currentTime).toBe(0);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith(segment.audioUrl);
     expect(onPlaybackStop).toHaveBeenCalled();
+  });
+
+  it('does not start a cancelled clip when the browser finishes loading it', async () => {
+    const onSegmentStart = vi.fn();
+    const { result } = renderHook(() => useVoiceAudioControl({ onSegmentStart }));
+    const segment = { audioUrl: 'blob:cancelled', text: 'Old line.' } as any;
+    const playback = result.current.playAudioSegment(segment, 0);
+    const audio = mockAudioInstances[0];
+
+    act(() => {
+      result.current.stopPlayback([segment]);
+      audio.trigger('loadeddata');
+    });
+
+    await playback;
+    expect(audio.play).not.toHaveBeenCalled();
+    expect(onSegmentStart).not.toHaveBeenCalled();
   });
 
   it('should handleSetVolume correctly', () => {

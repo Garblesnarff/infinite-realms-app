@@ -36,7 +36,6 @@ function renderProcessing(): RenderHookResult<ReturnType<typeof useVoiceProcessi
   return renderHook(() =>
     useVoiceProcessing({
       state: {
-        isVoiceEnabled: true,
         isProcessing: false,
         isPlaying: false,
         isPaused: false,
@@ -86,6 +85,7 @@ describe('useVoiceProcessing with voice providers', () => {
     expect(speakSegment).toHaveBeenCalledWith(
       expect.objectContaining({ text: 'The gate creaks.' }),
       expect.any(AbortSignal),
+      expect.any(Function),
     );
     expect(playAudioSegment).not.toHaveBeenCalled();
   });

@@ -34,6 +34,7 @@ export const useVoiceAudioControl = (props: AudioControlProps = {}) => {
 
   // Audio refs
   const currentAudio = React.useRef<HTMLAudioElement | null>(null);
+  const cancelCurrentSegment = React.useRef<(() => void) | null>(null);
   const preCreatedAudio = React.useRef<HTMLAudioElement | null>(null);
 
   /**
@@ -56,7 +57,7 @@ export const useVoiceAudioControl = (props: AudioControlProps = {}) => {
    */
   const playAudioSegment = React.useCallback(
     (segment: VoiceSegment, index: number): Promise<void> => {
-      return new Promise((resolve) => {
+      return new Promise<void>((resolve, reject) => {
         if (!segment.audioUrl) {
           logger.warn(`⚠️ No audio URL for segment ${index + 1}`);
           resolve();
@@ -70,26 +71,32 @@ export const useVoiceAudioControl = (props: AudioControlProps = {}) => {
         // Use pre-created audio element if available, otherwise create new one
         const audio = preCreatedAudio.current || new Audio();
         preCreatedAudio.current = null; // Reset for next use
+        currentAudio.current = audio;
 
         const onLoadedData = () => {
+          if (currentAudio.current !== audio) return;
           logger.info(`📦 Audio loaded for segment ${index + 1}`);
           audio.volume = isMuted ? 0 : volume;
           audio.playbackRate = readVoiceRate();
-          currentAudio.current = audio;
 
           audio
             .play()
             .then(() => {
+              if (currentAudio.current !== audio) return;
+              onSegmentStart?.(index);
               logger.info(`🎵 Successfully started playing segment ${index + 1}`);
             })
             .catch((playError) => {
+              if (currentAudio.current !== audio) return;
               clearNarrationHighlight();
               logger.error(`❌ Failed to start playing segment ${index + 1}:`, playError);
-              resolve();
+              cleanup();
+              reject(playError);
             });
         };
 
         const onEnded = () => {
+          if (currentAudio.current !== audio) return;
           clearNarrationHighlight();
           logger.info(`✅ Segment ${index + 1} finished playing`);
 
@@ -106,13 +113,15 @@ export const useVoiceAudioControl = (props: AudioControlProps = {}) => {
         };
 
         const onError = (error: Event) => {
+          if (currentAudio.current !== audio) return;
           clearNarrationHighlight();
           logger.error(`❌ Audio error for segment ${index + 1}:`, error);
           cleanup();
-          resolve();
+          reject(new Error('Audio could not play'));
         };
 
         const onAbort = () => {
+          if (currentAudio.current !== audio) return;
           clearNarrationHighlight();
           logger.info(`🛑 Audio aborted for segment ${index + 1}`);
           cleanup();
@@ -125,18 +134,16 @@ export const useVoiceAudioControl = (props: AudioControlProps = {}) => {
           audio.removeEventListener('error', onError);
           audio.removeEventListener('abort', onAbort);
           currentAudio.current = null;
+          cancelCurrentSegment.current = null;
         };
 
-        audio.addEventListener('loadeddata', onLoadedData);
+        cancelCurrentSegment.current = onAbort;
+        audio.addEventListener('loadeddata', onLoadedData, { once: true });
         audio.addEventListener('ended', onEnded);
         audio.addEventListener('error', onError);
         audio.addEventListener('abort', onAbort);
 
-        if (onSegmentStart) {
-          onSegmentStart(index);
-        }
         setNarrationHighlight(index, segment.text);
-
         audio.src = segment.audioUrl;
         audio.load();
       });
@@ -188,7 +195,7 @@ export const useVoiceAudioControl = (props: AudioControlProps = {}) => {
       if (currentAudio.current) {
         currentAudio.current.pause();
         currentAudio.current.currentTime = 0;
-        currentAudio.current = null;
+        cancelCurrentSegment.current?.();
       }
 
       segments.forEach((segment) => {

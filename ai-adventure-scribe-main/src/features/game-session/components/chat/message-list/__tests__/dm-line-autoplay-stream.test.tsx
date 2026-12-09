@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { cleanup, render } from '@testing-library/react';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,10 +7,15 @@ import { DmLineAutoplay } from '../DmLineAutoplay';
 
 import type { ChatMessage } from '@/types/game';
 
+import { readTableSettings, writeTableSettings } from '@/features/settings/table-settings';
 import { reloadVoiceModeStatus } from '@/services/voice/voice-mode-store';
 
 vi.mock('@/contexts/AuthContext', () => ({
-  useOptionalAuth: () => ({ userPlan: 'free', userPlanLoading: false }),
+  useOptionalAuth: () => ({
+    userPlan: 'free',
+    userPlanLoading: false,
+    user: { id: 'stream-fixture' },
+  }),
 }));
 
 vi.mock('@/contexts/VoiceContext', () => ({
@@ -26,6 +31,10 @@ describe('DmLineAutoplay stream and withheld lines', () => {
     cleanup();
     localStorage.clear();
     reloadVoiceModeStatus();
+    writeTableSettings('stream-fixture', {
+      ...readTableSettings('stream-fixture'),
+      narrationAutoPlay: true,
+    });
     resetDmAutoplayBridgeForTests();
     play.mockClear();
     registerDmAutoplayPlayer(play);
@@ -40,27 +49,17 @@ describe('DmLineAutoplay stream and withheld lines', () => {
     };
     const { rerender } = render(
       <>
-        <button type="button" aria-label="Listen to this message">
-          Listen
-        </button>
-        <DmLineAutoplay messages={[dm('old')]} isDmWriting />
+        <DmLineAutoplay messages={[dm('old')]} />
       </>,
     );
-    fireEvent.click(document.querySelector('button') as HTMLButtonElement);
     rerender(
       <>
-        <button type="button" aria-label="Listen to this message">
-          Listen
-        </button>
         <DmLineAutoplay messages={[dm('old'), dm('partial', 'The')]} isDmWriting />
       </>,
     );
     expect(play).not.toHaveBeenCalled();
     rerender(
       <>
-        <button type="button" aria-label="Listen to this message">
-          Listen
-        </button>
         <DmLineAutoplay messages={[dm('old'), dm('partial', 'The door opens.'), withheld]} />
       </>,
     );
@@ -68,9 +67,6 @@ describe('DmLineAutoplay stream and withheld lines', () => {
     expect(play).toHaveBeenCalledWith('partial', 'The door opens.', undefined);
     rerender(
       <>
-        <button type="button" aria-label="Listen to this message">
-          Listen
-        </button>
         <DmLineAutoplay
           messages={[dm('old'), dm('partial', 'The door opens.'), dm('roll', 'You make it.')]}
         />

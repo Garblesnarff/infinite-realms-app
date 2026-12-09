@@ -6,6 +6,10 @@ import { useOptionalAuth } from '@/contexts/AuthContext';
 import { convertNarrationToAISegments } from '@/features/game-session/components/audio/voice-utils';
 import { useProgressiveVoice } from '@/hooks/use-progressive-voice';
 import {
+  clearStandardConsentResume,
+  isStandardVoiceActive,
+  needsStandardVoiceConsent,
+  requestStandardVoiceConsent,
   setNarrationAccountPlan,
   setStandardConsentResume,
 } from '@/services/voice/voice-mode-store';
@@ -53,6 +57,7 @@ export function VoiceProvider({ children, sessionId }: VoiceProviderProps) {
     text: string;
     narrationSegments?: NarrationSegment[];
   } | null>(null);
+  const consentResumeRef = React.useRef<(() => void) | null>(null);
   // Paid plans stay on Premium. Any other known plan, including one still loading, uses Kokoro.
   const auth = useOptionalAuth();
   if (auth) setNarrationAccountPlan(auth.userPlan);
@@ -65,7 +70,6 @@ export function VoiceProvider({ children, sessionId }: VoiceProviderProps) {
     error: playbackError,
     volume,
     isMuted,
-    isVoiceEnabled: _isVoiceEnabled,
     speakAISegments,
     speakPlainText,
     pausePlayback,
@@ -82,12 +86,18 @@ export function VoiceProvider({ children, sessionId }: VoiceProviderProps) {
       initializeAudioContext();
       lastRequestRef.current = { messageId, text, narrationSegments };
       // If the Standard voice needs the AI-voice notice, OK plays this line (#1941).
-      setStandardConsentResume(() => playMessageRef.current?.(messageId, text, narrationSegments));
+      if (consentResumeRef.current) clearStandardConsentResume(consentResumeRef.current);
+      const resume = () => {
+        if (consentResumeRef.current === resume) {
+          playMessageRef.current?.(messageId, text, narrationSegments);
+        }
+      };
+      consentResumeRef.current = resume;
+      setStandardConsentResume(resume);
 
       // If this is the same message and it's paused, resume it
       if (currentPlayingId === messageId && isPaused) {
         resumePlayback();
-        setAnnouncement('Resuming message playback');
         return;
       }
 
@@ -96,8 +106,12 @@ export function VoiceProvider({ children, sessionId }: VoiceProviderProps) {
         stopPlayback();
       }
 
+      setAnnouncement('');
+      if (isStandardVoiceActive() && needsStandardVoiceConsent({ previewClick: true })) {
+        requestStandardVoiceConsent();
+        return;
+      }
       setCurrentPlayingId(messageId);
-      setAnnouncement('Playing message with text-to-speech');
 
       // Use AI segments if available, otherwise fall back to plain text
       if (narrationSegments && narrationSegments.length > 0) {
@@ -122,6 +136,14 @@ export function VoiceProvider({ children, sessionId }: VoiceProviderProps) {
 
   const playMessageRef = React.useRef<typeof playMessage>();
   playMessageRef.current = playMessage;
+
+  React.useEffect(
+    () => () => {
+      if (consentResumeRef.current) clearStandardConsentResume(consentResumeRef.current);
+      consentResumeRef.current = null;
+    },
+    [],
+  );
 
   const pauseMessage = useCallback(() => {
     pausePlayback();
@@ -209,7 +231,7 @@ export function VoiceProvider({ children, sessionId }: VoiceProviderProps) {
 
       {/* Screen reader announcements */}
       <div aria-live="polite" aria-atomic="true" className="sr-only">
-        {announcement}
+        {isPlaying && currentPlayingId ? 'Playing message with text-to-speech' : announcement}
       </div>
     </VoiceContext.Provider>
   );

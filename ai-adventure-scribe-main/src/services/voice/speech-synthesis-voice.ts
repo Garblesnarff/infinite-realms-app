@@ -26,10 +26,14 @@ function pickVoice(category: string): SpeechSynthesisVoice | undefined {
   return voices[hashCharacterName(category) % voices.length];
 }
 
-export function speakSegment(segment: VoiceSegment, signal?: AbortSignal): Promise<void> {
+export function speakSegment(
+  segment: VoiceSegment,
+  signal?: AbortSignal,
+  onStart?: () => void,
+): Promise<void> {
   if (!hasSpeechSynthesis() || signal?.aborted) return Promise.resolve();
 
-  return new Promise<void>((resolve) => {
+  return new Promise<void>((resolve, reject) => {
     const utterance = new SpeechSynthesisUtterance(segment.text);
     utterance.rate = readNarrationSpeed();
     const voice = pickVoice(segment.voiceCategory ?? 'narrator');
@@ -44,8 +48,15 @@ export function speakSegment(segment: VoiceSegment, signal?: AbortSignal): Promi
       finish();
     };
 
+    utterance.onstart = () => {
+      if (!signal?.aborted) onStart?.();
+    };
     utterance.onend = finish;
-    utterance.onerror = finish;
+    utterance.onerror = (event) => {
+      signal?.removeEventListener('abort', onAbort);
+      if (signal?.aborted) resolve();
+      else reject(new Error(`Browser voice could not play: ${event.error}`));
+    };
     signal?.addEventListener('abort', onAbort, { once: true });
     window.speechSynthesis.speak(utterance);
   });

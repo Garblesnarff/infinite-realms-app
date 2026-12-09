@@ -3,6 +3,7 @@ import React from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 import { useVoiceContext, VoiceProvider } from '@/contexts/VoiceContext';
+import { AI_VOICE_NOTICE_KEY } from '@/services/voice/voice-mode-store';
 
 // The progressive voice hook is the only stub: the test controls its error and playing state.
 const hookState: {
@@ -19,7 +20,6 @@ vi.mock('@/hooks/use-progressive-voice', () => ({
     ...hookState,
     volume: 1,
     isMuted: false,
-    isVoiceEnabled: true,
     speakAISegments,
     speakPlainText,
     pausePlayback: vi.fn(),
@@ -37,6 +37,7 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
 
 describe('VoiceContext playback error ownership', () => {
   beforeEach(() => {
+    window.localStorage.setItem(AI_VOICE_NOTICE_KEY, '1');
     hookState.error = undefined;
     hookState.isProcessing = false;
     hookState.isPlaying = false;

@@ -15,10 +15,9 @@
 
 import React from 'react';
 
-import { useLocalStorage } from './use-local-storage';
 import { useToast } from './use-toast';
 import { useVoiceAudioControl } from './use-voice-audio-control';
-import { useNarrationOffListener, useVoiceProcessing } from './voice/use-voice-processing';
+import { useVoiceProcessing } from './voice/use-voice-processing';
 
 import type { VoiceSegment } from '@/services/voice-routing';
 
@@ -33,22 +32,16 @@ export interface ProgressiveVoiceState {
   isStalled: boolean;
   volume: number;
   isMuted: boolean;
-  isVoiceEnabled: boolean;
   error?: string;
 }
 
 export const useProgressiveVoice = ({ sessionId }: { sessionId?: string } = {}) => {
   const { toast } = useToast();
 
-  // Persistent settings with type-safe localStorage hooks
-  const [isVoiceEnabled, setIsVoiceEnabled] = useLocalStorage<boolean>(
-    'progressive-voice-enabled',
-    true,
-  );
-
   const onSegmentStart = React.useCallback((index: number) => {
     setState((prev) => ({
       ...prev,
+      isPlaying: true,
       currentSegmentIndex: index,
       segments: prev.segments.map((s, idx) => ({
         ...s,
@@ -124,7 +117,6 @@ export const useProgressiveVoice = ({ sessionId }: { sessionId?: string } = {}) 
     isStalled: false,
     volume,
     isMuted,
-    isVoiceEnabled,
   });
 
   // Keep state in sync with audio control hook
@@ -172,14 +164,15 @@ export const useProgressiveVoice = ({ sessionId }: { sessionId?: string } = {}) 
     stopPlaybackRef.current = stopPlayback;
   }, [stopPlayback]);
 
-  useNarrationOffListener(setIsVoiceEnabled, setState, stopPlaybackRef);
-
   /**
    * Pause current playback without losing state
    */
   const pausePlayback = React.useCallback(() => {
+    if (state.segments[state.currentSegmentIndex]?.provider === 'speech-synthesis') {
+      window.speechSynthesis.pause();
+    }
     basePausePlayback();
-  }, [basePausePlayback]);
+  }, [basePausePlayback, state.currentSegmentIndex, state.segments]);
 
   /**
    * Mute toggle
@@ -187,27 +180,6 @@ export const useProgressiveVoice = ({ sessionId }: { sessionId?: string } = {}) 
   const toggleMute = React.useCallback(() => {
     baseToggleMute();
   }, [baseToggleMute]);
-
-  /**
-   * Voice mode toggle
-   */
-  const toggleVoiceEnabled = React.useCallback(() => {
-    const newVoiceState = !state.isVoiceEnabled;
-
-    setState((prev) => ({ ...prev, isVoiceEnabled: newVoiceState }));
-    setIsVoiceEnabled(newVoiceState);
-
-    if (!newVoiceState) {
-      stopPlayback();
-    }
-
-    toast({
-      title: newVoiceState ? 'Progressive Voice Enabled' : 'Progressive Voice Disabled',
-      description: newVoiceState
-        ? 'Character voices are now active with progressive generation'
-        : 'Progressive voice is now disabled',
-    });
-  }, [state.isVoiceEnabled, stopPlayback, toast, setIsVoiceEnabled]);
 
   // Cleanup on unmount
   React.useEffect(() => {
@@ -228,7 +200,6 @@ export const useProgressiveVoice = ({ sessionId }: { sessionId?: string } = {}) 
       isStalled: state.isStalled,
       volume: state.volume,
       isMuted: state.isMuted,
-      isVoiceEnabled: state.isVoiceEnabled,
       error: state.error,
 
       // Actions
@@ -239,7 +210,6 @@ export const useProgressiveVoice = ({ sessionId }: { sessionId?: string } = {}) 
       stopPlayback, // Stop completely
       setVolume: handleSetVolume,
       toggleMute,
-      toggleVoiceEnabled,
       // Voice management utilities
       getCharacterVoiceMappings: VoiceDirector.getCharacterVoiceMappings,
       clearCharacterVoiceMappings: VoiceDirector.clearCharacterVoiceMappings,
@@ -259,7 +229,6 @@ export const useProgressiveVoice = ({ sessionId }: { sessionId?: string } = {}) 
       state.isStalled,
       state.volume,
       state.isMuted,
-      state.isVoiceEnabled,
       state.error,
       speakAISegments,
       speakPlainText,
@@ -268,7 +237,6 @@ export const useProgressiveVoice = ({ sessionId }: { sessionId?: string } = {}) 
       stopPlayback,
       handleSetVolume,
       toggleMute,
-      toggleVoiceEnabled,
       initializeAudioContext,
     ],
   );

@@ -1,11 +1,8 @@
-import { type FC, useEffect, useRef, useState } from 'react';
+import { type FC, useEffect, useRef } from 'react';
 
 import {
-  LISTEN_BUTTON_LABEL,
   autoplayVoiceAction,
-  clickTargetElement,
   clearQueuedDmAutoplay,
-  isNarrationTurnedOff,
   newestDmLineToSpeak,
   rememberMessageIds,
   requestDmAutoplay,
@@ -14,6 +11,7 @@ import {
 import type { ChatMessage } from '@/types/game';
 
 import { useOptionalAuth } from '@/contexts/AuthContext';
+import { useTableSettings } from '@/features/settings/useTableSettings';
 import {
   isAiVoiceNoticeDeclined,
   setNarrationAccountPlan,
@@ -30,7 +28,7 @@ interface DmLineAutoplayProps {
 }
 
 /**
- * After Listen, speak each new DM line once. Lines already on screen stay quiet.
+ * When enabled in Settings, speak each new DM line once. Lines already on screen stay quiet.
  * A non-paid account is switched to Standard before that call, so auto-play
  * cannot hit the metered premium route. A paid account keeps its current mode.
  */
@@ -42,43 +40,24 @@ export const DmLineAutoplay: FC<DmLineAutoplayProps> = ({
   const auth = useOptionalAuth();
   const seenRef = useRef<Set<string>>(new Set());
   const seenReadyRef = useRef(false);
-  const messagesRef = useRef(messages);
-  const writingRef = useRef(isDmWriting);
-  messagesRef.current = messages;
-  writingRef.current = isDmWriting;
-  const [armed, setArmed] = useState(false);
+  const {
+    settings: { narrationAutoPlay },
+  } = useTableSettings();
+  useEffect(() => clearQueuedDmAutoplay, []);
 
   useEffect(() => {
-    const onClick = (event: MouseEvent): void => {
-      const target = clickTargetElement(event.target);
-      if (!target) return;
-      const button = target.closest('button');
-      if (button?.getAttribute('aria-label') !== LISTEN_BUTTON_LABEL) return;
-      const hidden = withheldDmRollReplies(messagesRef.current);
-      rememberMessageIds(messagesRef.current, seenRef.current, hidden);
-      // The row on screen during a stream is still the preview. Leave it unspoken
-      // so the finished line, which reuses that id, can play once.
-      if (writingRef.current) {
-        const live = newestDmLineToSpeak(messagesRef.current, new Set(), hidden);
-        if (live?.id) seenRef.current.delete(live.id);
-      }
-      setArmed(true);
-    };
-    document.addEventListener('click', onClick, true);
-    return () => {
-      document.removeEventListener('click', onClick, true);
-      clearQueuedDmAutoplay();
-    };
-  }, []);
-
-  useEffect(() => {
-    // messagesReady stays true only on the first page. Remember that the transcript
-    // has loaded, then keep running after "load older" sets it false.
-    if (messagesReady) seenReadyRef.current = true;
-    if (!seenReadyRef.current || isDmWriting) return;
+    if (isDmWriting) return;
     const hidden = withheldDmRollReplies(messages);
+    if (!seenReadyRef.current) {
+      if (messagesReady) {
+        seenReadyRef.current = true;
+        rememberMessageIds(messages, seenRef.current, hidden);
+      }
+      return;
+    }
     // After "Not now" no line starts by itself: only a Listen click shows the notice again.
-    if (!armed || isNarrationTurnedOff() || isAiVoiceNoticeDeclined()) {
+    if (!narrationAutoPlay || isAiVoiceNoticeDeclined()) {
+      clearQueuedDmAutoplay();
       rememberMessageIds(messages, seenRef.current, hidden);
       return;
     }
@@ -101,7 +80,7 @@ export const DmLineAutoplay: FC<DmLineAutoplayProps> = ({
     // has not run yet.
     if (auth) setNarrationAccountPlan(auth.userPlan);
     requestDmAutoplay(next.id, next.text, resolveNarrationSegments(next));
-  }, [armed, auth, isDmWriting, messages, messagesReady]);
+  }, [auth, isDmWriting, messages, messagesReady, narrationAutoPlay]);
 
   return null;
 };

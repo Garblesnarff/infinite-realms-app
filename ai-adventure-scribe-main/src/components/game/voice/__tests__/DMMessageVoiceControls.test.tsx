@@ -260,7 +260,7 @@ describe('DMMessageVoiceControls', () => {
     expect(playing.querySelectorAll('.animate-pulse')).toHaveLength(3);
   });
 
-  it('calls playMessage when play button is clicked', () => {
+  it('calls playMessage without accepting the notice for the player', () => {
     render(<DMMessageVoiceControls {...defaultProps} />);
 
     const playButton = screen.getByRole('button', { name: /listen to this message/i });
@@ -268,7 +268,7 @@ describe('DMMessageVoiceControls', () => {
 
     expect(extractNarrativeContent).toHaveBeenCalledWith('Hello world');
     expect(mockVoiceContext.playMessage).toHaveBeenCalledWith('msg-123', 'Hello world', []);
-    expect(window.localStorage.getItem('progressive-voice-ai-notice-dismissed')).toBe('1');
+    expect(window.localStorage.getItem('progressive-voice-ai-notice-dismissed')).toBeNull();
   });
 
   it('calls pauseMessage when pause button is clicked', () => {

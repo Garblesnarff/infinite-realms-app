@@ -39,6 +39,7 @@ vi.mock('@/services/auth/TokenService', async (importOriginal) =>
 import { KokoroProvider } from '../../services/voice/kokoro-provider';
 
 import { VoiceProvider, useVoiceContext } from '@/contexts/VoiceContext';
+import { AiVoiceNotice } from '@/features/game-session/components/chat/message-list/AiVoiceNotice';
 import { markAuthReady } from '@/lib/auth-gate';
 import { VoiceAudioService } from '@/services/voice/voice-audio-service';
 import { reloadVoiceModeStatus, setNarrationAccountPlan } from '@/services/voice/voice-mode-store';
@@ -118,6 +119,7 @@ describe('VoiceProvider free narration default', () => {
   it('speaks with Kokoro and does not call the premium route when no mode is saved', async () => {
     render(
       <VoiceProvider sessionId="session-free">
+        <AiVoiceNotice />
         <Speaker />
       </VoiceProvider>,
     );
@@ -127,6 +129,10 @@ describe('VoiceProvider free narration default', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'speak' }));
     });
+
+    expect(KokoroProvider.generateAudio).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
 
     await waitFor(() => expect(KokoroProvider.generateAudio).toHaveBeenCalled());
     const urls = vi.mocked(fetch).mock.calls.map((call) => String(call[0]));
