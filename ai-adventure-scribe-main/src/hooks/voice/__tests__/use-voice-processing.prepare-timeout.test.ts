@@ -43,7 +43,6 @@ const VOICE_SEGMENTS = [{ character: 'DM', text: 'Previously, on the old road.' 
 function makeProps(mockSetState: ReturnType<typeof vi.fn>, mockToast: ReturnType<typeof vi.fn>) {
   return {
     state: {
-      isVoiceEnabled: true,
       isProcessing: false,
       isPlaying: false,
       isPaused: false,

@@ -7,6 +7,8 @@ import { APP_BUILD_VERSION } from './services/app-version';
 import { initializeAnalytics } from './utils/analytics';
 import { validateEnvironment } from './utils/env-validation';
 
+import { removeLegacyNarrationSetting } from '@/services/voice/voice-mode-store';
+
 import './index.css';
 
 installChunkReloadListener();
@@ -116,4 +118,5 @@ validateEnvironment();
 // Initialize Google Analytics
 initializeAnalytics();
 
+removeLegacyNarrationSetting();
 createRoot(document.getElementById('root')!).render(<App />);

@@ -7,12 +7,6 @@ import type { ChatMessage } from '@/types/game';
 
 import { useVoiceContext } from '@/contexts/VoiceContext';
 
-/** Same flag use-progressive-voice stores. '0' means the player turned narration off. */
-export const NARRATION_ENABLED_KEY = 'progressive-voice-enabled';
-
-/** The Listen control. A click here is the gesture that creates the audio element. */
-export const LISTEN_BUTTON_LABEL = 'Listen to this message';
-
 export type AutoplayVoiceAction = 'wait' | 'standard' | 'premium';
 
 /**
@@ -62,21 +56,6 @@ export function rememberMessageIds(
   for (const message of messages) {
     if (!message.id || hidden?.has(message)) continue;
     seenIds.add(message.id);
-  }
-}
-
-/** Click target, including a text node inside the Listen button. */
-export function clickTargetElement(target: EventTarget | null): Element | null {
-  if (target instanceof Element) return target;
-  if (target instanceof Node) return target.parentElement;
-  return null;
-}
-
-export function isNarrationTurnedOff(): boolean {
-  try {
-    return window.localStorage.getItem(NARRATION_ENABLED_KEY) === '0';
-  } catch {
-    return false;
   }
 }
 

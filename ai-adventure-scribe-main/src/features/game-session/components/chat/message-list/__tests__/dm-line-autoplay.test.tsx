@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,6 +11,8 @@ import { DmLineAutoplay } from '../DmLineAutoplay';
 
 import type { ChatMessage } from '@/types/game';
 
+import { PlayerSettings } from '@/features/settings/PlayerSettings';
+import { readTableSettings, writeTableSettings } from '@/features/settings/table-settings';
 import {
   declineAiVoiceNotice,
   isStandardVoiceActive,
@@ -24,7 +26,7 @@ const authState = vi.hoisted(() => ({
 }));
 
 vi.mock('@/contexts/AuthContext', () => ({
-  useOptionalAuth: () => authState.auth,
+  useOptionalAuth: () => ({ ...authState.auth, user: { id: 'autoplay-fixture' } }),
 }));
 
 vi.mock('@/contexts/VoiceContext', () => ({
@@ -69,11 +71,13 @@ describe('DmLineAutoplay', () => {
     cleanup();
   });
 
-  const arm = (): void => {
-    fireEvent.click(document.querySelector('button') as HTMLButtonElement);
+  const enableAutoplay = (): void => {
+    const current = readTableSettings('autoplay-fixture');
+    writeTableSettings('autoplay-fixture', { ...current, narrationAutoPlay: true });
   };
 
   it('starts no line by itself after "Not now" in this session (#1941)', () => {
+    enableAutoplay();
     declineAiVoiceNotice();
     const { rerender } = render(
       <>
@@ -81,7 +85,6 @@ describe('DmLineAutoplay', () => {
         <DmLineAutoplay messages={[dm('old')]} />
       </>,
     );
-    arm();
     rerender(
       <>
         <ListenButton />
@@ -93,13 +96,13 @@ describe('DmLineAutoplay', () => {
   });
 
   it('does not play a redelivered message with the same id', () => {
+    enableAutoplay();
     const { rerender } = render(
       <>
         <ListenButton />
         <DmLineAutoplay messages={[dm('old')]} />
       </>,
     );
-    arm();
     rerender(
       <>
         <ListenButton />
@@ -118,6 +121,7 @@ describe('DmLineAutoplay', () => {
   });
 
   it('does not play a line queued for a session that has gone', () => {
+    enableAutoplay();
     resetDmAutoplayBridgeForTests();
     requestDmAutoplay('old', 'From the last table.');
     const { unmount } = render(
@@ -133,13 +137,13 @@ describe('DmLineAutoplay', () => {
   });
 
   it('does not speak history, and speaks a later DM line once', () => {
+    enableAutoplay();
     const { rerender } = render(
       <>
         <ListenButton />
         <DmLineAutoplay messages={[dm('old')]} />
       </>,
     );
-    arm();
     expect(play).not.toHaveBeenCalled();
 
     rerender(
@@ -160,33 +164,34 @@ describe('DmLineAutoplay', () => {
     expect(play).toHaveBeenCalledTimes(1);
   });
 
-  it('stays silent until Listen, and stays silent when narration is off', () => {
-    const { rerender } = render(
+  it('follows the Settings switch on the same page, regardless of the retired flag', () => {
+    localStorage.setItem('progressive-voice-enabled', '0');
+    const table = (messages: ChatMessage[]) => (
       <>
         <ListenButton />
-        <DmLineAutoplay messages={[dm('old')]} />
-      </>,
+        <PlayerSettings />
+        <DmLineAutoplay messages={messages} />
+      </>
     );
-    rerender(
-      <>
-        <ListenButton />
-        <DmLineAutoplay messages={[dm('old'), dm('new')]} />
-      </>,
-    );
+    const { rerender } = render(table([dm('old')]));
+    fireEvent.click(screen.getByRole('button', { name: 'Listen to this message' }));
+    rerender(table([dm('old'), dm('silent')]));
     expect(play).not.toHaveBeenCalled();
 
-    localStorage.setItem('progressive-voice-enabled', '0');
-    arm();
-    rerender(
-      <>
-        <ListenButton />
-        <DmLineAutoplay messages={[dm('old'), dm('new'), dm('after')]} />
-      </>,
-    );
+    const setting = screen.getByRole('switch', { name: 'Read new DM messages aloud' });
+    fireEvent.click(setting);
     expect(play).not.toHaveBeenCalled();
+    rerender(table([dm('old'), dm('silent'), dm('read')]));
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(play).toHaveBeenCalledWith('read', 'Line read', undefined);
+
+    fireEvent.click(setting);
+    rerender(table([dm('old'), dm('silent'), dm('read'), dm('quiet')]));
+    expect(play).toHaveBeenCalledTimes(1);
   });
 
   it('forces Standard before play for a free account, even if premium was saved', () => {
+    enableAutoplay();
     setVoiceMode('premium');
     const fetchSpy = vi.mocked(global.fetch);
     const { rerender } = render(
@@ -195,7 +200,6 @@ describe('DmLineAutoplay', () => {
         <DmLineAutoplay messages={[dm('old')]} />
       </>,
     );
-    arm();
     rerender(
       <>
         <ListenButton />
@@ -209,6 +213,7 @@ describe('DmLineAutoplay', () => {
   });
 
   it('leaves a Legend account on premium and does not write Standard', () => {
+    enableAutoplay();
     authState.auth = { userPlan: 'pro', userPlanLoading: false };
     setNarrationAccountPlan('pro');
     const { rerender } = render(
@@ -217,7 +222,6 @@ describe('DmLineAutoplay', () => {
         <DmLineAutoplay messages={[dm('old')]} />
       </>,
     );
-    arm();
     rerender(
       <>
         <ListenButton />
@@ -231,6 +235,7 @@ describe('DmLineAutoplay', () => {
   });
 
   it('does not play or write a mode while the plan is still loading', () => {
+    enableAutoplay();
     authState.auth = { userPlan: null, userPlanLoading: true };
     setNarrationAccountPlan(null);
     const { rerender } = render(
@@ -239,7 +244,6 @@ describe('DmLineAutoplay', () => {
         <DmLineAutoplay messages={[dm('old')]} />
       </>,
     );
-    arm();
     rerender(
       <>
         <ListenButton />
@@ -260,7 +264,7 @@ describe('DmLineAutoplay', () => {
     expect(standardAtPlay).toEqual([true]);
   });
 
-  it('does not treat a click that is not Listen as the gesture', () => {
+  it('stays off after an unrelated click', () => {
     const { rerender } = render(
       <>
         <button type="button">Send</button>

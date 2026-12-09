@@ -22,11 +22,6 @@ vi.mock('@/services/voice-director', () => {
 });
 
 // 3. Mock other dependencies
-const mockSetIsVoiceEnabled = vi.fn();
-vi.mock('../use-local-storage', () => ({
-  useLocalStorage: vi.fn((_key, def) => [def, mockSetIsVoiceEnabled]),
-}));
-
 const mockToast = vi.fn();
 vi.mock('../use-toast', () => ({
   useToast: vi.fn(() => ({ toast: mockToast })),
@@ -42,7 +37,7 @@ vi.mock('../use-voice-audio-control');
 import { useProgressiveVoice } from '../use-progressive-voice';
 import { useVoiceAudioControl } from '../use-voice-audio-control';
 
-import { turnNarrationOff } from '@/services/voice/voice-mode-store';
+import { removeLegacyNarrationSetting } from '@/services/voice/voice-mode-store';
 import { VoiceDirector } from '@/services/voice-director';
 
 describe('useProgressiveVoice', () => {
@@ -55,6 +50,7 @@ describe('useProgressiveVoice', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
 
     // Setup useVoiceAudioControl mock
     (useVoiceAudioControl as any).mockReturnValue({
@@ -187,28 +183,17 @@ describe('useProgressiveVoice', () => {
     expect(mockHandleSetVolume).toHaveBeenCalledWith(0.5);
   });
 
-  it('should toggle voice enabled state', async () => {
+  it('keeps playback usable with the retired narration flag set to off', async () => {
+    window.localStorage.setItem('progressive-voice-enabled', '0');
     const { result } = renderHook(() => useProgressiveVoice());
-
-    await act(async () => {
-      result.current.toggleVoiceEnabled();
-    });
-
-    expect(result.current.isVoiceEnabled).toBe(false);
-    expect(mockStopPlayback).toHaveBeenCalled();
+    await act(async () => result.current.speakPlainText('The door opens.'));
+    expect(mockPlayAudioSegment).toHaveBeenCalledTimes(1);
   });
 
-  it('turns narration off when the AI-voice notice says not now', async () => {
-    const { result } = renderHook(() => useProgressiveVoice());
-    expect(result.current.isVoiceEnabled).toBe(true);
-
-    await act(async () => {
-      turnNarrationOff();
-    });
-
-    expect(result.current.isVoiceEnabled).toBe(false);
-    expect(mockSetIsVoiceEnabled).toHaveBeenCalledWith(false);
-    expect(mockStopPlayback).toHaveBeenCalled();
+  it('removes the retired narration flag at startup', () => {
+    window.localStorage.setItem('progressive-voice-enabled', '0');
+    removeLegacyNarrationSetting();
+    expect(window.localStorage.getItem('progressive-voice-enabled')).toBeNull();
   });
 
   it('should delegate VoiceDirector utility methods', () => {

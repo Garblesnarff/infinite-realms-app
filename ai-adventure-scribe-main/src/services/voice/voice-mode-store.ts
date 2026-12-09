@@ -8,7 +8,6 @@
  *   Legend (and the other paid plans) then stay on Premium. Every other account,
  *   and a guest whose plan was never reported, uses Standard even if a premium
  *   value was saved.
- *   "Off" is the existing 'progressive-voice-enabled' flag, not a third mode.
  * - premium fallback (429/503 switched this session to Standard): sessionStorage.
  * - standard engine (device check result): localStorage, remembered per device.
  */
@@ -52,7 +51,6 @@ export const STANDARD_ENGINE_KEY = 'progressive-voice-standard-engine';
 export const PREMIUM_FALLBACK_KEY = 'progressive-voice-premium-fallback';
 export const FALLBACK_NOTICE_DISMISSED_KEY = 'progressive-voice-fallback-notice-dismissed';
 export const NARRATION_ENABLED_KEY = 'progressive-voice-enabled';
-export const NARRATION_OFF_EVENT = 'progressive-voice-off';
 export const AI_VOICE_NOTICE_KEY = 'progressive-voice-ai-notice-dismissed';
 /** sessionStorage: "Not now" lasts for this tab session only. "OK" is AI_VOICE_NOTICE_KEY, kept for good. */
 export const AI_NOTICE_DECLINED_KEY = 'progressive-voice-ai-notice-declined';
@@ -194,14 +192,11 @@ export function setKokoroUnavailable(unavailable: boolean): void {
   update({ kokoroUnavailable: unavailable });
 }
 
-/** Same encoding as useLocalStorage booleans ('1' / '0'), plus a same-tab event. */
-export function turnNarrationOff(): void {
+export function removeLegacyNarrationSetting(): void {
   try {
-    if (typeof window === 'undefined') return;
-    window.localStorage.setItem(NARRATION_ENABLED_KEY, '0');
-    window.dispatchEvent(new Event(NARRATION_OFF_EVENT));
+    window.localStorage.removeItem(NARRATION_ENABLED_KEY);
   } catch (error) {
-    logger.warn('Could not turn narration off:', error);
+    logger.warn('Could not remove the old narration setting:', error);
   }
 }
 
@@ -226,12 +221,17 @@ export function setStandardConsentResume(resume: (() => void) | null): void {
   consentResume = resume;
 }
 
+export function clearStandardConsentResume(resume: () => void): void {
+  if (consentResume !== resume) return;
+  consentResume = null;
+  if (status.standardConsentPending) update({ standardConsentPending: false });
+}
+
 /**
- * Accept the AI-voice notice. OK replays the request that opened the notice. A Listen on the
- * Standard voice passes `resume: false`: that click is the request, so nothing is replayed.
+ * Accept the AI-voice notice and replay the request that opened it.
  */
-export function dismissAiVoiceNotice(options?: { resume?: boolean }): void {
-  const resume = options?.resume !== false && status.standardConsentPending ? consentResume : null;
+export function dismissAiVoiceNotice(): void {
+  const resume = status.standardConsentPending ? consentResume : null;
   consentResume = null;
   try {
     if (typeof window === 'undefined') return;
@@ -240,7 +240,7 @@ export function dismissAiVoiceNotice(options?: { resume?: boolean }): void {
   } catch (error) {
     logger.warn('Could not dismiss the AI voice notice:', error);
   }
-  // OK (or a Listen on the Standard voice) accepts the download: it ends a "Not now".
+  // OK ends a "Not now".
   write('sessionStorage', AI_NOTICE_DECLINED_KEY, null);
   if (status.standardConsentPending || status.noticeDeclined) {
     update({ standardConsentPending: false, noticeDeclined: false });
@@ -266,17 +266,18 @@ export function isAiVoiceNoticeDeclined(): boolean {
 
 /**
  * True when the Standard voice would start the ~90 MB download before the player accepted the
- * AI-voice notice (#1923, #1941). The notice is accepted by OK, or by a Listen on the Standard
- * voice. It is not accepted yet when:
+ * AI-voice notice (#1923, #1941). The notice is accepted by OK. Before then it can be required
+ * when:
  * - the account defaults to premium, so the notice was hidden until a line needed it;
  * - the player pressed "Not now" in this session;
- * - the caller is a Preview click, which is no acceptance (`previewClick`).
+ * - an explicit Listen or Preview requests the notice before starting playback.
  * A model already on this device needs no download, so it needs no consent.
  */
 export function needsStandardVoiceConsent(options?: { previewClick?: boolean }): boolean {
   if (isAiVoiceNoticeDismissed()) return false;
   if (status.standardEngine !== null || status.download.state === 'ready') return false;
   return (
+    status.standardConsentPending ||
     status.noticeDeclined ||
     planDefaultsToPremiumVoice(accountPlan) ||
     options?.previewClick === true

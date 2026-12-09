@@ -46,7 +46,6 @@ describe('useVoiceProcessing', () => {
 
   const defaultProps = {
     state: {
-      isVoiceEnabled: true,
       isProcessing: false,
       isPlaying: false,
       isPaused: false,
@@ -68,7 +67,6 @@ describe('useVoiceProcessing', () => {
     resetVoiceCastForTests();
     // Ensure default state for each test
     defaultProps.state = {
-      isVoiceEnabled: true,
       isProcessing: false,
       isPlaying: false,
       isPaused: false,
@@ -405,18 +403,9 @@ describe('useVoiceProcessing', () => {
     expect(mockSetState).not.toHaveBeenCalled();
   });
 
-  it('should not resume if voice is disabled', async () => {
-    const propsDisabled = {
-      ...defaultProps,
-      state: { ...defaultProps.state, isVoiceEnabled: false } as any,
-    };
-
-    const { result } = renderHook(() => useVoiceProcessing(propsDisabled));
-
-    await act(async () => {
-      await result.current.speakAISegments([{ type: 'dm', text: 'test' }] as any);
-    });
-
+  it('does not generate audio for an empty segment list', async () => {
+    const { result } = renderHook(() => useVoiceProcessing(defaultProps));
+    await act(async () => result.current.speakAISegments([]));
     expect(VoiceDirector.generateAudio).not.toHaveBeenCalled();
   });
 
