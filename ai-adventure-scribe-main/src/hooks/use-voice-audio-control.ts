@@ -84,7 +84,6 @@ export const useVoiceAudioControl = (props: AudioControlProps = {}) => {
             .then(() => {
               if (currentAudio.current !== audio) return;
               onSegmentStart?.(index);
-              setNarrationHighlight(index, segment.text);
               logger.info(`🎵 Successfully started playing segment ${index + 1}`);
             })
             .catch((playError) => {
@@ -144,6 +143,7 @@ export const useVoiceAudioControl = (props: AudioControlProps = {}) => {
         audio.addEventListener('error', onError);
         audio.addEventListener('abort', onAbort);
 
+        setNarrationHighlight(index, segment.text);
         audio.src = segment.audioUrl;
         audio.load();
       });
