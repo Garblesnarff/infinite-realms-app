@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file. See [Conventional Commits](https://www.conventionalcommits.org/) for commit guidelines.
 
+## [0.64.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.63.1...v0.64.0) (2026-12-09)
+
+
+### Features
+
+* **table:** Explore board — walnut, candle, folded DM screen, parchment story page, dice tray ([#92](https://github.com/Garblesnarff/infinite-realms-app/issues/92)) ([fefea6a](https://github.com/Garblesnarff/infinite-realms-app/commit/fefea6a7d519e9a178260d3ca3d420b4de8dd5df))
+
+
+### Bug Fixes
+
+* **combat:** preserve pending Smite hits across combat intents ([#1953](https://github.com/Garblesnarff/infinite-realms-app/issues/1953)) ([0dec7d6](https://github.com/Garblesnarff/infinite-realms-app/commit/0dec7d6905c8da6843bdf55f32a433abd7242921))
+* **scene-art:** the newest scene band follows the hero on the story map ([#1953](https://github.com/Garblesnarff/infinite-realms-app/issues/1953)) ([b03d99e](https://github.com/Garblesnarff/infinite-realms-app/commit/b03d99e7cbd33a515fbadfbfda50db4a45fc38a7))
+* **spells:** apply Mage Armor to sheet and combat AC ([#1930](https://github.com/Garblesnarff/infinite-realms-app/issues/1930)) ([509421e](https://github.com/Garblesnarff/infinite-realms-app/commit/509421e6d50006a596f99d5b5f718d30453d97d0))
+* **voice:** restore Listen and honor autoplay settings ([#1954](https://github.com/Garblesnarff/infinite-realms-app/issues/1954)) ([3647f63](https://github.com/Garblesnarff/infinite-realms-app/commit/3647f630b3b4888ebe92e7108c2789e864ccb2b6))
+
+
+### Tests
+
+* **scene-art:** place with no image, map after mount, map refresh ([#1964](https://github.com/Garblesnarff/infinite-realms-app/issues/1964)) ([e928c88](https://github.com/Garblesnarff/infinite-realms-app/commit/e928c88d60cc70b533c334797396c769d92acaad))
+
 ## [0.63.1](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.63.0...v0.63.1) (2026-12-08)
 
 
