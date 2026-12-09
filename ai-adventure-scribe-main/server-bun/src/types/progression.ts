@@ -178,11 +178,6 @@ export interface XPHistoryQuery {
 export { XP_TO_REACH_LEVEL as XP_TABLE } from '../../../shared/xp-tables';
 
 /**
- * Levels that grant Ability Score Improvement (PHB pg. 12)
- */
-export const ASI_LEVELS = [4, 8, 12, 16, 19];
-
-/**
  * Maximum ability score without magical enhancement
  */
 export const MAX_ABILITY_SCORE = 20;

@@ -22,7 +22,6 @@ import { logger } from '../../lib/logger.js';
 import type { VitalsTx } from '../character-vitals-service.js';
 
 export const RELENTLESS_ENDURANCE_FEATURE = 'Relentless Endurance';
-export const RELENTLESS_ENDURANCE_RACE = 'Half-Orc';
 
 export function relentlessEnduranceLine(name: string): string {
   return `${name} stays on their feet with 1 HP (Relentless Endurance).`;
