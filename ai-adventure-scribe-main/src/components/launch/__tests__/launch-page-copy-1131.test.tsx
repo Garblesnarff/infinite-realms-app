@@ -8,41 +8,14 @@
  */
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { FeaturesSection } from '../FeaturesSection';
 import { FooterSection } from '../FooterSection';
 import { PricingSection } from '../PricingSection';
-import { StarterCampaignsSection } from '../StarterCampaignsSection';
-
-// StarterCampaignsSection loads campaigns via Supabase; the bottom CTA under
-// test renders during loading, which is all this test needs.
-vi.mock('@/hooks/use-starter-campaigns', () => ({
-  useStarterCampaigns: () => ({
-    featuredCampaigns: [],
-    campaigns: [],
-    isLoading: true,
-    error: null,
-  }),
-}));
 
 const withRouter = (ui: React.ReactElement) => render(<MemoryRouter>{ui}</MemoryRouter>);
 
 describe('launch page copy (#1131)', () => {
-  it('has no Coming Soon card and no Coming Soon text in Features', () => {
-    const { container } = render(<FeaturesSection />);
-    expect(screen.queryByText('Your Campaign as a Book')).toBeNull();
-    expect(container.textContent).not.toMatch(/coming soon/i);
-  });
-
-  it('campaign line names what exists, with no coming-soon text', () => {
-    const { container } = withRouter(<StarterCampaignsSection />);
-    expect(container.textContent).not.toMatch(/coming soon/i);
-    expect(container.textContent).toContain(
-      'Each campaign is hand-crafted with unique storylines, memorable NPCs, and rich world-building.',
-    );
-  });
-
   it('free plan price line has a space: "$0 forever"', () => {
     const { container } = withRouter(<PricingSection />);
     expect(container.textContent).toContain('$0 forever');

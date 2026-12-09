@@ -32,12 +32,6 @@ vi.mock('@/hooks/use-starter-campaigns', () => ({
     error: null,
   }),
 }));
-vi.mock('@/components/campaigns/StarterCampaignCard', () => ({
-  StarterCampaignCard: () => <div data-testid="campaign-card" />,
-}));
-vi.mock('@/components/launch/StarterCampaignsSection', () => ({
-  StarterCampaignsSection: () => null,
-}));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: null, loading: false }),
 }));
