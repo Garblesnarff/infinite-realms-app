@@ -324,6 +324,7 @@ describeWithDb('Divine Smite on a melee hit (#1362)', () => {
     const { result: { smiteChoice } } = await response.json();
     expect(smiteChoice).toBeDefined();
     for (const intent of [
+      { type: 'dash' },
       { type: 'move', x: 1, y: 1 },
       { type: 'flee' },
       { type: 'yield' },

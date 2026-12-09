@@ -21,7 +21,12 @@ import { Button } from '@/components/ui/button';
 import { useCampaignAssetsContext } from '@/contexts/CampaignAssetsContext';
 import { useOptionalCombat } from '@/contexts/CombatContext';
 import { useSceneBackground, type AssetType } from '@/contexts/SceneBackgroundContext';
-import { sceneCandidateTags } from './scene-place';
+import { findPlaceInText, sceneCandidateTags } from './scene-place';
+import {
+  useSessionStoryMapCampaign,
+  useSessionStoryMapCharacter,
+} from '../../story-map/story-map-state';
+import { useStoryMap } from '../../story-map/useStoryMap';
 import { cn } from '@/lib/utils';
 import { isEngineResultCard } from '@/services/combat/engine-result-card';
 import { combatEngineBlocksFromContext, engineBlockDividerKey } from '@/utils/combat-engine-blocks';
@@ -144,12 +149,22 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
 
     const locations = useMemo(() => assets.filter((asset) => asset.type === 'location'), [assets]);
 
+    // #1953 item 4: the story map knows where this session's hero is (#1742, #1906). Only the
+    // newest DM message asks for it; older messages keep the art they named. A campaign with no
+    // story map has no current place, so the band works as before.
+    const mapCampaignId = useSessionStoryMapCampaign();
+    const mapCharacterId = useSessionStoryMapCharacter();
+    const storyMap = useStoryMap(isLatestDmMessage ? mapCampaignId : null, mapCharacterId);
+    const mapPlaceName = isLatestDmMessage ? (storyMap.view?.current?.name ?? null) : null;
+    const mapPlaceTag = useMemo(() => {
+      const place = mapPlaceName ? findPlaceInText(mapPlaceName, locations) : null;
+      return place ? [{ type: 'location', key: place.key }] : [];
+    }, [mapPlaceName, locations]);
+
     // Shared candidate list for both the scene band and the background effect,
     // so the two cannot drift: explicit tags, then the official context
-    // location, then a place named in the prose. There is no tracked-place
-    // source: no server field holds the hero's current place (story-maps
-    // #1742), so when the hero moves and the prose does not name the new
-    // place, the band falls back to the last place named.
+    // location, then a place named in the prose. The band puts the story map's
+    // current place ahead of the last two for the newest message (below).
     const candidateTags = useMemo(
       () => sceneCandidateTags(assetTags, cleanContent, message.context?.location, locations),
       [assetTags, cleanContent, message.context?.location, locations],
@@ -163,10 +178,17 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
     // named instead of being re-labelled with the current place, and the
     // latest reply keeps its band while a player reply below it awaits a
     // DM response.
+    // #1953 item 4: for the newest message the order is an explicit tag, then the hero's
+    // current place on the story map, then the list above (context location, then the place
+    // named last in the prose), then the last image. A step with no image passes to the next,
+    // so the band is never emptied where it had an image.
     const sceneArt =
       isLastInGroup && imageUrl
         ? { url: imageUrl, caption: 'Scene' }
-        : (pickSceneArt(candidateTags, getAsset) ??
+        : ((mapPlaceTag.length > 0
+            ? (pickSceneArt(assetTags, getAsset) ?? pickSceneArt(mapPlaceTag, getAsset))
+            : null) ??
+          pickSceneArt(candidateTags, getAsset) ??
           (isLatestDmMessage && lastSceneArtUrl
             ? { url: lastSceneArtUrl, caption: lastSceneArtName ?? 'Scene' }
             : null));
