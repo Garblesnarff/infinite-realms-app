@@ -252,6 +252,9 @@ describe('RestService Security', () => {
       const noSlotRows = [{ slot: null, charId: mockCharacterId }];
       (db.select as any).mockReturnValue({
         from: vi.fn().mockReturnThis(),
+        innerJoin: vi.fn(() => ({
+          where: vi.fn(() => ({ limit: vi.fn().mockResolvedValue([]) })),
+        })),
         leftJoin: vi.fn().mockReturnThis(),
         where: vi.fn().mockReturnValue({
           orderBy: vi.fn().mockResolvedValue(noSlotRows),
@@ -312,6 +315,9 @@ describe('RestService Security', () => {
         const noSlotRows = [{ slot: null, charId: mockCharacterId }];
         (db.select as any).mockReturnValue({
           from: vi.fn().mockReturnThis(),
+          innerJoin: vi.fn(() => ({
+            where: vi.fn(() => ({ limit: vi.fn().mockResolvedValue([]) })),
+          })),
           leftJoin: vi.fn().mockReturnThis(),
           where: vi.fn().mockReturnValue({
             orderBy: vi.fn().mockResolvedValue(noSlotRows),
@@ -422,6 +428,9 @@ describe('RestService Security', () => {
       (db.select as any).mockReturnValue({
         from: vi.fn().mockReturnThis(),
         where: vi.fn().mockResolvedValue([]),
+        innerJoin: vi.fn(() => ({
+          where: vi.fn(() => ({ limit: vi.fn().mockResolvedValue([]) })),
+        })),
       });
       const restoreSpy = vi
         .spyOn(SpellSlotsService, 'restoreSpellSlots')

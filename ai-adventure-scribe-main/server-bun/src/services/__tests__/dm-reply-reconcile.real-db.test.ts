@@ -1533,6 +1533,46 @@ ${playerInput}
   ): string[] =>
     after.filter((row) => !before.some((old) => old.id === row.id)).map((row) => row.message);
 
+  test.each([false, true])('#1930: story Mage Armor with armor equipped=%s', async (armored) => {
+    const character = await wizardWithSlots(0, 2);
+    await database.update(characters).set({
+      knownSpells: 'Mage Armor',
+      preparedSpells: 'Mage Armor',
+    }).where(eq(characters.id, character.id));
+    await database.insert(characterStats).values({
+      characterId: character.id, dexterity: 14, armorClass: 12, currentHitPoints: 8, maxHitPoints: 8,
+    });
+    if (armored) {
+      await database.insert(inventoryItems).values({
+        characterId: character.id, itemType: 'armor', name: 'Leather Armor', isEquipped: true,
+      });
+    }
+    const turn = await dmTurn({
+      ...slotWizardTurn,
+      existingCharacter: character,
+      playerInput: 'I cast Mage Armor on myself.',
+      reply: castReply('You cast Mage Armor on yourself. A protective force surrounds you.'),
+    });
+    expect(turn.status).toBe(200);
+    expect((await ledgersOf(character.id)).slots).toEqual([
+      expect.objectContaining({ spellLevel: 1, usedSlots: armored ? 0 : 1 }),
+    ]);
+    if (armored) {
+      expect(JSON.parse(String(turn.body.text)).text).toBe(
+        'Mage Armor has no effect while you wear armor.',
+      );
+      return;
+    }
+    const [stats] = await database.select({ ac: characterStats.armorClass })
+      .from(characterStats).where(eq(characterStats.characterId, character.id));
+    expect(stats?.ac).toBe(15);
+    const { RestService } = await import('../rest-service.js');
+    await RestService.takeLongRest(character.id, userId);
+    const [rested] = await database.select({ ac: characterStats.armorClass })
+      .from(characterStats).where(eq(characterStats.characterId, character.id));
+    expect(rested?.ac).toBe(12);
+  });
+
   test('#1872: a story cast that spends a slot prints its engine line, and a retry prints it once', async () => {
     const character = await wizardWithSlots(0, 2);
     const before = await storyCastLines();

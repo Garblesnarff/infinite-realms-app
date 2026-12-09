@@ -60,6 +60,9 @@ export interface ArmorClassOptions {
    * shared/class-feature-choices.ts).
    */
   draconicResilience?: boolean;
+  mageArmor?: boolean;
+  barbarianUnarmoredBonus?: number;
+  monkUnarmoredBonus?: number;
 }
 
 /** Unarmoured AC before any dexterity bonus (PHB pg. 14). */
@@ -227,11 +230,13 @@ export function describeArmorClass(
   const dexterityBonus = armor
     ? dexterityBonusFor(armor.category, dexterityModifier)
     : dexterityModifier;
-  const base = armor
-    ? armor.base
-    : options.draconicResilience
+  const base = armor?.base ?? Math.max(
+    options.draconicResilience || options.mageArmor
       ? DRACONIC_RESILIENCE_ARMOR_CLASS
-      : UNARMORED_ARMOR_CLASS;
+      : UNARMORED_ARMOR_CLASS,
+    UNARMORED_ARMOR_CLASS + (options.barbarianUnarmoredBonus ?? 0),
+    UNARMORED_ARMOR_CLASS + (shieldBonus ? 0 : (options.monkUnarmoredBonus ?? 0)),
+  );
 
   return {
     armorClass:

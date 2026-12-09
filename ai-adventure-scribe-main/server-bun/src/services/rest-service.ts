@@ -867,6 +867,8 @@ export class RestService {
       );
       // #170: clear the conditions a long rest clears, server-side, so both
       // rest paths clear the same conditions.
+      const { endMageArmorOnLongRest } = await import('./character/character-armor-class.js');
+      await endMageArmorOnLongRest(characterId);
       await this.clearLongRestConditions(
         characterId,
         activeParticipants.map((participant) => participant.id),

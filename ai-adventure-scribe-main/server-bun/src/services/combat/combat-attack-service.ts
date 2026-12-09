@@ -1695,6 +1695,18 @@ export class CombatAttackService {
       slotLevel,
       casterHidden,
     } = await this.prepareSpellCast(encounterId, input, userId);
+    if (spell.id === 'mage-armor') {
+      const targetCharacterId = allParticipantDataMap.get(targetIds[0] ?? '')?.participant.characterId;
+      const { canReceiveMageArmor, MAGE_ARMOR_ARMORED_LINE } = await import('../character/character-armor-class.js');
+      if (targetIds.length !== 1 || !targetCharacterId) {
+        throw new BusinessLogicError('Mage Armor requires one character target.');
+      }
+      if (!(await canReceiveMageArmor(targetCharacterId))) {
+        throw new BusinessLogicError(MAGE_ARMOR_ARMORED_LINE, {
+          reason: 'mage_armor_requires_unarmored_target',
+        });
+      }
+    }
     // #754: Hex curses one creature; refuse a multi-target cast before anything is spent.
     if (spell.id === 'hex' && targetIds.length !== 1) {
       throw new BusinessLogicError(`Spell refused: ${spell.name} targets exactly one creature`, {
@@ -1988,6 +2000,10 @@ export class CombatAttackService {
         // path above already claimed the action and, when the spell has a level, the slot.
         // Concentration starts on return when the spell requires it. Nothing is wounded.
         if (isPlayerCombatUtilitySpell(spell)) {
+          if (spell.id === 'mage-armor' && targetParticipant.characterId) {
+            const { applyMageArmor } = await import('../character/character-armor-class.js');
+            await applyMageArmor(targetParticipant.characterId);
+          }
           return {
             hit: true,
             targetAC: 0,
