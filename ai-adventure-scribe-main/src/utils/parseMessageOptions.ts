@@ -317,12 +317,18 @@ const OBJECT_VERBS = new Set([
   'ask',
   'asks',
   'asked',
+  'carry',
+  'carries',
+  'carried',
   'catch',
   'catches',
   'caught',
   'defend',
   'defends',
   'defended',
+  'drag',
+  'drags',
+  'dragged',
   'find',
   'finds',
   'found',
@@ -335,6 +341,9 @@ const OBJECT_VERBS = new Set([
   'give',
   'gives',
   'gave',
+  'grab',
+  'grabs',
+  'grabbed',
   'guide',
   'guides',
   'guided',
@@ -357,6 +366,9 @@ const OBJECT_VERBS = new Set([
   'left',
   'let',
   'lets',
+  'lift',
+  'lifts',
+  'lifted',
   'make',
   'makes',
   'made',
@@ -372,9 +384,15 @@ const OBJECT_VERBS = new Set([
   'protect',
   'protects',
   'protected',
+  'pull',
+  'pulls',
+  'pulled',
   'push',
   'pushes',
   'pushed',
+  'rescue',
+  'rescues',
+  'rescued',
   'save',
   'saves',
   'saved',
@@ -402,8 +420,8 @@ const OBJECT_VERBS = new Set([
   'trust',
   'trusts',
   'trusted',
-  'thank',
   'thanks',
+  'thanked',
   'watch',
   'watches',
   'watched',
@@ -429,6 +447,8 @@ function isObjectPosition(text: string, offset: number): boolean {
 }
 
 function replaceYouPronoun(match: string, offset: number, source: string): string {
+  if (/\bthank\s+$/i.test(source.slice(0, offset))) return match;
+
   if (isObjectPosition(source, offset)) {
     return match === 'You' ? 'Me' : 'me';
   }
