@@ -291,14 +291,14 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
         {groupedMessages.map((group, groupIndex) => (
           <div
             key={`group-${groupIndex}`}
-            className={`flex ${group.isPlayer ? 'justify-end' : 'justify-start'} group`}
+            className={`ir-ts-group ${group.isPlayer ? 'ir-ts-group--player justify-end' : 'ir-ts-group--dm justify-start'} flex group`}
           >
             <div
               className={`flex max-w-[90%] ${group.isPlayer ? 'flex-row-reverse' : 'flex-row'} items-start`}
             >
               {/* Avatar for first message in group */}
               {group.isCompanion ? (
-                <div className="flex-shrink-0 mr-3 mb-2">
+                <div className="ir-ts-avatar flex-shrink-0 mr-3 mb-2">
                   <div
                     className="w-10 h-10 rounded-full flex items-center justify-center text-sm font-medium bg-infinite-teal/20 text-infinite-teal border-2 border-infinite-teal/50"
                     aria-hidden
@@ -309,7 +309,7 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
                   </div>
                 </div>
               ) : !group.isPlayer ? (
-                <div className="flex-shrink-0 mr-3 mb-2">
+                <div className="ir-ts-avatar flex-shrink-0 mr-3 mb-2">
                   <div
                     className="w-10 h-10 rounded-full flex items-center justify-center text-sm font-medium bg-primary text-primary-foreground"
                     aria-hidden
@@ -318,7 +318,7 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
                   </div>
                 </div>
               ) : (
-                <div className="flex-shrink-0 ml-3 mb-2">
+                <div className="ir-ts-avatar flex-shrink-0 ml-3 mb-2">
                   {group.messages[0].characterAvatar ? (
                     <img
                       src={group.messages[0].characterAvatar}

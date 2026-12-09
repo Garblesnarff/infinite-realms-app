@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from 'react';
 
 import { useOptionalCharacter } from '@/contexts/CharacterContext';
+import { CoinFace } from '@/features/game-session/components/game/table/TableMaterials';
 import { useInspirationArmed } from '@/features/game-session/contexts/inspiration-armed-context';
 
 /**
@@ -19,6 +20,8 @@ export interface InspirationCoinFaceProps {
   ariaLabel?: string;
   onClick?: () => void;
   children?: ReactNode;
+  /** Explore board: the gold coin with a star and a hint line under the label (Table look). */
+  hint?: string;
 }
 
 /**
@@ -33,6 +36,7 @@ export function InspirationCoinFace({
   ariaLabel,
   onClick,
   children,
+  hint,
 }: InspirationCoinFaceProps): ReactElement {
   const className = hasInspiration
     ? `inline-flex min-h-11 min-w-11 items-center gap-1.5 rounded-full border border-[color:var(--ir-brass-3)] bg-[linear-gradient(var(--ir-brass-1),var(--ir-brass-2))] px-3 text-sm font-semibold text-[color:var(--ir-brass-ink)] ${
@@ -42,16 +46,30 @@ export function InspirationCoinFace({
       }`
     : 'inline-flex min-h-11 min-w-11 cursor-not-allowed items-center gap-1.5 rounded-full border border-[color:var(--ir-wax-slate)] bg-[color:var(--ir-wax-slate)] px-3 text-sm font-semibold text-[color:var(--ir-parchment-1)] opacity-70';
 
-  const content = (
-    <>
-      <span aria-hidden="true">✦</span>
-      {children}
-    </>
-  );
+  const content =
+    hint === undefined ? (
+      <>
+        <span aria-hidden="true">✦</span>
+        {children}
+      </>
+    ) : (
+      <>
+        <span aria-hidden="true" className="ir-ts-coin-star">
+          ✦
+        </span>
+        <span aria-hidden="true" className="ir-ts-coin-face">
+          <CoinFace />
+        </span>
+        <span className="ir-ts-coin-label">{children}</span>
+        <span className="ir-ts-coin-hint">{hint}</span>
+      </>
+    );
+  const tableClass =
+    hint === undefined ? '' : ` ir-ts-coin${armed && !readOnly ? ' ir-ts-coin--armed' : ''}`;
 
   if (readOnly) {
     return (
-      <div className={className} aria-label={ariaLabel}>
+      <div className={`${className}${tableClass}`} aria-label={ariaLabel}>
         {content}
       </div>
     );
@@ -60,7 +78,7 @@ export function InspirationCoinFace({
   return (
     <button
       type="button"
-      className={className}
+      className={`${className}${tableClass}`}
       aria-pressed={armed}
       aria-label={ariaLabel}
       disabled={!hasInspiration}
@@ -89,6 +107,13 @@ export function InspirationCoin(): ReactElement | null {
           : 'No Inspiration'
       }
       onClick={() => (armed ? disarm() : arm())}
+      hint={
+        hasInspiration
+          ? armed
+            ? 'Ready for this roll'
+            : 'Spend it on one attack, save or check'
+          : 'The DM can award it again.'
+      }
     >
       Inspiration{armed ? ' · armed' : ''}
     </InspirationCoinFace>

@@ -140,6 +140,74 @@ for (const width of [1280, 390]) {
   });
 }
 
+for (const { width, height } of [
+  { width: 390, height: 844 },
+  { width: 1280, height: 720 },
+]) {
+  test(`the Explore board keeps pending roll controls reachable at ${width}×${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await stubSession(page);
+    const place = 'The Observatory Beyond the Shattered Bridge of the Northern Reach';
+    const url = new URL('/e2e/table-game-layout.html', layoutUrl);
+    url.search = new URLSearchParams({ roll: 'true', party: 'true', place }).toString();
+    await page.goto(url.toString());
+
+    const card = page.getByTestId('dice-roll-request');
+    const roll = card.getByRole('button', { name: /^roll .* for strength \(athletics\)$/i });
+    await expect(roll).toBeVisible();
+    for (const control of [
+      card.getByRole('switch', { name: /^Show target numbers: (On|Off)$/ }),
+      card.getByRole('button', { name: /^enable advantage$/i }),
+      card.getByRole('button', { name: /^enable disadvantage$/i }),
+      card.getByRole('button', {
+        name: 'Enter my own roll: roll physical dice and enter result manually',
+      }),
+      card.getByRole('button', { name: 'Dismiss roll request' }),
+      roll,
+    ]) {
+      await control.click({ trial: true });
+    }
+
+    const header = page.getByTestId('table-screen-header');
+    await expect(header.getByText('The Scholar', { exact: true })).toBeVisible();
+    await expect(header.getByText('Mira Stone', { exact: true })).toBeVisible();
+    await expect(header.getByText('Tamsin Reed', { exact: true })).toBeVisible();
+    await expect(header.getByText(place, { exact: true })).toBeVisible();
+    await expect(page.locator('rect[filter="url(#ir-woodgrain)"]')).toHaveCount(
+      width >= 1280 ? 1 : 0,
+    );
+
+    if (width === 1280) {
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const story = await page.getByTestId('story-box').evaluate((element) => element.clientHeight);
+      expect(story).toBeGreaterThanOrEqual(height * 0.55);
+      const plaque = header.getByText(place, { exact: true });
+      expect(
+        await plaque.evaluate((element) => {
+          const text = document.createRange();
+          text.selectNodeContents(element);
+          const bounds = text.getBoundingClientRect();
+          const panel = element.closest('section, button')?.getBoundingClientRect();
+          return !!panel && bounds.right <= panel.right && bounds.bottom <= panel.bottom;
+        }),
+      ).toBe(true);
+      expect(
+        await header.locator('.ir-ts-panel--right').evaluate((panel) =>
+          [...panel.querySelectorAll('.ir-ts-party-member')].every((row) => {
+            const bounds = row.getBoundingClientRect();
+            const backing = panel.getBoundingClientRect();
+            return bounds.top >= backing.top && bounds.bottom <= backing.bottom;
+          }),
+        ),
+      ).toBe(true);
+      console.log(`Story height at ${width}×${height}: ${story}px`);
+    }
+    await page.screenshot({ path: test.info().outputPath('screen.png'), animations: 'disabled' });
+  });
+}
+
 test('the check card hides the target until the player turns it on', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await page.addInitScript(() => localStorage.setItem('ui:showTargetNumbers:v1', 'off'));

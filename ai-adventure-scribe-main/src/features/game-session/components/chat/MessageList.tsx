@@ -206,7 +206,7 @@ export const MessageList: React.FC<MessageListProps> = React.memo(
         {/* Outside the scrolling log. The log pins to the newest line, which hid this note. */}
         <AiVoiceNotice />
         <div
-          className="ir-parchment ir-parchment-edge chat-scroll parchment-panel flex-1 min-h-0 min-w-0 max-w-full space-y-6 overflow-x-hidden overflow-y-auto bg-gradient-to-b from-background/50 to-background/30 px-4 py-4 md:px-6 md:py-6"
+          className="ir-ts-page ir-parchment ir-parchment-edge chat-scroll parchment-panel flex-1 min-h-0 min-w-0 max-w-full space-y-6 overflow-x-hidden overflow-y-auto bg-gradient-to-b from-background/50 to-background/30 px-4 py-4 md:px-6 md:py-6"
           role="log"
           aria-live="polite"
           ref={messagesRef}
