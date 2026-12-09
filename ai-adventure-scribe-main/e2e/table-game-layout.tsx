@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { HelmetProvider } from 'react-helmet-async';
@@ -16,6 +17,9 @@ import { userDataApi } from '../src/services/user-data-api';
 import { setRngSeed } from '../src/utils/rng';
 import '../src/index.css';
 
+const params = new URLSearchParams(window.location.search);
+const place = params.get('place');
+
 const story = [
   ['dm', 'The rope hangs over a dark chasm.'],
   ['player', 'I test the rope.'],
@@ -30,7 +34,7 @@ const story = [
   message,
   timestamp: `2026-11-05T00:00:0${index}.000Z`,
   sequence_number: index + 1,
-  context: {},
+  context: index === 0 && place ? { location: place } : {},
 }));
 story.push(
   {
@@ -73,6 +77,21 @@ const asyncNoop = async (): Promise<void> => {};
 document.body.classList.add('ir-table-look');
 
 function Fixture(): React.JSX.Element {
+  const queryClient = useQueryClient();
+  React.useEffect(() => {
+    if (!params.has('party')) return;
+    queryClient.setQueryData(['session-companions', null], {
+      companions: ['Mira Stone', 'Tamsin Reed'].map((name, index) => ({
+        id: `companion-${index}`,
+        characterId: `fixture-companion-${index}`,
+        name,
+        class: 'Fighter',
+        level: 1,
+        portraitUrl: null,
+        controller: 'ai',
+      })),
+    });
+  }, [queryClient]);
   const { requestDiceRoll } = useGame();
   const { dispatch: campaignDispatch } = useCampaign();
   const { startCombat } = useCombat();

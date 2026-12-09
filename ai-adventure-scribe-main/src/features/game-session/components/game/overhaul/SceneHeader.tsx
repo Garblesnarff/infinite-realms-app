@@ -53,7 +53,7 @@ export const SceneHeader: React.FC<{
     </div>
     {/* Explore board: three DM-screen panels over the felt. From 1280 px they fold (ir-table-screen.css). */}
     <div className="ir-ts-screen relative mx-auto hidden w-full min-w-0 gap-1 p-2 max-[699px]:gap-0 max-[699px]:p-1 [body.ir-table-look_&]:grid [body.ir-table-look_&]:grid-cols-2 min-[700px]:[body.ir-table-look_&]:grid-cols-3 xl:[body.ir-table-look_&]:flex xl:[body.ir-table-look_&]:max-w-[min(940px,calc(100%-380px))] xl:[body.ir-table-look_&]:justify-center xl:[body.ir-table-look_&]:gap-0 xl:[body.ir-table-look_&]:p-0">
-      <section className="ir-ts-panel ir-ts-panel--left flex min-w-0 flex-col items-center justify-center gap-1.5 px-3 py-2 text-center max-[699px]:flex-row max-[699px]:justify-between max-[699px]:gap-2 max-[699px]:px-2 max-[699px]:py-1 xl:h-40 xl:w-[290px] xl:shrink xl:p-3.5">
+      <section className="ir-ts-panel ir-ts-panel--left flex min-w-0 flex-col items-center justify-center gap-1.5 px-3 py-2 text-center max-[699px]:flex-row max-[699px]:justify-between max-[699px]:gap-2 max-[699px]:px-2 max-[699px]:py-1 xl:min-h-40 xl:w-[290px] xl:shrink xl:p-3.5">
         <svg
           className="hidden shrink-0 xl:block"
           width="46"
@@ -85,7 +85,7 @@ export const SceneHeader: React.FC<{
         onOpenMap={onOpenMap}
         onOpenFightBoard={onOpenFightBoard}
       />
-      <section className="ir-ts-panel ir-ts-panel--right flex min-w-0 flex-col justify-center gap-2.5 px-3 py-2 text-[#eaeefa] max-[699px]:col-span-2 max-[699px]:max-h-24 max-[699px]:flex-row max-[699px]:flex-wrap max-[699px]:items-center max-[699px]:justify-between max-[699px]:gap-2 max-[699px]:overflow-y-auto max-[699px]:px-2 max-[699px]:py-1 xl:h-40 xl:w-[290px] xl:shrink xl:px-6 xl:py-[18px]">
+      <section className="ir-ts-panel ir-ts-panel--right flex min-w-0 flex-col justify-center gap-2.5 px-3 py-2 text-[#eaeefa] max-[699px]:col-span-2 max-[699px]:max-h-24 max-[699px]:flex-row max-[699px]:flex-wrap max-[699px]:items-center max-[699px]:justify-between max-[699px]:gap-2 max-[699px]:overflow-y-auto max-[699px]:px-2 max-[699px]:py-1 xl:min-h-40 xl:w-[290px] xl:shrink xl:px-6 xl:py-[18px]">
         <div className="flex items-center justify-between gap-2 max-[699px]:contents">
           <p className="ir-display text-[11px] tracking-[0.16em] text-[#d5b070] max-[699px]:hidden">
             THE TABLE
@@ -103,7 +103,7 @@ export const SceneHeader: React.FC<{
               key={member.id}
               className="flex min-w-0 flex-1 flex-col gap-1.5 max-[699px]:min-w-[160px] xl:flex-none"
             >
-              <p className="flex items-center justify-between gap-2 [font-family:'EB_Garamond',Georgia,serif] text-[17px]">
+              <p className="ir-ts-party-member flex items-center justify-between gap-2 [font-family:'EB_Garamond',Georgia,serif] text-[17px]">
                 <span className="flex min-w-0 items-center gap-2">
                   <TableImage
                     src={tableImageUrl(member.avatarUrl ?? null, 72, 72)}
@@ -122,7 +122,7 @@ export const SceneHeader: React.FC<{
                   />
                   <span className="break-words">{member.name}</span>
                 </span>
-                <span className="shrink-0 font-semibold tabular-nums text-[#6cc494]">
+                <span className="ir-ts-party-hp shrink-0 font-semibold tabular-nums text-[#6cc494]">
                   {hasHp ? `${member.currentHp} / ${member.maxHp}` : 'HP unavailable'}
                 </span>
               </p>
@@ -165,7 +165,7 @@ export const SceneHeader: React.FC<{
 );
 
 const PLAQUE_CLASS =
-  'ir-ts-panel ir-ts-panel--center relative z-[1] flex min-w-0 flex-col items-center justify-center gap-1 px-3 py-2 text-center text-[#f6e3b8] max-[699px]:flex-row max-[699px]:items-baseline max-[699px]:justify-between max-[699px]:gap-2 max-[699px]:px-2 max-[699px]:py-1 xl:h-[170px] xl:w-[340px] xl:shrink xl:p-4';
+  'ir-ts-panel ir-ts-panel--center relative z-[1] flex min-w-0 flex-col items-center justify-center gap-1 px-3 py-2 text-center text-[#f6e3b8] max-[699px]:flex-row max-[699px]:items-baseline max-[699px]:justify-between max-[699px]:gap-2 max-[699px]:px-2 max-[699px]:py-1 xl:min-h-[170px] xl:w-[340px] xl:shrink xl:p-4';
 
 /**
  * The middle plaque: `EXPLORING · <place>` or the fight round. #1754: on a starter campaign it
@@ -195,7 +195,7 @@ function PlacePlaque({
       <section className={PLAQUE_CLASS}>
         <p className="ir-ts-plaque shrink-0 uppercase">{status}</p>
         {place && (
-          <p className="ir-display min-w-0 max-w-full truncate text-lg font-black text-[#f3deb0] [text-shadow:0_0_18px_rgba(213,176,112,0.55)] max-[699px]:text-sm xl:text-[34px] xl:leading-[1.1]">
+          <p className="ir-ts-place ir-display min-w-0 max-w-full truncate text-lg font-black text-[#f3deb0] [text-shadow:0_0_18px_rgba(213,176,112,0.55)] max-[699px]:text-sm xl:text-[34px] xl:leading-[1.1]">
             {place}
           </p>
         )}
@@ -222,7 +222,7 @@ function PlacePlaque({
     >
       <span className="ir-ts-plaque block shrink-0 uppercase">{status}</span>
       {place && (
-        <span className="ir-display block min-w-0 max-w-full truncate text-lg font-black text-[#f3deb0] [text-shadow:0_0_18px_rgba(213,176,112,0.55)] max-[699px]:text-sm xl:text-[34px] xl:leading-[1.1]">
+        <span className="ir-ts-place ir-display block min-w-0 max-w-full truncate text-lg font-black text-[#f3deb0] [text-shadow:0_0_18px_rgba(213,176,112,0.55)] max-[699px]:text-sm xl:text-[34px] xl:leading-[1.1]">
           {place}
         </span>
       )}

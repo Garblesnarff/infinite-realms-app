@@ -110,6 +110,7 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
     const handleRailOverStoryClose = useCallback((): void => {
       setTableDrawerOpen(false);
     }, []);
+    const showTableTexture = useMediaQuery('(min-width: 1280px)');
     const tableDesktop = useMediaQuery(RAILS_SIDE_BY_SIDE);
     const mapInRail = !tableLeftHidden && tableDesktop;
     // #2517: when the character falls, the end state is the whole page — the
@@ -165,7 +166,7 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
       >
         {/* Explore board: walnut table, candle and the SVG filters every parchment sheet uses. */}
         <TableDefs />
-        <TableBackdrop />
+        <TableBackdrop textured={showTableTexture} />
         {/* Scene background layer */}
         {currentBackgroundUrl && (
           <div
@@ -216,7 +217,7 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
           >
             <div
               key={sessionId}
-              className={`grid relative isolate transition-all duration-300 ease-in-out flex-1 min-h-0 gap-2 md:gap-3 items-stretch ${
+              className={`ir-ts-game-grid grid relative transition-all duration-300 ease-in-out flex-1 min-h-0 gap-2 md:gap-3 items-stretch ${
                 isFallen
                   ? 'grid-cols-1 w-full'
                   : tableLeftHidden
@@ -225,7 +226,12 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
               }`}
             >
               {/* The felt starts under the DM screen, so the panels overlap its top edge. */}
-              {!isFallen && <TableFelt className="-z-10 inset-0 hidden lg:block lg:-top-10" />}
+              {!isFallen && (
+                <TableFelt
+                  textured={showTableTexture}
+                  className="-z-10 inset-0 hidden lg:block lg:-top-10"
+                />
+              )}
               {/* Left Campaign Panel */}
               {!isFallen && leftPanel}
 

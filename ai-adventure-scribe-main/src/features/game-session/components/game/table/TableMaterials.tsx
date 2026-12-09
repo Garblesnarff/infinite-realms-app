@@ -4,7 +4,7 @@ import '@/styles/ir-table-screen.css';
 
 /**
  * The Table materials from the Explore board (docs/design/canvas/Explore.dc.html): SVG filters
- * for wood grain, paper grain, stains and torn (deckle) edges, the candle and the coin.
+ * for wood grain, paper grain and torn (deckle) edges, the candle and the coin.
  * Mount <TableDefs /> once per screen; the ids are prefixed `ir-` so they cannot clash.
  * Filters go only on empty backing layers, never on text or on a scroll container.
  */
@@ -26,13 +26,6 @@ export const TableDefs: React.FC = () => (
           stitchTiles="stitch"
         />
         <feColorMatrix type="saturate" values="0" />
-      </filter>
-      <filter id="ir-stain" x="0" y="0" width="100%" height="100%">
-        <feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="5" seed="4" />
-        <feColorMatrix
-          type="matrix"
-          values="0 0 0 0 0.42  0 0 0 0 0.27  0 0 0 0 0.10  0.95 0 0 0 -0.43"
-        />
       </filter>
       <filter id="ir-deckle" x="-3%" y="-3%" width="106%" height="106%">
         <feTurbulence
@@ -135,12 +128,12 @@ const FilterFill: React.FC<{ filter: string; className?: string }> = ({ filter, 
 );
 
 /** Walnut table, vignette and candle glow behind the whole screen. */
-export const TableBackdrop: React.FC = () => (
+export const TableBackdrop: React.FC<{ textured: boolean }> = ({ textured }) => (
   <div
     className="ir-ts-backdrop pointer-events-none absolute inset-0 overflow-hidden"
     aria-hidden="true"
   >
-    <FilterFill filter="ir-woodgrain" />
+    {textured && <FilterFill filter="ir-woodgrain" />}
     <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_55%,transparent_40%,rgba(0,0,0,0.55)_100%)]" />
     <div className="ir-ts-flicker absolute -left-64 -top-80 h-[700px] w-[700px] rounded-full bg-[radial-gradient(circle,rgba(255,186,96,0.32)_0%,rgba(255,160,70,0.13)_35%,transparent_68%)]" />
     <TableCandle />
@@ -218,36 +211,16 @@ export const TableCandle: React.FC = () => (
 );
 
 /** The navy felt of the DM screen: radial navy, paper grain, a dashed stitch inside the edge. */
-export const TableFelt: React.FC<{ className?: string }> = ({ className }) => (
+export const TableFelt: React.FC<{ textured: boolean; className?: string }> = ({
+  textured,
+  className,
+}) => (
   <div className={`ir-ts-felt pointer-events-none absolute ${className ?? ''}`} aria-hidden="true">
-    <FilterFill filter="ir-noise" className="rounded-[24px] opacity-[0.22] mix-blend-overlay" />
+    {textured && (
+      <FilterFill filter="ir-noise" className="rounded-[24px] opacity-[0.22] mix-blend-overlay" />
+    )}
     <div className="absolute inset-3 rounded-2xl border-[1.5px] border-dashed border-[rgba(213,176,112,0.28)]" />
   </div>
-);
-
-type ParchmentTone = 'page' | 'card' | 'map';
-
-/**
- * The backing of a parchment sheet: torn edges, stains and a warm inner shadow. It is an empty
- * absolute layer; put it first inside a `relative` box and the content after it.
- */
-export const ParchmentBacking: React.FC<{ tone?: ParchmentTone }> = ({ tone = 'card' }) => (
-  <>
-    <div
-      className={`ir-ts-paper ir-ts-paper--${tone} pointer-events-none absolute inset-0`}
-      aria-hidden="true"
-    />
-    <FilterFill
-      filter="ir-stain"
-      className={`mix-blend-multiply ${tone === 'page' ? 'opacity-90' : tone === 'map' ? 'opacity-70' : ''}`}
-    />
-    {tone === 'page' && (
-      <div
-        className="pointer-events-none absolute inset-0 rounded shadow-[inset_0_0_50px_rgba(120,80,30,0.35)]"
-        aria-hidden="true"
-      />
-    )}
-  </>
 );
 
 /** The Inspiration coin face (board: 64 px, gold with a star). */

@@ -163,22 +163,6 @@ body.ir-table-look .ir-ts-felt {
     inset 0 0 0 2px rgba(0, 0, 0, 0.4);
 }
 
-/* 3. Parchment: the torn edge is an SVG displacement filter on the backing layer only. */
-body.ir-table-look .ir-ts-paper {
-  filter: url(#ir-deckle);
-  border-radius: 3px;
-}
-body.ir-table-look .ir-ts-paper--page {
-  background: linear-gradient(175deg, #f2e7cd 0%, #e8d8b4 60%, #dcc79c 100%);
-  border-radius: 4px;
-}
-body.ir-table-look .ir-ts-paper--card {
-  background: linear-gradient(170deg, #f1e6cb 0%, #e5d3ab 100%);
-}
-body.ir-table-look .ir-ts-paper--map {
-  background: linear-gradient(170deg, #efe3c4 0%, #dcc89c 100%);
-}
-
 /* 4. The DM screen: three panels over the top edge of the felt. The navy backing is a
  * ::before layer so it can fold in 3D while the text and controls on it stay flat and crisp. */
 body.ir-table-look .ir-ts-panel {
@@ -643,16 +627,6 @@ body.ir-table-look .ir-ts-coin-hint {
     flex-direction: column;
     gap: 4px;
   }
-  body.ir-table-look [data-testid='table-roll-slot'] > .ir-roll-tray-lid::before {
-    content: 'Dice tray';
-    font-family: 'Cinzel', Georgia, serif;
-    font-style: normal;
-    font-size: 13px;
-    font-weight: 700;
-    letter-spacing: 0.2em;
-    text-transform: uppercase;
-    color: #f3deb0;
-  }
 }
 @media (min-width: 1280px) {
   /* The tilted sheets need a little room, and must not give their columns a sideways scrollbar. */
@@ -661,5 +635,56 @@ body.ir-table-look .ir-ts-coin-hint {
     overflow-x: hidden;
     padding: 10px 8px 6px;
     margin: -10px -8px -6px;
+  }
+}
+
+@media (min-width: 1280px) {
+  body.ir-table-look .ir-ts-party-hp {
+    font-size: 13px;
+  }
+  body.ir-table-look .ir-ts-place {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: clamp(1.4rem, 2vw, 2.125rem);
+  }
+}
+
+@media (min-width: 1280px) and (max-height: 780px) {
+  body.ir-table-look .ir-ts-game-grid {
+    padding-block: 8px;
+    margin-bottom: 4px;
+  }
+  body.ir-table-look .ir-ts-composer-wrap {
+    padding-top: 4px;
+  }
+  body.ir-table-look .ir-app .ir-ts-composer-row textarea:disabled:placeholder-shown {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 16px;
+    height: 1.6em !important;
+  }
+  body.ir-table-look
+    [data-testid='table-roll-column']:has(.ir-stable-roll-slot:not(:empty))
+    .ir-ts-scene-wrap {
+    order: 1;
+  }
+  body.ir-table-look
+    [data-testid='table-roll-column']:has(.ir-stable-roll-slot:not(:empty))
+    .ir-ts-tray-head {
+    margin-top: 0;
+  }
+  body.ir-table-look .ir-ts-panel--right {
+    gap: 6px;
+    padding-block: 12px;
+  }
+  body.ir-table-look .ir-ts-party-member {
+    font-size: 15px;
+    line-height: 1.35;
+  }
+  body.ir-table-look .ir-app .ir-ts-composer-wrap .chat-composer {
+    padding-block: 0;
+  }
+  body.ir-table-look .ir-ts-tray-head + [data-testid='table-roll-slot'] {
+    flex-shrink: 0;
   }
 }
