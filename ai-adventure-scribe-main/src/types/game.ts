@@ -9,8 +9,6 @@ import type { ActionOption } from '@/utils/parseMessageOptions';
 
 export type SpeakerType = 'player' | 'dm' | 'system' | 'companion';
 
-export type SessionStatus = 'active' | 'expired' | 'ending';
-
 /**
  * Interface defining the structure of message context data
  * Must be compatible with Supabase's Json type

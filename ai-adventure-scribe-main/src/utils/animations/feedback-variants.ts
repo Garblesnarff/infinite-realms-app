@@ -54,19 +54,6 @@ export const hoverGlow = {
   },
 };
 
-export const hoverGlowGold = {
-  rest: {
-    boxShadow: '0 0 0 rgba(245, 158, 11, 0)',
-  },
-  hover: {
-    boxShadow: '0 0 20px rgba(245, 158, 11, 0.4)',
-    transition: {
-      duration: duration.normal,
-      ease: easing.ease,
-    },
-  },
-};
-
 /**
  * Success Celebrations
  * Use for achievements, level ups, quest completions
@@ -155,21 +142,6 @@ export const shimmer: Variants = {
 };
 
 /**
- * Typing Indicator Animation
- * Use for chat typing indicators
- */
-export const typingDot: Variants = {
-  typing: {
-    y: [0, -8, 0],
-    transition: {
-      duration: 0.6,
-      repeat: Infinity,
-      ease: 'easeInOut',
-    },
-  },
-};
-
-/**
  * Progress Bar Animation
  * Use for HP bars, XP bars, loading progress
  */
@@ -204,22 +176,6 @@ export const diceRoll: Variants = {
     transition: {
       duration: 0.3,
       ease: easing.easeBack as [number, number, number, number],
-    },
-  },
-};
-
-/**
- * Badge Notification Animation
- * Use for notification badges, status indicators
- */
-export const badgePulse: Variants = {
-  pulse: {
-    scale: [1, 1.2, 1],
-    opacity: [1, 0.8, 1],
-    transition: {
-      duration: 1.5,
-      repeat: Infinity,
-      ease: 'easeInOut',
     },
   },
 };

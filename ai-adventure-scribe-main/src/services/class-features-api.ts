@@ -1,5 +1,3 @@
-import type { Character } from '@/types/character';
-
 import { fetchWithAuth } from '@/infrastructure/api/rest-client';
 
 /** Library row joined onto a granted feature (`class_features_library`). */
@@ -66,22 +64,6 @@ export async function getCharacterSubclass(
   const body = (await response.json()) as { subclass?: { subclassName?: unknown } };
   const name = body.subclass?.subclassName;
   return typeof name === 'string' && name.trim() ? name.trim() : null;
-}
-
-export async function updateCharacterClassFeatures(
-  characterId: string,
-  classFeatures: Character['classFeatures'],
-): Promise<void> {
-  const response = await fetchWithAuth(`/v1/characters/${encodeURIComponent(characterId)}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ class_features: classFeatures }),
-  });
-
-  if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { error?: string } | null;
-    throw new Error(body?.error || `Class feature update failed with status ${response.status}`);
-  }
 }
 
 /** The body `POST .../features/:featureId/use` takes (#1233: `slotLevel` / `option`). */

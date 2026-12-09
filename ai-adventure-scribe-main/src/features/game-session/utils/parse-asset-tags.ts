@@ -75,10 +75,3 @@ export function parseAssetTags(content: string): ParsedAssets {
     assets: uniqueAssets,
   };
 }
-
-/**
- * Check if content contains any asset tags
- */
-export function hasAssetTags(content: string): boolean {
-  return ASSET_TAG_PATTERN.test(content);
-}

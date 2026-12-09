@@ -1,5 +1,5 @@
 import { armor } from './armor';
-import { allEquipment, resolveEquipmentById, resolveEquipmentByName } from './resolver';
+import { allEquipment, resolveEquipmentById } from './resolver';
 import { weapons } from './weapons';
 
 export { normalizeEquipmentLookupKey } from './resolver';
@@ -125,15 +125,6 @@ function equipmentOrPlaceholder(id: string, name: string): Equipment {
     cost: { amount: 0, currency: 'gp' },
     description: 'SRD starting equipment',
   };
-}
-
-/**
- * Resolve a template's human-readable equipment name to SRD data.
- * Unknown names are campaign content and are handled by starter seeding as
- * custom inventory items rather than being logged as SRD errors.
- */
-export function getEquipmentByName(name: string): Equipment | undefined {
-  return resolveEquipmentByName(name);
 }
 
 function expandOption(option: SrdOption): StartingEquipmentAlternative[] {
