@@ -21,6 +21,8 @@ export interface TableSettings {
   reduceMotion: ReduceMotion;
   /** Read by the chat reader (NpcRollSummary): when on, the Behind the Screen summary renders under its DM message. */
   showNPCRolls: boolean;
+  /** End session asks before it leaves. On by default so a click cannot end the game by accident. */
+  confirmBeforeLeaving: boolean;
 }
 
 export const DEFAULT_TABLE_SETTINGS: TableSettings = {
@@ -33,6 +35,7 @@ export const DEFAULT_TABLE_SETTINGS: TableSettings = {
   tableLook: true,
   reduceMotion: 'system',
   showNPCRolls: true,
+  confirmBeforeLeaving: true,
 };
 
 export const tableSettingsKey = (userId: string): string => `ir:table-settings:${userId}`;
@@ -85,6 +88,10 @@ export const readTableSettings = (userId: string): TableSettings => {
         typeof values.showNPCRolls === 'boolean'
           ? values.showNPCRolls
           : DEFAULT_TABLE_SETTINGS.showNPCRolls,
+      confirmBeforeLeaving:
+        typeof values.confirmBeforeLeaving === 'boolean'
+          ? values.confirmBeforeLeaving
+          : DEFAULT_TABLE_SETTINGS.confirmBeforeLeaving,
     };
   } catch {
     return { ...DEFAULT_TABLE_SETTINGS };

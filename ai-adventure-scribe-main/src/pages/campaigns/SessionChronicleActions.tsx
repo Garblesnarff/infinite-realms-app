@@ -1,5 +1,6 @@
 import React from 'react';
 
+import { chroniclePhase } from './chronicle-phase';
 import { type SessionListItem } from './SessionCard';
 import { planHasPaidFeatures } from '../../../shared/plan-features';
 
@@ -22,7 +23,13 @@ export const SessionChronicleActions: React.FC<SessionChronicleActionsProps> = (
   onViewChronicle,
   onGenerateChronicle,
 }) => {
-  const chronicle = session.session_chronicles?.[0];
+  const phase = chroniclePhase(session);
+  const chronicle =
+    phase === 'writing'
+      ? session.session_chronicles?.find((row) => row.status === 'generating')
+      : phase === 'ready'
+        ? session.session_chronicles?.find((row) => row.status === 'ready')
+        : undefined;
   const isPro = planHasPaidFeatures(userPlan);
   const [shareStatus, setShareStatus] = React.useState('');
   const [revoked, setRevoked] = React.useState(false);
@@ -71,7 +78,7 @@ export const SessionChronicleActions: React.FC<SessionChronicleActionsProps> = (
 
   return (
     <div className="mt-3 pt-3 border-t border-border">
-      {chronicle?.status === 'ready' ? (
+      {phase === 'ready' && chronicle ? (
         <div className="flex items-center gap-2 flex-wrap">
           <Button
             size="sm"
@@ -109,8 +116,10 @@ export const SessionChronicleActions: React.FC<SessionChronicleActionsProps> = (
             </span>
           )}
         </div>
-      ) : chronicle?.status === 'generating' ? (
-        <p className="text-xs text-infinite-gold animate-pulse">✨ Writing your chronicle...</p>
+      ) : phase === 'writing' ? (
+        <p role="status" className="text-xs text-infinite-gold">
+          Writing chronicle…
+        </p>
       ) : (
         <Button
           size="sm"

@@ -96,6 +96,13 @@ export const PlayerSettings: React.FC<PlayerSettingsProps> = ({ campaignId, rule
             checked={settings.diceSound}
             onChange={(checked) => updateSettings({ diceSound: checked })}
           />
+          <SettingSwitch
+            id="setting-confirm-leave"
+            label="Confirm before leaving"
+            description="Asks before End session. Your game is already saved."
+            checked={settings.confirmBeforeLeaving}
+            onChange={(checked) => updateSettings({ confirmBeforeLeaving: checked })}
+          />
           {/* Board draws a binary switch; the stored 'off' (opt out of the OS
               reduced-motion setting) is no longer settable here. Toggling the
               switch on then off writes 'system' — see the test pinning this. */}

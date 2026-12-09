@@ -3,13 +3,28 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 import { EndSessionButton } from './EndSessionButton';
 
+import {
+  DEFAULT_TABLE_SETTINGS,
+  tableSettingsKey,
+  writeTableSettings,
+} from '@/features/settings/table-settings';
+
 const mocks = vi.hoisted(() => ({ complete: vi.fn(), navigate: vi.fn() }));
 vi.mock('react-router-dom', () => ({ useNavigate: () => mocks.navigate }));
 vi.mock('@/services/user-data-api', () => ({ userDataApi: { completeSession: mocks.complete } }));
+vi.mock('@/contexts/AuthContext', () => ({
+  useOptionalAuth: () => ({ user: { id: 'user-a' } }),
+}));
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.localStorage.clear();
 });
+
+async function confirmEnd(): Promise<void> {
+  fireEvent.click(screen.getByRole('button', { name: 'End session' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'End this session' }));
+}
 
 it('ends the session and navigates to the hero game URL with no continue flag (#1703)', async () => {
   mocks.complete.mockResolvedValueOnce({});
@@ -21,7 +36,7 @@ it('ends the session and navigates to the hero game URL with no continue flag (#
       starterCampaignId="starter"
     />,
   );
-  fireEvent.click(screen.getByRole('button', { name: 'End session' }));
+  await confirmEnd();
   await waitFor(() => expect(mocks.complete).toHaveBeenCalledWith('session'));
   await waitFor(() =>
     expect(mocks.navigate).toHaveBeenCalledWith(
@@ -29,6 +44,42 @@ it('ends the session and navigates to the hero game URL with no continue flag (#
       { state: { sessionEnded: true } },
     ),
   );
+});
+
+it('asks before ending when Confirm before leaving is on, and Cancel stays in the game', async () => {
+  render(
+    <EndSessionButton
+      sessionId="session"
+      campaignId="campaign"
+      characterId="hero"
+      starterCampaignId="starter"
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'End session' }));
+  expect(await screen.findByText('End this session? Your game is saved.')).toBeInTheDocument();
+  expect(mocks.complete).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(mocks.complete).not.toHaveBeenCalled();
+  expect(mocks.navigate).not.toHaveBeenCalled();
+});
+
+it('ends immediately when Confirm before leaving is off', async () => {
+  writeTableSettings('user-a', { ...DEFAULT_TABLE_SETTINGS, confirmBeforeLeaving: false });
+  expect(window.localStorage.getItem(tableSettingsKey('user-a'))).toContain(
+    '"confirmBeforeLeaving":false',
+  );
+  mocks.complete.mockResolvedValueOnce({});
+  render(
+    <EndSessionButton
+      sessionId="session"
+      campaignId="campaign"
+      characterId="hero"
+      starterCampaignId={null}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'End session' }));
+  await waitFor(() => expect(mocks.complete).toHaveBeenCalledWith('session'));
+  expect(screen.queryByText('End this session? Your game is saved.')).not.toBeInTheDocument();
 });
 
 it('omits starterCampaign on custom campaigns and still uses no continue flag (#1703)', async () => {
@@ -41,7 +92,7 @@ it('omits starterCampaign on custom campaigns and still uses no continue flag (#
       starterCampaignId={null}
     />,
   );
-  fireEvent.click(screen.getByRole('button', { name: 'End session' }));
+  await confirmEnd();
   await waitFor(() => expect(mocks.complete).toHaveBeenCalledWith('session'));
   await waitFor(() =>
     expect(mocks.navigate).toHaveBeenCalledWith('/app/game/campaign?character=hero', {
@@ -60,7 +111,7 @@ it('reports an error and stays in the game if ending fails', async () => {
       starterCampaignId="starter"
     />,
   );
-  fireEvent.click(screen.getByRole('button', { name: 'End session' }));
+  await confirmEnd();
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not end session');
   expect(mocks.navigate).not.toHaveBeenCalled();
 });

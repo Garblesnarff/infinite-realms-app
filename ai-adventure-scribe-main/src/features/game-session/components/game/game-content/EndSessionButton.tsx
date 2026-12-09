@@ -1,7 +1,18 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import { useTableSettings } from '@/features/settings/useTableSettings';
 import { userDataApi } from '@/services/user-data-api';
 
 export interface EndSessionTarget {
@@ -35,6 +46,8 @@ export function EndSessionButton({
   starterCampaignId: string | null;
 }): React.ReactElement {
   const navigate = useNavigate();
+  const { settings } = useTableSettings();
+  const [confirmOpen, setConfirmOpen] = React.useState(false);
   const [ending, setEnding] = React.useState(false);
   const [error, setError] = React.useState(false);
 
@@ -60,10 +73,32 @@ export function EndSessionButton({
         size="sm"
         variant="outline"
         disabled={ending}
-        onClick={() => void endSession()}
+        onClick={() => {
+          if (settings.confirmBeforeLeaving) setConfirmOpen(true);
+          else void endSession();
+        }}
       >
         {ending ? 'Ending session…' : 'End session'}
       </Button>
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>End this session? Your game is saved.</AlertDialogTitle>
+            <AlertDialogDescription>Cancel keeps you in this session.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setConfirmOpen(false);
+                void endSession();
+              }}
+            >
+              End this session
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {error && <span role="alert">Could not end session. Please try again.</span>}
     </>
   );

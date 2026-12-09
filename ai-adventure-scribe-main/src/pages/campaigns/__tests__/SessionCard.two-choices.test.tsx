@@ -54,6 +54,58 @@ describe('SessionCard: Start new session and Resume session (#1669)', () => {
     expect(screen.queryByRole('button', { name: 'Start new session' })).not.toBeInTheDocument();
   });
 
+  it('shows only Writing chronicle… while the chronicle is being written', () => {
+    const writing: SessionListItem = {
+      ...ended,
+      session_chronicles: [
+        { id: 'chron-1', status: 'generating', chapter_title: null, share_token: null },
+      ],
+    };
+    render(
+      <SessionCard
+        session={writing}
+        displaySessionNumber={20}
+        expired={false}
+        onContinue={vi.fn()}
+        canResume
+        onResume={vi.fn()}
+        onViewChronicle={vi.fn()}
+        onGenerateChronicle={vi.fn()}
+        userPlan="pro"
+      />,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Writing chronicle…');
+    expect(screen.queryByRole('button', { name: /Read Chronicle/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Generate Chronicle/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Resume session' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start new session' })).not.toBeInTheDocument();
+  });
+
+  it('shows Read Chronicle and not Generate once the chronicle is ready', () => {
+    const ready: SessionListItem = {
+      ...ended,
+      session_chronicles: [
+        { id: 'chron-1', status: 'ready', chapter_title: 'Chapter', share_token: null },
+      ],
+    };
+    render(
+      <SessionCard
+        session={ready}
+        displaySessionNumber={20}
+        expired={false}
+        onContinue={vi.fn()}
+        canResume
+        onResume={vi.fn()}
+        onViewChronicle={vi.fn()}
+        userPlan="pro"
+      />,
+    );
+    expect(screen.getByRole('button', { name: /Read Chronicle/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Generate Chronicle/ })).not.toBeInTheDocument();
+    expect(screen.queryByText('Writing chronicle…')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Resume session' })).toBeInTheDocument();
+  });
+
   it('never offers Resume for a session that is still active', () => {
     const active: SessionListItem = { ...ended, id: 's-active', status: 'active', end_time: null };
     render(
