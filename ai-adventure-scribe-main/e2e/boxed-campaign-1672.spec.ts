@@ -70,15 +70,23 @@ test('abyssal card prints "+1" and the squeezed level', async ({ page }) => {
 });
 
 for (const width of [342, 848]) {
-  test(`hero row at ${width}px shows an edge fade on the cut side`, async ({ page }) => {
-    const row = page.locator(`[data-fan="${width}"] [role="group"]`);
-    const fadeLeft = page.locator(`[data-fan="${width}"] [data-testid="hero-row-fade-left"]`);
-    const fadeRight = page.locator(`[data-fan="${width}"] [data-testid="hero-row-fade-right"]`);
-    await expect(fadeRight).toBeVisible();
-    await expect(fadeLeft).toHaveCount(0);
-    await row.evaluate((el) => el.scrollTo({ left: el.scrollWidth, behavior: 'instant' }));
-    await expect(fadeLeft).toBeVisible();
-    await expect(fadeRight).toHaveCount(0);
+  test(`hero row at ${width}px keeps every card inside the row`, async ({ page }) => {
+    const fan = page.locator(`[data-fan="${width}"]`);
+    const buttons = fan.getByRole('button', { name: /^Choose / });
+    await expect(buttons).toHaveCount(5);
+    await expect(fan.locator('[data-testid="hero-row-fade-right"]')).toHaveCount(0);
+    await expect(fan.locator('[data-testid="hero-row-fade-left"]')).toHaveCount(0);
+    const clipped = await fan.evaluate((root) => {
+      const box = root.getBoundingClientRect();
+      return [...root.querySelectorAll('button')]
+        .filter((button) => (button.getAttribute('aria-label') ?? '').startsWith('Choose '))
+        .filter((button) => {
+          const b = button.getBoundingClientRect();
+          return b.left < box.left - 1 || b.right > box.right + 1 || b.width < 40;
+        })
+        .map((button) => button.getAttribute('aria-label'));
+    });
+    expect(clipped).toEqual([]);
   });
 }
 

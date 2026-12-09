@@ -239,6 +239,20 @@ describe('CampaignDetailPage "The story" Read more (#2281, #89, #1432 item 2)', 
     const details = screen.getByText('The story').closest('section');
     expect(details).toHaveTextContent('Sentence one.');
     expect(details).not.toHaveTextContent('word');
+    expect(details?.querySelector('[class*="line-clamp"]')).toBeNull();
+  });
+
+  it('cuts a preview that has no sentence at the last whole word', () => {
+    const overview = `${'cavern '.repeat(160)}unfinishedword`;
+    expect(overview.length).toBeGreaterThan(800);
+    state.campaign = campaign({ premise: '  ', overview });
+    renderPage();
+
+    const details = screen.getByText('The story').closest('section');
+    const story = details?.querySelector('p')?.textContent ?? '';
+    expect(story).not.toMatch(/unfinished/);
+    expect(story.endsWith('cavern…') || story.endsWith('cavern')).toBe(true);
+    expect(details?.querySelector('[class*="line-clamp"]')).toBeNull();
   });
 
   it('keeps an authorial ellipsis tail instead of cutting at it', () => {

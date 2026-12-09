@@ -4,8 +4,9 @@ import { MemoryRouter } from 'react-router-dom';
 
 import { BoxedCampaign } from '../src/features/campaigns/table/BoxedCampaign';
 import { HeroFan } from '../src/features/campaigns/table/HeroFan';
-import '../src/index.css';
 import { mapTemplateRow } from '../src/hooks/use-starter-character-templates';
+import { collapsedStory } from '../src/pages/campaign-story-preview';
+import '../src/index.css';
 
 import type { StarterCampaign } from '../src/hooks/use-starter-campaigns';
 
@@ -130,6 +131,25 @@ const App: React.FC = () => (
           />
         </div>
       ))}
+      <div
+        data-shot="campaign-column"
+        className="ir-app"
+        style={{ maxWidth: 896, margin: '0 auto' }}
+      >
+        <section>
+          <h2 className="font-heading text-xl text-infinite-gold">The story</h2>
+          <p className="mt-3 text-muted-foreground leading-relaxed">
+            {collapsedStory('The descent follows a wet stair into the dark. The gate waits below.')}
+          </p>
+        </section>
+        <HeroFan
+          templates={templates}
+          vitals={vitals}
+          disabled={false}
+          signedIn={false}
+          onPlay={() => undefined}
+        />
+      </div>
     </div>
   </MemoryRouter>
 );

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -121,39 +121,7 @@ describe('scrollEdgesFor (#1672)', () => {
   });
 });
 
-describe('hero row edge fade (#1672)', () => {
-  const store = new WeakMap<Element, number>();
-  let original: { sw?: PropertyDescriptor; cw?: PropertyDescriptor; sl?: PropertyDescriptor };
-
-  beforeEach(() => {
-    original = {
-      sw: Object.getOwnPropertyDescriptor(Element.prototype, 'scrollWidth'),
-      cw: Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth'),
-      sl: Object.getOwnPropertyDescriptor(Element.prototype, 'scrollLeft'),
-    };
-    Object.defineProperty(Element.prototype, 'scrollWidth', { configurable: true, get: () => 800 });
-    Object.defineProperty(Element.prototype, 'clientWidth', { configurable: true, get: () => 300 });
-    Object.defineProperty(Element.prototype, 'scrollLeft', {
-      configurable: true,
-      get(this: Element) {
-        return store.get(this) ?? 0;
-      },
-      set(this: Element, value: number) {
-        store.set(this, value);
-      },
-    });
-  });
-  afterEach(() => {
-    for (const [prop, desc] of [
-      ['scrollWidth', original.sw],
-      ['clientWidth', original.cw],
-      ['scrollLeft', original.sl],
-    ] as const) {
-      if (desc) Object.defineProperty(Element.prototype, prop, desc);
-      else delete (Element.prototype as unknown as Record<string, unknown>)[prop];
-    }
-  });
-
+describe('hero row shows every card (#1974)', () => {
   const hero = (i: number) =>
     mapTemplateRow({
       id: `t${i}`,
@@ -188,25 +156,19 @@ describe('hero row edge fade (#1672)', () => {
       tagline: null,
     });
 
-  it('shows the right fade at the start and the left fade after scrolling to the end', () => {
+  it('shows every hero card without a scroll fade cutting one off', () => {
     const { container } = render(
       <HeroFan
-        templates={[hero(0), hero(1), hero(2)]}
+        templates={[hero(0), hero(1), hero(2), hero(3), hero(4)]}
         vitals={() => ({ hp: 10, ac: 14 })}
         disabled={false}
         signedIn={false}
         onPlay={() => undefined}
       />,
     );
-    expect(container.querySelector('[data-testid="hero-row-fade-right"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="hero-row-fade-left"]')).toBeNull();
-
-    const row = screen.getByRole('group', { name: 'Choose your hero' });
-    act(() => {
-      store.set(row, 500);
-      fireEvent.scroll(row);
-    });
-    expect(container.querySelector('[data-testid="hero-row-fade-left"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="hero-row-fade-right"]')).toBeNull();
+    expect(container.querySelector('[data-testid="hero-row-fade-left"]')).toBeNull();
+    expect(screen.getAllByRole('button', { name: /^Choose Hero / })).toHaveLength(5);
+    expect(screen.getByRole('group', { name: 'Choose your hero' })).toHaveClass('lg:grid-cols-5');
   });
 });
