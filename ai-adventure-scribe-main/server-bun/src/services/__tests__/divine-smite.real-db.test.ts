@@ -247,6 +247,68 @@ describeWithDb('Divine Smite on a melee hit (#1362)', () => {
     );
   };
 
+  it.each([false, true])('#1930: combat Mage Armor with armor equipped=%s', async (armored) => {
+    await giveTurnToPaladin();
+    const [original] = await db.select().from(characters).where(eq(characters.id, characterId));
+    const [stats] = await db.select().from(characterStats).where(eq(characterStats.characterId, characterId));
+    const [seated] = await db.select().from(combatParticipants).where(eq(combatParticipants.id, paladinId));
+    let armorId: string | undefined;
+    try {
+      await db.update(characters).set({
+        class: 'Wizard', knownSpells: 'Mage Armor', preparedSpells: 'Mage Armor',
+      }).where(eq(characters.id, characterId));
+      await db.update(characterStats).set({ dexterity: 14, armorClass: armored ? 12 : 15 })
+        .where(eq(characterStats.characterId, characterId));
+      await db.update(combatParticipants).set({ armorClass: 12 })
+        .where(eq(combatParticipants.id, paladinId));
+      if (armored) {
+        const [armor] = await db.insert(inventoryItems).values({
+          characterId, itemType: 'armor', name: 'Leather Armor', isEquipped: true,
+        }).returning({ id: inventoryItems.id });
+        armorId = armor.id;
+      }
+      const response = await app!.handle(
+        new Request(`http://localhost/v1/combat/${encounterId}/intent`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${userId}`, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            source: 'dm',
+            origin: 'action_bar',
+            intent: {
+              type: 'spell', actorId: paladinId, targetIds: [paladinId],
+              spellName: 'Mage Armor', spellId: 'mage-armor', slotLevel: 1,
+            },
+          }),
+        }),
+      );
+      expect(response.status).toBe(armored ? 422 : 200);
+      expect(await usedSlots()).toBe(armored ? 0 : 1);
+      if (armored) {
+        expect((await response.json()).error).toBe('Mage Armor has no effect while you wear armor.');
+      } else {
+        const version = await giveTurnToPaladin();
+        await db.update(combatEncounters).set({ currentTurnOrder: 1 })
+          .where(eq(combatEncounters.id, encounterId));
+        const hit = await combatAttackService!.resolveAttack(encounterId, {
+          attackerId: orcId, targetId: paladinId, expectedVersion: version,
+          attackType: 'melee', providedD20: 1,
+        }, userId);
+        expect(hit.targetAC).toBe(15);
+      }
+    } finally {
+      if (armorId) await db.delete(inventoryItems).where(eq(inventoryItems.id, armorId));
+      const { endMageArmorOnLongRest } = await import('../character/character-armor-class.js');
+      await endMageArmorOnLongRest(characterId);
+      await db.update(characters).set({
+        class: original.class, knownSpells: original.knownSpells, preparedSpells: original.preparedSpells,
+      }).where(eq(characters.id, characterId));
+      await db.update(characterStats).set({ dexterity: stats.dexterity, armorClass: stats.armorClass })
+        .where(eq(characterStats.characterId, characterId));
+      await db.update(combatParticipants).set({ armorClass: seated.armorClass })
+        .where(eq(combatParticipants.id, paladinId));
+    }
+  });
+
   const submitChoiceIntent = (
     intent: Parameters<typeof postHitSmiteBody>[0],
     requestId = crypto.randomUUID(),

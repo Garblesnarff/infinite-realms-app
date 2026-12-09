@@ -1533,7 +1533,7 @@ ${playerInput}
   ): string[] =>
     after.filter((row) => !before.some((old) => old.id === row.id)).map((row) => row.message);
 
-  test('#1930: a story Mage Armor cast spends a slot and updates the stored AC', async () => {
+  test.each([false, true])('#1930: story Mage Armor with armor equipped=%s', async (armored) => {
     const character = await wizardWithSlots(0, 2);
     await database.update(characters).set({
       knownSpells: 'Mage Armor',
@@ -1542,6 +1542,11 @@ ${playerInput}
     await database.insert(characterStats).values({
       characterId: character.id, dexterity: 14, armorClass: 12, currentHitPoints: 8, maxHitPoints: 8,
     });
+    if (armored) {
+      await database.insert(inventoryItems).values({
+        characterId: character.id, itemType: 'armor', name: 'Leather Armor', isEquipped: true,
+      });
+    }
     const turn = await dmTurn({
       ...slotWizardTurn,
       existingCharacter: character,
@@ -1550,8 +1555,14 @@ ${playerInput}
     });
     expect(turn.status).toBe(200);
     expect((await ledgersOf(character.id)).slots).toEqual([
-      expect.objectContaining({ spellLevel: 1, usedSlots: 1 }),
+      expect.objectContaining({ spellLevel: 1, usedSlots: armored ? 0 : 1 }),
     ]);
+    if (armored) {
+      expect(JSON.parse(String(turn.body.text)).text).toBe(
+        'Mage Armor has no effect while you wear armor.',
+      );
+      return;
+    }
     const [stats] = await database.select({ ac: characterStats.armorClass })
       .from(characterStats).where(eq(characterStats.characterId, character.id));
     expect(stats?.ac).toBe(15);

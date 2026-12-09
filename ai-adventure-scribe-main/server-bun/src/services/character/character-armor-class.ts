@@ -15,7 +15,7 @@
  *
  * @module server/services/character/character-armor-class
  */
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import { isAlreadyOnSheet, sheetItemNameSet } from './sheet-item-names.js';
 import { db } from '../../../../db/client';
@@ -30,6 +30,7 @@ import {
   conditionsLibrary,
   inventoryItems,
 } from '../../../../db/schema/index';
+import { transactionContext } from '../../../../db/transaction-context';
 import { abilityModifier } from '../../../../shared/ability-modifier';
 import {
   computeArmorClass,
@@ -121,6 +122,7 @@ export async function wearsHeavyArmor(characterId: string): Promise<boolean> {
 }
 
 const MAGE_ARMOR = 'Mage Armor';
+export const MAGE_ARMOR_ARMORED_LINE = 'Mage Armor has no effect while you wear armor.';
 
 async function activeMageArmorId(characterId: string): Promise<string | undefined> {
   const [condition] = await db
@@ -141,27 +143,31 @@ export async function canReceiveMageArmor(characterId: string): Promise<boolean>
 }
 
 export async function applyMageArmor(characterId: string): Promise<boolean> {
-  if (!(await canReceiveMageArmor(characterId))) return false;
-  await db.insert(conditionsLibrary).values({
-    name: MAGE_ARMOR,
-    description: 'The target is protected until a long rest or until it dons armor.',
-    mechanicalEffects: 'Base armor class is 13 plus Dexterity modifier.',
-  }).onConflictDoNothing({ target: conditionsLibrary.name });
-  const [definition] = await db
-    .select({ id: conditionsLibrary.id })
-    .from(conditionsLibrary)
-    .where(eq(conditionsLibrary.name, MAGE_ARMOR));
-  if (!(await activeMageArmorId(characterId))) {
-    await db.insert(characterConditions).values({
-      characterId,
-      conditionId: definition.id,
-      durationType: 'until_long_rest',
-      sourceDescription: MAGE_ARMOR,
-      isActive: true,
-    });
-  }
-  await recomputeStoredArmorClass(characterId);
-  return true;
+  const afterCommit = transactionContext.getStore()?.afterCommit ?? [];
+  return db.transaction(async (tx) => transactionContext.run({ database: tx, afterCommit }, async () => {
+    await tx.execute(sql`SELECT id FROM ${characters} WHERE id = ${characterId} FOR UPDATE`);
+    if (!(await canReceiveMageArmor(characterId))) return false;
+    await db.insert(conditionsLibrary).values({
+      name: MAGE_ARMOR,
+      description: 'The target is protected until a long rest or until it dons armor.',
+      mechanicalEffects: 'Base armor class is 13 plus Dexterity modifier.',
+    }).onConflictDoNothing({ target: conditionsLibrary.name });
+    const [definition] = await db
+      .select({ id: conditionsLibrary.id })
+      .from(conditionsLibrary)
+      .where(eq(conditionsLibrary.name, MAGE_ARMOR));
+    if (!(await activeMageArmorId(characterId))) {
+      await db.insert(characterConditions).values({
+        characterId,
+        conditionId: definition.id,
+        durationType: 'until_long_rest',
+        sourceDescription: MAGE_ARMOR,
+        isActive: true,
+      });
+    }
+    await recomputeStoredArmorClass(characterId);
+    return true;
+  }));
 }
 
 export async function endMageArmorOnLongRest(characterId: string): Promise<void> {
@@ -185,12 +191,12 @@ export async function recomputeStoredArmorClass(
   const [stats, equipment, character] = await Promise.all([
     db.query.characterStats.findFirst({
       where: eq(characterStats.characterId, characterId),
-      columns: { dexterity: true, armorClass: true },
+      columns: { dexterity: true, armorClass: true, wisdom: true, constitution: true },
     }),
     readArmorClassEquipment(characterId),
     db.query.characters.findFirst({
       where: eq(characters.id, characterId),
-      columns: { fightingStyles: true, class: true, classFeatures: true },
+      columns: { fightingStyles: true, class: true, classFeatures: true, level: true, classLevels: true },
     }),
   ]);
 
@@ -213,9 +219,14 @@ export async function recomputeStoredArmorClass(
     await db.update(characterConditions).set({ isActive: false }).where(eq(characterConditions.id, mageArmorId));
   }
 
+  const { classLevelOf } = await import('../progression/limited-feature-uses.js');
   const armorClass = computeArmorClass(equipment, abilityModifier(stats.dexterity ?? 10), {
     fightingStyles: character?.fightingStyles,
     mageArmor: Boolean(mageArmorId) && !wearsArmor,
+    barbarianUnarmoredBonus: character && classLevelOf(character, 'Barbarian') > 0
+      ? abilityModifier(stats.constitution ?? 10) : undefined,
+    monkUnarmoredBonus: character && classLevelOf(character, 'Monk') > 0
+      ? abilityModifier(stats.wisdom ?? 10) : undefined,
     // A Draconic Bloodline sorcerer who takes their armour off falls back to
     // the Draconic Resilience base of 13, not 10. The pick is read from the
     // wizard's choice string OR the subclass row — a premade carries it only
@@ -227,6 +238,14 @@ export async function recomputeStoredArmorClass(
     warn: (msg, context) => logger.warn({ msg, characterId, ...context }),
   });
 
+  if (mageArmorId || options.mageArmorExpired) {
+    await db.update(combatParticipants).set({ armorClass }).where(and(
+      eq(combatParticipants.characterId, characterId),
+      inArray(combatParticipants.encounterId, db.select({ id: combatEncounters.id })
+        .from(combatEncounters).where(eq(combatEncounters.status, 'active'))),
+    ));
+  }
+
   if (armorClass === stats.armorClass) {
     return { previousArmorClass: stats.armorClass, armorClass, changed: false };
   }
@@ -235,14 +254,6 @@ export async function recomputeStoredArmorClass(
     .update(characterStats)
     .set({ armorClass, updatedAt: new Date() })
     .where(eq(characterStats.characterId, characterId));
-
-  if (mageArmorId || options.mageArmorExpired) {
-    await db.update(combatParticipants).set({ armorClass }).where(and(
-      eq(combatParticipants.characterId, characterId),
-      inArray(combatParticipants.encounterId, db.select({ id: combatEncounters.id })
-        .from(combatEncounters).where(eq(combatEncounters.status, 'active'))),
-    ));
-  }
 
   logger.info({
     msg: 'Recomputed stored armor class from equipment',

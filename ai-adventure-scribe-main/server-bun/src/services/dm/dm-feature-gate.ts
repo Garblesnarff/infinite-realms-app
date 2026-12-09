@@ -384,6 +384,14 @@ async function checkClaims(input: FeatureGateInput): Promise<LLMResponse> {
   // #313: in combat the engine owns slot spends — the gate sheet-checks (above) but never
   // refuses for slots or triggers the story spend, so a legal cast is never refused because
   // of slot order.
+  if (!input.inCombat && !refused.length && spells.some((name) => spellKey(name) === 'mage-armor')) {
+    const { canReceiveMageArmor, MAGE_ARMOR_ARMORED_LINE } =
+      await import('../character/character-armor-class.js');
+    if (!(await canReceiveMageArmor(character.id))) {
+      input.onCastsRefused?.();
+      return { ...result, text: JSON.stringify(sanitizeRefusedEnvelope(envelope, MAGE_ARMOR_ARMORED_LINE)) };
+    }
+  }
   const slotModule =
     !input.inCombat && !refused.length && spells.length
       ? await import('./story-spell-slots.js')
