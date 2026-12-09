@@ -17,7 +17,10 @@ import {
   resetStoryMapState,
   setSessionStoryMapCampaign,
 } from '@/features/game-session/components/story-map/story-map-state';
-import { resetStoryMapCache } from '@/features/game-session/components/story-map/useStoryMap';
+import {
+  refreshStoryMap,
+  resetStoryMapCache,
+} from '@/features/game-session/components/story-map/useStoryMap';
 import { fetchWithAuth } from '@/infrastructure/api/rest-client';
 
 vi.mock('@/contexts/SceneBackgroundContext', () => ({
@@ -36,13 +39,22 @@ vi.mock('../MessageVoicePlayer', () => ({ MessageVoicePlayer: () => null }));
 vi.mock('@/infrastructure/api/rest-client', () => ({ fetchWithAuth: vi.fn() }));
 
 // The campaign-assets loader runs for real on these rows (key = generateAssetKey(name)).
-// The Drop is a map place with no art, so the band has to pass over it.
+// The Drop is a map place whose campaign_chunks row has no image_url, so the band has to
+// pass over it (#1964 item 6). The loader drops such a row: the live query filters
+// `metadata->image_url is null` (use-campaign-assets.ts:81), and the mapping keeps only rows
+// with an image (:112). This mock ignores the query filter, so the mapping is what drops it.
 const abyssalLocationRows = [
   { entity_name: 'Base Camp Alpha', chunk_type: 'location', metadata: { image_url: 'camp.png' } },
   {
     entity_name: 'The Wind-Tunnels',
     chunk_type: 'location',
     metadata: { image_url: 'tunnels.png' },
+  },
+  { entity_name: 'The Drop', chunk_type: 'location', metadata: { summary: 'A sheer shaft.' } },
+  {
+    entity_name: 'The Fossil Wall',
+    chunk_type: 'location',
+    metadata: { image_url: 'fossil.png' },
   },
 ];
 
@@ -98,6 +110,7 @@ function mapAt(currentPlaceKey: string): StoryMapPayload {
       place('base-camp-alpha', 'Base Camp Alpha', 0.2),
       place('the-drop', 'The Drop', 0.5),
       place('the-wind-tunnels', 'The Wind-Tunnels', 0.8),
+      place('the-fossil-wall', 'The Fossil Wall', 0.9),
     ],
     edges: [],
   };
@@ -190,11 +203,13 @@ describe('#1953 item 4: the newest scene band follows the hero on the story map'
     expect(fetchWithAuth).not.toHaveBeenCalled();
   });
 
-  it('a map place with no image passes to the next step, so the band is not emptied', async () => {
+  it('a map place whose asset row has no image passes to the next step, so the band is not emptied', async () => {
     heroAt = 'the-drop';
     act(() => setSessionStoryMapCampaign(CAMPAIGN, HERO));
     render(scene(dm('dm-drop', lookAround, true)));
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(fetchWithAuth).toHaveBeenCalledWith(`/v1/story-map/${CAMPAIGN}?character=${HERO}`),
+    );
     await settle();
     await waitFor(() =>
       expect(screen.getByRole('img', { name: 'The Wind-Tunnels' })).toHaveAttribute(
@@ -202,6 +217,50 @@ describe('#1953 item 4: the newest scene band follows the hero on the story map'
         'tunnels.png',
       ),
     );
+    expect(screen.queryByRole('img', { name: 'The Drop' })).not.toBeInTheDocument();
+    expect(screen.queryByText('The Drop')).not.toBeInTheDocument();
+  });
+
+  it('a map that arrives after mount moves the band to the hero, with no old label left', async () => {
+    // GameMainContent sets the session map in an effect, after the chat below it has mounted.
+    render(scene(dm('dm-late', lookAround, true)));
+    await waitFor(() =>
+      expect(screen.getByRole('img', { name: 'The Wind-Tunnels' })).toBeInTheDocument(),
+    );
+
+    act(() => setSessionStoryMapCampaign(CAMPAIGN, HERO));
+    await waitFor(() =>
+      expect(screen.getByRole('img', { name: 'Base Camp Alpha' })).toHaveAttribute(
+        'src',
+        'camp.png',
+      ),
+    );
+    expect(screen.queryByRole('img', { name: 'The Wind-Tunnels' })).not.toBeInTheDocument();
+    expect(screen.queryByText('The Wind-Tunnels')).not.toBeInTheDocument();
+  });
+
+  it('a story-map refresh after the hero moves shows the new place, not the old label', async () => {
+    act(() => setSessionStoryMapCampaign(CAMPAIGN, HERO));
+    render(scene(dm('dm-move', lookAround, true)));
+    await waitFor(() =>
+      expect(screen.getByRole('img', { name: 'Base Camp Alpha' })).toBeInTheDocument(),
+    );
+    const requestsBefore = vi.mocked(fetchWithAuth).mock.calls.length;
+
+    // The turn moved the hero; the DM reply (or the settled DM call, #1877) refreshes the map.
+    heroAt = 'the-fossil-wall';
+    act(() => refreshStoryMap(CAMPAIGN));
+    await waitFor(() =>
+      expect(vi.mocked(fetchWithAuth).mock.calls.length).toBeGreaterThan(requestsBefore),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('img', { name: 'The Fossil Wall' })).toHaveAttribute(
+        'src',
+        'fossil.png',
+      ),
+    );
+    expect(screen.queryByRole('img', { name: 'Base Camp Alpha' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Base Camp Alpha')).not.toBeInTheDocument();
   });
 
   it('an older DM message keeps the art it named and asks for no map', async () => {
