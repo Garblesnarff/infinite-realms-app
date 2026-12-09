@@ -148,7 +148,7 @@ export const GameLeftPanel: React.FC<GameLeftPanelProps> = memo(
         aria-modal={mapExpanded ? false : undefined}
         className={
           mapExpanded
-            ? 'fixed inset-4 z-50 overflow-y-auto rounded-xl border-2 border-[#a9823f] bg-[#0c1322] p-3 text-[#f6e3b8]'
+            ? 'fixed inset-4 z-50 flex flex-col overflow-hidden rounded-xl border-2 border-[#a9823f] bg-[#0c1322] p-3 text-[#f6e3b8]'
             : 'hidden rounded-xl border border-[#a9823f] bg-[#0c1322] p-3 text-[#f6e3b8] lg:block'
         }
       >
@@ -164,7 +164,8 @@ export const GameLeftPanel: React.FC<GameLeftPanelProps> = memo(
               <>
                 <TacticalMapBoard
                   sessionId={sessionId}
-                  canvasClassName={mapExpanded ? 'h-[min(70vh,640px)]' : 'h-auto aspect-square'}
+                  className={mapExpanded ? 'flex min-h-0 flex-1 flex-col' : undefined}
+                  canvasClassName={mapExpanded ? 'h-full min-h-0 flex-1' : 'h-auto aspect-square'}
                 />
                 <button
                   type="button"

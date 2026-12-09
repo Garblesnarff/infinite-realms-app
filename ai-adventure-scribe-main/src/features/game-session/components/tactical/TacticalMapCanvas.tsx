@@ -1,6 +1,7 @@
 /* eslint-disable max-lines */
 import { useEffect, useRef, useState } from 'react';
 
+import { cellAtPoint, fightTokenLabels, gridFrame } from './fight-board-draw';
 import {
   entityFootprint,
   type AoETemplate,
@@ -115,10 +116,7 @@ export function TacticalMapCanvas({
     const canvas = canvasRef.current;
     if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
-    const size = Math.min(rect.width / map.width, rect.height / map.height) * view.zoom;
-    const x = Math.floor((event.clientX - rect.left - view.x) / size),
-      y = Math.floor((event.clientY - rect.top - view.y) / size);
-    return x >= 0 && y >= 0 && x < map.width && y < map.height ? { x, y } : null;
+    return cellAtPoint(rect, map, view, event.clientX, event.clientY);
   };
 
   useEffect(() => {
@@ -142,9 +140,10 @@ export function TacticalMapCanvas({
       steel = rgb(style, '--c-infinite-purple', '#5f71a8');
     ctx.fillStyle = navy;
     ctx.fillRect(0, 0, rect.width, rect.height);
-    const size = Math.min(rect.width / map.width, rect.height / map.height) * view.zoom;
-    const px = view.x,
-      py = view.y;
+    const frame = gridFrame(rect, map, view);
+    const size = frame.size;
+    const px = frame.x,
+      py = frame.y;
     map.cells.forEach((row, y) =>
       row.forEach((cell, x) => {
         ctx.fillStyle = terrain[cell.terrain] ?? terrain.floor;
@@ -230,7 +229,8 @@ export function TacticalMapCanvas({
       );
       ctx.setLineDash([]);
     }
-    map.entities.forEach((entity) => {
+    const tokenLabels = fightTokenLabels(map.entities.map((entity) => entity.name ?? entity.id));
+    map.entities.forEach((entity, index) => {
       const animated =
         animation && animation.entityId === entity.id ? animation.path[animation.step] : null;
       const pos = animated ?? entity;
@@ -245,8 +245,17 @@ export function TacticalMapCanvas({
         ctx.lineWidth = Math.max(2, size * 0.08);
         ctx.stroke();
       }
+      const radius = Math.max(6, diameter * 0.35);
       ctx.beginPath();
-      ctx.arc(cx, cy, Math.max(6, diameter * 0.35), 0, Math.PI * 2);
+      if (entity.type === 'pc') {
+        ctx.moveTo(cx, cy - radius);
+        ctx.lineTo(cx + radius, cy);
+        ctx.lineTo(cx, cy + radius);
+        ctx.lineTo(cx - radius, cy);
+        ctx.closePath();
+      } else {
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      }
       ctx.fillStyle =
         entity.type === 'pc' ? teal : entity.type === 'monster' ? 'rgb(190,72,72)' : steel;
       ctx.fill();
@@ -262,7 +271,7 @@ export function TacticalMapCanvas({
       ctx.font = `bold ${Math.max(9, diameter * 0.28)}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText((entity.name ?? entity.id).slice(0, 2).toUpperCase(), cx, cy);
+      ctx.fillText(tokenLabels[index] ?? '', cx, cy);
     });
     if (los) {
       const from = los.from,

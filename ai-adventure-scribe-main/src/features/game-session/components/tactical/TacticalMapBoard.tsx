@@ -228,7 +228,7 @@ function TacticalMapBoardView({
         </div>
       </div>
       {!collapsed && (
-        <div className="relative px-3 pb-3">
+        <div className="relative flex min-h-0 flex-1 flex-col px-3 pb-3">
           <TacticalMapCanvas
             className={canvasClassName}
             map={map}

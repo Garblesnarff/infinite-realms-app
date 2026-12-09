@@ -98,7 +98,7 @@ describe('GameLeftPanel tactical map (#2252)', () => {
     const dialog = screen.getByRole('dialog', { name: 'Tactical map', hidden: true });
     expect(screen.getByTestId('tactical-map-board')).toHaveAttribute(
       'data-canvas',
-      'h-[min(70vh,640px)]',
+      'h-full min-h-0 flex-1',
     );
     fireEvent.keyDown(dialog, { key: 'Escape' });
     expect(
