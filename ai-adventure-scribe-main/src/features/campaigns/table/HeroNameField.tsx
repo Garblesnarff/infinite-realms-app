@@ -4,6 +4,18 @@ import type { HeroNameCheck } from '@/data/hero-names';
 
 import { HERO_NAME_MAX_LENGTH, heroEpithetName, suggestHeroNames } from '@/data/hero-names';
 
+/**
+ * Opaque field colours. The placeholder sits on this background, not on the
+ * parchment or the dark card behind the control, so the contrast stays above
+ * WCAG AA (4.5:1) wherever the field is mounted.
+ * #1a120c on #e7d7b4 is about 13:1. Typed text #f6efe0 is about 16:1.
+ */
+export const HERO_NAME_FIELD_COLORS = {
+  background: '#1a120c',
+  text: '#f6efe0',
+  placeholder: '#e7d7b4',
+} as const;
+
 /** #1741: the name field at hero choice, with three suggested names. */
 export const HeroNameField: React.FC<{
   hero: { id: string; name: string; race: string };
@@ -32,7 +44,11 @@ export const HeroNameField: React.FC<{
         aria-invalid={!check.ok}
         aria-describedby={check.ok ? undefined : errorId}
         onChange={(event) => onChange(event.target.value)}
-        className="w-full min-h-11 rounded border border-white/20 bg-black/30 px-3 text-foreground"
+        style={{
+          backgroundColor: HERO_NAME_FIELD_COLORS.background,
+          color: HERO_NAME_FIELD_COLORS.text,
+        }}
+        className="w-full min-h-11 rounded border border-white/20 px-3 placeholder:text-[#e7d7b4]"
       />
       <div className="flex flex-wrap gap-2" aria-label="Suggested names">
         {suggestions.map((name) => (

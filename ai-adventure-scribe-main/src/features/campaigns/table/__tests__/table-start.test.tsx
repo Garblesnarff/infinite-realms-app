@@ -246,9 +246,13 @@ describe('Table start screens', () => {
         onPlay={vi.fn()}
       />,
     );
-    expect(
-      screen.getByText('Two ready-made heroes. Tap a card to look at it.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Two ready-made heroes. Tap a card to look at it.')).toHaveClass(
+      'md:hidden',
+    );
+    expect(screen.getByText('Two ready-made heroes. Choose your hero.')).toHaveClass(
+      'hidden',
+      'md:inline',
+    );
     expect(screen.getByText('YOUR HERO')).toBeInTheDocument();
   });
 
@@ -271,25 +275,34 @@ describe('Table start screens', () => {
     expect(screen.getByRole('button', { name: 'Choose Two' })).toHaveTextContent('HP 12 · AC 15');
   });
 
-  // #1679: the hero row starts with padding, so the first card is not clipped when the fan overflows
-  // (#1664). The scroller stays a plain scroll box; only the inner row centres.
-  describe('HeroFan row start padding (#1664, #1679)', () => {
-    it('pads the inner row at its start and centres only inside it', () => {
+  // #1974: five heroes share one grid. Tilt and overlap used to slice a card.
+  describe('HeroFan fits every card (#1974)', () => {
+    it('lays cards in a five-column grid with no tilt or overlap', () => {
       render(
         <HeroFan
           vitals={() => ({ hp: 12, ac: 15 })}
-          templates={[hero('one', 'One'), hero('two', 'Two')]}
+          templates={[
+            hero('one', 'One'),
+            hero('two', 'Two'),
+            hero('three', 'Three'),
+            hero('four', 'Four'),
+            hero('five', 'Five'),
+          ]}
           disabled={false}
           signedIn
           onPlay={vi.fn()}
         />,
       );
-      const scroller = screen.getByRole('group', { name: 'Choose your hero' });
-      const row = scroller.firstElementChild as HTMLElement;
-
-      expect(scroller).toHaveClass('overflow-x-auto');
-      expect(scroller).not.toHaveClass('justify-center');
-      expect(row).toHaveClass('w-max', 'min-w-full', 'justify-center', 'px-3');
+      const row = screen.getByRole('group', { name: 'Choose your hero' });
+      expect(row).toHaveClass('grid', 'lg:grid-cols-5');
+      expect(row).not.toHaveClass('overflow-x-auto');
+      const cards = screen.getAllByRole('button', { name: /^Choose / });
+      expect(cards).toHaveLength(5);
+      for (const card of cards) {
+        expect(card.style.marginLeft).toBe('');
+        expect(card.getAttribute('style') ?? '').not.toMatch(/rotate|translate/);
+        expect(card).toHaveClass('w-full', 'min-w-0');
+      }
     });
   });
 });

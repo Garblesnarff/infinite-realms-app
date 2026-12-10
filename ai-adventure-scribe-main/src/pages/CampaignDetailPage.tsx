@@ -13,6 +13,7 @@ import React from 'react';
 import { Helmet } from 'react-helmet-async';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
+import { collapsedStory } from './campaign-story-preview';
 import {
   buildSavedPlaythroughs,
   loadPlaythroughCharacters,
@@ -73,23 +74,6 @@ const PENDING_HERO_TTL_MS = 10 * 60 * 1000;
 /** A request error carrying an HTTP status (user-data-api errors do). */
 function isUnauthorizedError(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { status?: unknown }).status === 401;
-}
-
-/**
- * Cut a preview at the last sentence end so the details story never ends
- * mid-sentence. A preview with no sentence end keeps its truncation marker.
- * Dots inside an authorial ellipsis ("paused... then left") are not sentence
- * ends, so an ellipsis tail is never cut off mid-thought.
- */
-function cutAtSentenceEnd(text: string): string {
-  const withoutEllipsis = text.replace(/\.{3}\s*$/, '');
-  const matches = [...withoutEllipsis.matchAll(/[.!?](?=\s|$)/g)].filter((match) => {
-    const index = match.index ?? 0;
-    return withoutEllipsis[index - 1] !== '.' && withoutEllipsis[index + 1] !== '.';
-  });
-  if (matches.length === 0) return text;
-  const last = matches[matches.length - 1];
-  return withoutEllipsis.slice(0, (last.index ?? 0) + 1);
 }
 
 /**
@@ -646,7 +630,7 @@ const CampaignDetailPage: React.FC = () => {
   if (storyExpanded) {
     overviewStory = overviewFull;
   } else if (overviewPreview) {
-    overviewStory = cutAtSentenceEnd(overviewPreview);
+    overviewStory = collapsedStory(overviewPreview);
   }
   const hasStory = Boolean(premise || overviewStory);
 
@@ -758,11 +742,7 @@ const CampaignDetailPage: React.FC = () => {
             <h2 id="campaign-story" className="font-heading text-xl text-infinite-gold">
               The story
             </h2>
-            <div
-              className={`mt-3 space-y-4 text-muted-foreground leading-relaxed ${
-                storyExpanded ? '' : 'line-clamp-4'
-              }`}
-            >
+            <div className="mt-3 space-y-4 text-muted-foreground leading-relaxed">
               {premise && <p className="whitespace-pre-line">{premise}</p>}
               {overviewStory && <p className="whitespace-pre-line">{overviewStory}</p>}
             </div>
