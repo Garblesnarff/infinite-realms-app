@@ -142,6 +142,15 @@ export async function canReceiveMageArmor(characterId: string): Promise<boolean>
   return describeArmorClass(await readArmorClassEquipment(characterId), 0).armor === null;
 }
 
+// Hold the target and existing equipment rows through the check and the slot spend.
+export async function lockMageArmorTarget(characterId: string): Promise<void> {
+  await db.execute(sql`SELECT id FROM ${characters} WHERE id = ${characterId} FOR UPDATE`);
+  await db.execute(sql`SELECT id FROM ${characterEquipment}
+    WHERE ${characterEquipment.characterId} = ${characterId} ORDER BY id FOR UPDATE`);
+  await db.execute(sql`SELECT id FROM ${inventoryItems}
+    WHERE ${inventoryItems.characterId} = ${characterId} ORDER BY id FOR UPDATE`);
+}
+
 export async function applyMageArmor(characterId: string): Promise<boolean> {
   const afterCommit = transactionContext.getStore()?.afterCommit ?? [];
   return db.transaction(async (tx) => transactionContext.run({ database: tx, afterCommit }, async () => {

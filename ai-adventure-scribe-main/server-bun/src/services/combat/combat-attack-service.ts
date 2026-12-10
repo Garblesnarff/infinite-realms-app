@@ -1681,6 +1681,15 @@ export class CombatAttackService {
     input: SpellAttackInput,
     userId: string,
   ): Promise<SpellAttackResult> {
+    if (resolveCatalogSpell(input.spellId, input.spellName)?.id === 'mage-armor') {
+      const { transactionContext } = await import('../../../../db/transaction-context');
+      if (!transactionContext.getStore()) {
+        const { withNpcActionTransaction } = await import('../../../../db/client');
+        return withNpcActionTransaction(encounterId, () =>
+          this.resolveSpellAttack(encounterId, input, userId),
+        );
+      }
+    }
     const { casterId, expectedVersion, d20, d20Rolls } = input;
     const {
       spell,
@@ -1697,10 +1706,11 @@ export class CombatAttackService {
     } = await this.prepareSpellCast(encounterId, input, userId);
     if (spell.id === 'mage-armor') {
       const targetCharacterId = allParticipantDataMap.get(targetIds[0] ?? '')?.participant.characterId;
-      const { canReceiveMageArmor, MAGE_ARMOR_ARMORED_LINE } = await import('../character/character-armor-class.js');
+      const { canReceiveMageArmor, lockMageArmorTarget, MAGE_ARMOR_ARMORED_LINE } = await import('../character/character-armor-class.js');
       if (targetIds.length !== 1 || !targetCharacterId) {
         throw new BusinessLogicError('Mage Armor requires one character target.');
       }
+      await lockMageArmorTarget(targetCharacterId);
       if (!(await canReceiveMageArmor(targetCharacterId))) {
         throw new BusinessLogicError(MAGE_ARMOR_ARMORED_LINE, {
           reason: 'mage_armor_requires_unarmored_target',
@@ -2001,8 +2011,11 @@ export class CombatAttackService {
         // Concentration starts on return when the spell requires it. Nothing is wounded.
         if (isPlayerCombatUtilitySpell(spell)) {
           if (spell.id === 'mage-armor' && targetParticipant.characterId) {
-            const { applyMageArmor } = await import('../character/character-armor-class.js');
-            await applyMageArmor(targetParticipant.characterId);
+            const { applyMageArmor, MAGE_ARMOR_ARMORED_LINE } =
+              await import('../character/character-armor-class.js');
+            if (!(await applyMageArmor(targetParticipant.characterId))) {
+              throw new BusinessLogicError(MAGE_ARMOR_ARMORED_LINE);
+            }
           }
           return {
             hit: true,
