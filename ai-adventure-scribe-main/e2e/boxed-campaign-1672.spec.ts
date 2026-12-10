@@ -66,7 +66,7 @@ for (const width of [342, 384]) {
 test('abyssal card prints "+1" and the squeezed level', async ({ page }) => {
   const card = page.locator('[data-width="384"] article').nth(1);
   await expect(card.getByText('+1', { exact: true })).toBeVisible();
-  await expect(card.getByText('Level 7-11')).toBeVisible();
+  await expect(card.getByText('Level 7–11')).toBeVisible();
 });
 
 for (const width of [342, 848]) {

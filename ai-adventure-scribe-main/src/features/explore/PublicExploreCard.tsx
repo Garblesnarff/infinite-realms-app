@@ -1,12 +1,13 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 
+import { exploreCardLevel, exploreCardPremise } from './explore-card-copy';
+
 import type { StarterCampaign } from '@/hooks/use-starter-campaigns';
 
 import { tableImageUrl } from '@/features/campaigns/table/image-url';
 import { TableImage } from '@/features/campaigns/table/TableImage';
 import { formatStarterCampaignLength } from '@/utils/campaign/starter-campaign-length';
-import { formatStarterLevelRange } from '@/utils/campaign/starter-level-range';
 
 /**
  * Public Explore card, drawn from the PublicExplore board (docs/design/canvas/PublicExplore.dc.html):
@@ -44,12 +45,12 @@ export const metaLineFor = (
   campaign: Pick<StarterCampaign, 'levelRange' | 'estimatedSessions' | 'overview'>,
 ) => {
   // The level is the played range, as the detail page shows it (a glued span such as 7-10-11 is 7-11).
-  const level = formatStarterLevelRange(campaign.levelRange);
+  const level = exploreCardLevel(campaign.levelRange);
   const sessions = campaign.estimatedSessions?.trim().replace(/-/g, '–');
   const sessionsLabel =
     formatStarterCampaignLength(campaign.overview) ??
     (sessions === '1' ? '1 session' : sessions ? `${sessions} sessions` : null);
-  return [level ? `Level ${level}` : null, sessionsLabel].filter(Boolean).join(' · ');
+  return [level, sessionsLabel].filter(Boolean).join(' · ');
 };
 
 /** Genre pills shown on the card. The rest are counted ("+1") so the tags stay on one row. */
@@ -76,7 +77,7 @@ export const PublicExploreCard: React.FC<{
       <Link
         to={`/explore/${campaign.slug}`}
         aria-label={`${campaign.title}, ${difficultyLabel} difficulty. Explore adventure`}
-        className="group relative block aspect-[8/9] w-full min-w-0 overflow-hidden rounded-2xl bg-[#0c1220] text-[#eaeefa] no-underline shadow-[0_0_0_1px_rgba(213,176,112,0.28),0_14px_30px_rgba(0,0,0,0.45)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#f3deb0] motion-safe:transition-[transform,box-shadow] motion-safe:duration-300 motion-safe:ease-out motion-safe:hover:-translate-y-1 motion-safe:hover:shadow-[0_0_0_2px_#d5b070,0_22px_40px_rgba(0,0,0,0.55)]"
+        className="group relative grid grid-cols-1 before:col-start-1 before:row-start-1 before:aspect-[8/9] w-full min-w-0 overflow-hidden rounded-2xl bg-[#0c1220] text-[#eaeefa] no-underline shadow-[0_0_0_1px_rgba(213,176,112,0.28),0_14px_30px_rgba(0,0,0,0.45)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#f3deb0] motion-safe:transition-[transform,box-shadow] motion-safe:duration-300 motion-safe:ease-out motion-safe:hover:-translate-y-1 motion-safe:hover:shadow-[0_0_0_2px_#d5b070,0_22px_40px_rgba(0,0,0,0.55)]"
       >
         <TableImage
           src={cover}
@@ -129,12 +130,12 @@ export const PublicExploreCard: React.FC<{
           {difficultyLabel}
         </span>
 
-        <div className="absolute bottom-5 left-[22px] right-[22px] flex flex-col gap-2">
+        <div className="relative col-start-1 row-start-1 mx-[22px] mb-5 mt-14 flex min-w-0 flex-col gap-2 self-end">
           <h2 className="font-heading text-[28px] font-bold leading-[1.12] text-[#f3deb0] [text-shadow:0_2px_8px_#000]">
             {campaign.title}
           </h2>
-          <p className="m-0 h-[68px] overflow-hidden text-[15px] leading-normal text-[#d4dbef] [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:3]">
-            {campaign.premise}
+          <p className="m-0 min-h-[68px] break-words text-[15px] leading-normal text-[#d4dbef]">
+            {exploreCardPremise(campaign.premise)}
           </p>
           <p className="m-0 flex h-[22px] items-center text-sm text-[#aab3cc]">{meta}</p>
           <span className="inline-flex min-h-7 items-center gap-1.5 text-base font-bold text-[#d5b070]">

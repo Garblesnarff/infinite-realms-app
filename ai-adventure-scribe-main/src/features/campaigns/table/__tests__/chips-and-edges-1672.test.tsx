@@ -99,7 +99,7 @@ describe('signed-in card level (#1672)', () => {
         <BoxedCampaign campaign={campaign} index={1} />
       </MemoryRouter>,
     );
-    expect(screen.getByText(/Level 7-11/)).toBeInTheDocument();
+    expect(screen.getByText(/Level 7–11/)).toBeInTheDocument();
     expect(screen.queryByText(/7-10-11/)).not.toBeInTheDocument();
   });
 });

@@ -104,13 +104,13 @@ describe('PublicExploreCard (#1610, PublicExplore board)', () => {
 
   it('keeps the card as one link target of at least 44 px (the card is the target)', () => {
     renderCard();
-    // The card uses a fixed 8:9 aspect ratio, and its width is fluid; the 44 px floor is met
+    // The card has an 8:9 aspect-ratio floor, and its width is fluid; the 44 px floor is met
     // at 390 px (358 px wide, 402 px tall) and at 1280 px (three columns of about 384 px).
     const link = screen.getByRole('link', {
       name: 'Abyssal Descent, Hard difficulty. Explore adventure',
     });
     expect(link.className).toContain('aspect-[8/9]');
-    expect(link.className).toContain('block');
+    expect(link.className).toContain('grid');
   });
 
   it('holds the board text and label pairs at WCAG AA (4.5:1) or better on the navy card', () => {
@@ -156,7 +156,7 @@ describe('PublicExploreCard helpers', () => {
 
   it('shows the played level for the glued Abyssal Descent span (7-10-11 is 7-11)', () => {
     expect(metaLineFor({ levelRange: '7-10-11', estimatedSessions: '10-15', overview: null })).toBe(
-      'Level 7-11 · 10–15 sessions',
+      'Level 7–11 · 10–15 sessions',
     );
   });
 });
@@ -164,8 +164,19 @@ describe('PublicExploreCard helpers', () => {
 describe('PublicExploreCard board copy', () => {
   it('renders the played level and "1 session" on the card', () => {
     renderCard({ levelRange: '7-10-11', estimatedSessions: '1' });
-    expect(screen.getByText('Level 7-11 · 1 session')).toBeInTheDocument();
+    expect(screen.getByText('Level 7–11 · 1 session')).toBeInTheDocument();
     expect(screen.queryByText(/7-10-11/)).not.toBeInTheDocument();
     expect(screen.queryByText(/1 sessions/)).not.toBeInTheDocument();
   });
+});
+
+it('truncates a long card premise before the next word', () => {
+  const preview = 'The watch keeps a lantern lit at the gate. '.repeat(3).trimEnd();
+  renderCard({
+    premise: `${preview} Reinforcements must be maintained through the night.`,
+    levelRange: '3–4',
+  });
+
+  expect(screen.getByText(`${preview} Reinforcements must…`)).toBeInTheDocument();
+  expect(screen.getByText(/Level 3–4/)).toBeInTheDocument();
 });
