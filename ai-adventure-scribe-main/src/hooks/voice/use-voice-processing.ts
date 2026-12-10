@@ -14,7 +14,10 @@ import type { VoiceSegment, AISegment } from '@/services/voice-routing';
 
 import { campaignIdFromGamePath, rememberVoiceCast } from '@/services/voice/npc-voice-cast-list';
 import { speakSegment } from '@/services/voice/speech-synthesis-voice';
-import { isStandardVoiceActive, markPremiumFailed } from '@/services/voice/voice-mode-store';
+import {
+  isPremiumVoiceFallbackActive,
+  isStandardVoiceActive,
+} from '@/services/voice/voice-mode-store';
 import {
   STANDARD_FALLBACK_NOTICE_DESCRIPTION,
   STANDARD_FALLBACK_NOTICE_TITLE,
@@ -92,6 +95,7 @@ async function generateWithCache(
       audioUrl: cached.segment.audioUrl,
       audioBlob: cached.segment.audioBlob,
       provider: cached.segment.provider,
+      premiumFallback: isPremiumVoiceFallbackActive(),
     };
   }
   const generated = await VoiceDirector.generateAudio(segment, signal, sessionId);
@@ -114,26 +118,7 @@ class VoicePrepareTimeoutError extends Error {
  * request is aborted and the prepare rejects with VOICE_PREPARE_TIMEOUT_MESSAGE.
  * A stop from the parent signal still cancels the prepare, as before.
  */
-async function prepareSegment(
-  segment: VoiceSegment,
-  parentSignal?: AbortSignal,
-  sessionId?: string,
-): Promise<VoiceSegment> {
-  const premiumExpected = !isStandardVoiceActive();
-  try {
-    return await prepareSegmentOnce(segment, parentSignal, sessionId);
-  } catch (error) {
-    // #1923: a premium prepare that outlived the timeout plays this line on Standard,
-    // and premium stays off for the retry window.
-    if (error instanceof VoicePrepareTimeoutError && premiumExpected && !parentSignal?.aborted) {
-      markPremiumFailed();
-      return prepareSegmentOnce(segment, parentSignal, sessionId);
-    }
-    throw error;
-  }
-}
-
-function prepareSegmentOnce(
+function prepareSegment(
   segment: VoiceSegment,
   parentSignal?: AbortSignal,
   sessionId?: string,
@@ -364,7 +349,12 @@ export const useVoiceProcessing = ({
             // Standard voice on a slow device: no blob, the browser speaks it.
             await speakSegment(segmentWithAudio, signal, () => {
               if (!signal?.aborted) {
-                setStateForRun((prev) => ({ ...prev, isPlaying: true }));
+                setStateForRun((prev) => ({
+                  ...prev,
+                  isPlaying: true,
+                  playedPremiumFallback:
+                    prev.playedPremiumFallback || segmentWithAudio.premiumFallback,
+                }));
               }
             });
           }
@@ -449,7 +439,12 @@ export const useVoiceProcessing = ({
         logger.info('✅ Audio element ready for playback');
       }
 
-      setState((prev) => ({ ...prev, isProcessing: true, error: undefined }));
+      setState((prev) => ({
+        ...prev,
+        isProcessing: true,
+        error: undefined,
+        playedPremiumFallback: false,
+      }));
 
       try {
         // Step 1: Convert AI segments to voice segments using VoiceDirector

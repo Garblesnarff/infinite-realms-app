@@ -49,7 +49,11 @@ import {
   setNarrationAccountPlan,
   setVoiceMode,
 } from '@/services/voice/voice-mode-store';
-import { STANDARD_VOICE_CONSENT_NOTICE_DESCRIPTION } from '@/services/voice/voice-prepare';
+import {
+  PREMIUM_FIRST_BYTE_TIMEOUT_MS,
+  STANDARD_FALLBACK_INLINE,
+  STANDARD_VOICE_CONSENT_NOTICE_DESCRIPTION,
+} from '@/services/voice/voice-prepare';
 
 const audioElements: FakeAudio[] = [];
 const workerMessages: Array<{ type: string }> = [];
@@ -61,7 +65,7 @@ let failNextLoad = false;
 let startAudio: (() => void) | undefined;
 let delayPlayback = false;
 
-const fetchStub = vi.fn(async () => {
+const fetchStub = vi.fn(async (_input?: unknown, _init?: RequestInit) => {
   premiumCalls += 1;
   return premiumSucceeds
     ? new Response(new Uint8Array([0, 1]), { headers: { 'content-type': 'audio/mpeg' } })
@@ -171,6 +175,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   URL.createObjectURL = originalCreateObjectURL;
   URL.revokeObjectURL = originalRevokeObjectURL;
@@ -363,5 +368,108 @@ describe('Listen with narration turned off (#1954)', () => {
     renderLine('Another line.');
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'OK' })));
     expect(workerMessages).toEqual([]);
+  });
+});
+
+describe('Legend premium fallback (#1923)', () => {
+  function listen(): void {
+    fireEvent.click(screen.getByRole('button', { name: 'Listen to this message' }));
+  }
+
+  it.each([502, 404, 401])(
+    'plays Standard on HTTP %i and shows the line-local notice',
+    async (status) => {
+      dismissAiVoiceNotice();
+      fetchStub.mockImplementationOnce(async () => {
+        premiumCalls += 1;
+        return Response.json({ code: 'voice_not_found' }, { status });
+      });
+      renderLine('The doors close.');
+      listen();
+      expect(await screen.findByRole('button', { name: 'Pause the voice' })).toBeInTheDocument();
+      expect(screen.getByText(STANDARD_FALLBACK_INLINE)).toBeInTheDocument();
+      expect(workerMessages.some(({ type }) => type === 'GENERATE')).toBe(true);
+      expect(premiumCalls).toBe(1);
+    },
+  );
+
+  it.each(['before headers', 'after headers', 'after one byte'])(
+    'abandons a premium hang %s at ten seconds and plays Standard once',
+    async (where) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+      dismissAiVoiceNotice();
+      let requestSignal: AbortSignal | null | undefined;
+      fetchStub.mockImplementationOnce(async (_input?: unknown, init?: RequestInit) => {
+        premiumCalls += 1;
+        requestSignal = init?.signal;
+        return where === 'before headers'
+          ? new Promise<Response>(() => {})
+          : new Response(
+              new ReadableStream({
+                start(controller) {
+                  if (where === 'after one byte') controller.enqueue(new Uint8Array([1]));
+                },
+              }),
+            );
+      });
+      renderLine('The doors close.');
+      listen();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(PREMIUM_FIRST_BYTE_TIMEOUT_MS - 1);
+      });
+      expect(screen.getByRole('button', { name: 'Preparing the voice' })).toBeInTheDocument();
+      expect(workerMessages).toEqual([]);
+      expect(screen.queryByText(STANDARD_FALLBACK_INLINE)).toBeNull();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(requestSignal?.aborted).toBe(true);
+      expect(screen.getByRole('button', { name: 'Pause the voice' })).toBeInTheDocument();
+      expect(screen.getByText(STANDARD_FALLBACK_INLINE)).toBeInTheDocument();
+      expect(premiumCalls).toBe(1);
+    },
+  );
+
+  it('stops preparing when the local browser voice never starts', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const cancel = vi.fn();
+    vi.stubGlobal('SpeechSynthesisUtterance', class {});
+    vi.stubGlobal('speechSynthesis', {
+      speak: vi.fn(),
+      cancel,
+      getVoices: () => [{ lang: 'en-US', localService: true }],
+    });
+    renderLine('The doors close.');
+    listen();
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByRole('button', { name: 'Preparing the voice' })).toBeInTheDocument();
+    await act(async () => vi.advanceTimersByTimeAsync(10_000));
+    expect(screen.getByRole('button', { name: 'The voice failed. Try again' })).toBeInTheDocument();
+    expect(screen.queryByText(STANDARD_FALLBACK_INLINE)).toBeNull();
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(premiumCalls).toBe(1);
+  });
+
+  it('uses a local browser voice while the Standard model is cold', async () => {
+    class Utterance {
+      onstart?: () => void;
+    }
+    const speak = vi.fn((utterance: Utterance) => queueMicrotask(() => utterance.onstart?.()));
+    vi.stubGlobal('SpeechSynthesisUtterance', Utterance);
+    vi.stubGlobal('speechSynthesis', {
+      speak,
+      cancel: vi.fn(),
+      getVoices: () => [{ lang: 'en-US', localService: true }],
+    });
+    renderLine('The doors close.');
+    listen();
+    expect(await screen.findByRole('button', { name: 'Pause the voice' })).toBeInTheDocument();
+    expect(screen.getByText(STANDARD_FALLBACK_INLINE)).toBeInTheDocument();
+    expect(screen.queryByText(/These voices are AI/)).toBeNull();
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(workerMessages).toEqual([]);
+    expect(premiumCalls).toBe(1);
   });
 });

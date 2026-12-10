@@ -100,6 +100,7 @@ function isWithinRefreshGrace(): boolean {
 export type FetchWithAuthOptions = RequestInit & {
   retryBudgetMs?: number;
   timeoutMs?: number | null;
+  retryUnauthorized?: boolean;
 };
 
 export interface MemoryExtractionJob {
@@ -594,6 +595,7 @@ export async function fetchWithAuth(
   const {
     retryBudgetMs = NETWORK_RETRY_BUDGET_MS,
     timeoutMs: requestedTimeoutMs,
+    retryUnauthorized = true,
     ...requestInit
   } = options;
   // #565: bound the whole attempt so a blackholed connection (deploy swap)
@@ -703,7 +705,7 @@ export async function fetchWithAuth(
         ? await refreshExpiringSession()
         : undefined;
     const response = await request(refreshedAccessToken);
-    if (response.status !== 401 || !isV1Route(path)) return response;
+    if (!retryUnauthorized || response.status !== 401 || !isV1Route(path)) return response;
 
     const session = safeLoadCachedSession();
     // #1113: take the grace path only when the attempt that got this 401 carried

@@ -11,11 +11,7 @@ import {
   STANDARD_FALLBACK_NOTICE_TITLE,
 } from '../use-voice-processing';
 
-import {
-  isStandardVoiceActive,
-  reloadVoiceModeStatus,
-  setNarrationAccountPlan,
-} from '@/services/voice/voice-mode-store';
+import { reloadVoiceModeStatus, setNarrationAccountPlan } from '@/services/voice/voice-mode-store';
 import {
   STANDARD_FALLBACK_NOTICE_DESCRIPTION,
   standardFallbackNotice,
@@ -173,48 +169,23 @@ describe('useVoiceProcessing prepare timeout (#1348)', () => {
     );
   });
 
-  it('a premium prepare that times out plays the line on Standard, with the note (#1923)', async () => {
+  it('ends an expired prepare without starting a second wait for the same segment', async () => {
     setNarrationAccountPlan('pro');
-    const providers: string[] = [];
-    (VoiceDirector.generateAudio as any).mockImplementation(() => {
-      // Premium never answers; once premium is marked failed the Standard clip is ready.
-      if (isStandardVoiceActive()) {
-        providers.push('kokoro');
-        return Promise.resolve({
-          character: 'DM',
-          text: 'Previously, on the old road.',
-          audioUrl: 'blob:standard',
-          provider: 'kokoro',
-        });
-      }
-      providers.push('elevenlabs');
-      return new Promise(() => {});
-    });
+    vi.mocked(VoiceDirector.generateAudio).mockImplementation(() => new Promise(() => {}));
     const props = makeProps(mockSetState, mockToast);
-
     const { result } = renderHook(() => useVoiceProcessing(props));
     await act(async () => {
       void result.current.speakAISegments(AI_SEGMENTS as any);
       await vi.advanceTimersByTimeAsync(VOICE_PREPARE_TIMEOUT_MS);
     });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10);
-    });
 
-    expect(providers).toEqual(['elevenlabs', 'kokoro']);
-    expect(props.playAudioSegment).toHaveBeenCalledWith(
-      expect.objectContaining({ audioUrl: 'blob:standard' }),
-      0,
-    );
+    expect(VoiceDirector.generateAudio).toHaveBeenCalledTimes(1);
+    expect(props.playAudioSegment).not.toHaveBeenCalled();
     const updates = mockSetState.mock.calls.map(([update]) =>
       typeof update === 'function'
         ? update({ segments: VOICE_SEGMENTS, isProcessing: true })
         : update,
     );
-    expect(updates.some((u) => u.error)).toBe(false);
-    const notices = mockToast.mock.calls.filter(
-      ([p]) => p?.description === STANDARD_FALLBACK_NOTICE_DESCRIPTION,
-    );
-    expect(notices).toHaveLength(1);
+    expect(updates.some((update) => update.error === VOICE_PREPARE_TIMEOUT_MESSAGE)).toBe(true);
   });
 });

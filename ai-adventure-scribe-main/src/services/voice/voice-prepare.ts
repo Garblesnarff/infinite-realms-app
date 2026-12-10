@@ -9,6 +9,10 @@
 
 /** How long one segment may take to prepare before the Listen is cancelled. */
 export const VOICE_PREPARE_TIMEOUT_MS = 60_000;
+export const PREMIUM_FIRST_BYTE_TIMEOUT_MS = 10_000;
+export const STANDARD_FALLBACK_PREPARE_TIMEOUT_MS = 10_000;
+export const STANDARD_FALLBACK_INLINE =
+  'Premium voice is not available right now. Playing the standard voice.';
 
 export const VOICE_PREPARE_TIMEOUT_MESSAGE = 'Voice took too long to prepare';
 

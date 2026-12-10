@@ -54,6 +54,8 @@ export interface VoiceSegment {
    * Why premium fell back to Standard for this clip, when the proxy sent a code.
    * Absent for a timeout, a network error, or a proxy that has no code yet.
    */
+  premiumFallback?: boolean;
+  localSpeechOnly?: boolean;
   premiumFailureCode?: 'voice_not_found' | 'provider_unavailable' | 'provider_rejected';
 }
 

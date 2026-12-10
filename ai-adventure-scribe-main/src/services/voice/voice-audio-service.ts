@@ -1,15 +1,22 @@
 import { type VoiceSegment } from '../voice-routing';
 import { ElevenLabsProvider } from './elevenlabs-provider';
 import { KokoroProvider, resolveStandardEngine } from './kokoro-provider';
+import { canUseLocalPremiumFallback } from './speech-synthesis-voice';
 import { getVoiceCategoryKey } from './voice-classification';
 import {
   activatePremiumFallback,
+  getVoiceModeStatus,
+  isPremiumVoiceFallbackActive,
   isStandardVoiceActive,
   markPremiumFailed,
   needsStandardVoiceConsent,
   requestStandardVoiceConsent,
 } from './voice-mode-store';
-import { STANDARD_VOICE_CONSENT_MESSAGE } from './voice-prepare';
+import {
+  STANDARD_FALLBACK_PREPARE_TIMEOUT_MS,
+  STANDARD_VOICE_CONSENT_MESSAGE,
+  VOICE_PREPARE_TIMEOUT_MESSAGE,
+} from './voice-prepare';
 import {
   type VoiceProvider,
   type VoiceRef,
@@ -112,6 +119,7 @@ export class VoiceAudioService {
     };
 
     try {
+      signal?.throwIfAborted();
       if (isStandardVoiceActive()) {
         return await VoiceAudioService.generateStandard(segment, voice, signal);
       }
@@ -124,6 +132,7 @@ export class VoiceAudioService {
           sessionId,
         );
       } catch (error) {
+        signal?.throwIfAborted();
         if (error instanceof VoiceQuotaError) {
           activatePremiumFallback('quota');
           return withPremiumFailureCode(
@@ -138,21 +147,12 @@ export class VoiceAudioService {
             error,
           );
         }
-        // A stop (the caller's signal) is not a premium failure. Any other failure is: a 4xx,
-        // a 5xx, a network error, or the transport's own 30 s abort (it uses its own signal, so
-        // the caller's signal is not aborted). The hook's 60 s prepare timeout aborts the
-        // caller's signal, so that case is retried in use-voice-processing.ts prepareSegment.
-        if (!signal?.aborted) {
-          // #1923: this segment plays on Standard, and so does every line for the next
-          // PREMIUM_RETRY_AFTER_FAILURE_MS, so a broken route costs one failed call, not one per line.
-          logger.warn(`Premium voice failed for a segment; using Standard voice:`, error);
-          markPremiumFailed();
-          return withPremiumFailureCode(
-            await VoiceAudioService.generateStandard(segment, voice, signal),
-            error,
-          );
-        }
-        throw error;
+        logger.warn('Premium voice failed for a segment; using Standard voice:', error);
+        markPremiumFailed();
+        return withPremiumFailureCode(
+          await VoiceAudioService.generateStandard(segment, voice, signal),
+          error,
+        );
       }
     } catch (error) {
       logger.error(`❌ Failed to generate audio for ${segment.character}:`, error);
@@ -169,6 +169,55 @@ export class VoiceAudioService {
     voice: VoiceRef,
     signal?: AbortSignal,
   ): Promise<VoiceSegment> {
+    if (!isPremiumVoiceFallbackActive()) {
+      return VoiceAudioService.generateStandardClip(segment, voice, signal);
+    }
+    const localClip: VoiceSegment = {
+      ...segment,
+      provider: 'speech-synthesis',
+      localSpeechOnly: true,
+      premiumFallback: true,
+      isGenerating: false,
+    };
+    if (getVoiceModeStatus().download.state !== 'ready' && canUseLocalPremiumFallback()) {
+      return localClip;
+    }
+
+    const deadline = new AbortController();
+    const fallbackSignal = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error(VOICE_PREPARE_TIMEOUT_MESSAGE));
+        deadline.abort();
+      }, STANDARD_FALLBACK_PREPARE_TIMEOUT_MS);
+    });
+    try {
+      const clip = await Promise.race([
+        VoiceAudioService.generateStandardClip(segment, voice, fallbackSignal),
+        timeout,
+      ]);
+      return { ...clip, premiumFallback: true };
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (
+        error instanceof Error &&
+        error.message !== STANDARD_VOICE_CONSENT_MESSAGE &&
+        canUseLocalPremiumFallback()
+      ) {
+        return localClip;
+      }
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private static async generateStandardClip(
+    segment: VoiceSegment,
+    voice: VoiceRef,
+    signal?: AbortSignal,
+  ): Promise<VoiceSegment> {
     // #1923: no model download before the player has seen the AI-voice notice. The line stays
     // silent, the notice shows, and the next Listen after OK starts the download.
     if (needsStandardVoiceConsent()) {
@@ -176,6 +225,7 @@ export class VoiceAudioService {
       throw new Error(STANDARD_VOICE_CONSENT_MESSAGE);
     }
     const engine = await resolveStandardEngine();
+    signal?.throwIfAborted();
     if (engine === 'speech-synthesis') {
       // Spoken at playback time by use-voice-processing; there is no blob to cache.
       return { ...segment, provider: 'speech-synthesis', isGenerating: false };

@@ -157,6 +157,14 @@ export function markPremiumFailed(): void {
 }
 
 /** True when segments should come from the Standard voice right now. */
+export function isPremiumVoiceFallbackActive(): boolean {
+  return (
+    status.mode === 'premium' &&
+    planDefaultsToPremiumVoice(accountPlan) &&
+    (status.fallbackReason !== null || Date.now() < premiumRetryAt)
+  );
+}
+
 export function isStandardVoiceActive(): boolean {
   if (status.fallbackReason !== null) return true;
   if (Date.now() < premiumRetryAt) return true;
