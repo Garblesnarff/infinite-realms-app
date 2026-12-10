@@ -54,7 +54,7 @@ export const HandoutCard: React.FC<{ entry: JournalHandoutEntry; className?: str
         <div className={cn('p-4', authored ? 'text-white' : 'text-stone-900')}>
           <h4 className="font-display font-semibold">{entry.title}</h4>
           <p className={cn('mt-1 text-xs', authored ? 'text-amber-100/70' : 'text-stone-600')}>
-            Given to {recipient}
+            {`Given to ${recipient}`}
           </p>
           {!authored && entry.body && (
             <p className="mt-3 line-clamp-3 text-sm leading-6">{entry.body}</p>
@@ -96,14 +96,14 @@ export const HandoutCard: React.FC<{ entry: JournalHandoutEntry; className?: str
                 <span className="text-xs font-semibold uppercase tracking-[0.18em]">A handout</span>
               </div>
               <h3 className="font-display text-2xl font-bold">{entry.title}</h3>
-              <p className="mt-1 text-sm text-stone-600">Given to {recipient}</p>
+              <p className="mt-1 text-sm text-stone-600">{`Given to ${recipient}`}</p>
               <p className="mt-6 whitespace-pre-wrap font-serif text-lg leading-8">{entry.body}</p>
             </article>
           )}
           {authored && (
             <div className="p-5 text-white">
               <h3 className="font-display text-xl font-semibold">{entry.title}</h3>
-              <p className="mt-1 text-sm text-amber-100/70">Given to {recipient}</p>
+              <p className="mt-1 text-sm text-amber-100/70">{`Given to ${recipient}`}</p>
             </div>
           )}
         </DialogPrimitive.Content>

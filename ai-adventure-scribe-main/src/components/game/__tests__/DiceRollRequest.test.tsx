@@ -93,6 +93,17 @@ describe('DiceRollRequest', () => {
     });
   });
 
+  it('keeps a text separator between a weapon and its roll formula', () => {
+    render(
+      <DiceRollRequest
+        request={{ ...defaultRequest, purpose: 'Quarterstaff' }}
+        onResult={mockOnManualResult}
+      />,
+    );
+
+    expect(screen.getByTestId('roll-details').textContent).toContain('Quarterstaff 1d20+2');
+  });
+
   it('renders correctly with default request', () => {
     render(<DiceRollRequest request={defaultRequest} onResult={mockOnManualResult} />);
 

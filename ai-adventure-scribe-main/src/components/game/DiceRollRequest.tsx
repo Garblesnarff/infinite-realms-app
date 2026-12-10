@@ -157,7 +157,7 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <p className="min-w-0 flex-1 text-sm font-semibold leading-snug text-foreground [body.ir-table-look_&]:!text-[#2a1a0c]">
                 {request.type === 'initiative' ? 'Roll initiative' : request.purpose}
-              </p>
+              </p>{' '}
               <span className="font-mono text-lg font-bold tabular-nums text-foreground [body.ir-table-look_&]:!text-[#2a1a0c]">
                 {rollCalculation.formula}
               </span>

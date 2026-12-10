@@ -66,6 +66,48 @@ describe('JournalTabContent (#1429)', () => {
     expect(screen.getByRole('button', { name: /Read the chronicle/ })).toBeInTheDocument();
   });
 
+  it('shows repeated deliveries of the same authored handout once per recipient', () => {
+    const original: JournalHandoutEntry = {
+      ...handout('original', 1),
+      mode: 'authored',
+      key: 'pinning-order',
+      title: 'The Pinning Order',
+      recipient: 'Verity Ostrander',
+    };
+    render(
+      <JournalTabContent
+        {...baseProps}
+        journalEntries={[
+          original,
+          { ...original, id: 'repeat' },
+          { ...original, id: 'other', recipient: 'Hark' },
+        ]}
+      />,
+    );
+
+    expect(screen.getAllByText('The Pinning Order')).toHaveLength(2);
+    expect(screen.getAllByText('Given to Verity Ostrander')).toHaveLength(1);
+    expect(screen.getByText('Given to Hark')).toBeInTheDocument();
+  });
+
+  it('shows an identical improvised handout once and keeps a revised text', () => {
+    const order = { ...handout('first', 1), title: 'The Pinning Order' };
+    render(
+      <JournalTabContent
+        {...baseProps}
+        journalEntries={[
+          order,
+          { ...order, id: 'duplicate' },
+          { ...order, id: 'revision', body: 'Amended orders' },
+        ]}
+      />,
+    );
+
+    expect(screen.getAllByText('The Pinning Order')).toHaveLength(2);
+    expect(screen.getAllByText('Content first')).toHaveLength(1);
+    expect(screen.getByText('Amended orders')).toBeInTheDocument();
+  });
+
   it('lists the facts and items the DM memory holds, grouped, in the order given (#318)', () => {
     vi.mocked(useOptionalCampaign).mockReturnValue(undefined as never);
     const fact = (id: string, type: JournalFact['type'], content: string): JournalFact => ({
