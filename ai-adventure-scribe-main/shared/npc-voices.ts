@@ -1,6 +1,6 @@
 /** Stable campaign casting IDs shared by the server and both playback providers. */
 export const IR_VOICES = {
-  narrator: { kokoro: 'bm_fable', premium: 'T0GKiSwCb51L7pv1sshd', traits: ['narrator'] },
+  narrator: { kokoro: 'bm_fable', premium: 'rGhE32klESBpknUmuTg8', traits: ['narrator'] },
   thomas: {
     kokoro: 'am_michael',
     premium: 'GBv7mTt0atIp3Br8iCZE',
