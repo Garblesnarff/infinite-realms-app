@@ -57,7 +57,7 @@ for (const width of [342, 384]) {
       expect(m.diff.r, 'difficulty fully visible').toBeLessThanOrEqual(m.box.r + tol);
       const tops = new Set(m.genres.map((g) => g.top));
       expect(tops.size, 'genre chips on one row').toBeLessThanOrEqual(1);
-      expect(m.level).toMatch(/Level \d+(-\d+)?/);
+      expect(m.level).toMatch(/^Level \d+(?:–\d+)? · Ready-made heroes$/);
       expect(m.level).not.toContain('7-10-11');
     }
   });
