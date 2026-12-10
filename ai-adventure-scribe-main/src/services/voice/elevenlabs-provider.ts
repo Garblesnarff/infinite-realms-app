@@ -1,7 +1,8 @@
 import { irVoice } from '../../../shared/npc-voices';
 import { buildVoiceRequestBodies } from '../../../shared/voice-request';
 import { ELEVENLABS_MODEL } from '../voice-routing';
-import { type VoiceProvider, voiceErrorForStatus } from './voice-provider';
+import { PREMIUM_FIRST_BYTE_TIMEOUT_MS } from './voice-prepare';
+import { type VoiceProvider, VoiceProviderError, voiceErrorForStatus } from './voice-provider';
 
 import { fetchWithAuth } from '@/infrastructure/api/rest-client';
 
@@ -20,37 +21,72 @@ export const ElevenLabsProvider: VoiceProvider = {
     const path = `/v1/ai-proxy/voice/${encodeURIComponent(ElevenLabsProvider.resolveVoiceId(voice))}`;
     // The proxy takes at most VOICE_REQUEST_TEXT_MAX characters per request (#1348),
     // so a longer message goes as several requests, played back as one clip.
-    const parts: ArrayBuffer[] = [];
+    const parts: BlobPart[] = [];
     for (const body of buildVoiceRequestBodies(text, {
       model_id: ELEVENLABS_MODEL,
       voice_settings: settings,
       sessionId,
     })) {
-      const response = await fetchWithAuth(path, {
+      const deadline = new AbortController();
+      const requestSignal = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
+      const responsePromise = fetchWithAuth(path, {
         method: 'POST',
         headers: {
           Accept: 'audio/mpeg',
           'Content-Type': 'application/json',
         },
-        signal,
+        signal: requestSignal,
+        timeoutMs: null,
+        retryUnauthorized: false,
         body: JSON.stringify(body),
       });
 
-      if (!response.ok) {
-        throw voiceErrorForStatus(
-          response.status,
-          response.statusText,
-          await voiceFailureCode(response),
-        );
-      }
+      const firstByte = responsePromise.then(async (response) => {
+        if (!response.ok) {
+          const code = await voiceFailureCode(response);
+          throw voiceErrorForStatus(response.status, response.statusText, code);
+        }
 
-      parts.push(await response.arrayBuffer());
+        // Some responses send headers before the first audio bytes.
+        if (!response.body) return { bytes: await response.arrayBuffer() };
+        const reader = response.body.getReader();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) throw new VoiceProviderError('Premium voice returned no audio');
+          if (value.byteLength > 0) return { bytes: new Uint8Array(value), reader };
+        }
+      });
+
+      const { bytes, reader } = await readWithDeadline(firstByte, deadline);
+      parts.push(bytes);
+      if (reader) {
+        try {
+          for (;;) {
+            const { done, value } = await readWithDeadline(reader.read(), deadline);
+            if (done) break;
+            parts.push(new Uint8Array(value));
+          }
+        } finally {
+          reader.releaseLock();
+        }
+      }
     }
 
     const audioBlob = new Blob(parts, { type: 'audio/mpeg' });
     return { audioBlob, audioUrl: URL.createObjectURL(audioBlob) };
   },
 };
+
+function readWithDeadline<T>(read: Promise<T>, controller: AbortController): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new VoiceProviderError('Premium voice stopped sending audio'));
+      controller.abort();
+    }, PREMIUM_FIRST_BYTE_TIMEOUT_MS);
+  });
+  return Promise.race([read, timeout]).finally(() => clearTimeout(timer));
+}
 
 async function voiceFailureCode(response: Response): Promise<string | undefined> {
   try {

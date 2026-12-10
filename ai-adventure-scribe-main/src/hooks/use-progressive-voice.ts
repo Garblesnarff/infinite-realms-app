@@ -33,6 +33,7 @@ export interface ProgressiveVoiceState {
   volume: number;
   isMuted: boolean;
   error?: string;
+  playedPremiumFallback?: boolean;
 }
 
 export const useProgressiveVoice = ({ sessionId }: { sessionId?: string } = {}) => {
@@ -43,6 +44,7 @@ export const useProgressiveVoice = ({ sessionId }: { sessionId?: string } = {}) 
       ...prev,
       isPlaying: true,
       currentSegmentIndex: index,
+      playedPremiumFallback: prev.playedPremiumFallback || prev.segments[index]?.premiumFallback,
       segments: prev.segments.map((s, idx) => ({
         ...s,
         isPlaying: idx === index,
@@ -201,6 +203,7 @@ export const useProgressiveVoice = ({ sessionId }: { sessionId?: string } = {}) 
       volume: state.volume,
       isMuted: state.isMuted,
       error: state.error,
+      playedPremiumFallback: state.playedPremiumFallback,
 
       // Actions
       speakAISegments, // Main function for AI-generated segments
@@ -230,6 +233,7 @@ export const useProgressiveVoice = ({ sessionId }: { sessionId?: string } = {}) 
       state.volume,
       state.isMuted,
       state.error,
+      state.playedPremiumFallback,
       speakAISegments,
       speakPlainText,
       pausePlayback,

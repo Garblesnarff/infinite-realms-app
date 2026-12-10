@@ -7,7 +7,10 @@ import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
 import { useVoiceContext } from '@/contexts/VoiceContext';
 import { cn } from '@/lib/utils';
-import { VOICE_PREPARE_TIMEOUT_MESSAGE } from '@/services/voice/voice-prepare';
+import {
+  STANDARD_FALLBACK_INLINE,
+  VOICE_PREPARE_TIMEOUT_MESSAGE,
+} from '@/services/voice/voice-prepare';
 import { extractNarrativeContent } from '@/utils/parseMessageOptions';
 
 interface DMMessageVoiceControlsProps {
@@ -40,6 +43,7 @@ export const DMMessageVoiceControls: React.FC<DMMessageVoiceControlsProps> = Rea
       isProcessing,
       isPaused,
       playbackError,
+      standardFallbackMessageId,
       retryMessage,
       stopMessage,
       playMessage,
@@ -238,6 +242,12 @@ export const DMMessageVoiceControls: React.FC<DMMessageVoiceControlsProps> = Rea
             )}
             {isCurrentlyPlaying ? 'Pause' : 'Listen'}
           </Button>
+        )}
+
+        {standardFallbackMessageId === messageId && !hasError && (
+          <span role="status" className="basis-full text-sm text-muted-foreground">
+            {STANDARD_FALLBACK_INLINE}
+          </span>
         )}
 
         {/* Playing Indicator: board equalizer bars + Playing */}

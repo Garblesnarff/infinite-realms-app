@@ -5,6 +5,7 @@ import type { NarrationSegment } from '@/hooks/use-ai-response';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 import { convertNarrationToAISegments } from '@/features/game-session/components/audio/voice-utils';
 import { useProgressiveVoice } from '@/hooks/use-progressive-voice';
+import { canUseLocalPremiumFallback } from '@/services/voice/speech-synthesis-voice';
 import {
   clearStandardConsentResume,
   isStandardVoiceActive,
@@ -30,6 +31,7 @@ interface VoiceContextType {
   isProcessing: boolean;
   /** The failure for currentPlayingId, or null. Cleared when that message plays again. */
   playbackError: string | null;
+  standardFallbackMessageId?: string | null;
   /** Plays the last requested message again, for the Retry control after an error. */
   retryMessage: () => void;
 }
@@ -51,6 +53,7 @@ interface VoiceProviderProps {
 
 export function VoiceProvider({ children, sessionId }: VoiceProviderProps) {
   const [currentPlayingId, setCurrentPlayingId] = useState<string | null>(null);
+  const [standardFallbackMessageId, setStandardFallbackMessageId] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState<string>('');
   const lastRequestRef = React.useRef<{
     messageId: string;
@@ -68,6 +71,7 @@ export function VoiceProvider({ children, sessionId }: VoiceProviderProps) {
     isPaused,
     isProcessing,
     error: playbackError,
+    playedPremiumFallback,
     volume,
     isMuted,
     speakAISegments,
@@ -107,7 +111,12 @@ export function VoiceProvider({ children, sessionId }: VoiceProviderProps) {
       }
 
       setAnnouncement('');
-      if (isStandardVoiceActive() && needsStandardVoiceConsent({ previewClick: true })) {
+      setStandardFallbackMessageId(null);
+      if (
+        isStandardVoiceActive() &&
+        !canUseLocalPremiumFallback() &&
+        needsStandardVoiceConsent({ previewClick: true })
+      ) {
         requestStandardVoiceConsent();
         return;
       }
@@ -192,6 +201,10 @@ export function VoiceProvider({ children, sessionId }: VoiceProviderProps) {
    * ⚡ Bolt: Memoize the context value to prevent unnecessary re-renders
    * of all consumers when VoiceProvider's parent re-renders.
    */
+  React.useEffect(() => {
+    if (isPlaying && playedPremiumFallback) setStandardFallbackMessageId(currentPlayingId);
+  }, [currentPlayingId, isPlaying, playedPremiumFallback]);
+
   const contextValue: VoiceContextType = useMemo(
     () => ({
       currentPlayingId,
@@ -206,6 +219,7 @@ export function VoiceProvider({ children, sessionId }: VoiceProviderProps) {
       toggleMute,
       isProcessing: isProcessing && !!currentPlayingId,
       playbackError: ownedError,
+      standardFallbackMessageId,
       retryMessage,
     }),
     [
@@ -221,6 +235,7 @@ export function VoiceProvider({ children, sessionId }: VoiceProviderProps) {
       toggleMute,
       isProcessing,
       ownedError,
+      standardFallbackMessageId,
       retryMessage,
     ],
   );
