@@ -68,6 +68,7 @@ const SpellListItem: React.FC<SpellListItemProps> = ({
               </div>
             )}
             <div className="text-sm text-muted-foreground mt-1">
+              {' '}
               {spell.description || 'No description available.'}
             </div>
           </div>
@@ -119,6 +120,7 @@ const SpellListItem: React.FC<SpellListItemProps> = ({
               </div>
             )}
             <div className="text-sm text-muted-foreground mt-1">
+              {' '}
               {spell.description || 'No description available.'}
             </div>
           </div>

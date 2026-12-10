@@ -22,6 +22,13 @@ describe('DiceRoller Accessibility', () => {
     vi.restoreAllMocks();
   });
 
+  it('shows a zero modifier as +0 on the button and in its name', () => {
+    render(<DiceRoller dice="1d20" modifier={0} label="WIS" />);
+
+    const button = screen.getByRole('button', { name: 'Roll WIS +0' });
+    expect(button).toHaveTextContent('+0');
+  });
+
   it('renders a roll button with an aria-label and no title', () => {
     render(<DiceRoller dice="1d20" label="Attack" />);
 

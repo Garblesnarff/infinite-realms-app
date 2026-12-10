@@ -259,7 +259,7 @@ describe('game screen tap targets and text (#228)', () => {
   describe('sheet Quick Rolls (#228 MB-006)', () => {
     it('gives each Quick Roll button a 44px tap on touch and keeps its 12px text', () => {
       inApp(<DiceRoller dice="1d20" modifier={3} label="STR" />);
-      const roll = screen.getByRole('button', { name: 'Roll STR' });
+      const roll = screen.getByRole('button', { name: 'Roll STR +3' });
       expectSlop(roll);
       expect(roll.className).not.toMatch(/text-\[(9|10|11)px\]/);
     });

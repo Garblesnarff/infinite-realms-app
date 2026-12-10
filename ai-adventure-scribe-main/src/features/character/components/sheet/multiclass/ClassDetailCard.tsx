@@ -6,11 +6,7 @@ import type { ClassLevel } from './types';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
-import {
-  getAllClassFeaturesUpToLevel,
-  getMulticlassProficiencies,
-} from '@/data/levelProgression';
-
+import { getAllClassFeaturesUpToLevel, getMulticlassProficiencies } from '@/data/levelProgression';
 
 interface ClassDetailCardProps {
   cls: ClassLevel;
@@ -22,11 +18,7 @@ interface ClassDetailCardProps {
  * ClassDetailCard component displays details for a specific class level,
  * including features and proficiencies gained.
  */
-export const ClassDetailCard: React.FC<ClassDetailCardProps> = ({
-  cls,
-  isExpanded,
-  onToggle,
-}) => {
+export const ClassDetailCard: React.FC<ClassDetailCardProps> = ({ cls, isExpanded, onToggle }) => {
   const classFeatures = getAllClassFeaturesUpToLevel(cls.className, cls.level);
   const multiclassProfs = getMulticlassProficiencies(cls.className);
 
@@ -64,14 +56,11 @@ export const ClassDetailCard: React.FC<ClassDetailCardProps> = ({
             {/* Multiclass Proficiencies Gained */}
             {Object.keys(multiclassProfs).length > 0 && (
               <div>
-                <h4 className="font-medium mb-2">
-                  Proficiencies Gained from Multiclassing
-                </h4>
+                <h4 className="font-medium mb-2">Proficiencies Gained from Multiclassing</h4>
                 <div className="space-y-2 text-sm">
                   {multiclassProfs.armor && (
                     <div>
-                      <span className="font-medium">Armor:</span>{' '}
-                      {multiclassProfs.armor.join(', ')}
+                      <span className="font-medium">Armor:</span> {multiclassProfs.armor.join(', ')}
                     </div>
                   )}
                   {multiclassProfs.weapons && (
@@ -82,8 +71,7 @@ export const ClassDetailCard: React.FC<ClassDetailCardProps> = ({
                   )}
                   {multiclassProfs.tools && (
                     <div>
-                      <span className="font-medium">Tools:</span>{' '}
-                      {multiclassProfs.tools.join(', ')}
+                      <span className="font-medium">Tools:</span> {multiclassProfs.tools.join(', ')}
                     </div>
                   )}
                   {multiclassProfs.skillChoices && (
@@ -110,9 +98,7 @@ export const ClassDetailCard: React.FC<ClassDetailCardProps> = ({
                     </Badge>
                     <div className="flex-1">
                       <div className="font-medium text-sm">{feature.featureName}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {feature.description}
-                      </div>
+                      <div className="text-xs text-muted-foreground"> {feature.description}</div>
                     </div>
                   </div>
                 ))}

@@ -28,16 +28,8 @@ vi.mock('@/hooks/use-toast', () => ({
 // The campaign picker is covered by its own suite; here it just needs to
 // render without fetching.
 vi.mock('../../list/campaign-selection-modal', () => ({
-  default: ({
-    isOpen,
-    characterId,
-  }: {
-    isOpen: boolean;
-    characterId: string;
-  }) =>
-    isOpen ? (
-      <div data-testid="campaign-selection-modal" data-character-id={characterId} />
-    ) : null,
+  default: ({ isOpen, characterId }: { isOpen: boolean; characterId: string }) =>
+    isOpen ? <div data-testid="campaign-selection-modal" data-character-id={characterId} /> : null,
 }));
 
 const sheetCharacter = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -74,7 +66,11 @@ describe('CharacterSheetHeader #693 sheet Play', () => {
     renderHeader(sheetCharacter());
 
     const playButton = screen.getByRole('button', { name: 'Play as this character' });
+    expect(playButton).toHaveTextContent('Play as this character');
     expect(playButton).toBeVisible();
+    // The panel clips overflow. Actions wrap onto their own row so the
+    // full label is not cut off the right edge.
+    expect(playButton.parentElement).toHaveClass('flex-wrap', 'w-full');
   });
 
   it('opens the campaign picker with the character id when Play is clicked', () => {

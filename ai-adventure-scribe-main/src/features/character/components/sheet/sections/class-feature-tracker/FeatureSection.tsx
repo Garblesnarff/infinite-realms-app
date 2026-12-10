@@ -50,7 +50,7 @@ export const FeatureSection: React.FC<FeatureSectionProps> = ({
         {classFeatures.map((feature, index) => (
           <div key={index} className="border-l-4 border-infinite-teal pl-4">
             <div className="flex items-center gap-2 mb-2">
-              <h4 className="font-semibold">{feature.displayName ?? feature.name}</h4>
+              <h4 className="font-semibold">{feature.displayName ?? feature.name} </h4>
               <Badge variant="secondary" className="bg-infinite-teal/15 text-infinite-teal">
                 {character.class?.name} {feature.level}
               </Badge>
@@ -63,7 +63,7 @@ export const FeatureSection: React.FC<FeatureSectionProps> = ({
                 </Badge>
               )}
             </div>
-            <p className="text-sm text-muted-foreground">{feature.description}</p>
+            <p className="text-sm text-muted-foreground"> {feature.description}</p>
             {feature.maxUses !== undefined && feature.currentUses !== undefined && (
               <div className="mt-2">
                 <div className="flex justify-between text-xs mb-1">

@@ -32,12 +32,8 @@ describe('SpellSlotsSection', () => {
 
     // The indicators still render with their state labels (2 expended at
     // level 1, 3 available at level 2)
-    expect(
-      screen.getAllByRole('img', { name: 'Level 1 spell slot expended' }),
-    ).toHaveLength(2);
-    expect(
-      screen.getAllByRole('img', { name: 'Level 2 spell slot available' }),
-    ).toHaveLength(3);
+    expect(screen.getAllByRole('img', { name: 'Level 1 spell slot expended' })).toHaveLength(2);
+    expect(screen.getAllByRole('img', { name: 'Level 2 spell slot available' })).toHaveLength(3);
 
     // And the counts still show
     expect(screen.getByText('2 / 4 remaining')).toBeInTheDocument();
@@ -49,6 +45,14 @@ describe('SpellSlotsSection', () => {
 
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent('Long rest failed: network down');
+  });
+
+  it('does not tell you to add a spell slot level when there are none', () => {
+    renderSection({ spellSlots: {} });
+
+    expect(screen.getByText('No spell slots.')).toBeInTheDocument();
+    expect(screen.queryByText(/add your first spell slot/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/below/i)).not.toBeInTheDocument();
   });
 
   it('disables Long Rest while a rest is in flight', () => {

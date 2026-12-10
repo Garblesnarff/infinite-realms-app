@@ -69,9 +69,23 @@ describe('#228 MB-006 sheet Quick Rolls and Initiative', () => {
     const character = await loadDriven();
     render(<MainTab character={character} onUpdate={vi.fn()} onCharacterUpdate={vi.fn()} />);
 
-    for (const ability of ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']) {
-      expect(screen.getByRole('button', { name: `Roll ${ability}` })).toBeInTheDocument();
-    }
+    // Scores: STR 8 -1, DEX 16 +3, CON 14 +2, INT 10 +0, WIS 12 +1, CHA 13 +1.
+    // A zero modifier stays on the button and in its name (#1974).
+    expect(screen.getByRole('button', { name: 'Roll STR -1' })).toHaveTextContent('-1');
+    expect(screen.getByRole('button', { name: 'Roll INT +0' })).toHaveTextContent('+0');
+    expect(screen.getByRole('button', { name: 'Roll WIS +1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Roll CHA +1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Roll DEX +3' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Roll CON +2' })).toBeInTheDocument();
+  });
+
+  it('shows +0 on a WIS 10 quick roll', async () => {
+    const character = await loadDriven({ ...abilityScores, wisdom: 10 });
+    render(<MainTab character={character} onUpdate={vi.fn()} onCharacterUpdate={vi.fn()} />);
+
+    const wisdom = screen.getByRole('button', { name: 'Roll WIS +0' });
+    expect(wisdom).toHaveTextContent('WIS');
+    expect(wisdom).toHaveTextContent('+0');
   });
 
   it('shows the Initiative modifier once, as a big value like AC and Speed', async () => {
@@ -107,8 +121,15 @@ describe('#228 MB-006 sheet Quick Rolls and Initiative', () => {
     // targeting the inner button, the same class-assertion approach as the
     // roster test, via the wrapper (min-w-11, not w-11, so wider content is
     // never clipped).
-    for (const ability of ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']) {
-      const button = screen.getByRole('button', { name: `Roll ${ability}` });
+    for (const name of [
+      'Roll STR -1',
+      'Roll DEX +3',
+      'Roll CON +2',
+      'Roll INT +0',
+      'Roll WIS +1',
+      'Roll CHA +1',
+    ]) {
+      const button = screen.getByRole('button', { name });
       expect(button.parentElement?.className).toContain('[&_button]:h-11');
       expect(button.parentElement?.className).toContain('[&_button]:min-w-11');
     }

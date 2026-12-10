@@ -65,6 +65,9 @@ const SpellSlotsSection: React.FC<SpellSlotsSectionProps> = ({
           </div>
         )}
         <div className="space-y-3">
+          {Object.keys(spellSlots).length === 0 ? (
+            <p className="text-sm text-muted-foreground">No spell slots.</p>
+          ) : null}
           {Object.entries(spellSlots).map(([level, slots]) => (
             <div key={level} className="flex items-center gap-4">
               <div className="w-16 text-sm font-medium">Level {level}</div>

@@ -3,12 +3,7 @@ import React, { useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 interface DiceRollResult {
@@ -36,9 +31,13 @@ interface DiceRollerProps {
  * Interactive dice rolling component with advantage/disadvantage support
  * Mimics Roll20's click-to-roll functionality
  */
+function signedModifier(modifier: number): string {
+  return modifier >= 0 ? `+${modifier}` : `${modifier}`;
+}
+
 const DiceRoller: React.FC<DiceRollerProps> = ({
   dice,
-  modifier = 0,
+  modifier,
   label,
   className,
   onRoll,
@@ -47,6 +46,16 @@ const DiceRoller: React.FC<DiceRollerProps> = ({
   disabled = false,
   displayOnly = false,
 }) => {
+  // A passed 0 is a real modifier ("WIS +0"). Omitting the prop means this
+  // roller is not an ability check, so Initiative can keep the modifier in
+  // its label without a second "+0".
+  const appliedModifier = modifier ?? 0;
+  const modifierText = modifier === undefined ? '' : signedModifier(modifier);
+  const rollName = label
+    ? modifierText
+      ? `Roll ${label} ${modifierText}`
+      : `Roll ${label}`
+    : `Roll ${dice}`;
   const [lastRoll, setLastRoll] = useState<DiceRollResult | null>(null);
   const [isRolling, setIsRolling] = useState(false);
 
@@ -55,9 +64,13 @@ const DiceRoller: React.FC<DiceRollerProps> = ({
     const groups: Array<{ count: number; sides: number }> = [];
     let mod = 0;
     for (const part of parts) {
-      if (!part.includes('d')) { mod += Number(part); continue; }
+      if (!part.includes('d')) {
+        mod += Number(part);
+        continue;
+      }
       const [rawCount, rawSides] = part.split('d');
-      const count = rawCount === '-' ? -1 : rawCount === '' || rawCount === '+' ? 1 : Number(rawCount);
+      const count =
+        rawCount === '-' ? -1 : rawCount === '' || rawCount === '+' ? 1 : Number(rawCount);
       groups.push({ count, sides: Number(rawSides) });
     }
     if (!groups.length) groups.push({ count: 1, sides: 20 });
@@ -97,12 +110,12 @@ const DiceRoller: React.FC<DiceRollerProps> = ({
       }
     }
 
-    const total = rolls.reduce((sum, roll) => sum + roll, 0) + mod + modifier;
+    const total = rolls.reduce((sum, roll) => sum + roll, 0) + mod + appliedModifier;
 
     const result: DiceRollResult = {
       total,
       rolls,
-      modifier: mod + modifier,
+      modifier: mod + appliedModifier,
       advantage,
       disadvantage,
       timestamp: new Date(),
@@ -134,17 +147,16 @@ const DiceRoller: React.FC<DiceRollerProps> = ({
             <TooltipTrigger asChild>
               <div
                 className="flex items-center gap-1 px-2 py-1 border border-border rounded-sm bg-muted/60 outline-none focus-visible:ring-2 focus-visible:ring-ring ring-offset-background cursor-help"
-                aria-label={label ? `Dice: ${label}` : `Dice: ${dice}`}
+                aria-label={
+                  label
+                    ? `Dice: ${label}${modifierText ? ` ${modifierText}` : ''}`
+                    : `Dice: ${dice}`
+                }
                 tabIndex={0}
               >
                 <Dice6 className="w-3 h-3" aria-hidden="true" />
                 <span className="text-xs font-medium">{label || dice}</span>
-                {modifier !== 0 && (
-                  <span className="text-xs">
-                    {modifier > 0 ? '+' : ''}
-                    {modifier}
-                  </span>
-                )}
+                {modifierText && <span className="text-xs">{modifierText}</span>}
               </div>
             </TooltipTrigger>
             <TooltipContent>
@@ -161,23 +173,15 @@ const DiceRoller: React.FC<DiceRollerProps> = ({
                 onClick={performRoll}
                 disabled={disabled || isRolling}
                 className="ir-hit-slop flex items-center gap-1 hover:bg-primary/10"
-                aria-label={label ? `Roll ${label}` : `Roll ${dice}`}
+                aria-label={rollName}
               >
-                <Dice6
-                  className={cn('w-3 h-3', isRolling && 'animate-spin')}
-                  aria-hidden="true"
-                />
+                <Dice6 className={cn('w-3 h-3', isRolling && 'animate-spin')} aria-hidden="true" />
                 {label || dice}
-                {modifier !== 0 && (
-                  <span className="text-xs">
-                    {modifier > 0 ? '+' : ''}
-                    {modifier}
-                  </span>
-                )}
+                {modifierText && <span className="text-xs">{modifierText}</span>}
               </Button>
             </TooltipTrigger>
             <TooltipContent>
-              <p>{label ? `Roll ${label}` : `Roll ${dice}`}</p>
+              <p>{rollName}</p>
             </TooltipContent>
           </Tooltip>
         )}
@@ -207,7 +211,7 @@ const DiceRoller: React.FC<DiceRollerProps> = ({
                   getResultColor(),
                 )}
                 aria-live="polite"
-                aria-label={`Last roll total: ${lastRoll.total}. Formula: ${dice}${modifier !== 0 ? (modifier > 0 ? `+${modifier}` : modifier) : ''}. Individual rolls: ${lastRoll.rolls.join(', ')}.`}
+                aria-label={`Last roll total: ${lastRoll.total}. Formula: ${dice}${modifierText}. Individual rolls: ${lastRoll.rolls.join(', ')}.`}
                 tabIndex={0}
               >
                 {lastRoll.total}
@@ -218,11 +222,13 @@ const DiceRoller: React.FC<DiceRollerProps> = ({
                 <p className="font-semibold">Last Roll Result</p>
                 <p className="text-muted-foreground">
                   Formula: {dice}
-                  {modifier !== 0 ? (modifier > 0 ? `+${modifier}` : modifier) : ''}
+                  {modifierText}
                 </p>
                 <p>
                   Rolls: [{lastRoll.rolls.join(', ')}]
-                  {lastRoll.modifier !== 0 ? ` (Mod: ${lastRoll.modifier > 0 ? '+' : ''}${lastRoll.modifier})` : ''}
+                  {lastRoll.modifier !== 0
+                    ? ` (Mod: ${lastRoll.modifier > 0 ? '+' : ''}${lastRoll.modifier})`
+                    : ''}
                 </p>
               </div>
             </TooltipContent>
