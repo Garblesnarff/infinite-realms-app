@@ -46,6 +46,32 @@ describe('FeaturesProficienciesCard', () => {
     expect(screen.getByText('Martial weapons')).toBeInTheDocument();
   });
 
+  it("lists Thieves' Tools once when the class and the sheet both name it", () => {
+    render(
+      <FeaturesProficienciesCard
+        character={buildCharacter({
+          class: {
+            id: 'rogue',
+            name: 'Rogue',
+            armorProficiencies: ['Light armor'],
+            weaponProficiencies: ['Simple weapons'],
+            toolProficiencies: ["Thieves' tools"],
+          },
+          toolProficiencies: ["Thieves' Tools", "Thieves' tools"],
+        } as Partial<Character>)}
+      />,
+    );
+
+    expect(screen.getAllByText(/thieves' tools/i)).toHaveLength(1);
+  });
+
+  it('names the card Proficiencies once', () => {
+    render(<FeaturesProficienciesCard character={buildCharacter()} />);
+
+    expect(screen.getByRole('heading', { name: 'Proficiencies' })).toBeInTheDocument();
+    expect(screen.queryByText('Proficiency Proficiencies')).not.toBeInTheDocument();
+  });
+
   it('shows None for empty sections rather than placeholders', () => {
     render(
       <FeaturesProficienciesCard

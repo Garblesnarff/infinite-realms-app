@@ -70,6 +70,7 @@ describe('CharacterSheetHeader #311 sheet Delete', () => {
     const deleteButton = screen.getByTestId('character-sheet-delete');
     expect(deleteButton).toBeVisible();
     expect(deleteButton).toHaveAccessibleName('Delete The Scholar');
+    expect(deleteButton).toHaveTextContent('Delete');
   });
 
   it('opens the confirm dialog and deletes, then returns to the roster', async () => {
@@ -85,9 +86,7 @@ describe('CharacterSheetHeader #311 sheet Delete', () => {
     expect(await screen.findByTestId('location')).toHaveTextContent('/app/characters');
     expect(mockDeleteCharacter).toHaveBeenCalledTimes(1);
     expect(mockDeleteCharacter).toHaveBeenCalledWith('char-scholar-copy-1');
-    expect(mockToast).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Character Deleted' }),
-    );
+    expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Character Deleted' }));
   });
 
   it('stays on the sheet when the confirm dialog is cancelled', async () => {

@@ -82,7 +82,7 @@ export const CharacterSheetHeader: React.FC<CharacterSheetHeaderProps> = ({ char
 
   return (
     <IRPanel className="mb-6 p-4">
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-4">
         {/* Character Portrait/Avatar */}
         <div className="flex-shrink-0">
           {portraitUrl ? (
@@ -103,8 +103,8 @@ export const CharacterSheetHeader: React.FC<CharacterSheetHeaderProps> = ({ char
         </div>
 
         {/* Character Title */}
-        <div className="flex-1">
-          <h1 className="ir-display text-2xl font-semibold text-foreground">
+        <div className="min-w-0 flex-1 basis-48">
+          <h1 className="ir-display break-words text-2xl font-semibold text-foreground">
             {character.starter_title
               ? heroEpithetName(character.name || 'Unnamed Character', character.starter_title)
               : character.name || 'Unnamed Character'}
@@ -115,66 +115,73 @@ export const CharacterSheetHeader: React.FC<CharacterSheetHeaderProps> = ({ char
           </p>
         </div>
 
-        {character.id && isOwner && <ExportCharacterButton characterId={character.id} />}
+        {/* Actions sit on their own wrapping row. The panel clips overflow,
+            and a single nowrap row cut "Play" and hid Delete. */}
+        <div className="flex w-full flex-wrap items-center gap-2">
+          {character.id && isOwner && <ExportCharacterButton characterId={character.id} />}
 
-        {/* #693: Play on the sheet — same campaign picker as the roster
+          {/* #693: Play on the sheet — same campaign picker as the roster
             card, so a just-created character can start a session from its
             own page without a trip back to the list. */}
-        {character.id && isOwner && (
-          <Button
-            size="sm"
-            data-testid="character-sheet-play"
-            className="bg-infinite-gold text-infinite-dark flex items-center gap-2 hover:bg-infinite-purple"
-            aria-label="Play as this character"
-            title="Play as this character"
-            onClick={() => setShowPlayModal(true)}
-          >
-            <Play className="w-4 h-4" aria-hidden="true" />
-            Play
-          </Button>
-        )}
+          {character.id && isOwner && (
+            <Button
+              size="sm"
+              data-testid="character-sheet-play"
+              className="bg-infinite-gold text-infinite-dark flex shrink-0 items-center gap-2 whitespace-nowrap hover:bg-infinite-purple"
+              aria-label="Play as this character"
+              title="Play as this character"
+              onClick={() => setShowPlayModal(true)}
+            >
+              <Play className="w-4 h-4" aria-hidden="true" />
+              Play as this character
+            </Button>
+          )}
 
-        {/* Quick Stats */}
-        <div className="hidden md:flex items-center gap-4 text-sm">
-          <div className="text-center">
-            <div className="flex items-center gap-1 text-red-600">
-              <Heart className="w-4 h-4" />
-              <span className="font-bold">{formatCharacterSheetHitPoints(hitPoints)}</span>
+          {/* Quick Stats */}
+          <div className="hidden md:flex items-center gap-4 text-sm">
+            <div className="text-center">
+              <div className="flex items-center gap-1 text-red-600">
+                <Heart className="w-4 h-4" />
+                <span className="font-bold">{formatCharacterSheetHitPoints(hitPoints)}</span>
+              </div>
+              <div className="text-xs text-muted-foreground">HP</div>
             </div>
-            <div className="text-xs text-muted-foreground">HP</div>
-          </div>
-          <div className="text-center">
-            <div className="flex items-center gap-1 text-infinite-teal">
-              <Shield className="w-4 h-4" />
-              <span className="font-bold">
-                {getCharacterSheetArmorClass(character) ?? MISSING_ARMOR_CLASS_LABEL}
-              </span>
+            <div className="text-center">
+              <div className="flex items-center gap-1 text-infinite-teal">
+                <Shield className="w-4 h-4" />
+                <span className="font-bold">
+                  {getCharacterSheetArmorClass(character) ?? MISSING_ARMOR_CLASS_LABEL}
+                </span>
+              </div>
+              <div className="text-xs text-muted-foreground">AC</div>
             </div>
-            <div className="text-xs text-muted-foreground">AC</div>
-          </div>
-          <div className="text-center">
-            <div className="flex items-center gap-1 text-emerald-500">
-              <Sword className="w-4 h-4" />
-              <span className="font-bold">+{calculateProficiencyBonus(character.level || 1)}</span>
+            <div className="text-center">
+              <div className="flex items-center gap-1 text-emerald-500">
+                <Sword className="w-4 h-4" />
+                <span className="font-bold">
+                  +{calculateProficiencyBonus(character.level || 1)}
+                </span>
+              </div>
+              <div className="text-xs text-muted-foreground">PROF</div>
             </div>
-            <div className="text-xs text-muted-foreground">PROF</div>
           </div>
-        </div>
 
-        {/* #311: sheet-level Delete — always visible and focusable (no hover
+          {/* #311: sheet-level Delete — always visible and focusable (no hover
             needed, so it works on touch per MB-008), with the confirm dialog. */}
-        {character.id && (
-          <button
-            type="button"
-            data-testid="character-sheet-delete"
-            aria-label={`Delete ${character.name || 'Unnamed Character'}`}
-            title="Delete character"
-            onClick={() => setShowDeleteDialog(true)}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white/80 backdrop-blur-sm transition hover:bg-destructive hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-          >
-            <Trash2 className="h-4 w-4" aria-hidden="true" />
-          </button>
-        )}
+          {character.id && (
+            <button
+              type="button"
+              data-testid="character-sheet-delete"
+              aria-label={`Delete ${character.name || 'Unnamed Character'}`}
+              title="Delete character"
+              onClick={() => setShowDeleteDialog(true)}
+              className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full border border-white/15 bg-black/40 px-3 text-sm text-white/80 backdrop-blur-sm transition hover:bg-destructive hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              Delete
+            </button>
+          )}
+        </div>
       </div>
 
       <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>

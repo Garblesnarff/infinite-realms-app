@@ -4,31 +4,49 @@ import type { Character } from '@/types/character';
 
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { canonicalProficiencyKey } from '@/utils/character/parse-proficiency-list';
 import { getSubclassArmorProficiencies } from '@/utils/character/subclass-grants';
 
 interface FeaturesProficienciesCardProps {
   character: Character;
 }
 
+/** First spelling wins. "Thieves' Tools" and "Thieves' tools" are one entry. */
+function uniqueNames(items: string[]): string[] {
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const item of items) {
+    const key = canonicalProficiencyKey(item);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    unique.push(item);
+  }
+  return unique;
+}
+
 /**
  * Proficiencies card rendering the character's actual proficiencies (#214).
  * Armor and weapons come from the character's class, plus any armor the
  * chosen subclass grants (e.g. a Life Domain cleric's heavy armor);
- * languages and tools from the stored character record. Empty sections
- * render "None", never placeholders.
+ * languages from the stored character record; tools from the class and
+ * the stored record, each name once. Empty sections render "None",
+ * never placeholders.
  */
 export const FeaturesProficienciesCard: React.FC<FeaturesProficienciesCardProps> = ({
   character,
 }) => {
-  const armor = [
-    ...new Set([
-      ...(character.class?.armorProficiencies ?? []),
-      ...getSubclassArmorProficiencies(character),
-    ]),
-  ];
-  const weapons = character.class?.weaponProficiencies ?? [];
-  const languages = character.languages ?? [];
-  const tools = character.toolProficiencies ?? [];
+  const armor = uniqueNames([
+    ...(character.class?.armorProficiencies ?? []),
+    ...getSubclassArmorProficiencies(character),
+  ]);
+  const weapons = uniqueNames(character.class?.weaponProficiencies ?? []);
+  const languages = uniqueNames(character.languages ?? []);
+  // Class tools and background tools often both say "Thieves' Tools" with a
+  // different apostrophe or capital. One badge is enough.
+  const tools = uniqueNames([
+    ...(character.class?.toolProficiencies ?? []),
+    ...(character.toolProficiencies ?? []),
+  ]);
 
   const renderBadges = (items: string[]) =>
     items.length > 0 ? (

@@ -60,7 +60,7 @@ export const FeatureCategoryCard: React.FC<FeatureCategoryCardProps> = ({
         {features.map((feature, index) => (
           <div key={index} className={`border-l-4 ${borderColorClass} pl-4`}>
             <div className="flex items-center gap-2 mb-2">
-              <h4 className="font-semibold">{feature.name}</h4>
+              <h4 className="font-semibold">{feature.name} </h4>
               <Badge variant="secondary" className={badgeColorClass}>
                 {badgeLabel(feature)}
               </Badge>
@@ -73,7 +73,8 @@ export const FeatureCategoryCard: React.FC<FeatureCategoryCardProps> = ({
                 </Badge>
               )}
             </div>
-            <p className="text-sm text-muted-foreground">{feature.description}</p>
+            {/* A space in the text, so the name and the sentence do not read as one word. */}
+            <p className="text-sm text-muted-foreground"> {feature.description}</p>
             {showUsage && feature.uses && (
               <div className="text-xs text-muted-foreground mt-1">
                 Recharge: {rechargeLabel(feature.uses.recharge)}
