@@ -12,7 +12,7 @@ export const CombatRoundDivider: React.FC<{ round: number; actor: string }> = ({
   >
     <span className="h-px flex-1 bg-white/15" aria-hidden="true" />
     <span className="font-display text-xs font-semibold uppercase tracking-[0.2em] text-infinite-gold">
-      Round {round} · {actor}
+      {`Round ${round} · ${actor}`}
     </span>
     <span className="h-px flex-1 bg-white/15" aria-hidden="true" />
   </div>

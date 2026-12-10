@@ -60,6 +60,23 @@ export const JournalTabContent: React.FC<JournalTabContentProps> = ({
   const campaign = useOptionalCampaign()?.state.campaign;
   const objective = campaign?.description || 'Your adventure awaits.';
 
+  const seenHandouts = new Set<string>();
+  const uniqueHandouts = journalEntries.filter((entry) => {
+    const identity =
+      entry.mode === 'authored' && entry.key
+        ? JSON.stringify(['authored', entry.key, entry.recipient || entry.giver])
+        : JSON.stringify([
+            entry.sessionId,
+            entry.title,
+            entry.body,
+            entry.assetPath,
+            entry.recipient || entry.giver,
+          ]);
+    if (seenHandouts.has(identity)) return false;
+    seenHandouts.add(identity);
+    return true;
+  });
+
   return (
     <div className="space-y-5 p-4">
       <h2 className="text-lg font-semibold [body.ir-table-look_&]:font-['Cinzel',serif] [body.ir-table-look_&]:text-[19px] [body.ir-table-look_&]:text-[#f3deb0]">
@@ -75,7 +92,7 @@ export const JournalTabContent: React.FC<JournalTabContentProps> = ({
           <p className="text-xs text-muted-foreground">No handouts delivered yet.</p>
         )}
         {Object.entries(
-          journalEntries.reduce<Record<string, JournalHandoutEntry[]>>((groups, entry) => {
+          uniqueHandouts.reduce<Record<string, JournalHandoutEntry[]>>((groups, entry) => {
             const label =
               entry.sessionNumber == null ? 'This campaign' : `Session ${entry.sessionNumber}`;
             (groups[label] ||= []).push(entry);
