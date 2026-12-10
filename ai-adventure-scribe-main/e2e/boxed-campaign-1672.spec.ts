@@ -57,7 +57,7 @@ for (const width of [342, 384]) {
       expect(m.diff.r, 'difficulty fully visible').toBeLessThanOrEqual(m.box.r + tol);
       const tops = new Set(m.genres.map((g) => g.top));
       expect(tops.size, 'genre chips on one row').toBeLessThanOrEqual(1);
-      expect(m.level).toMatch(/Level \d+(-\d+)?/);
+      expect(m.level).toMatch(/^Level \d+(?:–\d+)? · Ready-made heroes$/);
       expect(m.level).not.toContain('7-10-11');
     }
   });
@@ -66,7 +66,7 @@ for (const width of [342, 384]) {
 test('abyssal card prints "+1" and the squeezed level', async ({ page }) => {
   const card = page.locator('[data-width="384"] article').nth(1);
   await expect(card.getByText('+1', { exact: true })).toBeVisible();
-  await expect(card.getByText('Level 7-11')).toBeVisible();
+  await expect(card.getByText('Level 7–11')).toBeVisible();
 });
 
 for (const width of [342, 848]) {

@@ -8,7 +8,7 @@ import { showTargetNumbersByDefault } from '../../../../shared/show-target-numbe
 
 import type { StarterCampaign } from '@/hooks/use-starter-campaigns';
 
-import { formatStarterLevelRange } from '@/utils/campaign/starter-level-range';
+import { exploreCardLevel, exploreCardPremise } from '@/features/explore/explore-card-copy';
 
 /** Boxed-set tilt from the Campaigns board: left, straight, right. */
 const TILTS = [-2.5, 0, 2.5];
@@ -53,8 +53,8 @@ export const BoxedCampaign: React.FC<{
           : 'Medium';
   const hard = difficultyLabel === 'Hard' || difficultyLabel === 'Deadly';
   // The played range, as the detail page and the signed-out card print it (#1672).
-  const level = formatStarterLevelRange(campaign.levelRange);
-  const footer = [level ? `Level ${level}` : null, 'Ready-made heroes'].filter(Boolean).join(' · ');
+  const level = exploreCardLevel(campaign.levelRange);
+  const footer = [level, 'Ready-made heroes'].filter(Boolean).join(' · ');
   const tilt = tiltFor(index, campaign.slug);
 
   return (
@@ -109,7 +109,9 @@ export const BoxedCampaign: React.FC<{
             className="flex flex-1 flex-col gap-2 p-4 text-[#2a1a0c]"
             style={{ background: 'linear-gradient(175deg, #f2e7cd 0%, #e2cfa4 100%)' }}
           >
-            <p className="text-[17px] leading-[1.45]">{campaign.premise}</p>
+            <p className="break-words text-[17px] leading-[1.45]">
+              {exploreCardPremise(campaign.premise)}
+            </p>
             <p className="mt-auto text-[15px] text-[#3d2c18]">{footer}</p>
             <span className="ir-brass-btn mt-1 flex min-h-11 items-center justify-center rounded px-4 font-semibold">
               Explore adventure
