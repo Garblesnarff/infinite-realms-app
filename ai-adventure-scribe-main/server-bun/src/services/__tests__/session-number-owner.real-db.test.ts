@@ -177,9 +177,12 @@ describeWithDb(
       try {
         const app = new Elysia().use(sessionsRoutes);
         const response = await app.handle(
-          new Request(`http://localhost/v1/sessions?campaign_id=${campaignId}&limit=2&offset=0`, {
-            headers: { authorization: `Bearer ${USER_A}` },
-          }),
+          new Request(
+            `http://localhost/v1/sessions?campaign_id=${campaignId}&character_id=${characterAId}&limit=2&offset=0`,
+            {
+              headers: { authorization: `Bearer ${USER_A}` },
+            },
+          ),
         );
         expect(response.status).toBe(200);
         const rows = await response.json();
