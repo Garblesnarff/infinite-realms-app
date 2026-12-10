@@ -163,6 +163,44 @@ describeWithDb(
       expect(onPage(5)?.display_session_number).toBe(6);
     });
 
+    test('multiple chronicles do not duplicate a saved game or take a page slot', async () => {
+      const db = realDb();
+      const sessionId = sessionIdsA[A_COUNT - 1];
+      const chronicles = await db
+        .insert(sessionChronicles)
+        .values([
+          { sessionId, userId: USER_A, status: 'ready', createdAt: new Date(BASE) },
+          { sessionId, userId: USER_A, status: 'ready', createdAt: new Date(BASE + MINUTE) },
+          { sessionId, userId: USER_B, status: 'ready', createdAt: new Date(BASE + 2 * MINUTE) },
+        ])
+        .returning({ id: sessionChronicles.id });
+      try {
+        const app = new Elysia().use(sessionsRoutes);
+        const response = await app.handle(
+          new Request(
+            `http://localhost/v1/sessions?campaign_id=${campaignId}&character_id=${characterAId}&limit=2&offset=0`,
+            {
+              headers: { authorization: `Bearer ${USER_A}` },
+            },
+          ),
+        );
+        expect(response.status).toBe(200);
+        const rows = await response.json();
+        expect(rows.map((row: { id: string }) => row.id)).toEqual([
+          sessionId,
+          sessionIdsA[A_COUNT - 2],
+        ]);
+        expect(rows[0].session_chronicles[0]?.id).toBe(chronicles[1].id);
+      } finally {
+        await db.delete(sessionChronicles).where(
+          inArray(
+            sessionChronicles.id,
+            chronicles.map(({ id }) => id),
+          ),
+        );
+      }
+    });
+
     test('the chronicle eyebrow shows the same number the list card shows for that session', async () => {
       const db = realDb();
       const newestA = sessionIdsA[A_COUNT - 1];

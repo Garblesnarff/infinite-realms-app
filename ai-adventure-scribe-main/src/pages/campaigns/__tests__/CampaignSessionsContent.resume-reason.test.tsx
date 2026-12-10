@@ -3,6 +3,7 @@
  * still loading. It shows only once the list has loaded and the hero has an active session.
  */
 import { render, screen } from '@testing-library/react';
+import { format } from 'date-fns';
 import { describe, expect, it, vi } from 'vitest';
 
 import { CampaignSessionsContent } from '../CampaignSessionsContent';
@@ -32,12 +33,15 @@ const endedSession: SessionListItem = {
   end_time: '2026-09-01T13:00:00Z',
 };
 
-const renderContent = (resumableIds: ReadonlySet<string> | undefined): ReturnType<typeof render> =>
+const renderContent = (
+  resumableIds: ReadonlySet<string> | undefined,
+  sessions = [activeSession, endedSession],
+): ReturnType<typeof render> =>
   render(
     <CampaignSessionsContent
       isLoading={false}
       error={null}
-      sessions={[activeSession, endedSession]}
+      sessions={sessions}
       openStartSession={vi.fn()}
       isSessionExpired={() => false}
       handleContinue={vi.fn()}
@@ -62,4 +66,19 @@ describe('CampaignSessionsContent: Resume is off reason (#1691)', () => {
     renderContent(new Set<string>());
     expect(screen.getByText(REASON)).toBeInTheDocument();
   });
+});
+
+it('shows a repeated session ID once and renders turn counts and the exact start date', () => {
+  const session = { ...activeSession, display_session_number: 18 };
+  const previous = { ...endedSession, turn_count: 2, display_session_number: 17 };
+  renderContent(undefined, [session, { ...session }, previous]);
+
+  expect(screen.getAllByText('Session 18')).toHaveLength(1);
+  expect(screen.getByText('Session 17')).toBeInTheDocument();
+  expect(screen.getByText('• 1 turn')).toBeInTheDocument();
+  expect(screen.getByText('• 2 turns')).toBeInTheDocument();
+  expect(
+    screen.getAllByText(`Started ${format(new Date(activeSession.start_time!), 'PPP p')}`)[0],
+  ).toHaveAttribute('datetime', activeSession.start_time);
+  expect(screen.queryByText(/^Started .*ago/)).not.toBeInTheDocument();
 });

@@ -95,9 +95,6 @@ const SessionCard: React.FC<SessionCardProps> = ({
   const startedAt = session.start_time || session.created_at;
   const endedAt = session.end_time;
 
-  const startedAgo = startedAt
-    ? formatDistanceToNow(new Date(startedAt), { addSuffix: true })
-    : 'Unknown start';
   const endedAgo = endedAt ? formatDistanceToNow(new Date(endedAt), { addSuffix: true }) : null;
 
   const characterName = session.character?.name ?? 'Unknown Character';
@@ -145,25 +142,22 @@ const SessionCard: React.FC<SessionCardProps> = ({
               Session {displaySessionNumber ?? session.display_session_number ?? '—'}
             </span>
             {startedAt && (
-              <span className="text-sm text-muted-foreground">Started {startedAgo}</span>
+              <time className="text-sm text-muted-foreground" dateTime={startedAt}>
+                Started {format(new Date(startedAt), 'PPP p')}
+              </time>
             )}
             {endedAgo && (
               <span className="text-sm text-muted-foreground">&bull; Ended {endedAgo}</span>
             )}
             {session.turn_count != null && (
               <span className="text-sm text-muted-foreground">
-                &bull; {session.turn_count} turns
+                {`• ${session.turn_count} ${session.turn_count === 1 ? 'turn' : 'turns'}`}
               </span>
             )}
           </div>
 
           <div className="space-y-2">
             <p className="text-base font-medium text-foreground">{recapText}</p>
-            {startedAt && (
-              <p className="text-xs text-muted-foreground">
-                {format(new Date(startedAt), 'PPP p')}
-              </p>
-            )}
           </div>
 
           <div className="flex items-center gap-3 pt-1">
