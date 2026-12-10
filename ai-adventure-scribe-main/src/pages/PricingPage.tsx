@@ -12,7 +12,7 @@ import { PricingSection } from '@/components/launch/PricingSection';
 import { launchPageContent } from '@/data/launchPageContent';
 
 const PricingPage: React.FC<{ canUpgrade?: boolean }> = ({ canUpgrade }) => (
-  <div className="min-h-screen bg-gray-900">
+  <div className="ir-table-walnut ir-app min-h-screen text-foreground">
     <Helmet>
       <title>Pricing | Infinite Realms</title>
       <meta name="description" content={launchPageContent.pricing.subtitle} />

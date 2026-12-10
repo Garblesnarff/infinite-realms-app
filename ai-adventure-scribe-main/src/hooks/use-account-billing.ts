@@ -11,7 +11,6 @@ import logger from '@/lib/logger';
 import { analytics } from '@/services/analytics';
 import { getAccessToken } from '@/services/auth/TokenService';
 
-
 export { LEGEND_RETURN_POLL_LIMIT, LEGEND_RETURN_POLL_MS } from './legend-return-poll';
 
 export interface SubscriptionStatus {
@@ -50,9 +49,13 @@ export const ACCOUNT_UPGRADE_PRICE = {
   priceId: 'price_1SjvhgAKOXZDug1mTxPZdKnK',
 } as const;
 
+export type QuotaLoad = 'loading' | 'ready' | 'unavailable';
+
 export interface UseAccountBillingReturn {
   subscription: SubscriptionStatus | null;
   quota: QuotaStatus | null;
+  /** Whether the usage numbers loaded. The account page always shows a usage block. */
+  quotaLoad: QuotaLoad;
   loading: boolean;
   handleUpgrade: () => Promise<void>;
   handleManageSubscription: () => Promise<void>;
@@ -73,6 +76,7 @@ export function useAccountBilling(
   const [loading, setLoading] = useState(false);
   const [subscription, setSubscription] = useState<SubscriptionStatus | null>(null);
   const [quota, setQuota] = useState<QuotaStatus | null>(null);
+  const [quotaLoad, setQuotaLoad] = useState<QuotaLoad>('loading');
 
   // Check for success/cancel params from Stripe redirect
   useEffect(() => {
@@ -98,7 +102,11 @@ export function useAccountBilling(
   useEffect(() => {
     const fetchData = async (): Promise<void> => {
       try {
-        if (!getAccessToken()) return;
+        if (!getAccessToken()) {
+          setQuota(null);
+          setQuotaLoad('unavailable');
+          return;
+        }
         // ⚡ Bolt: Parallelize subscription and quota fetching to reduce loading latency
         // on the account page. This executes both requests concurrently.
         const [subRes, quotaRes] = await Promise.all([
@@ -134,6 +142,7 @@ export function useAccountBilling(
             ...(serverEntry?.resetAt ? { resetAt: serverEntry.resetAt } : {}),
           });
           const llmEntry = entry(data.quotas?.llm, daily.llm ?? -1);
+          setQuotaLoad('ready');
           setQuota({
             plan: data.plan ?? 'free',
             type: 'llm',
@@ -150,8 +159,13 @@ export function useAccountBilling(
               voice: entry(data.quotas?.voice, -1),
             },
           });
+        } else {
+          setQuota(null);
+          setQuotaLoad('unavailable');
         }
       } catch (error) {
+        setQuota(null);
+        setQuotaLoad('unavailable');
         logger.error('Failed to fetch account billing data:', { error });
       }
     };
@@ -237,11 +251,20 @@ export function useAccountBilling(
     () => ({
       subscription,
       quota,
+      quotaLoad,
       loading,
       handleUpgrade,
       handleManageSubscription,
       legendReturnUnresolved,
     }),
-    [subscription, quota, loading, handleUpgrade, handleManageSubscription, legendReturnUnresolved],
+    [
+      subscription,
+      quota,
+      quotaLoad,
+      loading,
+      handleUpgrade,
+      handleManageSubscription,
+      legendReturnUnresolved,
+    ],
   );
 }

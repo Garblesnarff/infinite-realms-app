@@ -21,7 +21,6 @@ import { AccountPlanCard } from '@/pages/account/AccountPlanCard';
 import { LegendReturnUnresolvedNote } from '@/pages/account/LegendReturnUnresolvedNote';
 import { analytics } from '@/services/analytics';
 
-
 // Mock react-router-dom
 vi.mock('react-router-dom', () => ({
   useSearchParams: vi.fn(),
@@ -267,6 +266,7 @@ describe('useAccountBilling', () => {
     const { result } = renderHook(() => useAccountBilling('free', refreshUserPlan));
 
     await waitFor(() => {
+      expect(result.current.quotaLoad).toBe('ready');
       expect(result.current.subscription).toEqual(mockSubscription);
       expect(result.current.quota).toEqual({
         plan: 'pro',
@@ -287,6 +287,36 @@ describe('useAccountBilling', () => {
         },
       });
     });
+  });
+
+  it('marks usage unavailable when there is no sign-in token', async () => {
+    const { result } = renderHook(() => useAccountBilling('free', refreshUserPlan));
+
+    await waitFor(() => {
+      expect(result.current.quotaLoad).toBe('unavailable');
+    });
+    expect(result.current.quota).toBeNull();
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('marks usage unavailable when the quota request fails', async () => {
+    window.localStorage.setItem('workos_access_token', 'test-token');
+    (global.fetch as any).mockImplementation((url: string) => {
+      if (url.endsWith('/v1/billing/subscription')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ plan: 'free' }) });
+      }
+      if (url.endsWith('/v1/llm/quota')) {
+        return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) });
+      }
+      return Promise.reject(new Error('Unknown URL'));
+    });
+
+    const { result } = renderHook(() => useAccountBilling('free', refreshUserPlan));
+
+    await waitFor(() => {
+      expect(result.current.quotaLoad).toBe('unavailable');
+    });
+    expect(result.current.quota).toBeNull();
   });
 
   it('should re-fetch subscription when userPlan changes', async () => {
