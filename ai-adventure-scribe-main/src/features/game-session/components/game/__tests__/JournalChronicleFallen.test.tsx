@@ -12,7 +12,10 @@ vi.mock('react-router-dom', async () => {
   return { ...actual, useNavigate: () => mockNavigate };
 });
 
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ userPlan: 'pro' }) }));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ userPlan: 'pro' }),
+  useOptionalAuth: () => ({ userPlan: 'pro', user: { id: 'user-a' } }),
+}));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/hooks/use-starter-campaigns', () => ({
   useStarterCampaigns: () => ({ campaigns: [], isLoading: false }),

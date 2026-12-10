@@ -23,6 +23,7 @@ vi.mock('react-router-dom', async () => {
 const mockUseAuth = vi.fn();
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => mockUseAuth(),
+  useOptionalAuth: () => mockUseAuth(),
 }));
 
 vi.mock('@/hooks/use-toast', () => ({
@@ -555,6 +556,7 @@ describe('empty chronicle state (#1523)', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'End session' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'End this session' }));
 
     await waitFor(() => expect(mockCompleteSession).toHaveBeenCalledWith('session-1'));
     await waitFor(() =>

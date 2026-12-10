@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { tableSettingsKey, writeTableSettings } from '../table-settings';
+import { DEFAULT_TABLE_SETTINGS, tableSettingsKey, writeTableSettings } from '../table-settings';
 import { useShowNPCRolls } from '../useShowNPCRolls';
 
 const mockUser = { id: 'user-a' as string | null };
@@ -39,16 +39,7 @@ describe('useShowNPCRolls (#1347)', () => {
     const { result } = renderHook(() => useShowNPCRolls());
     expect(result.current).toBe(true);
     act(() => {
-      writeTableSettings('user-a', {
-        showTargetNumbers: true,
-        narrationAutoPlay: false,
-        narrationVolume: 1,
-        narrationSpeed: 1,
-        diceSound: true,
-        tableLook: true,
-        reduceMotion: 'system',
-        showNPCRolls: false,
-      });
+      writeTableSettings('user-a', { ...DEFAULT_TABLE_SETTINGS, showNPCRolls: false });
     });
     expect(result.current).toBe(false);
   });

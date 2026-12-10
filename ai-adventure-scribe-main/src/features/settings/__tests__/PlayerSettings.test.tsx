@@ -194,6 +194,7 @@ describe('PlayerSettings (#1347)', () => {
       'Show target numbers',
       'Show NPC Rolls',
       'Dice sound',
+      'Confirm before leaving',
       'Reduce motion',
       'Read new DM messages aloud',
     ]) {

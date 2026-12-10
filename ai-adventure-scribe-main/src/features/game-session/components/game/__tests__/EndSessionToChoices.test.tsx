@@ -36,7 +36,10 @@ const store = vi.hoisted(() => ({
   sessions: [] as FakeSessionRow[],
 }));
 
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: store.user }) }));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: store.user }),
+  useOptionalAuth: () => ({ user: store.user }),
+}));
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => store.campaignValue }));
 vi.mock('@/contexts/CharacterContext', () => ({ useCharacter: () => store.characterValue }));
 vi.mock('@/services/character-loader', () => ({
@@ -184,6 +187,7 @@ describe('End session lands on the two choices (#1703)', () => {
 
     const endButton = await screen.findByRole('button', { name: 'End session' });
     fireEvent.click(endButton);
+    fireEvent.click(await screen.findByRole('button', { name: 'End this session' }));
 
     expect(
       await screen.findByRole('heading', { name: 'Choose how to continue' }),
@@ -207,6 +211,7 @@ describe('End session lands on the two choices (#1703)', () => {
 
     const endButton = await screen.findByRole('button', { name: 'End session' });
     fireEvent.click(endButton);
+    fireEvent.click(await screen.findByRole('button', { name: 'End this session' }));
 
     expect(
       await screen.findByRole('heading', { name: 'Choose how to continue' }),

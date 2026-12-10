@@ -20,6 +20,7 @@ vi.mock('react-router-dom', async () => {
 const mockUseAuth = vi.fn();
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => mockUseAuth(),
+  useOptionalAuth: () => mockUseAuth(),
 }));
 
 vi.mock('@/hooks/use-toast', () => ({
