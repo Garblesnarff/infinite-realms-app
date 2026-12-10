@@ -588,9 +588,17 @@ export class SessionService {
       })
       .from(gameSessions)
       .leftJoin(characters, eq(characters.id, gameSessions.characterId))
-      .leftJoin(sessionChronicles, eq(sessionChronicles.sessionId, gameSessions.id))
+      .leftJoin(
+        sessionChronicles,
+        sql`${sessionChronicles.id} = (
+          SELECT chronicle.id FROM ${sessionChronicles} AS chronicle
+          WHERE chronicle.session_id = ${gameSessions.id} AND chronicle.user_id = ${userId}
+          ORDER BY chronicle.created_at DESC, chronicle.id DESC
+          LIMIT 1
+        )`,
+      )
       .where(and(...conditions))
-      .orderBy(desc(gameSessions.createdAt))
+      .orderBy(desc(gameSessions.createdAt), desc(gameSessions.id))
       .limit(Math.min(filters.limit ?? 50, 100))
       .offset(filters.offset ?? 0);
 

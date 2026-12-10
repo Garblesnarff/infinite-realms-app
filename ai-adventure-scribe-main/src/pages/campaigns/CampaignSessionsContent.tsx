@@ -87,9 +87,16 @@ export const CampaignSessionsContent: React.FC<CampaignSessionsContentProps> = (
     sessions.flatMap((s) => (s.status === 'active' && s.character?.id ? [s.character.id] : [])),
   );
 
+  const seenSessionIds = new Set<string>();
+  const uniqueSessions = sessions.filter(({ id }) => {
+    if (seenSessionIds.has(id)) return false;
+    seenSessionIds.add(id);
+    return true;
+  });
+
   return (
     <div className="space-y-4">
-      {sessions.map((session) => (
+      {uniqueSessions.map((session) => (
         <SessionCard
           key={session.id}
           session={session}
