@@ -26,6 +26,7 @@ const AccountPage: React.FC = () => {
   const {
     subscription,
     quota,
+    quotaLoad,
     loading,
     handleUpgrade,
     handleManageSubscription,
@@ -90,7 +91,17 @@ const AccountPage: React.FC = () => {
           />
         )}
 
-        {quota && <AccountUsageCard quota={quota} />}
+        {quotaLoad === 'ready' && quota ? (
+          <AccountUsageCard quota={quota} />
+        ) : (
+          <Card className="mb-8 shadow-lg" data-testid="account-usage">
+            <CardContent className="py-6">
+              <p className="text-sm text-muted-foreground">
+                {quotaLoad === 'loading' ? 'Loading usage…' : 'Usage is unavailable right now.'}
+              </p>
+            </CardContent>
+          </Card>
+        )}
 
         <AccountInfoCard email={user?.email} userPlan={userPlan} subscription={subscription} />
 

@@ -15,7 +15,7 @@ export const PricingSection: React.FC<{ canUpgrade?: boolean }> = ({ canUpgrade 
   const { pricing } = launchPageContent;
 
   return (
-    <section id="pricing" className="relative py-24 bg-infinite-dark">
+    <section id="pricing" className="relative py-24">
       <div className="max-w-5xl mx-auto px-6">
         <div className="text-center mb-16">
           <h2 className="text-4xl sm:text-5xl font-bold text-white mb-4">{pricing.headline}</h2>

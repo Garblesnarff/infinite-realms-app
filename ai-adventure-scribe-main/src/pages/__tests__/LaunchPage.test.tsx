@@ -55,6 +55,19 @@ describe('LaunchPage', () => {
     expect(container.querySelector('s, del, .line-through')).toBeNull();
   });
 
+  it('paints the pricing page with the table walnut, not the old purple page', () => {
+    const { container } = renderPricing();
+
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.className).toContain('ir-table-walnut');
+    expect(root.className).toContain('ir-app');
+    expect(root.className).not.toContain('bg-gray-900');
+    const pricing = container.querySelector('#pricing') as HTMLElement;
+    expect(pricing.className).not.toContain('bg-infinite-dark');
+    const faq = container.querySelector('#faq section') as HTMLElement;
+    expect(faq.className).not.toContain('bg-infinite-dark');
+  });
+
   it('has no hard-coded waitlist count', () => {
     const { container } = renderPage();
     expect(container.textContent).not.toMatch(/\d+\+ adventurers/);

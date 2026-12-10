@@ -77,7 +77,7 @@ export const FAQSection: React.FC = () => {
   };
 
   return (
-    <section className="relative py-24 bg-infinite-dark">
+    <section className="relative py-24">
       <div className="max-w-4xl mx-auto px-6">
         {/* Section Header */}
         <div className="text-center mb-16">
