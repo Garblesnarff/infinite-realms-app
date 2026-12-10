@@ -40,7 +40,7 @@ export const GamePanelControls: React.FC<GamePanelControlsProps> = memo(
     isFallen,
   }) => {
     return (
-      <div className="flex max-w-full min-w-0 items-center gap-2 overflow-x-auto">
+      <div className="ir-table-menu-row flex max-w-full min-w-0 items-center gap-2 overflow-x-auto">
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
