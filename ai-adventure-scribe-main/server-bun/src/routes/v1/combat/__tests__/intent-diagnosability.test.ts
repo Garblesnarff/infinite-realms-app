@@ -6,6 +6,7 @@ process.env.WORKOS_API_KEY ??= 'test-workos-key';
 /** #2569: every info line the route layer emits, in order. */
 const infos: Array<{ msg: string; data: Record<string, unknown> }> = [];
 
+let activeEncounter = false;
 mock.module('../../../../../../db/client', () => ({ db: {} }));
 
 mock.module('../../../../lib/logger.js', () => ({
@@ -28,7 +29,11 @@ mock.module('../../../../lib/auth.js', () => ({
 }));
 mock.module(import.meta.resolve('../helpers.js'), () => ({
   verifySessionOwnership: async () => ({ success: true, session: { id: 'session-1' } }),
-  verifyEncounterOwnership: async () => ({ success: true, session: { id: 'session-1' } }),
+  verifyEncounterOwnership: async () => ({
+    success: true,
+    session: { id: 'session-1' },
+    encounter: activeEncounter ? { status: 'active' } : undefined,
+  }),
 }));
 /** Swappable so the refusal test can force a rejection from the service. */
 let executeCombatIntentImpl: () => Promise<unknown> = async () => ({ ok: true });
@@ -71,6 +76,32 @@ const post = (path: string, body: unknown): Promise<Response> =>
 describe('combat intent route diagnosability (#2569)', () => {
   beforeEach(() => {
     infos.length = 0;
+  });
+
+  it('returns a retryable response before dispatching Dash or Move when the Smite lookup fails', async () => {
+    activeEncounter = true;
+    const execute = executeCombatIntentImpl;
+    let dispatched = false;
+    executeCombatIntentImpl = async () => {
+      dispatched = true;
+      return {};
+    };
+    try {
+      for (const intent of [
+        { type: 'dash', actorId: 'actor-1' },
+        { type: 'move', actorId: 'actor-1', x: 1, y: 1 },
+      ]) {
+        const response = await post('/v1/combat/enc-1/intent', { source: 'dm', intent });
+        expect(response.status).toBe(503);
+        expect(await response.json()).toMatchObject({
+          error: 'Combat state is temporarily unavailable. Retry your action.',
+        });
+      }
+      expect(dispatched).toBe(false);
+    } finally {
+      activeEncounter = false;
+      executeCombatIntentImpl = execute;
+    }
   });
 
   it('logs one LEGAL_ACTIONS_SERVED line with option-type counts and no bodies', async () => {

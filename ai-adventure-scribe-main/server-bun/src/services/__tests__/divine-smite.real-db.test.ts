@@ -247,6 +247,27 @@ describeWithDb('Divine Smite on a melee hit (#1362)', () => {
     );
   };
 
+  it.each(['Monk', 'Barbarian'])('preserves stronger %s Unarmored Defense in stored AC', async (className) => {
+    const [stats] = await db.select().from(characterStats).where(eq(characterStats.characterId, characterId));
+    try {
+      await db.update(characters).set({ class: className }).where(eq(characters.id, characterId));
+      await db.update(characterStats).set({ dexterity: 14, constitution: 20, wisdom: 20, armorClass: 17 })
+        .where(eq(characterStats.characterId, characterId));
+      const { applyMageArmor, recomputeStoredArmorClass } = await import('../character/character-armor-class.js');
+      expect(await applyMageArmor(characterId)).toBe(true);
+      expect(await recomputeStoredArmorClass(characterId)).toMatchObject({ armorClass: 17 });
+    } finally {
+      const { endMageArmorOnLongRest } = await import('../character/character-armor-class.js');
+      await endMageArmorOnLongRest(characterId);
+      await db.update(characters).set({ class: 'Paladin' }).where(eq(characters.id, characterId));
+      await db.update(characterStats).set({
+        dexterity: stats.dexterity, constitution: stats.constitution, wisdom: stats.wisdom, armorClass: stats.armorClass,
+      }).where(eq(characterStats.characterId, characterId));
+      await db.update(combatParticipants).set({ armorClass: stats.armorClass })
+        .where(eq(combatParticipants.id, paladinId));
+    }
+  });
+
   it.each([false, true])('#1930: combat Mage Armor with armor equipped=%s', async (armored) => {
     await giveTurnToPaladin();
     const [original] = await db.select().from(characters).where(eq(characters.id, characterId));
@@ -386,6 +407,19 @@ describeWithDb('Divine Smite on a melee hit (#1362)', () => {
     const { result: { smiteChoice } } = await response.json();
     expect(smiteChoice).toBeDefined();
     for (const intent of [
+      { type: 'dodge' },
+      { type: 'disengage' },
+      { type: 'death_save', d20: 10 },
+      { type: 'check', checkKind: 'search' },
+      { type: 'second_wind' },
+      { type: 'action_surge' },
+      { type: 'divine_sense' },
+      { type: 'rage' },
+      { type: 'flexible_casting', direction: 'create', slotLevel: 1 },
+      { type: 'cunning_action', mode: 'dash' },
+      { type: 'use_item', itemId: 'potion' },
+      { type: 'use_object', objectName: 'potion' },
+      { type: 'lay_on_hands', targetId: paladinId, amount: 1 },
       { type: 'dash' },
       { type: 'move', x: 1, y: 1 },
       { type: 'flee' },
@@ -409,6 +443,27 @@ describeWithDb('Divine Smite on a melee hit (#1362)', () => {
     expect(await usedSlots()).toBe(0);
     const retry = await submitChoiceIntent(postHitSmiteAttack(paladinId, orcId, 1));
     expect((await retry.json()).result.smiteChoice).toEqual(smiteChoice);
+  });
+
+  it('does not give another actor of the same user the pending Smite choice', async () => {
+    await giveTurnToPaladin();
+    const first = await submitChoiceIntent(postHitSmiteAttack(paladinId, orcId, 19));
+    const { result: { smiteChoice } } = await first.json();
+    expect(smiteChoice).toBeDefined();
+    await db.update(combatParticipants).set({ participantType: 'player', characterId })
+      .where(eq(combatParticipants.id, orcId));
+    try {
+      const second = await submitChoiceIntent(postHitSmiteAttack(orcId, paladinId, 19));
+      expect(second.status).toBe(422);
+      const refusal = await second.json();
+      expect(refusal).not.toHaveProperty('result.smiteChoice');
+      expect(refusal.details.reason).toBe('smite_choice_pending');
+    } finally {
+      await db.update(combatParticipants).set({ participantType: 'monster', characterId: null })
+        .where(eq(combatParticipants.id, orcId));
+    }
+    const settled = await submitChoiceIntent(postHitSmiteDecision(paladinId, orcId, smiteChoice.id));
+    expect(settled.status).toBe(200);
   });
 
   it('End turn completes the saved hit without Smite', async () => {

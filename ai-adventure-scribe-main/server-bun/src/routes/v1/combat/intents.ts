@@ -49,7 +49,7 @@ function mapIntentError(set: any, error: unknown, logContext: Record<string, unk
     set.status = error.statusCode;
     if (error.statusCode >= 500) {
       logIntentFailure(error, logContext);
-      return { error: 'Combat action failed' };
+      return { error: error.code === 'smite_lookup_unavailable' ? error.message : 'Combat action failed' };
     }
     // A 4xx refusal used to leave no line, so the one a player saw had no reason code in the log
     // to match it against (#2374).
@@ -246,9 +246,21 @@ export const intentRoutes = new Elysia()
       try {
         const pendingSmite =
           access.encounter?.status === 'active'
-            ? await readPendingSmite(params.encounterId, user.userId)
+            ? await readPendingSmite(params.encounterId, user.userId).catch((error: unknown) => {
+                if (submitted.type === 'dash' || submitted.type === 'move') {
+                  throw new AppError(
+                    503, 'Combat state is temporarily unavailable. Retry your action.', 'smite_lookup_unavailable',
+                  );
+                }
+                throw error;
+              })
             : null;
-        if (pendingSmite && submitted.type !== 'attack' && submitted.type !== 'end_turn') {
+        if (
+          pendingSmite &&
+          ((submitted.type !== 'attack' && submitted.type !== 'end_turn') ||
+            (submitted.actorId !== pendingSmite.continuation.hit.actorId &&
+              submitted.actorId !== pendingSmite.continuation.intent.actorId))
+        ) {
           throw new BusinessLogicError('Resolve the pending Divine Smite choice first.', {
             reason: 'smite_choice_pending',
           });
