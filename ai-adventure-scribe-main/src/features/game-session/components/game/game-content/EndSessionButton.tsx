@@ -50,9 +50,11 @@ export function EndSessionButton({
   const [confirmOpen, setConfirmOpen] = React.useState(false);
   const [ending, setEnding] = React.useState(false);
   const [error, setError] = React.useState(false);
+  const endingRef = React.useRef(false);
 
   async function endSession(): Promise<void> {
-    if (ending) return;
+    if (endingRef.current) return;
+    endingRef.current = true;
     setEnding(true);
     setError(false);
     try {
@@ -61,6 +63,7 @@ export function EndSessionButton({
         state: { sessionEnded: true },
       });
     } catch {
+      endingRef.current = false;
       setError(true);
       setEnding(false);
     }

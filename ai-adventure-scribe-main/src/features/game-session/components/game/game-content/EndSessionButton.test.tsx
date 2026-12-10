@@ -101,6 +101,26 @@ it('omits starterCampaign on custom campaigns and still uses no continue flag (#
   );
 });
 
+it('sends one end request when End this session is clicked twice', async () => {
+  let release: (value: unknown) => void = () => undefined;
+  mocks.complete.mockImplementation(() => new Promise((resolve) => (release = resolve)));
+  render(
+    <EndSessionButton
+      sessionId="session"
+      campaignId="campaign"
+      characterId="hero"
+      starterCampaignId="starter"
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'End session' }));
+  const confirm = await screen.findByRole('button', { name: 'End this session' });
+  fireEvent.click(confirm);
+  fireEvent.click(confirm);
+  expect(mocks.complete).toHaveBeenCalledTimes(1);
+  release({});
+  await waitFor(() => expect(mocks.navigate).toHaveBeenCalledTimes(1));
+});
+
 it('reports an error and stays in the game if ending fails', async () => {
   mocks.complete.mockRejectedValueOnce(new Error('failed'));
   render(

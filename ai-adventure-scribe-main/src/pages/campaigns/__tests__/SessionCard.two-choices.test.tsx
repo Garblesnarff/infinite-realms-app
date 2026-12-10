@@ -54,7 +54,7 @@ describe('SessionCard: Start new session and Resume session (#1669)', () => {
     expect(screen.queryByRole('button', { name: 'Start new session' })).not.toBeInTheDocument();
   });
 
-  it('shows only Writing chronicle… while the chronicle is being written', () => {
+  it('shows Writing chronicle… and still offers Resume while the chronicle is being written', () => {
     const writing: SessionListItem = {
       ...ended,
       session_chronicles: [
@@ -77,8 +77,34 @@ describe('SessionCard: Start new session and Resume session (#1669)', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Writing chronicle…');
     expect(screen.queryByRole('button', { name: /Read Chronicle/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Generate Chronicle/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Resume session' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Start new session' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Resume session' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start new session' })).toBeInTheDocument();
+  });
+
+  it('resumes a session while its chronicle is still being written', () => {
+    const writing: SessionListItem = {
+      ...ended,
+      session_chronicles: [
+        { id: 'chron-1', status: 'generating', chapter_title: null, share_token: null },
+      ],
+    };
+    const onResume = vi.fn();
+    render(
+      <SessionCard
+        session={writing}
+        displaySessionNumber={20}
+        expired={false}
+        onContinue={vi.fn()}
+        canResume
+        onResume={onResume}
+        onViewChronicle={vi.fn()}
+        onGenerateChronicle={vi.fn()}
+        userPlan="pro"
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Resume session' }));
+    expect(onResume).toHaveBeenCalledTimes(1);
+    expect(onResume).toHaveBeenCalledWith(writing);
   });
 
   it('shows Read Chronicle and not Generate once the chronicle is ready', () => {

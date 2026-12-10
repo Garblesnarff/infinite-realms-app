@@ -1,7 +1,6 @@
 import { format, formatDistanceToNow } from 'date-fns';
 import React from 'react';
 
-import { chroniclePhase } from './chronicle-phase';
 import { SessionChronicleActions } from './SessionChronicleActions';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -135,7 +134,6 @@ const SessionCard: React.FC<SessionCardProps> = ({
       : 'Create continuation session';
   // #1669: an ended session the hero can resume is offered two different things.
   const twoChoices = Boolean(canResume && onResume && session.status === 'completed');
-  const writingChronicle = chroniclePhase(session) === 'writing';
 
   return (
     <Card className="p-4 md:p-5 shadow-sm border border-border">
@@ -182,64 +180,60 @@ const SessionCard: React.FC<SessionCardProps> = ({
           </div>
         </div>
 
-        {!writingChronicle && (
-          <div className="flex w-full flex-col items-stretch gap-2 md:w-auto md:items-end">
-            {twoChoices ? (
-              <>
-                <Button
-                  onClick={() => onContinue(session)}
-                  disabled={continueDisabled}
-                  variant="outline"
-                  className="min-h-11 w-full md:w-44"
-                >
-                  {continuing ? 'Starting...' : 'Start new session'}
-                </Button>
-                <Button
-                  onClick={() => onResume?.(session)}
-                  disabled={continueDisabled || Boolean(resuming)}
-                  className="min-h-11 w-full md:w-44"
-                >
-                  {resuming ? 'Resuming...' : 'Resume session'}
-                </Button>
-                <p className="text-xs text-muted-foreground text-center md:text-right">
-                  Start new keeps the scene in a new session. Resume reopens this one with its chat
-                  and story.
-                </p>
-              </>
-            ) : (
+        <div className="flex w-full flex-col items-stretch gap-2 md:w-auto md:items-end">
+          {twoChoices ? (
+            <>
               <Button
-                onClick={() =>
-                  showEnding && onViewEnding ? onViewEnding(session) : onContinue(session)
-                }
+                onClick={() => onContinue(session)}
                 disabled={continueDisabled}
-                variant={buttonVariant as 'default' | 'outline'}
+                variant="outline"
                 className="min-h-11 w-full md:w-44"
               >
-                {continuing && !showEnding ? 'Continuing...' : buttonLabel}
+                {continuing ? 'Starting...' : 'Start new session'}
               </Button>
-            )}
-            {!continueDisabled && !continuing && !twoChoices && (
+              <Button
+                onClick={() => onResume?.(session)}
+                disabled={continueDisabled || Boolean(resuming)}
+                className="min-h-11 w-full md:w-44"
+              >
+                {resuming ? 'Resuming...' : 'Resume session'}
+              </Button>
               <p className="text-xs text-muted-foreground text-center md:text-right">
-                {helperText}
+                Start new keeps the scene in a new session. Resume reopens this one with its chat
+                and story.
               </p>
-            )}
-            {continueDisabled && !session.character?.id && (
-              <p className="text-xs text-destructive/80 text-center md:text-right">
-                Character missing. Reassign before continuing.
-              </p>
-            )}
-            {resumeOffReason && !twoChoices && session.status === 'completed' && (
-              <p className="text-xs text-muted-foreground text-center md:text-right">
-                {resumeOffReason}
-              </p>
-            )}
-            {expired && session.status === 'active' && (
-              <p className="text-xs text-muted-foreground text-center md:text-right">
-                Session expired. Continuing will create a new session.
-              </p>
-            )}
-          </div>
-        )}
+            </>
+          ) : (
+            <Button
+              onClick={() =>
+                showEnding && onViewEnding ? onViewEnding(session) : onContinue(session)
+              }
+              disabled={continueDisabled}
+              variant={buttonVariant as 'default' | 'outline'}
+              className="min-h-11 w-full md:w-44"
+            >
+              {continuing && !showEnding ? 'Continuing...' : buttonLabel}
+            </Button>
+          )}
+          {!continueDisabled && !continuing && !twoChoices && (
+            <p className="text-xs text-muted-foreground text-center md:text-right">{helperText}</p>
+          )}
+          {continueDisabled && !session.character?.id && (
+            <p className="text-xs text-destructive/80 text-center md:text-right">
+              Character missing. Reassign before continuing.
+            </p>
+          )}
+          {resumeOffReason && !twoChoices && session.status === 'completed' && (
+            <p className="text-xs text-muted-foreground text-center md:text-right">
+              {resumeOffReason}
+            </p>
+          )}
+          {expired && session.status === 'active' && (
+            <p className="text-xs text-muted-foreground text-center md:text-right">
+              Session expired. Continuing will create a new session.
+            </p>
+          )}
+        </div>
       </div>
 
       {(session.status === 'completed' || session.status === 'expired') && (
