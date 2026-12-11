@@ -8,6 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/components/ui/use-toast';
 import { useCharacter } from '@/contexts/CharacterContext';
 import { SKILLS_MAP } from '@/utils/character/basic-math';
+import { uniqueToolProficiencies } from '@/utils/character/parse-proficiency-list';
 // import { races } from '@/data/raceOptions'; // Not needed, using state
 
 // Standard D&D 5e languages for choices
@@ -83,12 +84,10 @@ const ProficienciesSelection: React.FC<ProficienciesSelectionProps> = ({ effecti
     ]),
     // Note: Saving throws are separate, handled in savingThrowProficiencies
   ];
-  const fixedTools = [
-    ...new Set([
-      ...(currentClass?.toolProficiencies || []),
-      ...(currentBackground?.toolProficiencies || []),
-    ]),
-  ];
+  const fixedTools = uniqueToolProficiencies(
+    currentClass?.toolProficiencies,
+    currentBackground?.toolProficiencies,
+  );
   const fixedLanguages = [
     ...new Set([
       ...(currentRace?.languages || []).filter((language) => !/choice/i.test(language)),
