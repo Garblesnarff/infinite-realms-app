@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file. See [Conventional Commits](https://www.conventionalcommits.org/) for commit guidelines.
 
+## [0.64.1](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.64.0...v0.64.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **account:** show usage and paint pricing like the table ([#1974](https://github.com/Garblesnarff/infinite-realms-app/issues/1974)) ([a9ed1f9](https://github.com/Garblesnarff/infinite-realms-app/commit/a9ed1f9c2a9722657443ce856f48a3cf20e6c850))
+* **campaign:** readable hero row and word-boundary story ([#1974](https://github.com/Garblesnarff/infinite-realms-app/issues/1974)) ([a70091a](https://github.com/Garblesnarff/infinite-realms-app/commit/a70091a589f391ca1e8a9357a24cf4480d88a870))
+* **combat:** centre the fight board and distinct token marks ([#1974](https://github.com/Garblesnarff/infinite-realms-app/issues/1974)) ([a278ceb](https://github.com/Garblesnarff/infinite-realms-app/commit/a278ceb548774e6e624761fe50e8b34fe887926c))
+* **combat:** protect pending Smite and serialize Mage Armor ([#1964](https://github.com/Garblesnarff/infinite-realms-app/issues/1964)) ([15533d3](https://github.com/Garblesnarff/infinite-realms-app/commit/15533d30928b949ebe34fec8f6ae6332fa472e69))
+* **explore:** keep complete words and consistent level ranges ([#1974](https://github.com/Garblesnarff/infinite-realms-app/issues/1974)) ([d588046](https://github.com/Garblesnarff/infinite-realms-app/commit/d588046c9ce26eb0dd1b86fdb1c875dbe0e3defa))
+* **game:** keep the Table controls menu whole and clickable ([#1973](https://github.com/Garblesnarff/infinite-realms-app/issues/1973)) ([c62cf27](https://github.com/Garblesnarff/infinite-realms-app/commit/c62cf2787e6b9bac70f65ffbe5a3ed9cc7b8a428))
+* **game:** separate roll labels and deduplicate journal handouts ([#1973](https://github.com/Garblesnarff/infinite-realms-app/issues/1973)) ([35dfab3](https://github.com/Garblesnarff/infinite-realms-app/commit/35dfab34b0fcac9f9d4f1f8a86bf35c280d459a8))
+* **saved-games:** show each session once and clarify its metadata ([#1974](https://github.com/Garblesnarff/infinite-realms-app/issues/1974)) ([3473aa8](https://github.com/Garblesnarff/infinite-realms-app/commit/3473aa8227226bd5be4fdcb8f49632f05d444702))
+* **session:** confirm before ending and show one chronicle state ([#1974](https://github.com/Garblesnarff/infinite-realms-app/issues/1974)) ([1e13dc3](https://github.com/Garblesnarff/infinite-realms-app/commit/1e13dc3d8a72ce7bce46fbd232d256688f4b8aa7))
+* **settings:** match switch colour to the off state ([#1974](https://github.com/Garblesnarff/infinite-realms-app/issues/1974)) ([39b1e1f](https://github.com/Garblesnarff/infinite-realms-app/commit/39b1e1f1154405c549dff841b1d99dceadd43379))
+* **sheet:** show modifiers, labels, and one tool name ([#1974](https://github.com/Garblesnarff/infinite-realms-app/issues/1974)) ([18e333d](https://github.com/Garblesnarff/infinite-realms-app/commit/18e333d4ae1f3ec1840dad7e345bbc11f0b2a082))
+* **voice:** bound premium playback fallback ([#1923](https://github.com/Garblesnarff/infinite-realms-app/issues/1923)) ([b0cb7ed](https://github.com/Garblesnarff/infinite-realms-app/commit/b0cb7ed4205a4b07a2482599eb2968d5a05ea8ee))
+* **voice:** use rGhE32klESBpknUmuTg8 as the main narrator voice for now ([#1923](https://github.com/Garblesnarff/infinite-realms-app/issues/1923)) ([a6e937c](https://github.com/Garblesnarff/infinite-realms-app/commit/a6e937c66d1583f3d4f96b74fcc8b6e528eb46cf))
+
 ## [0.64.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.63.1...v0.64.0) (2026-12-09)
 
 
