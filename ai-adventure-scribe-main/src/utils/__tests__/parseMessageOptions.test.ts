@@ -324,6 +324,25 @@ describe('parseMessageOptions', () => {
     // #1905: "Step behind you" was sent as "Step behind I" because "behind"
     // was not in the object-position preposition list.
     it.each([
+      ['Let him lead you and Hesper to the gate.', 'Let him lead me and Hesper to the gate.'],
+      ['Let him lead Hesper and you back.', 'Let him lead Hesper and me back.'],
+      ['Give it to you-know-who.', 'Give it to you-know-who.'],
+      ["Tell them: 'You are wrong.'", "Tell them: 'You are wrong.'"],
+      ['Ask Mara if she remembers you.', 'Ask Mara if she remembers me.'],
+      ['Follow the man who robbed you.', 'Follow the man who robbed me.'],
+      ['Offer to help, if they will have you.', 'Offer to help, if they will have me.'],
+      ['Ask what you should do.', 'Ask what I should do.'],
+      ['See what you can find.', 'See what I can find.'],
+      ['Do you trust him? Ask.', 'Do I trust him? Ask.'],
+      ['Find the guard you saw.', 'Find the guard I saw.'],
+      [
+        'Tell your friend, “You’re safe with your guide.”',
+        'Tell my friend, “You’re safe with your guide.”',
+      ],
+      [
+        "Check your thieves' tools and say 'You aren't alone.'",
+        "Check my thieves' tools and say 'You aren't alone.'",
+      ],
       ['Step behind you', 'Step behind me'],
       ['Stand between you and the door', 'Stand between me and the door'],
       ['Leap past you', 'Leap past me'],
