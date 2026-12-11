@@ -32,6 +32,15 @@ describe('toJournalFacts (#318)', () => {
     expect(facts.map((fact) => fact.type)).toEqual(['item', 'quest', 'npc']);
   });
 
+  it('files the screen-walk action under Plot and keeps the named cook under People (#1974)', () => {
+    const facts = toJournalFacts([
+      row('cook', 'npc', 'Quillon Varr-Hesk, a cook.', '2026-12-01T10:00:00Z'),
+      row('shot', 'npc', 'Fire at the gaunt figure, loose a bolt…', '2026-12-01T10:01:00Z'),
+    ]);
+    expect(facts.find((fact) => fact.id === 'cook')?.type).toBe('npc');
+    expect(facts.find((fact) => fact.id === 'shot')?.type).toBe('plot_point');
+  });
+
   it('returns at most the newest MAX_JOURNAL_FACTS entries', () => {
     const rows = Array.from({ length: MAX_JOURNAL_FACTS + 5 }, (_, i) =>
       row(`m${i}`, 'npc', `NPC ${i}`, new Date(Date.UTC(2026, 11, 1, 0, 0, i)).toISOString()),

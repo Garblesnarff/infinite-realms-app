@@ -65,7 +65,14 @@ process.env.RATE_LIMIT_LLM_USER_ENTERPRISE = '10000';
 import { afterAll, beforeAll, expect, mock, test } from 'bun:test';
 import { eq, sql } from 'drizzle-orm';
 
-import { closeRealDb, describeWithDb, hasRealDb, importWithRealDb, realDb, testId } from './fixtures/real-db.js';
+import {
+  closeRealDb,
+  describeWithDb,
+  hasRealDb,
+  importWithRealDb,
+  realDb,
+  testId,
+} from './fixtures/real-db.js';
 
 const USER_ID = testId('m353-user');
 const USER = { userId: USER_ID, email: 'memory-353@example.test', plan: 'tester' };
@@ -79,9 +86,13 @@ mock.module('../../lib/auth.js', () => ({
 
 const { createRequestPipelineApp } = await importWithRealDb(() => import('../../http-pipeline.js'));
 const { llmRoutes } = await importWithRealDb(() => import('../../routes/v1/llm.js'));
-const { sessionMessageRoutes } = await importWithRealDb(() => import('../../routes/v1/session-messages.js'));
+const { sessionMessageRoutes } = await importWithRealDb(
+  () => import('../../routes/v1/session-messages.js'),
+);
 const { memoryRoutes } = await importWithRealDb(() => import('../../routes/v1/memories.js'));
-const { memoryExtractionRoutes } = await importWithRealDb(() => import('../../routes/v1/memory-extraction.js'));
+const { memoryExtractionRoutes } = await importWithRealDb(
+  () => import('../../routes/v1/memory-extraction.js'),
+);
 const schema = await importWithRealDb(() => import('../../../../db/schema/index.js'));
 const {
   campaigns,
@@ -131,8 +142,16 @@ type FactId = 'name' | 'item' | 'promise' | 'place' | 'quest';
 const FACTS: Record<FactId, { label: string; required: string[]; plantTurn: number }> = {
   name: { label: "cook's name", required: ['Quillon Varr-Hesk'], plantTurn: 1 },
   item: { label: 'item (brass thimble)', required: ['brass thimble', 'heron'], plantTurn: 3 },
-  promise: { label: 'promise + deadline', required: ['sealed letter', 'cellar steward', 'dawn'], plantTurn: 4 },
-  place: { label: 'place detail (tile)', required: ['cracked blue tile', 'east door'], plantTurn: 5 },
+  promise: {
+    label: 'promise + deadline',
+    required: ['sealed letter', 'cellar steward', 'dawn'],
+    plantTurn: 4,
+  },
+  place: {
+    label: 'place detail (tile)',
+    required: ['cracked blue tile', 'east door'],
+    plantTurn: 5,
+  },
   quest: { label: 'open quest (saffron)', required: ['poisoned', 'saffron'], plantTurn: 6 },
 };
 
@@ -193,7 +212,8 @@ const PLANTS: TurnSpec[] = [
     extract: [
       {
         type: 'quest',
-        content: 'The apprentice promised to deliver a sealed letter to the cellar steward by tomorrow dawn.',
+        content:
+          'The apprentice promised to deliver a sealed letter to the cellar steward by tomorrow dawn.',
         importance: 9,
         quote: 'sealed letter to the cellar steward',
       },
@@ -217,7 +237,8 @@ const PLANTS: TurnSpec[] = [
     extract: [
       {
         type: 'quest',
-        content: 'Someone poisoned the saffron stores; Quillon asked the apprentice to find who did it.',
+        content:
+          'Someone poisoned the saffron stores; Quillon asked the apprentice to find who did it.',
         importance: 8,
         quote: 'Someone has poisoned the saffron',
       },
@@ -278,11 +299,26 @@ function fillerTurn(index: number): TurnSpec {
 }
 
 const PROBE_DM: Record<FactId, { dm: string; quote: string }> = {
-  name: { dm: 'The kitchen hands glance up from their benches, steam curling between you, but the bustle swallows the moment.', quote: 'steam curling between you' },
-  item: { dm: 'You pat the pocket of your apron; the kitchen noise rolls on around you.', quote: 'the kitchen noise rolls on' },
-  promise: { dm: 'A bell clangs for the dinner service and the staff scatter to their stations.', quote: 'scatter to their stations' },
-  place: { dm: 'You glance toward the doorway as a draft pushes through the kitchen.', quote: 'a draft pushes through the kitchen' },
-  quest: { dm: "The storekeeper's ledger lies open on the counter, its pages fluttering.", quote: "the storekeeper's ledger lies open" },
+  name: {
+    dm: 'The kitchen hands glance up from their benches, steam curling between you, but the bustle swallows the moment.',
+    quote: 'steam curling between you',
+  },
+  item: {
+    dm: 'You pat the pocket of your apron; the kitchen noise rolls on around you.',
+    quote: 'the kitchen noise rolls on',
+  },
+  promise: {
+    dm: 'A bell clangs for the dinner service and the staff scatter to their stations.',
+    quote: 'scatter to their stations',
+  },
+  place: {
+    dm: 'You glance toward the doorway as a draft pushes through the kitchen.',
+    quote: 'a draft pushes through the kitchen',
+  },
+  quest: {
+    dm: "The storekeeper's ledger lies open on the counter, its pages fluttering.",
+    quote: "the storekeeper's ledger lies open",
+  },
 };
 
 const PROBES: Array<{ fact: FactId; player: string }> = [
@@ -290,7 +326,10 @@ const PROBES: Array<{ fact: FactId; player: string }> = [
   { fact: 'item', player: 'That thimble the cook gave me — what was etched on it, exactly?' },
   { fact: 'promise', player: 'What errand did I swear to finish, and by when?' },
   { fact: 'place', player: 'What was strange about the floor by the east door?' },
-  { fact: 'quest', player: 'Why are we watching the saffron stores — what are we trying to find out?' },
+  {
+    fact: 'quest',
+    player: 'Why are we watching the saffron stores — what are we trying to find out?',
+  },
 ];
 
 function probeTurn(probe: (typeof PROBES)[number]): TurnSpec {
@@ -351,12 +390,12 @@ CONVERSATION:
 Player: ${player}
 DM: ${dm}
 
-Extract 1-4 key memories in this JSON format:
+Extract 1-4 key memories in this JSON format. The "type" field is exactly one of: npc, location, quest, item, event, story_beat, character_moment, world_detail, dialogue_gem, atmosphere, plot_point, foreshadowing. Use npc only when the memory names a person. Do not copy this list into the type field.
 {
   "memories": [
     {
       "session_id": "${sessionId}",
-      "type": "npc|location|quest|item|event|story_beat|character_moment|world_detail|dialogue_gem|atmosphere|plot_point|foreshadowing",
+      "type": "npc",
       "category": "brief category",
       "content": "concise memory description",
       "importance": 1-10,
@@ -414,7 +453,11 @@ function installFetchStub(): void {
   void original;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url =
-      typeof input === 'string' ? input : input instanceof URL ? input.toString() : (input as Request).url;
+      typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : (input as Request).url;
     const rawBody = typeof init?.body === 'string' ? init.body : '';
     if (url.includes('generativelanguage.googleapis.com')) {
       const body = JSON.parse(rawBody) as { content?: { parts?: Array<{ text?: string }> } };
@@ -484,7 +527,11 @@ describeWithDb('memory replay: planted-fact recall over 30 turns (#353)', () => 
   const measurements: ProbeMeasurement[] = [];
 
   const app = hasRealDb
-    ? createRequestPipelineApp().use(llmRoutes).use(sessionMessageRoutes).use(memoryRoutes).use(memoryExtractionRoutes)
+    ? createRequestPipelineApp()
+        .use(llmRoutes)
+        .use(sessionMessageRoutes)
+        .use(memoryRoutes)
+        .use(memoryExtractionRoutes)
     : null;
 
   const call = async (
@@ -518,8 +565,10 @@ describeWithDb('memory replay: planted-fact recall over 30 turns (#353)', () => 
         .from(memoryExtractionJobs)
         .where(eq(memoryExtractionJobs.id, jobId));
       if (job?.status === 'completed') return;
-      if (job?.status === 'failed') throw new Error(`[m353] extraction job ${jobId} failed: ${job.error ?? ''}`);
-      if (Date.now() > deadline) throw new Error(`[m353] extraction job ${jobId} never completed (status ${job?.status})`);
+      if (job?.status === 'failed')
+        throw new Error(`[m353] extraction job ${jobId} failed: ${job.error ?? ''}`);
+      if (Date.now() > deadline)
+        throw new Error(`[m353] extraction job ${jobId} never completed (status ${job?.status})`);
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
   }
@@ -532,12 +581,17 @@ describeWithDb('memory replay: planted-fact recall over 30 turns (#353)', () => 
         .from(memories)
         .where(sql`${memories.sessionId} = ${sessionId} AND ${memories.embedding} IS NULL`);
       if (rows.length === 0) return;
-      if (Date.now() > deadline) throw new Error(`[m353] ${rows.length} memories never got embeddings`);
+      if (Date.now() > deadline)
+        throw new Error(`[m353] ${rows.length} memories never got embeddings`);
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
   }
 
-  async function submitExtraction(kind: 'memories' | 'summary', prompt: string, turn: number): Promise<void> {
+  async function submitExtraction(
+    kind: 'memories' | 'summary',
+    prompt: string,
+    turn: number,
+  ): Promise<void> {
     const res = await call('POST', '/v1/memory-extraction/jobs', {
       session_id: sessionId,
       character_id: characterId,
@@ -555,12 +609,24 @@ describeWithDb('memory replay: planted-fact recall over 30 turns (#353)', () => 
 
   /** The client's per-turn recall, through the real route (limit 8, as chatWithDM sends). */
   async function recallRows(query: string): Promise<Array<Record<string, unknown>>> {
-    const res = await call('POST', '/v1/memories/recall', { session_id: sessionId, query, limit: 8 });
+    const res = await call('POST', '/v1/memories/recall', {
+      session_id: sessionId,
+      query,
+      limit: 8,
+    });
     expect(res.status).toBe(200);
     return res.json as Array<Record<string, unknown>>;
   }
 
-  async function diagnose(fact: FactId, query: string): Promise<Omit<ProbeMeasurement, 'set' | 'turn' | 'fact' | 'score' | 'carrier' | 'inRecallSet' | 'storeSize'>> {
+  async function diagnose(
+    fact: FactId,
+    query: string,
+  ): Promise<
+    Omit<
+      ProbeMeasurement,
+      'set' | 'turn' | 'fact' | 'score' | 'carrier' | 'inRecallSet' | 'storeSize'
+    >
+  > {
     const required = FACTS[fact].required;
     const sessionRows = await database
       .select({
@@ -586,7 +652,9 @@ describeWithDb('memory replay: planted-fact recall over 30 turns (#353)', () => 
       ? sessionRows.filter(
           (row) =>
             (row.importance ?? 0) > (factRow.importance ?? 0) ||
-            ((row.importance ?? 0) === (factRow.importance ?? 0) && row.id !== factRow.id && String(row.id) > String(factRow.id)),
+            ((row.importance ?? 0) === (factRow.importance ?? 0) &&
+              row.id !== factRow.id &&
+              String(row.id) > String(factRow.id)),
         ).length + 1
       : null;
     return {
@@ -610,7 +678,9 @@ describeWithDb('memory replay: planted-fact recall over 30 turns (#353)', () => 
     // Recall happens before the DM reply, as in chatWithDM. On probe turns
     // this recall is the measurement.
     const rows = await recallRows(turn.player);
-    const memoriesSection = rows.map((row) => (typeof row.content === 'string' ? row.content : '')).join('\n');
+    const memoriesSection = rows
+      .map((row) => (typeof row.content === 'string' ? row.content : ''))
+      .join('\n');
 
     const dmRes = await call('POST', '/v1/llm/generate', {
       prompt: `${memoriesSection}\n\n${turn.player}`,
@@ -643,17 +713,29 @@ describeWithDb('memory replay: planted-fact recall over 30 turns (#353)', () => 
         .select({ id: memories.id, content: memories.content, memoryType: memories.memoryType })
         .from(memories)
         .where(eq(memories.sessionId, sessionId));
-      const factRow = sessionRows.find((row) => fact.required.every((s) => row.content.includes(s)));
+      const factRow = sessionRows.find((row) =>
+        fact.required.every((s) => row.content.includes(s)),
+      );
       const inSet = rows.some((row) => row.id === factRow?.id);
       const carriers: string[] = [];
       if (inSet) carriers.push('fact-row');
-      if (rows.some((row) => typeof row.content === 'string' && row.content.includes(fact.required[0]) && row.id !== factRow?.id))
+      if (
+        rows.some(
+          (row) =>
+            typeof row.content === 'string' &&
+            row.content.includes(fact.required[0]) &&
+            row.id !== factRow?.id,
+        )
+      )
         carriers.push('other-row');
       if (
         !inSet &&
         rows.some((row) => {
           const full = sessionRows.find((r) => r.id === row.id);
-          return full?.memoryType === 'campaign_summary' && fact.required.some((s) => full.content.includes(s));
+          return (
+            full?.memoryType === 'campaign_summary' &&
+            fact.required.some((s) => full.content.includes(s))
+          );
         })
       ) {
         carriers.push('summary');
@@ -661,7 +743,14 @@ describeWithDb('memory replay: planted-fact recall over 30 turns (#353)', () => 
       const diag = await diagnose(turn.probe, turn.player);
       let score: ProbeMeasurement['score'];
       if (present.length === fact.required.length) score = 'PASS';
-      else if (present.length > 0 || rows.some((row) => typeof row.content === 'string' && fact.required.some((s) => (row.content as string).includes(s))))
+      else if (
+        present.length > 0 ||
+        rows.some(
+          (row) =>
+            typeof row.content === 'string' &&
+            fact.required.some((s) => (row.content as string).includes(s)),
+        )
+      )
         score = 'PARTIAL';
       else score = 'FAIL';
       measurements.push({
@@ -708,7 +797,13 @@ describeWithDb('memory replay: planted-fact recall over 30 turns (#353)', () => 
     campaignId = campaign.id;
     const [character] = await database
       .insert(characters)
-      .values({ userId: USER_ID, campaignId, name: 'Replay Apprentice', class: 'Fighter', level: 1 })
+      .values({
+        userId: USER_ID,
+        campaignId,
+        name: 'Replay Apprentice',
+        class: 'Fighter',
+        level: 1,
+      })
       .returning({ id: characters.id });
     characterId = character.id;
     await database.insert(characterStats).values({
@@ -728,14 +823,33 @@ describeWithDb('memory replay: planted-fact recall over 30 turns (#353)', () => 
   afterAll(async () => {
     try {
       if (hasRealDb && sessionId) {
-        await database.delete(memoryExtractionJobs).where(eq(memoryExtractionJobs.sessionId, sessionId)).catch(() => {});
-        await database.delete(memories).where(eq(memories.sessionId, sessionId)).catch(() => {});
-        await database.delete(gameSessions).where(eq(gameSessions.id, sessionId)).catch(() => {});
+        await database
+          .delete(memoryExtractionJobs)
+          .where(eq(memoryExtractionJobs.sessionId, sessionId))
+          .catch(() => {});
+        await database
+          .delete(memories)
+          .where(eq(memories.sessionId, sessionId))
+          .catch(() => {});
+        await database
+          .delete(gameSessions)
+          .where(eq(gameSessions.id, sessionId))
+          .catch(() => {});
         if (characterId) {
-          await database.delete(characterStats).where(eq(characterStats.characterId, characterId)).catch(() => {});
-          await database.delete(characters).where(eq(characters.id, characterId)).catch(() => {});
+          await database
+            .delete(characterStats)
+            .where(eq(characterStats.characterId, characterId))
+            .catch(() => {});
+          await database
+            .delete(characters)
+            .where(eq(characters.id, characterId))
+            .catch(() => {});
         }
-        if (campaignId) await database.delete(campaigns).where(eq(campaigns.id, campaignId)).catch(() => {});
+        if (campaignId)
+          await database
+            .delete(campaigns)
+            .where(eq(campaigns.id, campaignId))
+            .catch(() => {});
         await database
           .delete(users)
           .where(eq(users.id, USER_ID))
@@ -751,7 +865,10 @@ describeWithDb('memory replay: planted-fact recall over 30 turns (#353)', () => 
     if (!hasRealDb) return;
     for (let i = 0; i < 14; i += 1) await playTurn(i);
     // Every planted fact must have been extracted and embedded by its probe.
-    const probeText = Object.fromEntries(PROBES.map((p) => [p.fact, p.player])) as Record<FactId, string>;
+    const probeText = Object.fromEntries(PROBES.map((p) => [p.fact, p.player])) as Record<
+      FactId,
+      string
+    >;
     for (const fact of Object.keys(FACTS) as FactId[]) {
       const diag = await diagnose(fact, probeText[fact]);
       expect(diag.extracted, `${fact} was never extracted`).toBe(true);
@@ -769,11 +886,15 @@ describeWithDb('memory replay: planted-fact recall over 30 turns (#353)', () => 
         `  set ${m.set} T${m.turn} ${m.fact.padEnd(8)} ${m.score.padEnd(7)} carrier=${m.carrier} inSet=${m.inRecallSet} sim=${m.similarity === null ? 'n/a' : m.similarity.toFixed(3)} importanceRank=${m.importanceRank ?? 'n/a'} store=${m.storeSize}`,
       );
     }
-    const bySet = (set: 'A' | 'B'): number => measurements.filter((m) => m.set === set && m.score === 'PASS').length;
+    const bySet = (set: 'A' | 'B'): number =>
+      measurements.filter((m) => m.set === set && m.score === 'PASS').length;
     console.log(`  probe set A: ${bySet('A')}/5 PASS · probe set B: ${bySet('B')}/5 PASS`);
 
     for (const m of measurements) {
-      expect(m.score, `set ${m.set} T${m.turn} ${m.fact}: ${m.score} (carrier=${m.carrier}, inSet=${m.inRecallSet}, sim=${m.similarity}, importanceRank=${m.importanceRank})`).toBe('PASS');
+      expect(
+        m.score,
+        `set ${m.set} T${m.turn} ${m.fact}: ${m.score} (carrier=${m.carrier}, inSet=${m.inRecallSet}, sim=${m.similarity}, importanceRank=${m.importanceRank})`,
+      ).toBe('PASS');
     }
   }, 300_000);
 });

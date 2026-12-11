@@ -113,12 +113,12 @@ CONVERSATION:
 Player: ${cleanUserMessage}
 DM: ${cleanAiResponse}
 
-Extract 1-4 key memories in this JSON format:
+Extract 1-4 key memories in this JSON format. The "type" field is exactly one of: npc, location, quest, item, event, story_beat, character_moment, world_detail, dialogue_gem, atmosphere, plot_point, foreshadowing. Use npc only when the memory names a person. Do not copy this list into the type field.
 {
   "memories": [
     {
       "session_id": "${context.sessionId}",
-      "type": "npc|location|quest|item|event|story_beat|character_moment|world_detail|dialogue_gem|atmosphere|plot_point|foreshadowing",
+      "type": "npc",
       "category": "brief category",
       "content": "concise memory description",
       "importance": 1-10,
