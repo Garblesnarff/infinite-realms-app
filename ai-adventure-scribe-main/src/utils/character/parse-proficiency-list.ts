@@ -95,6 +95,28 @@ export function canonicalProficiencyKey(value: string): string {
 }
 
 /**
+ * One entry per tool. The class and a background can both grant "Thieves' tools"
+ * with a different capital or apostrophe; `Set` keeps both spellings, and the
+ * saved character then holds the name twice (#1974). The first spelling wins.
+ * The key is never stored. Existing rows are left as they are.
+ */
+export function uniqueToolProficiencies(
+  ...lists: Array<Iterable<string> | null | undefined>
+): string[] {
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const list of lists) {
+    for (const tool of list ?? []) {
+      const key = canonicalProficiencyKey(tool);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      unique.push(tool);
+    }
+  }
+  return unique;
+}
+
+/**
  * Build a Set of {@link canonicalProficiencyKey}s for membership tests.
  * Empty keys (e.g. a stray `-`) are dropped rather than matching a blank name.
  */
