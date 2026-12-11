@@ -178,9 +178,16 @@ function initializeIndexInteractions(state: Extract<BlogPageState, { page: 'inde
     }
 
     if (noResults) {
-      const shouldShowNoResults = filteredEntries.length === 0;
+      const filterActive = activeQuery.length > 0 || activeCategory.length > 0;
+      const shouldShowNoResults = filteredEntries.length === 0 && filterActive;
       noResults.toggleAttribute('hidden', !shouldShowNoResults);
       noResults.classList.toggle('hidden', !shouldShowNoResults);
+      const copy = noResults.querySelector<HTMLElement>('[data-no-results-copy]');
+      if (copy) {
+        copy.textContent = filterActive
+          ? "Try adjusting your filters or search terms to find what you're looking for."
+          : 'No stories are posted yet.';
+      }
     }
   }
 
@@ -188,8 +195,11 @@ function initializeIndexInteractions(state: Extract<BlogPageState, { page: 'inde
     if (!paginationStatus) return;
     const total = filteredEntries.length;
     const visible = Math.min(currentLimit, total);
+    const filterActive = activeQuery.length > 0 || activeCategory.length > 0;
     if (total === 0) {
-      paginationStatus.textContent = 'No posts match your search.';
+      paginationStatus.textContent = filterActive
+        ? 'No posts match your search.'
+        : 'No stories are posted yet.';
     } else if (visible >= total) {
       paginationStatus.textContent = `Showing all ${total} journal entries.`;
     } else {
