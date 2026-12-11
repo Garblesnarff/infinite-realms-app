@@ -1,4 +1,4 @@
-import { and, desc, eq, sql as drizzleSql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { Elysia, t } from 'elysia';
 
 import { verifySessionOwnership } from './combat/helpers.js';
@@ -149,7 +149,7 @@ export function createHandoutRoutes({
                     and(
                       eq(campaignChunks.campaignId, canonCampaignId),
                       eq(campaignChunks.chunkType, 'handout'),
-                      drizzleSql`${campaignChunks.metadata}->>'key' = ${key}`,
+                      sql`${campaignChunks.metadata}->>'key' = ${key}`,
                     ),
                   )
                   .limit(1);
@@ -186,7 +186,7 @@ export function createHandoutRoutes({
                   const lockKey = JSON.stringify([
                     'authored-handout', session.campaignId, session.characterId ?? session.id, key,
                   ]);
-                  await tx.execute(drizzleSql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
+                  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
                   const [existing] = await tx
                     .select({ id: campaignJournalEntries.id })
                     .from(campaignJournalEntries)
