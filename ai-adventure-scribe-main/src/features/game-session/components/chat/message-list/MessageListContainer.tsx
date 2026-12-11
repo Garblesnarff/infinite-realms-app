@@ -294,7 +294,7 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
             className={`ir-ts-group ${group.isPlayer ? 'ir-ts-group--player justify-end' : 'ir-ts-group--dm justify-start'} flex group`}
           >
             <div
-              className={`flex max-w-[90%] ${group.isPlayer ? 'flex-row-reverse' : 'flex-row'} items-start`}
+              className={`flex max-w-[90%] [body.ir-table-look_&]:w-full ${group.isPlayer ? 'flex-row-reverse' : 'flex-row'} items-start`}
             >
               {/* Avatar for first message in group */}
               {group.isCompanion ? (
