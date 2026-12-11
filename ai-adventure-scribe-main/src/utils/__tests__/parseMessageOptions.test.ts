@@ -324,6 +324,25 @@ describe('parseMessageOptions', () => {
     // #1905: "Step behind you" was sent as "Step behind I" because "behind"
     // was not in the object-position preposition list.
     it.each([
+      ['Let him lead you and Hesper to the gate.', 'Let him lead me and Hesper to the gate.'],
+      ['Let him lead Hesper and you back.', 'Let him lead Hesper and me back.'],
+      ['Give it to you-know-who.', 'Give it to you-know-who.'],
+      ["Tell them: 'You are wrong.'", "Tell them: 'You are wrong.'"],
+      ['Ask Mara if she remembers you.', 'Ask Mara if she remembers me.'],
+      ['Follow the man who robbed you.', 'Follow the man who robbed me.'],
+      ['Offer to help, if they will have you.', 'Offer to help, if they will have me.'],
+      ['Ask what you should do.', 'Ask what I should do.'],
+      ['See what you can find.', 'See what I can find.'],
+      ['Do you trust him? Ask.', 'Do I trust him? Ask.'],
+      ['Find the guard you saw.', 'Find the guard I saw.'],
+      [
+        'Tell your friend, “You’re safe with your guide.”',
+        'Tell my friend, “You’re safe with your guide.”',
+      ],
+      [
+        "Check your thieves' tools and say 'You aren't alone.'",
+        "Check my thieves' tools and say 'You aren't alone.'",
+      ],
       ['Step behind you', 'Step behind me'],
       ['Stand between you and the door', 'Stand between me and the door'],
       ['Leap past you', 'Leap past me'],
@@ -333,7 +352,7 @@ describe('parseMessageOptions', () => {
       ['Turn to you', 'Turn to me'],
       ['Shoot at you', 'Shoot at me'],
       ['Go with you', 'Go with me'],
-      ['Thank you', 'Thank me'],
+      ['Thank you', 'Thank you'],
       ['Check your pack', 'Check my pack'],
       ['The cloak is yours', 'The cloak is mine'],
       ['Defend yourself', 'Defend myself'],
@@ -341,6 +360,41 @@ describe('parseMessageOptions', () => {
       ['You have a plan', 'I have a plan'],
       ['You swing your sword', 'I swing my sword'],
       ['Wait before you go', 'Wait before I go'],
+      [
+        '…and ask her why she pulled you out of the alcove.',
+        '…and ask her why she pulled me out of the alcove.',
+      ],
+      ['Explain that you mean no harm.', 'Explain that I mean no harm.'],
+      ['Listen to the voice in your head.', 'Listen to the voice in my head.'],
+      ['Demand to know why you were chosen.', 'Demand to know why I was chosen.'],
+      [
+        'Ask why the ferryman carried you across the water.',
+        'Ask why the ferryman carried me across the water.',
+      ],
+      ['Say “thank you” and check your pack.', 'Say “thank you” and check my pack.'],
+      ['Ask why the guard thanked you.', 'Ask why the guard thanked me.'],
+      ['Ask why the guard thanks you.', 'Ask why the guard thanks me.'],
+      [
+        'Stay on the ferry, keep the rail between you and the dark.',
+        'Stay on the ferry, keep the rail between me and the dark.',
+      ],
+      [
+        'Call to Ombu, shout your greeting across the water.',
+        'Call to Ombu, shout my greeting across the water.',
+      ],
+      ['Pocket the gemstone, take it for yourself.', 'Pocket the gemstone, take it for myself.'],
+      [
+        'Act on instinct, follow your gut and make a bold move.',
+        'Act on instinct, follow my gut and make a bold move.',
+      ],
+      [
+        'Press onward, keep your hand near your weapon.',
+        'Press onward, keep my hand near my weapon.',
+      ],
+      [
+        'Attack, strike the professor with your staff.',
+        'Attack, strike the professor with my staff.',
+      ],
     ])('rewrites "%s" as "%s"', (input, expected) => {
       expect(
         createPlayerMessageFromOption({ id: 'x', number: 1, text: input, fullText: input }),

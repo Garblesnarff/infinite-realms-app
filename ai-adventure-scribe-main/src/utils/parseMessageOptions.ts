@@ -270,238 +270,84 @@ export function extractNarrativeContent(messageContent: string): string {
   return parsed.content;
 }
 
-const OBJECT_PREPOSITIONS = new Set([
-  'about',
-  'above',
-  'across',
-  'against',
-  'along',
-  'alongside',
-  'among',
-  'around',
-  'at',
-  'behind',
-  'below',
-  'beneath',
-  'beside',
-  'between',
-  'beyond',
-  'by',
-  'for',
-  'from',
-  'in',
-  'inside',
-  'into',
-  'near',
-  'of',
-  'off',
-  'on',
-  'onto',
-  'over',
-  'past',
-  'through',
-  'to',
-  'toward',
-  'towards',
-  'under',
-  'upon',
-  'with',
-  'within',
-  'without',
-]);
-
-const OBJECT_VERBS = new Set([
-  'allow',
-  'allows',
-  'allowed',
-  'ask',
-  'asks',
-  'asked',
-  'catch',
-  'catches',
-  'caught',
-  'defend',
-  'defends',
-  'defended',
-  'find',
-  'finds',
-  'found',
-  'follow',
-  'follows',
-  'followed',
-  'force',
-  'forces',
-  'forced',
-  'give',
-  'gives',
-  'gave',
-  'guide',
-  'guides',
-  'guided',
-  'hear',
-  'hears',
-  'heard',
-  'help',
-  'helps',
-  'helped',
-  'hit',
-  'hits',
-  'keep',
-  'keeps',
-  'kept',
-  'knock',
-  'knocks',
-  'knocked',
-  'leave',
-  'leaves',
-  'left',
-  'let',
-  'lets',
-  'make',
-  'makes',
-  'made',
-  'meet',
-  'meets',
-  'met',
-  'notice',
-  'notices',
-  'noticed',
-  'prevent',
-  'prevents',
-  'prevented',
-  'protect',
-  'protects',
-  'protected',
-  'push',
-  'pushes',
-  'pushed',
-  'save',
-  'saves',
-  'saved',
-  'see',
-  'sees',
-  'saw',
-  'send',
-  'sends',
-  'sent',
-  'show',
-  'shows',
-  'showed',
-  'stop',
-  'stops',
-  'stopped',
-  'take',
-  'takes',
-  'took',
-  'tell',
-  'tells',
-  'told',
-  'throw',
-  'throws',
-  'threw',
-  'trust',
-  'trusts',
-  'trusted',
-  'thank',
-  'thanks',
-  'watch',
-  'watches',
-  'watched',
-  'welcome',
-  'welcomes',
-  'welcomed',
-]);
-
-const THING_COMPOUNDS = new Set(['something', 'nothing', 'anything', 'everything']);
-
-function isObjectPosition(text: string, offset: number): boolean {
-  const precedingWord = text
-    .slice(0, offset)
-    .match(/[A-Za-z]+(?=\s*$)/)?.[0]
-    .toLowerCase();
-
-  return Boolean(
-    precedingWord &&
-    (OBJECT_PREPOSITIONS.has(precedingWord) ||
-      (precedingWord.endsWith('ing') && !THING_COMPOUNDS.has(precedingWord)) ||
-      OBJECT_VERBS.has(precedingWord)),
-  );
-}
+const CLAUSE_START = /(?:^|[.!?;:,—])\s*$/;
+const CLAUSE_INTRODUCER =
+  /\b(?:although|as|because|before|but|how|if|once|since|so|than|that|though|unless|until|what|when|where|whether|while|why)\s*$/i;
+const AUXILIARY =
+  /\b(?:am|are|can|could|did|do|had|have|may|might|must|shall|should|were|will|would)(?:n['’]t)?\b/i;
+const INVERTED_QUESTION = new RegExp(
+  `(?:^|[.!?;:])\\s*(?:\\b(?:how|what|when|where|why)\\s+)?(?:${AUXILIARY.source})\\s*$`,
+  'i',
+);
+const NON_PREDICATE =
+  /^(?:and|or|but|to|of|with|in|on|at|for|from|by|out|into|over|under|off|up|down|through|across|along|as|about|after|before)$/i;
+const QUOTED_TEXT =
+  /(?:"(?:\\.|[^"\\])*"|“[^”]*”|(?<![\p{L}\p{N}])'(?:\\.|'(?=[\p{L}\p{N}])|[^'\\])*'(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])‘(?:’(?=[\p{L}\p{N}])|[^’])*’(?![\p{L}\p{N}]))/gu;
 
 function replaceYouPronoun(match: string, offset: number, source: string): string {
-  if (isObjectPosition(source, offset)) {
-    return match === 'You' ? 'Me' : 'me';
+  const before = source.slice(0, offset);
+  const after = source.slice(offset + match.length);
+  if (/\bthank\s+$/i.test(before) || /^[-‐‑]/.test(after)) return match;
+
+  const predicate = after.match(/^\s+([a-z]+(?:n['’]t)?)/i)?.[1];
+  const beginsClause = CLAUSE_START.test(before) || CLAUSE_INTRODUCER.test(before);
+  // Auxiliaries and recognizable past-tense forms identify subject slots
+  // even when the clause introducer is omitted ("the guard you saw").
+  const followsSubject =
+    predicate && (AUXILIARY.test(predicate) || /^(?:saw|[a-z]+ed)$/i.test(predicate));
+  if (
+    INVERTED_QUESTION.test(before) ||
+    followsSubject ||
+    (beginsClause && predicate && !NON_PREDICATE.test(predicate))
+  ) {
+    return 'I';
   }
 
-  return 'I';
+  return match === 'You' ? 'Me' : 'me';
 }
 
+const SECOND_PERSON =
+  /\b(?:(your|yours|yourself)|you(?:['’](re|ve|ll|d)\b|\s+(weren['’]t|aren['’]t|were|are)\b)?)\b/i;
+const OPTION_TEXT_TO_CONVERT = new RegExp(`(${QUOTED_TEXT.source})|${SECOND_PERSON.source}`, 'giu');
+
 /**
- * Converts text from second person to first person perspective
+ * Converts option narration to first person while preserving quoted speech.
  */
 function convertToFirstPerson(text: string): string {
-  let converted = text;
-
-  // Convert common second-person phrases to first-person
-  // Handle "your" -> "my" with case preservation
-  converted = converted.replace(/\byour\b/gi, (match) => {
-    return match === 'Your' ? 'My' : match === 'your' ? 'my' : match;
-  });
-
-  // Handle "you were" -> "I was" before the generic rule, so the verb agrees.
-  converted = converted.replace(/\byou\s+were\b/gi, 'I was');
-  converted = converted.replace(/\byou\s+weren't\b/gi, "I wasn't");
-  converted = converted.replace(/\byou\s+aren't\b/gi, "I'm not");
-
-  // Handle "you" -> "I" with case preservation and context awareness
-  converted = converted.replace(/\byou\b(?!\s+are|\s+were|\s+aren't|'\w)/gi, replaceYouPronoun);
-
-  // Handle "you are" -> "I am"
-  converted = converted.replace(/\byou\s+are\b/gi, (match) => {
-    return match.startsWith('You') ? 'I am' : 'I am';
-  });
-
-  // Handle "you're" -> "I'm"
-  converted = converted.replace(/\byou're\b/gi, (match) => {
-    return match === "You're" ? "I'm" : "I'm";
-  });
-
-  // Handle "you have" -> "I have"
-  converted = converted.replace(/\byou\s+have\b/gi, (match) => {
-    return match.startsWith('You') ? 'I have' : 'I have';
-  });
-
-  // Handle "you've" -> "I've"
-  converted = converted.replace(/\byou've\b/gi, (match) => {
-    return match === "You've" ? "I've" : "I've";
-  });
-
-  // Handle "you will" -> "I will"
-  converted = converted.replace(/\byou\s+will\b/gi, (match) => {
-    return match.startsWith('You') ? 'I will' : 'I will';
-  });
-
-  // Handle "you'll" -> "I'll"
-  converted = converted.replace(/\byou'll\b/gi, (match) => {
-    return match === "You'll" ? "I'll" : "I'll";
-  });
-
-  // Handle "yours" -> "mine". The \byour\b rule above cannot match this:
-  // the trailing "s" is a word character, so the word boundary never lands.
-  converted = converted.replace(/\byours\b/gi, (match) => {
-    return match === 'Yours' ? 'Mine' : 'mine';
-  });
-
-  // Handle "yourself" -> "myself"
-  converted = converted.replace(/\byourself\b/gi, (match) => {
-    return match === 'Yourself' ? 'Myself' : 'myself';
-  });
-
-  // Handle remaining "you" patterns that weren't caught above
-  converted = converted.replace(/\bdefend yourself\b/gi, 'defend myself');
-  converted = converted.replace(/\byou\b/gi, replaceYouPronoun);
-
-  return converted;
+  return text.replace(
+    OPTION_TEXT_TO_CONVERT,
+    (
+      match: string,
+      quote: string | undefined,
+      possessive: string | undefined,
+      contraction: string | undefined,
+      verb: string | undefined,
+      offset: number,
+    ) => {
+      if (quote) return quote;
+      if (possessive) {
+        const lower = possessive.toLowerCase();
+        const replacement = lower === 'your' ? 'my' : lower === 'yours' ? 'mine' : 'myself';
+        return match[0] === 'Y' ? replacement[0].toUpperCase() + replacement.slice(1) : replacement;
+      }
+      if (contraction) {
+        const ending = contraction.toLowerCase();
+        return `I'${ending === 're' ? 'm' : ending}`;
+      }
+      switch (verb?.toLowerCase().replace('’', "'")) {
+        case "weren't":
+          return "I wasn't";
+        case "aren't":
+          return "I'm not";
+        case 'were':
+          return 'I was';
+        case 'are':
+          return 'I am';
+        default:
+          return replaceYouPronoun(match, offset, text);
+      }
+    },
+  );
 }
 
 /**
