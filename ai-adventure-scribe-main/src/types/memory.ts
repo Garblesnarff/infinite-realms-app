@@ -1,3 +1,5 @@
+import { isMemoryTypeMenu } from '../../shared/journal-fact-group';
+
 import type { Json } from '@/integrations/supabase/types';
 
 // ============================================
@@ -63,6 +65,8 @@ export function isValidMemoryType(type: string): type is MemoryType {
  * The extractor sometimes emits compound categories such as "event|npc|combat".
  */
 export function normalizeMemoryType(type: unknown): MemoryType {
+  // A copied type menu starts with npc, which filed every memory as a person (#1974).
+  if (isMemoryTypeMenu(type)) return 'general';
   const firstSegment = typeof type === 'string' ? type.split('|', 1)[0].trim() : '';
   return isValidMemoryType(firstSegment) ? firstSegment : 'general';
 }
