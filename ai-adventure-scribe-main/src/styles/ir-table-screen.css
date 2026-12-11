@@ -688,3 +688,11 @@ body.ir-table-look .ir-ts-coin-hint {
     flex-shrink: 0;
   }
 }
+
+/* #1973: the Table controls menu row wraps inside its 288 px panel instead of
+   scrolling sideways, so Chronicle and Send feedback stay in view. */
+body.ir-table-look .ir-table-menu-row {
+  flex-wrap: wrap;
+  overflow-x: visible;
+  row-gap: 0.5rem;
+}
