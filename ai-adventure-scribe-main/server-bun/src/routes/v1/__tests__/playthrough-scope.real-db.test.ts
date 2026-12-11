@@ -25,6 +25,8 @@ import { eq, inArray, like } from 'drizzle-orm';
 
 import {
   campaigns,
+  campaignChunks,
+  campaignJournalEntries,
   characters,
   characterStats,
   characterSpellSlots,
@@ -37,6 +39,7 @@ import {
   tacticalMaps,
   sessionChronicles,
   spellSlotUsageLog,
+  starterCampaigns,
 } from '../../../../../db/schema/index';
 import { IR_VOICES } from '../../../../../shared/npc-voices';
 import { initialMemoryWireBodies } from '../../../../../shared/test-fixtures/continuation-session-init-save';
@@ -1603,6 +1606,41 @@ describeWithDb('a playthrough is one character in one campaign (#2484)', () => {
     await deliverHandout(aliceSecond, "Alice's Key");
     expect((await handoutTitlesIn(aliceSecond)).sort()).toEqual(["Alice's Key", "Alice's Letter"]);
     expect(await handoutTitlesIn(bobFirst)).toEqual(["Bob's Contract"]);
+  });
+
+  test('a repeated authored handout creates one row per character (#1973)', async () => {
+    const alice = await startFirstSession(aliceId);
+    const bob = await startFirstSession(bobId);
+    const canon = testId('handout-canon');
+    const handout = {
+      key: 'pinning-order', title: 'The Pinning Order', giver: 'The Innkeeper', body: 'A signed order.',
+    };
+    await database.insert(starterCampaigns).values({
+      id: canon, slug: canon, title: 'Handout fixture', genre: [], tone: [],
+      difficulty: 'easy', premise: 'A letter arrives.',
+    });
+    try {
+      await database.update(gameSessions).set({ starterCampaignId: canon })
+        .where(inArray(gameSessions.id, [alice, bob]));
+      await database.insert(campaignChunks).values({
+        campaignId: canon, chunkType: 'handout', content: handout.body, metadata: handout,
+      });
+      const receive = (sessionId: string) => call('POST', `/v1/sessions/${sessionId}/handout-actions`, {
+        actions: [{ ...handout, mode: 'authored', body: null }],
+      });
+      const firstTwo = await Promise.all([receive(alice), receive(alice)]);
+      expect(firstTwo.map((res) => res.status)).toEqual([200, 200]);
+      expect(firstTwo.flatMap((res) => res.json.entries as Json[])).toHaveLength(1);
+      expect((await receive(alice)).json.entries).toEqual([]);
+      expect((await receive(bob)).status).toBe(200);
+      const rows = await database.select({ sessionId: campaignJournalEntries.sessionId })
+        .from(campaignJournalEntries).where(eq(campaignJournalEntries.campaignId, campaignId));
+      expect(rows.map((row) => row.sessionId).sort()).toEqual([alice, bob].sort());
+    } finally {
+      await database.update(gameSessions).set({ starterCampaignId: null })
+        .where(inArray(gameSessions.id, [alice, bob]));
+      await database.delete(starterCampaigns).where(eq(starterCampaigns.id, canon));
+    }
   });
 
   test('Previously On comes from the same character previous session, never another character', async () => {

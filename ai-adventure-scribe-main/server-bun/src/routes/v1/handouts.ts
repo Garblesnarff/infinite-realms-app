@@ -160,22 +160,49 @@ export function createHandoutRoutes({
                   .map((row) => authoredFromChunk(row.metadata)?.key)
                   .filter((key): key is string => Boolean(key)),
               persist: async (entry) => {
-                const [created] = await db
-                  .insert(campaignJournalEntries)
-                  .values({
-                    campaignId: session.campaignId!,
-                    sessionId: params.id,
-                    entryType: 'handout',
-                    handoutMode: entry.mode,
-                    handoutKey: entry.key,
-                    title: entry.title,
-                    body: entry.body,
-                    giver: entry.giver,
-                    assetPath: entry.assetPath,
-                  })
-                  .returning();
-                if (!created) throw new Error('Failed to persist handout delivery');
-                return entryFromRow(created, session.sessionNumber, recipientName);
+                const save = async (writer: Pick<typeof db, 'insert'>) => {
+                  const [created] = await writer
+                    .insert(campaignJournalEntries)
+                    .values({
+                      campaignId: session.campaignId!,
+                      sessionId: params.id,
+                      entryType: 'handout',
+                      handoutMode: entry.mode,
+                      handoutKey: entry.key,
+                      title: entry.title,
+                      body: entry.body,
+                      giver: entry.giver,
+                      assetPath: entry.assetPath,
+                    })
+                    .returning();
+                  if (!created) throw new Error('Failed to persist handout delivery');
+                  return entryFromRow(created, session.sessionNumber, recipientName);
+                };
+                if (entry.mode !== 'authored' || !entry.key) return save(db);
+                const key = entry.key;
+                return db.transaction(async (tx) => {
+                  // Serialize by the journal's playthrough scope, including deliveries in
+                  // different sessions. Existing historical duplicates remain untouched.
+                  const lockKey = JSON.stringify([
+                    'authored-handout', session.campaignId, session.characterId ?? session.id, key,
+                  ]);
+                  await tx.execute(drizzleSql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
+                  const [existing] = await tx
+                    .select({ id: campaignJournalEntries.id })
+                    .from(campaignJournalEntries)
+                    .innerJoin(gameSessions, eq(campaignJournalEntries.sessionId, gameSessions.id))
+                    .where(and(
+                      eq(campaignJournalEntries.campaignId, session.campaignId!),
+                      session.characterId
+                        ? eq(gameSessions.characterId, session.characterId)
+                        : eq(campaignJournalEntries.sessionId, session.id),
+                      eq(campaignJournalEntries.entryType, 'handout'),
+                      eq(campaignJournalEntries.handoutMode, 'authored'),
+                      eq(campaignJournalEntries.handoutKey, key),
+                    ))
+                    .limit(1);
+                  return existing ? null : save(tx);
+                });
               },
               recordFact: (entry) =>
                 recordHandoutPossessionFact({
