@@ -14,13 +14,16 @@ interface BlogIndexPageProps {
 export function BlogIndexPage({ site, assets, posts }: BlogIndexPageProps) {
   // #355: the canonical is the blog's final URL, not `${site.url}/blog` (which 301s here).
   const canonicalUrl = site.blogUrl;
-  const heroImage = posts.find((post) => Boolean((post as any).coverImageUrl))?.coverImageUrl ?? site.defaultSocialImageUrl;
+  const heroImage =
+    posts.find((post) => Boolean((post as any).coverImageUrl))?.coverImageUrl ??
+    site.defaultSocialImageUrl;
 
   const allCategories = extractCategories(posts);
   const allTags = extractTags(posts);
   const meta: BaseMeta = {
     title: `${site.name} Blog - Chronicles from the Infinite Realms`,
-    description: 'Updates, guides, and stories from the world of Infinite Realms AI-powered fantasy RPG adventures.',
+    description:
+      'Updates, guides, and stories from the world of Infinite Realms AI-powered fantasy RPG adventures.',
     canonicalUrl,
     imageUrl: heroImage,
     type: 'website',
@@ -42,7 +45,13 @@ export function BlogIndexPage({ site, assets, posts }: BlogIndexPageProps) {
   };
 
   return (
-    <BlogDocument site={site} assets={assets} meta={meta} structuredData={structuredData} preloadState={preloadState}>
+    <BlogDocument
+      site={site}
+      assets={assets}
+      meta={meta}
+      structuredData={structuredData}
+      preloadState={preloadState}
+    >
       <div className="min-h-screen bg-gradient-to-b from-slate-950 via-indigo-950/20 to-slate-950">
         <header className="relative overflow-hidden border-b border-amber-900/30 bg-gradient-to-r from-slate-900 via-indigo-900/40 to-slate-900">
           <div className="absolute inset-0 bg-[url('/branding/parchment-texture.png')] opacity-5" />
@@ -55,10 +64,15 @@ export function BlogIndexPage({ site, assets, posts }: BlogIndexPageProps) {
                 <span>Infinite Realms Chronicles</span>
               </div>
               <h1 className="mb-6 font-heading text-5xl font-bold leading-tight tracking-tight text-amber-50 lg:text-6xl">
-                Tales from the <span className="bg-gradient-to-r from-amber-200 via-amber-400 to-amber-200 bg-clip-text text-transparent">Infinite Realms</span>
+                Tales from the{' '}
+                <span className="bg-gradient-to-r from-amber-200 via-amber-400 to-amber-200 bg-clip-text text-transparent">
+                  Infinite Realms
+                </span>
               </h1>
               <p className="text-lg leading-relaxed text-slate-300">
-                Dive into updates, guides, and stories from your AI-powered fantasy RPG adventures. Discover new features, learn advanced techniques, and explore the ever-expanding multiverse.
+                Dive into updates, guides, and stories from your AI-powered fantasy RPG adventures.
+                Discover new features, learn advanced techniques, and explore the ever-expanding
+                multiverse.
               </p>
             </div>
           </div>
@@ -67,9 +81,14 @@ export function BlogIndexPage({ site, assets, posts }: BlogIndexPageProps) {
 
         <main className="mx-auto max-w-7xl px-6 py-16 md:px-10 lg:px-16">
           <div className="mb-12">
-            <div id="blog-filters" className="flex flex-col gap-6 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-6 backdrop-blur-sm lg:flex-row lg:items-center lg:justify-between">
+            <div
+              id="blog-filters"
+              className="flex flex-col gap-6 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-6 backdrop-blur-sm lg:flex-row lg:items-center lg:justify-between"
+            >
               <div className="flex-1">
-                <label htmlFor="blog-search" className="sr-only">Search posts</label>
+                <label htmlFor="blog-search" className="sr-only">
+                  Search posts
+                </label>
                 <div className="relative">
                   <input
                     id="blog-search"
@@ -78,15 +97,28 @@ export function BlogIndexPage({ site, assets, posts }: BlogIndexPageProps) {
                     className="w-full rounded-lg border border-slate-700 bg-slate-950/80 px-4 py-3 pl-12 text-slate-200 placeholder-slate-500 transition-colors focus:border-amber-500/60 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
                     data-blog-search
                   />
-                  <svg className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                  <svg
+                    className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+                    />
                   </svg>
                 </div>
               </div>
               <div className="flex flex-wrap gap-3">
                 {allCategories.length > 0 ? (
                   <div>
-                    <label htmlFor="category-filter" className="sr-only">Filter by category</label>
+                    <label htmlFor="category-filter" className="sr-only">
+                      Filter by category
+                    </label>
                     <select
                       id="category-filter"
                       className="rounded-lg border border-slate-700 bg-slate-950/80 px-4 py-3 text-slate-200 transition-colors focus:border-amber-500/60 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
@@ -94,7 +126,9 @@ export function BlogIndexPage({ site, assets, posts }: BlogIndexPageProps) {
                     >
                       <option value="">All Categories</option>
                       {allCategories.map((category) => (
-                        <option key={category} value={category}>{category}</option>
+                        <option key={category} value={category}>
+                          {category}
+                        </option>
                       ))}
                     </select>
                   </div>
@@ -110,7 +144,11 @@ export function BlogIndexPage({ site, assets, posts }: BlogIndexPageProps) {
             </div>
           </div>
 
-          <div id="blog-posts" className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-3" data-blog-posts>
+          <div
+            id="blog-posts"
+            className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-3"
+            data-blog-posts
+          >
             {posts.length ? (
               posts.map((post) => (
                 <article
@@ -141,9 +179,7 @@ export function BlogIndexPage({ site, assets, posts }: BlogIndexPageProps) {
                   ) : null}
                   <div className="flex flex-1 flex-col gap-4 p-6">
                     <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-amber-300">
-                      <time dateTime={post.publishedAt}>
-                        {formatDate(post.publishedAt)}
-                      </time>
+                      <time dateTime={post.publishedAt}>{formatDate(post.publishedAt)}</time>
                       <span className="h-1 w-1 rounded-full bg-slate-600" aria-hidden="true" />
                       <span className="text-slate-400">{post.readingTimeMinutes} min read</span>
                     </div>
@@ -152,9 +188,7 @@ export function BlogIndexPage({ site, assets, posts }: BlogIndexPageProps) {
                         {post.title}
                       </a>
                     </h2>
-                    <p className="text-sm leading-relaxed text-slate-300">
-                      {post.excerpt}
-                    </p>
+                    <p className="text-sm leading-relaxed text-slate-300">{post.excerpt}</p>
                     {post.tags.length > 0 ? (
                       <div className="mt-auto flex flex-wrap gap-2 border-t border-slate-800 pt-4">
                         {post.tags.slice(0, 3).map((tag) => (
@@ -182,9 +216,12 @@ export function BlogIndexPage({ site, assets, posts }: BlogIndexPageProps) {
                     ⚔️
                   </div>
                   <div className="flex flex-col gap-2">
-                    <h2 className="font-heading text-2xl font-bold text-slate-100">The Quest Begins Soon</h2>
+                    <h2 className="font-heading text-2xl font-bold text-slate-100">
+                      The Quest Begins Soon
+                    </h2>
                     <p className="text-slate-400">
-                      Our scribes are preparing the next chapter. Check back soon for the latest tales from the Infinite Realms.
+                      Our scribes are preparing the next chapter. Check back soon for the latest
+                      tales from the Infinite Realms.
                     </p>
                   </div>
                 </div>
@@ -211,8 +248,8 @@ export function BlogIndexPage({ site, assets, posts }: BlogIndexPageProps) {
               </div>
               <div className="flex flex-col gap-2">
                 <h2 className="font-heading text-2xl font-bold text-slate-100">No Posts Found</h2>
-                <p className="text-slate-400">
-                  Try adjusting your filters or search terms to find what you're looking for.
+                <p className="text-slate-400" data-no-results-copy>
+                  No stories are posted yet.
                 </p>
               </div>
             </div>
