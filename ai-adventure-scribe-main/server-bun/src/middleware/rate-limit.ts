@@ -225,6 +225,13 @@ export class MemoryStore {
     }
   }
 
+  /** In-window count for `key` without adding to it (0 when the window has elapsed). */
+  peek(key: string): number {
+    const b = this.buckets.get(key);
+    if (!b || Date.now() - b.windowStart >= b.windowMs) return 0;
+    return b.count;
+  }
+
   /** Live bucket count — inspection/testing hook. */
   get size(): number {
     return this.buckets.size;
@@ -427,6 +434,32 @@ export function planRateLimit(configOrKey?: Partial<PlanRateConfig> | string) {
         }
       })
   );
+}
+
+/**
+ * Failed-credential limiter (#1997): counts only failed attempts, per client IP, in the same
+ * store as the other limiters. A caller checks `isLimited` before verifying a credential and calls
+ * `recordFailure` only when verification fails, so a valid credential used normally never adds to
+ * the count, and one that is being guessed at is refused for the rest of the window.
+ */
+export function createFailedAttemptLimiter(options: {
+  key: string;
+  windowMs: number;
+  max: number;
+}): {
+  isLimited(request: Request): boolean;
+  recordFailure(request: Request): void;
+} {
+  const { key, windowMs, max } = options;
+  const bucketKey = (request: Request): string => `${key}:${getClientIp(request)}`;
+  return {
+    isLimited(request: Request): boolean {
+      return memoryStore.peek(bucketKey(request)) >= max;
+    },
+    recordFailure(request: Request): void {
+      memoryStore.incr(bucketKey(request), windowMs);
+    },
+  };
 }
 
 /**

@@ -1,0 +1,543 @@
+/**
+ * #1997: the blog post write routes accept a patch-notes API key from `blog_api_keys`, scoped to
+ * the patch-notes category, and nothing wider.
+ *
+ * Real routes: `createRequestPipelineApp().use(blogApiRoutes)`. Real database for everything the
+ * auth decision reads or writes: the key row (hash lookup, disabled, expiry by the DB clock,
+ * `last_used_at`), the patch-notes category, the post's categories and the system author.
+ *
+ * Stubbed: `lib/supabase.js`, ONLY for the post write itself after auth has allowed it (insert,
+ * update, delete and relation sync go through PostgREST, which the real-DB CI job does not run).
+ * Every refusal is asserted to happen before the stub is touched (`supabaseWrites` stays empty).
+ * `lib/auth.js` is stubbed to reject every user token, so a key cannot be confused with a user.
+ *
+ * Keys are minted with the real `generateApiKey()`, the producer the ops doc uses.
+ */
+import { afterAll, beforeAll, beforeEach, expect, it, mock } from 'bun:test';
+import postgres from 'postgres';
+
+import {
+  describeWithDb,
+  hasRealDb,
+  importWithRealDb,
+  realDbUrl,
+  testId,
+} from '../../../services/__tests__/fixtures/real-db.js';
+
+const logCalls: unknown[][] = [];
+const recordingLogger = () => {
+  const record =
+    () =>
+    (...args: unknown[]) => {
+      logCalls.push(args);
+    };
+  const logger: Record<string, unknown> = {
+    info: record(),
+    warn: record(),
+    error: record(),
+    debug: record(),
+  };
+  logger.child = () => logger;
+  return logger;
+};
+
+mock.module('../../../lib/logger.js', () => ({
+  logger: recordingLogger(),
+  combatLogger: recordingLogger(),
+  spellLogger: recordingLogger(),
+  progressionLogger: recordingLogger(),
+  errorLogSerializers: {},
+  default: recordingLogger(),
+}));
+
+const USER_TOKEN = 'user-admin-session-token';
+const USER_ID = '00000000-0000-4000-8000-000000001997';
+mock.module('../../../lib/auth.js', () => ({
+  authenticateRequest: async (request: Request) =>
+    request.headers.get('authorization') === `Bearer ${USER_TOKEN}`
+      ? { user: { userId: USER_ID, plan: 'free' }, error: null }
+      : { user: null, error: 'Unauthorized' },
+  resolveUserPlan: async () => 'free',
+}));
+
+/** Writes that reached the PostgREST stub: only an authorized write may appear here. */
+const supabaseWrites: Array<{ table: string; op: string; payload?: unknown }> = [];
+let stubPostId = '';
+let stubAuthorId = '';
+
+function stubRow(): Record<string, unknown> {
+  return {
+    id: stubPostId,
+    slug: 'patch-notes-stub',
+    title: 'Patch Notes',
+    summary: null,
+    content: 'Body',
+    status: 'scheduled',
+    categories: [],
+    tags: [],
+    metadata: {},
+    seo_keywords: [],
+  };
+}
+
+function stubQuery(table: string): Record<string, unknown> {
+  const query: Record<string, unknown> = {};
+  for (const name of ['select', 'eq', 'lte', 'order', 'range', 'or', 'in']) {
+    query[name] = () => query;
+  }
+  query.insert = (payload: unknown) => {
+    supabaseWrites.push({ table, op: 'insert', payload });
+    return query;
+  };
+  query.update = (payload: unknown) => {
+    supabaseWrites.push({ table, op: 'update', payload });
+    return query;
+  };
+  query.delete = () => {
+    supabaseWrites.push({ table, op: 'delete' });
+    return query;
+  };
+  query.single = async () => ({ data: stubRow(), error: null });
+  query.maybeSingle = async () => {
+    if (table === 'user_profiles') return { data: { blog_role: 'admin' }, error: null };
+    if (table === 'blog_authors') return { data: { id: stubAuthorId }, error: null };
+    return { data: null, error: null };
+  };
+  query.then = (resolve: (value: unknown) => unknown) => resolve({ data: null, error: null });
+  return query;
+}
+
+mock.module('../../../lib/supabase.js', () => ({
+  supabase: { from: stubQuery },
+  supabaseService: {
+    from: stubQuery,
+    rpc: async () => ({ data: false, error: null }),
+  },
+}));
+
+if (hasRealDb && !process.env.DATABASE_URL && process.env.TEST_DATABASE_URL) {
+  process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+}
+if (hasRealDb) {
+  process.env.CORS_ORIGIN ??= 'http://localhost:5173';
+  process.env.WORKOS_API_KEY ??= 'test-workos-api-key';
+  process.env.WORKOS_CLIENT_ID ??= 'test-workos-client-id';
+  process.env.SUPABASE_URL ??= 'http://localhost:54321';
+  process.env.SUPABASE_ANON_KEY ??= 'test-anon-key';
+  process.env.SUPABASE_SERVICE_ROLE_KEY ??= 'test-service-role-key';
+  process.env.PORT ??= '8888';
+}
+
+const loaded = await importWithRealDb(async () => {
+  const { createRequestPipelineApp } = await import('../../../http-pipeline.js');
+  const { blogApiRoutes } = await import('../blog/index.js');
+  const apiKey = await import('../../../middleware/api-key.js');
+  return {
+    app: createRequestPipelineApp().use(blogApiRoutes),
+    generateApiKey: apiKey.generateApiKey,
+  };
+});
+
+let client: ReturnType<typeof postgres> | null = null;
+const sql = (...args: Parameters<ReturnType<typeof postgres>>) => {
+  client ??= postgres(realDbUrl, { max: 2, connect_timeout: 10, onnotice: () => {} });
+  return client(...args);
+};
+
+const PERMS = {
+  create: 'blog_patch_notes:create',
+  update: 'blog_patch_notes:update',
+  delete: 'blog_patch_notes:delete',
+};
+
+describeWithDb('blog post write routes: patch-notes API key (#1997)', () => {
+  const keys: Record<string, { key: string; hash: string; id: string }> = {};
+  const presentedSecrets: string[] = [];
+  let authorId = '';
+  let patchNotesCategoryId = '';
+  let otherCategoryId = '';
+  let createdPatchNotesCategory = false;
+  let patchNotesPostId = '';
+  let otherPostId = '';
+  let unscopedPostId = '';
+  let publishedPostId = '';
+  let previousSystemAuthorId: string | undefined;
+
+  async function makeKey(
+    label: string,
+    permissions: string[],
+    options: { disabled?: boolean; expired?: boolean } = {},
+  ): Promise<void> {
+    const { key, hash } = loaded.generateApiKey();
+    presentedSecrets.push(key, hash);
+    const [row] = await sql`
+      INSERT INTO blog_api_keys (name, key_hash, permissions, disabled, expires_at)
+      VALUES (${testId(`key-1997-${label}`)}, ${hash}, ${permissions}, ${options.disabled ?? false},
+              ${options.expired ? sql`now() - interval '1 hour'` : sql`now() + interval '1 day'`})
+      RETURNING id
+    `;
+    keys[label] = { key, hash, id: row.id };
+  }
+
+  async function makePost(categoryIds: string[], status = 'scheduled'): Promise<string> {
+    const slug = testId('post-1997');
+    const [post] = await sql`
+      INSERT INTO blog_posts (author_id, title, slug, status)
+      VALUES (${authorId}, ${slug}, ${slug}, ${status}) RETURNING id
+    `;
+    for (const categoryId of categoryIds) {
+      await sql`INSERT INTO blog_post_categories (post_id, category_id) VALUES (${post.id}, ${categoryId})`;
+    }
+    return post.id;
+  }
+
+  function call(method: string, path: string, token: string, body?: unknown): Promise<Response> {
+    return loaded.app.handle(
+      new Request(`http://localhost${path}`, {
+        method,
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }),
+    );
+  }
+
+  function scheduledBody(categoryIds: string[], extra: Record<string, unknown> = {}) {
+    const slug = testId('patch-notes-2026-12-13');
+    return {
+      title: 'Patch Notes: December 13',
+      slug,
+      content: '**New**\n- Something shipped.',
+      status: 'scheduled',
+      scheduledFor: '2026-12-14T15:00:00.000Z',
+      categoryIds,
+      ...extra,
+    };
+  }
+
+  beforeAll(async () => {
+    const [author] = await sql`
+      INSERT INTO blog_authors (display_name, slug) VALUES ('Infinite Realms', ${testId('author-1997')})
+      RETURNING id
+    `;
+    authorId = author.id;
+    stubAuthorId = authorId;
+    previousSystemAuthorId = process.env.BLOG_SYSTEM_AUTHOR_ID;
+    process.env.BLOG_SYSTEM_AUTHOR_ID = authorId;
+
+    const existing = await sql`SELECT id FROM blog_categories WHERE slug = 'patch-notes'`;
+    if (existing.length > 0) {
+      patchNotesCategoryId = existing[0].id;
+    } else {
+      const [created] = await sql`
+        INSERT INTO blog_categories (name, slug) VALUES ('Patch Notes', 'patch-notes') RETURNING id
+      `;
+      patchNotesCategoryId = created.id;
+      createdPatchNotesCategory = true;
+    }
+    const [other] = await sql`
+      INSERT INTO blog_categories (name, slug) VALUES ('Dev Diary', ${testId('dev-diary-1997')})
+      RETURNING id
+    `;
+    otherCategoryId = other.id;
+
+    patchNotesPostId = await makePost([patchNotesCategoryId]);
+    otherPostId = await makePost([otherCategoryId]);
+    unscopedPostId = await makePost([patchNotesCategoryId, otherCategoryId]);
+    publishedPostId = await makePost([patchNotesCategoryId], 'published');
+
+    await makeKey('pipeline', [PERMS.create, PERMS.update, PERMS.delete]);
+    await makeKey('updateOnly', [PERMS.update]);
+    await makeKey('wildcard', ['*', 'create_release_post']);
+    await makeKey('expired', [PERMS.create], { expired: true });
+    await makeKey('disabled', [PERMS.create], { disabled: true });
+  });
+
+  beforeEach(() => {
+    supabaseWrites.length = 0;
+    stubPostId = patchNotesPostId;
+  });
+
+  afterAll(async () => {
+    if (Object.keys(keys).length > 0) {
+      await sql`DELETE FROM blog_api_keys WHERE id = ANY(${Object.values(keys).map((k) => k.id)})`;
+    }
+    if (authorId) await sql`DELETE FROM blog_authors WHERE id = ${authorId}`; // cascades posts
+    if (otherCategoryId) await sql`DELETE FROM blog_categories WHERE id = ${otherCategoryId}`;
+    if (createdPatchNotesCategory) {
+      await sql`DELETE FROM blog_categories WHERE id = ${patchNotesCategoryId}`;
+    }
+    if (previousSystemAuthorId === undefined) delete process.env.BLOG_SYSTEM_AUTHOR_ID;
+    else process.env.BLOG_SYSTEM_AUTHOR_ID = previousSystemAuthorId;
+    await client?.end({ timeout: 5 });
+  });
+
+  it('a valid key creates a scheduled patch-notes post as the system author and stamps last_used_at', async () => {
+    const before = await sql`SELECT last_used_at FROM blog_api_keys WHERE id = ${keys.pipeline.id}`;
+    expect(before[0].last_used_at).toBeNull();
+
+    const response = await call(
+      'POST',
+      '/v1/blog/posts',
+      keys.pipeline.key,
+      scheduledBody([patchNotesCategoryId]),
+    );
+
+    expect(response.status).toBe(201);
+    const insert = supabaseWrites.find((w) => w.table === 'blog_posts' && w.op === 'insert');
+    expect(insert?.payload).toMatchObject({
+      author_id: authorId,
+      status: 'scheduled',
+      scheduled_for: '2026-12-14T15:00:00.000Z',
+      published_at: null,
+    });
+    const after = await sql`SELECT last_used_at FROM blog_api_keys WHERE id = ${keys.pipeline.id}`;
+    expect(after[0].last_used_at).not.toBeNull();
+  });
+
+  it('a wrong key gets 401 with no detail and writes nothing', async () => {
+    const wrong = loaded.generateApiKey();
+    presentedSecrets.push(wrong.key, wrong.hash);
+    const response = await call(
+      'POST',
+      '/v1/blog/posts',
+      wrong.key,
+      scheduledBody([patchNotesCategoryId]),
+    );
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: 'Unauthorized' });
+    expect(supabaseWrites).toEqual([]);
+  });
+
+  it('an expired key gets the same 401', async () => {
+    const response = await call(
+      'POST',
+      '/v1/blog/posts',
+      keys.expired.key,
+      scheduledBody([patchNotesCategoryId]),
+    );
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: 'Unauthorized' });
+    expect(supabaseWrites).toEqual([]);
+    const [row] = await sql`SELECT last_used_at FROM blog_api_keys WHERE id = ${keys.expired.id}`;
+    expect(row.last_used_at).toBeNull();
+  });
+
+  it('a disabled key gets the same 401', async () => {
+    const response = await call(
+      'POST',
+      '/v1/blog/posts',
+      keys.disabled.key,
+      scheduledBody([patchNotesCategoryId]),
+    );
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: 'Unauthorized' });
+    expect(supabaseWrites).toEqual([]);
+  });
+
+  it('a key without the permission for the action gets 403', async () => {
+    const create = await call(
+      'POST',
+      '/v1/blog/posts',
+      keys.updateOnly.key,
+      scheduledBody([patchNotesCategoryId]),
+    );
+    const remove = await call('DELETE', `/v1/blog/posts/${patchNotesPostId}`, keys.updateOnly.key);
+
+    expect(create.status).toBe(403);
+    expect(remove.status).toBe(403);
+    expect(supabaseWrites).toEqual([]);
+  });
+
+  it('a wildcard or release-post key gets no blog write access', async () => {
+    const response = await call(
+      'POST',
+      '/v1/blog/posts',
+      keys.wildcard.key,
+      scheduledBody([patchNotesCategoryId]),
+    );
+
+    expect(response.status).toBe(403);
+    expect(supabaseWrites).toEqual([]);
+  });
+
+  it('create outside the patch-notes category, as another author, or published directly is refused', async () => {
+    const bodies = [
+      scheduledBody([otherCategoryId]),
+      scheduledBody([patchNotesCategoryId, otherCategoryId]),
+      scheduledBody([patchNotesCategoryId, patchNotesCategoryId]),
+      scheduledBody([]),
+      { ...scheduledBody([patchNotesCategoryId]), categoryIds: undefined },
+      scheduledBody([patchNotesCategoryId], { authorId }),
+      scheduledBody([patchNotesCategoryId], { status: 'published', scheduledFor: undefined }),
+    ];
+    for (const body of bodies) {
+      const response = await call('POST', '/v1/blog/posts', keys.pipeline.key, body);
+      expect(response.status).toBe(403);
+    }
+    expect(supabaseWrites).toEqual([]);
+  });
+
+  it('a post outside the scope cannot be edited or deleted', async () => {
+    for (const postId of [otherPostId, unscopedPostId]) {
+      const edit = await call('PUT', `/v1/blog/posts/${postId}`, keys.pipeline.key, {
+        title: 'Hijacked',
+      });
+      const remove = await call('DELETE', `/v1/blog/posts/${postId}`, keys.pipeline.key);
+      expect(edit.status).toBe(404);
+      expect(remove.status).toBe(404);
+    }
+    expect(supabaseWrites).toEqual([]);
+    const rows =
+      await sql`SELECT id, title FROM blog_posts WHERE id = ANY(${[otherPostId, unscopedPostId]})`;
+    expect(rows.length).toBe(2);
+    expect(rows.every((row) => row.title !== 'Hijacked')).toBe(true);
+  });
+
+  it('an edit may not move a patch-notes post out of the category, re-author it or publish it', async () => {
+    const bodies = [
+      { categoryIds: [otherCategoryId] },
+      { categoryIds: [patchNotesCategoryId, otherCategoryId] },
+      { categoryIds: [patchNotesCategoryId, patchNotesCategoryId] },
+      { authorId },
+      { status: 'published' },
+      { publishedAt: '2026-12-14T15:00:00.000Z' },
+    ];
+    for (const body of bodies) {
+      const response = await call(
+        'PUT',
+        `/v1/blog/posts/${patchNotesPostId}`,
+        keys.pipeline.key,
+        body,
+      );
+      expect(response.status).toBe(403);
+    }
+    expect(supabaseWrites).toEqual([]);
+  });
+
+  it('a valid key can edit and pull a patch-notes post', async () => {
+    const edit = await call('PUT', `/v1/blog/posts/${patchNotesPostId}`, keys.pipeline.key, {
+      title: 'Patch Notes: December 13 (fixed)',
+      status: 'draft',
+    });
+    expect(edit.status).toBe(200);
+    expect(supabaseWrites).toContainEqual({
+      table: 'blog_posts',
+      op: 'update',
+      payload: expect.objectContaining({
+        title: 'Patch Notes: December 13 (fixed)',
+        status: 'draft',
+      }),
+    });
+
+    supabaseWrites.length = 0;
+    const remove = await call('DELETE', `/v1/blog/posts/${patchNotesPostId}`, keys.pipeline.key);
+    expect(remove.status).toBe(204);
+    expect(supabaseWrites).toContainEqual({ table: 'blog_posts', op: 'delete' });
+  });
+
+  it('a valid key cannot touch categories or media', async () => {
+    const category = await call('POST', '/v1/blog/categories', keys.pipeline.key, {
+      name: 'Sneaky',
+      slug: testId('sneaky'),
+    });
+    const media = await call('POST', '/v1/blog/media/sign-upload', keys.pipeline.key, {
+      fileName: 'hero.png',
+      contentType: 'image/png',
+    });
+
+    expect(category.status).toBe(401);
+    expect(media.status).toBe(401);
+    expect(supabaseWrites).toEqual([]);
+  });
+
+  it('never logs a key or its hash', () => {
+    const logged = JSON.stringify(logCalls);
+    // The suite did produce key log lines; the check below is not passing on an empty log.
+    expect(logged).toContain('BLOG_API_KEY_REJECTED');
+    expect(logged).toContain('BLOG_API_KEY_WRITE');
+    for (const secret of presentedSecrets) {
+      expect(logged.includes(secret)).toBe(false);
+    }
+  });
+
+  it('a key must give scheduledFor when it schedules a post', async () => {
+    const response = await call(
+      'POST',
+      '/v1/blog/posts',
+      keys.pipeline.key,
+      scheduledBody([patchNotesCategoryId], { scheduledFor: undefined }),
+    );
+
+    expect(response.status).toBe(400);
+    expect(supabaseWrites).toEqual([]);
+  });
+
+  it('a key may pull a published patch-notes post but not rewrite it', async () => {
+    for (const body of [
+      { title: 'Rewritten' },
+      { content: 'New body' },
+      { status: 'draft', title: 'Rewritten while pulling' },
+    ]) {
+      const response = await call(
+        'PUT',
+        `/v1/blog/posts/${publishedPostId}`,
+        keys.pipeline.key,
+        body,
+      );
+      expect(response.status).toBe(403);
+    }
+    expect(supabaseWrites).toEqual([]);
+
+    stubPostId = publishedPostId;
+    const pull = await call('PUT', `/v1/blog/posts/${publishedPostId}`, keys.pipeline.key, {
+      status: 'draft',
+    });
+    expect(pull.status).toBe(200);
+    expect(supabaseWrites).toContainEqual({
+      table: 'blog_posts',
+      op: 'update',
+      payload: expect.objectContaining({ status: 'draft', published_at: null }),
+    });
+  });
+
+  it('a signed-in blog admin still writes through the user path, unchanged', async () => {
+    const response = await call(
+      'POST',
+      '/v1/blog/posts',
+      USER_TOKEN,
+      scheduledBody([otherCategoryId]),
+    );
+
+    expect(response.status).toBe(201);
+    const insert = supabaseWrites.find((w) => w.table === 'blog_posts' && w.op === 'insert');
+    expect(insert?.payload).toMatchObject({ author_id: authorId, status: 'scheduled' });
+  });
+
+  // Last: it uses up this client's failed-attempt allowance for the rest of the suite.
+  it('repeated failed attempts are rate-limited, and then even a valid key is refused', async () => {
+    let limited: Response | null = null;
+    for (let attempt = 0; attempt < 11 && !limited; attempt += 1) {
+      const response = await call(
+        'POST',
+        '/v1/blog/posts',
+        loaded.generateApiKey().key,
+        scheduledBody([patchNotesCategoryId]),
+      );
+      if (response.status === 429) limited = response;
+      else expect(response.status).toBe(401);
+    }
+    expect(limited?.status).toBe(429);
+
+    const valid = await call(
+      'POST',
+      '/v1/blog/posts',
+      keys.pipeline.key,
+      scheduledBody([patchNotesCategoryId]),
+    );
+    expect(valid.status).toBe(429);
+    expect(supabaseWrites).toEqual([]);
+  });
+});

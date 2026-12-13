@@ -22,12 +22,18 @@ import {
   normalizeSeoKeywords,
   normalizeMetadata,
   normalizeStatusPayload,
-  requireBlogAuth,
   getAuthorScopeIdForMutation,
   BLOG_POST_SELECT,
   BLOG_POST_SUMMARY_SELECT,
 } from './helpers.js';
 import { mapBlogPost } from './mappers.js';
+import {
+  findPatchNotesPostStatus,
+  isPatchNotesOnly,
+  logApiKeyWrite,
+  requireBlogPostWriteAuth,
+  resolveSystemAuthorId,
+} from './post-write-auth.js';
 import { blogListQuerySchema, blogPostInputSchema, blogPostUpdateSchema } from './schemas.js';
 import { buildIlikeOrFilter } from '../../../lib/postgrest-filters.js';
 import { supabaseService } from '../../../lib/supabase.js';
@@ -167,12 +173,11 @@ export const blogPostRoutes = new Elysia()
    * POST /posts - Create a new blog post
    */
   .post('/posts', async ({ request, body, set }) => {
-    const auth = await requireBlogAuth(request);
+    const auth = await requireBlogPostWriteAuth(request, 'create');
     if (!auth.authorized) {
       set.status = auth.status;
       return auth.body;
     }
-    const { user, blogRole } = auth;
 
     const parsed = blogPostInputSchema.safeParse(body ?? {});
     if (!parsed.success) {
@@ -183,12 +188,39 @@ export const blogPostRoutes = new Elysia()
     const payload = parsed.data;
     const status = payload.status ?? 'draft';
 
+    // A patch-notes key (#1997): patch-notes category only, as the system author, never published
+    // directly. Every refusal here happens before anything is written.
+    let keyAuthorId: string | null = null;
+    if (auth.kind === 'apiKey') {
+      if (
+        !isPatchNotesOnly(payload.categoryIds, auth.patchNotesCategoryId) ||
+        payload.authorId != null ||
+        status === 'published' ||
+        payload.publishedAt != null
+      ) {
+        set.status = 403;
+        return { error: 'Forbidden' };
+      }
+      if (status === 'scheduled' && !payload.scheduledFor) {
+        set.status = 400;
+        return { error: 'scheduledFor is required when scheduling a post' };
+      }
+      keyAuthorId = await resolveSystemAuthorId();
+      if (!keyAuthorId) {
+        set.status = 500;
+        return { error: 'Blog system author is not configured' };
+      }
+    }
+
     try {
-      const authorId = await resolveAuthorIdForRequest(
-        user.userId,
-        blogRole,
-        payload.authorId ?? null,
-      );
+      const authorId =
+        auth.kind === 'apiKey'
+          ? keyAuthorId
+          : await resolveAuthorIdForRequest(
+              auth.user.userId,
+              auth.blogRole,
+              payload.authorId ?? null,
+            );
       const statusFields = normalizeStatusPayload(
         status,
         payload.scheduledFor,
@@ -238,6 +270,7 @@ export const blogPostRoutes = new Elysia()
         throw error;
       }
 
+      if (auth.kind === 'apiKey') logApiKeyWrite(auth, 'create', inserted.id);
       set.status = 201;
       return mapBlogPost(data as unknown as BlogPostRow);
     } catch (error) {
@@ -260,12 +293,11 @@ export const blogPostRoutes = new Elysia()
    * PUT /posts/:postId - Update a blog post
    */
   .put('/posts/:postId', async ({ request, body, params, set }) => {
-    const auth = await requireBlogAuth(request);
+    const auth = await requireBlogPostWriteAuth(request, 'update');
     if (!auth.authorized) {
       set.status = auth.status;
       return auth.body;
     }
-    const { user, blogRole } = auth;
 
     const parsed = blogPostUpdateSchema.safeParse(body ?? {});
     if (!parsed.success) {
@@ -277,16 +309,50 @@ export const blogPostRoutes = new Elysia()
     const { postId: id } = params;
 
     try {
-      const canManage = await canManagePost(id || '', user.userId);
-      if (!canManage) {
-        set.status = 404;
-        return { error: 'Blog post not found' };
-      }
+      // A user key-scoped by authorship; a patch-notes key (#1997) by category instead: the post
+      // must be patch-notes only, must stay so, keeps its author, and is not published directly.
+      let authorScopeId: string | null = null;
+      let blogRole: string;
+      if (auth.kind === 'apiKey') {
+        const currentStatus = await findPatchNotesPostStatus(id || '', auth.patchNotesCategoryId);
+        if (!currentStatus) {
+          set.status = 404;
+          return { error: 'Blog post not found' };
+        }
+        // A live post may only be pulled: its only allowed change is status draft or archived.
+        const changedFields = Object.entries(payload).filter(([, value]) => value !== undefined);
+        const pullsLivePost =
+          changedFields.length === 1 &&
+          (payload.status === 'draft' || payload.status === 'archived');
+        if (currentStatus === 'published' && !pullsLivePost) {
+          set.status = 403;
+          return { error: 'Forbidden' };
+        }
+        if (
+          (payload.categoryIds !== undefined &&
+            !isPatchNotesOnly(payload.categoryIds, auth.patchNotesCategoryId)) ||
+          payload.authorId !== undefined ||
+          payload.status === 'published' ||
+          payload.publishedAt !== undefined
+        ) {
+          set.status = 403;
+          return { error: 'Forbidden' };
+        }
+        blogRole = 'apiKey';
+      } else {
+        const { user } = auth;
+        blogRole = auth.blogRole;
+        const canManage = await canManagePost(id || '', user.userId);
+        if (!canManage) {
+          set.status = 404;
+          return { error: 'Blog post not found' };
+        }
 
-      const authorScopeId = await getAuthorScopeIdForMutation(blogRole, user.userId);
-      if (blogRole !== 'admin' && !authorScopeId) {
-        set.status = 404;
-        return { error: 'Blog post not found' };
+        authorScopeId = await getAuthorScopeIdForMutation(auth.blogRole, user.userId);
+        if (blogRole !== 'admin' && !authorScopeId) {
+          set.status = 404;
+          return { error: 'Blog post not found' };
+        }
       }
 
       const updatePayload: Record<string, unknown> = {};
@@ -383,6 +449,7 @@ export const blogPostRoutes = new Elysia()
         throw error;
       }
 
+      if (auth.kind === 'apiKey') logApiKeyWrite(auth, 'update', id || '');
       return mapBlogPost(data as unknown as BlogPostRow);
     } catch (error) {
       if (error instanceof Error && error.message === 'BLOG_AUTHOR_NOT_FOUND') {
@@ -402,26 +469,35 @@ export const blogPostRoutes = new Elysia()
    * DELETE /posts/:postId - Delete a blog post
    */
   .delete('/posts/:postId', async ({ request, params, set }) => {
-    const auth = await requireBlogAuth(request);
+    const auth = await requireBlogPostWriteAuth(request, 'delete');
     if (!auth.authorized) {
       set.status = auth.status;
       return auth.body;
     }
-    const { user, blogRole } = auth;
 
     const { postId: id } = params;
 
     try {
-      const canManage = await canManagePost(id || '', user.userId);
-      if (!canManage) {
-        set.status = 404;
-        return { error: 'Blog post not found' };
-      }
+      // A patch-notes key (#1997) may delete only a post whose only category is patch-notes.
+      let authorScopeId: string | null = null;
+      if (auth.kind === 'apiKey') {
+        if (!(await findPatchNotesPostStatus(id || '', auth.patchNotesCategoryId))) {
+          set.status = 404;
+          return { error: 'Blog post not found' };
+        }
+      } else {
+        const { user, blogRole } = auth;
+        const canManage = await canManagePost(id || '', user.userId);
+        if (!canManage) {
+          set.status = 404;
+          return { error: 'Blog post not found' };
+        }
 
-      const authorScopeId = await getAuthorScopeIdForMutation(blogRole, user.userId);
-      if (blogRole !== 'admin' && !authorScopeId) {
-        set.status = 404;
-        return { error: 'Blog post not found' };
+        authorScopeId = await getAuthorScopeIdForMutation(blogRole, user.userId);
+        if (blogRole !== 'admin' && !authorScopeId) {
+          set.status = 404;
+          return { error: 'Blog post not found' };
+        }
       }
 
       await deletePostRelations(id || '', authorScopeId);
@@ -440,6 +516,7 @@ export const blogPostRoutes = new Elysia()
         throw error;
       }
 
+      if (auth.kind === 'apiKey') logApiKeyWrite(auth, 'delete', id || '');
       set.status = 204;
       return null;
     } catch (error) {
