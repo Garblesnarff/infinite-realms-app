@@ -5,8 +5,7 @@ import { buildOpeningScenePrompt } from './shared/prompts';
 import type { Memory } from '../memory-manager';
 import type { GameContext } from './shared/types';
 
-const optionVoice =
-  'Write each option in the first person from the player’s perspective. Refer to the hero as “I”, “me” or “my”. Example: “A. **Ask about the past**, Ask Mara if she remembers me.”';
+const optionVoice = 'Write each option in first person, e.g. “Ask Mara if she remembers me.”';
 
 export class ContextBuilderPrompts {
   static buildPersonaSection(): string {
@@ -227,13 +226,10 @@ ${inCombat ? combatDeclarationFormat : diceFormat}
 <options_field>
 <title>ACTION OPTIONS FORMATTING</title>
 
-Populate the \`options\` JSON field with 2-3 player-facing choices when appropriate. Each element
-must use the \`A. **Bold Action**, description\` format. Keep options out of the narrative \`text\`
-field. Use an empty array when resolving a specific combat action${inCombat ? '' : ' or roll request'} and no player
-choice is appropriate.
+When appropriate, put 2-3 choices in \`options\` as \`A. **Bold Action**, description\`, never in \`text\`.
 ${optionVoice}
-An option that names an attack or a spell must name one the character can actually use: an attack
-from their sheet, or a spell they have prepared or known (see the character sheet). Never offer a
+Use [] when resolving a combat action${inCombat ? '' : ' or roll request'} with no player choice.
+Offer only attacks on the character sheet and prepared or known spells. Never offer a
 spell or attack the character does not have (#400).
 </options_field>
 

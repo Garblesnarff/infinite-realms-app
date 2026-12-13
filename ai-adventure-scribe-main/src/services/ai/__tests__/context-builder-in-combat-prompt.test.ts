@@ -169,12 +169,12 @@ describe('the prompt outside combat (#2400)', () => {
       '73322ee368837c421972c3fed29b61684473aa80e465710b2bd84c24142b6e6b',
     );
     expect(sha256(ContextBuilderPrompts.buildResponseStructureSection())).toBe(
-      'b39610976de20b2dc0a6816ec1aca0b2357cbf38ef347474445a7b9d80f4c087',
+      'e34003b21b67a589eb91f56a89f6b257d244930f1749bb7c16091f25373bcd9b',
     );
     // #1020: the one-shot variant (campaign-ending field taught) is pinned too.
     expect(
       sha256(ContextBuilderPrompts.buildResponseStructureSection({ oneShotCampaign: true })),
-    ).toBe('3a41235df53e685daa170036b9bacc3e0887350b3b491512e00fc915c64d1110');
+    ).toBe('cd986ca326cfe569f2e9e707fa644797559dda16346348745ff7924c04690230');
     expect(sha256(ContextBuilderPrompts.buildFinalRemindersSection())).toBe(
       'f73f18110ce03c6aca6e4a04932ba834ce476d71c27392f86d1b4b81221fada2',
     );
