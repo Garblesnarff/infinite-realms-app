@@ -386,8 +386,11 @@ describe('Legend premium fallback (#1923)', () => {
       });
       renderLine('The doors close.');
       listen();
-      expect(await screen.findByRole('button', { name: 'Pause the voice' })).toBeInTheDocument();
-      expect(screen.getByText(STANDARD_FALLBACK_INLINE)).toBeInTheDocument();
+      // VoiceProvider sets the line notice in an effect after playback starts.
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Pause the voice' })).toBeInTheDocument();
+        expect(screen.getByText(STANDARD_FALLBACK_INLINE)).toBeInTheDocument();
+      });
       expect(workerMessages.some(({ type }) => type === 'GENERATE')).toBe(true);
       expect(premiumCalls).toBe(1);
     },
