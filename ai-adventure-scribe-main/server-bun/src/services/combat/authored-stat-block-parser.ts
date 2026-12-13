@@ -329,7 +329,7 @@ export function parseAuthoredStatBlock(rawContent: string): ParsedStatBlock {
   // of free prose. Only fills what the Damage label did not already supply.
   const attackLine = readLabelled(content, ATTACK_LABELS, '[^\\n]*', true);
   if (attackLine) {
-    const text = attackLine.raw.trim();
+    const text = attackLine.raw.trimEnd().replace(/(?:,\s*)?\*XP:\*.*|\|$/i, '').trim();
     if (text) parsed.attackText = text;
     const attackName = readAttackName(content);
     if (attackName) parsed.attackName = attackName;
