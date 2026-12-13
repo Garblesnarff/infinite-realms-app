@@ -1,5 +1,6 @@
 import { Elysia } from 'elysia';
 
+import { buildBlogRobots, buildBlogSitemap } from './blog-seo.js';
 import { getSiteConfig } from '../config/site.js';
 import { logger } from '../lib/logger.js';
 import { resolveAssetsForEntries } from '../lib/manifest.js';
@@ -22,7 +23,7 @@ function wantsMarkdown(request: Request): boolean {
  */
 function generateMarkdownResponse(
   post: { title: string; markdown: string; publishedAt: string; slug: string },
-  siteUrl: string
+  siteUrl: string,
 ): string {
   const discovery = `> ## Documentation Index
 > Fetch the complete documentation index at: ${siteUrl}/llms.txt
@@ -78,7 +79,7 @@ export const blogRoutes = new Elysia({ prefix: '/blog' })
         <BlogIndexPage site={site} assets={assets} posts={posts} />,
         {
           headers: cacheHeaders,
-        }
+        },
       );
     } catch (error) {
       // ⚡ Bolt: Use non-blocking structured logger for better performance and observability
@@ -89,6 +90,29 @@ export const blogRoutes = new Elysia({ prefix: '/blog' })
         headers: { 'Content-Type': 'text/plain' },
       });
     }
+  })
+  // Sitemap for the blog subdomain (#547). Served as /blog/sitemap.xml behind the subdomain proxy.
+  .get('/sitemap.xml', async ({ set }) => {
+    try {
+      const posts = await BlogService.fetchPublishedBlogPosts();
+      const site = getSiteConfig();
+
+      set.headers['Content-Type'] = 'application/xml; charset=utf-8';
+      set.headers['Cache-Control'] = 'public, max-age=3600, stale-while-revalidate=86400';
+      return buildBlogSitemap(site.blogUrl, posts);
+    } catch (error) {
+      logger.error({ error }, 'Failed to generate blog sitemap');
+      set.status = 500;
+      return 'Unable to generate sitemap';
+    }
+  })
+  // robots.txt for the blog subdomain (#547)
+  .get('/robots.txt', ({ set }) => {
+    const site = getSiteConfig();
+
+    set.headers['Content-Type'] = 'text/plain; charset=utf-8';
+    set.headers['Cache-Control'] = 'public, max-age=3600';
+    return buildBlogRobots(site.blogUrl);
   })
   // Individual blog post by slug
   .get('/:slug', async ({ params, set, request }) => {
@@ -132,7 +156,7 @@ export const blogRoutes = new Elysia({ prefix: '/blog' })
         <BlogPostPage site={site} assets={assets} post={post} relatedPosts={relatedPosts} />,
         {
           headers: cacheHeaders,
-        }
+        },
       );
     } catch (error) {
       // ⚡ Bolt: Use non-blocking structured logger for better performance and observability
