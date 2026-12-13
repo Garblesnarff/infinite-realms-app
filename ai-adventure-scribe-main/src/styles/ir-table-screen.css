@@ -509,7 +509,9 @@ body.ir-table-look .ir-ts-coin-hint {
     letter-spacing: 0.04em;
   }
 
-  body.ir-table-look [data-testid='table-map-tile'] {
+  /* The parchment tile is the closed map in the rail. Open at full size (#1974 item 3) the map is
+     a fixed dialog: a relative, rotated tile kept it in the rail as a small tilted strip. */
+  body.ir-table-look [data-testid='table-map-tile']:not([role='dialog']) {
     position: relative;
     isolation: isolate;
     border: 0;
@@ -518,7 +520,7 @@ body.ir-table-look .ir-ts-coin-hint {
     padding: 16px 18px;
     transform: rotate(1.2deg);
   }
-  body.ir-table-look [data-testid='table-map-tile']::before {
+  body.ir-table-look [data-testid='table-map-tile']:not([role='dialog'])::before {
     content: '';
     position: absolute;
     inset: 0;
@@ -532,11 +534,11 @@ body.ir-table-look .ir-ts-coin-hint {
       0 14px 26px rgba(0, 0, 0, 0.5);
     filter: url(#ir-deckle);
   }
-  body.ir-table-look [data-testid='table-map-tile'] h2 {
+  body.ir-table-look [data-testid='table-map-tile']:not([role='dialog']) h2 {
     font-family: 'Cinzel', Georgia, serif;
     letter-spacing: 0.1em;
   }
-  body.ir-table-look [data-testid='table-map-tile'] p {
+  body.ir-table-look [data-testid='table-map-tile']:not([role='dialog']) p {
     font-family: 'Caveat', cursive;
     font-size: 21px;
     color: #1f3a6b;
