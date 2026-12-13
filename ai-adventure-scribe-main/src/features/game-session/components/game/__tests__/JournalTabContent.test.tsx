@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 
+import { JOURNAL_FACT_LINE_LIMIT } from '../../../../../../shared/journal-fact-group';
 import { JournalTabContent } from '../JournalTabContent';
 
 import type { JournalFact, JournalHandoutEntry } from '@/services/user-data-api';
@@ -147,6 +148,64 @@ describe('JournalTabContent (#1429)', () => {
     expect(
       screen.getByText('Promised to take a sealed letter to the cellar steward by tomorrow dawn.'),
     ).toBeInTheDocument();
+  });
+
+  it('puts the screen-walk action under Plot and keeps the named cook under People (#1974)', () => {
+    vi.mocked(useOptionalCampaign).mockReturnValue(undefined as never);
+    const action = 'Fire at the gaunt figure, loose a bolt…';
+    const fact = (id: string, type: JournalFact['type'], content: string): JournalFact => ({
+      id,
+      type,
+      content,
+      createdAt: new Date().toISOString(),
+    });
+    render(
+      <JournalTabContent
+        {...baseProps}
+        journalFacts={[
+          fact('cook', 'npc', 'Quillon Varr-Hesk, a cook.'),
+          fact('shot', 'npc', action),
+        ]}
+      />,
+    );
+    const region = screen.getByRole('region', { name: 'What the story knows' });
+    const listAfter = (label: string): HTMLElement => {
+      const heading = within(region).getByRole('heading', { name: label });
+      const list = heading.nextElementSibling;
+      expect(list?.tagName).toBe('UL');
+      return list as HTMLElement;
+    };
+    expect(within(listAfter('People')).getByText('Quillon Varr-Hesk, a cook.')).toBeInTheDocument();
+    expect(within(listAfter('People')).queryByText(action)).not.toBeInTheDocument();
+    expect(within(listAfter('Plot')).getByText(action)).toBeInTheDocument();
+  });
+
+  it('ends a cut journal bullet on a whole word with an ellipsis (#1974)', () => {
+    vi.mocked(useOptionalCampaign).mockReturnValue(undefined as never);
+    const source =
+      'Fire at the gaunt figure, loose a bolt toward the sentry standing beside the broken portcullis tonight';
+    expect(source.length).toBeGreaterThan(JOURNAL_FACT_LINE_LIMIT);
+    expect(source[JOURNAL_FACT_LINE_LIMIT - 1]).toMatch(/\S/);
+    expect(source[JOURNAL_FACT_LINE_LIMIT]).toMatch(/\S/);
+    render(
+      <JournalTabContent
+        {...baseProps}
+        journalFacts={[
+          {
+            id: 'long',
+            type: 'plot_point',
+            content: source,
+            createdAt: new Date().toISOString(),
+          },
+        ]}
+      />,
+    );
+    const shown = screen.getByText(/Fire at the gaunt figure/).textContent ?? '';
+    expect(shown.endsWith('…')).toBe(true);
+    const body = shown.slice(0, -1);
+    expect(source.startsWith(body)).toBe(true);
+    expect(source[body.length]).toMatch(/\s/);
+    expect(shown).not.toBe(source);
   });
 
   it('shows one loading line while the facts load, and one error line when they fail', () => {

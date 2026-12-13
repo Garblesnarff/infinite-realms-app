@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+
+import { journalFactGroup, readsAsPerson } from '../journal-fact-group';
+
+/**
+ * #1974: People holds named people. The capital on a sentence's first word is
+ * not a name, so an action or a place line stays in Plot.
+ */
+describe('readsAsPerson (#1974)', () => {
+  const notPeople = [
+    // The six lines from the strategist review of 8dc39418.
+    'Found a silver key in the well.',
+    'Promised to return by dawn.',
+    'Rolled a natural 20 against the ogre.',
+    'Dawn breaks over the hills.',
+    'The Gates of Basalt are sealed.',
+    "Searched the Hollow Keep cellars for Mira's ring.",
+    // Siblings of the same shapes.
+    'Night falls on the harbor.',
+    'The Hollow Keep stands empty.',
+    'Fire at the gaunt figure, loose a bolt…',
+    'Later, the party rests at the inn.',
+    // An action whose object is a role, and a role word as an order.
+    'Killed the bandit chief.',
+    'Defeated the ogre.',
+    'Met the innkeeper at dawn.',
+    'Paid the ferryman two silver.',
+    'Scout Hollow Keep before dawn.',
+    "Hunter's Mark cast on the ogre.",
+    'Afterwards, the guard let them pass.',
+    // Places whose names hold a role or creature word.
+    'The Dragon Gate is sealed.',
+    'The Merchant Quarter is closed.',
+    'The Guard Tower stands empty.',
+    "The King's Road lies north.",
+  ];
+
+  const people = [
+    // A name with a role.
+    'Quillon Varr-Hesk, a cook.',
+    'Quillon Varr-Hesk, a cook, gave the hero a brass thimble.',
+    'Bram — a cook at the Gilded Ladle.',
+    'Bram, the cook.',
+    'Mira is a smuggler.',
+    // A title only.
+    'The Harbormaster wants the toll paid.',
+    // A title with a name.
+    'Sergeant Vance guards the gate',
+    // A name at the end.
+    'The cook here is Quillon.',
+    "The innkeeper's name is Bram.",
+    // A one-word name as the subject.
+    'Vola leads the choir.',
+    // A lower-case title with a name.
+    'sister Vola leads the choir',
+    // A creature with a proper name.
+    'The dragon Vorlath sleeps beneath the mountain.',
+    'Grimtooth, a goblin chief, holds the bridge.',
+    // A capitalised adjective before a title and a name.
+    'Old Mother Cairn carves names.',
+  ];
+
+  it.each(notPeople)('files "%s" outside People', (line) => {
+    expect(readsAsPerson(line)).toBe(false);
+    expect(journalFactGroup('npc', line)).toBe('plot_point');
+  });
+
+  it.each(people)('keeps "%s" under People', (line) => {
+    expect(readsAsPerson(line)).toBe(true);
+    expect(journalFactGroup('npc', line)).toBe('npc');
+  });
+
+  it('leaves a row whose stored type is not npc in its own group', () => {
+    expect(journalFactGroup('location', 'The Gates of Basalt are sealed.')).toBe('location');
+    expect(journalFactGroup('quest', 'Promised to return by dawn.')).toBe('quest');
+  });
+});

@@ -18,6 +18,7 @@ import {
   type MemoryExtractionJobRow,
 } from './memory-extraction-job-store.js';
 import { MemoryService } from './memory-service.js';
+import { isMemoryTypeMenu, readsAsPerson } from '../../../shared/journal-fact-group';
 import { alert } from '../lib/alerting.js';
 import { logger } from '../lib/logger.js';
 
@@ -83,10 +84,21 @@ const ALLOWED_MEMORY_TYPES = new Set([
 // The prompt asks for 1–4. Anything past this is the model rambling, not memory.
 const MAX_MEMORIES_PER_JOB = 10;
 
-/** Same rule as the client's normalizeMemoryType: first segment of "npc|location", else general. */
+/**
+ * Same rule as the client's normalizeMemoryType: first segment of "npc|location",
+ * else general. A copied type menu (four or more allowed types) is not a type:
+ * its first segment is npc, which filed actions as people (#1974).
+ */
 function normalizeType(value: unknown): string {
+  if (isMemoryTypeMenu(value)) return 'general';
   const first = typeof value === 'string' ? value.split('|', 1)[0].trim() : '';
   return ALLOWED_MEMORY_TYPES.has(first) ? first : 'general';
+}
+
+/** A menu echo is classified from the words: a named person stays npc, anything else is plot. */
+function typeFromExtraction(rawType: unknown, content: string): string {
+  if (isMemoryTypeMenu(rawType)) return readsAsPerson(content) ? 'npc' : 'plot_point';
+  return normalizeType(rawType);
 }
 
 function stripAssetTags(text: string): string {
@@ -204,7 +216,7 @@ export function parseExtractionText(
     rows.push({
       ...base,
       content,
-      type: normalizeType(raw.type),
+      type: typeFromExtraction(raw.type, content),
       importance: clampImportance(raw.importance),
       emotionalTone: typeof raw.emotional_tone === 'string' ? raw.emotional_tone : null,
       metadata: {

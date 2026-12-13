@@ -3,6 +3,8 @@
  * a playthrough, read from the same rows the DM recalls, so the player sees what the DM sees.
  */
 
+import { journalFactGroup } from '../../../shared/journal-fact-group';
+
 /** The memory types a player reads as journal entries, in the order the panel groups them. */
 export const JOURNAL_FACT_TYPES = ['npc', 'item', 'quest', 'location', 'plot_point'] as const;
 
@@ -41,7 +43,7 @@ export function toJournalFacts(rows: MemoryRowLike[]): JournalFact[] {
     .filter((row) => row.type !== null && types.has(row.type) && !isOpeningMemory(row.metadata))
     .map((row) => ({
       id: row.id,
-      type: row.type as JournalFactType,
+      type: journalFactGroup(row.type as string, row.content) as JournalFactType,
       content: row.content,
       createdAt: row.createdAt ? new Date(row.createdAt).toISOString() : new Date(0).toISOString(),
     }))

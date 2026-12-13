@@ -1,6 +1,7 @@
 import React from 'react';
 
 import { StorySoFarLink } from './StorySoFarLink';
+import { journalFactGroup, journalFactLine } from '../../../../../shared/journal-fact-group';
 
 import type { EndSessionTarget } from './game-content/EndSessionButton';
 import type { JournalFact, JournalHandoutEntry } from '@/services/user-data-api';
@@ -124,7 +125,9 @@ export const JournalTabContent: React.FC<JournalTabContentProps> = ({
             </p>
           )}
           {FACT_GROUPS.map(({ type, label }) => {
-            const facts = journalFacts.filter((fact) => fact.type === type);
+            const facts = journalFacts.filter(
+              (fact) => journalFactGroup(fact.type, fact.content) === type,
+            );
             if (facts.length === 0) return null;
             return (
               <div key={type} className="space-y-1">
@@ -133,7 +136,9 @@ export const JournalTabContent: React.FC<JournalTabContentProps> = ({
                 </h4>
                 <ul className="list-disc space-y-1 pl-5 text-sm [body.ir-table-look_&]:text-[#eaeefa]">
                   {facts.map((fact) => (
-                    <li key={fact.id}>{fact.content}</li>
+                    <li key={fact.id} className="break-words">
+                      {journalFactLine(fact.content)}
+                    </li>
                   ))}
                 </ul>
               </div>

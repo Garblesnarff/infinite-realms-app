@@ -479,6 +479,30 @@ describe('runMemoryExtractionJob (#2148)', () => {
     expect(parseExtractionText(JSON.stringify(many), job(), 'job-6')).toHaveLength(10);
   });
 
+  it('does not store a copied type menu as a person when the line is an action (#1974)', () => {
+    const menu =
+      'npc|location|quest|item|event|story_beat|character_moment|world_detail|dialogue_gem|atmosphere|plot_point|foreshadowing';
+    const action = 'Fire at the gaunt figure, loose a bolt…';
+    const person = 'Quillon Varr-Hesk, a cook.';
+    const rows = parseExtractionText(
+      JSON.stringify({
+        memories: [
+          { type: menu, content: action, quote: action, importance: 4 },
+          { type: menu, content: person, quote: person, importance: 6 },
+          {
+            type: 'npc|location',
+            content: 'Sergeant Vance guards the gate',
+            quote: 'Sergeant Vance guards the gate',
+            importance: 5,
+          },
+        ],
+      }),
+      job({ prompt: `${action} ${person} Sergeant Vance guards the gate` }),
+      'job-1974',
+    );
+    expect(rows.map((row) => row.type)).toEqual(['plot_point', 'npc', 'npc']);
+  });
+
   it('clamps model importance into the 1–10 scale the prompt asks for (#2283)', () => {
     const text = JSON.stringify({
       memories: [14, 0, -3, 7.6, 10, 1].map((importance, i) => ({
