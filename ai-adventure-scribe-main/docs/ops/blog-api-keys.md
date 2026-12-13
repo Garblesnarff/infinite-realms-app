@@ -32,7 +32,12 @@ Even with all three permissions, a key:
 - only touches posts whose **only** category is `patch-notes`. Any other post answers 404.
 - must create with `categoryIds` set to exactly the patch-notes category, and may not move a post out of it.
 - always writes as the system author, the `blog_authors` row named by the env var `BLOG_SYSTEM_AUTHOR_ID`. It may not set `authorId`.
-- may not publish directly. `status: "published"` and `publishedAt` are refused. It sends `scheduled` with `scheduledFor`, and the server's publisher job publishes the post at that time. To switch to review-first, the pipeline sends `draft` instead, and Rob publishes.
+- may not publish directly. `status: "published"` and `publishedAt` are refused.
+  - It sends `scheduled` together with `scheduledFor`; `scheduled` without `scheduledFor` gets 400.
+  - The server's scheduled publisher then publishes the post at that time. The publisher is `server-bun/src/services/blog-scheduled-publisher.ts`, added in PR #2003. **Until #2003 is merged and deployed, a scheduled post stays hidden.**
+  - To switch to review-first, the pipeline sends `draft` instead, and Rob publishes.
+- may not rewrite a post once it is live. On a published post, the only allowed change is a pull: `status: "draft"` or `"archived"` and nothing else, or `DELETE`.
+- must send `categoryIds` with exactly one id, the patch-notes category. A repeated id is refused.
 - cannot reach categories, media, users, settings or any other route.
 
 `*` does **not** grant blog write access. The older `create_release_post` permission (used by `/v1/internal/release-post`) does not grant it either.
@@ -86,7 +91,7 @@ SELECT name, permissions, disabled, expires_at, last_used_at
   FROM blog_api_keys ORDER BY created_at DESC;
 ```
 
-`last_used_at` is updated on every successful use. Never select `key_hash` into a chat or a comment.
+`last_used_at` is stamped each time a key is accepted. The stamp happens before the permission and scope checks, so a key that then gets 403 is stamped too. If the stamp itself fails, the request still goes through. Never select `key_hash` into a chat or a comment.
 
 ## Rotate
 

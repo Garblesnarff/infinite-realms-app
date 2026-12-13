@@ -50,14 +50,20 @@ mock.module('../../../lib/logger.js', () => ({
   default: recordingLogger(),
 }));
 
+const USER_TOKEN = 'user-admin-session-token';
+const USER_ID = '00000000-0000-4000-8000-000000001997';
 mock.module('../../../lib/auth.js', () => ({
-  authenticateRequest: async () => ({ user: null, error: 'Unauthorized' }),
+  authenticateRequest: async (request: Request) =>
+    request.headers.get('authorization') === `Bearer ${USER_TOKEN}`
+      ? { user: { userId: USER_ID, plan: 'free' }, error: null }
+      : { user: null, error: 'Unauthorized' },
   resolveUserPlan: async () => 'free',
 }));
 
 /** Writes that reached the PostgREST stub: only an authorized write may appear here. */
 const supabaseWrites: Array<{ table: string; op: string; payload?: unknown }> = [];
 let stubPostId = '';
+let stubAuthorId = '';
 
 function stubRow(): Record<string, unknown> {
   return {
@@ -92,7 +98,11 @@ function stubQuery(table: string): Record<string, unknown> {
     return query;
   };
   query.single = async () => ({ data: stubRow(), error: null });
-  query.maybeSingle = async () => ({ data: null, error: null });
+  query.maybeSingle = async () => {
+    if (table === 'user_profiles') return { data: { blog_role: 'admin' }, error: null };
+    if (table === 'blog_authors') return { data: { id: stubAuthorId }, error: null };
+    return { data: null, error: null };
+  };
   query.then = (resolve: (value: unknown) => unknown) => resolve({ data: null, error: null });
   return query;
 }
@@ -150,6 +160,8 @@ describeWithDb('blog post write routes: patch-notes API key (#1997)', () => {
   let patchNotesPostId = '';
   let otherPostId = '';
   let unscopedPostId = '';
+  let publishedPostId = '';
+  let previousSystemAuthorId: string | undefined;
 
   async function makeKey(
     label: string,
@@ -167,11 +179,11 @@ describeWithDb('blog post write routes: patch-notes API key (#1997)', () => {
     keys[label] = { key, hash, id: row.id };
   }
 
-  async function makePost(categoryIds: string[]): Promise<string> {
+  async function makePost(categoryIds: string[], status = 'scheduled'): Promise<string> {
     const slug = testId('post-1997');
     const [post] = await sql`
       INSERT INTO blog_posts (author_id, title, slug, status)
-      VALUES (${authorId}, ${slug}, ${slug}, 'scheduled') RETURNING id
+      VALUES (${authorId}, ${slug}, ${slug}, ${status}) RETURNING id
     `;
     for (const categoryId of categoryIds) {
       await sql`INSERT INTO blog_post_categories (post_id, category_id) VALUES (${post.id}, ${categoryId})`;
@@ -208,6 +220,8 @@ describeWithDb('blog post write routes: patch-notes API key (#1997)', () => {
       RETURNING id
     `;
     authorId = author.id;
+    stubAuthorId = authorId;
+    previousSystemAuthorId = process.env.BLOG_SYSTEM_AUTHOR_ID;
     process.env.BLOG_SYSTEM_AUTHOR_ID = authorId;
 
     const existing = await sql`SELECT id FROM blog_categories WHERE slug = 'patch-notes'`;
@@ -229,6 +243,7 @@ describeWithDb('blog post write routes: patch-notes API key (#1997)', () => {
     patchNotesPostId = await makePost([patchNotesCategoryId]);
     otherPostId = await makePost([otherCategoryId]);
     unscopedPostId = await makePost([patchNotesCategoryId, otherCategoryId]);
+    publishedPostId = await makePost([patchNotesCategoryId], 'published');
 
     await makeKey('pipeline', [PERMS.create, PERMS.update, PERMS.delete]);
     await makeKey('updateOnly', [PERMS.update]);
@@ -251,6 +266,8 @@ describeWithDb('blog post write routes: patch-notes API key (#1997)', () => {
     if (createdPatchNotesCategory) {
       await sql`DELETE FROM blog_categories WHERE id = ${patchNotesCategoryId}`;
     }
+    if (previousSystemAuthorId === undefined) delete process.env.BLOG_SYSTEM_AUTHOR_ID;
+    else process.env.BLOG_SYSTEM_AUTHOR_ID = previousSystemAuthorId;
     await client?.end({ timeout: 5 });
   });
 
@@ -350,6 +367,7 @@ describeWithDb('blog post write routes: patch-notes API key (#1997)', () => {
     const bodies = [
       scheduledBody([otherCategoryId]),
       scheduledBody([patchNotesCategoryId, otherCategoryId]),
+      scheduledBody([patchNotesCategoryId, patchNotesCategoryId]),
       scheduledBody([]),
       { ...scheduledBody([patchNotesCategoryId]), categoryIds: undefined },
       scheduledBody([patchNotesCategoryId], { authorId }),
@@ -382,6 +400,7 @@ describeWithDb('blog post write routes: patch-notes API key (#1997)', () => {
     const bodies = [
       { categoryIds: [otherCategoryId] },
       { categoryIds: [patchNotesCategoryId, otherCategoryId] },
+      { categoryIds: [patchNotesCategoryId, patchNotesCategoryId] },
       { authorId },
       { status: 'published' },
       { publishedAt: '2026-12-14T15:00:00.000Z' },
@@ -424,18 +443,77 @@ describeWithDb('blog post write routes: patch-notes API key (#1997)', () => {
       name: 'Sneaky',
       slug: testId('sneaky'),
     });
-    const media = await call('POST', '/v1/blog/media/upload', keys.pipeline.key, {});
+    const media = await call('POST', '/v1/blog/media/sign-upload', keys.pipeline.key, {
+      fileName: 'hero.png',
+      contentType: 'image/png',
+    });
 
     expect(category.status).toBe(401);
-    expect([401, 404]).toContain(media.status);
+    expect(media.status).toBe(401);
     expect(supabaseWrites).toEqual([]);
   });
 
   it('never logs a key or its hash', () => {
     const logged = JSON.stringify(logCalls);
+    // The suite did produce key log lines; the check below is not passing on an empty log.
+    expect(logged).toContain('BLOG_API_KEY_REJECTED');
+    expect(logged).toContain('BLOG_API_KEY_WRITE');
     for (const secret of presentedSecrets) {
       expect(logged.includes(secret)).toBe(false);
     }
+  });
+
+  it('a key must give scheduledFor when it schedules a post', async () => {
+    const response = await call(
+      'POST',
+      '/v1/blog/posts',
+      keys.pipeline.key,
+      scheduledBody([patchNotesCategoryId], { scheduledFor: undefined }),
+    );
+
+    expect(response.status).toBe(400);
+    expect(supabaseWrites).toEqual([]);
+  });
+
+  it('a key may pull a published patch-notes post but not rewrite it', async () => {
+    for (const body of [
+      { title: 'Rewritten' },
+      { content: 'New body' },
+      { status: 'draft', title: 'Rewritten while pulling' },
+    ]) {
+      const response = await call(
+        'PUT',
+        `/v1/blog/posts/${publishedPostId}`,
+        keys.pipeline.key,
+        body,
+      );
+      expect(response.status).toBe(403);
+    }
+    expect(supabaseWrites).toEqual([]);
+
+    stubPostId = publishedPostId;
+    const pull = await call('PUT', `/v1/blog/posts/${publishedPostId}`, keys.pipeline.key, {
+      status: 'draft',
+    });
+    expect(pull.status).toBe(200);
+    expect(supabaseWrites).toContainEqual({
+      table: 'blog_posts',
+      op: 'update',
+      payload: expect.objectContaining({ status: 'draft', published_at: null }),
+    });
+  });
+
+  it('a signed-in blog admin still writes through the user path, unchanged', async () => {
+    const response = await call(
+      'POST',
+      '/v1/blog/posts',
+      USER_TOKEN,
+      scheduledBody([otherCategoryId]),
+    );
+
+    expect(response.status).toBe(201);
+    const insert = supabaseWrites.find((w) => w.table === 'blog_posts' && w.op === 'insert');
+    expect(insert?.payload).toMatchObject({ author_id: authorId, status: 'scheduled' });
   });
 
   // Last: it uses up this client's failed-attempt allowance for the rest of the suite.

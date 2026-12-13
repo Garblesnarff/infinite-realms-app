@@ -28,8 +28,8 @@ import {
 } from './helpers.js';
 import { mapBlogPost } from './mappers.js';
 import {
+  findPatchNotesPostStatus,
   isPatchNotesOnly,
-  isPatchNotesPost,
   logApiKeyWrite,
   requireBlogPostWriteAuth,
   resolveSystemAuthorId,
@@ -201,6 +201,10 @@ export const blogPostRoutes = new Elysia()
         set.status = 403;
         return { error: 'Forbidden' };
       }
+      if (status === 'scheduled' && !payload.scheduledFor) {
+        set.status = 400;
+        return { error: 'scheduledFor is required when scheduling a post' };
+      }
       keyAuthorId = await resolveSystemAuthorId();
       if (!keyAuthorId) {
         set.status = 500;
@@ -310,9 +314,19 @@ export const blogPostRoutes = new Elysia()
       let authorScopeId: string | null = null;
       let blogRole: string;
       if (auth.kind === 'apiKey') {
-        if (!(await isPatchNotesPost(id || '', auth.patchNotesCategoryId))) {
+        const currentStatus = await findPatchNotesPostStatus(id || '', auth.patchNotesCategoryId);
+        if (!currentStatus) {
           set.status = 404;
           return { error: 'Blog post not found' };
+        }
+        // A live post may only be pulled: its only allowed change is status draft or archived.
+        const changedFields = Object.entries(payload).filter(([, value]) => value !== undefined);
+        const pullsLivePost =
+          changedFields.length === 1 &&
+          (payload.status === 'draft' || payload.status === 'archived');
+        if (currentStatus === 'published' && !pullsLivePost) {
+          set.status = 403;
+          return { error: 'Forbidden' };
         }
         if (
           (payload.categoryIds !== undefined &&
@@ -467,7 +481,7 @@ export const blogPostRoutes = new Elysia()
       // A patch-notes key (#1997) may delete only a post whose only category is patch-notes.
       let authorScopeId: string | null = null;
       if (auth.kind === 'apiKey') {
-        if (!(await isPatchNotesPost(id || '', auth.patchNotesCategoryId))) {
+        if (!(await findPatchNotesPostStatus(id || '', auth.patchNotesCategoryId))) {
           set.status = 404;
           return { error: 'Blog post not found' };
         }

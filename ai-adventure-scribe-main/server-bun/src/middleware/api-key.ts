@@ -80,7 +80,16 @@ export async function verifyApiKey(authHeader: string | null): Promise<ApiKeyPay
       return null;
     }
 
-    await sql`UPDATE blog_api_keys SET last_used_at = now() WHERE id = ${row.id}`;
+    // Best effort: a failed stamp must not turn a valid key into a 401.
+    try {
+      await sql`UPDATE blog_api_keys SET last_used_at = now() WHERE id = ${row.id}`;
+    } catch (stampError) {
+      logger.warn({
+        msg: 'API_KEY_LAST_USED_STAMP_FAILED',
+        keyId: row.id,
+        code: (stampError as { code?: unknown } | null)?.code ?? null,
+      });
+    }
 
     return {
       keyId: row.id,

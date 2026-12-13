@@ -11,7 +11,10 @@
  *  - It may only create, edit and delete posts whose ONLY category is `patch-notes`.
  *  - It writes as the system author (`BLOG_SYSTEM_AUTHOR_ID`), never as a chosen author.
  *  - It may not publish directly (`status: 'published'` or `publishedAt`). It schedules, and the
- *    publisher job flips the post at its time; Rob's window to pull a post stays intact.
+ *    scheduled publisher (#2003, `services/blog-scheduled-publisher.ts`) flips the post at its
+ *    time, so Rob's window to pull a post stays intact.
+ *  - Once a post is published, a key may only pull it (status `draft` or `archived`, or delete
+ *    it); it may not rewrite a live post.
  *
  * Every denial is decided here or in the route before any write, from the database (`sql`).
  * A wrong, expired or disabled key gets 401 `{ error: 'Unauthorized' }` and nothing else, and
@@ -121,30 +124,38 @@ export async function requireBlogPostWriteAuth(
   return { authorized: true, kind: 'apiKey', keyId: key.keyId, patchNotesCategoryId };
 }
 
-/** True when `categoryIds` names the patch-notes category and nothing else. */
+/**
+ * True when `categoryIds` is exactly `[patch-notes]`. Strict on purpose: a repeated id would pass
+ * a set check, then fail the relation insert on the (post_id, category_id) key after the post row
+ * was written, leaving a post with no category that the key could no longer reach.
+ */
 export function isPatchNotesOnly(
   categoryIds: string[] | undefined,
   patchNotesCategoryId: string,
 ): boolean {
-  if (!categoryIds) return false;
-  const unique = new Set(categoryIds);
-  return unique.size === 1 && unique.has(patchNotesCategoryId);
+  return categoryIds?.length === 1 && categoryIds[0] === patchNotesCategoryId;
 }
 
-/** True when the post exists and its only category is patch-notes. */
-export async function isPatchNotesPost(
+/**
+ * The post's status when it exists and its only category is patch-notes; null otherwise (missing,
+ * uncategorised, or in any other category), which the routes answer as 404.
+ */
+export async function findPatchNotesPostStatus(
   postId: string,
   patchNotesCategoryId: string,
-): Promise<boolean> {
-  if (!isUuid(postId)) return false;
-  const rows = await sql<{ category_ids: string[] | null }[]>`
-    SELECT array_remove(array_agg(bpc.category_id), NULL) AS category_ids
+): Promise<string | null> {
+  if (!isUuid(postId)) return null;
+  const rows = await sql<{ status: string; category_ids: string[] | null }[]>`
+    SELECT bp.status,
+           array_remove(array_agg(DISTINCT bpc.category_id), NULL) AS category_ids
       FROM blog_posts bp
       LEFT JOIN blog_post_categories bpc ON bpc.post_id = bp.id
      WHERE bp.id = ${postId}
-     GROUP BY bp.id
+     GROUP BY bp.id, bp.status
   `;
-  return isPatchNotesOnly(rows[0]?.category_ids ?? undefined, patchNotesCategoryId);
+  const row = rows[0];
+  if (!row || !isPatchNotesOnly(row.category_ids ?? undefined, patchNotesCategoryId)) return null;
+  return row.status;
 }
 
 /**
