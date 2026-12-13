@@ -2,6 +2,7 @@ import { createApp } from './app';
 import { logAlertingConfiguration } from './lib/alerting.js';
 import { getEnv } from './lib/env.js';
 import { logger } from './lib/logger';
+import { startBlogScheduledPublisher } from './services/blog-scheduled-publisher.js';
 import { startIdleEncounterSweep } from './services/combat/idle-encounter-sweeper.js';
 import { startNpcTurnSweep } from './services/combat/npc-turn-drain.js';
 import {
@@ -134,6 +135,8 @@ app.listen({ port: PORT, reusePort: true }, () => {
   startIdleEncounterSweep();
   // A restart or a failed drain must not strand a creature holding the turn (#2658).
   startNpcTurnSweep();
+  // Scheduled blog posts (patch notes) go live at their time with no host cron (#1997).
+  startBlogScheduledPublisher();
 });
 
 // Handle uncaught errors
