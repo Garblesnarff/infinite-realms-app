@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file. See [Conventional Commits](https://www.conventionalcommits.org/) for commit guidelines.
 
+## [0.65.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.64.1...v0.65.0) (2026-12-13)
+
+
+### Features
+
+* **blog:** serve sitemap.xml and robots.txt on the blog subdomain ([2015043](https://github.com/Garblesnarff/infinite-realms-app/commit/20150432c14910bab6e94819d3c9548264d0bce6)), closes [#547](https://github.com/Garblesnarff/infinite-realms-app/issues/547)
+
+
+### Bug Fixes
+
+* **blog:** say there are no stories when no filter is set ([#1974](https://github.com/Garblesnarff/infinite-realms-app/issues/1974)) ([1339fe6](https://github.com/Garblesnarff/infinite-realms-app/commit/1339fe67e97ae4506d662982f393d006b75d78ec))
+* **create:** store one spelling of Thieves' tools ([#1974](https://github.com/Garblesnarff/infinite-realms-app/issues/1974)) ([27b293b](https://github.com/Garblesnarff/infinite-realms-app/commit/27b293b92193d9ab185ea42f15999f0ceca1ad9a))
+* **game:** story text uses the parchment width in the table look ([#1973](https://github.com/Garblesnarff/infinite-realms-app/issues/1973)) ([cbc09a5](https://github.com/Garblesnarff/infinite-realms-app/commit/cbc09a5b5ca80cf9dcc8ca1fb24ddd31c5a17753))
+* **journal:** deliver authored handouts once per playthrough ([#1973](https://github.com/Garblesnarff/infinite-realms-app/issues/1973)) ([6f56cd3](https://github.com/Garblesnarff/infinite-realms-app/commit/6f56cd3ed07b963a6096b011a88593f7d66ca777))
+* **options:** use object pronouns in player choices ([#1905](https://github.com/Garblesnarff/infinite-realms-app/issues/1905)) ([a973f5b](https://github.com/Garblesnarff/infinite-realms-app/commit/a973f5b20a19bca1dce594f0d257062819dffe23))
+
 ## [0.64.1](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.64.0...v0.64.1) (2026-12-11)
 
 
