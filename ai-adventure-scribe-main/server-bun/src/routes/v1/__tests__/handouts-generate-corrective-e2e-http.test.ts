@@ -99,8 +99,8 @@ const selectChain = () => {
   };
   return chain;
 };
-mock.module('../../../../../db/client', () => ({
-  db: {
+const mockDb = {
+    execute: async () => [],
     select: () => selectChain(),
     insert: (table: unknown) => ({
       values: (values: Record<string, unknown>) => ({
@@ -115,7 +115,9 @@ mock.module('../../../../../db/client', () => ({
         },
       }),
     }),
-  },
+};
+mock.module('../../../../../db/client', () => ({
+  db: { ...mockDb, transaction: (work: (tx: typeof mockDb) => unknown) => work(mockDb) },
 }));
 
 const providerCalls: Array<Record<string, unknown>> = [];

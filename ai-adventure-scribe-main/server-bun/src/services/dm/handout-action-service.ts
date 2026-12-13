@@ -33,7 +33,7 @@ export type HandoutRefusal = {
 export type HandoutActionDependencies = {
   findAuthored: (key: string) => Promise<AuthoredHandout | null>;
   listAuthoredKeys: () => Promise<string[]>;
-  persist: (entry: Omit<JournalHandoutEntry, 'id' | 'createdAt'>) => Promise<JournalHandoutEntry>;
+  persist: (entry: Omit<JournalHandoutEntry, 'id' | 'createdAt'>) => Promise<JournalHandoutEntry | null>;
   recordFact: (entry: JournalHandoutEntry) => Promise<void>;
   broadcast: (entry: JournalHandoutEntry) => void;
   assetCampaignId: string;
@@ -91,7 +91,7 @@ export async function applyDmHandoutActions(
 
   const resolve = async (
     action: DMHandoutAction,
-  ): Promise<JournalHandoutEntry | HandoutRefusal> => {
+  ): Promise<JournalHandoutEntry | HandoutRefusal | null> => {
     if (isValidImprovised(action)) {
       return dependencies.persist({
         sessionId: dependencies.sessionId,
@@ -132,11 +132,12 @@ export async function applyDmHandoutActions(
 
   for (const action of actions) {
     let result = await resolve(action);
-    if ('reason' in result && !retried && correctiveReprompt) {
+    if (result && 'reason' in result && !retried && correctiveReprompt) {
       retried = true;
       const correction = await correctiveReprompt(result);
       if (correction) result = await resolve(correction);
     }
+    if (!result) continue;
     if ('reason' in result) {
       degraded.push(result);
       continue;
