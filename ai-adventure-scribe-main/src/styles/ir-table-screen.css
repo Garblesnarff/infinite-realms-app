@@ -409,7 +409,8 @@ body.ir-table-look .ir-ts-coin-hint {
     max-width: 100%;
   }
   body.ir-table-look .ir-ts-page .dm-bubble {
-    max-width: 66ch;
+    /* #1973: the story text uses the parchment width (was 66ch, about 29% of the window). */
+    max-width: 100%;
     border: 0;
     border-radius: 0;
     background: transparent;
