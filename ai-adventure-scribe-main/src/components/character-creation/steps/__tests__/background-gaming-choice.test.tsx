@@ -7,7 +7,9 @@ import BackgroundSelection from '../BackgroundSelection';
 import type { Character } from '@/types/character';
 
 import { CharacterProvider, useCharacter } from '@/contexts/CharacterContext';
+import { rogue } from '@/data/classes/rogue';
 import { mapWizardEquipmentToInventory } from '@/hooks/use-character-save';
+import { transformCharacterForStorage } from '@/types/character';
 import { transformCharacterData } from '@/utils/character/data-transformers';
 import { calculateRollWithBreakdown } from '@/utils/character/roll-breakdown';
 import { transformEquipmentForStorage } from '@/utils/characterTransformations';
@@ -21,6 +23,30 @@ function Probe() {
   character = useCharacter().state.character as Character;
   return null;
 }
+describe('BackgroundSelection save path (#1974)', () => {
+  it.each([
+    { rogueClass: rogue, tool: "Thieves' tools" },
+    { rogueClass: { ...rogue, toolProficiencies: ["Thieves' Tools"] }, tool: "Thieves' Tools" },
+  ])('saves the Rogue and Criminal tool once for $tool', ({ rogueClass, tool }) => {
+    render(
+      <CharacterProvider initialCharacter={{ class: rogueClass }}>
+        <Probe />
+        <BackgroundSelection />
+      </CharacterProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Select Criminal background' }));
+    expect(transformCharacterForStorage(character).tool_proficiencies).toBe(
+      `${tool},One type of gaming set`,
+    );
+    fireEvent.change(screen.getByLabelText('Background gaming set'), {
+      target: { value: 'Gaming set (cards)' },
+    });
+    expect(transformCharacterForStorage(character).tool_proficiencies).toBe(
+      `${tool},Gaming set (cards)`,
+    );
+  });
+});
+
 describe('#893 concrete background gaming choice', () => {
   it('keeps the selected choice on remount and serializes the exact creation equipment', () => {
     function Harness({ show = true }) {
