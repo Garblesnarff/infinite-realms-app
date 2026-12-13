@@ -11,8 +11,8 @@ import crypto from 'crypto';
 
 import { Elysia } from 'elysia';
 
+import { sql } from '../lib/db.js';
 import { logger } from '../lib/logger.js';
-import { supabaseService } from '../lib/supabase.js';
 
 export interface ApiKeyPayload {
   keyId: string;
@@ -20,10 +20,24 @@ export interface ApiKeyPayload {
   permissions: string[];
 }
 
+/** SHA-256 hex of a presented key: the only form a key is stored or compared in. */
+function hashApiKey(apiKey: string): string {
+  return crypto.createHash('sha256').update(apiKey).digest('hex');
+}
+
 /**
- * Verify API key from Authorization header
+ * Verify an API key from an Authorization header (`Bearer <key>`) against `blog_api_keys`.
+ *
+ * The one owner of key verification: `/v1/internal/release-post` and the blog post write routes
+ * (#1997) both come here. The presented key is hashed, the row is found by its hash, and the two
+ * hashes are compared in constant time. A disabled key and an expired key fail; expiry is judged
+ * by the database clock. A key that passes gets `last_used_at` stamped.
+ *
+ * Every failure returns null with no reason, so a caller cannot tell a wrong key from a disabled
+ * or expired one. Neither the key nor its hash is ever logged: a lookup failure logs the
+ * Postgres error code only, because a Postgres message can quote the value it was given.
  */
-async function verifyApiKey(authHeader: string | null): Promise<ApiKeyPayload | null> {
+export async function verifyApiKey(authHeader: string | null): Promise<ApiKeyPayload | null> {
   if (!authHeader?.startsWith('Bearer ')) {
     return null;
   }
@@ -34,39 +48,50 @@ async function verifyApiKey(authHeader: string | null): Promise<ApiKeyPayload | 
   }
 
   try {
-    // Hash the provided key to compare with stored hash
-    const keyHash = crypto.createHash('sha256').update(apiKey).digest('hex');
+    const keyHash = hashApiKey(apiKey);
 
-    const { data, error } = await supabaseService
-      .from('blog_api_keys')
-      .select('id, name, permissions, expires_at, disabled')
-      .eq('key_hash', keyHash)
-      .maybeSingle();
-
-    if (error) {
-      logger.error({ msg: 'API key lookup error', error });
+    const rows = await sql<
+      {
+        id: string;
+        name: string;
+        permissions: string[] | null;
+        key_hash: string;
+        active: boolean;
+      }[]
+    >`
+      SELECT id, name, permissions, key_hash,
+             (NOT disabled AND (expires_at IS NULL OR expires_at > now())) AS active
+        FROM blog_api_keys
+       WHERE key_hash = ${keyHash}
+       LIMIT 1
+    `;
+    const row = rows[0];
+    if (!row) {
       return null;
     }
 
-    if (!data) {
+    const presented = Buffer.from(keyHash, 'hex');
+    const stored = Buffer.from(row.key_hash, 'hex');
+    if (presented.length !== stored.length || !crypto.timingSafeEqual(presented, stored)) {
       return null;
     }
 
-    if (data.disabled) {
+    if (!row.active) {
       return null;
     }
 
-    if (data.expires_at && new Date(data.expires_at) < new Date()) {
-      return null;
-    }
+    await sql`UPDATE blog_api_keys SET last_used_at = now() WHERE id = ${row.id}`;
 
     return {
-      keyId: data.id,
-      name: data.name,
-      permissions: data.permissions || [],
+      keyId: row.id,
+      name: row.name,
+      permissions: row.permissions ?? [],
     };
   } catch (err) {
-    logger.error({ msg: 'API key verification error', error: err });
+    logger.error({
+      msg: 'API_KEY_VERIFY_FAILED',
+      code: (err as { code?: unknown } | null)?.code ?? null,
+    });
     return null;
   }
 }
@@ -132,6 +157,6 @@ export function hasPermission(permission: string) {
 export function generateApiKey(): { key: string; hash: string } {
   // Generate a secure random key with prefix for identification
   const rawKey = `ir_blog_${crypto.randomBytes(32).toString('base64url')}`;
-  const hash = crypto.createHash('sha256').update(rawKey).digest('hex');
+  const hash = hashApiKey(rawKey);
   return { key: rawKey, hash };
 }
