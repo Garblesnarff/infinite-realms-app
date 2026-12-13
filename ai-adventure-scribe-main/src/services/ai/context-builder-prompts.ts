@@ -5,6 +5,8 @@ import { buildOpeningScenePrompt } from './shared/prompts';
 import type { Memory } from '../memory-manager';
 import type { GameContext } from './shared/types';
 
+const optionVoice = 'Write each option in first person, e.g. “Ask Mara if she remembers me.”';
+
 export class ContextBuilderPrompts {
   static buildPersonaSection(): string {
     return `<persona>
@@ -68,6 +70,7 @@ Use narrator for DM narration and unknown speakers. Do not invent free-text voic
 - Do NOT include VISUAL PROMPT or code fences
 - Do NOT end with a prose question like "What do you do?" before populating the options field
 - Populate the \`options\` JSON field; each element must use the \`A. **Bold Action**, description\` format
+- ${optionVoice}
 - Keep player-facing choices out of the narrative \`text\` field
 - If you include an [ASSET:type:key] tag, it MUST be immediately followed by the visible entity name
 </opening_rules>
@@ -223,12 +226,10 @@ ${inCombat ? combatDeclarationFormat : diceFormat}
 <options_field>
 <title>ACTION OPTIONS FORMATTING</title>
 
-Populate the \`options\` JSON field with 2-3 player-facing choices when appropriate. Each element
-must use the \`A. **Bold Action**, description\` format. Keep options out of the narrative \`text\`
-field. Use an empty array when resolving a specific combat action${inCombat ? '' : ' or roll request'} and no player
-choice is appropriate.
-An option that names an attack or a spell must name one the character can actually use: an attack
-from their sheet, or a spell they have prepared or known (see the character sheet). Never offer a
+When appropriate, put 2-3 choices in \`options\` as \`A. **Bold Action**, description\`, never in \`text\`.
+${optionVoice}
+Use [] when resolving a combat action${inCombat ? '' : ' or roll request'} with no player choice.
+Offer only attacks on the character sheet and prepared or known spells. Never offer a
 spell or attack the character does not have (#400).
 </options_field>
 
