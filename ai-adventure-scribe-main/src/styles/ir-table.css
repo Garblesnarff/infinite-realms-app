@@ -331,6 +331,10 @@ body.ir-table-look .ir-app .chat-composer textarea::placeholder {
   color: var(--ir-ink);
   opacity: 1;
 }
+/* #1973 item 3: typed text starts clear of the left border (was 0px padding). */
+body.ir-table-look .ir-app .chat-composer textarea {
+  padding-left: 0.75rem;
+}
 body.ir-table-look .chat-composer button {
   color: var(--ir-ink);
 }
