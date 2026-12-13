@@ -11,6 +11,7 @@ import { backgrounds } from '@/data/backgroundOptions';
 import { useAutoScroll } from '@/hooks/use-auto-scroll';
 import { useToast } from '@/hooks/use-toast';
 import logger from '@/lib/logger';
+import { uniqueToolProficiencies } from '@/utils/character/parse-proficiency-list';
 
 /**
  * Component for selecting character background during character creation
@@ -31,12 +32,10 @@ const BackgroundSelection: React.FC = () => {
       type: 'UPDATE_CHARACTER',
       payload: {
         background,
-        toolProficiencies: [
-          ...new Set([
-            ...(state.character?.class?.toolProficiencies ?? []),
-            ...background.toolProficiencies,
-          ]),
-        ],
+        toolProficiencies: uniqueToolProficiencies(
+          state.character?.class?.toolProficiencies,
+          background.toolProficiencies,
+        ),
       },
     });
 
@@ -108,9 +107,10 @@ const BackgroundSelection: React.FC = () => {
                 type: 'UPDATE_CHARACTER',
                 payload: {
                   background: { ...background, toolProficiencies: tools },
-                  toolProficiencies: [
-                    ...new Set([...(state.character?.class?.toolProficiencies ?? []), ...tools]),
-                  ],
+                  toolProficiencies: uniqueToolProficiencies(
+                    state.character?.class?.toolProficiencies,
+                    tools,
+                  ),
                 },
               });
             }}
