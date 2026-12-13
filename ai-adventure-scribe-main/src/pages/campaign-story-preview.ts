@@ -59,3 +59,23 @@ export function collapsedStory(text: string): string {
   if (atWord.length > 0 && atWord.length < body.length) return `${atWord}…`;
   return text;
 }
+
+/** The ingest stores a premise longer than this as its first 497 characters and "..." (#1974). */
+const PREMISE_INGEST_CAP = 500;
+
+/**
+ * The premise as the story shows it. A premise the ingest cut at its cap ends
+ * in the middle of a word ("Inspired by The Descent, D..."), so it ends at its
+ * last whole sentence instead, or at its last whole word with "…" when it has
+ * no sentence end. Any other premise, including a short one that ends in an
+ * authorial "...", is shown as stored.
+ */
+export function wholePremise(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.length < PREMISE_INGEST_CAP || !/\.{3}$/.test(trimmed)) return trimmed;
+  const atSentence = cutAtSentenceEnd(trimmed);
+  if (atSentence !== trimmed) return atSentence;
+  const body = trimmed.replace(/\.{3}$/, '').trimEnd();
+  const atWord = body.replace(/\s+\S*$/, '').replace(/[,;:\s]+$/, '');
+  return atWord.length > 0 ? `${atWord}…` : trimmed;
+}

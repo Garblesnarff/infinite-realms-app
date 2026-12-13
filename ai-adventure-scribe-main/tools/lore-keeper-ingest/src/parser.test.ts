@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 
 import { test } from 'bun:test';
 
-import { parseOverview } from './parser.js';
+import { parseOverview, shortenPremise } from './parser.js';
 
 // Fixture overviews live in __fixtures__/, read the same way as chunker.test.ts.
 const fixture = (name: string) =>
@@ -65,10 +65,7 @@ test('the fallback does not turn an hours range into sessions', () => {
 });
 
 test('the fallback still reads a bare session range with no unit', () => {
-  assert.equal(
-    parseOverview('# Y\n\nEstimated Length: 6-10\n', 'y').estimatedSessions,
-    '6-10',
-  );
+  assert.equal(parseOverview('# Y\n\nEstimated Length: 6-10\n', 'y').estimatedSessions, '6-10');
 });
 
 test('full-campaign overview parses exactly as before (pin)', () => {
@@ -86,7 +83,7 @@ test('full-campaign overview parses exactly as before (pin)', () => {
     levelRange: '1-8',
     estimatedSessions: '8-12',
     premise:
-      'A drowned meridian line of ley power has resurfaced off the coast, and every chart in the admiralty is suddenly wrong. The party sails the shifting straits aboard a borrowed brig, racing a cartographers\' guild that would sell the new map to the highest bidder, while the sea itself keeps redrawing the route home.',
+      "A drowned meridian line of ley power has resurfaced off the coast, and every chart in the admiralty is suddenly wrong. The party sails the shifting straits aboard a borrowed brig, racing a cartographers' guild that would sell the new map to the highest bidder, while the sea itself keeps redrawing the route home.",
   });
 });
 
@@ -112,4 +109,25 @@ test('an en-dash session range normalizes to a hyphen range', () => {
     parseOverview('# W\n\n**Estimated Length:** 8–12 sessions\n', 'w').estimatedSessions,
     '8-12',
   );
+});
+
+test('a long premise ends at a whole sentence, not inside a word (#1974)', () => {
+  // The Abyssal Descent Core Premise (629 characters) used to be stored as
+  // "...Inspired by The Descent, D...".
+  const premise =
+    'The party joins an expedition to descend the Infinite Chasm, a vertical cave system that supposedly reaches the center of the earth. What begins as scientific exploration becomes a nightmare as the depths reveal horrors that shatter sanity—impossible geometry, creatures that exist outside normal reality, and the crushing realization that something at the bottom is calling them down. Equipment fails, party members disappear or go mad, and the only way out is through. Inspired by The Descent, Dead Space, and cosmic horror, this campaign asks: what happens when you descend too far and the darkness begins descending into you?';
+  const overview = `# Abyssal Descent\n\n**Core Premise (2–4 sentences):**\n${premise}\n\n---\n`;
+  const parsed = parseOverview(overview, 'abyssal-descent');
+  assert.ok(parsed.premise.length <= 500);
+  assert.ok(parsed.premise.endsWith('and the only way out is through.'));
+  assert.ok(!parsed.premise.includes('Descent, D'));
+});
+
+test('a long premise with no sentence end is cut at a whole word', () => {
+  const words = Array.from({ length: 120 }, (_, i) => `word${i}`).join(' ');
+  const short = shortenPremise(words, 500);
+  assert.ok(short.length <= 500);
+  assert.ok(short.endsWith('...'));
+  const lastWord = short.slice(0, -3).split(' ').pop() ?? '';
+  assert.ok(words.split(' ').includes(lastWord));
 });
