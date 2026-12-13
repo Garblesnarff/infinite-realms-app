@@ -274,7 +274,7 @@ const CLAUSE_START = /(?:^|[.!?;:,—])\s*$/;
 const CLAUSE_INTRODUCER =
   /\b(?:although|as|because|before|but|how|if|once|since|so|than|that|though|unless|until|what|when|where|whether|while|why)\s*$/i;
 const AUXILIARY =
-  /\b(?:am|are|can|could|did|do|had|have|may|might|must|shall|should|were|will|would)(?:n['’]t)?\b/i;
+  /\b(?:am|are|can|could|did|do|had|have|may|might|must|shall|should|were|will|would|[a-z]+n['’]t)\b/i;
 const INVERTED_QUESTION = new RegExp(
   `(?:^|[.!?;:])\\s*(?:\\b(?:how|what|when|where|why)\\s+)?(?:${AUXILIARY.source})\\s*$`,
   'i',
@@ -289,8 +289,11 @@ function replaceYouPronoun(match: string, offset: number, source: string): strin
   const after = source.slice(offset + match.length);
   if (/\bthank\s+$/i.test(before) || /^[-‐‑]/.test(after)) return match;
 
-  const predicate = after.match(/^\s+([a-z]+(?:n['’]t)?)/i)?.[1];
-  const beginsClause = CLAUSE_START.test(before) || CLAUSE_INTRODUCER.test(before);
+  const predicate = after.match(/^\s+([a-z]+(?:['’]t)?)/i)?.[1];
+  const beginsClause =
+    CLAUSE_START.test(before) ||
+    CLAUSE_INTRODUCER.test(before) ||
+    /\b(?:her|him|them|us|me)\s+$/i.test(before);
   // Auxiliaries and recognizable past-tense forms identify subject slots
   // even when the clause introducer is omitted ("the guard you saw").
   const followsSubject =
@@ -298,6 +301,7 @@ function replaceYouPronoun(match: string, offset: number, source: string): strin
   if (
     INVERTED_QUESTION.test(before) ||
     followsSubject ||
+    (/\bwhether\s+$/i.test(before) && /^\s+or\b/i.test(after)) ||
     (beginsClause && predicate && !NON_PREDICATE.test(predicate))
   ) {
     return 'I';
