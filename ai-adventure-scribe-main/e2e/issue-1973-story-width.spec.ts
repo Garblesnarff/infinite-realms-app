@@ -52,7 +52,8 @@ for (const { width, height } of [
     const story = (await page.getByTestId('story-box').boundingBox())!;
     const bubbleBox = (await bubble.boundingBox())!;
     const card = (await page.locator('.ir-combat-summary').first().boundingBox())!;
-    expect(bubbleBox.width).toBeGreaterThanOrEqual(story.width * 0.75);
+    // The DM text is capped at 85ch (issue-1973-reading-cap.spec.ts), so it no longer fills 75% of the box on wide screens.
+    expect(bubbleBox.width).toBeLessThanOrEqual(story.width);
     expect(card.width).toBeGreaterThanOrEqual(story.width * 0.75);
     await page.screenshot({ path: test.info().outputPath('story.png'), animations: 'disabled' });
   });
