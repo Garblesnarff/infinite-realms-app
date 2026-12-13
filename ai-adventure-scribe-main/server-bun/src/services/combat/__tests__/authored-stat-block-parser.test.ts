@@ -360,3 +360,22 @@ describe('authored XP (#374)', () => {
     }
   });
 });
+
+test('a minor NPC table row keeps XP separate from the attack (#836)', () => {
+  const row =
+    '| **Brie** | Pantry | *HP:* 12, *AC:* 13, *Attack:* +3 to hit, 1d6 piercing (needle sword)';
+  const plain = parseAuthoredStatBlock(`${row} |`);
+  const withXp = parseAuthoredStatBlock(`${row}, *XP:* 25 |`);
+
+  expect(withXp.attackText).toBe(plain.attackText);
+  expect(withXp.attackText).toBe('+3 to hit, 1d6 piercing (needle sword)');
+  expect(plain.xp).toBeUndefined();
+  expect(withXp).toMatchObject({
+    xp: 25,
+    maxHp: 12,
+    armorClass: 13,
+    attackBonus: 3,
+    damageDice: '1d6',
+    damageType: 'piercing',
+  });
+});
