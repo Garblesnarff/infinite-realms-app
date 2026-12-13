@@ -57,14 +57,32 @@ function isRole(token: Token | undefined): boolean {
   return PERSON_ROLES.has(word) || CREATURES.has(word);
 }
 
-/** A role noun within the next few words, before the clause ends: ", a half-orc cook". */
-function roleFollows(tokens: Token[], from: number, within = 4): boolean {
+/** The index of a role noun in the next few words of this clause, or -1. */
+function roleIndex(tokens: Token[], from: number, within: number): number {
   for (let i = from; i < tokens.length && i < from + within; i += 1) {
     const token = tokens[i];
-    if (!token?.isWord) return false;
-    if (isRole(token)) return true;
+    if (!token?.isWord) return -1;
+    if (isRole(token)) return i;
   }
-  return false;
+  return -1;
+}
+
+function endsClause(token: Token | undefined): boolean {
+  return !token || !token.isWord;
+}
+
+/**
+ * After the subject ("Sergeant Vance", "The cook here", "The dragon Vorlath"):
+ * the line ends, the clause ends, a person's verb follows, or "is <Name>".
+ * "The Guard Tower stands empty." and "The Merchant Quarter is closed." stop here.
+ */
+function personPredicate(tokens: Token[], from: number): boolean {
+  let i = from;
+  if (tokens[i]?.lower === 'here' || tokens[i]?.lower === 'there') i += 1;
+  const next = tokens[i];
+  if (!next || !next.isWord) return i === from;
+  if (PERSON_VERBS.has(next.lower)) return true;
+  return (next.lower === 'is' || next.lower === 'was') && isName(tokens[i + 1]);
 }
 
 /** "Old Mother Cairn", "the Harbormaster", "The cook here", "The dragon Vorlath". */
@@ -85,15 +103,23 @@ function titleOrRoleAsSubject(tokens: Token[]): boolean {
     i += 1;
   }
   const head = tokens[i];
-  if (!head) return false;
-  const word = bareLower(head);
-  if (isPossessive(head) && !PERSON_ROLES.has(word)) return false;
-  if (CREATURES.has(word)) return isName(tokens[i + 1]);
-  if (!PERSON_ROLES.has(word)) return false;
-  return hasDeterminer || isName(tokens[i + 1]);
+  // "Hunter's Mark", "The King's Road": a possessive head names a thing.
+  if (!head || !isRole(head) || isPossessive(head)) return false;
+  let end = i + 1;
+  while (isName(tokens[end])) end += 1;
+  const named = end > i + 1;
+  // "The Guard Tower", "The Dragon Gate": a capitalised head with more capitals is a place.
+  if (hasDeterminer && named && head.text !== head.lower) return false;
+  if (CREATURES.has(head.lower) && !named) return false;
+  if (!hasDeterminer && !named) return false;
+  return personPredicate(tokens, end);
 }
 
-/** "Quillon Varr-Hesk, a cook.", "Grimtooth the goblin", "Vola leads the choir." */
+/**
+ * "Quillon Varr-Hesk, a cook.", "Bram, the cook.", "Mira is a smuggler.",
+ * "Vola leads the choir." A capitalised first word followed by "the" is an
+ * action ("Killed the bandit chief."), not a name.
+ */
 function nameAsSubject(tokens: Token[]): boolean {
   const first = tokens[0];
   if (!first || !isName(first)) return false;
@@ -102,8 +128,17 @@ function nameAsSubject(tokens: Token[]): boolean {
   while (isName(tokens[i])) i += 1;
   const next = tokens[i];
   if (!next) return false;
-  if (!next.isWord || next.lower === 'the' || next.lower === 'is' || next.lower === 'was') {
-    return roleFollows(tokens, i + 1);
+  const comma = !next.isWord && !/^\d/.test(next.text);
+  const copula = next.lower === 'is' || next.lower === 'was';
+  if (comma || copula) {
+    const article = tokens[i + 1]?.lower;
+    if (article === 'a' || article === 'an') return roleIndex(tokens, i + 2, 3) >= 0;
+    // "Bram, the cook." but not "Afterwards, the guard let them pass."
+    if (comma && article === 'the') {
+      const role = roleIndex(tokens, i + 2, 3);
+      return role >= 0 && endsClause(tokens[role + 1]);
+    }
+    return false;
   }
   return PERSON_VERBS.has(next.lower);
 }

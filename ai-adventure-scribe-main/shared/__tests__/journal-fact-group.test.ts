@@ -20,6 +20,19 @@ describe('readsAsPerson (#1974)', () => {
     'The Hollow Keep stands empty.',
     'Fire at the gaunt figure, loose a bolt…',
     'Later, the party rests at the inn.',
+    // An action whose object is a role, and a role word as an order.
+    'Killed the bandit chief.',
+    'Defeated the ogre.',
+    'Met the innkeeper at dawn.',
+    'Paid the ferryman two silver.',
+    'Scout Hollow Keep before dawn.',
+    "Hunter's Mark cast on the ogre.",
+    'Afterwards, the guard let them pass.',
+    // Places whose names hold a role or creature word.
+    'The Dragon Gate is sealed.',
+    'The Merchant Quarter is closed.',
+    'The Guard Tower stands empty.',
+    "The King's Road lies north.",
   ];
 
   const people = [
@@ -27,12 +40,15 @@ describe('readsAsPerson (#1974)', () => {
     'Quillon Varr-Hesk, a cook.',
     'Quillon Varr-Hesk, a cook, gave the hero a brass thimble.',
     'Bram — a cook at the Gilded Ladle.',
+    'Bram, the cook.',
+    'Mira is a smuggler.',
     // A title only.
     'The Harbormaster wants the toll paid.',
     // A title with a name.
     'Sergeant Vance guards the gate',
     // A name at the end.
     'The cook here is Quillon.',
+    "The innkeeper's name is Bram.",
     // A one-word name as the subject.
     'Vola leads the choir.',
     // A lower-case title with a name.
