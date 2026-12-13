@@ -6,10 +6,8 @@
  * auth decision reads or writes: the key row (hash lookup, disabled, expiry by the DB clock,
  * `last_used_at`), the patch-notes category, the post's categories and the system author.
  *
- * Stubbed: `lib/supabase.js`, ONLY for the post write itself after auth has allowed it (insert,
- * update, delete and relation sync go through PostgREST, which the real-DB CI job does not run).
- * Every refusal is asserted to happen before the stub is touched (`supabaseWrites` stays empty).
- * `lib/auth.js` is stubbed to reject every user token, so a key cannot be confused with a user.
+ * PostgREST is stubbed for creation, user roles and reads. Key updates and deletes hit
+ * PostgreSQL directly. The auth stub accepts one user session and rejects other tokens.
  *
  * Keys are minted with the real `generateApiKey()`, the producer the ops doc uses.
  */
@@ -64,6 +62,7 @@ mock.module('../../../lib/auth.js', () => ({
 const supabaseWrites: Array<{ table: string; op: string; payload?: unknown }> = [];
 let stubPostId = '';
 let stubAuthorId = '';
+let hasBlogRole = true;
 
 function stubRow(): Record<string, unknown> {
   return {
@@ -99,6 +98,7 @@ function stubQuery(table: string): Record<string, unknown> {
   };
   query.single = async () => ({ data: stubRow(), error: null });
   query.maybeSingle = async () => {
+    if (!hasBlogRole) return { data: null, error: null };
     if (table === 'user_profiles') return { data: { blog_role: 'admin' }, error: null };
     if (table === 'blog_authors') return { data: { id: stubAuthorId }, error: null };
     return { data: null, error: null };
@@ -246,6 +246,7 @@ describeWithDb('blog post write routes: patch-notes API key (#1997)', () => {
     publishedPostId = await makePost([patchNotesCategoryId], 'published');
 
     await makeKey('pipeline', [PERMS.create, PERMS.update, PERMS.delete]);
+    await makeKey('createOnly', [PERMS.create]);
     await makeKey('updateOnly', [PERMS.update]);
     await makeKey('wildcard', ['*', 'create_release_post']);
     await makeKey('expired', [PERMS.create], { expired: true });
@@ -351,6 +352,61 @@ describeWithDb('blog post write routes: patch-notes API key (#1997)', () => {
     expect(supabaseWrites).toEqual([]);
   });
 
+  it('refuses PUT with a create-only key before changing the post', async () => {
+    const response = await call('PUT', `/v1/blog/posts/${patchNotesPostId}`, keys.createOnly.key, {
+      title: 'Forbidden edit',
+    });
+    expect(response.status).toBe(403);
+    const [post] = await sql`SELECT title FROM blog_posts WHERE id = ${patchNotesPostId}`;
+    expect(post.title).not.toBe('Forbidden edit');
+    expect(supabaseWrites).toEqual([]);
+  });
+
+  it('refuses a WorkOS user without a blog role or author row', async () => {
+    hasBlogRole = false;
+    try {
+      const response = await call('POST', '/v1/blog/posts', USER_TOKEN, scheduledBody([otherCategoryId]));
+      expect(response.status).toBe(403);
+      expect(supabaseWrites).toEqual([]);
+    } finally {
+      hasBlogRole = true;
+    }
+  });
+
+  it('returns 500 without a system author and creates nothing', async () => {
+    delete process.env.BLOG_SYSTEM_AUTHOR_ID;
+    try {
+      const response = await call(
+        'POST',
+        '/v1/blog/posts',
+        keys.pipeline.key,
+        scheduledBody([patchNotesCategoryId]),
+      );
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ error: 'Blog system author is not configured' });
+      expect(supabaseWrites).toEqual([]);
+    } finally {
+      process.env.BLOG_SYSTEM_AUTHOR_ID = authorId;
+    }
+  });
+
+  it('returns 500 without the patch-notes category and creates nothing', async () => {
+    await sql`UPDATE blog_categories SET slug = ${testId('hidden')} WHERE id = ${patchNotesCategoryId}`;
+    try {
+      const response = await call(
+        'POST',
+        '/v1/blog/posts',
+        keys.pipeline.key,
+        scheduledBody([patchNotesCategoryId]),
+      );
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ error: 'Patch-notes category is not configured' });
+      expect(supabaseWrites).toEqual([]);
+    } finally {
+      await sql`UPDATE blog_categories SET slug = 'patch-notes' WHERE id = ${patchNotesCategoryId}`;
+    }
+  });
+
   it('a wildcard or release-post key gets no blog write access', async () => {
     const response = await call(
       'POST',
@@ -417,25 +473,82 @@ describeWithDb('blog post write routes: patch-notes API key (#1997)', () => {
     expect(supabaseWrites).toEqual([]);
   });
 
+  it('rechecks published status when the publisher wins the row lock', async () => {
+    const id = await makePost([patchNotesCategoryId]);
+    const publisher = postgres(realDbUrl, { max: 1 });
+    let edit: Promise<Response> | undefined;
+    try {
+      await publisher.begin(async (tx) => {
+        await tx`
+          UPDATE blog_posts SET status = 'published', published_at = now()
+          WHERE id = ${id} AND status = 'scheduled'
+        `;
+        edit = call('PUT', `/v1/blog/posts/${id}`, keys.pipeline.key, { title: 'Too late' });
+        // Release the publisher lock only after the route is actually waiting for it.
+        const deadline = Date.now() + 3000;
+        while (Date.now() < deadline) {
+          const [blocked] = await tx`
+            SELECT 1 FROM pg_locks
+            WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+          `;
+          if (blocked) return;
+          await Bun.sleep(10);
+        }
+        throw new Error('Key update did not wait for the publisher');
+      });
+      expect((await edit)?.status).toBe(403);
+      const [post] = await sql`SELECT status, title FROM blog_posts WHERE id = ${id}`;
+      expect(post.status).toBe('published');
+      expect(post.title).not.toBe('Too late');
+      expect(supabaseWrites).toEqual([]);
+    } finally {
+      await publisher.end();
+    }
+  });
+
+  it('only changes tag membership for a successful scoped update', async () => {
+    const [tag] = await sql`
+      INSERT INTO blog_tags (name, slug) VALUES ('Release', ${testId('release')}) RETURNING id
+    `;
+    try {
+      const editTags = (id: string, tagIds: string[]) =>
+        call('PUT', `/v1/blog/posts/${id}`, keys.pipeline.key, { tagIds });
+      expect((await editTags(publishedPostId, [tag.id])).status).toBe(403);
+      expect((await editTags(otherPostId, [tag.id])).status).toBe(404);
+      expect((await editTags(patchNotesPostId, [tag.id])).status).toBe(200);
+      const rows = await sql`SELECT post_id FROM blog_post_tags WHERE tag_id = ${tag.id}`;
+      expect(rows.map((row) => row.post_id)).toEqual([patchNotesPostId]);
+      expect((await editTags(patchNotesPostId, [])).status).toBe(200);
+      expect(await sql`SELECT post_id FROM blog_post_tags WHERE tag_id = ${tag.id}`).toHaveLength(0);
+    } finally {
+      await sql`DELETE FROM blog_tags WHERE id = ${tag.id}`;
+    }
+  });
+
   it('a valid key can edit and pull a patch-notes post', async () => {
     const edit = await call('PUT', `/v1/blog/posts/${patchNotesPostId}`, keys.pipeline.key, {
       title: 'Patch Notes: December 13 (fixed)',
       status: 'draft',
+      metadata: { version: 2 },
+      seoKeywords: ['release', 'notes'],
+      categoryIds: [patchNotesCategoryId],
     });
     expect(edit.status).toBe(200);
-    expect(supabaseWrites).toContainEqual({
-      table: 'blog_posts',
-      op: 'update',
-      payload: expect.objectContaining({
-        title: 'Patch Notes: December 13 (fixed)',
-        status: 'draft',
-      }),
+    const [post] = await sql`
+      SELECT title, status, metadata, seo_keywords FROM blog_posts WHERE id = ${patchNotesPostId}
+    `;
+    expect(post).toMatchObject({
+      title: 'Patch Notes: December 13 (fixed)',
+      status: 'draft',
+      metadata: { version: 2 },
+      seo_keywords: ['release', 'notes'],
     });
 
-    supabaseWrites.length = 0;
     const remove = await call('DELETE', `/v1/blog/posts/${patchNotesPostId}`, keys.pipeline.key);
     expect(remove.status).toBe(204);
-    expect(supabaseWrites).toContainEqual({ table: 'blog_posts', op: 'delete' });
+    expect(await sql`SELECT id FROM blog_posts WHERE id = ${patchNotesPostId}`).toHaveLength(0);
+    expect(await sql`SELECT post_id FROM blog_post_categories WHERE post_id = ${patchNotesPostId}`).toHaveLength(0);
+    expect(supabaseWrites).toEqual([]);
   });
 
   it('a valid key cannot touch categories or media', async () => {
@@ -496,11 +609,11 @@ describeWithDb('blog post write routes: patch-notes API key (#1997)', () => {
       status: 'draft',
     });
     expect(pull.status).toBe(200);
-    expect(supabaseWrites).toContainEqual({
-      table: 'blog_posts',
-      op: 'update',
-      payload: expect.objectContaining({ status: 'draft', published_at: null }),
-    });
+    const [post] = await sql`
+      SELECT status, published_at FROM blog_posts WHERE id = ${publishedPostId}
+    `;
+    expect(post).toMatchObject({ status: 'draft', published_at: null });
+    expect(supabaseWrites).toEqual([]);
   });
 
   it('a signed-in blog admin still writes through the user path, unchanged', async () => {

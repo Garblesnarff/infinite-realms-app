@@ -136,26 +136,52 @@ export function isPatchNotesOnly(
   return categoryIds?.length === 1 && categoryIds[0] === patchNotesCategoryId;
 }
 
-/**
- * The post's status when it exists and its only category is patch-notes; null otherwise (missing,
- * uncategorised, or in any other category), which the routes answer as 404.
- */
-export async function findPatchNotesPostStatus(
+function patchNotesScope(postId: string, categoryId: string) {
+  return sql`bp.id = ${postId}
+    AND (SELECT array_agg(DISTINCT category_id) FROM blog_post_categories
+          WHERE post_id = bp.id) = ARRAY[${categoryId}::uuid]
+    AND EXISTS (SELECT 1 FROM blog_categories
+                 WHERE id = ${categoryId} AND slug = ${PATCH_NOTES_CATEGORY_SLUG})`;
+}
+
+export async function updatePatchNotesPost(
   postId: string,
-  patchNotesCategoryId: string,
-): Promise<string | null> {
-  if (!isUuid(postId)) return null;
-  const rows = await sql<{ status: string; category_ids: string[] | null }[]>`
-    SELECT bp.status,
-           array_remove(array_agg(DISTINCT bpc.category_id), NULL) AS category_ids
-      FROM blog_posts bp
-      LEFT JOIN blog_post_categories bpc ON bpc.post_id = bp.id
-     WHERE bp.id = ${postId}
-     GROUP BY bp.id, bp.status
+  categoryId: string,
+  fields: Record<string, unknown>,
+  pullsLivePost: boolean,
+  tagIds?: string[],
+): Promise<200 | 403 | 404> {
+  if (!isUuid(postId)) return 404;
+  const scope = patchNotesScope(postId, categoryId);
+  // The publisher can win the row lock. PostgreSQL rechecks the status on the updated row.
+  // The category cannot change. Only a successful UPDATE may change tag membership.
+  const [result] = await sql`
+    WITH changed AS (
+      UPDATE blog_posts bp SET ${sql({ ...fields, updated_at: new Date() })}
+       WHERE ${scope} AND (bp.status <> 'published' OR ${pullsLivePost})
+       RETURNING bp.id
+    ), removed AS (
+      DELETE FROM blog_post_tags t USING changed
+       WHERE t.post_id = changed.id AND ${tagIds !== undefined}
+         AND NOT (t.tag_id = ANY(${tagIds ?? []}::uuid[]))
+    ), added AS (
+      INSERT INTO blog_post_tags (post_id, tag_id)
+      SELECT changed.id, unnest(${tagIds ?? []}::uuid[]) FROM changed
+      ON CONFLICT DO NOTHING
+    )
+    SELECT EXISTS (SELECT FROM changed) AS updated,
+           EXISTS (SELECT FROM blog_posts bp WHERE ${scope}) AS in_scope
   `;
-  const row = rows[0];
-  if (!row || !isPatchNotesOnly(row.category_ids ?? undefined, patchNotesCategoryId)) return null;
-  return row.status;
+  return result.updated ? 200 : result.in_scope ? 403 : 404;
+}
+
+export async function deletePatchNotesPost(postId: string, categoryId: string): Promise<boolean> {
+  if (!isUuid(postId)) return false;
+  // Both relation tables cascade on deletion of the post.
+  const rows = await sql`
+    DELETE FROM blog_posts bp WHERE ${patchNotesScope(postId, categoryId)} RETURNING bp.id
+  `;
+  return rows.length === 1;
 }
 
 /**
