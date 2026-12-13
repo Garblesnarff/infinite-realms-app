@@ -173,4 +173,19 @@ describeWithDb('blog scheduled publisher (#1997)', () => {
     await publisher.runBlogPublishTick();
     expect((await readPost(id)).status).toBe('published');
   });
+
+  test('a tick started while another is running does nothing', async () => {
+    let release: () => void = () => {};
+    let secondCalled = false;
+    const first = publisher.runBlogPublishTick(
+      () => new Promise<void>((resolve) => (release = resolve)),
+    );
+    await publisher.runBlogPublishTick(async () => {
+      secondCalled = true;
+    });
+    release();
+    await first;
+
+    expect(secondCalled).toBe(false);
+  });
 });

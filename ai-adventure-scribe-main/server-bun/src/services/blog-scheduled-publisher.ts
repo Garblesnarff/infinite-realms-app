@@ -36,6 +36,7 @@ export const BLOG_PUBLISH_INTERVAL_MS = 5 * 60 * 1000;
 export interface PublishedBlogPost {
   id: string;
   slug: string;
+  /** `published_at` exactly as the database returned it (timestamptz text). */
   publishedAt: string;
 }
 
@@ -58,10 +59,12 @@ export async function publishDueBlogPosts(): Promise<PublishedBlogPost[]> {
     RETURNING id, slug, published_at
   `);
 
+  // No parsing here: this runs after the UPDATE committed, so nothing may throw before the
+  // publish lines are logged.
   const published = Array.from(rows, (row) => ({
     id: row.id,
     slug: row.slug,
-    publishedAt: new Date(row.published_at).toISOString(),
+    publishedAt: String(row.published_at),
   }));
 
   for (const post of published) {
