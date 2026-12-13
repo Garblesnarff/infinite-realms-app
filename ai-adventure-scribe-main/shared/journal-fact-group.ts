@@ -9,108 +9,127 @@
  * table.
  */
 
+import {
+  CREATURES,
+  LEADING_NOT_A_NAME,
+  NOT_A_PERSON_SUBJECT,
+  PERSON_ROLES,
+  PERSON_VERBS,
+} from './journal-person-words';
+
 const NAME_WORD = /^[\p{Lu}][\p{Ll}]+(?:-[\p{Lu}][\p{Ll}]+)*$/u;
 
-/** First words that start an action or an event, not a person's name. */
-const LEADING_NOT_A_NAME = new Set([
-  'a',
-  'an',
-  'the',
-  'he',
-  'she',
-  'they',
-  'we',
-  'i',
-  'it',
-  'you',
-  'his',
-  'her',
-  'their',
-  'its',
-  'our',
-  'fire',
-  'attack',
-  'loose',
-  'cast',
-  'strike',
-  'shoot',
-  'charge',
-  'dodge',
-  'hide',
-  'sneak',
-  'open',
-  'search',
-  'look',
-  'take',
-  'give',
-  'ask',
-  'tell',
-  'run',
-  'go',
-  'walk',
-  'move',
-  'talk',
-  'speak',
-  'use',
-  'drink',
-  'draw',
-  'aim',
-  'throw',
-  'push',
-  'pull',
-  'climb',
-  'jump',
-  'wait',
-  'flee',
-  'help',
-  'check',
-  'grab',
-  'read',
-  'light',
-  'drop',
-  'rest',
-  'knock',
-  'pick',
-  'unlock',
-  'call',
-  'shout',
-  'ready',
-  'equip',
-  'try',
-  'swing',
-  'stab',
-  'slash',
-  'hit',
-  'kill',
-  'roll',
-  'turn',
-  'enter',
-  'leave',
-  'follow',
-  'chase',
-  'escape',
-  'break',
-  'kick',
-  'barge',
-  'force',
-]);
+/** Leading words that may sit in front of a role noun: "the", "Old Mother Cairn". */
+const DETERMINERS = new Set(['the', 'a', 'an']);
+const ADJECTIVES_BEFORE_TITLE = new Set(['old', 'young', 'elder']);
 
-function wordsOf(content: string): string[] {
-  return content
-    .trim()
-    .replace(/^[\u201C"']+/, '')
-    .split(/[^\p{L}\p{M}'’\u2019-]+/u)
-    .filter((word) => word.length > 0);
+type Token = { text: string; lower: string; isWord: boolean };
+
+function tokensOf(content: string): Token[] {
+  const matches =
+    content
+      .trim()
+      .replace(/^[\u201C"']+/, '')
+      .match(/[\p{L}\p{M}][\p{L}\p{M}'\u2019-]*|\d+|[,;:\u2014\u2013]|(?<=\s)-(?=\s)/gu) ?? [];
+  return matches.map((text) => ({
+    text,
+    lower: text.toLowerCase(),
+    isWord: /^[\p{L}\p{M}]/u.test(text),
+  }));
 }
 
-/** A memory names a person when it names someone, not when it starts with a command. */
+function isPossessive(token: Token | undefined): boolean {
+  return !!token && /['\u2019]s?$/u.test(token.text);
+}
+
+/** A capitalised word that is not a possessive ("Mira's ring" names the ring). */
+function isName(token: Token | undefined): boolean {
+  return !!token && NAME_WORD.test(token.text) && !isPossessive(token);
+}
+
+function bareLower(token: Token): string {
+  return token.lower.replace(/['\u2019]s?$/u, '');
+}
+
+function isRole(token: Token | undefined): boolean {
+  if (!token) return false;
+  const word = bareLower(token);
+  return PERSON_ROLES.has(word) || CREATURES.has(word);
+}
+
+/** A role noun within the next few words, before the clause ends: ", a half-orc cook". */
+function roleFollows(tokens: Token[], from: number, within = 4): boolean {
+  for (let i = from; i < tokens.length && i < from + within; i += 1) {
+    const token = tokens[i];
+    if (!token?.isWord) return false;
+    if (isRole(token)) return true;
+  }
+  return false;
+}
+
+/** "Old Mother Cairn", "the Harbormaster", "The cook here", "The dragon Vorlath". */
+function titleOrRoleAsSubject(tokens: Token[]): boolean {
+  let i = 0;
+  const hasDeterminer = DETERMINERS.has(tokens[i]?.lower ?? '');
+  if (hasDeterminer) i += 1;
+  if (ADJECTIVES_BEFORE_TITLE.has(tokens[i]?.lower ?? '')) i += 1;
+  // One plain adjective after "the": "The gruff harbormaster".
+  const plain = tokens[i];
+  if (
+    hasDeterminer &&
+    plain &&
+    !isRole(plain) &&
+    plain.text === plain.lower &&
+    isRole(tokens[i + 1])
+  ) {
+    i += 1;
+  }
+  const head = tokens[i];
+  if (!head) return false;
+  const word = bareLower(head);
+  if (isPossessive(head) && !PERSON_ROLES.has(word)) return false;
+  if (CREATURES.has(word)) return isName(tokens[i + 1]);
+  if (!PERSON_ROLES.has(word)) return false;
+  return hasDeterminer || isName(tokens[i + 1]);
+}
+
+/** "Quillon Varr-Hesk, a cook.", "Grimtooth the goblin", "Vola leads the choir." */
+function nameAsSubject(tokens: Token[]): boolean {
+  const first = tokens[0];
+  if (!first || !isName(first)) return false;
+  if (LEADING_NOT_A_NAME.has(first.lower) || NOT_A_PERSON_SUBJECT.has(first.lower)) return false;
+  let i = 1;
+  while (isName(tokens[i])) i += 1;
+  const next = tokens[i];
+  if (!next) return false;
+  if (!next.isWord || next.lower === 'the' || next.lower === 'is' || next.lower === 'was') {
+    return roleFollows(tokens, i + 1);
+  }
+  return PERSON_VERBS.has(next.lower);
+}
+
+/** "The innkeeper's name is Bram." */
+function nameIsGiven(tokens: Token[]): boolean {
+  return tokens.some(
+    (token, i) =>
+      token.lower === 'name' &&
+      (tokens[i + 1]?.lower === 'is' || tokens[i + 1]?.lower === 'was') &&
+      isName(tokens[i + 2]),
+  );
+}
+
+/**
+ * A memory is about a person only when it has a person pattern: a name with a
+ * role, a title or role noun as the subject, or a name as the subject of a
+ * person's verb. The capital on a sentence's first word proves nothing, a
+ * capital after a preposition or in a possessive ("for Mira's ring", "over the
+ * Hollow Keep") is not a person, and "The Gates of Basalt are sealed." is a
+ * place. A line that is not clear is not a person, so it stays in Plot.
+ */
 export function readsAsPerson(content: string): boolean {
-  const words = wordsOf(content);
-  if (words.length === 0) return false;
-  if (words.slice(1).some((word) => NAME_WORD.test(word))) return true;
-  const first = words[0] ?? '';
-  if (!NAME_WORD.test(first)) return false;
-  return !LEADING_NOT_A_NAME.has(first.toLowerCase());
+  const tokens = tokensOf(content);
+  if (tokens.length === 0) return false;
+  return titleOrRoleAsSubject(tokens) || nameAsSubject(tokens) || nameIsGiven(tokens);
 }
 
 /**

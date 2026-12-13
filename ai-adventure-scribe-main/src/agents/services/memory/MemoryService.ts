@@ -120,7 +120,17 @@ Extract 1-4 key memories in this JSON format. The "type" field is exactly one of
       "session_id": "${context.sessionId}",
       "type": "npc",
       "category": "brief category",
-      "content": "concise memory description",
+      "content": "a named person and who they are",
+      "importance": 1-10,
+      "emotional_tone": "peaceful|mysterious|foreboding|intense|triumphant|humorous|melancholy|neutral",
+      "quote": "exact phrase from the CONVERSATION above that contains the names/dates in this memory",
+      "metadata": {}
+    },
+    {
+      "session_id": "${context.sessionId}",
+      "type": "plot_point",
+      "category": "brief category",
+      "content": "an action or an event",
       "importance": 1-10,
       "emotional_tone": "peaceful|mysterious|foreboding|intense|triumphant|humorous|melancholy|neutral",
       "quote": "exact phrase from the CONVERSATION above that contains the names/dates in this memory",
