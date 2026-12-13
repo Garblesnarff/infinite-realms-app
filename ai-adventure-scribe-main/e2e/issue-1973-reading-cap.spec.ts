@@ -55,16 +55,26 @@ for (const { width, height } of [
       const line = element.querySelector('div, p') ?? element;
       line.textContent = text.repeat(3);
     }, LONG_LINE);
-    const { ch, lineWidth } = await bubble.evaluate((element) => {
+    const { ch, lineWidth, available } = await bubble.evaluate((element) => {
       const style = getComputedStyle(element);
       const context = document.createElement('canvas').getContext('2d')!;
       context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
       const line = element.querySelector('div, p') ?? element;
-      return { ch: context.measureText('0').width, lineWidth: line.getBoundingClientRect().width };
+      const row = element.parentElement ?? element;
+      return {
+        ch: context.measureText('0').width,
+        lineWidth: line.getBoundingClientRect().width,
+        available: row.getBoundingClientRect().width,
+      };
     });
-    const cap = 85 * ch;
-    expect(lineWidth, 'DM line is at least 95% of 85ch').toBeGreaterThanOrEqual(cap * 0.95);
-    expect(lineWidth, 'DM line is at most 102% of 85ch').toBeLessThanOrEqual(cap * 1.02);
+    // The line is the smaller of 85ch and the room the story box leaves (narrow windows have less room).
+    const expected = Math.min(85 * ch, available);
+    expect(lineWidth, 'DM line is at least 95% of min(85ch, room)').toBeGreaterThanOrEqual(
+      expected * 0.95,
+    );
+    expect(lineWidth, 'DM line is at most 102% of min(85ch, room)').toBeLessThanOrEqual(
+      expected * 1.02,
+    );
     await page.screenshot({
       path: test.info().outputPath('reading-cap.png'),
       animations: 'disabled',
