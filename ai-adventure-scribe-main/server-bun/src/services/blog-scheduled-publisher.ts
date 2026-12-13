@@ -97,9 +97,11 @@ export async function runBlogPublishTick(
   try {
     await publish();
   } catch (error) {
+    // Name and code only: a Postgres message can quote row values.
     logger.error({
       msg: 'BLOG_SCHEDULED_PUBLISH_FAILED',
-      error: error instanceof Error ? error.message : String(error),
+      errorName: error instanceof Error ? error.name : typeof error,
+      code: (error as { code?: unknown } | null)?.code ?? null,
     });
   } finally {
     publishInFlight = false;
@@ -107,11 +109,25 @@ export async function runBlogPublishTick(
 }
 
 /**
+ * Off switch: `BLOG_SCHEDULED_PUBLISH=0` (or `false`/`off`) stops the job from starting, with no
+ * code change. Anything else, including unset, leaves it on. Read when the server starts.
+ */
+export function isBlogScheduledPublishEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  const value = env.BLOG_SCHEDULED_PUBLISH?.trim().toLowerCase();
+  return !(value === '0' || value === 'false' || value === 'off');
+}
+
+/**
  * Start the publisher: one tick now, so posts that came due while the server was down publish at
  * boot, then one every `BLOG_PUBLISH_INTERVAL_MS`. Started from `index.ts` beside the other
- * sweeps, and not on the deploy standby, so no host cron is needed.
+ * sweeps, and not on the deploy standby, so no host cron is needed. Returns null, and starts
+ * nothing, when `BLOG_SCHEDULED_PUBLISH` turns the job off.
  */
-export function startBlogScheduledPublisher(): ReturnType<typeof setInterval> {
+export function startBlogScheduledPublisher(): ReturnType<typeof setInterval> | null {
+  if (!isBlogScheduledPublishEnabled()) {
+    logger.info({ msg: 'BLOG_SCHEDULED_PUBLISH_DISABLED', env: 'BLOG_SCHEDULED_PUBLISH' });
+    return null;
+  }
   void runBlogPublishTick();
   const interval = setInterval(() => void runBlogPublishTick(), BLOG_PUBLISH_INTERVAL_MS);
   if (typeof interval.unref === 'function') interval.unref();
