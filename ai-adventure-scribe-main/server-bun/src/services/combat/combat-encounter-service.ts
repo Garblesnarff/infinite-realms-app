@@ -519,19 +519,10 @@ export class CombatEncounterService {
           : null;
         const maxHp = scaled ? scaled.maxHp : rawMaxHp;
         const currentHp = scaled ? scaled.currentHp : rawCurrentHp;
-        const resolvedAttackProfile =
-          scaled?.attackProfile ?? npcFallback?.profile ?? monster?.attackProfile ?? null;
-        const sceneAttackMayOverride = Boolean(
-          sceneResolution.attackProfile &&
-          !npcFallback &&
-          (!resolvedAttackProfile ||
-            resolvedAttackProfile.source === 'derived' ||
-            resolvedAttackProfile.source === 'generic'),
-        );
+        // Scene details enter through npcFallback only. Even a derived attack belongs
+        // to the resolved stat block when the creature has one.
         const attackProfile =
-          sceneAttackMayGround && sceneAttackMayOverride && sceneResolution.attackProfile
-            ? sceneResolution.attackProfile
-            : resolvedAttackProfile;
+          scaled?.attackProfile ?? npcFallback?.profile ?? monster?.attackProfile ?? null;
 
         if (!input.characterId && participantName === UNKNOWN_CREATURE) {
           logger.warn({
@@ -541,12 +532,7 @@ export class CombatEncounterService {
           });
         }
 
-        if (
-          sceneAttackMayGround &&
-          sceneAttackMayOverride &&
-          sceneResolution.attackProfile &&
-          attackProfile === sceneResolution.attackProfile
-        ) {
+        if (npcFallback && sceneResolution.attackProfile) {
           logger.info({
             msg: 'NPC_LOADOUT_GROUNDED',
             encounterId: encounter.id,

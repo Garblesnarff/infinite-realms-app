@@ -193,14 +193,14 @@ const STONE_GOLEM = {
   damageType: 'bludgeoning',
 };
 
-/** A bible creature in the shape bibles actually ship: HP and AC, abilities as prose. */
-const GLUTEN_GOLEM_CHUNK = [
-  '**Gluten Golem**',
-  '',
-  '**HP:** 90 **AC:** 14 **Speed:** 30ft',
-  '',
-  '**Abilities:** Rising Dough — the golem swells when heated.',
-].join('\n');
+// The Eternal Feast at content ec6a1ff9, before its explicit Attack line.
+const GLUTEN_GOLEM_CHUNK = `### 1. Gluten Golem (CR 5)
+**HP:** 90 **AC:** 14 **Speed:** 30ft
+**Abilities:**
+*   *Rising Dough:* At start of turn, regains 10 HP and grows one size category (Max Huge).
+*   *Sticky Grasp:* On hit, target is restrained (Str DC 15).`;
+
+const SCENE_ATTACK = 'Sonic Screech: Cone 30ft. 4d6 thunder damage.';
 
 /**
  * The same creature, but with an attack line authored. Used only for the precedence test.
@@ -431,6 +431,7 @@ describeWithDb('monsters attack with their own numbers', () => {
           encounterId: '',
           name: NAMES.glutenGolem,
           monsterId: 'gluten_golem_01',
+          sceneDescription: SCENE_ATTACK,
           initiativeModifier: 0,
         },
         {
@@ -440,7 +441,12 @@ describeWithDb('monsters attack with their own numbers', () => {
           initiativeModifier: 0,
         },
         // No monsterId and no bible entry: DM improvisation that resolves nowhere.
-        { encounterId: '', name: NAMES.improvised, initiativeModifier: 0 },
+        {
+          encounterId: '',
+          name: NAMES.improvised,
+          initiativeModifier: 0,
+          sceneDescription: SCENE_ATTACK,
+        },
         // Name-only bible NPC with an authored block, and one whose bio has none.
         { encounterId: '', name: NAMES.reeves, initiativeModifier: 0 },
         { encounterId: '', name: NAMES.quill, initiativeModifier: 0 },
@@ -564,6 +570,13 @@ describeWithDb('monsters attack with their own numbers', () => {
     // The shortfall is stated rather than hidden: the golem should make two slams a turn.
     expect(String(logged!.multiattackNotExpressed)).toContain('two slam attacks');
     expect(logged!.unsupportedActions).toContain('Slow (saving-throw ability)');
+  });
+
+  test('scene text supplies an attack name only for a seat without a stat block', async () => {
+    const golem = await storedProfile(ids.glutenGolem);
+    const improvised = await storedProfile(ids.improvised);
+    expect(golem?.attacks).toMatchObject([{ name: 'strike', damageType: 'bludgeoning' }]);
+    expect(improvised?.attacks).toMatchObject([{ name: 'Sonic Screech', damageType: 'thunder' }]);
   });
 
   test('a campaign creature with HP and no attack line gets a derived attack, logged as derived', async () => {
