@@ -6,11 +6,14 @@ import type { ActionOption } from '@/utils/parseMessageOptions';
 import { ActionOptions } from '@/components/game/ActionOptions';
 import { useCombat } from '@/contexts/CombatContext';
 import { useCombatLegalActions } from '@/features/game-session/hooks/use-combat-legal-actions';
+import logger from '@/lib/logger';
 import {
   hasPendingCombatEntryConfirmation,
   onCombatEntryConfirmationPendingChange,
 } from '@/services/combat/combat-entry-confirmation-bridge';
-import { createPlayerMessageFromOption } from '@/utils/parseMessageOptions';
+import { playerOptionForDisplay } from '@/utils/parseMessageOptions';
+
+const MAX_STORY_OPTIONS = 3;
 
 interface DynamicOptionsSectionProps {
   options: ActionOption[];
@@ -71,8 +74,14 @@ export const DynamicOptionsSection: React.FC<DynamicOptionsSectionProps> = React
     // A greyed Cast row is a description on the action bar, not a numbered choice (#1171).
     // The same filter feeds the click, so a later chip keeps the action it names.
     const choosableActions = useMemo(() => actions.filter((action) => !action.narrated), [actions]);
+    React.useEffect(() => {
+      if (!showCombatMenu && isLatest && options.length > MAX_STORY_OPTIONS) {
+        logger.info('[DynamicOptionsSection] Extra story options', { count: options.length });
+      }
+    }, [showCombatMenu, isLatest, options.length]);
+
     const renderedOptions = useMemo<ActionOption[]>(() => {
-      if (!showCombatMenu) return options;
+      if (!showCombatMenu) return options.slice(0, MAX_STORY_OPTIONS).map(playerOptionForDisplay);
       if (!isPlayerTurn) return [];
       return choosableActions.map((action, index) => ({
         id: `combat-${action.type}-${index}`,
@@ -105,8 +114,7 @@ export const DynamicOptionsSection: React.FC<DynamicOptionsSectionProps> = React
       // An open tray owns the turn. A click must not send, and must not run an engine action.
       if (rollTrayOpen || fightPromptOpen) return;
       if (!showCombatMenu || !encounter?.id) {
-        const text = createPlayerMessageFromOption(option);
-        await onOptionSelect(text);
+        await onOptionSelect(option.text);
         return;
       }
       const action = choosableActions[option.number - 1];

@@ -202,16 +202,17 @@ describe('option clicks send immediately while preserving the roll guard (#1407)
       .mockRejectedValueOnce(new Error('send failed'))
       .mockResolvedValue(undefined);
     renderStory(onSendFullMessage);
-    const [first, second] = parsedOptions;
+    const [first] = parsedOptions;
+    const second = 'Carefully whisk the liquid, using my Sleight of Hand.';
 
     await user.click(await screen.findByRole('button', { name: `Option 1 - ${first.text}` }));
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: `Option 2 - ${second.text}` })).not.toBeDisabled(),
+      expect(screen.getByRole('button', { name: `Option 2 - ${second}` })).not.toBeDisabled(),
     );
     expect(screen.getByRole('button', { name: `Option 1 - ${first.text}` })).not.toBeDisabled();
 
-    await user.click(screen.getByRole('button', { name: `Option 2 - ${second.text}` }));
+    await user.click(screen.getByRole('button', { name: `Option 2 - ${second}` }));
     await waitFor(() => expect(onSendFullMessage).toHaveBeenCalledTimes(2));
-    expect(onSendFullMessage).toHaveBeenLastCalledWith(createPlayerMessageFromOption(second));
+    expect(onSendFullMessage).toHaveBeenLastCalledWith(second);
   });
 });

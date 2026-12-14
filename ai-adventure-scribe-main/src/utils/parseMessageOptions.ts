@@ -23,7 +23,6 @@ export interface ParsedMessage {
   hasOptions: boolean;
 }
 
-import logger from '@/lib/logger';
 import { cleanupPlainNarrativeText } from '@/utils/narrative-text-cleanup';
 import { normalizeAssetTagsInContent } from '@/utils/normalize-asset-tags';
 
@@ -359,12 +358,16 @@ function convertToFirstPerson(text: string): string {
  */
 export function createPlayerMessageFromOption(option: ActionOption): string {
   // Remove numbering and formatting for the player's choice
-  let cleaned = option.text.replace(/^\d+\.\s*/, '').trim();
-  logger.debug('[parseMessageOptions] Original option text:', cleaned);
+  return convertToFirstPerson(option.text.replace(/^\d+\.\s*/, '').trim());
+}
 
-  // Convert from second person to first person
-  cleaned = convertToFirstPerson(cleaned);
-  logger.debug('[parseMessageOptions] Converted to first person:', cleaned);
+export function playerOptionForDisplay(option: ActionOption): ActionOption {
+  const text = createPlayerMessageFromOption(option);
+  if (!option.title) return { ...option, text };
 
-  return cleaned;
+  // Keep the sentence context for pronouns that cross the bold label boundary.
+  const title = convertToFirstPerson(option.title);
+  if (!text.startsWith(title)) return { ...option, text, title: undefined, description: undefined };
+  const description = text.slice(title.length).replace(/^[\s,—–-]+/, '');
+  return { ...option, text, title, description };
 }
