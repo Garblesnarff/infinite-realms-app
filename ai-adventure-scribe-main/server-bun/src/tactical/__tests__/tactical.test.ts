@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { planApproach } from '../approach';
 import {
   checkLineOfSight,
   findPath,
@@ -8,6 +9,7 @@ import {
   getDistance,
   getValidMoves,
   moveEntity,
+  resetMovement,
 } from '../engine';
 import { generateMap, validateGeneratedMap } from '../generator';
 import { mapToAscii } from '../serialize';
@@ -259,6 +261,102 @@ describe('tactical engine', () => {
 });
 
 describe('serialization and generator', () => {
+  // #2016: the hero starts in the corner at (1,1) and these templates put a blocker at (3,3).
+  // A Huge (3x3) token had no square within 5 ft of the hero, closed to 15 ft, and never
+  // attacked. Every placed enemy must be able to walk to a square from which it can strike.
+  it('a Huge enemy can always walk into melee with the hero (#2016)', () => {
+    for (const environment of [
+      'dungeon_room',
+      'tavern',
+      'forest_clearing',
+      'road',
+      'ruins',
+      'ship_deck',
+      'open_field',
+      'cave',
+    ] as const)
+      for (const size of ['small', 'medium', 'large'] as const)
+        for (const seed of [1, 2, 3, 7, 19]) {
+          const map = generateMap({
+            environment,
+            size,
+            seed,
+            pcEntities: [
+              {
+                id: 'hero',
+                x: 0,
+                y: 0,
+                size: 'medium',
+                type: 'pc',
+                speedFeet: 30,
+                movementRemaining: 30,
+              },
+            ],
+            enemyEntities: [
+              {
+                id: 'devil',
+                x: 0,
+                y: 0,
+                size: 'huge',
+                type: 'monster',
+                speedFeet: 40,
+                movementRemaining: 40,
+              },
+            ],
+          });
+          const devil = map.entities.find((entity) => entity.id === 'devil')!;
+          const hero = map.entities.find((entity) => entity.id === 'hero')!;
+          let inReach = getDistance(devil, hero) <= 5;
+          for (let round = 1; round <= 5 && !inReach; round += 1) {
+            resetMovement(map, 'devil');
+            const plan = planApproach(map, 'devil', 'hero', 5)!;
+            expect(plan.pathCostFeet, `${environment}/${size}/${seed}`).not.toBeNull();
+            expect(moveEntity(map, 'devil', plan.destination.x, plan.destination.y).success).toBe(
+              true,
+            );
+            inReach = plan.inReach;
+          }
+          expect(inReach, `${environment}/${size}/${seed}`).toBe(true);
+          expect(validateGeneratedMap(map).entitiesValid).toBe(true);
+        }
+  });
+  it('does not dig walls for an enemy that is only waiting behind another enemy (#2016)', () => {
+    // Three Medium guards in a corridor: the rear two stand behind the first, which moves on its
+    // own turn. The footprint check must not read the front guard as a wall and dig a lane.
+    const enemies = ['a', 'b', 'c'].map((id) => ({
+      id,
+      x: 0,
+      y: 0,
+      size: 'medium' as const,
+      type: 'monster' as const,
+      speedFeet: 30,
+      movementRemaining: 30,
+    }));
+    const map = generateMap({
+      environment: 'corridor',
+      size: 'small',
+      seed: 1,
+      enemyPlacement: 'guarding',
+      pcEntities: [
+        {
+          id: 'hero',
+          x: 0,
+          y: 0,
+          size: 'medium',
+          type: 'pc',
+          speedFeet: 30,
+          movementRemaining: 30,
+        },
+      ],
+      enemyEntities: enemies,
+    });
+    const wallsOffTheCorridor = map.cells.flatMap((row, y) =>
+      row.filter((cell, x) => y > 0 && y < 3 && x > 0 && x < map.width - 1 && cell.blocksMovement),
+    );
+    expect(wallsOffTheCorridor).toHaveLength((map.width - 2) * 2);
+    expect(map.cells[3]![4]!.blocksMovement).toBe(true);
+    expect(map.cells[3]![5]!.blocksMovement).toBe(true);
+  });
   it('is seeded, connected, and keeps ASCII/digest compact', () => {
     const spec = { environment: 'cave' as const, size: 'medium' as const, seed: 42 };
     const a = generateMap(spec),

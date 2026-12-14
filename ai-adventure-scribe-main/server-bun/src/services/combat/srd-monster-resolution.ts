@@ -1,3 +1,4 @@
+import { boardSpeedFeet } from './creature-board-speed.js';
 import {
   parseSrdActions,
   type SrdActionEntry,
@@ -147,10 +148,14 @@ const findNearMissEntry = (monsterId: string): CatalogEntry | null => {
 };
 
 /** SRD speeds are display strings ("30 ft.", "40 ft. swim"); combat needs the number. */
-const walkSpeedFeet = (speed: Record<string, string> | undefined): number => {
-  const match = /(\d+)/.exec(speed?.walk ?? '');
-  return match ? Number(match[1]) : GENERIC_NPC_STATS.speed;
+const speedFeet = (value: string | undefined): number | undefined => {
+  const match = /(\d+)/.exec(value ?? '');
+  return match ? Number(match[1]) : undefined;
 };
+
+const boardSpeedFromSrd = (speed: Record<string, string> | undefined): number =>
+  boardSpeedFeet({ walk: speedFeet(speed?.walk), fly: speedFeet(speed?.fly) }) ??
+  GENERIC_NPC_STATS.speed;
 
 const tacticalSize = (size: string | undefined): EntitySize => {
   const normalized = size?.toLowerCase();
@@ -279,7 +284,7 @@ export function resolveSrdMonsterStats(
     size: tacticalSize(entry.size),
     armorClass: Number(entry.armorClass ?? GENERIC_NPC_STATS.armorClass),
     maxHp: Math.max(1, Number(entry.hitPoints ?? GENERIC_NPC_STATS.maxHp)),
-    speed: walkSpeedFeet(entry.speed),
+    speed: boardSpeedFromSrd(entry.speed),
     initiativeModifier: abilityModifier(Number.isFinite(dexterity) ? dexterity : 10),
     damageResistances: entry.resistances ?? [],
     damageImmunities: entry.immunities ?? [],

@@ -110,6 +110,18 @@ describe('resolveSrdMonsterStats', () => {
   });
 });
 
+describe('board speed (#2016)', () => {
+  test('an SRD creature with no walking speed moves on its fly speed, not 0', () => {
+    expect(resolveSrdMonsterStats(null, 'Ghost')?.speed).toBe(40);
+    expect(resolveSrdMonsterStats(null, "Will-o'-Wisp")?.speed).toBe(50);
+  });
+
+  test('a creature that walks keeps its walking speed', () => {
+    expect(resolveSrdMonsterStats(null, 'Stirge')?.speed).toBe(10);
+    expect(resolveSrdMonsterStats(null, 'Bandit')?.speed).toBe(30);
+  });
+});
+
 describe('near-miss matching', () => {
   beforeEach(() => {
     warn.mockClear();
