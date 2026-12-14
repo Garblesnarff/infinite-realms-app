@@ -54,6 +54,7 @@ vi.mock('@/services/user-data-api', () => ({
     createCharacter: vi.fn(),
     listCharacters: vi.fn(),
     listSessions: vi.fn(),
+    fetchSessionCompletionState: vi.fn(),
   },
 }));
 
@@ -78,6 +79,8 @@ describe('useCharacterSelection', () => {
       return { data: null, isLoading: false };
     });
     (userDataApi.listSessions as Mock).mockResolvedValue([]);
+    // #2015: no saved session is a finished one-shot unless a test says so.
+    (userDataApi.fetchSessionCompletionState as Mock).mockResolvedValue(null);
   });
 
   it('initializes correctly', () => {
@@ -378,6 +381,85 @@ describe('useCharacterSelection', () => {
       });
 
       expect(result.current.playthroughChoices).toHaveLength(2);
+      expect(seedStarterCharacter).not.toHaveBeenCalled();
+      expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it('#2015: a hero whose latest session finished the one-shot starts a new playthrough', async () => {
+      mockStarterLink('starter-1');
+      (userDataApi.listSessions as Mock).mockResolvedValue([
+        scholarSession({ id: 's-done', character_id: 'char-finished' }),
+      ]);
+      (userDataApi.fetchSessionCompletionState as Mock).mockImplementation(async (id: string) =>
+        id === 's-done' ? { summary: 'The garden is saved.' } : null,
+      );
+      const { seedStarterCharacter } =
+        await import('@/services/character/starter-character-seeding');
+      (seedStarterCharacter as Mock).mockResolvedValue({ id: 'char-new' });
+
+      const { result } = renderSelection();
+
+      await act(async () => {
+        await result.current.handleSelectTemplate(template);
+      });
+      await act(async () => {
+        vi.runAllTimers();
+      });
+
+      expect(userDataApi.fetchSessionCompletionState).toHaveBeenCalledWith('s-done');
+      expect(result.current.playthroughChoices).toBeNull();
+      expect(seedStarterCharacter).toHaveBeenCalledTimes(1);
+      expect(mockNavigate).toHaveBeenCalledWith(
+        '/app/game/camp-1?character=char-new&starterCampaign=starter-1&new=true',
+      );
+    });
+
+    it('#2015: the picker never offers a copy that finished the one-shot', async () => {
+      mockStarterLink('starter-1');
+      (userDataApi.listSessions as Mock).mockResolvedValue([
+        scholarSession({ id: 's-done', character_id: 'char-done' }),
+        scholarSession({ id: 's-a', character_id: 'char-a' }),
+        scholarSession({ id: 's-b', character_id: 'char-b' }),
+      ]);
+      (userDataApi.listCharacters as Mock).mockResolvedValue([]);
+      (userDataApi.fetchSessionCompletionState as Mock).mockImplementation(async (id: string) =>
+        id === 's-done' ? { summary: 'Done.' } : null,
+      );
+      const { seedStarterCharacter } =
+        await import('@/services/character/starter-character-seeding');
+
+      const { result } = renderSelection();
+
+      await act(async () => {
+        await result.current.handleSelectTemplate(template);
+      });
+
+      expect(result.current.playthroughChoices?.map((row) => row.characterId).sort()).toEqual([
+        'char-a',
+        'char-b',
+      ]);
+      expect(seedStarterCharacter).not.toHaveBeenCalled();
+      expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it('#2015: a failed completion check fails closed (toast, no seed, no navigate)', async () => {
+      mockStarterLink('starter-1');
+      (userDataApi.listSessions as Mock).mockResolvedValue([
+        scholarSession({ id: 's-done', character_id: 'char-done' }),
+      ]);
+      (userDataApi.fetchSessionCompletionState as Mock).mockRejectedValue(
+        new Error('context down'),
+      );
+      const { seedStarterCharacter } =
+        await import('@/services/character/starter-character-seeding');
+
+      const { result } = renderSelection();
+
+      await act(async () => {
+        await result.current.handleSelectTemplate(template);
+      });
+
+      expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' }));
       expect(seedStarterCharacter).not.toHaveBeenCalled();
       expect(mockNavigate).not.toHaveBeenCalled();
     });

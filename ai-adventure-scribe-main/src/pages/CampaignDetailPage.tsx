@@ -18,6 +18,7 @@ import {
   buildSavedPlaythroughs,
   loadPlaythroughCharacters,
   loadPlaythroughSessions,
+  withoutFinishedOneShots,
 } from './saved-playthroughs';
 import { SavedPlaythroughList } from './SavedPlaythroughList';
 import {
@@ -362,12 +363,16 @@ const CampaignDetailPage: React.FC = () => {
             heroName: template.name,
             campaignId,
           };
-          let previous = buildSavedPlaythroughs({ ...listed, characters: [] });
+          // #2015: a hero who finished the one-shot starts a new playthrough, not its end screen.
+          let previous = await withoutFinishedOneShots(
+            buildSavedPlaythroughs({ ...listed, characters: [] }),
+          );
           if (previous.length > 1) {
+            const startable = new Set(previous.map((row) => row.characterId));
             previous = buildSavedPlaythroughs({
               ...listed,
               characters: await loadPlaythroughCharacters(campaignId),
-            });
+            }).filter((row) => startable.has(row.characterId));
             setChoices(previous);
             return;
           }

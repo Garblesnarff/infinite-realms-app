@@ -118,7 +118,10 @@ export const useSessionManagement = ({
 
       let saveError: unknown;
       try {
-        await userDataApi.completeSession(sessionIdToClean, summary);
+        // #2015: an expired session ends like End session, with no summary. A stored summary
+        // marks an engine finish (isFinishedOneShotSession, #1703), so a summary sent here
+        // turned an abandoned one-shot into a finished one: "Adventure complete", 0 actions.
+        await userDataApi.completeSession(sessionIdToClean);
       } catch (error) {
         saveError = error;
       }
@@ -141,7 +144,7 @@ export const useSessionManagement = ({
         // Use functional update to get current value
         setSessionData((prev) => {
           if (prev && prev.id === sessionIdToClean) {
-            return { ...prev, status: 'completed', end_time: new Date().toISOString(), summary };
+            return { ...prev, status: 'completed', end_time: new Date().toISOString() };
           }
           return prev;
         });

@@ -48,6 +48,7 @@ const rows: SavedPlaythrough[] = [
     lastPlayedAt: null,
     finished: false,
     fallen: false,
+    latestSessionId: 'sess-esme-a2',
   },
   {
     characterId: 'char-esme-b',
@@ -59,6 +60,7 @@ const rows: SavedPlaythrough[] = [
     lastPlayedAt: null,
     finished: true,
     fallen: false,
+    latestSessionId: 'sess-esme-b1',
   },
 ];
 
