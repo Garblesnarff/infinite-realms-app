@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useCallback, useMemo } from 'react';
 
 import type { NarrationSegment } from '@/hooks/use-ai-response';
+import type { ListenRequest } from '@/hooks/voice/use-voice-processing';
 
 import { useOptionalAuth } from '@/contexts/AuthContext';
 import { convertNarrationToAISegments } from '@/features/game-session/components/audio/voice-utils';
@@ -85,7 +86,22 @@ export function VoiceProvider({ children, sessionId }: VoiceProviderProps) {
   } = useProgressiveVoice({ sessionId });
 
   const playMessage = useCallback(
-    (messageId: string, text: string, narrationSegments?: NarrationSegment[]) => {
+    (
+      messageId: string,
+      text: string,
+      narrationSegments?: NarrationSegment[],
+      continuation?: ListenRequest,
+    ) => {
+      // Autoplay can catch up after Listen while the same message is still active.
+      if (
+        !continuation &&
+        currentPlayingId === messageId &&
+        !isPaused &&
+        (isProcessing || isPlaying)
+      )
+        return;
+      if (continuation && continuation.sessionId !== sessionId) return;
+      const request: ListenRequest = continuation ?? { sessionId };
       // Initialize audio context for browser compatibility
       initializeAudioContext();
       lastRequestRef.current = { messageId, text, narrationSegments };
@@ -93,7 +109,7 @@ export function VoiceProvider({ children, sessionId }: VoiceProviderProps) {
       if (consentResumeRef.current) clearStandardConsentResume(consentResumeRef.current);
       const resume = () => {
         if (consentResumeRef.current === resume) {
-          playMessageRef.current?.(messageId, text, narrationSegments);
+          playMessageRef.current?.(messageId, text, narrationSegments, request);
         }
       };
       consentResumeRef.current = resume;
@@ -125,15 +141,18 @@ export function VoiceProvider({ children, sessionId }: VoiceProviderProps) {
       // Use AI segments if available, otherwise fall back to plain text
       if (narrationSegments && narrationSegments.length > 0) {
         const aiSegments = convertNarrationToAISegments(narrationSegments);
-        speakAISegments(aiSegments);
+        speakAISegments(aiSegments, request);
       } else {
         // Extract narrative content as a safeguard (in case full text with options is passed)
         const narrativeText = extractNarrativeContent(text);
-        speakPlainText(narrativeText);
+        speakPlainText(narrativeText, request);
       }
     },
     [
+      sessionId,
       currentPlayingId,
+      isPlaying,
+      isProcessing,
       isPaused,
       resumePlayback,
       stopPlayback,

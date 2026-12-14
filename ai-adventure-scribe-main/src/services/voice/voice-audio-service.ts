@@ -120,7 +120,7 @@ export class VoiceAudioService {
 
     try {
       signal?.throwIfAborted();
-      if (isStandardVoiceActive()) {
+      if (segment.premiumFallback || isStandardVoiceActive()) {
         return await VoiceAudioService.generateStandard(segment, voice, signal);
       }
       try {
@@ -169,7 +169,7 @@ export class VoiceAudioService {
     voice: VoiceRef,
     signal?: AbortSignal,
   ): Promise<VoiceSegment> {
-    if (!isPremiumVoiceFallbackActive()) {
+    if (!segment.premiumFallback && !isPremiumVoiceFallbackActive()) {
       return VoiceAudioService.generateStandardClip(segment, voice, signal);
     }
     const localClip: VoiceSegment = {
