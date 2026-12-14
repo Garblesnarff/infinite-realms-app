@@ -76,6 +76,16 @@ export type NpcTurnRunnerDependencies = {
    * it keeps fighting.
    */
   withinMeleeReach?: (state: CombatState, actorId: string, targetId: string) => Promise<boolean>;
+  /**
+   * Whether `actor`'s melee attack (at `reachFeet`) can reach `target` this turn once it walks
+   * its movement, and how far apart they stand now. Null when no board can say (#2016).
+   */
+  meleeReachThisTurn?: (
+    state: CombatState,
+    actorId: string,
+    targetId: string,
+    reachFeet: number,
+  ) => Promise<{ inReach: boolean; distanceFeet: number } | null>;
   /** Tells the DM what a creature chose to do about a downed player instead of attacking. */
   recordDownedChoice?: (sessionId: string, fact: string) => Promise<void>;
   /** Whether a won parley holds this creature's action in this round (#2420). */
@@ -110,6 +120,20 @@ const defaultDependencies: NpcTurnRunnerDependencies = {
     const from = map?.entities.find((entity) => entity.id === actorId);
     const to = map?.entities.find((entity) => entity.id === targetId);
     return !from || !to || getDistance(from, to) <= 5;
+  },
+  meleeReachThisTurn: async (state, actorId, targetId, reachFeet) => {
+    const [{ loadActiveTacticalMap }, { getDistance }, { planApproach }] = await Promise.all([
+      import('./tactical-map-store.js'),
+      import('../../tactical/engine.js'),
+      import('../../tactical/approach.js'),
+    ]);
+    const map = await loadActiveTacticalMap(state.encounter.sessionId);
+    const from = map?.entities.find((entity) => entity.id === actorId);
+    const to = map?.entities.find((entity) => entity.id === targetId);
+    const plan = map && from && to ? planApproach(map, actorId, targetId, reachFeet) : null;
+    return plan && from && to
+      ? { inReach: plan.inReach, distanceFeet: getDistance(from, to) }
+      : null;
   },
   recordDownedChoice: async (sessionId, fact) => {
     const { recordDmTacticalFact } = await import('./tactical-action-service.js');
@@ -151,13 +175,21 @@ function storedMonsterWeapon(participant: Record<string, unknown>): WeaponRulePr
   const profile = participant.monsterAttack;
   if (!isRecord(profile) || !Array.isArray(profile.attacks)) return null;
   const attack = profile.attacks.find((candidate) => isRecord(candidate));
-  if (
-    !isRecord(attack) ||
-    typeof attack.name !== 'string' ||
-    typeof attack.damageDice !== 'string'
-  ) {
-    return null;
-  }
+  return isRecord(attack) ? storedAttackWeapon(attack) : null;
+}
+
+/** Every usable attack on the stored profile, in stored order. */
+function storedMonsterWeapons(participant: Record<string, unknown>): WeaponRuleProfile[] {
+  const profile = participant.monsterAttack;
+  if (!isRecord(profile) || !Array.isArray(profile.attacks)) return [];
+  return profile.attacks
+    .filter(isRecord)
+    .map(storedAttackWeapon)
+    .filter((weapon): weapon is WeaponRuleProfile => weapon !== null);
+}
+
+function storedAttackWeapon(attack: Record<string, unknown>): WeaponRuleProfile | null {
+  if (typeof attack.name !== 'string' || typeof attack.damageDice !== 'string') return null;
   return {
     id: `monster-attack:${attack.name}`,
     name: attack.name,
@@ -215,6 +247,36 @@ function downedTargetOf(state: CombatState, actorId: string) {
   );
 }
 
+/**
+ * #2016: a creature whose first stored attack is melee keeps it while it can walk into reach
+ * this turn. When it cannot, and its profile also holds a ranged attack that covers the
+ * distance, it shoots from where it stands instead of only walking.
+ */
+async function rangedFallbackFor(
+  state: CombatState,
+  actor: NonNullable<CombatState['currentParticipant']>,
+  weapon: WeaponRuleProfile | null,
+  downedTarget: { id: string } | undefined,
+  dependencies: NpcTurnRunnerDependencies,
+): Promise<WeaponRuleProfile | undefined> {
+  const actorRecord = actor as unknown as Record<string, unknown>;
+  const ranged = storedMonsterWeapons(actorRecord).filter((candidate) => candidate.ranged);
+  const melee = storedMonsterWeapon(actorRecord) ?? weapon;
+  const target = chooseTarget(state, actor.id) ?? downedTarget;
+  if (!ranged.length || !melee || melee.ranged || !target || !dependencies.meleeReachThisTurn)
+    return undefined;
+  const reach = await dependencies.meleeReachThisTurn(
+    state,
+    actor.id,
+    target.id,
+    melee.normalRange,
+  );
+  if (!reach || reach.inReach) return undefined;
+  return ranged.find(
+    (candidate) => reach.distanceFeet <= (candidate.longRange ?? candidate.normalRange),
+  );
+}
+
 function chooseAction(
   state: CombatState,
   actor: CombatState['currentParticipant'],
@@ -223,6 +285,8 @@ function chooseAction(
   /** The downed player this creature may strike, already cleared for behaviour and reach. */
   downedTarget?: { id: string },
   parleyHeld = false,
+  /** A ranged stored attack to use instead of a melee one that cannot reach this turn. */
+  rangedFallback?: WeaponRuleProfile,
 ): NpcTurnAction {
   if (!actor) throw new Error('Cannot choose an NPC action without a current participant');
 
@@ -266,7 +330,7 @@ function chooseAction(
   }
 
   const target = chooseTarget(state, actor.id) ?? downedTarget;
-  const actionWeapon = storedMonsterWeapon(actorRecord) ?? weapon;
+  const actionWeapon = rangedFallback ?? storedMonsterWeapon(actorRecord) ?? weapon;
   if (!target || !actionWeapon) return endTurn();
 
   return {
@@ -412,7 +476,19 @@ export async function advanceNpcTurns(
     if (parleyHeld) {
       combatLogger.info({ msg: 'NPC_TURN_HELD_BY_PARLEY', encounterId, actorId: actor.id });
     }
-    const action = chooseAction(state, actor, weapon, canAct, downedTarget, parleyHeld);
+    const rangedFallback =
+      canAct && !parleyHeld
+        ? await rangedFallbackFor(state, actor, weapon, downedTarget, dependencies)
+        : undefined;
+    const action = chooseAction(
+      state,
+      actor,
+      weapon,
+      canAct,
+      downedTarget,
+      parleyHeld,
+      rangedFallback,
+    );
     const turnKey = `${encounterId}:${state.encounter.currentRound}:${actor.id}`;
     const resolved = await dependencies.executeIntent(
       encounterId,

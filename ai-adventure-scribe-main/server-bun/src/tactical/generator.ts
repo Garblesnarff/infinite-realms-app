@@ -1,6 +1,6 @@
 import ROT from 'rot-js';
 
-import { entityFootprint, placeEntity } from './engine';
+import { canOccupy, entityFootprint, getDistance, placeEntity } from './engine';
 import { assignEntitySlugs } from './identity';
 
 import type { Cell, MapEntity, Point, SceneSpec, TacticalMap } from './types';
@@ -88,6 +88,63 @@ function carveTo(map: TacticalMap, from: Point, to: Point) {
   }
   map.cells[y][x] = floor();
 }
+const MELEE_REACH_FEET = 5;
+
+/** Every origin the entity's whole footprint can walk to from where it stands. */
+function footprintReachable(map: TacticalMap, entity: MapEntity): Set<string> {
+  const seen = new Set<string>([pointKey(entity)]),
+    queue: Point[] = [{ x: entity.x, y: entity.y }];
+  for (let p = queue.shift(); p; p = queue.shift())
+    for (const dy of [-1, 0, 1])
+      for (const dx of [-1, 0, 1]) {
+        const next = { x: p.x + dx, y: p.y + dy };
+        if (seen.has(pointKey(next)) || !canOccupy(map, entity, next.x, next.y)) continue;
+        seen.add(pointKey(next));
+        queue.push(next);
+      }
+  return seen;
+}
+
+/** Interior origins, free of other tokens, from which the entity would be in melee with a PC. */
+function meleeSquares(map: TacticalMap, entity: MapEntity): Point[] {
+  const pcs = map.entities.filter((e) => e.type === 'pc');
+  const others = map.entities.filter((e) => e.id !== entity.id).flatMap(entityFootprint);
+  const n = Math.sqrt(entityFootprint(entity).length);
+  const squares: Point[] = [];
+  for (let y = 1; y + n <= map.height - 1; y++)
+    for (let x = 1; x + n <= map.width - 1; x++) {
+      const at = { ...entity, x, y };
+      const footprint = entityFootprint(at);
+      if (footprint.some((c) => others.some((o) => o.x === c.x && o.y === c.y))) continue;
+      if (pcs.some((pc) => getDistance(at, pc) <= MELEE_REACH_FEET)) squares.push({ x, y });
+    }
+  return squares;
+}
+
+/**
+ * #2016: `reachable` above walks single cells, so it passes boards a Large or Huge token
+ * cannot use. The hero starts in the corner and most templates put a blocker at (3,3): a
+ * 3x3 token then has no square within 5 ft of the hero, closes to 15 ft, and never attacks.
+ * When an enemy's footprint cannot reach any melee square, clear a footprint-wide lane to
+ * the nearest one. Boards where it already can are left exactly as they were.
+ */
+function ensureMeleeSquare(map: TacticalMap, enemy: MapEntity): void {
+  const squares = meleeSquares(map, enemy);
+  if (!squares.length) return;
+  const reach = footprintReachable(map, enemy);
+  if (squares.some((p) => reach.has(pointKey(p)))) return;
+  const steps = (p: Point): number => Math.max(Math.abs(p.x - enemy.x), Math.abs(p.y - enemy.y));
+  const target = squares.reduce((best, p) => (steps(p) < steps(best) ? p : best));
+  let { x, y } = enemy;
+  while (true) {
+    for (const c of entityFootprint({ ...enemy, x, y }))
+      if (map.cells[c.y][c.x].blocksMovement) map.cells[c.y][c.x] = floor();
+    if (x === target.x && y === target.y) break;
+    x += Math.sign(target.x - x);
+    y += Math.sign(target.y - y);
+  }
+}
+
 function tacticalElements(map: TacticalMap) {
   return map.cells.flat().filter((c) => c.decoration || c.terrain !== 'floor').length;
 }
@@ -272,6 +329,7 @@ export function generateMap(spec: SceneSpec): TacticalMap {
   for (const enemy of map.entities.filter((e) => e.type !== 'pc'))
     if (!reachable(map, entry).has(pointKey({ x: enemy.x, y: enemy.y })))
       carveTo(map, entry, { x: enemy.x, y: enemy.y });
+  for (const enemy of map.entities.filter((e) => e.type !== 'pc')) ensureMeleeSquare(map, enemy);
   if (tacticalElements(map) < 2) {
     add(2, 2, feature('difficult', 'cover'));
     add(width - 3, height - 3, feature('difficult', 'cover'));

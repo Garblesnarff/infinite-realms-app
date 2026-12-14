@@ -5,6 +5,7 @@ import {
   type BossMoveEffect,
   type BossMoveSlot,
 } from './boss-moves.js';
+import { boardSpeedFeet } from './creature-board-speed.js';
 
 /**
  * Parser for campaign-authored monster stat blocks.
@@ -250,7 +251,26 @@ export function parseAuthoredStatBlock(rawContent: string): ParsedStatBlock {
     return Number.isInteger(n) && n >= 0 && n <= 500 ? n : undefined;
   });
 
-  if (parsed.speed !== undefined) {
+  // #2016: `fly 60 ft.` with no walking speed, or `0 ft., fly 60 ft.`, moves on the fly speed.
+  const fly = readLabelled(
+    content,
+    SPEED_LABELS,
+    `(?:${INTEGER}\\s*(?:ft\\b\\.?|feet\\b)?\\s*,?\\s*)?fly\\s+(${INTEGER})`,
+  );
+  const flyFeet = fly ? Number(fly.groups[1]) : undefined;
+  const boardSpeed = boardSpeedFeet({
+    walk: parsed.speed,
+    fly: flyFeet !== undefined && flyFeet <= 500 ? flyFeet : undefined,
+  });
+  const movesOnFlySpeed = boardSpeed !== undefined && boardSpeed !== parsed.speed;
+  if (movesOnFlySpeed && parsed.speed === undefined) {
+    parsed.unparsedLabels = parsed.unparsedLabels.filter((label) => label !== SPEED_LABELS[0]);
+    record('speed', boardSpeed);
+  } else if (movesOnFlySpeed) {
+    parsed.speed = boardSpeed;
+  }
+
+  if (parsed.speed !== undefined && !movesOnFlySpeed) {
     const speed = readLabelled(content, SPEED_LABELS, `${INTEGER}([^\n]*)`);
     const trailing =
       (speed?.groups[1] ?? '').split(

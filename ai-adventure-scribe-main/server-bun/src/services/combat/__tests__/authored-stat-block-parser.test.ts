@@ -273,6 +273,28 @@ describe('unsupported speed text', () => {
     ]);
   });
 
+  // #2016: a creature with no walking speed moves on its fly speed; read as walk 0 or as an
+  // unreadable label, it either stood still or fought at the generic 30 ft.
+  test('a fly speed with no walking speed is the board speed, with no unparsed label', () => {
+    for (const content of [
+      '**Speed:** fly 60 ft.',
+      '*Speed:* fly 60',
+      'Speed: fly 60 ft., AC: 14',
+    ]) {
+      const parsed = parseAuthoredStatBlock(content);
+      expect(parsed.speed).toBe(60);
+      expect(parsed.parsedFields).toContain('speed');
+      expect(parsed.unparsedLabels).toEqual([]);
+      expect(parsed.warnings).toEqual([]);
+    }
+  });
+
+  test('a walking speed of 0 with a fly speed moves on the fly speed', () => {
+    const parsed = parseAuthoredStatBlock('**Speed:** 0 ft., fly 60 ft.');
+    expect(parsed.speed).toBe(60);
+    expect(parsed.warnings).toEqual([]);
+  });
+
   test('emphasized trailing movement text is still reported', () => {
     const parsed = parseAuthoredStatBlock('*Speed:* 10ft *fly 50ft*');
     expect(parsed.speed).toBe(10);
@@ -303,7 +325,9 @@ describe('unsupported speed text', () => {
   });
 
   test('an unreadable speed stays unparsed', () => {
-    const parsed = parseAuthoredStatBlock('*Speed:* fly 50ft');
+    // Was `fly 50ft`: #2016 makes a fly-only speed readable (it is the board speed), so the
+    // unreadable example is now text with no number at all.
+    const parsed = parseAuthoredStatBlock('*Speed:* swift as the wind');
     expect(parsed.speed).toBeUndefined();
     expect(parsed.unparsedLabels).toEqual(['Speed']);
     expect(parsed.warnings).toEqual([]);

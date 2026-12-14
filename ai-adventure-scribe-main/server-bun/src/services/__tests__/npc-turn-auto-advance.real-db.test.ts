@@ -35,8 +35,8 @@
  * author expected those writes to have produced. Requires TEST_DATABASE_URL — see
  * fixtures/real-db.ts.
  */
-import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
-import { eq, inArray } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, expect, mock, test } from 'bun:test';
+import { eq, inArray, sql } from 'drizzle-orm';
 
 import {
   closeRealDb,
@@ -47,6 +47,7 @@ import {
   testId,
 } from './fixtures/real-db.js';
 import {
+  campaignChunks,
   campaigns,
   characterStats,
   characters,
@@ -55,7 +56,9 @@ import {
   combatParticipants,
   gameSessions,
   inventoryItems,
+  starterCampaigns,
 } from '../../../../db/schema/index';
+import { chunkCampaignFiles } from '../../../../tools/lore-keeper-ingest/src/chunker.ts';
 
 type LogPayload = Record<string, unknown>;
 
@@ -85,6 +88,19 @@ mock.module('../../lib/logger.js', () => ({
 
 const { executeCombatIntent } = await importWithRealDb(
   () => import('../combat/combat-intent-service.js'),
+);
+const { CombatEncounterService } = await importWithRealDb(
+  () => import('../combat/combat-encounter-service.js'),
+);
+const { createTacticalCombatMap } = await importWithRealDb(
+  () => import('../combat/tactical-combat-lifecycle.js'),
+);
+const { loadActiveTacticalMap } = await importWithRealDb(
+  () => import('../combat/tactical-map-store.js'),
+);
+const { advanceNpcTurns } = await importWithRealDb(() => import('../combat/npc-turn-runner.js'));
+const { clearCampaignMonsterCache } = await importWithRealDb(
+  () => import('../combat/campaign-monster-resolution.js'),
 );
 
 if (!hasRealDb) {
@@ -405,5 +421,181 @@ describeWithDb('an NPC turn ends on the spending of its action, not on the DM sa
       .where(eq(combatEncounters.id, encounterId));
     expect(encounter.status).toBe('completed');
     expect(encounter.endedReason).toBe('last_hostile_defeated');
+  });
+});
+
+/**
+ * #2016: The Jersey Devil walked to 15 ft of the hero and stopped there for five rounds, never
+ * attacking. It is Huge (3x3 cells); the hero starts in the board's corner and the forest
+ * template puts a tree at (3,3), so no square within 5 ft of the hero could hold it.
+ *
+ * Producers, all real: the bible excerpt below is the creature's stat lines copied verbatim from
+ * the content repo's Curse of the Jersey Devil bible (the Abilities prose is left out; it parses
+ * to nothing — checked against the full block). It goes through the real lore-keeper chunker,
+ * is seated by `startCombat`, gets its board from `createTacticalCombatMap` with the generator
+ * the combat-entry gate uses, and acts through `advanceNpcTurns` with the real intent engine.
+ */
+const JERSEY_DEVIL_BIBLE_EXCERPT = `## Bestiary
+
+### 10. The Jersey Devil (CR 12)
+(CR 12). Fiend. **HP:** 180, **AC:** 18.
+**Attack:** +7 to hit, 10d10 piercing
+**XP:** 8,400
+**Encounters:** group: solo; with: default; morale: never flees and never yields
+**Speed:** 40
+**Size:** huge
+**Resistances:** necrotic, psychic
+**Vulnerabilities:** radiant
+`;
+
+describeWithDb('a Huge authored creature closes and attacks (#2016)', () => {
+  const userId = testId('2016-user');
+  const starterId = testId('2016-starter');
+  let campaignId: string;
+  let characterId: string;
+  let sessionId: string;
+  const encounterIds: string[] = [];
+
+  beforeAll(async () => {
+    if (!hasRealDb) return;
+    // Not captured at collection time: the suite above closes the shared client in its afterAll.
+    const db = realDb();
+    [{ id: campaignId }] = await db
+      .insert(campaigns)
+      .values({ userId, name: testId('2016-camp') })
+      .returning({ id: campaigns.id });
+    await db.insert(starterCampaigns).values({
+      id: starterId,
+      title: 'Jersey Devil fixture',
+      slug: starterId,
+      genre: ['horror'],
+      tone: [''],
+      difficulty: 'medium',
+      premise: 'Fixture campaign carrying The Jersey Devil stat block.',
+    });
+    const monster = chunkCampaignFiles(starterId, {
+      campaignBible: JERSEY_DEVIL_BIBLE_EXCERPT,
+    }).chunks.find((chunk) => chunk.chunkType === 'monster')!;
+    await db.execute(sql`INSERT INTO campaign_chunks (campaign_id, entity_name, chunk_type, content)
+      VALUES (${starterId}, ${monster.entityName}, ${monster.chunkType}, ${monster.content})`);
+
+    [{ id: characterId }] = await db
+      .insert(characters)
+      .values({ userId, campaignId, name: testId('2016-hero'), level: 5, class: 'Ranger' })
+      .returning({ id: characters.id });
+    await db.insert(characterStats).values({
+      characterId,
+      dexterity: 16,
+      armorClass: 10,
+      maxHitPoints: 900,
+      currentHitPoints: 900,
+    });
+    [{ id: sessionId }] = await db
+      .insert(gameSessions)
+      .values({
+        campaignId,
+        characterId,
+        starterCampaignId: starterId,
+        sessionNumber: 1,
+        status: 'active',
+      })
+      .returning({ id: gameSessions.id });
+  });
+
+  afterAll(async () => {
+    if (!hasRealDb) return;
+    const db = realDb();
+    await db.execute(sql`DELETE FROM tactical_maps WHERE session_id = ${sessionId}`);
+    if (encounterIds.length) {
+      const participants = await db
+        .select({ id: combatParticipants.id })
+        .from(combatParticipants)
+        .where(inArray(combatParticipants.encounterId, encounterIds));
+      if (participants.length)
+        await db.delete(combatParticipantStatus).where(
+          inArray(
+            combatParticipantStatus.participantId,
+            participants.map((row) => row.id),
+          ),
+        );
+      await db
+        .delete(combatParticipants)
+        .where(inArray(combatParticipants.encounterId, encounterIds));
+      await db.delete(combatEncounters).where(inArray(combatEncounters.id, encounterIds));
+    }
+    await db.delete(gameSessions).where(eq(gameSessions.id, sessionId));
+    await db.delete(characters).where(eq(characters.id, characterId));
+    await db.delete(campaignChunks).where(eq(campaignChunks.campaignId, starterId));
+    await db.delete(starterCampaigns).where(eq(starterCampaigns.id, starterId));
+    await db.delete(campaigns).where(eq(campaigns.id, campaignId));
+    await closeRealDb();
+  });
+
+  test('seated 3x3 on the forest board, it reaches the hero and rolls an attack by round 2', async () => {
+    if (!hasRealDb) return;
+    clearCampaignMonsterCache();
+    const state = await CombatEncounterService.startCombat(
+      sessionId,
+      [
+        {
+          encounterId: testId('2016-enc'),
+          characterId,
+          name: testId('2016-hero'),
+          initiativeModifier: 0,
+          initiativeRoll: 5,
+        },
+        {
+          encounterId: testId('2016-enc'),
+          name: 'The Jersey Devil',
+          initiativeModifier: 0,
+          initiativeRoll: 20,
+        },
+      ],
+      false,
+      userId,
+    );
+    const encounterId = state.encounter.id;
+    encounterIds.push(encounterId);
+    const devil = state.participants.find((p) => p.name === 'The Jersey Devil')!;
+    const hero = state.participants.find((p) => p.participantType === 'player')!;
+    expect(state.participantSizes?.[devil.id]).toBe('huge');
+    expect(state.currentParticipant?.id).toBe(devil.id);
+
+    await createTacticalCombatMap(
+      sessionId,
+      state.participants,
+      { environment: 'forest_clearing', size: 'medium', seed: 1 },
+      state.participantSizes ?? {},
+    );
+    const board = await loadActiveTacticalMap(sessionId);
+    expect(board?.entities.find((entity) => entity.id === devil.id)).toMatchObject({
+      size: 'huge',
+      speedFeet: 40,
+    });
+
+    const rolled: Array<{ round: number; hit: unknown }> = [];
+    for (let round = 1; round <= 2; round += 1) {
+      const batch = await advanceNpcTurns(encounterId, userId);
+      for (const result of batch.results) {
+        const engine = result.engineResult as Record<string, unknown> | undefined;
+        if (
+          result.action.actor_id === devil.id &&
+          result.action.action_type === 'attack' &&
+          engine?.resolvedAs !== 'movement_only'
+        )
+          rolled.push({ round: result.round, hit: engine?.hit });
+      }
+      if (rolled.length) break;
+      await executeCombatIntent(
+        encounterId,
+        { type: 'end_turn', actorId: hero.id },
+        userId,
+        'player',
+      );
+    }
+
+    expect(rolled.length).toBeGreaterThan(0);
+    expect(rolled[0]!.round).toBeLessThanOrEqual(2);
+    expect(typeof rolled[0]!.hit).toBe('boolean');
   });
 });

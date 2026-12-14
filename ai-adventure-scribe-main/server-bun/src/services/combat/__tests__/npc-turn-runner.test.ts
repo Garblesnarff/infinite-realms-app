@@ -6,7 +6,9 @@ import {
   TWO_ACTOR_PLAYER_FIRST_NPC_BATCHES,
 } from '../../../../../shared/test-fixtures/advance-npc-turns-rounds';
 import { InitiativeMechanics } from '../initiative-mechanics.js';
+import { resolveMonsterAttackProfile } from '../monster-attack-profile.js';
 import { advanceNpcTurns, type NpcTurnRunnerDependencies } from '../npc-turn-runner.js';
+import { resolveSrdMonsterStats } from '../srd-monster-resolution.js';
 
 type TestParticipant = {
   id: string;
@@ -649,6 +651,74 @@ function fight(order: Array<'player' | 'npc'>) {
   };
   return { encounter, labels, playerActs, npcsAct, seats };
 }
+
+describe('a melee creature that cannot reach this turn (#2016)', () => {
+  // The stored profile comes from the real producer: the SRD Bandit's catalog actions through
+  // the same rung the seating step uses — Scimitar first (melee 5 ft), Light Crossbow second.
+  const bandit = resolveSrdMonsterStats(null, 'Bandit')!;
+  const banditAttack = resolveMonsterAttackProfile({
+    catalog: bandit.attacks,
+    maxHp: bandit.maxHp,
+    monsterName: bandit.monsterName,
+  });
+  const seat = () => ({
+    ...participant('npc1', 'monster'),
+    name: 'Bandit',
+    monsterAttack: banditAttack,
+  });
+
+  it('the fixture holds a melee attack first and a ranged one after it', () => {
+    expect(banditAttack.attacks.map((attack) => [attack.name, attack.ranged])).toEqual([
+      ['Scimitar', false],
+      ['Light Crossbow', true],
+    ]);
+  });
+
+  it('shoots its ranged attack from where it stands', async () => {
+    const asked: Array<[string, string, number]> = [];
+    const { intents, dependencies } = harness([seat(), participant('p1', 'player')], 'npc1');
+    dependencies.meleeReachThisTurn = async (_state, actorId, targetId, reachFeet) => {
+      asked.push([actorId, targetId, reachFeet]);
+      return { inReach: false, distanceFeet: 55 };
+    };
+
+    await advanceNpcTurns('encounter-1', 'user-1', dependencies);
+
+    expect(asked[0]).toEqual(['npc1', 'p1', 5]);
+    expect(intents[0]).toMatchObject({
+      type: 'attack',
+      targetId: 'p1',
+      weaponId: 'monster-attack:Light Crossbow',
+    });
+  });
+
+  it('keeps its melee attack when it can walk into reach this turn', async () => {
+    const { intents, dependencies } = harness([seat(), participant('p1', 'player')], 'npc1');
+    dependencies.meleeReachThisTurn = async () => ({ inReach: true, distanceFeet: 25 });
+
+    await advanceNpcTurns('encounter-1', 'user-1', dependencies);
+
+    expect(intents[0]).toMatchObject({ type: 'attack', weaponId: 'monster-attack:Scimitar' });
+  });
+
+  it('keeps its melee attack, and closes, when the target is beyond the ranged attack too', async () => {
+    const { intents, dependencies } = harness([seat(), participant('p1', 'player')], 'npc1');
+    dependencies.meleeReachThisTurn = async () => ({ inReach: false, distanceFeet: 85 });
+
+    await advanceNpcTurns('encounter-1', 'user-1', dependencies);
+
+    expect(intents[0]).toMatchObject({ type: 'attack', weaponId: 'monster-attack:Scimitar' });
+  });
+
+  it('keeps its melee attack when no board can say', async () => {
+    const { intents, dependencies } = harness([seat(), participant('p1', 'player')], 'npc1');
+    dependencies.meleeReachThisTurn = async () => null;
+
+    await advanceNpcTurns('encounter-1', 'user-1', dependencies);
+
+    expect(intents[0]).toMatchObject({ type: 'attack', weaponId: 'monster-attack:Scimitar' });
+  });
+});
 
 describe('advanceNpcTurns round labels (#2393)', () => {
   it.each([2, 3, 4])(
