@@ -187,5 +187,30 @@ test('the full-size fight board shows the grid and the tokens, centred, at 1920x
   expect(geometry.teal).toBeGreaterThan(50);
   expect(geometry.red).toBeGreaterThan(100);
 
+  // The roll tray sits in the column under the open map's right edge. The full map is on top:
+  // the point at the tray's centre belongs to the map, not to the tray.
+  const tray = await page.evaluate(() => {
+    const trayEl = document.querySelector('[data-testid="table-roll-slot"]')!;
+    const dialogEl = document.querySelector('[role="dialog"][aria-label="Tactical map"]')!;
+    const r = trayEl.getBoundingClientRect();
+    const d = dialogEl.getBoundingClientRect();
+    const x = r.x + r.width / 2;
+    const y = r.y + r.height / 2;
+    const top = document.elementFromPoint(x, y);
+    return {
+      tray: { x: r.x, y: r.y, width: r.width, height: r.height },
+      point: { x, y },
+      insideDialog: x > d.left && x < d.right && y > d.top && y < d.bottom,
+      topIsMap: !!top && dialogEl.contains(top),
+      topIsTray: !!top && trayEl.contains(top),
+      top: top ? `${top.tagName.toLowerCase()}.${top.className}` : null,
+    };
+  });
+  // The tray is really there, under the map, so the check below means something.
+  expect(tray.tray.width * tray.tray.height, JSON.stringify(tray)).toBeGreaterThan(0);
+  expect(tray.insideDialog, JSON.stringify(tray)).toBe(true);
+  expect(tray.topIsTray, JSON.stringify(tray)).toBe(false);
+  expect(tray.topIsMap, JSON.stringify(tray)).toBe(true);
+
   await page.screenshot({ path: 'e2e/screenshots/1974-fight-board-full-1920x959.png' });
 });

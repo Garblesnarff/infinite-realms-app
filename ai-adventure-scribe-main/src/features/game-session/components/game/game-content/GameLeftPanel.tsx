@@ -146,9 +146,10 @@ export const GameLeftPanel: React.FC<GameLeftPanelProps> = memo(
         role={mapExpanded ? 'dialog' : undefined}
         aria-label={mapExpanded ? 'Tactical map' : undefined}
         aria-modal={mapExpanded ? false : undefined}
+        // Open, the map sits above the roll column's z-50 tray (#1974 item 3).
         className={
           mapExpanded
-            ? 'fixed inset-4 z-50 flex flex-col overflow-hidden rounded-xl border-2 border-[#a9823f] bg-[#0c1322] p-3 text-[#f6e3b8]'
+            ? 'fixed inset-4 z-[60] flex flex-col overflow-hidden rounded-xl border-2 border-[#a9823f] bg-[#0c1322] p-3 text-[#f6e3b8]'
             : 'hidden rounded-xl border border-[#a9823f] bg-[#0c1322] p-3 text-[#f6e3b8] lg:block'
         }
       >
