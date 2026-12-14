@@ -9,7 +9,7 @@
 
 import { desc, eq, and, or, sql, exists, inArray } from 'drizzle-orm';
 
-import { findBibleNameInProse } from './campaign-monster-index.js';
+import { findAuthoredMonster, findBibleNameInProse } from './campaign-monster-index.js';
 import { loadCampaignMonsterIndex } from './campaign-monster-resolution.js';
 import { verifyCharactersAccessBatch, verifyNPCsAccessBatch } from './combat-authorization.js';
 import { abilityModifier } from './combat-rules.js';
@@ -487,14 +487,25 @@ export class CombatEncounterService {
         const npcHasAuthoredAttacks =
           Boolean(Array.isArray(npcStats.actions) && npcStats.actions.length) ||
           Boolean(Array.isArray(npcStats.attacks) && npcStats.attacks.length);
-        const sceneAttackMayGround = !input.characterId && (!input.npcId || !npcHasAuthoredAttacks);
+        // An NPC row owns its HP and any explicit attacks. For a missing attack list,
+        // look up the stored NPC name, since the encounter label may be an alias.
+        const npcBlock =
+          npc && !input.characterId && !npcHasAuthoredAttacks
+            ? findAuthoredMonster(campaignIndex, input.monsterId, npc.name)
+            : null;
+        const npcProfile =
+          npcBlock && (npcBlock.coverage !== 'none' || npcBlock.parsed.creatureType)
+            ? resolveCombatantStats(campaignIndex, input.monsterId, npcBlock.entityName, {
+                sessionId,
+              })?.attackProfile
+            : null;
         // Neither a character nor a bible/SRD stat block, and no authored attack on its NPC
         // row: an NPC with no block. Its scene weapon carries +0 to hit, so it fights on HP.
         // Derived from RAW hit points, before party scaling, and scaled below the same way a
         // monster's profile is; deriving from scaled HP would scale the damage twice.
         const suppliedHp = Number(npcStats.maxHp ?? npcStats.hitPoints ?? input.hpMax);
         const npcFallback =
-          !input.characterId && monster === null && sceneAttackMayGround
+          !input.characterId && monster === null && !npcHasAuthoredAttacks && !npcProfile
             ? deriveNpcFallbackProfile({
                 npcId: input.npcId,
                 npcName: participantName,
@@ -522,7 +533,7 @@ export class CombatEncounterService {
         // Scene details enter through npcFallback only. Even a derived attack belongs
         // to the resolved stat block when the creature has one.
         const attackProfile =
-          scaled?.attackProfile ?? npcFallback?.profile ?? monster?.attackProfile ?? null;
+          scaled?.attackProfile ?? npcProfile ?? npcFallback?.profile ?? monster?.attackProfile ?? null;
 
         if (!input.characterId && participantName === UNKNOWN_CREATURE) {
           logger.warn({

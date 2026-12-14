@@ -45,6 +45,7 @@ import {
   combatParticipants,
   gameSessions,
   inventoryItems,
+  npcs,
   starterCampaigns,
 } from '../../../../db/schema/index';
 import {
@@ -768,6 +769,58 @@ describeWithDb('monsters attack with their own numbers', () => {
         deps,
       );
       expect(action?.target).toBe(expected);
+    }
+  });
+
+  test('an NPC row without attacks uses its bible profile before scene prose (#1973)', async () => {
+    const [session] = await db
+      .insert(gameSessions)
+      .values({ campaignId, characterId, sessionNumber: 3, status: 'active', starterCampaignId })
+      .returning({ id: gameSessions.id });
+    const rows = await db
+      .insert(npcs)
+      .values([
+        { campaignId, name: NAMES.reeves, stats: { maxHp: 31 } },
+        { campaignId, name: NAMES.quill, stats: { maxHp: 18 } },
+        { campaignId, name: NAMES.authored, stats: { maxHp: 22, attacks: [{ name: 'Kick' }] } },
+      ])
+      .returning({ id: npcs.id, name: npcs.name });
+    try {
+      const state = await CombatEncounterService.startCombat(
+        session.id,
+        [
+          { encounterId: '', characterId, name: NAMES.hero, initiativeModifier: 1 },
+          ...rows.map((row) => ({
+            encounterId: '',
+            npcId: row.id,
+            name: row.name === NAMES.reeves ? 'The Officer' : row.name,
+            sceneDescription: SCENE_ATTACK,
+            initiativeModifier: 0,
+          })),
+        ] as Parameters<typeof CombatEncounterService.startCombat>[1],
+        false,
+        userId,
+      );
+      const seats = await db
+        .select()
+        .from(combatParticipants)
+        .where(eq(combatParticipants.encounterId, state.encounter.id));
+      const seat = (name: string) =>
+        seats.find((entry) => entry.npcId === rows.find((row) => row.name === name)?.id);
+      expect(seat(NAMES.reeves)?.maxHp).toBe(31);
+      expect(seat(NAMES.reeves)?.monsterAttack).toMatchObject({
+        source: 'authored',
+        attacks: [{ attackBonus: 3, damageDice: '1d8', damageType: 'slashing', name: 'strike' }],
+      });
+      expect(seat(NAMES.quill)?.monsterAttack).toMatchObject({
+        source: 'derived',
+        attacks: [{ name: 'Sonic Screech', damageType: 'thunder' }],
+      });
+      // The weapon reader uses the row's explicit Kick when no stored override is present.
+      expect(seat(NAMES.authored)?.monsterAttack).toBeNull();
+    } finally {
+      await db.delete(gameSessions).where(eq(gameSessions.id, session.id));
+      await db.delete(npcs).where(inArray(npcs.id, rows.map((row) => row.id)));
     }
   });
 
