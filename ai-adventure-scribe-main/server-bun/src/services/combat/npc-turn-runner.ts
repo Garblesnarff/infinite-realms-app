@@ -272,8 +272,10 @@ async function rangedFallbackFor(
     melee.normalRange,
   );
   if (!reach || reach.inReach) return undefined;
-  return ranged.find(
-    (candidate) => reach.distanceFeet <= (candidate.longRange ?? candidate.normalRange),
+  // Normal range first: a shot at long range has disadvantage.
+  return (
+    ranged.find((candidate) => reach.distanceFeet <= candidate.normalRange) ??
+    ranged.find((candidate) => reach.distanceFeet <= (candidate.longRange ?? candidate.normalRange))
   );
 }
 

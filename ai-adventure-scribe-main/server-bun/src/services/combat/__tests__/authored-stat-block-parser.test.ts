@@ -295,6 +295,12 @@ describe('unsupported speed text', () => {
     expect(parsed.warnings).toEqual([]);
   });
 
+  test('an unreadable walking speed is not replaced by the fly speed', () => {
+    const parsed = parseAuthoredStatBlock('**Speed:** 600 ft., fly 60 ft.');
+    expect(parsed.speed).toBeUndefined();
+    expect(parsed.unparsedLabels).toEqual(['Speed']);
+  });
+
   test('emphasized trailing movement text is still reported', () => {
     const parsed = parseAuthoredStatBlock('*Speed:* 10ft *fly 50ft*');
     expect(parsed.speed).toBe(10);

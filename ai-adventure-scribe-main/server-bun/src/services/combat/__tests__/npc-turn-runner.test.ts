@@ -710,6 +710,60 @@ describe('a melee creature that cannot reach this turn (#2016)', () => {
     expect(intents[0]).toMatchObject({ type: 'attack', weaponId: 'monster-attack:Scimitar' });
   });
 
+  it('throws a javelin at long range when that is the only ranged attack that reaches', async () => {
+    const orc = resolveSrdMonsterStats(null, 'Orc')!;
+    const orcAttack = resolveMonsterAttackProfile({
+      catalog: orc.attacks,
+      maxHp: orc.maxHp,
+      monsterName: orc.monsterName,
+    });
+    const seatOrc = () => ({
+      ...participant('npc1', 'monster'),
+      name: 'Orc',
+      monsterAttack: orcAttack,
+    });
+    for (const [distanceFeet, weaponId] of [
+      [100, 'monster-attack:Javelin'],
+      [140, 'monster-attack:Greataxe'],
+    ] as const) {
+      const { intents, dependencies } = harness([seatOrc(), participant('p1', 'player')], 'npc1');
+      dependencies.meleeReachThisTurn = async () => ({ inReach: false, distanceFeet });
+
+      await advanceNpcTurns('encounter-1', 'user-1', dependencies);
+
+      expect(intents[0]).toMatchObject({ type: 'attack', weaponId });
+    }
+  });
+
+  it('a creature whose first attack is ranged never asks the board', async () => {
+    const hobgoblin = resolveSrdMonsterStats(null, 'Hobgoblin')!;
+    const { intents, dependencies } = harness(
+      [
+        {
+          ...participant('npc1', 'monster'),
+          name: 'Hobgoblin',
+          monsterAttack: resolveMonsterAttackProfile({
+            catalog: hobgoblin.attacks,
+            maxHp: hobgoblin.maxHp,
+            monsterName: hobgoblin.monsterName,
+          }),
+        },
+        participant('p1', 'player'),
+      ],
+      'npc1',
+    );
+    let asked = 0;
+    dependencies.meleeReachThisTurn = async () => {
+      asked += 1;
+      return { inReach: false, distanceFeet: 55 };
+    };
+
+    await advanceNpcTurns('encounter-1', 'user-1', dependencies);
+
+    expect(asked).toBe(0);
+    expect(intents[0]).toMatchObject({ type: 'attack', weaponId: 'monster-attack:Longbow' });
+  });
+
   it('keeps its melee attack when no board can say', async () => {
     const { intents, dependencies } = harness([seat(), participant('p1', 'player')], 'npc1');
     dependencies.meleeReachThisTurn = async () => null;

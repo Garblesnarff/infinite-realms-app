@@ -454,6 +454,7 @@ describeWithDb('a Huge authored creature closes and attacks (#2016)', () => {
   let campaignId: string;
   let characterId: string;
   let sessionId: string;
+  let banditSessionId: string;
   const encounterIds: string[] = [];
 
   beforeAll(async () => {
@@ -500,12 +501,24 @@ describeWithDb('a Huge authored creature closes and attacks (#2016)', () => {
         status: 'active',
       })
       .returning({ id: gameSessions.id });
+    [{ id: banditSessionId }] = await db
+      .insert(gameSessions)
+      .values({
+        campaignId,
+        characterId,
+        starterCampaignId: starterId,
+        sessionNumber: 2,
+        status: 'active',
+      })
+      .returning({ id: gameSessions.id });
   });
 
   afterAll(async () => {
     if (!hasRealDb) return;
     const db = realDb();
-    await db.execute(sql`DELETE FROM tactical_maps WHERE session_id = ${sessionId}`);
+    await db.execute(
+      sql`DELETE FROM tactical_maps WHERE session_id IN (${sessionId}, ${banditSessionId})`,
+    );
     if (encounterIds.length) {
       const participants = await db
         .select({ id: combatParticipants.id })
@@ -523,7 +536,7 @@ describeWithDb('a Huge authored creature closes and attacks (#2016)', () => {
         .where(inArray(combatParticipants.encounterId, encounterIds));
       await db.delete(combatEncounters).where(inArray(combatEncounters.id, encounterIds));
     }
-    await db.delete(gameSessions).where(eq(gameSessions.id, sessionId));
+    await db.delete(gameSessions).where(inArray(gameSessions.id, [sessionId, banditSessionId]));
     await db.delete(characters).where(eq(characters.id, characterId));
     await db.delete(campaignChunks).where(eq(campaignChunks.campaignId, starterId));
     await db.delete(starterCampaigns).where(eq(starterCampaigns.id, starterId));
@@ -597,5 +610,53 @@ describeWithDb('a Huge authored creature closes and attacks (#2016)', () => {
     expect(rolled.length).toBeGreaterThan(0);
     expect(rolled[0]!.round).toBeLessThanOrEqual(2);
     expect(typeof rolled[0]!.hit).toBe('boolean');
+  });
+
+  test('a Bandit that cannot close this turn shoots its crossbow from where it stands', async () => {
+    if (!hasRealDb) return;
+    // SRD Bandit: Scimitar first, Light Crossbow (80 ft) second, speed 30. Seated in the far
+    // corner of the open field it is 55 ft from the hero: no walk reaches, the crossbow does.
+    const state = await CombatEncounterService.startCombat(
+      banditSessionId,
+      [
+        {
+          encounterId: testId('2016-enc-bandit'),
+          characterId,
+          name: testId('2016-hero'),
+          initiativeModifier: 0,
+          initiativeRoll: 5,
+        },
+        {
+          encounterId: testId('2016-enc-bandit'),
+          name: 'Bandit',
+          initiativeModifier: 0,
+          initiativeRoll: 20,
+        },
+      ],
+      false,
+      userId,
+    );
+    encounterIds.push(state.encounter.id);
+    const bandit = state.participants.find((p) => p.name === 'Bandit')!;
+    await createTacticalCombatMap(
+      banditSessionId,
+      state.participants,
+      { environment: 'open_field', size: 'medium', seed: 1 },
+      state.participantSizes ?? {},
+    );
+    const board = await loadActiveTacticalMap(banditSessionId);
+    const hero = board!.entities.find((entity) => entity.type === 'pc')!;
+    const seated = board!.entities.find((entity) => entity.id === bandit.id)!;
+    const { getDistance } = await import('../../tactical/engine.js');
+    expect(getDistance(seated, hero)).toBeGreaterThan(35);
+    expect(getDistance(seated, hero)).toBeLessThanOrEqual(80);
+
+    const batch = await advanceNpcTurns(state.encounter.id, userId);
+    const turn = batch.results.find((result) => result.action.actor_id === bandit.id)!;
+    expect(turn.action).toMatchObject({
+      action_type: 'attack',
+      weapon_id: 'monster-attack:Light Crossbow',
+    });
+    expect((turn.engineResult as Record<string, unknown>).resolvedAs).not.toBe('movement_only');
   });
 });

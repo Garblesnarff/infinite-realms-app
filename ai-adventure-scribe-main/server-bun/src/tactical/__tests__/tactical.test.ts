@@ -273,6 +273,7 @@ describe('serialization and generator', () => {
       'ruins',
       'ship_deck',
       'open_field',
+      'cave',
     ] as const)
       for (const size of ['small', 'medium', 'large'] as const)
         for (const seed of [1, 2, 3, 7, 19]) {
@@ -318,6 +319,43 @@ describe('serialization and generator', () => {
           expect(inReach, `${environment}/${size}/${seed}`).toBe(true);
           expect(validateGeneratedMap(map).entitiesValid).toBe(true);
         }
+  });
+  it('does not dig walls for an enemy that is only waiting behind another enemy (#2016)', () => {
+    // Three Medium guards in a corridor: the rear two stand behind the first, which moves on its
+    // own turn. The footprint check must not read the front guard as a wall and dig a lane.
+    const enemies = ['a', 'b', 'c'].map((id) => ({
+      id,
+      x: 0,
+      y: 0,
+      size: 'medium' as const,
+      type: 'monster' as const,
+      speedFeet: 30,
+      movementRemaining: 30,
+    }));
+    const map = generateMap({
+      environment: 'corridor',
+      size: 'small',
+      seed: 1,
+      enemyPlacement: 'guarding',
+      pcEntities: [
+        {
+          id: 'hero',
+          x: 0,
+          y: 0,
+          size: 'medium',
+          type: 'pc',
+          speedFeet: 30,
+          movementRemaining: 30,
+        },
+      ],
+      enemyEntities: enemies,
+    });
+    const wallsOffTheCorridor = map.cells.flatMap((row, y) =>
+      row.filter((cell, x) => y > 0 && y < 3 && x > 0 && x < map.width - 1 && cell.blocksMovement),
+    );
+    expect(wallsOffTheCorridor).toHaveLength((map.width - 2) * 2);
+    expect(map.cells[3]![4]!.blocksMovement).toBe(true);
+    expect(map.cells[3]![5]!.blocksMovement).toBe(true);
   });
   it('is seeded, connected, and keeps ASCII/digest compact', () => {
     const spec = { environment: 'cave' as const, size: 'medium' as const, seed: 42 };

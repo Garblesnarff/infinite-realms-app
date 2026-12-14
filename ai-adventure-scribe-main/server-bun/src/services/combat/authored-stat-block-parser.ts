@@ -252,10 +252,14 @@ export function parseAuthoredStatBlock(rawContent: string): ParsedStatBlock {
   });
 
   // #2016: `fly 60 ft.` with no walking speed, or `0 ft., fly 60 ft.`, moves on the fly speed.
+  // A walk number that did not parse (`600 ft., fly 60 ft.`) stays an unparsed label: only a
+  // value that starts with `fly` stands in for a missing walk speed.
   const fly = readLabelled(
     content,
     SPEED_LABELS,
-    `(?:${INTEGER}\\s*(?:ft\\b\\.?|feet\\b)?\\s*,?\\s*)?fly\\s+(${INTEGER})`,
+    parsed.speed === undefined
+      ? `fly\\s+(${INTEGER})`
+      : `${INTEGER}\\s*(?:ft\\b\\.?|feet\\b)?\\s*,?\\s*fly\\s+(${INTEGER})`,
   );
   const flyFeet = fly ? Number(fly.groups[1]) : undefined;
   const boardSpeed = boardSpeedFeet({
