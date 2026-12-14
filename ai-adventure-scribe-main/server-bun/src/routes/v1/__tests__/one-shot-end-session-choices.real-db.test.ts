@@ -18,7 +18,11 @@ import {
 } from '../../../../../db/schema/index';
 import { isFinishedOneShotSession } from '../../../../../shared/one-shot-completion.js';
 import { EXPIRED_SESSION_COMPLETE_WIRE_BODY } from '../../../../../shared/test-fixtures/expired-session-complete';
-import { ONESHOT_ENDING_SUMMARY } from '../../../../../shared/test-fixtures/oneshot-ending-reply';
+import {
+  FINISHED_ONE_SHOT_SUMMARY,
+  finishedOneShotContext,
+  finishedOneShotListRow,
+} from '../../../../../shared/test-fixtures/finished-one-shot-playthrough';
 import {
   PREMADE_TEMPLATE_ROW,
   premadeCreateBody,
@@ -413,7 +417,7 @@ describeWithDb('One-shot ended by hand offers the two choices (#1703)', () => {
       .update(characters)
       .set({ experiencePoints: 2700, level: 4 })
       .where(eq(characters.id, firstHero.id));
-    await SessionService.completeSession(first.id, ownerId, ONESHOT_ENDING_SUMMARY);
+    await SessionService.completeSession(first.id, ownerId, FINISHED_ONE_SHOT_SUMMARY);
     const [finishedBefore] = await db
       .select()
       .from(gameSessions)
@@ -437,6 +441,16 @@ describeWithDb('One-shot ended by hand offers the two choices (#1703)', () => {
         row.character?.starter_template_id === TEMPLATE_2015_ID,
     );
     expect(saved.map((row) => row.id)).toEqual([first.id]);
+    // The client test (src/pages/__tests__/finished-one-shot-start-2015.test.ts) runs the real
+    // start decision over these same bodies.
+    const fixtureIds = {
+      sessionId: first.id,
+      characterId: firstHero.id,
+      campaignId,
+      starterCampaignId: STARTER_2015_ID,
+      templateId: TEMPLATE_2015_ID,
+    };
+    expect(saved[0]).toMatchObject(finishedOneShotListRow(fixtureIds));
     const ctxRes = await get(`/v1/sessions/${first.id}/context`);
     expect(ctxRes.status).toBe(200);
     const ctx = (await ctxRes.json()) as {
@@ -444,6 +458,7 @@ describeWithDb('One-shot ended by hand offers the two choices (#1703)', () => {
       summary?: string | null;
       campaign?: { campaignLength?: string | null } | null;
     };
+    expect(ctx).toMatchObject(finishedOneShotContext(fixtureIds));
     expect(
       isFinishedOneShotSession({
         status: ctx.status,
@@ -498,6 +513,6 @@ describeWithDb('One-shot ended by hand offers the two choices (#1703)', () => {
       .where(eq(gameSessions.id, first.id));
     expect(finishedAfter).toEqual(finishedBefore);
     expect(finishedAfter.status).toBe('completed');
-    expect(finishedAfter.summary).toBe(ONESHOT_ENDING_SUMMARY);
+    expect(finishedAfter.summary).toBe(FINISHED_ONE_SHOT_SUMMARY);
   });
 });
