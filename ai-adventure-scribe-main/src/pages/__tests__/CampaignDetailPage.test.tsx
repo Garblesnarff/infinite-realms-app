@@ -696,6 +696,89 @@ describe('CampaignDetailPage heroes (#89)', () => {
     expect(navTarget.search).not.toContain('new=true');
   });
 
+  it('#2015: with two saved copies, the finished one is dropped and the other continues without a picker', async () => {
+    state.campaign = campaign({});
+    state.user = { id: 'u1' };
+    state.templates = [template()];
+    state.listSessions.mockResolvedValue([
+      {
+        id: 'finished-session',
+        starter_campaign_id: 'c1',
+        character_id: 'hero-done',
+        character: { name: 'Bram' },
+        status: 'completed',
+        session_number: 1,
+      },
+      {
+        id: 'open-session',
+        starter_campaign_id: 'c1',
+        character_id: 'hero-open',
+        character: { name: 'Bram' },
+        status: 'completed',
+        session_number: 2,
+      },
+    ]);
+    state.fetchSessionCompletionState.mockImplementation(async (id: string) =>
+      id === 'finished-session' ? { summary: 'Done.' } : null,
+    );
+    renderPage();
+    fireEvent.click(screen.getByText('Play as Bram'));
+    expect(await screen.findByText('game page')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(state.seed).not.toHaveBeenCalled();
+    expect(navTarget.search).toContain('character=hero-open');
+  });
+
+  it('#2015: with three saved copies, the picker never offers the finished one', async () => {
+    state.campaign = campaign({});
+    state.user = { id: 'u1' };
+    state.templates = [template()];
+    state.listSessions.mockResolvedValue(
+      ['hero-done', 'hero-a', 'hero-b'].map((characterId, index) => ({
+        id: `${characterId}-s1`,
+        starter_campaign_id: 'c1',
+        character_id: characterId,
+        character: { name: 'Bram' },
+        status: 'completed',
+        session_number: index + 1,
+      })),
+    );
+    state.fetchSessionCompletionState.mockImplementation(async (id: string) =>
+      id === 'hero-done-s1' ? { summary: 'Done.' } : null,
+    );
+    renderPage();
+    fireEvent.click(screen.getByText('Play as Bram'));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getAllByRole('button', { name: /Session \d/ })).toHaveLength(2);
+    expect(within(dialog).queryByRole('button', { name: /Session 1/ })).not.toBeInTheDocument();
+    expect(state.seed).not.toHaveBeenCalled();
+  });
+
+  it('#2015: a failed completion check seeds nothing and navigates nowhere (fail closed)', async () => {
+    state.campaign = campaign({});
+    state.user = { id: 'u1' };
+    state.templates = [template()];
+    state.listSessions.mockResolvedValue([
+      {
+        id: 'finished-session',
+        starter_campaign_id: 'c1',
+        character_id: 'old-hero',
+        character: { name: 'Bram' },
+        status: 'completed',
+        session_number: 1,
+      },
+    ]);
+    state.fetchSessionCompletionState.mockRejectedValue(new Error('context down'));
+    renderPage();
+    fireEvent.click(screen.getByText('Play as Bram'));
+    await waitFor(() => expect(state.fetchSessionCompletionState).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(screen.getByText('Play as Bram').closest('button')).not.toBeDisabled(),
+    );
+    expect(state.seed).not.toHaveBeenCalled();
+    expect(screen.queryByText('game page')).not.toBeInTheDocument();
+  });
+
   it('asks which saved playthrough when the same hero name has multiple copies', async () => {
     state.campaign = campaign({});
     state.user = { id: 'u1' };

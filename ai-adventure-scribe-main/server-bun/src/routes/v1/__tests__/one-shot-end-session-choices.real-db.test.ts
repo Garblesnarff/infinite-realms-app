@@ -65,8 +65,8 @@ const { pipeline, SessionService } = await importWithRealDb(async () => {
   };
 });
 
-// #2015: a starter template of this file's own, so no other suite's template row is touched.
-const TEMPLATE_2015_ID = '2015a7c3-4e1b-4d2a-9f60-3b8c1d2e4f5a';
+// #2015: a starter template of this run's own, so no other suite or concurrent run touches it.
+const TEMPLATE_2015_ID = crypto.randomUUID();
 const STARTER_2015_ID = `starter-2015-${process.pid}`;
 
 describeWithDb('One-shot ended by hand offers the two choices (#1703)', () => {
