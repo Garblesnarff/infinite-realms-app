@@ -17,6 +17,7 @@ import {
   buildSavedPlaythroughs,
   loadPlaythroughCharacters,
   type SavedPlaythrough,
+  withoutFinishedOneShots,
 } from '@/pages/saved-playthroughs';
 import { seedStarterCharacter } from '@/services/character/starter-character-seeding';
 import { userDataApi } from '@/services/user-data-api';
@@ -247,14 +248,16 @@ export function useCharacterSelection({
           heroName: template.name,
           campaignId,
         };
-        saved = buildSavedPlaythroughs({ ...base, characters: [] });
+        // #2015: a hero who finished the one-shot starts a new playthrough, not its end screen.
+        saved = await withoutFinishedOneShots(buildSavedPlaythroughs({ ...base, characters: [] }));
         if (saved.length > 1) {
           // Second pass with vitals, exactly like the explore page: the
           // picker rows show HP, and a missing roster leaves HP unknown.
+          const startable = new Set(saved.map((row) => row.characterId));
           saved = buildSavedPlaythroughs({
             ...base,
             characters: await loadPlaythroughCharacters(campaignId),
-          });
+          }).filter((row) => startable.has(row.characterId));
         }
       } catch (err) {
         logger.error('Error finding saved playthroughs:', err);

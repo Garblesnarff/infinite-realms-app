@@ -24,6 +24,7 @@ const state = vi.hoisted(() => ({
   listCampaigns: vi.fn(),
   listSessions: vi.fn(),
   listCharacters: vi.fn(),
+  fetchSessionCompletionState: vi.fn(),
 }));
 
 vi.mock('@/hooks/use-starter-campaigns', () => ({
@@ -50,6 +51,7 @@ vi.mock('@/services/user-data-api', () => ({
     listCampaigns: state.listCampaigns,
     listSessions: state.listSessions,
     listCharacters: state.listCharacters,
+    fetchSessionCompletionState: state.fetchSessionCompletionState,
   },
 }));
 
@@ -175,6 +177,8 @@ beforeEach(() => {
   state.listCampaigns.mockResolvedValue([]);
   state.listSessions.mockReset();
   state.listSessions.mockResolvedValue([]);
+  state.fetchSessionCompletionState.mockReset();
+  state.fetchSessionCompletionState.mockResolvedValue(null);
   state.resolveOrCreate.mockResolvedValue('camp9');
   state.seed.mockResolvedValue({ id: 'char9' });
   window.sessionStorage.clear();
@@ -630,6 +634,63 @@ describe('CampaignDetailPage heroes (#89)', () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByText('Play as Bram'));
     expect(await screen.findByText('game page')).toBeInTheDocument();
+    expect(state.seed).not.toHaveBeenCalled();
+    expect(navTarget.search).toContain('character=old-hero');
+    expect(navTarget.search).not.toContain('new=true');
+  });
+
+  it('#2015: a hero who finished the one-shot starts a new playthrough from the template', async () => {
+    state.campaign = campaign({});
+    state.user = { id: 'u1' };
+    state.templates = [template()];
+    state.listCampaigns.mockResolvedValue([{ name: state.campaign.title, id: 'camp9' }]);
+    state.listSessions.mockResolvedValue([
+      {
+        id: 'finished-session',
+        starter_campaign_id: 'c1',
+        character_id: 'old-hero',
+        character: { name: 'Bram', starter_template_id: 't1' },
+        status: 'completed',
+        session_number: 1,
+        summary: 'The feast ends; the guests go home.',
+      },
+    ]);
+    state.fetchSessionCompletionState.mockImplementation(async (id: string) =>
+      id === 'finished-session' ? { summary: 'The feast ends; the guests go home.' } : null,
+    );
+    renderPage();
+    await screen.findByRole('button', { name: 'Start over from the beginning' });
+    fireEvent.click(screen.getByText('Play as Bram'));
+    expect(await screen.findByText('game page')).toBeInTheDocument();
+    expect(state.fetchSessionCompletionState).toHaveBeenCalledWith('finished-session');
+    expect(state.seed).toHaveBeenCalledTimes(1);
+    expect(state.seed.mock.calls[0][0]).toMatchObject({ id: 't1', name: 'Bram' });
+    expect(navTarget.search).toContain('character=char9');
+    expect(navTarget.search).toContain('new=true');
+  });
+
+  it('#2015: a hand-ended save of the same hero still continues (not a finished one-shot)', async () => {
+    state.campaign = campaign({});
+    state.user = { id: 'u1' };
+    state.templates = [template()];
+    state.listCampaigns.mockResolvedValue([{ name: state.campaign.title, id: 'camp9' }]);
+    state.listSessions.mockResolvedValue([
+      {
+        id: 'ended-session',
+        starter_campaign_id: 'c1',
+        character_id: 'old-hero',
+        character: { name: 'Bram', starter_template_id: 't1' },
+        status: 'completed',
+        session_number: 1,
+        summary: null,
+      },
+    ]);
+    state.fetchSessionCompletionState.mockResolvedValue(null);
+    renderPage();
+    await screen.findByRole('button', { name: 'Start over from the beginning' });
+    fireEvent.click(screen.getByText('Play as Bram'));
+    expect(await screen.findByText('game page')).toBeInTheDocument();
+    expect(state.fetchSessionCompletionState).toHaveBeenCalledWith('ended-session');
     expect(state.seed).not.toHaveBeenCalled();
     expect(navTarget.search).toContain('character=old-hero');
     expect(navTarget.search).not.toContain('new=true');

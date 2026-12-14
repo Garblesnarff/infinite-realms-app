@@ -21,6 +21,8 @@ export interface SavedPlaythrough {
   lastPlayedAt: string | null;
   finished: boolean;
   fallen: boolean;
+  /** #2015: the hero's latest session (highest number, later update on a tie). */
+  latestSessionId: string | null;
 }
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
@@ -85,6 +87,7 @@ interface Bucket {
   lastPlayedAt: string | null;
   lastPlayedMs: number;
   finished: boolean;
+  latestSessionId: string | null;
 }
 
 /**
@@ -124,6 +127,7 @@ export const buildSavedPlaythroughs = (input: {
       lastPlayedAt: null,
       lastPlayedMs: -1,
       finished: false,
+      latestSessionId: null,
     };
 
     if (updated && updated.ms >= current.lastPlayedMs) {
@@ -138,6 +142,7 @@ export const buildSavedPlaythroughs = (input: {
       current.rankUpdated = updated?.ms ?? -1;
       current.sessionNumber = sessionNumber ?? 1;
       current.finished = session.status === 'completed';
+      current.latestSessionId = typeof session.id === 'string' ? session.id : null;
     }
     buckets.set(characterId, current);
   }
@@ -155,6 +160,7 @@ export const buildSavedPlaythroughs = (input: {
       lastPlayedAt: bucket.lastPlayedAt,
       finished: bucket.finished,
       fallen: vitals.fallen,
+      latestSessionId: bucket.latestSessionId,
     });
   }
 
@@ -172,6 +178,27 @@ export const buildSavedPlaythroughs = (input: {
     return bTime - aTime;
   });
   return rows;
+};
+
+/**
+ * #2015: the saved playthroughs a premade start may continue. A hero whose latest session
+ * finished the one-shot has no story left to continue: opening it again shows only the
+ * completion screen. Such a row is left out here, so the start makes a new playthrough
+ * from the template; the finished session itself stays in Saved games. The decision is the
+ * session context read (`fetchSessionCompletionState`, the #1020/#1703 owner rule).
+ */
+export const withoutFinishedOneShots = async (
+  rows: readonly SavedPlaythrough[],
+): Promise<SavedPlaythrough[]> => {
+  const kept: SavedPlaythrough[] = [];
+  for (const row of rows) {
+    if (row.finished && row.latestSessionId) {
+      const completion = await userDataApi.fetchSessionCompletionState(row.latestSessionId);
+      if (completion) continue;
+    }
+    kept.push(row);
+  }
+  return kept;
 };
 
 /** "last played 2 hours ago". A missing or unreadable time says unknown. */
