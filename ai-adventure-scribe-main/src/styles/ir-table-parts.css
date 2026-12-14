@@ -105,3 +105,28 @@ html[data-reduce-motion='on'] body.ir-table-look .ir-stable-roll-slot > [data-te
     animation: none;
   }
 }
+
+/* #1973: while a fight entry or roll prompt is open, dim the table behind it and lift the prompt
+   above the Journal sheet, so the prompt reads as the thing to answer. */
+body.ir-table-look
+  .ir-ts-game-grid:has(
+    [data-testid='combat-entry-confirmation-overlay'],
+    [data-testid='roll-tray']
+  )::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgb(10 6 4 / 0.55);
+  /* Visual only: the card says the player can still talk or do something else. */
+  pointer-events: none;
+}
+body.ir-table-look [data-testid='table-roll-slot']:not(:empty) {
+  z-index: 70;
+}
+/* Wide screens: the slot is in flow (lg:static), so it only needs to be positioned for z-index. */
+@media (min-width: 1024px) {
+  body.ir-table-look [data-testid='table-roll-slot']:not(:empty) {
+    position: relative;
+  }
+}
