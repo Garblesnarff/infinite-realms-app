@@ -28,6 +28,7 @@ import {
 } from './helpers.js';
 import { mapBlogPost } from './mappers.js';
 import {
+  allowedPatchNotesUrls,
   deletePatchNotesPost,
   updatePatchNotesPost,
   isPatchNotesOnly,
@@ -194,6 +195,7 @@ export const blogPostRoutes = new Elysia()
     let keyAuthorId: string | null = null;
     if (auth.kind === 'apiKey') {
       if (
+        !allowedPatchNotesUrls(payload) ||
         !isPatchNotesOnly(payload.categoryIds, auth.patchNotesCategoryId) ||
         payload.authorId != null ||
         status === 'published' ||
@@ -322,6 +324,7 @@ export const blogPostRoutes = new Elysia()
           changedFields.length === 1 &&
           (payload.status === 'draft' || payload.status === 'archived');
         if (
+          !allowedPatchNotesUrls(payload) ||
           (payload.categoryIds !== undefined &&
             !isPatchNotesOnly(payload.categoryIds, auth.patchNotesCategoryId)) ||
           payload.authorId !== undefined ||
@@ -411,6 +414,10 @@ export const blogPostRoutes = new Elysia()
           pullsLivePost,
           payload.tagIds,
         );
+        if (status === 400) {
+          set.status = 400;
+          return { error: 'Change the post status before clearing scheduledFor' };
+        }
         if (status !== 200) {
           set.status = status;
           return { error: status === 403 ? 'Forbidden' : 'Blog post not found' };
@@ -493,9 +500,10 @@ export const blogPostRoutes = new Elysia()
       // A patch-notes key (#1997) may delete only a post whose only category is patch-notes.
       let authorScopeId: string | null = null;
       if (auth.kind === 'apiKey') {
-        if (!(await deletePatchNotesPost(id, auth.patchNotesCategoryId))) {
-          set.status = 404;
-          return { error: 'Blog post not found' };
+        const status = await deletePatchNotesPost(id, auth.patchNotesCategoryId);
+        if (status !== 204) {
+          set.status = status;
+          return { error: status === 403 ? 'Pull the published post first' : 'Blog post not found' };
         }
         logApiKeyWrite(auth, 'delete', id);
         set.status = 204;

@@ -13,8 +13,8 @@
  *  - It may not publish directly (`status: 'published'` or `publishedAt`). It schedules, and the
  *    scheduled publisher (#2003, `services/blog-scheduled-publisher.ts`) flips the post at its
  *    time, so Rob's window to pull a post stays intact.
- *  - Once a post is published, a key may only pull it (status `draft` or `archived`, or delete
- *    it); it may not rewrite a live post.
+ *  - Once a post is published, a key may only pull it (status `draft` or `archived`, without
+ *    any other fields). It may not rewrite or delete a live post.
  *
  * Every denial is decided here or in the route before any write, from the database (`sql`).
  * A wrong, expired or disabled key gets 401 `{ error: 'Unauthorized' }` and nothing else, and
@@ -136,6 +136,32 @@ export function isPatchNotesOnly(
   return categoryIds?.length === 1 && categoryIds[0] === patchNotesCategoryId;
 }
 
+function allowedKeyUrl(value: string | null | undefined, hosts: string | undefined): boolean {
+  if (value == null) return true;
+  if (!hosts || !/^https:\/\//i.test(value) || /[\\\s]/.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return (
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      hosts.split(',').some((host) => host.trim().toLowerCase() === url.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function allowedPatchNotesUrls(payload: {
+  featuredImageUrl?: string | null;
+  canonicalUrl?: string | null;
+}): boolean {
+  return (
+    allowedKeyUrl(payload.featuredImageUrl, process.env.BLOG_KEY_IMAGE_HOSTS) &&
+    allowedKeyUrl(payload.canonicalUrl, process.env.BLOG_KEY_CANONICAL_HOSTS)
+  );
+}
+
 function patchNotesScope(postId: string, categoryId: string) {
   return sql`bp.id = ${postId}
     AND (SELECT array_agg(DISTINCT category_id) FROM blog_post_categories
@@ -150,15 +176,17 @@ export async function updatePatchNotesPost(
   fields: Record<string, unknown>,
   pullsLivePost: boolean,
   tagIds?: string[],
-): Promise<200 | 403 | 404> {
+): Promise<200 | 400 | 403 | 404> {
   if (!isUuid(postId)) return 404;
   const scope = patchNotesScope(postId, categoryId);
+  const clearsTimeOnly = fields.scheduled_for === null && fields.status === undefined;
   // The publisher can win the row lock. PostgreSQL rechecks the status on the updated row.
   // The category cannot change. Only a successful UPDATE may change tag membership.
   const [result] = await sql`
     WITH changed AS (
       UPDATE blog_posts bp SET ${sql({ ...fields, updated_at: new Date() })}
        WHERE ${scope} AND (bp.status <> 'published' OR ${pullsLivePost})
+         AND (bp.status <> 'scheduled' OR NOT ${clearsTimeOnly})
        RETURNING bp.id
     ), removed AS (
       DELETE FROM blog_post_tags t USING changed
@@ -170,18 +198,28 @@ export async function updatePatchNotesPost(
       ON CONFLICT DO NOTHING
     )
     SELECT EXISTS (SELECT FROM changed) AS updated,
-           EXISTS (SELECT FROM blog_posts bp WHERE ${scope}) AS in_scope
+           (SELECT bp.status FROM blog_posts bp WHERE ${scope}) AS current_status
   `;
-  return result.updated ? 200 : result.in_scope ? 403 : 404;
+  if (result.updated) return 200;
+  if (!result.current_status) return 404;
+  return clearsTimeOnly && result.current_status === 'scheduled' ? 400 : 403;
 }
 
-export async function deletePatchNotesPost(postId: string, categoryId: string): Promise<boolean> {
-  if (!isUuid(postId)) return false;
+export async function deletePatchNotesPost(
+  postId: string,
+  categoryId: string,
+): Promise<204 | 403 | 404> {
+  if (!isUuid(postId)) return 404;
+  const scope = patchNotesScope(postId, categoryId);
   // Both relation tables cascade on deletion of the post.
-  const rows = await sql`
-    DELETE FROM blog_posts bp WHERE ${patchNotesScope(postId, categoryId)} RETURNING bp.id
+  const [result] = await sql`
+    WITH removed AS (
+      DELETE FROM blog_posts bp WHERE ${scope} AND bp.status <> 'published' RETURNING bp.id
+    )
+    SELECT EXISTS (SELECT FROM removed) AS deleted,
+           EXISTS (SELECT FROM blog_posts bp WHERE ${scope}) AS in_scope
   `;
-  return rows.length === 1;
+  return result.deleted ? 204 : result.in_scope ? 403 : 404;
 }
 
 /**
