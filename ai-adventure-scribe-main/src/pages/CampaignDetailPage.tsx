@@ -13,7 +13,7 @@ import React from 'react';
 import { Helmet } from 'react-helmet-async';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { collapsedStory } from './campaign-story-preview';
+import { collapsedStory, wholePremise } from './campaign-story-preview';
 import {
   buildSavedPlaythroughs,
   loadPlaythroughCharacters,
@@ -619,7 +619,7 @@ const CampaignDetailPage: React.FC = () => {
     .map((tone) => tone.charAt(0).toUpperCase() + tone.slice(1))
     .join(' · ');
 
-  const premise = campaign.premise?.trim();
+  const premise = campaign.premise ? wholePremise(campaign.premise) : '';
   const pageTitle =
     typeof campaign.title === 'string' && campaign.title.trim()
       ? `${campaign.title.trim()} | Infinite Realms`

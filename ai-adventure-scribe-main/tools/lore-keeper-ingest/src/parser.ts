@@ -36,14 +36,14 @@ export function readCampaignFiles(campaignPath: string): CampaignFiles {
     'overview.md',
     `${dirName}.md`,
     // Strip common suffixes from dirName if present
-    dirName.replace(/-campaign$/, '') + '.md'
+    dirName.replace(/-campaign$/, '') + '.md',
   );
 
   // Campaign bible might be campaign_bible.md or {campaign-name}-campaign-bible.md
   files.campaignBible = tryReadFile(
     'campaign_bible.md',
     'campaign-bible.md',
-    `${dirName}-campaign-bible.md`
+    `${dirName}-campaign-bible.md`,
   );
 
   return files;
@@ -72,10 +72,12 @@ export function listCampaignDirectories(repoPath: string): string[] {
         const relPath = relativePath ? `${relativePath}/${entry.name}` : entry.name;
 
         // Check if this directory contains campaign files
-        const hasOverview = existsSync(join(fullPath, 'overview.md')) ||
+        const hasOverview =
+          existsSync(join(fullPath, 'overview.md')) ||
           existsSync(join(fullPath, `${entry.name}.md`)) ||
           existsSync(join(fullPath, `${entry.name}-campaign-bible.md`));
-        const hasCreativeBrief = existsSync(join(fullPath, 'creative_brief.md')) ||
+        const hasCreativeBrief =
+          existsSync(join(fullPath, 'creative_brief.md')) ||
           existsSync(join(fullPath, 'creative-brief.md'));
 
         if (hasOverview || hasCreativeBrief) {
@@ -96,6 +98,21 @@ export function listCampaignDirectories(repoPath: string): string[] {
  * Convert directory name to slug
  * Handles nested paths like "Completed/Horror/abyssal-descent" by using only the last part
  */
+/** At most `limit` characters, ending at the last sentence end, else at a whole word and "...". */
+export function shortenPremise(text: string, limit: number): string {
+  const head = text.slice(0, limit);
+  const sentenceEnds = [...head.matchAll(/[.!?](?=\s)/g)];
+  const lastSentence = sentenceEnds[sentenceEnds.length - 1];
+  if (lastSentence?.index !== undefined && lastSentence.index > limit / 2) {
+    return head.slice(0, lastSentence.index + 1);
+  }
+  const atWord = text
+    .slice(0, limit - 3)
+    .replace(/\s+\S*$/, '')
+    .replace(/[,;:\s]+$/, '');
+  return `${atWord}...`;
+}
+
 export function dirToSlug(dirName: string): string {
   const lastPart = dirName.split('/').pop() || dirName;
   return lastPart.toLowerCase().replace(/_/g, '-');
@@ -109,7 +126,7 @@ export function dirToTitle(dirName: string): string {
   const lastPart = dirName.split('/').pop() || dirName;
   return lastPart
     .split(/[-_]/)
-    .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
     .join(' ');
 }
 
@@ -140,63 +157,70 @@ export function parseOverview(content: string, campaignId: string): ParsedCampai
   const title = titleMatch ? titleMatch[1].trim() : dirToTitle(campaignId);
 
   // Extract campaign type/genre
-  const genreMatch = content.match(/\*\*Campaign Type \/ Genre:\*\*\s*(.+)/i) ||
-                     content.match(/Campaign Type:\s*(.+)/i);
+  const genreMatch =
+    content.match(/\*\*Campaign Type \/ Genre:\*\*\s*(.+)/i) ||
+    content.match(/Campaign Type:\s*(.+)/i);
   const genreRaw = genreMatch ? genreMatch[1].trim() : '';
-  const genre = genreRaw.split(/[/,]/).map(g => g.trim().toLowerCase()).filter(Boolean);
+  const genre = genreRaw
+    .split(/[/,]/)
+    .map((g) => g.trim().toLowerCase())
+    .filter(Boolean);
 
   // Extract tone keywords
-  const toneMatch = content.match(/\*\*Tone.*?:\*\*\s*(.+)/i) ||
-                    content.match(/Tone:\s*(.+)/i);
+  const toneMatch = content.match(/\*\*Tone.*?:\*\*\s*(.+)/i) || content.match(/Tone:\s*(.+)/i);
   const toneRaw = toneMatch ? toneMatch[1].trim() : '';
-  const tone = toneRaw.split(',').map(t => t.trim().toLowerCase()).filter(Boolean);
+  const tone = toneRaw
+    .split(',')
+    .map((t) => t.trim().toLowerCase())
+    .filter(Boolean);
 
   // Extract difficulty
   const difficultyMatch = content.match(/difficulty/i);
   let difficulty: Difficulty = 'medium';
   if (difficultyMatch) {
-    const diffLine = lines.find(l => l.toLowerCase().includes('difficulty'));
+    const diffLine = lines.find((l) => l.toLowerCase().includes('difficulty'));
     if (diffLine) {
       difficulty = parseDifficulty(diffLine);
     }
   }
 
   // Extract level range
-  const levelMatch = content.match(/\*\*Player Level Range:\*\*\s*Start\s*\*\*(\d+)\*\*.*?Finish\s*\*\*(\d+[-–]?\d*)\*\*/i) ||
-                     content.match(/Level.*?(\d+).*?(\d+)/i);
+  const levelMatch =
+    content.match(
+      /\*\*Player Level Range:\*\*\s*Start\s*\*\*(\d+)\*\*.*?Finish\s*\*\*(\d+[-–]?\d*)\*\*/i,
+    ) || content.match(/Level.*?(\d+).*?(\d+)/i);
   const levelRange = levelMatch ? `${levelMatch[1]}-${levelMatch[2].replace('–', '-')}` : undefined;
 
   // Extract estimated sessions
-  const sessionsMatch = content.match(/(\d+[-–]\d+)\s*sessions/i) ||
-                        content.match(/Estimated Length:.*?(?<![-–\d])(\d+)\s*sessions?\b/i) ||
-                        content.match(/Estimated Length:.*?(\d+[-–]\d+)\b(?!\s*hours?\b)/i);
+  const sessionsMatch =
+    content.match(/(\d+[-–]\d+)\s*sessions/i) ||
+    content.match(/Estimated Length:.*?(?<![-–\d])(\d+)\s*sessions?\b/i) ||
+    content.match(/Estimated Length:.*?(\d+[-–]\d+)\b(?!\s*hours?\b)/i);
   const estimatedSessions = sessionsMatch ? sessionsMatch[1].replace('–', '-') : undefined;
 
   // Extract premise/core concept
-  const premiseMatch = content.match(/\*\*Core Premise.*?:\*\*\s*([\s\S]*?)(?=\n\n---|\n\n##|\n\n\*\*)/i);
+  const premiseMatch = content.match(
+    /\*\*Core Premise.*?:\*\*\s*([\s\S]*?)(?=\n\n---|\n\n##|\n\n\*\*)/i,
+  );
   let premise = premiseMatch ? premiseMatch[1].trim() : '';
 
   // Fallback: get first paragraph after main headers
   if (!premise) {
-    const paragraphs = content.split(/\n\n/).filter(p =>
-      !p.startsWith('#') &&
-      !p.startsWith('*') &&
-      !p.startsWith('-') &&
-      p.length > 50
-    );
+    const paragraphs = content
+      .split(/\n\n/)
+      .filter(
+        (p) => !p.startsWith('#') && !p.startsWith('*') && !p.startsWith('-') && p.length > 50,
+      );
     premise = paragraphs[0]?.trim() || `A ${genre.join(', ')} campaign.`;
   }
 
   // Clean up premise (remove markdown)
-  premise = premise
-    .replace(/\*\*/g, '')
-    .replace(/\*/g, '')
-    .replace(/\n/g, ' ')
-    .trim();
+  premise = premise.replace(/\*\*/g, '').replace(/\*/g, '').replace(/\n/g, ' ').trim();
 
-  // Truncate if too long
+  // Truncate if too long, at a whole sentence or a whole word: a cut at a
+  // fixed index showed "Inspired by The Descent, D..." on the campaign page (#1974).
   if (premise.length > 500) {
-    premise = premise.substring(0, 497) + '...';
+    premise = shortenPremise(premise, 500);
   }
 
   // Use just the last part of the path for id and slug
