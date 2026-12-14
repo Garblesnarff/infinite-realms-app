@@ -34,7 +34,7 @@ Even with all three permissions, a key:
 - always writes as the system author, the `blog_authors` row named by the env var `BLOG_SYSTEM_AUTHOR_ID`. It may not set `authorId`.
 - may not publish directly. `status: "published"` and `publishedAt` are refused.
   - It sends `scheduled` together with `scheduledFor`; `scheduled` without `scheduledFor` gets 400.
-  - The server's scheduled publisher then publishes the post at that time. The publisher is `server-bun/src/services/blog-scheduled-publisher.ts`, added in PR #2003. **Until #2003 is merged and deployed, a scheduled post stays hidden.**
+  - The server's scheduled publisher then publishes the post at that time. The publisher is `server-bun/src/services/blog-scheduled-publisher.ts` (PR #2003). It checks every 5 minutes against the database clock, and a due post that is picked up late still publishes. It is on in prod unless `BLOG_SCHEDULED_PUBLISH` is set to `0`, `false` or `off`.
   - To switch to review-first, the pipeline sends `draft` instead, and Rob publishes.
 - may not rewrite a post once it is live. On a published post, the only allowed change is a pull: `status: "draft"` or `"archived"` and nothing else, or `DELETE`.
 - must send `categoryIds` with exactly one id, the patch-notes category. A repeated id is refused.
@@ -48,7 +48,7 @@ The limiter tells clients apart by IP. Unless `TRUST_PROXY_HEADERS` is set behin
 
 ### One-time setup the routes need
 
-Both of these are prod data or config changes, so they need Rob's typed line:
+Both of these are prod data or config changes, so they need Rob's typed line. When this page was last checked (2026-12-14), both were already in place: the `patch-notes` category row exists, and `BLOG_SYSTEM_AUTHOR_ID` names an existing `blog_authors` row. Check them again before relying on them.
 
 - A `blog_categories` row with slug `patch-notes`. A key will not create it.
 - `BLOG_SYSTEM_AUTHOR_ID` set in the server env to an existing `blog_authors.id`, followed by a server restart.
