@@ -72,6 +72,20 @@ beforeEach(() => {
 });
 
 describe('NPC with no authored block', () => {
+  test('the Infinite Chasm scene heading cannot become the Gaunt Figure attack (#1973)', () => {
+    const npcName = 'The Gaunt Figure 1';
+    const scene = resolveSceneCombatant({
+      candidateName: npcName,
+      sceneDescription: 'Infinite Chasm: The Gaunt Figure emerges from the shadows.',
+    });
+    const fallback = deriveNpcFallbackProfile({
+      npcName,
+      knownMaxHp: null,
+      grounded: scene.attackProfile ?? null,
+    });
+    expect(fallback.profile.attacks[0].name).toBe('strike');
+  });
+
   test('the scene weapon it would otherwise fight with is the +0 profile', () => {
     const grounded = reevesScene();
     expect(grounded?.attacks[0]).toMatchObject({

@@ -259,11 +259,17 @@ function attackProfileForScene(
   description: string,
   resolvedName: string,
 ): SceneCombatantResolution['attackProfile'] {
-  const namedAttack = description.match(
-    /\b([A-Z][A-Za-z'’-]*(?:\s+[A-Z][A-Za-z'’-]*){0,3})\s*:\s*([^!?\n]{0,220})/,
+  const candidates = description.matchAll(
+    /\b([A-Z][A-Za-z'’-]*(?:\s+[A-Z][A-Za-z'’-]*){0,3})\s*:\s*(?=([^!?:\n]{0,220}))/g,
   );
-  if (namedAttack?.[1] && !/^(?:hp|ac|speed|abilities|traits?)$/i.test(namedAttack[1])) {
-    const details = namedAttack[2] ?? '';
+  for (const namedAttack of candidates) {
+    if (/^(?:hp|ac|speed|abilities|traits?)$/i.test(namedAttack[1])) continue;
+    let details = namedAttack[2] ?? '';
+    // A standard attack has a second colon before its roll and damage.
+    if (/^\s*(melee|ranged)\s+(weapon|spell)\s+attack\b/i.test(details)) {
+      const start = namedAttack.index + namedAttack[0].length;
+      details = description.slice(start, start + 220).split(/[!?\n]/, 1)[0];
+    }
     const dice = details.match(/\b(\d+d\d+)\s*(?:\+\s*(\d+))?/i);
     const damageType = details
       .match(
@@ -271,6 +277,8 @@ function attackProfileForScene(
       )?.[1]
       ?.toLowerCase() as DamageType | undefined;
     const range = details.match(/\b(?:reach|range|cone)\s+(\d+)\s*ft\b/i);
+    // A place heading can precede an attack. Require mechanics in this label's own details.
+    if (!dice && !range && !/\b(?:weapon attack|spell attack|to hit)\b/i.test(details)) continue;
     const attack: MonsterAttack = {
       name: namedAttack[1].trim(),
       attackBonus: 0,
