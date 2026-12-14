@@ -1,7 +1,8 @@
 import React from 'react';
 
+import { JournalFactEntry } from './JournalFactEntry';
 import { StorySoFarLink } from './StorySoFarLink';
-import { journalFactGroup, journalFactLine } from '../../../../../shared/journal-fact-group';
+import { groupJournalPeople, journalFactGroup } from '../../../../../shared/journal-fact-group';
 
 import type { EndSessionTarget } from './game-content/EndSessionButton';
 import type { JournalFact, JournalHandoutEntry } from '@/services/user-data-api';
@@ -60,6 +61,7 @@ export const JournalTabContent: React.FC<JournalTabContentProps> = ({
 }) => {
   const campaign = useOptionalCampaign()?.state.campaign;
   const objective = campaign?.description || 'Your adventure awaits.';
+  const objectiveId = React.useId();
 
   const seenHandouts = new Set<string>();
   const uniqueHandouts = journalEntries.filter((entry) => {
@@ -135,11 +137,16 @@ export const JournalTabContent: React.FC<JournalTabContentProps> = ({
                   {label}
                 </h4>
                 <ul className="list-disc space-y-1 pl-5 text-sm [body.ir-table-look_&]:text-[#eaeefa]">
-                  {facts.map((fact) => (
-                    <li key={fact.id} className="break-words">
-                      {journalFactLine(fact.content)}
-                    </li>
-                  ))}
+                  {type === 'npc'
+                    ? groupJournalPeople(facts).map((entry) => (
+                        <JournalFactEntry
+                          key={entry.facts[0].id}
+                          contents={entry.facts.map((fact) => fact.content)}
+                        />
+                      ))
+                    : facts.map((fact) => (
+                        <JournalFactEntry key={fact.id} contents={[fact.content]} />
+                      ))}
                 </ul>
               </div>
             );
@@ -148,11 +155,19 @@ export const JournalTabContent: React.FC<JournalTabContentProps> = ({
       )}
 
       {campaign && (
-        <section className="space-y-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground [body.ir-table-look_&]:tracking-[0.14em] [body.ir-table-look_&]:!text-[#aab3cc]">
+        // The region's name is the heading and the whole objective, so a reader that lists
+        // names gets the full text (#1974).
+        <section className="space-y-2" aria-labelledby={`${objectiveId}-h ${objectiveId}-p`}>
+          <h3
+            id={`${objectiveId}-h`}
+            className="text-xs font-semibold uppercase tracking-wider text-muted-foreground [body.ir-table-look_&]:tracking-[0.14em] [body.ir-table-look_&]:!text-[#aab3cc]"
+          >
             Objective
           </h3>
-          <p className="text-base leading-relaxed [body.ir-table-look_&]:text-[#eaeefa]">
+          <p
+            id={`${objectiveId}-p`}
+            className="text-base leading-relaxed [body.ir-table-look_&]:text-[#eaeefa]"
+          >
             {objective}
           </p>
         </section>
