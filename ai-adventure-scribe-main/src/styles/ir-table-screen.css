@@ -409,8 +409,8 @@ body.ir-table-look .ir-ts-coin-hint {
     max-width: 100%;
   }
   body.ir-table-look .ir-ts-page .dm-bubble {
-    /* #1973: the story text uses the parchment width (was 66ch, about 29% of the window). */
-    max-width: 100%;
+    /* #1973: the DM text reads at about 85 characters a line, not the full parchment width. */
+    max-width: 85ch;
     border: 0;
     border-radius: 0;
     background: transparent;
