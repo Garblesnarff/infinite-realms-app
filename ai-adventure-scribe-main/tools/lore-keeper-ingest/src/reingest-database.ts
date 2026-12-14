@@ -419,6 +419,21 @@ export function diffPlaceKeys(
 }
 
 /**
+ * One report line for place keys that change on re-ingest. A removed key drops that place's
+ * map progress in player campaigns, so the dry run and the apply both print it.
+ */
+export function placeKeyChangeLine(
+  campaignId: string,
+  removedKeys: string[],
+  addedKeys: string[],
+): string {
+  if (removedKeys.length === 0 && addedKeys.length === 0) {
+    return `${campaignId}: place keys unchanged`;
+  }
+  return `${campaignId}: place keys removed: ${removedKeys.join(', ') || 'none'}; added: ${addedKeys.join(', ') || 'none'}`;
+}
+
+/**
  * Write one campaign's story map (#1752). Places are upserted on (campaign_id, place_key), so a
  * re-ingest updates rows in place; places the bible no longer has are deleted. Edges have no
  * other references, so they are replaced as a set.

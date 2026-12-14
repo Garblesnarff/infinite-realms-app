@@ -8,7 +8,8 @@ import { useStoryMap } from './useStoryMap';
  * map offers it instead: an "Open region map" button and, when the map knows it, the current
  * place. A campaign with no map, or a map request that failed, gets the caller's `fallback`.
  * While the map request is open it renders nothing, so a campaign that has a map never shows
- * "Map unavailable" first (#1884 FIX at 547a3a3d).
+ * "Map unavailable" first (#1884 FIX at 547a3a3d). #2018: a starter campaign whose map was never
+ * written says so in plain words instead of the fallback.
  */
 export function RegionMapOffer({
   campaignId,
@@ -23,6 +24,13 @@ export function RegionMapOffer({
   const sessionHero = useSessionStoryMapCharacter();
   const characterId = heroFromCaller === undefined ? sessionHero : heroFromCaller;
   const map = useStoryMap(campaignId, characterId);
+  if (campaignId && map.status === 'unavailable' && map.reason === 'no_map_rows') {
+    return (
+      <p className="text-sm" data-testid="region-map-missing">
+        This adventure has no region map yet.
+      </p>
+    );
+  }
   if (!campaignId || map.status === 'unavailable' || map.status === 'error') {
     return <>{fallback}</>;
   }

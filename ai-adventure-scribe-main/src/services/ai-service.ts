@@ -168,6 +168,8 @@ export class AIService {
       holdProse?: boolean;
       rollRequestId?: string;
     };
+    /** #2018: set by generateOpeningMessage only; the server places the hero on the story map. */
+    openingScene?: boolean;
     /**
      * #2373: do not write memory, world updates or voice assignments for this reply. They are
      * returned on `heldSideEffects` for the caller to run once it has decided to keep the reply.
@@ -809,6 +811,7 @@ export class AIService {
           metrics: promptMetrics,
           combatEntry,
           dmReply: params.dmReply,
+          ...(params.openingScene ? { openingScene: true } : {}),
           // #849: confirms the one-shot facts the tactical-context GET delivered
           // with this turn's prompt; the server deletes them only on this echo.
           tacticalDeliveryToken:
@@ -988,6 +991,7 @@ export class AIService {
       message: '',
       context: params.context,
       conversationHistory: [],
+      openingScene: true,
     });
 
     if (typeof response === 'string') {

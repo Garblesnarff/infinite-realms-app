@@ -690,6 +690,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         tacticalDeliveryToken,
         player_input: requestedPlayerInput,
         dmReply: requestedDmReply,
+        openingScene,
         stream,
       } = body || {};
       // #1477: the prompt and history can be rewritten to the server's check verdict below.
@@ -1228,8 +1229,11 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         // #1753: the story map block (starter campaigns only, out of combat): the current
         // place, the known places and the routes from visited places, so the DM can report
         // `place`. Fails open like the tracker directive: no block, no map.
+        // #2018: the opening scene carries no dmReply (the client saves the greeting itself), so
+        // it says `openingScene` instead; without it the hero was never placed on turn 1.
+        const storyMapTurn = Boolean(dmReply) || openingScene === true;
         let storyMapDirective: string | null = null;
-        if (dmReply && defenseSessionId && dmReply.inCombat !== true) {
+        if (storyMapTurn && defenseSessionId && dmReply?.inCombat !== true) {
           try {
             const { loadStoryMapDirective } =
               await import('../../services/story-map/story-map-service.js');
@@ -2013,9 +2017,9 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         if (envelope && dmPlace !== null) {
           let placeApplied = false;
           if (
-            dmReply &&
+            storyMapTurn &&
             castSessionId &&
-            dmReply.inCombat !== true &&
+            dmReply?.inCombat !== true &&
             !rollRequested &&
             !storyEffectsClosed
           ) {
@@ -2609,6 +2613,9 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         // `text/event-stream` with progressive narration deltas and a final
         // event carrying the same payload shape as the JSON response.
         stream: t.Optional(t.Boolean()),
+        // #2018: the session's opening scene. Only the story map reads it: the DM gets the
+        // <story_map> block and its `place` is applied, as on a dmReply turn.
+        openingScene: t.Optional(t.Boolean()),
         // Phase 0.6 (#1688): optional, numbers-only per-section prompt token telemetry.
         // Permissive on keys (log-only, never stored) so new sections don't require a
         // schema change; values must be numbers.

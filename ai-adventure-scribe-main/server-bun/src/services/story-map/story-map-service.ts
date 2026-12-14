@@ -30,6 +30,7 @@ import {
   storyMapRevealedEdges,
 } from '../../../../db/schema/index';
 import { generateAssetKey } from '../../../../src/utils/asset-key';
+import { logger } from '../../lib/logger.js';
 
 export interface MapScope {
   campaignId: string;
@@ -238,6 +239,12 @@ export interface StoryMapPayload {
   campaignId: string;
   /** False for a player-made campaign: the client shows no map. */
   available: boolean;
+  /**
+   * #2018: why there is no map, when `available` is false. `no_map_rows`: a starter campaign
+   * whose map was never written (0 story_map_places rows), so the client can say so in plain
+   * words. `no_starter_campaign`: a player-made campaign, or no starter session of this hero.
+   */
+  unavailableReason?: 'no_map_rows' | 'no_starter_campaign';
   currentPlaceKey: string | null;
   zones: Array<{ key: string; name: string }>;
   places: Array<{
@@ -252,6 +259,28 @@ export interface StoryMapPayload {
     imageUrl: string | null;
   }>;
   edges: Array<{ from: string; to: string; label: string | null }>;
+}
+
+/** Starter campaigns already logged as having no map rows; the client refetches after every turn. */
+const loggedMissingMaps = new Set<string>();
+
+/** #2018: one log line per starter campaign per process, naming why its map is unavailable. */
+function logMissingMapOnce(starterCampaignId: string): void {
+  if (loggedMissingMaps.has(starterCampaignId)) return;
+  loggedMissingMaps.add(starterCampaignId);
+  logger.warn({
+    msg: 'STORY_MAP_UNAVAILABLE',
+    starterCampaignId,
+    reason: 'no_map_rows',
+    detail:
+      'The starter campaign has 0 story_map_places rows: no ingest has written its map. ' +
+      'Run lore-keeper-ingest reingest --apply for it; a bible needs a ## Routes section.',
+  });
+}
+
+/** Tests only: forget which campaigns were logged. */
+export function resetStoryMapUnavailableLog(): void {
+  loggedMissingMaps.clear();
 }
 
 /** The map for one campaign, owner only. Undefined = not found for this caller (404). */
@@ -270,9 +299,12 @@ export async function loadStoryMapPayload(
     places: [],
     edges: [],
   };
-  if (scope === null) return empty;
+  if (scope === null) return { ...empty, unavailableReason: 'no_starter_campaign' };
   const { places, edges } = await loadMap(scope.starterCampaignId);
-  if (places.length === 0) return empty;
+  if (places.length === 0) {
+    logMissingMapOnce(scope.starterCampaignId);
+    return { ...empty, unavailableReason: 'no_map_rows' };
+  }
   const view = visibleMap(places, edges, await loadProgress(scope));
 
   // Names of zones and each place's art and summary come from the same bible chunks the

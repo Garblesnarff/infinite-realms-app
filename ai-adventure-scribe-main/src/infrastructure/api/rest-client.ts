@@ -867,6 +867,8 @@ export interface GenerateTextParams {
     holdProse?: boolean;
     rollRequestId?: string;
   };
+  /** #2018: the session's opening scene, so the server shows the DM the story map and places the hero. */
+  openingScene?: boolean;
   combatEntry?: {
     sessionId: string;
     player: {
@@ -1136,6 +1138,7 @@ class LlmApiClient {
           sessionId: params.sessionId,
           combatEntry: params.combatEntry,
           dmReply: params.dmReply,
+          ...(params.openingScene ? { openingScene: true } : {}),
           tacticalDeliveryToken: params.tacticalDeliveryToken,
           // #633 PR2: opt-in to server-sent narration deltas. Off by default.
           ...(params.onStream ? { stream: true } : {}),
