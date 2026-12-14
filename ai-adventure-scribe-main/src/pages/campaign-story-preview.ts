@@ -67,12 +67,13 @@ const PREMISE_INGEST_CAP = 500;
  * The premise as the story shows it. A premise the ingest cut at its cap ends
  * in the middle of a word ("Inspired by The Descent, D..."), so it ends at its
  * last whole sentence instead, or at its last whole word with "…" when it has
- * no sentence end. Any other premise, including a short one that ends in an
- * authorial "...", is shown as stored.
+ * no sentence end. Only a premise of exactly the cap's length can be such a
+ * cut; any other premise, short or long, that ends in an authorial "..." is
+ * shown as stored.
  */
 export function wholePremise(text: string): string {
   const trimmed = text.trim();
-  if (trimmed.length < PREMISE_INGEST_CAP || !/\.{3}$/.test(trimmed)) return trimmed;
+  if (trimmed.length !== PREMISE_INGEST_CAP || !/\.{3}$/.test(trimmed)) return trimmed;
   const atSentence = cutAtSentenceEnd(trimmed);
   if (atSentence !== trimmed) return atSentence;
   const body = trimmed.replace(/\.{3}$/, '').trimEnd();

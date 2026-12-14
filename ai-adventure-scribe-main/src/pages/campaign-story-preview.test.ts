@@ -45,4 +45,10 @@ describe('wholePremise (#1974)', () => {
     expect(wholePremise('  A descent into the dark.  ')).toBe('A descent into the dark.');
     expect(wholePremise(SOURCE_PREMISE)).toBe(SOURCE_PREMISE);
   });
+
+  it("shows an author's own long premise that ends in '...' as stored", () => {
+    const premise = `${'The well is older than the town. '.repeat(18)}Nobody drinks. It waits...`;
+    expect(premise).toHaveLength(620);
+    expect(wholePremise(premise)).toBe(premise);
+  });
 });
