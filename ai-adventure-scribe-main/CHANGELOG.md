@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file. See [Conventional Commits](https://www.conventionalcommits.org/) for commit guidelines.
 
+## [0.66.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.65.0...v0.66.0) (2026-12-14)
+
+
+### Features
+
+* **blog:** publish scheduled posts at their time ([#1997](https://github.com/Garblesnarff/infinite-realms-app/issues/1997)) ([0d2918d](https://github.com/Garblesnarff/infinite-realms-app/commit/0d2918d3beb325f35e51128b406f338079aff030))
+* **blog:** scoped patch-notes API key for blog post writes ([#1997](https://github.com/Garblesnarff/infinite-realms-app/issues/1997)) ([72f42cb](https://github.com/Garblesnarff/infinite-realms-app/commit/72f42cbdae61dcc34dfe62809825732c3f5e56b8))
+
+
+### Bug Fixes
+
+* **blog:** guard patch-notes key updates and deletes in SQL ([#1997](https://github.com/Garblesnarff/infinite-realms-app/issues/1997)) ([9bdc74c](https://github.com/Garblesnarff/infinite-realms-app/commit/9bdc74ceb4ddbe2d599db3be3af70e9e716c7beb))
+* **combat:** full-size board shows grid and tokens, centred ([#1974](https://github.com/Garblesnarff/infinite-realms-app/issues/1974)) ([b87df74](https://github.com/Garblesnarff/infinite-realms-app/commit/b87df74f76a34e300bf2dcff4ef2b15e6dffaf42))
+* **combat:** keep place headings out of enemy attack names ([#1973](https://github.com/Garblesnarff/infinite-realms-app/issues/1973)) ([a1953fb](https://github.com/Garblesnarff/infinite-realms-app/commit/a1953fbbc9b17505be9a67b483ea89d584bacab5))
+* **combat:** keep table XP out of authored attack text ([#836](https://github.com/Garblesnarff/infinite-realms-app/issues/836)) ([e8c3e2f](https://github.com/Garblesnarff/infinite-realms-app/commit/e8c3e2fe717c82497b14166a11f8814fef312cac))
+* **combat:** keep the stat block attack profile when seating a creature ([#1973](https://github.com/Garblesnarff/infinite-realms-app/issues/1973)) ([d169a2d](https://github.com/Garblesnarff/infinite-realms-app/commit/d169a2d64d10b69228c767334aaf1bc1db020e51))
+* **dm:** ask for first-person player options ([#1905](https://github.com/Garblesnarff/infinite-realms-app/issues/1905)) ([ea409aa](https://github.com/Garblesnarff/infinite-realms-app/commit/ea409aa542bc5b67be34827eb7beb226115e4822))
+* **game:** keep typed composer text clear of the left edge ([#1973](https://github.com/Garblesnarff/infinite-realms-app/issues/1973)) ([7e429fa](https://github.com/Garblesnarff/infinite-realms-app/commit/7e429fa0ef82d11e177571a9ed9dbf0f66bbc91b))
+* **journal:** file only named people under People ([#1974](https://github.com/Garblesnarff/infinite-realms-app/issues/1974)) ([a232f56](https://github.com/Garblesnarff/infinite-realms-app/commit/a232f56b4b3f740de6ad11cdd8709ee8df8fec99))
+* **options:** preserve subjects in the first-person fallback ([#1905](https://github.com/Garblesnarff/infinite-realms-app/issues/1905)) ([bbb415c](https://github.com/Garblesnarff/infinite-realms-app/commit/bbb415cffe46dd35826fe7ffed3dfec249c91e3f))
+
+
+### Tests
+
+* **character:** save overlapping Rogue and Criminal tools once ([#1974](https://github.com/Garblesnarff/infinite-realms-app/issues/1974)) ([7d2cf77](https://github.com/Garblesnarff/infinite-realms-app/commit/7d2cf779c680157cd6ff009026eea39b64b9cc0c))
+* **voice:** wait for playback and the Standard fallback notice ([#1923](https://github.com/Garblesnarff/infinite-realms-app/issues/1923)) ([4eb2a95](https://github.com/Garblesnarff/infinite-realms-app/commit/4eb2a951fb435879231a2694daaedb4a03dea331))
+
 ## [0.65.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.64.1...v0.65.0) (2026-12-13)
 
 
