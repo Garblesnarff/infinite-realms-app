@@ -47,16 +47,23 @@ import {
   isCampaignComplete,
 } from './parser.js';
 import {
+  checkStoryMapAccess,
+  diffPlaceKeys,
+  placeKeyChangeLine,
   readExistingCampaignChunks,
+  readStoryMapPlaceKeys,
   reingestCampaignChunks,
   removeStaleRows,
   replaceCampaignRules,
+  replaceStoryMap,
   upsertStarterCampaignPreservingState,
 } from './reingest-database.js';
 import { isReingestableEntityName, listStaleRows, summarizeReingestDiff } from './reingest.js';
+import { buildStoryMap, readApprovedRoutesFile, storyMapReportLine } from './story-map.js';
 import { formatTableCounts } from './table-counts.js';
 
 import type { StaleRow } from './reingest.js';
+import type { StoryMap } from './story-map.js';
 import type { TableCount } from './table-counts.js';
 import type {
   CampaignChunk,
@@ -344,6 +351,13 @@ interface ReingestCampaign {
   campaign: ParsedCampaign & { isComplete: boolean };
   chunks: CampaignChunk[];
   rules: CampaignRule[];
+  /**
+   * #2018: the campaign's story map, built before any write so a route naming an unknown place
+   * stops the run. Null when the bible has no `## Routes` and no routes.json sits beside it:
+   * a written map turns on the DM's place gate, and with no routes the hero could not leave
+   * the first zone, so no map is written for it. A map already stored is left as it is.
+   */
+  storyMap: StoryMap | null;
 }
 
 interface ReingestCommandOptions {
@@ -425,7 +439,7 @@ function loadReingestCampaign(repoPath: string, campaignDirectory: string): Rein
   campaign.creativeBrief = files.creativeBrief;
   campaign.overview = files.overview;
 
-  const { chunks, rules } = chunkCampaignFiles(campaignDirectory, files);
+  const { chunks, rules, routes: bibleRoutes } = chunkCampaignFiles(campaignDirectory, files);
   const invalidMarkers = chunks.filter((chunk) => !isReingestableEntityName(chunk.entityName));
   if (invalidMarkers.length > 0) {
     throw new Error(
@@ -435,11 +449,22 @@ function loadReingestCampaign(repoPath: string, campaignDirectory: string): Rein
     );
   }
 
+  const approvedRoutes = bibleRoutes ? null : readApprovedRoutesFile(campaignPath);
+  const storyMap = buildStoryMap(campaign.id, chunks, bibleRoutes, approvedRoutes);
+
   return {
     campaign: { ...campaign, isComplete: isCampaignComplete(files) },
     chunks,
     rules,
+    storyMap: storyMap.routeSource === 'none' ? null : storyMap,
   };
+}
+
+/** #2018: one report line per campaign for its story map, and the place keys it would change. */
+function describeStoryMap(campaignId: string, map: StoryMap | null): string {
+  return map
+    ? storyMapReportLine(map)
+    : `${campaignId}: story map not written (no ## Routes section and no routes.json); any map already stored is left as it is`;
 }
 
 async function runReingestCommand(options: ReingestCommandOptions): Promise<void> {
@@ -461,8 +486,11 @@ async function runReingestCommand(options: ReingestCommandOptions): Promise<void
   console.log(`Repository: ${repoPath}`);
   console.log(`Campaigns: ${campaigns.length}\n`);
 
+  // #2018: a map write needs the service-role grant; check it before any write (#1821).
+  if (campaigns.some(({ storyMap }) => storyMap)) await checkStoryMapAccess(client);
+
   const staleByCampaign = new Map<string, StaleRow[]>();
-  for (const { campaign, chunks, rules } of campaigns) {
+  for (const { campaign, chunks, rules, storyMap } of campaigns) {
     const existingRows = await readExistingCampaignChunks(client, campaign.id);
     const diff = summarizeReingestDiff(chunks, existingRows);
     const staleRows = listStaleRows(chunks, existingRows);
@@ -475,6 +503,14 @@ async function runReingestCommand(options: ReingestCommandOptions): Promise<void
         `  chunks=${chunks.length}, rules=${rules.length}, existing_rows=${existingRows.length}, stale_rows=${staleRows.length}`,
       );
       for (const row of staleRows) console.log(describeStaleRow(row));
+    }
+    console.log(describeStoryMap(campaign.id, storyMap));
+    if (storyMap && !options.apply) {
+      const { removedKeys, addedKeys } = diffPlaceKeys(
+        await readStoryMapPlaceKeys(client, campaign.id),
+        storyMap,
+      );
+      console.log(placeKeyChangeLine(campaign.id, removedKeys, addedKeys));
     }
   }
 
@@ -499,7 +535,7 @@ async function runReingestCommand(options: ReingestCommandOptions): Promise<void
     initOpenAI(googleApiKey);
   }
 
-  for (const { campaign, chunks, rules } of campaigns) {
+  for (const { campaign, chunks, rules, storyMap } of campaigns) {
     const embeddings = options.skipEmbeddings
       ? []
       : await generateEmbeddings(chunks.map((chunk) => chunk.content));
@@ -525,6 +561,16 @@ async function runReingestCommand(options: ReingestCommandOptions): Promise<void
     console.log(
       `${campaign.slug}: applied rows=${result.rowsWritten}, inserted=${result.rowsInserted}, updated=${result.rowsUpdated}, duplicate_rows_removed=${result.duplicateRowsRemoved}, section_marker_rows_removed=${result.sectionMarkerRowsRemoved}`,
     );
+
+    // #2018: the map is written with the chunks it was built from. Before this, only the
+    // four-campaign starter script wrote maps, so a re-ingested campaign kept 0 places.
+    if (storyMap) {
+      const mapResult = await replaceStoryMap(client, storyMap);
+      console.log(
+        `${campaign.id}: story map wrote ${mapResult.placesWritten} places and ${mapResult.edgesWritten} route rows`,
+      );
+      console.log(placeKeyChangeLine(campaign.id, mapResult.removedKeys, mapResult.addedKeys));
+    }
 
     if (options.removeStale) {
       const removed = await removeStaleRows(

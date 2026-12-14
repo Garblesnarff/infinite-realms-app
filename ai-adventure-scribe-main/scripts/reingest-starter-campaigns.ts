@@ -37,6 +37,7 @@ import {
   replaceCampaignRules,
   checkStoryMapAccess,
   diffPlaceKeys,
+  placeKeyChangeLine,
   readStoryMapPlaceKeys,
   replaceStoryMap,
   upsertStarterCampaignPreservingState,
@@ -290,21 +291,6 @@ async function main(options: Options): Promise<void> {
     );
     if (options.verbose) console.log(JSON.stringify(result, null, 2));
   }
-}
-
-/**
- * One report line for place keys that change on re-ingest. A removed key drops that place's
- * map progress in player campaigns, so the dry run and the apply both print it.
- */
-function placeKeyChangeLine(
-  campaignId: string,
-  removedKeys: string[],
-  addedKeys: string[],
-): string {
-  if (removedKeys.length === 0 && addedKeys.length === 0) {
-    return `${campaignId}: place keys unchanged`;
-  }
-  return `${campaignId}: place keys removed: ${removedKeys.join(', ') || 'none'}; added: ${addedKeys.join(', ') || 'none'}`;
 }
 
 /** One OpenRouter chat call. Asks for usage accounting so the reply carries its own cost. */

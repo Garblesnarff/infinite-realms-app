@@ -745,6 +745,8 @@ describe('AIService', () => {
         message: '',
         context: mockContext,
         conversationHistory: [],
+        // #2018: the opening says so, so the server places the hero on the story map.
+        openingScene: true,
       });
       expect(result).toEqual({ text: 'Opening scene', options });
     });

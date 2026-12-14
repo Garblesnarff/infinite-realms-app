@@ -16,6 +16,9 @@
  * replaceStoryMap writes through the Supabase client, which this test serves from Postgres with
  * the few calls it makes (select/eq, upsert, delete/eq/in, insert, rpc).
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { afterAll, beforeAll, expect, spyOn, test } from 'bun:test';
 import { eq, inArray } from 'drizzle-orm';
 import postgres from 'postgres';
@@ -39,9 +42,11 @@ import {
   storyMapPlaces,
   storyMapProgress,
 } from '../../../../db/schema/index';
+import { buildOpeningSceneGenerateBody } from '../../../../shared/test-fixtures/dm-opening-scene';
 import { chunkCampaignFiles } from '../../../../tools/lore-keeper-ingest/src/chunker.js';
 import { replaceStoryMap } from '../../../../tools/lore-keeper-ingest/src/reingest-database.js';
 import { buildStoryMap } from '../../../../tools/lore-keeper-ingest/src/story-map.js';
+import { logger } from '../../lib/logger.js';
 import { generateMap } from '../../tactical/generator.js';
 
 import type { SceneSpec } from '../../tactical/types.js';
@@ -139,6 +144,11 @@ function postgresSupabase(sql: ReturnType<typeof postgres>): IngestClient {
   } as unknown as IngestClient;
 }
 
+// One shared connection for both blocks below; closed once, after the last of them (#2018).
+afterAll(async () => {
+  if (hasRealDb) await closeRealDb();
+});
+
 describeWithDb('#1756 the story map end to end', () => {
   const database = hasRealDb ? realDb() : (null as unknown as ReturnType<typeof realDb>);
   let raw: ReturnType<typeof postgres>;
@@ -180,7 +190,6 @@ describeWithDb('#1756 the story map end to end', () => {
     if (heroId) await database.delete(characters).where(eq(characters.id, heroId));
     await database.delete(starterCampaigns).where(eq(starterCampaigns.id, starterId));
     await raw.end({ timeout: 5 });
-    await closeRealDb();
   });
 
   /** One DM turn through the real generate route; the model returns `envelope`. */
@@ -415,5 +424,210 @@ describeWithDb('#1756 the story map end to end', () => {
     expect(generateMap({ ...pending!.sceneSpec, id: 'board' }).cells).toEqual(
       generateMap({ ...(recipe as unknown as SceneSpec), id: 'board' }).cells,
     );
+  });
+});
+
+/**
+ * #2018: a new Curse of the Jersey Devil game said "Map unavailable". The campaign's map was never
+ * written (the general re-ingest skipped it), and the opening scene, which carries no dmReply,
+ * never placed the hero. This builds the map from the campaign's real Locations and Routes
+ * sections (the fixture the ingest test uses, verbatim from the content repo at fbe28074), posts
+ * the client's real opening body through the real generate route, and reads the map the client
+ * gets on turn 1.
+ */
+describeWithDb('#2018 a new Jersey Devil game shows its start place on turn 1', () => {
+  const database = hasRealDb ? realDb() : (null as unknown as ReturnType<typeof realDb>);
+  let raw: ReturnType<typeof postgres>;
+  const starterId = testId('jersey-devil');
+  const ownerId = testId('jersey-owner');
+  let campaignId = '';
+  let heroId = '';
+  let sessionId = '';
+  const prompts: string[] = [];
+  const bible = readFileSync(
+    join(
+      import.meta.dir,
+      '../../../../tools/lore-keeper-ingest/src/__fixtures__/curse-of-the-jersey-devil-locations-routes.md',
+    ),
+    'utf-8',
+  );
+
+  beforeAll(async () => {
+    raw = postgres(realDbUrl, { max: 1, connect_timeout: 10, onnotice: () => {} });
+    await database.insert(starterCampaigns).values({
+      id: starterId,
+      slug: starterId,
+      title: 'Curse of the Jersey Devil',
+      genre: ['horror'],
+      tone: ['grim'],
+      difficulty: 'medium',
+      premise: 'A fixture.',
+    });
+    [{ id: campaignId }] = await database
+      .insert(campaigns)
+      .values({ userId: ownerId, name: testId('jersey-camp') })
+      .returning({ id: campaigns.id });
+    [{ id: heroId }] = await database
+      .insert(characters)
+      .values({ userId: ownerId, campaignId, name: 'Hero' })
+      .returning({ id: characters.id });
+    [{ id: sessionId }] = await database
+      .insert(gameSessions)
+      .values({
+        campaignId,
+        characterId: heroId,
+        starterCampaignId: starterId,
+        sessionNumber: 1,
+        status: 'active',
+      })
+      .returning({ id: gameSessions.id });
+  });
+
+  afterAll(async () => {
+    if (campaignId) await database.delete(campaigns).where(eq(campaigns.id, campaignId));
+    if (heroId) await database.delete(characters).where(eq(characters.id, heroId));
+    await database.delete(storyMapEdges).where(eq(storyMapEdges.campaignId, starterId));
+    await database.delete(storyMapPlaces).where(eq(storyMapPlaces.campaignId, starterId));
+    await database.delete(starterCampaigns).where(eq(starterCampaigns.id, starterId));
+    await raw.end({ timeout: 5 });
+  });
+
+  const getMap = async () => {
+    const auth = spyOn(authModule, 'authenticateRequest').mockResolvedValue({
+      user: { userId: ownerId, email: 'jersey-owner@example.test', plan: 'free' },
+      error: null,
+    } as never);
+    try {
+      const response = await createRequestPipelineApp()
+        .use(storyMapRoutes)
+        .handle(
+          new Request(`http://localhost/v1/story-map/${campaignId}`, {
+            headers: { authorization: 'Bearer t' },
+          }),
+        );
+      expect(response.status).toBe(200);
+      return (await response.json()) as {
+        available: boolean;
+        unavailableReason?: string;
+        currentPlaceKey: string | null;
+        places: Array<{ key: string; state: string; current: boolean }>;
+        edges: Array<{ from: string; to: string; label: string | null }>;
+      };
+    } finally {
+      auth.mockRestore();
+    }
+  };
+
+  /** The client's opening body (shared fixture) through the real route; the model opens at `place`. */
+  async function opening(place: string): Promise<Record<string, unknown>> {
+    const auth = spyOn(authModule, 'authenticateRequest').mockResolvedValue({
+      user: { userId: ownerId, email: 'jersey-owner@example.test', plan: 'free' },
+      error: null,
+    } as never);
+    const model = spyOn(LLMProviderService, 'generate').mockImplementation((async (request: {
+      prompt: string;
+    }) => {
+      prompts.push(request.prompt);
+      return {
+        text: JSON.stringify({
+          text: "Rain hammers the shutters of the Sawyer's Inn.",
+          combat_transition: 'none',
+          scene_spec: null,
+          map_actions: [],
+          handout_actions: [],
+          combatants: [],
+          combat_actions: [],
+          narration_segments: [],
+          options: [],
+          roll_requests: [],
+          place,
+        }),
+        provider: 'openrouter',
+        model: 't/m',
+        usage: { inputTokens: 100, outputTokens: 40 },
+      };
+    }) as never);
+    try {
+      const response = await createRequestPipelineApp()
+        .use(llmRoutes)
+        .handle(
+          new Request('http://localhost/v1/llm/generate', {
+            method: 'POST',
+            headers: { authorization: 'Bearer t', 'content-type': 'application/json' },
+            body: JSON.stringify(
+              buildOpeningSceneGenerateBody(sessionId, {
+                prompt: 'Begin the adventure. Generate the opening scene for this campaign.',
+                metrics: { total: 120 },
+              }),
+            ),
+          }),
+        );
+      const body = (await response.json()) as { text?: string; error?: unknown };
+      expect(response.status).toBe(200);
+      expect(body.error ?? null).toBeNull();
+      return JSON.parse(body.text ?? '{}') as Record<string, unknown>;
+    } finally {
+      auth.mockRestore();
+      model.mockRestore();
+    }
+  }
+
+  test('no map rows: the map says why, and the reason is logged once', async () => {
+    const warn = spyOn(logger, 'warn');
+    try {
+      const first = await getMap();
+      await getMap();
+      expect(first).toMatchObject({ available: false, unavailableReason: 'no_map_rows' });
+      const logged = warn.mock.calls.filter(
+        ([entry]) =>
+          (entry as { msg?: string; starterCampaignId?: string }).msg === 'STORY_MAP_UNAVAILABLE' &&
+          (entry as { starterCampaignId?: string }).starterCampaignId === starterId,
+      );
+      expect(logged).toHaveLength(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test('the opening scene places the hero; turn 1 shows the start place and its routes', async () => {
+    const { chunks, routes } = chunkCampaignFiles(starterId, { campaignBible: bible });
+    const map = buildStoryMap(starterId, chunks, routes, null);
+    expect(map).toMatchObject({ zoneCount: 5, routeCount: 25 });
+    expect(await replaceStoryMap(postgresSupabase(raw), map)).toMatchObject({
+      placesWritten: 25,
+      edgesWritten: 50,
+    });
+
+    const reply = await opening('the-sawyer-inn');
+    expect(reply.place).toBe('the-sawyer-inn');
+    expect(prompts.at(-1)).toContain('The hero has not been placed on the map yet.');
+    expect(prompts.at(-1)).toContain("- the-sawyer-inn (The Sawyer's Inn)");
+
+    const payload = await getMap();
+    expect(payload.available).toBe(true);
+    expect(payload.currentPlaceKey).toBe('the-sawyer-inn');
+    expect(payload.places.map((place) => `${place.key}:${place.state}`).sort()).toEqual(
+      [
+        // The start place, visited.
+        'the-sawyer-inn:visited',
+        // One route away from it.
+        'saint-michael-chapel:known',
+        'the-boundary-stones:known',
+        'town-hall-archive:known',
+        // Its zone, Leeds Point (same-zone places need no route).
+        'the-colonial-graveyard:known',
+        'the-old-leeds-manor:known',
+      ].sort(),
+    );
+    expect(
+      payload.edges
+        .filter((edge) => edge.from === 'the-sawyer-inn')
+        .map((edge) => `${edge.to} (${edge.label})`)
+        .sort(),
+    ).toEqual([
+      'saint-michael-chapel (village lane)',
+      'the-boundary-stones (the sand road out of Leeds Point)',
+      'town-hall-archive (village square)',
+    ]);
   });
 });

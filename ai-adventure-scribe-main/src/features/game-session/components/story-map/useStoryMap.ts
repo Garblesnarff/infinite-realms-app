@@ -149,10 +149,15 @@ export interface StoryMapPayloadPlace {
   imageUrl: string | null;
 }
 
+/** #2018: `no_map_rows` is a starter campaign whose map was never written. */
+export type StoryMapUnavailableReason = 'no_map_rows';
+
 /** The route response. Only known places and visible routes are in it; each route has one row per direction. */
 export interface StoryMapPayload {
   campaignId: string;
   available: boolean;
+  /** #2018: why `available` is false (story-map-service.ts). */
+  unavailableReason?: StoryMapUnavailableReason;
   currentPlaceKey: string | null;
   zones: { key: string; name: string }[];
   places: StoryMapPayloadPlace[];
@@ -201,26 +206,33 @@ export function mapStoryMapPayload(payload: StoryMapPayload): StoryMapGraph | nu
  * the campaign has no map (another user's campaign, or a player-made one); it resolves to null
  * with nothing logged. Other failures throw. Nothing here logs.
  */
+interface LoadedStoryMap {
+  graph: StoryMapGraph | null;
+  /** #2018: the server's reason when the campaign has no map; null when it gave none. */
+  unavailableReason: StoryMapUnavailableReason | null;
+}
+
 async function fetchStoryMap(
   campaignId: string,
   characterId: string | null,
-): Promise<StoryMapGraph | null> {
+): Promise<LoadedStoryMap> {
   const res = await fetchWithAuth(storyMapPath(campaignId, characterId));
-  if (res.status === 404) return null;
+  if (res.status === 404) return { graph: null, unavailableReason: null };
   if (!res.ok) throw new Error(`story map request failed: ${res.status}`);
-  return mapStoryMapPayload((await res.json()) as StoryMapPayload);
+  const payload = (await res.json()) as StoryMapPayload;
+  return {
+    graph: mapStoryMapPayload(payload),
+    unavailableReason: payload.available ? null : (payload.unavailableReason ?? null),
+  };
 }
 
 /**
  * One request per campaign and hero per session: the plaque's availability check and the panel
  * share it. Keyed by the request path, so two heroes of one campaign never share a map (#1906).
  */
-const graphCache = new Map<string, { campaignId: string; graph: Promise<StoryMapGraph | null> }>();
+const graphCache = new Map<string, { campaignId: string; graph: Promise<LoadedStoryMap> }>();
 
-function loadStoryMap(
-  campaignId: string,
-  characterId: string | null,
-): Promise<StoryMapGraph | null> {
+function loadStoryMap(campaignId: string, characterId: string | null): Promise<LoadedStoryMap> {
   const key = storyMapPath(campaignId, characterId);
   let entry = graphCache.get(key);
   if (!entry) {
@@ -272,7 +284,7 @@ export function resetStoryMapCache(): void {
 
 export type StoryMapResult =
   | { status: 'loading'; view: null }
-  | { status: 'unavailable'; view: null }
+  | { status: 'unavailable'; view: null; reason: StoryMapUnavailableReason | null }
   | { status: 'error'; view: null }
   | { status: 'ready'; view: StoryMapView };
 
@@ -280,6 +292,7 @@ interface LoadOutcome {
   /** The request path: the campaign and the hero the outcome belongs to. */
   key: string;
   graph: StoryMapGraph | null;
+  unavailableReason: StoryMapUnavailableReason | null;
   failed: boolean;
 }
 
@@ -297,8 +310,8 @@ export function useStoryMap(
     let live = true;
     const key = storyMapPath(campaignId, characterId);
     loadStoryMap(campaignId, characterId).then(
-      (graph) => live && setOutcome({ key, graph, failed: false }),
-      () => live && setOutcome({ key, graph: null, failed: true }),
+      (loaded) => live && setOutcome({ key, ...loaded, failed: false }),
+      () => live && setOutcome({ key, graph: null, unavailableReason: null, failed: true }),
     );
     return () => {
       live = false;
@@ -310,7 +323,7 @@ export function useStoryMap(
   const view = useMemo(() => (graph ? deriveStoryMapView(graph) : null), [graph]);
   if (!current) return { status: 'loading', view: null };
   if (current.failed) return { status: 'error', view: null };
-  if (!view) return { status: 'unavailable', view: null };
+  if (!view) return { status: 'unavailable', view: null, reason: current.unavailableReason };
   return { status: 'ready', view };
 }
 
