@@ -15,11 +15,11 @@ vi.mock('@/infrastructure/api/rest-client', async (importOriginal) => ({
 /** What GET /v1/story-map/:campaignId sends when there is no map (story-map-service.ts, #2018). */
 const noMap = (
   campaignId: string,
-  unavailableReason: StoryMapPayload['unavailableReason'],
+  unavailableReason?: StoryMapPayload['unavailableReason'],
 ): StoryMapPayload => ({
   campaignId,
   available: false,
-  unavailableReason,
+  ...(unavailableReason ? { unavailableReason } : {}),
   currentPlaceKey: null,
   zones: [],
   places: [],
@@ -43,9 +43,7 @@ describe('#2018 RegionMapOffer when the campaign has no map', () => {
   });
 
   it('a player-made campaign keeps the caller fallback', async () => {
-    vi.mocked(fetchWithAuth).mockResolvedValue(
-      jsonResponse(noMap('own', 'no_starter_campaign')) as never,
-    );
+    vi.mocked(fetchWithAuth).mockResolvedValue(jsonResponse(noMap('own')) as never);
     render(<RegionMapOffer campaignId="own" fallback={<p>Map unavailable</p>} />);
 
     expect(await screen.findByText('Map unavailable')).toBeInTheDocument();

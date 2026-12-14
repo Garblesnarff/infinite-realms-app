@@ -149,11 +149,8 @@ export interface StoryMapPayloadPlace {
   imageUrl: string | null;
 }
 
-/**
- * #2018: `no_map_rows` is a starter campaign whose map was never written; `no_starter_campaign`
- * is a player-made campaign (or no starter session of this hero).
- */
-export type StoryMapUnavailableReason = 'no_map_rows' | 'no_starter_campaign';
+/** #2018: `no_map_rows` is a starter campaign whose map was never written. */
+export type StoryMapUnavailableReason = 'no_map_rows';
 
 /** The route response. Only known places and visible routes are in it; each route has one row per direction. */
 export interface StoryMapPayload {

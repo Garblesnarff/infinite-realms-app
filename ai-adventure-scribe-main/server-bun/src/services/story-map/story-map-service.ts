@@ -240,11 +240,10 @@ export interface StoryMapPayload {
   /** False for a player-made campaign: the client shows no map. */
   available: boolean;
   /**
-   * #2018: why there is no map, when `available` is false. `no_map_rows`: a starter campaign
-   * whose map was never written (0 story_map_places rows), so the client can say so in plain
-   * words. `no_starter_campaign`: a player-made campaign, or no starter session of this hero.
+   * #2018: set only for a starter campaign whose map was never written (0 story_map_places
+   * rows), so the client can say so in plain words. A player-made campaign has no reason.
    */
-  unavailableReason?: 'no_map_rows' | 'no_starter_campaign';
+  unavailableReason?: 'no_map_rows';
   currentPlaceKey: string | null;
   zones: Array<{ key: string; name: string }>;
   places: Array<{
@@ -299,7 +298,7 @@ export async function loadStoryMapPayload(
     places: [],
     edges: [],
   };
-  if (scope === null) return { ...empty, unavailableReason: 'no_starter_campaign' };
+  if (scope === null) return empty;
   const { places, edges } = await loadMap(scope.starterCampaignId);
   if (places.length === 0) {
     logMissingMapOnce(scope.starterCampaignId);
