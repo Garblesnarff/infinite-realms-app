@@ -6,11 +6,11 @@ import type { ActionOption } from '@/utils/parseMessageOptions';
 import { ActionOptions } from '@/components/game/ActionOptions';
 import { useCombat } from '@/contexts/CombatContext';
 import { useCombatLegalActions } from '@/features/game-session/hooks/use-combat-legal-actions';
+import logger from '@/lib/logger';
 import {
   hasPendingCombatEntryConfirmation,
   onCombatEntryConfirmationPendingChange,
 } from '@/services/combat/combat-entry-confirmation-bridge';
-import logger from '@/lib/logger';
 import { playerOptionForDisplay } from '@/utils/parseMessageOptions';
 
 const MAX_STORY_OPTIONS = 3;
