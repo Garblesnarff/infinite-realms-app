@@ -52,7 +52,14 @@ for (const { width, height } of [
     const story = (await page.getByTestId('story-box').boundingBox())!;
     const bubbleBox = (await bubble.boundingBox())!;
     const card = (await page.locator('.ir-combat-summary').first().boundingBox())!;
-    expect(bubbleBox.width).toBeGreaterThanOrEqual(story.width * 0.75);
+    // #1973: the DM bubble is at least the smaller of 60% of the story box and the 85ch reading cap.
+    const ch = await bubble.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const context = document.createElement('canvas').getContext('2d')!;
+      context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      return context.measureText('0').width;
+    });
+    expect(bubbleBox.width).toBeGreaterThanOrEqual(Math.min(story.width * 0.6, 85 * ch));
     expect(card.width).toBeGreaterThanOrEqual(story.width * 0.75);
     await page.screenshot({ path: test.info().outputPath('story.png'), animations: 'disabled' });
   });
