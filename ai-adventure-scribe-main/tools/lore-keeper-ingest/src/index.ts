@@ -355,7 +355,7 @@ interface ReingestCampaign {
    * #2018: the campaign's story map, built before any write so a route naming an unknown place
    * stops the run. Null when the bible has no `## Routes` and no routes.json sits beside it:
    * a written map turns on the DM's place gate, and with no routes the hero could not leave
-   * the first zone, so such a campaign keeps no map.
+   * the first zone, so no map is written for it. A map already stored is left as it is.
    */
   storyMap: StoryMap | null;
 }
@@ -464,7 +464,7 @@ function loadReingestCampaign(repoPath: string, campaignDirectory: string): Rein
 function describeStoryMap(campaignId: string, map: StoryMap | null): string {
   return map
     ? storyMapReportLine(map)
-    : `${campaignId}: story map not written (no ## Routes section and no routes.json)`;
+    : `${campaignId}: story map not written (no ## Routes section and no routes.json); any map already stored is left as it is`;
 }
 
 async function runReingestCommand(options: ReingestCommandOptions): Promise<void> {
