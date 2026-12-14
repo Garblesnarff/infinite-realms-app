@@ -12,6 +12,7 @@ import type { ProgressiveVoiceState } from '../use-progressive-voice';
 import type { VoiceProviderId } from '@/services/voice/voice-provider';
 import type { VoiceSegment, AISegment } from '@/services/voice-routing';
 
+import { Issue1784ApiError } from '@/services/issue-1784-api';
 import { campaignIdFromGamePath, rememberVoiceCast } from '@/services/voice/npc-voice-cast-list';
 import { speakSegment } from '@/services/voice/speech-synthesis-voice';
 import {
@@ -42,6 +43,13 @@ type CachedSegmentAudio = {
   text: string;
   segment: VoiceSegment;
 };
+
+/** Owned by a single Listen and its optional Standard consent continuation. */
+export interface ListenRequest {
+  sessionId?: string;
+  cast?: AISegment[];
+  standardFallback?: boolean;
+}
 
 const segmentAudioCache = new Map<string, CachedSegmentAudio>();
 
@@ -85,7 +93,8 @@ async function generateWithCache(
   if (segment.audioUrl) return segment;
   // Look up under the provider that would serve this segment now; store under
   // the one that actually did (a premium 429 mid-turn yields kokoro audio).
-  const expectedProvider: VoiceProviderId = isStandardVoiceActive() ? 'kokoro' : 'elevenlabs';
+  const expectedProvider: VoiceProviderId =
+    segment.premiumFallback || isStandardVoiceActive() ? 'kokoro' : 'elevenlabs';
   const key = segmentCacheKey(segment, expectedProvider);
   const cached = segmentAudioCache.get(key);
   if (cached?.segment.audioUrl && cached.text === segment.text) {
@@ -95,7 +104,7 @@ async function generateWithCache(
       audioUrl: cached.segment.audioUrl,
       audioBlob: cached.segment.audioBlob,
       provider: cached.segment.provider,
-      premiumFallback: isPremiumVoiceFallbackActive(),
+      premiumFallback: segment.premiumFallback || isPremiumVoiceFallbackActive(),
     };
   }
   const generated = await VoiceDirector.generateAudio(segment, signal, sessionId);
@@ -218,7 +227,11 @@ export const useVoiceProcessing = ({
    * Progressive generation and playback
    */
   const processSegmentsProgressively = React.useCallback(
-    async (segments: VoiceSegment[], startIndex: number = 0): Promise<void> => {
+    async (
+      segments: VoiceSegment[],
+      startIndex: number = 0,
+      request?: ListenRequest,
+    ): Promise<void> => {
       // ⚡ Capture the current abort signal to avoid race conditions when a new request starts
       const signal = abortController.current?.signal;
       // Writes from a run that a newer request replaced are dropped: the newer run owns the state.
@@ -241,6 +254,9 @@ export const useVoiceProcessing = ({
       const timings = segments.map(() => ({ requestMs: 0, readyMs: 0 }));
       const slots = segments.map(() => createDeferred<VoiceSegment>());
 
+      // Concurrent workers can miss the same completed-audio cache. Share preparation
+      // only within this playback run so cancellation never affects a later Listen.
+      const clips = new Map<string, Promise<VoiceSegment>>();
       const workerCount = Math.min(PREFETCH_CONCURRENCY, segments.length);
       let nextIndex = 0;
       const runWorker = async () => {
@@ -255,13 +271,32 @@ export const useVoiceProcessing = ({
           const requestStartedAt = performance.now();
           try {
             const premiumExpected = !isStandardVoiceActive();
-            const generated = await prepareSegment(segments[i], signal, sessionId);
+            const segment = segments[i];
+            const key = JSON.stringify([
+              segment.voiceId,
+              segment.voiceCategory,
+              segment.voiceSettings,
+              segment.text,
+            ]);
+            let clip = clips.get(key);
+            if (!clip) {
+              clip = prepareSegment(segment, signal, sessionId);
+              clips.set(key, clip);
+            }
+            const prepared = await clip;
+            const generated = {
+              ...prepared,
+              id: segment.id,
+              character: segment.character,
+              type: segment.type,
+            };
             if (premiumExpected && generated.provider && generated.provider !== 'elevenlabs') {
               announceStandardFallbackOnce(
                 toast,
                 standardFallbackNotice(generated.premiumFailureCode),
               );
             } else if (premiumExpected && generated.error === STANDARD_VOICE_CONSENT_MESSAGE) {
+              if (request) request.standardFallback = true;
               announceStandardFallbackOnce(toast, STANDARD_VOICE_CONSENT_NOTICE_DESCRIPTION);
             }
             timings[i] = {
@@ -403,7 +438,7 @@ export const useVoiceProcessing = ({
    * Main function: Process and play AI segments
    */
   const speakAISegments = React.useCallback(
-    async (aiSegments: AISegment[]): Promise<void> => {
+    async (aiSegments: AISegment[], request?: ListenRequest): Promise<void> => {
       logger.info('🎭 Progressive Voice: speakAISegments called with:', {
         segmentCount: aiSegments?.length || 0,
         isProcessing: state.isProcessing,
@@ -453,12 +488,18 @@ export const useVoiceProcessing = ({
 
         const campaignId =
           typeof window === 'undefined' ? null : campaignIdFromGamePath(window.location.pathname);
-        const castSegments = sessionId
-          ? await VoiceDirector.castAISegments(validatedSegments, sessionId)
-          : validatedSegments;
+        const castSegments =
+          request?.cast ??
+          (sessionId
+            ? await VoiceDirector.castAISegments(validatedSegments, sessionId)
+            : validatedSegments);
         if (controller.signal.aborted || abortController.current !== controller) return;
+        if (request) request.cast = castSegments;
         if (sessionId && campaignId) rememberVoiceCast(campaignId, castSegments);
         const voiceSegments = VoiceDirector.processAISegments(castSegments);
+        if (request?.standardFallback) {
+          for (const segment of voiceSegments) segment.premiumFallback = true;
+        }
         logger.info('🎵 Voice segments created:', voiceSegments.length);
 
         if (voiceSegments.length === 0) {
@@ -477,7 +518,7 @@ export const useVoiceProcessing = ({
         }));
 
         // Step 3: Start progressive generation and playback
-        await processSegmentsProgressively(voiceSegments);
+        await processSegmentsProgressively(voiceSegments, 0, request);
       } catch (error) {
         if (controller.signal.aborted || abortController.current !== controller) return;
         logger.error('❌ Error in speakAISegments:', error);
@@ -490,6 +531,10 @@ export const useVoiceProcessing = ({
           isProcessing: false,
         }));
 
+        // A failed cast has no server-side player/mute filtering. Keep Retry on the
+        // line instead of speaking unchecked dialogue or toasting the raw API error.
+        if (error instanceof Issue1784ApiError && (error.status === 429 || error.status >= 500))
+          return;
         toast({
           title: 'Voice Error',
           description: errorMessage,
@@ -514,7 +559,7 @@ export const useVoiceProcessing = ({
    * Fallback: Process plain text when AI segments aren't available
    */
   const speakPlainText = React.useCallback(
-    async (text: string): Promise<void> => {
+    async (text: string, request?: ListenRequest): Promise<void> => {
       // A run already in progress is aborted by speakAISegments, so a stale isProcessing value
       // must not drop a click on another message.
       if (!text?.trim()) {
@@ -526,14 +571,17 @@ export const useVoiceProcessing = ({
 
       // Structured segments already went through speakAISegments. This path
       // must not invent speakers via the dialogue parser.
-      await speakAISegments([
-        {
-          type: 'dm',
-          text: text,
-          character: undefined,
-          voice_category: undefined,
-        },
-      ]);
+      await speakAISegments(
+        [
+          {
+            type: 'dm',
+            text: text,
+            character: undefined,
+            voice_category: undefined,
+          },
+        ],
+        request,
+      );
     },
     [setState, speakAISegments],
   );

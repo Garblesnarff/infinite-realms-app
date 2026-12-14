@@ -29,10 +29,16 @@ vi.mock('@/contexts/AuthContext', async (importOriginal) => ({
   useOptionalAuth: () => ({ userPlan: plan, user: { id: 'fixture-player' } }),
 }));
 
+import { IR_VOICES } from '../../../../../shared/npc-voices';
+import { npcVoiceCastSegments } from '../../../../../shared/test-fixtures/npc-voice-cast';
+
 import { DMMessageVoiceControls } from '@/components/game/voice/DMMessageVoiceControls';
 import { VoiceProvider } from '@/contexts/VoiceContext';
 import { AiVoiceNotice } from '@/features/game-session/components/chat/message-list/AiVoiceNotice';
-import { useRegisterDmAutoplay } from '@/features/game-session/components/chat/message-list/dm-line-autoplay';
+import {
+  requestDmAutoplay,
+  useRegisterDmAutoplay,
+} from '@/features/game-session/components/chat/message-list/dm-line-autoplay';
 import { DmLineAutoplay } from '@/features/game-session/components/chat/message-list/DmLineAutoplay';
 import { PlayerSettings } from '@/features/settings/PlayerSettings';
 import {
@@ -56,7 +62,7 @@ import {
 } from '@/services/voice/voice-prepare';
 
 const audioElements: FakeAudio[] = [];
-const workerMessages: Array<{ type: string }> = [];
+const workerMessages: Array<{ type: string; text?: string }> = [];
 const originalCreateObjectURL = URL.createObjectURL;
 const originalRevokeObjectURL = URL.revokeObjectURL;
 let premiumCalls = 0;
@@ -474,5 +480,134 @@ describe('Legend premium fallback (#1923)', () => {
     expect(speak).toHaveBeenCalledTimes(1);
     expect(workerMessages).toEqual([]);
     expect(premiumCalls).toBe(1);
+  });
+});
+
+describe('NPC Listen (#2017)', () => {
+  const npc = {
+    type: 'character' as const,
+    character: 'Mara',
+    text: npcVoiceCastSegments[1].text,
+    voice_category: 'merchant',
+  };
+  function setup(
+    status: number,
+    segments = [npc],
+    castStatus = 200,
+    accepted = true,
+    pending?: Promise<Response>,
+  ) {
+    if (accepted) dismissAiVoiceNotice();
+    const requests: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown, init: RequestInit) => {
+        const path = String(input);
+        requests.push(path);
+        if (path.endsWith('/voice-cast')) {
+          if (castStatus !== 200)
+            return Response.json({ message: 'Too many requests' }, { status: castStatus });
+          const body = JSON.parse(String(init.body));
+          return Response.json(
+            body.segments.map((line: typeof npc) => ({
+              ...line,
+              npc_id: 'npc-1',
+              voice_id: 'jessica',
+              voice_muted: false,
+            })),
+          );
+        }
+        if (pending) return pending;
+        return status === 200
+          ? new Response(new Uint8Array([1]))
+          : Response.json({ code: 'provider_rejected' }, { status });
+      }),
+    );
+    function Register() {
+      useRegisterDmAutoplay();
+      return null;
+    }
+    render(
+      <VoiceProvider sessionId="session-a">
+        <Register />
+        <AiVoiceNotice />
+        <DMMessageVoiceControls
+          messageId="new"
+          messageText={npc.text}
+          narrationSegments={segments}
+        />
+      </VoiceProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Listen to this message' }));
+    return requests;
+  }
+  it.each([429, 502])(
+    'plays Standard after NPC HTTP %i without a destructive toast',
+    async (status) => {
+      const requests = setup(status);
+      expect(await screen.findByText(STANDARD_FALLBACK_INLINE)).toBeInTheDocument();
+      expect(
+        workerMessages.filter((m) => m.type === 'GENERATE' && m.text === npc.text),
+      ).toHaveLength(1);
+      expect(requests).toEqual([
+        expect.stringContaining('/voice-cast'),
+        expect.stringContaining('/ai-proxy/voice/' + IR_VOICES.jessica.premium),
+      ]);
+      expect(toastSpy).not.toHaveBeenCalledWith(
+        expect.objectContaining({ variant: 'destructive' }),
+      );
+    },
+  );
+  it('continues the same cast on Standard even after the premium cooldown expires', async () => {
+    const requests = setup(502, [npc], 200, false);
+    const ok = await screen.findByRole('button', { name: 'OK' });
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 600_000);
+    try {
+      fireEvent.click(ok);
+      expect(await screen.findByText(STANDARD_FALLBACK_INLINE)).toBeInTheDocument();
+      expect(requests.filter((path) => path.endsWith('/voice-cast'))).toHaveLength(1);
+      expect(requests.filter((path) => path.includes('/ai-proxy/voice/'))).toHaveLength(1);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+  it.each([429, 502])(
+    'keeps cast HTTP %i local without speaking unchecked player lines',
+    async (status) => {
+      const requests = setup(200, [npc], status);
+      expect(await screen.findByText('Try again')).toBeInTheDocument();
+      expect(requests).toHaveLength(1);
+      expect(workerMessages).toHaveLength(0);
+      expect(toastSpy).not.toHaveBeenCalledWith(
+        expect.objectContaining({ variant: 'destructive' }),
+      );
+    },
+  );
+  it('synthesizes identical concurrent NPC clips once but keeps different dialogue', async () => {
+    const requests = setup(200, [npc, npc, { ...npc, text: 'Come in.' }]);
+    await screen.findByRole('button', { name: 'Pause the voice' });
+    expect(requests.filter((path) => path.includes('/ai-proxy/voice/'))).toHaveLength(2);
+  });
+
+  it('coalesces autoplay while the NPC premium call is outstanding', async () => {
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    const requests = setup(200, [npc], 200, true, pending);
+    await waitFor(() => expect(requests).toHaveLength(2));
+    await act(async () => requestDmAutoplay('new', npc.text, [npc]));
+    finish(new Response(new Uint8Array([1])));
+    await screen.findByRole('button', { name: 'Pause the voice' });
+    expect(requests.filter((path) => path.endsWith('/voice-cast'))).toHaveLength(1);
+    expect(requests.filter((path) => path.includes('/ai-proxy/voice/'))).toHaveLength(1);
+  });
+  it('does not restart a Listen when autoplay catches up to the same message', async () => {
+    const requests = setup(200);
+    await screen.findByRole('button', { name: 'Pause the voice' });
+    await act(async () => requestDmAutoplay('new', npc.text, [npc]));
+    expect(requests.filter((path) => path.endsWith('/voice-cast'))).toHaveLength(1);
+    expect(requests.filter((path) => path.includes('/ai-proxy/voice/'))).toHaveLength(1);
   });
 });
