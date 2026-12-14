@@ -264,7 +264,12 @@ function attackProfileForScene(
   );
   for (const namedAttack of candidates) {
     if (/^(?:hp|ac|speed|abilities|traits?)$/i.test(namedAttack[1])) continue;
-    const details = namedAttack[2] ?? '';
+    let details = namedAttack[2] ?? '';
+    // A standard attack has a second colon before its roll and damage.
+    if (/^\s*(melee|ranged)\s+(weapon|spell)\s+attack\b/i.test(details)) {
+      const start = namedAttack.index + namedAttack[0].length;
+      details = description.slice(start, start + 220).split(/[!?\n]/, 1)[0];
+    }
     const dice = details.match(/\b(\d+d\d+)\s*(?:\+\s*(\d+))?/i);
     const damageType = details
       .match(

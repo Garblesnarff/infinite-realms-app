@@ -102,6 +102,19 @@ describe('seatEntityWithinReach', () => {
 });
 
 describe('resolveSceneCombatant', () => {
+  it('reads the damage after a second colon in a standard attack', () => {
+    const scene = resolveSceneCombatant({
+      candidateName: 'Wolf',
+      sceneDescription: 'Bite: Melee Weapon Attack: +4 to hit, 1d6+2 piercing.',
+    });
+    expect(scene.attackProfile?.attacks[0]).toMatchObject({
+      name: 'Bite',
+      damageDice: '1d6',
+      damageBonus: 2,
+      damageType: 'piercing',
+    });
+  });
+
   it('skips a place heading before a named attack in the same scene', () => {
     const scene = resolveSceneCombatant({
       candidateName: 'The Chiropteran Hulk',
