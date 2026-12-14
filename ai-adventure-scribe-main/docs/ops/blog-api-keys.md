@@ -36,7 +36,9 @@ Even with all three permissions, a key:
   - It sends `scheduled` together with `scheduledFor`; `scheduled` without `scheduledFor` gets 400.
   - The server's scheduled publisher then publishes the post at that time. The publisher is `server-bun/src/services/blog-scheduled-publisher.ts`, added in PR #2003. **Until #2003 is merged and deployed, a scheduled post stays hidden.**
   - To switch to review-first, the pipeline sends `draft` instead, and Rob publishes.
-- may not rewrite a post once it is live. On a published post, the only allowed change is a pull: `status: "draft"` or `"archived"` and nothing else, or `DELETE`.
+- may not rewrite a post once it is live. On a published post, the only allowed change is a pull: `status: "draft"` or `"archived"` and nothing else. A key DELETE returns 403 until the post is pulled.
+- cannot clear `scheduledFor` on a scheduled post without changing its status (400). Send `status: "draft"` to cancel the schedule.
+- may set `featuredImageUrl` only on hosts in `BLOG_KEY_IMAGE_HOSTS` and `canonicalUrl` only on hosts in `BLOG_KEY_CANONICAL_HOSTS`. Configure comma-separated exact hostnames without schemes, ports, paths or wildcards. Use HTTPS without credentials or a non-default port. Missing lists deny non-null URLs for that field. Omit the field to leave it unchanged or use null to clear it.
 - must send `categoryIds` with exactly one id, the patch-notes category. A repeated id is refused.
 - cannot reach categories, media, users, settings or any other route.
 

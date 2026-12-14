@@ -473,6 +473,93 @@ describeWithDb('blog post write routes: patch-notes API key (#1997)', () => {
     expect(supabaseWrites).toEqual([]);
   });
 
+  it('checks exact configured HTTPS hosts on key create and PUT', async () => {
+    const beforeImage = process.env.BLOG_KEY_IMAGE_HOSTS;
+    const beforeCanonical = process.env.BLOG_KEY_CANONICAL_HOSTS;
+    const id = await makePost([patchNotesCategoryId]);
+    const urls = {
+      featuredImageUrl: 'https://assets.example.test/image.webp',
+      canonicalUrl: 'https://blog.example.test/post',
+    };
+    const create = (fields: Record<string, string>) =>
+      call(
+        'POST',
+        '/v1/blog/posts',
+        keys.pipeline.key,
+        scheduledBody([patchNotesCategoryId], fields),
+      );
+    const edit = (fields: Record<string, string | null>) =>
+      call('PUT', `/v1/blog/posts/${id}`, keys.pipeline.key, fields);
+    try {
+      delete process.env.BLOG_KEY_IMAGE_HOSTS;
+      delete process.env.BLOG_KEY_CANONICAL_HOSTS;
+      expect((await create(urls)).status).toBe(403);
+      expect((await edit(urls)).status).toBe(403);
+      process.env.BLOG_KEY_IMAGE_HOSTS = 'cdn.example.test, ASSETS.example.test';
+      process.env.BLOG_KEY_CANONICAL_HOSTS = 'blog.example.test';
+      const { allowedPatchNotesUrls } = await import('../blog/post-write-auth.js');
+      for (const fields of [
+        { featuredImageUrl: 'https://assets.example.test.evil.test/image' },
+        { featuredImageUrl: 'http://assets.example.test/image' },
+        { featuredImageUrl: 'not a URL' },
+        { canonicalUrl: 'https://user@blog.example.test/x' },
+        { canonicalUrl: 'https://blog.example.test:8080/x' },
+        { canonicalUrl: urls.featuredImageUrl },
+      ]) {
+        expect(allowedPatchNotesUrls(fields)).toBe(false);
+      }
+      expect((await create({ canonicalUrl: urls.featuredImageUrl })).status).toBe(403);
+      expect((await edit({ featuredImageUrl: urls.canonicalUrl })).status).toBe(403);
+      expect(supabaseWrites).toEqual([]);
+      const [unchanged] =
+        await sql`SELECT featured_image_url, canonical_url FROM blog_posts WHERE id = ${id}`;
+      expect(unchanged).toMatchObject({ featured_image_url: null, canonical_url: null });
+      expect((await create(urls)).status).toBe(201);
+      expect((await edit(urls)).status).toBe(200);
+      const [saved] =
+        await sql`SELECT featured_image_url, canonical_url FROM blog_posts WHERE id = ${id}`;
+      expect(saved).toMatchObject({
+        featured_image_url: urls.featuredImageUrl,
+        canonical_url: urls.canonicalUrl,
+      });
+      expect((await edit({ featuredImageUrl: null, canonicalUrl: null })).status).toBe(200);
+    } finally {
+      if (beforeImage === undefined) delete process.env.BLOG_KEY_IMAGE_HOSTS;
+      else process.env.BLOG_KEY_IMAGE_HOSTS = beforeImage;
+      if (beforeCanonical === undefined) delete process.env.BLOG_KEY_CANONICAL_HOSTS;
+      else process.env.BLOG_KEY_CANONICAL_HOSTS = beforeCanonical;
+    }
+  });
+
+  it('rejects clearing the time alone on a scheduled post without changing any fields', async () => {
+    const id = await makePost([patchNotesCategoryId]);
+    const path = `/v1/blog/posts/${id}`;
+    await sql`UPDATE blog_posts SET scheduled_for = now() + interval '1 day' WHERE id = ${id}`;
+    const read = () => sql`SELECT status, scheduled_for, title FROM blog_posts WHERE id = ${id}`;
+    const [before] = await read();
+    const refused = await call('PUT', path, keys.pipeline.key, {
+      scheduledFor: null,
+      title: 'Lost',
+    });
+    expect(refused.status).toBe(400);
+    expect((await read())[0]).toEqual(before);
+    expect(
+      (await call('PUT', path, keys.pipeline.key, { status: 'draft', scheduledFor: null })).status,
+    ).toBe(200);
+    expect((await read())[0]).toMatchObject({ status: 'draft', scheduled_for: null });
+  });
+
+  it('requires pulling a published post before key deletion', async () => {
+    const id = await makePost([patchNotesCategoryId], 'published');
+    const path = `/v1/blog/posts/${id}`;
+    expect((await call('DELETE', path, keys.pipeline.key)).status).toBe(403);
+    const [post] = await sql`SELECT status FROM blog_posts WHERE id = ${id}`;
+    expect(post.status).toBe('published');
+    expect((await call('PUT', path, keys.pipeline.key, { status: 'archived' })).status).toBe(200);
+    expect((await call('DELETE', path, keys.pipeline.key)).status).toBe(204);
+    expect(await sql`SELECT id FROM blog_posts WHERE id = ${id}`).toHaveLength(0);
+  });
+
   it('rechecks published status when the publisher wins the row lock', async () => {
     const id = await makePost([patchNotesCategoryId]);
     const publisher = postgres(realDbUrl, { max: 1 });
