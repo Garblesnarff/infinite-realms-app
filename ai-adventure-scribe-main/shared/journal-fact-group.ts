@@ -164,7 +164,27 @@ function nameIsGiven(tokens: Token[]): boolean {
 export function readsAsPerson(content: string): boolean {
   const tokens = tokensOf(content);
   if (tokens.length === 0) return false;
-  return titleOrRoleAsSubject(tokens) || nameAsSubject(tokens) || nameIsGiven(tokens);
+  return (
+    markedAsNpc(content) ||
+    titleOrRoleAsSubject(tokens) ||
+    nameAsSubject(tokens) ||
+    nameIsGiven(tokens)
+  );
+}
+
+/**
+ * "Emma Leeds (NPC) — A heavily pregnant woman…": a name marked " (NPC)" is a person
+ * (#1974 Retest X), whatever the words after it.
+ */
+function markedAsNpc(content: string): boolean {
+  const name = journalPersonName(content);
+  if (name === null) return false;
+  const rest = content
+    .trim()
+    .replace(/^[\u201C"']+/, '')
+    .slice(name.length);
+  if (!/^\s*\(\s*NPC\s*\)/u.test(rest)) return false;
+  return name.split(' ').every((word) => /^[\p{Lu}]/u.test(word));
 }
 
 /**
@@ -214,4 +234,60 @@ export function isMemoryTypeMenu(value: unknown): boolean {
   ]);
   const matched = value.split('|').filter((part) => allowed.has(part.trim()));
   return matched.length >= 4;
+}
+
+/**
+ * The person a People line is about, when the line names them first: the name
+ * before " (NPC)" or before a dash ("Emma Leeds (NPC) — A heavily pregnant
+ * woman…", "Agatha Winter — An elderly woman…"). A hyphen inside a name
+ * ("Varr-Hesk") is not a dash. Returns null when the line has no such name.
+ */
+export function journalPersonName(content: string): string | null {
+  const match = content
+    .trim()
+    .replace(/^[“"']+/, '')
+    .match(/^(.+?)\s*(?:\(\s*NPC\s*\)|\s[—–]\s|[—–]|\s-\s)/u);
+  if (!match) return null;
+  const name = match[1].replace(/\s+/g, ' ').trim();
+  const words = name.split(' ');
+  if (name.length === 0 || name.length > 60 || words.length > 6) return null;
+  if (!/^[\p{Lu}]/u.test(name)) return null;
+  return name;
+}
+
+export interface JournalPersonEntry<T> {
+  /** The person's name, or null for a line that names no one first. */
+  name: string | null;
+  /** The facts about this person, newest first, as the list gave them. */
+  facts: T[];
+}
+
+/**
+ * One person is one entry (#1974): facts that name the same person first go
+ * under that name. Facts arrive newest first; an entry takes the place of its
+ * newest fact, and its facts keep that order. A line with no name first is
+ * its own entry.
+ */
+export function groupJournalPeople<T extends { content: string }>(
+  facts: T[],
+): JournalPersonEntry<T>[] {
+  const entries: JournalPersonEntry<T>[] = [];
+  const byName = new Map<string, JournalPersonEntry<T>>();
+  for (const fact of facts) {
+    const name = journalPersonName(fact.content);
+    if (name === null) {
+      entries.push({ name: null, facts: [fact] });
+      continue;
+    }
+    const key = name.toLocaleLowerCase();
+    const entry = byName.get(key);
+    if (entry) {
+      entry.facts.push(fact);
+    } else {
+      const created = { name, facts: [fact] };
+      byName.set(key, created);
+      entries.push(created);
+    }
+  }
+  return entries;
 }

@@ -1,7 +1,13 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 
 import { JOURNAL_FACT_LINE_LIMIT } from '../../../../../../shared/journal-fact-group';
+import {
+  JERSEY_DEVIL_OBJECTIVE,
+  RETEST_X_PEOPLE,
+  RETEST_X_STORY_FACT,
+} from '../../../../../../shared/test-fixtures/journal-retest-x';
 import { JournalTabContent } from '../JournalTabContent';
 
 import type { JournalFact, JournalHandoutEntry } from '@/services/user-data-api';
@@ -276,5 +282,108 @@ describe('JournalTabContent (#1429)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Read the chronicle/ }));
     const last = chronicleSpy.mock.calls[chronicleSpy.mock.calls.length - 1][0];
     expect(last.isFallen).not.toBe(true);
+  });
+
+  describe('Retest X Journal (#1974)', () => {
+    const retestFacts: JournalFact[] = [
+      ...RETEST_X_PEOPLE.map((content, index) => ({
+        id: `p${index + 1}`,
+        type: 'npc' as const,
+        content,
+        createdAt: new Date().toISOString(),
+      })),
+      {
+        id: 'devil',
+        type: 'plot_point',
+        content: RETEST_X_STORY_FACT,
+        createdAt: new Date().toISOString(),
+      },
+    ];
+    const peopleList = (): HTMLElement => {
+      const region = screen.getByRole('region', { name: 'What the story knows' });
+      const list = within(region).getByRole('heading', { name: 'People' }).nextElementSibling;
+      expect(list?.tagName).toBe('UL');
+      return list as HTMLElement;
+    };
+
+    it('shows each person once: Emma Leeds and Agatha Winter are one entry each', () => {
+      vi.mocked(useOptionalCampaign).mockReturnValue(undefined as never);
+      render(<JournalTabContent {...baseProps} journalFacts={retestFacts} />);
+      const items = within(peopleList()).getAllByRole('listitem');
+      expect(items).toHaveLength(3);
+      expect(items.map((item) => item.textContent?.match(/^[^(]+/)?.[0].trim())).toEqual([
+        'Emma Leeds',
+        'Agatha Winter',
+        'Ezra Leeds',
+      ]);
+      // The newest fact leads the entry, with how many more there are.
+      expect(items[0]).toHaveTextContent(/^Emma Leeds \(NPC\) — A heavily pregnant woman/);
+      expect(items[0]).toHaveTextContent('(2 more notes)');
+      expect(items[1]).toHaveTextContent('(1 more note)');
+    });
+
+    it("opens a person's entry in place with the keyboard and shows every fact in full", async () => {
+      vi.mocked(useOptionalCampaign).mockReturnValue(undefined as never);
+      const user = userEvent.setup();
+      render(<JournalTabContent {...baseProps} journalFacts={retestFacts} />);
+      const emma = within(peopleList()).getByRole('button', { name: /^Emma Leeds/ });
+      expect(emma).toHaveAttribute('aria-expanded', 'false');
+      expect(emma.textContent?.endsWith('…') || emma.textContent?.includes('…')).toBe(true);
+
+      emma.focus();
+      await user.keyboard('{Enter}');
+      expect(emma).toHaveAttribute('aria-expanded', 'true');
+      const shown = Array.from(emma.querySelectorAll('span')).map((span) => span.textContent);
+      expect(shown).toEqual([RETEST_X_PEOPLE[0], RETEST_X_PEOPLE[2], RETEST_X_PEOPLE[4]]);
+      expect(emma).toHaveAccessibleName(
+        [RETEST_X_PEOPLE[0], RETEST_X_PEOPLE[2], RETEST_X_PEOPLE[4]].join(' '),
+      );
+
+      await user.keyboard(' ');
+      expect(emma).toHaveAttribute('aria-expanded', 'false');
+      expect(emma.textContent).not.toContain(RETEST_X_PEOPLE[0]);
+    });
+
+    it("opens a cut 'What the story knows' entry in place, reached with Tab", async () => {
+      vi.mocked(useOptionalCampaign).mockReturnValue(undefined as never);
+      const user = userEvent.setup();
+      render(<JournalTabContent {...baseProps} journalFacts={retestFacts} />);
+      const devil = screen.getByRole('button', { name: /^The Jersey Devil — A winged creature/ });
+      expect(devil.textContent?.endsWith('…')).toBe(true);
+      expect(devil.textContent).not.toBe(RETEST_X_STORY_FACT);
+      while (document.activeElement !== devil) await user.tab();
+      await user.keyboard('{Enter}');
+      expect(devil).toHaveAttribute('aria-expanded', 'true');
+      expect(devil).toHaveTextContent(RETEST_X_STORY_FACT);
+    });
+
+    it('gives a short single fact no button', () => {
+      vi.mocked(useOptionalCampaign).mockReturnValue(undefined as never);
+      render(
+        <JournalTabContent
+          {...baseProps}
+          journalFacts={[
+            {
+              id: 'cook',
+              type: 'npc',
+              content: 'Quillon Varr-Hesk, a cook.',
+              createdAt: new Date().toISOString(),
+            },
+          ]}
+        />,
+      );
+      expect(within(peopleList()).queryByRole('button')).not.toBeInTheDocument();
+      expect(within(peopleList()).getByText('Quillon Varr-Hesk, a cook.')).toBeInTheDocument();
+    });
+
+    it('names the Objective with its whole text, not cut in a word', () => {
+      vi.mocked(useOptionalCampaign).mockReturnValue({
+        state: { campaign: { id: 'jersey', description: JERSEY_DEVIL_OBJECTIVE } },
+      } as never);
+      render(<JournalTabContent {...baseProps} />);
+      const objective = screen.getByRole('region', { name: /^Objective / });
+      expect(objective).toHaveAccessibleName(`Objective ${JERSEY_DEVIL_OBJECTIVE}`);
+      expect(objective).toHaveTextContent(JERSEY_DEVIL_OBJECTIVE);
+    });
   });
 });

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { journalFactGroup, readsAsPerson } from '../journal-fact-group';
+import {
+  groupJournalPeople,
+  journalFactGroup,
+  journalPersonName,
+  readsAsPerson,
+} from '../journal-fact-group';
+import { RETEST_X_PEOPLE } from '../test-fixtures/journal-retest-x';
 
 /**
  * #1974: People holds named people. The capital on a sentence's first word is
@@ -73,5 +79,57 @@ describe('readsAsPerson (#1974)', () => {
   it('leaves a row whose stored type is not npc in its own group', () => {
     expect(journalFactGroup('location', 'The Gates of Basalt are sealed.')).toBe('location');
     expect(journalFactGroup('quest', 'Promised to return by dawn.')).toBe('quest');
+  });
+});
+
+describe('groupJournalPeople (#1974 Retest X)', () => {
+  const facts = RETEST_X_PEOPLE.map((content, index) => ({ id: `p${index + 1}`, content }));
+
+  it('reads the name before " (NPC)" or before the dash', () => {
+    expect(RETEST_X_PEOPLE.map(journalPersonName)).toEqual([
+      'Emma Leeds',
+      'Agatha Winter',
+      'Emma Leeds',
+      'Agatha Winter',
+      'Emma Leeds',
+      'Ezra Leeds',
+    ]);
+    expect(journalPersonName('Agatha Winter — An elderly woman.')).toBe('Agatha Winter');
+    expect(journalPersonName('Agatha Winter - An elderly woman.')).toBe('Agatha Winter');
+    expect(journalPersonName('Quillon Varr-Hesk — a cook.')).toBe('Quillon Varr-Hesk');
+    expect(journalPersonName('Quillon Varr-Hesk, a cook.')).toBeNull();
+    expect(journalPersonName('the stranger — someone in a grey coat.')).toBeNull();
+  });
+
+  it('keeps every Retest X People line under People: a name marked " (NPC)" is a person', () => {
+    for (const line of RETEST_X_PEOPLE) {
+      expect(readsAsPerson(line), line).toBe(true);
+      expect(journalFactGroup('npc', line), line).toBe('npc');
+    }
+    expect(readsAsPerson('found a key (NPC) — in the well.')).toBe(false);
+  });
+
+  it('makes one entry per person, newest fact first, in the place of the newest fact', () => {
+    const entries = groupJournalPeople(facts);
+    expect(entries.map((entry) => entry.name)).toEqual([
+      'Emma Leeds',
+      'Agatha Winter',
+      'Ezra Leeds',
+    ]);
+    expect(entries.map((entry) => entry.facts.map((fact) => fact.id))).toEqual([
+      ['p1', 'p3', 'p5'],
+      ['p2', 'p4'],
+      ['p6'],
+    ]);
+  });
+
+  it('matches a name whatever its case, and keeps a line with no name first on its own', () => {
+    const entries = groupJournalPeople([
+      { content: 'EMMA LEEDS (NPC) — shouts from the porch.' },
+      { content: 'Emma Leeds (NPC) — A heavily pregnant woman.' },
+      { content: 'Quillon Varr-Hesk, a cook.' },
+      { content: 'Quillon Varr-Hesk, a cook who sings.' },
+    ]);
+    expect(entries.map((entry) => entry.facts.length)).toEqual([2, 1, 1]);
   });
 });
