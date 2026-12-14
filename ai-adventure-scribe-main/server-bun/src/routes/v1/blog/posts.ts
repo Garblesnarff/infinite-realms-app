@@ -28,7 +28,8 @@ import {
 } from './helpers.js';
 import { mapBlogPost } from './mappers.js';
 import {
-  findPatchNotesPostStatus,
+  deletePatchNotesPost,
+  updatePatchNotesPost,
   isPatchNotesOnly,
   logApiKeyWrite,
   requireBlogPostWriteAuth,
@@ -313,21 +314,13 @@ export const blogPostRoutes = new Elysia()
       // must be patch-notes only, must stay so, keeps its author, and is not published directly.
       let authorScopeId: string | null = null;
       let blogRole: string;
+      let pullsLivePost = false;
       if (auth.kind === 'apiKey') {
-        const currentStatus = await findPatchNotesPostStatus(id || '', auth.patchNotesCategoryId);
-        if (!currentStatus) {
-          set.status = 404;
-          return { error: 'Blog post not found' };
-        }
         // A live post may only be pulled: its only allowed change is status draft or archived.
         const changedFields = Object.entries(payload).filter(([, value]) => value !== undefined);
-        const pullsLivePost =
+        pullsLivePost =
           changedFields.length === 1 &&
           (payload.status === 'draft' || payload.status === 'archived');
-        if (currentStatus === 'published' && !pullsLivePost) {
-          set.status = 403;
-          return { error: 'Forbidden' };
-        }
         if (
           (payload.categoryIds !== undefined &&
             !isPatchNotesOnly(payload.categoryIds, auth.patchNotesCategoryId)) ||
@@ -410,7 +403,19 @@ export const blogPostRoutes = new Elysia()
 
       const hasUpdates = Object.keys(updatePayload).length > 0;
 
-      if (hasUpdates) {
+      if (auth.kind === 'apiKey') {
+        const status = await updatePatchNotesPost(
+          id,
+          auth.patchNotesCategoryId,
+          updatePayload,
+          pullsLivePost,
+          payload.tagIds,
+        );
+        if (status !== 200) {
+          set.status = status;
+          return { error: status === 403 ? 'Forbidden' : 'Blog post not found' };
+        }
+      } else if (hasUpdates) {
         updatePayload.updated_at = new Date().toISOString();
         let updateQuery = supabaseService.from('blog_posts').update(updatePayload).eq('id', id);
         if (authorScopeId) {
@@ -431,7 +436,10 @@ export const blogPostRoutes = new Elysia()
         }
       }
 
-      if (payload.categoryIds !== undefined || payload.tagIds !== undefined) {
+      if (
+        auth.kind === 'user' &&
+        (payload.categoryIds !== undefined || payload.tagIds !== undefined)
+      ) {
         await syncPostRelations(id || '', payload.categoryIds, payload.tagIds, authorScopeId);
       }
 
@@ -452,6 +460,10 @@ export const blogPostRoutes = new Elysia()
       if (auth.kind === 'apiKey') logApiKeyWrite(auth, 'update', id || '');
       return mapBlogPost(data as unknown as BlogPostRow);
     } catch (error) {
+      if (auth.kind === 'apiKey' && (error as { code?: string })?.code === '23505') {
+        set.status = 409;
+        return { error: 'Slug already exists' };
+      }
       if (error instanceof Error && error.message === 'BLOG_AUTHOR_NOT_FOUND') {
         set.status = 400;
         return { error: 'Author not found' };
@@ -481,10 +493,13 @@ export const blogPostRoutes = new Elysia()
       // A patch-notes key (#1997) may delete only a post whose only category is patch-notes.
       let authorScopeId: string | null = null;
       if (auth.kind === 'apiKey') {
-        if (!(await findPatchNotesPostStatus(id || '', auth.patchNotesCategoryId))) {
+        if (!(await deletePatchNotesPost(id, auth.patchNotesCategoryId))) {
           set.status = 404;
           return { error: 'Blog post not found' };
         }
+        logApiKeyWrite(auth, 'delete', id);
+        set.status = 204;
+        return null;
       } else {
         const { user, blogRole } = auth;
         const canManage = await canManagePost(id || '', user.userId);
@@ -516,7 +531,6 @@ export const blogPostRoutes = new Elysia()
         throw error;
       }
 
-      if (auth.kind === 'apiKey') logApiKeyWrite(auth, 'delete', id || '');
       set.status = 204;
       return null;
     } catch (error) {
