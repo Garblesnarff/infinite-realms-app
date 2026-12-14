@@ -237,21 +237,30 @@ export function isMemoryTypeMenu(value: unknown): boolean {
 }
 
 /**
- * The person a People line is about, when the line names them first: the name
- * before " (NPC)" or before a dash ("Emma Leeds (NPC) — A heavily pregnant
- * woman…", "Agatha Winter — An elderly woman…"). A hyphen inside a name
- * ("Varr-Hesk") is not a dash. Returns null when the line has no such name.
+ * The person a People line is about, when the line names them first (#1974):
+ * - the name before " (NPC)" or before a dash: "Emma Leeds (NPC) — A heavily
+ *   pregnant woman…", "Agatha Winter — An elderly woman…". A hyphen inside a
+ *   name ("Varr-Hesk") is not a dash;
+ * - a capitalised name before "is", "was", a comma or a colon: "Emma Leeds is a
+ *   young woman…", "Quillon Varr-Hesk, a cook." A name does not start with
+ *   "The", "A" or "An".
+ * Returns null when the line has no such name.
  */
 export function journalPersonName(content: string): string | null {
-  const match = content
-    .trim()
-    .replace(/^[“"']+/, '')
-    .match(/^(.+?)\s*(?:\(\s*NPC\s*\)|\s[—–]\s|[—–]|\s-\s)/u);
-  if (!match) return null;
-  const name = match[1].replace(/\s+/g, ' ').trim();
+  const text = content.trim().replace(/^[\u201C"']+/, '');
+  const marked = text.match(/^(.+?)\s*(?:\(\s*NPC\s*\)|\s[\u2014\u2013]\s|[\u2014\u2013]|\s-\s)/u);
+  const leading = text.match(
+    /^([\p{Lu}][\p{L}\p{M}'\u2019-]*(?:\s+[\p{Lu}][\p{L}\p{M}'\u2019-]*){0,4})(?:\s+(?:is|was)\b|\s*[,:])/u,
+  );
+  // "Emma Leeds is a woman — who…": the name is the shorter of the two readings.
+  const fromLeading = !!leading && (!marked || leading[1].length < marked[1].length);
+  const raw = fromLeading ? leading[1] : marked?.[1];
+  if (!raw) return null;
+  const name = raw.replace(/\s+/g, ' ').trim();
   const words = name.split(' ');
   if (name.length === 0 || name.length > 60 || words.length > 6) return null;
   if (!/^[\p{Lu}]/u.test(name)) return null;
+  if (fromLeading && /^(?:the|a|an)$/i.test(words[0])) return null;
   return name;
 }
 

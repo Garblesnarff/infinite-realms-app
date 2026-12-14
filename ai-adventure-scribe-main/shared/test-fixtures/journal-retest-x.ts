@@ -2,9 +2,11 @@
  * Hark's Retest X (QA log tab 'Retest 12-13', step 5, build 72f42cbd, Curse of the Jersey Devil):
  * the Journal's People list, newest first, as the six bullets read on screen (#1974).
  *
- * The sheet records each bullet as shown, cut at about 80 characters with "…". The words after
- * each cut are not in the sheet; the endings below (after `SHOWN[i]`) are stand-ins so the facts
- * are long enough to be cut again.
+ * The sheet records each bullet as Hark wrote it, ending in "…". The words after each cut are not
+ * in the sheet; the endings below are stand-ins so the facts are long enough to be cut again.
+ * Five of the six lines are longer than the Journal's 80-character cut, and no code writes
+ * " (NPC)" into a memory, so the stored rows may read differently (for example without the
+ * "Name (NPC) — " prefix); the grouping also reads the name when the line starts "Name is…".
  */
 export const RETEST_X_PEOPLE_SHOWN = [
   'Emma Leeds (NPC) — A heavily pregnant woman in Leeds Point, cautious about',
@@ -26,7 +28,10 @@ const ENDINGS = [
 
 export const RETEST_X_PEOPLE = RETEST_X_PEOPLE_SHOWN.map((shown, index) => shown + ENDINGS[index]);
 
-/** The first 'What the story knows' bullet of the same run, as shown: "The Jersey Devil — A winged creature…". */
+/**
+ * The first 'What the story knows' bullet of the same run reads "The Jersey Devil — A winged creature…"
+ * in the sheet; everything after "A winged creature" is a stand-in.
+ */
 export const RETEST_X_STORY_FACT =
   'The Jersey Devil — A winged creature with the head of a horse and leathery wings that hunts the Pine Barrens.';
 

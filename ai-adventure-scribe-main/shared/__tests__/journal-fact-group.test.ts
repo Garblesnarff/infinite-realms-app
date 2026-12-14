@@ -97,7 +97,13 @@ describe('groupJournalPeople (#1974 Retest X)', () => {
     expect(journalPersonName('Agatha Winter — An elderly woman.')).toBe('Agatha Winter');
     expect(journalPersonName('Agatha Winter - An elderly woman.')).toBe('Agatha Winter');
     expect(journalPersonName('Quillon Varr-Hesk — a cook.')).toBe('Quillon Varr-Hesk');
-    expect(journalPersonName('Quillon Varr-Hesk, a cook.')).toBeNull();
+    expect(journalPersonName('Quillon Varr-Hesk, a cook.')).toBe('Quillon Varr-Hesk');
+    // Without the marker: the forms a People line takes when the name leads.
+    expect(journalPersonName('Emma Leeds is a young woman in Leeds Point.')).toBe('Emma Leeds');
+    expect(journalPersonName('Emma Leeds is a woman — who waits.')).toBe('Emma Leeds');
+    expect(journalPersonName('Agatha Winter: an elderly guide.')).toBe('Agatha Winter');
+    expect(journalPersonName('The Jersey Devil is a winged creature.')).toBeNull();
+    expect(journalPersonName('A heavily pregnant woman in Leeds Point.')).toBeNull();
     expect(journalPersonName('the stranger — someone in a grey coat.')).toBeNull();
   });
 
@@ -123,13 +129,15 @@ describe('groupJournalPeople (#1974 Retest X)', () => {
     ]);
   });
 
-  it('matches a name whatever its case, and keeps a line with no name first on its own', () => {
+  it('matches a name whatever its case or form, and keeps a line with no name first on its own', () => {
     const entries = groupJournalPeople([
       { content: 'EMMA LEEDS (NPC) — shouts from the porch.' },
       { content: 'Emma Leeds (NPC) — A heavily pregnant woman.' },
-      { content: 'Quillon Varr-Hesk, a cook.' },
-      { content: 'Quillon Varr-Hesk, a cook who sings.' },
+      { content: 'Emma Leeds is a young woman in Leeds Point who is nine months pregnant.' },
+      { content: 'A heavily pregnant woman in Leeds Point.' },
+      { content: 'A heavily pregnant woman in Leeds Point.' },
     ]);
-    expect(entries.map((entry) => entry.facts.length)).toEqual([2, 1, 1]);
+    // With or without the marker, Emma is one entry; a line naming no one stays alone.
+    expect(entries.map((entry) => entry.facts.length)).toEqual([3, 1, 1]);
   });
 });
