@@ -91,6 +91,14 @@ for (const { width, height } of [
     expect(m.paragraph.bottom, JSON.stringify(m)).toBeLessThanOrEqual(m.scroller!.bottom + 0.5);
     expect(m.scroller!.bottom, JSON.stringify(m)).toBeLessThanOrEqual(m.viewport + 0.5);
 
+    // The Journal is a sheet the player opened over the roll column: closing it gives the roll
+    // back, on top and clickable.
+    await page.getByRole('button', { name: 'Close Panel' }).click();
+    await expect(page.getByRole('tabpanel', { name: 'Journal' })).toHaveCount(0);
+    const roll = page.getByTestId('dice-roll-request').getByRole('button').first();
+    await expect(roll).toBeVisible();
+    await roll.click({ trial: true });
+
     await page.screenshot({
       path: test.info().outputPath(`journal-objective-${width}x${height}.jpg`),
       type: 'jpeg',
