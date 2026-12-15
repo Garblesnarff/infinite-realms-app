@@ -214,3 +214,32 @@ test('the full-size fight board shows the grid and the tokens, centred, at 1920x
 
   await page.screenshot({ path: 'e2e/screenshots/1974-fight-board-full-1920x959.png' });
 });
+
+// #2029 review: with a roll tray open, the full-size board still sits above the roll slot.
+test('the full-size fight board stays above an open roll tray at 1920x959', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 959 });
+  await stubFight(page);
+  await page.goto(new URL('/e2e/table-game-layout.html?roll=true', layoutUrl).toString());
+  await expect(page.getByTestId('roll-tray').first()).toBeVisible({ timeout: 120_000 });
+
+  await page.getByRole('button', { name: 'Open full map →' }).click({ timeout: 120_000 });
+  await expect(page.getByRole('dialog', { name: 'Tactical map' })).toBeVisible();
+
+  const tray = await page.evaluate(() => {
+    const trayEl = document.querySelector('[data-testid="roll-tray"]')!;
+    const dialogEl = document.querySelector('[role="dialog"][aria-label="Tactical map"]')!;
+    const r = trayEl.getBoundingClientRect();
+    const x = r.x + r.width / 2;
+    const y = r.y + r.height / 2;
+    const top = document.elementFromPoint(x, y);
+    return {
+      tray: { x: r.x, y: r.y, width: r.width, height: r.height },
+      topIsMap: !!top && dialogEl.contains(top),
+      topIsTray: !!top && trayEl.contains(top),
+      top: top ? `${top.tagName.toLowerCase()}.${top.className}` : null,
+    };
+  });
+  expect(tray.tray.width * tray.tray.height, JSON.stringify(tray)).toBeGreaterThan(0);
+  expect(tray.topIsTray, JSON.stringify(tray)).toBe(false);
+  expect(tray.topIsMap, JSON.stringify(tray)).toBe(true);
+});
