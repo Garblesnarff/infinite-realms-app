@@ -435,10 +435,13 @@ export const PhysicsDiceBox: React.FC<Props> = ({
       key.shadow.camera.left = -camera.right - 2;
       key.shadow.camera.right = camera.right + 2;
       key.shadow.camera.updateProjectionMatrix();
-      boundsRef.current = tray.resize(
+      const measured = tray.resize(
         camera.right * 2,
         (halfHeight * 2 * camera.position.length()) / camera.position.y,
       );
+      // A hidden mount has no measured rails yet. Use the same default
+      // simulation as a caller without a viewport until layout is available.
+      boundsRef.current = mount.clientWidth ? measured : DEFAULT_BOUNDS;
       camera.updateProjectionMatrix();
     };
     onResize();
