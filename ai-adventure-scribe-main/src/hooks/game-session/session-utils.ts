@@ -17,6 +17,7 @@ export interface ExtendedGameSession extends GameSession {
   turn_count?: number | null;
   campaign_id?: string | null;
   character_id?: string | null;
+  updated_at?: string | null;
 }
 
 /**
@@ -113,7 +114,23 @@ export function sanitizeSessionPatch(patch: Partial<ExtendedGameSession>): {
 }
 
 /**
- * Checks if a session has expired based on start time.
+ * #2028: when the session last saw play, in ms. The server bumps updated_at on every saved turn
+ * (session-message-service) and on resume (SessionService.resumeSession), so it is the newest
+ * message time as well. start_time is only the floor: a session resumed 47 days after it began
+ * is fresh. Returns null when neither time is readable.
+ */
+export function lastSessionActivity(
+  session: Pick<ExtendedGameSession, 'start_time' | 'updated_at'>,
+): number | null {
+  const times = [session.updated_at, session.start_time]
+    .map((value) => (value ? new Date(value).getTime() : Number.NaN))
+    .filter((time) => Number.isFinite(time));
+  return times.length ? Math.max(...times) : null;
+}
+
+/**
+ * Checks if a session has expired: no activity for SESSION_EXPIRY_TIME (#2028; it used to count
+ * from start_time, so a resumed session was closed again within one periodic check).
  */
 export function isSessionExpired(session: ExtendedGameSession): boolean {
   if (!session || !session.id) {
@@ -121,7 +138,7 @@ export function isSessionExpired(session: ExtendedGameSession): boolean {
     return false;
   }
 
-  const startTime = session.start_time ? new Date(session.start_time).getTime() : Date.now();
+  const startTime = lastSessionActivity(session) ?? Date.now();
   const currentTime = Date.now();
   const elapsed = currentTime - startTime;
   const isExpired = elapsed > SESSION_EXPIRY_TIME;
@@ -129,7 +146,7 @@ export function isSessionExpired(session: ExtendedGameSession): boolean {
   if (isExpired) {
     logger.info(`⏰ Session ${session.id} expired:`, {
       sessionId: session.id,
-      startTime: new Date(startTime).toISOString(),
+      lastActivity: new Date(startTime).toISOString(),
       currentTime: new Date(currentTime).toISOString(),
       elapsedHours: Math.round((elapsed / (1000 * 60 * 60)) * 100) / 100,
       expiryHours: SESSION_EXPIRY_TIME / (1000 * 60 * 60),
@@ -197,24 +214,6 @@ export async function createSessionInDatabase(
     logger.error('[createSessionInDatabase] Error creating game session:', error);
     return null;
   }
-}
-
-/**
- * Cleans up an expired session in the database.
- */
-export async function cleanupSessionInDatabase(
-  sessionId: string,
-  summary: string,
-): Promise<boolean> {
-  try {
-    await userDataApi.completeSession(sessionId, summary);
-  } catch (error) {
-    logger.error('[cleanupSessionInDatabase] Error cleaning up session:', error);
-    return false;
-  }
-
-  logger.info('✅ [cleanupSessionInDatabase] Session cleaned up successfully:', sessionId);
-  return true;
 }
 
 /**

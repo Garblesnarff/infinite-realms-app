@@ -43,6 +43,7 @@ import {
   CLEANUP_INTERVAL,
   isValidSession,
   isSessionExpired,
+  fetchSessionById,
 } from './game-session/session-utils';
 import { useSessionInitialization } from './game-session/use-session-initialization';
 import { useSessionManagement } from './game-session/use-session-management';
@@ -228,12 +229,21 @@ export const useGameSession = (
         });
 
         // Check if session has expired
+        // #2028: the copy in memory keeps the updated_at it was loaded with, so a long game
+        // can look idle here. Close only when the server row agrees: still active, idle 7 days.
         if (isSessionExpired(currentSession)) {
-          logger.info('[Periodic Cleanup] Session expired, cleaning up:', currentSession.id);
+          const sessionId = currentSession.id;
           // Don't await here to avoid blocking the interval
-          cleanupSession(currentSession.id).catch((err) => {
-            logger.error('[Periodic Cleanup] Error in cleanup:', err);
-          });
+          fetchSessionById(sessionId)
+            .then((fresh) => {
+              if (!fresh || fresh.status !== 'active' || !isSessionExpired(fresh)) return;
+              if (!mountedRef.current) return;
+              logger.info('[Periodic Cleanup] Session expired, cleaning up:', sessionId);
+              return cleanupSession(sessionId);
+            })
+            .catch((err) => {
+              logger.error('[Periodic Cleanup] Error in cleanup:', err);
+            });
         }
 
         return currentSession; // Return unchanged

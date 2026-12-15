@@ -7,7 +7,6 @@ import {
   isSessionExpired,
   generateSessionSummary,
   createSessionInDatabase,
-  cleanupSessionInDatabase,
   fetchExistingSessions,
   fetchSessionById,
   updateSessionInDatabase,
@@ -155,6 +154,22 @@ describe('session-utils', () => {
       const session = { id: 's1' };
       expect(isSessionExpired(session as any)).toBe(false);
     });
+
+    // #2028: the limit counts from the last activity, not from the start.
+    it('should return false for an old session with recent activity', () => {
+      const session = {
+        id: 's1',
+        start_time: new Date(Date.now() - 47 * 24 * 60 * 60 * 1000).toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      expect(isSessionExpired(session as any)).toBe(false);
+    });
+
+    it('should return true when the last activity is older than SESSION_EXPIRY_TIME', () => {
+      const idle = new Date(Date.now() - SESSION_EXPIRY_TIME - 1000).toISOString();
+      const session = { id: 's1', start_time: idle, updated_at: idle };
+      expect(isSessionExpired(session as any)).toBe(true);
+    });
   });
 
   describe('database operations', () => {
@@ -174,21 +189,6 @@ describe('session-utils', () => {
 
       const result = await createSessionInDatabase('c1', 'ch1');
       expect(result).toBeNull();
-    });
-
-    it('should cleanup a session in the database', async () => {
-      vi.mocked(userDataApi.completeSession).mockResolvedValueOnce({});
-
-      const result = await cleanupSessionInDatabase('s1', 'summary');
-      expect(result).toBe(true);
-      expect(userDataApi.completeSession).toHaveBeenCalledWith('s1', 'summary');
-    });
-
-    it('should handle error when cleaning up a session', async () => {
-      vi.mocked(userDataApi.completeSession).mockRejectedValueOnce(new Error('error'));
-
-      const result = await cleanupSessionInDatabase('s1', 'summary');
-      expect(result).toBe(false);
     });
 
     it('should fetch existing sessions', async () => {
