@@ -372,7 +372,6 @@ export const PhysicsDiceBox: React.FC<Props> = ({
     const rim = new THREE.DirectionalLight(0x5fa1dd, 0.45);
     rim.position.set(6, 5, -5);
     scene.add(rim);
-
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(30, 30),
       new THREE.MeshStandardMaterial({ color: 0x0c1426, roughness: 0.95 }),
