@@ -24,6 +24,55 @@ const compareMessages = (a: ChatMessage, b: ChatMessage): number => {
 };
 
 /**
+ * One stored session row as the chat renders it. The history query and the
+ * failed-turn saved-reply read (#2048) both use it, so a recovered reply
+ * renders exactly as it does after a reload.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the page type's rows are untyped (SessionMessagePage.messages)
+export const sessionRowToChatMessage = (msg: any): ChatMessage => {
+  // Extract character data from the nested structure
+  // ⚡ Bolt: Using a type cast instead of 'any' to satisfy linting while handling Supabase's
+  // deeply nested join results.
+  const sessions = msg.game_sessions as unknown as {
+    characters: { id: string; name: string; avatar_url: string | null } | null;
+  } | null;
+  const characterData = sessions?.characters;
+  const context = msg.context as MessageContext;
+  const rollRequests = Array.isArray(context?.rollRequests)
+    ? context.rollRequests
+    : Array.isArray(context?.roll_requests)
+      ? context.roll_requests
+      : undefined;
+  const contextSpeakerName =
+    typeof context?.speaker_name === 'string' ? context.speaker_name : undefined;
+
+  return {
+    text: msg.message,
+    sender: msg.speaker_type as ChatMessage['sender'],
+    id: msg.id,
+    timestamp: msg.timestamp,
+    sequenceNumber: typeof msg.sequence_number === 'number' ? msg.sequence_number : undefined,
+    context,
+    ...(rollRequests ? { rollRequests } : {}),
+    narrationSegments: narrationSegmentsFromPersistedContext(context),
+    images: Array.isArray(msg.images) ? msg.images : undefined,
+    speakerName:
+      typeof msg.speaker_name === 'string'
+        ? msg.speaker_name
+        : contextSpeakerName
+          ? contextSpeakerName
+          : msg.speaker_type === 'player' && characterData
+            ? characterData.name
+            : undefined,
+    characterName: msg.speaker_type === 'player' && characterData ? characterData.name : undefined,
+    characterAvatar:
+      msg.speaker_type === 'player' && characterData
+        ? (characterData.avatar_url ?? undefined)
+        : undefined,
+  };
+};
+
+/**
  * Hook return type definition
  */
 export interface UseMessagesReturn {
@@ -87,49 +136,7 @@ export const useMessages = (
         PAGE_SIZE,
       );
 
-      const messages = (data || []).map((msg) => {
-        // Extract character data from the nested structure
-        // ⚡ Bolt: Using a type cast instead of 'any' to satisfy linting while handling Supabase's
-        // deeply nested join results.
-        const sessions = msg.game_sessions as unknown as {
-          characters: { id: string; name: string; avatar_url: string | null } | null;
-        } | null;
-        const characterData = sessions?.characters;
-        const context = msg.context as MessageContext;
-        const rollRequests = Array.isArray(context?.rollRequests)
-          ? context.rollRequests
-          : Array.isArray(context?.roll_requests)
-            ? context.roll_requests
-            : undefined;
-        const contextSpeakerName =
-          typeof context?.speaker_name === 'string' ? context.speaker_name : undefined;
-
-        return {
-          text: msg.message,
-          sender: msg.speaker_type as ChatMessage['sender'],
-          id: msg.id,
-          timestamp: msg.timestamp,
-          sequenceNumber: typeof msg.sequence_number === 'number' ? msg.sequence_number : undefined,
-          context,
-          ...(rollRequests ? { rollRequests } : {}),
-          narrationSegments: narrationSegmentsFromPersistedContext(context),
-          images: Array.isArray(msg.images) ? msg.images : undefined,
-          speakerName:
-            typeof msg.speaker_name === 'string'
-              ? msg.speaker_name
-              : contextSpeakerName
-                ? contextSpeakerName
-                : msg.speaker_type === 'player' && characterData
-                  ? characterData.name
-                  : undefined,
-          characterName:
-            msg.speaker_type === 'player' && characterData ? characterData.name : undefined,
-          characterAvatar:
-            msg.speaker_type === 'player' && characterData
-              ? (characterData.avatar_url ?? undefined)
-              : undefined,
-        };
-      });
+      const messages = (data || []).map(sessionRowToChatMessage);
 
       // Defensive sort to guarantee chronological order (oldest first)
       // Even though DB query uses ascending order, we enforce it client-side

@@ -1,5 +1,6 @@
 import React from 'react';
 
+import { readSavedDmReply } from './saved-dm-reply';
 import { toHeaderExcerpt } from './scene-blurb';
 import { ATTACK_WAIT_RESOLVING, TURN_WAIT_WORKING } from './turn-wait-copy';
 import { useHeldEntryRecovery, playerMessageIsStillNewest } from './use-held-entry-recovery';
@@ -723,6 +724,8 @@ export const useMessageHandlerLogic = ({
     let rollTurnStarted = false;
     /** #1696: the roll row was saved before the tray opened, so the turn's own save is skipped. */
     let textPhaseEmitted = false;
+    /** #2048: the DM row id this turn reserved and sent; the failure path reads it back. */
+    let reservedDmRowId: string | null = null;
     try {
       logger.info('[Memory Flow] Starting message handling for:', playerInput);
 
@@ -874,6 +877,7 @@ export const useMessageHandlerLogic = ({
       // display-ready reply under it, and the early render and the final save below reuse it,
       // so the turn is one row whichever side writes it and a dead tab cannot lose the reply.
       let dmMessageId: string = crypto.randomUUID();
+      reservedDmRowId = dmMessageId;
       const showEngineNotice = (notice: LocalNotice): void => {
         if (attackNoticesReplaceStatus && attackPhase) {
           setAttackPhase(null);
@@ -1331,6 +1335,31 @@ export const useMessageHandlerLogic = ({
       const keyLimitOutage = error instanceof DmProviderKeyLimitError;
       abortController.abort();
       settlePendingPlayerInput();
+
+      // #2048: the turn ended without its reply on screen, but the server may have saved the
+      // reply under the reserved id before the stream closed, the timer fired or the
+      // connection dropped. Show that saved row, as a reload would, instead of the error. A
+      // refusal (expired session, quota, key limit, combat action) produced no reply to find.
+      if (
+        reservedDmRowId &&
+        !sessionExpired &&
+        !quotaExceeded &&
+        !keyLimitOutage &&
+        !(error instanceof CombatIntentRefusedError)
+      ) {
+        const savedReply = await readSavedDmReply(sessionId, reservedDmRowId);
+        if (savedReply) {
+          logger.info('DM_SAVED_REPLY_RECOVERED', {
+            sessionId,
+            timedOut,
+            networkError,
+            lastEventType: lastSseEventRef.current ?? undefined,
+          });
+          updateMessage(savedReply);
+          setComposerBlocked(false);
+          return;
+        }
+      }
       handleAsyncError(error, {
         userMessage: sessionExpired ? SESSION_EXPIRED_MESSAGE : 'Failed to process your message',
         showToast: false,
