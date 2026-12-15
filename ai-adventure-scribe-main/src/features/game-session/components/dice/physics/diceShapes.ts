@@ -6,44 +6,16 @@
  *  - Use a three geometry (built-ins for d4/d6/d8/d12/d20; generated for d10).
  *  - Group the geometry's triangles into real faces by shared normal
  *    (so a d12 yields 12 pentagon faces, not 36 triangles).
- *  - Drop a gold number plane on each face; record {normal, value} so we can
+ *  - Engrave each bevelled face; record {normal, value} so we can
  *    read whichever face ends up on top after a physics roll.
  *  - Build a cannon-es ConvexPolyhedron from the deduped vertices for physics.
  */
 import * as CANNON from 'cannon-es';
 import * as THREE from 'three';
 
+import { engrave } from './engravedFaces';
+
 export type DieType = 'd4' | 'd6' | 'd8' | 'd10' | 'd12' | 'd20' | 'd100';
-
-// The prototype's default Brass theme (#93): warm metal dice with dark ink.
-const BRASS_FACE = 0xcfa862;
-const BRASS_INK = '#2a1a0c';
-const FACE_BG = '#11203a';
-
-function numberTexture(label: string, withBg: boolean): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const x = c.getContext('2d');
-  if (!x) return new THREE.CanvasTexture(c);
-  if (withBg) {
-    x.fillStyle = FACE_BG;
-    x.fillRect(0, 0, 128, 128);
-  }
-  x.fillStyle = BRASS_INK;
-  x.textAlign = 'center';
-  x.textBaseline = 'middle';
-  x.shadowColor = 'rgba(0,0,0,.5)';
-  x.shadowBlur = 4;
-  x.font = `bold ${label.length > 1 ? 62 : 78}px Cinzel, serif`;
-  x.fillText(label, 64, 70);
-  if (label === '6' || label === '9') {
-    x.font = 'bold 26px Cinzel, serif';
-    x.fillText('.', 64, 104);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.anisotropy = 4;
-  return t;
-}
 
 /** Pentagonal-trapezohedron geometry for a d10 (10 kite faces). */
 function makeD10Geometry(radius = 1): THREE.BufferGeometry {
@@ -54,15 +26,16 @@ function makeD10Geometry(radius = 1): THREE.BufferGeometry {
   // 10 equatorial vertices, alternating slightly up / down
   for (let i = 0; i < sides; i++) {
     const b = (i * Math.PI * 2) / sides;
-    verts.push(Math.cos(b), Math.sin(b), 0.105 * (i % 2 ? 1 : -1));
+    verts.push(Math.cos(b), Math.sin(b), Math.tan(Math.PI / 10) ** 2 * (i % 2 ? 1 : -1));
   }
   const faces: number[][] = [];
   // top + bottom kite fans
   for (let i = 0; i < sides; i++) {
     const a = 2 + i;
     const bnext = 2 + ((i + 1) % sides);
-    if (i % 2 === 0) faces.push([0, a, bnext]);
-    else faces.push([1, bnext, a]);
+    const prev = 2 + ((i + 9) % sides);
+    if (i % 2 === 0) faces.push([0, prev, a], [0, a, bnext]);
+    else faces.push([1, a, prev], [1, bnext, a]);
   }
   const pos: number[] = [];
   faces.forEach((f) => {
@@ -96,6 +69,7 @@ function baseGeometry(type: DieType, r: number): THREE.BufferGeometry {
 }
 
 interface FaceInfo {
+  corners: THREE.Vector3[];
   normal: THREE.Vector3;
   centroid: THREE.Vector3;
 }
@@ -104,63 +78,38 @@ interface FaceInfo {
 function groupFaces(geo: THREE.BufferGeometry): FaceInfo[] {
   const source = geo.index ? geo.toNonIndexed() : geo;
   const pos = source.attributes.position;
-  const tris: { n: THREE.Vector3; c: THREE.Vector3 }[] = [];
+  const groups: FaceInfo[] = [];
   for (let i = 0; i < pos.count; i += 3) {
-    const a = new THREE.Vector3().fromBufferAttribute(pos, i);
-    const b = new THREE.Vector3().fromBufferAttribute(pos, i + 1);
-    const c = new THREE.Vector3().fromBufferAttribute(pos, i + 2);
-    const n = new THREE.Vector3()
-      .subVectors(b, a)
-      .cross(new THREE.Vector3().subVectors(c, a))
-      .normalize();
-    const cen = new THREE.Vector3()
-      .add(a)
-      .add(b)
-      .add(c)
-      .multiplyScalar(1 / 3);
-    tris.push({ n, c: cen });
+    const points = [0, 1, 2].map((j) => new THREE.Vector3().fromBufferAttribute(pos, i + j));
+    const normal = THREE.Triangle.getNormal(points[0], points[1], points[2], new THREE.Vector3());
+    let face = groups.find((g) => g.normal.dot(normal) > 0.99999);
+    if (!face) {
+      face = { normal, centroid: new THREE.Vector3(), corners: [] };
+      groups.push(face);
+    }
+    for (const point of points) {
+      if (face.corners.some((v) => v.equals(point))) continue;
+      face.corners.push(point);
+      face.centroid.add(point);
+    }
   }
-  const groups: { n: THREE.Vector3; cs: THREE.Vector3[] }[] = [];
-  tris.forEach((t) => {
-    const g = groups.find((gr) => gr.n.dot(t.n) > 0.97);
-    if (g) gr_push(g, t);
-    else groups.push({ n: t.n.clone(), cs: [t.c.clone()] });
-  });
-  function gr_push(
-    g: { n: THREE.Vector3; cs: THREE.Vector3[] },
-    t: { n: THREE.Vector3; c: THREE.Vector3 },
-  ) {
-    g.cs.push(t.c.clone());
-  }
-  return groups.map((g) => {
-    const centroid = g.cs
-      .reduce((acc, v) => acc.add(v), new THREE.Vector3())
-      .multiplyScalar(1 / g.cs.length);
-    return { normal: g.n.clone().normalize(), centroid };
-  });
+  if (source !== geo) source.dispose();
+  for (const face of groups) face.centroid.divideScalar(face.corners.length);
+  return groups;
 }
 
-/** Build a cannon-es convex polyhedron from a three geometry (deduped verts). */
-function toConvex(geo: THREE.BufferGeometry): CANNON.ConvexPolyhedron {
-  const pos = geo.attributes.position;
-  const verts: CANNON.Vec3[] = [];
-  const map = new Map<string, number>();
-  const idx: number[] = [];
-  for (let i = 0; i < pos.count; i++) {
-    const v = new THREE.Vector3().fromBufferAttribute(pos, i);
-    const k = v
-      .toArray()
-      .map((x) => x.toFixed(3))
-      .join(',');
-    if (!map.has(k)) {
-      map.set(k, verts.length);
-      verts.push(new CANNON.Vec3(v.x, v.y, v.z));
-    }
-    idx.push(map.get(k)!);
-  }
-  const faces: number[][] = [];
-  for (let i = 0; i < idx.length; i += 3) faces.push([idx[i], idx[i + 1], idx[i + 2]]);
-  return new CANNON.ConvexPolyhedron({ vertices: verts, faces });
+/** Cannon clips contacts against whole polygons. Internal triangle diagonals
+ * can catch adjacent dice. Engraving has ordered the corners counterclockwise. */
+function toConvex(polygons: FaceInfo[]): CANNON.ConvexPolyhedron {
+  const vertices: CANNON.Vec3[] = [];
+  const faces = polygons.map(({ corners }) =>
+    corners.map(({ x, y, z }) => {
+      const existing = vertices.findIndex((v) => v.x === x && v.y === y && v.z === z);
+      if (existing >= 0) return existing;
+      return vertices.push(new CANNON.Vec3(x, y, z)) - 1;
+    }),
+  );
+  return new CANNON.ConvexPolyhedron({ vertices, faces });
 }
 
 const SIDES: Record<DieType, number> = { d4: 4, d6: 6, d8: 8, d10: 10, d12: 12, d20: 20, d100: 10 };
@@ -256,16 +205,7 @@ export function makeDie(type: DieType, r = 1, tens = false): Die {
   const faceInfos = groupFaces(geo);
   const sides = SIDES[type];
 
-  // material with a subtle navy body
-  const bodyMat = new THREE.MeshStandardMaterial({
-    color: BRASS_FACE,
-    roughness: 0.34,
-    metalness: 0.82,
-    flatShading: true,
-  });
-  const mesh = new THREE.Mesh(geo, bodyMat);
-  mesh.castShadow = true;
-
+  const labels: string[] = [];
   const faces: { normal: THREE.Vector3; value: number }[] = [];
   faceInfos.slice(0, sides).forEach((f, i) => {
     // value/label per face
@@ -280,16 +220,12 @@ export function makeDie(type: DieType, r = 1, tens = false): Die {
     }
     faces.push({ normal: f.normal.clone(), value });
 
-    const planeSize = r * (type === 'd6' ? 0.9 : type === 'd12' ? 0.78 : 0.85);
-    const plane = new THREE.Mesh(
-      new THREE.PlaneGeometry(planeSize, planeSize),
-      new THREE.MeshBasicMaterial({ map: numberTexture(label, false), transparent: true }),
-    );
-    plane.position.copy(f.centroid.clone().multiplyScalar(1.02));
-    plane.lookAt(f.centroid.clone().multiplyScalar(2));
-    mesh.add(plane);
+    labels.push(label);
   });
-
+  const mesh = engrave(type, faceInfos, labels);
+  mesh.castShadow = true;
+  const shape = toConvex(faceInfos);
+  geo.dispose();
   const rest = faceInfos.slice(0, sides).reduce((s, f) => s + f.centroid.dot(f.normal), 0) / sides;
 
   const directions = faces.map((face) => face.normal.clone().normalize());
@@ -298,7 +234,7 @@ export function makeDie(type: DieType, r = 1, tens = false): Die {
     type,
     tens,
     mesh,
-    shape: toConvex(geo),
+    shape,
     rest: Math.max(0.4, Math.abs(rest)),
     faces,
     directions,

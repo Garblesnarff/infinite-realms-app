@@ -228,18 +228,40 @@ export async function simulateTrayAsync(
 }
 
 function expandRolls(result: DiceRollResult): RollSpec[] {
+  // Reuse the atlas and geometry within this roll. Materials must stay
+  // independent because a discarded die fades separately.
+  const templates = new Map<string, Die>();
+  function build(type: DieType, tens = false): Die {
+    const key = type + String(tens);
+    const template = templates.get(key);
+    if (!template) {
+      const die = makeDie(type, DIE_R, tens);
+      templates.set(key, die);
+      return die;
+    }
+    const mesh = template.mesh.clone();
+    mesh.material = (template.mesh.material as THREE.MeshStandardMaterial).clone();
+    return {
+      ...template,
+      mesh,
+      shape: new CANNON.ConvexPolyhedron({
+        vertices: template.shape.vertices.map((v) => v.clone()),
+        faces: template.shape.faces.map((f) => f.slice()),
+      }),
+    };
+  }
   return result.rolls.flatMap((roll, itemIndex) => {
     if (roll.dice === 100) {
       const percentile = roll.value === 100 ? 0 : roll.value % 100;
       return [
         {
-          die: makeDie('d10', DIE_R, true),
+          die: build('d10', true),
           target: Math.floor(percentile / 10) * 10,
           itemIndex,
           useInTotal: roll.useInTotal !== false,
         },
         {
-          die: makeDie('d10', DIE_R, false),
+          die: build('d10', false),
           target: percentile % 10,
           itemIndex,
           useInTotal: roll.useInTotal !== false,
@@ -250,7 +272,7 @@ function expandRolls(result: DiceRollResult): RollSpec[] {
     if (!type) return [];
     return [
       {
-        die: makeDie(type, DIE_R),
+        die: build(type),
         target: type === 'd10' && roll.value === 10 ? 0 : roll.value,
         itemIndex,
         useInTotal: roll.useInTotal !== false,
