@@ -93,6 +93,17 @@ test('a route naming a place the parser did not find fails with its line number'
   );
 });
 
+test('a Routes section with no places stops the campaign: a written map would delete every place', () => {
+  const { chunks, routes } = chunkCampaignFiles('abyssal-descent', {
+    campaignBible: '## Routes\n\n## 5. QUEST ARCHITECTURE\n',
+  });
+  assert.deepEqual(routes, []);
+  assert.throws(
+    () => buildStoryMap('abyssal-descent', chunks, routes, null),
+    /abyssal-descent: the story map has no places; nothing of it is written/,
+  );
+});
+
 test('a line in the Routes section that is not a route fails with its line number', () => {
   const text = bible('## Routes\n\n- The Rope Ledge to The Archive\n');
   const line = text.split('\n').findIndex((row) => row.includes('to The Archive')) + 1;

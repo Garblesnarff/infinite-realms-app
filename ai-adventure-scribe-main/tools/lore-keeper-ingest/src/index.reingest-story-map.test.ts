@@ -230,6 +230,21 @@ test('a route naming a place the bible does not have stops the run before any wr
   assert.deepEqual(writes, []);
 });
 
+test('a Routes section with no places is not written; the reason is printed (#2042 review)', async () => {
+  const output = await runReingest('# Bible\n\n## Routes\n\n## 5. QUEST ARCHITECTURE\n', [
+    '--apply',
+    '--skip-embeddings',
+  ]);
+
+  assert.equal(process.exitCode, 1);
+  assert.match(output, /curse-of-the-jersey-devil: the story map has no places/);
+  assert.match(output, /curse-of-the-jersey-devil: not written/);
+  assert.deepEqual(
+    writes.filter((w) => w.table === 'rpc/reingest_campaign_write'),
+    [],
+  );
+});
+
 test('the dry run names a place key the new map drops and counts the playthroughs on it', async () => {
   storedPlaceKeys = ['the-sawyer-inn', 'the-old-mill'];
   const output = await runReingest(BIBLE, []);

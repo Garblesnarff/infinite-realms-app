@@ -45,7 +45,7 @@ import {
 } from '../tools/lore-keeper-ingest/src/reingest-database.ts';
 import { isReingestableEntityName } from '../tools/lore-keeper-ingest/src/reingest.ts';
 import {
-  buildStoryMap,
+  buildStoryMapWithProblems,
   placesAndZones,
   proposeRoutes,
   readApprovedRoutesFile,
@@ -203,16 +203,43 @@ async function main(options: Options): Promise<void> {
     return;
   }
 
-  // A route that names an unknown place fails the whole run here, before any write (#1752).
-  const storyMaps = new Map<string, StoryMap>(
-    loadedCampaigns.map((loaded) => [
+  // #2018 follow-up, same rule as tools/lore-keeper-ingest/src/index.ts: a route that names an
+  // unknown place, or a map with no places, stops that campaign before any of it is written.
+  // The other campaigns are still checked and written, and the run exits 1.
+  const storyMaps = new Map<string, StoryMap>();
+  const blocked: string[] = [];
+  for (const loaded of loadedCampaigns) {
+    const { map, routeProblems } = buildStoryMapWithProblems(
       loaded.campaign.id,
-      buildStoryMap(loaded.campaign.id, loaded.chunks, loaded.bibleRoutes, loaded.approvedRoutes),
-    ]),
-  );
+      loaded.chunks,
+      loaded.bibleRoutes,
+      loaded.approvedRoutes,
+    );
+    // This script writes a map for every campaign, with routes or not; the builder checks for no
+    // places only when there are routes.
+    if (map.routeSource === 'none' && map.places.length === 0) {
+      routeProblems.push(
+        `${loaded.campaign.id}: the story map has no places; nothing of it is written`,
+      );
+    }
+    if (routeProblems.length > 0) {
+      for (const problem of routeProblems) console.error(`  bad route: ${problem}`);
+      console.error(
+        `${loaded.campaign.id}: not written: ${routeProblems.length} problem(s); fix them and run again`,
+      );
+      blocked.push(loaded.campaign.id);
+      continue;
+    }
+    storyMaps.set(loaded.campaign.id, map);
+  }
+  if (blocked.length > 0) {
+    process.exitCode = 1;
+    console.error(`❌ ${blocked.length} campaign(s) are not written: ${blocked.join(', ')}`);
+  }
+  const writable = loadedCampaigns.filter(({ campaign }) => storyMaps.has(campaign.id));
 
   console.log(`${options.apply ? 'APPLY' : 'DRY RUN'}: ${repoPath}`);
-  for (const { campaign, chunks, rules } of loadedCampaigns) {
+  for (const { campaign, chunks, rules } of writable) {
     const { tokens } = estimateCost(chunks.map((chunk) => chunk.content));
     console.log(
       `${campaign.id}: ${chunks.length} chunks (${chunks.filter((chunk) => chunk.entityName).length} entities), ${rules.length} rules, ~${tokens} embedding tokens`,
@@ -232,7 +259,7 @@ async function main(options: Options): Promise<void> {
         auth: { autoRefreshToken: false, persistSession: false },
       });
       await checkStoryMapAccess(readClient);
-      for (const { campaign } of loadedCampaigns) {
+      for (const { campaign } of writable) {
         const map = storyMaps.get(campaign.id)!;
         const { removedKeys, addedKeys } = diffPlaceKeys(
           await readStoryMapPlaceKeys(readClient, campaign.id),
@@ -274,7 +301,7 @@ async function main(options: Options): Promise<void> {
     initGemini(googleApiKey);
   }
 
-  for (const { campaign, chunks, rules } of loadedCampaigns) {
+  for (const { campaign, chunks, rules } of writable) {
     const embeddings = options.skipEmbeddings
       ? []
       : await generateEmbeddings(chunks.map((chunk) => chunk.content));

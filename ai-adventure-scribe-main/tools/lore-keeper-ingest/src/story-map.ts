@@ -288,6 +288,12 @@ export function buildStoryMapWithProblems(
     }
   }
 
+  // A written map with no places deletes every stored place and the progress on them
+  // (reingest_campaign_write refuses it too). It stops this campaign only.
+  if (routeSource !== 'none' && storyPlaces.length === 0) {
+    routeProblems.push(`${campaignId}: the story map has no places; nothing of it is written`);
+  }
+
   return {
     map: {
       campaignId,

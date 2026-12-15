@@ -231,6 +231,37 @@ describeWithDb('#2018 follow-up: reingest_campaign_write', () => {
     ]);
   });
 
+  test('a map with zero places is refused and nothing is written (#2042 review)', async () => {
+    const client = postgresSupabase(raw);
+    const names = ['The Mill', 'The Ford'];
+    await reingestCampaignChunks(
+      client,
+      placesOf(names),
+      [],
+      mapOf(names, [['The Mill', 'The Ford']]),
+    );
+    const chunksBefore = await chunkRows();
+    const placesBefore = await placeKeys();
+    expect(placesBefore).toEqual(['the-ford', 'the-mill']);
+
+    // The tool never sends this (buildStoryMapWithProblems stops the campaign first); the function
+    // refuses it on its own, chunks included, since it is the one prod write path.
+    const changed = placesOf(names).map((chunk) => ({
+      ...chunk,
+      content: `${chunk.content} New.`,
+    }));
+    const empty = { ...mapOf(names, [['The Mill', 'The Ford']]), places: [], edges: [] };
+    await expect(reingestCampaignChunks(client, changed, [], empty)).rejects.toThrow(
+      /has no places; nothing was written/,
+    );
+    await expect(
+      raw`SELECT reingest_campaign_write(${starterId}, NULL, ${raw.json({ places: [], edges: [] })})`,
+    ).rejects.toThrow(/has no places; nothing was written/);
+
+    expect(await chunkRows()).toEqual(chunksBefore);
+    expect(await placeKeys()).toEqual(placesBefore);
+  });
+
   test('a removed place key: progress on it is gone, and the hero standing on it has no current place', async () => {
     const client = postgresSupabase(raw);
     const names = ['The Mill', 'The Ford', 'The Tower', 'The Well'];

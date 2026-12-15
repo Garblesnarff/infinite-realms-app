@@ -74,6 +74,12 @@ DECLARE
   touched_count integer := 0;
   unplaced_count integer := 0;
 BEGIN
+  -- A map with no places would delete every place of the campaign and the progress on them
+  -- (strategist review of #2042). It is refused before any write, chunks included.
+  IF p_map IS NOT NULL AND jsonb_array_length(COALESCE(p_map -> 'places', '[]'::jsonb)) = 0 THEN
+    RAISE EXCEPTION 'story map of % has no places; nothing was written', p_campaign_id;
+  END IF;
+
   IF p_chunks IS NOT NULL THEN
     FOR item IN SELECT value FROM jsonb_array_elements(COALESCE(p_chunks -> 'updates', '[]'::jsonb))
     LOOP
