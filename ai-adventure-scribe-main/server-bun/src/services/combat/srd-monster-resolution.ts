@@ -154,8 +154,12 @@ const speedFeet = (value: string | undefined): number | undefined => {
 };
 
 const boardSpeedFromSrd = (speed: Record<string, string> | undefined): number =>
-  boardSpeedFeet({ walk: speedFeet(speed?.walk), fly: speedFeet(speed?.fly) }) ??
-  GENERIC_NPC_STATS.speed;
+  boardSpeedFeet({
+    walk: speedFeet(speed?.walk),
+    fly: speedFeet(speed?.fly),
+    swim: speedFeet(speed?.swim),
+    burrow: speedFeet(speed?.burrow),
+  }) ?? GENERIC_NPC_STATS.speed;
 
 const tacticalSize = (size: string | undefined): EntitySize => {
   const normalized = size?.toLowerCase();

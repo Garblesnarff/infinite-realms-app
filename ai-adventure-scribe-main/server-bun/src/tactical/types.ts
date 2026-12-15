@@ -49,6 +49,11 @@ export interface TacticalMap {
   entities: MapEntity[];
   round: number;
   sceneDescription: string;
+  /**
+   * Participants the generator could not fit anywhere on the board (#2016). The fight-entry
+   * transcript names them, so the player is told rather than meeting a creature with no token.
+   */
+  unseatedEntityIds?: string[];
   /** One-shot correction fact consumed by the next DM tactical-context request. */
   pendingDmCorrection?: string;
   /**

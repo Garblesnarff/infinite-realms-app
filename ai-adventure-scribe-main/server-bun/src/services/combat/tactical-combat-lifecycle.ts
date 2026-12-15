@@ -59,6 +59,14 @@ export async function createTacticalCombatMap(
     pcEntities: entities.filter((entity) => entity.type === 'pc'),
     enemyEntities: entities.filter((entity) => entity.type !== 'pc'),
   });
+  if (map.unseatedEntityIds?.length)
+    combatLogger.warn({
+      event: 'COMBAT_ENTITY_UNSEATED',
+      msg: 'COMBAT_ENTITY_UNSEATED',
+      sessionId,
+      environment: sceneSpec.environment,
+      entityIds: map.unseatedEntityIds,
+    });
   const sceneOverridesConversationalSeating =
     sceneSpec.enemyPlacement === 'ambush' || sceneSpec.enemyPlacement === 'formation';
   if (seatingHint && !sceneOverridesConversationalSeating) {

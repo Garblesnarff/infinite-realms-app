@@ -295,6 +295,30 @@ describe('unsupported speed text', () => {
     expect(parsed.warnings).toEqual([]);
   });
 
+  test('a swim or burrow speed with no walking speed is the board speed (#2016)', () => {
+    for (const [content, feet] of [
+      ['**Speed:** swim 40 ft.', 40],
+      ['*Speed:* Swim 50', 50],
+      ['Speed: burrow 20 ft., AC: 14', 20],
+      ['**Speed:** 0 ft., swim 40 ft.', 40],
+      ['**Speed:** 0 ft., burrow 30 ft.', 30],
+    ] as const) {
+      const parsed = parseAuthoredStatBlock(content);
+      expect(parsed.speed, content).toBe(feet);
+      expect(parsed.parsedFields, content).toContain('speed');
+      expect(parsed.unparsedLabels, content).toEqual([]);
+      expect(parsed.warnings, content).toEqual([]);
+    }
+  });
+
+  test('a walking speed keeps priority over a listed swim speed', () => {
+    const parsed = parseAuthoredStatBlock('**Speed:** 30 ft., swim 40 ft.');
+    expect(parsed.speed).toBe(30);
+    expect(parsed.warnings).toEqual([
+      'Speed: discarded trailing text ", swim 40 ft."; using 30 ft.',
+    ]);
+  });
+
   test('an unreadable walking speed is not replaced by the fly speed', () => {
     const parsed = parseAuthoredStatBlock('**Speed:** 600 ft., fly 60 ft.');
     expect(parsed.speed).toBeUndefined();
