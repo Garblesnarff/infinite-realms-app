@@ -151,29 +151,60 @@ export async function readExistingCampaignChunks(
   return (data || []) as ExistingCampaignChunk[];
 }
 
+/** What one campaign's chunk re-ingest writes, worked out before anything is written. */
+interface ChunkWritePlan {
+  result: ReingestResult;
+  updates: Array<{ id: string; row: ChunkUpdatePayload }>;
+  inserts: ChunkUpdatePayload[];
+  deleteIds: string[];
+}
+
 /**
  * Re-ingest one campaign without the destructive delete-first behavior of the
  * original CLI. Legacy formatted names are matched to their clean identity,
  * so asset-bearing rows keep their UUID and image metadata.
+ *
+ * #2018 follow-up: the chunk rows and, when `storyMap` is given, the campaign's story map are
+ * written by one call to reingest_campaign_write, one transaction: either all of it is written
+ * or none of it.
  */
 export async function reingestCampaignChunks(
   client: SupabaseClient,
   chunks: CampaignChunk[],
   embeddings: (number[] | null)[] = [],
-): Promise<ReingestResult> {
+  storyMap: StoryMap | null = null,
+): Promise<ReingestResult & { storyMap: StoryMapWriteResult | null }> {
+  const plan = await planCampaignChunkWrites(client, chunks, embeddings);
+  const campaignId = chunks[0]?.campaignId ?? storyMap?.campaignId;
+  if (!campaignId || (!plan && !storyMap)) return { ...emptyResult(), storyMap: null };
+  if (storyMap && storyMap.campaignId !== campaignId) {
+    throw new Error(`The story map of ${storyMap.campaignId} cannot be written with ${campaignId}`);
+  }
+  const mapResult = await writeCampaign(client, campaignId, plan, storyMap);
+  return { ...(plan?.result ?? emptyResult()), storyMap: mapResult };
+}
+
+function emptyResult(): ReingestResult {
+  return {
+    parsedChunks: 0,
+    parsedEntities: 0,
+    rowsWritten: 0,
+    rowsInserted: 0,
+    rowsUpdated: 0,
+    duplicateRowsRemoved: 0,
+    sectionMarkerRowsRemoved: 0,
+  };
+}
+
+/** Reads the campaign's rows and works out every update, insert and delete. Writes nothing. */
+async function planCampaignChunkWrites(
+  client: SupabaseClient,
+  chunks: CampaignChunk[],
+  embeddings: (number[] | null)[],
+): Promise<ChunkWritePlan | null> {
   const parsedChunks = dedupeCampaignChunks(chunks);
   const [firstChunk] = parsedChunks;
-  if (!firstChunk) {
-    return {
-      parsedChunks: 0,
-      parsedEntities: 0,
-      rowsWritten: 0,
-      rowsInserted: 0,
-      rowsUpdated: 0,
-      duplicateRowsRemoved: 0,
-      sectionMarkerRowsRemoved: 0,
-    };
-  }
+  if (!firstChunk) return null;
 
   const campaignId = firstChunk.campaignId;
   if (parsedChunks.some((chunk) => chunk.campaignId !== campaignId)) {
@@ -192,6 +223,8 @@ export async function reingestCampaignChunks(
   const usedIds = new Set<string>();
   const rowsToDelete = new Set<string>();
   const sectionMarkerIds = new Set<string>();
+  const updates: ChunkWritePlan['updates'] = [];
+  const inserts: ChunkUpdatePayload[] = [];
   let rowsInserted = 0;
   let rowsUpdated = 0;
 
@@ -227,31 +260,14 @@ export async function reingestCampaignChunks(
 
     if (candidates.length > 0) {
       const survivor = chooseReingestSurvivor(candidates, normalizedEntityName);
-      const payload = chunkPayload(chunk, mergedMetadata, embedding);
-      const { error: updateError } = await client
-        .from('campaign_chunks')
-        .update(payload)
-        .eq('id', survivor.id);
-      if (updateError) {
-        throw new Error(
-          `Failed to update ${campaignId}/${normalizedEntityName}: ${updateError.message}`,
-        );
-      }
-
+      updates.push({ id: survivor.id, row: chunkPayload(chunk, mergedMetadata, embedding) });
       usedIds.add(survivor.id);
       rowsUpdated += 1;
       for (const candidate of candidates) {
         if (candidate.id !== survivor.id) rowsToDelete.add(candidate.id);
       }
     } else {
-      const { error: insertError } = await client
-        .from('campaign_chunks')
-        .insert(chunkPayload(chunk, mergedMetadata, embedding));
-      if (insertError) {
-        throw new Error(
-          `Failed to insert ${campaignId}/${normalizedEntityName}: ${insertError.message}`,
-        );
-      }
+      inserts.push(chunkPayload(chunk, mergedMetadata, embedding));
       rowsInserted += 1;
     }
   }
@@ -273,8 +289,6 @@ export async function reingestCampaignChunks(
     }
   }
 
-  await deleteRows(client, campaignId, rowsToDelete);
-
   const result: ReingestResult = {
     parsedChunks: parsedChunks.length,
     parsedEntities: parsedChunks.filter((chunk) => chunk.entityName != null).length,
@@ -291,7 +305,7 @@ export async function reingestCampaignChunks(
     );
   }
 
-  return result;
+  return { result, updates, inserts, deleteIds: [...rowsToDelete] };
 }
 
 export async function upsertStarterCampaignPreservingState(
@@ -372,6 +386,10 @@ export interface StoryMapWriteResult {
   removedKeys: string[];
   /** Keys the new map has that the table did not. */
   addedKeys: string[];
+  /** Playthroughs of this campaign whose map progress named a removed key. */
+  playthroughsTouched: number;
+  /** Of those, the ones whose current place was a removed key: they now have none. */
+  playthroughsUnplaced: number;
 }
 
 /**
@@ -419,8 +437,9 @@ export function diffPlaceKeys(
 }
 
 /**
- * One report line for place keys that change on re-ingest. A removed key drops that place's
- * map progress in player campaigns, so the dry run and the apply both print it.
+ * One report line for place keys that change on re-ingest. A removed key is also taken out of
+ * player map progress (reingest_campaign_write; no foreign key does it), so the dry run and the
+ * apply both print it, with progressImpactLine for the playthroughs it touches.
  */
 export function placeKeyChangeLine(
   campaignId: string,
@@ -433,70 +452,113 @@ export function placeKeyChangeLine(
   return `${campaignId}: place keys removed: ${removedKeys.join(', ') || 'none'}; added: ${addedKeys.join(', ') || 'none'}`;
 }
 
+/** How many playthroughs have progress on `keys`, and how many stand on one of them. Read-only. */
+export async function readMapProgressImpact(
+  client: SupabaseClient,
+  campaignId: string,
+  keys: string[],
+): Promise<{ playthroughsTouched: number; playthroughsUnplaced: number }> {
+  if (keys.length === 0) return { playthroughsTouched: 0, playthroughsUnplaced: 0 };
+  const { data, error } = await client.rpc('story_map_progress_on_keys', {
+    p_campaign_id: campaignId,
+    p_keys: keys,
+  });
+  if (error) throw new Error(`Failed to read map progress for ${campaignId}: ${error.message}`);
+  const [row] = (data ?? []) as Array<{ playthroughs: number; unplaced: number }>;
+  return { playthroughsTouched: row?.playthroughs ?? 0, playthroughsUnplaced: row?.unplaced ?? 0 };
+}
+
+/** The report line for player progress on removed place keys; empty when no key is removed. */
+export function progressImpactLine(
+  campaignId: string,
+  removedKeys: string[],
+  impact: { playthroughsTouched: number; playthroughsUnplaced: number },
+): string {
+  if (removedKeys.length === 0) return '';
+  return (
+    `${campaignId}: ${impact.playthroughsTouched} playthroughs have map progress on removed place keys; ` +
+    `${impact.playthroughsUnplaced} of them are at a removed place and will have no current place`
+  );
+}
+
 /**
- * Write one campaign's story map (#1752). Places are upserted on (campaign_id, place_key), so a
- * re-ingest updates rows in place; places the bible no longer has are deleted. Edges have no
- * other references, so they are replaced as a set.
+ * Write one campaign's story map alone (#1752), in one transaction with its progress clean-up.
+ * Places are upserted on (campaign_id, place_key), so a re-ingest updates rows in place; places
+ * the bible no longer has are deleted. Edges have no other references, so they are replaced.
  */
 export async function replaceStoryMap(
   client: SupabaseClient,
   map: StoryMap,
 ): Promise<StoryMapWriteResult> {
-  const campaignId = map.campaignId;
-  const { removedKeys, addedKeys } = diffPlaceKeys(
-    await readStoryMapPlaceKeys(client, campaignId),
-    map,
-  );
+  return writeCampaign(client, map.campaignId, null, map);
+}
 
-  if (map.places.length > 0) {
-    const { error } = await client.from('story_map_places').upsert(
-      map.places.map((place) => ({
-        campaign_id: campaignId,
-        place_key: place.placeKey,
-        name: place.name,
-        zone_key: place.zoneKey,
-        x: place.x,
-        y: place.y,
-        fight_env: place.fightEnv,
-        fight_size: place.fightSize,
-        fight_seed: place.fightSeed,
-        updated_at: new Date().toISOString(),
-      })),
-      { onConflict: 'campaign_id,place_key' },
-    );
-    if (error)
-      throw new Error(`Failed to write story map places for ${campaignId}: ${error.message}`);
-  }
-
-  if (removedKeys.length > 0) {
-    const { error } = await client
-      .from('story_map_places')
-      .delete()
-      .eq('campaign_id', campaignId)
-      .in('place_key', removedKeys);
-    if (error)
-      throw new Error(`Failed to remove old story map places for ${campaignId}: ${error.message}`);
-  }
-
-  // One call, one transaction (#1752 follow-up): replace_story_map_edges deletes the
-  // campaign's routes and inserts the new set inside a single function call, so a failed
-  // insert can no longer leave the campaign with no routes.
-  const { error: edgeError } = await client.rpc('replace_story_map_edges', {
+/**
+ * #2018 follow-up: one call to reingest_campaign_write (db/migrations/20261214_*), so the chunk
+ * rows and the map of one campaign commit together or not at all. For each removed place key,
+ * player progress on it is deleted, and a playthrough standing on it is left with no current
+ * place (its visited list keeps every other place).
+ */
+async function writeCampaign(
+  client: SupabaseClient,
+  campaignId: string,
+  plan: ChunkWritePlan | null,
+  map: StoryMap,
+): Promise<StoryMapWriteResult>;
+async function writeCampaign(
+  client: SupabaseClient,
+  campaignId: string,
+  plan: ChunkWritePlan | null,
+  map: StoryMap | null,
+): Promise<StoryMapWriteResult | null>;
+async function writeCampaign(
+  client: SupabaseClient,
+  campaignId: string,
+  plan: ChunkWritePlan | null,
+  map: StoryMap | null,
+): Promise<StoryMapWriteResult | null> {
+  const before = map ? await readStoryMapPlaceKeys(client, campaignId) : [];
+  const { data, error } = await client.rpc('reingest_campaign_write', {
     p_campaign_id: campaignId,
-    p_edges: map.edges.map((edge) => ({
-      from_key: edge.fromKey,
-      to_key: edge.toKey,
-      label: edge.label,
-      hidden: edge.hidden,
-    })),
+    p_chunks: plan
+      ? { updates: plan.updates, inserts: plan.inserts, delete_ids: plan.deleteIds }
+      : null,
+    p_map: map
+      ? {
+          places: map.places.map((place) => ({
+            place_key: place.placeKey,
+            name: place.name,
+            zone_key: place.zoneKey,
+            x: place.x,
+            y: place.y,
+            fight_env: place.fightEnv,
+            fight_size: place.fightSize,
+            fight_seed: place.fightSeed,
+          })),
+          edges: map.edges.map((edge) => ({
+            from_key: edge.fromKey,
+            to_key: edge.toKey,
+            label: edge.label,
+            hidden: edge.hidden,
+          })),
+        }
+      : null,
   });
-  if (edgeError)
-    throw new Error(`Failed to replace story map routes for ${campaignId}: ${edgeError.message}`);
-
+  if (error) {
+    throw new Error(`Failed to write ${campaignId} (nothing of it was written): ${error.message}`);
+  }
+  if (!map) return null;
+  const written = data as {
+    removed_keys: string[];
+    playthroughs_touched: number;
+    playthroughs_unplaced: number;
+  };
   return {
     placesWritten: map.places.length,
     edgesWritten: map.edges.length,
-    removedKeys,
-    addedKeys,
+    removedKeys: written.removed_keys,
+    addedKeys: diffPlaceKeys(before, map).addedKeys,
+    playthroughsTouched: written.playthroughs_touched,
+    playthroughsUnplaced: written.playthroughs_unplaced,
   };
 }

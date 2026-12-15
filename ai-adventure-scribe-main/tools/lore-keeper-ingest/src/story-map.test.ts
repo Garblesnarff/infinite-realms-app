@@ -272,19 +272,44 @@ function storyMapTables(): {
         },
       };
     },
-    // replace_story_map_edges (#1752 follow-up): all routes of one campaign in one call.
+    // reingest_campaign_write (#2018 follow-up; before it, replace_story_map_edges): the whole map
+    // of one campaign in one call. This stand-in does what the SQL function does to the two
+    // tables; the function itself runs on Postgres in reingest-campaign-write.real-db.test.ts.
     rpc: async (
       name: string,
-      args: { p_campaign_id: string; p_edges: Array<Record<string, unknown>> },
+      args: {
+        p_campaign_id: string;
+        p_chunks: null;
+        p_map: {
+          places: Array<Record<string, unknown>>;
+          edges: Array<Record<string, unknown>>;
+        };
+      },
     ) => {
-      assert.equal(name, 'replace_story_map_edges');
+      assert.equal(name, 'reingest_campaign_write');
+      assert.equal(args.p_chunks, null);
       calls.rpc += 1;
-      for (const [key, row] of edges) if (row.campaign_id === args.p_campaign_id) edges.delete(key);
-      for (const edge of args.p_edges) {
-        const row = { campaign_id: args.p_campaign_id, ...edge };
+      const campaign = args.p_campaign_id;
+      const keep = new Set(args.p_map.places.map((place) => place.place_key));
+      const removed: string[] = [];
+      for (const [key, row] of places) {
+        if (row.campaign_id !== campaign || keep.has(row.place_key)) continue;
+        removed.push(row.place_key as string);
+        places.delete(key);
+      }
+      for (const place of args.p_map.places) {
+        const row = { campaign_id: campaign, ...place };
+        places.set(placeKey(row), row);
+      }
+      for (const [key, row] of edges) if (row.campaign_id === campaign) edges.delete(key);
+      for (const edge of args.p_map.edges) {
+        const row = { campaign_id: campaign, ...edge };
         edges.set(edgeKey(row), row);
       }
-      return { data: args.p_edges.length, error: null };
+      return {
+        data: { removed_keys: removed.sort(), playthroughs_touched: 0, playthroughs_unplaced: 0 },
+        error: null,
+      };
     },
   } as unknown as SupabaseClient;
   return { client, places, edges, calls };
@@ -316,7 +341,7 @@ test('re-ingest updates rows in place and reports a place key that went away', a
   assert.ok(!places.has('abyssal-descent|the-crypt'));
 });
 
-test('routes are written in one replace_story_map_edges call per campaign', async () => {
+test('the map of one campaign is written in one reingest_campaign_write call', async () => {
   const { chunks, routes } = chunked(bible());
   const { client, edges, calls } = storyMapTables();
   await replaceStoryMap(client, buildStoryMap('abyssal-descent', chunks, routes, null));

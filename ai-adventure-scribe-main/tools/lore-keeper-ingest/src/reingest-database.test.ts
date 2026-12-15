@@ -25,16 +25,6 @@ function fakeClient(rows: Array<Record<string, unknown>>): {
       select: () => ({
         eq: async () => ({ data: rows, error: null }),
       }),
-      update: (payload: Record<string, unknown>) => ({
-        eq: async (_column: string, id: string) => {
-          calls.updates.push({ id, payload });
-          return { data: null, error: null };
-        },
-      }),
-      insert: async (payload: Record<string, unknown>) => {
-        calls.inserts.push(payload);
-        return { data: null, error: null };
-      },
       // Applies the filters the way PostgREST does, over `rows`: only a row in the filtered
       // campaign, in the id list, and (with the image guard) without metadata.image_url goes.
       delete: () => {
@@ -73,6 +63,37 @@ function fakeClient(rows: Array<Record<string, unknown>>): {
         return builder;
       },
     }),
+    // #2018 follow-up: the chunk writes go in one reingest_campaign_write call (one transaction);
+    // this records them the way the separate update/insert/delete calls were recorded before.
+    rpc: async (
+      name: string,
+      args: {
+        p_campaign_id: string;
+        p_chunks: {
+          updates: Array<{ id: string; row: Record<string, unknown> }>;
+          inserts: Array<Record<string, unknown>>;
+          delete_ids: string[];
+        };
+        p_map: null;
+      },
+    ) => {
+      assert.equal(name, 'reingest_campaign_write');
+      assert.equal(args.p_map, null);
+      for (const update of args.p_chunks.updates) {
+        calls.updates.push({ id: update.id, payload: update.row });
+      }
+      calls.inserts.push(...args.p_chunks.inserts);
+      calls.deleted.push(
+        ...rows
+          .filter(
+            (row) =>
+              row.campaign_id === args.p_campaign_id &&
+              args.p_chunks.delete_ids.includes(row.id as string),
+          )
+          .map((row) => row.id as string),
+      );
+      return { data: { removed_keys: [] }, error: null };
+    },
   } as unknown as SupabaseClient;
 
   return { client, calls };

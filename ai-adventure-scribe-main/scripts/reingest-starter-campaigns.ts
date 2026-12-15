@@ -38,8 +38,9 @@ import {
   checkStoryMapAccess,
   diffPlaceKeys,
   placeKeyChangeLine,
+  progressImpactLine,
+  readMapProgressImpact,
   readStoryMapPlaceKeys,
-  replaceStoryMap,
   upsertStarterCampaignPreservingState,
 } from '../tools/lore-keeper-ingest/src/reingest-database.ts';
 import { isReingestableEntityName } from '../tools/lore-keeper-ingest/src/reingest.ts';
@@ -238,6 +239,10 @@ async function main(options: Options): Promise<void> {
           map,
         );
         console.log(placeKeyChangeLine(campaign.id, removedKeys, addedKeys));
+        if (removedKeys.length > 0) {
+          const impact = await readMapProgressImpact(readClient, campaign.id, removedKeys);
+          console.log(progressImpactLine(campaign.id, removedKeys, impact));
+        }
       }
     } else {
       console.log(
@@ -278,13 +283,22 @@ async function main(options: Options): Promise<void> {
     }
 
     await upsertStarterCampaignPreservingState(client, campaign);
-    const result = await reingestCampaignChunks(client, chunks, embeddings);
+    // #2018 follow-up: the chunks and the map are written in one transaction.
+    const result = await reingestCampaignChunks(
+      client,
+      chunks,
+      embeddings,
+      storyMaps.get(campaign.id)!,
+    );
     await replaceCampaignRules(client, campaign.id, rules);
-    const mapResult = await replaceStoryMap(client, storyMaps.get(campaign.id)!);
+    const mapResult = result.storyMap!;
     console.log(
       `${campaign.id}: story map wrote ${mapResult.placesWritten} places and ${mapResult.edgesWritten} route rows`,
     );
     console.log(placeKeyChangeLine(campaign.id, mapResult.removedKeys, mapResult.addedKeys));
+    if (mapResult.removedKeys.length > 0) {
+      console.log(progressImpactLine(campaign.id, mapResult.removedKeys, mapResult));
+    }
 
     console.log(
       `${campaign.id}: wrote ${result.rowsWritten}/${result.parsedChunks}, inserted ${result.rowsInserted}, updated ${result.rowsUpdated}, removed ${result.duplicateRowsRemoved} duplicates and ${result.sectionMarkerRowsRemoved} section markers`,
