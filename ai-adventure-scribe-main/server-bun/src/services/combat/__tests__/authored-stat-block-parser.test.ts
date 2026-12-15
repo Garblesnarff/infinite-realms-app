@@ -320,6 +320,9 @@ describe('unsupported speed text', () => {
       ['**Speed:** burrow 20 ft., fly 60 ft.', 60],
       ['**Speed:** burrow 20 ft., swim 30 ft.', 30],
       ['Speed: burrow 20 ft., swim 30 ft., AC: 14', 30],
+      ['**Speed:** 0 ft., climb 20 ft., fly 60 ft.', 60],
+      ['**Speed:** climb 20 ft., fly 60 ft.', 60],
+      ['**Speed:** 0 ft., climb 20 ft., swim 40 ft.', 40],
     ] as const) {
       const parsed = parseAuthoredStatBlock(content);
       expect(parsed.speed, content).toBe(feet);

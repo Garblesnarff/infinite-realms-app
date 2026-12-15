@@ -273,12 +273,14 @@ export function parseAuthoredStatBlock(rawContent: string): ParsedStatBlock {
   // (`600 ft., fly 60 ft.`) stays an unparsed label: only a value that starts with a movement
   // mode stands in for a missing walk speed.
   const modes = BOARD_SPEED_MODES.join('|');
+  // Other listed movement (`climb 20 ft.,`) may come before a board mode.
+  const otherModes = `(?:[a-z]+\\s+${INTEGER}\\s*(?:ft\\b\\.?|feet\\b)?\\s*,?\\s*)*?`;
   const listed = readLabelled(
     content,
     SPEED_LABELS,
     parsed.speed === undefined
-      ? `(?:${modes})\\s+${INTEGER}[^\n]*`
-      : `${INTEGER}\\s*(?:ft\\b\\.?|feet\\b)?\\s*,?\\s*(?:${modes})\\s+${INTEGER}[^\n]*`,
+      ? `${otherModes}(?:${modes})\\s+${INTEGER}[^\n]*`
+      : `${INTEGER}\\s*(?:ft\\b\\.?|feet\\b)?\\s*,?\\s*${otherModes}(?:${modes})\\s+${INTEGER}[^\n]*`,
   );
   // #2043 review: every listed mode goes to `boardSpeedFeet`, as on the SRD path, so
   // `swim 40 ft., fly 60 ft.` moves on fly 60 and not on the first mode written.
