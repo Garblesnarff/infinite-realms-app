@@ -115,7 +115,11 @@ test('the full-size fight board shows the grid and the tokens, centred, at 1920x
   await stubFight(page);
   await page.goto(new URL('/e2e/table-game-layout.html', layoutUrl).toString());
 
-  await page.getByRole('button', { name: 'Open full map →' }).click({ timeout: 120_000 });
+  // At 1920x959 the rail is too short for readable squares, so it offers "Open the board"
+  // instead of a tiny map (#1973 item 4c); a taller rail shows "Open full map →".
+  await page
+    .getByRole('button', { name: /^Open (the board|full map)/ })
+    .click({ timeout: 120_000 });
   const dialog = page.getByRole('dialog', { name: 'Tactical map' });
   await expect(dialog).toBeVisible();
   const canvas = dialog.locator('canvas').first();
@@ -179,6 +183,9 @@ test('the full-size fight board shows the grid and the tokens, centred, at 1920x
   // The board fills most of the full map's height.
   expect(board.height).toBeGreaterThan(tile.height * 0.6);
   expect(grid.height).toBeGreaterThan(board.height * 0.9);
+  // #1974 (12-15): the board takes the dialog's height, less one toolbar row (title, Close and
+  // the collapse control share it): the grid is at least 85% of the dialog's height.
+  expect(grid.height, JSON.stringify(geometry)).toBeGreaterThan(tile.height * 0.85);
   // Centred: the empty space left of the grid matches the space on its right.
   const leftGap = grid.x - tile.x;
   const rightGap = tile.right - grid.right;

@@ -26,6 +26,8 @@ test.beforeEach(() => {
 for (const { width, height } of [
   { width: 1920, height: 959 },
   { width: 1280, height: 720 },
+  // #1973 item 4b: the narrowest width with the roll column beside the story (lg).
+  { width: 1024, height: 768 },
 ]) {
   test(`the roll tray holds no empty felt between rolls in a fight at ${width}x${height}`, async ({
     page,
