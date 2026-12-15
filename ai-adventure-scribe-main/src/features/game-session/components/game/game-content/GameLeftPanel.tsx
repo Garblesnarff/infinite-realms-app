@@ -146,11 +146,12 @@ export const GameLeftPanel: React.FC<GameLeftPanelProps> = memo(
         role={mapExpanded ? 'dialog' : undefined}
         aria-label={mapExpanded ? 'Tactical map' : undefined}
         aria-modal={mapExpanded ? false : undefined}
-        // Open, the map sits above the roll column's z-50 tray (#1974 item 3).
+        // Open, the map sits above the roll column's z-50 tray (#1974 item 3). Closed in a fight,
+        // the board takes the height the character card leaves and no more (#1973).
         className={
           mapExpanded
             ? 'fixed inset-4 z-[60] flex flex-col overflow-hidden rounded-xl border-2 border-[#a9823f] bg-[#0c1322] p-3 text-[#f6e3b8]'
-            : 'hidden rounded-xl border border-[#a9823f] bg-[#0c1322] p-3 text-[#f6e3b8] lg:block'
+            : `hidden rounded-xl border border-[#a9823f] bg-[#0c1322] p-3 text-[#f6e3b8] ${showBattleGrid ? 'lg:flex lg:flex-1 lg:flex-col' : 'lg:block'}`
         }
       >
         {!showBattleGrid && tactical?.map ? (
@@ -165,8 +166,10 @@ export const GameLeftPanel: React.FC<GameLeftPanelProps> = memo(
               <>
                 <TacticalMapBoard
                   sessionId={sessionId}
-                  className={mapExpanded ? 'flex min-h-0 flex-1 flex-col' : undefined}
-                  canvasClassName={mapExpanded ? 'h-full min-h-0 flex-1' : 'h-auto aspect-square'}
+                  className="flex min-h-0 flex-1 flex-col"
+                  canvasClassName={
+                    mapExpanded ? 'h-full min-h-0 flex-1' : 'h-0 min-h-16 flex-1 basis-0'
+                  }
                 />
                 <button
                   type="button"
@@ -186,7 +189,8 @@ export const GameLeftPanel: React.FC<GameLeftPanelProps> = memo(
       </section>
     );
     const rail = (
-      <div key="rail" className="min-h-0">
+      // The card keeps its full height: the map shrinks, then the column scrolls (#1973).
+      <div key="rail" className="shrink-0">
         <LeftRailLive sessionId={sessionId} chapterLabel={chapterLabel} onOpenSheet={onOpenSheet} />
       </div>
     );

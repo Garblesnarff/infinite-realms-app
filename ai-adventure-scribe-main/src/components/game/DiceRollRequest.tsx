@@ -155,7 +155,9 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
           {/* Roll details: purpose, formula, breakdown, advantage */}
           <div data-testid="roll-details" className="space-y-2">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <p className="min-w-0 flex-1 text-sm font-semibold leading-snug text-foreground [body.ir-table-look_&]:!text-[#2a1a0c]">
+              {/* #1973: in the narrow Table tray the label takes its own row; beside the formula it
+                  wrapped one word a line and pushed the card past the column's bottom edge. */}
+              <p className="min-w-0 flex-1 text-sm font-semibold leading-snug text-foreground [body.ir-table-look_&]:!text-[#2a1a0c] lg:[body.ir-table-look_.ir-table-roll-host_&]:basis-full">
                 {request.type === 'initiative' ? 'Roll initiative' : request.purpose}
               </p>{' '}
               <span className="font-mono text-lg font-bold tabular-nums text-foreground [body.ir-table-look_&]:!text-[#2a1a0c]">
