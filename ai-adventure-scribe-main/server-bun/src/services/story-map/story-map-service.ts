@@ -10,6 +10,7 @@ import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
 
 import {
   currentPlaceKey,
+  authoredStartPlace,
   decidePlace,
   planMove,
   storyMapPromptBlock,
@@ -204,34 +205,94 @@ export async function applyStoryMapPlace(input: {
   const progress = await loadProgress(scope);
   const decision = decidePlace(input.place, places, edges, progress);
   if (!decision.accepted) return decision;
+  await writeMove(scope, input.sessionId, decision.placeKey, edges, progress, places);
+  return decision;
+}
 
-  const move = planMove(decision.placeKey, edges, progress, places);
+export type OpeningPlaceResult =
+  | { accepted: true; placeKey: string; via: 'opening' | 'start_place' }
+  | { accepted: false; reason: 'no_map' | 'already_placed' };
+
+/**
+ * #2018: the opening scene always leaves the hero on the map. The DM's `place` wins when it is a
+ * place key the opening may take; otherwise (no place, a zone name, an unknown key) the hero
+ * starts at the campaign's authored start place (`authoredStartPlace`). A hero who has already
+ * visited a place (a replayed opening) is left where they are.
+ */
+export async function applyOpeningPlace(input: {
+  sessionId: string;
+  userId: string;
+  place: unknown;
+}): Promise<OpeningPlaceResult> {
+  const scope = await loadSessionMapScope(input.sessionId, input.userId);
+  if (!scope) return { accepted: false, reason: 'no_map' };
+  const { places, edges } = await loadMap(scope.starterCampaignId);
+  if (places.length === 0) return { accepted: false, reason: 'no_map' };
+  const progress = await loadProgress(scope);
+  if (progress.rows.some((row) => row.state === 'visited')) {
+    return { accepted: false, reason: 'already_placed' };
+  }
+  const decision = decidePlace(input.place, places, edges, progress);
+  const start = decision.accepted ? null : authoredStartPlace(places, input.place);
+  const placeKey = decision.accepted ? decision.placeKey : start?.placeKey;
+  if (!placeKey) return { accepted: false, reason: 'no_map' };
+  const written = await writeMove(scope, input.sessionId, placeKey, edges, progress, places, {
+    onlyIfUnplaced: true,
+  });
+  if (!written) return { accepted: false, reason: 'already_placed' };
+  return { accepted: true, placeKey, via: decision.accepted ? 'opening' : 'start_place' };
+}
+
+/** One accepted move (planMove), written in one transaction for the owner only. */
+async function writeMove(
+  scope: MapScope,
+  sessionId: string,
+  placeKey: string,
+  edges: MapEdge[],
+  progress: MapProgress,
+  places: MapPlace[],
+  options: { onlyIfUnplaced?: boolean } = {},
+): Promise<boolean> {
+  const move = planMove(placeKey, edges, progress, places);
   // RLS is off (AGENTS §4): each write is INSERT ... SELECT FROM campaigns filtered on the
   // owner, so a row can only land on a campaign this user owns, whatever the scope said.
   const owned = sql`FROM campaigns c WHERE c.id = ${scope.campaignId}::uuid AND c.user_id = ${scope.userId}`;
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
+    if (options.onlyIfUnplaced) {
+      // Two openings for one hero at once (a double submit or a retry) must not both land:
+      // the lock serialises them, and the second sees the first one's visited row.
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${`story-map-opening:${scope.campaignId}:${scope.characterId}`}, 0))`,
+      );
+      const placed = await tx.execute(sql`
+        SELECT 1 FROM story_map_progress
+        WHERE campaign_id = ${scope.campaignId}::uuid AND character_id = ${scope.characterId}::uuid
+          AND state = 'visited'
+        LIMIT 1`);
+      if (placed.length > 0) return false;
+    }
     const visited = await tx.execute(sql`
       INSERT INTO story_map_progress
         (campaign_id, character_id, place_key, state, first_session_id, visited_at)
-      SELECT c.id, ${scope.characterId}::uuid, ${move.visit}, 'visited', ${input.sessionId}::uuid, now() ${owned}
+      SELECT c.id, ${scope.characterId}::uuid, ${move.visit}, 'visited', ${sessionId}::uuid, now() ${owned}
       ON CONFLICT (campaign_id, character_id, place_key)
       DO UPDATE SET state = 'visited', visited_at = now()
       RETURNING place_key`);
     if (visited.length === 0) throw new Error("story map write: campaign is not the caller's");
-    for (const placeKey of move.know) {
+    for (const knownKey of move.know) {
       await tx.execute(sql`
         INSERT INTO story_map_progress (campaign_id, character_id, place_key, state, first_session_id)
-        SELECT c.id, ${scope.characterId}::uuid, ${placeKey}, 'known', ${input.sessionId}::uuid ${owned}
+        SELECT c.id, ${scope.characterId}::uuid, ${knownKey}, 'known', ${sessionId}::uuid ${owned}
         ON CONFLICT (campaign_id, character_id, place_key) DO NOTHING`);
     }
     for (const edge of move.reveal) {
       await tx.execute(sql`
         INSERT INTO story_map_revealed_edges (campaign_id, character_id, from_key, to_key, session_id)
-        SELECT c.id, ${scope.characterId}::uuid, ${edge.fromKey}, ${edge.toKey}, ${input.sessionId}::uuid ${owned}
+        SELECT c.id, ${scope.characterId}::uuid, ${edge.fromKey}, ${edge.toKey}, ${sessionId}::uuid ${owned}
         ON CONFLICT (campaign_id, character_id, from_key, to_key) DO NOTHING`);
     }
+    return true;
   });
-  return decision;
 }
 
 /** GET /v1/story-map/:campaignId payload (#1753). Shape posted on #1754 for the map screen. */

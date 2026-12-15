@@ -47,6 +47,13 @@ export const StoryMapPanel: React.FC<{
   if (result.status === 'loading') body = <p className="text-sm">Loading the map…</p>;
   else if (result.status === 'error' || result.status === 'unavailable')
     body = <p className="text-sm">The map could not load.</p>;
+  // #2018: never a blank parchment. A map with no known place yet says so in plain words.
+  else if (view && view.places.length === 0)
+    body = (
+      <p className="text-sm" data-testid="story-map-not-placed">
+        Your hero is not on the map yet. Places appear here once the story reaches one.
+      </p>
+    );
   else if (layout === 'rail')
     body = (
       <>

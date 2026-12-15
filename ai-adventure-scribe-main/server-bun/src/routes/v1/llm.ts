@@ -2014,7 +2014,42 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         // map is dropped and logged, never an error. The envelope keeps only an applied key.
         const dmPlace = normalizeDmPlace(envelope?.place);
         if (envelope && envelope.place != null && dmPlace === null) envelope.place = null;
-        if (envelope && dmPlace !== null) {
+        // #2018: the opening scene always leaves the hero on the map. The DM's place wins when it
+        // fits; no place, a zone name or an unknown key falls back to the campaign's authored
+        // start place. A roll on the opening does not hold the start back: the hero is somewhere
+        // before any roll resolves. A replayed opening (already placed) leaves the hero where
+        // they are: the opening never moves a hero who is already on the map.
+        let openingPlaced = false;
+        if (
+          envelope &&
+          openingScene === true &&
+          castSessionId &&
+          dmReply?.inCombat !== true &&
+          !storyEffectsClosed
+        ) {
+          try {
+            const { applyOpeningPlace } =
+              await import('../../services/story-map/story-map-service.js');
+            const opened = await applyOpeningPlace({
+              sessionId: castSessionId,
+              userId,
+              place: dmPlace,
+            });
+            openingPlaced = true;
+            envelope.place = opened.accepted ? opened.placeKey : null;
+            logger.info({
+              msg: opened.accepted ? 'DM_STORY_MAP_PLACE' : 'DM_STORY_MAP_PLACE_DROPPED',
+              sessionId: castSessionId,
+              place: dmPlace,
+              ...(opened.accepted
+                ? { via: opened.via, placeKey: opened.placeKey }
+                : { reason: opened.reason }),
+            });
+          } catch (error) {
+            logger.warn({ msg: 'DM_STORY_MAP_PLACE_FAILED', sessionId: castSessionId, error });
+          }
+        }
+        if (envelope && dmPlace !== null && !openingPlaced) {
           let placeApplied = false;
           if (
             storyMapTurn &&

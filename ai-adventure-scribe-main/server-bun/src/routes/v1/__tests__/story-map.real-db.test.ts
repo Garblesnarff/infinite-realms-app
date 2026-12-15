@@ -5,7 +5,10 @@
  * #1906: progress belongs to one playthrough (campaign + character), so a second hero of the
  * same campaign starts with only its own start place.
  */
-import { afterAll, beforeAll, describe, expect, it, mock } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { afterAll, beforeAll, describe, expect, it, mock, spyOn } from 'bun:test';
 import { eq, inArray } from 'drizzle-orm';
 
 import {
@@ -18,6 +21,7 @@ import {
   storyMapProgress,
 } from '../../../../../db/schema/index';
 import { storyMapPath } from '../../../../../shared/story-map-path';
+import { buildOpeningSceneGenerateBody } from '../../../../../shared/test-fixtures/dm-opening-scene';
 import {
   closeRealDb,
   describeWithDb,
@@ -426,6 +430,243 @@ describeWithDb('#1753 story map progress and GET /v1/story-map/:campaignId', () 
       places: [],
       edges: [],
     });
+  });
+});
+
+/**
+ * #2018 (Hark Retest Y): a new Curse of the Jersey Devil game opened on a blank parchment, "0
+ * places known", with the scene at Leeds Point. Leeds Point is a ZONE of that map, not a place,
+ * so a DM `place` of "Leeds Point" was an unknown key and nothing placed the hero. This builds the
+ * real map from the campaign's Locations and Routes (the ingest fixture, verbatim from the content
+ * repo) with the real `buildStoryMap`, posts the client's real opening body (shared fixture)
+ * through the real generate route with a stubbed DM, and reads the map the client gets on turn 1.
+ */
+describeWithDb('#2018 the opening scene always leaves the hero at a known start place', () => {
+  let llmApp: { handle: (request: Request) => Promise<Response> };
+  let mapApp: { handle: (request: Request) => Promise<Response> };
+  let provider: { generate: (...args: never[]) => unknown };
+  const starterId = testId('starter-2018');
+  const owner = testId('user-2018');
+  let campaignId = '';
+  const heroIds: string[] = [];
+  const prompts: string[] = [];
+
+  beforeAll(async () => {
+    const modules = await importWithRealDb(async () => ({
+      ...(await import('../../../http-pipeline.ts')),
+      ...(await import('../story-map.ts')),
+      ...(await import('../llm.ts')),
+      provider: (await import('../../../services/llm-provider-service.ts')).LLMProviderService,
+      ingest: await import('../../../../../tools/lore-keeper-ingest/src/chunker.js'),
+      builder: await import('../../../../../tools/lore-keeper-ingest/src/story-map.js'),
+    }));
+    llmApp = modules.createRequestPipelineApp().use(modules.llmRoutes);
+    mapApp = modules.createRequestPipelineApp().use(modules.storyMapRoutes);
+    provider = modules.provider as never;
+
+    const bible = readFileSync(
+      join(
+        import.meta.dir,
+        '../../../../../tools/lore-keeper-ingest/src/__fixtures__/curse-of-the-jersey-devil-locations-routes.md',
+      ),
+      'utf-8',
+    );
+    const { chunks, routes } = modules.ingest.chunkCampaignFiles(starterId, {
+      campaignBible: bible,
+    });
+    const map = modules.builder.buildStoryMap(starterId, chunks, routes, null);
+    expect(map.places).toHaveLength(25);
+
+    const db = realDb();
+    await db.insert(starterCampaigns).values({
+      id: starterId,
+      slug: starterId,
+      title: 'Curse of the Jersey Devil',
+      genre: ['horror'],
+      tone: ['grim'],
+      difficulty: 'medium',
+      premise: 'A fixture.',
+    });
+    await db
+      .insert(storyMapPlaces)
+      .values(map.places.map((place) => ({ ...place, campaignId: starterId })));
+    await db
+      .insert(storyMapEdges)
+      .values(map.edges.map((edge) => ({ ...edge, campaignId: starterId })));
+    const [campaign] = await db
+      .insert(campaigns)
+      .values({ userId: owner, name: 'Jersey Devil playthrough' })
+      .returning({ id: campaigns.id });
+    campaignId = campaign.id;
+  });
+
+  afterAll(async () => {
+    const db = realDb();
+    if (campaignId) await db.delete(campaigns).where(eq(campaigns.id, campaignId));
+    if (heroIds.length) await db.delete(characters).where(inArray(characters.id, heroIds));
+    await db.delete(storyMapEdges).where(eq(storyMapEdges.campaignId, starterId));
+    await db.delete(storyMapPlaces).where(eq(storyMapPlaces.campaignId, starterId));
+    await db.delete(starterCampaigns).where(eq(starterCampaigns.id, starterId));
+  });
+
+  /** A new game: a new hero and its first session of the campaign, as the premade start makes. */
+  const newGame = async (): Promise<{ heroId: string; sessionId: string }> => {
+    const db = realDb();
+    const [hero] = await db
+      .insert(characters)
+      .values({ userId: owner, campaignId, name: 'Premade hero' })
+      .returning({ id: characters.id });
+    heroIds.push(hero.id);
+    const [session] = await db
+      .insert(gameSessions)
+      .values({
+        campaignId,
+        characterId: hero.id,
+        starterCampaignId: starterId,
+        sessionNumber: 1,
+        status: 'active',
+      })
+      .returning({ id: gameSessions.id });
+    return { heroId: hero.id, sessionId: session.id };
+  };
+
+  /** The client's opening body through the real route; the stubbed DM answers with `place`. */
+  const opening = async (
+    sessionId: string,
+    place: string | undefined,
+  ): Promise<Record<string, unknown>> => {
+    authUserId = owner;
+    const model = spyOn(provider, 'generate').mockImplementation((async (request: {
+      prompt: string;
+    }) => {
+      prompts.push(request.prompt);
+      return {
+        text: JSON.stringify({
+          text: 'Salt wind drags across the marsh at Leeds Point.',
+          combat_transition: 'none',
+          scene_spec: null,
+          map_actions: [],
+          handout_actions: [],
+          combatants: [],
+          combat_actions: [],
+          narration_segments: [],
+          options: [],
+          roll_requests: [],
+          ...(place === undefined ? {} : { place }),
+        }),
+        provider: 'openrouter',
+        model: 't/m',
+        usage: { inputTokens: 100, outputTokens: 40 },
+      };
+    }) as never);
+    try {
+      const response = await llmApp.handle(
+        new Request('http://localhost/v1/llm/generate', {
+          method: 'POST',
+          headers: { authorization: 'Bearer t', 'content-type': 'application/json' },
+          body: JSON.stringify(
+            buildOpeningSceneGenerateBody(sessionId, {
+              prompt: 'Begin the adventure. Generate the opening scene for this campaign.',
+              metrics: { total: 120 },
+            }),
+          ),
+        }),
+      );
+      const body = (await response.json()) as { text?: string; error?: unknown };
+      expect(response.status).toBe(200);
+      expect(body.error ?? null).toBeNull();
+      return JSON.parse(body.text ?? '{}') as Record<string, unknown>;
+    } finally {
+      model.mockRestore();
+    }
+  };
+
+  const mapFor = async (
+    heroId: string,
+  ): Promise<{ available: boolean; currentPlaceKey: string | null; places: unknown[] }> => {
+    authUserId = owner;
+    const response = await mapApp.handle(
+      new Request(`http://localhost${storyMapPath(campaignId, heroId)}`),
+    );
+    expect(response.status).toBe(200);
+    return (await response.json()) as never;
+  };
+
+  it('the DM names the right place: the hero starts there', async () => {
+    const { heroId, sessionId } = await newGame();
+    const reply = await opening(sessionId, 'the-sawyer-inn');
+    expect(prompts.at(-1)).toContain('The hero has not been placed on the map yet.');
+    expect(reply.place).toBe('the-sawyer-inn');
+    const map = await mapFor(heroId);
+    expect(map.currentPlaceKey).toBe('the-sawyer-inn');
+    expect(map.places.length).toBeGreaterThan(1);
+  });
+
+  it('the DM names a zone (Leeds Point): the hero starts at the first place of that zone', async () => {
+    const { heroId, sessionId } = await newGame();
+    const reply = await opening(sessionId, 'Leeds Point');
+    expect(reply.place).toBe('the-old-leeds-manor');
+    const map = await mapFor(heroId);
+    expect(map.available).toBe(true);
+    expect(map.currentPlaceKey).toBe('the-old-leeds-manor');
+    expect(map.places.length).toBeGreaterThan(1);
+  });
+
+  it('the DM names no place: the hero starts at the authored start place', async () => {
+    const { heroId, sessionId } = await newGame();
+    const reply = await opening(sessionId, undefined);
+    expect(reply.place).toBe('the-old-leeds-manor');
+    const map = await mapFor(heroId);
+    expect(map.currentPlaceKey).toBe('the-old-leeds-manor');
+    expect(map.places.length).toBeGreaterThan(1);
+  });
+
+  it('a replayed opening leaves an already placed hero where they are', async () => {
+    const { heroId, sessionId } = await newGame();
+    await opening(sessionId, 'the-sawyer-inn');
+    await opening(sessionId, undefined);
+    expect((await mapFor(heroId)).currentPlaceKey).toBe('the-sawyer-inn');
+  });
+
+  it('a replayed opening that names a neighbouring place does not move the hero', async () => {
+    const { heroId, sessionId } = await newGame();
+    await opening(sessionId, 'the-sawyer-inn');
+    const edges = await realDb()
+      .select({ fromKey: storyMapEdges.fromKey, toKey: storyMapEdges.toKey })
+      .from(storyMapEdges)
+      .where(eq(storyMapEdges.campaignId, starterId));
+    const edge = edges.find((row) => [row.fromKey, row.toKey].includes('the-sawyer-inn'));
+    const neighbour = edge?.fromKey === 'the-sawyer-inn' ? edge.toKey : edge?.fromKey;
+    expect(neighbour).toBeTruthy();
+    const reply = await opening(sessionId, neighbour);
+    expect(reply.place ?? null).toBeNull();
+    expect((await mapFor(heroId)).currentPlaceKey).toBe('the-sawyer-inn');
+  });
+
+  it('six openings for one hero at once leave exactly one visited place', async () => {
+    const { heroId, sessionId } = await newGame();
+    const { applyOpeningPlace } = await importWithRealDb(
+      () => import('../../../services/story-map/story-map-service.ts'),
+    );
+    const results = await Promise.all(
+      Array.from({ length: 6 }, (_, index) =>
+        applyOpeningPlace({
+          sessionId,
+          userId: owner,
+          place: index % 2 === 0 ? 'the-sawyer-inn' : undefined,
+        }),
+      ),
+    );
+    expect(results.filter((result) => result.accepted)).toHaveLength(1);
+    expect(results.filter((result) => !result.accepted)).toEqual(
+      Array.from({ length: 5 }, () => ({ accepted: false, reason: 'already_placed' })),
+    );
+    const visited = await realDb()
+      .select({ key: storyMapProgress.placeKey, state: storyMapProgress.state })
+      .from(storyMapProgress)
+      .where(eq(storyMapProgress.characterId, heroId))
+      .then((rows) => rows.filter((row) => row.state === 'visited'));
+    expect(visited).toHaveLength(1);
   });
 });
 
