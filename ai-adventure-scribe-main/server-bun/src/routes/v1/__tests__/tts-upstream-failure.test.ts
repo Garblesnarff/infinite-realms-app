@@ -62,6 +62,7 @@ mock.module('../../../services/ai-usage-service.js', () => ({
   voiceQuotaUnits: (characters: number) => Math.ceil(characters / 100),
 }));
 
+const { createRequestPipelineApp } = await import('../../../http-pipeline.js');
 const { createTtsRoutes } = await import('../tts.js');
 
 const testUsers: Record<string, string> = {
@@ -85,7 +86,7 @@ function makeApp(fetchImpl: TtsRouteOptions['fetchImpl']): {
   calls: { consume: number; refund: number; record: number };
 } {
   const calls = { consume: 0, refund: 0, record: 0 };
-  const app = new Elysia().use(
+  const app = createRequestPipelineApp().use(
     createTtsRoutes({
       auth: testAuth as unknown as TtsRouteOptions['auth'],
       rateLimit: noopRateLimit as unknown as TtsRouteOptions['rateLimit'],
@@ -118,6 +119,7 @@ function request(): Request {
     },
     body: JSON.stringify({
       text: 'The lantern flickers.',
+      sessionId: 'private-session',
       model_id: 'eleven_flash_v2_5',
       voice_settings: { stability: 0.5, similarity_boost: 0.75 },
     }),
@@ -139,6 +141,61 @@ afterAll(() => {
 });
 
 describe('POST /v1/ai-proxy/voice/:voiceId upstream failures (#1348)', () => {
+  it('retries a conflict once on the same voice and charges one clip', async () => {
+    const urls: string[] = [];
+    const { app, calls } = makeApp(async (url) => {
+      urls.push(String(url));
+      return urls.length === 1
+        ? new Response('busy', { status: 409 })
+        : new Response('clip', { headers: { 'content-type': 'audio/mpeg' } });
+    });
+    const response = await app.handle(request());
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe('clip');
+    expect(urls).toHaveLength(2);
+    expect(urls[1]).toBe(urls[0]);
+    expect(calls).toEqual({ consume: 1, refund: 0, record: 1 });
+    expect(logged).toContainEqual({
+      msg: 'TTS_UPSTREAM_RESPONSE',
+      upstreamStatus: 409,
+      body: 'busy',
+    });
+  });
+
+  it('reports both conflicts safely and refunds once for Standard fallback', async () => {
+    let attempts = 0;
+    const { app, calls } = makeApp(async () => {
+      attempts += 1;
+      const detail =
+        attempts === 1
+          ? 'busy server-test-provider-key tts-upstream-user private-session {"character_id":"hidden"}'
+          : 'x'.repeat(400);
+      return new Response(detail, { status: 409 });
+    });
+    const response = await app.handle(request());
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({
+      error: 'Voice request failed',
+      code: 'provider_rejected',
+    });
+    expect(attempts).toBe(2);
+    expect(calls).toEqual({ consume: 1, refund: 1, record: 0 });
+    const entries = logged.filter((entry) => entry.msg === 'TTS_UPSTREAM_RESPONSE');
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toMatchObject({
+      upstreamStatus: 409,
+      body: expect.stringContaining('busy'),
+    });
+    expect(entries[1]).toEqual({
+      msg: 'TTS_UPSTREAM_RESPONSE',
+      upstreamStatus: 409,
+      body: 'x'.repeat(300),
+    });
+    expect(JSON.stringify(entries)).not.toMatch(
+      /server-test-provider-key|tts-upstream-user|private-session|hidden/,
+    );
+  });
+
   it('maps an upstream 4xx to 502 and logs the upstream status without charging', async () => {
     const { app, calls } = makeApp(async () => new Response('voice not found', { status: 422 }));
 
@@ -153,7 +210,6 @@ describe('POST /v1/ai-proxy/voice/:voiceId upstream failures (#1348)', () => {
         msg: 'TTS_UPSTREAM_ERROR',
         upstreamStatus: 422,
         status: 502,
-        userId: 'tts-upstream-user',
         voiceId: 'voice-1',
       }),
     );
@@ -233,7 +289,6 @@ describe('POST /v1/ai-proxy/voice/:voiceId upstream 404 with fallback (#1406)', 
       expect.objectContaining({
         msg: 'TTS_VOICE_NOT_FOUND',
         upstreamStatus: 404,
-        userId: 'tts-upstream-user',
         voiceId: 'voice-1',
       }),
     );
@@ -350,7 +405,7 @@ describe('POST /v1/ai-proxy/voice/:voiceId upstream 404 with fallback (#1406)', 
     expect(calls.record).toBe(0);
   });
 
-  it('does not retry a non-404 failure even when a fallback is configured', async () => {
+  it('does not retry a 422 failure even when a fallback is configured', async () => {
     process.env.ELEVENLABS_FALLBACK_VOICE_ID = 'voice-fallback';
     const urls: string[] = [];
     const { app, calls } = makeApp(async (input) => {

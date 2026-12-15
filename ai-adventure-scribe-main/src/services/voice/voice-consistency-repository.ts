@@ -39,21 +39,30 @@ function readVoiceMappingsPayload(value: unknown, sessionId: string): Issue1784V
 
 export class VoiceConsistencyRepository {
   static castSegments(sessionId: string, segments: CastingSegment[]): Promise<CastSegment[]> {
-    return issue1784Api.castVoices(
-      sessionId,
-      segments.map((segment) => ({
-        type:
-          segment.type === 'dialogue'
-            ? 'character'
-            : segment.type === 'narration'
-              ? 'dm'
-              : segment.type,
-        text: segment.text,
-        character: segment.character,
-        voice_category: segment.voice_category,
-        npc_id: segment.npc_id,
-      })),
-    );
+    const normalized = segments.map((segment) => ({
+      type:
+        segment.type === 'dialogue'
+          ? 'character'
+          : segment.type === 'narration'
+            ? 'dm'
+            : segment.type,
+      text: segment.text,
+      character: segment.character,
+      voice_category: segment.voice_category,
+      npc_id: segment.npc_id,
+    }));
+    // Only character segments need the server's NPC lookup and player mute decision.
+    if (normalized.every(({ type }) => type === 'dm' || type === 'transition')) {
+      return Promise.resolve(
+        normalized.map((segment) => ({
+          ...segment,
+          npc_id: null,
+          voice_id: 'narrator',
+          voice_muted: false,
+        })),
+      );
+    }
+    return issue1784Api.castVoices(sessionId, normalized);
   }
 
   /**
