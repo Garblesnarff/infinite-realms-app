@@ -650,7 +650,12 @@ export async function processDMResponse(params: ProcessDMResponseParams): Promis
   const transition = structuredResponse?.combat_transition as 'none' | 'start' | 'end' | undefined;
   let enhancedResult: AIResponse = {
     ...result,
-    options: structuredResponse?.options,
+    // #2046: option labels render as buttons; no tool-call markup there either.
+    options: Array.isArray(structuredResponse?.options)
+      ? structuredResponse.options.map((option: unknown) =>
+          typeof option === 'string' ? stripToolCallMarkup(option) : option,
+        )
+      : structuredResponse?.options,
     roll_requests: definedRollRequests<{ type?: string; purpose?: string }>(
       structuredResponse?.roll_requests || roll_requests,
     ),

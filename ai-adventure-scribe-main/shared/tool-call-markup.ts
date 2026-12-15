@@ -10,8 +10,17 @@
 
 const TAG_NAMES = '(?:function_calls|invoke|parameter)';
 
-/** Any opening or closing tool-call tag. */
-const TOOL_CALL_TAG = new RegExp(`<\\/?(?:[a-z_]+:)?${TAG_NAMES}\\b[^>]*>`, 'gi');
+/** Any opening or closing tool-call tag (bounded, so a long run with no `>` stays linear). */
+const TOOL_CALL_TAG = new RegExp(`<\\/?(?:[a-z_]+:)?${TAG_NAMES}\\b[^<>\\n]{0,200}>`, 'gi');
+
+/**
+ * A tag still open (no `>`): the tag word and one name token (`dm_reply`, `name="dm_reply"`)
+ * only — never the prose after it.
+ */
+const OPEN_TOOL_CALL_TAG = new RegExp(
+  `<\\/?(?:[a-z_]+:)?${TAG_NAMES}\\b(?:[ \\t]+(?:name\\s*=\\s*["'][^"'\\n]{0,100}["']|[a-z_]*_[a-z_]*))?`,
+  'gi',
+);
 
 /** The first tool-call tag (full or still-open, e.g. `<invoke dm_reply` with no `>` yet). */
 const TOOL_CALL_TAG_START = new RegExp(`<\\/?(?:[a-z_]+:)?${TAG_NAMES}\\b`, 'i');
@@ -83,9 +92,7 @@ export function unwrapToolCallReply(text: string): Record<string, unknown> | nul
 
   // `<invoke dm_reply>` has no `>`-terminated name attribute in some shapes;
   // drop the tag text itself (and a bare `<invoke dm_reply>` header) first.
-  const body = text
-    .replace(TOOL_CALL_TAG, '')
-    .replace(/<\/?(?:[a-z_]+:)?invoke\s+[a-z_]+\s*>?/gi, '');
+  const body = text.replace(TOOL_CALL_TAG, '').replace(OPEN_TOOL_CALL_TAG, '');
   const reply = parseJsonObject(body);
   if (
     reply &&
@@ -108,7 +115,7 @@ export function stripToolCallMarkup(text: string): string {
   if (wrapped && typeof wrapped.text === 'string') return wrapped.text;
   return text
     .replace(TOOL_CALL_TAG, '')
-    .replace(/<\/?(?:[a-z_]+:)?invoke\b[^\n]*/gi, '')
+    .replace(OPEN_TOOL_CALL_TAG, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }

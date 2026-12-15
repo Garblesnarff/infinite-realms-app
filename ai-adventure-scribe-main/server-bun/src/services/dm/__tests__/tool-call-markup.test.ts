@@ -61,4 +61,17 @@ describe('#2046 tool-call markup', () => {
     expect(stripToolCallMarkup(`<invoke dm_reply>${REPLY_JSON}</invoke>`)).toBe(REPLY.text);
     expect(stripToolCallMarkup(REPLY.text)).toBe(REPLY.text);
   });
+
+  it('an unclosed tag loses only the tag, never the prose after it', () => {
+    expect(stripToolCallMarkup('The door <invoke dm_reply and then the orc laughs.')).toBe(
+      'The door  and then the orc laughs.',
+    );
+  });
+
+  it('stays fast on a long run of tags with no closing >', () => {
+    const started = Date.now();
+    stripToolCallMarkup('<invoke'.repeat(20000));
+    repairToolCallMarkupReplyText('<invoke'.repeat(20000));
+    expect(Date.now() - started).toBeLessThan(500);
+  });
 });

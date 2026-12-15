@@ -126,6 +126,18 @@ describe('processDMResponse never renders tool-call markup (#2046)', () => {
     }
   });
 
+  it('strips markup from option labels', async () => {
+    const result = await processDMResponse({
+      ...params,
+      rawResponse: JSON.stringify({
+        text: NARRATION,
+        options: ['Knock on the door. </invoke>', 'Wait.'],
+        narration_segments: [],
+      }),
+    });
+    expect(result.options).toEqual(['Knock on the door.', 'Wait.']);
+  });
+
   it('leaves a clean reply unchanged', async () => {
     const result = await processDMResponse({
       ...params,
