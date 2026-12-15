@@ -1608,7 +1608,7 @@ export async function executeCombatIntent(
           hasLeftTheBoard(map, destination) &&
           (playerInput === undefined || playerTextDeclaresLeaving(playerInput))
         ) {
-          await resolvePlayerExit({
+          const exitResult = await resolvePlayerExit({
             encounterId,
             sessionId: encounter.sessionId,
             userId,
@@ -1618,6 +1618,8 @@ export async function executeCombatIntent(
             // exit is the same one the chip would have made had the player not moved.
             intent: 'flee',
           });
+          // #2047: the client keeps the turn after a plain move; an exit must still end it.
+          result = { ...(result as Record<string, unknown>), exit: exitResult.exit };
         }
       }
     } else if (intent.type === 'attack') {

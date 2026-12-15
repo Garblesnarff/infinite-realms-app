@@ -79,4 +79,38 @@ describe('a declared player move keeps the turn (#2047)', () => {
     expect(types).toContain('move');
     expect(types).not.toContain('end_turn');
   });
+
+  // A move a reaction stopped (the blow can down the hero) or a move that recorded an exit is
+  // not a plain step: the turn still ends, so the death-save flow and the creatures run.
+  it.each([
+    ['stopped by a reaction', { applied: true, action: 'move', path: [], interrupted: true }],
+    [
+      'that left the fight',
+      { applied: true, action: 'move', path: [], interrupted: false, exit: 'fled' },
+    ],
+  ])('a move %s still ends the turn', async (_label, moveResult) => {
+    globalThis.fetch = vi.fn(async (_url: any, init?: any) => {
+      const body = JSON.parse(init?.body ?? '{}');
+      if (body.intent?.type === 'move') {
+        return { ok: true, status: 200, json: async () => ({ result: moveResult }) } as any;
+      }
+      return { ok: true, status: 200, json: async () => ({ result: {} }) } as any;
+    }) as unknown as typeof fetch;
+
+    await resolveDeclaredCombatActions({
+      encounterId: 'encounter-1',
+      combatActions: [playerMove],
+      declarationText: 'You move.',
+      aiContext: { gameState: { isInCombat: true } },
+      conversationHistory: [],
+      participants: PARTICIPANTS,
+      playerInputOrigin: 'typed',
+      playerMessage: 'I run for the door.',
+    });
+
+    const types = (globalThis.fetch as any).mock.calls
+      .map((call: any) => JSON.parse(call[1]?.body ?? '{}').intent?.type)
+      .filter(Boolean);
+    expect(types).toEqual(['move', 'end_turn']);
+  });
 });

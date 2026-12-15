@@ -1314,6 +1314,41 @@ describeWithDb('a player can leave a fight the end guard is holding open (#2580)
     expect(await consumeDmTacticalFacts(sessionId)).toContain('The Scholar flees the fight.');
   });
 
+  test('#2047: a move that leaves the fight says so in its result, so the client ends the turn', async () => {
+    await executeCombatIntent(
+      encounterId,
+      { type: 'disengage', actorId: heroId, expectedVersion: 1 },
+      userId,
+      'player',
+      Date.now(),
+      'action_bar',
+    );
+    const leaving = (await executeCombatIntent(
+      encounterId,
+      { type: 'move', actorId: heroId, x: 0, y: 4 },
+      userId,
+      'player',
+      Date.now(),
+      'action_bar',
+      'I disengage and run for the door',
+    )) as { applied?: boolean; exit?: unknown };
+    expect(leaving).toMatchObject({ applied: true, exit: 'fled' });
+  });
+
+  test('#2047: a plain move on the board reports no exit, so the turn stays with the player', async () => {
+    const step = (await executeCombatIntent(
+      encounterId,
+      { type: 'move', actorId: heroId, x: 3, y: 4 },
+      userId,
+      'player',
+      Date.now(),
+      'action_bar',
+      'I step back',
+    )) as { applied?: boolean; interrupted?: boolean; exit?: unknown };
+    expect(step).toMatchObject({ applied: true });
+    expect(step.exit).toBeUndefined();
+  });
+
   test('an explicit player flee is recorded (#749)', async () => {
     // Out of reach, so the case measures the exit and not a dice-dependent opportunity attack.
     await setGap(3);
