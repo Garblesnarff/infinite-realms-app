@@ -11,7 +11,7 @@ import { Howl } from 'howler';
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 
-import { DiceTray } from './candleTray';
+import { DiceTray, type TrayBounds } from './candleTray';
 import { makeDie, symmetry, topIndex, type DieType, type Die } from './diceShapes';
 import { applySkin, tableReflection, type DiceSkin } from './diceSkins';
 
@@ -45,7 +45,7 @@ const SIDES_TO_TYPE: Record<number, DieType> = {
 };
 
 const DIE_R = 0.95;
-const BOUND = 3.4;
+const DEFAULT_BOUNDS: TrayBounds = { halfWidth: 3.4, halfDepth: 3.4 };
 const STEP = 1 / 60;
 const MAX_STEPS = 720;
 const MAX_FLAT_ATTEMPTS = 8;
@@ -92,7 +92,7 @@ interface SimWorld {
   dieMaterial: CANNON.Material;
 }
 
-function makeSimWorld(halfWidth: number): SimWorld {
+function makeSimWorld({ halfWidth, halfDepth }: TrayBounds): SimWorld {
   const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -40, 0) });
   world.allowSleep = true;
 
@@ -121,8 +121,8 @@ function makeSimWorld(halfWidth: number): SimWorld {
   };
   wall(-halfWidth, 0, Math.PI / 2);
   wall(halfWidth, 0, -Math.PI / 2);
-  wall(0, -BOUND, 0);
-  wall(0, BOUND, Math.PI);
+  wall(0, -halfDepth, 0);
+  wall(0, halfDepth, Math.PI);
   return { world, dieMaterial };
 }
 
@@ -132,6 +132,7 @@ function makeBodies(
   specs: RollSpec[],
   world: CANNON.World,
   dieMaterial: CANNON.Material,
+  { halfWidth, halfDepth }: TrayBounds,
 ): CANNON.Body[] {
   return specs.map((spec, index) => {
     const body = new CANNON.Body({
@@ -141,7 +142,7 @@ function makeBodies(
       linearDamping: 0.18,
       angularDamping: 0.18,
     });
-    const columns = Math.max(1, Math.min(specs.length, Math.floor((BOUND * 2 - 1) / 2.4)));
+    const columns = Math.max(1, Math.min(specs.length, Math.floor((halfWidth * 2 - 1) / 2.4)));
     const column = index % columns;
     const row = Math.floor(index / columns);
     body.allowSleep = true;
@@ -150,7 +151,7 @@ function makeBodies(
     body.position.set(
       (column - (columns - 1) / 2) * 2.4 + randomBetween(-0.3, 0.3),
       3.4 + row * 2.8,
-      BOUND - 1.1 - randomBetween(0, 0.4),
+      halfDepth - 1.1 - randomBetween(0, 0.4),
     );
     body.quaternion.setFromEuler(
       randomBetween(0, Math.PI * 2),
@@ -192,10 +193,10 @@ function bodyFrame(body: CANNON.Body): Frame {
 function simulateOnceAsync(
   specs: RollSpec[],
   observeSlice?: SliceObserver,
-  halfWidth = BOUND,
+  bounds = DEFAULT_BOUNDS,
 ): Promise<Simulation> {
-  const { world, dieMaterial } = makeSimWorld(halfWidth);
-  const bodies = makeBodies(specs, world, dieMaterial);
+  const { world, dieMaterial } = makeSimWorld(bounds);
+  const bodies = makeBodies(specs, world, dieMaterial, bounds);
   const frames: Frame[][] = [];
   let step = 0;
   let still = 0;
@@ -229,11 +230,11 @@ function simulateOnceAsync(
 export async function simulateTrayAsync(
   specs: RollSpec[],
   observeSlice?: SliceObserver,
-  halfWidth = BOUND,
+  bounds = DEFAULT_BOUNDS,
 ): Promise<Simulation> {
-  let simulation = await simulateOnceAsync(specs, observeSlice, halfWidth);
+  let simulation = await simulateOnceAsync(specs, observeSlice, bounds);
   for (let attempt = 1; attempt < MAX_FLAT_ATTEMPTS && !simulation.flat; attempt += 1) {
-    simulation = await simulateOnceAsync(specs, observeSlice, halfWidth);
+    simulation = await simulateOnceAsync(specs, observeSlice, bounds);
   }
   return simulation;
 }
@@ -336,7 +337,7 @@ export const PhysicsDiceBox: React.FC<Props> = ({
     tracksRef.current.forEach(({ die }) => applySkin(die.mesh, skin));
   }, [skin]);
   const mountRef = useRef<HTMLDivElement>(null);
-  const halfWidthRef = useRef(BOUND);
+  const boundsRef = useRef(DEFAULT_BOUNDS);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const tracksRef = useRef<Track[]>([]);
   const waiting = useRef(false);
@@ -399,8 +400,8 @@ export const PhysicsDiceBox: React.FC<Props> = ({
     const camera = new THREE.OrthographicCamera(-4, 4, 4, -4, 0.1, 100);
     camera.position.set(0, 24, 9);
     camera.lookAt(0, 0, 0);
-    scene.add(new THREE.AmbientLight(0x46506b, 0.95));
-    const key = new THREE.DirectionalLight(0xf3deb0, 1.6);
+    scene.add(new THREE.HemisphereLight(0xfff6df, 0xb69884, 1.4));
+    const key = new THREE.DirectionalLight(0xffe7bb, 2.35);
     key.position.set(-4, 10, 5);
     key.castShadow = true;
     key.shadow.mapSize.set(512, 512);
@@ -410,7 +411,7 @@ export const PhysicsDiceBox: React.FC<Props> = ({
     scene.add(key);
     const effects = new RollMoment(scene);
     moment.current = effects;
-    const rim = new THREE.DirectionalLight(0x5fa1dd, 0.45);
+    const rim = new THREE.DirectionalLight(0xccddff, 0.95);
     rim.position.set(6, 5, -5);
     scene.add(rim);
     const tray = new DiceTray();
@@ -431,11 +432,10 @@ export const PhysicsDiceBox: React.FC<Props> = ({
       camera.right = -camera.left;
       camera.top = halfHeight;
       camera.bottom = -halfHeight;
-      halfWidthRef.current = camera.right - 0.4;
       key.shadow.camera.left = -camera.right - 2;
       key.shadow.camera.right = camera.right + 2;
       key.shadow.camera.updateProjectionMatrix();
-      tray.resize(
+      boundsRef.current = tray.resize(
         camera.right * 2,
         (halfHeight * 2 * camera.position.length()) / camera.position.y,
       );
@@ -521,7 +521,7 @@ export const PhysicsDiceBox: React.FC<Props> = ({
     let cancelled = false;
     let watcher: number | undefined;
 
-    void (simulate ? simulate(specs) : simulateTrayAsync(specs, undefined, halfWidthRef.current))
+    void (simulate ? simulate(specs) : simulateTrayAsync(specs, undefined, boundsRef.current))
       .then((simulation) => {
         if (cancelled) return;
         pendingResult.current = null;

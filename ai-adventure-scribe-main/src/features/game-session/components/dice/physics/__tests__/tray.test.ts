@@ -28,3 +28,25 @@ it('holds the candle steady in reduced motion and grounds only low dice', () => 
     spy.mockRestore();
   }
 });
+
+it('matches all four collision planes to the inside edges of the rendered rails', () => {
+  const tray = new DiceTray();
+  try {
+    for (const [width, depth] of [
+      [20.8, 8.54],
+      [51.2, 8.54],
+    ]) {
+      const bounds = tray.resize(width, depth);
+      const rails = tray.group.children.slice(2, 6);
+      for (const rail of rails) {
+        const x = rail.position.x;
+        const z = rail.position.z;
+        expect(Math.abs(x || z) - rail.scale.z / 2).toBeCloseTo(
+          x ? bounds.halfWidth : bounds.halfDepth,
+        );
+      }
+    }
+  } finally {
+    tray.dispose();
+  }
+});

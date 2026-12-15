@@ -32,6 +32,13 @@ export function candleIntensity(time: number, reduced: boolean): number {
   return reduced ? 60 : 60 + 2.3 * Math.sin(time * 0.004) + 1.1 * Math.sin(time * 0.013);
 }
 
+const railWidth = 0.4;
+const railInset = 0.19;
+export interface TrayBounds {
+  halfWidth: number;
+  halfDepth: number;
+}
+
 export class DiceTray {
   readonly group = new THREE.Group();
   readonly candle = new THREE.PointLight(0xffc079, 60);
@@ -97,18 +104,20 @@ export class DiceTray {
     }
   }
 
-  resize(width: number, depth: number): void {
+  resize(width: number, depth: number): TrayBounds {
     this.floor.scale.set(width, depth, 1);
     this.felt.repeat.set(width / 6, depth / 3);
     this.rails.forEach((mesh, i) => {
       const side = i % 4 >= 2;
       const sign = i % 2 === 0 ? 1 : -1;
-      const inset = i < 4 ? 0.19 : 0.405;
+      const inset = i < 4 ? railInset : 0.405;
       const offset = sign * ((side ? width : depth) / 2 - inset);
       mesh.rotation.y = side ? Math.PI / 2 : 0;
-      mesh.scale.set(side ? depth : width, i < 4 ? 0.36 : 0.08, i < 4 ? 0.4 : 0.036);
+      mesh.scale.set(side ? depth : width, i < 4 ? 0.36 : 0.08, i < 4 ? railWidth : 0.036);
       mesh.position.set(side ? offset : 0, 0, side ? 0 : offset);
     });
+    const innerEdge = railInset + railWidth / 2;
+    return { halfWidth: width / 2 - innerEdge, halfDepth: depth / 2 - innerEdge };
   }
 
   update(
