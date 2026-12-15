@@ -84,7 +84,10 @@ for (const width of [1280, 390]) {
       // difficulty instead. #1935 set the call to action to "Explore adventure".
       if (path === '/explore')
         await expect(
-          page.getByRole('link', { name: 'The Chasm, Hard difficulty. Explore adventure' }),
+          page.getByRole('link', {
+            name: 'The Chasm, Hard difficulty. Explore adventure',
+            exact: true,
+          }),
         ).toBeVisible();
       else {
         const first = page.getByRole('button', { name: 'Choose One' });
