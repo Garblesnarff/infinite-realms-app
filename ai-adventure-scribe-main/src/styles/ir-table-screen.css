@@ -690,6 +690,18 @@ body.ir-table-look .ir-ts-coin-hint {
   body.ir-table-look .ir-ts-tray-head + [data-testid='table-roll-slot'] {
     flex-shrink: 0;
   }
+  /* #1973: a thinner tray frame, so an open roll fits the 720 px column whole. */
+  body.ir-table-look
+    [data-testid='table-roll-column']:has(.ir-stable-roll-slot:not(:empty))
+    .ir-ts-tray-head {
+    padding-block: 6px;
+  }
+  body.ir-table-look
+    .ir-ts-tray-head
+    + [data-testid='table-roll-slot']:not(:has(> .ir-stable-roll-slot:empty)) {
+    border-width: 0 6px 6px;
+    padding: 6px;
+  }
 }
 
 /* #1973: the Table controls menu row wraps inside its 288 px panel instead of
