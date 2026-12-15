@@ -222,7 +222,9 @@ test('the full-size fight board stays above an open roll tray at 1920x959', asyn
   await page.goto(new URL('/e2e/table-game-layout.html?roll=true', layoutUrl).toString());
   await expect(page.getByTestId('roll-tray').first()).toBeVisible({ timeout: 120_000 });
 
-  await page.getByRole('button', { name: 'Open full map →' }).click({ timeout: 120_000 });
+  await page
+    .getByRole('button', { name: /^Open (the board|full map)/ })
+    .click({ timeout: 120_000 });
   await expect(page.getByRole('dialog', { name: 'Tactical map' })).toBeVisible();
 
   const tray = await page.evaluate(() => {
@@ -259,8 +261,11 @@ for (const { width, height } of [
     const card = page.getByTestId('combat-entry-confirmation-overlay');
     await expect(card).toBeVisible({ timeout: 120_000 });
 
-    // Below 1280 px the rail button reads "Open full map" without the arrow.
-    await page.getByRole('button', { name: /^Open full map/ }).click({ timeout: 120_000 });
+    // The rail offers "Open full map →", or "Open the board" when it is too short for a readable
+    // board (#1973 item 4c); below 1024 px the story's map button reads "Open full map".
+    await page
+      .getByRole('button', { name: /^Open (the board|full map)/ })
+      .click({ timeout: 120_000 });
     await expect(page.getByRole('dialog', { name: 'Tactical map' })).toBeVisible();
 
     const result = await card.evaluate((cardEl) => {
