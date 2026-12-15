@@ -1131,6 +1131,9 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
       isPlayerActor(action.actor_id, participants)
     )
       return null;
+    // #2047: a declared move is movement, not the turn. The engine moved the token and told the
+    // DM to keep the Action unused; ending the turn here passed the player's turn with no action.
+    if (action.action_type === 'move' && isPlayerActor(action.actor_id, participants)) return null;
     // One attack or attack-roll spell does not end the turn when the player still has
     // movement: keep the player on the same turn and let the refreshed legal-action menu
     // offer Move / End turn (#263 CB-011). Unknown movement keeps the old settlement.

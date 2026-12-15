@@ -1323,6 +1323,10 @@ async function movementReactionContext(params: {
         targetIsConscious: outcome.targetIsConscious,
         targetIsDead: outcome.targetIsDead,
         isCritical: outcome.isCritical,
+        d20: outcome.d20,
+        attackBonus: outcome.attackBonus,
+        totalAttackRoll: outcome.totalAttackRoll,
+        targetAC: outcome.targetAC,
       };
     },
     markExited: (id: string, participantId: string) =>

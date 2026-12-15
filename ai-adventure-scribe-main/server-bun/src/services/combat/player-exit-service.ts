@@ -179,9 +179,30 @@ export type PlayerExitResult = {
    * put the player at 0 HP: a dying hero has not left, the death-save flow owns them now.
    */
   exit: CombatExitKind | null;
-  /** What the provoked opportunity attack did, when one was. */
-  opportunityAttack: { attackerName: string; hit: boolean; finalDamage: number } | null;
+  /**
+   * What the provoked opportunity attack did, when one was. It carries the attack's name and
+   * roll, so the flee's engine line reads like any other attack line (#2047).
+   */
+  opportunityAttack: OpportunityAttackRecord | null;
 };
+
+export type OpportunityAttackRecord = {
+  attackerName: string;
+  hit: boolean;
+  finalDamage: number;
+  /** The attack the creature swung: its stored attack, the one its own turn uses. */
+  weaponName: string;
+} & Pick<
+  ReactionOutcome,
+  | 'd20'
+  | 'attackBonus'
+  | 'totalAttackRoll'
+  | 'targetAC'
+  | 'isCritical'
+  | 'targetNewHp'
+  | 'targetIsConscious'
+  | 'targetIsDead'
+>;
 
 type ReactionOutcome = {
   hit?: boolean;
@@ -190,7 +211,36 @@ type ReactionOutcome = {
   targetIsConscious?: boolean;
   targetIsDead?: boolean;
   isCritical?: boolean;
+  d20?: number;
+  attackBonus?: number;
+  totalAttackRoll?: number;
+  targetAC?: number;
 };
+
+/** The roll facts of a resolved reaction that the flee's engine line shows. */
+function opportunityAttackRecord(
+  attackerName: string,
+  weaponName: string,
+  outcome: ReactionOutcome,
+): OpportunityAttackRecord {
+  const optional = {
+    d20: outcome.d20,
+    attackBonus: outcome.attackBonus,
+    totalAttackRoll: outcome.totalAttackRoll,
+    targetAC: outcome.targetAC,
+    isCritical: outcome.isCritical,
+    targetNewHp: outcome.targetNewHp,
+    targetIsConscious: outcome.targetIsConscious,
+    targetIsDead: outcome.targetIsDead,
+  };
+  return {
+    attackerName,
+    hit: outcome.hit === true,
+    finalDamage: Number(outcome.finalDamage ?? 0),
+    weaponName,
+    ...Object.fromEntries(Object.entries(optional).filter(([, value]) => value !== undefined)),
+  };
+}
 
 export async function resolveMovementReactions(params: {
   encounterId: string;
@@ -229,11 +279,7 @@ export async function resolveMovementReactions(params: {
       return null;
     });
     if (outcome) {
-      opportunityAttack ??= {
-        attackerName,
-        hit: outcome.hit === true,
-        finalDamage: Number(outcome.finalDamage ?? 0),
-      };
+      opportunityAttack ??= opportunityAttackRecord(attackerName, attacker.weapon.name, outcome);
       const line = describeResolvedAttack(attackerName, targetName, outcome, attacker.weapon.name);
       await recordDmTacticalFact(sessionId, line, {
         kind: 'attack',
@@ -286,14 +332,7 @@ export async function recordPlayerExit(params: {
   actorId: string;
   intent: PlayerExitIntent;
   /** Resolves the provoked attack through the engine. Null skips it (yield, or no reach). */
-  resolveOpportunityAttack: (attacker: OpportunityAttacker) => Promise<{
-    hit?: boolean;
-    finalDamage?: number;
-    targetNewHp?: number;
-    targetIsConscious?: boolean;
-    targetIsDead?: boolean;
-    isCritical?: boolean;
-  } | null>;
+  resolveOpportunityAttack: (attacker: OpportunityAttacker) => Promise<ReactionOutcome | null>;
   selectAttackers: (actor: ExitParticipant) => Promise<OpportunityAttacker[]>;
   markExited: (encounterId: string, participantId: string) => Promise<void>;
   label: (participantId: string) => string;
