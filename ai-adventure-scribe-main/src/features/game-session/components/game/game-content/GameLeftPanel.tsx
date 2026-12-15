@@ -32,7 +32,9 @@ const RAIL_BOARD_MIN_SQUARE_PX = 18;
 /**
  * Whether the closed rail tile has room for a readable board. It decides only while the board is
  * drawn, from the canvas's own box: the rail's height follows its content, so the button cannot
- * tell how much room a board would get. After the window resizes, the board is tried again.
+ * tell how much room a board would get. It watches the board's wrapper, so a canvas that mounts
+ * again (after the board's own Collapse and Expand) or grows or shrinks is measured again. After
+ * the window resizes, the board is tried again.
  */
 function useRailBoardReadable(
   map: { width: number; height: number } | null | undefined,
@@ -51,16 +53,17 @@ function useRailBoardReadable(
     setReadable(true);
   }, [mapWidth, mapHeight]);
   useEffect(() => {
-    const canvas = box?.querySelector('canvas');
-    if (!canvas || !readable || mapWidth === 0 || mapHeight === 0) return;
+    if (!box || !readable || mapWidth === 0 || mapHeight === 0) return;
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
+      const canvas = box.querySelector('canvas');
+      if (!canvas) return;
       const r = canvas.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) return;
       if (Math.min(r.width / mapWidth, r.height / mapHeight) < RAIL_BOARD_MIN_SQUARE_PX)
         setReadable(false);
     });
-    observer.observe(canvas);
+    observer.observe(box);
     return () => observer.disconnect();
   }, [box, readable, mapWidth, mapHeight]);
   return [setBox, readable];
@@ -162,8 +165,25 @@ export const GameLeftPanel: React.FC<GameLeftPanelProps> = memo(
     // section, so a key handler on the section never heard Escape. While the board is open at
     // full size, Escape anywhere closes it, and focus moves into the board on open.
     const boardRef = useRef<HTMLElement>(null);
+    // On close, focus goes back to the control that opened the board. The rail's own open button
+    // unmounts while the board is open (focus is then on the body), so its replacement takes focus.
+    const wasOpenRef = useRef(false);
+    const openerRef = useRef<HTMLElement | null>(null);
+    useEffect(() => {
+      if (mapExpanded || !wasOpenRef.current) return;
+      wasOpenRef.current = false;
+      const opener = openerRef.current;
+      openerRef.current = null;
+      if (opener?.isConnected) opener.focus();
+      else boardRef.current?.querySelector<HTMLElement>('[data-board-opener]')?.focus();
+    }, [mapExpanded]);
     useEffect(() => {
       if (!mapExpanded) return;
+      wasOpenRef.current = true;
+      openerRef.current =
+        document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+          ? document.activeElement
+          : null;
       boardRef.current?.focus();
       const onKeyDown = (event: KeyboardEvent): void => {
         if (event.key === 'Escape') setFightBoardExpanded(false);
@@ -216,6 +236,7 @@ export const GameLeftPanel: React.FC<GameLeftPanelProps> = memo(
               <div ref={railBoardBox} className="flex min-h-0 flex-1 flex-col justify-center">
                 <button
                   type="button"
+                  data-board-opener
                   className="ir-brass-btn min-h-11 rounded px-4 font-semibold"
                   onClick={() => setFightBoardExpanded(true)}
                 >
@@ -251,6 +272,7 @@ export const GameLeftPanel: React.FC<GameLeftPanelProps> = memo(
                 {!mapExpanded && (
                   <button
                     type="button"
+                    data-board-opener
                     className="min-h-11 underline"
                     onClick={() => setFightBoardExpanded(true)}
                   >

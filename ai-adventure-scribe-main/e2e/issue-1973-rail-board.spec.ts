@@ -47,6 +47,13 @@ test('a rail too short for a readable board offers "Open the board" at 1920x959'
   await expect(dialog.locator('canvas')).toBeVisible();
   await dialog.getByRole('button', { name: 'Close full map' }).click();
   await expect(open).toBeVisible();
+  // Focus goes back to the control that opened the board, also after Escape.
+  await expect(open).toBeFocused();
+  await open.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(open).toBeFocused();
 
   await page.screenshot({
     path: test.info().outputPath('rail-board-1920x959.jpg'),
@@ -72,4 +79,24 @@ test('a rail tall enough keeps the board, with readable squares, at 1920x1600', 
     return Math.min(r.width / 12, r.height / 8);
   });
   expect(square).toBeGreaterThanOrEqual(18);
+
+  // After the board's own Collapse and Expand, the new canvas is measured again: the rail still
+  // draws a board with readable squares, or offers "Open the board".
+  await tile.getByRole('button', { name: 'Collapse tactical map' }).click();
+  await expect(canvas).toHaveCount(0);
+  await tile.getByRole('button', { name: 'Expand tactical map' }).click();
+  await expect(canvas).toBeVisible();
+  const after = await canvas.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return Math.min(r.width / 12, r.height / 8);
+  });
+  expect(after).toBeGreaterThanOrEqual(18);
+  // Focus goes back to the rail's open control after Close.
+  const openFull = tile.getByRole('button', { name: 'Open full map →' });
+  await openFull.click();
+  await page
+    .getByRole('dialog', { name: 'Tactical map' })
+    .getByRole('button', { name: 'Close full map' })
+    .click();
+  await expect(openFull).toBeFocused();
 });

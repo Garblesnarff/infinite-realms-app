@@ -116,10 +116,8 @@ test('the full-size fight board shows the grid and the tokens, centred, at 1920x
   await page.goto(new URL('/e2e/table-game-layout.html', layoutUrl).toString());
 
   // At 1920x959 the rail is too short for readable squares, so it offers "Open the board"
-  // instead of a tiny map (#1973 item 4c); a taller rail shows "Open full map →".
-  await page
-    .getByRole('button', { name: /^Open (the board|full map)/ })
-    .click({ timeout: 120_000 });
+  // instead of a tiny map (#1973 item 4c).
+  await page.getByRole('button', { name: 'Open the board' }).click({ timeout: 120_000 });
   const dialog = page.getByRole('dialog', { name: 'Tactical map' });
   await expect(dialog).toBeVisible();
   const canvas = dialog.locator('canvas').first();
