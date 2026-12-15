@@ -9,6 +9,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { Z_INDEX } from '@/constants/z-index';
 import logger from '@/lib/logger';
 import { cn } from '@/lib/utils';
+import { wholePremise } from '@/pages/campaign-story-preview';
 
 interface CampaignCardHoverPopupProps {
   campaign: CampaignCardData;
@@ -45,7 +46,7 @@ export const CampaignCardHoverPopup: React.FC<CampaignCardHoverPopupProps> = ({
           {logger.debug('Campaign description:', campaign.description)}
           <div className="description-section min-h-[3rem] max-h-[200px] overflow-y-auto text-sm text-foreground leading-relaxed mb-3 break-words hyphens-auto p-2 pr-3 scrollbar-thin scrollbar-thumb-muted-foreground/30 scrollbar-track-transparent">
             {campaign.description ? (
-              campaign.description
+              wholePremise(campaign.description)
             ) : (
               <span className="italic text-muted-foreground">
                 No description yet. Enter the campaign to begin your adventure!

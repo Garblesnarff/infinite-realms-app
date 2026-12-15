@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { HandoutCard } from '@/features/game-session/components/handouts/HandoutCard';
+import { wholePremise } from '@/pages/campaign-story-preview';
 
 const FACT_GROUPS: Array<{ type: JournalFact['type']; label: string }> = [
   { type: 'npc', label: 'People' },
@@ -60,7 +61,8 @@ export const JournalTabContent: React.FC<JournalTabContentProps> = ({
   journalFactsStatus = 'ready',
 }) => {
   const campaign = useOptionalCampaign()?.state.campaign;
-  const objective = campaign?.description || 'Your adventure awaits.';
+  const objective =
+    (campaign?.description && wholePremise(campaign.description)) || 'Your adventure awaits.';
   const objectiveId = React.useId();
 
   const seenHandouts = new Set<string>();

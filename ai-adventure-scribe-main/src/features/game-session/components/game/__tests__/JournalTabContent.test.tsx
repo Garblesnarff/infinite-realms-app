@@ -245,6 +245,23 @@ describe('JournalTabContent (#1429)', () => {
     expect(screen.getByText('Your adventure awaits.')).toBeInTheDocument();
   });
 
+  it('ends an old 500-character starter copy at a whole sentence (#1974)', () => {
+    // The pre-#2011 ingest cut: the first 497 characters and "...", in the middle of a word.
+    const oldCopy =
+      `${'The rope gave way behind them, so the only way out is through. '.repeat(8)}Inspired by The Descent, D`
+        .slice(-497)
+        .replace(/^\s/, 'T') // the ingest trimmed the premise
+        .concat('...');
+    expect(oldCopy).toHaveLength(500);
+    vi.mocked(useOptionalCampaign).mockReturnValue({
+      state: { campaign: { id: 'abyss', description: oldCopy } },
+    } as never);
+    render(<JournalTabContent {...baseProps} />);
+    const objective = screen.getByRole('region', { name: /^Objective / });
+    expect(objective).toHaveTextContent(/only way out is through\.$/);
+    expect(objective).not.toHaveTextContent('Inspired by');
+  });
+
   it('hides the objective when there is no campaign', () => {
     vi.mocked(useOptionalCampaign).mockReturnValue(undefined as never);
     render(<JournalTabContent {...baseProps} />);

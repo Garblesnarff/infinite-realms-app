@@ -117,7 +117,9 @@ export const campaignsRoutes = new Elysia({ prefix: '/v1/campaigns' })
   .use(planRateLimit('default'))
   .get('/', async ({ user }) => {
     try {
-      const campaigns = await CampaignService.listForUser((user as AuthUser).userId);
+      const campaigns = await CampaignService.withStarterStory(
+        await CampaignService.listForUser((user as AuthUser).userId),
+      );
       return campaigns.map(mapCampaignToApi);
     } catch (e) {
       logger.error({ msg: 'CAMPAIGNS_LIST error', error: e });
@@ -172,7 +174,8 @@ export const campaignsRoutes = new Elysia({ prefix: '/v1/campaigns' })
    */
   .get('/:id', async ({ campaign }) => {
     // 🛡️ Sentinel: Already verified and fetched by derive/onBeforeHandle
-    return mapCampaignToApi(campaign as Campaign);
+    const [withStory] = await CampaignService.withStarterStory([campaign as Campaign]);
+    return mapCampaignToApi(withStory);
   })
 
   /**
@@ -204,7 +207,8 @@ export const campaignsRoutes = new Elysia({ prefix: '/v1/campaigns' })
           rulesConfig: payload.rules_config,
         });
 
-        return mapCampaignToApi(updated);
+        const [withStory] = await CampaignService.withStarterStory([updated]);
+        return mapCampaignToApi(withStory);
       } catch (e) {
         logger.error({ msg: 'CAMPAIGNS_UPDATE error', error: e });
         if (e instanceof NotFoundError) {

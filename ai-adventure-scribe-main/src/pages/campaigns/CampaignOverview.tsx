@@ -9,6 +9,7 @@ import { planHasPaidFeatures } from '../../../shared/plan-features';
 import CampaignGallery from '@/components/gallery/CampaignGallery';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/contexts/AuthContext';
+import { wholePremise } from '@/pages/campaign-story-preview';
 import { userDataApi } from '@/services/user-data-api';
 
 interface CampaignOverviewProps {
@@ -147,7 +148,8 @@ const CampaignOverview: React.FC<CampaignOverviewProps> = ({ campaign, onStartNe
 
             <div className="prose prose-lg max-w-none">
               <p className="text-foreground leading-relaxed whitespace-pre-line text-base sm:text-lg">
-                {campaign.description || 'No description provided yet. The journey awaits...'}
+                {(campaign.description && wholePremise(campaign.description)) ||
+                  'No description provided yet. The journey awaits...'}
               </p>
             </div>
 
