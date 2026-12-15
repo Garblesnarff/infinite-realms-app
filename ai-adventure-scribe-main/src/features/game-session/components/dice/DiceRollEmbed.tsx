@@ -103,6 +103,8 @@ export const DiceRollEmbed: React.FC<DiceRollEmbedProps> = ({
   const diceSoundOn = useDiceSoundEnabled();
   const tableLook = useTableLookActive();
 
+  const showNaturalMark = !(tableLook && isAttack);
+
   const handleRoll = useCallback(async () => {
     if (isRolling) return;
 
@@ -200,7 +202,7 @@ export const DiceRollEmbed: React.FC<DiceRollEmbedProps> = ({
 
   const getCriticalityBadge = (result: DiceRollResult) => {
     // The combat engine has not confirmed an attack outcome at this point.
-    if ((tableLook && isAttack) || naturalDie(result) < 0) return null;
+    if (!showNaturalMark || naturalDie(result) < 0) return null;
     if (result.critical) {
       // Only attacks critically hit; a natural 20 on a check or save is a
       // "Natural 20" (#2343 item 9).
@@ -303,6 +305,7 @@ export const DiceRollEmbed: React.FC<DiceRollEmbedProps> = ({
             isRolling={isRolling}
             hasRolled={hasRolled}
             showAnimation={showAnimation}
+            showNaturalMark={showNaturalMark}
             soundOn={diceSoundOn}
             onSettled={handleSettled}
           />

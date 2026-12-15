@@ -24,13 +24,19 @@ vi.mock('three', async () => {
 });
 
 vi.mock('howler', () => ({
-  Howl: vi.fn(),
+  Howl: class {
+    play = vi.fn();
+    unload = vi.fn();
+  },
 }));
 
+import { DiceRollEmbed } from '../../DiceRollEmbed';
 import { symmetry, topIndex } from '../diceShapes';
 import { expandRolls, PhysicsDiceBox, simulateTrayAsync } from '../PhysicsDiceBox';
 
 import type { DiceRollResult } from '@/services/dice/DiceEngine';
+
+import { DiceEngine } from '@/services/dice/DiceEngine';
 
 describe('PhysicsDiceBox reduced motion', () => {
   let change: ((event: MediaQueryListEvent) => void) | undefined;
@@ -58,6 +64,30 @@ describe('PhysicsDiceBox reduced motion', () => {
     rendererState.scene = null;
     change = undefined;
     vi.restoreAllMocks();
+  });
+
+  it.each([1, 20])('leaves natural %i on a Table attack to the engine card', async (value) => {
+    document.body.classList.add('ir-table-look');
+    (media as { matches: boolean }).matches = true;
+    const result = DiceEngine.roll('1d20');
+    vi.spyOn(DiceEngine, 'roll').mockReturnValue({
+      ...result,
+      total: value,
+      naturalRoll: value,
+      critical: value === 20,
+      rolls: [{ dice: 20, sign: 1, value, useInTotal: true, critical: true }],
+    });
+    const view = render(<DiceRollEmbed expression="1d20" autoRoll isAttack />);
+    try {
+      await screen.findByTestId('roll-breakdown', {}, { timeout: 4000 });
+      expect(screen.queryByTestId('natural-ribbon')).toBeNull();
+      expect(screen.queryByLabelText(/Critical Hit|Critical Miss/)).toBeNull();
+      view.rerender(<DiceRollEmbed expression="1d20" autoRoll isAttack={false} />);
+      expect(screen.getByTestId('natural-ribbon')).toHaveTextContent('Natural ' + value);
+    } finally {
+      view.unmount();
+      document.body.classList.remove('ir-table-look');
+    }
   });
 
   it('settles the mounted result directly, including a preference transition', async () => {

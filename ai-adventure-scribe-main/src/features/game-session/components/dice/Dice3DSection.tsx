@@ -22,6 +22,7 @@ interface Dice3DSectionProps {
   isRolling: boolean;
   hasRolled: boolean;
   showAnimation: boolean;
+  showNaturalMark?: boolean;
   soundOn: boolean;
   onSettled: () => void;
 }
@@ -31,6 +32,7 @@ export const Dice3DSection: React.FC<Dice3DSectionProps> = ({
   isRolling,
   hasRolled,
   showAnimation,
+  showNaturalMark,
   soundOn,
   onSettled,
 }) => {
@@ -65,6 +67,7 @@ export const Dice3DSection: React.FC<Dice3DSectionProps> = ({
           isRolling={isRolling}
           showAnimation={showAnimation}
           height={150}
+          showNaturalMark={showNaturalMark}
           soundOn={soundOn}
           onSettled={onSettled}
         />

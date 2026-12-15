@@ -21,6 +21,7 @@ import logger from '@/lib/logger';
 
 interface Props {
   result: DiceRollResult | null;
+  showNaturalMark?: boolean;
   isRolling: boolean;
   showAnimation: boolean;
   height?: number;
@@ -288,6 +289,7 @@ export function settleTrack(
 
 export const PhysicsDiceBox: React.FC<Props> = ({
   result,
+  showNaturalMark = true,
   isRolling,
   showAnimation,
   height = 220,
@@ -301,7 +303,9 @@ export const PhysicsDiceBox: React.FC<Props> = ({
   const sceneRef = useRef<THREE.Scene | null>(null);
   const tracksRef = useRef<Track[]>([]);
   const waiting = useRef(false);
-  waiting.current = isRolling && !result;
+  useEffect(() => {
+    waiting.current = isRolling && !result;
+  }, [isRolling, result]);
   const moment = useRef<RollMoment | null>(null);
   const [natural, setNatural] = useState<DiceRollResult | null>(null);
   const rafRef = useRef<number>(0);
@@ -576,7 +580,9 @@ export const PhysicsDiceBox: React.FC<Props> = ({
   }, [height, result, showAnimation, simulate]);
 
   const ribbon =
-    natural && result === natural && !isRolling ? natural.rolls[naturalDie(natural)]?.value : null;
+    showNaturalMark && natural && result === natural && !isRolling
+      ? natural.rolls[naturalDie(natural)]?.value
+      : null;
   if (!showAnimation) {
     return (
       <div className="sr-only" role="status" aria-live="polite">
@@ -588,6 +594,7 @@ export const PhysicsDiceBox: React.FC<Props> = ({
     <div ref={mountRef} style={{ width: '100%', height, position: 'relative' }}>
       {ribbon && (
         <span
+          data-testid="natural-ribbon"
           style={{
             position: 'absolute',
             top: 6,
