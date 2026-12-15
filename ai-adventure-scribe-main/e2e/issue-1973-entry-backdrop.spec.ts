@@ -101,6 +101,7 @@ test('a plain roll tray does not dim the DM text at 1920x959', async ({ page }) 
   const style = await backdrop(page);
   expect(style.content, JSON.stringify(style)).toBe('none');
   expect(style.position, JSON.stringify(style)).not.toBe('fixed');
-  // The slot is not lifted above the full-size board (z-60) or the Journal sheet.
-  expect(style.slotZ, JSON.stringify(style)).not.toBe('55');
+  // A plain roll tray is not lifted: the slot keeps its own z-50, under the full-size board
+  // (z-60) and level with the Journal sheet.
+  expect(Number(style.slotZ), JSON.stringify(style)).toBeLessThanOrEqual(50);
 });

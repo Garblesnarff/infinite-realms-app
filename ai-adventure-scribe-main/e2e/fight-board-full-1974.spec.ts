@@ -243,3 +243,56 @@ test('the full-size fight board stays above an open roll tray at 1920x959', asyn
   expect(tray.topIsTray, JSON.stringify(tray)).toBe(false);
   expect(tray.topIsMap, JSON.stringify(tray)).toBe(true);
 });
+
+// #2029 review: the fight entry card lifts the roll slot above the Journal sheet, but never above
+// the full-size board (wide) and never over the map sheet (narrow, where the slot is fixed).
+for (const { width, height } of [
+  { width: 1920, height: 959 },
+  { width: 1000, height: 800 },
+]) {
+  test(`the fight map stays above the fight entry card at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await stubFight(page);
+    await page.goto(
+      new URL('/e2e/issue-1973-layout.html?combat=true&entry=true', layoutUrl).toString(),
+    );
+    const card = page.getByTestId('combat-entry-confirmation-overlay');
+    await expect(card).toBeVisible({ timeout: 120_000 });
+
+    // Below 1280 px the rail button reads "Open full map" without the arrow.
+    await page.getByRole('button', { name: /^Open full map/ }).click({ timeout: 120_000 });
+    await expect(page.getByRole('dialog', { name: 'Tactical map' })).toBeVisible();
+
+    const result = await card.evaluate((cardEl) => {
+      const dialogEl = document.querySelector('[role="dialog"][aria-label="Tactical map"]')!;
+      const slot = cardEl.closest('[data-testid="table-roll-slot"]') as HTMLElement;
+      const r = cardEl.getBoundingClientRect();
+      const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return {
+        card: { x: r.x, y: r.y, width: r.width, height: r.height },
+        slotZ: Number(getComputedStyle(slot).zIndex),
+        boardZ: Number(getComputedStyle(dialogEl).zIndex),
+        topIsMap: !!top && dialogEl.contains(top),
+        top: top ? `${top.tagName.toLowerCase()}.${top.className}` : null,
+        sheet: (() => {
+          const d = dialogEl.getBoundingClientRect();
+          return { top: d.top, bottom: d.bottom, id: dialogEl.id };
+        })(),
+      };
+    });
+    expect(result.card.width * result.card.height, JSON.stringify(result)).toBeGreaterThan(0);
+    // Never above the full-size board's z-60, at any width.
+    expect(result.slotZ, JSON.stringify(result)).toBeLessThan(60);
+    if (width >= 1024) {
+      // The full-size board (GameLeftPanel, fixed z-60) covers the card.
+      expect(result.slotZ, JSON.stringify(result)).toBeLessThan(result.boardZ);
+      expect(result.topIsMap, JSON.stringify(result)).toBe(true);
+    } else {
+      // Below 1024 px the map opens as the story's map sheet (GameMainContent), which ends above
+      // the docked card: the card never hides part of the map.
+      expect(result.topIsMap || result.sheet.bottom <= result.card.y, JSON.stringify(result)).toBe(
+        true,
+      );
+    }
+  });
+}
