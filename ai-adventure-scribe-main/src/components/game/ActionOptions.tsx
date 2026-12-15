@@ -96,8 +96,7 @@ function areOptionsEqual(a: ActionOption[], b: ActionOption[]): boolean {
       optA.number !== optB.number ||
       optA.text !== optB.text ||
       optA.fullText !== optB.fullText ||
-      optA.title !== optB.title ||
-      optA.description !== optB.description
+      optA.title !== optB.title
     ) {
       return false;
     }
@@ -249,6 +248,11 @@ export const ActionOptions: React.FC<ActionOptionsProps> = React.memo(
                 aria-labelledby={instructionsId}
               >
                 {optionsToRender.map((option, index) => {
+                  // The title is a formatting hint only. Render the exact sentence we announce and send.
+                  const title = option.title && option.text.startsWith(option.title) ? option.title : '';
+                  const rest = option.text.slice(title.length);
+                  const separator = rest.match(/^[,\s—–-]+/)?.[0] ?? '';
+                  const description = rest.slice(separator.length);
                   const IconComponent = getOptionIcon(option.text);
                   const isSelected = selectedIndex === index;
                   const isDisabled =
@@ -304,14 +308,15 @@ export const ActionOptions: React.FC<ActionOptionsProps> = React.memo(
                               </div>
                               {/* The full bold action name, then the description, both wrapping:
                                   never cut off with an ellipsis (#2281). */}
-                              {option.title ? (
+                              {title ? (
                                 <>
                                   <div className="text-sm font-semibold leading-snug break-words text-foreground">
-                                    {option.title}
+                                    {title}
+                                    {separator && <span>{separator}</span>}
                                   </div>
-                                  {option.description && (
+                                  {description && (
                                     <div className="mt-1 text-sm leading-relaxed whitespace-pre-wrap break-words text-foreground/75">
-                                      {option.description}
+                                      {description}
                                     </div>
                                   )}
                                 </>
