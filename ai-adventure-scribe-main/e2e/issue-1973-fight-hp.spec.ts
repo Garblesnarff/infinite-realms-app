@@ -33,6 +33,10 @@ for (const { width, height } of [
     await page.setViewportSize({ width, height });
     await stubFight(page);
     await page.goto(new URL('/e2e/issue-1973-fight-layout.html?roll=attack', layoutUrl).toString());
+    // Measure in the app's own web fonts (the fixture page links them as index.html does).
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
     await expect(page.getByText('Hit points · 4 / 10')).toBeVisible({ timeout: 120_000 });
     const roll = page.getByTestId('dice-roll-request');
     await expect(roll).toBeVisible();
