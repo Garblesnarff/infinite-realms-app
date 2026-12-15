@@ -242,8 +242,9 @@ export function isMemoryTypeMenu(value: unknown): boolean {
  *   pregnant woman…", "Agatha Winter — An elderly woman…". A hyphen inside a
  *   name ("Varr-Hesk") is not a dash;
  * - a capitalised name before "is", "was", a comma or a colon: "Emma Leeds is a
- *   young woman…", "Quillon Varr-Hesk, a cook." A name does not start with
- *   "The", "A" or "An".
+ *   young woman…", "Quillon Varr-Hesk, a cook."
+ * A pronoun (he, she, they, it) is not a name, and neither is a first word "The",
+ * "A" or "An" unless the name is marked " (NPC)".
  * Returns null when the line has no such name.
  */
 export function journalPersonName(content: string): string | null {
@@ -260,7 +261,13 @@ export function journalPersonName(content: string): string | null {
   const words = name.split(' ');
   if (name.length === 0 || name.length > 60 || words.length > 6) return null;
   if (!/^[\p{Lu}]/u.test(name)) return null;
-  if (fromLeading && /^(?:the|a|an)$/i.test(words[0])) return null;
+  // A pronoun is not a name: "She is…", "They — …" (#1974).
+  if (/^(?:he|she|they|it)$/i.test(words[0])) return null;
+  // "An old man — …", "The Jersey Devil is…": an article leads a description, not a name. A
+  // name marked " (NPC)" keeps its article ("The Reverend (NPC) — …").
+  const npcMarked =
+    !fromLeading && !!marked && /^\s*\(\s*NPC\s*\)/iu.test(text.slice(marked[1].length));
+  if (!npcMarked && /^(?:the|a|an)$/i.test(words[0])) return null;
   return name;
 }
 

@@ -115,6 +115,35 @@ describe('groupJournalPeople (#1974 Retest X)', () => {
     expect(readsAsPerson('found a key (NPC) — in the well.')).toBe(false);
   });
 
+  it('reads no name from a pronoun or from an article before a dash', () => {
+    for (const line of [
+      'She is a heavily pregnant woman in Leeds Point.',
+      'He is counting the fence posts again.',
+      'They — the Leeds family — keep a cedar box.',
+      'It was a winged shape over the pines.',
+      'An old man — he watches the road from the inn.',
+      'A young boy — Ezra, counting fence posts.',
+      'The innkeeper — gossip about the Leeds name.',
+      'An old man - he watches the road.',
+    ]) {
+      expect(journalPersonName(line), line).toBeNull();
+    }
+    expect(journalPersonName('The Reverend Josiah Crane (NPC) — keeper of the records.')).toBe(
+      'The Reverend Josiah Crane',
+    );
+    expect(journalPersonName('Agatha Winter — An elderly woman.')).toBe('Agatha Winter');
+  });
+
+  it('keeps pronoun and article lines as their own entries, not one "She" or "An old man"', () => {
+    const entries = groupJournalPeople([
+      { content: 'She is a heavily pregnant woman in Leeds Point.' },
+      { content: 'She is fearful and protective of her unborn child.' },
+      { content: 'An old man — he watches the road from the inn.' },
+      { content: 'An old man — he keeps a lantern by the door.' },
+    ]);
+    expect(entries.map((entry) => entry.name)).toEqual([null, null, null, null]);
+  });
+
   it('makes one entry per person, newest fact first, in the place of the newest fact', () => {
     const entries = groupJournalPeople(facts);
     expect(entries.map((entry) => entry.name)).toEqual([
