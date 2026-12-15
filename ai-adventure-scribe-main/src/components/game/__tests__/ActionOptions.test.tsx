@@ -136,6 +136,32 @@ describe('ActionOptions', () => {
     expect(container.firstChild).toBeNull();
   });
 
+  it.each([
+    [
+      'Introduce Myself Honestly',
+      "Introduce Myself Honestly, tell Emma who I am and that I'm here to help protect her child.",
+    ],
+    ['Read it silently', 'Read it silently, taking in every word with my eyes…'],
+    ['plant my feet…', 'plant my feet…'],
+  ])('uses the same sentence for the button, accessible name and click: %s', (title, text) => {
+    const option = {
+      id: 'option-1',
+      number: 1,
+      title,
+      text,
+      fullText: text,
+      description: 'Stale description from a previous turn.',
+    };
+    render(<ActionOptions options={[option]} onOptionSelect={onOptionSelect} delay={0} />);
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
+    const button = screen.getByRole('button', { name: `Option 1 - ${text}` });
+    expect(button.textContent).toBe(`Option 1${text}`);
+    fireEvent.click(button);
+    expect(onOptionSelect.mock.calls[0][0].text).toBe(text);
+  });
+
   it('shows the full bold action name and wraps the description, never truncating (#2281)', () => {
     const description =
       'down the long corridor toward the kitchens, where something is clearly burning and nobody seems to care';
