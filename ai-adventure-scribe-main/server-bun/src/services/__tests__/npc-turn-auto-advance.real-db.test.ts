@@ -58,6 +58,7 @@ import {
   inventoryItems,
   starterCampaigns,
 } from '../../../../db/schema/index';
+import { displayNameOf } from '../../../../shared/engine-display-name';
 import { chunkCampaignFiles } from '../../../../tools/lore-keeper-ingest/src/chunker.ts';
 
 type LogPayload = Record<string, unknown>;
@@ -455,6 +456,7 @@ describeWithDb('a Huge authored creature closes and attacks (#2016)', () => {
   let characterId: string;
   let sessionId: string;
   let banditSessionId: string;
+  let unseatedSessionId: string;
   const encounterIds: string[] = [];
 
   beforeAll(async () => {
@@ -511,13 +513,23 @@ describeWithDb('a Huge authored creature closes and attacks (#2016)', () => {
         status: 'active',
       })
       .returning({ id: gameSessions.id });
+    [{ id: unseatedSessionId }] = await db
+      .insert(gameSessions)
+      .values({
+        campaignId,
+        characterId,
+        starterCampaignId: starterId,
+        sessionNumber: 3,
+        status: 'active',
+      })
+      .returning({ id: gameSessions.id });
   });
 
   afterAll(async () => {
     if (!hasRealDb) return;
     const db = realDb();
     await db.execute(
-      sql`DELETE FROM tactical_maps WHERE session_id IN (${sessionId}, ${banditSessionId})`,
+      sql`DELETE FROM tactical_maps WHERE session_id IN (${sessionId}, ${banditSessionId}, ${unseatedSessionId})`,
     );
     if (encounterIds.length) {
       const participants = await db
@@ -536,7 +548,9 @@ describeWithDb('a Huge authored creature closes and attacks (#2016)', () => {
         .where(inArray(combatParticipants.encounterId, encounterIds));
       await db.delete(combatEncounters).where(inArray(combatEncounters.id, encounterIds));
     }
-    await db.delete(gameSessions).where(inArray(gameSessions.id, [sessionId, banditSessionId]));
+    await db
+      .delete(gameSessions)
+      .where(inArray(gameSessions.id, [sessionId, banditSessionId, unseatedSessionId]));
     await db.delete(characters).where(eq(characters.id, characterId));
     await db.delete(campaignChunks).where(eq(campaignChunks.campaignId, starterId));
     await db.delete(starterCampaigns).where(eq(starterCampaigns.id, starterId));
@@ -658,5 +672,70 @@ describeWithDb('a Huge authored creature closes and attacks (#2016)', () => {
       weapon_id: 'monster-attack:Light Crossbow',
     });
     expect((turn.engineResult as Record<string, unknown>).resolvedAs).not.toBe('movement_only');
+  });
+
+  test('a creature the board could not seat takes no turn, stays in initiative, and the DM is told', async () => {
+    if (!hasRealDb) return;
+    // #2043 review. Five Gargantuan Bandits on a small open field: the generator cannot fit
+    // every footprint and lists the rest on `unseatedEntityIds` (tactical.test.ts pins this).
+    const state = await CombatEncounterService.startCombat(
+      unseatedSessionId,
+      [
+        {
+          encounterId: testId('2016-enc-unseated'),
+          characterId,
+          name: testId('2016-hero'),
+          initiativeModifier: 0,
+          initiativeRoll: 1,
+        },
+        ...[20, 19, 18, 17, 16].map((initiativeRoll) => ({
+          encounterId: testId('2016-enc-unseated'),
+          name: 'Bandit',
+          initiativeModifier: 0,
+          initiativeRoll,
+        })),
+      ],
+      false,
+      userId,
+    );
+    encounterIds.push(state.encounter.id);
+    const hero = state.participants.find((p) => p.participantType === 'player')!;
+    const bandits = state.participants.filter((p) => p.participantType !== 'player');
+    await createTacticalCombatMap(
+      unseatedSessionId,
+      state.participants,
+      { environment: 'open_field', size: 'small', seed: 1 },
+      Object.fromEntries(bandits.map((bandit) => [bandit.id, 'gargantuan' as const])),
+    );
+    const board = await loadActiveTacticalMap(unseatedSessionId);
+    const unseated = board?.unseatedEntityIds ?? [];
+    expect(unseated.length).toBeGreaterThan(0);
+    expect(board!.entities.some((entity) => unseated.includes(entity.id))).toBe(false);
+
+    const batch = await advanceNpcTurns(state.encounter.id, userId);
+
+    for (const id of unseated) {
+      const turns = batch.results.filter((result) => result.action.actor_id === id);
+      expect(turns.length).toBeGreaterThan(0);
+      expect(turns.map((turn) => turn.action.action_type)).toEqual(turns.map(() => 'end_turn'));
+    }
+    expect(batch.currentParticipant?.id).toBe(hero.id);
+    const after = await CombatEncounterService.getCombatState(state.encounter.id, userId);
+    for (const id of unseated)
+      expect(after.participants.find((p) => p.id === id)?.isActive).toBe(true);
+    const facts =
+      ((await loadActiveTacticalMap(unseatedSessionId)) as { pendingDmFacts?: string[] })
+        .pendingDmFacts ?? [];
+    for (const id of unseated) {
+      const bandit = after.participants.find((p) => p.id === id)!;
+      const name = displayNameOf(bandit) ?? bandit.name;
+      expect(
+        facts.filter(
+          (fact) =>
+            fact ===
+            `${name} has no place on the battle map, so it cannot reach anyone and takes no action this turn.`,
+        ),
+      ).toHaveLength(1);
+    }
   });
 });

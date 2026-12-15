@@ -86,6 +86,13 @@ export type NpcTurnRunnerDependencies = {
     targetId: string,
     reachFeet: number,
   ) => Promise<{ inReach: boolean; distanceFeet: number } | null>;
+  /**
+   * Whether the board could not seat `actor` (#2043 review: on `unseatedEntityIds`, with no
+   * token). Such a creature stays in initiative but cannot reach anyone. Absent: always seated.
+   */
+  isUnseated?: (state: CombatState, actorId: string) => Promise<boolean>;
+  /** Tells the DM a fact about a turn the engine settled without an action. */
+  recordTurnFact?: (sessionId: string, fact: string) => Promise<void>;
   /** Tells the DM what a creature chose to do about a downed player instead of attacking. */
   recordDownedChoice?: (sessionId: string, fact: string) => Promise<void>;
   /** Whether a won parley holds this creature's action in this round (#2420). */
@@ -134,6 +141,18 @@ const defaultDependencies: NpcTurnRunnerDependencies = {
     return plan && from && to
       ? { inReach: plan.inReach, distanceFeet: getDistance(from, to) }
       : null;
+  },
+  isUnseated: async (state, actorId) => {
+    const { loadActiveTacticalMap } = await import('./tactical-map-store.js');
+    const map = await loadActiveTacticalMap(state.encounter.sessionId);
+    return (
+      !!map?.unseatedEntityIds?.includes(actorId) &&
+      !map.entities.some((entity) => entity.id === actorId)
+    );
+  },
+  recordTurnFact: async (sessionId, fact) => {
+    const { recordDmTacticalFact } = await import('./tactical-action-service.js');
+    await recordDmTacticalFact(sessionId, fact);
   },
   recordDownedChoice: async (sessionId, fact) => {
     const { recordDmTacticalFact } = await import('./tactical-action-service.js');
@@ -441,7 +460,20 @@ export async function advanceNpcTurns(
     const standing = npcIsStanding(
       actor as unknown as { maxHp: number; status?: { currentHp: number } },
     );
-    const canAct = standing && actor.actionUsed !== true;
+    // #2043 review: a creature the board could not seat has no place to act from. It keeps its
+    // place in initiative, ends its turn with no action, and the DM is told why.
+    const unseated =
+      standing &&
+      actor.actionUsed !== true &&
+      (await dependencies.isUnseated?.(state, actor.id)) === true;
+    if (unseated) {
+      combatLogger.info({ msg: 'NPC_TURN_SKIPPED_UNSEATED', encounterId, actorId: actor.id });
+      await dependencies.recordTurnFact?.(
+        state.encounter.sessionId,
+        `${displayNameOf(actor) ?? actor.name} has no place on the battle map, so it cannot reach anyone and takes no action this turn.`,
+      );
+    }
+    const canAct = standing && actor.actionUsed !== true && !unseated;
     // Monsters at 0 HP are dead and stat-less NPCs that cannot act must not hold the board.
     const weapon = canAct ? await dependencies.getDefaultWeapon(actor) : null;
     // Nobody standing to fight: a creature may still act on a player on the floor, if that is

@@ -311,6 +311,24 @@ describe('unsupported speed text', () => {
     }
   });
 
+  // #2043 review: one rule for the authored and SRD paths. With no walking speed, every listed
+  // mode is read, then fly, swim, burrow in that order — not the first mode written.
+  test('with no walking speed, every listed mode is read and fly comes before swim and burrow', () => {
+    for (const [content, feet] of [
+      ['**Speed:** swim 40 ft., fly 60 ft.', 60],
+      ['**Speed:** 0 ft., swim 40 ft., fly 60 ft.', 60],
+      ['**Speed:** burrow 20 ft., fly 60 ft.', 60],
+      ['**Speed:** burrow 20 ft., swim 30 ft.', 30],
+      ['Speed: burrow 20 ft., swim 30 ft., AC: 14', 30],
+    ] as const) {
+      const parsed = parseAuthoredStatBlock(content);
+      expect(parsed.speed, content).toBe(feet);
+      expect(parsed.parsedFields, content).toContain('speed');
+      expect(parsed.unparsedLabels, content).toEqual([]);
+      expect(parsed.warnings, content).toEqual([]);
+    }
+  });
+
   test('a walking speed keeps priority over a listed swim speed', () => {
     const parsed = parseAuthoredStatBlock('**Speed:** 30 ft., swim 40 ft.');
     expect(parsed.speed).toBe(30);
