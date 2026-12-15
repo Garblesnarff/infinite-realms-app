@@ -12,6 +12,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 
 import { makeDie, symmetry, topIndex, type DieType, type Die } from './diceShapes';
+import { applySkin, tableReflection, type DiceSkin } from './diceSkins';
 
 import type { DiceRollResult } from '@/services/dice/DiceEngine';
 
@@ -22,6 +23,7 @@ interface Props {
   isRolling: boolean;
   showAnimation: boolean;
   height?: number;
+  skin?: DiceSkin;
   /** Table setting "Dice sound". When false the box stays silent and hides its mute button. */
   soundOn?: boolean;
   /** Test seam for proving the text fallback when a tray never settles flat. */
@@ -311,12 +313,18 @@ export const PhysicsDiceBox: React.FC<Props> = ({
   isRolling: _isRolling,
   showAnimation,
   height = 220,
+  skin = 'brass',
   soundOn = false,
   simulate,
   onSettled,
 }) => {
   const onSettledRef = useRef(onSettled);
   onSettledRef.current = onSettled;
+  const skinRef = useRef(skin);
+  useEffect(() => {
+    skinRef.current = skin;
+    tracksRef.current.forEach(({ die }) => applySkin(die.mesh, skin));
+  }, [skin]);
   const mountRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const tracksRef = useRef<Track[]>([]);
@@ -370,6 +378,8 @@ export const PhysicsDiceBox: React.FC<Props> = ({
     mount.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
+    const reflection = tableReflection();
+    scene.environment = reflection;
     sceneRef.current = scene;
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
     camera.position.set(0, 8.5, 5.5);
@@ -431,6 +441,7 @@ export const PhysicsDiceBox: React.FC<Props> = ({
       sceneRef.current = null;
       lastResult.current = null;
       pendingResult.current = null;
+      reflection.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode)
         renderer.domElement.parentNode.removeChild(renderer.domElement);
@@ -519,7 +530,10 @@ export const PhysicsDiceBox: React.FC<Props> = ({
         }
         // Add meshes only after every track built: a throw above must not
         // leave earlier dice visible under the text fallback.
-        tracks.forEach((track) => scene.add(track.die.mesh));
+        tracks.forEach((track) => {
+          applySkin(track.die.mesh, skinRef.current);
+          scene.add(track.die.mesh);
+        });
         tracksRef.current = tracks;
 
         const finish = () => {

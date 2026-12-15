@@ -194,4 +194,36 @@ describe('PhysicsDiceBox reduced motion', () => {
     expect(screen.queryByText(/Physics preview unavailable/)).not.toBeInTheDocument();
     view.unmount();
   });
+  it('changes the finish on the settled die without replaying the throw', async () => {
+    (media as { matches: boolean }).matches = true;
+    const result = {
+      expression: '1d20',
+      total: 7,
+      rolls: [{ dice: 20, value: 7, sign: 1, critical: false }],
+      modifiers: 0,
+      advantage: false,
+      disadvantage: false,
+      critical: false,
+      naturalRoll: 7,
+      timestamp: 1,
+    } as DiceRollResult;
+    const onSettled = vi.fn();
+    const props = { result, isRolling: false, showAnimation: true, onSettled };
+    const view = render(<PhysicsDiceBox {...props} />);
+    await waitFor(() => expect(onSettled).toHaveBeenCalledOnce());
+    const getMesh = () =>
+      (rendererState.scene as THREE.Scene)?.children.find(
+        (c): c is THREE.Mesh => c instanceof THREE.Mesh && c.castShadow,
+      );
+    await waitFor(() => expect(getMesh()?.material).toBeInstanceOf(THREE.MeshPhysicalMaterial));
+    const die = getMesh();
+    const original = die?.quaternion.clone();
+    expect((die?.material as THREE.MeshPhysicalMaterial).metalness).toBe(0.82);
+    view.rerender(<PhysicsDiceBox {...props} skin="navy" />);
+    expect(getMesh()).toBe(die);
+    expect(die?.quaternion.toArray()).toEqual(original?.toArray());
+    expect((die?.material as THREE.MeshPhysicalMaterial).clearcoat).toBe(1);
+    expect(onSettled).toHaveBeenCalledOnce();
+    view.unmount();
+  });
 });
