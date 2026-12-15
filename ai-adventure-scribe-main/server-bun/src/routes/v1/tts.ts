@@ -16,6 +16,46 @@ import {
 
 const VOICE_TIMEOUT_MS = 120_000;
 
+// Give an overlapping synthesis a chance to finish within the client's 10s deadline.
+const CONFLICT_WAIT_MS = 250;
+
+async function upstreamExcerpt(
+  response: Response,
+  secrets: (string | undefined)[],
+): Promise<string> {
+  const reader = response.body?.getReader();
+  if (!reader) return '';
+  // Include enough lookahead to redact a credential crossing the excerpt boundary.
+  const limit = 1200 + Math.max(...secrets.map((value) => value?.length ?? 0));
+  const decoder = new TextDecoder();
+  let text = '';
+  try {
+    while (text.length < limit) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      text += decoder.decode(value.subarray(0, limit * 4), { stream: true });
+    }
+    text += decoder.decode();
+  } catch {
+    return '[unreadable]';
+  } finally {
+    void reader.cancel().catch(() => {});
+  }
+  for (const secret of secrets) {
+    if (secret) text = text.replaceAll(secret, '[redacted]');
+  }
+  return Array.from(
+    text
+      .replace(
+        /(["']?(?:(?:user|session|character)[_-]?id|(?:xi[_-]?)?api[_-]?key|authorization)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^,}\n]+)/gi,
+        '$1[redacted]',
+      )
+      .replace(/\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/gi, '[redacted]'),
+  )
+    .slice(0, 300)
+    .join('');
+}
+
 type TtsFetch = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
 const ttsRequestSchema = t.Object({
@@ -173,16 +213,26 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
             }
           };
 
-          // One upstream call per voice id attempted (a 404 retries once
-          // with the fallback id, below). The fetch boundary is injectable
-          // (options.fetchImpl) so tests stub the provider without a live call.
-          const synthesize = (voiceId: string): Promise<Response> =>
-            (options.fetchImpl ?? globalThis.fetch)(provider.requestUrl(voiceId), {
-              method: 'POST',
-              headers: provider.headers(apiKey),
-              signal: AbortSignal.timeout(VOICE_TIMEOUT_MS),
-              body: JSON.stringify({ ...providerBody, model_id: modelId }),
-            });
+          let retriedConflict = false;
+          const synthesize = async (voiceId: string): Promise<Response> => {
+            for (;;) {
+              const response = await (options.fetchImpl ?? globalThis.fetch)(provider.requestUrl(voiceId), {
+                method: 'POST',
+                headers: provider.headers(apiKey),
+                signal: AbortSignal.timeout(VOICE_TIMEOUT_MS),
+                body: JSON.stringify({ ...providerBody, model_id: modelId }),
+              });
+              if (response.ok) return response;
+              logger.warn({
+                msg: 'TTS_UPSTREAM_RESPONSE',
+                upstreamStatus: response.status,
+                body: await upstreamExcerpt(response, [apiKey, user.userId, sessionId]),
+              });
+              if (response.status !== 409 || retriedConflict) return response;
+              retriedConflict = true;
+              await new Promise((resolve) => setTimeout(resolve, CONFLICT_WAIT_MS));
+            }
+          };
           const fetchFailed = async (
             error: unknown,
             voiceId: string,
@@ -219,7 +269,6 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
             logger.error({
               msg: 'TTS_VOICE_NOT_FOUND',
               upstreamStatus: upstream.status,
-              userId: user.userId,
               voiceId: params.voiceId,
             });
             const fallbackVoiceId = provider.fallbackVoiceId();
@@ -234,7 +283,6 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
                 logger.error({
                   msg: 'TTS_VOICE_NOT_FOUND',
                   upstreamStatus: upstream.status,
-                  userId: user.userId,
                   voiceId: fallbackVoiceId,
                 });
               }
@@ -253,7 +301,6 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
               upstreamStatus: upstream.status,
               status: failure.status,
               code: failure.code,
-              userId: user.userId,
               voiceId: attemptedVoiceId,
             });
             set.status = failure.status;

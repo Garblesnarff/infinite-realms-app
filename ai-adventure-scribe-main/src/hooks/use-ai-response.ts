@@ -596,22 +596,12 @@ export const useAIResponse = (): {
         // Detect if this is the first player message in the session
         const isFirstMessage = messages.filter((m) => m.sender === 'player').length <= 1;
 
-        // ⚡ Bolt: Parallelize fetching game context, voice context, and relevant memories to reduce latency.
-        // This reduces total request time by executing all context retrieval concurrently.
-        const [gameContext, voiceContext, relevantMemories] = await rejectWhenAborted(
+        const [gameContext, relevantMemories] = await rejectWhenAborted(
           Promise.all([
             fetchGameContext(sessionId).then((value) => {
               logger.info('TURN_PREFLIGHT_TIMING', {
                 sessionId,
                 stage: 'game-context',
-                ms: Math.round(performance.now() - timingCheckpoint),
-              });
-              return value;
-            }),
-            voiceConsistencyService.getSessionVoiceContext(sessionId).then((value) => {
-              logger.info('TURN_PREFLIGHT_TIMING', {
-                sessionId,
-                stage: 'voice-context',
                 ms: Math.round(performance.now() - timingCheckpoint),
               });
               return value;
@@ -773,7 +763,6 @@ export const useAIResponse = (): {
 
         logger.debug('Calling DM Agent with context:', {
           gameContext,
-          knownCharacters: Object.keys(voiceContext.knownCharacters).length,
           isFirstMessage,
           combatDetected: isInCombat,
         });

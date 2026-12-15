@@ -757,6 +757,7 @@ describe('useAIResponse', () => {
 
     expect(response.narrationSegments).toEqual(mockNarration);
     expect(response.diceRolls).toEqual(mockDiceRolls);
+    expect(voiceConsistencyService.getSessionVoiceContext).not.toHaveBeenCalled();
     expect(voiceConsistencyService.processVoiceAssignments).toHaveBeenCalledWith(
       mockSessionId,
       mockNarration,

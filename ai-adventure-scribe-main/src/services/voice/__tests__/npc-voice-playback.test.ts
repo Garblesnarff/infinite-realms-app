@@ -16,6 +16,17 @@ vi.mock('@/services/auth/TokenService', () => ({
 afterEach(() => vi.unstubAllGlobals());
 
 describe('server casting to provider playback', () => {
+  it('casts narrator-only playback locally without a session request', async () => {
+    const fetchStub = vi.fn();
+    vi.stubGlobal('fetch', fetchStub);
+    const cast = await VoiceDirector.castAISegments(
+      [{ type: 'dm', text: 'The bell rings.' }],
+      'session-a',
+    );
+    expect(cast).toMatchObject([{ type: 'dm', text: 'The bell rings.', voice_id: 'narrator' }]);
+    expect(fetchStub).not.toHaveBeenCalled();
+  });
+
   it('sends the narration producer wire shape, preserves IR ids, and excludes the player', async () => {
     const response = npcVoiceCastSegments.map((segment, index) => ({
       ...segment,

@@ -136,7 +136,7 @@ describe('VoiceProvider free narration default', () => {
 
     await waitFor(() => expect(KokoroProvider.generateAudio).toHaveBeenCalled());
     const urls = vi.mocked(fetch).mock.calls.map((call) => String(call[0]));
-    expect(urls.some((url) => url.includes('/voice-cast'))).toBe(true);
+    expect(urls.some((url) => url.includes('/voice-cast'))).toBe(false);
     expect(urls.some((url) => url.includes('/v1/ai-proxy/voice/'))).toBe(false);
   });
 
