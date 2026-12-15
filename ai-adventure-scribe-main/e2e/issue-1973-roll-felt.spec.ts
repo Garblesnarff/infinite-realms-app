@@ -33,6 +33,10 @@ for (const { width, height } of [
     await page.setViewportSize({ width, height });
     await stubFight(page);
     await page.goto(new URL('/e2e/issue-1973-fight-layout.html', layoutUrl).toString());
+    // Measure in the app's own web fonts (the fixture page links them as index.html does).
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
     const lid = page.getByText('It opens when the DM asks for a roll.');
     await expect(lid).toBeVisible({ timeout: 120_000 });
     await expect(page.getByTestId('dice-roll-request')).toHaveCount(0);
