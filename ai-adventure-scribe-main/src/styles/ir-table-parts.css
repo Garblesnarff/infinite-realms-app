@@ -118,14 +118,18 @@ body.ir-table-look .ir-ts-game-grid:has([data-testid='combat-entry-confirmation-
   /* Visual only: the card says the player can still talk or do something else. */
   pointer-events: none;
 }
+/* The condition sits on the grid, not on the slot: jsdom's selector engine (used by the unit tests)
+   throws on `.ir-table-roll-host:has([data-testid=…])`. */
 body.ir-table-look
-  [data-testid='table-roll-slot']:has([data-testid='combat-entry-confirmation-overlay']) {
+  .ir-ts-game-grid:has([data-testid='combat-entry-confirmation-overlay'])
+  .ir-table-roll-host {
   z-index: 55;
 }
 /* Wide screens: the slot is in flow (lg:static), so it only needs to be positioned for z-index. */
 @media (min-width: 1024px) {
   body.ir-table-look
-    [data-testid='table-roll-slot']:has([data-testid='combat-entry-confirmation-overlay']) {
+    .ir-ts-game-grid:has([data-testid='combat-entry-confirmation-overlay'])
+    .ir-table-roll-host {
     position: relative;
   }
 }
