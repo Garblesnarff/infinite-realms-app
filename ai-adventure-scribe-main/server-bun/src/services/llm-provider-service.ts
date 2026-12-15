@@ -6,7 +6,11 @@ import {
   phaseOmittedExtensionSections,
   PHASE_OMITTED_SECTIONS,
 } from './dm/dm-response-schema.js';
-import { normalizeReplyNarration, type NarrationNormalization } from './dm/narration-text.js';
+import {
+  normalizeReplyNarration,
+  stripToolParameterBlocks,
+  type NarrationNormalization,
+} from './dm/narration-text.js';
 import { isRetryableUpstreamStatus, LLMUpstreamError } from './llm-errors.js';
 import { llmFetch } from './llm-fixture-fetch.js';
 import { alertProviderKeyLimit, isProviderKeyLimitError } from './llm-key-limit.js';
@@ -19,6 +23,10 @@ import {
   getVendorCapabilityProfile,
 } from './llm-model-config.js';
 import { getStructuredOutputUnsupportedModels } from './model-health.js';
+import {
+  hasToolCallMarkup,
+  repairToolCallMarkupReplyText,
+} from '../../../shared/tool-call-markup.js';
 import { logger } from '../lib/logger.js';
 import { getCircuitBreaker, CircuitOpenError } from '../utils/circuit-breaker.js';
 
@@ -236,7 +244,36 @@ export const validateStructuredResponseText = (
   ) {
     throw new Error('Structured response must be an object containing text:string');
   }
+  // #2046: tool-call markup left in the narration is never story. The
+  // #1067 options block is stripped by normalization, so it is not counted
+  // here; any other tag makes the reply invalid (retry, then failover).
+  if (hasToolCallMarkup(stripToolParameterBlocks((parsed as { text: string }).text))) {
+    throw new Error(TOOL_CALL_MARKUP_REJECTED);
+  }
   return parsed;
+};
+
+/** #2046: validation error for a reply whose narration still holds tool-call markup. */
+export const TOOL_CALL_MARKUP_REJECTED = 'Structured response holds tool-call markup';
+
+/**
+ * #2046: unwrap a reply the model wrapped in tool-call markup, before
+ * normalization and validation. A clean reply keeps its exact bytes. Logs a
+ * count only: path and model, never reply text or ids.
+ */
+const repairToolCallMarkup = (text: string, path: string, model: string): string => {
+  const repaired = repairToolCallMarkupReplyText(text);
+  if (repaired !== text) {
+    logger.warn({ msg: 'LLM_REPLY_TOOL_MARKUP', outcome: 'unwrapped', path, model });
+  }
+  return repaired;
+};
+
+/** #2046: count a reply rejected for tool-call markup (no text, no ids). */
+const logToolCallMarkupRejected = (details: string, path: string, model: string): void => {
+  if (details === TOOL_CALL_MARKUP_REJECTED) {
+    logger.warn({ msg: 'LLM_REPLY_TOOL_MARKUP', outcome: 'rejected', path, model });
+  }
 };
 
 // #633: ajv checks the full schema on the anthropic/ branch, where the schema
@@ -1254,6 +1291,12 @@ export class LLMProviderService {
                 ...(outputTokens > 0 ? { outputTokens } : {}),
               });
             }
+            const schemaPath = toolSchema
+              ? 'forced-tool'
+              : strictSchema
+                ? 'strict-json-schema'
+                : 'schema-as-instructions';
+            if (responseSchema) text = repairToolCallMarkup(text, schemaPath, candidate);
             if (responseSchema && !toolSchema) {
               // #875: normalize the narration BEFORE branch validation, so
               // what is validated (and what the strict branch's shadow
@@ -1417,6 +1460,7 @@ export class LLMProviderService {
                 // message matching in isProviderKeyLimitError.
                 // #783: a prose reply on the instructed branch will not improve on
                 // a same-prompt retry — fail over to the next candidate now.
+                logToolCallMarkupRejected(lastFailure.details, schemaPath, candidate);
                 const proseReply =
                   !strictSchema &&
                   lastFailure.details.startsWith('Structured response is not valid JSON');
@@ -1629,7 +1673,8 @@ export class LLMProviderService {
             // #875: normalize the narration BEFORE validation, like the
             // OpenRouter strict branch, so the validated text is the text
             // that ships (appendix stripped, nested envelope unwrapped).
-            const normalized = normalizeStructuredReplyText(candidateText);
+            attemptText = repairToolCallMarkup(candidateText, 'gemini', candidate);
+            const normalized = normalizeStructuredReplyText(attemptText);
             if (normalized.kind) {
               logger.info({
                 msg: 'LLM_REPLY_NARRATION_NORMALIZED',
@@ -1669,6 +1714,7 @@ export class LLMProviderService {
               // never feed it into the key-limit verdict (a model reply
               // containing "limit" must not page). The 502 status also gates
               // message matching in isProviderKeyLimitError.
+              logToolCallMarkupRejected(lastFailure.details, 'gemini', candidate);
               logger.warn({
                 msg: 'LLM_GEMINI_STRUCTURED_RESPONSE_INVALID',
                 model: candidate,
