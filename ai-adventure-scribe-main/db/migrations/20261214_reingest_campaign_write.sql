@@ -9,7 +9,9 @@
 -- key as its current place, on a map that no longer has it.
 --
 -- Both functions are SECURITY INVOKER: they run with the caller's rights (the ingest's service
--- role, granted on these tables by 0042). The public API roles get nothing.
+-- role, granted on the story map tables by 0042). The public API roles get nothing. They read
+-- game_sessions to find a starter campaign's playthroughs, which the ingest never read before,
+-- so service_role is granted SELECT on it below (a no-op where it already has it).
 
 -- Playthroughs of one starter campaign that have progress on any of p_keys, and how many of them
 -- have their current place among p_keys. A playthrough is one character in one player campaign
@@ -203,6 +205,8 @@ BEGIN
   );
 END;
 $$;
+
+GRANT SELECT ON TABLE public.game_sessions TO service_role;
 
 REVOKE ALL ON FUNCTION public.story_map_progress_on_keys(text, text[]) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.story_map_progress_on_keys(text, text[]) FROM anon, authenticated;

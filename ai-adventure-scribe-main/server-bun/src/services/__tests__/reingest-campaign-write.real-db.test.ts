@@ -368,4 +368,42 @@ describeWithDb('#2018 follow-up: reingest_campaign_write', () => {
       'The hero has not been placed on the map yet.',
     );
   });
+
+  test('the ingest role (service_role) can run both functions; nothing here is committed', async () => {
+    // After the test above: hero A has the mill visited with no current place, hero B is at the
+    // mill. Run as the role the ingest uses on prod, inside a transaction that is rolled back.
+    const rollback = new Error('rollback');
+    await expect(
+      raw.begin(async (tx) => {
+        await tx`SET LOCAL ROLE service_role`;
+        const [impact] = await tx<Array<{ playthroughs: number; unplaced: number }>>`
+          SELECT * FROM public.story_map_progress_on_keys(${starterId}, ${['the-mill']})`;
+        expect(impact).toEqual({ playthroughs: 2, unplaced: 1 });
+        const map = {
+          places: [
+            {
+              place_key: 'the-ford',
+              name: 'The Ford',
+              zone_key: null,
+              x: 0.5,
+              y: 0.5,
+              fight_env: 'forest',
+              fight_size: 'small',
+              fight_seed: 1,
+            },
+          ],
+          edges: [],
+        };
+        const [written] = await tx<Array<{ result: Record<string, unknown> }>>`
+          SELECT public.reingest_campaign_write(${starterId}, NULL, ${tx.json(map)}) AS result`;
+        expect(written?.result).toEqual({
+          removed_keys: ['the-mill', 'the-well'],
+          playthroughs_touched: 2,
+          playthroughs_unplaced: 1,
+        });
+        throw rollback;
+      }),
+    ).rejects.toBe(rollback);
+    expect(await placeKeys()).toEqual(['the-ford', 'the-mill', 'the-well']);
+  });
 });
