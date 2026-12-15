@@ -22,7 +22,7 @@ it.each(['d4', 'd6', 'd8', 'd10', 'd12', 'd20', 'd100'] as const)(
         edges.set(edge, (edges.get(edge) ?? 0) + 1);
       }
       expect(new Set(edges.values())).toEqual(new Set([2]));
-      expect(shape.faces.length).toBe(2 * shape.vertices.length - 4);
+      expect(shape.faces.length).toBe(Number(type.slice(1)) === 100 ? 10 : Number(type.slice(1)));
     } finally {
       spy.mockRestore();
     }

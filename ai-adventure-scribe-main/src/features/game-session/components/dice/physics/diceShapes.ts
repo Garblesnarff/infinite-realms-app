@@ -98,28 +98,18 @@ function groupFaces(geo: THREE.BufferGeometry): FaceInfo[] {
   return groups;
 }
 
-/** Build a cannon-es convex polyhedron from a three geometry (deduped verts). */
-function toConvex(geo: THREE.BufferGeometry): CANNON.ConvexPolyhedron {
-  const pos = geo.attributes.position;
-  const verts: CANNON.Vec3[] = [];
-  const map = new Map<string, number>();
-  const idx: number[] = [];
-  for (let i = 0; i < pos.count; i++) {
-    const v = new THREE.Vector3().fromBufferAttribute(pos, i);
-    const k = v
-      .toArray()
-      .map((x) => x.toFixed(3))
-      .join(',');
-    if (!map.has(k)) {
-      map.set(k, verts.length);
-      verts.push(new CANNON.Vec3(v.x, v.y, v.z));
-    }
-    idx.push(map.get(k)!);
-  }
-  const faces: number[][] = [];
-  const indices = geo.index ? Array.from(geo.index.array, (v) => idx[v]) : idx;
-  for (let i = 0; i < indices.length; i += 3) faces.push(indices.slice(i, i + 3));
-  return new CANNON.ConvexPolyhedron({ vertices: verts, faces });
+/** Cannon clips contacts against whole polygons. Internal triangle diagonals
+ * can catch adjacent dice. Engraving has ordered the corners counterclockwise. */
+function toConvex(polygons: FaceInfo[]): CANNON.ConvexPolyhedron {
+  const vertices: CANNON.Vec3[] = [];
+  const faces = polygons.map(({ corners }) =>
+    corners.map(({ x, y, z }) => {
+      const existing = vertices.findIndex((v) => v.x === x && v.y === y && v.z === z);
+      if (existing >= 0) return existing;
+      return vertices.push(new CANNON.Vec3(x, y, z)) - 1;
+    }),
+  );
+  return new CANNON.ConvexPolyhedron({ vertices, faces });
 }
 
 const SIDES: Record<DieType, number> = { d4: 4, d6: 6, d8: 8, d10: 10, d12: 12, d20: 20, d100: 10 };
@@ -234,7 +224,7 @@ export function makeDie(type: DieType, r = 1, tens = false): Die {
   });
   const mesh = engrave(type, faceInfos, labels);
   mesh.castShadow = true;
-  const shape = toConvex(geo);
+  const shape = toConvex(faceInfos);
   geo.dispose();
   const rest = faceInfos.slice(0, sides).reduce((s, f) => s + f.centroid.dot(f.normal), 0) / sides;
 
