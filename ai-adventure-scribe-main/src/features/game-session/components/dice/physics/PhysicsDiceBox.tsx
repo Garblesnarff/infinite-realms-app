@@ -387,9 +387,7 @@ export const PhysicsDiceBox: React.FC<Props> = ({
       setWebglAvailable(false);
       return;
     }
-    const width = mount.clientWidth || 320;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(width, height);
+
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     mount.appendChild(renderer.domElement);
@@ -424,6 +422,8 @@ export const PhysicsDiceBox: React.FC<Props> = ({
 
     const onResize = () => {
       const nextWidth = mount.clientWidth || 320;
+      // Bound fragment work on high-density phones during large throws.
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, nextWidth <= 480 ? 1.5 : 2));
       renderer.setSize(nextWidth, height);
       const aspect = nextWidth / height;
       const halfHeight = Math.max(4, 4 / aspect);

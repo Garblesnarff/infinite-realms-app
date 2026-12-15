@@ -12,11 +12,11 @@ function surface(wood: boolean): THREE.DataTexture {
       const grain = y + 3 * Math.sin((x * Math.PI) / 128 + y * 0.07) + Math.sin((x * Math.PI) / 32);
       const f = wood
         ? 1 + 0.23 * Math.sin(grain * 1.5) + 0.12 * Math.sin(grain * 0.31) + noise * 0.24
-        : 1 + noise * 0.34 + 0.06 * Math.sin(x * 2 + y);
+        : 1 + noise * 0.24 + 0.06 * Math.sin(x * 2 + y);
       const i = (y * width + x) * 4;
-      pixels[i] = (wood ? 132 : 130) * f;
-      pixels[i + 1] = (wood ? 68 : 32) * f;
-      pixels[i + 2] = (wood ? 34 : 45) * f;
+      pixels[i] = (wood ? 122 : 112) * f;
+      pixels[i + 1] = (wood ? 60 : 27) * f;
+      pixels[i + 2] = (wood ? 30 : 38) * f;
       pixels[i + 3] = 255;
     }
   }
@@ -37,8 +37,8 @@ export class DiceTray {
   readonly candle = new THREE.PointLight(0xffc079, 60);
   private readonly felt = surface(false);
   private readonly wood = surface(true);
-  private readonly cloth = new THREE.MeshStandardMaterial({ map: this.felt, roughness: 1 });
-  private readonly walnut = new THREE.MeshStandardMaterial({ map: this.wood, roughness: 0.43 });
+  private readonly cloth = new THREE.MeshLambertMaterial({ map: this.felt });
+  private readonly walnut = new THREE.MeshLambertMaterial({ map: this.wood });
   private readonly trim = new THREE.MeshStandardMaterial({
     color: 0xc79a54,
     roughness: 0.4,
@@ -59,6 +59,32 @@ export class DiceTray {
   private readonly shadows: THREE.Mesh[] = [];
 
   constructor() {
+    // A diffuse nap should not reflect the dice studio. Fade the cloth
+    // into the rail recess, in world units independent of the slot aspect.
+    this.cloth.onBeforeCompile = (shader) => {
+      shader.vertexShader =
+        'varying vec2 edgeDistance;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `
+        #include <begin_vertex>
+        edgeDistance=(.5-abs(position.xy))*vec2(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz));
+      `,
+        );
+      shader.fragmentShader =
+        'varying vec2 edgeDistance;\n' +
+        shader.fragmentShader.replace(
+          '#include <map_fragment>',
+          `
+        #include <map_fragment>
+        float edge=min(edgeDistance.x,edgeDistance.y);
+        diffuseColor.rgb *= mix(.27,1.,smoothstep(.4,1.22,edge));
+        float along=max(edgeDistance.x,edgeDistance.y);
+        float stitch=(1.-smoothstep(.012,.04,abs(edge-.67)))*step(.36,fract(along*4.));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.49,.235,.082),stitch*.67);
+      `,
+        );
+    };
     this.floor.rotation.x = -Math.PI / 2;
     this.floor.receiveShadow = true;
     this.candle.position.set(-3, 5, 1);
