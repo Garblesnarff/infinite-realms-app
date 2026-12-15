@@ -616,6 +616,14 @@ body.ir-table-look .ir-ts-coin-hint {
       0 18px 30px rgba(0, 0, 0, 0.55);
     padding: 14px;
   }
+  /* #1973: between rolls the felt holds only the closed lid; it fits the lid instead of keeping
+     a 150 px floor that left a bare red block under it. `auto`, not 0, so a
+     crowded column cannot squeeze the felt below the lid. */
+  body.ir-table-look
+    .ir-ts-tray-head
+    + [data-testid='table-roll-slot']:has(> .ir-stable-roll-slot:empty) {
+    min-height: auto;
+  }
   body.ir-table-look [data-testid='table-roll-slot'] > .ir-roll-tray-lid {
     min-height: 110px;
     border: 0;
