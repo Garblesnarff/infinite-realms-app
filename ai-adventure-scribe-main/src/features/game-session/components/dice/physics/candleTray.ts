@@ -44,7 +44,8 @@ export class DiceTray {
     roughness: 0.4,
     metalness: 0.24,
   });
-  private readonly floor = new THREE.Mesh(new THREE.PlaneGeometry(), this.cloth);
+  // Split at both axes so the absolute edge distances interpolate linearly.
+  private readonly floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 2, 2), this.cloth);
   private readonly rail = new THREE.BoxGeometry();
   private readonly rails: THREE.Mesh[] = [];
   private readonly contactGeometry = new THREE.PlaneGeometry(2.4, 2.4);
