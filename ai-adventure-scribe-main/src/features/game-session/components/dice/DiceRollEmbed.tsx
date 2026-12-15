@@ -5,6 +5,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 
 import { Dice3DSection } from './Dice3DSection';
 import { formatRollBreakdown } from './format-roll-breakdown';
+import { naturalDie } from './naturalDie';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -101,6 +102,8 @@ export const DiceRollEmbed: React.FC<DiceRollEmbedProps> = ({
   // Reads the signed-in user's Table > Dice sound setting (default on).
   const diceSoundOn = useDiceSoundEnabled();
   const tableLook = useTableLookActive();
+
+  const showNaturalMark = !(tableLook && isAttack);
 
   const handleRoll = useCallback(async () => {
     if (isRolling) return;
@@ -199,7 +202,7 @@ export const DiceRollEmbed: React.FC<DiceRollEmbedProps> = ({
 
   const getCriticalityBadge = (result: DiceRollResult) => {
     // The combat engine has not confirmed an attack outcome at this point.
-    if (tableLook && isAttack) return null;
+    if (!showNaturalMark || naturalDie(result) < 0) return null;
     if (result.critical) {
       // Only attacks critically hit; a natural 20 on a check or save is a
       // "Natural 20" (#2343 item 9).
@@ -302,6 +305,7 @@ export const DiceRollEmbed: React.FC<DiceRollEmbedProps> = ({
             isRolling={isRolling}
             hasRolled={hasRolled}
             showAnimation={showAnimation}
+            showNaturalMark={showNaturalMark}
             soundOn={diceSoundOn}
             onSettled={handleSettled}
           />
@@ -357,17 +361,18 @@ export const DiceRollEmbed: React.FC<DiceRollEmbedProps> = ({
                   aria-label="Individual die results"
                 >
                   {result.rolls.map((roll, index) => {
+                    const isNatural = index === naturalDie(result);
                     const DiceIcon = getDiceIcon(Math.min(roll.value, 6));
                     return (
                       <motion.div
                         key={index}
                         variants={cardItem}
                         className={`flex items-center gap-1 px-2 py-1 rounded text-xs ${
-                          roll.critical
+                          isNatural
                             ? 'bg-red-100 text-red-800 border border-red-300'
                             : 'bg-gray-100 text-gray-700'
                         }`}
-                        aria-label={`Die ${index + 1}: ${roll.value}${roll.critical ? ' (Critical)' : ''}`}
+                        aria-label={`Die ${index + 1}: ${roll.value}${isNatural ? ' (Natural)' : ''}`}
                         title={`Die ${index + 1}: ${roll.value}`}
                       >
                         <DiceIcon className="w-3 h-3" aria-hidden="true" />

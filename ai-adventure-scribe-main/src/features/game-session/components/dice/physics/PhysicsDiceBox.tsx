@@ -16,10 +16,13 @@ import { applySkin, tableReflection, type DiceSkin } from './diceSkins';
 
 import type { DiceRollResult } from '@/services/dice/DiceEngine';
 
+import { naturalDie } from '@/features/game-session/components/dice/naturalDie';
+import { RollMoment } from '@/features/game-session/components/dice/physics/rollMoment';
 import logger from '@/lib/logger';
 
 interface Props {
   result: DiceRollResult | null;
+  showNaturalMark?: boolean;
   isRolling: boolean;
   showAnimation: boolean;
   height?: number;
@@ -310,7 +313,8 @@ export function settleTrack(
 
 export const PhysicsDiceBox: React.FC<Props> = ({
   result,
-  isRolling: _isRolling,
+  showNaturalMark = true,
+  isRolling,
   showAnimation,
   height = 220,
   skin = 'brass',
@@ -328,6 +332,12 @@ export const PhysicsDiceBox: React.FC<Props> = ({
   const mountRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const tracksRef = useRef<Track[]>([]);
+  const waiting = useRef(false);
+  useEffect(() => {
+    waiting.current = isRolling && !result;
+  }, [isRolling, result]);
+  const moment = useRef<RollMoment | null>(null);
+  const [natural, setNatural] = useState<DiceRollResult | null>(null);
   const rafRef = useRef<number>(0);
   const lastResult = useRef<DiceRollResult | null>(null);
   const pendingResult = useRef<DiceRollResult | null>(null);
@@ -393,6 +403,8 @@ export const PhysicsDiceBox: React.FC<Props> = ({
     key.shadow.camera.far = 30;
     Object.assign(key.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 });
     scene.add(key);
+    const effects = new RollMoment(scene);
+    moment.current = effects;
     const rim = new THREE.DirectionalLight(0x5fa1dd, 0.45);
     rim.position.set(6, 5, -5);
     scene.add(rim);
@@ -421,6 +433,7 @@ export const PhysicsDiceBox: React.FC<Props> = ({
       if (previousTime === null) previousTime = now;
       const dt = Math.min((now - previousTime) / 1000, 0.05);
       previousTime = now;
+      effects.update(now, reducedMotionRef.current, waiting.current, renderer.domElement);
       tracksRef.current.forEach((track) => {
         if (track.done) return;
         track.t += dt / STEP;
@@ -438,6 +451,8 @@ export const PhysicsDiceBox: React.FC<Props> = ({
       cancelAnimationFrame(rafRef.current);
       window.removeEventListener('resize', onResize);
       disposeTracks(tracksRef.current, scene);
+      effects.dispose();
+      moment.current = null;
       sceneRef.current = null;
       lastResult.current = null;
       pendingResult.current = null;
@@ -470,6 +485,7 @@ export const PhysicsDiceBox: React.FC<Props> = ({
     if (!result || !showAnimation || !scene) return;
     if (result === lastResult.current) return;
     if (result === pendingResult.current) return;
+    moment.current?.reset();
     const specs = expandRolls(result);
     const announcementText = diceResultAnnouncement(result);
     setPhysicsFallback('');
@@ -537,6 +553,13 @@ export const PhysicsDiceBox: React.FC<Props> = ({
         tracksRef.current = tracks;
 
         const finish = () => {
+          const item = naturalDie(result);
+          const counted = tracks.find((track) => track.itemIndex === item);
+          if (counted) {
+            setNatural(result);
+            if (!reducedMotionRef.current)
+              moment.current?.play(counted.die.mesh, result.rolls[item].value === 20);
+          }
           tracks.forEach((track) => {
             if (track.useInTotal) return;
             track.die.mesh.traverse((object) => {
@@ -592,6 +615,10 @@ export const PhysicsDiceBox: React.FC<Props> = ({
     };
   }, [height, result, showAnimation, simulate]);
 
+  const ribbon =
+    showNaturalMark && natural && result === natural && !isRolling
+      ? natural.rolls[naturalDie(natural)]?.value
+      : null;
   if (!showAnimation) {
     return (
       <div className="sr-only" role="status" aria-live="polite">
@@ -601,6 +628,23 @@ export const PhysicsDiceBox: React.FC<Props> = ({
   }
   return (
     <div ref={mountRef} style={{ width: '100%', height, position: 'relative' }}>
+      {ribbon && (
+        <span
+          data-testid="natural-ribbon"
+          style={{
+            position: 'absolute',
+            top: 6,
+            left: 8,
+            zIndex: 1,
+            padding: '2px 9px',
+            borderRadius: 3,
+            background: ribbon === 20 ? '#f3ce79' : '#35141a',
+            color: ribbon === 20 ? '#321c09' : '#ffe6cc',
+          }}
+        >
+          Natural {ribbon}
+        </span>
+      )}
       {webglAvailable && soundOn && (
         <button
           type="button"
