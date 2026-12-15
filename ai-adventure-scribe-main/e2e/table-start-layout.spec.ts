@@ -79,8 +79,13 @@ for (const width of [1280, 390]) {
       );
       await page.goto(new URL(path, layoutUrl).toString());
       await expect(page.getByText('The Chasm').first()).toBeVisible();
+      // #1625: signed out, /explore shows the PublicExplore board card, which drops the
+      // target-number note ("The board does not show them"); its link name carries the
+      // difficulty instead. #1935 set the call to action to "Explore adventure".
       if (path === '/explore')
-        await expect(page.getByText(/dice roll targets start/)).toBeVisible();
+        await expect(
+          page.getByRole('link', { name: 'The Chasm, Hard difficulty. Explore adventure' }),
+        ).toBeVisible();
       else {
         const first = page.getByRole('button', { name: 'Choose One' });
         const second = page.getByRole('button', { name: 'Choose Two' });
@@ -102,7 +107,7 @@ for (const width of [1280, 390]) {
       expect(geometry.width).toBeLessThanOrEqual(geometry.viewport);
       const target =
         path === '/explore'
-          ? page.getByRole('link', { name: 'Explore The Chasm campaign' })
+          ? page.getByRole('link', { name: 'The Chasm, Hard difficulty. Explore adventure' })
           : page.getByRole('button', { name: 'Choose One' });
       const box = await target.boundingBox();
       expect(box!.width).toBeGreaterThanOrEqual(44);

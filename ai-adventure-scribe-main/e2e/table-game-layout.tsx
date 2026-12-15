@@ -4,17 +4,19 @@ import { createRoot } from 'react-dom/client';
 import { HelmetProvider } from 'react-helmet-async';
 import { MemoryRouter } from 'react-router-dom';
 
+import {
+  DYING_SCHOLAR_ENCOUNTER,
+  DYING_SCHOLAR_PARTICIPANT,
+} from '../shared/test-fixtures/dying-participant-wire';
 import { TooltipProvider } from '../src/components/ui/tooltip';
 import { AuthProvider } from '../src/contexts/AuthContext';
 import { CampaignProvider, useCampaign } from '../src/contexts/CampaignContext';
 import { CharacterProvider } from '../src/contexts/CharacterContext';
-import { useCombat } from '../src/contexts/CombatContext';
 import { useGame } from '../src/contexts/GameContext';
 import { GameLayout } from '../src/features/game-session/components/game/game-content/GameLayout';
 import GameProviders from '../src/features/game-session/components/game/GameProviders';
 import { TRPCProvider } from '../src/infrastructure/api';
 import { userDataApi } from '../src/services/user-data-api';
-import { setRngSeed } from '../src/utils/rng';
 import '../src/index.css';
 
 const params = new URLSearchParams(window.location.search);
@@ -72,6 +74,76 @@ userDataApi.listSessionMessages = async () => ({
   hasMore: false,
 });
 
+// ?combat=true: the fight comes from the active-combat read, as in the game. The client-side
+// `startCombat` this fixture used to call was removed in #1663. Each participant is built from
+// the real producer's wire shape (`dying-participant-wire.ts`, held to `getCombatState` by the
+// real-database suite): the hero at 7/7 with the turn, Captain Reeves wounded at 9/12, and with
+// ?many=true twelve more wounded opponents.
+if (params.get('combat') === 'true') {
+  const participant = (
+    id: string,
+    name: string,
+    participantType: 'player' | 'monster',
+    turnOrder: number,
+    hp: { current: number; max: number },
+    armorClass: number,
+  ) => ({
+    ...DYING_SCHOLAR_PARTICIPANT,
+    id,
+    name,
+    participantType,
+    characterId: participantType === 'player' ? 'fixture-hero' : null,
+    initiative: participantType === 'player' ? 15 : 0,
+    turnOrder,
+    isActive: true,
+    armorClass,
+    maxHp: hp.max,
+    position: { ...DYING_SCHOLAR_PARTICIPANT.position, x: 1 + turnOrder, y: 1 },
+    status: {
+      ...DYING_SCHOLAR_PARTICIPANT.status,
+      participantId: id,
+      currentHp: hp.current,
+      maxHp: hp.max,
+      isConscious: true,
+      deathSavesFailures: 0,
+    },
+    vitalState: 'standing',
+  });
+  const combat = {
+    encounter: { ...DYING_SCHOLAR_ENCOUNTER, sessionId: 'layout-session', currentRound: 1 },
+    participants: [
+      participant('hero', 'The Scholar', 'player', 0, { current: 7, max: 7 }, 11),
+      participant('foe', 'Captain Reeves', 'monster', 1, { current: 9, max: 12 }, 12),
+      ...(params.get('many') === 'true'
+        ? Array.from({ length: 12 }, (_, index) =>
+            participant(
+              `foe-${index}`,
+              `Long-named opponent ${index + 1}`,
+              'monster',
+              index + 2,
+              { current: 9, max: 12 },
+              12,
+            ),
+          )
+        : []),
+    ],
+  };
+  const realFetch = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (
+      new URL(url, window.location.href).pathname.endsWith('/combat/sessions/layout-session/active')
+    )
+      return Promise.resolve(
+        new Response(JSON.stringify({ combat }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    return realFetch(input, init);
+  };
+}
+
 const noop = (): void => {};
 const asyncNoop = async (): Promise<void> => {};
 document.body.classList.add('ir-table-look');
@@ -94,7 +166,6 @@ function Fixture(): React.JSX.Element {
   }, [queryClient]);
   const { requestDiceRoll } = useGame();
   const { dispatch: campaignDispatch } = useCampaign();
-  const { startCombat } = useCombat();
   const combatFixture = new URLSearchParams(window.location.search).get('combat') === 'true';
   React.useEffect(() => {
     campaignDispatch({
@@ -106,48 +177,6 @@ function Fixture(): React.JSX.Element {
       },
     });
   }, [campaignDispatch]);
-  React.useEffect(() => {
-    if (!combatFixture) return;
-    setRngSeed(1234);
-    void startCombat('layout-session', [
-      {
-        id: 'hero',
-        characterId: 'fixture-hero',
-        name: 'The Scholar',
-        participantType: 'player',
-        currentHitPoints: 7,
-        maxHitPoints: 7,
-        armorClass: 11,
-        initiative: 15,
-        initiativeBonus: 0,
-      },
-      {
-        id: 'foe',
-        name: 'Captain Reeves',
-        participantType: 'monster',
-        healthCondition: 'wounded',
-        currentHitPoints: 9,
-        maxHitPoints: 12,
-        armorClass: 12,
-        initiative: 0,
-        initiativeBonus: 0,
-      },
-      ...(new URLSearchParams(window.location.search).get('many') === 'true'
-        ? Array.from({ length: 12 }, (_, index) => ({
-            id: `foe-${index}`,
-            name: `Long-named opponent ${index + 1}`,
-            participantType: 'monster' as const,
-            healthCondition: 'wounded' as const,
-            currentHitPoints: 9,
-            maxHitPoints: 12,
-            armorClass: 12,
-            initiative: 0,
-            initiativeBonus: 0,
-          }))
-        : []),
-    ]);
-    setRngSeed(undefined);
-  }, [combatFixture, startCombat]);
   React.useEffect(() => {
     if (new URLSearchParams(window.location.search).get('roll') === 'true') {
       requestDiceRoll({
