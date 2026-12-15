@@ -221,7 +221,7 @@ describe('PhysicsDiceBox reduced motion', () => {
     expect((die?.material as THREE.MeshPhysicalMaterial).metalness).toBe(0.82);
     view.rerender(<PhysicsDiceBox {...props} skin="navy" />);
     expect(getMesh()).toBe(die);
-    expect(die?.quaternion).toEqual(original);
+    expect(die?.quaternion.toArray()).toEqual(original?.toArray());
     expect((die?.material as THREE.MeshPhysicalMaterial).clearcoat).toBe(1);
     expect(onSettled).toHaveBeenCalledOnce();
     view.unmount();
