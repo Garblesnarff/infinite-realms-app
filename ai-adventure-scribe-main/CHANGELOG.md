@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file. See [Conventional Commits](https://www.conventionalcommits.org/) for commit guidelines.
 
+## [0.66.1](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.66.0...v0.66.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **blog:** guard key URLs, scheduled times and published deletes ([#2008](https://github.com/Garblesnarff/infinite-realms-app/issues/2008)) ([8b5dfc1](https://github.com/Garblesnarff/infinite-realms-app/commit/8b5dfc1b91b4955a4944a3b992c4b8eabf6867e1))
+* **campaign:** story premise ends at a whole word ([#1974](https://github.com/Garblesnarff/infinite-realms-app/issues/1974)) ([019c93f](https://github.com/Garblesnarff/infinite-realms-app/commit/019c93fed6d8dd416648dc8e5a46f6fef64a510d))
+* **combat:** Huge enemies can reach the hero; fly-only speed moves; ranged fallback ([#2016](https://github.com/Garblesnarff/infinite-realms-app/issues/2016)) ([e79931f](https://github.com/Garblesnarff/infinite-realms-app/commit/e79931fe7309be58d82d9547646cf29ac56cae44))
+* **combat:** keep bible attacks for NPC rows without actions ([#1973](https://github.com/Garblesnarff/infinite-realms-app/issues/1973)) ([6701967](https://github.com/Garblesnarff/infinite-realms-app/commit/6701967114833fed33502d3488a38ad40b12d0ad))
+* **game:** cap DM text at about 85 characters a line ([#1973](https://github.com/Garblesnarff/infinite-realms-app/issues/1973)) ([616a08f](https://github.com/Garblesnarff/infinite-realms-app/commit/616a08f0cd5131cc592fd1ba718c7027660eaf4f))
+* **journal:** one entry per person, entries open in full, whole Objective name ([#1974](https://github.com/Garblesnarff/infinite-realms-app/issues/1974)) ([0027dfc](https://github.com/Garblesnarff/infinite-realms-app/commit/0027dfc769b482fc6fc83f30910e9a4675b7fca8))
+* **options:** show and send the same first-person choices, capped at three ([#1905](https://github.com/Garblesnarff/infinite-realms-app/issues/1905)) ([0d259b5](https://github.com/Garblesnarff/infinite-realms-app/commit/0d259b56b55833f14ec9d1f2a87cca06d47b552d))
+* **session-start:** a finished or expired one-shot no longer opens as 'Adventure complete' ([#2015](https://github.com/Garblesnarff/infinite-realms-app/issues/2015)) ([faca4b0](https://github.com/Garblesnarff/infinite-realms-app/commit/faca4b028a24625b4056c35bc3b99456d9550a09))
+* **story-map:** re-ingest writes the map; opening scene places the hero ([#2018](https://github.com/Garblesnarff/infinite-realms-app/issues/2018)) ([1acfa33](https://github.com/Garblesnarff/infinite-realms-app/commit/1acfa33c390be45676c3658d6b3373a9fcb88ce7))
+* **voice:** avoid duplicate NPC synthesis and keep cast failures inline ([#2017](https://github.com/Garblesnarff/infinite-realms-app/issues/2017)) ([c29d4aa](https://github.com/Garblesnarff/infinite-realms-app/commit/c29d4aa0d8761356ee04509f502ab95b514f704b))
+
+
+### Documentation
+
+* **blog:** publisher and key setup status for [#547](https://github.com/Garblesnarff/infinite-realms-app/issues/547) ([f20d985](https://github.com/Garblesnarff/infinite-realms-app/commit/f20d98531402faa35bd81dff242a46aaabd6359c))
+
 ## [0.66.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.65.0...v0.66.0) (2026-12-14)
 
 
