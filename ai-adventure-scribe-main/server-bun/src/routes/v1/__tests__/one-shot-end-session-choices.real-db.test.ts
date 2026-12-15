@@ -378,6 +378,45 @@ describeWithDb('One-shot ended by hand offers the two choices (#1703)', () => {
     expect(resumeRes.status).toBe(200);
   });
 
+  it('#2028: resume moves updated_at and keeps start_time, and both reach the list and get rows', async () => {
+    const seeded = await seedActiveOneShot();
+    const longAgo = new Date(Date.now() - 47 * 24 * 60 * 60 * 1000);
+    await db
+      .update(gameSessions)
+      .set({ startTime: longAgo, updatedAt: longAgo })
+      .where(eq(gameSessions.id, seeded.sessionId));
+
+    const endRes = await post(
+      `/v1/sessions/${seeded.sessionId}/complete`,
+      EXPIRED_SESSION_COMPLETE_WIRE_BODY,
+    );
+    expect(endRes.status).toBe(200);
+    const beforeResume = Date.now();
+    const resumeRes = await post(`/v1/sessions/${seeded.sessionId}/resume`, {});
+    expect(resumeRes.status).toBe(200);
+
+    // The client's expiry (isSessionExpired, #2028) reads these two fields from the list row
+    // on open and from the get row in the periodic check.
+    const listRes = await get(
+      `/v1/sessions?campaign_id=${seeded.campaignId}&character_id=${seeded.characterId}&limit=5`,
+    );
+    expect(listRes.status).toBe(200);
+    const listed = ((await listRes.json()) as Array<Record<string, unknown>>).find(
+      (row) => row.id === seeded.sessionId,
+    );
+    const getRes = await get(`/v1/sessions/${seeded.sessionId}`);
+    expect(getRes.status).toBe(200);
+    const fetched = (await getRes.json()) as Record<string, unknown>;
+
+    for (const row of [listed, fetched]) {
+      expect(row?.status).toBe('active');
+      expect(new Date(String(row?.start_time)).getTime()).toBe(longAgo.getTime());
+      expect(new Date(String(row?.updated_at)).getTime()).toBeGreaterThanOrEqual(
+        beforeResume - 1000,
+      );
+    }
+  });
+
   it('#2015: a premade start after a finished one-shot makes a new playthrough at the template level and XP', async () => {
     const [{ id: campaignId }] = await db
       .insert(campaigns)

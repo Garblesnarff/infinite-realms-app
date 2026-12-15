@@ -151,6 +151,21 @@ describe('session expiry measures from the last activity (#2028)', () => {
     expect(JSON.parse(String(init.body))).toEqual(EXPIRED_SESSION_COMPLETE_WIRE_BODY);
   });
 
+  it('reopening the game without a session id keeps a resumed 47-day-old session active', async () => {
+    // A reload or a later open goes through the session list, not ?session=.
+    server = {
+      row: sessionRow({ updated_at: new Date(NOW - 60_000).toISOString() }),
+      resumable: [],
+    };
+
+    const { result } = renderHook(() => useGameSession(CAMPAIGN, CHARACTER));
+    await act(flush);
+
+    expect(completeCalls()).toHaveLength(0);
+    expect(result.current.sessionState).toBe('active');
+    expect(result.current.sessionData?.id).toBe('sess-2028');
+  });
+
   it('opening a session with no activity for more than 7 days shows the Resume / Start new choice', async () => {
     server = {
       row: sessionRow({ updated_at: new Date(NOW - SESSION_EXPIRY_TIME - DAY).toISOString() }),
