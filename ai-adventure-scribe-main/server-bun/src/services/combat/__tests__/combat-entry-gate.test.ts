@@ -8,6 +8,7 @@
  */
 import { describe, expect, it } from 'bun:test';
 
+import { generateMap } from '../../../tactical/generator.js';
 import {
   buildEntryParticipants,
   buildCombatSeatingTranscript,
@@ -931,6 +932,78 @@ describe('seatCombatEntry', () => {
     expect(outcome?.seatingTranscript).toBe(
       '⚙️ Engine: Initiative: 18 (nat 16+2) — You: 16 + 2 = 18 (you rolled). Geometrist: 15 + 0 = 15.',
     );
+  });
+
+  it('says in plain words which creature the board could not fit (#2016)', async () => {
+    // The map dependency is the real generator: five Gargantuan seats on a small board, where
+    // only some 4x4 tokens fit beside the hero.
+    const { deps } = stubDeps({
+      createTacticalCombatMap: async (sessionId, participants) =>
+        generateMap({
+          environment: 'open_field',
+          size: 'small',
+          seed: 1,
+          sessionId,
+          pcEntities: participants.slice(0, 1).map((participant) => ({
+            id: participant.id,
+            x: 0,
+            y: 0,
+            size: 'medium',
+            type: 'pc',
+            speedFeet: 30,
+            movementRemaining: 30,
+          })),
+          enemyEntities: participants.slice(1).map((participant) => ({
+            id: participant.id,
+            x: 0,
+            y: 0,
+            size: 'gargantuan',
+            type: 'monster',
+            speedFeet: 40,
+            movementRemaining: 40,
+          })),
+        }),
+    });
+    const outcome = await seatCombatEntry(
+      {
+        sessionId: SESSION_ID,
+        userId: USER_ID,
+        player: PLAYER,
+        combatants: [{ name: 'Leviathan', count: 5 }],
+        sceneSpec: synthesizeSceneSpec(SESSION_ID),
+        playerInitiativeRoll: 16,
+      },
+      deps,
+    );
+    if (!outcome) throw new Error('the fight was not seated');
+    const hostiles = outcome.combatState.participants.filter(
+      (participant) => !participant.name.startsWith(PLAYER.name),
+    );
+    const sentences =
+      outcome.seatingTranscript.match(
+        /could not fit on the battle map, so it has no place on the board\./g,
+      ) ?? [];
+    expect(sentences.length).toBeGreaterThan(0);
+    expect(sentences.length).toBeLessThan(hostiles.length);
+    expect(outcome.seatingTranscript).toMatch(
+      /Leviathan \d could not fit on the battle map, so it has no place on the board\.$/,
+    );
+  });
+
+  it('adds no board sentence when every creature is on the board', async () => {
+    const { deps } = stubDeps();
+    const outcome = await seatCombatEntry(
+      {
+        sessionId: SESSION_ID,
+        userId: USER_ID,
+        player: PLAYER,
+        combatants: [{ name: 'Geometrist', count: 1 }],
+        sceneSpec: synthesizeSceneSpec(SESSION_ID),
+        playerInitiativeRoll: 16,
+      },
+      deps,
+    );
+    expect(outcome?.seatingTranscript).not.toContain('could not fit');
   });
 
   it('persists the seating line as a system session-message row', async () => {

@@ -116,6 +116,17 @@ describe('board speed (#2016)', () => {
     expect(resolveSrdMonsterStats(null, "Will-o'-Wisp")?.speed).toBe(50);
   });
 
+  test('an SRD creature that only swims moves on its swim speed', () => {
+    // `walk: 0 ft.` used to stand still; no walk entry used to fall back to the generic 30 ft.
+    expect(resolveSrdMonsterStats(null, 'Giant Sea Horse')?.speed).toBe(40);
+    expect(resolveSrdMonsterStats(null, 'Swarm of Quippers')?.speed).toBe(40);
+    expect(resolveSrdMonsterStats(null, 'Killer Whale')?.speed).toBe(60);
+  });
+
+  test('a creature with no movement at all still stands still', () => {
+    expect(resolveSrdMonsterStats(null, 'Shrieker')?.speed).toBe(0);
+  });
+
   test('a creature that walks keeps its walking speed', () => {
     expect(resolveSrdMonsterStats(null, 'Stirge')?.speed).toBe(10);
     expect(resolveSrdMonsterStats(null, 'Bandit')?.speed).toBe(30);

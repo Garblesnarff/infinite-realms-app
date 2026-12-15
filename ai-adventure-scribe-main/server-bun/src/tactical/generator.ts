@@ -200,6 +200,32 @@ function candidates(map: TacticalMap, entity: MapEntity, desired: Point, rng: Ra
   );
 }
 
+/**
+ * #2016: a template can leave no open space wide enough for a big token (corridor is two rows
+ * tall, so a 3x3 or 4x4 creature had no candidate and was silently left off the board). Clear
+ * a footprint-sized space instead: the interior origin with the fewest walls to clear, then
+ * nearest the wanted spot, and never on top of a token already placed. Undefined only when
+ * every interior origin overlaps another token.
+ */
+function clearSpaceFor(map: TacticalMap, entity: MapEntity, desired: Point): Point | undefined {
+  const n = Math.sqrt(entityFootprint(entity).length);
+  const taken = new Set(map.entities.flatMap(entityFootprint).map(pointKey));
+  let best: { origin: Point; blocked: number; distance: number } | undefined;
+  for (let y = 1; y + n <= map.height - 1; y++)
+    for (let x = 1; x + n <= map.width - 1; x++) {
+      const footprint = entityFootprint({ ...entity, x, y });
+      if (footprint.some((c) => taken.has(pointKey(c)))) continue;
+      const blocked = footprint.filter((c) => map.cells[c.y][c.x].blocksMovement).length;
+      const distance = Math.max(Math.abs(x - desired.x), Math.abs(y - desired.y));
+      if (!best || blocked < best.blocked || (blocked === best.blocked && distance < best.distance))
+        best = { origin: { x, y }, blocked, distance };
+    }
+  if (!best) return undefined;
+  for (const c of entityFootprint({ ...entity, ...best.origin }))
+    if (map.cells[c.y][c.x].blocksMovement) map.cells[c.y][c.x] = floor();
+  return best.origin;
+}
+
 /** Hybrid deterministic builder. The spec selects intent; all coordinates remain deterministic code. */
 export function generateMap(spec: SceneSpec): TacticalMap {
   const [width, height] = dims[spec.size ?? 'medium'];
@@ -309,12 +335,14 @@ export function generateMap(spec: SceneSpec): TacticalMap {
   assignEntitySlugs([...pcs, ...enemies]);
   // Skipping occupied cells matters as much here as for enemies: every PC after the first
   // used to lose its placement silently and then be missing from the roster the DM addresses.
+  const unseated: string[] = [];
   for (const pc of pcs) {
     const positions = candidates(map, pc, { x: 1, y: 1 }, rng);
     const p = positions.find(
       (p) => !map.entities.some((e) => entityFootprint(e).some((c) => c.x === p.x && c.y === p.y)),
     );
-    if (p) placeEntity(map, { ...pc, ...p });
+    const at = p ?? clearSpaceFor(map, pc, { x: 1, y: 1 });
+    if (!at || !placeEntity(map, { ...pc, ...at })) unseated.push(pc.id);
   }
   const entry = map.entities[0] ? { x: map.entities[0].x, y: map.entities[0].y } : { x: 1, y: 1 };
   // #2514: 2-3 hostiles are placed at sensible, non-stacked distances from
@@ -350,14 +378,13 @@ export function generateMap(spec: SceneSpec): TacticalMap {
           (other) => Math.max(Math.abs(p.x - other.x), Math.abs(p.y - other.y)) >= 2,
         ),
     );
-    const originFree = (p: { x: number; y: number }) =>
-      !map.entities.some((e) => entityFootprint(e).some((c) => c.x === p.x && c.y === p.y));
-    const p = spread ?? positions.find(footprintFree) ?? positions.find(originFree);
-    if (p) {
-      placeEntity(map, { ...enemies[i], ...p });
-      placedHostiles.push({ x: p.x, y: p.y });
-    }
+    // #2016: the old last resort was any origin outside another token. Its footprint could
+    // still overlap one, which placeEntity refuses, so the creature was dropped in silence.
+    const p = spread ?? positions.find(footprintFree) ?? clearSpaceFor(map, enemies[i], desired);
+    if (p && placeEntity(map, { ...enemies[i], ...p })) placedHostiles.push({ x: p.x, y: p.y });
+    else unseated.push(enemies[i].id);
   }
+  if (unseated.length) map.unseatedEntityIds = unseated;
   // Guarantee each enemy can be reached from entry, including cellular cave islands.
   for (const enemy of map.entities.filter((e) => e.type !== 'pc'))
     if (!reachable(map, entry).has(pointKey({ x: enemy.x, y: enemy.y })))

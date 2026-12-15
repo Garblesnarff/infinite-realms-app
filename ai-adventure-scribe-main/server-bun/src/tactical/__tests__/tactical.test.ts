@@ -15,7 +15,7 @@ import { generateMap, validateGeneratedMap } from '../generator';
 import { mapToAscii } from '../serialize';
 import { buildTacticalDigest } from '../tactical-context';
 
-import type { Cell, TacticalMap } from '../types';
+import type { Cell, EntitySize, SceneSpec, TacticalMap } from '../types';
 
 const floor = (): Cell => ({
   terrain: 'floor',
@@ -319,6 +319,120 @@ describe('serialization and generator', () => {
           expect(inReach, `${environment}/${size}/${seed}`).toBe(true);
           expect(validateGeneratedMap(map).entitiesValid).toBe(true);
         }
+  });
+  // #2016 follow-up: the same walk for every token size the board knows. Returns whether the
+  // creature was seated, and checks it reaches melee within five rounds when it was.
+  const walksIntoMelee = (
+    environment: SceneSpec['environment'],
+    size: 'small' | 'medium' | 'large',
+    seed: number,
+    creatureSize: EntitySize,
+  ): void => {
+    const label = `${creatureSize} ${environment}/${size}/${seed}`;
+    const map = generateMap({
+      environment,
+      size,
+      seed,
+      pcEntities: [
+        {
+          id: 'hero',
+          x: 0,
+          y: 0,
+          size: 'medium',
+          type: 'pc',
+          speedFeet: 30,
+          movementRemaining: 30,
+        },
+      ],
+      enemyEntities: [
+        {
+          id: 'beast',
+          x: 0,
+          y: 0,
+          size: creatureSize,
+          type: 'monster',
+          speedFeet: 40,
+          movementRemaining: 40,
+        },
+      ],
+    });
+    const beast = map.entities.find((entity) => entity.id === 'beast');
+    const hero = map.entities.find((entity) => entity.id === 'hero');
+    if (!beast || !hero) throw new Error(`${label}: not seated`);
+    let inReach = getDistance(beast, hero) <= 5;
+    for (let round = 1; round <= 5 && !inReach; round += 1) {
+      resetMovement(map, 'beast');
+      const plan = planApproach(map, 'beast', 'hero', 5);
+      if (!plan) throw new Error(`${label}: no approach plan`);
+      expect(plan.pathCostFeet, label).not.toBeNull();
+      expect(moveEntity(map, 'beast', plan.destination.x, plan.destination.y).success).toBe(true);
+      inReach = plan.inReach;
+    }
+    expect(inReach, label).toBe(true);
+    expect(validateGeneratedMap(map).entitiesValid, label).toBe(true);
+  };
+  it('Large and Gargantuan enemies can always walk into melee with the hero (#2016)', () => {
+    for (const creatureSize of ['large', 'gargantuan'] as const)
+      for (const environment of [
+        'dungeon_room',
+        'tavern',
+        'forest_clearing',
+        'road',
+        'ruins',
+        'ship_deck',
+        'open_field',
+        'cave',
+      ] as const)
+        for (const size of ['small', 'medium', 'large'] as const)
+          for (const seed of [1, 2, 3, 7, 19])
+            walksIntoMelee(environment, size, seed, creatureSize);
+  });
+  it('a corridor seats every creature size and each one reaches the hero (#2016)', () => {
+    // The corridor is two rows tall: a 3x3 or 4x4 token used to have no square and was dropped.
+    for (const creatureSize of ['medium', 'large', 'huge', 'gargantuan'] as const)
+      for (const size of ['small', 'medium', 'large'] as const)
+        for (const seed of [1, 2, 3, 7, 19]) walksIntoMelee('corridor', size, seed, creatureSize);
+  });
+  it('names every creature it cannot fit instead of dropping it in silence (#2016)', () => {
+    // A 10x10 board has an 8x8 interior: at most four 4x4 tokens, and the hero takes a corner.
+    const enemies = ['g1', 'g2', 'g3', 'g4', 'g5'].map((id) => ({
+      id,
+      x: 0,
+      y: 0,
+      size: 'gargantuan' as const,
+      type: 'monster' as const,
+      speedFeet: 40,
+      movementRemaining: 40,
+    }));
+    const map = generateMap({
+      environment: 'open_field',
+      size: 'small',
+      seed: 1,
+      pcEntities: [
+        {
+          id: 'hero',
+          x: 0,
+          y: 0,
+          size: 'medium',
+          type: 'pc',
+          speedFeet: 30,
+          movementRemaining: 30,
+        },
+      ],
+      enemyEntities: enemies,
+    });
+    const placed = map.entities.map((entity) => entity.id);
+    expect(placed).toContain('hero');
+    expect(map.unseatedEntityIds?.length).toBeGreaterThan(0);
+    expect([...placed, ...(map.unseatedEntityIds ?? [])].sort()).toEqual(
+      ['g1', 'g2', 'g3', 'g4', 'g5', 'hero'].sort(),
+    );
+    expect(validateGeneratedMap(map).entitiesValid).toBe(true);
+  });
+  it('records no unseated creature when everyone fits', () => {
+    expect(generateMap({ environment: 'tavern', size: 'medium', seed: 1 }).unseatedEntityIds).toBe(
+      undefined,
+    );
   });
   it('does not dig walls for an enemy that is only waiting behind another enemy (#2016)', () => {
     // Three Medium guards in a corridor: the rear two stand behind the first, which moves on its

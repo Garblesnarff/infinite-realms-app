@@ -641,6 +641,7 @@ export function buildCombatSeatingTranscript(
   participants: CombatEntryStartParticipant[],
   player: CombatEntryPlayer,
   playerInitiativeRoll?: number,
+  unseatedIds: string[] = [],
 ): string {
   let playerNamed = false;
   let playerInitiativeLine: string | undefined;
@@ -681,7 +682,16 @@ export function buildCombatSeatingTranscript(
     return `${label}: ${roll} ${modifier} = ${participant.initiative}${playerRollNote}.`;
   });
 
-  return `⚙️ Engine: ${playerInitiativeLine ?? 'Initiative'} — ${entries.join(' ')}`;
+  // #2016: a creature the board could not fit is still in initiative; say so in plain words.
+  const unseated = ordered
+    .filter((participant) => unseatedIds.includes(participant.id))
+    .map(
+      (participant) =>
+        `${displayNameFromRoster(participant.name, [
+          rosterEntryForParticipant({ ...participant, id: participant.name }),
+        ])} could not fit on the battle map, so it has no place on the board.`,
+    );
+  return `⚙️ Engine: ${playerInitiativeLine ?? 'Initiative'} — ${[...entries, ...unseated].join(' ')}`;
 }
 
 function validatePlayerInitiativeRoll(roll: number | undefined): void {
@@ -819,7 +829,7 @@ export async function seatCombatEntry(
           }
         : undefined;
 
-    await deps.createTacticalCombatMap(
+    const board = await deps.createTacticalCombatMap(
       sessionId,
       combatState.participants,
       sceneSpec,
@@ -874,6 +884,7 @@ export async function seatCombatEntry(
       combatState.participants,
       player,
       playerInitiativeRoll,
+      (board as { unseatedEntityIds?: string[] } | null | undefined)?.unseatedEntityIds,
     );
     await deps.persistSessionMessage({
       sessionId,

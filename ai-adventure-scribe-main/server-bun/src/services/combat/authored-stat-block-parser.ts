@@ -5,7 +5,7 @@ import {
   type BossMoveEffect,
   type BossMoveSlot,
 } from './boss-moves.js';
-import { boardSpeedFeet } from './creature-board-speed.js';
+import { BOARD_SPEED_MODES, boardSpeedFeet, type BoardSpeedMode } from './creature-board-speed.js';
 
 /**
  * Parser for campaign-authored monster stat blocks.
@@ -251,30 +251,34 @@ export function parseAuthoredStatBlock(rawContent: string): ParsedStatBlock {
     return Number.isInteger(n) && n >= 0 && n <= 500 ? n : undefined;
   });
 
-  // #2016: `fly 60 ft.` with no walking speed, or `0 ft., fly 60 ft.`, moves on the fly speed.
-  // A walk number that did not parse (`600 ft., fly 60 ft.`) stays an unparsed label: only a
-  // value that starts with `fly` stands in for a missing walk speed.
-  const fly = readLabelled(
+  // #2016: `fly 60 ft.`, `swim 40 ft.` or `burrow 20 ft.` with no walking speed, or
+  // `0 ft., swim 40 ft.`, moves on that listed speed. A walk number that did not parse
+  // (`600 ft., fly 60 ft.`) stays an unparsed label: only a value that starts with a movement
+  // mode stands in for a missing walk speed.
+  const modes = BOARD_SPEED_MODES.join('|');
+  const listed = readLabelled(
     content,
     SPEED_LABELS,
     parsed.speed === undefined
-      ? `fly\\s+(${INTEGER})`
-      : `${INTEGER}\\s*(?:ft\\b\\.?|feet\\b)?\\s*,?\\s*fly\\s+(${INTEGER})`,
+      ? `(${modes})\\s+(${INTEGER})`
+      : `${INTEGER}\\s*(?:ft\\b\\.?|feet\\b)?\\s*,?\\s*(${modes})\\s+(${INTEGER})`,
   );
-  const flyFeet = fly ? Number(fly.groups[1]) : undefined;
+  const listedFeet = listed ? Number(listed.groups[2]) : undefined;
   const boardSpeed = boardSpeedFeet({
     walk: parsed.speed,
-    fly: flyFeet !== undefined && flyFeet <= 500 ? flyFeet : undefined,
+    ...(listed && listedFeet !== undefined && listedFeet <= 500
+      ? { [listed.groups[1].toLowerCase() as BoardSpeedMode]: listedFeet }
+      : {}),
   });
-  const movesOnFlySpeed = boardSpeed !== undefined && boardSpeed !== parsed.speed;
-  if (movesOnFlySpeed && parsed.speed === undefined) {
+  const movesOnListedSpeed = boardSpeed !== undefined && boardSpeed !== parsed.speed;
+  if (movesOnListedSpeed && parsed.speed === undefined) {
     parsed.unparsedLabels = parsed.unparsedLabels.filter((label) => label !== SPEED_LABELS[0]);
     record('speed', boardSpeed);
-  } else if (movesOnFlySpeed) {
+  } else if (movesOnListedSpeed) {
     parsed.speed = boardSpeed;
   }
 
-  if (parsed.speed !== undefined && !movesOnFlySpeed) {
+  if (parsed.speed !== undefined && !movesOnListedSpeed) {
     const speed = readLabelled(content, SPEED_LABELS, `${INTEGER}([^\n]*)`);
     const trailing =
       (speed?.groups[1] ?? '').split(
