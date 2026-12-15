@@ -220,6 +220,58 @@ describeWithDb('journal facts route (#318)', () => {
     expect(facts.every((fact) => fact.type !== 'atmosphere')).toBe(true);
   });
 
+  test("#1974: a person or the player's own action typed as a place or an item is not listed under Places or Items", async () => {
+    const mine = await session(aliceId, 5);
+    const player = 'I search the barn for tracks, then open the cedar box.';
+    const dm =
+      'Agatha Winter, an elderly woman who knows the Pine Barrens, watches from the porch. The Leeds barn smells of cedar and old smoke.';
+    const prompt = `CONVERSATION:\nPlayer: ${player}\nDM: ${dm}`;
+    // Shaped like a real extractor reply: the model picked these types; nothing checked them.
+    const reply = JSON.stringify({
+      memories: [
+        {
+          type: 'location',
+          content: 'I search the barn for tracks.',
+          importance: 4,
+          quote: 'I search the barn for tracks',
+        },
+        {
+          type: 'item',
+          content: 'Open the cedar box.',
+          importance: 4,
+          quote: 'open the cedar box',
+        },
+        {
+          type: 'location',
+          content: 'Agatha Winter — An elderly woman who knows the Pine Barrens.',
+          importance: 7,
+          quote: 'Agatha Winter, an elderly woman who knows the Pine Barrens',
+        },
+        {
+          type: 'location',
+          content: 'The Leeds barn smells of cedar and old smoke.',
+          importance: 5,
+          quote: 'The Leeds barn smells of cedar and old smoke',
+        },
+      ],
+    });
+    const rows = parseExtractionText(
+      reply,
+      { sessionId: mine, campaignId, characterId: aliceId, kind: 'memories', prompt },
+      'job-journal-misfiled',
+    );
+    expect(rows).toHaveLength(4);
+    await MemoryService.insert(rows, USER_ID);
+
+    const byContent = new Map((await factsOf(mine)).map((fact) => [fact.content, fact.type]));
+    expect(byContent.get('I search the barn for tracks.')).toBe('plot_point');
+    expect(byContent.get('Open the cedar box.')).toBe('plot_point');
+    expect(byContent.get('Agatha Winter — An elderly woman who knows the Pine Barrens.')).toBe(
+      'npc',
+    );
+    expect(byContent.get('The Leeds barn smells of cedar and old smoke.')).toBe('location');
+  });
+
   test("a second user's token with the first user's session id gets 404 and no facts", async () => {
     const mine = await session(aliceId, 4);
     await extract(mine, aliceId);

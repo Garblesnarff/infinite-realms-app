@@ -82,6 +82,73 @@ describe('readsAsPerson (#1974)', () => {
   });
 });
 
+describe("journalFactGroup for the model's other types (#1974 Retest Y junk entries)", () => {
+  it("files the player's own action typed as a place or an item under Plot", () => {
+    for (const line of [
+      'I search the barn for tracks.',
+      'Fire at the gaunt figure, loose a bolt…',
+      'Open the cedar box.',
+      'Take the lantern from the hook.',
+    ]) {
+      expect(journalFactGroup('location', line), line).toBe('plot_point');
+      expect(journalFactGroup('item', line), line).toBe('plot_point');
+    }
+  });
+
+  it('files a named person typed as a place or an item under People', () => {
+    for (const line of [
+      ...RETEST_X_PEOPLE,
+      'Agatha Winter — An elderly woman.',
+      'Emma Leeds is a young woman in Leeds Point.',
+      'Quillon Varr-Hesk, a cook.',
+    ]) {
+      expect(journalFactGroup('location', line), line).toBe('npc');
+      expect(journalFactGroup('item', line), line).toBe('npc');
+    }
+  });
+
+  it('keeps a place or a thing whose description names a role later in the line', () => {
+    expect(journalFactGroup('item', 'Crow Amulet is a charm the witch wore.')).toBe('item');
+    expect(journalFactGroup('location', 'Willow Creek is a village the elder founded.')).toBe(
+      'location',
+    );
+    expect(journalFactGroup('location', "Hollow Oak, a dragon's lair.")).toBe('location');
+  });
+
+  it('keeps names of places and things that start with an order word', () => {
+    expect(journalFactGroup('location', 'Fire pit behind the chapel.')).toBe('location');
+    expect(journalFactGroup('location', 'Rest Hollow, a clearing in the pines.')).toBe('location');
+    expect(journalFactGroup('location', 'Open Hand Tavern stands by the road.')).toBe('location');
+    expect(journalFactGroup('item', 'Light crossbow with a cracked stock.')).toBe('item');
+    expect(journalFactGroup('item', 'Hide armor, patched at the shoulder.')).toBe('item');
+    expect(journalFactGroup('item', 'Roll of vellum sealed with wax.')).toBe('item');
+  });
+
+  it('leaves quests as typed, a named person included', () => {
+    expect(journalFactGroup('quest', 'Find Garrick, the smith.')).toBe('quest');
+    expect(journalFactGroup('quest', RETEST_X_PEOPLE[0])).toBe('quest');
+  });
+
+  it('keeps real places, things and goals where the model put them', () => {
+    expect(
+      journalFactGroup('location', 'Leeds Point is a village on the edge of the Pine Barrens.'),
+    ).toBe('location');
+    expect(journalFactGroup('location', 'The Leeds barn smells of cedar and old smoke.')).toBe(
+      'location',
+    );
+    expect(journalFactGroup('location', "Sawyer's Inn, a tavern at the crossroads.")).toBe(
+      'location',
+    );
+    expect(journalFactGroup('item', 'A brass thimble etched with a heron.')).toBe('item');
+    expect(journalFactGroup('item', "Damaris Leeds's Pact Page, a torn sheet of vellum.")).toBe(
+      'item',
+    );
+    expect(journalFactGroup('quest', 'Find the lost ledger.')).toBe('quest');
+    expect(journalFactGroup('quest', 'Search the Leeds farm for the family bible.')).toBe('quest');
+    expect(journalFactGroup('plot_point', 'I search the barn for tracks.')).toBe('plot_point');
+  });
+});
+
 describe('groupJournalPeople (#1974 Retest X)', () => {
   const facts = RETEST_X_PEOPLE.map((content, index) => ({ id: `p${index + 1}`, content }));
 

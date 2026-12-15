@@ -187,12 +187,84 @@ function markedAsNpc(content: string): boolean {
   return name.split(' ').every((word) => /^[\p{Lu}]/u.test(word));
 }
 
+/** Leading words of LEADING_NOT_A_NAME that start a description, not the player's action. */
+const DESCRIPTION_LEADS = new Set([
+  'a',
+  'an',
+  'the',
+  'he',
+  'she',
+  'they',
+  'we',
+  'it',
+  'you',
+  'his',
+  'her',
+  'their',
+  'its',
+  'our',
+]);
+
+/**
+ * "I search the barn.", "Fire at the gaunt figure, loose a bolt…": the player's own action,
+ * which the extractor sees in the exchange and can copy as a memory. It is not a place or a
+ * thing (#1974).
+ */
+function readsAsPlayerAction(content: string): boolean {
+  const [first, second] = tokensOf(content);
+  if (!first?.isWord) return false;
+  if (first.lower === 'i') return true;
+  if (!LEADING_NOT_A_NAME.has(first.lower) || DESCRIPTION_LEADS.has(first.lower)) return false;
+  // An order goes on to its object or its way: "Fire at…", "Open the box". "Fire pit",
+  // "Light crossbow" and "Hide armor" name a place or a thing.
+  return !!second && ORDER_FOLLOWERS.has(second.lower);
+}
+
+/** Words that follow an order verb: an article, a pronoun, a preposition or an adverb of way. */
+const ORDER_FOLLOWERS = new Set(
+  `the a an my his her their our its it them him me us this that these those at to into onto on
+  upon in through toward towards from with for off out up down over under around behind across
+  along past back away inside outside`.split(/\s+/),
+);
+
+/**
+ * "Agatha Winter — An elderly woman…", "Emma Leeds is a young woman…", "Emma Leeds (NPC) — …":
+ * a named person leads the line. Stricter than readsAsPerson, for lines the model typed as a
+ * place or a thing: the role noun must come right after the article, with at most two words
+ * before it, so "Crow Amulet is a charm the witch wore." stays an item.
+ */
+function leadsWithNamedPerson(content: string): boolean {
+  if (markedAsNpc(content)) return true;
+  const name = journalPersonName(content);
+  if (name === null) return false;
+  const tokens = tokensOf(content);
+  let i = tokensOf(name).length;
+  const separator = tokens[i];
+  if (!separator) return false;
+  if (separator.isWord && separator.lower !== 'is' && separator.lower !== 'was') return false;
+  i += 1;
+  if (!DETERMINERS.has(tokens[i]?.lower ?? '')) return false;
+  for (let k = 0, j = i + 1; k < 3; k += 1, j += 1) {
+    const token = tokens[j];
+    if (!token?.isWord || DETERMINERS.has(token.lower)) return false;
+    if (isRole(token) && !isPossessive(token)) return true;
+  }
+  return false;
+}
+
 /**
  * People holds named people. An `npc` row that is an action or an event is Plot,
  * the journal group those bullets already use, so the line stays on the list.
+ * Items and Places are checked too (#1974): a line that leads with a named person
+ * ("Agatha Winter — An elderly woman.") is People, and the player's own action is Plot.
+ * Quests are left as typed: a goal is often an order ("Find Garrick, the smith.").
  */
 export function journalFactGroup(type: string, content: string): string {
-  if (type === 'npc' && !readsAsPerson(content)) return 'plot_point';
+  if (type === 'npc') return readsAsPerson(content) ? 'npc' : 'plot_point';
+  if ((type === 'item' || type === 'location') && leadsWithNamedPerson(content)) return 'npc';
+  if ((type === 'item' || type === 'location') && readsAsPlayerAction(content)) {
+    return 'plot_point';
+  }
   return type;
 }
 
