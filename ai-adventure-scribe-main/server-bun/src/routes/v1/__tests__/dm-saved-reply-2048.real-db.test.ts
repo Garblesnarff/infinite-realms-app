@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- one fixture: the seeded old session, the cut turn and the two reads. */
 /**
  * #2048: a DM reply on a resumed old session showed only after a reload, and the Breath Clock
  * moved 1/6 to 0/6 across that reload.
@@ -239,7 +240,8 @@ describeWithDb('#2048 a cut DM turn on an old session: the saved reply and clock
       expect(response.status).toBe(200);
       expect(response.headers.get('content-type') ?? '').toContain('text/event-stream');
       // The cut: the client goes away before any `done` event is read.
-      const reader = response.body!.getReader();
+      if (!response.body) throw new Error('[dm-saved-reply-2048] the stream had no body');
+      const reader = response.body.getReader();
       await reader.cancel();
 
       // The turn carries on server-side; wait (bounded) for its saved row.
@@ -282,10 +284,10 @@ describeWithDb('#2048 a cut DM turn on an old session: the saved reply and clock
     )) as { messages: Array<Record<string, unknown>>; total: number };
     expect(page.total).toBe(OCTOBER_TURN_COUNT * 2 + 2);
     const reply = page.messages.find((row) => row.id === replyId);
-    expect(reply).toBeDefined();
-    expect(Object.keys(reply!).sort()).toEqual(SAVED_REPLY_ROW_KEYS);
-    expect(reply!.speaker_type).toBe('dm');
-    expect(reply!.message).toBe(BREATH_TURN.reply.text);
+    if (!reply) throw new Error('[dm-saved-reply-2048] the reply is not in the newest rows');
+    expect(Object.keys(reply).sort()).toEqual(SAVED_REPLY_ROW_KEYS);
+    expect(reply.speaker_type).toBe('dm');
+    expect(reply.message).toBe(BREATH_TURN.reply.text);
     expect(page.messages[page.messages.length - 1]?.id).toBe(replyId);
 
     const { trackers } = (await read(`/v1/sessions/${sessionId}/trackers`)) as {
