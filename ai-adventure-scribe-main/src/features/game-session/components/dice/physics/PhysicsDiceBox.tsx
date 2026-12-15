@@ -411,7 +411,7 @@ export const PhysicsDiceBox: React.FC<Props> = ({
     scene.add(key);
     const effects = new RollMoment(scene);
     moment.current = effects;
-    const rim = new THREE.DirectionalLight(0xccddff, 0.95);
+    const rim = new THREE.DirectionalLight(0x5fa1dd, 0.45);
     rim.position.set(6, 5, -5);
     scene.add(rim);
     const tray = new DiceTray();
