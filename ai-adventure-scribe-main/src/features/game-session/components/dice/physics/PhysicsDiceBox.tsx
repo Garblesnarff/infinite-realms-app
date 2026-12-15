@@ -11,6 +11,7 @@ import { Howl } from 'howler';
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 
+import { DiceTray } from './candleTray';
 import { makeDie, symmetry, topIndex, type DieType, type Die } from './diceShapes';
 import { applySkin, tableReflection, type DiceSkin } from './diceSkins';
 
@@ -91,7 +92,7 @@ interface SimWorld {
   dieMaterial: CANNON.Material;
 }
 
-function makeSimWorld(): SimWorld {
+function makeSimWorld(halfWidth: number): SimWorld {
   const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -40, 0) });
   world.allowSleep = true;
 
@@ -118,8 +119,8 @@ function makeSimWorld(): SimWorld {
     body.quaternion.setFromEuler(0, rotationY, 0);
     world.addBody(body);
   };
-  wall(-BOUND, 0, Math.PI / 2);
-  wall(BOUND, 0, -Math.PI / 2);
+  wall(-halfWidth, 0, Math.PI / 2);
+  wall(halfWidth, 0, -Math.PI / 2);
   wall(0, -BOUND, 0);
   wall(0, BOUND, Math.PI);
   return { world, dieMaterial };
@@ -188,8 +189,12 @@ function bodyFrame(body: CANNON.Body): Frame {
  * a twelve-die roll never monopolizes the main thread while React and input
  * remain responsive. The physics world and the recorded result are unchanged.
  */
-function simulateOnceAsync(specs: RollSpec[], observeSlice?: SliceObserver): Promise<Simulation> {
-  const { world, dieMaterial } = makeSimWorld();
+function simulateOnceAsync(
+  specs: RollSpec[],
+  observeSlice?: SliceObserver,
+  halfWidth = BOUND,
+): Promise<Simulation> {
+  const { world, dieMaterial } = makeSimWorld(halfWidth);
   const bodies = makeBodies(specs, world, dieMaterial);
   const frames: Frame[][] = [];
   let step = 0;
@@ -224,10 +229,11 @@ function simulateOnceAsync(specs: RollSpec[], observeSlice?: SliceObserver): Pro
 export async function simulateTrayAsync(
   specs: RollSpec[],
   observeSlice?: SliceObserver,
+  halfWidth = BOUND,
 ): Promise<Simulation> {
-  let simulation = await simulateOnceAsync(specs, observeSlice);
+  let simulation = await simulateOnceAsync(specs, observeSlice, halfWidth);
   for (let attempt = 1; attempt < MAX_FLAT_ATTEMPTS && !simulation.flat; attempt += 1) {
-    simulation = await simulateOnceAsync(specs, observeSlice);
+    simulation = await simulateOnceAsync(specs, observeSlice, halfWidth);
   }
   return simulation;
 }
@@ -330,6 +336,7 @@ export const PhysicsDiceBox: React.FC<Props> = ({
     tracksRef.current.forEach(({ die }) => applySkin(die.mesh, skin));
   }, [skin]);
   const mountRef = useRef<HTMLDivElement>(null);
+  const halfWidthRef = useRef(BOUND);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const tracksRef = useRef<Track[]>([]);
   const waiting = useRef(false);
@@ -391,14 +398,14 @@ export const PhysicsDiceBox: React.FC<Props> = ({
     const reflection = tableReflection();
     scene.environment = reflection;
     sceneRef.current = scene;
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
-    camera.position.set(0, 8.5, 5.5);
+    const camera = new THREE.OrthographicCamera(-4, 4, 4, -4, 0.1, 100);
+    camera.position.set(0, 24, 9);
     camera.lookAt(0, 0, 0);
     scene.add(new THREE.AmbientLight(0x46506b, 0.95));
     const key = new THREE.DirectionalLight(0xf3deb0, 1.6);
     key.position.set(-4, 10, 5);
     key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.mapSize.set(512, 512);
     key.shadow.camera.near = 1;
     key.shadow.camera.far = 30;
     Object.assign(key.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 });
@@ -408,13 +415,8 @@ export const PhysicsDiceBox: React.FC<Props> = ({
     const rim = new THREE.DirectionalLight(0x5fa1dd, 0.45);
     rim.position.set(6, 5, -5);
     scene.add(rim);
-    const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(30, 30),
-      new THREE.MeshStandardMaterial({ color: 0x0c1426, roughness: 0.95 }),
-    );
-    floor.rotation.x = -Math.PI / 2;
-    floor.receiveShadow = true;
-    scene.add(floor);
+    const tray = new DiceTray();
+    scene.add(tray.group);
     soundRef.current = new Howl({
       src: ['/sounds/dice-roll.mp3', '/sounds/dice-roll.ogg'],
       volume: 0.45,
@@ -423,9 +425,23 @@ export const PhysicsDiceBox: React.FC<Props> = ({
     const onResize = () => {
       const nextWidth = mount.clientWidth || 320;
       renderer.setSize(nextWidth, height);
-      camera.aspect = nextWidth / height;
+      const aspect = nextWidth / height;
+      const halfHeight = Math.max(4, 4 / aspect);
+      camera.left = -halfHeight * aspect;
+      camera.right = -camera.left;
+      camera.top = halfHeight;
+      camera.bottom = -halfHeight;
+      halfWidthRef.current = camera.right - 0.4;
+      key.shadow.camera.left = -camera.right - 2;
+      key.shadow.camera.right = camera.right + 2;
+      key.shadow.camera.updateProjectionMatrix();
+      tray.resize(
+        camera.right * 2,
+        (halfHeight * 2 * camera.position.length()) / camera.position.y,
+      );
       camera.updateProjectionMatrix();
     };
+    onResize();
     window.addEventListener('resize', onResize);
     let previousTime: number | null = null;
     const loop = (now: number) => {
@@ -443,12 +459,15 @@ export const PhysicsDiceBox: React.FC<Props> = ({
         placeTrack(track, frame, next, track.t - index);
         if (index >= track.frames.length - 1) track.done = true;
       });
+      tray.update(now, reducedMotionRef.current, tracksRef.current);
       renderer.render(scene, camera);
     };
     rafRef.current = requestAnimationFrame(loop);
 
     return () => {
       cancelAnimationFrame(rafRef.current);
+      tray.dispose();
+      key.shadow.dispose();
       window.removeEventListener('resize', onResize);
       disposeTracks(tracksRef.current, scene);
       effects.dispose();
@@ -502,7 +521,7 @@ export const PhysicsDiceBox: React.FC<Props> = ({
     let cancelled = false;
     let watcher: number | undefined;
 
-    void (simulate ?? simulateTrayAsync)(specs)
+    void (simulate ? simulate(specs) : simulateTrayAsync(specs, undefined, halfWidthRef.current))
       .then((simulation) => {
         if (cancelled) return;
         pendingResult.current = null;
