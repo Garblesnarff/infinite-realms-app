@@ -1,5 +1,5 @@
 import { Maximize2, Minimize2 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
 import { consumeMapMoveMode, setMoveModeArmed, useMapMoveModeRequested } from './map-move-mode';
@@ -21,6 +21,8 @@ type Props = {
   /** Canvas height classes; the rail is narrower than the sheet. */
   canvasClassName?: string;
   className?: string;
+  /** Shown at the start of the toolbar row (the full-size board's title and Close, #1974). */
+  toolbarLead?: ReactNode;
 };
 
 export function TacticalMapBoard(props: Props): JSX.Element {
@@ -33,6 +35,7 @@ function TacticalMapBoardView({
   tactical,
   canvasClassName,
   className,
+  toolbarLead,
 }: Props & { tactical: TacticalMapState }): JSX.Element | null {
   const { map, animation, request, degradeLine, aoeTemplate, setAoeTemplate } = tactical;
   const { state: combatState } = useCombat();
@@ -197,7 +200,13 @@ function TacticalMapBoardView({
       )}
       aria-label="Tactical combat"
     >
-      <div className="flex items-center justify-end gap-2 px-3 py-2 text-sm text-infinite-gold">
+      <div
+        className={cn(
+          'flex items-center gap-2 px-3 py-2 text-sm text-infinite-gold',
+          toolbarLead ? 'justify-between' : 'justify-end',
+        )}
+      >
+        {toolbarLead}
         <div className="flex gap-2">
           {aoeTemplate?.state === 'player-pending' && (
             <Button size="sm" onClick={confirmAoE}>

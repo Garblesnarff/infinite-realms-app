@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useRef } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
 
 import { setFightBoardExpanded, useFightBoardExpanded } from './fight-board-state';
 import { RegionMapOffer } from '../../story-map/RegionMapOffer';
@@ -22,6 +22,52 @@ const TERRAIN_INK: Record<string, string> = {
   pit: '#1d1409',
   obscured: '#9a8a6a',
 };
+
+/**
+ * Smallest square, in CSS px, at which the rail board is readable: below it the token letters
+ * (drawn at max(10px, 55% of a square)) no longer fit inside a token (#1973 item 4c).
+ */
+const RAIL_BOARD_MIN_SQUARE_PX = 18;
+
+/**
+ * Whether the closed rail tile has room for a readable board. It decides only while the board is
+ * drawn, from the canvas's own box: the rail's height follows its content, so the button cannot
+ * tell how much room a board would get. It watches the board's wrapper, so a canvas that mounts
+ * again (after the board's own Collapse and Expand) or grows or shrinks is measured again. After
+ * the window resizes, the board is tried again.
+ */
+function useRailBoardReadable(
+  map: { width: number; height: number } | null | undefined,
+): [React.RefCallback<HTMLDivElement>, boolean] {
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const [readable, setReadable] = useState(true);
+  const mapWidth = map?.width ?? 0;
+  const mapHeight = map?.height ?? 0;
+  useEffect(() => {
+    if (readable) return;
+    const retry = (): void => setReadable(true);
+    window.addEventListener('resize', retry);
+    return () => window.removeEventListener('resize', retry);
+  }, [readable]);
+  useEffect(() => {
+    setReadable(true);
+  }, [mapWidth, mapHeight]);
+  useEffect(() => {
+    if (!box || !readable || mapWidth === 0 || mapHeight === 0) return;
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      const canvas = box.querySelector('canvas');
+      if (!canvas) return;
+      const r = canvas.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) return;
+      if (Math.min(r.width / mapWidth, r.height / mapHeight) < RAIL_BOARD_MIN_SQUARE_PX)
+        setReadable(false);
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [box, readable, mapWidth, mapHeight]);
+  return [setBox, readable];
+}
 
 /**
  * The chat-mode map: the same tactical map data as the battle grid, drawn as a parchment
@@ -119,8 +165,25 @@ export const GameLeftPanel: React.FC<GameLeftPanelProps> = memo(
     // section, so a key handler on the section never heard Escape. While the board is open at
     // full size, Escape anywhere closes it, and focus moves into the board on open.
     const boardRef = useRef<HTMLElement>(null);
+    // On close, focus goes back to the control that opened the board. The rail's own open button
+    // unmounts while the board is open (focus is then on the body), so its replacement takes focus.
+    const wasOpenRef = useRef(false);
+    const openerRef = useRef<HTMLElement | null>(null);
+    useEffect(() => {
+      if (mapExpanded || !wasOpenRef.current) return;
+      wasOpenRef.current = false;
+      const opener = openerRef.current;
+      openerRef.current = null;
+      if (opener?.isConnected) opener.focus();
+      else boardRef.current?.querySelector<HTMLElement>('[data-board-opener]')?.focus();
+    }, [mapExpanded]);
     useEffect(() => {
       if (!mapExpanded) return;
+      wasOpenRef.current = true;
+      openerRef.current =
+        document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+          ? document.activeElement
+          : null;
       boardRef.current?.focus();
       const onKeyDown = (event: KeyboardEvent): void => {
         if (event.key === 'Escape') setFightBoardExpanded(false);
@@ -130,6 +193,7 @@ export const GameLeftPanel: React.FC<GameLeftPanelProps> = memo(
     }, [mapExpanded]);
     const tactical = useTacticalMapContext();
     const inCombat = useOptionalCombat()?.state.isInCombat ?? false;
+    const [railBoardBox, railBoardReadable] = useRailBoardReadable(tactical?.map);
     // #1884: out of a fight, a campaign with a story map offers it here.
     const storyMapCampaignId = useSessionStoryMapCampaign();
     if (isCollapsed) return null;
@@ -161,24 +225,61 @@ export const GameLeftPanel: React.FC<GameLeftPanelProps> = memo(
           </>
         ) : (
           <>
-            <h2 className="font-heading font-bold">Map</h2>
-            {showBattleGrid && tactical?.map ? (
-              <>
+            {/* Open, the title and Close sit in the board's own toolbar row, so the board takes
+                the rest of the dialog's height (#1974). */}
+            {!(mapExpanded && showBattleGrid && tactical?.map) && (
+              <h2 className="font-heading font-bold">Map</h2>
+            )}
+            {showBattleGrid && tactical?.map && !mapExpanded && !railBoardReadable ? (
+              // Too little room in the rail for readable squares: a clear way to the full board
+              // instead of a tiny map (#1973 item 4c).
+              <div ref={railBoardBox} className="flex min-h-0 flex-1 flex-col justify-center">
+                <button
+                  type="button"
+                  data-board-opener
+                  className="ir-brass-btn min-h-11 rounded px-4 font-semibold"
+                  onClick={() => setFightBoardExpanded(true)}
+                >
+                  Open the board
+                </button>
+              </div>
+            ) : showBattleGrid && tactical?.map ? (
+              <div
+                ref={mapExpanded ? undefined : railBoardBox}
+                className="flex min-h-0 flex-1 flex-col"
+              >
                 <TacticalMapBoard
                   sessionId={sessionId}
+                  toolbarLead={
+                    mapExpanded ? (
+                      <div className="flex min-w-0 flex-1 items-center justify-between gap-3 text-[#f6e3b8]">
+                        <h2 className="font-heading text-base font-bold">Map</h2>
+                        <button
+                          type="button"
+                          className="min-h-11 underline"
+                          onClick={() => setFightBoardExpanded(false)}
+                        >
+                          Close full map
+                        </button>
+                      </div>
+                    ) : undefined
+                  }
                   className="flex min-h-0 flex-1 flex-col"
                   canvasClassName={
                     mapExpanded ? 'h-full min-h-0 flex-1' : 'h-0 min-h-16 flex-1 basis-0'
                   }
                 />
-                <button
-                  type="button"
-                  className="min-h-11 underline"
-                  onClick={() => setFightBoardExpanded(!mapExpanded)}
-                >
-                  {mapExpanded ? 'Close full map' : 'Open full map →'}
-                </button>
-              </>
+                {!mapExpanded && (
+                  <button
+                    type="button"
+                    data-board-opener
+                    className="min-h-11 underline"
+                    onClick={() => setFightBoardExpanded(true)}
+                  >
+                    Open full map →
+                  </button>
+                )}
+              </div>
             ) : showBattleGrid ? (
               <p>Map unavailable</p>
             ) : (
