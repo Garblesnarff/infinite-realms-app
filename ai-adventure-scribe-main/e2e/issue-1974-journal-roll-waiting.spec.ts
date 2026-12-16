@@ -33,6 +33,8 @@ test('the open Journal says a roll is waiting and gives it back at 1920x959', as
 
   const note = page.getByText('A roll is waiting.');
   await expect(note).toBeVisible();
+  // The note is a status, so a screen reader hears that a roll is waiting.
+  await expect(page.getByRole('status').filter({ hasText: 'A roll is waiting.' })).toBeVisible();
   const show = page.getByRole('button', { name: 'Show the roll' });
   await expect(show).toBeVisible();
   // A full-size target, its words whole, and on top where the player sees it.
@@ -62,6 +64,15 @@ test('the open Journal says a roll is waiting and gives it back at 1920x959', as
   const roll = request.getByRole('button').first();
   await expect(roll).toBeVisible();
   await roll.click({ trial: true });
+  // Focus follows the roll: the drawer closed under the player's focus, so it must not fall to
+  // the page. It lands inside the roll card for a keyboard or screen-reader player.
+  expect(
+    await page.evaluate(() => {
+      const card = document.querySelector("[data-testid='dice-roll-request']");
+      return !!card && card.contains(document.activeElement);
+    }),
+    'keyboard focus is inside the roll card after "Show the roll"',
+  ).toBe(true);
 });
 
 test('the open Journal shows no roll note when no roll waits at 1920x959', async ({ page }) => {
