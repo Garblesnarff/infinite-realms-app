@@ -409,6 +409,31 @@ if ! FETCH_ERR=$(git fetch --quiet origin main 2>&1); then
 fi
 record_state fetch ok ""
 
+# One cooldown across all unsafe checkout reasons. Never send status output.
+skip_checkout() {
+  local now last=0 stamp="$STATE_DIR/checkout-skip"
+  echo "$(ts) Skipping: $1"
+  [ "$NOTIFY" = 1 ] || return 0
+  now=$(date +%s)
+  if [ -s "$stamp" ]; then read -r last < "$stamp"; fi
+  if (( now - last < 3600 )); then return 0; fi
+  if "$GH_BIN" issue comment "$RUN_ISSUE" --repo "$RUN_REPO" --body "Deploy skipped: $1" >/dev/null; then
+    echo "$now" > "$stamp"
+  else
+    echo "$(ts) Could not post checkout alarm" >&2
+  fi
+}
+
+branch=$(git symbolic-ref --quiet --short HEAD || echo detached)
+if [ "$branch" != main ]; then
+  skip_checkout "checkout is on \`$branch\` instead of main"
+  exit 0
+fi
+if ! changes=$(git status --porcelain) || [ -n "$changes" ]; then
+  skip_checkout "main checkout is dirty or unreadable"
+  exit 0
+fi
+
 NEW_HEAD=$(git rev-parse origin/main)
 
 if [[ "$PREV_HEAD" == "$NEW_HEAD" ]]; then
@@ -431,7 +456,7 @@ fi
 # Not overridable by --deploy-now: refusing to reset away local commits is a
 # safety property, not a convenience.
 if ! git merge-base --is-ancestor "$PREV_HEAD" "$NEW_HEAD"; then
-  echo "$(ts) Skipping: local HEAD ($PREV_HEAD) is not an ancestor of origin/main ($NEW_HEAD). Push local commits or rebase."
+  skip_checkout "local HEAD is not an ancestor of origin/main"
   exit 0
 fi
 

@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Real git checkout, no provider, production or GitHub traffic.
+set -euo pipefail
+ops=$(cd "$(dirname "$0")/.." && pwd)
+d=$(mktemp -d)
+trap 'rm -rf "$d"' EXIT
+export DEPLOY_REPO_DIR="$d/app" DEPLOY_STATE_DIR="$d/state" DEPLOY_GH_BIN="$d/gh"
+export DEPLOY_ALERT_FILE="$d/log" DEPLOY_ALERTS_ENV="$d/no-env" HTTP_ALARM_LOGS="$d/missing"
+export HTTP_ALARM_CURL="$d/curl" posts="$d/posts" tip=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+export live=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+touch "$posts"
+cat > "$d/gh" <<'STUB'
+#!/usr/bin/env bash
+case "$*" in
+  "issue comment 229 "*) echo "$*" >> "$posts" ;;
+  *comments*) echo "${markers:-[]}" ;;
+  *commits/main*) echo "$tip" ;;
+  *compare*) echo "${relation:-ahead}" ;;
+  "run list "*"--workflow ci.yml --event push --branch main --commit $tip "*) echo "${ci:-success}" ;;
+  *) exit 1 ;;
+esac
+STUB
+echo 'echo "{\"commit\":\"$live\"}"' > "$d/curl"
+chmod +x "$d/gh" "$d/curl"
+git init -qb main "$d/app"
+cd "$d/app"
+echo a > private-name
+git add private-name
+git -c user.name=test -c user.email=test@example.org commit -qm base
+git remote add origin .
+git fetch -q origin main
+git switch -qc docs/incident
+bash "$ops/auto-deploy.sh" --dry-run
+test ! -s "$posts"
+bash "$ops/auto-deploy.sh"
+grep -q docs/incident "$posts"
+git switch -q main
+echo b >> private-name
+bash "$ops/auto-deploy.sh"
+test "$(wc -l < "$posts")" -eq 1
+echo 1 > "$d/state/checkout-skip"
+bash "$ops/auto-deploy.sh"
+grep -q dirty "$posts"
+if grep -q private-name "$posts"; then exit 1; fi
+git -c user.name=test -c user.email=test@example.org commit -qam local
+git remote set-url origin "$d/origin"
+git init -q --bare -b main "$d/origin"
+git push -q origin HEAD~:refs/heads/main
+echo 1 > "$d/state/checkout-skip"
+bash "$ops/auto-deploy.sh"
+grep -q 'not an ancestor' "$posts"
+
+alarm() { HTTP_ALARM_NOW=$1 bash "$ops/http-alarm.sh"; }
+: > "$posts"
+alarm 10000
+alarm 12700
+ci=failure alarm 12701
+markers='[{"created_at":"1970-01-01T03:30:00Z","body":"run M2 started"}]' alarm 12702
+test ! -s "$posts"
+alarm 12703
+alarm 18000
+test "$(wc -l < "$posts")" -eq 1
+grep -q 'Deploy alarm' "$posts"
+live=$tip alarm 19000
+alarm 20000
+alarm 22701
+test "$(wc -l < "$posts")" -eq 2
+echo 'PASS checkout and deploy lag alarms'
