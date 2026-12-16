@@ -298,7 +298,9 @@ for (const width of [1280, 390]) {
     expect(badgeChip.badgeTop).toBeGreaterThanOrEqual(badgeChip.chipTop - 0.5);
     expect(badgeChip.badgeBottom).toBeLessThanOrEqual(badgeChip.chipBottom + 0.5);
     expect(badgeChip.badgeText).toBe('Unconscious');
-    expect(badgeChip.chipWidth).toBe(92);
+    // #1606 pinned the chip at 92px; from 700px it still is. Below 700px the chips are 112px
+    // wide (#1973, strategist decision of 12-15), and the badge must still fit inside, as above.
+    expect(badgeChip.chipWidth).toBe(width >= 700 ? 92 : 112);
     // The word stays whole on one line, at the 12px minimum (#228).
     expect(badgeChip.wordHeight).toBeLessThanOrEqual(badgeChip.wordLineHeight * 1.5);
     expect(badgeChip.wordFontSize).toBeGreaterThanOrEqual(12);
