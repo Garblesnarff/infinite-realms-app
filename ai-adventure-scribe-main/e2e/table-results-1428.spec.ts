@@ -1,9 +1,21 @@
 import { expect, test } from '@playwright/test';
 
+import config from '../playwright.config';
+
+// Same base as every other layout spec: TABLE_LAYOUT_BASE_URL, else the harness server in the
+// Playwright config. Joining the env value as a string broke when it was unset or held a page URL.
+const servers = Array.isArray(config.webServer) ? config.webServer : [config.webServer];
+const layoutUrl =
+  process.env.TABLE_LAYOUT_BASE_URL ??
+  servers.find((server) => server?.url?.includes('/e2e/game-panel-layout.html'))?.url;
+if (!layoutUrl) throw new Error('The layout web server is not configured');
+const harness = (search = ''): string =>
+  new URL(`/e2e/table-results-1428.html${search}`, layoutUrl).toString();
+
 for (const width of [1280, 390]) {
   test(`result cards fit ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(`${process.env.TABLE_LAYOUT_BASE_URL}/e2e/table-results-1428.html`);
+    await page.goto(harness());
     await expect(page.getByTestId('engine-result-card')).toHaveCount(9);
     await expect(page.getByText('Spell attack: d20', { exact: false }).first()).toBeVisible();
     const cards = page.getByTestId('engine-result-card');
@@ -91,9 +103,7 @@ for (const width of [1280, 390]) {
 }
 
 test('hides target numbers in visual cards and accessible sentences', async ({ page }) => {
-  await page.goto(
-    `${process.env.TABLE_LAYOUT_BASE_URL}/e2e/table-results-1428.html?targets=hidden`,
-  );
+  await page.goto(harness('?targets=hidden'));
   const cards = page.getByTestId('engine-result-card');
   await expect(cards).toHaveCount(9);
   await expect(cards.nth(0)).not.toContainText('AC 11');
@@ -105,7 +115,7 @@ test('hides target numbers in visual cards and accessible sentences', async ({ p
 for (const width of [1280, 390]) {
   test(`target save fits ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(`${process.env.TABLE_LAYOUT_BASE_URL}/e2e/table-results-1428.html?save=true`);
+    await page.goto(harness('?save=true'));
     const card = page.getByTestId('spell-target-save-card');
     await expect(card).toBeVisible();
     await expect(card.getByRole('heading')).toHaveText('Captain Sarah Reeves must save');

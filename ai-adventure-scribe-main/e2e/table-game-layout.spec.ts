@@ -271,11 +271,31 @@ for (const mode of ['explore', 'combat'] as const) {
         document.body.appendChild(swatch);
         const parchment = getComputedStyle(swatch).backgroundColor;
         swatch.remove();
+        // #1937 paints the composer as a parchment gradient from 1280 px (ir-table-screen.css,
+        // "6. The composer"), so its background-color is transparent there. Measure the text
+        // against every opaque surface: the background colour and each gradient stop.
+        const surfaces = (element: Element): string[] => {
+          const style = getComputedStyle(element);
+          return [
+            style.backgroundColor,
+            ...(style.backgroundImage.match(/rgba?\([^)]*\)/g) ?? []),
+          ].filter((color) => !/^rgba\([^)]*,\s*0\)$/.test(color));
+        };
+        const composerSurfaces = surfaces(composer);
+        // A stop in a colour form the rgb() reader does not parse would be skipped, so fail
+        // instead of measuring fewer surfaces.
+        const unreadStop = /(oklch|oklab|lch|lab|hsla?|hwb|color|color-mix)\(/.test(
+          getComputedStyle(composer).backgroundImage,
+        );
         return {
-          composer: ratio(
-            getComputedStyle(input).color,
-            getComputedStyle(composer).backgroundColor,
-          ),
+          composer:
+            composerSurfaces.length && !unreadStop
+              ? Math.min(
+                  ...composerSurfaces.map((surface) =>
+                    ratio(getComputedStyle(input).color, surface),
+                  ),
+                )
+              : 0,
           ledger: ratio(getComputedStyle(label).color, getComputedStyle(ledger).backgroundColor),
           seal: ratio(getComputedStyle(seal).color, getComputedStyle(seal).backgroundColor),
           detail: ratio(getComputedStyle(detail).color, getComputedStyle(ledger).backgroundColor),
