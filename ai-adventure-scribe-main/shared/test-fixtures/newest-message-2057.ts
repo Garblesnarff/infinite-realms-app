@@ -66,8 +66,8 @@ export function longSessionRows(): LongSessionRow[] {
 }
 
 /**
- * The page the route returns for `offset` and `limit`: offset counts from the newest row, and the
- * page comes back oldest-first.
+ * The page the route returns for `offset` and `limit`: offset counts from the newest row, the page
+ * comes back oldest-first, and a page past the end has total 0.
  */
 export function routePage<Row>(
   rows: readonly Row[],
@@ -75,5 +75,7 @@ export function routePage<Row>(
   limit: number,
 ): { messages: Row[]; total: number } {
   const newestFirst = [...rows].reverse();
-  return { messages: newestFirst.slice(offset, offset + limit).reverse(), total: rows.length };
+  const messages = newestFirst.slice(offset, offset + limit).reverse();
+  // The route reads `total` from count(*) OVER() on the page's rows: a page past the end has none.
+  return { messages, total: messages.length > 0 ? rows.length : 0 };
 }

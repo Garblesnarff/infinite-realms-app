@@ -98,7 +98,7 @@ describeWithDb(
 
     it('the route pages the session exactly as the fixture model the client tests use', async () => {
       expect(LONG_SESSION_ROW_COUNT).toBeGreaterThan(NEWEST_CHECK_PAGE_SIZE);
-      for (const offset of [0, NEWEST_CHECK_PAGE_SIZE]) {
+      for (const offset of [0, NEWEST_CHECK_PAGE_SIZE, NEWEST_CHECK_PAGE_SIZE * 2]) {
         const page = await readPage(offset, NEWEST_CHECK_PAGE_SIZE);
         const model = routePage(rows, offset, NEWEST_CHECK_PAGE_SIZE);
         expect(page.total).toBe(model.total);

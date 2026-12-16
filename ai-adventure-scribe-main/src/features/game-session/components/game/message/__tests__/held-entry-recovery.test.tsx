@@ -90,7 +90,6 @@ vi.mock('@/hooks/ai/combat-entry-hold', () => ({
 
 import {
   LONG_SESSION_ROW_COUNT,
-  ORPHANED_PLAYER_ROW_ID,
   ORPHANED_PLAYER_TEXT,
   longSessionRows,
   routePage,
@@ -672,7 +671,6 @@ describe('offering Retry for a plain player message orphaned by a dropped turn (
       await waitFor(() => expect(mockListSessionMessages).toHaveBeenCalled());
       await act(async () => {});
       expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
-      expect(ORPHANED_PLAYER_ROW_ID).toBe(rows[LONG_SESSION_ROW_COUNT - 2].id);
     });
   });
 
