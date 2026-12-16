@@ -165,7 +165,7 @@ describe('a whole monster', () => {
     expect(half.currentHp).toBe(13);
   });
 
-  test('authored (bible) hit points scale like any other block: solo is quartered, four is verbatim (#2062)', () => {
+  test('a block with authored hit points scales like any other: solo is quartered, four is verbatim (#2062)', () => {
     const solo = scaleMonsterForParty({
       rawMaxHp: 32,
       rawCurrentHp: 32,
@@ -176,7 +176,7 @@ describe('a whole monster', () => {
     expect(solo.maxHp).toBe(8);
     expect(solo.currentHp).toBe(8);
     expect(solo.scaling.rawMaxHp).toBe(32);
-    expect(solo.attackProfile?.attacks[0]?.damageDice).not.toBe('5d6');
+    expect(solo.attackProfile?.attacks[0]).toMatchObject({ damageDice: '1d6', damageBonus: 1 });
 
     const four = scaleMonsterForParty({
       rawMaxHp: 32,
