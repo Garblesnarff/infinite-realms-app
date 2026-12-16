@@ -112,6 +112,30 @@ describe('advanceNpcTurns', () => {
     });
   });
 
+  // #2043 review: a creature the board could not seat stays in initiative but takes no action.
+  it('a creature the board could not seat ends its turn with no action, and the DM is told', async () => {
+    const player = participant('p1', 'player');
+    const npc = participant('npc1', 'monster');
+    const { intents, dependencies } = harness([npc, player], 'npc1', (intent, live) => {
+      if (intent.type === 'end_turn') live.currentParticipant = player;
+      return { currentParticipant: live.currentParticipant };
+    });
+    const facts: string[] = [];
+
+    await advanceNpcTurns('encounter-1', 'user-1', {
+      ...dependencies,
+      isUnseated: async (_state, actorId) => actorId === 'npc1',
+      recordTurnFact: async (_sessionId, fact) => {
+        facts.push(fact);
+      },
+    });
+
+    expect(intents.map((intent) => intent.type)).toEqual(['end_turn']);
+    expect(facts).toEqual([
+      'npc1 has no place on the battle map, so it cannot reach anyone and takes no action this turn.',
+    ]);
+  });
+
   it('runs the NPC after a faster player turn and stops when the player is current', async () => {
     const player = participant('p1', 'player');
     const npc = participant('npc1', 'monster');

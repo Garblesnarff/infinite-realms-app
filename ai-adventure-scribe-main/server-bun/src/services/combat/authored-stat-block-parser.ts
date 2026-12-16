@@ -251,25 +251,48 @@ export function parseAuthoredStatBlock(rawContent: string): ParsedStatBlock {
     return Number.isInteger(n) && n >= 0 && n <= 500 ? n : undefined;
   });
 
+  // Where a speed value ends: the next stat label on the same line (`, AC: 14`).
+  const nextLabel = new RegExp(
+    labelPattern([
+      ...HP_LABELS,
+      ...AC_LABELS,
+      ...SPEED_LABELS,
+      ...SIZE_LABELS,
+      ...INITIATIVE_LABELS,
+      ...CR_LABELS,
+      ...ATTACK_LABELS,
+      ...DAMAGE_LABELS,
+      ...RESIST_LABELS,
+      ...IMMUNE_LABELS,
+      ...VULN_LABELS,
+    ]),
+    'i',
+  );
   // #2016: `fly 60 ft.`, `swim 40 ft.` or `burrow 20 ft.` with no walking speed, or
   // `0 ft., swim 40 ft.`, moves on that listed speed. A walk number that did not parse
   // (`600 ft., fly 60 ft.`) stays an unparsed label: only a value that starts with a movement
   // mode stands in for a missing walk speed.
   const modes = BOARD_SPEED_MODES.join('|');
+  // Other listed movement (`climb 20 ft.,`) may come before a board mode.
+  const otherModes = `(?:[a-z]+\\s+${INTEGER}\\s*(?:ft\\b\\.?|feet\\b)?\\s*,?\\s*)*?`;
   const listed = readLabelled(
     content,
     SPEED_LABELS,
     parsed.speed === undefined
-      ? `(${modes})\\s+(${INTEGER})`
-      : `${INTEGER}\\s*(?:ft\\b\\.?|feet\\b)?\\s*,?\\s*(${modes})\\s+(${INTEGER})`,
+      ? `${otherModes}(?:${modes})\\s+${INTEGER}[^\n]*`
+      : `${INTEGER}\\s*(?:ft\\b\\.?|feet\\b)?\\s*,?\\s*${otherModes}(?:${modes})\\s+${INTEGER}[^\n]*`,
   );
-  const listedFeet = listed ? Number(listed.groups[2]) : undefined;
-  const boardSpeed = boardSpeedFeet({
-    walk: parsed.speed,
-    ...(listed && listedFeet !== undefined && listedFeet <= 500
-      ? { [listed.groups[1].toLowerCase() as BoardSpeedMode]: listedFeet }
-      : {}),
-  });
+  // #2043 review: every listed mode goes to `boardSpeedFeet`, as on the SRD path, so
+  // `swim 40 ft., fly 60 ft.` moves on fly 60 and not on the first mode written.
+  const listedSpeeds: Partial<Record<BoardSpeedMode, number>> = {};
+  const listedText = listed ? (listed.raw.split(nextLabel)[0] ?? '') : '';
+  for (const [, mode = '', feet] of listedText.matchAll(
+    new RegExp(`\\b(${modes})\\s+(${INTEGER})`, 'gi'),
+  )) {
+    const key = mode.toLowerCase() as BoardSpeedMode;
+    if (Number(feet) <= 500 && listedSpeeds[key] === undefined) listedSpeeds[key] = Number(feet);
+  }
+  const boardSpeed = boardSpeedFeet({ walk: parsed.speed, ...listedSpeeds });
   const movesOnListedSpeed = boardSpeed !== undefined && boardSpeed !== parsed.speed;
   if (movesOnListedSpeed && parsed.speed === undefined) {
     parsed.unparsedLabels = parsed.unparsedLabels.filter((label) => label !== SPEED_LABELS[0]);
@@ -280,25 +303,7 @@ export function parseAuthoredStatBlock(rawContent: string): ParsedStatBlock {
 
   if (parsed.speed !== undefined && !movesOnListedSpeed) {
     const speed = readLabelled(content, SPEED_LABELS, `${INTEGER}([^\n]*)`);
-    const trailing =
-      (speed?.groups[1] ?? '').split(
-        new RegExp(
-          labelPattern([
-            ...HP_LABELS,
-            ...AC_LABELS,
-            ...SPEED_LABELS,
-            ...SIZE_LABELS,
-            ...INITIATIVE_LABELS,
-            ...CR_LABELS,
-            ...ATTACK_LABELS,
-            ...DAMAGE_LABELS,
-            ...RESIST_LABELS,
-            ...IMMUNE_LABELS,
-            ...VULN_LABELS,
-          ]),
-          'i',
-        ),
-      )[0] ?? '';
+    const trailing = (speed?.groups[1] ?? '').split(nextLabel)[0] ?? '';
     const discarded = trailing.replace(/^\s*(?:ft\b\.?|feet\b)?\s*/i, '').trim();
     if (discarded && !/^[*.,;\s]+$/.test(discarded)) {
       parsed.warnings.push(
