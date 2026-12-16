@@ -100,3 +100,83 @@ test('a rail tall enough keeps the board, with readable squares, at 1920x1600', 
     .click();
   await expect(openFull).toBeFocused();
 });
+
+test('a rail too short at 1280x720 offers "Open the board" and the full board reads', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await stubFight(page);
+  await page.goto(new URL('/e2e/issue-1973-fight-layout.html', layoutUrl).toString());
+  const tile = page.getByTestId('table-map-tile');
+  const open = tile.getByRole('button', { name: 'Open the board' });
+  await expect(open).toBeVisible({ timeout: 120_000 });
+  // No tiny map beside it, and a full-size target with its words whole.
+  await expect(tile.locator('canvas')).toHaveCount(0);
+  const box = (await open.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(
+    await open.evaluate(
+      (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+    ),
+  ).toBe(true);
+
+  // At this height the rail column scrolls, so the button can sit below the fold. A player gets
+  // to it by scrolling or by keyboard, and it ends up fully inside the window.
+  await open.focus();
+  await expect(open).toBeFocused();
+  const placed = (await open.boundingBox())!;
+  expect(placed.y).toBeGreaterThanOrEqual(0);
+  expect(placed.y + placed.height).toBeLessThanOrEqual(720);
+
+  // The full board has the whole window and reads: squares of at least 18 px.
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'Tactical map' });
+  await expect(dialog).toBeVisible();
+  const canvas = dialog.locator('canvas');
+  await expect(canvas).toBeVisible();
+  const square = await canvas.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return Math.min(r.width / 12, r.height / 8);
+  });
+  expect(square).toBeGreaterThanOrEqual(18);
+  const dialogBox = (await dialog.boundingBox())!;
+  expect(dialogBox.y).toBeGreaterThanOrEqual(0);
+  expect(dialogBox.y + dialogBox.height).toBeLessThanOrEqual(720);
+  await dialog.getByRole('button', { name: 'Close full map' }).click();
+  await expect(open).toBeFocused();
+});
+
+test('a rail that grows without a window resize measures again at 1920x959', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 959 });
+  await stubFight(page);
+  await page.goto(new URL('/e2e/issue-1973-fight-layout.html', layoutUrl).toString());
+  const tile = page.getByTestId('table-map-tile');
+  const open = tile.getByRole('button', { name: 'Open the board' });
+  await expect(open).toBeVisible({ timeout: 120_000 });
+  await expect(tile.locator('canvas')).toHaveCount(0);
+
+  // The window stays 1920x959. The left rail gets 420 px of width and its tile 420 px of height,
+  // as when a panel beside it closes: it grows for a reason other than a window resize. The
+  // button must not stay: the rail now has room for a readable board.
+  await page.addStyleTag({
+    content: `
+      .ir-ts-game-grid { grid-template-columns: 420px minmax(0, 1fr) 342px !important; }
+      [data-testid='table-map-tile'] { min-height: 420px !important; }
+    `,
+  });
+  const canvas = tile.locator('canvas');
+  await expect(canvas).toBeVisible();
+  await expect(open).toHaveCount(0);
+  // The canvas fits itself to its box after it mounts, so read the squares once it has settled.
+  await expect
+    .poll(
+      () =>
+        canvas.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return Math.min(r.width / 12, r.height / 8);
+        }),
+      { timeout: 10_000 },
+    )
+    .toBeGreaterThanOrEqual(18);
+  await expect(open).toHaveCount(0);
+});

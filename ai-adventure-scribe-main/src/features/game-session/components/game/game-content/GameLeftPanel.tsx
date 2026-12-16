@@ -34,7 +34,9 @@ const RAIL_BOARD_MIN_SQUARE_PX = 18;
  * drawn, from the canvas's own box: the rail's height follows its content, so the button cannot
  * tell how much room a board would get. It watches the board's wrapper, so a canvas that mounts
  * again (after the board's own Collapse and Expand) or grows or shrinks is measured again. After
- * the window resizes, the board is tried again.
+ * the window resizes, the board is tried again. While the button shows, the same wrapper is
+ * watched: if it grows past the size it settled at, for any reason (a card above it folds, a
+ * panel opens or closes), the board is tried again and the canvas measure decides once more.
  */
 function useRailBoardReadable(
   map: { width: number; height: number } | null | undefined,
@@ -52,6 +54,24 @@ function useRailBoardReadable(
   useEffect(() => {
     setReadable(true);
   }, [mapWidth, mapHeight]);
+  // The button's wrapper is as large as the board's wrapper would be (both fill the tile), so it
+  // tells when the tile has grown for a reason other than a window resize (#2060 review).
+  useEffect(() => {
+    if (readable || !box || typeof ResizeObserver === 'undefined') return;
+    let settled: { width: number; height: number } | null = null;
+    const observer = new ResizeObserver(() => {
+      const { width, height } = box.getBoundingClientRect();
+      if (width === 0 || height === 0) return;
+      // The first reading is the size the button settled at; only growth after it retries.
+      if (!settled) {
+        settled = { width, height };
+        return;
+      }
+      if (width > settled.width + 1 || height > settled.height + 1) setReadable(true);
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [box, readable]);
   useEffect(() => {
     if (!box || !readable || mapWidth === 0 || mapHeight === 0) return;
     if (typeof ResizeObserver === 'undefined') return;
