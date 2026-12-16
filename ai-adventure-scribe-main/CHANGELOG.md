@@ -2,6 +2,35 @@
 
 All notable changes to this project will be documented in this file. See [Conventional Commits](https://www.conventionalcommits.org/) for commit guidelines.
 
+## [0.68.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.67.0...v0.68.0) (2026-12-16)
+
+
+### Features
+
+* **dice:** light a walnut tray with oxblood felt and contact shadows ([#93](https://github.com/Garblesnarff/infinite-realms-app/issues/93)) ([1dfa186](https://github.com/Garblesnarff/infinite-realms-app/commit/1dfa186f72ebd6f2c416c8db4a9d92a429fa382e))
+* **dice:** reflect warm and cool highlights in brass and enamel ([#93](https://github.com/Garblesnarff/infinite-realms-app/issues/93)) ([850185f](https://github.com/Garblesnarff/infinite-realms-app/commit/850185fcd89100f13e9fea340be3361532101923))
+
+
+### Bug Fixes
+
+* **campaign:** a starter copy shows the template story through wholePremise ([#1974](https://github.com/Garblesnarff/infinite-realms-app/issues/1974)) ([4091ab1](https://github.com/Garblesnarff/infinite-realms-app/commit/4091ab18f53a57e2b96163cccd3f5b5eafb5b97d))
+* **combat:** name the opportunity attack; a declared move keeps the turn ([#2047](https://github.com/Garblesnarff/infinite-realms-app/issues/2047)) ([f35d935](https://github.com/Garblesnarff/infinite-realms-app/commit/f35d93529a5645426cd15b65301783d4636ce45f))
+* **combat:** one speed rule for authored blocks; an unseated creature takes no turn ([e9db082](https://github.com/Garblesnarff/infinite-realms-app/commit/e9db0825297e7ece4b79b73079898f1eadbbf8a0))
+* **dm:** never show tool-call markup in a DM reply; shadow-count player-voice lines ([#2046](https://github.com/Garblesnarff/infinite-realms-app/issues/2046)) ([83336fc](https://github.com/Garblesnarff/infinite-realms-app/commit/83336fc54f0107ffffa510211cdb6dcff90b356a))
+* **game-session:** read the newest messages first in the newest-message check ([82f582c](https://github.com/Garblesnarff/infinite-realms-app/commit/82f582c3c297e89cf90fc0a8bf4ff6b106d01492))
+* **game-session:** show a saved DM reply when the turn ends without it ([c8a377a](https://github.com/Garblesnarff/infinite-realms-app/commit/c8a377a77e6f68b6ad2c0f666d851836b5e7bdf7))
+* **game:** 112px initiative chips below 700px so a large fight header fits a phone ([#1973](https://github.com/Garblesnarff/infinite-realms-app/issues/1973)) ([3ffeb05](https://github.com/Garblesnarff/infinite-realms-app/commit/3ffeb05541a5b7023f42689bc11809c0c9c3cb55))
+* **game:** dim the table behind the fight entry card ([#1973](https://github.com/Garblesnarff/infinite-realms-app/issues/1973)) ([1696100](https://github.com/Garblesnarff/infinite-realms-app/commit/16961008f7be24146caae664d6dac5b1ca50d04e))
+* **game:** taller full-size board; 'Open the board' when the rail is too small ([#1973](https://github.com/Garblesnarff/infinite-realms-app/issues/1973), [#1974](https://github.com/Garblesnarff/infinite-realms-app/issues/1974)) ([6c550e6](https://github.com/Garblesnarff/infinite-realms-app/commit/6c550e6d813f5e6d0bc73b6fd8d5b0e8162ce447))
+* **game:** the Journal scrolls and sits above a plain roll tray ([#1974](https://github.com/Garblesnarff/infinite-realms-app/issues/1974)) ([e4bf781](https://github.com/Garblesnarff/infinite-realms-app/commit/e4bf781cbd83ab6ff12842e6d119c5b509e659d6))
+* **journal:** a person or the player's action typed as a place or an item is regrouped ([#1974](https://github.com/Garblesnarff/infinite-realms-app/issues/1974)) ([1c14576](https://github.com/Garblesnarff/infinite-realms-app/commit/1c145767587c9991c061bf346e47624c88ea27f7))
+* **story-map:** the opening scene always places the hero at a known start place ([#2018](https://github.com/Garblesnarff/infinite-realms-app/issues/2018)) ([259c53f](https://github.com/Garblesnarff/infinite-realms-app/commit/259c53fcdb0fd7174f31a0a895587dee65f1a0d8))
+
+
+### Tests
+
+* **e2e:** bring 12 stale Table layout cases up to date ([#1973](https://github.com/Garblesnarff/infinite-realms-app/issues/1973)) ([d4474a1](https://github.com/Garblesnarff/infinite-realms-app/commit/d4474a14e4be19a59728f1e73b28df4aaf470987))
+
 ## [0.67.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.66.1...v0.67.0) (2026-12-15)
 
 
