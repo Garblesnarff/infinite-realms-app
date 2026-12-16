@@ -1314,6 +1314,41 @@ describeWithDb('a player can leave a fight the end guard is holding open (#2580)
     expect(await consumeDmTacticalFacts(sessionId)).toContain('The Scholar flees the fight.');
   });
 
+  test('#2047: a move that leaves the fight says so in its result, so the client ends the turn', async () => {
+    await executeCombatIntent(
+      encounterId,
+      { type: 'disengage', actorId: heroId, expectedVersion: 1 },
+      userId,
+      'player',
+      Date.now(),
+      'action_bar',
+    );
+    const leaving = (await executeCombatIntent(
+      encounterId,
+      { type: 'move', actorId: heroId, x: 0, y: 4 },
+      userId,
+      'player',
+      Date.now(),
+      'action_bar',
+      'I disengage and run for the door',
+    )) as { applied?: boolean; exit?: unknown };
+    expect(leaving).toMatchObject({ applied: true, exit: 'fled' });
+  });
+
+  test('#2047: a plain move on the board reports no exit, so the turn stays with the player', async () => {
+    const step = (await executeCombatIntent(
+      encounterId,
+      { type: 'move', actorId: heroId, x: 3, y: 4 },
+      userId,
+      'player',
+      Date.now(),
+      'action_bar',
+      'I step back',
+    )) as { applied?: boolean; interrupted?: boolean; exit?: unknown };
+    expect(step).toMatchObject({ applied: true });
+    expect(step.exit).toBeUndefined();
+  });
+
   test('an explicit player flee is recorded (#749)', async () => {
     // Out of reach, so the case measures the exit and not a dice-dependent opportunity attack.
     await setGap(3);
@@ -1523,4 +1558,213 @@ describeWithDb('a player can leave a fight the end guard is holding open (#2580)
 
     expect(await encounterRow()).toMatchObject({ status: 'completed' });
   });
+
+  /**
+   * #2047: a level-1 hero fled The Jersey Devil and the parting blow read "The Jersey Devil
+   * attacks The Furnace-Born" with no attack name, for 121. The creature's normal swing read
+   * "attacks ... with strike".
+   *
+   * The seat is built by the real producers, in the order `startCombat` runs them: the bible's
+   * stat block is parsed into the campaign index, the stat ladder resolves it, and the party
+   * scaler sizes it for a party of one. The block is The Jersey Devil's own (infinite-realms-clean,
+   * campaign-ideas/Completed/Horror/curse-of-the-jersey-devil, stat block 10), cut to the lines the
+   * seat reads. Its HP is authored, so the seat keeps the authored numbers as written.
+   *
+   * Then the same die, pinned, is rolled twice: once on the creature's own turn, once as the
+   * reaction to the flee. Both must be the same attack: the same name, to-hit, dice and damage.
+   */
+  const JERSEY_DEVIL_BLOCK = [
+    '### 10. The Jersey Devil (CR 12)',
+    '(CR 12). Fiend. **HP:** 180, **AC:** 18.',
+    '**Attack:** +7 to hit, 10d10 piercing',
+    '**Speed:** 40',
+    '**Size:** huge',
+  ].join('\n');
+  const HERO_LEVEL_ONE_MAX_HP = 40;
+  const HERO_HP_WHEN_FLEEING = 34;
+
+  /** Seat the fixture's hostile as The Jersey Devil, from the real producers, party size 1. */
+  const seatJerseyDevil = async () => {
+    const [{ buildCampaignMonsterIndex }, { resolveCombatantStats }, { scaleMonsterForParty }] =
+      await Promise.all([
+        importWithRealDb(() => import('../combat/campaign-monster-index.js')),
+        importWithRealDb(() => import('../combat/combatant-stat-resolution.js')),
+        importWithRealDb(() => import('../combat/party-scaling.js')),
+      ]);
+    const index = buildCampaignMonsterIndex(campaignId, [
+      { entityName: 'The Jersey Devil', chunkType: 'monster', content: JERSEY_DEVIL_BLOCK },
+    ]);
+    const monster = resolveCombatantStats(index, null, 'The Jersey Devil');
+    if (!monster?.attackProfile) throw new Error('the bible block did not resolve');
+    // `startCombat`'s rule, read off the same fields: authored bible HP is used as written.
+    const bibleAuthoredHp =
+      monster.source === 'campaign' && !monster.filledFromFallback.includes('maxHp');
+    const seat = scaleMonsterForParty({
+      rawMaxHp: monster.maxHp,
+      rawCurrentHp: monster.maxHp,
+      attackProfile: monster.attackProfile,
+      partySize: 1,
+      skipPartyScale: bibleAuthoredHp,
+    });
+    await db
+      .update(combatParticipants)
+      .set({
+        name: 'The Jersey Devil',
+        armorClass: monster.armorClass,
+        maxHp: seat.maxHp,
+        speed: 40,
+        monsterAttack: seat.attackProfile,
+      })
+      .where(eq(combatParticipants.id, swarmId));
+    await db
+      .update(combatParticipantStatus)
+      .set({ currentHp: seat.currentHp, maxHp: seat.maxHp })
+      .where(eq(combatParticipantStatus.participantId, swarmId));
+    // A level-1 hero, already hurt (34 of 40), as in the report. A blow at full HP is clamped.
+    await db.update(characters).set({ level: 1 }).where(eq(characters.id, characterId));
+    await db
+      .update(characterStats)
+      .set({ maxHitPoints: HERO_LEVEL_ONE_MAX_HP, currentHitPoints: HERO_HP_WHEN_FLEEING })
+      .where(eq(characterStats.characterId, characterId));
+    await db
+      .update(combatParticipants)
+      .set({ maxHp: HERO_LEVEL_ONE_MAX_HP })
+      .where(eq(combatParticipants.id, heroId));
+    await db
+      .update(combatParticipantStatus)
+      .set({ currentHp: HERO_HP_WHEN_FLEEING, maxHp: HERO_LEVEL_ONE_MAX_HP })
+      .where(eq(combatParticipantStatus.participantId, heroId));
+    // The token stays the fixture's, five feet from the hero: size and speed are not inputs to
+    // the attack, and reach is the stored attack's 5 ft either way.
+    return seat;
+  };
+
+  /** The creature's own turn: the weapon the NPC turn runner picks, through the attack intent. */
+  const devilTurnAttack = async () => {
+    const { getDefaultCombatWeapon } = await importWithRealDb(
+      () => import('../combat/equipped-loadout.js'),
+    );
+    await executeCombatIntent(
+      encounterId,
+      { type: 'end_turn', actorId: heroId },
+      userId,
+      'player',
+      Date.now(),
+      'action_bar',
+    );
+    const [devilRow] = await db
+      .select()
+      .from(combatParticipants)
+      .where(eq(combatParticipants.id, swarmId));
+    const weapon = await getDefaultCombatWeapon(devilRow);
+    return (await executeCombatIntent(
+      encounterId,
+      {
+        type: 'attack',
+        actorId: swarmId,
+        targetId: heroId,
+        weaponId: weapon.id,
+        expectedVersion: await encounterVersion(),
+      },
+      userId,
+      'dm',
+      Date.now(),
+    )) as Record<string, unknown>;
+  };
+
+  /** The hero's character rows are shared by every test in this file: put them back. */
+  const restoreHeroLevel = async () => {
+    await db.update(characters).set({ level: 3 }).where(eq(characters.id, characterId));
+    await db
+      .update(characterStats)
+      .set({ maxHitPoints: HERO_MAX_HP, currentHitPoints: HERO_MAX_HP })
+      .where(eq(characterStats.characterId, characterId));
+  };
+
+  for (const [label, die] of [
+    ['an ordinary hit', 0.5],
+    ['a critical hit', 0.999],
+  ] as const) {
+    test(`#2047: The Jersey Devil's opportunity attack is its stored attack (${label})`, async () => {
+      try {
+        const seat = await seatJerseyDevil();
+        const stored = seat.attackProfile!.attacks[0];
+        // The seat itself: one authored attack, used as written for a party of one.
+        expect(stored).toMatchObject({
+          name: 'strike',
+          attackBonus: 7,
+          damageDice: '10d10',
+          damageBonus: 0,
+          damageType: 'piercing',
+          ranged: false,
+        });
+
+        randomSpy(die);
+        const fled = (await flee()) as {
+          opportunityAttack: Record<string, unknown>;
+          engineRows?: Array<{ text?: string }>;
+        };
+        const reaction = fled.opportunityAttack;
+        // One melee attack, one damage roll: the stored attack, named, at its own to-hit.
+        expect(reaction).toMatchObject({
+          attackerName: 'The Jersey Devil',
+          weaponName: 'strike',
+          hit: true,
+          attackBonus: 7,
+          isCritical: die === 0.999,
+        });
+        const damage = Number(reaction.finalDamage);
+        expect(await heroHp()).toBe(Math.max(0, HERO_HP_WHEN_FLEEING - damage));
+        // Inside the range of the creature's normal attack: 10d10, doubled on a critical. An
+        // ordinary hit on a player is also held to half the player's maximum per blow.
+        if (die === 0.5) {
+          expect(damage).toBe(Math.min(60, Math.floor(HERO_LEVEL_ONE_MAX_HP / 2)));
+        } else {
+          expect(damage).toBeGreaterThanOrEqual(20);
+          expect(damage).toBeLessThanOrEqual(200);
+        }
+        // The flee's engine line names the attack and shows the roll, like any other attack line.
+        const fleeText = JSON.stringify(fled.engineRows ?? []);
+        expect(fleeText).toContain('The Jersey Devil rolled');
+        expect(fleeText).toContain('against The Scholar with strike');
+        expect(fleeText).toContain(die === 0.999 ? 'CRITICAL HIT' : '— HIT');
+        if (die === 0.999) {
+          // SRD 5.1 Instant Death: 200 at 34 HP leaves 166, past the 40 HP maximum. The line
+          // has to say so, not only that the hero did not get away.
+          expect(reaction).toMatchObject({ targetNewHp: 0, targetIsDead: true });
+          expect(fleeText).toContain('The Scholar is now at 0 HP and is dead.');
+          expect(fleeText).toContain('The Scholar did not get away; they are dead.');
+          expect(fleeText).not.toContain('they are downed');
+        } else {
+          expect(reaction).toMatchObject({ targetIsDead: false, targetIsConscious: true });
+        }
+      } finally {
+        await restoreHeroLevel();
+      }
+    });
+
+    test(`#2047: the same die on The Jersey Devil's own turn does the same damage (${label})`, async () => {
+      try {
+        await seatJerseyDevil();
+        randomSpy(die);
+        const own = await devilTurnAttack();
+        expect(own).toMatchObject({
+          hit: true,
+          attackBonus: 7,
+          damageType: 'piercing',
+          isCritical: die === 0.999,
+        });
+        const damage = Number(own.finalDamage);
+        if (die === 0.5) {
+          expect(damage).toBe(Math.min(60, Math.floor(HERO_LEVEL_ONE_MAX_HP / 2)));
+        } else {
+          // A critical on a hero below full HP is not held to half their maximum (hp-mechanics.ts):
+          // that is the rule that let the reported parting blow reach 121. It is the same here.
+          expect(damage).toBe(200);
+        }
+      } finally {
+        await restoreHeroLevel();
+      }
+    });
+  }
 });

@@ -54,6 +54,16 @@ type PlayerExitOutcome = {
     attackerName?: string;
     hit?: boolean;
     finalDamage?: number;
+    /** The attack the creature swung (#2047). Absent on a result written before it was sent. */
+    weaponName?: string;
+    d20?: number;
+    attackBonus?: number;
+    totalAttackRoll?: number;
+    targetAC?: number;
+    isCritical?: boolean;
+    targetNewHp?: number;
+    targetIsConscious?: boolean;
+    targetIsDead?: boolean;
   } | null;
 };
 
@@ -427,6 +437,18 @@ function formatPlayerExitParts(
           finalDamage: isFiniteNumber(opportunityAttack.finalDamage)
             ? opportunityAttack.finalDamage
             : 0,
+          // #2047: the same name, roll and critical flag an ordinary attack line shows.
+          ...(typeof opportunityAttack.weaponName === 'string' && opportunityAttack.weaponName
+            ? { weaponResolution: { resolved: opportunityAttack.weaponName } }
+            : {}),
+          d20: opportunityAttack.d20,
+          attackBonus: opportunityAttack.attackBonus,
+          totalAttackRoll: opportunityAttack.totalAttackRoll,
+          targetAC: opportunityAttack.targetAC,
+          isCritical: opportunityAttack.isCritical,
+          targetNewHp: opportunityAttack.targetNewHp,
+          targetIsConscious: opportunityAttack.targetIsConscious,
+          targetIsDead: opportunityAttack.targetIsDead,
         },
         roster,
         { targetHp: true },
@@ -441,7 +463,9 @@ function formatPlayerExitParts(
         ? `⚙️ Engine: ${actor} yielded.`
         : outcome.exit === 'withdrew'
           ? `⚙️ Engine: ${actor} withdrew from combat.`
-          : `⚙️ Engine: ${actor} did not get away; they are downed.`;
+          : opportunityAttack?.targetIsDead === true
+            ? `⚙️ Engine: ${actor} did not get away; they are dead.`
+            : `⚙️ Engine: ${actor} did not get away; they are downed.`;
   parts.push({
     line: exitLine,
     card: {
@@ -455,7 +479,9 @@ function formatPlayerExitParts(
             ? `${actor} yielded`
             : outcome.exit === 'withdrew'
               ? `${actor} withdrew from combat`
-              : `${actor} did not get away; downed`,
+              : opportunityAttack?.targetIsDead === true
+                ? `${actor} did not get away; dead`
+                : `${actor} did not get away; downed`,
     },
   });
   return parts;
