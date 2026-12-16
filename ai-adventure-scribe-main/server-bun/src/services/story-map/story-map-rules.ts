@@ -4,6 +4,7 @@
  */
 
 import { inSameZone } from '../../../../shared/story-map-zone';
+import { generateAssetKey } from '../../../../src/utils/asset-key';
 
 export interface MapPlace {
   placeKey: string;
@@ -249,4 +250,53 @@ export function normalizeDmPlace(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
   return trimmed === '' || trimmed.toLowerCase() === 'null' ? null : trimmed;
+}
+
+/**
+ * #2018: the campaign's authored start place, for an opening scene whose DM reply gave no place
+ * or one that is not a place key.
+ *
+ * Rule: the first place, in bible order, of the zone the DM named (by zone key or zone name, e.g.
+ * "Leeds Point" or "leeds-point"); when the DM named no zone, the first place of the first zone.
+ * A DM value that is a place's name rather than its key ("The Sawyer's Inn") is that place.
+ *
+ * Bible order: story_map_places stores no order column, but the ingest layout (`layoutPlaces` in
+ * tools/lore-keeper-ingest/src/story-map.ts) gives each zone, in bible order, one grid cell,
+ * row-major, and lays the zone's places out in bible order, row-major, inside it. Cells do not
+ * overlap, so the order reads back from x/y: zone A comes before zone B when all of A lies above
+ * B (an earlier grid row), else when A starts further left (the same row); inside a zone, by y
+ * then x. Places with no zone are laid out last, so they come last here too.
+ */
+export function authoredStartPlace(places: MapPlace[], hint: unknown): MapPlace | null {
+  if (places.length === 0) return null;
+  const key = typeof hint === 'string' ? generateAssetKey(hint) : '';
+  const named = key ? places.find((place) => place.placeKey === key) : undefined;
+  if (named) return named;
+
+  const zones = new Map<string | null, MapPlace[]>();
+  for (const place of places) {
+    const group = zones.get(place.zoneKey) ?? [];
+    group.push(place);
+    zones.set(place.zoneKey, group);
+  }
+  const byLayout = (a: MapPlace, b: MapPlace): number => a.y - b.y || a.x - b.x;
+  const firstOf = (group: MapPlace[]): MapPlace => [...group].sort(byLayout)[0];
+
+  if (key && zones.has(key)) return firstOf(zones.get(key) as MapPlace[]);
+
+  const bounds = (group: MapPlace[]): { minY: number; maxY: number; minX: number } => ({
+    minY: Math.min(...group.map((place) => place.y)),
+    maxY: Math.max(...group.map((place) => place.y)),
+    minX: Math.min(...group.map((place) => place.x)),
+  });
+  const zoned = [...zones.entries()].filter(([zoneKey]) => zoneKey !== null);
+  if (zoned.length === 0) return firstOf(places);
+  const [, firstZone] = zoned.sort(([, a], [, b]) => {
+    const boxA = bounds(a);
+    const boxB = bounds(b);
+    if (boxA.maxY < boxB.minY) return -1;
+    if (boxB.maxY < boxA.minY) return 1;
+    return boxA.minX - boxB.minX;
+  })[0];
+  return firstOf(firstZone);
 }
