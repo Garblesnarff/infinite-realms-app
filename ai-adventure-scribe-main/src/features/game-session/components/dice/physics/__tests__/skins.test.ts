@@ -29,3 +29,21 @@ it('changes the real die finish without changing its orientation, labels or disc
     spy.mockRestore();
   }
 });
+
+it('preserves highlight radiance above white and a dark horizon in the generated environment', () => {
+  const reflection = tableReflection();
+  try {
+    expect(reflection.type).toBe(THREE.HalfFloatType);
+    const { width, height, data } = reflection.image;
+    if (!(data instanceof Uint16Array)) throw new Error('Missing half-float reflection data');
+    const radiance = (x: number, y: number, channel: number): number =>
+      THREE.DataUtils.fromHalfFloat(data[(y * width + x) * 4 + channel]);
+    const row = Math.floor(height * 0.67);
+    const samples = Array.from({ length: width }, (_, x) => radiance(x, row, 0));
+    expect(Math.max(...samples)).toBeGreaterThan(1);
+    expect(Math.min(...samples)).toBeLessThan(1);
+    expect(radiance(0, height / 2, 0)).toBeCloseTo(radiance(width - 1, height / 2, 0), 2);
+  } finally {
+    reflection.dispose();
+  }
+});
