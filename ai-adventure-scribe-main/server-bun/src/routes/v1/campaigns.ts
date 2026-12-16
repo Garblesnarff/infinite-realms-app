@@ -20,6 +20,7 @@ import { logger } from '../../lib/logger.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { planRateLimit } from '../../middleware/rate-limit.js';
 import { CampaignService, type CampaignListRow } from '../../services/campaign-service.js';
+import { isStarterCopy } from '../../services/starter-copy.js';
 
 import type { Campaign } from '../../../../db/schema/index';
 
@@ -181,10 +182,20 @@ export const campaignsRoutes = new Elysia({ prefix: '/v1/campaigns' })
    */
   .put(
     '/:id',
-    async ({ params, body, user }) => {
+    async ({ params, body, user, set }) => {
       const payload = body as UpdateCampaignBody;
 
       try {
+        // #1974: the story of a starter copy is the template's. A stored description would be
+        // saved and then not shown, so refuse the write and say why.
+        if (payload.description !== undefined && (await isStarterCopy(params.id))) {
+          set.status = 422;
+          return {
+            error:
+              'The story of a starter campaign comes from its template and cannot be changed here.',
+            code: 'BUSINESS_LOGIC_ERROR',
+          };
+        }
         const updated = await CampaignService.update(params.id, (user as AuthUser).userId, {
           name: payload.name,
           description: payload.description,
