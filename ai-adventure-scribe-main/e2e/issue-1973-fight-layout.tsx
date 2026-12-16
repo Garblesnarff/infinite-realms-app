@@ -107,7 +107,16 @@ function Fixture(): React.JSX.Element {
       type: 'UPDATE_CAMPAIGN',
       payload: {
         name: 'Abyssal Descent',
-        description: 'Find the basalt path',
+        // ?objective=long: a starter copy's stored story, about 500 characters (#1974): the
+        // Journal Objective must be readable in full.
+        description:
+          params.get('objective') === 'long'
+            ? 'A caving trip goes wrong when the rope gives way and the party falls into a cave system no map shows. ' +
+              'The walls are basalt, the water runs warm, and something moves in the dark below the ledge. ' +
+              'Old marks on the stone point down, not up. The players must uncover who carved them, why the ' +
+              'tunnels were sealed, and what still waits at the bottom, before their light runs out and the ' +
+              'only way out is through. END-OF-OBJECTIVE'
+            : 'Find the basalt path',
         difficulty_level: 'medium',
       },
     });

@@ -303,7 +303,7 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
                 )}
 
               {!overStory && tableDrawerOpen && !isFallen && (
-                <div className="absolute inset-y-0 right-0 z-50 w-[min(90vw,380px)] overflow-hidden bg-[#0b1120] shadow-2xl">
+                <div className="absolute inset-y-0 right-0 z-[51] w-[min(90vw,380px)] overflow-hidden bg-[#0b1120] shadow-2xl [&>*]:h-full">
                   {rightPanel}
                 </div>
               )}
