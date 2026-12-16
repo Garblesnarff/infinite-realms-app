@@ -7,10 +7,16 @@
  * @module server/services/campaign-service
  */
 
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
 
 import { db } from '../../../db/client';
-import { campaigns, type Campaign, type NewCampaign } from '../../../db/schema/index';
+import {
+  campaigns,
+  gameSessions,
+  starterCampaigns,
+  type Campaign,
+  type NewCampaign,
+} from '../../../db/schema/index';
 import { InternalServerError, NotFoundError } from '../lib/errors.js';
 
 export type CampaignListRow = Omit<
@@ -97,6 +103,40 @@ export class CampaignService {
         templateVersion: true,
         thumbnailUrl: true,
       },
+    });
+  }
+
+  /**
+   * #1974: a starter campaign's story for the player's own copy of it. "Play as" copies the
+   * template premise into campaigns.description once, so an old copy keeps a story the re-ingest
+   * has since replaced. A copy is a campaign with a session whose starter_campaign_id is set; it
+   * shows the template's current premise. Callers pass only campaigns the user owns.
+   */
+  static async withStarterStory<T extends { id: string; description: string | null }>(
+    rows: T[],
+  ): Promise<T[]> {
+    if (rows.length === 0) return rows;
+    const stories = await db
+      .selectDistinctOn([gameSessions.campaignId], {
+        campaignId: gameSessions.campaignId,
+        premise: starterCampaigns.premise,
+      })
+      .from(gameSessions)
+      .innerJoin(starterCampaigns, eq(starterCampaigns.id, gameSessions.starterCampaignId))
+      .where(
+        and(
+          inArray(
+            gameSessions.campaignId,
+            rows.map((row) => row.id),
+          ),
+          isNotNull(gameSessions.starterCampaignId),
+        ),
+      )
+      .orderBy(gameSessions.campaignId, desc(gameSessions.createdAt));
+    const byCampaign = new Map(stories.map((story) => [story.campaignId, story.premise]));
+    return rows.map((row) => {
+      const premise = byCampaign.get(row.id);
+      return premise ? { ...row, description: premise } : row;
     });
   }
 

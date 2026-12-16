@@ -15,6 +15,7 @@ import React from 'react';
 
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
+import { wholePremise } from '@/pages/campaign-story-preview';
 
 /**
  * Props for CampaignCard
@@ -54,7 +55,7 @@ const CampaignCard: React.FC<CampaignCardProps> = ({ campaign, onSelect, classNa
     <h3 className="font-semibold text-lg mb-1 break-words">{campaign.name}</h3>
     {campaign.description && (
       <p className="text-sm text-muted-foreground whitespace-pre-line break-words">
-        {campaign.description}
+        {wholePremise(campaign.description)}
       </p>
     )}
   </Card>
