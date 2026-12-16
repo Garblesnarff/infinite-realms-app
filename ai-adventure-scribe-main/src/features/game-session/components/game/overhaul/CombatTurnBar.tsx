@@ -204,7 +204,7 @@ export const CombatTurnBar: React.FC<CombatTurnBarProps> = ({
             data-testid="combat-turn-pip"
             data-state={actor.state}
             className={cn(
-              'ir-tent-card inline-flex h-[30px] w-[30px] min-w-[30px] shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold [body.ir-table-look_&]:h-auto [body.ir-table-look_&]:w-[92px] [body.ir-table-look_&]:min-w-[92px] [body.ir-table-look_&]:flex-col [body.ir-table-look_&]:rounded [body.ir-table-look_&]:px-2 [body.ir-table-look_&]:py-1',
+              'ir-tent-card inline-flex h-[30px] w-[30px] min-w-[30px] shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold [body.ir-table-look_&]:h-auto [body.ir-table-look_&]:w-[112px] [body.ir-table-look_&]:min-w-[112px] min-[700px]:[body.ir-table-look_&]:w-[92px] min-[700px]:[body.ir-table-look_&]:min-w-[92px] [body.ir-table-look_&]:flex-col [body.ir-table-look_&]:rounded [body.ir-table-look_&]:px-2 [body.ir-table-look_&]:py-1',
               actor.isPlayer ? 'ir-tent-card--player' : 'ir-tent-card--foe',
               actor.state === 'now' && 'ir-tent-card--current',
               actor.isPlayer ? 'border-infinite-gold' : 'border-infinite-teal',
@@ -213,7 +213,9 @@ export const CombatTurnBar: React.FC<CombatTurnBarProps> = ({
                 'bg-infinite-gold text-slate-950 outline outline-2 outline-offset-2 outline-foreground',
               actor.state === 'waiting' && 'bg-black/40 text-white/70',
               actor.state === 'down' && 'bg-red-950/60 text-red-300/80 line-through',
-              // #1606: the dying chip keeps its 92px width; narrower padding fits the badge.
+              // #1606: the dying chip keeps its fixed width (92px from 700px, 112px below, where the
+              // wider chips keep a long initiative row to fewer header lines, #1973); narrower
+              // padding fits the badge.
               tableLook &&
                 actorIsDying(actor, actor.id === summary.active.id ? playerDown : false) &&
                 '[body.ir-table-look_&]:px-1',
