@@ -91,6 +91,11 @@ vi.mock('@/lib/logger', () => ({
   default: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
 vi.mock('@/lib/auth-gate', () => ({ waitForAuth: vi.fn().mockResolvedValue(undefined) }));
+// #2048: these turns fail with no reply saved on the server.
+vi.mock('../saved-dm-reply', () => ({
+  readSavedDmReply: vi.fn().mockResolvedValue(null),
+  waitForSavedDmReply: vi.fn().mockResolvedValue(null),
+}));
 vi.mock('@/features/game-session/components/game/session/SessionValidator', () => ({
   useSessionValidator: () => mockValidateSession,
 }));
@@ -453,9 +458,7 @@ describe('attack wait status in the composer (#2536)', () => {
     // 2. Turn resolution
     await act(async () => {
       finishTurn?.(
-        dmReplyFromGetAIResponse(
-          '⚙️ Engine: Warhammer vs Skeleton — HIT! 8 bludgeoning damage.',
-        ),
+        dmReplyFromGetAIResponse('⚙️ Engine: Warhammer vs Skeleton — HIT! 8 bludgeoning damage.'),
       );
       for (let index = 0; index < 8; index += 1) await Promise.resolve();
     });
