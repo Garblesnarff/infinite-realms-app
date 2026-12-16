@@ -89,6 +89,13 @@ vi.mock('@/hooks/ai/combat-entry-hold', () => ({
 }));
 
 import {
+  LONG_SESSION_ROW_COUNT,
+  ORPHANED_PLAYER_ROW_ID,
+  ORPHANED_PLAYER_TEXT,
+  longSessionRows,
+  routePage,
+} from '../../../../../../../shared/test-fixtures/newest-message-2057';
+import {
   STORY_SAVE_ROLL,
   storyDmBody,
   storySaveAnswerBody,
@@ -159,12 +166,17 @@ function renderHandler(updateGameSessionState = vi.fn().mockResolvedValue(undefi
   return { view, tree, updateGameSessionState };
 }
 
-/** The server's history: `rows` in order; a page read returns the slice asked for. */
-function serverNewest(rows: Array<{ id: string; speaker_type: string }>): void {
+/**
+ * The server's history: `rows` oldest first. A page read returns what the real route returns
+ * (#2057: offset counts from the newest row; `newest-message-2057.real-db.test.ts` checks this
+ * model against the route).
+ */
+function serverNewest<Row extends { id: string; speaker_type: string }>(
+  rows: readonly Row[],
+): void {
   mockListSessionMessages.mockImplementation(
     async (_sessionId: string, offset = 0, limit = 50) => ({
-      messages: rows.slice(offset, offset + limit),
-      total: rows.length,
+      ...routePage(rows, offset, limit),
       hasMore: false,
     }),
   );
@@ -487,9 +499,10 @@ describe('resuming a turn the combat-entry popup was holding when the page reloa
     renderHandler();
 
     await waitFor(() => expect(mockGetAIResponse).toHaveBeenCalledTimes(1));
-    // The recovery-time newest re-read (2 history reads) plus the send-time guard
-    // re-read (2 more) — the turn is only sent while the player's row is still newest.
-    expect(order).toEqual(['check', 'history', 'history', 'history', 'history', 'turn']);
+    // The recovery-time newest re-read plus the send-time guard re-read, one history read each
+    // (#2057: the newest page carries the total, so no separate count read) — the turn is only
+    // sent while the player's row is still newest.
+    expect(order).toEqual(['check', 'history', 'history', 'turn']);
   });
 
   it('leaves a session alone whose last message is the DM reply', async () => {
@@ -608,6 +621,59 @@ describe('offering Retry for a plain player message orphaned by a dropped turn (
     await Promise.resolve();
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     expect(mockGetAIResponse).not.toHaveBeenCalled();
+  });
+
+  describe(`on a long session (${LONG_SESSION_ROW_COUNT} rows, #2057)`, () => {
+    const rows = longSessionRows();
+
+    beforeEach(() => {
+      contextState.messages = rows.map((row) => ({
+        id: row.id,
+        sender: row.speaker_type,
+        text: row.message,
+        context: row.context ?? undefined,
+      }));
+      serverNewest(rows);
+    });
+
+    it('offers Retry when the unanswered player message is the newest turn', async () => {
+      renderHandler();
+      const retry = await screen.findByRole('button', { name: 'Retry' });
+      expect(retry).toBeTruthy();
+      // The check read the newest page, not the oldest rows.
+      expect(mockListSessionMessages).toHaveBeenCalledWith(SESSION_ID, 0, 50);
+      expect(mockGetAIResponse).not.toHaveBeenCalled();
+    });
+
+    it('Retry answers that message once, without a duplicate player save', async () => {
+      renderHandler();
+      fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+      await waitFor(() => expect(mockGetAIResponse).toHaveBeenCalledTimes(1));
+      expect(mockGetAIResponse.mock.calls[0][0]).toEqual(
+        expect.arrayContaining([expect.objectContaining({ text: ORPHANED_PLAYER_TEXT })]),
+      );
+      expect(
+        mockSendMessage.mock.calls.filter(([message]) => message.sender === 'player'),
+      ).toHaveLength(0);
+    });
+
+    it('offers nothing when the server already has a DM reply after it', async () => {
+      serverNewest([
+        ...rows,
+        {
+          id: 'dm-after-orphan',
+          speaker_type: 'dm',
+          message: 'The door opens.',
+          timestamp: '2026-10-14T20:30:00.000Z',
+          context: null,
+        },
+      ]);
+      renderHandler();
+      await waitFor(() => expect(mockListSessionMessages).toHaveBeenCalled());
+      await act(async () => {});
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+      expect(ORPHANED_PLAYER_ROW_ID).toBe(rows[LONG_SESSION_ROW_COUNT - 2].id);
+    });
   });
 
   it('offers nothing when the orphaned line is not the last message', async () => {

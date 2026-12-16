@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 
+import { isPlayerMessageNewest } from '../../../../../../shared/newest-session-message';
+
 import type { ChatMessage } from '@/types/game';
 
 import { readAuthoritativeCombat } from '@/contexts/combat/use-authoritative-combat-sync';
@@ -53,21 +55,11 @@ export async function playerMessageIsStillNewest(
   sessionId: string,
   messageId: string,
 ): Promise<boolean> {
-  const { total } = await userDataApi.listSessionMessages(sessionId, 0, 1);
-  for (let end = total; end > 0; ) {
-    const offset = Math.max(0, end - 50);
-    const { messages } = await userDataApi.listSessionMessages(sessionId, offset, end - offset);
-    const newest = [...messages]
-      .reverse()
-      .find(
-        (message) =>
-          message.speaker_type !== 'system' ||
-          (message.context as Record<string, unknown> | null)?.intent !== 'error_recovery',
-      );
-    if (newest) return newest.id === messageId && newest.speaker_type === 'player';
-    end = offset;
-  }
-  return false;
+  // #2057: offset 0 is the newest page (see isPlayerMessageNewest).
+  return isPlayerMessageNewest(
+    (offset, limit) => userDataApi.listSessionMessages(sessionId, offset, limit),
+    messageId,
+  );
 }
 
 export function useHeldEntryRecovery({
@@ -147,5 +139,13 @@ export function useHeldEntryRecovery({
       logger.warn('COMBAT_ENTRY_HOLD_RESUME_FAILED', { sessionId, error });
       if (last.context?.intent === 'dice_roll') onUnansweredRoll?.(last);
     });
-  }, [sessionId, messagesReady, messages, characterRecord, resumeTurn, onUnansweredRoll, onOrphanedMessage]);
+  }, [
+    sessionId,
+    messagesReady,
+    messages,
+    characterRecord,
+    resumeTurn,
+    onUnansweredRoll,
+    onOrphanedMessage,
+  ]);
 }
