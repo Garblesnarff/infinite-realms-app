@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file. See [Conventional Commits](https://www.conventionalcommits.org/) for commit guidelines.
 
+## [0.67.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.66.1...v0.67.0) (2026-12-15)
+
+
+### Features
+
+* **dice:** add brass, navy enamel, bone and foe finishes ([#93](https://github.com/Garblesnarff/infinite-realms-app/issues/93)) ([4d7e72d](https://github.com/Garblesnarff/infinite-realms-app/commit/4d7e72d34d2b139adee12e8f81618595fe1fcd4d))
+* **dice:** engrave and bevel every die type ([#93](https://github.com/Garblesnarff/infinite-realms-app/issues/93)) ([e795a4e](https://github.com/Garblesnarff/infinite-realms-app/commit/e795a4e1161ed8b663f5ba7a147c67366ee1fe56))
+* **dice:** rattle while waiting and mark a single counted natural ([#93](https://github.com/Garblesnarff/infinite-realms-app/issues/93)) ([30f0639](https://github.com/Garblesnarff/infinite-realms-app/commit/30f0639c7c676b25ff74a849090ef423b9d36d93))
+
+
+### Bug Fixes
+
+* **combat:** every seated creature gets a token; swim- or burrow-only speed moves ([#2016](https://github.com/Garblesnarff/infinite-realms-app/issues/2016)) ([8767d4c](https://github.com/Garblesnarff/infinite-realms-app/commit/8767d4c7acb873fd2aedbf92d697bdf3fc76cf18))
+* **game:** fit the empty roll felt to the closed lid in a fight ([#1973](https://github.com/Garblesnarff/infinite-realms-app/issues/1973)) ([95a5087](https://github.com/Garblesnarff/infinite-realms-app/commit/95a50871836d629e20c5e48e4facb23d6d29b4b5))
+* **game:** keep the character card and the attack roll whole in a fight ([#1973](https://github.com/Garblesnarff/infinite-realms-app/issues/1973)) ([cb002fd](https://github.com/Garblesnarff/infinite-realms-app/commit/cb002fd0287fee05177e89582bfcfa14fa531488))
+* **journal:** a pronoun or a leading article is not a person's name ([#1974](https://github.com/Garblesnarff/infinite-realms-app/issues/1974)) ([2a30063](https://github.com/Garblesnarff/infinite-realms-app/commit/2a300634f15ec846f077553dcec4980c1a804f2d))
+* **options:** render the same sentence the button announces and sends ([#1905](https://github.com/Garblesnarff/infinite-realms-app/issues/1905)) ([a4c8489](https://github.com/Garblesnarff/infinite-realms-app/commit/a4c8489eb4e357406a221d4f052769f4c4b81bfc))
+* **session:** measure the 7-day expiry from the last activity ([#2028](https://github.com/Garblesnarff/infinite-realms-app/issues/2028)) ([8a70dbc](https://github.com/Garblesnarff/infinite-realms-app/commit/8a70dbcd5ab44ddfae9ef555ffb3801c9b6356b1))
+* **voice:** retry one upstream 409 and reduce session calls ([#2017](https://github.com/Garblesnarff/infinite-realms-app/issues/2017)) ([adbfdbe](https://github.com/Garblesnarff/infinite-realms-app/commit/adbfdbe9927d397748a0a958f717d760e7892f75))
+
+
+### Documentation
+
+* **blog:** schedule and pull the first patch-notes post ([#2008](https://github.com/Garblesnarff/infinite-realms-app/issues/2008)) ([85c580f](https://github.com/Garblesnarff/infinite-realms-app/commit/85c580f62df7288717c2c0d77aeba7bab9a47cf8))
+
 ## [0.66.1](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.66.0...v0.66.1) (2026-12-14)
 
 
