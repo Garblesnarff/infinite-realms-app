@@ -194,6 +194,12 @@ describe('engineLineFromDiceRoll (#87 item 5): the persisted check renders the s
     timestamp: '2026-10-25T00:00:00.000Z',
   };
 
+  it('prints no DC clause when the envelope sent dc: null (#2068)', () => {
+    const percentile = { ...check, formula: '1d100', dieType: 100, dc: null, ac: null } as never;
+    const line = engineLineFromDiceRoll(percentile);
+    expect(line.detail ?? '').not.toMatch(/DC|null/);
+  });
+
   it('shows die + modifier = total and the DC, with Pass', () => {
     expect(engineLineFromDiceRoll(check)).toMatchObject({
       badge: '11',

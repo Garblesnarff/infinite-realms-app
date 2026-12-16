@@ -35,6 +35,7 @@ const state = vi.hoisted(() => ({
     description: string;
     purpose?: string;
     requestType: string;
+    rollConfig?: { dieType: number; count: number; modifier: number };
   },
   getterRoll: null as null | {
     id: string;
@@ -42,6 +43,7 @@ const state = vi.hoisted(() => ({
     description: string;
     purpose?: string;
     requestType: string;
+    rollConfig?: { dieType: number; count: number; modifier: number };
   },
   lastChapterLabel: undefined as string | undefined,
   combatTurnUiState: {
@@ -86,7 +88,9 @@ vi.mock('@/contexts/GameContext', () => ({
   useGame: () => ({
     state: {
       diceRollQueue: {
-        pendingRolls: state.currentRoll ? [state.currentRoll] : [],
+        pendingRolls: state.currentRoll
+          ? [{ rollConfig: { dieType: 20, count: 1, modifier: 0 }, ...state.currentRoll }]
+          : [],
         currentRollId: state.currentRoll?.id,
         isProcessingRoll: false,
         completedBatchRolls: [],
@@ -509,6 +513,25 @@ describe('GameMainContent overhaul behavior contract', () => {
     expect(screen.getByTestId('chat-input')).toHaveAttribute(
       'data-disabled-reason',
       'Tap the Roll d20 above to continue',
+    );
+  });
+
+  it('names the real die on a d100 roll, not "Roll d20" (#2068)', () => {
+    state.currentRoll = {
+      id: 'pct-1',
+      status: 'pending',
+      requestType: 'check',
+      description: 'Wild magic surge',
+      rollConfig: { dieType: 100, count: 1, modifier: 0 },
+    };
+    render(<GameMainContent {...baseProps} />);
+
+    expect(
+      screen.getByText('Tap the Roll d100 above to complete the Wild magic surge roll'),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('chat-input')).toHaveAttribute(
+      'data-disabled-reason',
+      'Tap the Roll d100 above to continue',
     );
   });
 
