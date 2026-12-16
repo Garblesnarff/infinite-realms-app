@@ -303,8 +303,20 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
                 )}
 
               {!overStory && tableDrawerOpen && !isFallen && (
-                <div className="absolute inset-y-0 right-0 z-[51] w-[min(90vw,380px)] overflow-hidden bg-[#0b1120] shadow-2xl [&>*]:h-full">
-                  {rightPanel}
+                <div className="absolute inset-y-0 right-0 z-[51] flex w-[min(90vw,380px)] flex-col overflow-hidden bg-[#0b1120] shadow-2xl">
+                  {/* The drawer sits over the roll column. While a roll waits there, this note
+                      says so and gives the roll back (#1974); ir-table.css shows it only then. */}
+                  <div className="ir-drawer-roll-note hidden shrink-0 items-center justify-between gap-3 border-b-2 border-[#a9823f] bg-[#4b1116] px-3 py-2 text-[#f6e3b8]">
+                    <p className="font-semibold">A roll is waiting.</p>
+                    <button
+                      type="button"
+                      className="ir-brass-btn min-h-11 shrink-0 rounded px-3 font-semibold"
+                      onClick={() => setTableDrawerOpen(false)}
+                    >
+                      Show the roll
+                    </button>
+                  </div>
+                  <div className="min-h-0 flex-1 [&>*]:h-full">{rightPanel}</div>
                 </div>
               )}
               {/* Combat Tracker Sheet */}
