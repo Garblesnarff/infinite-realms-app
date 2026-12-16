@@ -918,7 +918,9 @@ describe('dying badge fits its fixed chip (#1606)', () => {
       expect(badge.classList.contains('uppercase')).toBe(false);
       expect(badge.className).not.toMatch(/text-\[(9|10|11)px\]/);
       const chip = badge.closest('[data-testid="combat-turn-pip"]');
-      expect(chip?.className).toContain('[body.ir-table-look_&]:w-[92px]');
+      // #1606 width from 700px; 112px below 700px so a long fight row fits a phone header (#1973).
+      expect(chip?.classList.contains('min-[700px]:[body.ir-table-look_&]:w-[92px]')).toBe(true);
+      expect(chip?.classList.contains('[body.ir-table-look_&]:w-[112px]')).toBe(true);
     } finally {
       document.body.classList.remove('ir-table-look');
     }
