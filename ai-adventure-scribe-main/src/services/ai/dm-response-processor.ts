@@ -5,6 +5,7 @@ import {
   narrativeWithoutWorldUpdates,
   processWorldAndMemories,
 } from './response/world-update-processor';
+import { stripToolCallMarkup } from '../../../shared/tool-call-markup';
 
 import type { SessionVoiceContext } from '../voice-consistency-service';
 import type { ChatMessage, NarrationSegment, GameContext, AIResponse } from './shared/types';
@@ -49,7 +50,8 @@ function responseTextForDeferredWork(rawResponse: string, fallback: string): str
     // the outer `text` verbatim would undo the unwrap processDMResponse
     // already applied and put the raw envelope back in chat.
     const unwrapped = unwrapNestedReplyEnvelope(parsed);
-    return typeof unwrapped.text === 'string' ? unwrapped.text : fallback;
+    // #2046: same rule for tool-call markup the funnel already stripped.
+    return typeof unwrapped.text === 'string' ? stripToolCallMarkup(unwrapped.text) : fallback;
   } catch {
     // Plain-text responses with an XML envelope need the original source for deferred
     // persistence. Otherwise retain the already-cleaned projection for legacy plain text.
@@ -633,13 +635,27 @@ export async function processDMResponse(params: ProcessDMResponseParams): Promis
   // World-update tags are an internal envelope, not player-facing text. Strip them synchronously
   // so parsing can hand the UI a clean response before any persistence begins.
   result.text = narrativeWithoutWorldUpdates(result.text);
+  // #2046: tool-call markup (`<invoke …>`, `<parameter …>`) is never story. The server
+  // repairs or rejects it; this is the last guard before the chat renders the text.
+  result.text = stripToolCallMarkup(result.text);
+  if (result.narrationSegments) {
+    result.narrationSegments = result.narrationSegments.map((segment) => ({
+      ...segment,
+      text: segment.text ? stripToolCallMarkup(segment.text) : segment.text,
+    }));
+  }
 
   // 2. Wrap everything into AIResponse. Voice and memory/world writes are deliberately scheduled
   // by AIService after its onTextReady callback when requested; combat stats are resolved below.
   const transition = structuredResponse?.combat_transition as 'none' | 'start' | 'end' | undefined;
   let enhancedResult: AIResponse = {
     ...result,
-    options: structuredResponse?.options,
+    // #2046: option labels render as buttons; no tool-call markup there either.
+    options: Array.isArray(structuredResponse?.options)
+      ? structuredResponse.options.map((option: unknown) =>
+          typeof option === 'string' ? stripToolCallMarkup(option) : option,
+        )
+      : structuredResponse?.options,
     roll_requests: definedRollRequests<{ type?: string; purpose?: string }>(
       structuredResponse?.roll_requests || roll_requests,
     ),

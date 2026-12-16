@@ -1,3 +1,5 @@
+import { toolCallMarkupIndex } from '../../../../shared/tool-call-markup.js';
+
 /** Keep a model-authored options appendix out of story text, including partial previews. Trims only when the appendix actually matched, so a clean reply keeps its exact bytes (and `normalizeReplyNarration` does not report it as stripped). */
 export function stripOptionsAppendix(text: string): string {
   const stripped = text.replace(/\s*\n\s*["']?options["']?\s*:\s*\[[\s\S]*$/i, '');
@@ -554,6 +556,20 @@ export function normalizePartialNarration(text: string): string {
   const cutAt = (index: number): void => {
     out = out.slice(0, index).trimEnd();
   };
+  // #2046: tool-call markup is never story, and a reply that holds it is
+  // repaired or rejected before it ships — so the preview stops at the first
+  // tag, and holds back a tag that is still arriving ("<inv").
+  const markupAt = toolCallMarkupIndex(out);
+  if (markupAt !== -1) cutAt(markupAt);
+  const pendingTag = /<\/?(?:[a-z_]+:)?([a-z_]*)$/i.exec(out);
+  if (
+    pendingTag &&
+    ['function_calls', 'invoke', 'parameter'].some((name) =>
+      name.startsWith(pendingTag[1].toLowerCase()),
+    )
+  ) {
+    cutAt(pendingTag.index);
+  }
   // Hold a split damage HP aside until it can be stripped or released as prose.
   const pendingHpAside = PARTIAL_DAMAGE_HP_ASIDE.exec(out);
   if (pendingHpAside) cutAt(pendingHpAside.index + 'damage'.length);

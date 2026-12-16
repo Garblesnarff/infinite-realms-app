@@ -71,6 +71,7 @@ import {
   type DmResponsePhase,
 } from '../../services/dm/dm-response-schema.js';
 import { recordDmTurnActions } from '../../services/dm/dm-turn-action-registry.js';
+import { logPlayerVoiceShadow } from '../../services/dm/player-voice-check.js';
 import {
   carryServerEngineLines,
   setServerEngineLines,
@@ -2240,6 +2241,13 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         // is NOT already active, so in-combat turns logged `sessionId: null` --
         // precisely the turns being debugged. (#2050 C)
         logEnvelopeShape(envelope, result.text, sessionId ?? combatEntry?.sessionId);
+        // #2046 SHADOW: count narration lines that speak as the player; the
+        // reply is not changed (the enforce step is a separate PR).
+        logPlayerVoiceShadow(envelope?.text, {
+          heroName: combatEntry?.player?.name,
+          playerInput: playerInput ?? null,
+          model: result.model,
+        });
 
         // #2218: the engine keeps the DM reply it generated. Written before the response leaves,
         // so a tab that dies after this point cannot take the reply with it; the client saves
