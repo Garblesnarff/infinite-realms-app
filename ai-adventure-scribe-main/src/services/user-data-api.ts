@@ -638,6 +638,7 @@ export const userDataApi = {
     }),
   deleteCampaign: (campaignId: string): Promise<void> =>
     request(`/v1/campaigns/${encodeURIComponent(campaignId)}`, { method: 'DELETE' }),
+  /** `offset` counts from the newest row: offset 0 is the newest page, returned oldest-first. */
   listSessionMessages: (sessionId: string, offset = 0, limit = 50): Promise<SessionMessagePage> =>
     request(
       `/v1/sessions/${encodeURIComponent(sessionId)}/messages?offset=${offset}&limit=${limit}`,
