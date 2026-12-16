@@ -165,20 +165,28 @@ describe('a whole monster', () => {
     expect(half.currentHp).toBe(13);
   });
 
-  test('skipPartyScale leaves authored HP untouched even for a solo party', () => {
-    const skipped = scaleMonsterForParty({
+  test('authored (bible) hit points scale like any other block: solo is quartered, four is verbatim (#2062)', () => {
+    const solo = scaleMonsterForParty({
       rawMaxHp: 32,
       rawCurrentHp: 32,
       attackProfile: profile,
       partySize: 1,
-      skipPartyScale: true,
     });
-    expect(skipped.factor).toBe(1);
-    expect(skipped.maxHp).toBe(32);
-    expect(skipped.currentHp).toBe(32);
-    expect(skipped.skipped).toBe('authored_bible_hp');
-    expect(skipped.scaling.skipped).toBe('authored_bible_hp');
-    // Attacks unchanged because factor is 1.
-    expect(skipped.attackProfile?.attacks[0]?.damageDice).toBe('5d6');
+    expect(solo.factor).toBe(0.25);
+    expect(solo.maxHp).toBe(8);
+    expect(solo.currentHp).toBe(8);
+    expect(solo.scaling.rawMaxHp).toBe(32);
+    expect(solo.attackProfile?.attacks[0]?.damageDice).not.toBe('5d6');
+
+    const four = scaleMonsterForParty({
+      rawMaxHp: 32,
+      rawCurrentHp: 32,
+      attackProfile: profile,
+      partySize: 4,
+    });
+    expect(four.factor).toBe(1);
+    expect(four.maxHp).toBe(32);
+    expect(four.currentHp).toBe(32);
+    expect(four.attackProfile?.attacks[0]?.damageDice).toBe('5d6');
   });
 });

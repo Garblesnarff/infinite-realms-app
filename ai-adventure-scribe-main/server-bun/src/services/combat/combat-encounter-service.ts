@@ -462,13 +462,12 @@ export class CombatEncounterService {
         /**
          * Party scaling applies to combatants the stat ladder resolves that have neither a
          * character row nor an NPC row, and whose hit points were priced for four
-         * adventurers: the SRD catalog, the CR table, or a DM-supplied `hpMax` written with
-         * the same party-sized instinct.
+         * adventurers: the SRD catalog, the CR table, the hit points and attack a campaign
+         * bible authors, or a DM-supplied `hpMax` written with the same party-sized instinct.
          *
-         * Hit points the campaign bible actually authored are used as written (#132). The
-         * scaler is skipped when `source === 'campaign'` and `maxHp` was not filled from a
-         * lower rung. A campaign-named foe whose bible omitted HP still scales, because
-         * those hit points came from the SRD or generic fallback, not the author.
+         * A bible block is written for a party of four too, so it takes the same `partySize / 4`
+         * factor as every other monster (#2062). A party of four gets the authored numbers
+         * unchanged; the attack's name, reach, range and to-hit text are never touched.
          *
          * Player characters and database NPCs are untouched. A PC's hit points are the
          * player's own, and an NPC row is a specific creature somebody authored for this
@@ -480,7 +479,7 @@ export class CombatEncounterService {
          * adventurers. Scaling it would take an improvised bystander to 3 hit points on the
          * strength of an assumption its author never made. So the requirement is a resolved
          * stat block OR hit points the DM stated outright, both of which are party-sized;
-         * neither is the fallback default. Authored bible HP is the one authored exception.
+         * neither is the fallback default.
          */
         const scalable =
           !input.characterId && !input.npcId && (monster !== null || input.hpMax != null);
@@ -514,18 +513,12 @@ export class CombatEncounterService {
               })
             : null;
         if (npcFallback) npcFallbackSeats.push(npcFallback.seat);
-        // A DM-supplied hpMax is still treated as party-sized, even on a bible-named foe.
-        const bibleAuthoredHp =
-          monster?.source === 'campaign' &&
-          !monster.filledFromFallback.includes('maxHp') &&
-          input.hpMax == null;
         const scaled = scalable
           ? scaleMonsterForParty({
               rawMaxHp,
               rawCurrentHp,
               attackProfile: npcFallback?.profile ?? monster?.attackProfile ?? null,
               partySize,
-              skipPartyScale: bibleAuthoredHp,
             })
           : null;
         const maxHp = scaled ? scaled.maxHp : rawMaxHp;
@@ -533,7 +526,11 @@ export class CombatEncounterService {
         // Scene details enter through npcFallback only. Even a derived attack belongs
         // to the resolved stat block when the creature has one.
         const attackProfile =
-          scaled?.attackProfile ?? npcProfile ?? npcFallback?.profile ?? monster?.attackProfile ?? null;
+          scaled?.attackProfile ??
+          npcProfile ??
+          npcFallback?.profile ??
+          monster?.attackProfile ??
+          null;
 
         if (!input.characterId && participantName === UNKNOWN_CREATURE) {
           logger.warn({
@@ -608,7 +605,7 @@ export class CombatEncounterService {
             dmMonsterId: input.monsterId ?? null,
           });
         }
-        if (scaled && (scaled.factor < 1 || scaled.skipped)) {
+        if (scaled && scaled.factor < 1) {
           // Logged separately from the profile line and only when it changes something. A
           // scaler that rewrites a stat block in silence is the same class of problem as the
           // silent stat fallbacks this project spent weeks eliminating.
@@ -621,7 +618,6 @@ export class CombatEncounterService {
             baseline: scaled.scaling.baseline,
             factor: scaled.factor,
             hp: `${scaled.scaling.rawMaxHp} -> ${scaled.maxHp}`,
-            ...(scaled.skipped ? { skipped: scaled.skipped } : {}),
             damage: scaled.scaling.rawAttacks.map(
               (raw, index) =>
                 `${raw} -> ${scaled.attackProfile?.attacks[index]?.damageDice ?? '?'}${
