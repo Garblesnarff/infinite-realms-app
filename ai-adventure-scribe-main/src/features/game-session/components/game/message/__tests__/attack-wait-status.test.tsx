@@ -92,7 +92,10 @@ vi.mock('@/lib/logger', () => ({
 }));
 vi.mock('@/lib/auth-gate', () => ({ waitForAuth: vi.fn().mockResolvedValue(undefined) }));
 // #2048: these turns fail with no reply saved on the server.
-vi.mock('../saved-dm-reply', () => ({ readSavedDmReply: vi.fn().mockResolvedValue(null) }));
+vi.mock('../saved-dm-reply', () => ({
+  readSavedDmReply: vi.fn().mockResolvedValue(null),
+  waitForSavedDmReply: vi.fn().mockResolvedValue(null),
+}));
 vi.mock('@/features/game-session/components/game/session/SessionValidator', () => ({
   useSessionValidator: () => mockValidateSession,
 }));

@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { readSavedDmReply } from './saved-dm-reply';
+import { readSavedDmReply, waitForSavedDmReply } from './saved-dm-reply';
 import { toHeaderExcerpt } from './scene-blurb';
 import { ATTACK_WAIT_RESOLVING, TURN_WAIT_WORKING } from './turn-wait-copy';
 import { useHeldEntryRecovery, playerMessageIsStillNewest } from './use-held-entry-recovery';
@@ -293,6 +293,15 @@ export const useMessageHandlerLogic = ({
   const beaconDmMessageIdRef = React.useRef<string | null>(null);
 
   const inFlightRollsRef = React.useRef(new Map<string, Promise<void>>());
+  /** #2048: stops the reads for a failed turn's saved reply. A new turn or leaving the session aborts it. */
+  const savedReplyWaitRef = React.useRef<AbortController | null>(null);
+  React.useEffect(
+    () => () => {
+      savedReplyWaitRef.current?.abort();
+      savedReplyWaitRef.current = null;
+    },
+    [sessionId],
+  );
   const [retryInFlight, setRetryInFlight] = React.useState(false);
   const handleSendMessage = React.useCallback(
     async (input: string, context?: MessageSendContext): Promise<void> => {
@@ -709,6 +718,9 @@ export const useMessageHandlerLogic = ({
     stillThinkingTimer = setTimeout(() => setIsStillThinking(true), DM_STILL_THINKING_TIMEOUT_MS);
     scheduleTurnTimeout();
 
+    // #2048: a new turn (Retry included) ends the wait for the previous turn's saved reply.
+    savedReplyWaitRef.current?.abort();
+    savedReplyWaitRef.current = null;
     setSendError(null);
     // A new turn retires the previous timeout's option unlock.
     setTimedOutWithPendingEntry(false);
@@ -1340,20 +1352,29 @@ export const useMessageHandlerLogic = ({
       // reply under the reserved id before the stream closed, the timer fired or the
       // connection dropped. Show that saved row, as a reload would, instead of the error. A
       // refusal (expired session, quota, key limit, combat action) produced no reply to find.
-      if (
+      // The first read is made at once. A hit returns normally instead of rethrowing on purpose:
+      // the turn has its reply, so the send queue clears and the composer unlocks with no error.
+      const savedReplyRowId =
         reservedDmRowId &&
         !sessionExpired &&
         !quotaExceeded &&
         !keyLimitOutage &&
         !(error instanceof CombatIntentRefusedError)
-      ) {
-        const savedReply = await readSavedDmReply(sessionId, reservedDmRowId);
-        if (savedReply) {
+          ? reservedDmRowId
+          : null;
+      // Registered before the first await, so a turn that starts during the reads below stops them.
+      const savedReplyWait = savedReplyRowId ? new AbortController() : null;
+      if (savedReplyWait) savedReplyWaitRef.current = savedReplyWait;
+      if (savedReplyRowId && savedReplyWait) {
+        const savedReply = await readSavedDmReply(sessionId, savedReplyRowId);
+        if (savedReply && !savedReplyWait.signal.aborted) {
+          savedReplyWaitRef.current = null;
           logger.info('DM_SAVED_REPLY_RECOVERED', {
             sessionId,
             timedOut,
             networkError,
             lastEventType: lastSseEventRef.current ?? undefined,
+            attempt: 1,
           });
           updateMessage(savedReply);
           setComposerBlocked(false);
@@ -1494,6 +1515,40 @@ export const useMessageHandlerLogic = ({
               : 'Something went wrong while processing your turn. Please try again.',
         variant: 'destructive',
       });
+
+      // #2048 review: the first read is usually too early, because the server is still
+      // generating. Keep reading on a bounded schedule while the error and Retry show; the
+      // first hit replaces the error with the reply, as a reload would.
+      if (savedReplyRowId && savedReplyWait && !savedReplyWait.signal.aborted) {
+        const wait = savedReplyWait;
+        const turnCountWasReverted = turnCountAdvanced;
+        void waitForSavedDmReply(sessionId, savedReplyRowId, wait.signal).then((savedReply) => {
+          if (!savedReply || wait.signal.aborted) return;
+          savedReplyWaitRef.current = null;
+          logger.info('DM_SAVED_REPLY_RECOVERED', {
+            sessionId,
+            timedOut,
+            networkError,
+            lastEventType: lastSseEventRef.current ?? undefined,
+            attempt: 'later',
+          });
+          updateMessage(savedReply);
+          setSendError(null);
+          setTimedOutWithPendingEntry(false);
+          retryInputRef.current = null;
+          retryContextRef.current = undefined;
+          // The failure path took the turn back; the turn did happen, so count it again.
+          if (turnCountWasReverted) {
+            turnCountRef.current += 1;
+            runDeferredTask('recovered turn count', () =>
+              updateGameSessionState((prev: ExtendedGameSession) => ({
+                ...prev,
+                turn_count: (prev.turn_count || 0) + 1,
+              })),
+            );
+          }
+        });
+      }
 
       // Let ChatInput retain the pending text for retry, while the send queue's
       // finally block clears its sending state and unlocks the composer.

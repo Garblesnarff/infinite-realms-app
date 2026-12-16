@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- one scenario file for the #2048 saved-reply recovery: first read, later reads, cancels. */
 /**
  * #2048: a DM turn that ends without its reply on screen shows the reply the server saved under
  * the turn's reserved id, with the server's clock, instead of the error. No reload.
@@ -16,6 +17,7 @@ import {
   savedReplyPage,
 } from '../../../../../../../shared/test-fixtures/dm-saved-reply-2048';
 import { MessageHandler } from '../MessageHandler';
+import { SAVED_REPLY_RETRY_DELAYS_MS } from '../saved-dm-reply';
 import { DM_PROCESSING_ERROR_MESSAGE, DM_TURN_TIMEOUT_MS } from '../use-message-handler-logic';
 
 import { QuotaExceededError } from '@/infrastructure/api/rest-client';
@@ -27,6 +29,7 @@ const {
   mockListSessionMessages,
   mockFetchSessionTrackers,
   mockReportClientFailure,
+  mockUpdateGameSessionState,
 } = vi.hoisted(() => ({
   mockGetAIResponse: vi.fn(),
   mockSendMessage: vi.fn().mockResolvedValue(undefined),
@@ -34,6 +37,7 @@ const {
   mockListSessionMessages: vi.fn(),
   mockFetchSessionTrackers: vi.fn(),
   mockReportClientFailure: vi.fn(),
+  mockUpdateGameSessionState: vi.fn(),
 }));
 
 vi.mock('@/contexts/MemoryContext', () => ({
@@ -89,14 +93,14 @@ describe('a DM turn that ends without its reply (#2048)', () => {
   let send: (text: string) => Promise<void>;
   let state: { sendError: string | null; isProcessing: boolean };
 
-  const renderHandler = (): void => {
-    render(
+  const renderHandler = (): (() => void) => {
+    const { unmount } = render(
       <MessageHandler
         sessionId={SESSION_ID}
         campaignId="campaign-2048"
         characterId="character-2048"
         turnCount={29}
-        updateGameSessionState={vi.fn().mockResolvedValue(undefined)}
+        updateGameSessionState={mockUpdateGameSessionState}
       >
         {(handler) => {
           send = handler.handleSendMessage;
@@ -105,6 +109,7 @@ describe('a DM turn that ends without its reply (#2048)', () => {
         }}
       </MessageHandler>,
     );
+    return unmount;
   };
 
   /** The id the client reserved for this turn's DM row and sent as `dmReply.messageId`. */
@@ -117,9 +122,43 @@ describe('a DM turn that ends without its reply (#2048)', () => {
     );
   };
 
+  /** No row under the reserved id yet: the server is still generating. */
+  const serverHasNotSavedYet = (): void => {
+    mockListSessionMessages.mockImplementation(async () =>
+      savedReplyPage({
+        sessionId: SESSION_ID,
+        replyId: 'another-turn',
+        playerRowId: 'player-2048',
+      }),
+    );
+  };
+
+  /** Sends a turn that fails at once with a cut stream, and waits for the failure to settle. */
+  const sendTurnThatFails = async (): Promise<void> => {
+    mockGetAIResponse.mockRejectedValueOnce(new Error('stream ended without a final payload'));
+    await act(async () => {
+      await expect(send(BREATH_TURN.playerInput)).rejects.toThrow(
+        'stream ended without a final payload',
+      );
+    });
+  };
+
+  /** The session's turn count after every turn-count update the handler sent, from 29. */
+  const turnCountNow = (): number =>
+    mockUpdateGameSessionState.mock.calls
+      .map(([update]) => update)
+      .filter(
+        (update): update is (prev: { turn_count?: number }) => { turn_count?: number } =>
+          typeof update === 'function',
+      )
+      .reduce((count, update) => update({ turn_count: count }).turn_count ?? count, 29);
+
+  const allRetryDelaysMs = SAVED_REPLY_RETRY_DELAYS_MS.reduce((sum, delay) => sum + delay, 0);
+
   beforeEach(() => {
     vi.clearAllMocks();
     mockSendMessage.mockResolvedValue(undefined);
+    mockUpdateGameSessionState.mockResolvedValue(undefined);
     mockFetchSessionTrackers.mockResolvedValue(BREATH_AFTER_TURN);
   });
 
@@ -157,6 +196,7 @@ describe('a DM turn that ends without its reply (#2048)', () => {
     });
 
     expectReplyShown();
+    expect(turnCountNow()).toBe(30);
   });
 
   it('the client timer fires after the server saved the reply: the saved reply shows, with no error', async () => {
@@ -213,6 +253,99 @@ describe('a DM turn that ends without its reply (#2048)', () => {
     });
 
     expect(mockListSessionMessages).not.toHaveBeenCalled();
+    expect(mockUpdateMessage).not.toHaveBeenCalled();
+  });
+
+  it('the client timer fires while the server is still generating: the reply saved after the first read shows, with no reload', async () => {
+    vi.useFakeTimers();
+    serverHasNotSavedYet();
+    mockGetAIResponse.mockImplementationOnce(() => new Promise(() => {}));
+    renderHandler();
+
+    let pending!: Promise<void>;
+    await act(async () => {
+      pending = send(BREATH_TURN.playerInput).catch(() => undefined);
+      for (let index = 0; index < 8; index += 1) await Promise.resolve();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DM_TURN_TIMEOUT_MS);
+    });
+    await act(async () => {
+      await pending;
+    });
+
+    // The first read came too early: the error and Retry show.
+    expect(mockListSessionMessages).toHaveBeenCalledTimes(1);
+    expect(mockUpdateMessage).not.toHaveBeenCalled();
+    expect(state.sendError).not.toBe(null);
+
+    // The server saves the reply after that read; the next scheduled read finds it.
+    serverSavedTheReply();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SAVED_REPLY_RETRY_DELAYS_MS[0]);
+    });
+
+    expect(mockListSessionMessages).toHaveBeenCalledTimes(2);
+    expectReplyShown();
+    // The failure took the turn back; the recovered reply counts it once again.
+    expect(turnCountNow()).toBe(30);
+
+    // The first hit ends the reads.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(allRetryDelaysMs);
+    });
+    expect(mockListSessionMessages).toHaveBeenCalledTimes(2);
+  });
+
+  it('no reply is ever saved: the reads stop at the cap and the error stays', async () => {
+    vi.useFakeTimers();
+    serverHasNotSavedYet();
+    renderHandler();
+
+    await sendTurnThatFails();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(allRetryDelaysMs * 2);
+    });
+
+    expect(mockListSessionMessages).toHaveBeenCalledTimes(1 + SAVED_REPLY_RETRY_DELAYS_MS.length);
+    expect(mockUpdateMessage).not.toHaveBeenCalled();
+    expect(turnCountNow()).toBe(29);
+    expect(state.sendError).toBe(DM_PROCESSING_ERROR_MESSAGE);
+  });
+
+  it('the player sends another turn: the reads for the failed turn stop', async () => {
+    vi.useFakeTimers();
+    serverHasNotSavedYet();
+    renderHandler();
+
+    await sendTurnThatFails();
+    // The next turn is refused at once, so it makes no read of its own.
+    mockGetAIResponse.mockRejectedValueOnce(new QuotaExceededError('Daily limit reached'));
+    await act(async () => {
+      await expect(send('I look around')).rejects.toThrow('Daily limit reached');
+    });
+    serverSavedTheReply();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(allRetryDelaysMs * 2);
+    });
+
+    expect(mockListSessionMessages).toHaveBeenCalledTimes(1);
+    expect(mockUpdateMessage).not.toHaveBeenCalled();
+  });
+
+  it('the player leaves the session: the reads for the failed turn stop', async () => {
+    vi.useFakeTimers();
+    serverHasNotSavedYet();
+    const leave = renderHandler();
+
+    await sendTurnThatFails();
+    leave();
+    serverSavedTheReply();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(allRetryDelaysMs * 2);
+    });
+
+    expect(mockListSessionMessages).toHaveBeenCalledTimes(1);
     expect(mockUpdateMessage).not.toHaveBeenCalled();
   });
 });
