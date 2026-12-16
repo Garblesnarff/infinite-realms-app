@@ -16,11 +16,7 @@ import { VoiceConsistencyRepository } from './voice/voice-consistency-repository
 import { normalizeCharacterName } from './voice/voice-utils';
 import { VoiceMapper } from './voice-mapper';
 import { voiceProfileService, type VoiceProfile } from './voice-profile-service';
-import {
-  VOICE_CATEGORY_VALUES,
-  getCanonicalVoiceCategory,
-  setCharacterVoiceMapping,
-} from './voice-routing';
+import { getCanonicalVoiceCategory, setCharacterVoiceMapping } from './voice-routing';
 import { irVoice } from '../../shared/npc-voices';
 
 import type { VoiceConfig } from './voice/voice-types';
@@ -65,54 +61,6 @@ export interface SessionVoiceContext {
 
 export class VoiceConsistencyService {
   private sessionCache = new Map<string, Map<string, CharacterVoiceMapping>>();
-
-  /**
-   * Get voice context for a session to include in AI prompts
-   */
-  async getSessionVoiceContext(sessionId: string): Promise<SessionVoiceContext> {
-    logger.info('🎭 Getting voice context for session:', sessionId);
-
-    try {
-      const mappings = await VoiceConsistencyRepository.getSessionMappings(sessionId);
-
-      const availableVoiceCategories = [...VOICE_CATEGORY_VALUES];
-      const knownCharacters: SessionVoiceContext['knownCharacters'] = {};
-      mappings.forEach((mapping) => {
-        const voiceCategory = getCanonicalVoiceCategory(mapping.voiceCategory ?? '');
-        if (!voiceCategory) {
-          logger.warn(
-            `Ignoring unmapped persisted voice category "${mapping.voiceCategory}" for "${mapping.characterName}"`,
-          );
-          return;
-        }
-        knownCharacters[mapping.characterName] = {
-          voiceCategory,
-          appearances: mapping.appearanceCount,
-          lastUsed: mapping.lastUsed,
-        };
-      });
-
-      logger.debug('📋 Voice context:', {
-        knownCharacters: Object.keys(knownCharacters),
-        availableCategories: availableVoiceCategories.length,
-      });
-
-      return {
-        knownCharacters,
-        availableVoiceCategories,
-      };
-    } catch (error) {
-      logger.error('Error getting session voice context:', {
-        message: error instanceof Error ? error.message : String(error),
-        name: error instanceof Error ? error.name : typeof error,
-      });
-
-      return {
-        knownCharacters: {},
-        availableVoiceCategories: [...VOICE_CATEGORY_VALUES],
-      };
-    }
-  }
 
   /**
    * Process voice assignments from AI response segments

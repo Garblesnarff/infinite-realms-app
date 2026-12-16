@@ -52,69 +52,6 @@ describe('VoiceConsistencyService', () => {
     service = new VoiceConsistencyService();
   });
 
-  describe('getSessionVoiceContext', () => {
-    it('should retrieve mappings and map them to SessionVoiceContext correctly', async () => {
-      const mockDate = new Date('2026-03-30T15:00:00.000Z');
-      const mockMappings = [
-        {
-          id: 'mapping-1',
-          characterName: 'Drizzt',
-          voiceCategory: 'hero_male',
-          voiceId: 'voice-drizzt',
-          lastUsed: mockDate,
-          appearanceCount: 12,
-        },
-        {
-          id: 'mapping-2',
-          characterName: 'Catti-Brie',
-          voiceCategory: 'hero_female',
-          voiceId: 'voice-catti',
-          lastUsed: mockDate,
-          appearanceCount: 4,
-        },
-      ];
-
-      vi.mocked(VoiceConsistencyRepository.getSessionMappings).mockResolvedValueOnce(mockMappings);
-
-      const result = await service.getSessionVoiceContext(sessionId);
-
-      expect(VoiceConsistencyRepository.getSessionMappings).toHaveBeenCalledWith(sessionId);
-      expect(result.knownCharacters).toEqual({
-        Drizzt: {
-          voiceCategory: 'hero_male',
-          appearances: 12,
-          lastUsed: mockDate,
-        },
-        'Catti-Brie': {
-          voiceCategory: 'hero_female',
-          appearances: 4,
-          lastUsed: mockDate,
-        },
-      });
-
-      // default is excluded, should contain others like hero_male, elder, etc.
-      expect(result.availableVoiceCategories).toContain('hero_male');
-      expect(result.availableVoiceCategories).toContain('elder');
-      expect(result.availableVoiceCategories).not.toContain('default');
-    });
-
-    it('should return minimal context when Repository throws or rejects', async () => {
-      vi.mocked(VoiceConsistencyRepository.getSessionMappings).mockRejectedValueOnce(
-        new Error('DB failure'),
-      );
-
-      const result = await service.getSessionVoiceContext(sessionId);
-
-      expect(result.knownCharacters).toEqual({});
-      expect(result.availableVoiceCategories).toContain('hero_male');
-      expect(result.availableVoiceCategories).not.toContain('default');
-      expect(logger.error).toHaveBeenCalledWith('Error getting session voice context:', {
-        message: 'DB failure',
-        name: 'Error',
-      });
-    });
-  });
-
   describe('processVoiceAssignments', () => {
     const spoken = (character: string, voice_id: string, voice_category?: string) => ({
       type: 'character',

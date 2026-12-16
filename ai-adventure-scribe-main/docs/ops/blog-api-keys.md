@@ -59,8 +59,8 @@ If either is missing, a key's requests fail with 500 and the server logs `BLOG_P
 
 ## Schedule the first patch-notes post
 
-1. In the pipeline, load `PATCH_NOTES_API_KEY` from the vault with create and update permissions. Use the category UUID for `PATCH_NOTES_CATEGORY_ID`, a unique lowercase hyphenated slug, and a future UTC timestamp ending in `Z` for `PATCH_NOTES_SCHEDULED_FOR`. These are pipeline variable names. The server supplies the author.
-2. Send `POST /v1/blog/posts` with `Content-Type: application/json` and `Authorization: Bearer ${PATCH_NOTES_API_KEY}`. Build the body with a JSON serializer so quotes and newlines in the notes are escaped.
+1. In the pipeline, load `BLOG_PATCH_NOTES_API_KEY` from the vault with create and update permissions. Use the category UUID for `PATCH_NOTES_CATEGORY_ID`, a unique lowercase hyphenated slug, and a future UTC timestamp ending in `Z` for `PATCH_NOTES_SCHEDULED_FOR`. These are pipeline variable names. The server supplies the author.
+2. Send `POST /v1/blog/posts` with `Content-Type: application/json` and `Authorization: Bearer ${BLOG_PATCH_NOTES_API_KEY}`. Build the body with a JSON serializer so quotes and newlines in the notes are escaped.
 
    ```js
    const body = JSON.stringify({
@@ -73,7 +73,7 @@ If either is missing, a key's requests fail with 500 and the server logs `BLOG_P
    });
    ```
 
-3. On **201**, save the returned `id` as `PATCH_NOTES_POST_ID` and check the scheduled time. On **400**, correct the request fields, especially the slug and timestamp. On **403**, check the key permission and the single category ID. Omit author and publication fields and check any optional URLs against the host lists above.
+3. On **201**, save the returned `id` as `PATCH_NOTES_POST_ID` and check the scheduled time. On **409** (`Slug already exists`), the server creates no second post. Check the existing post before retrying. On **400**, correct the request fields, especially the slug and timestamp. On **403**, check the key permission and the single category ID. Omit author and publication fields and check any optional URLs against the host lists above.
 4. To pull the post, send `PUT /v1/blog/posts/${PATCH_NOTES_POST_ID}` with the same headers and only `{"status":"archived"}`. Check for **200** and `status` equal to `archived`. This cancels a scheduled post or takes a live post down.
 
 ## Make a key (on the server)
