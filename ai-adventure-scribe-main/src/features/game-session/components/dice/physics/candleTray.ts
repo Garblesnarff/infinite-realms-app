@@ -32,11 +32,25 @@ export function candleIntensity(time: number, reduced: boolean): number {
   return reduced ? 60 : 60 + 2.3 * Math.sin(time * 0.004) + 1.1 * Math.sin(time * 0.013);
 }
 
+export const DIE_R = 0.95;
+export function trayHalfHeight(aspect: number, count: number): number {
+  const span = Math.min(4, 2.15 * Math.sqrt(Math.max(1, count / 3)));
+  return Math.max(span, span / aspect);
+}
+
+// Orthographic projection shifts a point at height h toward the far rail
+// by h * z/y on the felt. Bound every orientation by the largest solid
+// (the d4 has circumradius 1.2 times the nominal radius).
+export function farWallInset(camera: THREE.Vector3): number {
+  return 2 * DIE_R * 1.2 * (camera.z / camera.y);
+}
+
 const railWidth = 0.4;
 const railInset = 0.19;
 export interface TrayBounds {
   halfWidth: number;
   halfDepth: number;
+  farInset?: number;
 }
 
 export class DiceTray {
@@ -104,7 +118,7 @@ export class DiceTray {
     }
   }
 
-  resize(width: number, depth: number): TrayBounds {
+  resize(width: number, depth: number, farInset = 0): TrayBounds {
     this.floor.scale.set(width, depth, 1);
     this.felt.repeat.set(width / 6, depth / 3);
     this.rails.forEach((mesh, i) => {
@@ -117,7 +131,7 @@ export class DiceTray {
       mesh.position.set(side ? offset : 0, 0, side ? 0 : offset);
     });
     const innerEdge = railInset + railWidth / 2;
-    return { halfWidth: width / 2 - innerEdge, halfDepth: depth / 2 - innerEdge };
+    return { halfWidth: width / 2 - innerEdge, halfDepth: depth / 2 - innerEdge, farInset };
   }
 
   update(
