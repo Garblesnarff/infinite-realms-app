@@ -11,7 +11,7 @@ import { Howl } from 'howler';
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 
-import { DiceTray, type TrayBounds } from './candleTray';
+import { DiceTray, DIE_R, trayHalfHeight, farWallInset, type TrayBounds } from './candleTray';
 import { makeDie, symmetry, topIndex, type DieType, type Die } from './diceShapes';
 import { applySkin, tableReflection, type DiceSkin } from './diceSkins';
 
@@ -44,7 +44,6 @@ const SIDES_TO_TYPE: Record<number, DieType> = {
   20: 'd20',
 };
 
-const DIE_R = 0.95;
 const DEFAULT_BOUNDS: TrayBounds = { halfWidth: 3.4, halfDepth: 3.4 };
 const STEP = 1 / 60;
 const MAX_STEPS = 720;
@@ -92,7 +91,7 @@ interface SimWorld {
   dieMaterial: CANNON.Material;
 }
 
-function makeSimWorld({ halfWidth, halfDepth }: TrayBounds): SimWorld {
+export function makeSimWorld({ halfWidth, halfDepth, farInset = 0 }: TrayBounds): SimWorld {
   const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -40, 0) });
   world.allowSleep = true;
 
@@ -121,7 +120,7 @@ function makeSimWorld({ halfWidth, halfDepth }: TrayBounds): SimWorld {
   };
   wall(-halfWidth, 0, Math.PI / 2);
   wall(halfWidth, 0, -Math.PI / 2);
-  wall(0, -halfDepth, 0);
+  wall(0, -halfDepth + farInset, 0);
   wall(0, halfDepth, Math.PI);
   return { world, dieMaterial };
 }
@@ -337,6 +336,7 @@ export const PhysicsDiceBox: React.FC<Props> = ({
     tracksRef.current.forEach(({ die }) => applySkin(die.mesh, skin));
   }, [skin]);
   const mountRef = useRef<HTMLDivElement>(null);
+  const frameThrow = useRef<((count: number) => void) | undefined>(undefined);
   const boundsRef = useRef(DEFAULT_BOUNDS);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const tracksRef = useRef<Track[]>([]);
@@ -421,13 +421,31 @@ export const PhysicsDiceBox: React.FC<Props> = ({
       volume: 0.45,
     });
 
+    let diceCount = 1;
+    // Recorded positions are fixed. A narrower viewport must still fit
+    // the original throw, including a throw begun in a hidden slot.
+    let recordedWidth = 0;
+    let recordedHeight = 0;
     const onResize = () => {
       const nextWidth = mount.clientWidth || 320;
       // Bound fragment work on high-density phones during large throws.
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, nextWidth <= 480 ? 1.5 : 2));
-      renderer.setSize(nextWidth, height);
+      const ratio = Math.min(window.devicePixelRatio, nextWidth <= 480 ? 1.5 : 2);
+      if (
+        renderer.domElement.width !== Math.floor(nextWidth * ratio) ||
+        renderer.domElement.height !== Math.floor(height * ratio) ||
+        renderer.getPixelRatio() !== ratio
+      ) {
+        renderer.setPixelRatio(ratio);
+        renderer.setSize(nextWidth, height);
+      }
       const aspect = nextWidth / height;
-      const halfHeight = Math.max(4, 4 / aspect);
+      // Keep a single die or percentile pair large. Leave room for more
+      // rows on crowded throws without changing the canvas or the solids.
+      const halfHeight = Math.max(
+        trayHalfHeight(aspect, diceCount),
+        recordedWidth / aspect,
+        recordedHeight,
+      );
       camera.left = -halfHeight * aspect;
       camera.right = -camera.left;
       camera.top = halfHeight;
@@ -438,11 +456,22 @@ export const PhysicsDiceBox: React.FC<Props> = ({
       const measured = tray.resize(
         camera.right * 2,
         (halfHeight * 2 * camera.position.length()) / camera.position.y,
+        farWallInset(camera.position),
       );
       // A hidden mount has no measured rails yet. Use the same default
       // simulation as a caller without a viewport until layout is available.
       boundsRef.current = mount.clientWidth ? measured : DEFAULT_BOUNDS;
       camera.updateProjectionMatrix();
+    };
+    frameThrow.current = (count) => {
+      diceCount = count;
+      recordedWidth = 0;
+      // Default walls are at ±3.4. Fit them plus the rail and projected
+      // height of the largest die even before layout supplies a width.
+      recordedHeight = mount.clientWidth ? 0 : 4.4;
+      onResize();
+      recordedWidth = camera.right;
+      recordedHeight = camera.top;
     };
     onResize();
     window.addEventListener('resize', onResize);
@@ -469,6 +498,7 @@ export const PhysicsDiceBox: React.FC<Props> = ({
 
     return () => {
       cancelAnimationFrame(rafRef.current);
+      frameThrow.current = undefined;
       tray.dispose();
       key.shadow.dispose();
       window.removeEventListener('resize', onResize);
@@ -517,6 +547,7 @@ export const PhysicsDiceBox: React.FC<Props> = ({
       onSettledRef.current?.();
       return;
     }
+    frameThrow.current?.(specs.length);
     pendingResult.current = result;
 
     disposeTracks(tracksRef.current, scene);
