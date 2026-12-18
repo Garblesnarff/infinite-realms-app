@@ -60,6 +60,7 @@ mock.module('../../../lib/auth.js', () => ({
 
 /** Writes that reached the PostgREST stub: only an authorized write may appear here. */
 const supabaseWrites: Array<{ table: string; op: string; payload?: unknown }> = [];
+let readFailure: Error | null = null;
 let stubPostId = '';
 let stubAuthorId = '';
 let hasBlogRole = true;
@@ -96,7 +97,7 @@ function stubQuery(table: string): Record<string, unknown> {
     supabaseWrites.push({ table, op: 'delete' });
     return query;
   };
-  query.single = async () => ({ data: stubRow(), error: null });
+  query.single = async () => ({ data: stubRow(), error: readFailure });
   query.maybeSingle = async () => {
     if (!hasBlogRole) return { data: null, error: null };
     if (table === 'user_profiles') return { data: { blog_role: 'admin' }, error: null };
@@ -191,11 +192,18 @@ describeWithDb('blog post write routes: patch-notes API key (#1997)', () => {
     return post.id;
   }
 
+  // Isolate the global per-IP limit between cases, keeping the same IP within each case.
+  const previousTrust = process.env.TRUST_PROXY_HEADERS;
+  let clientNumber = 0;
   function call(method: string, path: string, token: string, body?: unknown): Promise<Response> {
     return loaded.app.handle(
       new Request(`http://localhost${path}`, {
         method,
-        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        headers: {
+          'x-real-ip': `192.0.2.${clientNumber}`,
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json',
+        },
         body: body === undefined ? undefined : JSON.stringify(body),
       }),
     );
@@ -254,11 +262,15 @@ describeWithDb('blog post write routes: patch-notes API key (#1997)', () => {
   });
 
   beforeEach(() => {
+    process.env.TRUST_PROXY_HEADERS = 'true';
+    clientNumber += 1;
     supabaseWrites.length = 0;
     stubPostId = patchNotesPostId;
   });
 
   afterAll(async () => {
+    if (previousTrust === undefined) delete process.env.TRUST_PROXY_HEADERS;
+    else process.env.TRUST_PROXY_HEADERS = previousTrust;
     if (Object.keys(keys).length > 0) {
       await sql`DELETE FROM blog_api_keys WHERE id = ANY(${Object.values(keys).map((k) => k.id)})`;
     }
@@ -365,7 +377,12 @@ describeWithDb('blog post write routes: patch-notes API key (#1997)', () => {
   it('refuses a WorkOS user without a blog role or author row', async () => {
     hasBlogRole = false;
     try {
-      const response = await call('POST', '/v1/blog/posts', USER_TOKEN, scheduledBody([otherCategoryId]));
+      const response = await call(
+        'POST',
+        '/v1/blog/posts',
+        USER_TOKEN,
+        scheduledBody([otherCategoryId]),
+      );
       expect(response.status).toBe(403);
       expect(supabaseWrites).toEqual([]);
     } finally {
@@ -531,6 +548,71 @@ describeWithDb('blog post write routes: patch-notes API key (#1997)', () => {
     }
   });
 
+  for (const kind of ['content', 'title', 'full'] as const) {
+    it(`updates a scheduled post by key with ${kind} fields (#2061)`, async () => {
+      const id = await makePost([patchNotesCategoryId]);
+      const scheduledFor = '2035-01-01T12:00:00.000Z';
+      await sql`UPDATE blog_posts SET scheduled_for = ${scheduledFor} WHERE id = ${id}`;
+      const full = scheduledBody([patchNotesCategoryId], { scheduledFor });
+      const body = kind === 'full' ? full : { [kind]: full[kind] };
+      const response = await call('PUT', `/v1/blog/posts/${id}`, keys.pipeline.key, body);
+      expect(response.status).toBe(200);
+      const [post] =
+        await sql`SELECT title, content, status, scheduled_for FROM blog_posts WHERE id = ${id}`;
+      expect(post.status).toBe('scheduled');
+      expect(post.scheduled_for.toISOString()).toBe(scheduledFor);
+      if (kind !== 'title') expect(post.content).toBe(full.content);
+      if (kind !== 'content') expect(post.title).toBe(full.title);
+    });
+  }
+
+  it('can edit content without acquiring tag write locks', async () => {
+    const id = await makePost([patchNotesCategoryId]);
+    const blocker = postgres(realDbUrl, { max: 1 });
+    try {
+      await blocker.begin(async (tx) => {
+        await tx`LOCK blog_post_tags IN SHARE MODE`;
+        const edit = call('PUT', `/v1/blog/posts/${id}`, keys.pipeline.key, { content: 'Updated' });
+        const result = await Promise.race([edit, Bun.sleep(2500).then(() => null)]);
+        expect(result?.status).toBe(200);
+      });
+    } finally {
+      await blocker.end();
+    }
+  });
+
+  it('rejects malformed and missing tags without changing content', async () => {
+    const id = await makePost([patchNotesCategoryId]);
+    for (const tag of ['bad-tag', crypto.randomUUID()]) {
+      const result = await call('PUT', `/v1/blog/posts/${id}`, keys.pipeline.key, {
+        tagIds: [tag],
+        content: 'Do not save',
+      });
+      expect(result.status).toBe(400);
+      expect(await result.json()).toMatchObject({ error: expect.any(String) });
+      expect((await sql`SELECT content FROM blog_posts WHERE id = ${id}`)[0].content).toBeNull();
+    }
+  });
+
+  it('logs the name and diagnostic without key or rejected value on unexpected failure', async () => {
+    const id = await makePost([patchNotesCategoryId]);
+    readFailure = new Error('read failed: private content');
+    try {
+      const result = await call('PUT', `/v1/blog/posts/${id}`, keys.pipeline.key, {
+        content: 'private content',
+      });
+      expect(result.status).toBe(500);
+      const entry = logCalls.find(
+        ([item]) => (item as { msg?: string })?.msg === 'BLOG_POST_UPDATE_FAILED',
+      );
+      expect(entry?.[0]).toMatchObject({ name: 'Error', message: 'read failed' });
+      expect(JSON.stringify(entry)).not.toContain(keys.pipeline.key);
+      expect(JSON.stringify(entry)).not.toContain('private content');
+    } finally {
+      readFailure = null;
+    }
+  });
+
   it('rejects clearing the time alone on a scheduled post without changing any fields', async () => {
     const id = await makePost([patchNotesCategoryId]);
     const path = `/v1/blog/posts/${id}`;
@@ -606,7 +688,9 @@ describeWithDb('blog post write routes: patch-notes API key (#1997)', () => {
       const rows = await sql`SELECT post_id FROM blog_post_tags WHERE tag_id = ${tag.id}`;
       expect(rows.map((row) => row.post_id)).toEqual([patchNotesPostId]);
       expect((await editTags(patchNotesPostId, [])).status).toBe(200);
-      expect(await sql`SELECT post_id FROM blog_post_tags WHERE tag_id = ${tag.id}`).toHaveLength(0);
+      expect(await sql`SELECT post_id FROM blog_post_tags WHERE tag_id = ${tag.id}`).toHaveLength(
+        0,
+      );
     } finally {
       await sql`DELETE FROM blog_tags WHERE id = ${tag.id}`;
     }
@@ -634,7 +718,9 @@ describeWithDb('blog post write routes: patch-notes API key (#1997)', () => {
     const remove = await call('DELETE', `/v1/blog/posts/${patchNotesPostId}`, keys.pipeline.key);
     expect(remove.status).toBe(204);
     expect(await sql`SELECT id FROM blog_posts WHERE id = ${patchNotesPostId}`).toHaveLength(0);
-    expect(await sql`SELECT post_id FROM blog_post_categories WHERE post_id = ${patchNotesPostId}`).toHaveLength(0);
+    expect(
+      await sql`SELECT post_id FROM blog_post_categories WHERE post_id = ${patchNotesPostId}`,
+    ).toHaveLength(0);
     expect(supabaseWrites).toEqual([]);
   });
 
