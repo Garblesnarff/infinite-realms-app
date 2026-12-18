@@ -14,7 +14,7 @@
  *
  * Auth and the model are spies; everything else is the real route, the real gate and SQL.
  * replaceStoryMap writes through the Supabase client, which this test serves from Postgres with
- * the few calls it makes (select/eq, upsert, delete/eq/in, insert, rpc).
+ * the few calls it makes (select/eq and rpc).
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -104,43 +104,14 @@ function postgresSupabase(sql: ReturnType<typeof postgres>): IngestClient {
               sql`SELECT ${sql(columns.split(',').map((c) => c.trim()))} FROM ${sql(table)} WHERE ${sql(column)} = ${value}`,
           ),
       }),
-      upsert: (rows: Array<Record<string, unknown>>) =>
-        result(
-          () =>
-            sql`INSERT INTO ${sql(table)} ${sql(rows)}
-                ON CONFLICT (campaign_id, place_key) DO UPDATE SET
-                  name = excluded.name, zone_key = excluded.zone_key, x = excluded.x, y = excluded.y,
-                  fight_env = excluded.fight_env, fight_size = excluded.fight_size,
-                  fight_seed = excluded.fight_seed, updated_at = excluded.updated_at`,
-        ),
-      insert: (rows: Array<Record<string, unknown>>) =>
-        result(() => sql`INSERT INTO ${sql(table)} ${sql(rows)}`),
-      delete: () => {
-        const filters: { campaign?: string; keys?: string[] } = {};
-        const builder = {
-          eq: (_column: string, value: string) => {
-            filters.campaign = value;
-            return builder;
-          },
-          in: (_column: string, keys: string[]) => {
-            filters.keys = keys;
-            return builder;
-          },
-          then: (resolve: (value: unknown) => void, reject: (error: unknown) => void) =>
-            result(() =>
-              filters.keys
-                ? sql`DELETE FROM ${sql(table)} WHERE campaign_id = ${filters.campaign!} AND place_key IN ${sql(filters.keys)}`
-                : sql`DELETE FROM ${sql(table)} WHERE campaign_id = ${filters.campaign!}`,
-            ).then(resolve, reject),
-        };
-        return builder;
-      },
     }),
-    rpc: (name: string, args: { p_campaign_id: string; p_edges: unknown[] }) =>
-      result(
-        () =>
-          sql`SELECT ${sql(name)}(${args.p_campaign_id}, ${sql.json(args.p_edges as never)}) AS n`,
-      ),
+    // #2018 follow-up: replaceStoryMap writes through reingest_campaign_write (one transaction).
+    rpc: (name: string, args: { p_campaign_id: string; p_chunks: null; p_map: unknown }) =>
+      result(async () => {
+        const [row] = await sql`SELECT ${sql(name)}(${args.p_campaign_id}, ${args.p_chunks},
+          ${sql.json(args.p_map as never)}) AS result`;
+        return row?.result;
+      }),
   } as unknown as IngestClient;
 }
 

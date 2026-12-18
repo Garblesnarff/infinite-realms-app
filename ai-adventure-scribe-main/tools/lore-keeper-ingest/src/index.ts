@@ -54,12 +54,17 @@ import {
   readStoryMapPlaceKeys,
   reingestCampaignChunks,
   removeStaleRows,
+  progressImpactLine,
+  readMapProgressImpact,
   replaceCampaignRules,
-  replaceStoryMap,
   upsertStarterCampaignPreservingState,
 } from './reingest-database.js';
 import { isReingestableEntityName, listStaleRows, summarizeReingestDiff } from './reingest.js';
-import { buildStoryMap, readApprovedRoutesFile, storyMapReportLine } from './story-map.js';
+import {
+  buildStoryMapWithProblems,
+  readApprovedRoutesFile,
+  storyMapReportLine,
+} from './story-map.js';
 import { formatTableCounts } from './table-counts.js';
 
 import type { StaleRow } from './reingest.js';
@@ -353,11 +358,17 @@ interface ReingestCampaign {
   rules: CampaignRule[];
   /**
    * #2018: the campaign's story map, built before any write so a route naming an unknown place
-   * stops the run. Null when the bible has no `## Routes` and no routes.json sits beside it:
+   * stops this campaign before anything of it is written. Null when the bible has no `## Routes` and no routes.json sits beside it:
    * a written map turns on the DM's place gate, and with no routes the hero could not leave
    * the first zone, so no map is written for it. A map already stored is left as it is.
+   * Null too when routeProblems is not empty.
    */
   storyMap: StoryMap | null;
+  /**
+   * #2018 follow-up: every route that names a place the parser did not find. When there is
+   * one, nothing of this campaign is written; the other campaigns are still checked and written.
+   */
+  routeProblems: string[];
 }
 
 interface ReingestCommandOptions {
@@ -450,13 +461,19 @@ function loadReingestCampaign(repoPath: string, campaignDirectory: string): Rein
   }
 
   const approvedRoutes = bibleRoutes ? null : readApprovedRoutesFile(campaignPath);
-  const storyMap = buildStoryMap(campaign.id, chunks, bibleRoutes, approvedRoutes);
+  const { map: storyMap, routeProblems } = buildStoryMapWithProblems(
+    campaign.id,
+    chunks,
+    bibleRoutes,
+    approvedRoutes,
+  );
 
   return {
     campaign: { ...campaign, isComplete: isCampaignComplete(files) },
     chunks,
     rules,
-    storyMap: storyMap.routeSource === 'none' ? null : storyMap,
+    storyMap: storyMap.routeSource === 'none' || routeProblems.length > 0 ? null : storyMap,
+    routeProblems,
   };
 }
 
@@ -490,7 +507,7 @@ async function runReingestCommand(options: ReingestCommandOptions): Promise<void
   if (campaigns.some(({ storyMap }) => storyMap)) await checkStoryMapAccess(client);
 
   const staleByCampaign = new Map<string, StaleRow[]>();
-  for (const { campaign, chunks, rules, storyMap } of campaigns) {
+  for (const { campaign, chunks, rules, storyMap, routeProblems } of campaigns) {
     const existingRows = await readExistingCampaignChunks(client, campaign.id);
     const diff = summarizeReingestDiff(chunks, existingRows);
     const staleRows = listStaleRows(chunks, existingRows);
@@ -504,6 +521,13 @@ async function runReingestCommand(options: ReingestCommandOptions): Promise<void
       );
       for (const row of staleRows) console.log(describeStaleRow(row));
     }
+    if (routeProblems.length > 0) {
+      for (const problem of routeProblems) console.log(`  bad route: ${problem}`);
+      console.log(
+        `${campaign.id}: not written: ${routeProblems.length} bad route(s); fix them and run again`,
+      );
+      continue;
+    }
     console.log(describeStoryMap(campaign.id, storyMap));
     if (storyMap && !options.apply) {
       const { removedKeys, addedKeys } = diffPlaceKeys(
@@ -511,7 +535,22 @@ async function runReingestCommand(options: ReingestCommandOptions): Promise<void
         storyMap,
       );
       console.log(placeKeyChangeLine(campaign.id, removedKeys, addedKeys));
+      if (removedKeys.length > 0) {
+        const impact = await readMapProgressImpact(client, campaign.id, removedKeys);
+        console.log(progressImpactLine(campaign.id, removedKeys, impact));
+      }
     }
+  }
+
+  // #2018 follow-up: a campaign with a bad route is skipped, and the run still exits 1.
+  const blocked = campaigns.filter(({ routeProblems }) => routeProblems.length > 0);
+  if (blocked.length > 0) {
+    process.exitCode = 1;
+    console.error(
+      `❌ ${blocked.length} campaign(s) have bad routes and are not written: ${blocked
+        .map(({ campaign }) => campaign.id)
+        .join(', ')}`,
+    );
   }
 
   if (!options.apply) {
@@ -535,7 +574,8 @@ async function runReingestCommand(options: ReingestCommandOptions): Promise<void
     initOpenAI(googleApiKey);
   }
 
-  for (const { campaign, chunks, rules, storyMap } of campaigns) {
+  for (const { campaign, chunks, rules, storyMap, routeProblems } of campaigns) {
+    if (routeProblems.length > 0) continue;
     const embeddings = options.skipEmbeddings
       ? []
       : await generateEmbeddings(chunks.map((chunk) => chunk.content));
@@ -544,7 +584,8 @@ async function runReingestCommand(options: ReingestCommandOptions): Promise<void
     }
 
     await upsertStarterCampaignPreservingState(client, campaign);
-    const result = await reingestCampaignChunks(client, chunks, embeddings);
+    // #2018 follow-up: the chunks and the map are one transaction (reingest_campaign_write).
+    const result = await reingestCampaignChunks(client, chunks, embeddings, storyMap);
     let rulesWritten = 0;
     try {
       rulesWritten = await replaceCampaignRules(client, campaign.id, rules);
@@ -564,12 +605,15 @@ async function runReingestCommand(options: ReingestCommandOptions): Promise<void
 
     // #2018: the map is written with the chunks it was built from. Before this, only the
     // four-campaign starter script wrote maps, so a re-ingested campaign kept 0 places.
-    if (storyMap) {
-      const mapResult = await replaceStoryMap(client, storyMap);
+    const mapResult = result.storyMap;
+    if (mapResult) {
       console.log(
         `${campaign.id}: story map wrote ${mapResult.placesWritten} places and ${mapResult.edgesWritten} route rows`,
       );
       console.log(placeKeyChangeLine(campaign.id, mapResult.removedKeys, mapResult.addedKeys));
+      if (mapResult.removedKeys.length > 0) {
+        console.log(progressImpactLine(campaign.id, mapResult.removedKeys, mapResult));
+      }
     }
 
     if (options.removeStale) {

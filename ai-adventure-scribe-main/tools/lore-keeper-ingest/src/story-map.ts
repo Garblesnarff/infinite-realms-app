@@ -200,7 +200,7 @@ export function layoutPlaces(
 
 /**
  * Build the map rows for one campaign. A route that names a place the parser did not find
- * throws, naming where the route was written.
+ * throws, naming where the route was written; every such route is named, not only the first.
  */
 export function buildStoryMap(
   campaignId: string,
@@ -208,6 +208,27 @@ export function buildStoryMap(
   bibleRoutes: StoryMapRoute[] | null,
   approvedRoutes: StoryMapRoute[] | null,
 ): StoryMap {
+  const { map, routeProblems } = buildStoryMapWithProblems(
+    campaignId,
+    chunks,
+    bibleRoutes,
+    approvedRoutes,
+  );
+  if (routeProblems.length > 0) throw new Error(routeProblems.join('\n'));
+  return map;
+}
+
+/**
+ * #2018 follow-up: the same build, returning every bad route instead of throwing on the first,
+ * so the re-ingest can skip only that campaign and still check the others. The map leaves the
+ * bad routes out; a caller must not write it when routeProblems is not empty.
+ */
+export function buildStoryMapWithProblems(
+  campaignId: string,
+  chunks: CampaignChunk[],
+  bibleRoutes: StoryMapRoute[] | null,
+  approvedRoutes: StoryMapRoute[] | null,
+): { map: StoryMap; routeProblems: string[] } {
   const { places, zones } = placesAndZones(chunks);
   const keyed = places.map((place) => ({ ...place, key: generateAssetKey(place.name) }));
   const positions = layoutPlaces(
@@ -234,23 +255,22 @@ export function buildStoryMap(
   const routeSource = bibleRoutes ? 'bible' : approvedRoutes ? 'routes.json' : 'none';
   const known = new Set(storyPlaces.map((place) => place.placeKey));
   const edges = new Map<string, StoryMapEdge>();
+  const routeProblems: string[] = [];
   for (const route of routes) {
     const fromKey = generateAssetKey(route.from);
     const toKey = generateAssetKey(route.to);
-    for (const [name, key] of [
-      [route.from, fromKey],
-      [route.to, toKey],
-    ] as const) {
-      if (!known.has(key)) {
-        throw new Error(
-          `${campaignId}: route at ${route.source} names "${name}", which is not a place the parser found`,
-        );
-      }
+    const unknown = [route.from, route.to].filter((name) => !known.has(generateAssetKey(name)));
+    for (const name of unknown) {
+      routeProblems.push(
+        `${campaignId}: route at ${route.source} names "${name}", which is not a place the parser found`,
+      );
     }
+    if (unknown.length > 0) continue;
     if (fromKey === toKey) {
-      throw new Error(
+      routeProblems.push(
         `${campaignId}: route at ${route.source} leads from "${route.from}" to itself`,
       );
+      continue;
     }
     const directions = route.twoWay
       ? [
@@ -268,13 +288,22 @@ export function buildStoryMap(
     }
   }
 
+  // A written map with no places deletes every stored place and the progress on them
+  // (reingest_campaign_write refuses it too). It stops this campaign only.
+  if (routeSource !== 'none' && storyPlaces.length === 0) {
+    routeProblems.push(`${campaignId}: the story map has no places; nothing of it is written`);
+  }
+
   return {
-    campaignId,
-    places: storyPlaces,
-    edges: [...edges.values()],
-    zoneCount: zones.length,
-    routeCount: routes.length,
-    routeSource,
+    map: {
+      campaignId,
+      places: storyPlaces,
+      edges: [...edges.values()],
+      zoneCount: zones.length,
+      routeCount: routes.length,
+      routeSource,
+    },
+    routeProblems,
   };
 }
 
