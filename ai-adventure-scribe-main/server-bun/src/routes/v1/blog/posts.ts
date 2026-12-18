@@ -37,6 +37,7 @@ import {
   resolveSystemAuthorId,
 } from './post-write-auth.js';
 import { blogListQuerySchema, blogPostInputSchema, blogPostUpdateSchema } from './schemas.js';
+import { logger } from '../../../lib/logger.js';
 import { buildIlikeOrFilter } from '../../../lib/postgrest-filters.js';
 import { supabaseService } from '../../../lib/supabase.js';
 import { canManagePost } from '../../../middleware/blog-author.js';
@@ -479,6 +480,23 @@ export const blogPostRoutes = new Elysia()
         set.status = 404;
         return { error: 'Blog post not found' };
       }
+      const failure = error as { name?: string; message?: string; code?: string };
+      if (auth.kind === 'apiKey' && failure?.code === '23503') {
+        set.status = 400;
+        return { error: 'Unknown blog tag' };
+      }
+      if (auth.kind === 'apiKey' && failure?.code?.startsWith('22')) {
+        set.status = 400;
+        return { error: 'Invalid blog post field value' };
+      }
+      // Postgres errors can carry the query, parameters and rejected values.
+      // Keep only the diagnostic prefix before any quoted value or detail.
+      logger.error({
+        msg: 'BLOG_POST_UPDATE_FAILED',
+        name: failure?.name ?? 'Error',
+        code: failure?.code,
+        message: failure?.message?.split(/[:'"\r\n]/, 1)[0]?.slice(0, 160) || 'Unknown error',
+      });
       set.status = 500;
       return { error: 'Failed to update blog post' };
     }
@@ -503,7 +521,9 @@ export const blogPostRoutes = new Elysia()
         const status = await deletePatchNotesPost(id, auth.patchNotesCategoryId);
         if (status !== 204) {
           set.status = status;
-          return { error: status === 403 ? 'Pull the published post first' : 'Blog post not found' };
+          return {
+            error: status === 403 ? 'Pull the published post first' : 'Blog post not found',
+          };
         }
         logApiKeyWrite(auth, 'delete', id);
         set.status = 204;

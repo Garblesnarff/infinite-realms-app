@@ -182,21 +182,28 @@ export async function updatePatchNotesPost(
   const clearsTimeOnly = fields.scheduled_for === null && fields.status === undefined;
   // The publisher can win the row lock. PostgreSQL rechecks the status on the updated row.
   // The category cannot change. Only a successful UPDATE may change tag membership.
+  // Even empty data-modifying CTEs require privileges and fire statement triggers.
+  // Omission leaves tags alone. An explicit [] still removes every tag.
+  const tagChanges =
+    tagIds === undefined
+      ? sql``
+      : sql`
+    , removed AS (
+      DELETE FROM blog_post_tags t USING changed
+       WHERE t.post_id = changed.id
+         AND NOT (t.tag_id = ANY(${tagIds}::uuid[]))
+    ), added AS (
+      INSERT INTO blog_post_tags (post_id, tag_id)
+      SELECT changed.id, unnest(${tagIds}::uuid[]) FROM changed
+      ON CONFLICT DO NOTHING
+    )`;
   const [result] = await sql`
     WITH changed AS (
       UPDATE blog_posts bp SET ${sql({ ...fields, updated_at: new Date() })}
        WHERE ${scope} AND (bp.status <> 'published' OR ${pullsLivePost})
          AND (bp.status <> 'scheduled' OR NOT ${clearsTimeOnly})
        RETURNING bp.id
-    ), removed AS (
-      DELETE FROM blog_post_tags t USING changed
-       WHERE t.post_id = changed.id AND ${tagIds !== undefined}
-         AND NOT (t.tag_id = ANY(${tagIds ?? []}::uuid[]))
-    ), added AS (
-      INSERT INTO blog_post_tags (post_id, tag_id)
-      SELECT changed.id, unnest(${tagIds ?? []}::uuid[]) FROM changed
-      ON CONFLICT DO NOTHING
-    )
+    ) ${tagChanges}
     SELECT EXISTS (SELECT FROM changed) AS updated,
            (SELECT bp.status FROM blog_posts bp WHERE ${scope}) AS current_status
   `;
