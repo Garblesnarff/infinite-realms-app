@@ -71,7 +71,6 @@ vi.mock('@/services/memory-manager', () => ({
 }));
 vi.mock('@/services/voice-consistency-service', () => ({
   voiceConsistencyService: {
-    getSessionVoiceContext: vi.fn().mockResolvedValue({ knownCharacters: {} }),
     processVoiceAssignments: vi.fn().mockResolvedValue(undefined),
   },
 }));
@@ -402,9 +401,7 @@ describe('useAIResponse: the sheet save card comes before the DM (#2392)', () =>
       expect(call.dmReply).toMatchObject({ inCombat: false, holdProse: true });
       expect(vi.mocked(processRollRequests)).toHaveBeenCalledWith(
         expect.objectContaining({
-          existingRequests: [
-            expect.objectContaining({ type: 'attack', formula: '1d20+5' }),
-          ],
+          existingRequests: [expect.objectContaining({ type: 'attack', formula: '1d20+5' })],
         }),
       );
       finishSheetCast();

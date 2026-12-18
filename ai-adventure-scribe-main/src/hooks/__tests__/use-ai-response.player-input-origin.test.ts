@@ -83,7 +83,6 @@ vi.mock('@/services/memory-manager', () => ({
 
 vi.mock('@/services/voice-consistency-service', () => ({
   voiceConsistencyService: {
-    getSessionVoiceContext: vi.fn().mockResolvedValue({ knownCharacters: {} }),
     processVoiceAssignments: vi.fn().mockResolvedValue(undefined),
   },
 }));
