@@ -1566,9 +1566,11 @@ describeWithDb('a player can leave a fight the end guard is holding open (#2580)
    *
    * The seat is built by the real producers, in the order `startCombat` runs them: the bible's
    * stat block is parsed into the campaign index, the stat ladder resolves it, and the party
-   * scaler sizes it for a party of one. The block is The Jersey Devil's own (infinite-realms-clean,
+   * scaler sizes it. The block is The Jersey Devil's own (infinite-realms-clean,
    * campaign-ideas/Completed/Horror/curse-of-the-jersey-devil, stat block 10), cut to the lines the
-   * seat reads. Its HP is authored, so the seat keeps the authored numbers as written.
+   * seat reads. The seat is sized for a party of four, the size the bible writes for, so it keeps
+   * the authored numbers as written. Since #2062 a smaller party gets a scaled seat; those numbers
+   * are pinned in solo-survivability.real-db.test.ts and party-scaling.test.ts, not here.
    *
    * Then the same die, pinned, is rolled twice: once on the creature's own turn, once as the
    * reaction to the flee. Both must be the same attack: the same name, to-hit, dice and damage.
@@ -1583,7 +1585,7 @@ describeWithDb('a player can leave a fight the end guard is holding open (#2580)
   const HERO_LEVEL_ONE_MAX_HP = 40;
   const HERO_HP_WHEN_FLEEING = 34;
 
-  /** Seat the fixture's hostile as The Jersey Devil, from the real producers, party size 1. */
+  /** Seat the fixture's hostile as The Jersey Devil, from the real producers, party size 4. */
   const seatJerseyDevil = async () => {
     const [{ buildCampaignMonsterIndex }, { resolveCombatantStats }, { scaleMonsterForParty }] =
       await Promise.all([
@@ -1596,15 +1598,12 @@ describeWithDb('a player can leave a fight the end guard is holding open (#2580)
     ]);
     const monster = resolveCombatantStats(index, null, 'The Jersey Devil');
     if (!monster?.attackProfile) throw new Error('the bible block did not resolve');
-    // `startCombat`'s rule, read off the same fields: authored bible HP is used as written.
-    const bibleAuthoredHp =
-      monster.source === 'campaign' && !monster.filledFromFallback.includes('maxHp');
+    // A party of four is the baseline: the scaler returns the authored numbers unchanged (#2062).
     const seat = scaleMonsterForParty({
       rawMaxHp: monster.maxHp,
       rawCurrentHp: monster.maxHp,
       attackProfile: monster.attackProfile,
-      partySize: 1,
-      skipPartyScale: bibleAuthoredHp,
+      partySize: 4,
     });
     await db
       .update(combatParticipants)
@@ -1689,7 +1688,7 @@ describeWithDb('a player can leave a fight the end guard is holding open (#2580)
       try {
         const seat = await seatJerseyDevil();
         const stored = seat.attackProfile!.attacks[0];
-        // The seat itself: one authored attack, used as written for a party of one.
+        // The seat itself: one authored attack, used as written for a party of four.
         expect(stored).toMatchObject({
           name: 'strike',
           attackBonus: 7,
