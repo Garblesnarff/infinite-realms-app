@@ -128,6 +128,18 @@ const DISH_CHUNK = [
   '**Abilities:** Crusted Over — the grease has become structural.',
 ].join('\n');
 
+/**
+ * A boss in the shape the real bibles ship (HP 180, +7, 10d10 on one named attack line with a
+ * reach). Written for a party of four. The attack line follows `docs/content/stat-block-format.md`
+ * and is read by the real `chunkCampaignFiles`-fed parser, not hand-built (#2062).
+ */
+const BOSS_CHUNK = [
+  '**The Pine Barrens Terror**',
+  '',
+  '**HP:** 180 **AC:** 18 **Speed:** 40ft',
+  '**Attack (Cloven Talon):** +7 to hit, reach 10 ft, 10d10 piercing',
+].join('\n');
+
 /** A soft target the hero can fell in one blow, so a victory is reachable in one action. */
 const MOTE_CHUNK = ['**Dust Mote**', '', '**HP:** 4 **AC:** 5 **Speed:** 30ft'].join('\n');
 
@@ -180,6 +192,12 @@ describeWithDb('solo combat is survivable and its endings are narratable', () =>
         chunkType: 'monster' as const,
         entityName: 'Dust Mote',
         content: MOTE_CHUNK,
+      },
+      {
+        campaignId: starterCampaignId,
+        chunkType: 'monster' as const,
+        entityName: 'The Pine Barrens Terror',
+        content: BOSS_CHUNK,
       },
     ]);
     clearCampaignMonsterCache();
@@ -369,6 +387,7 @@ describeWithDb('solo combat is survivable and its endings are narratable', () =>
     return row as {
       maxHp: number;
       profile: {
+        source?: string;
         attacks: Array<{ damageDice: string; damageBonus: number }>;
         partyScaling?: { factor: number; rawMaxHp: number; partySize: number };
       } | null;
@@ -465,6 +484,87 @@ describeWithDb('solo combat is survivable and its endings are narratable', () =>
     // creature landed 11, 15, 21 and a crit for 31 against the same character.
     expect(soloDish.profile?.partyScaling?.factor).toBe(0.25);
     expect(partyDish.profile?.partyScaling?.factor).toBe(1);
+  });
+
+  const bossSeat = [{ name: 'The Pine Barrens Terror', monsterId: 'pine_barrens_terror' }];
+  const bossAttack = (profile: Awaited<ReturnType<typeof storedProfile>>['profile']) =>
+    profile?.attacks[0] as unknown as Record<string, unknown>;
+
+  test('a bible-authored boss is scaled by party size, and keeps its authored attack line (#2062)', async () => {
+    // Solo: factor 0.25. HP 180 -> 45. 10d10 averages 55; a quarter is 14, refitted on the
+    // d10 as 2d10+3 by the same `scaleAttackDamage` every generated creature goes through.
+    const solo = await seedEncounter({ partySize: 1, heroMaxHp: 12, monsters: bossSeat });
+    const soloBoss = await storedProfile(solo.monsterIds['The Pine Barrens Terror']);
+    expect(soloBoss.maxHp).toBe(45);
+    expect(soloBoss.profile?.partyScaling).toMatchObject({
+      factor: 0.25,
+      partySize: 1,
+      rawMaxHp: 180,
+    });
+    expect(soloBoss.profile?.attacks).toHaveLength(1);
+    expect(bossAttack(soloBoss.profile)).toMatchObject({
+      name: 'Cloven Talon',
+      attackBonus: 7,
+      damageDice: '2d10',
+      damageBonus: 3,
+      damageType: 'piercing',
+      normalRange: 10,
+      ranged: false,
+    });
+    expect(soloBoss.profile?.source).toBe('authored');
+
+    // Party of two: factor 0.5. HP 90; the average 55 halves to 28 = 5d10+1.
+    const pair = await seedEncounter({ partySize: 2, heroMaxHp: 12, monsters: bossSeat });
+    const pairBoss = await storedProfile(pair.monsterIds['The Pine Barrens Terror']);
+    expect(pairBoss.maxHp).toBe(90);
+    expect(bossAttack(pairBoss.profile)).toMatchObject({
+      name: 'Cloven Talon',
+      attackBonus: 7,
+      damageDice: '5d10',
+      damageBonus: 1,
+      normalRange: 10,
+    });
+
+    // Party of four: the authored numbers, unchanged, and nothing logged as scaled.
+    const party = await seedEncounter({ partySize: 4, heroMaxHp: 12, monsters: bossSeat });
+    scalingLogs.length = 0;
+    const partyBoss = await storedProfile(party.monsterIds['The Pine Barrens Terror']);
+    expect(partyBoss.maxHp).toBe(180);
+    expect(bossAttack(partyBoss.profile)).toMatchObject({
+      name: 'Cloven Talon',
+      attackBonus: 7,
+      damageDice: '10d10',
+      damageBonus: 0,
+      damageType: 'piercing',
+      normalRange: 10,
+    });
+    expect(partyBoss.profile?.partyScaling?.factor).toBe(1);
+    expect(scalingLogs).toHaveLength(0);
+  });
+
+  test('a fight already in progress keeps its numbers: nothing rescales a seated boss (#2062)', async () => {
+    const solo = await seedEncounter({ partySize: 1, heroMaxHp: 12, monsters: bossSeat });
+    const bossId = solo.monsterIds['The Pine Barrens Terror'];
+    const before = await statusOf(bossId);
+    expect(before.currentHp).toBe(45);
+    await db
+      .update(combatParticipantStatus)
+      .set({ currentHp: 30 })
+      .where(eq(combatParticipantStatus.participantId, bossId));
+    scalingLogs.length = 0;
+
+    const active = await CombatEncounterService.getActiveEncounter(solo.sessionId, userId);
+    expect(active?.id).toBe(solo.encounterId);
+
+    const after = await storedProfile(bossId);
+    const status = await statusOf(bossId);
+    expect(after.maxHp).toBe(45);
+    expect({ currentHp: status.currentHp, maxHp: status.maxHp }).toEqual({
+      currentHp: 30,
+      maxHp: 45,
+    });
+    expect(bossAttack(after.profile)).toMatchObject({ damageDice: '2d10', damageBonus: 3 });
+    expect(scalingLogs).toHaveLength(0);
   });
 
   test('the scaling is logged whenever it changes something, and silent when it does not', async () => {
