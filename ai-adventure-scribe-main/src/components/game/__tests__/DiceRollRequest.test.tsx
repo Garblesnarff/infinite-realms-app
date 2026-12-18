@@ -93,6 +93,41 @@ describe('DiceRollRequest', () => {
     });
   });
 
+  describe('advantage controls follow the die (#2068)', () => {
+    const d20 = { type: 'check' as const, formula: '1d20+2', purpose: 'Stealth check' };
+    const d10 = { type: 'check' as const, formula: '1d10', purpose: 'Wild surge' };
+    const d100 = { type: 'check' as const, formula: '1d100', purpose: 'Percentile table' };
+
+    it.each([
+      ['d20', d20, true],
+      ['d10', d10, false],
+      ['d100', d100, false],
+    ])('a %s request %s the Advantage controls', (_name, request, shown) => {
+      (calculateRollWithBreakdown as any).mockReturnValue({
+        formula: request.formula,
+        breakdown: [request.formula],
+        totalModifier: 0,
+        isProficient: false,
+      });
+      render(<DiceRollRequest request={request} onResult={mockOnManualResult} />);
+      expect(screen.queryByRole('button', { name: /Enable Advantage/ }) !== null).toBe(shown);
+      expect(screen.queryByRole('button', { name: /Enable Disadvantage/ }) !== null).toBe(shown);
+    });
+
+    it('a d100 request that arrives with advantage set does not roll with it', () => {
+      (calculateRollWithBreakdown as any).mockReturnValue({
+        formula: '1d100',
+        breakdown: ['1d100'],
+        totalModifier: 0,
+        isProficient: false,
+      });
+      render(
+        <DiceRollRequest request={{ ...d100, advantage: true }} onResult={mockOnManualResult} />,
+      );
+      expect(screen.queryByRole('button', { name: /Disable Advantage/ })).toBeNull();
+    });
+  });
+
   it('keeps a text separator between a weapon and its roll formula', () => {
     render(
       <DiceRollRequest

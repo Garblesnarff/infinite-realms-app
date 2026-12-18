@@ -374,11 +374,7 @@ export function engineLineFromDiceRoll(roll: DiceRollData): EngineLineModel {
   const isAttack = roll.requestType === 'attack';
   const label = (roll.description || roll.label || roll.requestType || 'roll').trim();
   const target =
-    isAttack && roll.ac !== undefined
-      ? `vs AC ${roll.ac}`
-      : roll.dc !== undefined
-        ? `vs DC ${roll.dc}`
-        : null;
+    isAttack && roll.ac != null ? `vs AC ${roll.ac}` : roll.dc != null ? `vs DC ${roll.dc}` : null;
   const outcome: EngineLineOutcome =
     roll.success === undefined
       ? 'info'

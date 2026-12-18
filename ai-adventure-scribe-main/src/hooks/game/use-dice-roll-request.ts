@@ -6,6 +6,7 @@ import { useCharacter } from '@/contexts/CharacterContext';
 import { useInspirationSpend } from '@/features/game-session/hooks/use-inspiration-spend';
 import { isNumericFormula, resolveDialogRollFormula } from '@/hooks/game/resolve-dialog-roll';
 import logger from '@/lib/logger';
+import { isSingleD20Formula } from '@/utils/roll-request/single-d20';
 
 export { isNumericFormula };
 
@@ -59,8 +60,12 @@ export function useDiceRollRequest({ request, onResult, onRollCommit }: UseDiceR
     setManualError(null);
     setManualResultState(value);
   }, []);
-  const [hasAdvantage, setHasAdvantage] = useState(request.advantage || false);
-  const [hasDisadvantage, setHasDisadvantage] = useState(request.disadvantage || false);
+  const [hasAdvantage, setHasAdvantage] = useState(
+    (request.advantage || false) && isSingleD20Formula(request.formula),
+  );
+  const [hasDisadvantage, setHasDisadvantage] = useState(
+    (request.disadvantage || false) && isSingleD20Formula(request.formula),
+  );
   const [showDiceAnimation, setShowDiceAnimation] = useState(false);
   const [isRolling, setIsRolling] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -85,7 +90,10 @@ export function useDiceRollRequest({ request, onResult, onRollCommit }: UseDiceR
   // roll can never take it. This is the ONE gate shared by the spend (handleAutoRoll),
   // the values the popup reads (below), and the record (the refs) — a damage request
   // reports no advantage anywhere, armed or not, so the display and the record agree.
-  const takesAdvantage = request.type !== 'damage' && request.type !== 'damage_taken';
+  const takesAdvantage =
+    request.type !== 'damage' &&
+    request.type !== 'damage_taken' &&
+    isSingleD20Formula(request.formula);
 
   // #1471: the arm pays for this roll only when the request does not already have
   // advantage — 2014 5e advantage does not stack, so spending on an advantaged request

@@ -26,6 +26,7 @@ import { useShowTargetNumbers } from '@/features/game-session/hooks/use-show-tar
 import { useDiceRollRequest, type RollResultHandler } from '@/hooks/game/use-dice-roll-request';
 import logger from '@/lib/logger';
 import { cn } from '@/lib/utils';
+import { isSingleD20Formula } from '@/utils/roll-request/single-d20';
 
 export type { RollRequest } from '@/types/roll-request';
 
@@ -234,7 +235,7 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
             )}
 
             {/* Advantage/Disadvantage Controls */}
-            {request.type !== 'damage' && (
+            {request.type !== 'damage' && isSingleD20Formula(request.formula) && (
               <DiceRollModifierControls
                 hasAdvantage={hasAdvantage}
                 hasDisadvantage={hasDisadvantage}

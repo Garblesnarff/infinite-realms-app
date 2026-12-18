@@ -24,3 +24,10 @@ export function queueRollLabel(roll: LabeledRoll): string {
   if (description) return description;
   return roll.requestType;
 }
+
+/** The button on the roll tray names the die it rolls ("Roll d10", "Roll 2d6"). */
+export function queueRollButtonName(roll: DiceRollRequest | null): string {
+  const config = roll?.rollConfig;
+  if (!config || !config.dieType) return 'Roll';
+  return config.count > 1 ? `Roll ${config.count}d${config.dieType}` : `Roll d${config.dieType}`;
+}

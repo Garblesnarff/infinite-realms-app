@@ -7,7 +7,7 @@ import { buildChooseHeroHref, FallenEndState, FallenStoryLog } from './DeathScre
 import { setFightBoardExpanded } from './fight-board-state';
 import { GamePanelControls } from './GamePanelControls';
 import { GameSettingsButton } from './GameSettingsButton';
-import { currentQueueRoll, queueRollLabel } from './queue-roll-label';
+import { currentQueueRoll, queueRollButtonName, queueRollLabel } from './queue-roll-label';
 import { RollTraySlotProvider, useStableRollTraySlot } from './roll-tray-slot';
 import { TableContextCard } from './TableContextCard';
 import { TargetNumbersToggle } from './TargetNumbersToggle';
@@ -510,10 +510,11 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
     // Rolls parsed from chat text have no popup; letting them lock the composer left a
     // "Roll required" banner with nothing to click (#2234).
     const queuedRoll = currentQueueRoll(gameState.diceRollQueue);
+    const rollButtonName = queueRollButtonName(queuedRoll);
     const rollPillLabel = queuedRoll ? queueRollLabel(queuedRoll) : null;
     const rollBlocksInput = Boolean(rollPillLabel);
     const completionBanner = rollPillLabel
-      ? `Tap the Roll d20 above to complete the ${rollPillLabel} roll`
+      ? `Tap the ${rollButtonName} above to complete the ${rollPillLabel} roll`
       : null;
     // Saved descriptions from before #2256 may still hold "⚙️ Engine:" lines.
     const sceneBlurb = stripEngineGeneratedLines(
@@ -880,7 +881,7 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                               isGeneratingGreeting
                                 ? 'You can type once the scene appears'
                                 : rollBlocksInput && !isProcessing
-                                  ? 'Tap the Roll d20 above to continue'
+                                  ? `Tap the ${rollButtonName} above to continue`
                                   : undefined
                             }
                             isDisabled={
