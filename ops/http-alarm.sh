@@ -70,18 +70,19 @@ mkdir -p "$STATE_DIR"
 touch "$STATE"
 # Read origin directly: a held or broken checkout may never fetch. Age the
 # observed lag of this live build across successive merges, not commit dates.
-check_deploy_lag() {
+check_deploy_lag() (
+  flock -n 9 || return 0
   local live tip ahead run ci observed since sent state="$STATE_DIR/deploy-lag"
-  live=$("${HTTP_ALARM_CURL:-curl}" -fsS --max-time 10 https://api.infiniterealms.app/version |
+  live=$(timeout 30 "${HTTP_ALARM_CURL:-curl}" -fsS --max-time 10 https://api.infiniterealms.app/version |
     jq -er .commit) || return 1
   [[ "$live" =~ ^[a-f0-9]{40}$ ]] || return 1
-  tip=$("$GH_BIN" api "repos/$RUN_REPO/commits/main" --jq .sha) || return 1
+  tip=$(timeout 30 "$GH_BIN" api "repos/$RUN_REPO/commits/main" --jq .sha) || return 1
   [[ "$tip" =~ ^[a-f0-9]{40}$ ]] || return 1
   if [ "$live" = "$tip" ]; then
     : > "$state"
     return 0
   fi
-  ahead=$("$GH_BIN" api "repos/$RUN_REPO/compare/$live...$tip" --jq .status) || return 1
+  ahead=$(timeout 30 "$GH_BIN" api "repos/$RUN_REPO/compare/$live...$tip" --jq .status) || return 1
   [ "$ahead" = ahead ] || return 1
 
   if [ ! -s "$state" ] || ! read -r observed since sent < "$state" || [ "$observed" != "$live" ]; then
@@ -89,7 +90,7 @@ check_deploy_lag() {
     return 0
   fi
   if (( NOW - since <= 2700 || sent )); then return 0; fi
-  ci=$("$GH_BIN" run list --repo "$RUN_REPO" --workflow ci.yml --event push --branch main \
+  ci=$(timeout 30 "$GH_BIN" run list --repo "$RUN_REPO" --workflow ci.yml --event push --branch main \
     --commit "$tip" --limit 1 --json conclusion --jq '.[0].conclusion') || return 1
   [ "$ci" = success ] || return 0
   run=$(open_run) || return 1
@@ -99,10 +100,10 @@ check_deploy_lag() {
     if (( NOW - started < RUN_HOLD_MAX_AGE_SECONDS )); then return 0; fi
   fi
   [ "$NOTIFY" = 1 ] || return 0
-  "$GH_BIN" issue comment "$RUN_ISSUE" --repo "$RUN_REPO" \
+  timeout 30 "$GH_BIN" issue comment "$RUN_ISSUE" --repo "$RUN_REPO" \
     --body "Deploy alarm: /version ${live:0:8} behind main ${tip:0:8} for $(( (NOW-since)/60 )) minutes. Main push CI is green." >/dev/null || return 1
   echo "$live $since 1" > "$state"
-}
+) 9>>"$STATE_DIR/deploy-lag"
 
 # Keep HTTP route monitoring independent of GitHub and /version failures.
 check_deploy_lag || echo "$(ts) http-alarm: deploy lag check unavailable" >&2

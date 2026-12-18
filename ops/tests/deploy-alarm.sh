@@ -14,7 +14,7 @@ cat > "$d/gh" <<'STUB'
 case "$*" in
   "issue comment 229 "*) echo "$*" >> "$posts" ;;
   *comments*) echo "${markers:-[]}" ;;
-  *commits/main*) echo "$tip" ;;
+  *commits/main*) sleep "${delay:-0}"; echo "$tip" ;;
   *compare*) echo "${relation:-ahead}" ;;
   "run list "*"--workflow ci.yml --event push --branch main --commit $tip "*) echo "${ci:-success}" ;;
   *) exit 1 ;;
@@ -34,6 +34,12 @@ bash "$ops/auto-deploy.sh" --dry-run
 test ! -s "$posts"
 bash "$ops/auto-deploy.sh"
 grep -q docs/incident "$posts"
+mv "$d/state/checkout-skip" "$d/last"
+mkdir "$d/state/checkout-skip"
+bash "$ops/auto-deploy.sh"
+test "$(wc -l < "$posts")" -eq 1
+rmdir "$d/state/checkout-skip"
+mv "$d/last" "$d/state/checkout-skip"
 git switch -q main
 echo b >> private-name
 bash "$ops/auto-deploy.sh"
@@ -57,7 +63,22 @@ alarm 12700
 ci=failure alarm 12701
 markers='[{"created_at":"1970-01-01T03:30:00Z","body":"run M2 started"}]' alarm 12702
 test ! -s "$posts"
-alarm 12703
+# Exercise a sleeping gh with a short test-only timeout.
+cat > "$d/timeout" <<'STUB'
+#!/usr/bin/env bash
+[ "$1" = 30 ] || exit 2
+shift
+exec "$real_timeout" 1 "$@"
+STUB
+chmod +x "$d/timeout"
+real_timeout=$(command -v timeout) PATH="$d:$PATH" delay=5 alarm 12703 > "$d/out" 2>&1
+grep -q 'deploy lag check unavailable' "$d/out"
+grep -q 'no readable log' "$d/out"
+test ! -s "$posts"
+alarm 12704 &
+first=$!
+alarm 12704
+wait "$first"
 alarm 18000
 test "$(wc -l < "$posts")" -eq 1
 grep -q 'Deploy alarm' "$posts"

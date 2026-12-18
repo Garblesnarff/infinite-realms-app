@@ -54,7 +54,7 @@ setup() {
   git init -q --bare -b main "$d/origin.git"
   git clone -q "$d/origin.git" "$d/app" 2> /dev/null
   mkdir -p "$d/app/server-bun" "$d/app/dist" "$d/state"
-  touch "$d/app/server-bun/.keep" "$d/app/dist/index.html"
+  touch "$d/app/bun.lock" "$d/app/server-bun/.keep" "$d/app/dist/index.html"
   git -C "$d/app" add -A && git -C "$d/app" commit -qm one && git -C "$d/app" push -q origin HEAD:main
   if [ "$2" = moved ]; then
     git clone -q "$d/origin.git" "$d/pusher" 2> /dev/null
@@ -106,7 +106,9 @@ export DEPLOY_SMOKE_ENV="$TMP/smoke.env" DEPLOY_SMOKE_SCRIPT="$TMP/bin/fake-smok
 
 # 2. Configured, passing.
 D="$TMP/pass"; setup "$D" moved
+echo fallback >> "$D/app/bun.lock"
 deploy "$D" "$SCRIPT"
+expect "dirty lockfile: deployed new main" test "$(git -C "$D/app" rev-parse HEAD)" = "$(head_of "$D")"
 expect "pass: exit 0" test "$RC" = 0
 expect "pass: smoke ran with the deployed SHA and app dir" \
   grep -qF "smoke $(head_of "$D") app=$D/app env=$TMP/smoke.env" "$D/stub.log"

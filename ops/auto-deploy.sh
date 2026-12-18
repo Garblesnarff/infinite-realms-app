@@ -327,7 +327,7 @@ GH_BIN=${DEPLOY_GH_BIN:-gh}
 # so "run M2 started" pairs with "run m2 ended". Fixtures:
 # ops/tests/open-run-markers.sh.
 open_run() {
-  "$GH_BIN" api --paginate "repos/$RUN_REPO/issues/$RUN_ISSUE/comments?per_page=100" |
+  timeout 30 "$GH_BIN" api --paginate "repos/$RUN_REPO/issues/$RUN_ISSUE/comments?per_page=100" |
     jq -rs '
       add
       | map(. as $c
@@ -414,14 +414,16 @@ skip_checkout() {
   local now last=0 stamp="$STATE_DIR/checkout-skip"
   echo "$(ts) Skipping: $1"
   [ "$NOTIFY" = 1 ] || return 0
-  now=$(date +%s)
-  if [ -s "$stamp" ]; then read -r last < "$stamp"; fi
-  if (( now - last < 3600 )); then return 0; fi
-  if "$GH_BIN" issue comment "$RUN_ISSUE" --repo "$RUN_REPO" --body "Deploy skipped: $1" >/dev/null; then
-    echo "$now" > "$stamp"
-  else
-    echo "$(ts) Could not post checkout alarm" >&2
-  fi
+  (
+    flock -n 9 || exit 0
+    now=$(date +%s)
+    if [ -s "$stamp" ]; then read -r last < "$stamp" || exit 0; fi
+    if (( now - last < 3600 )); then exit 0; fi
+    # Reserve the hour before posting, even if GitHub times out after accepting.
+    echo "$now" > "$stamp" || exit 0
+    timeout 30 "$GH_BIN" issue comment "$RUN_ISSUE" --repo "$RUN_REPO" --body "Deploy skipped: $1" >/dev/null ||
+      echo "$(ts) Could not post checkout alarm" >&2
+  ) 9>>"$stamp" || true
 }
 
 branch=$(git symbolic-ref --quiet --short HEAD || echo detached)
@@ -429,7 +431,8 @@ if [ "$branch" != main ]; then
   skip_checkout "checkout is on \`$branch\` instead of main"
   exit 0
 fi
-if ! changes=$(git status --porcelain) || [ -n "$changes" ]; then
+# The non-frozen fallback in install_deps can rewrite the app lockfile.
+if ! changes=$(git status --porcelain -- ':(exclude,literal)bun.lock') || [ -n "$changes" ]; then
   skip_checkout "main checkout is dirty or unreadable"
   exit 0
 fi
@@ -456,7 +459,7 @@ fi
 # Not overridable by --deploy-now: refusing to reset away local commits is a
 # safety property, not a convenience.
 if ! git merge-base --is-ancestor "$PREV_HEAD" "$NEW_HEAD"; then
-  skip_checkout "local HEAD is not an ancestor of origin/main"
+  skip_checkout "local HEAD (${PREV_HEAD:0:8}) is not an ancestor of origin/main (${NEW_HEAD:0:8})"
   exit 0
 fi
 
