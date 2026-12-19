@@ -21,6 +21,11 @@ export type JournalHandoutEntry = {
   body: string | null;
   giver: string;
   assetPath: string | null;
+  /**
+   * #2069: an object exists in storage at `assetPath`. The client asks for the image only when
+   * this is true; a handout whose art was never made reads as text.
+   */
+  imageAvailable: boolean;
   createdAt: string;
 };
 
@@ -33,7 +38,9 @@ export type HandoutRefusal = {
 export type HandoutActionDependencies = {
   findAuthored: (key: string) => Promise<AuthoredHandout | null>;
   listAuthoredKeys: () => Promise<string[]>;
-  persist: (entry: Omit<JournalHandoutEntry, 'id' | 'createdAt'>) => Promise<JournalHandoutEntry | null>;
+  persist: (
+    entry: Omit<JournalHandoutEntry, 'id' | 'createdAt' | 'imageAvailable'>,
+  ) => Promise<JournalHandoutEntry | null>;
   recordFact: (entry: JournalHandoutEntry) => Promise<void>;
   broadcast: (entry: JournalHandoutEntry) => void;
   assetCampaignId: string;

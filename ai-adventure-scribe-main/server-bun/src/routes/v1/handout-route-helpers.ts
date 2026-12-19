@@ -8,6 +8,7 @@ export const entryFromRow = (
   row: typeof campaignJournalEntries.$inferSelect,
   sessionNumber: number | null,
   recipient: string | null,
+  imageAvailable: boolean,
 ): JournalHandoutEntry => ({
   id: row.id,
   sessionId: row.sessionId,
@@ -19,6 +20,7 @@ export const entryFromRow = (
   body: row.body,
   giver: row.giver || 'Unknown',
   assetPath: row.assetPath,
+  imageAvailable,
   createdAt: row.createdAt.toISOString(),
 });
 
