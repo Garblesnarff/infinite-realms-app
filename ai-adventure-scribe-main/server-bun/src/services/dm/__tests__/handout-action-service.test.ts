@@ -25,6 +25,7 @@ function dependencies() {
       return {
         ...entry,
         id: `entry-${persisted.length}`,
+        imageAvailable: false,
         createdAt: '2026-07-17T00:00:00.000Z',
       } as {
         id: string;
@@ -37,6 +38,7 @@ function dependencies() {
         body: string | null;
         giver: string;
         assetPath: string | null;
+        imageAvailable: boolean;
         createdAt: string;
       };
     },
@@ -62,6 +64,7 @@ describe('DM handout actions', () => {
           body: 'A souffle held in a pocket of time.',
           giver: 'The Reveler',
           assetPath: null,
+          imageAvailable: false,
           createdAt: '2026-08-12T00:00:00.000Z',
         },
         'The Reveler',

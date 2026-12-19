@@ -8,18 +8,24 @@ import { Z_INDEX } from '@/constants/z-index';
 import { getPublicUrl } from '@/infrastructure/storage';
 import { cn } from '@/lib/utils';
 
+// #2069: the server says whether the image exists. Asking for a file that is not there is a 4xx
+// request and a broken image, and most authored handouts have no art, so no flag means no request.
 const imageUrlFor = (entry: JournalHandoutEntry): string | null =>
-  entry.assetPath ? getPublicUrl('campaign-images', entry.assetPath).publicUrl : null;
+  entry.mode === 'authored' && entry.imageAvailable === true && entry.assetPath
+    ? getPublicUrl('campaign-images', entry.assetPath).publicUrl
+    : null;
 
-export const HandoutCard: React.FC<{ entry: JournalHandoutEntry; className?: string }> = ({
+const HandoutCardBody: React.FC<{ entry: JournalHandoutEntry; className?: string }> = ({
   entry,
   className,
 }) => {
   const [open, setOpen] = React.useState(false);
-  // #1192: a handout image whose storage object is missing must hide instead
-  // of showing a broken-image icon; the imageless rendering is the fallback.
+  // #1192: an image that fails to load for any other reason (a deleted object, a network error)
+  // hides instead of showing a broken-image icon, and the text rendering is the fallback. The
+  // <img> is gone after the first error, so nothing asks again.
   const [imageFailed, setImageFailed] = React.useState(false);
   const imageUrl = imageUrlFor(entry);
+  const showImage = imageUrl !== null && !imageFailed;
   const authored = entry.mode === 'authored';
   const recipient = entry.recipient || entry.giver;
 
@@ -36,7 +42,7 @@ export const HandoutCard: React.FC<{ entry: JournalHandoutEntry; className?: str
           className,
         )}
       >
-        {authored && imageUrl && !imageFailed ? (
+        {showImage ? (
           <img
             src={imageUrl}
             alt={entry.title}
@@ -56,7 +62,7 @@ export const HandoutCard: React.FC<{ entry: JournalHandoutEntry; className?: str
           <p className={cn('mt-1 text-xs', authored ? 'text-amber-100/70' : 'text-stone-600')}>
             {`Given to ${recipient}`}
           </p>
-          {!authored && entry.body && (
+          {!showImage && entry.body && (
             <p className="mt-3 line-clamp-3 text-sm leading-6">{entry.body}</p>
           )}
         </div>
@@ -82,7 +88,7 @@ export const HandoutCard: React.FC<{ entry: JournalHandoutEntry; className?: str
           >
             <X className="h-5 w-5" />
           </DialogPrimitive.Close>
-          {authored && imageUrl && !imageFailed ? (
+          {showImage ? (
             <img
               src={imageUrl}
               alt={entry.title}
@@ -100,7 +106,7 @@ export const HandoutCard: React.FC<{ entry: JournalHandoutEntry; className?: str
               <p className="mt-6 whitespace-pre-wrap font-serif text-lg leading-8">{entry.body}</p>
             </article>
           )}
-          {authored && (
+          {showImage && (
             <div className="p-5 text-white">
               <h3 className="font-display text-xl font-semibold">{entry.title}</h3>
               <p className="mt-1 text-sm text-amber-100/70">{`Given to ${recipient}`}</p>
@@ -111,3 +117,8 @@ export const HandoutCard: React.FC<{ entry: JournalHandoutEntry; className?: str
     </DialogPrimitive.Root>
   );
 };
+
+// Keyed by entry id, so a card that is given another handout starts with a fresh image attempt.
+export const HandoutCard: React.FC<{ entry: JournalHandoutEntry; className?: string }> = (props) => (
+  <HandoutCardBody key={props.entry.id} {...props} />
+);

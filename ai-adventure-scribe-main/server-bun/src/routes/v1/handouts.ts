@@ -23,6 +23,10 @@ import {
   parseDmResponse,
 } from '../../services/dm/dm-response-schema.js';
 import { applyDmHandoutActions } from '../../services/dm/handout-action-service.js';
+import {
+  createHandoutImageIndex,
+  type ListHandoutFolder,
+} from '../../services/dm/handout-image-index.js';
 import { recordHandoutPossessionFact } from '../../services/dm/handout-ledger-service.js';
 import { LLMProviderService } from '../../services/llm-provider-service.js';
 
@@ -42,6 +46,8 @@ export interface HandoutRouteOptions {
   auth?: typeof requireAuth;
   sessionOwnership?: typeof verifySessionOwnership;
   usageService?: CorrectiveUsageService;
+  /** #2069: lists the object names in one storage folder; tests pass a stub. */
+  listHandoutFolder?: ListHandoutFolder;
 }
 
 /** Session-owned handout delivery and campaign journal reads. */
@@ -49,7 +55,9 @@ export function createHandoutRoutes({
   auth = requireAuth,
   sessionOwnership = verifySessionOwnership,
   usageService,
+  listHandoutFolder,
 }: HandoutRouteOptions = {}) {
+  const imageIndex = createHandoutImageIndex(listHandoutFolder);
   return (
     new Elysia({ prefix: '/v1/sessions' })
       .use(auth)
@@ -91,9 +99,15 @@ export function createHandoutRoutes({
             ),
           )
           .orderBy(desc(campaignJournalEntries.createdAt));
+        const withImage = await imageIndex(rows.map(({ entry }) => entry.assetPath));
         return {
           entries: rows.map(({ entry, sessionNumber, recipient }) =>
-            entryFromRow(entry, sessionNumber, recipient),
+            entryFromRow(
+              entry,
+              sessionNumber,
+              recipient,
+              entry.assetPath !== null && withImage.has(entry.assetPath),
+            ),
           ),
         };
       })
@@ -160,6 +174,10 @@ export function createHandoutRoutes({
                   .map((row) => authoredFromChunk(row.metadata)?.key)
                   .filter((key): key is string => Boolean(key)),
               persist: async (entry) => {
+                // Asked before the transaction below: it holds an advisory lock.
+                const imageAvailable = (await imageIndex([entry.assetPath])).has(
+                  entry.assetPath ?? '',
+                );
                 const save = async (writer: Pick<typeof db, 'insert'>) => {
                   const [created] = await writer
                     .insert(campaignJournalEntries)
@@ -176,7 +194,7 @@ export function createHandoutRoutes({
                     })
                     .returning();
                   if (!created) throw new Error('Failed to persist handout delivery');
-                  return entryFromRow(created, session.sessionNumber, recipientName);
+                  return entryFromRow(created, session.sessionNumber, recipientName, imageAvailable);
                 };
                 if (entry.mode !== 'authored' || !entry.key) return save(db);
                 const key = entry.key;

@@ -41,6 +41,7 @@ import {
   spellSlotUsageLog,
   starterCampaigns,
 } from '../../../../../db/schema/index';
+import { handoutAssetPath } from '../../../../../shared/handout-asset-path';
 import { IR_VOICES } from '../../../../../shared/npc-voices';
 import { initialMemoryWireBodies } from '../../../../../shared/test-fixtures/continuation-session-init-save';
 import { initialGreetingWireBody } from '../../../../../shared/test-fixtures/initial-greeting-save';
@@ -110,7 +111,7 @@ const { issue1784DataRoutes } = await importWithRealDb(() => import('../issue-17
 const { sessionsRoutes } = await importWithRealDb(() => import('../sessions.js'));
 const { sessionMessageRoutes } = await importWithRealDb(() => import('../session-messages.js'));
 const { memoryRoutes } = await importWithRealDb(() => import('../memories.js'));
-const { handoutRoutes } = await importWithRealDb(() => import('../handouts.js'));
+const { createHandoutRoutes } = await importWithRealDb(() => import('../handouts.js'));
 const { tacticalMapRoutes } = await importWithRealDb(() => import('../tactical-maps.js'));
 const { combatRoutes } = await importWithRealDb(() => import('../combat/index.js'));
 const { appRouter } = await importWithRealDb(() => import('../../../trpc/root.js'));
@@ -123,6 +124,10 @@ if (!hasRealDb) {
 }
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+// What the stubbed storage listing answers per folder, and every folder it was asked about.
+const handoutFolderListings = new Map<string, string[]>();
+const handoutFolderListCalls: string[] = [];
 
 describeWithDb('a playthrough is one character in one campaign (#2484)', () => {
   const database = hasRealDb ? realDb() : (null as unknown as ReturnType<typeof realDb>);
@@ -516,7 +521,15 @@ describeWithDb('a playthrough is one character in one campaign (#2484)', () => {
       .use(worldBuilderRoutes)
       .use(sessionMessageRoutes)
       .use(memoryRoutes)
-      .use(handoutRoutes)
+      // #2069: the storage listing is a stub (no storage request from a test); everything else is real.
+      .use(
+        createHandoutRoutes({
+          listHandoutFolder: async (folder) => {
+            handoutFolderListCalls.push(folder);
+            return handoutFolderListings.get(folder) ?? [];
+          },
+        }),
+      )
       .use(tacticalMapRoutes)
       .use(combatRoutes)
       // The mount from app.ts, with the context WorkOS would have produced.
@@ -1639,6 +1652,51 @@ describeWithDb('a playthrough is one character in one campaign (#2484)', () => {
     } finally {
       await database.update(gameSessions).set({ starterCampaignId: null })
         .where(inArray(gameSessions.id, [alice, bob]));
+      await database.delete(starterCampaigns).where(eq(starterCampaigns.id, canon));
+    }
+  });
+
+  test('a delivered authored handout says whether its image object exists, on delivery and in the Journal (#2069)', async () => {
+    const sessionId = await startFirstSession(aliceId);
+    const canon = testId('handout-image');
+    const withArt = {
+      key: 'chalk-bout-mark', title: 'The Chalk Bout Mark', giver: 'The Steward', body: 'Three strokes of chalk.',
+    };
+    const withoutArt = {
+      key: 'entry-slip', title: 'Entry Slip', giver: 'The Steward', body: 'Bout 7, before the second toll.',
+    };
+    const folder = handoutAssetPath(canon, 'x').replace(/\/x\.png$/, '');
+    handoutFolderListings.set(folder, ['chalk-bout-mark.png']);
+    await database.insert(starterCampaigns).values({
+      id: canon, slug: canon, title: 'Handout image fixture', genre: [], tone: [],
+      difficulty: 'easy', premise: 'A bout is called.',
+    });
+    try {
+      await database.update(gameSessions).set({ starterCampaignId: canon })
+        .where(eq(gameSessions.id, sessionId));
+      await database.insert(campaignChunks).values([withArt, withoutArt].map((handout) => ({
+        campaignId: canon, chunkType: 'handout' as const, content: handout.body, metadata: handout,
+      })));
+      const delivered = await call('POST', `/v1/sessions/${sessionId}/handout-actions`, {
+        actions: [withArt, withoutArt].map((handout) => ({ ...handout, mode: 'authored', body: null })),
+      });
+      expect(delivered.status).toBe(200);
+      const answers = (entries: Json[]) =>
+        Object.fromEntries(entries.map((entry) => [entry.key, [entry.assetPath, entry.imageAvailable]]));
+      const expected = {
+        'chalk-bout-mark': [`${folder}/chalk-bout-mark.png`, true],
+        'entry-slip': [`${folder}/entry-slip.png`, false],
+      };
+      expect(answers(delivered.json.entries)).toEqual(expected);
+
+      const journal = await call('GET', `/v1/sessions/${sessionId}/journal`);
+      expect(journal.status).toBe(200);
+      expect(answers(journal.json.entries)).toEqual(expected);
+      // One listing of the campaign's folder served the delivery of both and the Journal read.
+      expect(handoutFolderListCalls.filter((asked) => asked === folder)).toHaveLength(1);
+    } finally {
+      await database.update(gameSessions).set({ starterCampaignId: null })
+        .where(eq(gameSessions.id, sessionId));
       await database.delete(starterCampaigns).where(eq(starterCampaigns.id, canon));
     }
   });

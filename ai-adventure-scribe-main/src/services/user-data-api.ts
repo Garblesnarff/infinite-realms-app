@@ -205,6 +205,11 @@ export type JournalHandoutEntry = {
   body: string | null;
   giver: string;
   assetPath: string | null;
+  /**
+   * #2069: the server found an object at `assetPath`. Only then does the card ask for the image.
+   * Absent on a handout saved into a DM message before this field existed: that reads as no image.
+   */
+  imageAvailable?: boolean;
   createdAt: string;
 };
 
