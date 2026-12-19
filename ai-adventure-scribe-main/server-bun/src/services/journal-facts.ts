@@ -36,17 +36,23 @@ function isOpeningMemory(metadata: unknown): boolean {
   );
 }
 
-/** Keeps journal types only, drops the opening-scene set, newest first. */
+/**
+ * Keeps journal types only, drops the opening-scene set and every row the Journal does not
+ * list (#2079: narration or dialogue typed as a place), newest first.
+ */
 export function toJournalFacts(rows: MemoryRowLike[]): JournalFact[] {
   const types = new Set<string>(JOURNAL_FACT_TYPES);
-  return rows
-    .filter((row) => row.type !== null && types.has(row.type) && !isOpeningMemory(row.metadata))
-    .map((row) => ({
+  const facts: JournalFact[] = [];
+  for (const row of rows) {
+    if (row.type === null || !types.has(row.type) || isOpeningMemory(row.metadata)) continue;
+    const group = journalFactGroup(row.type, row.content);
+    if (group === null) continue;
+    facts.push({
       id: row.id,
-      type: journalFactGroup(row.type as string, row.content) as JournalFactType,
+      type: group as JournalFactType,
       content: row.content,
       createdAt: row.createdAt ? new Date(row.createdAt).toISOString() : new Date(0).toISOString(),
-    }))
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .slice(0, MAX_JOURNAL_FACTS);
+    });
+  }
+  return facts.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, MAX_JOURNAL_FACTS);
 }

@@ -104,7 +104,9 @@ export const PERSON_ROLES = new Set(
   cultist bandit pirate smuggler stranger traveler traveller man woman boy girl child lad lass
   widow widower matron maid servant butler stablehand nurse midwife physician tailor carpenter
   mason jeweler cartographer ranger scout spy noble nobleman noblewoman courtier keeper
-  gatekeeper jailer jailor executioner reeve bailiff crone`.split(/\s+/),
+  gatekeeper jailer jailor executioner reeve bailiff crone editor publisher journalist reporter
+  printer clerk doctor teacher deacon pastor minister reverend foreman owner proprietor landlord
+  landlady undertaker sexton coroner deputy`.split(/\s+/),
 );
 
 /** Creatures count only with a proper name: "The dragon Vorlath", "Grimtooth, a goblin". */
