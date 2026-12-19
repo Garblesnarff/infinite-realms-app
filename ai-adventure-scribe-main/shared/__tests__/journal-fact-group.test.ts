@@ -257,6 +257,13 @@ describe('Places hold named places only (#2079)', () => {
     'Night falls on the harbor.',
     'A cracked blue tile by the east door.',
     'God forgive us, she whispers.',
+    // A statement about a place is scenery, not a place.
+    'The cellar is damp and cold.',
+    'The barn is empty.',
+    'The Leeds farm is quiet.',
+    'The Pine Barrens are cold and wet.',
+    'Old Leeds Manor is dark.',
+    'Josiah / Leeds / ironworks',
     ...RETEST_Z_EXTRACTOR_PLACES.scenery,
   ];
 
@@ -278,6 +285,10 @@ describe('Places hold named places only (#2079)', () => {
     'Throne Room',
     "Sawyer's Inn, a tavern at the crossroads.",
     'Hollowmere, a hamlet beyond the fens.',
+    'Hollowmere',
+    'Waterdeep',
+    'The Pines',
+    'Leeds Point is a village on the edge of the Pine Barrens.',
   ])('keeps "%s" under Places', (line) => {
     expect(readsAsPlace(line)).toBe(true);
     expect(journalFactGroup('location', line)).toBe('location');
@@ -297,9 +308,34 @@ describe('Places hold named places only (#2079)', () => {
     }
   });
 
+  it('keeps a place whose line goes on with an owner or a keeper out of People', () => {
+    for (const line of [
+      'Black Pine Inn, owner Mara Cole',
+      'Green Dragon Inn, proprietor Hale',
+      'Marsh Hollow, keeper of the light',
+      'Rest Hollow, whose ruins lie north',
+      'Hobart Farm, owner Marta',
+    ]) {
+      expect(journalFactGroup('location', line), line).toBe('location');
+      expect(journalFactGroup('npc', line), line).toBe('plot_point');
+    }
+  });
+
   it('is stable: a row the server regrouped keeps its group when the client groups it again', () => {
     const rows: Array<[string, string]> = [
       ...RETEST_Z_EXTRACTOR_PLACES.named.map((line): [string, string] => ['location', line]),
+      // Names with an inner capital or an apostrophe read the same on the server and the client.
+      ...[
+        "Sean O'Neil, who runs the pub",
+        'Orville McBracken, who knows more than he says',
+        "Mara D'Arcy, editor of the Ledger",
+        'Ian MacLeod, who sells tonics',
+      ].flatMap(
+        (line): Array<[string, string]> => [
+          ['location', line],
+          ['item', line],
+        ],
+      ),
       ...RETEST_Z_EXTRACTOR_PEOPLE.flatMap(
         (line): Array<[string, string]> => [
           ['location', line],

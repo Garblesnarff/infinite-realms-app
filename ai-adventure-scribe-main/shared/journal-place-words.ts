@@ -24,7 +24,7 @@ export const PLACE_NOUNS = new Set(
   den nest burrow warren ruins ruin sanctum chamber library archive academy school college
   hospital infirmary office headquarters station depot warehouse wharf dock docks pier quay
   lighthouse observatory arena theater theatre circus stadium monument memorial place pit mound
-  barrow henge`.split(/\s+/),
+  barrow henge cannery workshop cairn maw`.split(/\s+/),
 );
 
 /**
@@ -37,7 +37,18 @@ export const NOUN_PHRASE_BOUNDARY = new Set(
   `of in on at by with from to into onto near beside besides behind beneath under over above
   beyond through across along around between among within without upon toward towards down up
   out off past inside outside is was are were be been being has have had who whom whose which
-  that where when while as and or but then if because until after before so than`.split(/\s+/),
+  that where when while as and or but then if because until after before so than against`.split(
+    /\s+/,
+  ),
+);
+
+/**
+ * The words of NOUN_PHRASE_BOUNDARY that open a statement about the noun phrase, not a place
+ * description after it: "The cellar is damp", "The barn, which…". A preposition is not one.
+ */
+export const CLAUSE_WORDS = new Set(
+  `is was are were be been being has have had who whom whose which that where when while as and
+  or but then if because until after before so than`.split(/\s+/),
 );
 
 /** A line that opens with one of these is about a speaker or the player, not a place. */
