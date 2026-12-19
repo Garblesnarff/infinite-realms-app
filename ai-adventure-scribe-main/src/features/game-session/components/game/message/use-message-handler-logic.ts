@@ -208,6 +208,12 @@ export const useMessageHandlerLogic = ({
   timedOutWithPendingEntry: boolean;
   retrySendMessage: (editedInput: string) => Promise<void>;
   retryInFlight: boolean;
+  /**
+   * #2048: the saved-reply reads for a failed turn are running. The server may already have
+   * applied that turn, so a Retry now could write a second DM reply for the same player message.
+   * The UI hides Retry until the reads end (a hit, a new turn, or the last read).
+   */
+  savedReplyReading: boolean;
   combatTurnUiState: CombatTurnUiState;
   resumeCombatTurn: () => Promise<void>;
   /** #2456: handled terminal death state; when set, the UI renders the death screen. */
@@ -295,6 +301,7 @@ export const useMessageHandlerLogic = ({
   const inFlightRollsRef = React.useRef(new Map<string, Promise<void>>());
   /** #2048: stops the reads for a failed turn's saved reply. A new turn or leaving the session aborts it. */
   const savedReplyWaitRef = React.useRef<AbortController | null>(null);
+  const [savedReplyReading, setSavedReplyReading] = React.useState(false);
   React.useEffect(
     () => () => {
       savedReplyWaitRef.current?.abort();
@@ -721,6 +728,7 @@ export const useMessageHandlerLogic = ({
     // #2048: a new turn (Retry included) ends the wait for the previous turn's saved reply.
     savedReplyWaitRef.current?.abort();
     savedReplyWaitRef.current = null;
+    setSavedReplyReading(false);
     setSendError(null);
     // A new turn retires the previous timeout's option unlock.
     setTimedOutWithPendingEntry(false);
@@ -1522,32 +1530,40 @@ export const useMessageHandlerLogic = ({
       if (savedReplyRowId && savedReplyWait && !savedReplyWait.signal.aborted) {
         const wait = savedReplyWait;
         const turnCountWasReverted = turnCountAdvanced;
-        void waitForSavedDmReply(sessionId, savedReplyRowId, wait.signal).then((savedReply) => {
-          if (!savedReply || wait.signal.aborted) return;
-          savedReplyWaitRef.current = null;
-          logger.info('DM_SAVED_REPLY_RECOVERED', {
-            sessionId,
-            timedOut,
-            networkError,
-            lastEventType: lastSseEventRef.current ?? undefined,
-            attempt: 'later',
+        setSavedReplyReading(true);
+        void waitForSavedDmReply(sessionId, savedReplyRowId, wait.signal)
+          .catch(() => null)
+          .then((savedReply) => {
+            // The reads ended. A new turn already cleared the flag; otherwise this wait was the
+            // last one standing, so Retry may show again (no reply came) or the reply replaces it.
+            if (savedReplyWaitRef.current === wait) {
+              savedReplyWaitRef.current = null;
+              setSavedReplyReading(false);
+            }
+            if (!savedReply || wait.signal.aborted) return;
+            logger.info('DM_SAVED_REPLY_RECOVERED', {
+              sessionId,
+              timedOut,
+              networkError,
+              lastEventType: lastSseEventRef.current ?? undefined,
+              attempt: 'later',
+            });
+            updateMessage(savedReply);
+            setSendError(null);
+            setTimedOutWithPendingEntry(false);
+            retryInputRef.current = null;
+            retryContextRef.current = undefined;
+            // The failure path took the turn back; the turn did happen, so count it again.
+            if (turnCountWasReverted) {
+              turnCountRef.current += 1;
+              runDeferredTask('recovered turn count', () =>
+                updateGameSessionState((prev: ExtendedGameSession) => ({
+                  ...prev,
+                  turn_count: (prev.turn_count || 0) + 1,
+                })),
+              );
+            }
           });
-          updateMessage(savedReply);
-          setSendError(null);
-          setTimedOutWithPendingEntry(false);
-          retryInputRef.current = null;
-          retryContextRef.current = undefined;
-          // The failure path took the turn back; the turn did happen, so count it again.
-          if (turnCountWasReverted) {
-            turnCountRef.current += 1;
-            runDeferredTask('recovered turn count', () =>
-              updateGameSessionState((prev: ExtendedGameSession) => ({
-                ...prev,
-                turn_count: (prev.turn_count || 0) + 1,
-              })),
-            );
-          }
-        });
       }
 
       // Let ChatInput retain the pending text for retry, while the send queue's
@@ -1640,6 +1656,7 @@ export const useMessageHandlerLogic = ({
     timedOutWithPendingEntry,
     retrySendMessage,
     retryInFlight,
+    savedReplyReading,
     combatTurnUiState,
     resumeCombatTurn,
     terminalDeathState,
