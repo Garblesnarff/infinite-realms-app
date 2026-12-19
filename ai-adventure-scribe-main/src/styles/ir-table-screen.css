@@ -660,6 +660,19 @@ body.ir-table-look .ir-ts-coin-hint {
   }
 }
 
+/* #2068: a pending roll request comes first in the roll column at every desktop height, so the
+   scene note cannot push it below the fold. (Before, only under 780 px high.) */
+body.ir-table-look
+  [data-testid='table-roll-column']:has(.ir-stable-roll-slot:not(:empty))
+  .ir-ts-scene-wrap {
+  order: 1;
+}
+body.ir-table-look
+  [data-testid='table-roll-column']:has(.ir-stable-roll-slot:not(:empty))
+  .ir-ts-tray-head {
+  margin-top: 0;
+}
+
 @media (min-width: 1280px) and (max-height: 780px) {
   body.ir-table-look .ir-ts-game-grid {
     padding-block: 8px;
@@ -673,16 +686,6 @@ body.ir-table-look .ir-ts-coin-hint {
     text-overflow: ellipsis;
     font-size: 16px;
     height: 1.6em !important;
-  }
-  body.ir-table-look
-    [data-testid='table-roll-column']:has(.ir-stable-roll-slot:not(:empty))
-    .ir-ts-scene-wrap {
-    order: 1;
-  }
-  body.ir-table-look
-    [data-testid='table-roll-column']:has(.ir-stable-roll-slot:not(:empty))
-    .ir-ts-tray-head {
-    margin-top: 0;
   }
   body.ir-table-look .ir-ts-panel--right {
     gap: 6px;
