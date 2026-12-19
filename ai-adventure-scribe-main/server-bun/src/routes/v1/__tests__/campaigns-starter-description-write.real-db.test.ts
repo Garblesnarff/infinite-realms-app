@@ -174,6 +174,54 @@ describeWithDb('#1974 PUT /v1/campaigns/:id: description on a starter copy', () 
     expect(await storedDescription(playerMade)).toBe('A better tale.');
   });
 
+  it('a campaign with no session yet is not a copy: reads show its text and a write is allowed', async () => {
+    // The window in starter-copy.ts: "Play as" has created the campaign, the game has no session.
+    const created = await call('', owner, {
+      method: 'POST',
+      body: JSON.stringify({ name: `No session yet ${starterId}`, description: STORED_COPY }),
+    });
+    expect(created.status).toBe(201);
+    const id = ((await created.json()) as { id: string }).id;
+    campaignIds.push(id);
+
+    const read = await call(`/${id}`, owner);
+    expect(((await read.json()) as { description: string }).description).toBe(STORED_COPY);
+    const write = await call(`/${id}`, owner, {
+      method: 'PUT',
+      body: JSON.stringify({ description: 'Written before the session exists.' }),
+    });
+    expect(write.status).toBe(200);
+    expect(await storedDescription(id)).toBe('Written before the session exists.');
+  });
+
+  it('a session that points at a missing template is not a copy: the read and the write agree', async () => {
+    const created = await call('', owner, {
+      method: 'POST',
+      body: JSON.stringify({ name: `Missing template ${starterId}`, description: STORED_COPY }),
+    });
+    const id = ((await created.json()) as { id: string }).id;
+    campaignIds.push(id);
+    await realDb()
+      .insert(gameSessions)
+      .values({
+        campaignId: id,
+        starterCampaignId: testId('no-such-template-1974'),
+        status: 'active',
+      });
+
+    const read = await call(`/${id}`, owner);
+    expect(((await read.json()) as { description: string }).description).toBe(STORED_COPY);
+    const write = await call(`/${id}`, owner, {
+      method: 'PUT',
+      body: JSON.stringify({ description: 'Shown, because no template overrides it.' }),
+    });
+    expect(write.status).toBe(200);
+    const after = await call(`/${id}`, owner);
+    expect(((await after.json()) as { description: string }).description).toBe(
+      'Shown, because no template overrides it.',
+    );
+  });
+
   it('another user gets 404, not the 422 reason, for the copy', async () => {
     const response = await call(`/${starterCopy}`, stranger, {
       method: 'PUT',
