@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [Conventional Commits](https://www.conventionalcommits.org/) for commit guidelines.
 
+## [0.68.1](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.68.0...v0.68.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **blog:** avoid tag writes on scheduled post edits and log PUT failures ([#2061](https://github.com/Garblesnarff/infinite-realms-app/issues/2061)) ([8de406d](https://github.com/Garblesnarff/infinite-realms-app/commit/8de406d3be3917cb7ae10daccee55b8f0feafcb6))
+* **campaigns:** refuse a description write on a starter copy ([#1974](https://github.com/Garblesnarff/infinite-realms-app/issues/1974)) ([da11dcf](https://github.com/Garblesnarff/infinite-realms-app/commit/da11dcf9dda4d45d556393c806b41c2bc718b8a6))
+* **combat:** scale bible-authored creatures by party size ([#2062](https://github.com/Garblesnarff/infinite-realms-app/issues/2062)) ([d495533](https://github.com/Garblesnarff/infinite-realms-app/commit/d495533e8421481e28d4efc8fef0bb618e4c4fb2))
+* **dice:** enlarge resting dice and keep them clear of the far rail ([#2068](https://github.com/Garblesnarff/infinite-realms-app/issues/2068)) ([93bed01](https://github.com/Garblesnarff/infinite-realms-app/commit/93bed01448c02e4b4f27c3000af34f3bcad074af))
+* **dice:** name the real die, no 'DC null', advantage only on a d20 ([#2068](https://github.com/Garblesnarff/infinite-realms-app/issues/2068)) ([a79c882](https://github.com/Garblesnarff/infinite-realms-app/commit/a79c882791ac242714cfaf219d455df2a30c70a3))
+* **story-map:** one-transaction re-ingest write; removed keys clear progress; per-campaign routes ([81fca85](https://github.com/Garblesnarff/infinite-realms-app/commit/81fca85233c281b340495a703755ee5df0fae556))
+
+
+### Tests
+
+* **combat:** seat the [#2047](https://github.com/Garblesnarff/infinite-realms-app/issues/2047) exit tests for a party of four after [#2062](https://github.com/Garblesnarff/infinite-realms-app/issues/2062) (main red) ([f1c3c75](https://github.com/Garblesnarff/infinite-realms-app/commit/f1c3c75965924ebcc1e2732933c9a93daaf64a99))
+* **voice:** remove unused session context mocks after [#2064](https://github.com/Garblesnarff/infinite-realms-app/issues/2064) ([663830e](https://github.com/Garblesnarff/infinite-realms-app/commit/663830ee0d00a715057845254d6421935e3fcf09))
+
 ## [0.68.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.67.0...v0.68.0) (2026-12-16)
 
 
