@@ -24,7 +24,7 @@ export const PLACE_NOUNS = new Set(
   den nest burrow warren ruins ruin sanctum chamber library archive academy school college
   hospital infirmary office headquarters station depot warehouse wharf dock docks pier quay
   lighthouse observatory arena theater theatre circus stadium monument memorial place pit mound
-  barrow henge cannery workshop cairn maw`.split(/\s+/),
+  barrow henge cannery workshop cairn maw landing tree well`.split(/\s+/),
 );
 
 /**
@@ -56,4 +56,9 @@ export const NOT_A_PLACE_LEAD = new Set(
   `i you he she they we it me my your his her their its our us him them this these those
   there here what who whom whose which let don't didn't doesn't won't can't cannot i'm you're
   he's she's they're we're it's i'll you'll i've you've`.split(/\s+/),
+);
+
+/** "The woods north of town": a direction followed by "of" ends the noun phrase. */
+export const DIRECTION_WORDS = new Set(
+  `north south east west northeast northwest southeast southwest`.split(/\s+/),
 );

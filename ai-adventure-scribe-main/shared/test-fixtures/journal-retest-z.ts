@@ -31,6 +31,17 @@ export const RETEST_Z_EXTRACTOR_PEOPLE = [
   "Orville Bracken, who seems to have information he's waiting to share.",
 ] as const;
 
+/**
+ * Server extractor rows typed `npc` that lead with a full name and say little or something
+ * else: the strategist review of #2093 asked that they be People too. STAND-IN text: "Josiah
+ * Leeds" is the review's example of a bare name (Hetzner found no row for him in the game),
+ * and the second line is Hark's "sets down rag / nods" written as a person row.
+ */
+export const RETEST_Z_EXTRACTOR_PEOPLE_BY_NAME = [
+  'Josiah Leeds',
+  'Orville Bracken sets down the rag and nods.',
+] as const;
+
 /** Server extractor rows typed `npc` that name no one: they belong in Plot, not People. */
 export const RETEST_Z_EXTRACTOR_NOT_NAMED = [
   'The creature has been hurt by the men who took the girl.',

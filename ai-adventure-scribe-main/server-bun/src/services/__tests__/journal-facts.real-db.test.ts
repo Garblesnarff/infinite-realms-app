@@ -26,6 +26,7 @@ import {
   RETEST_Z_CLASSIFIER_ROWS,
   RETEST_Z_EXTRACTOR_NOT_NAMED,
   RETEST_Z_EXTRACTOR_PEOPLE,
+  RETEST_Z_EXTRACTOR_PEOPLE_BY_NAME,
   RETEST_Z_EXTRACTOR_PLACES,
   RETEST_Z_NARRATION,
 } from '../../../../shared/test-fixtures/journal-retest-z.js';
@@ -292,6 +293,7 @@ describeWithDb('journal facts route (#318)', () => {
     const quotes = [...RETEST_Z_EXTRACTOR_PLACES.named, ...RETEST_Z_EXTRACTOR_PLACES.scenery];
     const prompt = `CONVERSATION:\nPlayer: ${player}\nDM: ${RETEST_Z_NARRATION}\n${quotes.join('\n')}\n${[
       ...RETEST_Z_EXTRACTOR_PEOPLE,
+      ...RETEST_Z_EXTRACTOR_PEOPLE_BY_NAME,
       ...RETEST_Z_EXTRACTOR_NOT_NAMED,
     ].join('\n')}`;
     // A job keeps at most 10 memories, so the places and the people are two jobs, as two turns.
@@ -305,7 +307,11 @@ describeWithDb('journal facts route (#318)', () => {
       })),
     });
     const peopleReply = JSON.stringify({
-      memories: [...RETEST_Z_EXTRACTOR_PEOPLE, ...RETEST_Z_EXTRACTOR_NOT_NAMED].map((content) => ({
+      memories: [
+        ...RETEST_Z_EXTRACTOR_PEOPLE,
+        ...RETEST_Z_EXTRACTOR_PEOPLE_BY_NAME,
+        ...RETEST_Z_EXTRACTOR_NOT_NAMED,
+      ].map((content) => ({
         type: 'npc',
         content,
         importance: 6,
@@ -316,7 +322,7 @@ describeWithDb('journal facts route (#318)', () => {
       ...parseExtractionText(placesReply, { ...job, prompt }, 'job-journal-retest-z-places'),
       ...parseExtractionText(peopleReply, { ...job, prompt }, 'job-journal-retest-z-people'),
     ];
-    expect(extractorRows).toHaveLength(11);
+    expect(extractorRows).toHaveLength(13);
     await MemoryService.insert(extractorRows, USER_ID);
 
     // Producer 2, the browser classifier: useMemoryCreation keeps a piece of the narration,
@@ -346,7 +352,9 @@ describeWithDb('journal facts route (#318)', () => {
     const places = facts.filter((fact) => fact.type === 'location').map((fact) => fact.content);
     const people = facts.filter((fact) => fact.type === 'npc').map((fact) => fact.content);
     expect(places.sort()).toEqual([...RETEST_Z_EXTRACTOR_PLACES.named].sort());
-    expect(people.sort()).toEqual([...RETEST_Z_EXTRACTOR_PEOPLE].sort());
+    expect(people.sort()).toEqual(
+      [...RETEST_Z_EXTRACTOR_PEOPLE, ...RETEST_Z_EXTRACTOR_PEOPLE_BY_NAME].sort(),
+    );
     // Nothing from the narration is listed anywhere as a place, a person or an item or a quest.
     for (const segment of segments.filter((s) => ['location', 'npc'].includes(s.type))) {
       expect(places).not.toContain(segment.content);

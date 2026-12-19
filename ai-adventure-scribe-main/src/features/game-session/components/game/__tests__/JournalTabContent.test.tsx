@@ -186,6 +186,31 @@ describe('JournalTabContent (#1429)', () => {
     expect(within(region).queryByText(speech)).not.toBeInTheDocument();
   });
 
+  it('shows one People entry for two rows about the same named person (#2079)', () => {
+    vi.mocked(useOptionalCampaign).mockReturnValue(undefined as never);
+    const fact = (id: string, content: string): JournalFact => ({
+      id,
+      type: 'npc',
+      content,
+      createdAt: new Date().toISOString(),
+    });
+    render(
+      <JournalTabContent
+        {...baseProps}
+        journalFacts={[
+          fact('a', 'Orville Bracken sets down the rag and nods.'),
+          fact('b', 'Orville Bracken'),
+          fact('c', 'Josiah Leeds'),
+        ]}
+      />,
+    );
+    const region = screen.getByRole('region', { name: 'What the story knows' });
+    const list = within(region).getByRole('heading', { name: 'People' }).nextElementSibling;
+    expect(list?.querySelectorAll('li')).toHaveLength(2);
+    expect(within(region).queryByRole('heading', { name: 'Plot' })).not.toBeInTheDocument();
+    expect(within(region).getByText('(1 more note)')).toBeInTheDocument();
+  });
+
   it('puts the screen-walk action under Plot and keeps the named cook under People (#1974)', () => {
     vi.mocked(useOptionalCampaign).mockReturnValue(undefined as never);
     const action = 'Fire at the gaunt figure, loose a bolt…';

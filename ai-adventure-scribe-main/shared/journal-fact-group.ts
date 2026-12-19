@@ -18,6 +18,7 @@ import {
 } from './journal-person-words';
 import {
   CLAUSE_WORDS,
+  DIRECTION_WORDS,
   NOT_A_PLACE_LEAD,
   NOUN_PHRASE_BOUNDARY,
   PLACE_NOUNS,
@@ -173,6 +174,26 @@ function nameIsGiven(tokens: Token[]): boolean {
 }
 
 /**
+ * A full personal name that opens the line, whatever follows it: "Josiah Leeds",
+ * "Orville Bracken sets down the rag." Two or more capitalised words, the first not an order
+ * verb, an article or a time word, the last not a place noun ("Hollow Keep stands empty."). For
+ * a line the producer typed as a person (#2079).
+ */
+function leadingPersonalName(tokens: Token[]): string | null {
+  const first = tokens[0];
+  if (!first || LEADING_NOT_A_NAME.has(first.lower) || NOT_A_PERSON_SUBJECT.has(first.lower)) {
+    return null;
+  }
+  let n = 0;
+  while (isName(tokens[n])) n += 1;
+  if (n < 2 || n > 5 || endsOnPlaceNoun(tokens[n - 1])) return null;
+  return tokens
+    .slice(0, n)
+    .map((token) => token.text)
+    .join(' ');
+}
+
+/**
  * A memory is about a person only when it has a person pattern: a name with a
  * role, a title or role noun as the subject, or a name as the subject of a
  * person's verb. The capital on a sentence's first word proves nothing, a
@@ -185,6 +206,7 @@ export function readsAsPerson(content: string): boolean {
   if (tokens.length === 0) return false;
   return (
     markedAsNpc(content) ||
+    leadingPersonalName(tokens) !== null ||
     titleOrRoleAsSubject(tokens) ||
     nameAsSubject(tokens) ||
     nameIsGiven(tokens)
@@ -345,7 +367,8 @@ export function readsAsPlace(content: string): boolean {
   let clause = false;
   for (let i = start; i < tokens.length; i += 1) {
     const token = tokens[i];
-    if (!token.isWord || NOUN_PHRASE_BOUNDARY.has(token.lower)) {
+    const directionOf = DIRECTION_WORDS.has(token.lower) && tokens[i + 1]?.lower === 'of';
+    if (!token.isWord || NOUN_PHRASE_BOUNDARY.has(token.lower) || directionOf) {
       ended = true;
       // "The cellar is damp.": a copula, a relative or a conjunction opens a statement about it.
       clause = token.isWord && CLAUSE_WORDS.has(token.lower);
@@ -455,7 +478,8 @@ export function journalPersonName(content: string): string | null {
   // "Emma Leeds is a woman — who…": the name is the shorter of the two readings.
   const fromLeading = !!leading && (!marked || leading[1].length < marked[1].length);
   const raw = fromLeading ? leading[1] : marked?.[1];
-  if (!raw) return null;
+  // "Josiah Leeds", "Orville Bracken sets down the rag.": a full name opens the line (#2079).
+  if (!raw) return leadingPersonalName(tokensOf(text));
   const name = raw.replace(/\s+/g, ' ').trim();
   const words = name.split(' ');
   if (name.length === 0 || name.length > 60 || words.length > 6) return null;

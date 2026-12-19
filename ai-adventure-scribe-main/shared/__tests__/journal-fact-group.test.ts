@@ -10,6 +10,7 @@ import {
 import { RETEST_X_PEOPLE } from '../test-fixtures/journal-retest-x';
 import {
   RETEST_Z_EXTRACTOR_PEOPLE,
+  RETEST_Z_EXTRACTOR_PEOPLE_BY_NAME,
   RETEST_Z_EXTRACTOR_PLACES,
 } from '../test-fixtures/journal-retest-z';
 
@@ -263,6 +264,7 @@ describe('Places hold named places only (#2079)', () => {
     'The Leeds farm is quiet.',
     'The Pine Barrens are cold and wet.',
     'Old Leeds Manor is dark.',
+    'The old well is dry.',
     'Josiah / Leeds / ironworks',
     ...RETEST_Z_EXTRACTOR_PLACES.scenery,
   ];
@@ -286,6 +288,11 @@ describe('Places hold named places only (#2079)', () => {
     "Sawyer's Inn, a tavern at the crossroads.",
     'Hollowmere, a hamlet beyond the fens.',
     'Hollowmere',
+    'the ferry landing',
+    'the hanging tree',
+    'the old well',
+    'the woods north of town',
+    'North Gate',
     'Waterdeep',
     'The Pines',
     'Leeds Point is a village on the edge of the Pine Barrens.',
@@ -373,5 +380,43 @@ describe('People holds a full name followed by who or a role (#2079)', () => {
       expect(readsAsPerson(line), line).toBe(false);
       expect(journalFactGroup('npc', line), line).toBe('plot_point');
     }
+  });
+});
+
+describe('a row typed npc that leads with a full name is a person (#2079 round 1)', () => {
+  it.each([
+    ...RETEST_Z_EXTRACTOR_PEOPLE_BY_NAME,
+    'Josiah Leeds built the ironworks.',
+    'Cora Vance',
+    'Sergeant Vance watches the road.',
+  ])('lists "%s" under People', (line) => {
+    expect(readsAsPerson(line)).toBe(true);
+    expect(journalFactGroup('npc', line)).toBe('npc');
+    expect(journalPersonName(line)).not.toBeNull();
+  });
+
+  it.each([
+    'Hollow Keep stands empty.',
+    'Scout Hollow Keep before dawn.',
+    'Found a silver key in the well.',
+    'Night falls on the harbor.',
+    'Dragon Gate is sealed.',
+    'Guard Tower stands empty.',
+  ])('keeps "%s" in Plot', (line) => {
+    expect(journalFactGroup('npc', line)).toBe('plot_point');
+  });
+
+  it('makes one entry per person: rows for the same name merge, newest first', () => {
+    const entries = groupJournalPeople([
+      { id: 'newest', content: 'Orville Bracken sets down the rag and nods.' },
+      {
+        id: 'mid',
+        content: "Orville Bracken, who seems to have information he's waiting to share.",
+      },
+      { id: 'josiah', content: 'Josiah Leeds' },
+      { id: 'oldest', content: 'Orville Bracken' },
+    ]);
+    expect(entries.map((entry) => entry.name)).toEqual(['Orville Bracken', 'Josiah Leeds']);
+    expect(entries[0].facts.map((fact) => fact.id)).toEqual(['newest', 'mid', 'oldest']);
   });
 });
