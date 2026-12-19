@@ -366,6 +366,70 @@ describe('CampaignDetailPage level and length labels (#829)', () => {
   });
 });
 
+describe('CampaignDetailPage one title, one difficulty, one level range (#2083)', () => {
+  // The overview is the bible as the ingest stores it: title, an italic byline that says
+  // "Very Hard difficulty", then the first section. The fields are what the ingest read from it:
+  // parseDifficulty stores "Very Hard" as `hard`, and levelRange comes from Start / Finish.
+  const abyssal = [
+    '# Abyssal Descent',
+    '',
+    '*A Horror / Survival campaign — Short Campaign (10–15 sessions) — Very Hard difficulty*',
+    '',
+    '---',
+    '',
+    '## Campaign Overview',
+    '',
+    'The expedition went down and the rope gave way.',
+  ].join('\n');
+
+  it('shows the title once and the difficulty once, from the fields', () => {
+    state.campaign = campaign({
+      title: 'Abyssal Descent',
+      premise: 'The only way out is through.',
+      difficulty: 'hard',
+      levelRange: '7-10',
+      overview: abyssal,
+    });
+    const { container } = renderPage();
+
+    expect(screen.getAllByRole('heading', { name: 'Abyssal Descent' })).toHaveLength(1);
+    expect(container.textContent?.match(/Abyssal Descent/g)).toHaveLength(1);
+    expect(screen.getByText('Hard')).toBeInTheDocument();
+    expect(container.textContent).not.toContain('Very Hard');
+    expect(screen.getByText('Level 7-10')).toBeInTheDocument();
+    expect(screen.getByText('The story').closest('section')).toHaveTextContent(
+      'The expedition went down and the rope gave way.',
+    );
+  });
+
+  it('prints no level text from the bible header beside the level chip', () => {
+    state.campaign = campaign({
+      title: 'The Sunken Meridian',
+      premise: 'A drowned meridian line of ley power has resurfaced.',
+      difficulty: 'hard',
+      levelRange: '1-8',
+      overview: [
+        '# The Sunken Meridian',
+        '',
+        '**Difficulty:** Hard',
+        '**Player Level Range:** Start **1** → Finish **8**',
+        '**Estimated Length:** 8-12 sessions',
+        '',
+        '**Core Premise:** A drowned meridian line of ley power has resurfaced.',
+        '',
+        '## The Story',
+        '',
+        'The campaign opens in a harbour tavern.',
+      ].join('\n'),
+    });
+    const { container } = renderPage();
+
+    expect(screen.getByText('Level 1-8')).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/Start 1|Finish 8|Player Level Range/);
+    expect(container.textContent?.match(/A drowned meridian line/g)).toHaveLength(1);
+  });
+});
+
 describe('CampaignDetailPage difficulty chip and hard-campaign note (#1432 item 2)', () => {
   // Fixtures follow the real producer: mapCampaignRow in
   // use-starter-campaigns maps `difficulty` straight off the DB row, so the
