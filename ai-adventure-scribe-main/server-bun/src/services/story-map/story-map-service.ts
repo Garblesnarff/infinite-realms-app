@@ -179,12 +179,15 @@ async function loadProgress(scope: MapScope): Promise<MapProgress> {
 export async function loadStoryMapDirective(input: {
   sessionId: string;
   userId: string;
+  /** #2082: the opening scene is told to start at the authored start place. */
+  opening?: boolean;
 }): Promise<string | null> {
   const scope = await loadSessionMapScope(input.sessionId, input.userId);
   if (!scope) return null;
   const { places, edges } = await loadMap(scope.starterCampaignId);
   if (places.length === 0) return null;
-  return storyMapPromptBlock(places, edges, await loadProgress(scope));
+  const openingPlaceKey = input.opening ? authoredStartPlace(places, null)?.placeKey : undefined;
+  return storyMapPromptBlock(places, edges, await loadProgress(scope), { openingPlaceKey });
 }
 
 export type ApplyPlaceResult = PlaceDecision | { accepted: false; reason: 'no_map' };
@@ -215,9 +218,11 @@ export type OpeningPlaceResult =
 
 /**
  * #2018: the opening scene always leaves the hero on the map. The DM's `place` wins when it is a
- * place key the opening may take; otherwise (no place, a zone name, an unknown key) the hero
- * starts at the campaign's authored start place (`authoredStartPlace`). A hero who has already
- * visited a place (a replayed opening) is left where they are.
+ * place key the opening may take, or a place's name; otherwise (no place, a zone name, an unknown
+ * key) the hero starts at the campaign's authored start place (`authoredStartPlace`). #2082: that
+ * is the place the opening prompt set the scene in (`loadStoryMapDirective`), so a zone name the
+ * DM gives does not move the hero away from it. A hero who has already visited a place (a
+ * replayed opening) is left where they are.
  */
 export async function applyOpeningPlace(input: {
   sessionId: string;
@@ -233,14 +238,16 @@ export async function applyOpeningPlace(input: {
     return { accepted: false, reason: 'already_placed' };
   }
   const decision = decidePlace(input.place, places, edges, progress);
-  const start = decision.accepted ? null : authoredStartPlace(places, input.place);
-  const placeKey = decision.accepted ? decision.placeKey : start?.placeKey;
+  const hintKey = typeof input.place === 'string' ? generateAssetKey(input.place) : '';
+  const named = places.find((place) => place.placeKey === hintKey);
+  const start = decision.accepted || named ? null : authoredStartPlace(places, null);
+  const placeKey = decision.accepted ? decision.placeKey : (named ?? start)?.placeKey;
   if (!placeKey) return { accepted: false, reason: 'no_map' };
   const written = await writeMove(scope, input.sessionId, placeKey, edges, progress, places, {
     onlyIfUnplaced: true,
   });
   if (!written) return { accepted: false, reason: 'already_placed' };
-  return { accepted: true, placeKey, via: decision.accepted ? 'opening' : 'start_place' };
+  return { accepted: true, placeKey, via: decision.accepted || named ? 'opening' : 'start_place' };
 }
 
 /** One accepted move (planMove), written in one transaction for the owner only. */

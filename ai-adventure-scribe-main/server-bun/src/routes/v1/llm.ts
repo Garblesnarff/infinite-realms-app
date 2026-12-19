@@ -1241,6 +1241,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
             storyMapDirective = await loadStoryMapDirective({
               sessionId: defenseSessionId,
               userId,
+              opening: openingScene === true,
             });
           } catch (error) {
             logger.warn({
