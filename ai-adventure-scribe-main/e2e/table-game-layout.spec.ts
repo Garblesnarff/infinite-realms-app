@@ -116,6 +116,16 @@ for (const width of [1280, 390]) {
     const card = page.getByTestId('dice-roll-request');
     await expect(card).toBeVisible();
     await expect(card.getByRole('switch', { name: /show target numbers/i })).toBeVisible();
+    // The tray opens with a 320 ms ir-tray-open animation that starts at scaleY(0.35). Measure the
+    // settled card, not a frame of the animation.
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+          .map((animation) => animation.finished),
+      ),
+    );
     for (const target of [
       card.getByRole('switch', { name: /show target numbers/i }),
       card.getByRole('button', { name: /roll .* for/i }),
@@ -411,6 +421,7 @@ test('a large encounter leaves the phone story and composer reachable', async ({
   );
   const header = page.getByTestId('table-screen-header');
   await expect(header.getByText('Long-named opponent 12 · wounded')).toBeAttached();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
   expect((await header.boundingBox())!.height).toBeLessThan(320);
   const story = page.getByTestId('story-box');
   const composer = page.locator('.chat-composer textarea');
