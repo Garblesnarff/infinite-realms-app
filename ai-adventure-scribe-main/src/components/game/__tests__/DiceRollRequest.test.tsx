@@ -556,6 +556,23 @@ describe('DiceRollRequest', () => {
     ).toBeInTheDocument();
   });
 
+  it('shows a DC of 0 and no DC text when the envelope sent dc: null (#2068)', () => {
+    const { unmount } = render(
+      <DiceRollRequest request={{ ...defaultRequest, dc: 0 }} onResult={mockOnManualResult} />,
+    );
+    expect(screen.getByText('DC 0')).toBeInTheDocument();
+    unmount();
+
+    render(
+      <DiceRollRequest
+        request={{ ...defaultRequest, dc: null as unknown as undefined }}
+        onResult={mockOnManualResult}
+      />,
+    );
+    expect(screen.queryByText(/DC/)).toBeNull();
+    expect(screen.queryByText(/null/)).toBeNull();
+  });
+
   it('handles DC and AC display', () => {
     const request = {
       ...defaultRequest,
