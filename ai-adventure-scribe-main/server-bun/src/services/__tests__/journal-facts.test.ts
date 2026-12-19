@@ -41,6 +41,24 @@ describe('toJournalFacts (#318)', () => {
     expect(facts.find((fact) => fact.id === 'shot')?.type).toBe('plot_point');
   });
 
+  it('does not list narration or dialogue typed as a place, and lists a named person (#2079)', () => {
+    const facts = toJournalFacts([
+      row('manor', 'location', 'Old Leeds Manor', '2026-12-01T10:00:00Z'),
+      row(
+        'ferns',
+        'location',
+        'Wet ferns brush at your boots, and the ruts are deep.',
+        '2026-12-01T10:01:00Z',
+      ),
+      row('speech', 'location', '"God forgive us," she whispers.', '2026-12-01T10:02:00Z'),
+      row('cora', 'npc', 'Cora Vance, editor of the Leeds Point Ledger', '2026-12-01T10:03:00Z'),
+    ]);
+    expect(facts.map((fact) => [fact.id, fact.type])).toEqual([
+      ['cora', 'npc'],
+      ['manor', 'location'],
+    ]);
+  });
+
   it('returns at most the newest MAX_JOURNAL_FACTS entries', () => {
     const rows = Array.from({ length: MAX_JOURNAL_FACTS + 5 }, (_, i) =>
       row(`m${i}`, 'npc', `NPC ${i}`, new Date(Date.UTC(2026, 11, 1, 0, 0, i)).toISOString()),

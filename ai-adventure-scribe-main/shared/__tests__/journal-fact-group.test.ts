@@ -5,8 +5,13 @@ import {
   journalFactGroup,
   journalPersonName,
   readsAsPerson,
+  readsAsPlace,
 } from '../journal-fact-group';
 import { RETEST_X_PEOPLE } from '../test-fixtures/journal-retest-x';
+import {
+  RETEST_Z_EXTRACTOR_PEOPLE,
+  RETEST_Z_EXTRACTOR_PLACES,
+} from '../test-fixtures/journal-retest-z';
 
 /**
  * #1974: People holds named people. The capital on a sentence's first word is
@@ -235,5 +240,102 @@ describe('groupJournalPeople (#1974 Retest X)', () => {
     ]);
     // With or without the marker, Emma is one entry; a line naming no one stays alone.
     expect(entries.map((entry) => entry.facts.length)).toEqual([3, 1, 1]);
+  });
+});
+
+describe('Places hold named places only (#2079)', () => {
+  const sentenceAndSpeech = [
+    // The narration and dialogue lines of Hark's retest, typed `location` by the classifier.
+    `"You'll have to go out there and find it yourself." Across the yard, the old man points at the pines.`,
+    "Wet ferns brush at your boots, and the ruts beneath them are deep with black water from the night's rain.",
+    'Orville Bracken sets down the rag and nods toward the cellar door.',
+    'The road bends west into the Barrens.',
+    'She watches the stool by the door.',
+    'The door creaks open as the cellar floods.',
+    'The guard lets them pass.',
+    'Rain hits the road.',
+    'Night falls on the harbor.',
+    'A cracked blue tile by the east door.',
+    'God forgive us, she whispers.',
+    ...RETEST_Z_EXTRACTOR_PLACES.scenery,
+  ];
+
+  it.each(sentenceAndSpeech)('lists "%s" nowhere', (line) => {
+    expect(readsAsPlace(line)).toBe(false);
+    expect(journalFactGroup('location', line)).toBeNull();
+  });
+
+  it.each([
+    ...RETEST_Z_EXTRACTOR_PLACES.named,
+    'Town Hall cellar',
+    'Pine Barrens',
+    'The Gates of Basalt are sealed.',
+    'The Leeds barn smells of cedar and old smoke.',
+    'Open Hand Tavern stands by the road.',
+    'Fire pit behind the chapel.',
+    'Tower of the Winds',
+    'The Whispering Woods',
+    'Throne Room',
+    "Sawyer's Inn, a tavern at the crossroads.",
+    'Hollowmere, a hamlet beyond the fens.',
+  ])('keeps "%s" under Places', (line) => {
+    expect(readsAsPlace(line)).toBe(true);
+    expect(journalFactGroup('location', line)).toBe('location');
+  });
+
+  it('does not reclassify other types by this rule', () => {
+    const line = 'Wet ferns brush at your boots.';
+    expect(journalFactGroup('plot_point', line)).toBe('plot_point');
+    expect(journalFactGroup('item', line)).toBe('item');
+    expect(journalFactGroup('quest', line)).toBe('quest');
+  });
+
+  it('files a named person typed as a place under People, whatever follows the name', () => {
+    for (const line of RETEST_Z_EXTRACTOR_PEOPLE) {
+      expect(journalFactGroup('location', line), line).toBe('npc');
+      expect(journalFactGroup('item', line), line).toBe('npc');
+    }
+  });
+
+  it('is stable: a row the server regrouped keeps its group when the client groups it again', () => {
+    const rows: Array<[string, string]> = [
+      ...RETEST_Z_EXTRACTOR_PLACES.named.map((line): [string, string] => ['location', line]),
+      ...RETEST_Z_EXTRACTOR_PEOPLE.flatMap(
+        (line): Array<[string, string]> => [
+          ['location', line],
+          ['npc', line],
+        ],
+      ),
+    ];
+    for (const [type, line] of rows) {
+      const once = journalFactGroup(type, line);
+      expect(once, line).not.toBeNull();
+      expect(journalFactGroup(once as string, line), line).toBe(once);
+    }
+  });
+});
+
+describe('People holds a full name followed by who or a role (#2079)', () => {
+  it('lists the named people the extractor typed npc that the verb list did not know', () => {
+    for (const line of RETEST_Z_EXTRACTOR_PEOPLE) {
+      expect(readsAsPerson(line), line).toBe(true);
+      expect(journalFactGroup('npc', line), line).toBe('npc');
+      expect(journalPersonName(line), line).not.toBeNull();
+    }
+    expect(journalPersonName(RETEST_Z_EXTRACTOR_PEOPLE[0])).toBe('Cora Vance');
+    expect(journalPersonName(RETEST_Z_EXTRACTOR_PEOPLE[1])).toBe('Orville Bracken');
+  });
+
+  it('keeps lines that name no one out of People', () => {
+    for (const line of [
+      'The creature has been hurt by the men who took the girl.',
+      'The lean one',
+      'Afterwards, who knows?',
+      "Rest Hollow, hunter's camp.",
+      'Hollow Keep, tower of the old barons.',
+    ]) {
+      expect(readsAsPerson(line), line).toBe(false);
+      expect(journalFactGroup('npc', line), line).toBe('plot_point');
+    }
   });
 });

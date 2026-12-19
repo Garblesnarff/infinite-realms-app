@@ -22,6 +22,13 @@ import {
   realDb,
   testId,
 } from './fixtures/real-db.js';
+import {
+  RETEST_Z_CLASSIFIER_ROWS,
+  RETEST_Z_EXTRACTOR_NOT_NAMED,
+  RETEST_Z_EXTRACTOR_PEOPLE,
+  RETEST_Z_EXTRACTOR_PLACES,
+  RETEST_Z_NARRATION,
+} from '../../../../shared/test-fixtures/journal-retest-z.js';
 import { PLANTED_DM_TEXT } from '../../../../shared/test-fixtures/planted-fact-memories.js';
 
 const USER_ID = testId('jf-user');
@@ -270,6 +277,84 @@ describeWithDb('journal facts route (#318)', () => {
       'npc',
     );
     expect(byContent.get('The Leeds barn smells of cedar and old smoke.')).toBe('location');
+  });
+
+  test('#2079: narration and dialogue are not Places, and a named person is listed under People', async () => {
+    // A character of its own, so rows saved by the other tests of this file are not read back.
+    const [cara] = await database
+      .insert(characters)
+      .values({ userId: USER_ID, campaignId, name: 'Cara', class: 'Wizard', level: 1 })
+      .returning({ id: characters.id });
+    const mine = await session(cara.id, 1);
+    // Producer 1, the server extractor: the real parser maps a model reply shaped like the rows
+    // Hetzner read from the saved game (model typed scenery as `location`, named people as `npc`).
+    const player = 'I ask the old man about the farms.';
+    const quotes = [...RETEST_Z_EXTRACTOR_PLACES.named, ...RETEST_Z_EXTRACTOR_PLACES.scenery];
+    const prompt = `CONVERSATION:\nPlayer: ${player}\nDM: ${RETEST_Z_NARRATION}\n${quotes.join('\n')}\n${[
+      ...RETEST_Z_EXTRACTOR_PEOPLE,
+      ...RETEST_Z_EXTRACTOR_NOT_NAMED,
+    ].join('\n')}`;
+    // A job keeps at most 10 memories, so the places and the people are two jobs, as two turns.
+    const job = { sessionId: mine, campaignId, characterId: cara.id, kind: 'memories' } as const;
+    const placesReply = JSON.stringify({
+      memories: quotes.map((content) => ({
+        type: 'location',
+        content,
+        importance: 5,
+        quote: content,
+      })),
+    });
+    const peopleReply = JSON.stringify({
+      memories: [...RETEST_Z_EXTRACTOR_PEOPLE, ...RETEST_Z_EXTRACTOR_NOT_NAMED].map((content) => ({
+        type: 'npc',
+        content,
+        importance: 6,
+        quote: content,
+      })),
+    });
+    const extractorRows = [
+      ...parseExtractionText(placesReply, { ...job, prompt }, 'job-journal-retest-z-places'),
+      ...parseExtractionText(peopleReply, { ...job, prompt }, 'job-journal-retest-z-people'),
+    ];
+    expect(extractorRows).toHaveLength(11);
+    await MemoryService.insert(extractorRows, USER_ID);
+
+    // Producer 2, the browser classifier: useMemoryCreation keeps a piece of the narration,
+    // typed by keyword, and POSTs it with empty metadata. The rows are the real classifier's
+    // output (guarded by src/utils/memory/__tests__/retest-z-classifier-rows.test.ts); the real
+    // POST route stores the body the browser sends.
+    const segments = RETEST_Z_CLASSIFIER_ROWS;
+    expect(segments.map((segment) => segment.type)).toContain('location');
+    for (const segment of segments) {
+      const response = await app!.handle(
+        new Request('http://localhost/v1/memories', {
+          method: 'POST',
+          headers: { authorization: `Bearer ${USER_ID}`, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            session_id: mine,
+            type: segment.type,
+            content: segment.content,
+            importance: segment.importance,
+            metadata: {},
+          }),
+        }),
+      );
+      expect(response.status).toBe(200);
+    }
+
+    const facts = await factsOf(mine);
+    const places = facts.filter((fact) => fact.type === 'location').map((fact) => fact.content);
+    const people = facts.filter((fact) => fact.type === 'npc').map((fact) => fact.content);
+    expect(places.sort()).toEqual([...RETEST_Z_EXTRACTOR_PLACES.named].sort());
+    expect(people.sort()).toEqual([...RETEST_Z_EXTRACTOR_PEOPLE].sort());
+    // Nothing from the narration is listed anywhere as a place, a person or an item or a quest.
+    for (const segment of segments.filter((s) => ['location', 'npc'].includes(s.type))) {
+      expect(places).not.toContain(segment.content);
+      expect(people).not.toContain(segment.content);
+    }
+    // Lines that name no one stay in Plot.
+    const plot = facts.filter((fact) => fact.type === 'plot_point').map((fact) => fact.content);
+    expect(plot).toEqual(expect.arrayContaining([...RETEST_Z_EXTRACTOR_NOT_NAMED]));
   });
 
   test("a second user's token with the first user's session id gets 404 and no facts", async () => {

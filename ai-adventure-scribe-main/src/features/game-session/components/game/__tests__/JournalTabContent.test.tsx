@@ -134,7 +134,7 @@ describe('JournalTabContent (#1429)', () => {
             'quest',
             'Promised to take a sealed letter to the cellar steward by tomorrow dawn.',
           ),
-          fact('f4', 'location', 'A cracked blue tile by the east door.'),
+          fact('f4', 'location', 'Old Leeds Manor'),
           fact('f5', 'plot_point', 'The saffron was poisoned by someone on the staff.'),
         ]}
       />,
@@ -154,6 +154,36 @@ describe('JournalTabContent (#1429)', () => {
     expect(
       screen.getByText('Promised to take a sealed letter to the cellar steward by tomorrow dawn.'),
     ).toBeInTheDocument();
+  });
+
+  it('lists a named place under Places and no narration or dialogue anywhere (#2079)', () => {
+    vi.mocked(useOptionalCampaign).mockReturnValue(undefined as never);
+    const fact = (id: string, type: JournalFact['type'], content: string): JournalFact => ({
+      id,
+      type,
+      content,
+      createdAt: new Date().toISOString(),
+    });
+    const ferns = 'Wet ferns brush at your boots, and the ruts beneath them are deep with water.';
+    const speech = '"You\'ll have to go out there and find it yourself." The old man points.';
+    render(
+      <JournalTabContent
+        {...baseProps}
+        journalFacts={[
+          fact('manor', 'location', 'Old Leeds Manor'),
+          fact('ferns', 'location', ferns),
+          fact('speech', 'location', speech),
+          fact('cora', 'npc', 'Cora Vance, editor of the Leeds Point Ledger'),
+        ]}
+      />,
+    );
+    const region = screen.getByRole('region', { name: 'What the story knows' });
+    expect(within(region).getByRole('heading', { name: 'People' })).toBeInTheDocument();
+    expect(within(region).getByRole('heading', { name: 'Places' })).toBeInTheDocument();
+    expect(within(region).queryByRole('heading', { name: 'Plot' })).not.toBeInTheDocument();
+    expect(within(region).getByText('Old Leeds Manor')).toBeInTheDocument();
+    expect(within(region).queryByText(ferns)).not.toBeInTheDocument();
+    expect(within(region).queryByText(speech)).not.toBeInTheDocument();
   });
 
   it('puts the screen-walk action under Plot and keeps the named cook under People (#1974)', () => {
