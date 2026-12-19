@@ -128,6 +128,18 @@ describe('GET /v1/sessions/:id/journal handout images (#2069)', () => {
     ).toEqual([false, false]);
   });
 
+  it('answers inside the bound, with the handouts as text, when the storage listing never answers', async () => {
+    listing = () => new Promise<string[]>(() => {});
+    const started = Date.now();
+    const { status, body } = await readJournal(mountRoutes());
+
+    expect(Date.now() - started).toBeLessThan(3000);
+    expect(status).toBe(200);
+    expect(
+      (body.entries as Array<{ imageAvailable: boolean }>).map((entry) => entry.imageAvailable),
+    ).toEqual([false, false]);
+  });
+
   it('does not touch storage for improvised handouts, which have no image path', async () => {
     journalRows = [
       {

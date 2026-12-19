@@ -158,4 +158,14 @@ describe('HandoutCard image existence (#2069)', () => {
       within(screen.getByRole('dialog')).getAllByText(withImage.title, { selector: 'h3' }),
     ).toHaveLength(1);
   });
+
+  it('tries the image again when the card is given another handout', () => {
+    const { rerender } = render(<HandoutCard entry={withImage} />);
+    fireEvent.error(screen.getByRole('img', { name: withImage.title }));
+    expect(screen.queryByRole('img', { name: withImage.title })).not.toBeInTheDocument();
+
+    rerender(<HandoutCard entry={{ ...withImage, id: 'another-handout', title: 'Another' }} />);
+
+    expect(screen.getByRole('img', { name: 'Another' })).toBeInTheDocument();
+  });
 });

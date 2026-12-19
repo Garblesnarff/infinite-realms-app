@@ -5,10 +5,6 @@
  * Shared on purpose: the server test reads the stored rows and the storage listing and asserts the
  * route answers exactly `HANDOUT_JOURNAL_WIRE`; the client test renders a `HandoutCard` from those
  * same wire entries. If the answer's shape changes, both sides fail together.
- *
- * `entry-slip` is one of the 145 authored handouts with no image (Hetzner's read on #2069,
- * 2026-12-18). `chalk-bout-mark` stands for one that has an object: the name is illustrative, the
- * folder rule (`shared/handout-asset-path.ts`) is the real one.
  */
 import { handoutAssetPath } from '../handout-asset-path';
 

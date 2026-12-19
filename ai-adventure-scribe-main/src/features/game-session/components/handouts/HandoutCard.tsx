@@ -15,7 +15,7 @@ const imageUrlFor = (entry: JournalHandoutEntry): string | null =>
     ? getPublicUrl('campaign-images', entry.assetPath).publicUrl
     : null;
 
-export const HandoutCard: React.FC<{ entry: JournalHandoutEntry; className?: string }> = ({
+const HandoutCardBody: React.FC<{ entry: JournalHandoutEntry; className?: string }> = ({
   entry,
   className,
 }) => {
@@ -117,3 +117,8 @@ export const HandoutCard: React.FC<{ entry: JournalHandoutEntry; className?: str
     </DialogPrimitive.Root>
   );
 };
+
+// Keyed by entry id, so a card that is given another handout starts with a fresh image attempt.
+export const HandoutCard: React.FC<{ entry: JournalHandoutEntry; className?: string }> = (props) => (
+  <HandoutCardBody key={props.entry.id} {...props} />
+);

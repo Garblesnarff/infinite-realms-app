@@ -18,6 +18,17 @@ export const listHandoutFolderFromStorage: ListHandoutFolder = async (folder) =>
 };
 
 const FOLDER_TTL_MS = 60_000;
+/** A listing that takes longer reads as a failure: this runs on the DM-turn path. */
+const LIST_TIMEOUT_MS = 1_500;
+
+const withinBound = <T>(work: Promise<T>, ms: number): Promise<T> =>
+  new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`storage listing took longer than ${ms} ms`)),
+      ms,
+    );
+    work.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
 
 /**
  * #2069: which stored handout `asset_path` values have an object in storage.
@@ -29,19 +40,24 @@ const FOLDER_TTL_MS = 60_000;
  * one call per folder; the result is kept for a minute, so opening the Journal repeatedly costs
  * none.
  *
- * A listing that fails is never kept and never throws: its paths read as "no image", so the card
- * shows text instead of risking a request for a file that may not be there.
+ * A listing that fails, or takes longer than `timeoutMs`, is never kept and never throws: its paths
+ * read as "no image", so the card shows text instead of risking a request for a file that may not
+ * be there, and a hung storage call cannot hold up the DM turn that delivers the handout.
  */
 export function createHandoutImageIndex(
   list: ListHandoutFolder = listHandoutFolderFromStorage,
-  { ttlMs = FOLDER_TTL_MS, now = Date.now }: { ttlMs?: number; now?: () => number } = {},
+  {
+    ttlMs = FOLDER_TTL_MS,
+    timeoutMs = LIST_TIMEOUT_MS,
+    now = Date.now,
+  }: { ttlMs?: number; timeoutMs?: number; now?: () => number } = {},
 ) {
   const folders = new Map<string, { names: Promise<Set<string>>; at: number }>();
 
   const namesIn = (folder: string): Promise<Set<string>> => {
     const cached = folders.get(folder);
     if (cached && now() - cached.at < ttlMs) return cached.names;
-    const names = list(folder).then((found) => new Set(found));
+    const names = withinBound(list(folder), timeoutMs).then((found) => new Set(found));
     folders.set(folder, { names, at: now() });
     names.catch((error) => {
       // Not kept: the next read asks storage again.

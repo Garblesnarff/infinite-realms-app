@@ -56,6 +56,17 @@ describe('handout image index (#2069)', () => {
     expect(list).toHaveBeenCalledTimes(2);
   });
 
+  test('a listing that never answers reads as no image after the bound, and is not kept', async () => {
+    const list = mock((_folder: string) => new Promise<string[]>(() => {}));
+    const exists = createHandoutImageIndex(list, { timeoutMs: 20 });
+
+    const started = Date.now();
+    expect([...(await exists([`${FOLDER}/a.png`]))]).toEqual([]);
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect([...(await exists([`${FOLDER}/a.png`]))]).toEqual([]);
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
   test('a path with no folder never reaches storage', async () => {
     const list = mock(async (_folder: string) => ['a.png']);
     const exists = createHandoutImageIndex(list);
