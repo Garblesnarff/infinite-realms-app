@@ -577,6 +577,7 @@ describeWithDb('#2018 a new Jersey Devil game shows its start place on turn 1', 
     expect(prompts.at(-1)).toContain(
       'The opening scene is set at the-old-leeds-manor (The Old Leeds Manor): begin the story there, and set `place` to the-old-leeds-manor.',
     );
+    expect(prompts.at(-1)).not.toContain("- the-sawyer-inn (The Sawyer's Inn)");
 
     const payload = await getMap();
     expect(payload.available).toBe(true);

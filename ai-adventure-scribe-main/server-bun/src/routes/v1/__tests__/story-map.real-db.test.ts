@@ -645,10 +645,28 @@ describeWithDb('#2018 the opening scene always leaves the hero at a known start 
     expect((await mapFor(heroId)).currentPlaceKey).toBe(named ?? null);
   });
 
+  it('#2082 a zone of another area does not move the hero off the start place in the prompt', async () => {
+    const { heroId, sessionId } = await newGame();
+    const reply = await opening(sessionId, 'The Pine Barrens Wilderness');
+    expect(prompts.at(-1)).toContain('The opening scene is set at the-old-leeds-manor ');
+    expect(reply.place).toBe('the-old-leeds-manor');
+    expect((await mapFor(heroId)).currentPlaceKey).toBe('the-old-leeds-manor');
+  });
+
+  it('#2082 a place named by its name places the hero there', async () => {
+    const { heroId, sessionId } = await newGame();
+    const reply = await opening(sessionId, "The Sawyer's Inn");
+    expect(reply.place).toBe('the-sawyer-inn');
+    expect((await mapFor(heroId)).currentPlaceKey).toBe('the-sawyer-inn');
+  });
+
   it('a replayed opening leaves an already placed hero where they are', async () => {
     const { heroId, sessionId } = await newGame();
     await opening(sessionId, 'the-sawyer-inn');
     await opening(sessionId, undefined);
+    // #2082: once placed, the replay gets the normal block, not the opening's start place.
+    expect(prompts.at(-1)).toContain("The hero is at the-sawyer-inn (The Sawyer's Inn).");
+    expect(prompts.at(-1)).not.toContain('The opening scene is set at');
     expect((await mapFor(heroId)).currentPlaceKey).toBe('the-sawyer-inn');
   });
 
