@@ -19,6 +19,11 @@ import {
 import { isFinishedOneShotSession } from '../../../../../shared/one-shot-completion.js';
 import { EXPIRED_SESSION_COMPLETE_WIRE_BODY } from '../../../../../shared/test-fixtures/expired-session-complete';
 import {
+  type FallenHeroIds,
+  fallenHeroListRow,
+  heroSessionContext,
+} from '../../../../../shared/test-fixtures/fallen-hero-playthrough';
+import {
   FINISHED_ONE_SHOT_SUMMARY,
   finishedOneShotContext,
   finishedOneShotListRow,
@@ -48,11 +53,18 @@ if (hasRealDb) {
 }
 
 const ownerId = testId('1703-owner');
+const otherUserId = testId('2080-other');
 mock.module('../../../lib/auth.js', () => ({
   authenticateRequest: async (request: Request) => {
     const header = request.headers.get('authorization');
     if (header === 'Bearer 1703-owner-token') {
       return { user: { userId: ownerId, email: 'owner@example.test', plan: 'free' }, error: null };
+    }
+    if (header === 'Bearer 2080-other-token') {
+      return {
+        user: { userId: otherUserId, email: 'other@example.test', plan: 'free' },
+        error: null,
+      };
     }
     return { user: null, error: 'Unauthorized' };
   },
@@ -553,5 +565,124 @@ describeWithDb('One-shot ended by hand offers the two choices (#1703)', () => {
     expect(finishedAfter).toEqual(finishedBefore);
     expect(finishedAfter.status).toBe('completed');
     expect(finishedAfter.summary).toBe(FINISHED_ONE_SHOT_SUMMARY);
+  });
+  it('#2080: the bodies a premade start reads for a hero who died, as the real routes send them', async () => {
+    const [{ id: campaignId }] = await db
+      .insert(campaigns)
+      .values({ userId: ownerId, name: testId('2080-campaign') })
+      .returning({ id: campaigns.id });
+    const createHero = async (): Promise<{ id: string }> => {
+      const res = await post('/v1/characters', {
+        ...premadeCreateBody(TEMPLATE_2015_ID),
+        campaign_id: campaignId,
+      });
+      expect(res.status).toBe(201);
+      return (await res.json()) as { id: string };
+    };
+    const startSession = async (characterId: string): Promise<{ id: string }> => {
+      const res = await post('/v1/sessions', {
+        session_number: 1,
+        status: 'active',
+        campaign_id: campaignId,
+        character_id: characterId,
+        turn_count: 0,
+        current_scene_description: 'The adventure begins...',
+        session_notes: '',
+        starter_campaign_id: STARTER_2015_ID,
+      });
+      expect(res.status).toBe(201);
+      return (await res.json()) as { id: string };
+    };
+
+    // One hero who lives and one who dies in play. Death sets character_stats.vital_state. A death
+    // outside combat leaves the session `active` (the case below starts there); a party defeat in
+    // combat completes it in the same transaction (combat-ending.ts), which step 3 reproduces.
+    const living = await createHero();
+    const livingSession = await startSession(living.id);
+    const fallen = await createHero();
+    const fallenSession = await startSession(fallen.id);
+    const killed = await db
+      .update(characterStats)
+      .set({ vitalState: 'dead', currentHitPoints: 0, isConscious: false, diedAt: new Date() })
+      .where(eq(characterStats.characterId, fallen.id))
+      .returning({ id: characterStats.id });
+    expect(killed).toHaveLength(1);
+
+    const idsOf = (sessionId: string, characterId: string): FallenHeroIds => ({
+      sessionId,
+      characterId,
+      campaignId,
+      starterCampaignId: STARTER_2015_ID,
+      templateId: TEMPLATE_2015_ID,
+    });
+    const fallenIds = idsOf(fallenSession.id, fallen.id);
+    const livingIds = idsOf(livingSession.id, living.id);
+
+    // 1. The campaign page lists the campaign's sessions: both heroes' games are rows, and the
+    //    list says nothing about who died.
+    const readList = async (headers = owner): Promise<Array<Record<string, unknown>>> => {
+      const res = await pipeline.handle(
+        new Request(`http://localhost/v1/sessions?campaign_id=${campaignId}&limit=100&offset=0`, {
+          headers,
+        }),
+      );
+      expect(res.status).toBe(200);
+      return (await res.json()) as Array<Record<string, unknown>>;
+    };
+    const listed = await readList();
+    const fallenRow = listed.find((row) => row.id === fallenSession.id);
+    expect(fallenRow).toMatchObject(fallenHeroListRow(fallenIds, 'active'));
+    expect(listed.find((row) => row.id === livingSession.id)).toMatchObject(
+      fallenHeroListRow(livingIds, 'active'),
+    );
+    expect(JSON.stringify(fallenRow)).not.toContain('vital_state');
+
+    // 2. The session context is where the start reads death (fetchSessionFallenState). The client
+    //    test (src/pages/__tests__/fallen-hero-start-2080.test.ts) runs the real start decision
+    //    over these same bodies: the fallen hero is dropped, the living one stays.
+    const readContext = async (sessionId: string): Promise<Record<string, unknown>> => {
+      const res = await get(`/v1/sessions/${sessionId}/context`);
+      expect(res.status).toBe(200);
+      return (await res.json()) as Record<string, unknown>;
+    };
+    expect(await readContext(fallenSession.id)).toMatchObject(
+      heroSessionContext(fallenIds, 'active', 'dead'),
+    );
+    expect(await readContext(livingSession.id)).toMatchObject(
+      heroSessionContext(livingIds, 'active', 'standing'),
+    );
+
+    // 3. The fallen game ends (a combat death, End session, or the 7-day expiry body: all leave no
+    //    summary) and the hero is still not resumable: still dead in the context, and the server refuses to resume it.
+    const endRes = await post(
+      `/v1/sessions/${fallenSession.id}/complete`,
+      EXPIRED_SESSION_COMPLETE_WIRE_BODY,
+    );
+    expect(endRes.status).toBe(200);
+    const relisted = await readList();
+    expect(relisted.find((row) => row.id === fallenSession.id)).toMatchObject(
+      fallenHeroListRow(fallenIds, 'completed'),
+    );
+    expect(await readContext(fallenSession.id)).toMatchObject(
+      heroSessionContext(fallenIds, 'completed', 'dead'),
+    );
+    const resumeRes = await post(`/v1/sessions/${fallenSession.id}/resume`, {});
+    expect(resumeRes.status).toBe(409);
+    expect(await resumeRes.json()).toMatchObject({ reason: 'fallen' });
+
+    // 4. Owner scope: another user sees none of it. Not the rows, and not who died.
+    const other = { authorization: 'Bearer 2080-other-token', 'content-type': 'application/json' };
+    expect(await readList(other)).toEqual([]);
+    const otherCtx = await pipeline.handle(
+      new Request(`http://localhost/v1/sessions/${fallenSession.id}/context`, { headers: other }),
+    );
+    expect(otherCtx.status).toBe(404);
+
+    // The dead hero's game is left exactly as it was: the start only declines to resume it.
+    const [stillThere] = await db
+      .select({ status: gameSessions.status, characterId: gameSessions.characterId })
+      .from(gameSessions)
+      .where(eq(gameSessions.id, fallenSession.id));
+    expect(stillThere).toEqual({ status: 'completed', characterId: fallen.id });
   });
 });
