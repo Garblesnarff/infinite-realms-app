@@ -184,14 +184,17 @@ vi.mock('../../chat/ChatInput', () => ({
     isDisabled,
     disabledReason,
     placeholder,
+    onRetry,
   }: {
     onSendMessage: (value: string) => void;
     isDisabled: boolean;
     disabledReason?: string;
     placeholder?: string;
+    onRetry?: unknown;
   }) => (
     <button
       data-testid="chat-input"
+      data-has-retry={onRetry ? 'true' : undefined}
       disabled={isDisabled}
       data-disabled-reason={disabledReason}
       data-placeholder={placeholder}
@@ -230,6 +233,9 @@ vi.mock('../game-content/GamePanelControls', () => ({
 }));
 
 const sendMessage = vi.fn();
+// #2048: the failed-turn Retry the handler offers, and whether the saved-reply reads run.
+let mockFailedTurn = false;
+let mockSavedReplyReading = false;
 // #2456: configurable terminal state for death-screen tests.
 let mockTerminalDeathState: {
   state: string;
@@ -244,6 +250,9 @@ vi.mock('../message/MessageHandler', () => ({
     children: (args: {
       handleSendMessage: typeof sendMessage;
       isProcessing: boolean;
+      sendError: string | null;
+      onRetry: () => Promise<void>;
+      savedReplyReading: boolean;
       combatTurnUiState: typeof state.combatTurnUiState;
       onResumeTurn: typeof state.resumeCombatTurn;
       terminalDeathState: typeof mockTerminalDeathState;
@@ -258,6 +267,9 @@ vi.mock('../message/MessageHandler', () => ({
     return children({
       handleSendMessage: sendMessage,
       isProcessing: false,
+      sendError: mockFailedTurn ? 'Something went wrong while processing your turn.' : null,
+      onRetry: mockFailedTurn ? async () => undefined : (undefined as never),
+      savedReplyReading: mockSavedReplyReading,
       combatTurnUiState: state.combatTurnUiState,
       onResumeTurn: state.resumeCombatTurn,
       terminalDeathState: mockTerminalDeathState,
@@ -315,6 +327,8 @@ describe('GameMainContent overhaul behavior contract', () => {
     state.tacticalMap = null;
     sendMessage.mockClear();
     mockTerminalDeathState = null;
+    mockSavedReplyReading = false;
+    mockFailedTurn = false;
     document.body.replaceChildren();
     const header = document.createElement('div');
     const controls = document.createElement('div');
@@ -384,6 +398,25 @@ describe('GameMainContent overhaul behavior contract', () => {
 
     expect(screen.getByText('Your story is starting')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
+  // #2048 review: while the saved-reply reads run the server may already have applied the turn,
+  // so the composer's Retry (a second send of the same input) is not offered.
+  it('offers the composer Retry for a failed turn, and hides it while the saved-reply reads run (#2048)', () => {
+    mockFailedTurn = true;
+    // GameMainContent is memoized and the handler stub reads module state, so each case mounts fresh.
+    const offered = render(<GameMainContent {...baseProps} />);
+    expect(screen.getByTestId('chat-input')).toHaveAttribute('data-has-retry', 'true');
+    offered.unmount();
+
+    mockSavedReplyReading = true;
+    const reading = render(<GameMainContent {...baseProps} />);
+    expect(screen.getByTestId('chat-input')).not.toHaveAttribute('data-has-retry');
+    reading.unmount();
+
+    mockSavedReplyReading = false;
+    render(<GameMainContent {...baseProps} />);
+    expect(screen.getByTestId('chat-input')).toHaveAttribute('data-has-retry', 'true');
   });
 
   it('renders no dead retry button when no retry handler is wired', () => {

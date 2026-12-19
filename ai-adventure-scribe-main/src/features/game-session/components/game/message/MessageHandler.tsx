@@ -52,6 +52,8 @@ interface MessageHandlerProps {
     /** #1315: the last turn timed out after a pending combat entry arrived. */
     timedOutWithPendingEntry: boolean;
     retryInFlight: boolean;
+    /** #2048: the saved-reply reads for a failed turn are running; the UI hides Retry. */
+    savedReplyReading: boolean;
     onRetry: (input: string) => Promise<void>;
     combatTurnUiState: CombatTurnUiState;
     onResumeTurn: () => Promise<void>;
@@ -76,6 +78,7 @@ export const MessageHandler: React.FC<MessageHandlerProps> = (props) => {
     timedOutWithPendingEntry,
     retrySendMessage,
     retryInFlight,
+    savedReplyReading,
     combatTurnUiState,
     resumeCombatTurn,
     terminalDeathState,
@@ -128,6 +131,7 @@ export const MessageHandler: React.FC<MessageHandlerProps> = (props) => {
     timedOutWithPendingEntry,
     onRetry: retrySendMessage,
     retryInFlight,
+    savedReplyReading,
     combatTurnUiState,
     onResumeTurn: resumeCombatTurn,
     terminalDeathState,

@@ -697,6 +697,7 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                 timedOutWithPendingEntry,
                 onRetry,
                 retryInFlight,
+                savedReplyReading,
                 combatTurnUiState,
                 onResumeTurn,
               }) => (
@@ -868,7 +869,9 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                             isStillThinking={isStillThinking}
                             attackWaitLabel={rollBlocksInput ? null : attackWaitLabel}
                             sendError={sendError ?? undefined}
-                            onRetry={onRetry}
+                            // #2048: no Retry while the saved-reply reads run; the server may have
+                            // applied the turn, and a second send would write a second DM reply.
+                            onRetry={savedReplyReading ? undefined : onRetry}
                             retryInFlight={retryInFlight}
                             placeholder={
                               isDyingOutsideFight
