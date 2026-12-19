@@ -621,6 +621,30 @@ describeWithDb('#2018 the opening scene always leaves the hero at a known start 
     expect(map.places.length).toBeGreaterThan(1);
   });
 
+  it('#2082 the opening prompt sets the scene at the start place the map uses', async () => {
+    const { heroId, sessionId } = await newGame();
+    // The DM's reply in the shape the provider returns, following the prompt's start place.
+    const reply = await opening(sessionId, 'the-old-leeds-manor');
+    const block = /<story_map>[\s\S]*?<\/story_map>/.exec(prompts.at(-1) ?? '')?.[0] ?? '';
+    expect(block).toContain(
+      'The opening scene is set at the-old-leeds-manor (The Old Leeds Manor): begin the story there, and set `place` to the-old-leeds-manor.',
+    );
+    // One place only: the DM is not offered the other 24 to choose from.
+    expect(block).not.toContain('the-sawyer-inn');
+    expect(reply.place).toBe('the-old-leeds-manor');
+    const map = await mapFor(heroId);
+    expect(map.currentPlaceKey).toBe('the-old-leeds-manor');
+  });
+
+  it('#2082 the start place in the prompt is the place the map falls back to', async () => {
+    const { heroId, sessionId } = await newGame();
+    await opening(sessionId, undefined);
+    const block = /<story_map>[\s\S]*?<\/story_map>/.exec(prompts.at(-1) ?? '')?.[0] ?? '';
+    const named = /The opening scene is set at ([a-z0-9-]+) /.exec(block)?.[1];
+    expect(named).toBe('the-old-leeds-manor');
+    expect((await mapFor(heroId)).currentPlaceKey).toBe(named ?? null);
+  });
+
   it('a replayed opening leaves an already placed hero where they are', async () => {
     const { heroId, sessionId } = await newGame();
     await opening(sessionId, 'the-sawyer-inn');

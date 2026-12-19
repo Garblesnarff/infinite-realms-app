@@ -179,12 +179,15 @@ async function loadProgress(scope: MapScope): Promise<MapProgress> {
 export async function loadStoryMapDirective(input: {
   sessionId: string;
   userId: string;
+  /** #2082: the opening scene is told to start at the authored start place. */
+  opening?: boolean;
 }): Promise<string | null> {
   const scope = await loadSessionMapScope(input.sessionId, input.userId);
   if (!scope) return null;
   const { places, edges } = await loadMap(scope.starterCampaignId);
   if (places.length === 0) return null;
-  return storyMapPromptBlock(places, edges, await loadProgress(scope));
+  const openingPlaceKey = input.opening ? authoredStartPlace(places, null)?.placeKey : undefined;
+  return storyMapPromptBlock(places, edges, await loadProgress(scope), { openingPlaceKey });
 }
 
 export type ApplyPlaceResult = PlaceDecision | { accepted: false; reason: 'no_map' };

@@ -572,7 +572,11 @@ describeWithDb('#2018 a new Jersey Devil game shows its start place on turn 1', 
     const reply = await opening('the-sawyer-inn');
     expect(reply.place).toBe('the-sawyer-inn');
     expect(prompts.at(-1)).toContain('The hero has not been placed on the map yet.');
-    expect(prompts.at(-1)).toContain("- the-sawyer-inn (The Sawyer's Inn)");
+    // #2082: the opening names one place, the authored start place, as where the scene is set
+    // (it used to list all 25). A DM reply with another valid key still places the hero there.
+    expect(prompts.at(-1)).toContain(
+      'The opening scene is set at the-old-leeds-manor (The Old Leeds Manor): begin the story there, and set `place` to the-old-leeds-manor.',
+    );
 
     const payload = await getMap();
     expect(payload.available).toBe(true);
