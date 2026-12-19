@@ -25,6 +25,7 @@ const state = vi.hoisted(() => ({
   listSessions: vi.fn(),
   listCharacters: vi.fn(),
   fetchSessionCompletionState: vi.fn(),
+  fetchSessionFallenState: vi.fn(),
 }));
 
 vi.mock('@/hooks/use-starter-campaigns', () => ({
@@ -52,6 +53,7 @@ vi.mock('@/services/user-data-api', () => ({
     listSessions: state.listSessions,
     listCharacters: state.listCharacters,
     fetchSessionCompletionState: state.fetchSessionCompletionState,
+    fetchSessionFallenState: state.fetchSessionFallenState,
   },
 }));
 
@@ -179,6 +181,8 @@ beforeEach(() => {
   state.listSessions.mockResolvedValue([]);
   state.fetchSessionCompletionState.mockReset();
   state.fetchSessionCompletionState.mockResolvedValue(null);
+  state.fetchSessionFallenState.mockReset();
+  state.fetchSessionFallenState.mockResolvedValue(null);
   state.resolveOrCreate.mockResolvedValue('camp9');
   state.seed.mockResolvedValue({ id: 'char9' });
   window.sessionStorage.clear();
@@ -772,6 +776,111 @@ describe('CampaignDetailPage heroes (#89)', () => {
     renderPage();
     fireEvent.click(screen.getByText('Play as Bram'));
     await waitFor(() => expect(state.fetchSessionCompletionState).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(screen.getByText('Play as Bram').closest('button')).not.toBeDisabled(),
+    );
+    expect(state.seed).not.toHaveBeenCalled();
+    expect(screen.queryByText('game page')).not.toBeInTheDocument();
+  });
+
+  it('#2080: a fallen hero is not resumed; the start seeds a new hero and the dead game stays as it was', async () => {
+    state.campaign = campaign({});
+    state.user = { id: 'u1' };
+    state.templates = [template()];
+    state.listCampaigns.mockResolvedValue([{ name: state.campaign.title, id: 'camp9' }]);
+    state.listSessions.mockResolvedValue([
+      {
+        id: 'fallen-session',
+        starter_campaign_id: 'c1',
+        character_id: 'fallen-hero',
+        character: { name: 'Bram', starter_template_id: 't1' },
+        status: 'active',
+        session_number: 2,
+      },
+    ]);
+    state.fetchSessionFallenState.mockImplementation(async (id: string) =>
+      id === 'fallen-session' ? { characterId: 'fallen-hero', diedAt: null } : null,
+    );
+    renderPage();
+    fireEvent.click(screen.getByText('Play as Bram'));
+    expect(await screen.findByText('game page')).toBeInTheDocument();
+    expect(state.fetchSessionFallenState).toHaveBeenCalledWith('fallen-session');
+    expect(state.seed).toHaveBeenCalledTimes(1);
+    expect(navTarget.search).toContain('character=char9');
+    expect(navTarget.search).not.toContain('fallen-hero');
+    expect(navTarget.search).toContain('new=true');
+  });
+
+  it('#2080: with a fallen copy and a living copy, the living one continues without a picker', async () => {
+    state.campaign = campaign({});
+    state.user = { id: 'u1' };
+    state.templates = [template()];
+    state.listSessions.mockResolvedValue(
+      ['fallen-hero', 'living-hero'].map((characterId, index) => ({
+        id: `${characterId}-s1`,
+        starter_campaign_id: 'c1',
+        character_id: characterId,
+        character: { name: 'Bram' },
+        status: 'active',
+        session_number: index + 1,
+      })),
+    );
+    state.fetchSessionFallenState.mockImplementation(async (id: string) =>
+      id === 'fallen-hero-s1' ? { characterId: 'fallen-hero', diedAt: null } : null,
+    );
+    renderPage();
+    fireEvent.click(screen.getByText('Play as Bram'));
+    expect(await screen.findByText('game page')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(state.seed).not.toHaveBeenCalled();
+    expect(navTarget.search).toContain('character=living-hero');
+  });
+
+  it('#2080: with two fallen copies and one living, the picker never offers a fallen one', async () => {
+    state.campaign = campaign({});
+    state.user = { id: 'u1' };
+    state.templates = [template()];
+    state.listSessions.mockResolvedValue(
+      ['fallen-a', 'fallen-b', 'living-a', 'living-b'].map((characterId, index) => ({
+        id: `${characterId}-s1`,
+        starter_campaign_id: 'c1',
+        character_id: characterId,
+        character: { name: 'Bram' },
+        status: 'active',
+        session_number: index + 1,
+      })),
+    );
+    state.fetchSessionFallenState.mockImplementation(async (id: string) =>
+      id.startsWith('fallen') ? { characterId: id, diedAt: null } : null,
+    );
+    renderPage();
+    fireEvent.click(screen.getByText('Play as Bram'));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getAllByRole('button', { name: /Session \d/ })).toHaveLength(2);
+    expect(
+      within(dialog).queryByRole('button', { name: /Session [12] ·/ }),
+    ).not.toBeInTheDocument();
+    expect(state.seed).not.toHaveBeenCalled();
+  });
+
+  it('#2080: a failed fallen check seeds nothing and navigates nowhere (fail closed)', async () => {
+    state.campaign = campaign({});
+    state.user = { id: 'u1' };
+    state.templates = [template()];
+    state.listSessions.mockResolvedValue([
+      {
+        id: 'some-session',
+        starter_campaign_id: 'c1',
+        character_id: 'old-hero',
+        character: { name: 'Bram' },
+        status: 'active',
+        session_number: 1,
+      },
+    ]);
+    state.fetchSessionFallenState.mockRejectedValue(new Error('context down'));
+    renderPage();
+    fireEvent.click(screen.getByText('Play as Bram'));
+    await waitFor(() => expect(state.fetchSessionFallenState).toHaveBeenCalledTimes(1));
     await waitFor(() =>
       expect(screen.getByText('Play as Bram').closest('button')).not.toBeDisabled(),
     );

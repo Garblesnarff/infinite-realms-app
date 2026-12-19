@@ -201,6 +201,36 @@ export const withoutFinishedOneShots = async (
   return kept;
 };
 
+/**
+ * #2080: a hero who has died is not a playthrough to continue. The session rows cannot tell: a
+ * death in combat completes the session with no summary, a death outside combat leaves it `active`,
+ * and neither row says who died. The single truth is the one the game screen gates on
+ * (`fetchSessionFallenState`, the #2517 `vital_state` read in the session context), asked for each
+ * hero's latest session. A failed read throws: the callers fail closed, because
+ * resuming blind is how a fallen game opened twice for Hark.
+ */
+export const withoutFallenHeroes = async (
+  rows: readonly SavedPlaythrough[],
+): Promise<SavedPlaythrough[]> => {
+  const kept: SavedPlaythrough[] = [];
+  for (const row of rows) {
+    if (row.latestSessionId && (await userDataApi.fetchSessionFallenState(row.latestSessionId))) {
+      continue;
+    }
+    kept.push(row);
+  }
+  return kept;
+};
+
+/**
+ * The saved playthroughs a premade start may continue: no fallen hero (#2080) and no finished
+ * one-shot (#2015). What is left is what "Play as" resumes, or lists in the picker. Both starts
+ * (the explore page and the campaign picker's template pick) use this one rule.
+ */
+export const startablePlaythroughs = async (
+  rows: readonly SavedPlaythrough[],
+): Promise<SavedPlaythrough[]> => withoutFinishedOneShots(await withoutFallenHeroes(rows));
+
 /** "last played 2 hours ago". A missing or unreadable time says unknown. */
 export const relativeLastPlayed = (iso: string | null, now: number): string => {
   if (!iso) return 'last played unknown';
