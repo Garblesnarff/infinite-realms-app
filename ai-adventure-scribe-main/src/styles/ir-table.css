@@ -351,6 +351,11 @@ body.ir-table-look
   .ir-table-roll-wait {
   display: none;
 }
+/* An open drawer covers the roll column: while a roll request waits in the tray, the drawer
+   says so (#1974). Keyed on the grid: jsdom cannot parse :has() on the roll host itself. */
+.ir-ts-game-grid:has(.ir-table-roll-host [data-testid='dice-roll-request']) .ir-drawer-roll-note {
+  display: flex;
+}
 
 /* Engine ledger text stays legible on the parchment story page. */
 body.ir-table-look [data-testid='engine-line'] > button {
