@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { expect, it, vi } from 'vitest';
 
-import { DiceTray, farWallInset, trayHalfHeight } from '../candleTray';
+import { DIE_R, DiceTray, farWallInset, trayHalfHeight } from '../candleTray';
 import { makeDie } from '../diceShapes';
 import { makeSimWorld } from '../PhysicsDiceBox';
 
@@ -52,6 +52,7 @@ it('matches all four collision planes to the inside edges of the rendered rails'
 });
 
 it.each([390, 960])('keeps a resting die large and clear of the far rail at %i px', (width) => {
+  const spy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => null);
   const tray = new DiceTray();
   const height = 150;
   const aspect = width / height;
@@ -61,6 +62,8 @@ it.each([390, 960])('keeps a resting die large and clear of the far rail at %i p
     halfHeight * aspect,
     halfHeight,
     -halfHeight,
+    0.1,
+    100,
   );
   camera.position.set(0, 24, 9);
   camera.lookAt(0, 0, 0);
@@ -80,12 +83,36 @@ it.each([390, 960])('keeps a resting die large and clear of the far rail at %i p
     expect(screenY(2 * 0.95 * 1.2, far)).toBeGreaterThanOrEqual(
       screenY(0, -bounds.halfDepth) - 1e-6,
     );
-    // Even a face-aligned cube presents its depth plus its vertical side.
-    const edge = 0.95 * 1.15;
-    expect(screenY(0, edge) - screenY(edge, 0)).toBeGreaterThanOrEqual(44);
+    const dice = [
+      ...(['d4', 'd6', 'd8', 'd10', 'd12', 'd20'] as const).map((type) => makeDie(type, DIE_R)),
+      makeDie('d10', DIE_R, true),
+      makeDie('d10', DIE_R),
+    ];
+    for (const [index, die] of dice.entries()) {
+      const label = index < 6 ? die.type : `d100 ${die.tens ? 'tens' : 'units'}`;
+      const rotation = new THREE.Quaternion().setFromUnitVectors(
+        die.faces[0].normal,
+        new THREE.Vector3(0, -1, 0),
+      );
+      const positions = die.mesh.geometry.getAttribute('position');
+      const vertices = Array.from({ length: positions.count }, (_, i) =>
+        new THREE.Vector3().fromBufferAttribute(positions, i).applyQuaternion(rotation),
+      );
+      const floor = Math.min(...vertices.map((vertex) => vertex.y));
+      const back = Math.min(...vertices.map((vertex) => vertex.z));
+      // Rest flat on the felt at the farthest legal position. The two
+      // percentile dice share this depth and sit alongside one another.
+      const projected = vertices.map((vertex) => screenY(vertex.y - floor, vertex.z - back + far));
+      const top = Math.min(...projected);
+      expect(Math.max(...projected) - top, label).toBeGreaterThanOrEqual(44);
+      expect(top, label).toBeGreaterThanOrEqual(screenY(0, -bounds.halfDepth) - 1e-6);
+      die.mesh.geometry.dispose();
+      (die.mesh.material as THREE.Material).dispose();
+    }
     expect(trayHalfHeight(aspect, 2)).toBe(halfHeight);
     expect(trayHalfHeight(aspect, 12)).toBeGreaterThan(halfHeight);
   } finally {
     tray.dispose();
+    spy.mockRestore();
   }
 });
