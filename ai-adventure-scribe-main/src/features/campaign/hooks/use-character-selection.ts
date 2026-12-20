@@ -17,7 +17,7 @@ import {
   buildSavedPlaythroughs,
   loadPlaythroughCharacters,
   type SavedPlaythrough,
-  withoutFinishedOneShots,
+  startablePlaythroughs,
 } from '@/pages/saved-playthroughs';
 import { seedStarterCharacter } from '@/services/character/starter-character-seeding';
 import { userDataApi } from '@/services/user-data-api';
@@ -249,7 +249,8 @@ export function useCharacterSelection({
           campaignId,
         };
         // #2015: a hero who finished the one-shot starts a new playthrough, not its end screen.
-        saved = await withoutFinishedOneShots(buildSavedPlaythroughs({ ...base, characters: [] }));
+        // #2080: so does a fallen hero, not its death screen.
+        saved = await startablePlaythroughs(buildSavedPlaythroughs({ ...base, characters: [] }));
         if (saved.length > 1) {
           // Second pass with vitals, exactly like the explore page: the
           // picker rows show HP, and a missing roster leaves HP unknown.

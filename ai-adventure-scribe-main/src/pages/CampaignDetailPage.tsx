@@ -18,7 +18,7 @@ import {
   buildSavedPlaythroughs,
   loadPlaythroughCharacters,
   loadPlaythroughSessions,
-  withoutFinishedOneShots,
+  startablePlaythroughs,
 } from './saved-playthroughs';
 import { SavedPlaythroughList } from './SavedPlaythroughList';
 import {
@@ -364,7 +364,8 @@ const CampaignDetailPage: React.FC = () => {
             campaignId,
           };
           // #2015: a hero who finished the one-shot starts a new playthrough, not its end screen.
-          let previous = await withoutFinishedOneShots(
+          // #2080: so does a fallen hero, not its death screen.
+          let previous = await startablePlaythroughs(
             buildSavedPlaythroughs({ ...listed, characters: [] }),
           );
           if (previous.length > 1) {

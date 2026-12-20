@@ -55,6 +55,7 @@ vi.mock('@/services/user-data-api', () => ({
     listCharacters: vi.fn(),
     listSessions: vi.fn(),
     fetchSessionCompletionState: vi.fn(),
+    fetchSessionFallenState: vi.fn(),
   },
 }));
 
@@ -81,6 +82,8 @@ describe('useCharacterSelection', () => {
     (userDataApi.listSessions as Mock).mockResolvedValue([]);
     // #2015: no saved session is a finished one-shot unless a test says so.
     (userDataApi.fetchSessionCompletionState as Mock).mockResolvedValue(null);
+    // #2080: no saved hero is fallen unless a test says so.
+    (userDataApi.fetchSessionFallenState as Mock).mockResolvedValue(null);
   });
 
   it('initializes correctly', () => {
@@ -450,6 +453,83 @@ describe('useCharacterSelection', () => {
       (userDataApi.fetchSessionCompletionState as Mock).mockRejectedValue(
         new Error('context down'),
       );
+      const { seedStarterCharacter } =
+        await import('@/services/character/starter-character-seeding');
+
+      const { result } = renderSelection();
+
+      await act(async () => {
+        await result.current.handleSelectTemplate(template);
+      });
+
+      expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' }));
+      expect(seedStarterCharacter).not.toHaveBeenCalled();
+      expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it('#2080: a fallen hero is not continued; the template pick seeds a new hero', async () => {
+      mockStarterLink('starter-1');
+      (userDataApi.listSessions as Mock).mockResolvedValue([
+        scholarSession({ id: 's-fallen', character_id: 'char-fallen' }),
+      ]);
+      (userDataApi.fetchSessionFallenState as Mock).mockImplementation(async (id: string) =>
+        id === 's-fallen' ? { characterId: 'char-fallen', diedAt: null } : null,
+      );
+      const { seedStarterCharacter } =
+        await import('@/services/character/starter-character-seeding');
+      (seedStarterCharacter as Mock).mockResolvedValue({ id: 'char-new' });
+
+      const { result } = renderSelection();
+
+      await act(async () => {
+        await result.current.handleSelectTemplate(template);
+      });
+      await act(async () => {
+        vi.runAllTimers();
+      });
+
+      expect(userDataApi.fetchSessionFallenState).toHaveBeenCalledWith('s-fallen');
+      expect(result.current.playthroughChoices).toBeNull();
+      expect(seedStarterCharacter).toHaveBeenCalledTimes(1);
+      expect(mockNavigate).toHaveBeenCalledWith(
+        '/app/game/camp-1?character=char-new&starterCampaign=starter-1&new=true',
+      );
+    });
+
+    it('#2080: the picker never offers a fallen copy', async () => {
+      mockStarterLink('starter-1');
+      (userDataApi.listSessions as Mock).mockResolvedValue([
+        scholarSession({ id: 's-fallen', character_id: 'char-fallen' }),
+        scholarSession({ id: 's-a', character_id: 'char-a' }),
+        scholarSession({ id: 's-b', character_id: 'char-b' }),
+      ]);
+      (userDataApi.listCharacters as Mock).mockResolvedValue([]);
+      (userDataApi.fetchSessionFallenState as Mock).mockImplementation(async (id: string) =>
+        id === 's-fallen' ? { characterId: 'char-fallen', diedAt: null } : null,
+      );
+      const { seedStarterCharacter } =
+        await import('@/services/character/starter-character-seeding');
+
+      const { result } = renderSelection();
+
+      await act(async () => {
+        await result.current.handleSelectTemplate(template);
+      });
+
+      expect(result.current.playthroughChoices?.map((row) => row.characterId).sort()).toEqual([
+        'char-a',
+        'char-b',
+      ]);
+      expect(seedStarterCharacter).not.toHaveBeenCalled();
+      expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it('#2080: a failed fallen check fails closed (toast, no seed, no navigate)', async () => {
+      mockStarterLink('starter-1');
+      (userDataApi.listSessions as Mock).mockResolvedValue([
+        scholarSession({ id: 's-a', character_id: 'char-a' }),
+      ]);
+      (userDataApi.fetchSessionFallenState as Mock).mockRejectedValue(new Error('context down'));
       const { seedStarterCharacter } =
         await import('@/services/character/starter-character-seeding');
 
