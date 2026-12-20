@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file. See [Conventional Commits](https://www.conventionalcommits.org/) for commit guidelines.
 
+## [0.68.2](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.68.1...v0.68.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* **game:** a pending roll request comes first at every desktop height ([#2068](https://github.com/Garblesnarff/infinite-realms-app/issues/2068) item 4) ([a15a465](https://github.com/Garblesnarff/infinite-realms-app/commit/a15a4652939cf45e4d591a58f7f46ab317e88d6f))
+* **game:** hide Retry while the saved-reply reads run ([#2048](https://github.com/Garblesnarff/infinite-realms-app/issues/2048)) ([0144993](https://github.com/Garblesnarff/infinite-realms-app/commit/0144993741d57dda7148073a2fa678bdbe0d2a03))
+* **game:** the open Journal says a roll is waiting and gives it back ([#1974](https://github.com/Garblesnarff/infinite-realms-app/issues/1974)) ([e1cff3b](https://github.com/Garblesnarff/infinite-realms-app/commit/e1cff3bc1caa3302eda6a5f40813cd4f9dd67433))
+* **game:** the rail board is measured again when its tile grows ([#1973](https://github.com/Garblesnarff/infinite-realms-app/issues/1973), [#1974](https://github.com/Garblesnarff/infinite-realms-app/issues/1974)) ([2122b02](https://github.com/Garblesnarff/infinite-realms-app/commit/2122b025ece7dcea566e2cb7ec5c813c8cb1171b))
+* **handouts:** a handout with no image shows as text and asks for no file ([#2069](https://github.com/Garblesnarff/infinite-realms-app/issues/2069)) ([d9f72ac](https://github.com/Garblesnarff/infinite-realms-app/commit/d9f72ac4a88c86b7e943120ea4ed2a6704cc65a0))
+* **journal:** narration and dialogue are not places; named persons are listed under People ([#2079](https://github.com/Garblesnarff/infinite-realms-app/issues/2079)) ([aa3e956](https://github.com/Garblesnarff/infinite-realms-app/commit/aa3e956b6b829f78a534b1696eef249ef525bf96))
+* **session-start:** a fallen game is not resumed by choosing its campaign ([#2080](https://github.com/Garblesnarff/infinite-realms-app/issues/2080)) ([e274e50](https://github.com/Garblesnarff/infinite-realms-app/commit/e274e50182c684f2fe8a0ab89f871cf51fc1a7b0))
+* **story-map:** the opening scene is set at the start place the map uses ([#2082](https://github.com/Garblesnarff/infinite-realms-app/issues/2082)) ([a0e0a8c](https://github.com/Garblesnarff/infinite-realms-app/commit/a0e0a8c252a16746b4dd4b203f43421dcd2c569e))
+
+
+### Tests
+
+* **dice:** measure projected resting meshes and far rail clearance ([#2068](https://github.com/Garblesnarff/infinite-realms-app/issues/2068)) ([80279a3](https://github.com/Garblesnarff/infinite-realms-app/commit/80279a327dfedcf7109ebb62750268fc5809ff88))
+* **game:** isPlayerMessageNewest at 0, 1, 50 and 51 rows ([#2057](https://github.com/Garblesnarff/infinite-realms-app/issues/2057)) ([220c7b8](https://github.com/Garblesnarff/infinite-realms-app/commit/220c7b879dbcae293c0a7093de8d25e38ff07fe2))
+* **voice:** remove the obsolete session voice lookup assertion ([5822219](https://github.com/Garblesnarff/infinite-realms-app/commit/58222199d01c0651611703d0adc13fe8bec93ecd))
+
 ## [0.68.1](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.68.0...v0.68.1) (2026-12-18)
 
 
