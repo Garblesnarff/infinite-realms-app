@@ -187,16 +187,29 @@ export function visibleMap(
  * lists every place so the opening scene can be placed; after it, the current place, the known
  * places, and the places one route away from any visited place (hidden routes included, marked,
  * so the DM can let the hero find them).
+ *
+ * #2082: on the opening scene (`openingPlaceKey`, the campaign's authored start place) it names
+ * that one place as where the scene is set, so the narration and the map start in the same place.
  */
 export function storyMapPromptBlock(
   places: MapPlace[],
   edges: MapEdge[],
   progress: MapProgress,
+  options: { openingPlaceKey?: string } = {},
 ): string {
   const byKey = new Map(places.map((place) => [place.placeKey, place]));
   const label = (key: string): string => `${key} (${byKey.get(key)?.name ?? key})`;
   const lines = ['<story_map>'];
   const current = currentPlaceKey(progress);
+  const opening = options.openingPlaceKey;
+  if (!current && opening && byKey.has(opening)) {
+    lines.push('The hero has not been placed on the map yet.');
+    lines.push(
+      `The opening scene is set at ${label(opening)}: begin the story there, and set \`place\` to ${opening}.`,
+    );
+    lines.push('</story_map>');
+    return lines.join('\n');
+  }
   if (!current) {
     lines.push('The hero has not been placed on the map yet. Places:');
     for (const place of places) lines.push(`- ${label(place.placeKey)}`);
