@@ -16,8 +16,16 @@ import {
   PERSON_ROLES,
   PERSON_VERBS,
 } from './journal-person-words';
+import {
+  CLAUSE_WORDS,
+  DIRECTION_WORDS,
+  NOT_A_PLACE_LEAD,
+  NOUN_PHRASE_BOUNDARY,
+  PLACE_NOUNS,
+} from './journal-place-words';
 
-const NAME_WORD = /^[\p{Lu}][\p{Ll}]+(?:-[\p{Lu}][\p{Ll}]+)*$/u;
+// A capitalised word, a hyphenated one, or one with an inner capital ("McBracken", "O'Neil").
+const NAME_WORD = /^(?=.{2})[\p{Lu}][\p{Ll}]*(?:['\u2019-]?[\p{Lu}][\p{Ll}]+)*$/u;
 
 /** Leading words that may sit in front of a role noun: "the", "Old Mother Cairn". */
 const DETERMINERS = new Set(['the', 'a', 'an']);
@@ -49,6 +57,11 @@ function isName(token: Token | undefined): boolean {
 
 function bareLower(token: Token): string {
   return token.lower.replace(/['\u2019]s?$/u, '');
+}
+
+/** "Black Pine Inn", "Hobart Farm": a name that ends on a place noun names a place. */
+function endsOnPlaceNoun(token: Token | undefined): boolean {
+  return !!token && PLACE_NOUNS.has(bareLower(token));
 }
 
 function isRole(token: Token | undefined): boolean {
@@ -132,6 +145,13 @@ function nameAsSubject(tokens: Token[]): boolean {
   const copula = next.lower === 'is' || next.lower === 'was';
   if (comma || copula) {
     const article = tokens[i + 1]?.lower;
+    // "Orville Bracken, who seems to know more than he says." A place is never "who".
+    // A full name only: one capitalised word is how any sentence starts ("Afterwards, who…").
+    // A name that ends on a place noun is a place: "Black Pine Inn, owner Mara Cole".
+    const fullName = i >= 2 && !endsOnPlaceNoun(tokens[i - 1]);
+    if (comma && fullName && (article === 'who' || article === 'whose')) return true;
+    // "Cora Vance, editor of the Leeds Point Ledger." A full name, then a role with no article.
+    if (comma && fullName && isRole(tokens[i + 1]) && !isPossessive(tokens[i + 1])) return true;
     if (article === 'a' || article === 'an') return roleIndex(tokens, i + 2, 3) >= 0;
     // "Bram, the cook." but not "Afterwards, the guard let them pass."
     if (comma && article === 'the') {
@@ -154,6 +174,26 @@ function nameIsGiven(tokens: Token[]): boolean {
 }
 
 /**
+ * A full personal name that opens the line, whatever follows it: "Josiah Leeds",
+ * "Orville Bracken sets down the rag." Two or more capitalised words, the first not an order
+ * verb, an article or a time word, the last not a place noun ("Hollow Keep stands empty."). For
+ * a line the producer typed as a person (#2079).
+ */
+function leadingPersonalName(tokens: Token[]): string | null {
+  const first = tokens[0];
+  if (!first || LEADING_NOT_A_NAME.has(first.lower) || NOT_A_PERSON_SUBJECT.has(first.lower)) {
+    return null;
+  }
+  let n = 0;
+  while (isName(tokens[n])) n += 1;
+  if (n < 2 || n > 5 || endsOnPlaceNoun(tokens[n - 1])) return null;
+  return tokens
+    .slice(0, n)
+    .map((token) => token.text)
+    .join(' ');
+}
+
+/**
  * A memory is about a person only when it has a person pattern: a name with a
  * role, a title or role noun as the subject, or a name as the subject of a
  * person's verb. The capital on a sentence's first word proves nothing, a
@@ -166,6 +206,7 @@ export function readsAsPerson(content: string): boolean {
   if (tokens.length === 0) return false;
   return (
     markedAsNpc(content) ||
+    leadingPersonalName(tokens) !== null ||
     titleOrRoleAsSubject(tokens) ||
     nameAsSubject(tokens) ||
     nameIsGiven(tokens)
@@ -243,6 +284,11 @@ function leadsWithNamedPerson(content: string): boolean {
   if (!separator) return false;
   if (separator.isWord && separator.lower !== 'is' && separator.lower !== 'was') return false;
   i += 1;
+  // "Orville Bracken, who seems to know more": a place is never "who" (#2079). Full names only.
+  const fullName = separator.text === ',' && i >= 3 && !endsOnPlaceNoun(tokens[i - 2]);
+  if (fullName && (tokens[i]?.lower === 'who' || tokens[i]?.lower === 'whose')) return true;
+  // "Cora Vance, editor of the Leeds Point Ledger": a full name, then a role with no article.
+  if (fullName && isRole(tokens[i]) && !isPossessive(tokens[i])) return true;
   if (!DETERMINERS.has(tokens[i]?.lower ?? '')) return false;
   for (let k = 0, j = i + 1; k < 3; k += 1, j += 1) {
     const token = tokens[j];
@@ -252,19 +298,123 @@ function leadsWithNamedPerson(content: string): boolean {
   return false;
 }
 
+const CAPITAL_START = /^[\p{Lu}]/u;
+const SPEECH_QUOTE = /["\u201C\u201D]/u;
+
+function startsCapitalised(token: Token | undefined): boolean {
+  return !!token && token.isWord && CAPITAL_START.test(token.text);
+}
+
+/** The opening of a line that introduces a named place: "Rest Hollow, a clearing…". */
+function introducesNamedPlace(tokens: Token[]): boolean {
+  let n = 0;
+  while (startsCapitalised(tokens[n])) {
+    n += 1;
+  }
+  if (n === 0 || LEADING_NOT_A_NAME.has(tokens[0].lower)) return false;
+  if (NOT_A_PERSON_SUBJECT.has(tokens[0].lower)) return false;
+  const next = tokens[n];
+  if (!next) return false;
+  const separator = !next.isWord && !/^\d/.test(next.text);
+  const copula = next.lower === 'is' || next.lower === 'was';
+  if (!separator && !copula) return false;
+  // "Old Leeds Manor is dark." is scenery; "Leeds Point is a village…" calls itself a place.
+  if (n >= 2 && !copula) return true;
+  // One capitalised word is also how any sentence starts: "Afterwards, the guard…". It names a
+  // place only when the line goes on to call it one: "Hollowmere, a hamlet…".
+  for (let k = n + 1; k < tokens.length && k <= n + 3; k += 1) {
+    const token = tokens[k];
+    if (!token?.isWord) return false;
+    if (PLACE_NOUNS.has(bareLower(token)) && !isPossessive(token)) return true;
+  }
+  return false;
+}
+
+/**
+ * A Places entry names a place (#2079). A line of narration, a line of speech, a gesture and a
+ * description of scenery are not Journal entries of any kind, even when the model or the
+ * keyword classifier typed them `location`. A line names a place when:
+ * - it opens with a name that introduces one: "Rest Hollow, a clearing in the pines.",
+ *   "Leeds Point is a village…";
+ * - its opening noun phrase ends on a place noun or on a capitalised name: "Old Leeds
+ *   Manor", "The old iron works", "Town Hall cellar", "Pine Barrens";
+ * - or that phrase holds a capitalised name before a place noun and a verb follows:
+ *   "The Leeds barn smells of cedar and old smoke."
+ * The noun phrase ends at the first comma, dash, preposition, copula or conjunction.
+ */
+export function readsAsPlace(content: string): boolean {
+  if (SPEECH_QUOTE.test(content) || content.includes('/')) return false;
+  const tokens = tokensOf(content);
+  const first = tokens[0];
+  if (!first?.isWord || NOT_A_PLACE_LEAD.has(first.lower)) return false;
+  if (introducesNamedPlace(tokens)) return true;
+  // "Hollowmere", "The Pines": one capitalised word that is the whole line is a name.
+  const bare = tokens.filter((token) => !DETERMINERS.has(token.lower));
+  if (
+    bare.length === 1 &&
+    tokens.length <= 2 &&
+    startsCapitalised(bare[0]) &&
+    bare[0].text.length >= 3 &&
+    !LEADING_NOT_A_NAME.has(bare[0].lower) &&
+    !NOT_A_PERSON_SUBJECT.has(bare[0].lower)
+  ) {
+    return true;
+  }
+
+  const start = DETERMINERS.has(first.lower) ? 1 : 0;
+  const words: Token[] = [];
+  let ended = false;
+  let clause = false;
+  for (let i = start; i < tokens.length; i += 1) {
+    const token = tokens[i];
+    const directionOf = DIRECTION_WORDS.has(token.lower) && tokens[i + 1]?.lower === 'of';
+    if (!token.isWord || NOUN_PHRASE_BOUNDARY.has(token.lower) || directionOf) {
+      ended = true;
+      // "The cellar is damp.": a copula, a relative or a conjunction opens a statement about it.
+      clause = token.isWord && CLAUSE_WORDS.has(token.lower);
+      break;
+    }
+    // "Rain hits the road": a second article or a pronoun means a clause, not a name.
+    if (DETERMINERS.has(token.lower) || NOT_A_PLACE_LEAD.has(token.lower)) return false;
+    words.push(token);
+    if (words.length > 5) break;
+  }
+  ended = ended || (words.length <= 5 && start + words.length >= tokens.length);
+  if (words.length === 0) return false;
+
+  const isPlaceNoun = (token: Token): boolean =>
+    PLACE_NOUNS.has(token.lower) && !isPossessive(token);
+  const last = words[words.length - 1];
+  if (clause) return false;
+  if (ended && words.length <= 5) {
+    if (isPlaceNoun(last)) return true;
+    // "Throne Room", "Pine Barrens": a name is capitalised throughout.
+    if (words.length >= 2 && words.every(startsCapitalised)) return true;
+  }
+  // "Open Hand Tavern stands by the road.": a capitalised name stands before the place noun.
+  const head = words.findIndex(isPlaceNoun);
+  const nameBefore = words
+    .slice(start === 1 ? 0 : 1, Math.max(head, 0))
+    .some((token) => startsCapitalised(token) && !isPossessive(token));
+  return head > 0 && nameBefore;
+}
+
 /**
  * People holds named people. An `npc` row that is an action or an event is Plot,
  * the journal group those bullets already use, so the line stays on the list.
  * Items and Places are checked too (#1974): a line that leads with a named person
  * ("Agatha Winter — An elderly woman.") is People, and the player's own action is Plot.
+ * A Places line that does not name a place is not a Journal entry at all (#2079): the
+ * result is null, and the row stays in memory for the DM without a line in the Journal.
  * Quests are left as typed: a goal is often an order ("Find Garrick, the smith.").
  */
-export function journalFactGroup(type: string, content: string): string {
+export function journalFactGroup(type: string, content: string): string | null {
   if (type === 'npc') return readsAsPerson(content) ? 'npc' : 'plot_point';
   if ((type === 'item' || type === 'location') && leadsWithNamedPerson(content)) return 'npc';
   if ((type === 'item' || type === 'location') && readsAsPlayerAction(content)) {
     return 'plot_point';
   }
+  if (type === 'location' && !readsAsPlace(content)) return null;
   return type;
 }
 
@@ -328,7 +478,8 @@ export function journalPersonName(content: string): string | null {
   // "Emma Leeds is a woman — who…": the name is the shorter of the two readings.
   const fromLeading = !!leading && (!marked || leading[1].length < marked[1].length);
   const raw = fromLeading ? leading[1] : marked?.[1];
-  if (!raw) return null;
+  // "Josiah Leeds", "Orville Bracken sets down the rag.": a full name opens the line (#2079).
+  if (!raw) return leadingPersonalName(tokensOf(text));
   const name = raw.replace(/\s+/g, ' ').trim();
   const words = name.split(' ');
   if (name.length === 0 || name.length > 60 || words.length > 6) return null;
