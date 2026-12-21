@@ -19,9 +19,11 @@ import {
 import {
   CLAUSE_WORDS,
   DIRECTION_WORDS,
+  LOCATION_STATEMENT_START,
   NOT_A_PLACE_LEAD,
   NOUN_PHRASE_BOUNDARY,
   PLACE_NOUNS,
+  PLACE_STATEMENT_VERBS,
 } from './journal-place-words';
 
 // A capitalised word, a hyphenated one, or one with an inner capital ("McBracken", "O'Neil").
@@ -305,6 +307,18 @@ function startsCapitalised(token: Token | undefined): boolean {
   return !!token && token.isWord && CAPITAL_START.test(token.text);
 }
 
+/** "is three miles north of…", "are near…": the copula at `index` goes on to say where. */
+function statesWhereItLies(tokens: Token[], index: number): boolean {
+  const copula = tokens[index]?.lower;
+  if (copula !== 'is' && copula !== 'are' && copula !== 'was' && copula !== 'were') return false;
+  const next = tokens[index + 1];
+  if (!next) return false;
+  if (/^\d/.test(next.text)) return true;
+  return (
+    next.isWord && (LOCATION_STATEMENT_START.has(next.lower) || DIRECTION_WORDS.has(next.lower))
+  );
+}
+
 /** The opening of a line that introduces a named place: "Rest Hollow, a clearing…". */
 function introducesNamedPlace(tokens: Token[]): boolean {
   let n = 0;
@@ -365,6 +379,7 @@ export function readsAsPlace(content: string): boolean {
   const words: Token[] = [];
   let ended = false;
   let clause = false;
+  let stoppedAt = tokens.length;
   for (let i = start; i < tokens.length; i += 1) {
     const token = tokens[i];
     const directionOf = DIRECTION_WORDS.has(token.lower) && tokens[i + 1]?.lower === 'of';
@@ -372,6 +387,7 @@ export function readsAsPlace(content: string): boolean {
       ended = true;
       // "The cellar is damp.": a copula, a relative or a conjunction opens a statement about it.
       clause = token.isWord && CLAUSE_WORDS.has(token.lower);
+      stoppedAt = i;
       break;
     }
     // "Rain hits the road": a second article or a pronoun means a clause, not a name.
@@ -385,6 +401,19 @@ export function readsAsPlace(content: string): boolean {
   const isPlaceNoun = (token: Token): boolean =>
     PLACE_NOUNS.has(token.lower) && !isPossessive(token);
   const last = words[words.length - 1];
+  // "Hollow Keep stands empty.", "The Hobart Farm is three miles north of the road.": a line that
+  // leads with a name ending on a capitalised place noun is about that place when a verb of a
+  // place follows, or when "is" goes on to say where it lies. "The cellar is damp." and "Old Leeds
+  // Manor is dark." say what a place is like, or name no place, so they stay out; so does
+  // "Mira Hall waves from the porch.", a person whose surname is a place noun.
+  let run = 0;
+  while (startsCapitalised(words[run])) run += 1;
+  if (run >= 2 && isPlaceNoun(words[run - 1])) {
+    const next = words[run];
+    const verbOfAPlace =
+      !!next && !clause && (start === 1 || PLACE_STATEMENT_VERBS.has(next.lower));
+    if (verbOfAPlace || (clause && statesWhereItLies(tokens, stoppedAt))) return true;
+  }
   if (clause) return false;
   if (ended && words.length <= 5) {
     if (isPlaceNoun(last)) return true;
@@ -416,6 +445,21 @@ export function journalFactGroup(type: string, content: string): string | null {
   }
   if (type === 'location' && !readsAsPlace(content)) return null;
   return type;
+}
+
+/**
+ * The type a memory row is stored with (#2079). A row typed `location` or `npc` is stored with
+ * the type the Journal rule above gives it, so the write and the Journal read agree: a place
+ * stays `location`, a named person `npc`, an action or event `plot_point`. A line that is no
+ * Journal entry (scenery, or a spoken line, typed as a place) is stored `atmosphere`, or
+ * `dialogue_gem` when it holds speech. The row is kept: the DM's recall does not read the type,
+ * and the text and importance are unchanged. Other types are returned as given.
+ */
+export function memoryTypeToStore(type: string, content: string): string {
+  if (type !== 'npc' && type !== 'location') return type;
+  const group = journalFactGroup(type, content);
+  if (group !== null) return group;
+  return SPEECH_QUOTE.test(content) ? 'dialogue_gem' : 'atmosphere';
 }
 
 /**

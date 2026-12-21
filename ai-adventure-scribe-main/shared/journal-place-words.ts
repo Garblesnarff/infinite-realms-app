@@ -24,7 +24,7 @@ export const PLACE_NOUNS = new Set(
   den nest burrow warren ruins ruin sanctum chamber library archive academy school college
   hospital infirmary office headquarters station depot warehouse wharf dock docks pier quay
   lighthouse observatory arena theater theatre circus stadium monument memorial place pit mound
-  barrow henge cannery workshop cairn maw landing tree well`.split(/\s+/),
+  barrow henge cannery workshop cairn maw landing tree well stones`.split(/\s+/),
 );
 
 /**
@@ -61,4 +61,23 @@ export const NOT_A_PLACE_LEAD = new Set(
 /** "The woods north of town": a direction followed by "of" ends the noun phrase. */
 export const DIRECTION_WORDS = new Set(
   `north south east west northeast northwest southeast southwest`.split(/\s+/),
+);
+
+/**
+ * After "is" or "are", these start a statement of where a place lies ("is three miles north of
+ * the road", "is near the creek"), not of what it is like ("is dark", "are cold and wet").
+ */
+export const LOCATION_STATEMENT_START = new Set(
+  `in on at by near beside behind beneath under above beyond across along around between within
+  toward towards just only about roughly some one two three four five six seven eight nine ten
+  several few half`.split(/\s+/),
+);
+
+/**
+ * Verbs a place does, said of a name with no article: "Old Leeds Manor stands…", "Hollow Keep
+ * lies…". A person's verb ("waves", "nods") is not one: "Mira Hall waves" is a person.
+ */
+export const PLACE_STATEMENT_VERBS = new Set(
+  `stands stand stood lies lie lay sits sit sat rises rise rose looms loom loomed burned burns
+  burnt remains remain remained overlooks overlooked borders bordered`.split(/\s+/),
 );

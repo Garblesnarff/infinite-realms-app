@@ -503,6 +503,69 @@ describe('runMemoryExtractionJob (#2148)', () => {
     expect(rows.map((row) => row.type)).toEqual(['plot_point', 'npc', 'npc']);
   });
 
+  it('stores narration and speech the model typed as a place or a person as types that fit (#2079)', () => {
+    // A model reply of the shape the production extractor returns: the model typed scenery and
+    // a spoken line `location`, an action `npc`; nothing checks the type against the text.
+    const named = 'Old Leeds Manor';
+    const scenery =
+      'A bare patch of earth on a hummock of pitch pine, where the grass will not grow.';
+    const speech = '"You\'ll have to go out there and find it yourself," the old man says.';
+    const person = 'Orville Bracken, who seems to have information he is waiting to share.';
+    const action = 'The wind picks up and the lantern gutters.';
+    const lines: Array<[string, string]> = [
+      ['location', named],
+      ['location', scenery],
+      ['location', speech],
+      ['npc', person],
+      ['npc', action],
+      ['quest', 'Find the girl before the next full moon.'],
+    ];
+    const rows = parseExtractionText(
+      JSON.stringify({
+        memories: lines.map(([type, content]) => ({
+          type,
+          content,
+          importance: 6,
+          quote: content,
+        })),
+      }),
+      job({ prompt: lines.map(([, content]) => content).join(' ') }),
+      'job-2079',
+    );
+    // Every line is kept with its text and importance; only the type is chosen to fit the text.
+    expect(rows.map((row) => row.content)).toEqual(lines.map(([, content]) => content));
+    expect(rows.map((row) => row.importance)).toEqual([6, 6, 6, 6, 6, 6]);
+    expect(rows.map((row) => row.type)).toEqual([
+      'location',
+      'atmosphere',
+      'dialogue_gem',
+      'npc',
+      'plot_point',
+      'quest',
+    ]);
+  });
+
+  it('keeps a sentence that leads with a place name typed location, and a bare scenery line is not (#2079)', () => {
+    const lines = [
+      'The Hobart Farm is three miles north of the Sconce road.',
+      'Old Leeds Manor stands at the end of the lane.',
+      'The cellar is damp.',
+    ];
+    const rows = parseExtractionText(
+      JSON.stringify({
+        memories: lines.map((content) => ({
+          type: 'location',
+          content,
+          importance: 5,
+          quote: content,
+        })),
+      }),
+      job({ prompt: lines.join(' ') }),
+      'job-2079-lead',
+    );
+    expect(rows.map((row) => row.type)).toEqual(['location', 'location', 'atmosphere']);
+  });
+
   it('clamps model importance into the 1–10 scale the prompt asks for (#2283)', () => {
     const text = JSON.stringify({
       memories: [14, 0, -3, 7.6, 10, 1].map((importance, i) => ({

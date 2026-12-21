@@ -4,6 +4,7 @@ import {
   groupJournalPeople,
   journalFactGroup,
   journalPersonName,
+  memoryTypeToStore,
   readsAsPerson,
   readsAsPlace,
 } from '../journal-fact-group';
@@ -418,5 +419,124 @@ describe('a row typed npc that leads with a full name is a person (#2079 round 1
     ]);
     expect(entries.map((entry) => entry.name)).toEqual(['Orville Bracken', 'Josiah Leeds']);
     expect(entries[0].facts.map((fact) => fact.id)).toEqual(['newest', 'mid', 'oldest']);
+  });
+});
+
+/**
+ * #2079: the write uses the Journal's rule, so a row is stored with the type the Journal would
+ * file it under. The same lines the Journal tests use, now as the type a producer stores.
+ */
+describe('memoryTypeToStore (#2079)', () => {
+  it('keeps a named place a location', () => {
+    for (const place of RETEST_Z_EXTRACTOR_PLACES.named) {
+      expect(memoryTypeToStore('location', place)).toBe('location');
+    }
+  });
+
+  it('stores scenery typed as a place as atmosphere', () => {
+    for (const scenery of [
+      ...RETEST_Z_EXTRACTOR_PLACES.scenery,
+      'The road bends west into the Barrens.',
+      'Wet ferns brush at your boots, and the ruts are deep with black water.',
+    ]) {
+      expect(memoryTypeToStore('location', scenery)).toBe('atmosphere');
+    }
+  });
+
+  it('stores a spoken line typed as a place as a dialogue gem', () => {
+    expect(
+      memoryTypeToStore(
+        'location',
+        '"You\'ll have to go out there and find it yourself," he says.',
+      ),
+    ).toBe('dialogue_gem');
+  });
+
+  it('stores a person description typed as a place as npc, and an action as plot', () => {
+    expect(
+      memoryTypeToStore('location', 'Agatha Winter — An elderly woman who knows the Pine Barrens.'),
+    ).toBe('npc');
+    expect(memoryTypeToStore('location', 'I search the barn for tracks.')).toBe('plot_point');
+  });
+
+  it('stores a gesture sentence typed as a place as atmosphere: it is no Journal entry', () => {
+    // The Journal hides this line when typed `location` (it is not a place and not a description
+    // of a person), so the row is stored as a type the Journal does not read.
+    const line = 'Orville Bracken sets down the rag and nods toward the cellar door.';
+    expect(journalFactGroup('location', line)).toBeNull();
+    expect(memoryTypeToStore('location', line)).toBe('atmosphere');
+  });
+
+  it('keeps a named person an npc and stores an action typed npc as plot', () => {
+    for (const person of RETEST_Z_EXTRACTOR_PEOPLE) {
+      expect(memoryTypeToStore('npc', person)).toBe('npc');
+    }
+    expect(memoryTypeToStore('npc', 'Fire at the gaunt figure, loose a bolt.')).toBe('plot_point');
+  });
+
+  it('leaves every other type as given', () => {
+    for (const type of ['general', 'item', 'quest', 'event', 'atmosphere', 'dialogue_gem']) {
+      expect(memoryTypeToStore(type, 'The road bends west into the Barrens.')).toBe(type);
+    }
+  });
+
+  it('files each row where the Journal would, so write and read agree', () => {
+    const lines = [
+      ...RETEST_Z_EXTRACTOR_PLACES.named,
+      ...RETEST_Z_EXTRACTOR_PLACES.scenery,
+      ...RETEST_Z_EXTRACTOR_PEOPLE,
+      ...RETEST_Z_EXTRACTOR_PEOPLE_BY_NAME,
+      'The road bends west into the Barrens.',
+      'I search the barn for tracks.',
+    ];
+    for (const type of ['location', 'npc']) {
+      for (const line of lines) {
+        const stored = memoryTypeToStore(type, line);
+        const read = journalFactGroup(type, line);
+        // A row the Journal lists is stored under the group it lists it in; a row it does not
+        // list is stored under a type the Journal does not read.
+        if (read === null) expect(['atmosphere', 'dialogue_gem']).toContain(stored);
+        else expect(stored).toBe(read);
+        // Idempotent: reading what was stored gives the same group (no row moves twice).
+        expect(journalFactGroup(stored, line)).toBe(read === null ? stored : read);
+      }
+    }
+  });
+});
+
+/**
+ * #2079 review of the write fix: a line that leads with a place's name is a place when a
+ * statement follows, so the write does not store it as scenery. A line that names no place, or
+ * says only what a place is like, is still no Journal entry.
+ */
+describe('a line that leads with a named place is a place (#2079 write review)', () => {
+  const places = [
+    'The Hobart Farm is three miles north of the Sconce road.',
+    'Old Leeds Manor stands at the end of the lane.',
+    'Hollow Keep stands empty.',
+    'The Boundary Stones stand at the edge of the Barrens.',
+    'Hobart Farm burned down last spring.',
+    'The Guard Tower stands empty.',
+  ];
+  const notPlaces = [
+    'The cellar is damp.',
+    'Old Leeds Manor is dark.',
+    'The Pine Barrens are cold and wet.',
+    'The Hobart Farm is empty.',
+    // A person whose surname is a place noun, doing what a person does.
+    'Mira Hall waves from the porch.',
+    'Rain falls on Hollow Keep.',
+  ];
+
+  it.each(places)('lists "%s" under Places, and the write keeps it a location', (line) => {
+    expect(readsAsPlace(line)).toBe(true);
+    expect(journalFactGroup('location', line)).toBe('location');
+    expect(memoryTypeToStore('location', line)).toBe('location');
+  });
+
+  it.each(notPlaces)('lists "%s" nowhere, and the write stores it as atmosphere', (line) => {
+    expect(readsAsPlace(line)).toBe(false);
+    expect(journalFactGroup('location', line)).toBeNull();
+    expect(memoryTypeToStore('location', line)).toBe('atmosphere');
   });
 });

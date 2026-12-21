@@ -18,7 +18,11 @@ import {
   type MemoryExtractionJobRow,
 } from './memory-extraction-job-store.js';
 import { MemoryService } from './memory-service.js';
-import { isMemoryTypeMenu, readsAsPerson } from '../../../shared/journal-fact-group';
+import {
+  isMemoryTypeMenu,
+  memoryTypeToStore,
+  readsAsPerson,
+} from '../../../shared/journal-fact-group';
 import { alert } from '../lib/alerting.js';
 import { logger } from '../lib/logger.js';
 
@@ -95,10 +99,14 @@ function normalizeType(value: unknown): string {
   return ALLOWED_MEMORY_TYPES.has(first) ? first : 'general';
 }
 
-/** A menu echo is classified from the words: a named person stays npc, anything else is plot. */
+/**
+ * A menu echo is classified from the words: a named person stays npc, anything else is plot.
+ * Any other type the model picked is kept, except that `location` and `npc` must fit the text
+ * (#2079): the model typed narration and speech as places, and the Journal read them back.
+ */
 function typeFromExtraction(rawType: unknown, content: string): string {
   if (isMemoryTypeMenu(rawType)) return readsAsPerson(content) ? 'npc' : 'plot_point';
-  return normalizeType(rawType);
+  return memoryTypeToStore(normalizeType(rawType), content);
 }
 
 function stripAssetTags(text: string): string {
