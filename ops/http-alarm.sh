@@ -71,7 +71,18 @@ touch "$STATE"
 # Read origin directly: a held or broken checkout may never fetch. Age the
 # observed lag of this live build across successive merges, not commit dates.
 check_deploy_lag() (
+  if ! command -v flock >/dev/null 2>&1; then
+    echo "$(ts) deploy lag alarm unavailable: flock not found" >&2
+    return 0
+  fi
   flock -n 9 || return 0
+  # Deliberate deploy holds should not page, even without a run marker.
+  if [ -e "${DEPLOY_HOLD_FILE:-$STATE_DIR/HOLD}" ]; then return 0; fi
+  local train="${DEPLOY_TRAIN_FILE:-$STATE_DIR/TRAIN}" train_since
+  if [ -e "$train" ]; then
+    train_since=$(stat -c %Y "$train") || return 1
+    if (( NOW - train_since < ${DEPLOY_TRAIN_STALE_SECONDS:-3600} )); then return 0; fi
+  fi
   local live tip ahead run ci observed since sent state="$STATE_DIR/deploy-lag"
   live=$(timeout 30 "${HTTP_ALARM_CURL:-curl}" -fsS --max-time 10 https://api.infiniterealms.app/version |
     jq -er .commit) || return 1

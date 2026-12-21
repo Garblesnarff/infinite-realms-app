@@ -414,6 +414,10 @@ skip_checkout() {
   local now last=0 stamp="$STATE_DIR/checkout-skip"
   echo "$(ts) Skipping: $1"
   [ "$NOTIFY" = 1 ] || return 0
+  if ! command -v flock >/dev/null 2>&1; then
+    echo "$(ts) checkout alarm unavailable: flock not found" >&2
+    return 0
+  fi
   (
     flock -n 9 || exit 0
     now=$(date +%s)
@@ -429,12 +433,12 @@ skip_checkout() {
 branch=$(git symbolic-ref --quiet --short HEAD || echo detached)
 if [ "$branch" != main ]; then
   skip_checkout "checkout is on \`$branch\` instead of main"
-  exit 0
+  exit "$DEPLOY_FORCE"
 fi
 # The non-frozen fallback in install_deps can rewrite the app lockfile.
-if ! changes=$(git status --porcelain -- ':(exclude,literal)bun.lock') || [ -n "$changes" ]; then
+if ! changes=$(git status --porcelain --untracked-files=no -- ':(exclude,literal)bun.lock') || [ -n "$changes" ]; then
   skip_checkout "main checkout is dirty or unreadable"
-  exit 0
+  exit "$DEPLOY_FORCE"
 fi
 
 NEW_HEAD=$(git rev-parse origin/main)
@@ -460,10 +464,45 @@ fi
 # safety property, not a convenience.
 if ! git merge-base --is-ancestor "$PREV_HEAD" "$NEW_HEAD"; then
   skip_checkout "local HEAD (${PREV_HEAD:0:8}) is not an ancestor of origin/main (${NEW_HEAD:0:8})"
-  exit 0
+  exit "$DEPLOY_FORCE"
 fi
 
+# reset --hard can delete untracked paths in the way of incoming files.
+# Check additions and type changes before touching HEAD or the worktree.
+incoming_paths_clear() {
+  local path parent untracked paths
+  paths=$(mktemp) || return 1
+  if ! git diff --name-only -z --no-renames --diff-filter=AT "$PREV_HEAD" "$NEW_HEAD" > "$paths"; then
+    rm -f "$paths"
+    return 1
+  fi
+  while IFS= read -r -d '' path; do
+    untracked=$(git --literal-pathspecs ls-files --others -- "$path") || {
+      rm -f "$paths"
+      return 1
+    }
+    parent=$path
+    while [[ "$parent" == */* ]]; do
+      parent=${parent%/*}
+      if [[ -L "$parent" || ( -e "$parent" && ! -d "$parent" ) ]] &&
+        ! git cat-file -e "$PREV_HEAD:$parent" 2>/dev/null; then
+        untracked=collision
+        break
+      fi
+    done
+    if [ -n "$untracked" ]; then
+      rm -f "$paths"
+      return 1
+    fi
+  done < "$paths"
+  rm -f "$paths"
+}
+
 if [[ "$PREV_HEAD" != "$NEW_HEAD" ]]; then
+  if ! incoming_paths_clear; then
+    skip_checkout "incoming main would overwrite an untracked path or could not be checked"
+    exit "$DEPLOY_FORCE"
+  fi
   echo "$(ts) Deploying $PREV_HEAD -> $NEW_HEAD"
   run git reset --hard origin/main
 fi

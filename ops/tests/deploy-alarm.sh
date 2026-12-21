@@ -40,6 +40,7 @@ bash "$ops/auto-deploy.sh"
 test "$(wc -l < "$posts")" -eq 1
 rmdir "$d/state/checkout-skip"
 mv "$d/last" "$d/state/checkout-skip"
+if bash "$ops/auto-deploy.sh" --deploy-now; then exit 1; else test "$?" -eq 1; fi
 git switch -q main
 echo b >> private-name
 bash "$ops/auto-deploy.sh"
@@ -59,6 +60,13 @@ grep -q 'not an ancestor' "$posts"
 alarm() { HTTP_ALARM_NOW=$1 bash "$ops/http-alarm.sh"; }
 : > "$posts"
 alarm 10000
+touch "$d/state/HOLD"
+alarm 12701
+rm "$d/state/HOLD"
+touch "$d/state/TRAIN"
+alarm 12701
+rm "$d/state/TRAIN"
+test ! -s "$posts"
 alarm 12700
 ci=failure alarm 12701
 markers='[{"created_at":"1970-01-01T03:30:00Z","body":"run M2 started"}]' alarm 12702
@@ -86,4 +94,16 @@ live=$tip alarm 19000
 alarm 20000
 alarm 22701
 test "$(wc -l < "$posts")" -eq 2
+# Simulate a host without flock while keeping the rest of its tools available.
+(
+  command() {
+    if [ "$*" = "-v flock" ]; then return 1; fi
+    builtin command "$@"
+  }
+  export -f command
+  alarm 23000 > "$d/out" 2>&1
+  grep -q 'deploy lag alarm unavailable: flock not found' "$d/out"
+  bash "$ops/auto-deploy.sh" > "$d/out" 2>&1
+  grep -q 'checkout alarm unavailable: flock not found' "$d/out"
+)
 echo 'PASS checkout and deploy lag alarms'

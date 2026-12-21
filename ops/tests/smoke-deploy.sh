@@ -107,8 +107,13 @@ export DEPLOY_SMOKE_ENV="$TMP/smoke.env" DEPLOY_SMOKE_SCRIPT="$TMP/bin/fake-smok
 # 2. Configured, passing.
 D="$TMP/pass"; setup "$D" moved
 echo fallback >> "$D/app/bun.lock"
+echo local > "$D/app/local-file"
+mkdir "$D/app/local-dir"
+echo local > "$D/app/local-dir/keep"
 deploy "$D" "$SCRIPT"
 expect "dirty lockfile: deployed new main" test "$(git -C "$D/app" rev-parse HEAD)" = "$(head_of "$D")"
+expect "untracked file survives deployment" grep -qx local "$D/app/local-file"
+expect "untracked directory survives deployment" grep -qx local "$D/app/local-dir/keep"
 expect "pass: exit 0" test "$RC" = 0
 expect "pass: smoke ran with the deployed SHA and app dir" \
   grep -qF "smoke $(head_of "$D") app=$D/app env=$TMP/smoke.env" "$D/stub.log"
@@ -124,6 +129,19 @@ D="$TMP/dry"; setup "$D" moved
 deploy "$D" "$SCRIPT" --dry-run
 expect "dry run: would run smoke, did not" \
   bash -c "grep -q '\[dry-run\] would run: env SMOKE_ENV_FILE=' '$D/out' && ! grep -qs '^smoke ' '$D/stub.log'"
+
+D="$TMP/collision"; setup "$D" moved
+echo incoming > "$D/pusher/local-file"
+git -C "$D/pusher" add local-file
+git -C "$D/pusher" commit -qm collision
+git -C "$D/pusher" push -q origin main
+echo local > "$D/app/local-file"
+BEFORE=$(git -C "$D/app" rev-parse HEAD)
+deploy "$D" "$SCRIPT" --deploy-now
+expect "collision: forced deploy fails" test "$RC" = 1
+expect "collision: HEAD unchanged" test "$(git -C "$D/app" rev-parse HEAD)" = "$BEFORE"
+expect "collision: untracked file preserved" grep -qx local "$D/app/local-file"
+expect "collision: alarm posted" grep -q 'incoming main would overwrite' "$D/gh.log"
 
 # 3. Configured, failing.
 D="$TMP/fail"; setup "$D" moved
