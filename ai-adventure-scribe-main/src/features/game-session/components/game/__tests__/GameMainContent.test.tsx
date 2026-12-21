@@ -412,11 +412,13 @@ describe('GameMainContent overhaul behavior contract', () => {
     mockSavedReplyReading = true;
     const reading = render(<GameMainContent {...baseProps} />);
     expect(screen.getByTestId('chat-input')).not.toHaveAttribute('data-has-retry');
+    expect(screen.getByText('Checking if the reply was saved…')).toHaveAttribute('role', 'status');
     reading.unmount();
 
     mockSavedReplyReading = false;
     render(<GameMainContent {...baseProps} />);
     expect(screen.getByTestId('chat-input')).toHaveAttribute('data-has-retry', 'true');
+    expect(screen.queryByText('Checking if the reply was saved…')).not.toBeInTheDocument();
   });
 
   it('renders no dead retry button when no retry handler is wired', () => {

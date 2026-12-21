@@ -306,6 +306,7 @@ export const useMessageHandlerLogic = ({
     () => () => {
       savedReplyWaitRef.current?.abort();
       savedReplyWaitRef.current = null;
+      setSavedReplyReading(false);
     },
     [sessionId],
   );
