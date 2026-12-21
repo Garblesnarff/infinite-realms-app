@@ -574,3 +574,44 @@ export function groupJournalPeople<T extends { content: string }>(
   }
   return entries;
 }
+
+/**
+ * The key two place names share when they differ only by letter case, a space or a hyphen
+ * (#2079): "The old iron works" and "The old ironworks", "Rest-Hollow" and "Rest Hollow".
+ * Another difference (a leading "The", a comma, another word) keeps them apart.
+ */
+export function journalPlaceKey(content: string): string {
+  return content
+    .normalize('NFKC')
+    .toLocaleLowerCase()
+    .replace(/[\s\u2010-\u2015\u2212-]+/gu, '');
+}
+
+export interface JournalPlaceEntry<T> {
+  /** The facts for this place, newest first, as the list gave them. */
+  facts: T[];
+}
+
+/**
+ * One place is one entry (#2079): facts whose names share a {@link journalPlaceKey} go
+ * together. Facts arrive newest first; an entry takes the place of its newest fact, and its
+ * facts keep that order.
+ */
+export function groupJournalPlaces<T extends { content: string }>(
+  facts: T[],
+): JournalPlaceEntry<T>[] {
+  const entries: JournalPlaceEntry<T>[] = [];
+  const byKey = new Map<string, JournalPlaceEntry<T>>();
+  for (const fact of facts) {
+    const key = journalPlaceKey(fact.content);
+    const entry = key === '' ? undefined : byKey.get(key);
+    if (entry) {
+      entry.facts.push(fact);
+      continue;
+    }
+    const created = { facts: [fact] };
+    entries.push(created);
+    if (key !== '') byKey.set(key, created);
+  }
+  return entries;
+}

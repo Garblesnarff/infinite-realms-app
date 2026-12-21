@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   groupJournalPeople,
+  groupJournalPlaces,
   journalFactGroup,
+  journalPlaceKey,
   journalPersonName,
   memoryTypeToStore,
   readsAsPerson,
@@ -538,5 +540,62 @@ describe('a line that leads with a named place is a place (#2079 write review)',
     expect(readsAsPlace(line)).toBe(false);
     expect(journalFactGroup('location', line)).toBeNull();
     expect(memoryTypeToStore('location', line)).toBe('atmosphere');
+  });
+});
+
+/**
+ * #2079: one place is one Journal entry. Hark's old game listed "ironworks" and "iron works" as two
+ * places; names that differ only by letter case, a space or a hyphen are one.
+ */
+describe('groupJournalPlaces (#2079)', () => {
+  const fact = (id: string, content: string): { id: string; content: string } => ({ id, content });
+  const [ironWorks, ironworks] = RETEST_Z_EXTRACTOR_PLACES.named.filter((line) =>
+    /iron ?works/i.test(line),
+  );
+
+  it('keys "The old iron works" and "The old ironworks" the same (Hark\'s old game)', () => {
+    expect([ironWorks, ironworks]).toEqual(['The old iron works', 'The old ironworks']);
+    expect(journalPlaceKey(ironWorks)).toBe(journalPlaceKey(ironworks));
+  });
+
+  it('makes one entry of the two spellings, with the newest first', () => {
+    const entries = groupJournalPlaces([fact('new', ironworks), fact('old', ironWorks)]);
+    expect(entries).toHaveLength(1);
+    expect(entries[0].facts.map((f) => f.id)).toEqual(['new', 'old']);
+  });
+
+  it.each([
+    ['Old Leeds Manor', 'OLD LEEDS MANOR'],
+    ['Rest Hollow', 'Rest-Hollow'],
+    ['Rest Hollow', 'Rest\u2013Hollow'],
+    ['Pine Barrens', 'pine  barrens'],
+    ['Iron Works', 'Ironworks'],
+  ])('treats "%s" and "%s" as one place', (a, b) => {
+    expect(groupJournalPlaces([fact('1', a), fact('2', b)])).toHaveLength(1);
+  });
+
+  it.each([
+    ['Old Leeds Manor', 'Old Leeds Manor cellar'],
+    ['The old ironworks', 'Old ironworks'],
+    ['Rest Hollow', 'Rest Hollow, a clearing in the pines.'],
+    ['Pine Barrens', 'Pine Barren'],
+  ])('keeps "%s" and "%s" as two places', (a, b) => {
+    expect(groupJournalPlaces([fact('1', a), fact('2', b)])).toHaveLength(2);
+  });
+
+  it('keeps entries in the order of their newest fact and never merges a nameless line', () => {
+    const entries = groupJournalPlaces([
+      fact('a', 'Pine Barrens'),
+      fact('b', '  '),
+      fact('c', 'Old Leeds Manor'),
+      fact('d', '-'),
+      fact('e', 'pine barrens'),
+    ]);
+    expect(entries.map((entry) => entry.facts.map((f) => f.id))).toEqual([
+      ['a', 'e'],
+      ['b'],
+      ['c'],
+      ['d'],
+    ]);
   });
 });

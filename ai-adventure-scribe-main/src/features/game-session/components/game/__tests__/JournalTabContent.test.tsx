@@ -8,6 +8,7 @@ import {
   RETEST_X_PEOPLE,
   RETEST_X_STORY_FACT,
 } from '../../../../../../shared/test-fixtures/journal-retest-x';
+import { RETEST_Z_EXTRACTOR_PLACES } from '../../../../../../shared/test-fixtures/journal-retest-z';
 import { JournalTabContent } from '../JournalTabContent';
 
 import type { JournalFact, JournalHandoutEntry } from '@/services/user-data-api';
@@ -209,6 +210,36 @@ describe('JournalTabContent (#1429)', () => {
     expect(list?.querySelectorAll('li')).toHaveLength(2);
     expect(within(region).queryByRole('heading', { name: 'Plot' })).not.toBeInTheDocument();
     expect(within(region).getByText('(1 more note)')).toBeInTheDocument();
+  });
+
+  it('shows one Places entry for two spellings of one name, and an identical line once (#2079)', () => {
+    vi.mocked(useOptionalCampaign).mockReturnValue(undefined as never);
+    const fact = (id: string, content: string): JournalFact => ({
+      id,
+      type: 'location',
+      content,
+      createdAt: new Date().toISOString(),
+    });
+    render(
+      <JournalTabContent
+        {...baseProps}
+        journalFacts={[
+          fact('a', RETEST_Z_EXTRACTOR_PLACES.named[2]),
+          fact('b', RETEST_Z_EXTRACTOR_PLACES.named[1]),
+          fact('c', 'Old Leeds Manor'),
+          fact('d', 'Old Leeds Manor'),
+        ]}
+      />,
+    );
+    const region = screen.getByRole('region', { name: 'What the story knows' });
+    const list = within(region).getByRole('heading', { name: 'Places' }).nextElementSibling;
+    const items = list?.querySelectorAll('li') ?? [];
+    expect(items).toHaveLength(2);
+    // Two spellings: the newest is the line, the other is a note. The same text twice is no note.
+    expect(items[0]).toHaveTextContent('The old ironworks');
+    expect(items[0]).toHaveTextContent('(1 more note)');
+    expect(items[1]).toHaveTextContent('Old Leeds Manor');
+    expect(items[1]).not.toHaveTextContent('more note');
   });
 
   it('puts the screen-walk action under Plot and keeps the named cook under People (#1974)', () => {
