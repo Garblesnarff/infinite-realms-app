@@ -863,6 +863,11 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                               You are dying
                             </div>
                           )}
+                          {savedReplyReading && (
+                            <div role="status" className="px-3 py-1 text-sm">
+                              Checking if the reply was saved…
+                            </div>
+                          )}
                           <ChatInput
                             onSendMessage={handleSendMessage}
                             isReconnecting={isReconnecting}
