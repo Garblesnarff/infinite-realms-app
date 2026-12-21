@@ -402,6 +402,35 @@ describe('CampaignDetailPage one title, one difficulty, one level range (#2083)'
     );
   });
 
+  it('shows the Core Premise as the story when the premise field is empty, and not twice when it is set', () => {
+    const overview = [
+      '# The Sunken Meridian',
+      '',
+      '**Difficulty:** Hard',
+      '',
+      '**Core Premise:** A drowned meridian line of ley power has resurfaced.',
+      '',
+      '## The Story',
+      '',
+      'The campaign opens in a harbour tavern.',
+    ].join('\n');
+
+    state.campaign = campaign({ title: 'The Sunken Meridian', premise: '  ', overview });
+    const empty = renderPage();
+    expect(screen.getByText('The story').closest('section')).toHaveTextContent(
+      'A drowned meridian line of ley power has resurfaced.',
+    );
+    empty.unmount();
+
+    state.campaign = campaign({
+      title: 'The Sunken Meridian',
+      premise: 'A drowned meridian line of ley power has resurfaced.',
+      overview,
+    });
+    const { container } = renderPage();
+    expect(container.textContent?.match(/A drowned meridian line/g)).toHaveLength(1);
+  });
+
   it('prints no level text from the bible header beside the level chip', () => {
     state.campaign = campaign({
       title: 'The Sunken Meridian',

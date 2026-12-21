@@ -12,11 +12,18 @@
  * difficulty*") and the bold label lines the ingest reads (Campaign Type / Genre, Tone,
  * Difficulty, Player Level Range, Estimated Length, Core Premise). A second source for any of
  * them on the page can disagree with the field (the ingest stores "Very Hard" as `hard`).
+ *
+ * The Core Premise line is dropped too, because the page shows `premise`. When `premise` is empty
+ * the caller passes `keepCorePremise`, and that paragraph (without its label) stays as the story.
  */
-export function previewCampaignOverview(overview: string, limit = 800): string {
+export function previewCampaignOverview(
+  overview: string,
+  limit = 800,
+  options: { keepCorePremise?: boolean } = {},
+): string {
   const sections = overview.split(/\n(?=##)/);
   const [firstSection = '', ...rest] = sections;
-  const first = withoutBibleHeader(firstSection);
+  const first = withoutBibleHeader(firstSection, options.keepCorePremise === true);
 
   let plain = toPlainText(first);
   if (!hasProse(first)) {
@@ -34,9 +41,23 @@ const HEADER_LABEL =
   /^\*\*(Campaign Type \/ Genre|Genre|Tone|Difficulty|Player Level Range|Estimated Length|Core Premise)[^*\n]*:\*\*\s*(.*)$/i;
 // A header value is a short phrase, except the premise. A longer one is prose that starts with a label.
 const HEADER_VALUE_MAX = 120;
-// The byline is italic and says what kind of campaign it is, not a line of story.
-const BYLINE = /^(\*[^*].*\*|_[^_].*_)$/;
-const BYLINE_WORDS = /campaign|difficulty|sessions?|one-shot/i;
+// The byline is one italic line of parts joined by dashes ("A Horror / Survival campaign — Short
+// Campaign (10–15 sessions) — Very Hard difficulty") or one that names a difficulty. A word like
+// "campaign" or "session" in an italic sentence does not make it a byline.
+const ITALIC_LINE = /^(\*[^*].*\*|_[^_].*_)$/;
+// The difficulty phrase is the whole italic line or its last dash part, not words inside a sentence.
+const DIFFICULTY_PHRASE =
+  /(?:^[*_]|\s[—–-]\s)\s*(?:very hard|hard|medium-hard|medium|low-medium|easy|deadly)\s+difficulty[*_]?$/i;
+const DASH_PART_BREAK = /\s[—–]\s/g;
+const CORE_PREMISE_LABEL = /^\*\*Core Premise[^*\n]*:\*\*\s*/i;
+
+function hasBylineShape(line: string): boolean {
+  if (!ITALIC_LINE.test(line)) return false;
+  if (DIFFICULTY_PHRASE.test(line)) return true;
+  // A byline is a label, so it does not end like a sentence.
+  const endsLikeSentence = /[.!?…][*_]?$/.test(line);
+  return !endsLikeSentence && (line.match(DASH_PART_BREAK)?.length ?? 0) >= 2;
+}
 
 function isHeaderLabelLine(line: string): boolean {
   const match = HEADER_LABEL.exec(line.trim());
@@ -50,24 +71,31 @@ function isHeaderLabelLine(line: string): boolean {
  * lines. Prose, and bold text that is not a known label, stay. Windows line endings count as
  * line ends, and a title with no blank line after it is read as one.
  */
-function withoutBibleHeader(section: string): string {
+function withoutBibleHeader(section: string, keepCorePremise: boolean): string {
   const text = section.replace(/\r\n?/g, '\n').replace(/^(#\s+.*)\n(?=\S)/m, '$1\n\n');
   const blocks = text.split(/\n[ \t]*\n/);
   let seenTitle = false;
   let afterTitle = false;
-  const kept = blocks.filter((block) => {
+  const kept = blocks.flatMap((block) => {
     const lines = block.split('\n').filter((line) => line.trim() !== '');
-    if (lines.length === 0) return true;
+    if (lines.length === 0) return [block];
     if (!seenTitle && lines.length === 1 && /^#\s+/.test(lines[0])) {
       seenTitle = true;
       afterTitle = true;
-      return false;
+      return [];
     }
     const wasAfterTitle = afterTitle;
     afterTitle = false;
-    const only = lines.length === 1 ? lines[0].trim() : '';
-    if (wasAfterTitle && BYLINE.test(only) && BYLINE_WORDS.test(only)) return false;
-    return !lines.every(isHeaderLabelLine);
+    // A byline may share a block with the next lines when the bible has no blank line after it.
+    const rest = wasAfterTitle && hasBylineShape(lines[0].trim()) ? lines.slice(1) : lines;
+    if (rest.length === 0) return [];
+    if (keepCorePremise && rest.some((line) => CORE_PREMISE_LABEL.test(line.trim()))) {
+      const kept = rest
+        .filter((line) => CORE_PREMISE_LABEL.test(line.trim()) || !isHeaderLabelLine(line))
+        .map((line) => line.trim().replace(CORE_PREMISE_LABEL, ''));
+      return [kept.join('\n')];
+    }
+    return rest.every(isHeaderLabelLine) ? [] : [rest.join('\n')];
   });
   return kept.join('\n\n');
 }

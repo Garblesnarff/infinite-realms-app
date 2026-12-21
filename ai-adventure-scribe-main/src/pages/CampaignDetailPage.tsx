@@ -296,9 +296,13 @@ const CampaignDetailPage: React.FC = () => {
     campaignBannerImage || CAMPAIGN_ARTWORK_PLACEHOLDER,
   );
   const [artworkUnavailable, setArtworkUnavailable] = React.useState(!campaignBannerImage);
-  const overviewPreview = campaign?.overview ? previewCampaignOverview(campaign.overview) : '';
+  // #2083: the overview's Core Premise line is the story only when the premise field is empty.
+  const keepCorePremise = !campaign?.premise?.trim();
+  const overviewPreview = campaign?.overview
+    ? previewCampaignOverview(campaign.overview, 800, { keepCorePremise })
+    : '';
   const overviewFull = campaign?.overview
-    ? previewCampaignOverview(campaign.overview, Number.POSITIVE_INFINITY)
+    ? previewCampaignOverview(campaign.overview, Number.POSITIVE_INFINITY, { keepCorePremise })
     : '';
 
   React.useEffect(() => {
