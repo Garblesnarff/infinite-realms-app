@@ -123,16 +123,37 @@ describe('previewCampaignOverview', () => {
   );
 
   it.each([
+    ['a slash and no dash', '*A Horror / Survival campaign for 4 players*'],
+    ['one dash', '*A Dark Fantasy Campaign — Levels 1-8*'],
     ['a difficulty phrase', '*A Gothic Horror campaign — Hard difficulty*'],
-    [
-      'two dash-joined parts',
-      '*A Horror / Survival campaign — Short Campaign (10–15 sessions) — Deadly*',
-    ],
-  ])('drops an italic line with the byline shape: %s (#2083)', (_shape, byline) => {
+    ['no key word at all', '*Dread under the mountain*'],
+  ])(
+    'drops the italic line under the title when a **Label:** line follows: %s (#2083)',
+    (_shape, byline) => {
+      const overview = [
+        '# Abyssal Descent',
+        '',
+        byline,
+        '',
+        '**Difficulty:** Hard',
+        '**Player Level Range:** Start **1** → Finish **8**',
+        '',
+        '## Campaign Overview',
+        '',
+        'Story.',
+      ].join('\n');
+
+      expect(previewCampaignOverview(overview)).toBe('Story.');
+    },
+  );
+
+  it('drops the italic line under the title when the "---" rule that closes the header follows', () => {
     const overview = [
       '# Abyssal Descent',
       '',
-      byline,
+      '*A Horror / Survival campaign — Short Campaign (10–15 sessions) — Very Hard difficulty*',
+      '',
+      '---',
       '',
       '## Campaign Overview',
       '',
@@ -140,6 +161,26 @@ describe('previewCampaignOverview', () => {
     ].join('\n');
 
     expect(previewCampaignOverview(overview)).toBe('Story.');
+  });
+
+  it('keeps an italic epigraph followed by a scene-break rule and prose; drops a byline whose Tone value is long (#2083)', () => {
+    const epigraph = ['# T', '', '*The bell rings once.*', '', '---', '', 'The road is long.'].join(
+      '\n',
+    );
+    expect(previewCampaignOverview(epigraph)).toBe('The bell rings once.\n\nThe road is long.');
+
+    const longTone = `# T\n\n*Dread under the mountain*\n\n**Tone:** ${'dark, '.repeat(30)}end\n\n## C\n\nStory.`;
+    expect(previewCampaignOverview(longTone)).not.toContain('Dread under the mountain');
+  });
+
+  it('keeps an italic story line with two dashes when prose or a heading follows (#2083)', () => {
+    const line = '*The bell — it rings once — and the town wakes*';
+    expect(previewCampaignOverview(['# Dusk', '', line, '', 'The road is long.'].join('\n'))).toBe(
+      'The bell — it rings once — and the town wakes\n\nThe road is long.',
+    );
+    expect(
+      previewCampaignOverview(['# Dusk', '', line, '', '## One', '', 'Later.'].join('\n')),
+    ).toBe('The bell — it rings once — and the town wakes');
   });
 
   it('keeps a sentence that only has a difficulty phrase or two dashes inside it (#2083)', () => {
