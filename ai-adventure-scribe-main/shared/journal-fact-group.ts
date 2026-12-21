@@ -307,6 +307,13 @@ function startsCapitalised(token: Token | undefined): boolean {
   return !!token && token.isWord && CAPITAL_START.test(token.text);
 }
 
+/** "north", "northwest", "north-west": a compass direction, written as one word or hyphenated. */
+function isDirection(token: Token | undefined): boolean {
+  return (
+    !!token && token.isWord && DIRECTION_WORDS.has(token.lower.replace(/[-\u2010-\u2015]/g, ''))
+  );
+}
+
 /** "is three miles north of…", "are near…": the copula at `index` goes on to say where. */
 function statesWhereItLies(tokens: Token[], index: number): boolean {
   const copula = tokens[index]?.lower;
@@ -314,9 +321,7 @@ function statesWhereItLies(tokens: Token[], index: number): boolean {
   const next = tokens[index + 1];
   if (!next) return false;
   if (/^\d/.test(next.text)) return true;
-  return (
-    next.isWord && (LOCATION_STATEMENT_START.has(next.lower) || DIRECTION_WORDS.has(next.lower))
-  );
+  return next.isWord && (LOCATION_STATEMENT_START.has(next.lower) || isDirection(next));
 }
 
 /** The opening of a line that introduces a named place: "Rest Hollow, a clearing…". */
@@ -382,7 +387,10 @@ export function readsAsPlace(content: string): boolean {
   let stoppedAt = tokens.length;
   for (let i = start; i < tokens.length; i += 1) {
     const token = tokens[i];
-    const directionOf = DIRECTION_WORDS.has(token.lower) && tokens[i + 1]?.lower === 'of';
+    const directionOf =
+      isDirection(token) &&
+      (tokens[i + 1]?.lower === 'of' ||
+        (isDirection(tokens[i + 1]) && tokens[i + 2]?.lower === 'of'));
     if (!token.isWord || NOUN_PHRASE_BOUNDARY.has(token.lower) || directionOf) {
       ended = true;
       // "The cellar is damp.": a copula, a relative or a conjunction opens a statement about it.

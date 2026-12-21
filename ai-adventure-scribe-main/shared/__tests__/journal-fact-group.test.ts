@@ -599,3 +599,44 @@ describe('groupJournalPlaces (#2079)', () => {
     ]);
   });
 });
+
+/**
+ * #2079, the rows Hetzner read from Hark's newest Jersey Devil game: a place written with a
+ * hyphenated or two-word direction ("north-west of the sill") is a place, as "north of town" is.
+ * The first 60 characters of the game's line are "The pine woods north-west of the sill, marked
+ * by a trail of"; the ending is a stand-in.
+ */
+describe('a place written with a compass direction is a place (#2079 retest AA rows)', () => {
+  it.each([
+    'The pine woods north-west of the sill, marked by a trail of broken branches.',
+    'The pine woods northwest of the sill, marked by a trail of broken branches.',
+    'The pine woods north west of the sill, marked by a trail of broken branches.',
+    'The pine woods north of the sill, marked by a trail of broken branches.',
+    'The woods north-east of town',
+  ])('lists "%s" under Places', (line) => {
+    expect(readsAsPlace(line)).toBe(true);
+    expect(journalFactGroup('location', line)).toBe('location');
+    expect(memoryTypeToStore('location', line)).toBe('location');
+  });
+
+  it.each([
+    // Rows of the same game that the rule rightly hides: a sentence about what a creature or a
+    // person did, and a description of water, not a named place.
+    'It walked from the side gate, stood beneath the window long enough to leave prints.',
+    'The creature walked from the side gate, stood beneath the window long enough to leave prints.',
+    'Thankful walked into the cedar water below the Boundary Stones path.',
+    'The cedar water below the Boundary Stones path, where Thankful walked in and was not seen again.',
+  ])('still lists "%s" nowhere', (line) => {
+    expect(readsAsPlace(line)).toBe(false);
+    expect(journalFactGroup('location', line)).toBeNull();
+  });
+
+  it('lists the first line of the place Hetzner found under Places', () => {
+    expect(
+      journalFactGroup(
+        'location',
+        'Old Leeds Manor, a collapsed shell of a house at the end of the lane.',
+      ),
+    ).toBe('location');
+  });
+});
