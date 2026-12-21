@@ -307,6 +307,13 @@ function startsCapitalised(token: Token | undefined): boolean {
   return !!token && token.isWord && CAPITAL_START.test(token.text);
 }
 
+/** "north", "northwest", "north-west": a compass direction, written as one word or hyphenated. */
+function isDirection(token: Token | undefined): boolean {
+  return (
+    !!token && token.isWord && DIRECTION_WORDS.has(token.lower.replace(/[-\u2010-\u2015]/g, ''))
+  );
+}
+
 /** "is three miles north of…", "are near…": the copula at `index` goes on to say where. */
 function statesWhereItLies(tokens: Token[], index: number): boolean {
   const copula = tokens[index]?.lower;
@@ -314,9 +321,7 @@ function statesWhereItLies(tokens: Token[], index: number): boolean {
   const next = tokens[index + 1];
   if (!next) return false;
   if (/^\d/.test(next.text)) return true;
-  return (
-    next.isWord && (LOCATION_STATEMENT_START.has(next.lower) || DIRECTION_WORDS.has(next.lower))
-  );
+  return next.isWord && (LOCATION_STATEMENT_START.has(next.lower) || isDirection(next));
 }
 
 /** The opening of a line that introduces a named place: "Rest Hollow, a clearing…". */
@@ -382,7 +387,10 @@ export function readsAsPlace(content: string): boolean {
   let stoppedAt = tokens.length;
   for (let i = start; i < tokens.length; i += 1) {
     const token = tokens[i];
-    const directionOf = DIRECTION_WORDS.has(token.lower) && tokens[i + 1]?.lower === 'of';
+    const directionOf =
+      isDirection(token) &&
+      (tokens[i + 1]?.lower === 'of' ||
+        (isDirection(tokens[i + 1]) && tokens[i + 2]?.lower === 'of'));
     if (!token.isWord || NOUN_PHRASE_BOUNDARY.has(token.lower) || directionOf) {
       ended = true;
       // "The cellar is damp.": a copula, a relative or a conjunction opens a statement about it.
@@ -571,6 +579,47 @@ export function groupJournalPeople<T extends { content: string }>(
       byName.set(key, created);
       entries.push(created);
     }
+  }
+  return entries;
+}
+
+/**
+ * The key two place names share when they differ only by letter case, a space or a hyphen
+ * (#2079): "The old iron works" and "The old ironworks", "Rest-Hollow" and "Rest Hollow".
+ * Another difference (a leading "The", a comma, another word) keeps them apart.
+ */
+export function journalPlaceKey(content: string): string {
+  return content
+    .normalize('NFKC')
+    .toLocaleLowerCase()
+    .replace(/[\s\u2010-\u2015\u2212-]+/gu, '');
+}
+
+export interface JournalPlaceEntry<T> {
+  /** The facts for this place, newest first, as the list gave them. */
+  facts: T[];
+}
+
+/**
+ * One place is one entry (#2079): facts whose names share a {@link journalPlaceKey} go
+ * together. Facts arrive newest first; an entry takes the place of its newest fact, and its
+ * facts keep that order.
+ */
+export function groupJournalPlaces<T extends { content: string }>(
+  facts: T[],
+): JournalPlaceEntry<T>[] {
+  const entries: JournalPlaceEntry<T>[] = [];
+  const byKey = new Map<string, JournalPlaceEntry<T>>();
+  for (const fact of facts) {
+    const key = journalPlaceKey(fact.content);
+    const entry = key === '' ? undefined : byKey.get(key);
+    if (entry) {
+      entry.facts.push(fact);
+      continue;
+    }
+    const created = { facts: [fact] };
+    entries.push(created);
+    if (key !== '') byKey.set(key, created);
   }
   return entries;
 }

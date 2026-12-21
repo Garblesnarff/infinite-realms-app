@@ -2,7 +2,11 @@ import React from 'react';
 
 import { JournalFactEntry } from './JournalFactEntry';
 import { StorySoFarLink } from './StorySoFarLink';
-import { groupJournalPeople, journalFactGroup } from '../../../../../shared/journal-fact-group';
+import {
+  groupJournalPeople,
+  groupJournalPlaces,
+  journalFactGroup,
+} from '../../../../../shared/journal-fact-group';
 
 import type { EndSessionTarget } from './game-content/EndSessionButton';
 import type { JournalFact, JournalHandoutEntry } from '@/services/user-data-api';
@@ -146,9 +150,17 @@ export const JournalTabContent: React.FC<JournalTabContentProps> = ({
                           contents={entry.facts.map((fact) => fact.content)}
                         />
                       ))
-                    : facts.map((fact) => (
-                        <JournalFactEntry key={fact.id} contents={[fact.content]} />
-                      ))}
+                    : type === 'location'
+                      ? groupJournalPlaces(facts).map((entry) => (
+                          <JournalFactEntry
+                            key={entry.facts[0].id}
+                            // The same text twice is one line; another spelling is a note.
+                            contents={[...new Set(entry.facts.map((fact) => fact.content.trim()))]}
+                          />
+                        ))
+                      : facts.map((fact) => (
+                          <JournalFactEntry key={fact.id} contents={[fact.content]} />
+                        ))}
                 </ul>
               </div>
             );
