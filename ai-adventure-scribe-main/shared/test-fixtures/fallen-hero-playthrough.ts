@@ -22,6 +22,9 @@ export interface FallenHeroIds {
 
 export type HeroSessionStatus = 'active' | 'completed';
 
+/** The five `character_stats.vital_state` values (server-bun `vital-state.ts`). Only `dead` is a fallen hero. */
+export type HeroVitalState = 'standing' | 'dying' | 'stabilized' | 'unconscious' | 'dead';
+
 export function fallenHeroListRow(
   ids: FallenHeroIds,
   status: HeroSessionStatus,
@@ -40,7 +43,7 @@ export function fallenHeroListRow(
 export function heroSessionContext(
   ids: FallenHeroIds,
   status: HeroSessionStatus,
-  vitalState: 'dead' | 'standing',
+  vitalState: HeroVitalState,
 ): Record<string, unknown> {
   return {
     status,
