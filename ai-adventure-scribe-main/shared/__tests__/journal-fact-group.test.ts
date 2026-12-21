@@ -503,3 +503,40 @@ describe('memoryTypeToStore (#2079)', () => {
     }
   });
 });
+
+/**
+ * #2079 review of the write fix: a line that leads with a place's name is a place when a
+ * statement follows, so the write does not store it as scenery. A line that names no place, or
+ * says only what a place is like, is still no Journal entry.
+ */
+describe('a line that leads with a named place is a place (#2079 write review)', () => {
+  const places = [
+    'The Hobart Farm is three miles north of the Sconce road.',
+    'Old Leeds Manor stands at the end of the lane.',
+    'Hollow Keep stands empty.',
+    'The Boundary Stones stand at the edge of the Barrens.',
+    'Hobart Farm burned down last spring.',
+    'The Guard Tower stands empty.',
+  ];
+  const notPlaces = [
+    'The cellar is damp.',
+    'Old Leeds Manor is dark.',
+    'The Pine Barrens are cold and wet.',
+    'The Hobart Farm is empty.',
+    // A person whose surname is a place noun, doing what a person does.
+    'Mira Hall waves from the porch.',
+    'Rain falls on Hollow Keep.',
+  ];
+
+  it.each(places)('lists "%s" under Places, and the write keeps it a location', (line) => {
+    expect(readsAsPlace(line)).toBe(true);
+    expect(journalFactGroup('location', line)).toBe('location');
+    expect(memoryTypeToStore('location', line)).toBe('location');
+  });
+
+  it.each(notPlaces)('lists "%s" nowhere, and the write stores it as atmosphere', (line) => {
+    expect(readsAsPlace(line)).toBe(false);
+    expect(journalFactGroup('location', line)).toBeNull();
+    expect(memoryTypeToStore('location', line)).toBe('atmosphere');
+  });
+});

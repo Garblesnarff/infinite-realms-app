@@ -545,6 +545,27 @@ describe('runMemoryExtractionJob (#2148)', () => {
     ]);
   });
 
+  it('keeps a sentence that leads with a place name typed location, and a bare scenery line is not (#2079)', () => {
+    const lines = [
+      'The Hobart Farm is three miles north of the Sconce road.',
+      'Old Leeds Manor stands at the end of the lane.',
+      'The cellar is damp.',
+    ];
+    const rows = parseExtractionText(
+      JSON.stringify({
+        memories: lines.map((content) => ({
+          type: 'location',
+          content,
+          importance: 5,
+          quote: content,
+        })),
+      }),
+      job({ prompt: lines.join(' ') }),
+      'job-2079-lead',
+    );
+    expect(rows.map((row) => row.type)).toEqual(['location', 'location', 'atmosphere']);
+  });
+
   it('clamps model importance into the 1–10 scale the prompt asks for (#2283)', () => {
     const text = JSON.stringify({
       memories: [14, 0, -3, 7.6, 10, 1].map((importance, i) => ({
