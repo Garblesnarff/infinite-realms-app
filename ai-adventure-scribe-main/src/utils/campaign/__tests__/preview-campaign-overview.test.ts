@@ -3,7 +3,31 @@ import { describe, expect, it } from 'vitest';
 import { previewCampaignOverview } from '../preview-campaign-overview';
 
 describe('previewCampaignOverview', () => {
-  it('strips the heading and italics a new player was seeing raw', () => {
+  it('strips the heading and the emphasis marks a new player was seeing raw', () => {
+    const overview = [
+      '# Abyssal Descent',
+      '',
+      'A *dark* tale of **dread** under the mountain.',
+      '',
+      '---',
+      '',
+      '## Campaign Overview',
+      '',
+      'The rest of the bible.',
+    ].join('\n');
+
+    const preview = previewCampaignOverview(overview);
+
+    expect(preview).toBe('A dark tale of dread under the mountain.');
+    expect(preview).not.toMatch(/[#*]/);
+    expect(preview).not.toContain('The rest of the bible');
+  });
+
+  // #2083: the page shows the title, difficulty, level range, length and premise from their own
+  // fields. The old test above this one expected the title and the byline "... Very Hard
+  // difficulty" in the preview; that was the bug (the page showed the title twice, and "HARD" in the
+  // chip beside "Very Hard" in the story, because the ingest stores "Very Hard" as `hard`).
+  it('leaves out the title and the italic byline under it (#2083)', () => {
     const overview = [
       '# Abyssal Descent',
       '',
@@ -18,10 +42,164 @@ describe('previewCampaignOverview', () => {
 
     const preview = previewCampaignOverview(overview);
 
-    expect(preview).not.toMatch(/[#*]/);
-    expect(preview).toContain('Abyssal Descent');
-    expect(preview).toContain('A Horror / Survival campaign');
-    expect(preview).not.toContain('The rest of the bible');
+    expect(preview).toBe('The rest of the bible.');
+    expect(preview).not.toContain('Abyssal Descent');
+    expect(preview).not.toContain('Very Hard');
+  });
+
+  it('leaves out the labelled header block and the Core Premise line (#2083)', () => {
+    // The shape of tools/lore-keeper-ingest/src/__fixtures__/full-campaign-overview.md.
+    const overview = [
+      '# The Sunken Meridian',
+      '',
+      '**Campaign Type / Genre:** Exploration / Seafaring Fantasy',
+      '**Tone:** Wondrous, Perilous, Hopeful',
+      '**Difficulty:** Hard',
+      '**Player Level Range:** Start **1** → Finish **8**',
+      '**Estimated Length:** 8-12 sessions',
+      '',
+      '**Core Premise:** A drowned meridian line of ley power has resurfaced off the coast.',
+      '',
+      '## The Story',
+      '',
+      'The campaign opens in a harbour tavern.',
+    ].join('\n');
+
+    const preview = previewCampaignOverview(overview);
+
+    expect(preview).toBe('The campaign opens in a harbour tavern.');
+    for (const text of ['Difficulty', 'Level Range', 'Estimated Length', 'Core Premise', 'Tone']) {
+      expect(preview).not.toContain(text);
+    }
+  });
+
+  it('reads Windows line endings and a title with no blank line after it the same way (#2083)', () => {
+    const lines = [
+      '# Abyssal Descent',
+      '*A Horror / Survival campaign — Very Hard difficulty*',
+      '',
+      '---',
+      '',
+      '## Campaign Overview',
+      '',
+      'The rest of the bible.',
+    ];
+
+    expect(previewCampaignOverview(lines.join('\n'))).toBe('The rest of the bible.');
+    expect(previewCampaignOverview(lines.join('\r\n'))).toBe('The rest of the bible.');
+  });
+
+  it('keeps an italic opening line that is story, and a Tone line that runs on as prose (#2083)', () => {
+    const opener = [
+      '# Mire',
+      '',
+      '*The rain never stopped.*',
+      '',
+      '## Part One',
+      '',
+      'Later.',
+    ].join('\n');
+    expect(previewCampaignOverview(opener)).toBe('The rain never stopped.');
+
+    const longTone = [
+      '# Mire',
+      '',
+      `**Tone:** Dark and claustrophobic. ${'The guests keep eating. '.repeat(8)}`,
+    ].join('\n');
+    expect(previewCampaignOverview(longTone)).toContain('The guests keep eating.');
+  });
+
+  it.each([
+    ['campaign', '*The campaign begins at dusk, when the bell rings once.*'],
+    ['session', "*Tonight's session opens with the abbey bell, and nobody answers it.*"],
+    ['campaign and one dash', '*The campaign began with a single lie — and nobody noticed.*'],
+  ])(
+    'keeps an italic story sentence that holds the word %s: it has no byline shape (#2083)',
+    (_word, sentence) => {
+      const overview = ['# Dusk', '', sentence, '', '## Part One', '', 'Later.'].join('\n');
+
+      expect(previewCampaignOverview(overview)).toBe(sentence.replace(/^\*|\*$/g, ''));
+    },
+  );
+
+  it.each([
+    ['a difficulty phrase', '*A Gothic Horror campaign — Hard difficulty*'],
+    [
+      'two dash-joined parts',
+      '*A Horror / Survival campaign — Short Campaign (10–15 sessions) — Deadly*',
+    ],
+  ])('drops an italic line with the byline shape: %s (#2083)', (_shape, byline) => {
+    const overview = [
+      '# Abyssal Descent',
+      '',
+      byline,
+      '',
+      '## Campaign Overview',
+      '',
+      'Story.',
+    ].join('\n');
+
+    expect(previewCampaignOverview(overview)).toBe('Story.');
+  });
+
+  it('keeps a sentence that only has a difficulty phrase or two dashes inside it (#2083)', () => {
+    const a = '*It is no easy difficulty to face the sea.*';
+    const b = '*She ran — fast — and the bell rang over the harbour.*';
+    expect(previewCampaignOverview(['# Dusk', '', a, '', '## P', '', 'Later.'].join('\n'))).toBe(
+      'It is no easy difficulty to face the sea.',
+    );
+    expect(previewCampaignOverview(['# Dusk', '', b, '', '## P', '', 'Later.'].join('\n'))).toBe(
+      'She ran — fast — and the bell rang over the harbour.',
+    );
+  });
+
+  it('reads a byline and a premise that share a block with the title, and a premise next to another label (#2083)', () => {
+    const joined =
+      '# T\n*A Horror campaign — Hard difficulty*\n**Core Premise:** X is wrong.\n\n## S\n\nText.';
+    expect(previewCampaignOverview(joined, 800, { keepCorePremise: true })).toBe('X is wrong.');
+    expect(previewCampaignOverview(joined)).toBe('Text.');
+    const adjacent =
+      '# T\n\n**Difficulty:** Hard\n**Core Premise:** A drowned line.\n\n## S\n\nText.';
+    expect(previewCampaignOverview(adjacent, 800, { keepCorePremise: true })).toBe(
+      'A drowned line.',
+    );
+  });
+
+  it('falls back to the Core Premise paragraph, without its label, when the premise is empty (#2083)', () => {
+    const overview = [
+      '# The Sunken Meridian',
+      '',
+      '**Difficulty:** Hard',
+      '**Player Level Range:** Start **1** → Finish **8**',
+      '',
+      '**Core Premise:** A drowned meridian line of ley power has resurfaced.',
+      '',
+      '## The Story',
+      '',
+      'The campaign opens in a harbour tavern.',
+    ].join('\n');
+
+    expect(previewCampaignOverview(overview, 800, { keepCorePremise: true })).toBe(
+      'A drowned meridian line of ley power has resurfaced.',
+    );
+    // With a premise on the page, the Core Premise line stays out and the story section shows.
+    expect(previewCampaignOverview(overview)).toBe('The campaign opens in a harbour tavern.');
+  });
+
+  it('keeps prose in the first section and bold text that is not a header label (#2083)', () => {
+    const overview = [
+      '# The Eternal Feast',
+      '',
+      '**Tone:** Dark',
+      '',
+      '**Warning:** this table plays for keeps.',
+      '',
+      'The guests have been eating for a century.',
+    ].join('\n');
+
+    expect(previewCampaignOverview(overview)).toBe(
+      'Warning: this table plays for keeps.\n\nThe guests have been eating for a century.',
+    );
   });
 
   it('skips a title-only opening to the first section with prose (#2281)', () => {
