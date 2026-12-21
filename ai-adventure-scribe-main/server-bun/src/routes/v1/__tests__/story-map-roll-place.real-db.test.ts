@@ -28,6 +28,10 @@ import { ABILITY_CHECK_SAVE_BODY } from '../../../../../shared/test-fixtures/abi
 import { buildOpeningSceneGenerateBody } from '../../../../../shared/test-fixtures/dm-opening-scene';
 import { RUN_11_INSIGHT } from '../../../../../shared/test-fixtures/dm-roll-reply-saves';
 import {
+  STORY_SAVE_ROLL,
+  storySaveAnswerBody,
+} from '../../../../../shared/test-fixtures/story-rolls';
+import {
   closeRealDb,
   describeWithDb,
   hasRealDb,
@@ -45,6 +49,8 @@ const stub = (): Record<string, unknown> => ({
 });
 
 let authUserId = '';
+/** The route logger's `info`, read for the reason a kept place was dropped. */
+const routeInfo = mock((..._args: unknown[]) => {});
 
 mock.module('../../../lib/auth.js', () => ({
   authenticateRequest: async () => ({
@@ -53,13 +59,18 @@ mock.module('../../../lib/auth.js', () => ({
   }),
 }));
 mock.module('../../../lib/logger.js', () => ({
-  logger: stub(),
+  logger: { ...stub(), info: routeInfo },
   combatLogger: stub(),
   spellLogger: stub(),
   progressionLogger: stub(),
   errorLogSerializers: {},
   default: stub(),
 }));
+
+// Eight games of four or five generate calls each, in one process, from one test IP: the
+// per-minute route limit (free: 20 per IP) would refuse the later ones (429).
+process.env.RATE_LIMIT_LLM_IP_FREE = '10000';
+process.env.RATE_LIMIT_LLM_USER_FREE = '10000';
 
 if (hasRealDb && !process.env.DATABASE_URL && process.env.TEST_DATABASE_URL) {
   process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
@@ -154,6 +165,7 @@ describeWithDb('#2100 a place sent with a roll moves the hero when the roll reso
 
   /** A new game: a new player, campaign and hero, and its first session of the campaign. */
   const newGame = async (): Promise<{ heroId: string; sessionId: string }> => {
+    routeInfo.mockClear();
     const db = realDb();
     owner = testId('user-2100c');
     const [campaign] = await db
@@ -263,6 +275,7 @@ describeWithDb('#2100 a place sent with a roll moves the hero when the roll reso
   const rollReply = async (
     sessionId: string,
     place: string,
+    rollRequests: unknown[] = RUN_11_INSIGHT.rollRequests,
   ): Promise<{ envelope: Record<string, unknown>; rollRequestId: string }> => {
     await realDb()
       .insert(dialogueHistory)
@@ -278,7 +291,7 @@ describeWithDb('#2100 a place sent with a roll moves the hero when the roll reso
         requestType: 'user',
         dmReply: { messageId, inCombat: false },
       },
-      { text: RUN_11_INSIGHT.reply.text, place, rollRequests: RUN_11_INSIGHT.rollRequests },
+      { text: RUN_11_INSIGHT.reply.text, place, rollRequests },
     );
     const rowId = dmReplyMessageId ?? messageId;
     const wire = RUN_11_INSIGHT.wireBody as { context: { rollRequests: unknown[] } };
@@ -288,8 +301,8 @@ describeWithDb('#2100 a place sent with a roll moves the hero when the roll reso
       timestamp: new Date().toISOString(),
       context: {
         ...wire.context,
-        rollRequests: RUN_11_INSIGHT.rollRequests.map((request, index) => ({
-          ...request,
+        rollRequests: rollRequests.map((request, index) => ({
+          ...(request as Record<string, unknown>),
           rollRequestId: `${rowId}:roll:${index}`,
         })),
       },
@@ -303,14 +316,18 @@ describeWithDb('#2100 a place sent with a roll moves the hero when the roll reso
     rollRequestId: string,
     line: string,
     reply: { text: string; place?: string; rollRequests?: unknown[] },
+    options: { rollBody?: Record<string, unknown>; inCombat?: boolean } = {},
   ): Promise<Record<string, unknown>> => {
-    await saveRow(sessionId, {
-      ...ABILITY_CHECK_SAVE_BODY,
-      id: crypto.randomUUID(),
-      timestamp: new Date().toISOString(),
-      message: line,
-      context: { ...ABILITY_CHECK_SAVE_BODY.context, rollRequestId },
-    });
+    await saveRow(
+      sessionId,
+      options.rollBody ?? {
+        ...ABILITY_CHECK_SAVE_BODY,
+        id: crypto.randomUUID(),
+        timestamp: new Date().toISOString(),
+        message: line,
+        context: { ...ABILITY_CHECK_SAVE_BODY.context, rollRequestId },
+      },
+    );
     const { envelope } = await generate(
       {
         prompt: `Remy waits.\n\n<player_input>${line}</player_input>`,
@@ -319,7 +336,11 @@ describeWithDb('#2100 a place sent with a roll moves the hero when the roll reso
         temperature: 0.9,
         maxTokens: 8192,
         requestType: 'user',
-        dmReply: { messageId: crypto.randomUUID(), inCombat: false, rollRequestId },
+        dmReply: {
+          messageId: crypto.randomUUID(),
+          inCombat: options.inCombat === true,
+          rollRequestId,
+        },
       },
       reply,
     );
@@ -334,6 +355,22 @@ describeWithDb('#2100 a place sent with a roll moves the hero when the roll reso
     expect(response.status).toBe(200);
     return ((await response.json()) as { currentPlaceKey: string | null }).currentPlaceKey;
   };
+
+  /** The place still kept for this session, or undefined. */
+  const keptPlace = async (sessionId: string): Promise<unknown> => {
+    const [row] = await realDb()
+      .select({ state: gameSessions.sessionState })
+      .from(gameSessions)
+      .where(eq(gameSessions.id, sessionId));
+    return (row?.state as Record<string, unknown> | null)?.storyMapRollPlace;
+  };
+
+  /** The reasons logged for a kept place that was dropped, in this game. */
+  const keptDropReasons = (): unknown[] =>
+    routeInfo.mock.calls
+      .map(([line]) => line as { msg?: string; kept?: boolean; reason?: unknown })
+      .filter((line) => line.msg === 'DM_STORY_MAP_PLACE_DROPPED' && line.kept === true)
+      .map((line) => line.reason);
 
   it('a place sent with a roll waits, and a passed roll moves the hero there', async () => {
     const { heroId, sessionId } = await newGame();
@@ -358,6 +395,43 @@ describeWithDb('#2100 a place sent with a roll moves the hero when the roll reso
     });
     expect(answered.place ?? null).toBeNull();
     expect(await currentPlace(heroId)).toBe('the-old-leeds-manor');
+    expect(keptDropReasons()).toEqual(['roll_failed']);
+    expect(await keptPlace(sessionId)).toBeUndefined();
+  });
+
+  it('a roll with no server verdict (a save) does not move the hero, and the place is dropped', async () => {
+    const { heroId, sessionId } = await newGame();
+    await opening(sessionId);
+    const asked = await rollReply(sessionId, 'the-sawyer-inn', STORY_SAVE_ROLL.rollRequests);
+    const save = storySaveAnswerBody(crypto.randomUUID(), new Date().toISOString());
+    const answered = await resolve(
+      sessionId,
+      asked.rollRequestId,
+      save.message,
+      { text: 'The charm slides off you. You leave for the inn.' },
+      { rollBody: { ...save, context: { ...save.context, rollRequestId: asked.rollRequestId } } },
+    );
+    expect(answered.place ?? null).toBeNull();
+    expect(await currentPlace(heroId)).toBe('the-old-leeds-manor');
+    expect(keptDropReasons()).toEqual(['roll_outcome_unknown']);
+    expect(await keptPlace(sessionId)).toBeUndefined();
+  });
+
+  it('a fight on the result turn drops the kept place', async () => {
+    const { heroId, sessionId } = await newGame();
+    await opening(sessionId);
+    const asked = await rollReply(sessionId, 'the-sawyer-inn');
+    const answered = await resolve(
+      sessionId,
+      asked.rollRequestId,
+      SUCCESS_LINE,
+      { text: 'Remy draws a knife.' },
+      { inCombat: true },
+    );
+    expect(answered.place ?? null).toBeNull();
+    expect(await currentPlace(heroId)).toBe('the-old-leeds-manor');
+    expect(keptDropReasons()).toEqual(['combat_started']);
+    expect(await keptPlace(sessionId)).toBeUndefined();
   });
 
   it("the resolution's own place wins, and the kept place is used once only", async () => {
@@ -370,12 +444,9 @@ describeWithDb('#2100 a place sent with a roll moves the hero when the roll reso
     });
     expect(answered.place).toBe('the-old-leeds-manor');
     expect(await currentPlace(heroId)).toBe('the-old-leeds-manor');
+    expect(keptDropReasons()).toEqual(['result_sent_place']);
     // The answer took the kept place: nothing is left for a second answer to that roll.
-    const [row] = await realDb()
-      .select({ state: gameSessions.sessionState })
-      .from(gameSessions)
-      .where(eq(gameSessions.id, sessionId));
-    expect((row?.state as Record<string, unknown> | null)?.storyMapRollPlace).toBeUndefined();
+    expect(await keptPlace(sessionId)).toBeUndefined();
   });
 
   it('a kept place out of reach is refused like any place', async () => {

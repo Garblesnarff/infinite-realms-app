@@ -2095,21 +2095,19 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           if (!placeApplied) envelope.place = null;
         }
         // #2100 (c): the place a roll reply carried waits for that roll. The block above drops
-        // it (`roll_requested`); here it is kept under the roll reply's DM row id. The reply that
-        // answers the roll (`dmReply.rollRequestId`) takes it back: its own place wins; with none,
-        // the kept place goes through the same reach rules, unless the server's check verdict for
-        // that roll is FAIL. A resolution that asks for another roll carries it forward.
-        if (
-          envelope &&
-          dmReply &&
-          !openingPlaced &&
-          castSessionId &&
-          dmReply.inCombat !== true &&
-          !storyEffectsClosed
-        ) {
+        // it (`roll_requested`); here it is kept under the roll reply's DM row id (a second roll
+        // reply before the first resolves replaces it). The reply that answers the roll
+        // (`dmReply.rollRequestId`) takes it back. It moves the hero only when the server's check
+        // verdict for that roll is SUCCESS, the reply sends no place of its own and no fight is
+        // on, and then through the same reach rules as any place. Every other outcome drops it
+        // with a reason. A passed roll whose answer asks for another roll carries it forward.
+        if (envelope && dmReply && !openingPlaced && castSessionId && !storyEffectsClosed) {
           try {
             const { keepRollPlace, takeKeptRollPlace } =
               await import('../../services/story-map/story-map-roll-place.js');
+            const inFight =
+              dmReply.inCombat === true ||
+              (envelope as { combat_transition?: unknown }).combat_transition === 'start';
             let keptPlace: string | null = null;
             if (dmReply.rollRequestId) {
               keptPlace = await takeKeptRollPlace({
@@ -2118,27 +2116,38 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
                 rollRequestId: dmReply.rollRequestId,
               });
             }
-            if (keptPlace !== null && dmPlace === null && dmReply.rollRequestId) {
-              const { SessionMessageService } =
-                await import('../../services/session/session-message-service.js');
-              const [check] = await SessionMessageService.serverCheckRowsForRequest(
-                castSessionId,
-                userId,
-                dmReply.rollRequestId,
-              );
-              if (check?.verdict === 'FAIL') {
+            if (keptPlace !== null && dmReply.rollRequestId) {
+              let dropReason: string | null = null;
+              if (inFight) {
+                dropReason = 'combat_started';
+              } else if (dmPlace !== null) {
+                dropReason = 'result_sent_place';
+              } else {
+                const { SessionMessageService } =
+                  await import('../../services/session/session-message-service.js');
+                const [check] = await SessionMessageService.serverCheckRowsForRequest(
+                  castSessionId,
+                  userId,
+                  dmReply.rollRequestId,
+                );
+                if (check?.verdict === 'FAIL') dropReason = 'roll_failed';
+                else if (check?.verdict !== 'SUCCESS') dropReason = 'roll_outcome_unknown';
+              }
+              if (dropReason !== null) {
                 logger.info({
                   msg: 'DM_STORY_MAP_PLACE_DROPPED',
                   sessionId: castSessionId,
                   place: keptPlace,
                   kept: true,
-                  reason: 'roll_failed',
+                  reason: dropReason,
                 });
                 keptPlace = null;
               }
             }
             const carried = dmPlace ?? keptPlace;
-            if (rollRequested && carried !== null) {
+            if (inFight) {
+              // A fight is on: no place is kept or applied, as in the block above.
+            } else if (rollRequested && carried !== null) {
               await keepRollPlace({
                 sessionId: castSessionId,
                 userId,
