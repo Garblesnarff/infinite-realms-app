@@ -2069,12 +2069,14 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
                 place: dmPlace,
               });
               placeApplied = placeResult.accepted;
+              // #2100 (b): a place given by its name is applied as its key; the reply says the key.
+              if (placeResult.accepted) envelope.place = placeResult.placeKey;
               logger.info({
                 msg: placeResult.accepted ? 'DM_STORY_MAP_PLACE' : 'DM_STORY_MAP_PLACE_DROPPED',
                 sessionId: castSessionId,
                 place: dmPlace,
                 ...(placeResult.accepted
-                  ? { via: placeResult.via }
+                  ? { via: placeResult.via, placeKey: placeResult.placeKey }
                   : { reason: placeResult.reason }),
               });
             } catch (error) {
