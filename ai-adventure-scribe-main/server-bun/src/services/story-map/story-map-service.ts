@@ -153,7 +153,10 @@ async function loadProgress(scope: MapScope): Promise<MapProgress> {
         eq(storyMapProgress.characterId, scope.characterId),
         eq(campaigns.userId, scope.userId),
       ),
-    );
+    )
+    // #2100: a fixed row order. The <story_map> block lists visited places in this order, and an
+    // upserted row can move in storage, so without it the same state gave different prompt bytes.
+    .orderBy(storyMapProgress.visitedAt, storyMapProgress.placeKey);
   const revealed = await db
     .select({ fromKey: storyMapRevealedEdges.fromKey, toKey: storyMapRevealedEdges.toKey })
     .from(storyMapRevealedEdges)
