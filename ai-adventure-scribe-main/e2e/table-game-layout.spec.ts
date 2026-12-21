@@ -10,6 +10,40 @@ const layoutUrl =
   servers.find((server) => server?.url?.includes('/e2e/game-panel-layout.html'))?.url;
 if (!layoutUrl) throw new Error('The layout web server is not configured');
 
+/**
+ * Waits for the app's web-font stylesheet (the fixture links it as index.html does) and for the
+ * fonts to load, then FAILS with a clear message if the app font is not active. With no network
+ * the fallback font would come back and a header height would be a false number.
+ */
+async function waitForAppFonts(page: Page): Promise<void> {
+  const active = await page.evaluate(async () => {
+    const links = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].filter(
+      (link) => link.href.includes('fonts.googleapis.com'),
+    );
+    await Promise.all(
+      links.map(
+        (link) =>
+          new Promise<void>((resolve) => {
+            if (link.sheet) return resolve();
+            link.addEventListener('load', () => resolve(), { once: true });
+            link.addEventListener('error', () => resolve(), { once: true });
+          }),
+      ),
+    );
+    const loaded = await document.fonts.load('16px "DM Sans"');
+    await document.fonts.ready;
+    return {
+      links: links.length,
+      loaded: loaded.length,
+      ok: document.fonts.check('16px "DM Sans"'),
+    };
+  });
+  expect(
+    active.links > 0 && active.loaded > 0 && active.ok,
+    `The app font (DM Sans) is not active (${JSON.stringify(active)}): the font stylesheet did not load, so this machine would measure the fallback font. Check the network to fonts.googleapis.com.`,
+  ).toBe(true);
+}
+
 // The fixture mounts the full game screen; on this VM's load the mount takes
 // ~45 s per test, so the config's 60 s test timeout is too tight (two tests
 // timed out at 60 s in the baseline run). 180 s lets the mount finish; the
@@ -116,6 +150,17 @@ for (const width of [1280, 390]) {
     const card = page.getByTestId('dice-roll-request');
     await expect(card).toBeVisible();
     await expect(card.getByRole('switch', { name: /show target numbers/i })).toBeVisible();
+    // The tray opens with a 320 ms ir-tray-open animation that starts at scaleY(0.35). Measure the
+    // settled card, not a frame of the animation.
+    await page.evaluate(() =>
+      Promise.allSettled(
+        document
+          .getAnimations()
+          .filter((animation) => (animation as CSSAnimation).animationName === 'ir-tray-open')
+          // A cancelled animation rejects `finished`; a cancelled tray is a settled one.
+          .map((animation) => animation.finished.catch(() => undefined)),
+      ),
+    );
     for (const target of [
       card.getByRole('switch', { name: /show target numbers/i }),
       card.getByRole('button', { name: /roll .* for/i }),
@@ -411,6 +456,7 @@ test('a large encounter leaves the phone story and composer reachable', async ({
   );
   const header = page.getByTestId('table-screen-header');
   await expect(header.getByText('Long-named opponent 12 · wounded')).toBeAttached();
+  await waitForAppFonts(page);
   expect((await header.boundingBox())!.height).toBeLessThan(320);
   const story = page.getByTestId('story-box');
   const composer = page.locator('.chat-composer textarea');
