@@ -146,6 +146,18 @@ export function parseDifficulty(text: string): Difficulty {
   return 'medium'; // default
 }
 
+// A line that reads as a level range and nothing else: an optional bold "Player Level Range" or
+// "Level(s)" label, a colon, then "3-5", "3–5", "3 to 5" or "Levels 3-5".
+// A span from level 1 up, in order. "0-0" or "5-3" is not a level range.
+function isLevelSpan(start: string, finish: string): boolean {
+  const first = Number(start);
+  const last = Number(finish.split(/[-–]/).pop());
+  return first >= 1 && last >= first;
+}
+
+const LEVEL_RANGE_LINE =
+  /^[ \t]*(?:[-*>][ \t]+)?(?:\*\*)?(?:Player[ \t]+)?(?:Level[ \t]+Range|Levels)[ \t]*:(?:\*\*)?[ \t]*(?:\*\*)?(?:Levels?[ \t]+)?(?:\*\*)?(\d+)(?:\*\*)?[ \t]*(?:-|–|—|to)[ \t]*(?:\*\*)?(\d+)(?:\*\*)?[ \t]*\.?[ \t]*$/im;
+
 /**
  * Extract metadata from overview.md
  */
@@ -184,12 +196,16 @@ export function parseOverview(content: string, campaignId: string): ParsedCampai
     }
   }
 
-  // Extract level range
+  // Extract level range: the bible's labelled "Player Level Range" line, else a line that is only
+  // a level range ("Level Range: 3-5"). Numbers elsewhere in the text are not a level range (#2083).
   const levelMatch =
     content.match(
       /\*\*Player Level Range:\*\*\s*Start\s*\*\*(\d+)\*\*.*?Finish\s*\*\*(\d+[-–]?\d*)\*\*/i,
-    ) || content.match(/Level.*?(\d+).*?(\d+)/i);
-  const levelRange = levelMatch ? `${levelMatch[1]}-${levelMatch[2].replace('–', '-')}` : undefined;
+    ) || content.match(LEVEL_RANGE_LINE);
+  const levelRange =
+    levelMatch && isLevelSpan(levelMatch[1], levelMatch[2])
+      ? `${levelMatch[1]}-${levelMatch[2].replace('–', '-')}`
+      : undefined;
 
   // Extract estimated sessions
   const sessionsMatch =
