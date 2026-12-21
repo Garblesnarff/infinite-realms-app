@@ -194,7 +194,8 @@ describeWithDb('#1974 PUT /v1/campaigns/:id: description on a starter copy', () 
     expect(await storedDescription(id)).toBe('Written before the session exists.');
   });
 
-  it('a session that points at a missing template is not a copy: the read and the write agree', async () => {
+  it('a copy whose template row is gone is still a copy: a description write is refused, the read shows the stored text', async () => {
+    // starter_campaign_id is text with no foreign key, so the template row can be gone.
     const created = await call('', owner, {
       method: 'POST',
       body: JSON.stringify({ name: `Missing template ${starterId}`, description: STORED_COPY }),
@@ -209,17 +210,16 @@ describeWithDb('#1974 PUT /v1/campaigns/:id: description on a starter copy', () 
         status: 'active',
       });
 
-    const read = await call(`/${id}`, owner);
-    expect(((await read.json()) as { description: string }).description).toBe(STORED_COPY);
     const write = await call(`/${id}`, owner, {
       method: 'PUT',
-      body: JSON.stringify({ description: 'Shown, because no template overrides it.' }),
+      body: JSON.stringify({ description: 'Written after the template went.' }),
     });
-    expect(write.status).toBe(200);
-    const after = await call(`/${id}`, owner);
-    expect(((await after.json()) as { description: string }).description).toBe(
-      'Shown, because no template overrides it.',
-    );
+    expect(write.status).toBe(422);
+    expect(await storedDescription(id)).toBe(STORED_COPY);
+
+    // No template row to show, so the read keeps the stored text.
+    const read = await call(`/${id}`, owner);
+    expect(((await read.json()) as { description: string }).description).toBe(STORED_COPY);
   });
 
   it('another user gets 404, not the 422 reason, for the copy', async () => {
