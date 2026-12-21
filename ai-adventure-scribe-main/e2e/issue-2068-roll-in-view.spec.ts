@@ -21,6 +21,8 @@ test.beforeEach(() => {
 for (const { width, height } of [
   { width: 1920, height: 959 },
   { width: 1280, height: 720 },
+  // 1024-1279 wide, taller than 780: the order rule has no width gate, so the roll comes first here too.
+  { width: 1100, height: 900 },
 ]) {
   test(`a pending roll request is fully in view with no scrolling at ${width}x${height}`, async ({
     page,
@@ -49,13 +51,20 @@ for (const { width, height } of [
       const card = document.querySelector('[data-testid="dice-roll-request"]') as HTMLElement;
       const column = document.querySelector('[data-testid="table-roll-column"]') as HTMLElement;
       const box = card.getBoundingClientRect();
+      const head = document.querySelector('.ir-ts-tray-head') as HTMLElement;
+      const slot = document.querySelector('[data-testid="table-roll-slot"]') as HTMLElement;
       return {
+        headBottom: head.getBoundingClientRect().bottom,
+        slotTop: slot.getBoundingClientRect().top,
         top: box.top,
         bottom: box.bottom,
         scrollTop: column.scrollTop,
         windowHeight: window.innerHeight,
       };
     });
+    // margin-top: 0 on the tray head is intended while a roll waits: the head sits on the tray
+    // (12 px overlap by design), not floated to the bottom of the column by `margin-top: auto`.
+    expect(Math.abs(seen.slotTop - seen.headBottom), JSON.stringify(seen)).toBeLessThanOrEqual(14);
     expect(seen.scrollTop, JSON.stringify(seen)).toBe(0);
     expect(seen.top, JSON.stringify(seen)).toBeGreaterThanOrEqual(0);
     expect(seen.bottom, JSON.stringify(seen)).toBeLessThanOrEqual(seen.windowHeight);
