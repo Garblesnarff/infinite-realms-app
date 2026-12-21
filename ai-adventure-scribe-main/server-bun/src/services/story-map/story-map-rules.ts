@@ -75,6 +75,9 @@ export type PlaceDecision =
  * a neighbour of the current place, or a neighbour of any visited place. Hidden routes count
  * here: the DM names the place, and that is how a secret route is found. When the player has
  * visited nothing yet, any key is accepted: that is the opening scene.
+ *
+ * #2100 (b): a place given by its exact name ("The Sawyer's Inn") counts as its key when
+ * `generateAssetKey` of the name is exactly that key. No substring or partial match.
  */
 export function decidePlace(
   candidate: unknown,
@@ -85,8 +88,10 @@ export function decidePlace(
   if (typeof candidate !== 'string' || candidate.trim() === '') {
     return { accepted: false, reason: 'not_a_string' };
   }
-  const key = candidate.trim();
-  if (!places.some((place) => place.placeKey === key)) {
+  const given = candidate.trim();
+  const isKey = (value: string): boolean => places.some((place) => place.placeKey === value);
+  const key = isKey(given) ? given : generateAssetKey(given);
+  if (!isKey(key)) {
     return { accepted: false, reason: 'unknown_key' };
   }
   const visited = new Set(

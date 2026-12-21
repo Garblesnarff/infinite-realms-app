@@ -237,17 +237,16 @@ export async function applyOpeningPlace(input: {
   if (progress.rows.some((row) => row.state === 'visited')) {
     return { accepted: false, reason: 'already_placed' };
   }
+  // A place's name counts as its key in decidePlace (#2100).
   const decision = decidePlace(input.place, places, edges, progress);
-  const hintKey = typeof input.place === 'string' ? generateAssetKey(input.place) : '';
-  const named = places.find((place) => place.placeKey === hintKey);
-  const start = decision.accepted || named ? null : authoredStartPlace(places, null);
-  const placeKey = decision.accepted ? decision.placeKey : (named ?? start)?.placeKey;
+  const start = decision.accepted ? null : authoredStartPlace(places, null);
+  const placeKey = decision.accepted ? decision.placeKey : start?.placeKey;
   if (!placeKey) return { accepted: false, reason: 'no_map' };
   const written = await writeMove(scope, input.sessionId, placeKey, edges, progress, places, {
     onlyIfUnplaced: true,
   });
   if (!written) return { accepted: false, reason: 'already_placed' };
-  return { accepted: true, placeKey, via: decision.accepted || named ? 'opening' : 'start_place' };
+  return { accepted: true, placeKey, via: decision.accepted ? 'opening' : 'start_place' };
 }
 
 /** One accepted move (planMove), written in one transaction for the owner only. */
