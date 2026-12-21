@@ -131,3 +131,57 @@ test('a long premise with no sentence end is cut at a whole word', () => {
   const lastWord = short.slice(0, -3).split(' ').pop() ?? '';
   assert.ok(words.split(' ').includes(lastWord));
 });
+
+// The level range comes from a line that reads as a level range, not from any two numbers after the
+// word "Level" (#2083). The three header shapes below are the ones the bibles use.
+test('level range: the labelled Start/Finish line of a full campaign bible', () => {
+  const campaign = parseOverview(
+    fixture('full-campaign-overview.md'),
+    'Completed/Fantasy/the-sunken-meridian',
+  );
+  assert.equal(campaign.levelRange, '1-8');
+});
+
+test('level range: the labelled Start/Finish line of a one-shot bible', () => {
+  const campaign = parseOverview(fixture('one-shot-overview.md'), 'Completed/Horror/twelve-bells');
+  assert.equal(campaign.levelRange, '3-3');
+});
+
+test('level range: a glued finish ("Finish 10–11") keeps the span the bible wrote', () => {
+  const campaign = parseOverview(
+    '# Abyssal Descent\n\n**Player Level Range:** Start **7** → Finish **10–11**\n',
+    'abyssal-descent',
+  );
+  assert.equal(campaign.levelRange, '7-10-11');
+});
+
+test('level range: a bible with no labelled line but a plain "Level Range: 3-5" line', () => {
+  for (const line of [
+    'Level Range: 3-5',
+    '**Level Range:** 3–5',
+    '- Levels: 3 to 5',
+    'Player Level Range: Levels 3-5',
+  ]) {
+    const campaign = parseOverview(`# W\n\n${line}\n\nA story.\n`, 'w');
+    assert.equal(campaign.levelRange, '3-5', line);
+  }
+});
+
+test('level range: numbers in prose after the word "Level" are not a range', () => {
+  const overview = [
+    '# The Veteran',
+    '',
+    '**Difficulty:** Hard',
+    '',
+    'A Level 1 hero faces 2 goblins on the road, and a level 7 knight waits at the gate.',
+    'Boss: a Level 5 wraith with 3 attacks and 40 hit points.',
+    '*A Dark Fantasy campaign for levels 4 through 9*',
+  ].join('\n');
+  assert.equal(parseOverview(overview, 'the-veteran').levelRange, undefined);
+});
+
+test('level range: a bare "Level:" stat line, a reversed span and a zero span are not a range', () => {
+  for (const line of ['Level: 3-5', 'Levels: 5-3', 'Level Range: 0-0']) {
+    assert.equal(parseOverview(`# W\n\n${line}\n`, 'w').levelRange, undefined, line);
+  }
+});
