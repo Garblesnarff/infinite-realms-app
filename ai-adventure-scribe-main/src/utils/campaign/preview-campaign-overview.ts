@@ -41,17 +41,31 @@ const HEADER_LABEL =
   /^\*\*(Campaign Type \/ Genre|Genre|Tone|Difficulty|Player Level Range|Estimated Length|Core Premise)[^*\n]*:\*\*\s*(.*)$/i;
 // A header value is a short phrase, except the premise. A longer one is prose that starts with a label.
 const HEADER_VALUE_MAX = 120;
-// The byline is the one-line italic block right under the "# Title" that is followed by the bible's
-// header: a "**Label:**" line, or the "---" rule that closes it. Its words do not matter ("A Horror /
-// Survival campaign — Very Hard difficulty", "A Dark Fantasy Campaign — Levels 1-8"), and an italic
-// story sentence followed by prose is kept, whatever it says.
+// Inside the header block (directly under the "# Title") any short "**Label:** value" line is a header
+// line, known label or not ("**Levels:** 1-5"). A long one ("**Warning:** ...") is prose and stays.
+const ANY_LABEL = /^\*\*[^*\n]{1,40}:\*\*\s*(.*)$/;
+const ANY_LABEL_VALUE_MAX = 60;
+// The byline is the one-line italic block right under the "# Title". It goes when the bible's header
+// follows it (a "**Label:**" line, or the "---" rule that closes it), or when it ends in a difficulty
+// ("... campaign — Hard difficulty", "... — Deadly"). An italic story sentence followed by prose is
+// kept, whatever it says.
 const ITALIC_LINE = /^(\*[^*].*\*|_[^_].*_)$/;
+// The difficulty is the whole italic line or its last dash part, not words inside a sentence.
+// Main's rule: "... Hard difficulty". A last dash part that is only the difficulty word ("... — Deadly") counts too.
+const DIFFICULTY_PHRASE =
+  /(?:(?:^[*_]|\s[—–-]\s)\s*(?:very hard|hard|medium-hard|medium|low-medium|easy|deadly)\s+difficulty|\s[—–-]\s\s*(?:very hard|hard|medium-hard|medium|low-medium|easy|deadly))[*_]?$/i;
 const CORE_PREMISE_LABEL = /^\*\*Core Premise[^*\n]*:\*\*\s*/i;
 
-function isHeaderLabelLine(line: string): boolean {
+function isKnownLabelLine(line: string): boolean {
   const match = HEADER_LABEL.exec(line.trim());
   if (!match) return false;
   return /^core premise/i.test(match[1]) || match[2].length <= HEADER_VALUE_MAX;
+}
+
+// In a header block a short "**Label:** value" line of any label is a header line.
+function isShortLabelLine(line: string): boolean {
+  const match = ANY_LABEL.exec(line.trim());
+  return match !== null && match[1].length <= ANY_LABEL_VALUE_MAX;
 }
 
 const isRuleLine = (line: string): boolean => line.replace(HORIZONTAL_RULE, '').trim() === '';
@@ -63,10 +77,13 @@ const isRuleLine = (line: string): boolean => line.replace(HORIZONTAL_RULE, '').
 function startsBibleHeader(following: string[]): boolean {
   const [first, second] = following.map((line) => line.trim());
   if (first === undefined) return false;
-  if (HEADER_LABEL.test(first)) return true;
+  if (HEADER_LABEL.test(first) || isShortLabelLine(first)) return true;
   return (
     isRuleLine(first) &&
-    (second === undefined || /^#{1,6}\s/.test(second) || HEADER_LABEL.test(second))
+    (second === undefined ||
+      /^#{1,6}\s/.test(second) ||
+      HEADER_LABEL.test(second) ||
+      isShortLabelLine(second))
   );
 }
 
@@ -95,21 +112,26 @@ function withoutBibleHeader(section: string, keepCorePremise: boolean): string {
     const isByline =
       wasAfterTitle &&
       ITALIC_LINE.test(lines[0].trim()) &&
-      startsBibleHeader([
-        ...lines.slice(1),
-        ...blocks
-          .slice(index + 1)
-          .flatMap((next) => next.split('\n').filter((l) => l.trim() !== '')),
-      ]);
+      (DIFFICULTY_PHRASE.test(lines[0].trim()) ||
+        startsBibleHeader([
+          ...lines.slice(1),
+          ...blocks
+            .slice(index + 1)
+            .flatMap((next) => next.split('\n').filter((l) => l.trim() !== '')),
+        ]));
     const rest = isByline ? lines.slice(1) : lines;
     if (rest.length === 0) return [];
+    // A short label of any name is a header line in a block that has a known label or the byline.
+    const inHeaderBlock = isByline || rest.some(isKnownLabelLine);
+    const isHeaderLine = (line: string): boolean =>
+      isKnownLabelLine(line) || (inHeaderBlock && isShortLabelLine(line));
     if (keepCorePremise && rest.some((line) => CORE_PREMISE_LABEL.test(line.trim()))) {
       const kept = rest
-        .filter((line) => CORE_PREMISE_LABEL.test(line.trim()) || !isHeaderLabelLine(line))
+        .filter((line) => CORE_PREMISE_LABEL.test(line.trim()) || !isHeaderLine(line))
         .map((line) => line.trim().replace(CORE_PREMISE_LABEL, ''));
       return [kept.join('\n')];
     }
-    return rest.every(isHeaderLabelLine) ? [] : [rest.join('\n')];
+    return rest.every(isHeaderLine) ? [] : [rest.join('\n')];
   });
   return kept.join('\n\n');
 }

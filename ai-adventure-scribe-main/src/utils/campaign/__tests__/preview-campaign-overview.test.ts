@@ -147,6 +147,72 @@ describe('previewCampaignOverview', () => {
     },
   );
 
+  it.each([
+    ['a difficulty phrase', '*A Gothic Horror campaign — Hard difficulty*'],
+    [
+      'two dash-joined parts that end in the difficulty',
+      '*A Horror / Survival campaign — Short Campaign (10–15 sessions) — Deadly*',
+    ],
+  ])(
+    'drops an italic line that ends in a difficulty even with no label line after it: %s (#2083)',
+    (_shape, byline) => {
+      const overview = [
+        '# Abyssal Descent',
+        '',
+        byline,
+        '',
+        '## Campaign Overview',
+        '',
+        'Story.',
+      ].join('\n');
+
+      expect(previewCampaignOverview(overview)).toBe('Story.');
+    },
+  );
+
+  it('counts any short **Label:** line under the title as header, known label or not (#2083)', () => {
+    const overview = [
+      '# Abyssal Descent',
+      '*A Horror / Survival campaign for 4 players*',
+      '**Difficulty:** Hard',
+      '**Levels:** 1-5',
+      '',
+      'Prose here.',
+    ].join('\n');
+    expect(previewCampaignOverview(overview)).toBe('Prose here.');
+
+    const ownBlock = [
+      '# Abyssal Descent',
+      '',
+      '*A Horror / Survival campaign for 4 players*',
+      '',
+      '**Difficulty:** Hard',
+      '**Levels:** 1-5',
+      '**Setting:** The drowned abbey',
+      '',
+      'Prose here.',
+    ].join('\n');
+    expect(previewCampaignOverview(ownBlock)).toBe('Prose here.');
+  });
+
+  it('keeps a long **Warning:** prose line, and a short unknown label in a block with no known label (#2083)', () => {
+    const warning = `**Warning:** ${'The abbey is not safe after dark. '.repeat(4)}`.trim();
+    expect(
+      previewCampaignOverview(
+        ['# Abyssal Descent', '', '**Difficulty:** Hard', '', warning, '', 'Prose here.'].join(
+          '\n',
+        ),
+      ),
+    ).toBe(`${warning.replace(/\*\*/g, '')}\n\nProse here.`);
+
+    const later = ['# T', '', 'Opening prose.', '', '**Levels:** 1-5', '', 'More prose.'].join(
+      '\n',
+    );
+    expect(previewCampaignOverview(later)).toBe(
+      'Opening prose.\n\n**Levels:** 1-5\n\nMore prose.'.replace(/\*\*/g, ''),
+    );
+  });
+
   it('drops the italic line under the title when the "---" rule that closes the header follows', () => {
     const overview = [
       '# Abyssal Descent',
