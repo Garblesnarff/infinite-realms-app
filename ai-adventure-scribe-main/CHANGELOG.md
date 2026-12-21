@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file. See [Conventional Commits](https://www.conventionalcommits.org/) for commit guidelines.
 
+## [0.68.3](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.68.2...v0.68.3) (2026-12-21)
+
+
+### Bug Fixes
+
+* **dice:** show a DC of 0, tidy a comment, guard a missing roll formula ([#2068](https://github.com/Garblesnarff/infinite-realms-app/issues/2068)) ([7ffe1fe](https://github.com/Garblesnarff/infinite-realms-app/commit/7ffe1fe16ab1fe3f2d67d692a29c7bc46321a3ba))
+* **explore:** the campaign page shows its title, difficulty and level once ([#2083](https://github.com/Garblesnarff/infinite-realms-app/issues/2083)) ([e1e23a2](https://github.com/Garblesnarff/infinite-realms-app/commit/e1e23a2436f45df26128d4d70e2b31efb59ccf36))
+* **memory:** the extractor and the classifier do not store scenery or dialogue as places or persons ([#2079](https://github.com/Garblesnarff/infinite-realms-app/issues/2079)) ([4c306ab](https://github.com/Garblesnarff/infinite-realms-app/commit/4c306abd9982f3f51ab7a96a0d3bc5e3ff7a35ce))
+* **story-map:** a place given by its exact name moves the hero like its key ([#2100](https://github.com/Garblesnarff/infinite-realms-app/issues/2100)) ([85890b7](https://github.com/Garblesnarff/infinite-realms-app/commit/85890b733b4c232d6f332dface00817708301461))
+
+
+### Refactoring
+
+* **campaigns:** one rule for a starter copy ([#1974](https://github.com/Garblesnarff/infinite-realms-app/issues/1974)) ([504dbe8](https://github.com/Garblesnarff/infinite-realms-app/commit/504dbe8df94427345c33ebee20a3989fe7650288))
+
+
+### Tests
+
+* **combat:** a solo hero flees the party-of-one Jersey Devil ([#2086](https://github.com/Garblesnarff/infinite-realms-app/issues/2086)) ([f523f77](https://github.com/Garblesnarff/infinite-realms-app/commit/f523f77ff4f3a90937af75e31a9713e07de54fe2))
+* **layout:** a pending roll request is in view at 1100x900 ([#2068](https://github.com/Garblesnarff/infinite-realms-app/issues/2068)) ([41882a4](https://github.com/Garblesnarff/infinite-realms-app/commit/41882a47e748320c4f28c8922d02847673179fa4))
+* **layout:** settle the check card and load app fonts in the layout fixture ([#1973](https://github.com/Garblesnarff/infinite-realms-app/issues/1973)) ([0bd453a](https://github.com/Garblesnarff/infinite-realms-app/commit/0bd453aa8008e9e07386fb5f9d1dceb63b203170))
+
 ## [0.68.2](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.68.1...v0.68.2) (2026-12-20)
 
 
