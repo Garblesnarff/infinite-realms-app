@@ -212,14 +212,17 @@ export const withoutFinishedOneShots = async (
 export const withoutFallenHeroes = async (
   rows: readonly SavedPlaythrough[],
 ): Promise<SavedPlaythrough[]> => {
-  const kept: SavedPlaythrough[] = [];
-  for (const row of rows) {
-    if (row.latestSessionId && (await userDataApi.fetchSessionFallenState(row.latestSessionId))) {
-      continue;
-    }
-    kept.push(row);
-  }
-  return kept;
+  // One context read per hero, all at once: the answers are independent, and a row's place in the
+  // result is its place in `rows`. Promise.all rejects on the first failed read, so the fail-closed
+  // contract above holds exactly as it did with the reads in sequence.
+  const fallen = await Promise.all(
+    rows.map(async (row) =>
+      row.latestSessionId
+        ? Boolean(await userDataApi.fetchSessionFallenState(row.latestSessionId))
+        : false,
+    ),
+  );
+  return rows.filter((_, index) => !fallen[index]);
 };
 
 /**

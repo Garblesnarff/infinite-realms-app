@@ -566,6 +566,15 @@ describeWithDb('One-shot ended by hand offers the two choices (#1703)', () => {
     expect(finishedAfter.status).toBe('completed');
     expect(finishedAfter.summary).toBe(FINISHED_ONE_SHOT_SUMMARY);
   });
+
+  /**
+   * #2080: this case pins the SHAPE of what the real routes answer (the list row, the session
+   * context, the `fallen` refusal, owner scoping) to the shared fixture the client tests run over.
+   * It does not prove the start skips a fallen game: that decision is client code, and the
+   * regression proof is the client tests (fallen-hero-start-2080, CampaignDetailPage,
+   * use-character-selection), which fail without the fix. If the routes change shape, this case
+   * fails first and says the client's fixture is stale.
+   */
   it('#2080: the bodies a premade start reads for a hero who died, as the real routes send them', async () => {
     const [{ id: campaignId }] = await db
       .insert(campaigns)
