@@ -164,12 +164,12 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
               <span className="font-mono text-lg font-bold tabular-nums text-foreground [body.ir-table-look_&]:!text-[#2a1a0c]">
                 {rollCalculation.formula}
               </span>
-              {showTargetNumbers && (request.dc || request.ac) && (
+              {showTargetNumbers && (request.dc != null || request.ac != null) && (
                 <Badge
                   variant="outline"
                   className="text-xs text-muted-foreground [body.ir-table-look_&]:!text-[#2a1a0c]"
                 >
-                  {request.dc
+                  {request.dc != null
                     ? `DC ${request.dc}`
                     : targetAcLabel(request.ac ?? 0, request.coverBonus)}
                 </Badge>

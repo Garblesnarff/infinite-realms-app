@@ -101,7 +101,8 @@ export const useAiRollProcessor = (
               ...buildCharacterDerivedRollConfig(request, parsedFormula, character),
             },
             batchId, // Assign batch ID
-            dc: request.dc ?? undefined, // the envelope sends null for no DC; Extract DC for skill checks and saves
+            // The envelope sends null for a roll with no DC; the queue keeps undefined.
+            dc: request.dc ?? undefined, // DC for skill checks and saves
             ac: request.ac ?? undefined, // Extract AC for attack rolls
             // Fields for damage_taken type (incoming damage to player)
             target: request.target, // "player" or NPC name
