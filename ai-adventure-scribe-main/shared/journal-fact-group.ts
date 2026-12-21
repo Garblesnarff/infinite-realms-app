@@ -419,6 +419,21 @@ export function journalFactGroup(type: string, content: string): string | null {
 }
 
 /**
+ * The type a memory row is stored with (#2079). A row typed `location` or `npc` is stored with
+ * the type the Journal rule above gives it, so the write and the Journal read agree: a place
+ * stays `location`, a named person `npc`, an action or event `plot_point`. A line that is no
+ * Journal entry (scenery, or a spoken line, typed as a place) is stored `atmosphere`, or
+ * `dialogue_gem` when it holds speech. The row is kept: the DM's recall does not read the type,
+ * and the text and importance are unchanged. Other types are returned as given.
+ */
+export function memoryTypeToStore(type: string, content: string): string {
+  if (type !== 'npc' && type !== 'location') return type;
+  const group = journalFactGroup(type, content);
+  if (group !== null) return group;
+  return SPEECH_QUOTE.test(content) ? 'dialogue_gem' : 'atmosphere';
+}
+
+/**
  * About two lines of the journal column (280px, text-sm). Longer bullets are
  * cut on a word and end with "…", the same rule as an explore-card premise.
  */

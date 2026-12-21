@@ -86,3 +86,18 @@ export const RETEST_Z_CLASSIFIER_ROWS = [
     content: 'Orville Bracken sets down the rag and nods toward the cellar door.',
   },
 ] as const;
+
+/**
+ * The body the browser POSTs to /v1/memories for RETEST_Z_NARRATION now (#2079), without
+ * `session_id`: `useMemoryCreation.extractMemories` keeps the one most important piece of the
+ * message that is 50 characters or longer (the Orville sentence), and types it to fit the text.
+ * Before the write fix the body was the same with `type: 'location'`. A client test
+ * (src/hooks/memory/__tests__/useMemoryCreation.write-type.test.tsx) asserts the hook sends
+ * exactly this body, and the server test posts it through the real route.
+ */
+export const RETEST_Z_BROWSER_POST_BODY = {
+  type: 'atmosphere',
+  content: 'Orville Bracken sets down the rag and nods toward the cellar door.',
+  importance: 7,
+  metadata: {},
+} as const;

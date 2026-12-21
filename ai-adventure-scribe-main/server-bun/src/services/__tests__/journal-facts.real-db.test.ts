@@ -23,6 +23,7 @@ import {
   testId,
 } from './fixtures/real-db.js';
 import {
+  RETEST_Z_BROWSER_POST_BODY,
   RETEST_Z_CLASSIFIER_ROWS,
   RETEST_Z_EXTRACTOR_NOT_NAMED,
   RETEST_Z_EXTRACTOR_PEOPLE,
@@ -363,6 +364,122 @@ describeWithDb('journal facts route (#318)', () => {
     // Lines that name no one stay in Plot.
     const plot = facts.filter((fact) => fact.type === 'plot_point').map((fact) => fact.content);
     expect(plot).toEqual(expect.arrayContaining([...RETEST_Z_EXTRACTOR_NOT_NAMED]));
+  });
+
+  test('#2079 write: scenery and speech are not stored as places or persons, and no row is lost', async () => {
+    const [dara] = await database
+      .insert(characters)
+      .values({ userId: USER_ID, campaignId, name: 'Dara', class: 'Wizard', level: 1 })
+      .returning({ id: characters.id });
+    const mine = await session(dara.id, 1);
+    // Producer 1, the server extractor: the real parser, a model reply typed the way the saved
+    // game's rows were (scenery and speech as `location`, a gesture line as `npc`).
+    const typed: Array<[string, string]> = [
+      ['location', RETEST_Z_EXTRACTOR_PLACES.named[0]],
+      ['location', RETEST_Z_EXTRACTOR_PLACES.scenery[0]],
+      ['location', '"You\'ll have to go out there and find it yourself," the old man says.'],
+      ['npc', RETEST_Z_EXTRACTOR_PEOPLE[0]],
+      ['npc', 'The wind picks up and the lantern gutters.'],
+    ];
+    const prompt = `CONVERSATION:\nPlayer: I look around.\nDM: ${typed.map(([, line]) => line).join(' ')}`;
+    const reply = JSON.stringify({
+      memories: typed.map(([type, content]) => ({ type, content, importance: 6, quote: content })),
+    });
+    const extractorRows = parseExtractionText(
+      reply,
+      { sessionId: mine, campaignId, characterId: dara.id, kind: 'memories', prompt },
+      'job-journal-write-2079',
+    );
+    await MemoryService.insert(extractorRows, USER_ID);
+
+    // Producer 2, the browser: the body the hook sends (asserted equal to the hook's own output
+    // by src/hooks/memory/__tests__/useMemoryCreation.write-type.test.tsx), through the real route.
+    const posted = await app!.handle(
+      new Request('http://localhost/v1/memories', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${USER_ID}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ session_id: mine, ...RETEST_Z_BROWSER_POST_BODY }),
+      }),
+    );
+    expect(posted.status).toBe(200);
+
+    // What the database holds: every line is there with its text and importance, retyped to fit.
+    const stored = await database.select().from(memories).where(eq(memories.sessionId, mine));
+    const byContent = new Map(stored.map((row) => [row.content, row]));
+    expect(stored).toHaveLength(typed.length + 1);
+    expect(new Map(stored.map((row) => [row.content, row.type]))).toEqual(
+      new Map([
+        [typed[0][1], 'location'],
+        [typed[1][1], 'atmosphere'],
+        [typed[2][1], 'dialogue_gem'],
+        [typed[3][1], 'npc'],
+        [typed[4][1], 'plot_point'],
+        [RETEST_Z_BROWSER_POST_BODY.content, 'atmosphere'],
+      ]),
+    );
+    expect(typed.map(([, line]) => byContent.get(line)?.importance)).toEqual([6, 6, 6, 6, 6]);
+    expect(byContent.get(RETEST_Z_BROWSER_POST_BODY.content)?.importance).toBe(
+      RETEST_Z_BROWSER_POST_BODY.importance,
+    );
+
+    // What the DM reads: its recall lists every row of the session whatever the type, so each
+    // line is still there for it.
+    const recalled = await MemoryService.list(mine, USER_ID, { limit: 50, top: true });
+    expect(recalled.map((row) => row.content).sort()).toEqual(
+      stored.map((row) => row.content).sort(),
+    );
+
+    // What the Journal shows is unchanged by the write fix: one place, one person, plot.
+    const facts = await factsOf(mine);
+    expect(facts.filter((fact) => fact.type === 'location').map((fact) => fact.content)).toEqual([
+      typed[0][1],
+    ]);
+    expect(facts.filter((fact) => fact.type === 'npc').map((fact) => fact.content)).toEqual([
+      typed[3][1],
+    ]);
+  });
+
+  test('#2079: rows saved before the write fix, narration typed as a place, are still not listed', async () => {
+    const [eli] = await database
+      .insert(characters)
+      .values({ userId: USER_ID, campaignId, name: 'Eli', class: 'Wizard', level: 1 })
+      .returning({ id: characters.id });
+    const mine = await session(eli.id, 1);
+    // The row shapes both producers stored before the fix: the extractor's `location` scenery
+    // (metadata.source llm_extraction) and the classifier's keyword `location` rows (empty metadata).
+    await MemoryService.insert(
+      [
+        {
+          sessionId: mine,
+          campaignId,
+          type: 'location',
+          content: RETEST_Z_EXTRACTOR_PLACES.scenery[0],
+          importance: 5,
+          metadata: { source: 'llm_extraction' },
+        },
+        {
+          sessionId: mine,
+          campaignId,
+          type: 'location',
+          content: RETEST_Z_EXTRACTOR_PLACES.named[0],
+          importance: 5,
+          metadata: { source: 'llm_extraction' },
+        },
+        ...RETEST_Z_CLASSIFIER_ROWS.map((row) => ({
+          sessionId: mine,
+          campaignId,
+          type: row.type,
+          content: row.content,
+          importance: row.importance,
+          metadata: {},
+        })),
+      ],
+      USER_ID,
+    );
+    const facts = await factsOf(mine);
+    expect(facts.filter((fact) => fact.type === 'location').map((fact) => fact.content)).toEqual([
+      RETEST_Z_EXTRACTOR_PLACES.named[0],
+    ]);
   });
 
   test("a second user's token with the first user's session id gets 404 and no facts", async () => {

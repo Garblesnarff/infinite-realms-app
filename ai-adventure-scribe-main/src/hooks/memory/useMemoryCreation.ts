@@ -1,6 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 
+import { memoryTypeToStore } from '../../../shared/journal-fact-group';
+
 import type { Memory } from '@/types/memory';
 
 import { useToast } from '@/hooks/use-toast';
@@ -154,7 +156,8 @@ export const useMemoryCreation = (sessionId: string | null) => {
 
           await mutateAsync({
             session_id: sessionId,
-            type: segment.type,
+            // The keyword type scored the importance; the stored type must fit the text (#2079).
+            type: memoryTypeToStore(segment.type, segment.content) as Memory['type'],
             content: segment.content,
             importance: segment.importance,
             metadata: {},
