@@ -422,9 +422,16 @@ describeWithDb('journal facts route (#318)', () => {
       RETEST_Z_BROWSER_POST_BODY.importance,
     );
 
-    // What the DM reads: its recall lists every row of the session whatever the type, so each
-    // line is still there for it.
-    const recalled = await MemoryService.list(mine, USER_ID, { limit: 50, top: true });
+    // What the DM reads: the real recall (with no embedding key in the test it takes the
+    // importance leg, the path a DM turn falls back to). It does not read `type`, so every line
+    // is still returned, scenery and speech included.
+    const recalled = await MemoryService.recall(
+      mine,
+      USER_ID,
+      'the old man at the farm',
+      20,
+      'free',
+    );
     expect(recalled.map((row) => row.content).sort()).toEqual(
       stored.map((row) => row.content).sort(),
     );
