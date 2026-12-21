@@ -1585,8 +1585,8 @@ describeWithDb('a player can leave a fight the end guard is holding open (#2580)
   const HERO_LEVEL_ONE_MAX_HP = 40;
   const HERO_HP_WHEN_FLEEING = 34;
 
-  /** Seat the fixture's hostile as The Jersey Devil, from the real producers, party size 4. */
-  const seatJerseyDevil = async () => {
+  /** Seat the fixture's hostile as The Jersey Devil, from the real producers (party of four by default). */
+  const seatJerseyDevil = async (partySize = 4) => {
     const [{ buildCampaignMonsterIndex }, { resolveCombatantStats }, { scaleMonsterForParty }] =
       await Promise.all([
         importWithRealDb(() => import('../combat/campaign-monster-index.js')),
@@ -1603,7 +1603,7 @@ describeWithDb('a player can leave a fight the end guard is holding open (#2580)
       rawMaxHp: monster.maxHp,
       rawCurrentHp: monster.maxHp,
       attackProfile: monster.attackProfile,
-      partySize: 4,
+      partySize,
     });
     await db
       .update(combatParticipants)
@@ -1760,6 +1760,64 @@ describeWithDb('a player can leave a fight the end guard is holding open (#2580)
           // A critical on a hero below full HP is not held to half their maximum (hp-mechanics.ts):
           // that is the rule that let the reported parting blow reach 121. It is the same here.
           expect(damage).toBe(200);
+        }
+      } finally {
+        await restoreHeroLevel();
+      }
+    });
+  }
+
+  /**
+   * #2086: the four tests above seat the creature for a party of four. Nothing played a parting
+   * attack against a SOLO hero's scaled boss. This seats The Jersey Devil for a party of one with
+   * the same real producers (45 HP, 2d10+3, #2062) and flees at 34 of 40 HP.
+   *
+   * Pinned dice: Math.random 0.5 makes every d10 a 6, so an ordinary hit is 2d10+3 = 15 (under the
+   * half-maximum cap of 20). 0.999 makes every d10 a 10 and the critical doubles the dice, so
+   * 4d10+3 = 43: it is not capped (hp-mechanics.ts), it takes the 34 HP hero to 0, and the 9 HP
+   * left over is under the 40 HP maximum, so the hero is downed and not dead (SRD 5.1 Instant Death).
+   */
+  for (const [label, die, expected] of [
+    ['an ordinary hit', 0.5, 15],
+    ['a critical hit', 0.999, 43],
+  ] as const) {
+    test(`#2086: a solo hero fleeing the party-of-one Jersey Devil takes its scaled stored attack (${label})`, async () => {
+      try {
+        const seat = await seatJerseyDevil(1);
+        expect(seat.maxHp).toBe(45);
+        const stored = seat.attackProfile!.attacks[0];
+        expect(stored).toMatchObject({
+          name: 'strike',
+          attackBonus: 7,
+          damageDice: '2d10',
+          damageBonus: 3,
+          damageType: 'piercing',
+          ranged: false,
+        });
+
+        randomSpy(die);
+        const fled = (await flee()) as {
+          opportunityAttack: Record<string, unknown>;
+          engineRows?: Array<{ text?: string }>;
+        };
+        const reaction = fled.opportunityAttack;
+        expect(reaction).toMatchObject({
+          attackerName: 'The Jersey Devil',
+          weaponName: 'strike',
+          hit: true,
+          attackBonus: 7,
+          isCritical: die === 0.999,
+          finalDamage: expected,
+        });
+        expect(await heroHp()).toBe(Math.max(0, HERO_HP_WHEN_FLEEING - expected));
+        const fleeText = JSON.stringify(fled.engineRows ?? []);
+        expect(fleeText).toContain('against The Scholar with strike');
+        if (die === 0.999) {
+          expect(reaction).toMatchObject({ targetNewHp: 0, targetIsDead: false });
+          expect(fleeText).toContain('they are downed');
+          expect(fleeText).not.toContain('they are dead');
+        } else {
+          expect(reaction).toMatchObject({ targetIsDead: false, targetIsConscious: true });
         }
       } finally {
         await restoreHeroLevel();
