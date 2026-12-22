@@ -54,6 +54,25 @@ describe('which NPC cards a Gardener’s Heir message gets (#2135)', () => {
     expect(named(text)).toEqual([]);
   });
 
+  it.each([
+    ['Lady Mira Vance', 'Lady Seraphine greets you at the gate.'],
+    ['Lord Varic', 'Lord Blackwood sneers from the balcony.'],
+    ['Brother Thorn', 'Brother Aldric blesses the bread.'],
+    ['Abbess Hessarine', 'Abbess Mirelle bows.'],
+    ['Will Ashdown', 'Will you help us?'],
+    ['Ines Calado', 'You meet Ines Brown at the gate.'],
+    ['Ines Calado', 'You meet Marta Calado at the gate.'],
+  ])('never gives %s’s card for: %s', (name, text) => {
+    expect(findNamedNpcs(text, make('npc', [name]))).toEqual([]);
+  });
+
+  it('still reads a surname after a word that only opens the sentence', () => {
+    expect(named('Then Brandt arrives. "Calado!" she says.')).toEqual([
+      'Factor Ottilie Brandt',
+      'Ines Calado',
+    ]);
+  });
+
   it('does not tag Little Fig for the word "Little"', () => {
     expect(insertAssetTags('Little light is left.', ASSETS)).toBe('Little light is left.');
   });

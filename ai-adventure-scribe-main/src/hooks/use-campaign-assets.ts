@@ -188,7 +188,9 @@ export function useCampaignAssets(
   const assetMap = useMemo(() => {
     const map = new Map<string, CampaignAsset>();
     for (const asset of assets) {
-      map.set(`${asset.type}:${asset.key}`, asset);
+      const id = `${asset.type}:${asset.key}`;
+      // A second row with no art must not hide the row that has it (#2135).
+      if (asset.imageUrl || !map.get(id)?.imageUrl) map.set(id, asset);
     }
     return map;
   }, [assets]);

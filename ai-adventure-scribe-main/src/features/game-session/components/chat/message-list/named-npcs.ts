@@ -9,32 +9,57 @@ import type { CampaignAsset } from '@/hooks/use-campaign-assets';
 
 import { NAME_TITLES } from '@/utils/name-titles';
 
-const TITLES = new Set([...NAME_TITLES, 'abbess', 'factor']);
-/** First words that describe a character and are not a name ("Little Fig"). */
-const DESCRIPTORS = new Set(['little', 'old', 'young', 'big', 'great']);
+const TITLES = new Set([
+  ...NAME_TITLES,
+  ...['abbess', 'factor', 'brother', 'sister', 'father', 'mother', 'elder', 'saint', 'guard'],
+]);
+/** First words that are also ordinary words, so alone they name nobody ("Little Fig"). */
+const ORDINARY = new Set([
+  'little',
+  'old',
+  'young',
+  'big',
+  'great',
+  'will',
+  'may',
+  'hope',
+  'grace',
+]);
 
 function shortForms(name: string): string[] {
   const forms = new Set([name]);
   const words = name.split(/\s+/);
-  if (words.length < 2) return [...forms];
+  // "The Young Ape on the Bank" has no short form: its last word is a place.
+  if (words.length < 2 || words.some((word) => /^(of|on|in|at|from)$/i.test(word))) {
+    return [...forms];
+  }
 
   const first = words[0].toLowerCase();
   const last = words[words.length - 1];
-  // "The Young Ape on the Bank" has no short form: its last word is a place.
-  if (words.some((word) => /^(of|on|in|at|from)$/i.test(word))) return [...forms];
-
-  if (first === 'the') {
+  if (first === 'the' || TITLES.has(first)) {
     forms.add(words.slice(1).join(' '));
     forms.add(last);
-  } else if (TITLES.has(first)) {
-    forms.add(words.slice(1).join(' '));
-    forms.add(last);
-    forms.add(words[0]);
+    // A title alone is the character only as "the Abbess": "Lady Seraphine" is not Lady Mira.
+    if (first !== 'the') {
+      forms.add(`the ${words[0]}`);
+      forms.add(`The ${words[0]}`);
+    }
   } else {
-    if (!DESCRIPTORS.has(first) && !first.endsWith("'s")) forms.add(words[0]);
+    if (!ORDINARY.has(first) && !/['’]s$/.test(first)) forms.add(words[0]);
     if (!/['’]s$/.test(words[0])) forms.add(last);
   }
   return [...forms];
+}
+
+/** True when the capitalised words around a short form make it part of another name. */
+function isPartOfAnotherName(text: string, start: number, end: number): boolean {
+  if (/^\s+\p{Lu}[\p{L}]/u.test(text.slice(end))) return true;
+  const before = /(\p{Lu}[\p{L}'’-]*)[ \t]+$/u.exec(text.slice(0, start));
+  if (!before) return false;
+  const word = before[1].toLowerCase();
+  if (word === 'the' || TITLES.has(word)) return false;
+  // A capital that only opens its sentence ("Then Brandt") is not a name.
+  return !/(^|[.!?:]["'”’*)]*\s+|\n\s*|["“*(])$/u.test(text.slice(0, before.index));
 }
 
 const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -69,6 +94,10 @@ export function findNamedNpcs(text: string, assets: CampaignAsset[]): CampaignAs
   const found = new Map<string, { asset: CampaignAsset; at: number }>();
   for (const { form, person } of candidates) {
     rest = rest.replace(wholeName(form), (match, at: number) => {
+      // Judged against the message as written, before any name was blanked.
+      if (person && form !== person.name && isPartOfAnotherName(text, at, at + match.length)) {
+        return match;
+      }
       if (person?.type === 'npc') {
         const seen = found.get(person.key);
         if (!seen || at < seen.at) found.set(person.key, { asset: person, at });

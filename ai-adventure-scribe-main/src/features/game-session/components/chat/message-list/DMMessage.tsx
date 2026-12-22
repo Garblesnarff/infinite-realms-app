@@ -170,7 +170,7 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
       );
       const named = findNamedNpcs(cleanContent, assets)
         .filter((npc) => !taggedKeys.has(npc.key))
-        .map((npc) => ({ type: npc.type, key: npc.key }));
+        .map((npc) => ({ type: npc.type, key: npc.key, fullMatch: '' }));
       return [...tagged, ...named];
     }, [assetTags, cleanContent, assets, getAsset]);
 
