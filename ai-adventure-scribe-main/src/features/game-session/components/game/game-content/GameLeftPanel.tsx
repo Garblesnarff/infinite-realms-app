@@ -3,6 +3,7 @@ import React, { memo, useEffect, useRef, useState } from 'react';
 import { setFightBoardExpanded, useFightBoardExpanded } from './fight-board-state';
 import { RegionMapOffer } from '../../story-map/RegionMapOffer';
 import { useSessionStoryMapCampaign } from '../../story-map/story-map-state';
+import { useMapMoveModeRequested } from '../../tactical/map-move-mode';
 import { TacticalMapBoard } from '../../tactical/TacticalMapBoard';
 import { useTacticalMapContext } from '../../tactical/TacticalMapProvider';
 import { LeftRailLive } from '../overhaul/LeftRailLive';
@@ -214,6 +215,14 @@ export const GameLeftPanel: React.FC<GameLeftPanelProps> = memo(
     const tactical = useTacticalMapContext();
     const inCombat = useOptionalCombat()?.state.isInCombat ?? false;
     const [railBoardBox, railBoardReadable] = useRailBoardReadable(tactical?.map);
+    // #2133: the action bar's Move needs a board to choose a square on. Where the rail is too
+    // short to draw one, no board is mounted to take the request, so open it at full size.
+    const moveRequested = useMapMoveModeRequested();
+    const hasMap = Boolean(tactical?.map);
+    useEffect(() => {
+      if (moveRequested && inCombat && hasMap && !isCollapsed && !railBoardReadable)
+        setFightBoardExpanded(true);
+    }, [moveRequested, inCombat, hasMap, isCollapsed, railBoardReadable]);
     // #1884: out of a fight, a campaign with a story map offers it here.
     const storyMapCampaignId = useSessionStoryMapCampaign();
     if (isCollapsed) return null;
