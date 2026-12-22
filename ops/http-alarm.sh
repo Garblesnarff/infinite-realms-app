@@ -162,8 +162,12 @@ summary=$(awk -v now="$NOW" -v window="$WINDOW" -v rwindow="$RATE_WINDOW" -v rmi
     gsub(/\/[0-9]+\//, "/:n/", path); sub(/\/[0-9]+$/, "/:n", path)
     route = q[1] " " path
     if (epoch > now - rwindow && !smk && q[1] != "OPTIONS") {
-      calls[route]++
-      if (status >= 400 && status <= 499) c4xx[route]++
+      if (path ~ /^\/v1\//) {
+        calls[route]++
+        if (status >= 400 && status <= 499) c4xx[route]++
+      } else if (status >= 400 && status <= 499) {
+        refused_non_api++
+      }
     }
     if (epoch <= now - window) next
     seen++
@@ -175,10 +179,10 @@ summary=$(awk -v now="$NOW" -v window="$WINDOW" -v rwindow="$RATE_WINDOW" -v rmi
   END {
     for (r in routes) printf "R\t%s\t%d\t%d\n", r, c422[r], c5xx[r]
     for (r in calls) if (calls[r] >= rmin) printf "F\t%s\t%d\t%d\n", r, calls[r], c4xx[r]
-    printf "T\t%d\t%d\t%d\t%d\n", seen, smoke, parsed, bad
+    printf "T\t%d\t%d\t%d\t%d\t%d\n", seen, smoke, parsed, bad, refused_non_api
   }' "${files[@]}")
 
-IFS=$'\t' read -r _ SEEN SMOKE PARSED BAD < <(grep '^T' <<< "$summary")
+IFS=$'\t' read -r _ SEEN SMOKE PARSED BAD REFUSED_NON_API < <(grep '^T' <<< "$summary")
 
 last_alert() { awk -F'\t' -v r="$1" '$2 == r { t = $1 } END { print t + 0 }' "$STATE"; }
 KEEP=$(( RATE_REPEAT > REPEAT ? RATE_REPEAT : REPEAT ))
@@ -238,7 +242,12 @@ fi
 mins=$(( WINDOW / 60 ))
 echo "$(ts) http-alarm: last ${mins}m: $SEEN requests, ${#firing[@]} route(s) alerting, ${#quiet[@]} already alerted within the repeat period, $SMOKE smoke request(s) not counted."
 for q in ${quiet[@]+"${quiet[@]}"}; do echo "$(ts) http-alarm: quiet: $q"; done
-[ "${#firing[@]}" = 0 ] && exit 0
+if [ "${#firing[@]}" = 0 ]; then
+  if [ "$REFUSED_NON_API" -gt 0 ]; then
+    echo "$(ts) http-alarm: $REFUSED_NON_API non-API requests refused in ${rate_h}h."
+  fi
+  exit 0
+fi
 
 in_window="" other=""
 for i in "${!firing[@]}"; do
@@ -264,7 +273,11 @@ body=$( {
     fi
   done
   echo
-  echo "Thresholds: ≥${MIN_422} × 422 or ≥${MIN_5XX} × 5xx per route in ${mins}m (each route at most once an hour); ≥${RATE_PCT}% 4xx of ≥${RATE_MIN} calls in ${rate_h}h (at most once a day). ${SMOKE} smoke request(s) not counted. Nothing was changed on the box. (ops/http-alarm.sh, #2293, #350)"
+  if [ "$REFUSED_NON_API" -gt 0 ]; then
+    echo "$REFUSED_NON_API non-API requests refused in ${rate_h}h."
+    echo
+  fi
+  echo "Thresholds: ≥${MIN_422} × 422 or ≥${MIN_5XX} × 5xx per route in ${mins}m (each route at most once an hour); ≥${RATE_PCT}% 4xx of ≥${RATE_MIN} calls per /v1/ route in ${rate_h}h (at most once a day). ${SMOKE} smoke request(s) not counted. Nothing was changed on the box. (ops/http-alarm.sh, #2293, #350)"
 } | defuse_markers)
 if ! printf '%s\n' "$body" | "$GH_BIN" issue comment "$RUN_ISSUE" --repo "$RUN_REPO" --body-file - > /dev/null 2>&1; then
   echo "$(ts) http-alarm: WARNING: could not comment on #$RUN_ISSUE (the alert line was written)."
