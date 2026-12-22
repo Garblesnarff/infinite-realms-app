@@ -2016,6 +2016,40 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         // map is dropped and logged, never an error. The envelope keeps only an applied key.
         const dmPlace = normalizeDmPlace(envelope?.place);
         if (envelope && envelope.place != null && dmPlace === null) envelope.place = null;
+        // #2100 (a), count only: a narrative story turn that was sent the <story_map> block and
+        // gave no `place`. `namesOtherPlace` says whether the narration names a listed place
+        // other than the current one. One log line; nothing else changes. A turn that asks for a
+        // roll is counted too, with `rollRequested: true`: the DM is told to send `place` on the
+        // result turn, so the count can leave those out. A failure here only skips the log.
+        if (
+          envelope &&
+          dmPlace === null &&
+          storyMapDirective !== null &&
+          dmReply &&
+          dmReply.inCombat !== true &&
+          openingScene !== true &&
+          !storyEffectsClosed
+        ) {
+          try {
+            const { namesOtherListedPlace } =
+              await import('../../services/story-map/story-map-missing-place.js');
+            logger.info({
+              msg: 'DM_STORY_MAP_PLACE_MISSING',
+              sessionId: castSessionId ?? null,
+              rollRequested,
+              namesOtherPlace: namesOtherListedPlace(
+                storyMapDirective,
+                typeof envelope.text === 'string' ? envelope.text : '',
+              ),
+            });
+          } catch (error) {
+            logger.warn({
+              msg: 'DM_STORY_MAP_PLACE_MISSING_FAILED',
+              sessionId: castSessionId ?? null,
+              error,
+            });
+          }
+        }
         // #2018: the opening scene always leaves the hero on the map. The DM's place wins when it
         // fits; no place, a zone name or an unknown key falls back to the campaign's authored
         // start place. A roll on the opening does not hold the start back: the hero is somewhere

@@ -48,6 +48,11 @@ mock.module('../../../lib/logger.js', () => ({
   default: noopLogger,
 }));
 
+// The route imports the Journal's places read, which opens the database on import.
+mock.module('../../../services/story-map/story-map-service.js', () => ({
+  loadVisitedPlaces: async () => [],
+}));
+
 const inserted: Array<Array<Record<string, unknown>>> = [];
 mock.module('../../../services/memory-service.js', () => ({
   MemoryService: {

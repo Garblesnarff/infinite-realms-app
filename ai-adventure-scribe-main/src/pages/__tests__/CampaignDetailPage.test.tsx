@@ -730,6 +730,8 @@ describe('CampaignDetailPage heroes (#89)', () => {
       await screen.findByRole('button', { name: 'Start over from the beginning' }),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByText('Play as Bram'));
+    // #2118: a living game is asked about before it opens.
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue your game' }));
     expect(await screen.findByText('game page')).toBeInTheDocument();
     expect(state.seed).not.toHaveBeenCalled();
     expect(navTarget.search).toContain('character=old-hero');
@@ -786,6 +788,8 @@ describe('CampaignDetailPage heroes (#89)', () => {
     renderPage();
     await screen.findByRole('button', { name: 'Start over from the beginning' });
     fireEvent.click(screen.getByText('Play as Bram'));
+    // #2118: a living game is asked about before it opens.
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue your game' }));
     expect(await screen.findByText('game page')).toBeInTheDocument();
     expect(state.fetchSessionCompletionState).toHaveBeenCalledWith('ended-session');
     expect(state.seed).not.toHaveBeenCalled();
@@ -820,6 +824,8 @@ describe('CampaignDetailPage heroes (#89)', () => {
     );
     renderPage();
     fireEvent.click(screen.getByText('Play as Bram'));
+    // #2118: a living game is asked about before it opens.
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue your game' }));
     expect(await screen.findByText('game page')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(state.seed).not.toHaveBeenCalled();
@@ -923,6 +929,8 @@ describe('CampaignDetailPage heroes (#89)', () => {
     );
     renderPage();
     fireEvent.click(screen.getByText('Play as Bram'));
+    // #2118: a living game is asked about before it opens.
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue your game' }));
     expect(await screen.findByText('game page')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(state.seed).not.toHaveBeenCalled();

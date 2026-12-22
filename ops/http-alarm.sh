@@ -49,7 +49,7 @@ fn_src() {
   awk -v start="$1() {" 'index($0, start) == 1 { p = 1; print; if ($0 ~ /}[[:space:]]*$/) exit; next }
     p { print; if ($0 ~ /^}/) exit }' "$DEPLOY_SCRIPT"
 }
-for f in ts post_slack emit; do
+for f in ts post_slack emit open_run; do
   eval "$(fn_src "$f")"
   declare -F "$f" > /dev/null || { echo "http-alarm.sh: $f not found in $DEPLOY_SCRIPT" >&2; exit 2; }
 done
@@ -68,6 +68,56 @@ NOW=${HTTP_ALARM_NOW:-$(date +%s)}
 STATE="$STATE_DIR/http-alarm.state" # "<epoch last alerted>\t<route>" per line
 mkdir -p "$STATE_DIR"
 touch "$STATE"
+# Read origin directly: a held or broken checkout may never fetch. Age the
+# observed lag of this live build across successive merges, not commit dates.
+check_deploy_lag() (
+  if ! command -v flock >/dev/null 2>&1; then
+    echo "$(ts) deploy lag alarm unavailable: flock not found" >&2
+    return 0
+  fi
+  flock -n 9 || return 0
+  # Deliberate deploy holds should not page, even without a run marker.
+  if [ -e "${DEPLOY_HOLD_FILE:-$STATE_DIR/HOLD}" ]; then return 0; fi
+  local train="${DEPLOY_TRAIN_FILE:-$STATE_DIR/TRAIN}" train_since
+  if [ -e "$train" ]; then
+    train_since=$(stat -c %Y "$train") || return 1
+    if (( NOW - train_since < ${DEPLOY_TRAIN_STALE_SECONDS:-3600} )); then return 0; fi
+  fi
+  local live tip ahead run ci observed since sent state="$STATE_DIR/deploy-lag"
+  live=$(timeout 30 "${HTTP_ALARM_CURL:-curl}" -fsS --max-time 10 https://api.infiniterealms.app/version |
+    jq -er .commit) || return 1
+  [[ "$live" =~ ^[a-f0-9]{40}$ ]] || return 1
+  tip=$(timeout 30 "$GH_BIN" api "repos/$RUN_REPO/commits/main" --jq .sha) || return 1
+  [[ "$tip" =~ ^[a-f0-9]{40}$ ]] || return 1
+  if [ "$live" = "$tip" ]; then
+    : > "$state"
+    return 0
+  fi
+  ahead=$(timeout 30 "$GH_BIN" api "repos/$RUN_REPO/compare/$live...$tip" --jq .status) || return 1
+  [ "$ahead" = ahead ] || return 1
+
+  if [ ! -s "$state" ] || ! read -r observed since sent < "$state" || [ "$observed" != "$live" ]; then
+    echo "$live $NOW 0" > "$state"
+    return 0
+  fi
+  if (( NOW - since <= 2700 || sent )); then return 0; fi
+  ci=$(timeout 30 "$GH_BIN" run list --repo "$RUN_REPO" --workflow ci.yml --event push --branch main \
+    --commit "$tip" --limit 1 --json conclusion --jq '.[0].conclusion') || return 1
+  [ "$ci" = success ] || return 0
+  run=$(open_run) || return 1
+  if [ -n "$run" ]; then
+    local id started line
+    IFS=$'\t' read -r id started line <<< "$run"
+    if (( NOW - started < RUN_HOLD_MAX_AGE_SECONDS )); then return 0; fi
+  fi
+  [ "$NOTIFY" = 1 ] || return 0
+  timeout 30 "$GH_BIN" issue comment "$RUN_ISSUE" --repo "$RUN_REPO" \
+    --body "Deploy alarm: /version ${live:0:8} behind main ${tip:0:8} for $(( (NOW-since)/60 )) minutes. Main push CI is green." >/dev/null || return 1
+  echo "$live $since 1" > "$state"
+) 9>>"$STATE_DIR/deploy-lag"
+
+# Keep HTTP route monitoring independent of GitHub and /version failures.
+check_deploy_lag || echo "$(ts) http-alarm: deploy lag check unavailable" >&2
 
 files=()
 for f in $LOGS; do [ -r "$f" ] && files+=("$f"); done
@@ -112,8 +162,12 @@ summary=$(awk -v now="$NOW" -v window="$WINDOW" -v rwindow="$RATE_WINDOW" -v rmi
     gsub(/\/[0-9]+\//, "/:n/", path); sub(/\/[0-9]+$/, "/:n", path)
     route = q[1] " " path
     if (epoch > now - rwindow && !smk && q[1] != "OPTIONS") {
-      calls[route]++
-      if (status >= 400 && status <= 499) c4xx[route]++
+      if (path ~ /^\/v1\//) {
+        calls[route]++
+        if (status >= 400 && status <= 499) c4xx[route]++
+      } else if (status >= 400 && status <= 499) {
+        refused_non_api++
+      }
     }
     if (epoch <= now - window) next
     seen++
@@ -125,10 +179,10 @@ summary=$(awk -v now="$NOW" -v window="$WINDOW" -v rwindow="$RATE_WINDOW" -v rmi
   END {
     for (r in routes) printf "R\t%s\t%d\t%d\n", r, c422[r], c5xx[r]
     for (r in calls) if (calls[r] >= rmin) printf "F\t%s\t%d\t%d\n", r, calls[r], c4xx[r]
-    printf "T\t%d\t%d\t%d\t%d\n", seen, smoke, parsed, bad
+    printf "T\t%d\t%d\t%d\t%d\t%d\n", seen, smoke, parsed, bad, refused_non_api
   }' "${files[@]}")
 
-IFS=$'\t' read -r _ SEEN SMOKE PARSED BAD < <(grep '^T' <<< "$summary")
+IFS=$'\t' read -r _ SEEN SMOKE PARSED BAD REFUSED_NON_API < <(grep '^T' <<< "$summary")
 
 last_alert() { awk -F'\t' -v r="$1" '$2 == r { t = $1 } END { print t + 0 }' "$STATE"; }
 KEEP=$(( RATE_REPEAT > REPEAT ? RATE_REPEAT : REPEAT ))
@@ -188,7 +242,12 @@ fi
 mins=$(( WINDOW / 60 ))
 echo "$(ts) http-alarm: last ${mins}m: $SEEN requests, ${#firing[@]} route(s) alerting, ${#quiet[@]} already alerted within the repeat period, $SMOKE smoke request(s) not counted."
 for q in ${quiet[@]+"${quiet[@]}"}; do echo "$(ts) http-alarm: quiet: $q"; done
-[ "${#firing[@]}" = 0 ] && exit 0
+if [ "${#firing[@]}" = 0 ]; then
+  if [ "$REFUSED_NON_API" -gt 0 ]; then
+    echo "$(ts) http-alarm: $REFUSED_NON_API non-API requests refused in ${rate_h}h."
+  fi
+  exit 0
+fi
 
 in_window="" other=""
 for i in "${!firing[@]}"; do
@@ -214,7 +273,11 @@ body=$( {
     fi
   done
   echo
-  echo "Thresholds: ≥${MIN_422} × 422 or ≥${MIN_5XX} × 5xx per route in ${mins}m (each route at most once an hour); ≥${RATE_PCT}% 4xx of ≥${RATE_MIN} calls in ${rate_h}h (at most once a day). ${SMOKE} smoke request(s) not counted. Nothing was changed on the box. (ops/http-alarm.sh, #2293, #350)"
+  if [ "$REFUSED_NON_API" -gt 0 ]; then
+    echo "$REFUSED_NON_API non-API requests refused in ${rate_h}h."
+    echo
+  fi
+  echo "Thresholds: ≥${MIN_422} × 422 or ≥${MIN_5XX} × 5xx per route in ${mins}m (each route at most once an hour); ≥${RATE_PCT}% 4xx of ≥${RATE_MIN} calls per /v1/ route in ${rate_h}h (at most once a day). ${SMOKE} smoke request(s) not counted. Nothing was changed on the box. (ops/http-alarm.sh, #2293, #350)"
 } | defuse_markers)
 if ! printf '%s\n' "$body" | "$GH_BIN" issue comment "$RUN_ISSUE" --repo "$RUN_REPO" --body-file - > /dev/null 2>&1; then
   echo "$(ts) http-alarm: WARNING: could not comment on #$RUN_ISSUE (the alert line was written)."

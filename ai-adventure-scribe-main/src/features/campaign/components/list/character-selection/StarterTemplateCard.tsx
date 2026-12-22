@@ -66,7 +66,11 @@ export const StarterTemplateCard: React.FC<StarterTemplateCardProps> = ({
     <Card
       role="button"
       tabIndex={0}
-      onClick={() => !isCreating && startWithName()}
+      onClick={(event) => {
+        // The #2118 dialog gives focus back to the card; not every browser focuses it on click.
+        event.currentTarget.focus();
+        if (!isCreating) startWithName();
+      }}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();

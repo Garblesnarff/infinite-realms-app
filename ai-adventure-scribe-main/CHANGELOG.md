@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file. See [Conventional Commits](https://www.conventionalcommits.org/) for commit guidelines.
 
+## [0.68.4](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.68.3...v0.68.4) (2026-12-22)
+
+
+### Bug Fixes
+
+* **campaign:** the byline is the italic line under the title that a bible header follows ([#2083](https://github.com/Garblesnarff/infinite-realms-app/issues/2083)) ([1943330](https://github.com/Garblesnarff/infinite-realms-app/commit/194333032a7ad9b8f25d0fe08672a7b62219979b))
+* **ingest:** take a level range only from a line that reads as one ([#2083](https://github.com/Garblesnarff/infinite-realms-app/issues/2083)) ([975651a](https://github.com/Garblesnarff/infinite-realms-app/commit/975651aef8fec2a97a4e88dfce079987c83eba25))
+* **journal:** one Places entry for names that differ by case, space or hyphen ([#2079](https://github.com/Garblesnarff/infinite-realms-app/issues/2079)) ([3048ce7](https://github.com/Garblesnarff/infinite-realms-app/commit/3048ce79fb792ef16f62e9aae2b5a6cde4a10d8f))
+* **ops:** alarm on skipped deploys and production behind green main ([#2031](https://github.com/Garblesnarff/infinite-realms-app/issues/2031)) ([#2063](https://github.com/Garblesnarff/infinite-realms-app/issues/2063)) ([dff4061](https://github.com/Garblesnarff/infinite-realms-app/commit/dff40615346a2dcffbc86648505f1ec06213fe23))
+* **session:** show saved-reply status while Retry is hidden ([#2048](https://github.com/Garblesnarff/infinite-realms-app/issues/2048)) ([73e3e05](https://github.com/Garblesnarff/infinite-realms-app/commit/73e3e058956bd4f8c0f90cfde545c03be383287d))
+* **story-map:** keep the place a roll reply carries until that roll resolves ([#2100](https://github.com/Garblesnarff/infinite-realms-app/issues/2100) c) ([a75b7b3](https://github.com/Garblesnarff/infinite-realms-app/commit/a75b7b3e60df52f03016f729cf9d891ace06afa9))
+* **story-map:** read story map progress in visit order ([#2100](https://github.com/Garblesnarff/infinite-realms-app/issues/2100)) ([b291760](https://github.com/Garblesnarff/infinite-realms-app/commit/b29176048f71e0b470216381627b6deef7ac3c75))
+
 ## [0.68.3](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.68.2...v0.68.3) (2026-12-21)
 
 
