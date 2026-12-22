@@ -124,6 +124,15 @@ function Fixture(): React.JSX.Element {
     });
   }, [campaignDispatch]);
   React.useEffect(() => {
+    // ?roll=damage: the damage of that attack, with more than one die (#2137).
+    if (params.get('roll') === 'damage') {
+      requestDiceRoll({
+        requestType: 'damage',
+        description: 'Crossbow, light damage against The Gaunt Figure 1',
+        rollConfig: { dieType: 6, count: 2, modifier: 3 },
+      });
+      return;
+    }
     if (params.get('roll') !== 'attack') return;
     const spec = {
       kind: 'weapon' as const,
