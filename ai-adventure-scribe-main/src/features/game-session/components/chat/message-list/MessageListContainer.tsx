@@ -6,6 +6,7 @@ import { RollAutoCountdown } from './RollAutoCountdown';
 import { useLiveDmFallbackPush } from './use-live-dm-fallback-push';
 import { useMessageDiceRolls } from './use-message-dice-rolls';
 import { usePendingDmRollRecovery } from './use-pending-dm-roll-recovery';
+import { newestReplyTop } from './useScrollBehavior';
 import { isPlayerChatBubble } from './utils/player-chat-bubble';
 import {
   rosterEntryForParticipant,
@@ -193,7 +194,9 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
         typeof window !== 'undefined' &&
         typeof window.matchMedia === 'function' &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      el.scrollTo({ top: el.scrollHeight, behavior: reduced ? 'auto' : 'smooth' });
+      // #2132: a new reply is read from its first line.
+      const top = newestReplyTop(el) ?? el.scrollHeight;
+      el.scrollTo({ top, behavior: reduced ? 'auto' : 'smooth' });
       setShowNewMessagePill(false);
     };
 

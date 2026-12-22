@@ -113,3 +113,12 @@ describe('DMMessage clamp-fade contrast (#1562)', () => {
     }
   });
 });
+
+describe('DMMessage newest reply (#2132)', () => {
+  it('is never folded behind Read more', () => {
+    const { container } = renderDm({ isLatestDmMessage: true });
+
+    expect(container.querySelector('.clamp-fade')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Read more' })).toBeNull();
+  });
+});

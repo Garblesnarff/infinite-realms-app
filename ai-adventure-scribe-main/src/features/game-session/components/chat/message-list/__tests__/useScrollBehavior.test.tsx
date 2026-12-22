@@ -164,3 +164,78 @@ describe('useScrollBehavior content growth (#713)', () => {
     element.remove();
   });
 });
+
+// #2132: a 2,000 px stream in a 300 px window, with the newest reply's text at 1,200 px.
+const createReplyContainer = (): ReturnType<typeof createContainer> => {
+  const { element, messagesRef } = createContainer();
+  Object.defineProperty(element, 'scrollHeight', { configurable: true, value: 2000 });
+  const reply = document.createElement('article');
+  reply.setAttribute('data-latest-reply', 'true');
+  reply.getBoundingClientRect = () => ({ top: 1200 - element.scrollTop }) as DOMRect;
+  const block = document.createElement('div');
+  block.getBoundingClientRect = reply.getBoundingClientRect;
+  block.appendChild(reply);
+  element.appendChild(block);
+  return { element, messagesRef };
+};
+
+describe('useScrollBehavior newest reply (#2132)', () => {
+  const player: ChatMessage = { text: 'I open the door.', sender: 'player' };
+  const dm: ChatMessage = { text: 'The door opens.', sender: 'dm' };
+  const engine: ChatMessage = { text: 'Initiative is rolled.', sender: 'system' };
+
+  const mount = () => {
+    const container = createReplyContainer();
+    const hook = renderHook(
+      ({ messages }: { messages: ChatMessage[] }) =>
+        useScrollBehavior(container.messagesRef, messages),
+      { initialProps: { messages: [player] } },
+    );
+    return { ...container, ...hook };
+  };
+
+  it('keeps the bottom for the player line, then shows the reply from its first line', () => {
+    const { element, rerender, unmount } = mount();
+    expect(element.scrollTop).toBe(2000);
+    act(() => rerender({ messages: [player, dm] }));
+    expect(element.scrollTop).toBe(1184);
+    act(() => {
+      element.dispatchEvent(new Event('scroll'));
+    });
+    // The same reply re-read from the server, then an engine line that comes with it.
+    act(() => rerender({ messages: [player, { ...dm, id: 'saved' }] }));
+    expect(element.scrollTop).toBe(1184);
+    unmount();
+    element.remove();
+  });
+
+  it('brings the player back to the bottom when they send a line', () => {
+    const { element, rerender, unmount } = mount();
+    act(() => rerender({ messages: [player, dm] }));
+    element.scrollTop = 100;
+    act(() => {
+      element.dispatchEvent(new Event('scroll'));
+    });
+    act(() => rerender({ messages: [player, dm, engine] }));
+    expect(element.scrollTop).toBe(100);
+    act(() => rerender({ messages: [player, dm, engine, player] }));
+    expect(element.scrollTop).toBe(2000);
+    unmount();
+    element.remove();
+  });
+
+  it('shows a reply that waited on a roll from its first line once it is revealed', () => {
+    const { element, rerender, unmount } = mount();
+    const waiting: ChatMessage = {
+      ...dm,
+      context: { intent: 'pending_roll_request' },
+    };
+    act(() => rerender({ messages: [player, waiting] }));
+    expect(element.scrollTop).toBe(2000);
+    // The answered roll reveals the reply behind the player's line.
+    act(() => rerender({ messages: [player, dm, { text: 'I rolled 14.', sender: 'player' }] }));
+    expect(element.scrollTop).toBe(1184);
+    unmount();
+    element.remove();
+  });
+});
