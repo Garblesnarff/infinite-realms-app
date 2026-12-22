@@ -2,8 +2,8 @@
 -- Abyssal Descent at level 7, the first level of each bible's range (Rob's decision, 12-22).
 --
 -- Data only, templates only. Characters already made from the old templates are copies and are
--- not touched. Absolute values, so a second run writes the same rows. A no-op where the rows are
--- absent (fresh replay). ability_scores are final scores and include the Ability Score
+-- not touched. Absolute values, so a second run writes the same rows. A no-op where both campaigns
+-- are absent (fresh replay). ability_scores are final scores and include the Ability Score
 -- Improvements (level 4; the level 7 Fighter also level 6), because no create path adds them.
 --
 -- Changes production rows: applied only on Rob's typed line, ledger on #1703.
@@ -110,9 +110,14 @@ BEGIN
     AND template_key = 'the-exile'
     AND class = 'Ranger';
 
-  -- A row under one of these keys with another class was skipped above: stop, do not half-apply.
+  -- A row that is missing, or holds another class, was skipped above with no error. So count the
+  -- rows that took their new level and roll the whole block back unless all ten did. A database
+  -- with neither campaign (fresh replay: the seeds are no-ops there) has nothing to check.
   IF EXISTS (
-    SELECT 1
+    SELECT 1 FROM public.starter_campaigns
+    WHERE id IN ('curse-of-the-jersey-devil', 'abyssal-descent')
+  ) AND (
+    SELECT count(*)
     FROM public.starter_character_templates AS t
     JOIN (VALUES
       ('curse-of-the-jersey-devil', 'the-tracker', 'Ranger', 4),
@@ -127,9 +132,9 @@ BEGIN
       ('abyssal-descent', 'the-exile', 'Ranger', 7)
     ) AS want (campaign, key, class, level)
       ON t.starter_campaign_id = want.campaign AND t.template_key = want.key
-    WHERE t.class IS DISTINCT FROM want.class OR t.level IS DISTINCT FROM want.level
-  ) THEN
-    RAISE EXCEPTION '#2083: a premade row did not take its new level (unexpected class)';
+        AND t.class = want.class AND t.level = want.level
+  ) <> 10 THEN
+    RAISE EXCEPTION '#2083: not all ten premade rows took their new level (missing row or unexpected class)';
   END IF;
 END
 $migration$;

@@ -433,6 +433,15 @@ describeWithDb('character create every class (#388)', () => {
       );
     });
 
+    it('stops without a partial write when a row is missing under its key', async () => {
+      const rename =
+        'UPDATE starter_character_templates SET template_key = $2 WHERE template_key = $1';
+      await client.query(rename, ['the-exile', 'the-exile-renamed']);
+      await expect(client.query(migration())).rejects.toThrow('#2083');
+      expect((await readRows()).map((row) => row.level)).toEqual(Array(10).fill(1));
+      await client.query(rename, ['the-exile-renamed', 'the-exile']);
+    });
+
     it('writes the fixture rows, the same on a second run', async () => {
       for (let run = 0; run < 2; run += 1) {
         await client.query(migration());
