@@ -172,7 +172,7 @@ const CharacterSheetTabs: React.FC<CharacterSheetTabsProps> = ({
                 key={tab.id}
                 value={tab.id}
                 className={`
-                  flex min-h-11 min-w-0 flex-row items-center justify-start gap-2 whitespace-normal px-2 py-2 text-xs sm:flex-col sm:justify-center sm:py-4 font-semibold rounded-lg transition-all duration-300 ease-in-out
+                  flex min-h-11 min-w-0 flex-row items-center justify-start gap-2 whitespace-normal px-2 py-2 text-xs sm:flex-col sm:justify-center sm:px-3 sm:py-4 lg:whitespace-nowrap font-semibold rounded-lg transition-all duration-300 ease-in-out
                   data-[state=active]:bg-gradient-to-br data-[state=active]:from-infinite-purple/20 data-[state=active]:to-infinite-purple/10
                   data-[state=active]:text-infinite-purple data-[state=active]:shadow-lg data-[state=active]:shadow-infinite-purple/25
                   data-[state=active]:border-2 data-[state=active]:border-infinite-purple/30 data-[state=active]:transform data-[state=active]:scale-[1.02]

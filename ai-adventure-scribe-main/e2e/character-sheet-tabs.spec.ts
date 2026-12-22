@@ -42,6 +42,7 @@ for (const { width, height } of [
           text: { left: t.left, right: t.right, top: t.top, bottom: t.bottom },
           tab: { left: b.left, right: b.right, top: b.top, bottom: b.bottom },
           height: b.height,
+          padding: [getComputedStyle(tab).paddingLeft, getComputedStyle(tab).paddingRight],
         };
       }),
     );
@@ -55,7 +56,7 @@ for (const { width, height } of [
       'Notes & Backstory',
       'Gallery',
     ]);
-    for (const { text, tab, height: tabHeight, name } of tabs) {
+    for (const { text, tab, height: tabHeight, padding, name } of tabs) {
       const seen = JSON.stringify({ name, text, tab });
       expect(text.left, seen).toBeGreaterThanOrEqual(tab.left);
       expect(text.right, seen).toBeLessThanOrEqual(tab.right);
@@ -64,6 +65,11 @@ for (const { width, height } of [
       expect(tab.left, seen).toBeGreaterThanOrEqual(0);
       expect(tab.right, seen).toBeLessThanOrEqual(width);
       expect(tabHeight, seen).toBeGreaterThanOrEqual(44);
+      // The phone rules stop before desktop: 12 px of padding and one line, as before #1973.
+      if (width >= 1024) {
+        expect(padding, seen).toEqual(['12px', '12px']);
+        expect(text.bottom - text.top, seen).toBeLessThan(20);
+      }
     }
     await list.screenshot({ path: test.info().outputPath(`sheet-tabs-${width}.png`) });
   });
