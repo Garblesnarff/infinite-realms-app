@@ -79,7 +79,8 @@ export async function getCombatDamageSummary(
   const sideById = new Map(
     combat.participants.map((participant) => [participant.id, participant.participantType]),
   );
-  const events = logs.map((log) => ({
+  // #2133: the log comes newest first; the card tells the fight in the order it happened.
+  const events = [...logs].reverse().map((log) => ({
     round: log.roundNumber,
     side:
       sideById.get(log.sourceParticipantId ?? '') === 'player'
