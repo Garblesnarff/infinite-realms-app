@@ -19,7 +19,7 @@ export function NarrationSpeedControl(): JSX.Element {
           role="radio"
           aria-checked={settings.narrationSpeed === value}
           onClick={() => updateSettings({ narrationSpeed: value })}
-          className={`min-h-8 rounded border px-1.5 text-xs [body.ir-table-look_&]:!text-[#2a1a0c] ${
+          className={`min-h-8 max-[699px]:min-h-11 rounded border px-1.5 text-xs [body.ir-table-look_&]:!text-[#2a1a0c] ${
             settings.narrationSpeed === value
               ? 'border-infinite-gold text-infinite-gold'
               : 'border-white/20 text-white/70'

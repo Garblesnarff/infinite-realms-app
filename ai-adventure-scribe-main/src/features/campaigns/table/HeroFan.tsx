@@ -93,12 +93,14 @@ export const HeroFan: React.FC<{
               />
               <span className="block p-2">
                 <strong className="block">{template.name}</strong>
-                <span className="block text-xs">
+                <span className="block text-xs max-[699px]:text-sm">
                   {template.race} {template.class}
                 </span>
-                {template.tagline && <span className="block text-xs">{template.tagline}</span>}
+                {template.tagline && (
+                  <span className="block text-xs max-[699px]:text-sm">{template.tagline}</span>
+                )}
                 {preview && (
-                  <span className="block text-xs">
+                  <span className="block text-xs max-[699px]:text-sm">
                     <abbr title="Health">HP</abbr> {preview.hp} ·{' '}
                     <abbr title="Armor Class">AC</abbr> {preview.ac}
                   </span>

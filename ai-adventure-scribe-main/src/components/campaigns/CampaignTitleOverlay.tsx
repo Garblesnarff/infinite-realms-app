@@ -27,7 +27,7 @@ export const CampaignTitleOverlay: React.FC<CampaignTitleOverlayProps> = ({
     )}
     style={style}
   >
-    <span className="block text-[10px] font-semibold uppercase tracking-[0.24em] text-amber-200/80">
+    <span className="block text-[10px] max-[699px]:text-xs font-semibold uppercase tracking-[0.24em] text-amber-200/80">
       Campaign
     </span>
     <h3 className="mt-1 truncate text-lg font-bold leading-tight text-white drop-shadow-md sm:text-xl">

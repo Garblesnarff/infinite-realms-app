@@ -49,7 +49,7 @@ const Navigation: React.FC = () => {
           {/* Logo/Home */}
           <Link
             to="/app"
-            className="ir-display flex items-center space-x-2 text-xl font-semibold uppercase tracking-[1.5px] text-infinite-gold hover:text-infinite-gold/80 transition-colors"
+            className="ir-display flex items-center space-x-2 max-[699px]:min-h-11 text-xl font-semibold uppercase tracking-[1.5px] text-infinite-gold hover:text-infinite-gold/80 transition-colors"
           >
             <Sword className="h-6 w-6 text-infinite-purple" />
             <span>Infinite Realms</span>
@@ -60,7 +60,7 @@ const Navigation: React.FC = () => {
             <div className="flex space-x-4">
               <Link
                 to="/app"
-                className={`flex items-center space-x-1 px-3 py-2 rounded-md text-sm font-medium transition-colors
+                className={`flex items-center space-x-1 px-3 py-2 max-[699px]:min-h-11 rounded-md text-sm font-medium transition-colors
                   ${isActive('/app') ? 'bg-infinite-purple/20 text-infinite-gold border border-infinite-purple/40' : 'text-infinite-gold/90 hover:text-infinite-gold hover:bg-infinite-purple/10'} focus-visible:ring-2 focus-visible:ring-infinite-gold focus-visible:ring-offset-2 focus-visible:ring-offset-infinite-dark`}
               >
                 <Home className="h-4 w-4" />
@@ -69,7 +69,7 @@ const Navigation: React.FC = () => {
               {/* TODO [legacy-character-deprecation]: Legacy Characters nav item. Remove (or gate behind VITE_FEATURE_ENABLE_LEGACY_CHARACTER_ENTRY) per docs/cleanup/campaign-character-migration.md */}
               <Link
                 to="/app/characters"
-                className={`flex items-center space-x-1 px-3 py-2 rounded-md text-sm font-medium transition-colors
+                className={`flex items-center space-x-1 px-3 py-2 max-[699px]:min-h-11 rounded-md text-sm font-medium transition-colors
                   ${isActive('/app/characters') ? 'bg-infinite-purple/20 text-infinite-gold border border-infinite-purple/40' : 'text-infinite-gold/90 hover:text-infinite-gold hover:bg-infinite-purple/10'} focus-visible:ring-2 focus-visible:ring-infinite-gold focus-visible:ring-offset-2 focus-visible:ring-offset-infinite-dark`}
               >
                 <Users className="h-4 w-4" />
@@ -78,7 +78,7 @@ const Navigation: React.FC = () => {
               {isBlogAdmin && (
                 <Link
                   to="/app/blog"
-                  className={`flex items-center space-x-1 px-3 py-2 rounded-md text-sm font-medium transition-colors
+                  className={`flex items-center space-x-1 px-3 py-2 max-[699px]:min-h-11 rounded-md text-sm font-medium transition-colors
                     ${isActive('/app/blog') ? 'bg-infinite-purple/20 text-infinite-gold border border-infinite-purple/40' : 'text-infinite-gold/90 hover:text-infinite-gold hover:bg-infinite-purple/10'} focus-visible:ring-2 focus-visible:ring-infinite-gold focus-visible:ring-offset-2 focus-visible:ring-offset-infinite-dark`}
                 >
                   <FileText className="h-4 w-4" />
@@ -94,7 +94,7 @@ const Navigation: React.FC = () => {
                   {userPlan === 'free' ? (
                     <Link
                       to="/app/account"
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-amber-500 to-amber-600 text-gray-900 font-bold text-sm hover:from-amber-600 hover:to-amber-700 transition-all shadow-md hover:shadow-lg"
+                      className="flex items-center gap-1.5 px-3 py-1.5 max-[699px]:min-h-11 rounded-full bg-gradient-to-r from-amber-500 to-amber-600 text-gray-900 font-bold text-sm hover:from-amber-600 hover:to-amber-700 transition-all shadow-md hover:shadow-lg"
                     >
                       <Crown className="h-4 w-4" />
                       <span>Upgrade</span>
@@ -113,7 +113,7 @@ const Navigation: React.FC = () => {
                       <Link
                         to="/app/account"
                         aria-label="Account"
-                        className="flex items-center space-x-1 text-sm text-muted-foreground hover:text-infinite-gold transition-colors"
+                        className="flex items-center space-x-1 max-[699px]:min-h-11 max-[699px]:min-w-11 max-[699px]:justify-center text-sm text-muted-foreground hover:text-infinite-gold transition-colors"
                       >
                         <Settings className="h-4 w-4" aria-hidden="true" />
                         {user.email && (
