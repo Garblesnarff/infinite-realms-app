@@ -1,0 +1,16 @@
+{
+  "message": "{\"authoritativeCombatResults\":[{\"action\":{\"actor_id\":\"hero-1\",\"action_type\":\"attack\",\"target_ids\":[\"wolf-1\"],\"weapon_id\":\"greataxe\",\"spell_id\":null,\"slot_level\":null,\"movement_feet\":0},\"outcomes\":[],\"engineResult\":{\"hit\":true,\"d20\":15,\"attackBonus\":5,\"totalAttackRoll\":20,\"targetAC\":13,\"actorName\":\"The Hero\",\"targetName\":\"Wolf\",\"weaponResolution\":{\"resolved\":\"Greataxe\"},\"finalDamage\":9,\"damageType\":\"slashing\",\"targetNewHp\":2,\"targetIsConscious\":true},\"engineFact\":\"The Hero rolled 15 + 5 = 20 vs AC 13 against Wolf with Greataxe — HIT. 9 slashing damage.\"}],\"authoritativeCombatResultsNote\":\"Each engineFact is what the engine resolved. It already happened; restate it in the fiction: the outcome (a hit or a miss, or a saving throw passed or failed), the damage, and how the target is left. Never contradict it. A failed save that dealt damage is not a fizzle, a miss, or \\\"no effect\\\". A saving-throw spell has no attack roll, so it has no hit or miss: its target has already rolled its save, so request no roll for it. Every die for this turn is in these results; return no roll_requests.\"}",
+  "context": {
+    "sessionId": "session-1",
+    "gameState": {
+      "resolutionOnly": true
+    }
+  },
+  "conversationHistory": [
+    {
+      "role": "assistant",
+      "content": "You swing at the wolf."
+    }
+  ],
+  "turnCount": 3
+}

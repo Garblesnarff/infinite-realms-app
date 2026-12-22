@@ -47,6 +47,11 @@ import {
 } from '@/services/combat/combat-entry-confirmation-bridge';
 import { registerCombatEntryPlayerSource } from '@/services/combat/combat-entry-delivery';
 import { submitDeathSave, DeathSaveRejectedError } from '@/services/combat/death-save-api';
+import {
+  carriesPreviewCards,
+  clearEngineLinesPreview,
+  replacingEngineLinesPreview,
+} from '@/services/combat/engine-lines-preview';
 import { decideLethalFreeTextSend } from '@/services/combat/lethal-free-text-send';
 import { settlePendingPlayerRoll } from '@/services/combat/player-roll-bridge';
 import { settlePendingSpellTargetSave } from '@/services/combat/spell-target-save-bridge';
@@ -313,6 +318,8 @@ export const useMessageHandlerLogic = ({
   const [retryInFlight, setRetryInFlight] = React.useState(false);
   const handleSendMessage = React.useCallback(
     async (input: string, context?: MessageSendContext): Promise<void> => {
+      // #144: some sends never reach the turn queue. A send queued behind a turn waits.
+      if (!isSending) clearEngineLinesPreview();
       const saved = [...messagesRef.current]
         .reverse()
         .find((message) => message.sender === 'player');
@@ -494,7 +501,7 @@ export const useMessageHandlerLogic = ({
       setRetryInFlight(true);
       return sending;
     },
-    [queuedHandleSendMessage, gameState.isInCombat, sessionId, sendMessage],
+    [queuedHandleSendMessage, isSending, gameState.isInCombat, sessionId, sendMessage],
   );
 
   React.useEffect(() => subscribeToNetworkRetry(setIsReconnecting), []);
@@ -731,6 +738,8 @@ export const useMessageHandlerLogic = ({
     savedReplyWaitRef.current = null;
     setSavedReplyReading(false);
     setSendError(null);
+    // #144: the last turn's unreplaced engine lines go when the player sends again.
+    clearEngineLinesPreview();
     // A new turn retires the previous timeout's option unlock.
     setTimedOutWithPendingEntry(false);
     setIsStillThinking(false);
@@ -905,8 +914,8 @@ export const useMessageHandlerLogic = ({
         }
         runDeferredTask(
           'local notice persistence',
-          () =>
-            sendMessage({
+          () => {
+            const row: ChatMessage = {
               text: notice.text,
               sender: 'system',
               timestamp: new Date().toISOString(),
@@ -915,7 +924,14 @@ export const useMessageHandlerLogic = ({
                 intent: 'combat_pending_intent',
                 ...(notice.cards ? { engineCards: notice.cards } : {}),
               },
-            }),
+            };
+            // A reply that waits on a roll saves its engine lines here instead (#2386).
+            return sendMessage(
+              carriesPreviewCards(notice.cards, notice.text)
+                ? replacingEngineLinesPreview(row)
+                : row,
+            );
+          },
           abortController.signal,
         );
       };
@@ -1127,12 +1143,14 @@ export const useMessageHandlerLogic = ({
         // The killing round's paragraph (#2518) is the one thing a terminal turn can carry: save
         // it as the DM's row so the story the end state links to ends on the death.
         if (aiResponseMessage.text.trim()) {
-          await persistDmReply({
+          const deathRow = replacingEngineLinesPreview({
             ...aiResponseMessage,
             id: dmMessageId,
             text: sanitizeDMText(aiResponseMessage.text),
             sender: 'dm',
           });
+          if (messagesRef.current.some((row) => row.id === deathRow.id)) updateMessage(deathRow);
+          await persistDmReply(deathRow);
         }
         return;
       }
@@ -1197,13 +1215,17 @@ export const useMessageHandlerLogic = ({
         // `earlyMessage` is assigned inside the `onTextReady` callback TS cannot see through,
         // so the read site still narrows it to its `null` initializer. The alias widens it back.
         const seenEarlyMessage = earlyMessage as EnhancedChatMessage | null;
-        const finalMessage: ChatMessage = seenEarlyMessage
+        const replyRow: ChatMessage = seenEarlyMessage
           ? {
               ...sanitizedAiResponseMessage,
               id: seenEarlyMessage.id,
               timestamp: seenEarlyMessage.timestamp,
             }
           : { ...sanitizedAiResponseMessage, id: dmMessageId };
+        // #144: the reply replaces the engine lines shown ahead of it. A row that waits on a
+        // roll is hidden, so it replaces nothing.
+        const finalMessage = hasRollRequests ? replyRow : replacingEngineLinesPreview(replyRow);
+        const previewKey = finalMessage.context?.replacesEnginePreview as string | undefined;
 
         if (!textPhaseEmitted) {
           turnPhase('text shown');
@@ -1211,9 +1233,14 @@ export const useMessageHandlerLogic = ({
         }
         if (!textShown) {
           setComposerBlocked(Boolean(sanitizedAiResponseMessage.combatDetection?.isCombat));
-        } else if (earlyMessage) {
-          // The early response is already the visible DM row. Replace that row in place so
-          // engine-authored final narration cannot append a duplicate paragraph/message.
+        }
+        // The early response is already the visible DM row. Replace that row in place so
+        // engine-authored final narration cannot append a duplicate paragraph/message. A row
+        // that is not on screen yet is added by its save, after the deferred local notices.
+        if (
+          (textShown && earlyMessage) ||
+          (previewKey && messagesRef.current.some((row) => row.id === finalMessage.id))
+        ) {
           updateMessage(finalMessage);
         }
 
@@ -1221,7 +1248,13 @@ export const useMessageHandlerLogic = ({
         // cache-only, so dialogue_history receives the authoritative text exactly once.
         runDeferredTask(
           'DM continuation persistence',
-          () => persistDmReply(finalMessage, () => turnPhase('persist')),
+          () =>
+            persistDmReply(finalMessage, () => {
+              turnPhase('persist');
+              // Normally the marked row has cleared it. This covers a mark that never reached the
+              // screen. It runs a tick later, after the cache has told the list about the row.
+              if (previewKey) setTimeout(() => clearEngineLinesPreview(previewKey), 0);
+            }),
           abortController.signal,
         );
       }
