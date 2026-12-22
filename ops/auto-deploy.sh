@@ -327,7 +327,7 @@ GH_BIN=${DEPLOY_GH_BIN:-gh}
 # so "run M2 started" pairs with "run m2 ended". Fixtures:
 # ops/tests/open-run-markers.sh.
 open_run() {
-  "$GH_BIN" api --paginate "repos/$RUN_REPO/issues/$RUN_ISSUE/comments?per_page=100" |
+  timeout 30 "$GH_BIN" api --paginate "repos/$RUN_REPO/issues/$RUN_ISSUE/comments?per_page=100" |
     jq -rs '
       add
       | map(. as $c
@@ -409,6 +409,38 @@ if ! FETCH_ERR=$(git fetch --quiet origin main 2>&1); then
 fi
 record_state fetch ok ""
 
+# One cooldown across all unsafe checkout reasons. Never send status output.
+skip_checkout() {
+  local now last=0 stamp="$STATE_DIR/checkout-skip"
+  echo "$(ts) Skipping: $1"
+  [ "$NOTIFY" = 1 ] || return 0
+  if ! command -v flock >/dev/null 2>&1; then
+    echo "$(ts) checkout alarm unavailable: flock not found" >&2
+    return 0
+  fi
+  (
+    flock -n 9 || exit 0
+    now=$(date +%s)
+    if [ -s "$stamp" ]; then read -r last < "$stamp" || exit 0; fi
+    if (( now - last < 3600 )); then exit 0; fi
+    # Reserve the hour before posting, even if GitHub times out after accepting.
+    echo "$now" > "$stamp" || exit 0
+    timeout 30 "$GH_BIN" issue comment "$RUN_ISSUE" --repo "$RUN_REPO" --body "Deploy skipped: $1" >/dev/null ||
+      echo "$(ts) Could not post checkout alarm" >&2
+  ) 9>>"$stamp" || true
+}
+
+branch=$(git symbolic-ref --quiet --short HEAD || echo detached)
+if [ "$branch" != main ]; then
+  skip_checkout "checkout is on \`$branch\` instead of main"
+  exit "$DEPLOY_FORCE"
+fi
+# The non-frozen fallback in install_deps can rewrite the app lockfile.
+if ! changes=$(git status --porcelain --untracked-files=no -- ':(exclude,literal)bun.lock') || [ -n "$changes" ]; then
+  skip_checkout "main checkout is dirty or unreadable"
+  exit "$DEPLOY_FORCE"
+fi
+
 NEW_HEAD=$(git rev-parse origin/main)
 
 if [[ "$PREV_HEAD" == "$NEW_HEAD" ]]; then
@@ -431,11 +463,48 @@ fi
 # Not overridable by --deploy-now: refusing to reset away local commits is a
 # safety property, not a convenience.
 if ! git merge-base --is-ancestor "$PREV_HEAD" "$NEW_HEAD"; then
-  echo "$(ts) Skipping: local HEAD ($PREV_HEAD) is not an ancestor of origin/main ($NEW_HEAD). Push local commits or rebase."
-  exit 0
+  skip_checkout "local HEAD (${PREV_HEAD:0:8}) is not an ancestor of origin/main (${NEW_HEAD:0:8})"
+  exit "$DEPLOY_FORCE"
 fi
 
+# reset --hard can delete untracked paths in the way of incoming files.
+# Check additions and type changes before touching HEAD or the worktree.
+incoming_paths_clear() {
+  local top path parent untracked paths
+  top=$(git rev-parse --show-toplevel) || return 1
+  paths=$(mktemp) || return 1
+  if ! git -C "$top" diff --name-only -z --no-renames --diff-filter=AT "$PREV_HEAD" "$NEW_HEAD" > "$paths"; then
+    rm -f "$paths"
+    return 1
+  fi
+  while IFS= read -r -d '' path; do
+    untracked=$(git -C "$top" --literal-pathspecs ls-files --others -- "$path") || {
+      rm -f "$paths"
+      return 1
+    }
+    parent=$path
+    while [[ "$parent" == */* ]]; do
+      parent=${parent%/*}
+      if [[ -L "$top/$parent" || ( -e "$top/$parent" && ! -d "$top/$parent" ) ]] &&
+        ! git -C "$top" cat-file -e "$PREV_HEAD:$parent" 2>/dev/null; then
+        untracked=collision
+        break
+      fi
+    done
+    if [ -n "$untracked" ]; then
+      printf "Untracked path collision at incoming path %q\n" "$path" >&2
+      rm -f "$paths"
+      return 1
+    fi
+  done < "$paths"
+  rm -f "$paths"
+}
+
 if [[ "$PREV_HEAD" != "$NEW_HEAD" ]]; then
+  if ! incoming_paths_clear; then
+    skip_checkout "incoming main would overwrite an untracked path or could not be checked"
+    exit "$DEPLOY_FORCE"
+  fi
   echo "$(ts) Deploying $PREV_HEAD -> $NEW_HEAD"
   run git reset --hard origin/main
 fi

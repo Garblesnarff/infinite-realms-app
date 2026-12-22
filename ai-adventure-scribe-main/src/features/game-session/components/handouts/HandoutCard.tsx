@@ -62,9 +62,7 @@ const HandoutCardBody: React.FC<{ entry: JournalHandoutEntry; className?: string
           <p className={cn('mt-1 text-xs', authored ? 'text-amber-100/70' : 'text-stone-600')}>
             {`Given to ${recipient}`}
           </p>
-          {!showImage && entry.body && (
-            <p className="mt-3 line-clamp-3 text-sm leading-6">{entry.body}</p>
-          )}
+          {entry.body && <p className="mt-3 line-clamp-3 text-sm leading-6">{entry.body}</p>}
         </div>
       </button>
 
@@ -110,6 +108,7 @@ const HandoutCardBody: React.FC<{ entry: JournalHandoutEntry; className?: string
             <div className="p-5 text-white">
               <h3 className="font-display text-xl font-semibold">{entry.title}</h3>
               <p className="mt-1 text-sm text-amber-100/70">{`Given to ${recipient}`}</p>
+              <p className="mt-4 whitespace-pre-wrap font-serif text-lg leading-8">{entry.body}</p>
             </div>
           )}
         </DialogPrimitive.Content>
@@ -119,6 +118,6 @@ const HandoutCardBody: React.FC<{ entry: JournalHandoutEntry; className?: string
 };
 
 // Keyed by entry id, so a card that is given another handout starts with a fresh image attempt.
-export const HandoutCard: React.FC<{ entry: JournalHandoutEntry; className?: string }> = (props) => (
-  <HandoutCardBody key={props.entry.id} {...props} />
-);
+export const HandoutCard: React.FC<{ entry: JournalHandoutEntry; className?: string }> = (
+  props,
+) => <HandoutCardBody key={props.entry.id} {...props} />;

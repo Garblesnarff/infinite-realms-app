@@ -8,6 +8,7 @@ import {
   toJournalFacts,
 } from '../../services/journal-facts.js';
 import { MemoryService } from '../../services/memory-service.js';
+import { loadVisitedPlaces } from '../../services/story-map/story-map-service.js';
 
 import type { Memory } from '../../../../db/schema/index';
 
@@ -188,7 +189,9 @@ export const memoryRoutes = new Elysia({ prefix: '/v1/memories' })
         limit: MAX_JOURNAL_FACTS + 20,
         types: JOURNAL_FACT_TYPES,
       });
-      return { facts: toJournalFacts(rows) };
+      // After the memory read, which answers 404 for a session that is not the caller's.
+      const places = await loadVisitedPlaces(query.session_id, user!.userId);
+      return { facts: toJournalFacts(rows), places };
     },
     { query: t.Object({ session_id: t.String() }) },
   )

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   groupJournalPeople,
   groupJournalPlaces,
+  joinJournalPlaces,
   journalFactGroup,
   journalPlaceKey,
   journalPersonName,
@@ -638,5 +639,55 @@ describe('a place written with a compass direction is a place (#2079 retest AA r
         'Old Leeds Manor, a collapsed shell of a house at the end of the lane.',
       ),
     ).toBe('location');
+  });
+});
+
+describe('joinJournalPlaces (#2079)', () => {
+  const place = (key: string, name: string) => ({
+    key,
+    name,
+    visitedAt: '2026-12-21T04:00:00.000Z',
+  });
+  const notesUnder = (name: string, content: string): boolean =>
+    joinJournalPlaces([place('p', name)], [{ content }])[0].facts.length === 1;
+
+  it.each([
+    ['The Boundary Stones', 'Boundary Stones'],
+    ['Boundary Stones', 'The Boundary Stones, a ring of weathered markers.'],
+    ['The Boundary Stones', 'The Boundary Stones stand silent in the fog.'],
+    ['The Old Leeds Manor', 'Old Leeds Manor, a collapsed shell of a house.'],
+    ['The Ironworks', 'The old iron works'.replace('old ', '')],
+    ["The Sawyer's Inn", "Sawyer's Inn is a low house by the road."],
+    ['Church of the Pines', 'The Church of the Pines - a white chapel.'],
+  ])('a row that leads with %j is a note: %j', (name, content) => {
+    expect(notesUnder(name, content)).toBe(true);
+  });
+
+  it.each([
+    ['The Boundary Stones', 'Boundary Stones path'],
+    ['The Boundary Stones', 'The cedar water below the Boundary Stones path.'],
+    ['The Gate', 'The Gate of Basalt'],
+    ['The Old Leeds Manor', 'Old Leeds Manor Road'],
+    ['The Old Leeds Manor', "Old Leeds Manor's cellar"],
+    ['The Ironworks', 'The old ironworks'],
+  ])('%j does not take the row %j', (name, content) => {
+    expect(notesUnder(name, content)).toBe(false);
+  });
+
+  it('keeps the visit order, and puts rows naming no visited place after, grouped as before', () => {
+    const facts = [
+      { content: 'The old iron works' },
+      { content: 'Old Leeds Manor' },
+      { content: 'The old ironworks' },
+    ];
+    const list = joinJournalPlaces(
+      [place('stones', 'The Boundary Stones'), place('manor', 'The Old Leeds Manor')],
+      facts,
+    );
+    expect(list.map((entry) => [entry.place?.key ?? null, entry.facts])).toEqual([
+      ['stones', []],
+      ['manor', [facts[1]]],
+      [null, [facts[0], facts[2]]],
+    ]);
   });
 });

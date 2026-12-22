@@ -621,14 +621,16 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                   <BookOpen aria-hidden="true" />
                 </Button>
               </nav>
-              <details className="relative z-50" title="Table controls">
+              {/* #1973: the gear is not at the right edge on a phone, so a panel hung from it ran past
+                  the left edge. Under 700 px the panel hangs from the whole controls row instead. */}
+              <details className="relative z-50 max-[699px]:static" title="Table controls">
                 <summary
                   aria-label="Table controls"
                   className="ir-brass-btn flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded"
                 >
                   ⚙
                 </summary>
-                <div className="absolute right-0 z-50 flex w-72 max-w-[90vw] flex-col gap-2 rounded border border-[#a9823f] bg-[#0c1322] p-3 shadow-xl">
+                <div className="absolute right-0 z-50 max-[699px]:right-2 flex w-72 max-w-[90vw] flex-col gap-2 rounded border border-[#a9823f] bg-[#0c1322] p-3 shadow-xl">
                   <GamePanelControls
                     sessionId={sessionId}
                     isLeftCollapsed={isLeftCollapsed}

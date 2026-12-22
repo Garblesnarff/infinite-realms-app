@@ -106,7 +106,7 @@ const TurnBarShell: React.FC<{
       role="status"
       aria-live="polite"
       className={cn(
-        'flex shrink-0 flex-wrap items-center gap-3.5 border-b border-white/10 bg-infinite-surface/95 px-4 py-2.5',
+        'flex shrink-0 flex-wrap items-center gap-3.5 border-b border-white/10 bg-infinite-surface/95 px-4 py-2.5 max-[699px]:gap-y-1.5 max-[699px]:py-1.5',
         EDGE_SHADOW[edge],
       )}
     >
@@ -115,7 +115,7 @@ const TurnBarShell: React.FC<{
       </p>
       <div
         aria-hidden="true"
-        className="order-1 min-w-0 flex-1 [body.ir-table-look_&]:max-[699px]:basis-full"
+        className="order-1 min-w-0 flex-1 [body.ir-table-look_&]:max-[699px]:basis-[calc(100%-134px)]"
       >
         <p
           data-testid="combat-turn-text"
@@ -196,7 +196,7 @@ export const CombatTurnBar: React.FC<CombatTurnBarProps> = ({
     >
       <div
         aria-hidden="true"
-        className="order-2 flex flex-wrap items-center gap-1.5 max-[699px]:order-3 [body.ir-table-look_&]:max-w-full [body.ir-table-look_&]:min-w-0 [body.ir-table-look_&]:flex-nowrap [body.ir-table-look_&]:overflow-x-auto"
+        className="order-2 flex flex-wrap items-center gap-1.5 max-[699px]:order-3 max-[699px]:flex-1 max-[699px]:basis-[calc(100%-80px)] [body.ir-table-look_&]:max-w-full [body.ir-table-look_&]:min-w-0 [body.ir-table-look_&]:flex-nowrap [body.ir-table-look_&]:overflow-x-auto"
       >
         {summary.actors.map((actor) => (
           <span
@@ -264,7 +264,7 @@ export const CombatTurnBar: React.FC<CombatTurnBarProps> = ({
         <button
           type="button"
           onClick={onOpenMap}
-          className="order-4 hidden rounded-md border border-infinite-gold/30 bg-white/[0.03] px-3 py-1.5 text-sm font-medium text-infinite-gold/90 hover:bg-infinite-gold/10 max-[699px]:inline-flex"
+          className="order-4 hidden min-h-11 shrink-0 items-center rounded-md border border-infinite-gold/30 bg-white/[0.03] px-3 py-1.5 text-sm font-medium text-infinite-gold/90 hover:bg-infinite-gold/10 max-[699px]:inline-flex"
         >
           Map
         </button>

@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useCharacterSelection } from '@/features/campaign/hooks/use-character-selection';
+import { ContinueOrStartOverDialog } from '@/pages/ContinueOrStartOverDialog';
 import { SavedPlaythroughList } from '@/pages/SavedPlaythroughList';
 
 interface CharacterSelectionModalProps {
@@ -56,6 +57,10 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
     playthroughChoices = null,
     choosePlaythrough = () => undefined,
     clearPlaythroughChoices = () => undefined,
+    continuePrompt = null,
+    continueSavedGame = () => undefined,
+    startOver = () => undefined,
+    dismissContinuePrompt = () => undefined,
   } = useCharacterSelection({
     isOpen,
     onClose,
@@ -187,10 +192,22 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
             </DialogDescription>
           </DialogHeader>
           {playthroughChoices ? (
-            <SavedPlaythroughList rows={playthroughChoices} onChoose={choosePlaythrough} />
+            <>
+              <SavedPlaythroughList rows={playthroughChoices} onChoose={choosePlaythrough} />
+              <Button type="button" variant="ghost" className="min-h-11" onClick={startOver}>
+                Start over
+              </Button>
+            </>
           ) : null}
         </DialogContent>
       </Dialog>
+
+      <ContinueOrStartOverDialog
+        prompt={continuePrompt}
+        onContinue={continueSavedGame}
+        onStartOver={startOver}
+        onClose={dismissContinuePrompt}
+      />
     </>
   );
 };

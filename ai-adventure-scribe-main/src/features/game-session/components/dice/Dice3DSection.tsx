@@ -60,7 +60,7 @@ export const Dice3DSection: React.FC<Dice3DSectionProps> = ({
         initial="hidden"
         animate="visible"
         exit="hidden"
-        className="mb-3 rounded-lg overflow-hidden border border-[rgba(213,176,112,0.25)] [body.ir-table-look_&]:bg-[radial-gradient(#5e1a20,#2a0a0d)]"
+        className="-mx-3 mb-3 rounded-lg overflow-hidden border border-[rgba(213,176,112,0.25)] [body.ir-table-look_&]:bg-[radial-gradient(#5e1a20,#2a0a0d)]"
       >
         <PhysicsDiceBox
           result={result}
