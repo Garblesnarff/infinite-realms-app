@@ -271,7 +271,6 @@ export const useMessageHandlerLogic = ({
   const {
     handleSendMessage: queuedHandleSendMessage,
     isSending,
-    isSendingRef,
     actualSendMessageRef,
   } = useMessageSendQueue();
 
@@ -319,7 +318,7 @@ export const useMessageHandlerLogic = ({
   const handleSendMessage = React.useCallback(
     async (input: string, context?: MessageSendContext): Promise<void> => {
       // #144: some sends never reach the turn queue. A send queued behind a turn waits.
-      if (!isSendingRef.current) clearEngineLinesPreview();
+      if (!isSending) clearEngineLinesPreview();
       const saved = [...messagesRef.current]
         .reverse()
         .find((message) => message.sender === 'player');
@@ -501,7 +500,7 @@ export const useMessageHandlerLogic = ({
       setRetryInFlight(true);
       return sending;
     },
-    [queuedHandleSendMessage, gameState.isInCombat, sessionId, sendMessage],
+    [queuedHandleSendMessage, isSending, gameState.isInCombat, sessionId, sendMessage],
   );
 
   React.useEffect(() => subscribeToNetworkRetry(setIsReconnecting), []);
@@ -908,7 +907,7 @@ export const useMessageHandlerLogic = ({
       // so the turn is one row whichever side writes it and a dead tab cannot lose the reply.
       let dmMessageId: string = crypto.randomUUID();
       reservedDmRowId = dmMessageId;
-      const showEngineNotice = (notice: LocalNotice): void => {
+      const showEngineNotice = (notice: LocalNotice, carriesEngineLines?: boolean): void => {
         if (attackNoticesReplaceStatus && attackPhase) {
           setAttackPhase(null);
         }
@@ -925,7 +924,7 @@ export const useMessageHandlerLogic = ({
                 ...(notice.cards ? { engineCards: notice.cards } : {}),
               },
             };
-            return sendMessage(notice.carriesEngineLines ? replacingEngineLinesPreview(row) : row);
+            return sendMessage(carriesEngineLines ? replacingEngineLinesPreview(row) : row);
           },
           abortController.signal,
         );

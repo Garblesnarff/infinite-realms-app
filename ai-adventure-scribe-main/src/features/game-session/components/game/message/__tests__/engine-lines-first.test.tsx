@@ -335,6 +335,29 @@ describe('the engine result shows before the narration returns (#144)', () => {
     );
   });
 
+  it('keeps one line when the reply waits on a roll and the lines are saved on their own', async () => {
+    getAIResponse.mockImplementation(async (...args: any[]) => {
+      const onEngineNotice = args[6];
+      const reply = await fightTurn()(...args);
+      const [block] = reply.context.combatEngineBlocks as any[];
+      onEngineNotice({ text: block.lines.join(), persist: true, cards: block.cards }, true);
+      return { text: NARRATION, sender: 'dm', context: {} };
+    });
+    const client = await mount();
+    const { narration, turn } = await sendAndWaitForLine();
+
+    await finish(narration, turn, client);
+    await waitFor(() => expect(server.rows).toHaveLength(3));
+    await act(async () => {
+      await client.invalidateQueries();
+    });
+    expect(engineRows(shown.messages)).toEqual([expect.objectContaining({ sender: 'system' })]);
+    expect(shown.messages.every((m) => !String(m.id).startsWith('engine-lines-preview'))).toBe(
+      true,
+    );
+    expectOneLineThroughout();
+  });
+
   it('replaces the preview when a second one is announced', async () => {
     const client = await mount();
     const { narration, turn } = await sendAndWaitForLine();
