@@ -12,7 +12,7 @@ process.env.WORKOS_API_KEY ??= 'test-workos-api-key';
 process.env.WORKOS_CLIENT_ID ??= 'test-workos-client-id';
 
 import { afterAll, beforeAll, expect, mock, test } from 'bun:test';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import {
   closeRealDb,
@@ -626,6 +626,17 @@ describeWithDb('journal facts route (#318)', () => {
           );
       }
       expect(await journal()).toEqual(JOURNAL_PLACES_WIRE);
+
+      // A database error in the places read leaves the Journal open with its memory rows. Only
+      // that read uses story_map_places, so hiding the table breaks it and nothing else.
+      await database.execute(sql`ALTER TABLE story_map_places RENAME TO story_map_places_hidden`);
+      try {
+        const answer = await journalRequest(mine, USER_ID);
+        expect(answer.status).toBe(200);
+        expect(await answer.json()).toEqual({ facts: JOURNAL_PLACES_WIRE.facts, places: [] });
+      } finally {
+        await database.execute(sql`ALTER TABLE story_map_places_hidden RENAME TO story_map_places`);
+      }
 
       // Another hero of the same campaign has no progress of their own.
       const [{ id: bobs }] = await database
