@@ -67,8 +67,23 @@ for (const { width, height, phone } of [
         }),
       );
     const seen = JSON.stringify(controls);
-    // Logo, Home, Characters, Upgrade, Account, Sign Out and three speeds.
-    expect(controls, seen).toHaveLength(9);
+    // The Vite dev server adds "Blog Admin" (use-blog-role.ts makes each signed-in user an admin
+    // when import.meta.env.DEV is true), so name what must be there and measure all that is there.
+    for (const name of [
+      'Infinite Realms',
+      'Home',
+      'Characters',
+      'Upgrade',
+      'Account',
+      'Sign Out',
+      '0.75×',
+      '1×',
+      '1.25×',
+    ])
+      expect(
+        controls.map((control) => control.name?.trim()),
+        seen,
+      ).toContain(name);
     for (const control of controls) {
       expect(control.left, seen).toBeGreaterThanOrEqual(0);
       expect(control.right, seen).toBeLessThanOrEqual(width);
