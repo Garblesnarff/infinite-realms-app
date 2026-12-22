@@ -153,6 +153,13 @@ alarm "$D"
 expect "no log: exit 0 and says so" test "$RC" = 0 -a -n "$(grep 'no readable log' "$D/out")"
 expect "no log: no alert" test "$(alerts "$D")" = 0
 
+D="$TMP/scanner-only"; mkdir -p "$D"
+for i in $(seq 10 29); do line 02:$i:00 GET /v10/config.json 404; done > "$D/access.log"
+alarm "$D"
+expect "scanner only: no page" test "$(alerts "$D")" = 0
+expect "scanner only: no issue comment" test ! -s "$D/gh.log"
+expect "scanner only: one summary" test "$(grep -cF '20 non-API requests refused' "$D/out")" = 1
+
 # 10. 4xx rate (#350): >= 90% 4xx of >= 20 calls in 24 h fires once a day; less does not.
 C1=/v1/characters/e735db3c-809b-465a-8bd1-2a51c32f6b04/spells
 C2=/v1/characters/75fddc00-862c-4a8b-a8d0-4e630aae61ec/spells
@@ -168,6 +175,9 @@ D="$TMP/rate"; mkdir -p "$D"
   # 20 calls, 17 x 401: 85%, under the rate.
   for i in $(seq 10 26); do line 01:$i:00 POST /v1/auth/refresh 401; done
   for i in 27 28 29; do line 01:$i:00 POST /v1/auth/refresh 200; done
+  for i in $(seq 10 29); do line 02:$i:00 GET /.env 404; done
+  line 02:00:00 GET /.git/config 403
+  line 02:00:00 GET /config.js 200
   # 20 smoke calls, all 400: not counted.
   for i in $(seq 30 49); do line 02:$i:00 GET /v1/smoke-only 400 "$SMOKE_UA"; done
 } > "$D/access.log"
@@ -179,6 +189,8 @@ expect "rate: not 'in the last 15m' (no window alarm fired)" bash -c "! grep -qF
 expect "rate: under the call floor is quiet" bash -c "! grep -qF '/v1/blog/missing' '$D/alerts.log'"
 expect "rate: 85% is quiet" bash -c "! grep -qF '/v1/auth/refresh' '$D/alerts.log'"
 expect "rate: smoke calls are not counted" bash -c "! grep -qF '/v1/smoke-only' '$D/alerts.log'"
+expect "rate: scanners summarized once" test "$(grep -cF '21 non-API requests refused' "$D/gh.log")" = 1
+expect "rate: scanner paths omitted" bash -c '! grep -Eq "\.env|\.git/config|config.js" "$1"' _ "$D/gh.log"
 expect "rate: one comment, names the route" grep -qF -- '- `POST /v1/characters/:id/spells`: 18/20×4xx in 24h' "$D/gh.log"
 expect "rate: no raw character id leaves the box" bash -c "! grep -q e735db3c '$D/alerts.log' '$D/gh.log'"
 # Half an hour later the route is still at 90%+: no second alert inside the day.
