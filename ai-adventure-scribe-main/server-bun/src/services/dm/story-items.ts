@@ -16,10 +16,13 @@
 import { ownedSessionCharacter } from './dm-feature-gate.js';
 import {
   ensureGoldNotices,
+  GOLD_CAPPED,
+  GOLD_EVENTS,
   GOLD_MOVED,
   GOLD_REFUSED,
   goldAmount,
   MAX_GOLD,
+  MAX_GOLD_GAIN,
   splitGold,
 } from './story-gold.js';
 import { playerMessage } from './story-spell-slots.js';
@@ -54,7 +57,7 @@ function validItems(items: unknown): items is StoryItemChange[] {
     if (!Number.isInteger(c.quantity) || c.quantity < 1) return false;
     // #2136: 99 is the limit for things. A 100 gp reward is coins, and is one line.
     const gold = goldAmount(c);
-    if (gold === null ? c.quantity > 99 : gold < 1 || gold > MAX_GOLD) return false;
+    if (gold === null ? c.quantity > 99 : gold < 1 || !Number.isSafeInteger(gold)) return false;
     return c.change === 'gain' || c.change === 'lose';
   });
 }
@@ -69,6 +72,8 @@ export async function applyStoryItemsOnce(input: {
   /** The player message's created_at (the server clock), retained for legacy markers. */
   playerMessageAt: Date;
   items: StoryItemChange[];
+  /** Told the purse as the locked row holds it when this call is done. */
+  onPurse?: (purse: number) => void;
 }): Promise<'applied' | 'already_applied'> {
   const { db } = await import('../../../../db/client');
   const { and, eq, inArray, or, sql } = await import('drizzle-orm');
@@ -129,7 +134,8 @@ export async function applyStoryItemsOnce(input: {
     // same reply. A payment larger than the purse moves nothing, and stays refused on Retry.
     let purse = locked.gold ?? 0;
     for (const change of ['gain', 'lose'] as const) {
-      const amount = gold[change];
+      const capped = change === 'gain' && gold.gain > MAX_GOLD_GAIN;
+      const amount = capped ? MAX_GOLD_GAIN : gold[change];
       if (amount === 0) continue;
       const [marked] = await tx
         .select({ id: storyItemEvents.id })
@@ -137,15 +143,15 @@ export async function applyStoryItemsOnce(input: {
         .where(
           and(
             thisTurn,
-            inArray(storyItemEvents.itemName, [GOLD_MOVED, GOLD_REFUSED]),
+            inArray(storyItemEvents.itemName, GOLD_EVENTS),
             eq(storyItemEvents.change, change),
           ),
         )
         .limit(1);
       if (marked) continue;
       const refused = change === 'lose' && amount > purse;
-      if (!(await claimEvent(refused ? GOLD_REFUSED : GOLD_MOVED, change, amount, GOLD_MOVED)))
-        continue;
+      const event = refused ? GOLD_REFUSED : capped ? GOLD_CAPPED : GOLD_MOVED;
+      if (!(await claimEvent(event, change, amount, GOLD_MOVED))) continue;
       anyApplied = true;
       if (refused) continue;
       purse = change === 'gain' ? Math.min(MAX_GOLD, purse + amount) : purse - amount;
@@ -159,6 +165,7 @@ export async function applyStoryItemsOnce(input: {
           ),
         );
     }
+    input.onPurse?.(purse);
     // FIX round 3: two gain lines for the same item in one reply must both count.
     // Sum duplicate (name, change) lines before applying, so one idempotency
     // marker covers the total instead of the second line being skipped as a retry.
@@ -365,6 +372,7 @@ export async function applyStoryItems(input: {
   // No saved player message, no key to apply once against: the turn answers nothing the player did.
   else if (!message?.createdAt) outcome = 'no_player_message';
   else {
+    let purse: number | undefined;
     outcome = await applyStoryItemsOnce({
       characterId: character.id,
       userId,
@@ -372,13 +380,17 @@ export async function applyStoryItems(input: {
       dialogueId: input.dialogueId ?? message.id,
       playerMessageAt: message.createdAt,
       items: input.items,
+      onPurse: (gold) => {
+        purse = gold;
+      },
     });
-    if (input.items.some((item) => goldAmount(item) !== null)) {
+    if (purse !== undefined && input.items.some((item) => goldAmount(item) !== null)) {
       await ensureGoldNotices({
         sessionId,
         userId,
         characterId: character.id,
         playerMessageAt: message.createdAt,
+        purse,
       });
     }
   }
