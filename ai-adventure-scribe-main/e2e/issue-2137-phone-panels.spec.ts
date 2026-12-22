@@ -195,7 +195,8 @@ for (const { width, height } of phones) {
       'Reedhaven',
       'The Lowmarsh',
     ]);
-    for (const { px } of names) expect(px, JSON.stringify(names)).toBeGreaterThanOrEqual(12);
+    // 12 px, but for the last decimals of the drawing's scale.
+    for (const { px } of names) expect(px, JSON.stringify(names)).toBeCloseTo(12, 2);
 
     // Escape closes the map and gives focus back to the plaque, which was hidden meanwhile (§9).
     await page.keyboard.press('Escape');
@@ -219,6 +220,60 @@ for (const { width, height } of phones) {
     expect((await boxOf(page.locator('.ir-ts-panel--center'))).onTop).toBe(true);
     await toggle.click();
     await expect(page.locator('.ir-ts-panel--right')).toBeVisible();
+  });
+}
+
+// With the keyboard open the screen is 390x500. A panel may not take the chat box or Send away.
+for (const { panel, query, fight } of [
+  { panel: 'Journal', query: '?mode=explore', fight: false },
+  { panel: 'region map', query: '?mode=explore&map=region', fight: false },
+  { panel: 'fight board', query: '', fight: true },
+]) {
+  test(`the chat box and Send stay in reach with the ${panel} open at 390x500`, async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width: 390, height: 500 });
+    await openGame(page, query, fight);
+    const opener = {
+      Journal: page.getByRole('button', { name: 'Journal', exact: true }).first(),
+      'region map': page.getByTestId('place-plaque'),
+      'fight board': page
+        .getByTestId('combat-turn-bar')
+        .getByRole('button', { name: 'Map', exact: true }),
+    }[panel]!;
+    await opener.click({ timeout: 120_000 });
+    const sheet = page.locator(
+      "[data-testid='rail-over-story'], #story-map-sheet, #tactical-map-sheet",
+    );
+    await expect(sheet).toBeVisible();
+    // Send takes a tap only when there is a line to send.
+    await page.getByRole('textbox').last().fill('I hold my ground.');
+    await settle(page);
+    const boxes = {
+      story: await boxOf(page.getByTestId('story-box')),
+      sheet: await boxOf(sheet),
+      text: await boxOf(page.getByRole('textbox').last()),
+      send: await boxOf(page.getByRole('button', { name: 'Send message' })),
+    };
+    const seen = JSON.stringify(boxes);
+    for (const control of [boxes.text, boxes.send]) {
+      expect(control.onTop, seen).toBe(true);
+      expect(control.top, seen).toBeGreaterThanOrEqual(boxes.sheet.bottom - 1);
+      expect(control.bottom, seen).toBeLessThanOrEqual(500);
+    }
+    expect(boxes.send.height, seen).toBeGreaterThanOrEqual(44);
+    if (panel === 'Journal') {
+      // The newest lines of the story show above the Journal.
+      expect(boxes.sheet.top - boxes.story.top, seen).toBeGreaterThanOrEqual(48);
+    } else {
+      // A map covers the story box on every phone; one tap brings the story back.
+      const close = sheet.getByRole('button', { name: 'Close map' });
+      expect((await boxOf(close)).onTop, seen).toBe(true);
+      await close.click();
+      await expect(sheet).toHaveCount(0);
+      expect((await boxOf(page.getByTestId('story-box'))).onTop).toBe(true);
+    }
   });
 }
 
