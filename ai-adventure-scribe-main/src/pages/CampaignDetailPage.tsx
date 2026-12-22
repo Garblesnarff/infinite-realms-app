@@ -970,7 +970,7 @@ const CampaignDetailPage: React.FC = () => {
         <div
           role="status"
           aria-live="polite"
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-[rgba(4,7,13,.8)]"
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-[rgb(4,7,13)]"
         >
           <div className="flex gap-2" aria-hidden="true">
             <span className="h-2.5 w-2.5 rounded-full bg-infinite-gold animate-bounce" />

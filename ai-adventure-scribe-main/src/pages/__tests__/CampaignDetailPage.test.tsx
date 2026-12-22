@@ -1131,6 +1131,9 @@ describe('CampaignDetailPage heroes (#89)', () => {
     expect(await screen.findByText('Starting your adventure')).toBeInTheDocument();
     expect(screen.getByText('Setting up The Eternal Feast for Bram…')).toBeInTheDocument();
     expect(screen.getByText('Play as Mira')).toBeDisabled();
+    // #2136: solid, so the hero cards do not show through the words.
+    const overlay = screen.getByText('Starting your adventure').closest('[role="status"]');
+    expect(overlay).toHaveClass('fixed', 'inset-0', 'bg-[rgb(4,7,13)]');
     release({ id: 'char9' });
     expect(await screen.findByText('game page')).toBeInTheDocument();
   });
