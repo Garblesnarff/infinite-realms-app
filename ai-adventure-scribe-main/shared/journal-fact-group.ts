@@ -685,7 +685,7 @@ export function joinJournalPlaces<T extends { content: string }>(
     if (!entry) {
       rest.push(fact);
     } else if (
-      placeMatchKey(fact.content.replace(/[.!\s]+$/u, '')) !== placeMatchKey(entry.place.name)
+      placeMatchKey(fact.content.replace(/[.,;:!?\s]+$/u, '')) !== placeMatchKey(entry.place.name)
     ) {
       entry.facts.push(fact);
     }

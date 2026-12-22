@@ -678,6 +678,7 @@ describe('joinJournalPlaces (#2079)', () => {
   it.each([
     ['The Archive', 'Archive'],
     ['The Archive', 'the archive.'],
+    ['The Archive', 'Archive?'],
     ['The Ironworks', 'The iron works'],
     ['Rest Hollow', 'Rest-Hollow'],
   ])('%j drops a row that is only its name: %j', (name, content) => {
