@@ -203,3 +203,39 @@ for (const { width, height } of widths) {
     }
   });
 }
+
+// #1973 (phone walk): the Table controls panel hung from the gear, which is not at the right edge
+// on a phone, so the left ends of its buttons were outside the screen.
+for (const { width, height } of [
+  { width: 390, height: 844 },
+  { width: 360, height: 740 },
+]) {
+  test(`#1973 the Table controls menu is whole inside the screen at ${width}px`, async ({
+    page,
+  }) => {
+    // The fixture mounts the whole game screen; see table-game-layout.spec.ts for the timeout.
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width, height });
+    await stubSession(page);
+    await page.goto(new URL('/e2e/table-game-layout.html', layoutUrl).toString());
+    await expect(page.getByTestId('story-box')).toBeVisible();
+    await page.locator('summary[aria-label="Table controls"]').click();
+    await expect(page.getByRole('button', { name: 'Open Tracker', exact: true })).toBeVisible();
+    const boxes = await page.evaluate(() => {
+      const panel = document.querySelector('summary[aria-label="Table controls"] + div')!;
+      return [panel, ...panel.querySelectorAll('button')].map((el) => {
+        const r = el.getBoundingClientRect();
+        const text = (el.textContent ?? '').trim().slice(0, 30);
+        return { text, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      });
+    });
+    // The panel, and at least the side-panel, Chronicle and tracker buttons in it.
+    expect(boxes.length).toBeGreaterThan(4);
+    for (const box of boxes) {
+      expect(box.left, JSON.stringify(box)).toBeGreaterThanOrEqual(0);
+      expect(box.right, JSON.stringify(box)).toBeLessThanOrEqual(width);
+      expect(box.top, JSON.stringify(box)).toBeGreaterThanOrEqual(0);
+      expect(box.bottom, JSON.stringify(box)).toBeLessThanOrEqual(height);
+    }
+  });
+}
