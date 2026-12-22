@@ -4,6 +4,7 @@ import React, { useMemo, useEffect, useRef } from 'react';
 import { formatNarrative } from './formatNarrative';
 import { prepareChatDisplayText } from './prepare-chat-display-text';
 import { MessageAssetDisplay } from './MessageAssetDisplay';
+import { findNamedNpcs } from './named-npcs';
 import { NpcRollSummary } from './NpcRollSummary';
 import { SceneImageBand } from './SceneImageBand';
 import { MessageVoicePlayer } from './MessageVoicePlayer';
@@ -161,6 +162,18 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
       return place ? [{ type: 'location', key: place.key }] : [];
     }, [mapPlaceName, locations]);
 
+    // Cards below the message: what the DM tagged, then every NPC the text names (#2135).
+    const cardTags = useMemo(() => {
+      const tagged = assetTags.filter((tag) => tag.type !== 'location' && tag.type !== 'scene');
+      const taggedKeys = new Set(
+        tagged.map((tag) => getAsset(tag.type, tag.key)?.key).filter(Boolean),
+      );
+      const named = findNamedNpcs(cleanContent, assets)
+        .filter((npc) => !taggedKeys.has(npc.key))
+        .map((npc) => ({ type: npc.type, key: npc.key }));
+      return [...tagged, ...named];
+    }, [assetTags, cleanContent, assets, getAsset]);
+
     // Shared candidate list for both the scene band and the background effect,
     // so the two cannot drift: explicit tags, then the official context
     // location, then a place named in the prose. The band puts the story map's
@@ -178,15 +191,15 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
     // named instead of being re-labelled with the current place, and the
     // latest reply keeps its band while a player reply below it awaits a
     // DM response.
-    // #1953 item 4: for the newest message the order is an explicit tag, then the hero's
-    // current place on the story map, then the list above (context location, then the place
+    // #2135: for the newest message the order is the hero's current place on the story map
+    // (the place the header shows), then an explicit tag, then the list above (context location, then the place
     // named last in the prose), then the last image. A step with no image passes to the next,
     // so the band is never emptied where it had an image.
     const sceneArt =
       isLastInGroup && imageUrl
         ? { url: imageUrl, caption: 'Scene' }
         : ((mapPlaceTag.length > 0
-            ? (pickSceneArt(assetTags, getAsset) ?? pickSceneArt(mapPlaceTag, getAsset))
+            ? (pickSceneArt(mapPlaceTag, getAsset) ?? pickSceneArt(assetTags, getAsset))
             : null) ??
           pickSceneArt(candidateTags, getAsset) ??
           (isLatestDmMessage && lastSceneArtUrl
@@ -405,11 +418,7 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
 
           {/* Campaign asset tiles (the scene art is shown above the story text) */}
           {/* Places and scenes are shown by the band above the text, so they are not repeated here. */}
-          <MessageAssetDisplay
-            assetTags={assetTags.filter((tag) => tag.type !== 'location' && tag.type !== 'scene')}
-            getAsset={getAsset}
-            className="mt-4"
-          />
+          <MessageAssetDisplay assetTags={cardTags} getAsset={getAsset} className="mt-4" />
 
           {Array.isArray(message.context?.handouts) && message.context.handouts.length > 0 && (
             <div className="mt-4 space-y-3">

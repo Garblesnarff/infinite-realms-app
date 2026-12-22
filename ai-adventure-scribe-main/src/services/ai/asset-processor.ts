@@ -49,6 +49,10 @@ const STOP_WORDS = new Set([
   'to',
   'from',
   'with',
+  // Descriptors, not names: "Little" alone must not tag "Little Fig" (#2135).
+  'little',
+  'old',
+  'young',
 ]);
 
 /**
@@ -348,7 +352,10 @@ export function normalizePcName(value: string): string {
  * NPC chunk row) gets the same marking so the DM never introduces the PC as
  * a separate NPC.
  */
-function isPlayerCharacterAsset(assetName: string, playerCharacterName: string | undefined): boolean {
+function isPlayerCharacterAsset(
+  assetName: string,
+  playerCharacterName: string | undefined,
+): boolean {
   if (!playerCharacterName) return false;
   const pc = normalizePcName(playerCharacterName);
   return pc.length > 0 && normalizePcName(assetName) === pc;
@@ -447,12 +454,12 @@ INCORRECT: "As you enter, Elara greets you [ASSET:npc:elara]."
 </MANDATORY_REQUIREMENT>
 
 ${assets
-    .map((a) =>
-      isPlayerCharacterAsset(a.name, playerCharacterName)
-        ? `- ${a.name} [ASSET:${a.type}:${a.key}] — THIS IS THE PLAYER'S OWN CHARACTER. Do NOT introduce them as an NPC; use this tag when the narration refers to the player.`
-        : `- ${a.name} [ASSET:${a.type}:${a.key}]`,
-    )
-    .join('\n')}
+  .map((a) =>
+    isPlayerCharacterAsset(a.name, playerCharacterName)
+      ? `- ${a.name} [ASSET:${a.type}:${a.key}] — THIS IS THE PLAYER'S OWN CHARACTER. Do NOT introduce them as an NPC; use this tag when the narration refers to the player.`
+      : `- ${a.name} [ASSET:${a.type}:${a.key}]`,
+  )
+  .join('\n')}
 </available_visual_assets>`;
 
   return prompt;

@@ -179,17 +179,17 @@ describe('#1953 item 4: the newest scene band follows the hero on the story map'
     expect(fetchWithAuth).toHaveBeenCalledWith(`/v1/story-map/${CAMPAIGN}?character=${HERO}`);
   });
 
-  it('an explicit tag in the reply still wins over the map place', async () => {
+  it('the map place, which the header shows, wins over a tag for another place (#2135)', async () => {
     act(() => setSessionStoryMapCampaign(CAMPAIGN, HERO));
     render(scene(dm('dm-tag', `${lookAround} [ASSET:location:the-wind-tunnels]`, true)));
     await settle();
     await waitFor(() =>
-      expect(screen.getByRole('img', { name: 'The Wind-Tunnels' })).toHaveAttribute(
+      expect(screen.getByRole('img', { name: 'Base Camp Alpha' })).toHaveAttribute(
         'src',
-        'tunnels.png',
+        'camp.png',
       ),
     );
-    expect(screen.queryByRole('img', { name: 'Base Camp Alpha' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'The Wind-Tunnels' })).not.toBeInTheDocument();
   });
 
   it('with no story map, the band is what it was: the place named last in the prose', async () => {

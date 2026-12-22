@@ -56,22 +56,30 @@ export const AssetCard: React.FC<{
 }> = ({ asset, onClick }) => {
   const [imageLoaded, setImageLoaded] = React.useState(false);
   const [imageError, setImageError] = React.useState(false);
+  const hasArt = Boolean(asset.imageUrl) && !imageError;
+  // An NPC and a pregen the hero did not pick are both people in the story (#2135).
+  const kind = asset.type === 'npc' ? 'character' : asset.type;
+  const Frame = hasArt ? 'button' : 'div';
   return (
-    <button
-      type="button"
-      onClick={onClick}
+    <Frame
+      {...(hasArt
+        ? {
+            type: 'button' as const,
+            onClick,
+            title: `Click to view ${asset.name}`,
+            'aria-label': `View ${asset.name}`,
+          }
+        : { role: 'group', 'aria-label': `${asset.name}, no picture` })}
       className={cn(
         'group relative flex flex-col items-center gap-2 p-3 rounded-xl',
         'bg-gradient-to-br border backdrop-blur-sm transition-all duration-200 hover:scale-105 hover:shadow-xl',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500/50 focus-visible:scale-105 focus-visible:shadow-xl',
-        'cursor-pointer',
+        hasArt ? 'cursor-pointer' : 'cursor-default hover:scale-100',
         getAssetGradient(asset.type),
       )}
-      title={`Click to view ${asset.name}`}
-      aria-label={`View ${asset.name}`}
     >
       <div className="relative w-24 h-24 rounded-lg overflow-hidden bg-black/30 shadow-inner">
-        {asset.imageUrl && !imageError ? (
+        {hasArt ? (
           <>
             {!imageLoaded && (
               <div className="absolute inset-0 flex items-center justify-center">
@@ -79,7 +87,7 @@ export const AssetCard: React.FC<{
               </div>
             )}
             <img
-              src={asset.imageUrl}
+              src={asset.imageUrl ?? undefined}
               alt={asset.name}
               className={cn(
                 'w-full h-full object-cover transition-opacity duration-300',
@@ -93,15 +101,19 @@ export const AssetCard: React.FC<{
             </div>
           </>
         ) : (
-          <div className="absolute inset-0 flex items-center justify-center text-white/40">
+          <div
+            data-testid="asset-card-empty"
+            className="absolute inset-1 flex flex-col items-center justify-center gap-1 rounded-md border border-dashed border-white/25 text-white/50"
+          >
             {getAssetIcon(asset.type)}
+            <span className="ir-text-min">No picture</span>
           </div>
         )}
       </div>
       <div className="text-center max-w-[100px]">
         <div className="text-sm font-medium text-white/90 truncate">{asset.name}</div>
-        <div className="ir-text-min text-white/50 uppercase tracking-wider">{asset.type}</div>
+        <div className="ir-text-min text-white/50 uppercase tracking-wider">{kind}</div>
       </div>
-    </button>
+    </Frame>
   );
 };

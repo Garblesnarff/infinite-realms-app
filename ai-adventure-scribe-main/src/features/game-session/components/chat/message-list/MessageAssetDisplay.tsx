@@ -37,13 +37,13 @@ export const MessageAssetDisplay: React.FC<MessageAssetDisplayProps> = ({
 }) => {
   const [expandedAsset, setExpandedAsset] = React.useState<CampaignAsset | null>(null);
 
-  // Resolve asset tags to actual assets (filter out those without images)
+  // Resolve asset tags to assets. One with no art still gets its card (#2135).
   const resolvedAssets = React.useMemo(() => {
     const assets: CampaignAsset[] = [];
 
     for (const tag of assetTags) {
       const asset = getAsset(tag.type, tag.key);
-      if (asset && asset.imageUrl) {
+      if (asset) {
         assets.push(asset);
       }
     }
@@ -51,7 +51,7 @@ export const MessageAssetDisplay: React.FC<MessageAssetDisplayProps> = ({
     return assets;
   }, [assetTags, getAsset]);
 
-  // Nothing to show: no tagged asset has an image.
+  // Nothing to show: no tag names a known asset.
   const hasAssets = resolvedAssets.length > 0;
   if (!hasAssets) {
     return null;

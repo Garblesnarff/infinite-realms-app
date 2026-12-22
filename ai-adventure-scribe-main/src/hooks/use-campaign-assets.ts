@@ -77,8 +77,7 @@ export function useCampaignAssets(
             .from('campaign_chunks')
             .select('entity_name, chunk_type, metadata')
             .eq('campaign_id', campaignId)
-            .not('entity_name', 'is', null)
-            .not('metadata->image_url', 'is', null),
+            .not('entity_name', 'is', null),
           supabase
             .from('starter_campaigns')
             .select('title, cover_image_url, banner_image_url')
@@ -109,7 +108,10 @@ export function useCampaignAssets(
             const metadata = chunk.metadata as Record<string, unknown> | null;
             const imageUrl = metadata?.image_url as string | undefined;
 
-            if (imageUrl && chunk.entity_name) {
+            // A principal NPC or an item with no art is still loaded, so it gets the
+            // empty card (#2135). Other rows are only useful with a picture.
+            const keepWithoutArt = ['npc_tier1', 'item'].includes(chunk.chunk_type as string);
+            if ((imageUrl || keepWithoutArt) && chunk.entity_name) {
               // Map chunk_type to asset type
               let assetType: CampaignAsset['type'];
               const chunkType = chunk.chunk_type as string;
@@ -134,7 +136,7 @@ export function useCampaignAssets(
                 type: assetType,
                 key: generateAssetKey(chunk.entity_name),
                 name: chunk.entity_name,
-                imageUrl,
+                imageUrl: imageUrl ?? null,
                 description: metadata?.description as string | undefined,
               });
             }

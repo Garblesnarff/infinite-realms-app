@@ -9,7 +9,7 @@ import type { CampaignAsset } from '@/hooks/use-campaign-assets';
 // below replaces one test of the original #2256 suite, so the history of what the card did stays
 // checked. Mapping: the first test became "no Generate / Scene card for untagged messages";
 // the second became "no reveal step"; the third became "no card while generating or failed";
-// the fourth became "no View generated scene card"; the fifth became "renders nothing without an image".
+// the fourth became "no View generated scene card"; the fifth is now "the empty card" (#2135).
 
 const tavern: CampaignAsset = {
   type: 'location',
@@ -59,9 +59,11 @@ describe('MessageAssetDisplay after the scene card was removed (#1236 D; was #22
     expect(screen.queryByRole('button', { name: 'Show scene art' })).toBeNull();
   });
 
-  it('renders nothing when no tagged asset has an image', () => {
-    const { container } = renderDisplay(() => ({ ...tavern, imageUrl: null }));
+  it('shows the empty card, with nothing to open, for a tagged asset with no image (#2135)', () => {
+    renderDisplay(() => ({ ...tavern, imageUrl: null }));
 
-    expect(container).toBeEmptyDOMElement();
+    expect(screen.getByRole('group', { name: 'The Tavern, no picture' })).toBeInTheDocument();
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });
