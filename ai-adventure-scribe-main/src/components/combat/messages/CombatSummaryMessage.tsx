@@ -22,10 +22,29 @@ export interface CombatSummaryProps {
   timestamp?: string;
 }
 
+type CombatHit = NonNullable<CombatSummaryProps['summary']['hits']>[number];
+
+/** Every round from the first to the last, in order, so a round where all attacks missed shows. */
+function hitsByRound(
+  rounds: number,
+  hits: CombatHit[],
+): Array<{ round: number; hits: CombatHit[] }> {
+  const last = Math.max(rounds, ...hits.map((hit) => hit.round));
+  return Array.from({ length: last }, (_, index) => ({
+    round: index + 1,
+    hits: hits.filter((hit) => hit.round === index + 1),
+  }));
+}
+
 export const CombatSummaryMessage: React.FC<CombatSummaryProps> = React.memo(
   ({ summary, timestamp }) => {
+    const hits = summary.hits ?? [];
+    const foeDamage = hits
+      .filter((hit) => hit.side === 'npc')
+      .reduce((total, hit) => total + hit.damage, 0);
     return (
-      <Card className="ir-combat-summary p-4 mb-2 bg-slate-50 border-l-4 border-l-slate-500">
+      // The card is light in every theme, so its ink is dark in every theme (#2133).
+      <Card className="ir-combat-summary p-4 mb-2 bg-slate-50 text-slate-900 border-l-4 border-l-slate-500">
         <div className="flex items-center gap-2 mb-3">
           <div className="p-2 rounded-full text-white bg-slate-500">
             <Shield className="w-4 h-4" />
@@ -43,20 +62,31 @@ export const CombatSummaryMessage: React.FC<CombatSummaryProps> = React.memo(
               <strong>Rounds:</strong> {summary.rounds}
             </div>
             <div className="text-sm">
-              <strong>Total Damage:</strong> {summary.totalDamage}
+              <strong>Your side&apos;s Total Damage:</strong> {summary.totalDamage}
             </div>
-            {summary.hits && summary.hits.length > 0 && (
-              <ul className="text-sm space-y-1" aria-label="Damage by round">
-                {summary.hits.map((hit, index) => (
-                  <li key={`${hit.label}-${hit.side}-${index}`}>
-                    <span>{hit.label}</span>
-                    {' · '}
-                    {hit.side === 'player' ? 'you' : 'foe'}
-                    {' · '}
-                    {hit.damage}
-                  </li>
-                ))}
-              </ul>
+            {hits.length > 0 && (
+              <>
+                <div className="text-sm">
+                  <strong>Foes&apos; damage:</strong> {foeDamage}
+                </div>
+                <ul className="text-sm space-y-1" aria-label="Damage by round">
+                  {hitsByRound(summary.rounds, hits).map(({ round, hits: roundHits }) =>
+                    roundHits.length > 0 ? (
+                      roundHits.map((hit, index) => (
+                        <li key={`${round}-${index}`}>
+                          <span>{hit.label}</span>
+                          {` · ${hit.side === 'player' ? 'your side' : 'foes'} dealt ${hit.damage}`}
+                        </li>
+                      ))
+                    ) : (
+                      <li key={round}>
+                        <span>{`R${round}`}</span>
+                        {' · no damage'}
+                      </li>
+                    ),
+                  )}
+                </ul>
+              </>
             )}
           </div>
         </div>
@@ -74,7 +104,7 @@ export const CombatSummaryMessage: React.FC<CombatSummaryProps> = React.memo(
               <div className="flex items-center gap-4">
                 <span className="text-red-600">-{participant.damageTaken} HP</span>
                 <span className="text-green-600">+{participant.damageDealt} DMG</span>
-                <Badge variant="outline" className="text-xs">
+                <Badge variant="outline" className="text-xs text-inherit border-slate-400">
                   {participant.status}
                 </Badge>
               </div>

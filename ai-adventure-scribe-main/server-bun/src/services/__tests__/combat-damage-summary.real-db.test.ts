@@ -8,6 +8,7 @@
  * Requires TEST_DATABASE_URL or DATABASE_URL -- see fixtures/real-db.ts.
  */
 import { afterAll, beforeAll, expect, it } from 'bun:test';
+import { eq } from 'drizzle-orm';
 
 import { closeRealDb, describeWithDb, hasRealDb, realDb, testId } from './fixtures/real-db.js';
 import {
@@ -244,5 +245,51 @@ describeWithDb('combat damage summary aggregation', () => {
     expect(manager?.damageDealt).toBe(18);
     expect(manager?.damageTaken).toBe(35);
     expect(manager?.status).toBe('dead');
+  });
+
+  it('returns the hits in the order they happened (#2133)', async () => {
+    const [{ sessionId }] = await db
+      .select({ sessionId: combatEncounters.sessionId })
+      .from(combatEncounters)
+      .where(eq(combatEncounters.id, encounterId));
+    const [{ id: fightId }] = await db
+      .insert(combatEncounters)
+      .values({ sessionId, status: 'completed', currentRound: 5, currentTurnOrder: 0, version: 1 })
+      .returning({ id: combatEncounters.id });
+    const [hero, ape] = await db
+      .insert(combatParticipants)
+      .values([
+        { encounterId: fightId, name: 'Hero', participantType: 'player', turnOrder: 0 },
+        { encounterId: fightId, name: 'Ape', participantType: 'monster', turnOrder: 1 },
+      ])
+      .returning({ id: combatParticipants.id });
+    // One insert per hit, as the engine writes them.
+    for (const [roundNumber, source, target, damageAmount] of [
+      [1, ape, hero, 2],
+      [2, hero, ape, 5],
+      [2, ape, hero, 2],
+      [3, ape, hero, 1],
+      [5, hero, ape, 15],
+    ] as const) {
+      await db.insert(combatDamageLog).values({
+        encounterId: fightId,
+        participantId: target.id,
+        damageAmount,
+        damageType: 'slashing',
+        sourceParticipantId: source.id,
+        roundNumber,
+      });
+    }
+
+    const { getCombatDamageSummary } = await import('../combat/combat-damage-summary.js');
+    const summary = await getCombatDamageSummary(fightId, userId);
+    expect(summary.hits.map((hit) => [hit.label, hit.side, hit.damage])).toEqual([
+      ['R1', 'npc', 2],
+      ['R2', 'player', 5],
+      ['R2', 'npc', 2],
+      ['R3', 'npc', 1],
+      ['R5', 'player', 15],
+    ]);
+    expect(summary.totalDamage).toBe(20);
   });
 });
