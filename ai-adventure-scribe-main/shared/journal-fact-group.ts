@@ -623,3 +623,66 @@ export function groupJournalPlaces<T extends { content: string }>(
   }
   return entries;
 }
+
+/** A place this hero has visited, from the story map (#2079). */
+export interface JournalPlace {
+  key: string;
+  name: string;
+  /** The latest visit, ISO 8601. */
+  visitedAt: string;
+}
+
+export interface JournalPlacesListEntry<T> extends JournalPlaceEntry<T> {
+  /** The visited map place, or null for an entry made of memory rows only. */
+  place: JournalPlace | null;
+}
+
+/** A place name as a row may write it: with or without a leading "The" (#2079). */
+function placeMatchKey(name: string): string {
+  return journalPlaceKey(name.trim().replace(/^the\s+/iu, ''));
+}
+
+/** Punctuation that ends the name a line leads with. */
+const NAME_PUNCTUATION = /^\s*(?:$|[,.;:!?(\u2013\u2014]|-\s)/u;
+
+/**
+ * Whether the name a line leads with stops here: the line or the clause ends, or a preposition,
+ * a copula or a verb of a place follows. Another noun names something else ("Boundary Stones
+ * path"), and so does "of" ("The Gate of Basalt" is not "The Gate").
+ */
+function endsLeadingName(rest: string): boolean {
+  if (NAME_PUNCTUATION.test(rest)) return true;
+  const next = rest.match(/^\s+([\p{L}'\u2019]+)/u)?.[1].toLowerCase();
+  return (
+    !!next && next !== 'of' && (NOUN_PHRASE_BOUNDARY.has(next) || PLACE_STATEMENT_VERBS.has(next))
+  );
+}
+
+/** Whether a Places line leads with this place's name. */
+function leadsWithPlace(content: string, name: string): boolean {
+  const key = placeMatchKey(name);
+  const text = content.trim().replace(/^[\u201C"']+/, '');
+  return [...text.matchAll(/[\p{L}\p{M}\p{N}'\u2019]+/gu)].some((word) => {
+    const end = word.index + word[0].length;
+    return placeMatchKey(text.slice(0, end)) === key && endsLeadingName(text.slice(end));
+  });
+}
+
+/**
+ * The Journal's Places list (#2079): one entry per visited place, in the order given (newest
+ * visit first), holding the rows that lead with its name. Rows that name no visited place
+ * follow, grouped as {@link groupJournalPlaces} groups them.
+ */
+export function joinJournalPlaces<T extends { content: string }>(
+  places: JournalPlace[],
+  facts: T[],
+): JournalPlacesListEntry<T>[] {
+  const visited = places.map((place) => ({ place, facts: [] as T[] }));
+  const rest: T[] = [];
+  for (const fact of facts) {
+    const entry = visited.find(({ place }) => leadsWithPlace(fact.content, place.name));
+    if (entry) entry.facts.push(fact);
+    else rest.push(fact);
+  }
+  return [...visited, ...groupJournalPlaces(rest).map((entry) => ({ ...entry, place: null }))];
+}

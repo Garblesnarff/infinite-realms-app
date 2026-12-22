@@ -2,6 +2,7 @@
 /* eslint-disable max-lines */
 import { isFinishedOneShotSession } from '../../shared/one-shot-completion';
 
+import type { JournalPlace } from '../../shared/journal-fact-group';
 import type { SessionListApiRow } from '../../shared/session-list-contract';
 import type {
   CombatEntryPayload,
@@ -689,7 +690,10 @@ export const userDataApi = {
       method: 'PATCH',
       body: JSON.stringify(updates),
     }),
-  getJournalFacts: (sessionId: string): Promise<{ facts: JournalFact[] }> =>
+  /** `places` is absent from a server older than the client, during a deploy (#2079). */
+  getJournalFacts: (
+    sessionId: string,
+  ): Promise<{ facts: JournalFact[]; places?: JournalPlace[] }> =>
     request(`/v1/memories/journal?session_id=${encodeURIComponent(sessionId)}`),
   recallMemories: (sessionId: string, query: string, limit: number): Promise<any[]> =>
     request('/v1/memories/recall', {

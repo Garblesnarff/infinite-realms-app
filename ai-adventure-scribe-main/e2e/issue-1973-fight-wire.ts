@@ -44,7 +44,7 @@ const participant = (
   vitalState: 'standing',
 });
 
-const combat = {
+export const combat = {
   // currentTurnOrder 0 is the warlock's turn (turnOrder 0).
   encounter: { ...DYING_SCHOLAR_ENCOUNTER, sessionId: FIGHT_SESSION, currentRound: 1 },
   participants: [

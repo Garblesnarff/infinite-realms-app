@@ -263,7 +263,7 @@ export const CombatActionBar: React.FC<CombatActionBarProps> = ({
       role="toolbar"
       aria-label="Your actions"
       data-testid="combat-action-bar"
-      className="flex flex-wrap items-center gap-2 px-3 pt-2 [body.ir-table-look_&]:flex-nowrap [body.ir-table-look_&]:overflow-x-auto"
+      className="flex flex-wrap items-center gap-2 px-3 pt-2 max-[699px]:gap-1.5 max-[699px]:pb-1 max-[699px]:pt-1 min-[700px]:[body.ir-table-look_&]:flex-nowrap min-[700px]:[body.ir-table-look_&]:overflow-x-auto"
     >
       {raging && <Badge variant="outline">Raging</Badge>}
       <BarButton
