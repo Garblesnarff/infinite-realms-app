@@ -14,6 +14,7 @@ import { Helmet } from 'react-helmet-async';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { collapsedStory, wholePremise } from './campaign-story-preview';
+import { ContinueOrStartOverDialog } from './ContinueOrStartOverDialog';
 import {
   buildSavedPlaythroughs,
   loadPlaythroughCharacters,
@@ -192,7 +193,11 @@ const HeroCard: React.FC<HeroCardProps> = ({
         <Button
           variant="ir-gold"
           disabled={startDisabled || !nameOk}
-          onClick={() => onPlay(template, false, chosenName)}
+          onClick={(event) => {
+            // Safari does not focus a clicked button; the #2118 dialog gives focus back to it.
+            event.currentTarget.focus();
+            onPlay(template, false, chosenName);
+          }}
           className="w-full min-h-11"
         >
           {signedIn ? `Play as ${playName}` : `Sign in to play as ${playName}`}
@@ -237,9 +242,16 @@ const CampaignDetailPage: React.FC = () => {
     heroName?: string;
   } | null>(null);
   const [sessionExpired, setSessionExpired] = React.useState(false);
-  const [choices, setChoices] = React.useState<ReturnType<typeof buildSavedPlaythroughs> | null>(
-    null,
-  );
+  // The hero's living games, waiting for the player to continue one or start over (#2118).
+  const [resume, setResume] = React.useState<{
+    rows: ReturnType<typeof buildSavedPlaythroughs>;
+    template: StarterCharacterTemplate;
+    heroName?: string;
+    opener: HTMLElement | null;
+  } | null>(null);
+  const choices = resume && resume.rows.length > 1 ? resume.rows : null;
+  const continuePrompt =
+    resume && resume.rows.length === 1 ? { row: resume.rows[0], opener: resume.opener } : null;
   const [savedSessions, setSavedSessions] = React.useState<{
     key: string;
     campaignId: string;
@@ -312,6 +324,7 @@ const CampaignDetailPage: React.FC = () => {
 
   React.useEffect(() => {
     setStoryExpanded(false);
+    setResume(null);
   }, [slug]);
 
   const handleBannerImageError = (): void => {
@@ -348,6 +361,8 @@ const CampaignDetailPage: React.FC = () => {
 
       if (!campaign || startingRef.current) return;
       startingRef.current = true;
+      // Read before the button is disabled, which drops its focus.
+      const opener = document.activeElement as HTMLElement | null;
       setStartingTemplate(heroName ? { ...template, name: heroName } : template);
       setFailedStart(null);
       setSessionExpired(false);
@@ -378,13 +393,9 @@ const CampaignDetailPage: React.FC = () => {
               ...listed,
               characters: await loadPlaythroughCharacters(campaignId),
             }).filter((row) => startable.has(row.characterId));
-            setChoices(previous);
-            return;
           }
-          if (previous.length === 1) {
-            navigate(
-              `/app/game/${campaignId}?character=${previous[0].characterId}&starterCampaign=${campaign.id}`,
-            );
+          if (previous.length > 0) {
+            setResume({ rows: previous, template, heroName, opener });
             return;
           }
         }
@@ -420,6 +431,20 @@ const CampaignDetailPage: React.FC = () => {
     },
     [campaign, navigate, requestedCampaignId, slug, user],
   );
+
+  const continueGame = (choice: { campaignId: string; characterId: string }): void => {
+    if (!campaign) return;
+    setResume(null);
+    navigate(
+      `/app/game/${choice.campaignId}?character=${choice.characterId}&starterCampaign=${campaign.id}`,
+    );
+  };
+
+  const startOver = (): void => {
+    if (!resume) return;
+    setResume(null);
+    void playAs(resume.template, true, resume.heroName);
+  };
 
   const playAsRef = React.useRef(playAs);
   playAsRef.current = playAs;
@@ -909,7 +934,7 @@ const CampaignDetailPage: React.FC = () => {
       <Dialog
         open={choices !== null}
         onOpenChange={(open) => {
-          if (!open) setChoices(null);
+          if (!open) setResume(null);
         }}
       >
         <DialogContent>
@@ -920,18 +945,22 @@ const CampaignDetailPage: React.FC = () => {
             </DialogDescription>
           </DialogHeader>
           {choices ? (
-            <SavedPlaythroughList
-              rows={choices}
-              onChoose={(choice) => {
-                setChoices(null);
-                navigate(
-                  `/app/game/${choice.campaignId}?character=${choice.characterId}&starterCampaign=${campaign.id}`,
-                );
-              }}
-            />
+            <>
+              <SavedPlaythroughList rows={choices} onChoose={continueGame} />
+              <Button type="button" variant="ghost" className="min-h-11" onClick={startOver}>
+                Start over
+              </Button>
+            </>
           ) : null}
         </DialogContent>
       </Dialog>
+
+      <ContinueOrStartOverDialog
+        prompt={continuePrompt}
+        onContinue={() => continuePrompt && continueGame(continuePrompt.row)}
+        onStartOver={startOver}
+        onClose={() => setResume(null)}
+      />
 
       {/* Starting overlay */}
       {startingTemplate && (
