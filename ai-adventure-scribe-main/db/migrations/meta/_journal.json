@@ -330,6 +330,13 @@
       "when": 1796312554564,
       "tag": "0048_map_progress_per_character",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797916442279,
+      "tag": "0049_premade_levels_2083",
+      "breakpoints": true
     }
   ]
 }

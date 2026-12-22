@@ -246,6 +246,9 @@ build_replay_list() {
         # Keys story map progress by campaign and character (#1906); pinned after 0039 and
         # 0042 so both tables and their grants exist.
         0048_map_progress_per_character.sql) echo "20261203_000000	$f"; continue;;
+        # Data only (#2083): updates starter_character_templates rows, so it needs the table (20251210
+        # backfill), the spells and subclass columns, and every premade seed. Pinned after them.
+        0049_premade_levels_2083.sql) echo "20261204_000000	$f"; continue;;
         # Deliberate no-op snapshot re-baseline; safe anywhere, pinned last.
         0004_schema_baseline.sql) echo "99999999_999999	$f"; continue;;
       esac
