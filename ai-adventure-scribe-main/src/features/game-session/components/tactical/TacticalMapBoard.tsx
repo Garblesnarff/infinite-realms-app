@@ -34,16 +34,13 @@ type Props = {
 function BoardLegend({ map }: { map: TacticalMap }): JSX.Element {
   const has = (type: TacticalEntity['type']): boolean =>
     map.entities.some((entity) => entity.type === type);
-  const token = 'inline-block h-2.5 w-2.5 border';
+  const mark = 'inline-block h-2.5 w-2.5 border';
   const items = [
-    has('pc') && ['Your side', `${token} rotate-45 border-infinite-gold bg-infinite-teal`],
-    has('monster') && [
-      'Foe',
-      `${token} rounded-full border-[rgb(245,148,120)] bg-[rgb(190,72,72)]`,
-    ],
+    has('pc') && ['Your side', `${mark} rotate-45 border-infinite-gold bg-infinite-teal`],
+    has('monster') && ['Foe', `${mark} rounded-full border-[rgb(245,148,120)] bg-[rgb(190,72,72)]`],
     (has('npc') || has('object')) && [
       'Other',
-      `${token} rounded-full border-white/55 bg-infinite-purple`,
+      `${mark} rounded-full border-white/55 bg-infinite-purple`,
     ],
   ].filter((item): item is [string, string] => Boolean(item));
   return (
