@@ -45,6 +45,13 @@ export function mapRetiredSpellIdsToCanonical(spellIds: readonly string[]): stri
 
 const SPELL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Maps a spell uuid, slug or display name to its `spells` row id; undefined when no row matches. */
+async function spellRefResolver(): Promise<(ref: string) => string | undefined> {
+  const catalog = await db.select({ id: spells.id, name: spells.name }).from(spells);
+  const bySlug = new Map(catalog.map((row) => [slugForLookup(row.name ?? ''), row.id]));
+  return (ref) => (SPELL_UUID.test(ref) ? ref : bySlug.get(slugForLookup(canonicalSpellId(ref))));
+}
+
 /**
  * #1896: the client sends a spell outside its id map as the spell's slug ("longstrider"). Each
  * slug resolves to its `spells` row by name. A slug no row matches fails the save with a clear
@@ -52,10 +59,7 @@ const SPELL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
  */
 async function resolveSpellSlugs(spellIds: readonly string[]): Promise<string[]> {
   if (spellIds.every((id) => SPELL_UUID.test(id))) return [...spellIds];
-  const catalog = await db.select({ id: spells.id, name: spells.name }).from(spells);
-  const bySlug = new Map(catalog.map((row) => [slugForLookup(row.name ?? ''), row.id]));
-  const resolve = (id: string): string | undefined =>
-    SPELL_UUID.test(id) ? id : bySlug.get(slugForLookup(canonicalSpellId(id)));
+  const resolve = await spellRefResolver();
   const unknown = spellIds.filter((id) => resolve(id) === undefined);
   if (unknown.length > 0) {
     throw new TRPCError({
@@ -67,6 +71,75 @@ async function resolveSpellSlugs(spellIds: readonly string[]): Promise<string[]>
 }
 
 export class CharacterSpellService {
+  /** #2136: the sheet names a spell by its catalog slug; `character_spells` keys it by uuid. */
+  static async resolveSpellId(ref: string): Promise<string | undefined> {
+    return SPELL_UUID.test(ref) ? ref : (await spellRefResolver())(ref);
+  }
+
+  /**
+   * Prepare or unprepare one spell the character holds (#2136). The two stores change together:
+   * `character_spells.is_prepared`, and the `characters.prepared_spells` column that every
+   * reload reads. Entries for other spells stay as they are; an empty column is first filled
+   * from the rows. The caller has checked ownership.
+   */
+  static async setSpellPrepared(
+    characterId: string,
+    spellId: string,
+    isPrepared: boolean,
+  ): Promise<{ id: string; isPrepared: boolean | null } | undefined> {
+    const resolve = await spellRefResolver();
+    return db.transaction(async (tx) => {
+      // The same per-character lock as the spell save, so two toggles cannot lose one entry.
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${characterId}::text, 0))`,
+      );
+      const [updated] = await tx
+        .update(characterSpells)
+        .set({ isPrepared, updatedAt: new Date() })
+        .where(
+          and(eq(characterSpells.characterId, characterId), eq(characterSpells.spellId, spellId)),
+        )
+        .returning({ id: characterSpells.id, isPrepared: characterSpells.isPrepared });
+      if (!updated) return undefined;
+
+      const [character] = await tx
+        .select({ preparedSpells: characters.preparedSpells })
+        .from(characters)
+        .where(eq(characters.id, characterId))
+        .for('update');
+      const rows = await tx
+        .select({
+          spellId: characterSpells.spellId,
+          name: spells.name,
+          level: spells.level,
+          isPrepared: characterSpells.isPrepared,
+          isAlwaysPrepared: characterSpells.isAlwaysPrepared,
+        })
+        .from(characterSpells)
+        .innerJoin(spells, eq(characterSpells.spellId, spells.id))
+        .where(eq(characterSpells.characterId, characterId));
+
+      const stored = (character?.preparedSpells ?? '')
+        .split(',')
+        .map((ref) => ref.trim())
+        .filter(Boolean);
+      const listed = stored.length
+        ? stored
+        : rows
+            .filter((row) => row.level > 0 && row.isPrepared && !row.isAlwaysPrepared)
+            .map((row) => row.name);
+      const next = listed.filter((ref) => resolve(ref) !== spellId);
+      const name = rows.find((row) => row.spellId === spellId)?.name;
+      if (isPrepared && name) next.push(name);
+
+      await tx
+        .update(characters)
+        .set({ preparedSpells: next.join(','), updatedAt: new Date() })
+        .where(eq(characters.id, characterId));
+      return updated;
+    });
+  }
+
   /**
    * Update character spells (comma-separated text fields)
    */

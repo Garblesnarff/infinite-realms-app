@@ -1399,6 +1399,11 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
         set.status = 404;
         return { error: 'Character not found' };
       }
+      const spellId = await CharacterSpellService.resolveSpellId(params.spellId);
+      if (!spellId) {
+        set.status = 404;
+        return { error: 'Spell not found on character' };
+      }
       const [row] = await db
         .select({
           id: characterSpells.id,
@@ -1409,10 +1414,7 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
         .from(characterSpells)
         .innerJoin(spells, eq(characterSpells.spellId, spells.id))
         .where(
-          and(
-            eq(characterSpells.characterId, character.id),
-            eq(characterSpells.spellId, params.spellId),
-          ),
+          and(eq(characterSpells.characterId, character.id), eq(characterSpells.spellId, spellId)),
         );
       if (!row) {
         set.status = 404;
@@ -1467,11 +1469,11 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
         }
       }
 
-      const [updated] = await db
-        .update(characterSpells)
-        .set({ isPrepared: body.is_prepared, updatedAt: new Date() })
-        .where(eq(characterSpells.id, row.id))
-        .returning({ id: characterSpells.id, isPrepared: characterSpells.isPrepared });
+      const updated = await CharacterSpellService.setSpellPrepared(
+        character.id,
+        spellId,
+        body.is_prepared,
+      );
       if (!updated) {
         set.status = 404;
         return { error: 'Spell not found on character' };
