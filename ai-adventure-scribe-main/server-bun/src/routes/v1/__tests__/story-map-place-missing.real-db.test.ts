@@ -318,6 +318,28 @@ describeWithDb('#2100 a story turn with no place is counted', () => {
     ]);
   });
 
+  it('a count line that fails to write does not fail the turn', async () => {
+    const { heroId, sessionId } = await newGame();
+    await opening(sessionId);
+    missingLines();
+    let threw = 0;
+    routeInfo.mockImplementation((line) => {
+      if ((line as { msg?: string }).msg !== 'DM_STORY_MAP_PLACE_MISSING') return;
+      threw += 1;
+      throw new Error('log write failed');
+    });
+    try {
+      const text = "The lamps of the Sawyer's Inn glow ahead.";
+      const reply = await storyTurn(sessionId, text, undefined);
+      expect(threw).toBe(1);
+      expect(reply.text).toBe(text);
+      expect(await currentPlace(heroId)).toBe('the-old-leeds-manor');
+    } finally {
+      routeInfo.mockImplementation(() => {});
+      routeInfo.mockClear();
+    }
+  });
+
   it('a turn that sends a place, and the opening, write no count line', async () => {
     const { heroId, sessionId } = await newGame();
     await generate(
