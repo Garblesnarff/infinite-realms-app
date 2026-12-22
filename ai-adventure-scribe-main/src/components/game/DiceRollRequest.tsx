@@ -222,7 +222,7 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
                     key={`${part}-${index}`}
                     className="rounded border border-current px-2 py-1"
                   >
-                    {part}
+                    {part.replace(/(^| )-(?=\d)/, '$1−')}
                   </span>
                 ))}
                 {rollCalculation.isProficient && (

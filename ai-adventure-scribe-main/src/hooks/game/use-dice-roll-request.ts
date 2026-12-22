@@ -15,8 +15,11 @@ export { isNumericFormula };
  * typed one number and the popup asks for it as the bare die.
  */
 export interface RolledResultDetails {
-  /** The kept d20 face, before modifiers. The engine settlers consume this, never the total. */
-  naturalRoll: number;
+  /**
+   * The kept d20 face, before modifiers. The engine settlers consume this, never the total.
+   * Absent for other dice.
+   */
+  naturalRoll?: number;
   /** Every face shown by the animated roll, including a dropped advantage/disadvantage die. */
   results?: number[];
   /** Faces included in the total, used to label dropped dice in the saved message. */
@@ -183,19 +186,23 @@ export function useDiceRollRequest({ request, onResult, onRollCommit }: UseDiceR
         const rolled = result as {
           total: number;
           naturalRoll?: unknown;
-          rolls?: Array<{ value: number; useInTotal?: boolean }>;
+          rolls?: Array<{ value: number; sign?: number; useInTotal?: boolean }>;
         };
         totalResult = rolled.total;
         // The total includes the formula's modifier. An engine prompt (attack, initiative) adds
         // its own bonus to the die it gets back, so it must receive the natural face, or a
         // natural 13 at +5 resolves as 18 + 5 (#2210).
-        if (typeof rolled.naturalRoll === 'number') {
+        // #2134: other dice send their faces too, so a row can add them up. A subtracted group
+        // is left out: the faces alone would not give the sum.
+        const natural = typeof rolled.naturalRoll === 'number' ? rolled.naturalRoll : undefined;
+        const addable = rolled.rolls?.length && rolled.rolls.every((face) => face.sign !== -1);
+        if (natural !== undefined || addable) {
           const results = rolled.rolls?.map((face) => face.value);
           const keptResults = rolled.rolls
             ?.filter((face) => face.useInTotal !== false)
             .map((face) => face.value);
           details = {
-            naturalRoll: rolled.naturalRoll,
+            ...(natural !== undefined ? { naturalRoll: natural } : {}),
             // #1414 round 2 (B4): what the dice actually rolled with (captured in
             // handleAutoRoll), so the saved record names the paid advantage.
             advantage: rollAdvantageRef.current,

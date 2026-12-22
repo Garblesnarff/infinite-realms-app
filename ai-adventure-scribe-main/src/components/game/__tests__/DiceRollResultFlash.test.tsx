@@ -16,7 +16,7 @@ describe('DiceRollResultFlash', () => {
   it('signs a negative modifier (#84)', () => {
     render(<DiceRollResultFlash die={13} modifier={-1} total={12} />);
 
-    expect(screen.getByTestId('dice-roll-result')).toHaveTextContent('13 - 1 = 12');
+    expect(screen.getByTestId('dice-roll-result')).toHaveTextContent('13 − 1 = 12');
   });
 
   it('shows a zero modifier without dropping it (#84)', () => {
