@@ -722,3 +722,56 @@ body.ir-table-look .ir-table-menu-row {
   overflow-x: visible;
   row-gap: 0.5rem;
 }
+
+/* #1973: four actions in a row on a phone, so the bar takes two rows and End turn is always whole.
+   The weapon arrow keeps its own 44 px. */
+@media (max-width: 698.98px) {
+  body.ir-table-look [data-testid='combat-action-bar'] > .ir-action-card {
+    padding-inline: 6px;
+  }
+  body.ir-table-look
+    [data-testid='combat-action-bar']
+    > .ir-action-card:not([aria-label='Other weapons and targets']) {
+    flex-basis: calc(25% - 6px);
+  }
+}
+
+/* #1973: in a fight on a phone the turn bar's Map button opens the same map as the tiles row, and
+   the header lists the enemies, so the row gives its height to the story. While initiative is
+   rolled the turn bar has no Map button yet, and the row stays. */
+@media (max-width: 698.98px) {
+  body.ir-table-look:has([data-testid='combat-turn-bar'] button) [data-testid='table-phone-tiles'] {
+    display: none;
+  }
+}
+
+/* #1973: on a short phone the "Next" line gives its height to the story. The turn tokens under it
+   show the same order, and the sentence for screen readers keeps it. */
+@media (max-width: 698.98px) and (max-height: 760px) {
+  body.ir-table-look [data-testid='combat-turn-next'] {
+    display: none;
+  }
+}
+
+/* #1973: a phone with its on-screen keyboard open leaves about 500 px. The fixed rows of the game
+   screen are taller than that, so the chat box and Send went below the edge. Here the rows that
+   the player needs least while typing step aside until the keyboard closes: the character card
+   (its hit points are in the header) and, in a fight, the DM screen panels (the turn bar has the
+   turn order, the hit points and the map; the enemies' conditions come back with them). A turn
+   token (pip) is there only while someone holds a turn. The build line goes too: its 44 px tap
+   box would lie over Send when the chat box is this close to the edge. */
+@media (max-width: 698.98px) and (max-height: 600px) {
+  body.ir-table-look .ir-ts-char,
+  body.ir-table-look
+    [data-testid='table-screen-header']:has([data-testid='combat-turn-pip'])
+    .ir-ts-screen,
+  body.ir-table-look [data-testid='table-build-line'] {
+    display: none;
+  }
+  body.ir-table-look .ir-ts-composer-wrap {
+    padding-bottom: 0;
+  }
+  body.ir-table-look .ir-ts-composer-row {
+    padding-block: 6px;
+  }
+}
