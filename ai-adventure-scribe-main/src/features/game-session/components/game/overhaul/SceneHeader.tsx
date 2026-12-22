@@ -164,8 +164,10 @@ export const SceneHeader: React.FC<{
   </>
 );
 
+// #2137: on a phone the status sits over the place name. Side by side, the name had about 40 px
+// ("Old Toll Bridge" read "O…"); in its own row it has the plaque's width and up to two lines.
 const PLAQUE_CLASS =
-  'ir-ts-panel ir-ts-panel--center relative z-[1] flex min-w-0 flex-col items-center justify-center gap-1 px-3 py-2 text-center text-[#f6e3b8] max-[699px]:flex-row max-[699px]:items-baseline max-[699px]:justify-between max-[699px]:gap-2 max-[699px]:px-2 max-[699px]:py-1 xl:min-h-[170px] xl:w-[340px] xl:shrink xl:p-4';
+  'ir-ts-panel ir-ts-panel--center relative z-[1] flex min-w-0 flex-col items-center justify-center gap-1 px-3 py-2 text-center text-[#f6e3b8] max-[699px]:gap-0 max-[699px]:px-2 max-[699px]:py-1 xl:min-h-[170px] xl:w-[340px] xl:shrink xl:p-4';
 
 /**
  * The middle plaque: `EXPLORING · <place>` or the fight round. #1754: on a starter campaign it
@@ -193,9 +195,11 @@ function PlacePlaque({
   if (!onOpen) {
     return (
       <section className={PLAQUE_CLASS}>
-        <p className="ir-ts-plaque shrink-0 uppercase">{status}</p>
+        <p className="ir-ts-plaque shrink-0 uppercase max-[699px]:!py-px max-[699px]:!leading-none">
+          {status}
+        </p>
         {place && (
-          <p className="ir-ts-place ir-display min-w-0 max-w-full truncate text-lg font-black text-[#f3deb0] [text-shadow:0_0_18px_rgba(213,176,112,0.55)] max-[699px]:text-sm xl:text-[34px] xl:leading-[1.1]">
+          <p className="ir-ts-place ir-display min-w-0 max-w-full truncate text-lg font-black text-[#f3deb0] max-[699px]:line-clamp-2 max-[699px]:whitespace-normal max-[699px]:[overflow-wrap:anywhere] max-[699px]:leading-tight [text-shadow:0_0_18px_rgba(213,176,112,0.55)] max-[699px]:text-sm xl:text-[34px] xl:leading-[1.1]">
             {place}
           </p>
         )}
@@ -220,9 +224,11 @@ function PlacePlaque({
       className={`${PLAQUE_CLASS} min-h-11 w-full cursor-pointer hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#f6e3b8]`}
       onClick={(event) => (inFight ? onOpenFightBoard?.() : onOpenMap?.(event.currentTarget))}
     >
-      <span className="ir-ts-plaque block shrink-0 uppercase">{status}</span>
+      <span className="ir-ts-plaque block shrink-0 uppercase max-[699px]:!py-px max-[699px]:!leading-none">
+        {status}
+      </span>
       {place && (
-        <span className="ir-ts-place ir-display block min-w-0 max-w-full truncate text-lg font-black text-[#f3deb0] [text-shadow:0_0_18px_rgba(213,176,112,0.55)] max-[699px]:text-sm xl:text-[34px] xl:leading-[1.1]">
+        <span className="ir-ts-place ir-display block min-w-0 max-w-full truncate text-lg font-black text-[#f3deb0] max-[699px]:line-clamp-2 max-[699px]:whitespace-normal max-[699px]:[overflow-wrap:anywhere] max-[699px]:leading-tight [text-shadow:0_0_18px_rgba(213,176,112,0.55)] max-[699px]:text-sm xl:text-[34px] xl:leading-[1.1]">
           {place}
         </span>
       )}

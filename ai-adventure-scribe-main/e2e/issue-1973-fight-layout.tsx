@@ -85,7 +85,9 @@ const story = lines.map(([speaker_type, message], index) => ({
   message,
   timestamp: `2026-12-13T05:00:${String(index).padStart(2, '0')}.000Z`,
   sequence_number: index + 1,
-  context: {},
+  // ?place=<name>: the DM's last words carry the place, which the plaque shows out of a fight.
+  context:
+    index === lines.length - 1 && params.get('place') ? { location: params.get('place') } : {},
 }));
 userDataApi.listSessionMessages = async () => ({
   messages: story,
