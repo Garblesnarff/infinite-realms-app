@@ -1604,7 +1604,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
       ...(violation ? { narrationViolation: violation } : {}),
     });
   // #144: the engine has decided. Put its lines on screen now; the narration is still to come.
-  if (orderedEngineTranscriptLines.length > 0) {
+  if (orderedEngineTranscriptLines.length > 0 && !signal?.aborted) {
     showEngineLinesPreview(sessionId, orderedEngineBlocks);
   }
   let narration = await narrate();

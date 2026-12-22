@@ -27,6 +27,8 @@ export interface LocalNotice {
   persist: boolean;
   /** Cards that stand for `text` on screen (the seating card); `text` stays the screen reader line. */
   cards?: EngineResultCard[];
+  /** #144: these are the lines the engine preview shows, so this row replaces it. */
+  carriesEngineLines?: boolean;
 }
 
 /**

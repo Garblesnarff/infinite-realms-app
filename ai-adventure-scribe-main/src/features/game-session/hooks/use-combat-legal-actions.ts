@@ -34,6 +34,7 @@ import {
   formatWakeParts,
 } from '@/services/combat/combat-outcome-transcript';
 import { endTurnUnlessAlreadyMoved } from '@/services/combat/end-turn-already-moved';
+import { clearEngineLinesPreview } from '@/services/combat/engine-lines-preview';
 import { askPlayerForAttackDie } from '@/services/combat/player-attack-roll';
 import { actorHasUsableBonusAction } from '@/services/combat/player-bonus-action-remaining';
 import { resolvePlayerCombatSpell } from '@/services/combat/player-combat-spell';
@@ -213,9 +214,8 @@ export function useCombatLegalActions(input: {
     encounterId: string;
     choice: NonNullable<typeof encounter>['smiteChoice'];
   }>();
-  const smiteChoice = localSmite?.encounterId === encounter?.id
-    ? localSmite?.choice
-    : encounter?.smiteChoice;
+  const smiteChoice =
+    localSmite?.encounterId === encounter?.id ? localSmite?.choice : encounter?.smiteChoice;
   const roster = useMemo(() => engineRosterOf(encounter?.participants), [encounter?.participants]);
   // #1732: whether the current actor has spent its Action or bonus action (see refreshLegalActions).
   const currentActor = encounter?.participants.find(
@@ -361,6 +361,8 @@ export function useCombatLegalActions(input: {
         return;
       }
       setError(null);
+      // #144: a button is the player's next move too.
+      clearEngineLinesPreview();
       // The refresh cycle starts with the dispatch: every path below re-fetches
       // legal actions in the finally, and the combat-state update in between can
       // commit while the fetch has not started yet (#118).
@@ -1064,6 +1066,7 @@ export function useCombatLegalActions(input: {
     if (!encounter || !smiteChoice || !encounter.currentTurnParticipantId) return;
     try {
       setError(null);
+      clearEngineLinesPreview();
       await executeAuthoritativeCombatIntent(
         encounter.id,
         {

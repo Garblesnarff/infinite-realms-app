@@ -1506,7 +1506,12 @@ export const useAIResponse = (): {
             .join('\n\n');
           if (engineText && finalResponseText.startsWith(engineText)) {
             const cards = combatEngineBlocks.flatMap((block) => block.cards ?? []);
-            onEngineNotice({ text: engineText, persist: true, ...(cards.length ? { cards } : {}) });
+            onEngineNotice({
+              text: engineText,
+              persist: true,
+              carriesEngineLines: true,
+              ...(cards.length ? { cards } : {}),
+            });
             finalResponseText = finalResponseText.slice(engineText.length).trimStart();
             replyEngineBlocks = undefined;
           } else if (engineText) {
