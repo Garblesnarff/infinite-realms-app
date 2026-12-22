@@ -64,18 +64,19 @@ export const AssetCard: React.FC<{
         'group relative flex flex-col items-center gap-2 p-3 rounded-xl',
         'bg-gradient-to-br border backdrop-blur-sm transition-all duration-200 hover:scale-105 hover:shadow-xl',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500/50 focus-visible:scale-105 focus-visible:shadow-xl',
-        'cursor-pointer',
+        onClick ? 'cursor-pointer' : 'cursor-default hover:scale-100 hover:shadow-none',
         getAssetGradient(asset.type),
       )}
-      title={`Click to view ${asset.name}`}
-      aria-label={`View ${asset.name}`}
+      title={onClick ? `Click to view ${asset.name}` : asset.name}
+      aria-label={onClick ? `View ${asset.name}` : `${asset.name}, no art`}
+      disabled={!onClick}
     >
       <div className="relative w-24 h-24 rounded-lg overflow-hidden bg-black/30 shadow-inner">
         {asset.imageUrl && !imageError ? (
           <>
             {!imageLoaded && (
-              <div className="absolute inset-0 flex items-center justify-center">
-                <div className="h-8 w-8 animate-pulse rounded-full bg-white/10" />
+              <div className="absolute inset-0 flex animate-pulse items-center justify-center text-white/40">
+                {getAssetIcon(asset.type)}
               </div>
             )}
             <img
@@ -93,8 +94,9 @@ export const AssetCard: React.FC<{
             </div>
           </>
         ) : (
-          <div className="absolute inset-0 flex items-center justify-center text-white/40">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-white/20 text-white/50">
             {getAssetIcon(asset.type)}
+            <span className="ir-text-min">No art</span>
           </div>
         )}
       </div>

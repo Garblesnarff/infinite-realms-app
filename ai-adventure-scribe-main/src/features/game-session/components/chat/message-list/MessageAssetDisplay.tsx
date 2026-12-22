@@ -17,6 +17,7 @@ import type { CampaignAsset } from '@/hooks/use-campaign-assets';
 
 import { Z_INDEX } from '@/constants/z-index';
 import { cn } from '@/lib/utils';
+import { deriveAssetDisplayName } from '@/utils/normalize-asset-tags';
 
 interface MessageAssetDisplayProps {
   /** Asset tags parsed from the message */
@@ -26,6 +27,8 @@ interface MessageAssetDisplayProps {
   /** Optional className */
   className?: string;
 }
+
+const CARD_TYPES = new Set(['character', 'npc', 'monster', 'item', 'faction']);
 
 /**
  * MessageAssetDisplay Component
@@ -37,21 +40,29 @@ export const MessageAssetDisplay: React.FC<MessageAssetDisplayProps> = ({
 }) => {
   const [expandedAsset, setExpandedAsset] = React.useState<CampaignAsset | null>(null);
 
-  // Resolve asset tags to actual assets (filter out those without images)
+  // Resolve asset tags by exact type and key. Someone or something with no match, or no art,
+  // gets a card with no picture, never another entity's (#2135). Places are the band's job.
   const resolvedAssets = React.useMemo(() => {
     const assets: CampaignAsset[] = [];
 
     for (const tag of assetTags) {
       const asset = getAsset(tag.type, tag.key);
-      if (asset && asset.imageUrl) {
+      if (asset?.imageUrl) {
         assets.push(asset);
+      } else if (CARD_TYPES.has(tag.type)) {
+        assets.push({
+          type: tag.type as CampaignAsset['type'],
+          key: tag.key,
+          name: asset?.name ?? deriveAssetDisplayName(tag.key),
+          imageUrl: null,
+        });
       }
     }
 
     return assets;
   }, [assetTags, getAsset]);
 
-  // Nothing to show: no tagged asset has an image.
+  // Nothing to show: nothing was tagged.
   const hasAssets = resolvedAssets.length > 0;
   if (!hasAssets) {
     return null;
@@ -65,7 +76,7 @@ export const MessageAssetDisplay: React.FC<MessageAssetDisplayProps> = ({
           <AssetCard
             key={`${asset.type}:${asset.key}`}
             asset={asset}
-            onClick={() => setExpandedAsset(asset)}
+            onClick={asset.imageUrl ? () => setExpandedAsset(asset) : undefined}
           />
         ))}
       </div>
