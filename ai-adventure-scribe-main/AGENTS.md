@@ -143,6 +143,8 @@ Rob often pastes a task and walks away. A turn that ends with a summary, a list 
 
 # Hetzner (ops) rules
 
+The production checkout never leaves `main`. Do all session work in a separate worktree.
+
 Muse (the standing merger) or the Hetzner ops session merges, and only under the rule in §1. Workers open draft PRs; they do not merge, even when CI is green. Section 13 (finish the task, then stop) applies to Muse and Hetzner sessions too.
 
 - **PASS and green CI at the same head.** Merge only when a strategist or foreman-bot comment starts `Strategist review — PASS at <sha>` for this head and the pull_request CI run at that same head is green. A PASS or a green run on an earlier commit does not cover a later push. A green check on a cancelled-then-rerun SHA is not a green check on this SHA.
