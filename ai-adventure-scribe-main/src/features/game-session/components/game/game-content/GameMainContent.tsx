@@ -11,6 +11,7 @@ import { currentQueueRoll, queueRollButtonName, queueRollLabel } from './queue-r
 import { RollTraySlotProvider, useStableRollTraySlot } from './roll-tray-slot';
 import { TableContextCard } from './TableContextCard';
 import { TargetNumbersToggle } from './TargetNumbersToggle';
+import { RAILS_SIDE_BY_SIDE } from './use-game-rails';
 import { ChatInput } from '../../chat/ChatInput';
 import { ComposerDraftProvider } from '../../chat/composer-draft';
 import { MessageList } from '../../chat/MessageList';
@@ -50,6 +51,7 @@ import { useCharacter, useOptionalCharacter } from '@/contexts/CharacterContext'
 import { useGame } from '@/contexts/GameContext';
 import { useMessageContext } from '@/contexts/MessageContext';
 import { useApplyReduceMotion } from '@/features/settings/useApplyReduceMotion';
+import { useMediaQuery } from '@/hooks/use-media-query';
 import { useStarterCampaigns } from '@/hooks/use-starter-campaigns';
 import { stripAssetTags } from '@/lib/utils';
 import { useDmWaiting } from '@/services/ai/dm-wait';
@@ -513,8 +515,11 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
     const rollButtonName = queueRollButtonName(queuedRoll);
     const rollPillLabel = queuedRoll ? queueRollLabel(queuedRoll) : null;
     const rollBlocksInput = Boolean(rollPillLabel);
+    // #2134: on a wide Table screen the roll tray is the right column, not above the chat box.
+    const wideTable = useMediaQuery(RAILS_SIDE_BY_SIDE);
+    const rollWhere = tableRollSlot && wideTable ? 'on the right' : 'above';
     const completionBanner = rollPillLabel
-      ? `Tap the ${rollButtonName} above to complete the ${rollPillLabel} roll`
+      ? `Tap the ${rollButtonName} ${rollWhere} to complete the ${rollPillLabel} roll`
       : null;
     // Saved descriptions from before #2256 may still hold "⚙️ Engine:" lines.
     const sceneBlurb = stripEngineGeneratedLines(
@@ -889,7 +894,7 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                               isGeneratingGreeting
                                 ? 'You can type once the scene appears'
                                 : rollBlocksInput && !isProcessing
-                                  ? `Tap the ${rollButtonName} above to continue`
+                                  ? `Tap the ${rollButtonName} ${rollWhere} to continue`
                                   : undefined
                             }
                             isDisabled={
