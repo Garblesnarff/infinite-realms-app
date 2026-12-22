@@ -13,6 +13,10 @@ import { useInspirationArmed } from '@/features/game-session/contexts/inspiratio
  * parchment for grey.
  */
 
+/** #2136: the one line that says what Inspiration is (2014 rules). */
+export const INSPIRATION_HELP =
+  'Inspiration: the DM gives it for good roleplay. Spend it to roll two d20 and keep the higher one.';
+
 export interface InspirationCoinFaceProps {
   hasInspiration: boolean;
   armed?: boolean;
@@ -69,7 +73,7 @@ export function InspirationCoinFace({
 
   if (readOnly) {
     return (
-      <div className={`${className}${tableClass}`} aria-label={ariaLabel}>
+      <div className={`${className}${tableClass}`} title={INSPIRATION_HELP} aria-label={ariaLabel}>
         {content}
       </div>
     );
@@ -79,6 +83,7 @@ export function InspirationCoinFace({
     <button
       type="button"
       className={`${className}${tableClass}`}
+      title={INSPIRATION_HELP}
       aria-pressed={armed}
       aria-label={ariaLabel}
       disabled={!hasInspiration}

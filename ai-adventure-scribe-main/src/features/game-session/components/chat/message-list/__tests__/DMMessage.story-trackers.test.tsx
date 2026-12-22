@@ -41,6 +41,13 @@ describe('story tracker line (#1062)', () => {
     );
   });
 
+  it('names the clock and says in one line what it is (#2136)', () => {
+    renderMessage({ storyTrackers: [{ name: 'Breath', value: 1, limit: 6 }] });
+
+    const line = screen.getByRole('note', { name: 'Story clock. Breath Clock: 1/6' });
+    expect(line).toHaveAccessibleDescription(/when it is full, the story reaches its climax/i);
+  });
+
   it('renders nothing when the field is absent', () => {
     renderMessage({});
     expect(screen.queryByTestId('story-tracker-line')).toBeNull();
