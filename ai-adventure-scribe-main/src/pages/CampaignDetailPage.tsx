@@ -193,7 +193,11 @@ const HeroCard: React.FC<HeroCardProps> = ({
         <Button
           variant="ir-gold"
           disabled={startDisabled || !nameOk}
-          onClick={() => onPlay(template, false, chosenName)}
+          onClick={(event) => {
+            // Safari does not focus a clicked button; the #2118 dialog gives focus back to it.
+            event.currentTarget.focus();
+            onPlay(template, false, chosenName);
+          }}
           className="w-full min-h-11"
         >
           {signedIn ? `Play as ${playName}` : `Sign in to play as ${playName}`}

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { abilityModifier } from '../../../../shared/ability-modifier';
@@ -145,6 +145,11 @@ export function useCharacterSelection({
   const playthroughChoices = resume && resume.rows.length > 1 ? resume.rows : null;
   const continuePrompt =
     resume && resume.rows.length === 1 ? { row: resume.rows[0], opener: resume.opener } : null;
+
+  // A picker closed from outside must not come back with an old question.
+  useEffect(() => {
+    if (!isOpen) setResume(null);
+  }, [isOpen]);
 
   // Check if this campaign is linked to a starter campaign
   const {

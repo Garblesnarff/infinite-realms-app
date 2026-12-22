@@ -177,9 +177,9 @@ const entryPoints = [
   },
 ];
 
-const press = (button: HTMLElement): void => {
-  button.focus();
-  fireEvent.click(button);
+// A click alone, as in Safari: nothing focuses the control for the app.
+const press = (control: HTMLElement): void => {
+  fireEvent.click(control);
 };
 const ask = (): Promise<HTMLElement> =>
   screen.findByRole('dialog', { name: 'Bram has a game in progress' });
