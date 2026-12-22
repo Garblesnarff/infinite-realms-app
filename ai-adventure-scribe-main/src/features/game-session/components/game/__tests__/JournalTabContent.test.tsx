@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 
 import { JOURNAL_FACT_LINE_LIMIT } from '../../../../../../shared/journal-fact-group';
+import { JOURNAL_PLACES_WIRE } from '../../../../../../shared/test-fixtures/journal-places-wire';
 import {
   JERSEY_DEVIL_OBJECTIVE,
   RETEST_X_PEOPLE,
@@ -488,5 +489,42 @@ describe('JournalTabContent (#1429)', () => {
       expect(objective).toHaveAccessibleName(`Objective ${JERSEY_DEVIL_OBJECTIVE}`);
       expect(objective).toHaveTextContent(JERSEY_DEVIL_OBJECTIVE);
     });
+  });
+});
+
+describe('JournalTabContent visited places (#2079)', () => {
+  const placeLines = (): string[] =>
+    within(screen.getByRole('heading', { name: 'Places' }).parentElement!)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent ?? '');
+
+  it('lists visited places newest first, with their rows as notes, then other rows', () => {
+    render(
+      <JournalTabContent
+        {...baseProps}
+        journalFacts={JOURNAL_PLACES_WIRE.facts}
+        journalPlaces={JOURNAL_PLACES_WIRE.places}
+      />,
+    );
+
+    expect(placeLines()).toEqual([
+      'The Boundary Stones',
+      'The Old Leeds Manor(1 more note)',
+      'Pine Barrens',
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: /The Old Leeds Manor/ }));
+    expect(screen.getByText(JOURNAL_PLACES_WIRE.facts[1].content)).toBeInTheDocument();
+  });
+
+  it('lists a visited place when no memory row exists at all', () => {
+    render(<JournalTabContent {...baseProps} journalPlaces={JOURNAL_PLACES_WIRE.places} />);
+
+    expect(placeLines()).toEqual(['The Boundary Stones', 'The Old Leeds Manor']);
+  });
+
+  it('shows the rows as before when the response has no places', () => {
+    render(<JournalTabContent {...baseProps} journalFacts={JOURNAL_PLACES_WIRE.facts} />);
+
+    expect(placeLines()).toEqual(['Pine Barrens', JOURNAL_PLACES_WIRE.facts[1].content]);
   });
 });

@@ -33,6 +33,8 @@ import {
 import { generateAssetKey } from '../../../../src/utils/asset-key';
 import { logger } from '../../lib/logger.js';
 
+import type { JournalPlace } from '../../../../shared/journal-fact-group';
+
 export interface MapScope {
   campaignId: string;
   /** The playthrough's hero (#1906): progress is kept per campaign and character. */
@@ -176,6 +178,26 @@ async function loadProgress(scope: MapScope): Promise<MapProgress> {
     })),
     revealed,
   };
+}
+
+/**
+ * The places this session's hero has visited, newest visit first, for the Journal (#2079).
+ * Owner only; empty when there is no map or nothing was visited.
+ */
+export async function loadVisitedPlaces(
+  sessionId: string,
+  userId: string,
+): Promise<JournalPlace[]> {
+  const scope = await loadSessionMapScope(sessionId, userId);
+  if (!scope) return [];
+  const { places } = await loadMap(scope.starterCampaignId);
+  const names = new Map(places.map((place) => [place.placeKey, place.name]));
+  // loadProgress orders by visitedAt, oldest first.
+  return (await loadProgress(scope)).rows.reverse().flatMap(({ placeKey, state, visitedAt }) => {
+    const name = names.get(placeKey);
+    if (state !== 'visited' || !visitedAt || !name) return [];
+    return [{ key: placeKey, name, visitedAt: visitedAt.toISOString() }];
+  });
 }
 
 /** The DM's <story_map> block for this session, or null when it has no map. */

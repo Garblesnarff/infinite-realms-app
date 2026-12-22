@@ -4,11 +4,12 @@ import { JournalFactEntry } from './JournalFactEntry';
 import { StorySoFarLink } from './StorySoFarLink';
 import {
   groupJournalPeople,
-  groupJournalPlaces,
+  joinJournalPlaces,
   journalFactGroup,
 } from '../../../../../shared/journal-fact-group';
 
 import type { EndSessionTarget } from './game-content/EndSessionButton';
+import type { JournalPlace } from '../../../../../shared/journal-fact-group';
 import type { JournalFact, JournalHandoutEntry } from '@/services/user-data-api';
 
 import { Button } from '@/components/ui/button';
@@ -39,6 +40,8 @@ export interface JournalTabContentProps {
   journalLoading: boolean;
   /** Facts and items the DM memory holds for this playthrough (#318), newest first. */
   journalFacts?: JournalFact[];
+  /** Places this hero has visited, from the story map (#2079), newest visit first. */
+  journalPlaces?: JournalPlace[];
   /** Whether the facts request is running or failed; a failure shows one line, not nothing. */
   journalFactsStatus?: 'loading' | 'error' | 'ready';
 }
@@ -62,6 +65,7 @@ export const JournalTabContent: React.FC<JournalTabContentProps> = ({
   journalEntries,
   journalLoading,
   journalFacts = [],
+  journalPlaces = [],
   journalFactsStatus = 'ready',
 }) => {
   const campaign = useOptionalCampaign()?.state.campaign;
@@ -119,7 +123,7 @@ export const JournalTabContent: React.FC<JournalTabContentProps> = ({
         ))}
       </section>
 
-      {(journalFacts.length > 0 || journalFactsStatus !== 'ready') && (
+      {(journalFacts.length > 0 || journalPlaces.length > 0 || journalFactsStatus !== 'ready') && (
         <section className="space-y-2" aria-label="What the story knows">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground [body.ir-table-look_&]:tracking-[0.14em] [body.ir-table-look_&]:!text-[#aab3cc]">
             What the story knows
@@ -136,7 +140,9 @@ export const JournalTabContent: React.FC<JournalTabContentProps> = ({
             const facts = journalFacts.filter(
               (fact) => journalFactGroup(fact.type, fact.content) === type,
             );
-            if (facts.length === 0) return null;
+            if (facts.length === 0 && !(type === 'location' && journalPlaces.length > 0)) {
+              return null;
+            }
             return (
               <div key={type} className="space-y-1">
                 <h4 className="text-xs font-semibold text-muted-foreground [body.ir-table-look_&]:!text-[#aab3cc]">
@@ -151,11 +157,17 @@ export const JournalTabContent: React.FC<JournalTabContentProps> = ({
                         />
                       ))
                     : type === 'location'
-                      ? groupJournalPlaces(facts).map((entry) => (
+                      ? joinJournalPlaces(journalPlaces, facts).map(({ place, facts: notes }) => (
                           <JournalFactEntry
-                            key={entry.facts[0].id}
-                            // The same text twice is one line; another spelling is a note.
-                            contents={[...new Set(entry.facts.map((fact) => fact.content.trim()))]}
+                            key={place?.key ?? notes[0].id}
+                            // A visited place leads with its map name. The same text twice is one
+                            // line; another spelling is a note.
+                            contents={[
+                              ...new Set([
+                                ...(place ? [place.name] : []),
+                                ...notes.map((fact) => fact.content.trim()),
+                              ]),
+                            ]}
                           />
                         ))
                       : facts.map((fact) => (

@@ -8,6 +8,7 @@ import { RightSheetLive } from './overhaul/RightSheetLive';
 
 import type { EndSessionTarget } from './game-content/EndSessionButton';
 import type { SpellCastHandlerRef } from './spell-cast-handler';
+import type { JournalPlace } from '../../../../../shared/journal-fact-group';
 import type { JournalFact, JournalHandoutEntry } from '@/services/user-data-api';
 import type { Memory } from '@/types/memory';
 
@@ -44,6 +45,7 @@ export interface DesktopGameSidePanelProps {
   journalLoading: boolean;
   journalEntries: JournalHandoutEntry[];
   journalFacts?: JournalFact[];
+  journalPlaces?: JournalPlace[];
   journalFactsStatus?: 'loading' | 'error' | 'ready';
   spellCastHandlerRef?: SpellCastHandlerRef;
 }
@@ -81,6 +83,7 @@ export const DesktopGameSidePanel: React.FC<DesktopGameSidePanelProps> = React.m
     journalLoading,
     journalEntries,
     journalFacts,
+    journalPlaces,
     journalFactsStatus,
     spellCastHandlerRef,
   }) => {
@@ -231,6 +234,7 @@ export const DesktopGameSidePanel: React.FC<DesktopGameSidePanelProps> = React.m
                       notesPlaceholder="Type your session notes here..."
                       journalEntries={journalEntries}
                       journalFacts={journalFacts}
+                      journalPlaces={journalPlaces}
                       journalFactsStatus={journalFactsStatus}
                       journalLoading={journalLoading}
                     />
