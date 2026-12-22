@@ -557,6 +557,9 @@ describe('useCharacterSelection', () => {
       await act(async () => {
         await result.current.handleSelectTemplate(template);
       });
+      // #2118: a living game is asked about before it opens.
+      expect(mockNavigate).not.toHaveBeenCalled();
+      act(() => result.current.continueSavedGame());
 
       expect(seedStarterCharacter).not.toHaveBeenCalled();
       expect(mockNavigate).toHaveBeenCalledWith(
@@ -634,6 +637,9 @@ describe('useCharacterSelection', () => {
       await act(async () => {
         await result.current.handleSelectTemplate(template);
       });
+      // #2118: a living game is asked about before it opens.
+      expect(mockNavigate).not.toHaveBeenCalled();
+      act(() => result.current.continueSavedGame());
 
       expect(seedStarterCharacter).not.toHaveBeenCalled();
       expect(mockNavigate).toHaveBeenCalledWith(

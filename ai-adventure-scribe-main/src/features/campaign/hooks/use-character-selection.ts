@@ -13,6 +13,7 @@ import {
 } from '@/features/session-start/session-start-decision';
 import { useToast } from '@/hooks/use-toast';
 import logger from '@/lib/logger';
+import { type ContinuePrompt } from '@/pages/ContinueOrStartOverDialog';
 import {
   buildSavedPlaythroughs,
   loadPlaythroughCharacters,
@@ -95,7 +96,11 @@ export interface UseCharacterSelectionReturn {
   loadError: Error | null;
   retryLoad: () => void;
   starterCampaignId: string | null | undefined;
-  handleSelectTemplate: (template: StarterTemplate, heroName?: string) => Promise<void>;
+  handleSelectTemplate: (
+    template: StarterTemplate,
+    heroName?: string,
+    fresh?: boolean,
+  ) => Promise<void>;
   startGameWithCharacter: (character: Character) => Promise<void>;
   handleCreateCharacter: () => void;
   getModifier: (score?: number) => string;
@@ -108,6 +113,12 @@ export interface UseCharacterSelectionReturn {
   playthroughChoices: SavedPlaythrough[] | null;
   choosePlaythrough: (choice: SavedPlaythrough) => void;
   clearPlaythroughChoices: () => void;
+  /** #2118: set when a template pick finds exactly one saved playthrough; the modal asks first. */
+  continuePrompt: ContinuePrompt | null;
+  continueSavedGame: () => void;
+  /** A new hero and game; the saved ones are not touched. Also closes the picker. */
+  startOver: () => void;
+  dismissContinuePrompt: () => void;
 }
 
 export function useCharacterSelection({
@@ -124,7 +135,16 @@ export function useCharacterSelection({
   // clicks (double-click / double-tap) both read isCreating=false and create
   // twice — the duplicate-premade root cause. The ref flips synchronously.
   const creatingRef = useRef(false);
-  const [playthroughChoices, setPlaythroughChoices] = useState<SavedPlaythrough[] | null>(null);
+  // The hero's living games, waiting for the player to continue one or start over (#2118).
+  const [resume, setResume] = useState<{
+    rows: SavedPlaythrough[];
+    template: StarterTemplate;
+    heroName?: string;
+    opener: HTMLElement | null;
+  } | null>(null);
+  const playthroughChoices = resume && resume.rows.length > 1 ? resume.rows : null;
+  const continuePrompt =
+    resume && resume.rows.length === 1 ? { row: resume.rows[0], opener: resume.opener } : null;
 
   // Check if this campaign is linked to a starter campaign
   const {
@@ -216,10 +236,13 @@ export function useCharacterSelection({
   const handleSelectTemplate = async (
     template: StarterTemplate,
     heroName?: string,
+    fresh = false,
   ): Promise<void> => {
     if (!user || creatingRef.current) return;
 
     creatingRef.current = true;
+    // Read before the cards are disabled, which can drop focus.
+    const opener = document.activeElement as HTMLElement | null;
     setIsCreating(true);
 
     try {
@@ -228,60 +251,53 @@ export function useCharacterSelection({
       // saved rows for this template's name — the same builder the explore
       // page's picker uses. A list failure fails closed (no seed): seeding
       // blind would strand the unread playthrough behind a fresh hero.
-      let saved: SavedPlaythrough[];
-      try {
-        const campaignSessions: unknown[] = [];
-        const pageSize = 100;
-        for (let offset = 0; ; offset += pageSize) {
-          const page = await userDataApi.listSessions({
+      if (!fresh) {
+        let saved: SavedPlaythrough[];
+        try {
+          const campaignSessions: unknown[] = [];
+          const pageSize = 100;
+          for (let offset = 0; ; offset += pageSize) {
+            const page = await userDataApi.listSessions({
+              campaignId,
+              limit: pageSize,
+              offset,
+            });
+            campaignSessions.push(...page);
+            if (page.length < pageSize) break;
+          }
+          const base = {
+            sessions: campaignSessions,
+            starterCampaignId: starterCampaignId ?? '',
+            starterTemplateId: template.id,
+            heroName: template.name,
             campaignId,
-            limit: pageSize,
-            offset,
+          };
+          // #2015: a hero who finished the one-shot starts a new playthrough, not its end screen.
+          // #2080: so does a fallen hero, not its death screen.
+          saved = await startablePlaythroughs(buildSavedPlaythroughs({ ...base, characters: [] }));
+          if (saved.length > 1) {
+            // Second pass with vitals, exactly like the explore page: the
+            // picker rows show HP, and a missing roster leaves HP unknown.
+            const startable = new Set(saved.map((row) => row.characterId));
+            saved = buildSavedPlaythroughs({
+              ...base,
+              characters: await loadPlaythroughCharacters(campaignId),
+            }).filter((row) => startable.has(row.characterId));
+          }
+        } catch (err) {
+          logger.error('Error finding saved playthroughs:', err);
+          toast({
+            title: 'Error',
+            description: 'We could not check your saved games. Please try again.',
+            variant: 'destructive',
           });
-          campaignSessions.push(...page);
-          if (page.length < pageSize) break;
+          return;
         }
-        const base = {
-          sessions: campaignSessions,
-          starterCampaignId: starterCampaignId ?? '',
-          starterTemplateId: template.id,
-          heroName: template.name,
-          campaignId,
-        };
-        // #2015: a hero who finished the one-shot starts a new playthrough, not its end screen.
-        // #2080: so does a fallen hero, not its death screen.
-        saved = await startablePlaythroughs(buildSavedPlaythroughs({ ...base, characters: [] }));
-        if (saved.length > 1) {
-          // Second pass with vitals, exactly like the explore page: the
-          // picker rows show HP, and a missing roster leaves HP unknown.
-          const startable = new Set(saved.map((row) => row.characterId));
-          saved = buildSavedPlaythroughs({
-            ...base,
-            characters: await loadPlaythroughCharacters(campaignId),
-          }).filter((row) => startable.has(row.characterId));
-        }
-      } catch (err) {
-        logger.error('Error finding saved playthroughs:', err);
-        toast({
-          title: 'Error',
-          description: 'We could not check your saved games. Please try again.',
-          variant: 'destructive',
-        });
-        return;
-      }
 
-      if (saved.length > 1) {
-        setPlaythroughChoices(saved);
-        return;
-      }
-      if (saved.length === 1) {
-        // One saved playthrough: continue that character, no seed, no fresh
-        // session. The game route resumes its active session or creates the
-        // N+1 continuation itself.
-        onClose();
-        const starterParam = starterCampaignId ? `&starterCampaign=${starterCampaignId}` : '';
-        navigate(`/app/game/${campaignId}?character=${saved[0].characterId}${starterParam}`);
-        return;
+        if (saved.length > 0) {
+          setResume({ rows: saved, template, heroName, opener });
+          return;
+        }
       }
 
       try {
@@ -362,19 +378,29 @@ export function useCharacterSelection({
   };
 
   /**
-   * #1380: continue the playthrough the picker chose. The game route
-   * resumes the row's active session or creates its N+1 continuation, so
-   * no session id and no ?new=true ride along.
+   * #1380: continue the chosen playthrough. The game route resumes the row's
+   * active session or creates its N+1 continuation, so no session id and no
+   * ?new=true ride along.
    */
   const choosePlaythrough = (choice: SavedPlaythrough): void => {
-    setPlaythroughChoices(null);
+    setResume(null);
     onClose();
     const starterParam = starterCampaignId ? `&starterCampaign=${starterCampaignId}` : '';
     navigate(`/app/game/${campaignId}?character=${choice.characterId}${starterParam}`);
   };
 
+  const continueSavedGame = (): void => {
+    if (continuePrompt) choosePlaythrough(continuePrompt.row);
+  };
+
+  const startOver = (): void => {
+    if (!resume) return;
+    setResume(null);
+    void handleSelectTemplate(resume.template, resume.heroName, true);
+  };
+
   const clearPlaythroughChoices = (): void => {
-    setPlaythroughChoices(null);
+    setResume(null);
   };
 
   /**
@@ -423,5 +449,9 @@ export function useCharacterSelection({
     playthroughChoices,
     choosePlaythrough,
     clearPlaythroughChoices,
+    continuePrompt,
+    continueSavedGame,
+    startOver,
+    dismissContinuePrompt: clearPlaythroughChoices,
   };
 }
