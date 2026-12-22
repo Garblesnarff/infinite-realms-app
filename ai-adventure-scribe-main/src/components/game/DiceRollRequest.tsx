@@ -222,7 +222,6 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
                     key={`${part}-${index}`}
                     className="rounded border border-current px-2 py-1"
                   >
-                    {index > 0 ? '+ ' : ''}
                     {part}
                   </span>
                 ))}

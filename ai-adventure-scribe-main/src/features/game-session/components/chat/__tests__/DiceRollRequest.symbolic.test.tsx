@@ -170,3 +170,28 @@ describe('DiceRollRequest — symbolic formula UI guard', () => {
     expect(formulaText).toBeNull();
   });
 });
+
+describe('DiceRollRequest — one modifier format (#2134)', () => {
+  it('prints each part with its own sign, never "+ INT -1"', () => {
+    (useCharacter as ReturnType<typeof vi.fn>).mockReturnValue({
+      state: {
+        character: {
+          ...mockCharacter,
+          abilityScores: {
+            ...mockCharacter.abilityScores,
+            intelligence: { score: 8, modifier: -1, savingThrow: false },
+          },
+        },
+      },
+    });
+
+    render(
+      <DiceRollRequest
+        request={{ type: 'check', formula: '1d20+int', purpose: 'Intelligence check' }}
+        onResult={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('INT -1').textContent).toBe('INT -1');
+  });
+});
