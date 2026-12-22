@@ -55,7 +55,10 @@ const TRAYS = [
   { window: 1920, width: DESKTOP_WITH_SCROLLBAR },
 ];
 
+const SEEDS = [1, 77, 2107, 48611, 900001];
+
 let mountWidth = 0;
+let seed = 0;
 let notifyResize: () => void = () => {};
 
 interface Outline {
@@ -155,7 +158,7 @@ describe('dice at rest in the mounted tray (#2107)', () => {
       },
     );
     // Repeatable throws: the tray and the dice engine both draw from Math.random.
-    let seed = 2107;
+    seed = SEEDS[0];
     vi.spyOn(Math, 'random').mockImplementation(() => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       return seed / 4294967296;
@@ -172,12 +175,15 @@ describe('dice at rest in the mounted tray (#2107)', () => {
       'rests a %s pair apart, whole and 44 px or more',
       async (expression) => {
         mountWidth = width;
-        for (let attempt = 0; attempt < 8; attempt += 1) {
-          const unmount = await settle(DiceEngine.roll(expression));
-          const outlines = restingDice().map(outline);
-          expect(outlines).toHaveLength(2);
-          expectReadable(outlines, `${expression} throw ${attempt}`);
-          unmount();
+        for (const start of SEEDS) {
+          seed = start;
+          for (let attempt = 0; attempt < 4; attempt += 1) {
+            const unmount = await settle(DiceEngine.roll(expression));
+            const outlines = restingDice().map(outline);
+            expect(outlines).toHaveLength(2);
+            expectReadable(outlines, `${expression} seed ${start} throw ${attempt}`);
+            unmount();
+          }
         }
       },
     );
@@ -186,9 +192,10 @@ describe('dice at rest in the mounted tray (#2107)', () => {
       'rests a single %s whole and 44 px or more',
       async (expression) => {
         mountWidth = width;
-        for (let attempt = 0; attempt < 4; attempt += 1) {
+        for (const start of SEEDS) {
+          seed = start;
           const unmount = await settle(DiceEngine.roll(expression));
-          expectReadable(restingDice().map(outline), `${expression} throw ${attempt}`);
+          expectReadable(restingDice().map(outline), `${expression} seed ${start}`);
           unmount();
         }
       },
@@ -196,34 +203,43 @@ describe('dice at rest in the mounted tray (#2107)', () => {
 
     it('keeps three dice apart and whole', async () => {
       mountWidth = width;
-      const unmount = await settle(DiceEngine.roll('3d6'));
-      const outlines = restingDice().map(outline);
-      expect(outlines).toHaveLength(3);
-      // Three 44 px dice do not fit side by side in the desktop tray.
-      expectReadable(outlines, '3d6', width < 200 ? 32 : 44);
-      unmount();
+      for (const start of SEEDS) {
+        seed = start;
+        const unmount = await settle(DiceEngine.roll('3d6'));
+        const outlines = restingDice().map(outline);
+        expect(outlines).toHaveLength(3);
+        // Three 44 px dice do not fit side by side in the desktop tray.
+        expectReadable(outlines, `3d6 seed ${start}`, width < 200 ? 32 : 44);
+        unmount();
+      }
     });
   });
 
   it.each(['1d100', '2d6', '2d8', '1d20'])(
     'refits a settled %s when a scrollbar narrows the tray',
     async (expression) => {
-      mountWidth = DESKTOP;
-      const unmount = await settle(DiceEngine.roll(expression));
-      mountWidth = DESKTOP_WITH_SCROLLBAR;
-      act(() => notifyResize());
-      expectReadable(restingDice().map(outline), expression);
-      unmount();
+      for (const start of SEEDS) {
+        seed = start;
+        mountWidth = DESKTOP;
+        const unmount = await settle(DiceEngine.roll(expression));
+        mountWidth = DESKTOP_WITH_SCROLLBAR;
+        act(() => notifyResize());
+        expectReadable(restingDice().map(outline), `${expression} seed ${start}`);
+        unmount();
+      }
     },
   );
 
   it('does not shrink a pair for rolled dice that have no solid', async () => {
     mountWidth = DESKTOP_WITH_SCROLLBAR;
-    const unmount = await settle(DiceEngine.roll('2d6+2d3'));
-    const outlines = restingDice().map(outline);
-    expect(outlines).toHaveLength(2);
-    expectReadable(outlines, '2d6+2d3');
-    unmount();
+    for (const start of SEEDS) {
+      seed = start;
+      const unmount = await settle(DiceEngine.roll('2d6+2d3'));
+      const outlines = restingDice().map(outline);
+      expect(outlines).toHaveLength(2);
+      expectReadable(outlines, `2d6+2d3 seed ${start}`);
+      unmount();
+    }
   });
 
   it.each([1, 7, 42, 90, 100])('shows the engine value %i on the d100 pair', async (value) => {

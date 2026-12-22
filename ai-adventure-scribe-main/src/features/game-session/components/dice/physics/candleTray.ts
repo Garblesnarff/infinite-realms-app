@@ -35,6 +35,8 @@ export function candleIntensity(time: number, reduced: boolean): number {
 }
 
 export const DIE_R = 0.95;
+/** Most dice that always get lanes and the large frame. More is a crowded throw. */
+export const SMALL_THROW = 3;
 
 // These solids have the narrowest resting outlines. For one or two dice, this
 // keeps the short side of each at 44 px or more in the desktop tray (#2107).
@@ -44,7 +46,7 @@ const LARGEST_SOLID = 1.3;
 
 /** Radius of a die in a throw. A crowded throw keeps the nominal size, so it still settles flat. */
 export function dieRadius(type: DieType, count: number): number {
-  return DIE_R * (count > 3 ? 1 : (READABLE_SCALE[type] ?? 1));
+  return DIE_R * (count > SMALL_THROW ? 1 : (READABLE_SCALE[type] ?? 1));
 }
 
 const railWidth = 0.4;
@@ -57,7 +59,7 @@ export const LANE_WIDTH = 2.2;
 export function trayHalfHeight(aspect: number, count: number): number {
   const span = Math.min(4, 2.15 * Math.sqrt(Math.max(1, count / 3)));
   // Two or three dice each need a lane, so a narrow tray shows a wider frame.
-  const lanes = count > 3 ? 0 : (count * LANE_WIDTH) / 2 + innerEdge;
+  const lanes = count > SMALL_THROW ? 0 : (count * LANE_WIDTH) / 2 + innerEdge;
   return Math.max(span, Math.max(span, lanes) / aspect);
 }
 

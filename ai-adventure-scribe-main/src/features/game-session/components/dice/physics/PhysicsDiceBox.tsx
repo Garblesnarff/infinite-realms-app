@@ -15,6 +15,7 @@ import {
   DiceTray,
   dieRadius,
   LANE_WIDTH,
+  SMALL_THROW,
   trayHalfHeight,
   farWallInset,
   type TrayBounds,
@@ -54,7 +55,9 @@ const SIDES_TO_TYPE: Record<number, DieType> = {
 const DEFAULT_BOUNDS: TrayBounds = { halfWidth: 3.4, halfDepth: 3.4 };
 const STEP = 1 / 60;
 const MAX_STEPS = 720;
-const MAX_FLAT_ATTEMPTS = 32;
+const MAX_FLAT_ATTEMPTS = 8;
+/** A small throw simulates in a few ms, so it can retry until every die lies flat. */
+const MAX_SMALL_THROW_ATTEMPTS = 32;
 /** Clear felt kept on each side of a lane edge, so neighbours never touch. */
 const LANE_GAP = 0.04;
 
@@ -203,8 +206,9 @@ function simulationResult(specs: RollSpec[], frames: Frame[][]): Simulation {
   const flat = specs.every((spec, index) => {
     const { p, q } = last[index];
     // A flat die on top of another, or wedged above the felt, is not at rest:
-    // it hides a neighbour and can rise past the top edge of the tray.
-    const onFelt = p[1] < spec.die.rest + 0.1;
+    // it hides a neighbour and can rise past the top edge of the tray. A crowded
+    // throw may stack: refusing that would show text instead of dice too often.
+    const onFelt = specs.length > SMALL_THROW || p[1] < spec.die.rest + 0.1;
     return onFelt && topIndex(spec.die, new THREE.Quaternion(...q)).dot > 0.985;
   });
   return { frames, flat };
@@ -266,7 +270,8 @@ export async function simulateTrayAsync(
   bounds = DEFAULT_BOUNDS,
 ): Promise<Simulation> {
   let simulation = await simulateOnceAsync(specs, observeSlice, bounds);
-  for (let attempt = 1; attempt < MAX_FLAT_ATTEMPTS && !simulation.flat; attempt += 1) {
+  const attempts = specs.length > SMALL_THROW ? MAX_FLAT_ATTEMPTS : MAX_SMALL_THROW_ATTEMPTS;
+  for (let attempt = 1; attempt < attempts && !simulation.flat; attempt += 1) {
     simulation = await simulateOnceAsync(specs, observeSlice, bounds);
   }
   return simulation;
