@@ -46,7 +46,7 @@ function BoardLegend({ map }: { map: TacticalMap }): JSX.Element {
   return (
     <ul
       aria-label="Board legend"
-      className="mr-auto flex flex-wrap items-center gap-x-3 rounded bg-infinite-dark/95 px-2 py-1 text-xs text-white"
+      className="flex w-fit flex-wrap items-center gap-x-3 rounded bg-infinite-dark/95 px-2 py-1 text-xs text-white"
     >
       {items.map(([label, swatch]) => (
         <li key={label} className="flex items-center gap-1.5">
@@ -249,15 +249,14 @@ function TacticalMapBoardView({
       )}
       aria-label="Tactical combat"
     >
-      <div
-        className={cn(
-          'flex items-center gap-x-4 gap-y-1 px-3 py-2 text-sm text-infinite-gold',
-          toolbarLead && 'flex-wrap',
-        )}
-      >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm text-infinite-gold">
         {toolbarLead}
-        <BoardLegend map={map} />
-        <div className="flex gap-2">
+        {/* Beside the buttons the legend gives way first, down to 7rem; only then do they wrap, so
+            the rail's board keeps its height (#2133). */}
+        <div className={toolbarLead ? undefined : 'min-w-0 flex-1 basis-28'}>
+          <BoardLegend map={map} />
+        </div>
+        <div className="ml-auto flex flex-wrap justify-end gap-2">
           {aoeTemplate?.state === 'player-pending' && (
             <Button size="sm" onClick={confirmAoE}>
               Confirm spell area
