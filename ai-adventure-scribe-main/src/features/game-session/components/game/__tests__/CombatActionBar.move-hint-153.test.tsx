@@ -129,7 +129,10 @@ const pack = vi.hoisted(() => ({
   cantrips: [] as Array<Record<string, unknown>>,
   known: [] as Array<Record<string, unknown>>,
   spellcasting: null as Record<string, unknown> | null,
+  attacks: [] as Array<{ id: string; name: string; bonus: string; damage: string }>,
 }));
+const CROSSBOW = { id: 'crossbow-light', name: 'Crossbow, light', bonus: '+4', damage: '1d8' };
+const LONGSWORD = { id: 'longsword', name: 'Longsword', bonus: '+5', damage: '1d8+3' };
 
 vi.mock('@/contexts/CombatContext', () => ({
   useCombat: () => combatHolder.current,
@@ -141,10 +144,7 @@ vi.mock('../overhaul/useOverhaulViewModel', () => ({
       spells: { cantrips: pack.cantrips, known: pack.known, prepared: [] },
       spellcasting: pack.spellcasting,
       inventory: pack.inventory,
-      attacks: [
-        { id: 'crossbow-light', name: 'Crossbow, light', bonus: '+4', damage: '1d8' },
-        { id: 'longsword', name: 'Longsword', bonus: '+5', damage: '1d8+3' },
-      ],
+      attacks: pack.attacks,
     },
   }),
 }));
@@ -186,6 +186,7 @@ beforeEach(() => {
   pack.cantrips = [];
   pack.known = [];
   pack.spellcasting = null;
+  pack.attacks = [CROSSBOW, LONGSWORD];
   vi.clearAllMocks();
   vi.mocked(askPlayerForAttackDie).mockResolvedValue({
     d20: 14,
@@ -301,12 +302,39 @@ describe('A disabled Attack says why (#2133)', () => {
     mapHolder.map = tacticalMap([{ id: 'slug-1', ...foe }]);
   };
 
-  it('says that no foe is in reach while the Action is still there', async () => {
+  it('says that no foe is in reach with a melee weapon and a far foe', async () => {
     currentLegalPayload = withoutAttack();
+    pack.attacks = [LONGSWORD];
     start(false, { x: 12, y: 1 });
     render(<CombatActionBarLive {...defaultProps} />);
     await waitFor(() => expect(attackText()).toBe('AttackNo foe in reach'));
     expect(screen.getByRole('button', { name: /^Attack/ })).toBeDisabled();
+  });
+
+  // The foe can be inside the range and behind a wall, so distance is not the known cause.
+  it.each([
+    ['a bow', [CROSSBOW]],
+    ['a bow beside the sword', [LONGSWORD, CROSSBOW]],
+    ['a weapon to throw', [{ ...LONGSWORD, id: 'handaxe', name: 'Handaxe' }]],
+    ['a net', [{ ...LONGSWORD, id: 'net', name: 'Net' }]],
+    ['a reach weapon', [{ ...LONGSWORD, id: 'glaive', name: 'Glaive' }]],
+    ['an unknown weapon', [{ ...LONGSWORD, id: 'bone-rattler', name: 'Bone Rattler' }]],
+    ['no weapon on the sheet', []],
+    ['a full sheet list that can hide a bow', Array.from({ length: 6 }, () => LONGSWORD)],
+  ])('stays general with %s and a foe 20 ft away', async (_case, attacks) => {
+    currentLegalPayload = withoutAttack();
+    pack.attacks = attacks;
+    start(false, { x: 5, y: 1 });
+    render(<CombatActionBarLive {...defaultProps} />);
+    await waitFor(() => expect(attackText()).toBe('AttackNo target now'));
+  });
+
+  it('stays general with a melee weapon and a foe beside the hero', async () => {
+    currentLegalPayload = withoutAttack();
+    pack.attacks = [LONGSWORD];
+    start(false, { x: 2, y: 1 });
+    render(<CombatActionBarLive {...defaultProps} />);
+    await waitFor(() => expect(attackText()).toBe('AttackNo target now'));
   });
 
   it('says "Action used" after a Dash, with a foe near or far', async () => {

@@ -20,6 +20,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useCombat, useOptionalCombat } from '@/contexts/CombatContext';
+import { resolveEquipmentById, resolveEquipmentByName } from '@/data/equipment/resolver';
 import {
   fleeProvokerOf,
   useCombatLegalActions,
@@ -457,6 +458,21 @@ const normalizeName = (value: string): string => value.trim().toLowerCase();
 const weaponNameFromLabel = (label: string): string =>
   label.replace(/^(Equip and attack|Attack) with /, '').replace(/ \(move closer first\)$/, '');
 
+/** The sheet lists six weapons at most (useOverhaulViewModel), so a full list can hide a bow. */
+const SHEET_WEAPON_LIMIT = 6;
+
+/** True when every weapon the hero carries is known to strike at 5 ft only (#2133). */
+function hasOnlyCloseWeapons(attacks: ReadonlyArray<{ id: string }>): boolean {
+  return (
+    attacks.length > 0 &&
+    attacks.length < SHEET_WEAPON_LIMIT &&
+    attacks.every(({ id }) => {
+      const weapon = resolveEquipmentById(id) ?? resolveEquipmentByName(id);
+      return weapon?.range?.normal === 5 && !weapon.range.long && !weapon.weaponProperties?.reach;
+    })
+  );
+}
+
 /**
  * The live bar: legal actions from the engine, the sheet's attacks / spells / pack for the sub
  * labels and menus, the map for movement.
@@ -533,7 +549,8 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
   const nearest = mapActor ? nearestEnemyDistanceFeet(encounter, map?.entities ?? []) : null;
   const moveSub = nearest ? `${nearest.feet} ft to ${nearest.name}` : undefined;
   // #2133: the engine leaves Attack out of the list without a reason, so the bar names it: the
-  // spent Action from the combat state, else no foe the hero can get to and hit this turn.
+  // spent Action from the combat state, else distance, but only where distance must be the cause.
+  // With a bow or a thrown axe it can be a wall or total cover, so the line stays general.
   const actionSpent = encounter.participants.some(
     (participant) =>
       participant.id === encounter.currentTurnParticipantId && participant.actionTaken === true,
@@ -544,9 +561,9 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
       ? undefined
       : actionSpent
         ? 'Action used'
-        : nearest && nearest.feet > 5
+        : nearest && nearest.feet > 5 && hasOnlyCloseWeapons(character.attacks)
           ? 'No foe in reach'
-          : 'No target';
+          : 'No target now';
   const spellInfo = (action: LegalAction): ActionBarSpellInfo | null => {
     const spell = allSpells.find(
       (candidate) => candidate.id === action.spellId || `Cast ${candidate.name}` === action.label,

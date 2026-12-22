@@ -10,7 +10,7 @@ const layoutUrl =
   servers.find((server) => server?.url?.includes('/e2e/game-panel-layout.html'))?.url;
 if (!layoutUrl) throw new Error('The layout web server is not configured');
 
-/** What the engine lists for a fighter with no foe in reach: no attack, and no reason. */
+/** What the engine lists when no foe can be attacked: no attack, and no reason. */
 const legalActions = {
   actorId: 'hero',
   actions: [
@@ -40,33 +40,37 @@ for (const [width, height] of [
     const attack = page.getByRole('button', { name: /^Attack/ });
     await expect(attack).toBeVisible({ timeout: 120_000 });
     await expect(attack).toBeDisabled();
-    const reason = attack.getByText(/^No (foe in reach|target)$/);
+    const reason = attack.getByText('No target now');
     await expect(reason).toBeVisible();
 
     // The button fades between on and off, so read it when the fade is over.
     await page.waitForFunction(() =>
       document.getAnimations().every((a) => !(a instanceof CSSTransition)),
     );
-    const seen = await attack.evaluate((button) => {
-      const text = button.lastElementChild!;
-      let opacity = 1;
-      for (let el: Element | null = text; el; el = el.parentElement) {
-        opacity *= Number(getComputedStyle(el).opacity);
-      }
-      const [outer, inner] = [button.getBoundingClientRect(), text.getBoundingClientRect()];
-      const dodge = [...document.querySelectorAll('button')].find(
-        (other) => other.textContent === 'Dodge',
-      )!;
-      return {
-        opacity,
-        fits:
-          inner.left >= outer.left && inner.right <= outer.right && inner.bottom <= outer.bottom,
-        extraHeight: outer.height - dodge.getBoundingClientRect().height,
-      };
-    });
     await page.screenshot({ path: test.info().outputPath(`attack-${width}.png`) });
-    // Not dimmed with the button, inside it, and no taller than the buttons beside it.
-    expect(seen).toMatchObject({ opacity: 1, fits: true });
-    expect(Math.abs(seen.extraHeight)).toBeLessThanOrEqual(1);
+    // The fixture's hero has a crossbow; the other two lines are put in its place to measure.
+    for (const words of ['No target now', 'No foe in reach', 'Action used']) {
+      const seen = await attack.evaluate((button, words) => {
+        const text = button.lastElementChild!;
+        text.textContent = words;
+        let opacity = 1;
+        for (let el: Element | null = text; el; el = el.parentElement) {
+          opacity *= Number(getComputedStyle(el).opacity);
+        }
+        const [outer, inner] = [button.getBoundingClientRect(), text.getBoundingClientRect()];
+        const dodge = [...document.querySelectorAll('button')].find(
+          (other) => other.textContent === 'Dodge',
+        )!;
+        return {
+          opacity,
+          fits:
+            inner.left >= outer.left && inner.right <= outer.right && inner.bottom <= outer.bottom,
+          extraHeight: outer.height - dodge.getBoundingClientRect().height,
+        };
+      }, words);
+      // Not dimmed with the button, inside it, and no taller than the buttons beside it.
+      expect(seen).toMatchObject({ opacity: 1, fits: true });
+      expect(Math.abs(seen.extraHeight)).toBeLessThanOrEqual(1);
+    }
   });
 }
