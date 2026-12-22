@@ -11,7 +11,14 @@ import { Howl } from 'howler';
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 
-import { DiceTray, DIE_R, trayHalfHeight, farWallInset, type TrayBounds } from './candleTray';
+import {
+  DiceTray,
+  dieRadius,
+  LANE_WIDTH,
+  trayHalfHeight,
+  farWallInset,
+  type TrayBounds,
+} from './candleTray';
 import { makeDie, symmetry, topIndex, type DieType, type Die } from './diceShapes';
 import { applySkin, tableReflection, type DiceSkin } from './diceSkins';
 
@@ -47,7 +54,9 @@ const SIDES_TO_TYPE: Record<number, DieType> = {
 const DEFAULT_BOUNDS: TrayBounds = { halfWidth: 3.4, halfDepth: 3.4 };
 const STEP = 1 / 60;
 const MAX_STEPS = 720;
-const MAX_FLAT_ATTEMPTS = 8;
+const MAX_FLAT_ATTEMPTS = 32;
+/** Clear felt kept on each side of a lane edge, so neighbours never touch. */
+const LANE_GAP = 0.04;
 
 interface Frame {
   p: [number, number, number];
@@ -89,6 +98,7 @@ export function prefersReducedMotion(): boolean {
 interface SimWorld {
   world: CANNON.World;
   dieMaterial: CANNON.Material;
+  wall: (x: number, z: number, rotationY: number) => CANNON.Body;
 }
 
 export function makeSimWorld({ halfWidth, halfDepth, farInset = 0 }: TrayBounds): SimWorld {
@@ -112,27 +122,33 @@ export function makeSimWorld({ halfWidth, halfDepth, farInset = 0 }: TrayBounds)
   floor.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
   world.addBody(floor);
 
-  const wall = (x: number, z: number, rotationY: number) => {
+  const wall = (x: number, z: number, rotationY: number): CANNON.Body => {
     const body = new CANNON.Body({ mass: 0, material: wallMaterial, shape: new CANNON.Plane() });
     body.position.set(x, 0, z);
     body.quaternion.setFromEuler(0, rotationY, 0);
     world.addBody(body);
+    return body;
   };
   wall(-halfWidth, 0, Math.PI / 2);
   wall(halfWidth, 0, -Math.PI / 2);
   wall(0, -halfDepth + farInset, 0);
   wall(0, halfDepth, Math.PI);
-  return { world, dieMaterial };
+  return { world, dieMaterial, wall };
 }
 
 const randomBetween = (min: number, max: number) => min + Math.random() * (max - min);
 
 function makeBodies(
   specs: RollSpec[],
-  world: CANNON.World,
-  dieMaterial: CANNON.Material,
+  { world, dieMaterial, wall }: SimWorld,
   { halfWidth, halfDepth }: TrayBounds,
 ): CANNON.Body[] {
+  // The camera is orthographic and level, so screen x is world x. Dice that
+  // stay in separate x lanes cannot overlap on screen, at any depth or yaw.
+  const count = specs.length;
+  const laneWidth = (halfWidth * 2) / count;
+  // The camera frames exact lanes, so allow for rounding.
+  const laned = count > 1 && laneWidth > LANE_WIDTH - 1e-6;
   return specs.map((spec, index) => {
     const body = new CANNON.Body({
       mass: 1,
@@ -141,14 +157,17 @@ function makeBodies(
       linearDamping: 0.18,
       angularDamping: 0.18,
     });
-    const columns = Math.max(1, Math.min(specs.length, Math.floor((halfWidth * 2 - 1) / 2.4)));
+    const columns = laned
+      ? count
+      : Math.max(1, Math.min(count, Math.floor((halfWidth * 2 - 1) / 2.4)));
     const column = index % columns;
     const row = Math.floor(index / columns);
     body.allowSleep = true;
     body.sleepSpeedLimit = 0.25;
     body.sleepTimeLimit = 0.08;
+    const fromCenter = column - (columns - 1) / 2;
     body.position.set(
-      (column - (columns - 1) / 2) * 2.4 + randomBetween(-0.3, 0.3),
+      laned ? fromCenter * laneWidth : fromCenter * 2.4 + randomBetween(-0.3, 0.3),
       3.4 + row * 2.8,
       halfDepth - 1.1 - randomBetween(0, 0.4),
     );
@@ -163,6 +182,17 @@ function makeBodies(
       randomBetween(-24, 24),
       randomBetween(-24, 24),
     );
+    if (laned) {
+      // Throw the dice apart, so they seldom reach the unseen lane edges.
+      body.velocity.x = Math.abs(body.velocity.x) * Math.sign(fromCenter);
+      // Only this die collides with the edges of its own lane.
+      body.collisionFilterGroup = 2 << index;
+      for (const side of [-1, 1]) {
+        if (index + side < 0 || index + side >= count) continue;
+        const x = body.position.x + side * (laneWidth / 2 - LANE_GAP);
+        wall(x, 0, (-side * Math.PI) / 2).collisionFilterMask = body.collisionFilterGroup;
+      }
+    }
     world.addBody(body);
     return body;
   });
@@ -171,8 +201,11 @@ function makeBodies(
 function simulationResult(specs: RollSpec[], frames: Frame[][]): Simulation {
   const last = frames[frames.length - 1] ?? [];
   const flat = specs.every((spec, index) => {
-    const q = new THREE.Quaternion(...last[index].q);
-    return topIndex(spec.die, q).dot > 0.985;
+    const { p, q } = last[index];
+    // A flat die on top of another, or wedged above the felt, is not at rest:
+    // it hides a neighbour and can rise past the top edge of the tray.
+    const onFelt = p[1] < spec.die.rest + 0.1;
+    return onFelt && topIndex(spec.die, new THREE.Quaternion(...q)).dot > 0.985;
   });
   return { frames, flat };
 }
@@ -194,8 +227,9 @@ function simulateOnceAsync(
   observeSlice?: SliceObserver,
   bounds = DEFAULT_BOUNDS,
 ): Promise<Simulation> {
-  const { world, dieMaterial } = makeSimWorld(bounds);
-  const bodies = makeBodies(specs, world, dieMaterial, bounds);
+  const sim = makeSimWorld(bounds);
+  const { world } = sim;
+  const bodies = makeBodies(specs, sim, bounds);
   const frames: Frame[][] = [];
   let step = 0;
   let still = 0;
@@ -242,11 +276,16 @@ function expandRolls(result: DiceRollResult): RollSpec[] {
   // Reuse the atlas and geometry within this roll. Materials must stay
   // independent because a discarded die fades separately.
   const templates = new Map<string, Die>();
+  // Count only the dice that are drawn: a d100 is two, and a d3 has no solid.
+  const count = result.rolls.reduce(
+    (sum, roll) => sum + (roll.dice === 100 ? 2 : SIDES_TO_TYPE[roll.dice] ? 1 : 0),
+    0,
+  );
   function build(type: DieType, tens = false): Die {
     const key = type + String(tens);
     const template = templates.get(key);
     if (!template) {
-      const die = makeDie(type, DIE_R, tens);
+      const die = makeDie(type, dieRadius(type, count), tens);
       templates.set(key, die);
       return die;
     }
@@ -475,6 +514,17 @@ export const PhysicsDiceBox: React.FC<Props> = ({
     };
     onResize();
     window.addEventListener('resize', onResize);
+    // The tray can narrow without a window resize: a scrollbar appears in the
+    // roll column when the result text arrives. Resizing clears the canvas
+    // after this frame's loop, so draw again before the browser paints.
+    const observer =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(() => {
+            onResize();
+            renderer.render(scene, camera);
+          });
+    observer?.observe(mount);
     let previousTime: number | null = null;
     const loop = (now: number) => {
       rafRef.current = requestAnimationFrame(loop);
@@ -502,6 +552,7 @@ export const PhysicsDiceBox: React.FC<Props> = ({
       tray.dispose();
       key.shadow.dispose();
       window.removeEventListener('resize', onResize);
+      observer?.disconnect();
       disposeTracks(tracksRef.current, scene);
       effects.dispose();
       moment.current = null;

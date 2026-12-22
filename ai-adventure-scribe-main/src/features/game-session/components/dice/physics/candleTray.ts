@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 
+import type { DieType } from './diceShapes';
+
 function surface(wood: boolean): THREE.DataTexture {
   const width = 256,
     height = 128;
@@ -33,20 +35,38 @@ export function candleIntensity(time: number, reduced: boolean): number {
 }
 
 export const DIE_R = 0.95;
-export function trayHalfHeight(aspect: number, count: number): number {
-  const span = Math.min(4, 2.15 * Math.sqrt(Math.max(1, count / 3)));
-  return Math.max(span, span / aspect);
-}
 
-// Orthographic projection shifts a point at height h toward the far rail
-// by h * z/y on the felt. Bound every orientation by the largest solid
-// (the d4 has circumradius 1.2 times the nominal radius).
-export function farWallInset(camera: THREE.Vector3): number {
-  return 2 * DIE_R * 1.2 * (camera.z / camera.y);
+// These solids have the narrowest resting outlines. For one or two dice, this
+// keeps the short side of each at 44 px or more in the desktop tray (#2107).
+const READABLE_SCALE: Partial<Record<DieType, number>> = { d6: 1.3, d8: 1.15, d10: 1.05 };
+/** Circumradius of the largest solid (the scaled d6) over DIE_R. */
+const LARGEST_SOLID = 1.3;
+
+/** Radius of a die in a throw. A crowded throw keeps the nominal size, so it still settles flat. */
+export function dieRadius(type: DieType, count: number): number {
+  return DIE_R * (count > 3 ? 1 : (READABLE_SCALE[type] ?? 1));
 }
 
 const railWidth = 0.4;
 const railInset = 0.19;
+const innerEdge = railInset + railWidth / 2;
+
+/** Narrowest lane that holds any die resting flat, whatever its yaw. */
+export const LANE_WIDTH = 2.2;
+
+export function trayHalfHeight(aspect: number, count: number): number {
+  const span = Math.min(4, 2.15 * Math.sqrt(Math.max(1, count / 3)));
+  // Two or three dice each need a lane, so a narrow tray shows a wider frame.
+  const lanes = count > 3 ? 0 : (count * LANE_WIDTH) / 2 + innerEdge;
+  return Math.max(span, Math.max(span, lanes) / aspect);
+}
+
+// Orthographic projection shifts a point at height h toward the far rail
+// by h * z/y on the felt. Bound every orientation by the largest solid.
+export function farWallInset(camera: THREE.Vector3): number {
+  return 2 * DIE_R * LARGEST_SOLID * (camera.z / camera.y);
+}
+
 export interface TrayBounds {
   halfWidth: number;
   halfDepth: number;
@@ -130,7 +150,6 @@ export class DiceTray {
       mesh.scale.set(side ? depth : width, i < 4 ? 0.36 : 0.08, i < 4 ? railWidth : 0.036);
       mesh.position.set(side ? offset : 0, 0, side ? 0 : offset);
     });
-    const innerEdge = railInset + railWidth / 2;
     return { halfWidth: width / 2 - innerEdge, halfDepth: depth / 2 - innerEdge, farInset };
   }
 
