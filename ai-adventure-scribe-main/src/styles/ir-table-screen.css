@@ -723,6 +723,19 @@ body.ir-table-look .ir-table-menu-row {
   row-gap: 0.5rem;
 }
 
+/* #1973: four actions in a row on a phone, so the bar takes two rows and End turn is always whole.
+   The weapon arrow keeps its own 44 px. */
+@media (max-width: 698.98px) {
+  body.ir-table-look [data-testid='combat-action-bar'] > .ir-action-card {
+    padding-inline: 6px;
+  }
+  body.ir-table-look
+    [data-testid='combat-action-bar']
+    > .ir-action-card:not([aria-label='Other weapons and targets']) {
+    flex-basis: calc(25% - 6px);
+  }
+}
+
 /* #1973: in a fight on a phone the turn bar's Map button opens the same map as the tiles row, and
    the header lists the enemies, so the row gives its height to the story. While initiative is
    rolled the turn bar has no Map button yet, and the row stays. */
