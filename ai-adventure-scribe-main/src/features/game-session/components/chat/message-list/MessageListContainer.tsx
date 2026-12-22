@@ -145,7 +145,9 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
     // isLatestMessage gates only the options section in MessageRenderer, so
     // treating the latest DM message as latest re-enables exactly those buttons.
     const latestDmMessage = useMemo(() => {
-      if (!timedOutWithPendingEntry) return null;
+      // #2134: the same when a /roll was sent but the DM did not answer it.
+      const rollTurnFailed = messages[messages.length - 1]?.context?.intent === 'dice_roll_error';
+      if (!timedOutWithPendingEntry && !rollTurnFailed) return null;
       return [...messages].reverse().find((message) => message.sender === 'dm') ?? null;
     }, [messages, timedOutWithPendingEntry]);
 

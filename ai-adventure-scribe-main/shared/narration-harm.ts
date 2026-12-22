@@ -256,6 +256,68 @@ export function playerDeathShadowPatterns(text: string | null | undefined): stri
   return [...names];
 }
 
+const BLOW =
+  'javelin|blade|sword|axe|arrow|bolt|dagger|fist|spear|mace|hammer|shot|strike|blow|swing|punch|kick|thrust';
+const BLOW_OUTCOME =
+  'strikes|hits|catches|connects|cracks|bites|slams|sinks|pierces|slices|cuts|lands|misses|glances|goes wide|flies wide';
+const BODY_PART = 'jaw|face|ribs|chin|temple|head|side|shoulder|chest|stomach|gut|arm|leg|cheek';
+const CONTEST = 'bout|fight|match|duel|brawl|contest';
+
+/**
+ * #1595 shadow: a landed or missed blow, or a bout result, that `HARM_PATTERNS` does not list.
+ * Names only reach the log. Enforcement waits for the counts.
+ */
+const UNPROVEN_OUTCOME_SHADOW_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
+  {
+    name: 'your_blow_resolves',
+    re: new RegExp(`\\byour\\s+(?:\\w+\\s+)?(?:${BLOW})\\s+(?:${BLOW_OUTCOME})\\b`, 'gi'),
+  },
+  {
+    name: 'you_hit_someone',
+    // Case-sensitive on purpose: a capitalised word after the verb is a name.
+    re: /\b[Yy]ou (?:strike|slash|stab|punch|kick|hit) (?:him|her|them|[A-Z]\w+)\b/g,
+  },
+  {
+    // Apart from the above so the counts can drop it if objects make it noisy.
+    name: 'you_hit_the_target',
+    re: /\byou (?:strike|slash|stab|punch|kick|hit) the (?!(?:ground|floor|water|door|wall|ladder|table)\b)[a-z]+\b/gi,
+  },
+  {
+    name: 'weapon_bites',
+    re: /\bthe (?:javelin|blade|sword|axe|arrow|bolt|dagger|spear) (?:bites|sinks|pierces|slices|cuts) (?:through|into|deep)\b/gi,
+  },
+  { name: 'strikes_home', re: /\b(?:finds (?:its|their) mark|strikes? home)\b/gi },
+  {
+    name: 'blow_on_your_body',
+    re: new RegExp(
+      `\\b(?:${BLOW})\\s+(?:catches|clips|cracks|slams|smashes)\\s+(?:into\\s+)?your\\s+(?:${BODY_PART})\\b`,
+      'gi',
+    ),
+  },
+  {
+    name: 'contest_result',
+    re: new RegExp(
+      `\\b(?:${CONTEST})\\s+(?:ends?|ended)\\s+in\\s+a\\s+(?:draw|tie)\\b|\\b(?:win|wins|won|lose|loses|lost)\\s+the\\s+(?:${CONTEST})\\b|\\bthe\\s+(?:${CONTEST})\\s+(?:is\\s+yours|goes\\s+to)\\b|\\bdeclares?\\s+(?:you\\s+)?the\\s+(?:winner|victor)\\b`,
+      'gi',
+    ),
+  },
+];
+
+/** The names of the unproven-outcome shadow patterns that match. Speech is not narration. */
+export function unprovenOutcomeShadowPatterns(text: string | null | undefined): string[] {
+  const source = (text ?? '').replace(/"[^"]*"|“[^”]*”/g, ' ');
+  const names = new Set<string>();
+  for (const sentence of source.split(/(?<=[.!?])\s+|\n+/)) {
+    if (PLAYER_DEATH_SHADOW_EXCLUDED.test(sentence)) continue;
+    for (const { name, re } of UNPROVEN_OUTCOME_SHADOW_PATTERNS) {
+      for (const match of sentence.matchAll(re)) {
+        if (!isNegated(sentence, match.index ?? 0, match[0])) names.add(name);
+      }
+    }
+  }
+  return [...names].sort();
+}
+
 export function suspectsFabricatedOutcome(
   text: string | null | undefined,
   options?: { playerMayHaveActed?: boolean },

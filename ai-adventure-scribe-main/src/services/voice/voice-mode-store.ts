@@ -137,9 +137,19 @@ export function setVoiceMode(mode: VoiceMode): void {
  */
 let accountPlan: string | null | undefined = undefined;
 
-/** The player shell reports the plan from shared/plan-features. */
+/**
+ * The player shell reports the plan from shared/plan-features.
+ *
+ * #1941: auto-play used to store 'standard' for a free account, and no screen offers that
+ * choice. A paid plan drops it, so an upgraded player hears the premium voice. No listener is
+ * notified: VoiceProvider reports the plan while it renders.
+ */
 export function setNarrationAccountPlan(plan: string | null | undefined): void {
   accountPlan = plan;
+  if (status.mode === 'standard' && planDefaultsToPremiumVoice(plan)) {
+    write('localStorage', VOICE_MODE_KEY, null);
+    status = { ...status, mode: 'premium' };
+  }
 }
 
 /**

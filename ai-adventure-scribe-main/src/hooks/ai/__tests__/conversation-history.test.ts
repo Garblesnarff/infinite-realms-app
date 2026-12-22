@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  COMBAT_ENTRY_DECLINED_CONTEXT,
+  combatEntryDeclinedLine,
+} from '../../../../shared/combat-entry-declined-line';
+import {
   COMBAT_INTENT_NO_EVENT_CONTEXT,
   COMBAT_INTENT_NO_EVENT_LINE,
 } from '../../../../shared/combat-intent-no-event-line';
@@ -122,6 +126,20 @@ it('keeps the no-event notice out of DM history without removing the original re
   };
 
   expect(conversationHistoryFrom([reply, notice]).map((entry) => entry.content)).toEqual([
+    reply.text,
+  ]);
+});
+
+it('keeps the declined-fight line out of DM history (#1595)', () => {
+  const reply: ChatMessage = { id: 'd1', sender: 'dm', text: 'Pellam raises his fists.' };
+  const line: ChatMessage = {
+    id: 's1',
+    sender: 'system',
+    text: combatEntryDeclinedLine('Dutch Pellam'),
+    context: { ...COMBAT_ENTRY_DECLINED_CONTEXT },
+  };
+
+  expect(conversationHistoryFrom([reply, line]).map((entry) => entry.content)).toEqual([
     reply.text,
   ]);
 });

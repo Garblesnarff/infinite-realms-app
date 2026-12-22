@@ -15,7 +15,6 @@ import { useTableSettings } from '@/features/settings/useTableSettings';
 import {
   isAiVoiceNoticeDeclined,
   setNarrationAccountPlan,
-  setVoiceMode,
 } from '@/services/voice/voice-mode-store';
 import { withheldDmRollReplies } from '@/utils/dm-roll-recovery';
 import { resolveNarrationSegments } from '@/utils/narration-segments';
@@ -29,8 +28,9 @@ interface DmLineAutoplayProps {
 
 /**
  * When enabled in Settings, speak each new DM line once. Lines already on screen stay quiet.
- * A non-paid account is switched to Standard before that call, so auto-play
- * cannot hit the metered premium route. A paid account keeps its current mode.
+ * The plan is reported before that call, and a non-paid plan always plays Standard, so
+ * auto-play cannot hit the metered premium route. No voice mode is stored: that is the
+ * player's setting, and it would outlive an upgrade (#1941).
  */
 export const DmLineAutoplay: FC<DmLineAutoplayProps> = ({
   messages,
@@ -66,7 +66,7 @@ export const DmLineAutoplay: FC<DmLineAutoplayProps> = ({
       plan: auth?.userPlan ?? null,
       planLoading: auth?.userPlanLoading ?? false,
     });
-    // A plan that has not loaded must not be marked spoken, and must not write a mode.
+    // A plan that has not loaded must not be marked spoken.
     if (action === 'wait') return;
     const next = newestDmLineToSpeak(messages, seenRef.current, hidden);
     if (!next?.id) {
@@ -74,7 +74,6 @@ export const DmLineAutoplay: FC<DmLineAutoplayProps> = ({
       return;
     }
     rememberMessageIds(messages, seenRef.current, hidden);
-    if (action === 'standard') setVoiceMode('standard');
     // playMessage reads the store. VoiceProvider usually reports the plan; this
     // row does too, so a Legend line is not spoken as Standard when that report
     // has not run yet.

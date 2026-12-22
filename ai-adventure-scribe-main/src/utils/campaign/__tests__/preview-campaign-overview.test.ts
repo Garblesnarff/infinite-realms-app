@@ -345,4 +345,121 @@ describe('previewCampaignOverview', () => {
       expect(previewCampaignOverview(`# The Eternal Feast\n${rule}\n## Overview\n`)).toBe('');
     },
   );
+
+  // #2083: a bible repeats its header inside a later section. Same structure as the real
+  // overviews, invented words.
+  const labelledSection = (premise: string[]): string[] => [
+    '## Campaign Overview',
+    '',
+    '**Title:** Lantern Deep',
+    '**Campaign Type / Genre:** Mystery / Cave Survival',
+    '**Estimated Length:** Short Campaign — 10 sessions',
+    '**Player Level Range:** Start **7** → Finish **11**',
+    `**Tone (keywords):** ${'quiet, cold, patient, '.repeat(7)}deep`,
+    ...premise,
+    '',
+    '---',
+  ];
+  const premiseBelow = [
+    '**Core Premise (2–4 sentences):**',
+    'A party climbs down to find a lost lamp.',
+  ];
+  const forTheDm = ['', '## Story Arc', '', '* **Act I:** The lamp was never lost.'];
+  const byline = ['*A mystery campaign — Short Campaign — Very Hard difficulty*', '', '---', ''];
+
+  it('shows no overview text when the later section is only the header and premise (#2083)', () => {
+    const overview = [
+      '# Lantern Deep',
+      '',
+      ...byline,
+      ...labelledSection(premiseBelow),
+      ...forTheDm,
+    ];
+
+    expect(previewCampaignOverview(overview.join('\n'))).toBe('');
+  });
+
+  it('keeps the story under a header block in a later section (#2083)', () => {
+    const overview = [
+      '# The Salt Kitchen',
+      '## "Where Salt and Craft Meet"',
+      '',
+      '### Campaign Overview',
+      '',
+      '**Campaign Type / Genre:** Fantasy / School',
+      '**Player Level Range:** Start **1** → Finish **4**',
+      '**Difficulty:** Medium',
+      '**Core Premise (2–4 sentences):** The party enrols at a cooking school.',
+      '',
+      '---',
+      '',
+      'The school stands on a white cliff.',
+      '',
+      'One night the ovens go cold.',
+      '',
+      '### Core Themes',
+      '',
+      '- Craft',
+    ];
+
+    expect(previewCampaignOverview(overview.join('\n'))).toBe(
+      'The school stands on a white cliff.\n\nOne night the ovens go cold.',
+    );
+  });
+
+  it('shows the premise once from a later section when the premise field is empty (#2083)', () => {
+    const overview = [
+      '# Lantern Deep',
+      '',
+      ...byline,
+      ...labelledSection(premiseBelow),
+      ...forTheDm,
+    ];
+
+    expect(previewCampaignOverview(overview.join('\n'), 800, { keepCorePremise: true })).toBe(
+      'A party climbs down to find a lost lamp.',
+    );
+  });
+
+  it('keeps the opening scene out when a one-shot section is only its header (#2083)', () => {
+    const overview = [
+      '# The Glass Orchard',
+      '',
+      '*A solo mystery of one night — one hero, six scenes*',
+      '',
+      '---',
+      '',
+      ...labelledSection(premiseBelow),
+      '',
+      '## Opening Scene',
+      '',
+      '*The game starts here.*',
+    ];
+
+    expect(previewCampaignOverview(overview.join('\n'))).toBe('');
+  });
+
+  it('leaves a plain overview with a colon unchanged (#2083)', () => {
+    const overview = '# The Long Road\n\nThe rule is simple: run.\n\nNobody waits.';
+
+    expect(previewCampaignOverview(overview)).toBe('The rule is simple: run.\n\nNobody waits.');
+    expect(previewCampaignOverview(`# A\n\n## Overview\n\nThe rule is simple: run.`)).toBe(
+      'The rule is simple: run.',
+    );
+  });
+
+  it('keeps a story line under the Core Premise line (#2083)', () => {
+    const block = '**Core Premise:** A mine collapses.\nThe miners never came up.';
+
+    expect(previewCampaignOverview(`# Deep\n\n## Campaign Overview\n\n${block}`)).toBe(
+      'The miners never came up.',
+    );
+  });
+
+  it('never shows the section after a later header-only section (#2083)', () => {
+    const overview =
+      '# Deep\n\n## Campaign Overview\n\n**Difficulty:** Hard\n\n## Secrets\n\nThe guide is the thief.';
+
+    expect(previewCampaignOverview(overview)).toBe('');
+  });
 });
