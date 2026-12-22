@@ -9,6 +9,7 @@ import {
 } from './region-map-labels';
 import {
   centreView,
+  fitView,
   FULL_VIEW,
   MAP_H,
   MAP_W,
@@ -23,51 +24,43 @@ const NAVY = '#0e1a36';
 const GOLD = '#d5b070';
 const CREAM = '#f6e3b8';
 
+/** `unit`: map units in one screen pixel. The pin keeps its size on screen at every zoom. */
 function Pin({
   place,
   label,
+  unit,
 }: {
   place: StoryMapPlaceView;
   label: MapLabel | undefined;
+  unit: number;
 }): React.ReactElement {
-  const cx = place.x * MAP_W;
-  const cy = place.y * MAP_H;
   const visited = place.state === 'visited';
   return (
     <g data-testid={`pin-${place.key}`} data-state={place.state}>
-      {place.isCurrent && (
-        <circle cx={cx} cy={cy} r={12} fill="none" stroke={CREAM} strokeWidth={1.5} />
-      )}
-      <circle
-        cx={cx}
-        cy={cy}
-        r={7}
-        fill={visited ? GOLD : NAVY}
-        stroke={GOLD}
-        strokeWidth={2}
-        strokeDasharray={visited ? undefined : '3 2'}
-      />
-      {!visited && (
-        <text
-          x={cx}
-          y={cy + 3.5}
-          textAnchor="middle"
-          fontSize={9}
-          fill={CREAM}
-          className="ir-display"
-        >
-          ?
-        </text>
-      )}
+      <g transform={`translate(${place.x * MAP_W} ${place.y * MAP_H}) scale(${unit})`}>
+        {place.isCurrent && <circle r={12} fill="none" stroke={CREAM} strokeWidth={1.5} />}
+        <circle
+          r={7}
+          fill={visited ? GOLD : NAVY}
+          stroke={GOLD}
+          strokeWidth={2}
+          strokeDasharray={visited ? undefined : '3 2'}
+        />
+        {!visited && (
+          <text y={4} textAnchor="middle" fontSize={12} fill={CREAM} className="ir-display">
+            ?
+          </text>
+        )}
+      </g>
       {label && !label.hidden && (
         <text
           x={label.x}
           y={label.y}
           textAnchor={label.anchor}
-          fontSize={PLACE_FONT}
+          fontSize={PLACE_FONT * unit}
           fill={CREAM}
           stroke={NAVY}
-          strokeWidth={3}
+          strokeWidth={3 * unit}
           paintOrder="stroke"
           className="ir-display"
         >
@@ -76,6 +69,25 @@ function Pin({
       )}
     </g>
   );
+}
+
+/** The drawing's width in screen pixels. Before it is measured: the width of the map in units. */
+function useFrameWidth(ref: React.RefObject<Element>): number {
+  const [width, setWidth] = React.useState(MAP_W);
+  React.useLayoutEffect(() => {
+    const frame = ref.current;
+    if (!frame) return;
+    const read = (): void => {
+      const measured = frame.getBoundingClientRect().width;
+      if (measured > 0) setWidth(measured);
+    };
+    read();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(read);
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, [ref]);
+  return width;
 }
 
 /**
@@ -87,12 +99,25 @@ export const RegionMap: React.FC<{
   selectedKey: string | null;
   onSelectPlace: (key: string) => void;
 }> = ({ view, selectedKey, onSelectPlace }) => {
-  const [box, setBox] = React.useState<ViewBox>(FULL_VIEW);
+  // #2136: the map opens on the places the hero knows, and follows them until the player moves it.
+  const home = React.useMemo(() => fitView(view.places), [view.places]);
+  const [movedBox, setMovedBox] = React.useState<ViewBox | null>(null);
+  const box = movedBox ?? home;
+  const setBox = (next: (current: ViewBox) => ViewBox): void =>
+    setMovedBox((current) => next(current ?? home));
   const frameRef = React.useRef<HTMLDivElement>(null);
+  const drawingRef = React.useRef<SVGSVGElement>(null);
+  const unit = box.w / useFrameWidth(drawingRef);
+  // The edge a label must not cross: the opening view's, or the region's when all of it shows.
+  const opened = box.w < MAP_W ? home : FULL_VIEW;
   // Labels sit where no route line crosses them (#1742). Places with a label: visited, or selected.
   const labels = React.useMemo(
-    () => layoutMapLabels(view, (place) => place.state === 'visited' || place.key === selectedKey),
-    [view, selectedKey],
+    () =>
+      layoutMapLabels(view, (place) => place.state === 'visited' || place.key === selectedKey, {
+        unit,
+        home: opened,
+      }),
+    [view, selectedKey, unit, opened],
   );
   const pointers = React.useRef(new Map<number, { x: number; y: number }>());
   const moved = React.useRef(false);
@@ -171,6 +196,9 @@ export const RegionMap: React.FC<{
         }}
       >
         <svg
+          ref={drawingRef}
+          // Fill the width exactly: a frame a fraction of a pixel low must not shrink the text.
+          preserveAspectRatio="xMidYMid slice"
           role="img"
           aria-label={regionMapLabel(view)}
           viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}
@@ -191,11 +219,12 @@ export const RegionMap: React.FC<{
                     y={y}
                     width={w}
                     height={h}
-                    rx={18}
+                    rx={18 * unit}
                     fill={CREAM}
                     fillOpacity={0.08}
                     stroke={GOLD}
                     strokeOpacity={0.35}
+                    strokeWidth={unit}
                   />
                 )}
                 {label && !label.hidden && (
@@ -203,7 +232,7 @@ export const RegionMap: React.FC<{
                     x={label.x}
                     y={label.y}
                     textAnchor={label.anchor}
-                    fontSize={ZONE_FONT}
+                    fontSize={ZONE_FONT * unit}
                     fill={GOLD}
                     fillOpacity={known ? 1 : 0.55}
                     className="ir-display"
@@ -223,13 +252,13 @@ export const RegionMap: React.FC<{
               x2={route.to.x * MAP_W}
               y2={route.to.y * MAP_H}
               stroke={GOLD}
-              strokeWidth={2}
+              strokeWidth={2 * unit}
               strokeLinecap="round"
               strokeOpacity={0.8}
             />
           ))}
           {view.places.map((place) => (
-            <Pin key={place.key} place={place} label={labels.places.get(place.key)} />
+            <Pin key={place.key} place={place} label={labels.places.get(place.key)} unit={unit} />
           ))}
         </svg>
         {view.places.map((place) => (
@@ -245,6 +274,15 @@ export const RegionMap: React.FC<{
           />
         ))}
       </div>
+      {home.w < MAP_W && (
+        <button
+          type="button"
+          className="min-h-11 self-end rounded px-3 text-sm underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#f6e3b8]"
+          onClick={() => setMovedBox(box.w < MAP_W ? FULL_VIEW : null)}
+        >
+          {box.w < MAP_W ? 'Show the whole region' : 'Show known places'}
+        </button>
+      )}
     </div>
   );
 };
