@@ -16,6 +16,7 @@ import { HEX_SPELL_NAME } from './hex-rider.js';
 import { db } from '../../../../db/client';
 import { characterConcentration, characterStats } from '../../../../db/schema/index';
 import { abilityModifier } from '../../../../shared/ability-modifier.js';
+import { hideCheckTargetNumbers } from '../../../../shared/show-target-numbers.js';
 import { rollD20 } from '../../lib/dice.js';
 
 export interface ConcentrationState {
@@ -169,8 +170,10 @@ export function describeConcentrationMaintained(
   spellName: string,
   total: number,
   dc: number,
+  showTargetNumbers = true,
 ): string {
-  return `${name} maintains concentration on ${spellName} (CON save ${total} vs DC ${dc}).`;
+  const line = `${name} maintains concentration on ${spellName} (CON save ${total} vs DC ${dc}).`;
+  return showTargetNumbers ? line : hideCheckTargetNumbers(line);
 }
 
 export interface ConcentrationCheckResult {

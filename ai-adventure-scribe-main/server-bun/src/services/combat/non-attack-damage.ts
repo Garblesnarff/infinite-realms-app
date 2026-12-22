@@ -27,6 +27,7 @@ import {
 } from './concentration-service.js';
 import { describeGoingDown } from './death-saves-service.js';
 import { instantDeathOutcome } from './hp-mechanics.js';
+import { showTargetNumbersForSession } from './session-target-numbers.js';
 import { recordDmTacticalFact } from './tactical-action-service.js';
 
 import type { DamageType } from '../../types/combat.js';
@@ -113,6 +114,8 @@ export async function applyNonAttackDamage(
     damageType?: DamageType;
     /** Test hook: pins the d20 for the concentration save. Production omits it. */
     concentrationRoll?: () => number;
+    /** Out of a fight, the session whose target-number setting words the save line (#157). */
+    sessionId?: string;
   } = {},
 ): Promise<NonAttackDamageResult> {
   const live = amount > 0 ? await findLiveParticipant(characterId) : null;
@@ -167,6 +170,7 @@ export async function applyNonAttackDamage(
           concentration.spellName,
           concentration.total,
           concentration.dc,
+          !options.sessionId || (await showTargetNumbersForSession(options.sessionId)),
         ),
       );
     }
@@ -221,6 +225,7 @@ export async function applyNonAttackDamage(
       concentration.spellName,
       concentration.total,
       concentration.dc,
+      await showTargetNumbersForSession(live.sessionId),
     );
     engineLines.push(line);
     await recordDmTacticalFact(live.sessionId, line);
