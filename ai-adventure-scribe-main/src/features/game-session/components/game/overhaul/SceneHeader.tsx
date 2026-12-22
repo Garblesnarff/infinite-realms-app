@@ -85,7 +85,7 @@ export const SceneHeader: React.FC<{
         onOpenMap={onOpenMap}
         onOpenFightBoard={onOpenFightBoard}
       />
-      <section className="ir-ts-panel ir-ts-panel--right flex min-w-0 flex-col justify-center gap-2.5 px-3 py-2 text-[#eaeefa] max-[699px]:col-span-2 max-[699px]:max-h-24 max-[699px]:flex-row max-[699px]:flex-wrap max-[699px]:items-center max-[699px]:justify-between max-[699px]:gap-2 max-[699px]:overflow-y-auto max-[699px]:px-2 max-[699px]:py-1 xl:min-h-40 xl:w-[290px] xl:shrink xl:px-6 xl:py-[18px]">
+      <section className="ir-ts-panel ir-ts-panel--right flex min-w-0 flex-col justify-center gap-2.5 px-3 py-2 text-[#eaeefa] max-[699px]:col-span-2 max-[699px]:max-h-[6.25rem] max-[699px]:flex-row max-[699px]:flex-wrap max-[699px]:items-center max-[699px]:justify-between max-[699px]:gap-x-2 max-[699px]:gap-y-0.5 max-[699px]:overflow-y-auto max-[699px]:px-2 max-[699px]:py-1 xl:min-h-40 xl:w-[290px] xl:shrink xl:px-6 xl:py-[18px]">
         <div className="flex items-center justify-between gap-2 max-[699px]:contents">
           <p className="ir-display text-[11px] tracking-[0.16em] text-[#d5b070] max-[699px]:hidden">
             THE TABLE
