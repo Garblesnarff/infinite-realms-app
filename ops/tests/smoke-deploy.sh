@@ -52,10 +52,10 @@ export GIT_AUTHOR_DATE=2026-09-25T00:00:00Z GIT_COMMITTER_DATE=2026-09-25T00:00:
 setup() {
   local d=$1
   git init -q --bare -b main "$d/origin.git"
-  git clone -q "$d/origin.git" "$d/app" 2> /dev/null
-  mkdir -p "$d/app/server-bun" "$d/app/dist" "$d/state"
-  touch "$d/app/server-bun/.keep" "$d/app/dist/index.html"
-  git -C "$d/app" add -A && git -C "$d/app" commit -qm one && git -C "$d/app" push -q origin HEAD:main
+  git clone -q "$d/origin.git" "$d/repo" 2> /dev/null
+  mkdir -p "$d/repo/app/server-bun" "$d/repo/app/dist" "$d/state"
+  touch "$d/repo/app/bun.lock" "$d/repo/app/server-bun/.keep" "$d/repo/app/dist/index.html"
+  git -C "$d/repo/app" add -A && git -C "$d/repo/app" commit -qm one && git -C "$d/repo/app" push -q origin HEAD:main
   if [ "$2" = moved ]; then
     git clone -q "$d/origin.git" "$d/pusher" 2> /dev/null
     git -C "$d/pusher" commit -q --allow-empty -m two && git -C "$d/pusher" push -q origin HEAD:main
@@ -68,7 +68,7 @@ setup() {
 deploy() {
   local d=$1 s=$2; shift 2
   RC=0
-  STUB_LOG="$d/stub.log" GH_LOG="$d/gh.log" DEPLOY_REPO_DIR="$d/app" DEPLOY_STATE_DIR="$d/state" \
+  STUB_LOG="$d/stub.log" GH_LOG="$d/gh.log" DEPLOY_REPO_DIR="$d/repo/app" DEPLOY_STATE_DIR="$d/state" \
     DEPLOY_ALERT_FILE="$d/alerts.log" DEPLOY_ALERTS_ENV="$d/none.env" \
     DEPLOY_STAGING_ROOT="$d/staging" DEPLOY_BIN_PATH="$TMP/bin" DEPLOY_GH_BIN="$TMP/bin/gh" \
     DEPLOY_SMOKE_ENV="${DEPLOY_SMOKE_ENV:-$d/no-smoke.env}" \
@@ -106,10 +106,17 @@ export DEPLOY_SMOKE_ENV="$TMP/smoke.env" DEPLOY_SMOKE_SCRIPT="$TMP/bin/fake-smok
 
 # 2. Configured, passing.
 D="$TMP/pass"; setup "$D" moved
+echo fallback >> "$D/repo/app/bun.lock"
+echo local > "$D/repo/app/local-file"
+mkdir "$D/repo/app/local-dir"
+echo local > "$D/repo/app/local-dir/keep"
 deploy "$D" "$SCRIPT"
+expect "dirty lockfile: deployed new main" test "$(git -C "$D/repo/app" rev-parse HEAD)" = "$(head_of "$D")"
+expect "untracked file survives deployment" grep -qx local "$D/repo/app/local-file"
+expect "untracked directory survives deployment" grep -qx local "$D/repo/app/local-dir/keep"
 expect "pass: exit 0" test "$RC" = 0
 expect "pass: smoke ran with the deployed SHA and app dir" \
-  grep -qF "smoke $(head_of "$D") app=$D/app env=$TMP/smoke.env" "$D/stub.log"
+  grep -qF "smoke $(head_of "$D") app=$D/repo/app env=$TMP/smoke.env" "$D/stub.log"
 expect "pass: smoke ran after 'Deploy complete'" \
   test "$(grep -n -e 'Deploy complete' -e 'fake smoke ran' "$D/out" | cut -d: -f2- | tr '\n' '|')" = \
   "Deploy complete ($(head_of "$D"))|fake smoke ran|"
@@ -122,6 +129,43 @@ D="$TMP/dry"; setup "$D" moved
 deploy "$D" "$SCRIPT" --dry-run
 expect "dry run: would run smoke, did not" \
   bash -c "grep -q '\[dry-run\] would run: env SMOKE_ENV_FILE=' '$D/out' && ! grep -qs '^smoke ' '$D/stub.log'"
+
+for path in app/local-file local-file app/local-file/child app/local-dir/new; do
+  D=$(mktemp -d "$TMP/collision.XXXXXX")
+  setup "$D" moved
+  mkdir -p "$D/pusher/${path%/*}" "$D/repo/app/local-dir"
+  # A root-level file has no parent component.
+  if [[ "$path" != */* ]]; then rmdir "$D/pusher/$path"; fi
+  echo incoming > "$D/pusher/$path"
+  git -C "$D/pusher" add -- "$path"
+  git -C "$D/pusher" commit -qm collision
+  git -C "$D/pusher" push -q origin main
+  case "$path" in
+    */child) local_path=${path%/*} ;;
+    */new) local_path=${path%/*}/keep ;;
+    *) local_path=$path ;;
+  esac
+  echo local > "$D/repo/$local_path"
+  BEFORE=$(git -C "$D/repo/app" rev-parse HEAD)
+  deploy "$D" "$SCRIPT" --deploy-now
+  expect "$path: local file preserved" grep -qx local "$D/repo/$local_path"
+  if [[ "$path" == */new ]]; then
+    expect "$path: deploy succeeds" test "$RC" = 0
+    expect "$path: incoming file installed" grep -qx incoming "$D/repo/$path"
+  else
+    expect "$path: forced deploy fails" test "$RC" = 1
+    expect "$path: HEAD unchanged" test "$(git -C "$D/repo/app" rev-parse HEAD)" = "$BEFORE"
+    expect "$path: alarm posted" grep -q 'incoming main would overwrite' "$D/gh.log"
+    expect "$path: collision logged" grep -qF "Untracked path collision at incoming path $path" "$D/out"
+    expect "$path: path omitted from issue" bash -c '! grep -qF "$1" "$2"' _ "$path" "$D/gh.log"
+  fi
+done
+
+D="$TMP/tracked-dirty"; setup "$D" moved
+echo edited >> "$D/repo/app/dist/index.html"
+deploy "$D" "$SCRIPT" --deploy-now
+expect "nested tracked dirt: refused" test "$RC" = 1
+expect "nested tracked dirt: alarmed" grep -q 'checkout is dirty' "$D/gh.log"
 
 # 3. Configured, failing.
 D="$TMP/fail"; setup "$D" moved
@@ -151,7 +195,7 @@ expect "held: logs 'hold smoke' with the failure" \
   has "hold smoke: <D>/state/SMOKE_FAILED present (2026-09-27T03:00:00Z smoke failed at abc — step 3 (…): HTTP 422 — Validation failed)."
 expect "held: exit 0" test "$RC" = 0
 expect "held: nothing ran" test ! -e "$D/stub.log"
-expect "held: HEAD not advanced" test "$(git -C "$D/app" rev-parse HEAD)" != "$(head_of "$D")"
+expect "held: HEAD not advanced" test "$(git -C "$D/repo/app" rev-parse HEAD)" != "$(head_of "$D")"
 expect "held: no second alert inside the hour" test ! -s "$D/alerts.log"
 deploy "$D" "$SCRIPT" --deploy-now
 expect "held: --deploy-now refuses with exit 1" test "$RC" = 1
@@ -201,7 +245,7 @@ printf '#!/usr/bin/env bash\necho "{\\"playerInput\\":\\"hi\\",\\"rollRequests\\
 chmod +x "$TMP/bin/curl" "$TMP/bin/fixture-bun"
 printf 'SMOKE_EMAIL=s@example.test\nSMOKE_PASSWORD=x\n' > "$TMP/real-smoke.env"
 D="$TMP/chain"; setup "$D" moved; touch "$D/fixture.ts"
-APP="$D/app" SMOKE_CURL="$TMP/bin/curl" SMOKE_BUN="$TMP/bin/fixture-bun" SMOKE_FIXTURE="$D/fixture.ts" \
+APP="$D/repo/app" SMOKE_CURL="$TMP/bin/curl" SMOKE_BUN="$TMP/bin/fixture-bun" SMOKE_FIXTURE="$D/fixture.ts" \
   SMOKE_VERSION_WAIT_SECONDS=0 SMOKE_POLL_SECONDS=0 \
   DEPLOY_SMOKE_ENV="$TMP/real-smoke.env" DEPLOY_SMOKE_SCRIPT="$HERE/../smoke.sh" deploy "$D" "$SCRIPT"
 expect "chain: exit 1" test "$RC" = 1
@@ -212,7 +256,7 @@ expect "chain: one #2093 comment" test "$(grep -c '^gh issue comment 2093' "$D/g
 git -C "$D/pusher" commit -q --allow-empty -m three && git -C "$D/pusher" push -q origin HEAD:main
 deploy "$D" "$SCRIPT"
 expect "chain: next tick is held" has "hold smoke: <D>/state/SMOKE_FAILED present"
-expect "chain: next tick deploys nothing" test "$(git -C "$D/app" rev-parse HEAD)" != "$(head_of "$D")"
+expect "chain: next tick deploys nothing" test "$(git -C "$D/repo/app" rev-parse HEAD)" != "$(head_of "$D")"
 expect "chain: still one alert" test "$(grep -c 'smoke' "$D/alerts.log")" = 1
 
 echo "$pass passed, $fail failed"
