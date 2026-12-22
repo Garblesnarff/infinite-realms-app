@@ -10,6 +10,7 @@ import { rollDie } from '../../lib/rng.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { planRateLimit } from '../../middleware/rate-limit.js';
 import { CharacterVitalsService } from '../../services/character-vitals-service.js';
+import { showTargetNumbersForSession } from '../../services/combat/session-target-numbers.js';
 import {
   defaultLethalActProposal,
   resolveLethalAct,
@@ -100,6 +101,7 @@ export const lethalActRoutes = new Elysia()
         abilityScore,
         vitals: current,
         natural,
+        showTargetNumbers: await showTargetNumbersForSession(sessionId),
       });
 
       const written =

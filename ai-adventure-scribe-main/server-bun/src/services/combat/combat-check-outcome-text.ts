@@ -3,6 +3,7 @@
  * fact. Pure text, no database, so the target-number rule (#157) is testable on its own.
  */
 import { DEFAULT_PARLEY_DC, type ResolvedCombatCheck } from './combat-check-rules.js';
+import { hideCheckTargetNumbers } from '../../../../shared/show-target-numbers.js';
 
 /**
  * The one-line engine fact the DM must honour, and the Engine line the player reads.
@@ -30,11 +31,10 @@ export function describeOutcome(params: {
       : resolution.line
     : `${resolution.line}, nothing changes`;
   const isParley = resolution.kind === 'persuade' || resolution.kind === 'intimidate';
-  // The engine line the DM restates carries the parley DC too, so it is worded without it when
-  // target numbers are hidden. The player's own Engine line keeps it. The client hides the DC on
-  // display (#157); this server line is the DM's input and stays as on main.
-  const dmEngineLine =
-    isParley && !showTargetNumbers ? engineLine.replace(` vs DC ${parleyDc}`, '') : engineLine;
+  // The DM repeats the numbers it is told, so its copy of the line loses the DC or passive
+  // Perception when target numbers are off. The player's own Engine line keeps it here, and the
+  // client hides it on display (#157).
+  const dmEngineLine = showTargetNumbers ? engineLine : hideCheckTargetNumbers(engineLine);
   // A parley fact may only assert the stand-down on a SUCCESS. Emitting the PARLEY clause for a
   // failed roll would tell the DM the creature held its action while the engine line beside it
   // says the check failed — the fabricated-outcome shape #2396 exists to prevent.
@@ -43,11 +43,9 @@ export function describeOutcome(params: {
     : `The ${resolution.definition.skill} check FAILED: ${targetPart} does not stand down and still attacks this round. Narrate no stand-down and no surrender. `;
   const dmFact = isParley
     ? `${actorLabel} ${resolution.definition.skill} check ${resolution.actor.total}` +
-      // The DM repeats the numbers it is told, so a campaign that hides target numbers (Hard)
-      // gets the fact worded without the DC, through the same shared rule the spell facts use.
       `${showTargetNumbers ? ` against DC ${parleyDc ?? DEFAULT_PARLEY_DC}` : ''}: ${resolution.success ? 'success' : 'failure'}. ${parleyClause}` +
       `Restate the engine line; never invent a surrender or a recruitment.`
-    : `${actorLabel} ${resolution.definition.label}: ${engineLine}. ` +
+    : `${actorLabel} ${resolution.definition.label}: ${dmEngineLine}. ` +
       `Restate the engine numbers exactly; never contradict the outcome.`;
   return { engineLine, dmEngineLine, dmFact };
 }

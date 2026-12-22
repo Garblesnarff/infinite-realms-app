@@ -24,6 +24,7 @@ import {
   grantLegendPlan,
 } from './fixtures/real-db.js';
 import {
+  campaigns,
   characterConcentration,
   characterStats,
   characters,
@@ -212,6 +213,40 @@ describeWithDb('concentration', () => {
       expect(result.engineLines).toContainEqual(
         expect.stringContaining('maintains concentration on Bless'),
       );
+    });
+
+    it('a campaign with target numbers off words the save line without the DC (#157)', async () => {
+      const [campaign] = await db
+        .insert(campaigns)
+        .values({
+          userId,
+          name: testId('numbers-off'),
+          rulesConfig: { show_target_numbers: false },
+        })
+        .returning({ id: campaigns.id });
+      const [session] = await db
+        .insert(gameSessions)
+        .values({ campaignId: campaign.id, characterId, sessionNumber: 1, status: 'active' })
+        .returning({ id: gameSessions.id });
+
+      await startConcentration(characterId, { name: 'Bless' });
+      const result = await applyNonAttackDamage(characterId, userId, 8, 'test blow', {
+        concentrationRoll: () => 20,
+        sessionId: session.id,
+      });
+      expect(result.engineLines).toContain(
+        'The character maintains concentration on Bless (CON save 22).',
+      );
+
+      const { checkTargetConcentrationAfterHit } =
+        await import('../combat/combat-attack-service.js');
+      const hit = await checkTargetConcentrationAfterHit({
+        target: { characterId, name: 'Caster' },
+        damageDealt: 8,
+        sessionId: session.id,
+        rollD20Fn: () => 20,
+      });
+      expect(hit.lines).toEqual(['Caster maintains concentration on Bless (CON save 22).']);
     });
 
     it('(b) a failed CON save drops concentration and writes the engine line', async () => {

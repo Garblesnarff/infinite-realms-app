@@ -79,6 +79,7 @@ import {
   spendMetamagicPoints,
   spellSlotLedger,
 } from './resource-ledger.js';
+import { showTargetNumbersForSession } from './session-target-numbers.js';
 import { SmiteChoiceRequired } from './smite-choice.js';
 import {
   appliesSneakAttackRider,
@@ -339,6 +340,7 @@ export async function checkTargetConcentrationAfterHit(input: {
         concentration.spellName,
         concentration.total,
         concentration.dc,
+        !input.sessionId || (await showTargetNumbersForSession(input.sessionId)),
       ),
     );
   }
@@ -838,10 +840,10 @@ export class CombatAttackService {
 
   private async rollWeaponAttack(
     { providedD20, providedD20Rolls, confirmedSmiteHit }: AttackRollInput,
-    { rules, attackerData }: Pick<
-      Awaited<ReturnType<CombatAttackService['prepareAttack']>>,
-      'rules' | 'attackerData'
-    >,
+    {
+      rules,
+      attackerData,
+    }: Pick<Awaited<ReturnType<CombatAttackService['prepareAttack']>>, 'rules' | 'attackerData'>,
   ) {
     // The player's own die when they rolled one, and only then. `rollD20Pair` already applied
     // advantage when it rolled; a provided die was rolled in the popup, which was told the
@@ -851,8 +853,8 @@ export class CombatAttackService {
     const pair = confirmedSmiteHit
       ? { kept: confirmedSmiteHit.attackRoll, other: confirmedSmiteHit.bothDice?.[1] }
       : autoRolled
-      ? rollD20Pair(rules.advantage, rules.disadvantage)
-      : { kept: providedD20 as number, other: providedDroppedD20(providedD20, providedD20Rolls) };
+        ? rollD20Pair(rules.advantage, rules.disadvantage)
+        : { kept: providedD20 as number, other: providedDroppedD20(providedD20, providedD20Rolls) };
     const attackRoll = pair.kept;
     // Both dice when two were rolled, so the log can show them and name the kept one
     // (#263 CB-028). A player-supplied die without its pair is a single kept face: the
@@ -861,7 +863,8 @@ export class CombatAttackService {
       pair.other === undefined ? undefined : ([pair.kept, pair.other] as [number, number]);
 
     // #902: a blessed attacker adds Bless's 1d4 to the roll while concentration holds.
-    const blessDie = confirmedSmiteHit?.blessDie ?? (await this.blessDieFor(attackerData.participant));
+    const blessDie =
+      confirmedSmiteHit?.blessDie ?? (await this.blessDieFor(attackerData.participant));
 
     // Check if the attack hits: a natural 1 always misses, a natural 20 always hits.
     const hitCheck = checkHit({
@@ -1016,8 +1019,10 @@ export class CombatAttackService {
           await markLightAttack(encounterId, attackerId, weapon.id);
         }
       };
-      const { attackRoll, autoRolled, bothDice, blessDie, hitCheck } =
-        await this.rollWeaponAttack(input, { rules, attackerData });
+      const { attackRoll, autoRolled, bothDice, blessDie, hitCheck } = await this.rollWeaponAttack(
+        input,
+        { rules, attackerData },
+      );
       const targetAC = rules.targetAc;
       const characterId = attackerData.participant.characterId;
       if (
@@ -1040,8 +1045,17 @@ export class CombatAttackService {
           .sort((a, b) => a - b);
         if (slotLevels.length) {
           throw new SmiteChoiceRequired(
-            { actorId: attackerId, attackRoll, autoRolled, bothDice, blessDie, attackBonus: rules.attackBonus,
-              targetAC, weaponId: weaponInUse.id, version: expectedVersion },
+            {
+              actorId: attackerId,
+              attackRoll,
+              autoRolled,
+              bothDice,
+              blessDie,
+              attackBonus: rules.attackBonus,
+              targetAC,
+              weaponId: weaponInUse.id,
+              version: expectedVersion,
+            },
             slotLevels,
           );
         }
@@ -1705,8 +1719,10 @@ export class CombatAttackService {
       casterHidden,
     } = await this.prepareSpellCast(encounterId, input, userId);
     if (spell.id === 'mage-armor') {
-      const targetCharacterId = allParticipantDataMap.get(targetIds[0] ?? '')?.participant.characterId;
-      const { canReceiveMageArmor, lockMageArmorTarget, MAGE_ARMOR_ARMORED_LINE } = await import('../character/character-armor-class.js');
+      const targetCharacterId = allParticipantDataMap.get(targetIds[0] ?? '')?.participant
+        .characterId;
+      const { canReceiveMageArmor, lockMageArmorTarget, MAGE_ARMOR_ARMORED_LINE } =
+        await import('../character/character-armor-class.js');
       if (targetIds.length !== 1 || !targetCharacterId) {
         throw new BusinessLogicError('Mage Armor requires one character target.');
       }

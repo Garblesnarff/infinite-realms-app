@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 import {
   engineCardAriaLabel,
   engineCardMathText,
+  hideTargetNumbers,
   type EngineBadge,
   type EngineBadgeIcon,
   type EngineBadgeTone,
@@ -211,6 +212,8 @@ export const EngineResultCardView: React.FC<{
 }> = ({ card, showTargetNumbers }) => {
   const light = isLight(card);
   const sentence = engineCardAriaLabel(card, showTargetNumbers);
+  const detail =
+    showTargetNumbers || !card.detail ? card.detail : hideTargetNumbers(card.detail, card);
   const sentenceId = React.useId();
   const deathMath = card.kind === 'death_save' && card.math?.kind === 'save' ? card.math : null;
   const revived = deathMath?.roll === 20;
@@ -289,9 +292,9 @@ export const EngineResultCardView: React.FC<{
               : ''}
           </p>
         )}
-        {showDetail && card.detail && (
+        {showDetail && detail && (
           <p className="mt-1 text-sm text-white/80 [body.ir-table-look_&]:text-[#d4dbef]">
-            {card.detail}
+            {detail}
           </p>
         )}
         {card.hp && <HpLine hp={card.hp} />}
