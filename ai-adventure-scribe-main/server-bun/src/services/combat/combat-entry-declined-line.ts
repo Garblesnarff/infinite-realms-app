@@ -19,10 +19,11 @@ export async function postDeclinedCombatLine({
 }): Promise<void> {
   try {
     const actors = await loadCombatIntentActorRoster(sessionId, userId);
-    // Offer only a sentence the detector itself accepts: that is the one that lifts the decline.
-    const target = combatantNames.find(
-      (name) => detectDeclaredAttack(`I attack ${name}.`, actors) !== null,
-    );
+    // The combatant name is the DM's string. An engine line prints the roster's own name only, and
+    // only when the detector accepts the sentence, because that sentence must start the fight.
+    const target = combatantNames
+      .map((name) => detectDeclaredAttack(`I attack ${name}.`, actors)?.actorName)
+      .find((rosterName) => rosterName !== undefined);
     const { postEngineChatLine } = await import('../engine-chat-line.js');
     await postEngineChatLine({
       sessionId,

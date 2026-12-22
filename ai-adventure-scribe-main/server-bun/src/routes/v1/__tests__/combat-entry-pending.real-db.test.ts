@@ -1009,6 +1009,8 @@ describeWithDb('pending combat entry seats, dedupes, and is polled (#913)', () =
   test.each([
     ['Dutch Pellam', 'Dutch Pellam'],
     ['Head Chef Balthazar', null],
+    // The DM's own words around a roster name must not reach the engine line.
+    ['Gilded Dutch Pellam', 'Dutch Pellam'],
   ])('#1595 says a declined fight with %s was not offered again', async (name, target) => {
     const actorKey = name.toLowerCase();
     const before = (await declinedLineRows()).length;
