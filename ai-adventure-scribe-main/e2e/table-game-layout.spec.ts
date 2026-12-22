@@ -613,7 +613,6 @@ for (const size of [
     test('one column scrolls, to the end of the reply and each option', async ({ page }) => {
       await open(page);
       await arrive(page);
-      const last = replies(page).last();
       const option = page.getByRole('button', { name: /Listen first/ }).last();
       await expect(option).toBeVisible({ timeout: 20_000 });
       const nested = await page
@@ -627,13 +626,58 @@ for (const size of [
             ).length,
         );
       expect(nested).toBe(0);
-      await last.getByText('The last door waits.').scrollIntoViewIfNeeded();
-      await expect(last.getByText('The last door waits.')).toBeInViewport({ ratio: 1 });
-      await option.scrollIntoViewIfNeeded();
-      await expect(option).toBeInViewport({ ratio: 1 });
-      expect(await option.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeLessThan(
-        2,
+      // No scripted scrolling: the player follows the mark down to the end, then wheels back up.
+      // Every choice is wholly inside the log at some step (with the voice notice up, the three
+      // are taller than the log together).
+      const names = [/Open the door/, /Listen first/, /Search the water/];
+      const seen = new Set<number>();
+      const lookForChoices = async (): Promise<void> => {
+        for (const [index, name] of names.entries()) {
+          const whole = await page
+            .getByRole('button', { name })
+            .last()
+            .evaluate((node) => {
+              const log = node.closest('[role="log"]')!.getBoundingClientRect();
+              const box = node.getBoundingClientRect();
+              return (
+                box.top >= log.top - 1 &&
+                box.bottom <= log.bottom + 1 &&
+                node.scrollHeight - node.clientHeight < 2
+              );
+            });
+          if (whole) seen.add(index);
+        }
+      };
+      const more = page.getByRole('button', { name: 'More below ↓' });
+      await expect(more).toBeVisible();
+      for (let step = 0; step < 20 && (await more.isVisible()); step += 1) {
+        await more.click();
+        await page.waitForTimeout(700);
+        await lookForChoices();
+      }
+      await expect(more).toHaveCount(0);
+      await expect(page.getByRole('button', { name: names[2] }).last()).toBeInViewport({
+        ratio: 1,
+      });
+      await page.getByRole('log').hover();
+      for (let step = 0; step < 6; step += 1) {
+        await page.mouse.wheel(0, -60);
+        await page.waitForTimeout(700);
+        await lookForChoices();
+      }
+      expect([...seen].sort()).toEqual([0, 1, 2]);
+    });
+
+    test('an engine line after the reply leaves its first line in view', async ({ page }) => {
+      await open(page);
+      await arrive(page);
+      await expectFirstLineInView(page);
+      await page.evaluate(() =>
+        (window as unknown as { arriveEngineLine: () => Promise<void> }).arriveEngineLine(),
       );
+      await expect(page.getByRole('log')).toContainText('Initiative is rolled');
+      await page.waitForTimeout(1_000);
+      await expectFirstLineInView(page);
     });
   });
 }

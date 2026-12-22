@@ -119,8 +119,8 @@ export const useScrollBehavior = (
     return () => el.removeEventListener('scroll', onScroll);
   }, [messagesRef, hasMore, loadMore, isFetchingMore]);
 
-  // A new DM reply is shown from its first line (#2132). The player's own line, and engine
-  // lines that arrive by themselves, keep the bottom in view.
+  // A new DM reply is shown from its first line (#2132) and held there when engine lines follow
+  // it. The player's own line goes to the bottom.
   useLayoutEffect(() => {
     const el = messagesRef.current;
     if (!el) return;
@@ -140,6 +140,8 @@ export const useScrollBehavior = (
       replyText !== lastReplyTextRef.current &&
       !(firstView && playerSpokeSince);
     const isNewLine = messages.length > lastMessageCountRef.current;
+    const playerSent =
+      isNewLine && messages.slice(lastMessageCountRef.current).some((m) => m.sender === 'player');
     lastReplyTextRef.current = replyText;
     lastMessageCountRef.current = messages.length;
 
@@ -148,8 +150,8 @@ export const useScrollBehavior = (
       if (!isNewLine || messages[messages.length - 1]?.sender !== 'player') return;
       holdBottom(el);
     } else if (isNewReply) holdReply(el);
-    else if (isNewLine) holdBottom(el);
-    else if (holdRef.current === 'reply') holdReply(el);
+    // A held reply keeps its first line in view; only the player's own line moves on.
+    else if (!playerSent && holdRef.current === 'reply') holdReply(el);
     else holdBottom(el);
   }, [messages, isUserScrolledUp, messagesRef, holdBottom, holdReply]);
 

@@ -184,4 +184,53 @@ describe('MessageListContainer writing row and new-message pill (#88)', () => {
     expect(screen.getByText('Failed hello')).toBeInTheDocument();
     expect(screen.queryByText('Your adventure awaits...')).not.toBeInTheDocument();
   });
+
+  it('offers a way down while text is below the fold, one page at a time (#2132)', () => {
+    const { scrollEl } = renderContainer({ messages: [dm('m1', 'Hello')] });
+    scrollEl.scrollTo = vi.fn();
+
+    scrollEl.scrollTop = 100;
+    fireEvent.scroll(scrollEl);
+    fireEvent.click(screen.getByText('More below ↓'));
+    expect(scrollEl.scrollTo).toHaveBeenCalledWith({ top: 340, behavior: 'smooth' });
+
+    scrollEl.scrollTop = 700; // the bottom
+    fireEvent.scroll(scrollEl);
+    expect(screen.queryByText('More below ↓')).not.toBeInTheDocument();
+  });
+
+  it('shows no pill when the stream already sits on the newest reply (#2132)', () => {
+    const { rerender, scrollEl, scrollRef } = renderContainer({ messages: [dm('m1', 'Hello')] });
+    const reply = document.createElement('article');
+    reply.setAttribute('data-latest-reply', 'true');
+    reply.getBoundingClientRect = () => ({ top: 416 - scrollEl.scrollTop }) as DOMRect;
+    // As in the page: the reply's text sits in its own block, which starts where the text does.
+    const block = document.createElement('div');
+    block.getBoundingClientRect = reply.getBoundingClientRect;
+    block.appendChild(reply);
+    scrollEl.appendChild(block);
+    scrollEl.scrollTop = 400; // the reply's first line, 300 px from the bottom
+    fireEvent.scroll(scrollEl);
+
+    rerender(
+      <div ref={scrollRef}>
+        <MessageListContainer
+          messages={[dm('m1', 'Hello'), dm('m2', 'And then…')]}
+          messagesRef={scrollRef}
+          expandedMessages={new Set()}
+          setExpandedMessages={vi.fn()}
+          imageByMessage={{}}
+          generatingFor={new Set()}
+          genErrorByMessage={{}}
+          onGenerateScene={vi.fn().mockResolvedValue(undefined)}
+          onOptionSelect={vi.fn().mockResolvedValue(undefined)}
+          onSendMessage={vi.fn().mockResolvedValue(undefined)}
+          onSendFullMessage={vi.fn().mockResolvedValue(undefined)}
+          sessionId="session-1"
+        />
+      </div>,
+    );
+
+    expect(screen.queryByText('New message ↓')).not.toBeInTheDocument();
+  });
 });

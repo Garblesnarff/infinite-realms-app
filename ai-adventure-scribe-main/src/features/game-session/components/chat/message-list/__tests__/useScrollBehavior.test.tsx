@@ -209,6 +209,21 @@ describe('useScrollBehavior newest reply (#2132)', () => {
     element.remove();
   });
 
+  it('holds the reply when an engine line follows it, and leaves for the player line', () => {
+    const { element, rerender, unmount } = mount();
+    act(() => rerender({ messages: [player, dm] }));
+    act(() => {
+      element.dispatchEvent(new Event('scroll'));
+    });
+    act(() => rerender({ messages: [player, dm, engine] }));
+    expect(element.scrollTop).toBe(1184);
+    // The player's line, with an engine line behind it in the same update.
+    act(() => rerender({ messages: [player, dm, engine, player, engine] }));
+    expect(element.scrollTop).toBe(2000);
+    unmount();
+    element.remove();
+  });
+
   it('brings the player back to the bottom when they send a line', () => {
     const { element, rerender, unmount } = mount();
     act(() => rerender({ messages: [player, dm] }));

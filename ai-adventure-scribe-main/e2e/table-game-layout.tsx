@@ -202,6 +202,11 @@ function Fixture(): React.JSX.Element {
         );
         await queryClient.invalidateQueries({ queryKey: ['messages'] });
       },
+      // An engine line by itself, as an enemy turn or an initiative result arrives.
+      arriveEngineLine: async () => {
+        story.push({ ...dmRow(4, 'Initiative is rolled.'), speaker_type: 'system' });
+        await queryClient.invalidateQueries({ queryKey: ['messages'] });
+      },
     });
   }, [queryClient]);
   const { requestDiceRoll } = useGame();
