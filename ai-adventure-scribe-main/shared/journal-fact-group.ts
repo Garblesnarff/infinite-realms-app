@@ -671,7 +671,8 @@ function leadsWithPlace(content: string, name: string): boolean {
 /**
  * The Journal's Places list (#2079): one entry per visited place, in the order given (newest
  * visit first), holding the rows that lead with its name. Rows that name no visited place
- * follow, grouped as {@link groupJournalPlaces} groups them.
+ * follow, grouped as {@link groupJournalPlaces} groups them. A row that is only the place's name,
+ * in any spelling, adds nothing to its entry and is dropped.
  */
 export function joinJournalPlaces<T extends { content: string }>(
   places: JournalPlace[],
@@ -681,8 +682,13 @@ export function joinJournalPlaces<T extends { content: string }>(
   const rest: T[] = [];
   for (const fact of facts) {
     const entry = visited.find(({ place }) => leadsWithPlace(fact.content, place.name));
-    if (entry) entry.facts.push(fact);
-    else rest.push(fact);
+    if (!entry) {
+      rest.push(fact);
+    } else if (
+      placeMatchKey(fact.content.replace(/[.!\s]+$/u, '')) !== placeMatchKey(entry.place.name)
+    ) {
+      entry.facts.push(fact);
+    }
   }
   return [...visited, ...groupJournalPlaces(rest).map((entry) => ({ ...entry, place: null }))];
 }
