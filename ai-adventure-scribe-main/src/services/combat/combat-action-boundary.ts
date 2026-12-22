@@ -25,11 +25,22 @@ export function resultCarriesPersistedPlayerRow(result: unknown): boolean {
     Array.isArray(rows) &&
     rows.some(
       (row) =>
-        Boolean(row) &&
-        typeof row === 'object' &&
-        (row as { kind?: unknown }).kind === 'player',
+        Boolean(row) && typeof row === 'object' && (row as { kind?: unknown }).kind === 'player',
     )
   );
+}
+
+/**
+ * #2133: why the fight ended, when this result or the creature turns that followed it ended the
+ * fight. Null while the fight is open, and for a fight that something else had already ended.
+ */
+export function endedReasonFromResult(result: unknown): string | null {
+  if (!result || typeof result !== 'object') return null;
+  type Ending = { combatEnded?: unknown; endedReason?: unknown };
+  const { npcTurns, ...own } = result as Ending & { npcTurns?: Ending | null };
+  if (combatBoundaryFromResult(own) === 'encounter_already_concluded') return null;
+  const ending = [own, npcTurns].find((part) => part?.combatEnded === true);
+  return typeof ending?.endedReason === 'string' ? ending.endedReason : null;
 }
 
 /** Boundary metadata returned by the server without coupling the browser to server types. */

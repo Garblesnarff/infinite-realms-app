@@ -168,9 +168,18 @@ vi.mock('@/contexts/CharacterContext', () => ({
 }));
 // #90: the bar's own states are covered in CombatActionBar(.Live).test.tsx; here only its mount.
 vi.mock('../CombatActionBar', () => ({
-  CombatActionBarLive: ({ onMove }: { onMove: () => void }) =>
+  CombatActionBarLive: ({
+    onMove,
+    onFightEnded,
+  }: {
+    onMove: () => void;
+    onFightEnded: (endLine: string) => void;
+  }) =>
     state.barInCombat ? (
       <div role="toolbar" aria-label="Your actions">
+        <button type="button" onClick={() => onFightEnded('the end line')}>
+          Killing blow
+        </button>
         <button type="button" onClick={onMove}>
           Move
         </button>
@@ -638,6 +647,13 @@ describe('GameMainContent overhaul behavior contract', () => {
     expect(screen.queryByRole('dialog', { name: 'Tactical map' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Move' }));
     expect(screen.getByRole('dialog', { name: 'Tactical map' })).toBeInTheDocument();
+  });
+
+  it('sends the end of a fight the action bar ended as a DM turn (#2133)', () => {
+    state.barInCombat = true;
+    render(<GameMainContent {...baseProps} isCombatDetected />);
+    fireEvent.click(screen.getByRole('button', { name: 'Killing blow' }));
+    expect(sendMessage.mock.calls).toEqual([['the end line', { intent: 'combat_end_turn' }]]);
   });
 
   it('enables the composer after a move-only action and the NPC turn hand back to the player', () => {

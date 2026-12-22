@@ -69,11 +69,20 @@ export interface DeathSaveTurnContext {
   intent: 'death_save_turn';
 }
 
+/**
+ * The DM's turn after a fight that ended from the action bar (#2133). The text is the engine's own
+ * end line, which the transcript already shows, so the player's side gets no row.
+ */
+export interface CombatEndTurnContext {
+  intent: 'combat_end_turn';
+}
+
 export type MessageSendContext =
   | DiceRollContext
   | SpellCastContext
   | ResumeUnansweredTurnContext
-  | DeathSaveTurnContext;
+  | DeathSaveTurnContext
+  | CombatEndTurnContext;
 
 interface MessageListProps {
   retryInFlight?: boolean;
