@@ -60,11 +60,14 @@ const MESSAGES: ChatMessage[] = [
   { id: 'p-1', sender: 'player', text: 'Turn and Face the Gilded Sailors' },
 ];
 
-const list = (timedOutWithPendingEntry: boolean): React.ReactElement => (
+const list = (
+  timedOutWithPendingEntry: boolean,
+  messages: ChatMessage[] = MESSAGES,
+): React.ReactElement => (
   <CharacterProvider>
     <CombatProvider sessionId={SESSION_ID}>
       <MessageListContainer
-        messages={MESSAGES}
+        messages={messages}
         messagesRef={createRef<HTMLDivElement>()}
         expandedMessages={new Set()}
         setExpandedMessages={vi.fn()}
@@ -116,5 +119,24 @@ describe('options after a timeout with a pending entry (#1315)', () => {
     await settle();
     expect(screen.getByRole('button', { name: /Slip away quietly/i })).toBeEnabled();
     expect(screen.getByRole('button', { name: /Call out to the crew/i })).toBeEnabled();
+  });
+});
+
+describe('options after a /roll the DM did not answer (#2134)', () => {
+  it('keeps the previous options live', async () => {
+    render(
+      list(false, [
+        MESSAGES[0]!,
+        { id: 'p-roll', sender: 'player', text: 'Rolled 1d100' },
+        {
+          id: 'sys-roll',
+          sender: 'system',
+          text: 'Your roll is saved, but the DM did not answer. You can keep playing.',
+          context: { intent: 'dice_roll_error' },
+        },
+      ]),
+    );
+    await settle();
+    expect(screen.getByRole('button', { name: /Slip away quietly/i })).toBeEnabled();
   });
 });

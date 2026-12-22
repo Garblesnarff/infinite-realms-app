@@ -1340,6 +1340,8 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         // Set only when this gate kept a handoff. A model field the gate did not
         // produce, or a duplicate it dropped, must not be written later.
         let gateKeptPending = false;
+        // #1595: set when the gate suppressed a fight the player declined.
+        let declinedCombatants: string[] = [];
         result = await applyCombatEntryGate({
           result,
           userId,
@@ -1356,6 +1358,9 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           // refusal strips the handoff, and that turn must not occupy the slot.
           // The declared-attack hold confirms before this route runs; storing
           // there would drop the generate that follows.
+          onDeclinedSuppressed: (names) => {
+            declinedCombatants = names;
+          },
           holdPending: async (pending) => {
             const holdSessionId = combatEntry?.sessionId;
             if (!holdSessionId) return 'keep';
@@ -2559,6 +2564,18 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           }
         }
 
+        // Only the player's own turn (`dmReply`): a narration regeneration must not repeat it.
+        if (dmReply && dmSessionId && declinedCombatants.length > 0) {
+          const { postDeclinedCombatLine } =
+            await import('../../services/combat/combat-entry-declined-line.js');
+          await postDeclinedCombatLine({
+            sessionId: dmSessionId,
+            userId,
+            replyId: dmReply.messageId,
+            combatantNames: declinedCombatants,
+          });
+        }
+
         if (dmSessionId) {
           await reportCombatIntentWithoutEngineEvent({
             envelope: envelope && fillPhaseOmissions({ ...envelope }, responseSchemaPhase),
@@ -2566,6 +2583,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
             sessionId: dmSessionId,
             userId,
             persistedReplyId: dmReplyPersisted ? dmReply?.messageId : undefined,
+            narrationGated: dmReply?.narrationGated,
           });
         }
 

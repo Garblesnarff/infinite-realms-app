@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 
+import { STORY_CLOCK_HELP } from './story-clock-help';
+
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { fetchSessionTrackers, type SessionTracker } from '@/services/session-trackers';
 
@@ -43,9 +45,7 @@ export const CampaignTrackerPanel: React.FC<{ sessionId: string }> = ({ sessionI
           <CardTitle>Campaign Trackers</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-sm text-muted-foreground">
-            Couldn&apos;t load campaign trackers.
-          </p>
+          <p className="text-sm text-muted-foreground">Couldn&apos;t load campaign trackers.</p>
           <button
             type="button"
             className="text-sm underline"
@@ -81,9 +81,7 @@ export const CampaignTrackerPanel: React.FC<{ sessionId: string }> = ({ sessionI
           <CardTitle>Campaign Trackers</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-sm text-muted-foreground">
-            No campaign trackers for this campaign.
-          </p>
+          <p className="text-sm text-muted-foreground">No campaign trackers for this campaign.</p>
         </CardContent>
       </Card>
     );
@@ -102,6 +100,7 @@ export const CampaignTrackerPanel: React.FC<{ sessionId: string }> = ({ sessionI
             </li>
           ))}
         </ul>
+        <p className="mt-3 text-sm text-muted-foreground">{STORY_CLOCK_HELP}</p>
       </CardContent>
     </Card>
   );

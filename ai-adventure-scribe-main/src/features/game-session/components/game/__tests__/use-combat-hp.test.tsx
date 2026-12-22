@@ -23,6 +23,7 @@ vi.mock('@/lib/logger', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }));
 
+import combatStateUpdated from '../../../../../../shared/test-fixtures/combat-state-updated-2133.json';
 import { useCombatHP } from '../use-combat-hp';
 
 import { SessionExpiredError } from '@/infrastructure/api/rest-client';
@@ -130,6 +131,75 @@ describe('useCombatHP follows the engine (#1822)', () => {
 
     expect(getCharacterCombatStatusMock).toHaveBeenCalledTimes(2);
     expect(result.current?.current_hp).toBe(23);
+    unmount();
+  });
+});
+
+/**
+ * #2133: the panels showed the HP from before the hit. The event is one the server published in a
+ * stubbed fight (`publishCombatState` after an ape hit the hero for 2: 32 to 30), with only the
+ * board removed.
+ */
+describe('useCombatHP does not lag one hit behind (#2133)', () => {
+  const heroId = combatStateUpdated.combat.participants[0].characterId ?? '';
+  const status = (hp: number) => ({ current_hp: hp, max_hp: 32, temp_hp: 0, is_conscious: true });
+  let replies: Array<{ resolve: (value: unknown) => void; reject: (error: Error) => void }>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    replies = [];
+    getCharacterCombatStatusMock.mockImplementation(
+      () => new Promise((resolve, reject) => replies.push({ resolve, reject })),
+    );
+  });
+
+  const reply = (index: number, hp: number): Promise<void> =>
+    act(async () => replies[index].resolve(status(hp)));
+  const publish = (detail?: unknown): Promise<void> =>
+    act(async () => {
+      window.dispatchEvent(new CustomEvent('combat-state-updated', { detail }));
+    });
+
+  it('shows the HP the event carries before any request answers', async () => {
+    const { result, unmount } = renderHook(() => useCombatHP(heroId));
+    await reply(0, 32);
+    expect(result.current?.current_hp).toBe(32);
+
+    await publish(combatStateUpdated);
+
+    expect(result.current).toEqual(status(30));
+    unmount();
+  });
+
+  it('keeps the hit when a read from before it lands late, or fails late', async () => {
+    const { result, unmount } = renderHook(() => useCombatHP(heroId));
+    await publish();
+    await publish(combatStateUpdated);
+
+    await reply(0, 32);
+    expect(result.current?.current_hp).toBe(30);
+    await act(async () => replies[1].reject(new Error('flaky network')));
+    expect(result.current?.current_hp).toBe(30);
+    unmount();
+  });
+
+  it('keeps the newer of two reads that answer out of order', async () => {
+    const { result, unmount } = renderHook(() => useCombatHP(heroId));
+    await publish();
+
+    await reply(1, 30);
+    await reply(0, 32);
+
+    expect(result.current?.current_hp).toBe(30);
+    unmount();
+  });
+
+  it('asks the server when the event is about a fight without this character', async () => {
+    const { result, unmount } = renderHook(() => useCombatHP('another-character'));
+    await publish(combatStateUpdated);
+
+    expect(getCharacterCombatStatusMock).toHaveBeenCalledTimes(2);
+    expect(result.current).toBeNull();
     unmount();
   });
 });

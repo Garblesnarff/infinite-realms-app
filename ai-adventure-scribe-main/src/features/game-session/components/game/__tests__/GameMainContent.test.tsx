@@ -356,6 +356,29 @@ describe('GameMainContent overhaul behavior contract', () => {
     expect(container.firstChild).toMatchSnapshot();
   });
 
+  it.each([
+    [true, 'on the right'],
+    [false, 'above'],
+  ])('points the roll hint at the Table tray (wide: %s) (#2134)', (wide, where) => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({ matches: wide, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+    );
+    state.currentRoll = {
+      id: 'save-1',
+      status: 'pending',
+      requestType: 'saving_throw',
+      description: 'Wisdom saving throw',
+    };
+    render(<GameMainContent {...baseProps} />);
+
+    expect(screen.getByTestId('chat-input')).toHaveAttribute(
+      'data-disabled-reason',
+      `Tap the Roll d20 ${where} to continue`,
+    );
+    vi.unstubAllGlobals();
+  });
+
   it('preserves streaming and initial-greeting states', () => {
     state.queueStatus = 'processing';
     render(<GameMainContent {...baseProps} isGeneratingGreeting />);

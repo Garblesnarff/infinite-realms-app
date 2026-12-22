@@ -25,6 +25,28 @@ function clampView(view: ViewBox): ViewBox {
   };
 }
 
+/** Room round the known places, so a pin and its label do not touch the frame. */
+const FIT_PAD = 0.07;
+
+/**
+ * #2136: the view a map opens with. It holds every place the hero knows and no more, so two
+ * places early in a story fill the box; before, the box always showed the whole region.
+ */
+export function fitView(places: readonly { x: number; y: number }[]): ViewBox {
+  if (places.length === 0) return FULL_VIEW;
+  const xs = places.map((place) => place.x);
+  const ys = places.map((place) => place.y);
+  const x1 = (Math.min(...xs) - FIT_PAD) * MAP_W;
+  const x2 = (Math.max(...xs) + FIT_PAD) * MAP_W;
+  const y1 = (Math.min(...ys) - FIT_PAD) * MAP_H;
+  const y2 = (Math.max(...ys) + FIT_PAD) * MAP_H;
+  const w = Math.min(MAP_W, Math.max(MIN_W, x2 - x1, ((y2 - y1) * MAP_W) / MAP_H));
+  // Places that reach across most of the region: open on all of it.
+  if (w > MAP_W * 0.85) return FULL_VIEW;
+  const h = (w * MAP_H) / MAP_W;
+  return clampView({ x: (x1 + x2 - w) / 2, y: (y1 + y2 - h) / 2, w, h });
+}
+
 /** Drag: move the view by a screen distance, given the frame's width in pixels. */
 export function panView(view: ViewBox, dxPx: number, dyPx: number, framePx: number): ViewBox {
   const scale = view.w / framePx;

@@ -1,6 +1,7 @@
 /* eslint-disable max-lines -- one turn pipeline shared by the CLI and the browser. */
 import { mapToAscii } from '../../server-bun/src/tactical/serialize';
 import { buildTacticalDigest } from '../../server-bun/src/tactical/tactical-context';
+import { isCombatEntryDeclinedLine } from '../../shared/combat-entry-declined-line';
 
 import type { InitiativeOrderEntry } from '../../server-bun/src/services/combat/initiative-order';
 import type { AIResponse } from '@/services/ai/shared/types';
@@ -138,14 +139,16 @@ export class HeadlessGameClient {
       userDataApi.listSessionMessages(this.sessionId, 0, 200),
     ]);
     this.turnCount = Number(session.turn_count || 0);
-    this.history = (messages.messages || []).map(
-      (message: Record<string, unknown>, index: number) => ({
-        id: String(message.id || `history-${index}`),
-        role: message.speaker_type === 'player' ? 'user' : 'assistant',
-        content: String(message.message || ''),
-        timestamp: new Date(String(message.timestamp || Date.now())),
-      }),
+    // #1595: the declined-fight line is the engine talking to the player, not DM history.
+    const spoken = (messages.messages || []).filter(
+      (message: Record<string, unknown>) => !isCombatEntryDeclinedLine(message.context),
     );
+    this.history = spoken.map((message: Record<string, unknown>, index: number) => ({
+      id: String(message.id || `history-${index}`),
+      role: message.speaker_type === 'player' ? 'user' : 'assistant',
+      content: String(message.message || ''),
+      timestamp: new Date(String(message.timestamp || Date.now())),
+    }));
     this.combatActive = Boolean(await this.getMap());
   }
 

@@ -1,6 +1,11 @@
 import { NumberGenerator } from '@dice-roller/rpg-dice-roller';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import {
+  COMBAT_ENTRY_DECLINED_CONTEXT,
+  combatEntryDeclinedLine,
+} from '../../../shared/combat-entry-declined-line';
+
 import { AIService } from '@/services/ai-service';
 import { DiceEngine } from '@/services/dice/DiceEngine';
 import { HeadlessGameClient } from '@/services/headless-game-client';
@@ -129,5 +134,41 @@ describe('HeadlessGameClient roll context', () => {
       results: [18, 5],
       keptResults: [5],
     });
+  });
+});
+
+describe('HeadlessGameClient loaded history', () => {
+  it('keeps the declined-fight line out of what the DM is sent (#1595)', async () => {
+    vi.mocked(userDataApi.getSessionContext).mockResolvedValue({
+      id: 'session-1',
+      campaign_id: 'campaign-1',
+      character_id: 'pc-1',
+      campaign: {},
+      character: { id: 'pc-1', name: 'Rook' },
+    } as never);
+    vi.mocked(AIService.chatWithDM).mockResolvedValue({ text: 'The door gives way.' } as never);
+    userDataApi.getSession = vi.fn(async () => ({ turn_count: 1 })) as never;
+    userDataApi.listSessionMessages = vi.fn(async () => ({
+      messages: [
+        { id: 'd1', speaker_type: 'dm', message: 'Pellam raises his fists.' },
+        {
+          id: 's1',
+          speaker_type: 'system',
+          message: combatEntryDeclinedLine('Dutch Pellam'),
+          context: { ...COMBAT_ENTRY_DECLINED_CONTEXT },
+        },
+      ],
+    })) as never;
+    globalThis.fetch = vi.fn(
+      async () => new Response(null, { status: 404 }),
+    ) as unknown as typeof fetch;
+
+    const client = new HeadlessGameClient('session-1');
+    await client.load();
+    await client.play('I wait.');
+
+    const sent = JSON.stringify(vi.mocked(AIService.chatWithDM).mock.calls);
+    expect(sent).toContain('Pellam raises his fists.');
+    expect(sent).not.toContain('You declined this fight');
   });
 });

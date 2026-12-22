@@ -271,6 +271,16 @@ describe('CampaignDetailPage "The story" Read more (#2281, #89, #1432 item 2)', 
     expect(details).toHaveTextContent('He paused... then left.');
   });
 
+  it('shows no Read more when the premise is the whole story (#2083)', () => {
+    state.campaign = campaign({
+      overview: '# Lantern Deep\n\n## Campaign Overview\n\n**Difficulty:** Hard',
+    });
+    renderPage();
+
+    expect(screen.getByText('The story')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Read more' })).not.toBeInTheDocument();
+  });
+
   it('toggles Read more / Show less with aria-expanded, keeping the story in the document', () => {
     state.campaign = campaign({ overview: 'An opening line.' });
     renderPage();

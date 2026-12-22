@@ -25,12 +25,9 @@ export function previewCampaignOverview(
   const [firstSection = '', ...rest] = sections;
   const first = withoutBibleHeader(firstSection, options.keepCorePremise === true);
 
-  let plain = toPlainText(first);
-  if (!hasProse(first)) {
-    const next = rest.find(hasProse);
-    // A later section's own heading ("Campaign Overview") is not part of the preview.
-    plain = next ? toPlainText(withoutHeadings(next)) : '';
-  }
+  const plain = hasProse(first)
+    ? toPlainText(first)
+    : laterStory(rest, options.keepCorePremise === true);
 
   if (plain.length <= limit) return plain;
   return `${plain.slice(0, limit).trim()}...`;
@@ -41,6 +38,9 @@ const HEADER_LABEL =
   /^\*\*(Campaign Type \/ Genre|Genre|Tone|Difficulty|Player Level Range|Estimated Length|Core Premise)[^*\n]*:\*\*\s*(.*)$/i;
 // A header value is a short phrase, except the premise. A longer one is prose that starts with a label.
 const HEADER_VALUE_MAX = 120;
+// Tone and genre are keyword lists, and some bibles write more than that. In a header block they are
+// header lines at any length.
+const KEYWORD_LABEL = /^\*\*(Campaign Type \/ Genre|Genre|Tone)[^*\n]*:\*\*/i;
 // Inside the header block (directly under the "# Title") any short "**Label:** value" line is a header
 // line, known label or not ("**Levels:** 1-5"). A long one ("**Warning:** ...") is prose and stays.
 const ANY_LABEL = /^\*\*[^*\n]{1,40}:\*\*\s*(.*)$/;
@@ -88,7 +88,20 @@ function startsBibleHeader(following: string[]): boolean {
 }
 
 /**
- * The first section without its header blocks: the "# Title" line, the one-line italic byline
+ * The story of the first later section with text. A bible can repeat its header inside that section
+ * ("## Campaign Overview", then the label lines and the premise), so the header rule applies to it
+ * too. When the section was only header, the preview is empty: the sections after it (secrets, story
+ * arc, opening scene) are for the DM.
+ */
+function laterStory(sections: string[], keepCorePremise: boolean): string {
+  const section = sections.find(hasProse);
+  if (!section) return '';
+  // A later section's own heading ("Campaign Overview") is not part of the preview.
+  return toPlainText(withoutHeadings(withoutBibleHeader(section, keepCorePremise)));
+}
+
+/**
+ * A section without its header blocks: the "# Title" line, the one-line italic byline
  * under it that a bible header follows, and any block made only of known label lines. A block is a run of lines between blank
  * lines. Prose, and bold text that is not a known label, stay. Windows line endings count as
  * line ends, and a title with no blank line after it is read as one.
@@ -124,14 +137,23 @@ function withoutBibleHeader(section: string, keepCorePremise: boolean): string {
     // A short label of any name is a header line in a block that has a known label or the byline.
     const inHeaderBlock = isByline || rest.some(isKnownLabelLine);
     const isHeaderLine = (line: string): boolean =>
-      isKnownLabelLine(line) || (inHeaderBlock && isShortLabelLine(line));
+      isKnownLabelLine(line) ||
+      (inHeaderBlock && (isShortLabelLine(line) || KEYWORD_LABEL.test(line.trim())));
     if (keepCorePremise && rest.some((line) => CORE_PREMISE_LABEL.test(line.trim()))) {
       const kept = rest
         .filter((line) => CORE_PREMISE_LABEL.test(line.trim()) || !isHeaderLine(line))
         .map((line) => line.trim().replace(CORE_PREMISE_LABEL, ''));
       return [kept.join('\n')];
     }
-    return rest.every(isHeaderLine) ? [] : [rest.join('\n')];
+    const premiseAt = rest.findIndex((line) => CORE_PREMISE_LABEL.test(line.trim()));
+    if (premiseAt === -1) return rest.every(isHeaderLine) ? [] : [rest.join('\n')];
+    // The page shows the premise already. It is on its label's line, or on the line under it.
+    const premiseBelow = rest[premiseAt].trim().replace(CORE_PREMISE_LABEL, '') === '';
+    const story = rest.filter(
+      (line, at) =>
+        at !== premiseAt && !(premiseBelow && at === premiseAt + 1) && !isHeaderLine(line),
+    );
+    return story.length === 0 ? [] : [story.join('\n')];
   });
   return kept.join('\n\n');
 }

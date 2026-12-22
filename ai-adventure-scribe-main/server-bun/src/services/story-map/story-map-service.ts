@@ -182,22 +182,47 @@ async function loadProgress(scope: MapScope): Promise<MapProgress> {
 
 /**
  * The places this session's hero has visited, newest visit first, for the Journal (#2079).
- * Owner only; empty when there is no map or nothing was visited.
+ * Owner only; empty when there is no map or nothing was visited. A failed read is logged and
+ * answers empty, so the Journal still opens with its memory rows.
  */
 export async function loadVisitedPlaces(
   sessionId: string,
   userId: string,
 ): Promise<JournalPlace[]> {
-  const scope = await loadSessionMapScope(sessionId, userId);
-  if (!scope) return [];
-  const { places } = await loadMap(scope.starterCampaignId);
-  const names = new Map(places.map((place) => [place.placeKey, place.name]));
-  // loadProgress orders by visitedAt, oldest first.
-  return (await loadProgress(scope)).rows.reverse().flatMap(({ placeKey, state, visitedAt }) => {
-    const name = names.get(placeKey);
-    if (state !== 'visited' || !visitedAt || !name) return [];
-    return [{ key: placeKey, name, visitedAt: visitedAt.toISOString() }];
-  });
+  try {
+    const scope = await loadSessionMapScope(sessionId, userId);
+    if (!scope) return [];
+    const rows = await db
+      .select({
+        key: storyMapProgress.placeKey,
+        name: storyMapPlaces.name,
+        visitedAt: storyMapProgress.visitedAt,
+      })
+      .from(storyMapProgress)
+      .innerJoin(campaigns, eq(campaigns.id, storyMapProgress.campaignId))
+      .innerJoin(
+        storyMapPlaces,
+        and(
+          eq(storyMapPlaces.campaignId, scope.starterCampaignId),
+          eq(storyMapPlaces.placeKey, storyMapProgress.placeKey),
+        ),
+      )
+      .where(
+        and(
+          eq(storyMapProgress.campaignId, scope.campaignId),
+          eq(storyMapProgress.characterId, scope.characterId),
+          eq(storyMapProgress.state, 'visited'),
+          eq(campaigns.userId, scope.userId),
+        ),
+      )
+      .orderBy(desc(storyMapProgress.visitedAt), desc(storyMapProgress.placeKey));
+    return rows.flatMap(({ key, name, visitedAt }) =>
+      visitedAt ? [{ key, name, visitedAt: visitedAt.toISOString() }] : [],
+    );
+  } catch (error) {
+    logger.warn({ msg: 'JOURNAL_PLACES_READ_FAILED', sessionId, error });
+    return [];
+  }
 }
 
 /** The DM's <story_map> block for this session, or null when it has no map. */

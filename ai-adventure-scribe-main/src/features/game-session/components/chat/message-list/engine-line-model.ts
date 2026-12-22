@@ -385,9 +385,15 @@ export function engineLineFromDiceRoll(roll: DiceRollData): EngineLineModel {
         : roll.success
           ? 'pass'
           : 'fail';
-  const math = `${die} ${signed(roll.modifier)} = ${roll.total}`;
+  // #2134: a roll of several dice shows each die. Without this a 2d6 read "6 + 0 = 12".
+  const kept = roll.keptResults ?? roll.results ?? [];
+  const dice =
+    kept.length > 1
+      ? `${kept.join(' + ')}${roll.modifier === 0 ? '' : ` ${signed(roll.modifier)}`}`
+      : `${die} ${signed(roll.modifier)}`;
+  const math = `${dice} = ${roll.total}`;
   return {
-    badge: String(die),
+    badge: kept.length > 1 ? '·' : String(die),
     side: 'player',
     kicker: isAttack ? 'your attack' : label,
     math,

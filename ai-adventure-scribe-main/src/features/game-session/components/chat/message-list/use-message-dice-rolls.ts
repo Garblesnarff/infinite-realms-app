@@ -245,8 +245,12 @@ export function useMessageDiceRolls({
       setCompletedRoll(null);
       return;
     }
-    const modifier = done.rollConfig.modifier;
     const total = done.result.total;
+    // #2134: the queue keeps modifier 0 for a check, so read the bonus from the natural face.
+    const modifier =
+      done.result.naturalRoll !== undefined
+        ? total - done.result.naturalRoll
+        : done.rollConfig.modifier;
     const rollId =
       tableLook && (done.combatAttackRoll || done.combatCheckRoll) ? done.id : undefined;
     if (rollId && engineRollWasRefused(rollId)) {

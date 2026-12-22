@@ -115,6 +115,7 @@ export const useMessageCommandHandler = ({
       return { isDiceCommand: true };
     }
 
+    let rollSent = false;
     try {
       const rollResult = rollDice(diceCommand.dieType, diceCommand.count, diceCommand.modifier, {
         advantage: diceCommand.advantage,
@@ -147,6 +148,7 @@ export const useMessageCommandHandler = ({
       };
 
       await sendMessage(diceRollMessage);
+      rollSent = true;
 
       // #354: the dice path returns early from handleSendMessage, so the
       // accept-time clear in use-message-handler-logic never runs. Clear the
@@ -191,12 +193,16 @@ export const useMessageCommandHandler = ({
 
       return { isDiceCommand: true };
     } catch (rollError) {
+      // #2134: once the roll is in the story, only the DM's answer is missing.
+      const failureText = rollSent
+        ? 'Your roll is saved, but the DM did not answer. You can keep playing.'
+        : 'Failed to execute dice roll. Please try again.';
       handleAsyncError(rollError, {
-        userMessage: 'Failed to execute dice roll',
+        userMessage: failureText,
         context: { location: 'MessageHandler.diceCommand', command: playerInput },
       });
       const errorMessage: ChatMessage = {
-        text: 'Failed to execute dice roll. Please try again.',
+        text: failureText,
         sender: 'system',
         context: { intent: 'dice_roll_error' },
       };

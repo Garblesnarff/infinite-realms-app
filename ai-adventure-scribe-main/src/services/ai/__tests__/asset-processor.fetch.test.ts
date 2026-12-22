@@ -100,7 +100,7 @@ describe('fetchCampaignAssetsForPrompt player-character marking (#708)', () => {
     );
 
     expect(prompt).toContain(
-      '- The Apprentice [ASSET:character:the-apprentice] — THIS IS THE PLAYER\'S OWN CHARACTER. Do NOT introduce them as an NPC;',
+      "- The Apprentice [ASSET:character:the-apprentice] — THIS IS THE PLAYER'S OWN CHARACTER. Do NOT introduce them as an NPC;",
     );
     // The tag itself survives: it is how the player's portrait renders.
     expect(prompt).toContain('[ASSET:character:the-apprentice]');
@@ -158,7 +158,48 @@ describe('fetchCampaignAssetsForPrompt player-character marking (#708)', () => {
     );
 
     expect(prompt).toContain(
-      '- The Apprentice [ASSET:npc:the-apprentice] — THIS IS THE PLAYER\'S OWN CHARACTER.',
+      "- The Apprentice [ASSET:npc:the-apprentice] — THIS IS THE PLAYER'S OWN CHARACTER.",
     );
+  });
+});
+
+describe('fetchCampaignAssetsForPrompt prompt bytes (#2135)', () => {
+  it('builds the same prompt for a fixed asset list, to the byte', async () => {
+    vi.mocked(userDataApi.listStarterCharacterTemplates).mockResolvedValueOnce([
+      { name: 'Clarice Faro', template_key: 'clarice-faro', portrait_url: 'c.png' },
+    ]);
+    const chain: any = {
+      select: vi.fn(() => chain),
+      eq: vi.fn(() => chain),
+      not: vi.fn(() => chain),
+      then: (resolve: any) =>
+        resolve({
+          data: [
+            { entity_name: 'Ines Calado', chunk_type: 'npc_tier1', metadata: { image_url: 'i' } },
+            { entity_name: 'The Sweet Mud', chunk_type: 'location', metadata: { image_url: 's' } },
+          ],
+          error: null,
+        }),
+    };
+    vi.mocked(supabase.from).mockReturnValue(chain);
+
+    expect(await fetchCampaignAssetsForPrompt('the-gardeners-heir', 'Clarice Faro'))
+      .toMatchInlineSnapshot(`
+      "
+      <available_visual_assets>
+      <MANDATORY_REQUIREMENT>
+      You MUST include [ASSET:type:key] tags when introducing ANY entity from this list.
+      These tags display artwork to the player - WITHOUT the tag, the player sees NO image.
+
+      FORMAT: Place the tag IMMEDIATELY BEFORE the entity's name on first mention.
+      CORRECT: "As you enter, [ASSET:npc:elara] Elara greets you."
+      INCORRECT: "As you enter, Elara greets you [ASSET:npc:elara]."
+      </MANDATORY_REQUIREMENT>
+
+      - Clarice Faro [ASSET:character:clarice-faro] — THIS IS THE PLAYER'S OWN CHARACTER. Do NOT introduce them as an NPC; use this tag when the narration refers to the player.
+      - Ines Calado [ASSET:npc:ines-calado]
+      - The Sweet Mud [ASSET:location:the-sweet-mud]
+      </available_visual_assets>"
+    `);
   });
 });

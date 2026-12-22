@@ -490,7 +490,7 @@ export const RightSheet: React.FC<{
             <div className="mb-1.5 flex items-center justify-between border-b border-white/5 pb-1.5 ir-text-min">
               {c.gold != null && (
                 <span className="font-semibold text-infinite-gold">
-                  {c.gold.toLocaleString()} gold
+                  Gold {c.gold.toLocaleString()} gp
                 </span>
               )}
               {c.carriedWeight != null && (

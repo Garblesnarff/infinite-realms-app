@@ -468,6 +468,7 @@ export function buildCharacterSheet(
     concentratingOn: character.concentration?.spellName ?? null,
     equipment,
     inventory,
+    gold: character.currency?.gp,
     // Equipment never loaded (its request failed): say so, rather than "No weapons".
     gearUnavailable: character.inventory === undefined,
     spells,

@@ -156,8 +156,9 @@ const handleRouteError = (set: { status?: unknown }, error: unknown, fallback: s
 
 /** Authenticated replacement paths for the six browser-facing legacy tables in #1784. */
 export const issue1784DataRoutes = new Elysia({ name: 'issue-1784-data-routes' })
-  .use(planRateLimit('default'))
+  // Auth first: planRateLimit reads `user`, else every caller gets the free per-IP limit (#2136).
   .use(requireAuth)
+  .use(planRateLimit('default'))
   .get(
     '/v1/characters/:id/equipment',
     async ({ params, user, set }) => {

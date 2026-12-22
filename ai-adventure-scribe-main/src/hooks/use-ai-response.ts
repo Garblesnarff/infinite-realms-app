@@ -1,5 +1,5 @@
 // External/SDK Imports
-import { useRef, useCallback, useState } from 'react';
+import { useRef, useCallback, useEffect, useState } from 'react';
 
 import type { SceneSpec } from '../../../server-bun/src/tactical/types';
 import type { LocalNotice } from '@/hooks/ai/types';
@@ -345,7 +345,13 @@ export const useAIResponse = (): {
   checkRestoredDefeat: (sessionId: string) => Promise<boolean>;
 } => {
   const { setGamePhase, state: gameState, cancelDiceRoll } = useGame();
-  const { refreshCombatState, recordDeathSaveTally } = useCombat();
+  const { refreshCombatState, recordDeathSaveTally, state: combatState } = useCombat();
+  // #2133: a fight played only from the action bar runs no DM turn, so the mark a turn sets below
+  // never came and the DM did not hear of the hits or the victory. Mark any fight this tab sees.
+  const fightSessionId = combatState?.isInCombat ? combatState.activeEncounter?.sessionId : null;
+  useEffect(() => {
+    if (fightSessionId) markCombatEndFactsPending(fightSessionId);
+  }, [fightSessionId]);
   const { user, userPlan } = useAuth();
   // #400: the owned character sheet (equipment/spells) for the suggestion filter. The
   // session context's character payload is identity+stats only, so it cannot source this.
