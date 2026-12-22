@@ -214,9 +214,8 @@ export function useCombatLegalActions(input: {
     encounterId: string;
     choice: NonNullable<typeof encounter>['smiteChoice'];
   }>();
-  const smiteChoice = localSmite?.encounterId === encounter?.id
-    ? localSmite?.choice
-    : encounter?.smiteChoice;
+  const smiteChoice =
+    localSmite?.encounterId === encounter?.id ? localSmite?.choice : encounter?.smiteChoice;
   const roster = useMemo(() => engineRosterOf(encounter?.participants), [encounter?.participants]);
   // #1732: whether the current actor has spent its Action or bonus action (see refreshLegalActions).
   const currentActor = encounter?.participants.find(
