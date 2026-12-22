@@ -781,14 +781,17 @@ const CampaignDetailPage: React.FC = () => {
               {premise && <p className="whitespace-pre-line">{premise}</p>}
               {overviewStory && <p className="whitespace-pre-line">{overviewStory}</p>}
             </div>
-            <button
-              type="button"
-              aria-expanded={storyExpanded}
-              onClick={() => setStoryExpanded((value) => !value)}
-              className="mt-2 inline-flex min-h-11 items-center font-bold text-infinite-gold hover:underline"
-            >
-              {storyExpanded ? 'Show less' : 'Read more'}
-            </button>
+            {/* With no overview text the premise is the whole story: nothing more to show. */}
+            {overviewFull && (
+              <button
+                type="button"
+                aria-expanded={storyExpanded}
+                onClick={() => setStoryExpanded((value) => !value)}
+                className="mt-2 inline-flex min-h-11 items-center font-bold text-infinite-gold hover:underline"
+              >
+                {storyExpanded ? 'Show less' : 'Read more'}
+              </button>
+            )}
           </section>
         )}
 

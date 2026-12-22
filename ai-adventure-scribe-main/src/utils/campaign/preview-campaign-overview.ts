@@ -88,20 +88,16 @@ function startsBibleHeader(following: string[]): boolean {
 }
 
 /**
- * The first later section with story text. A bible can repeat its header inside that section
+ * The story of the first later section with text. A bible can repeat its header inside that section
  * ("## Campaign Overview", then the label lines and the premise), so the header rule applies to it
- * too. When the section was only the header and its premise, the page already shows the premise
- * from its field, and the sections after it (story arc, opening scene) are for the DM: show nothing.
+ * too. When the section was only header, the preview is empty: the sections after it (secrets, story
+ * arc, opening scene) are for the DM.
  */
 function laterStory(sections: string[], keepCorePremise: boolean): string {
-  for (const section of sections) {
-    if (!hasProse(section)) continue;
-    const story = withoutBibleHeader(section, keepCorePremise);
-    // A later section's own heading ("Campaign Overview") is not part of the preview.
-    if (hasProse(story)) return toPlainText(withoutHeadings(story));
-    if (section.split('\n').some((line) => CORE_PREMISE_LABEL.test(line.trim()))) break;
-  }
-  return '';
+  const section = sections.find(hasProse);
+  if (!section) return '';
+  // A later section's own heading ("Campaign Overview") is not part of the preview.
+  return toPlainText(withoutHeadings(withoutBibleHeader(section, keepCorePremise)));
 }
 
 /**
@@ -149,10 +145,15 @@ function withoutBibleHeader(section: string, keepCorePremise: boolean): string {
         .map((line) => line.trim().replace(CORE_PREMISE_LABEL, ''));
       return [kept.join('\n')];
     }
-    // The premise can start on the line under its label. The page shows it already, so it goes too.
     const premiseAt = rest.findIndex((line) => CORE_PREMISE_LABEL.test(line.trim()));
-    const body = premiseAt === -1 ? rest : rest.slice(0, premiseAt + 1);
-    return body.every(isHeaderLine) ? [] : [body.join('\n')];
+    if (premiseAt === -1) return rest.every(isHeaderLine) ? [] : [rest.join('\n')];
+    // The page shows the premise already. It is on its label's line, or on the line under it.
+    const premiseBelow = rest[premiseAt].trim().replace(CORE_PREMISE_LABEL, '') === '';
+    const story = rest.filter(
+      (line, at) =>
+        at !== premiseAt && !(premiseBelow && at === premiseAt + 1) && !isHeaderLine(line),
+    );
+    return story.length === 0 ? [] : [story.join('\n')];
   });
   return kept.join('\n\n');
 }

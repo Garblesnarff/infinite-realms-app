@@ -447,4 +447,19 @@ describe('previewCampaignOverview', () => {
       'The rule is simple: run.',
     );
   });
+
+  it('keeps a story line under the Core Premise line (#2083)', () => {
+    const block = '**Core Premise:** A mine collapses.\nThe miners never came up.';
+
+    expect(previewCampaignOverview(`# Deep\n\n## Campaign Overview\n\n${block}`)).toBe(
+      'The miners never came up.',
+    );
+  });
+
+  it('never shows the section after a later header-only section (#2083)', () => {
+    const overview =
+      '# Deep\n\n## Campaign Overview\n\n**Difficulty:** Hard\n\n## Secrets\n\nThe guide is the thief.';
+
+    expect(previewCampaignOverview(overview)).toBe('');
+  });
 });
