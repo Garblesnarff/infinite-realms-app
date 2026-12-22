@@ -12,7 +12,7 @@ process.env.WORKOS_API_KEY ??= 'test-workos-api-key';
 process.env.WORKOS_CLIENT_ID ??= 'test-workos-client-id';
 
 import { afterAll, beforeAll, expect, mock, test } from 'bun:test';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 
 import {
   closeRealDb,
@@ -22,6 +22,7 @@ import {
   realDb,
   testId,
 } from './fixtures/real-db.js';
+import { JOURNAL_PLACES_WIRE } from '../../../../shared/test-fixtures/journal-places-wire.js';
 import {
   RETEST_Z_BROWSER_POST_BODY,
   RETEST_Z_CLASSIFIER_ROWS,
@@ -55,8 +56,20 @@ const { createRequestPipelineApp } = await importWithRealDb(() => import('../../
 const { memoryRoutes } = await importWithRealDb(() => import('../../routes/v1/memories.js'));
 const { parseExtractionText } = await importWithRealDb(() => import('../memory-extraction-job.js'));
 const { MemoryService } = await importWithRealDb(() => import('../memory-service.js'));
+const { applyStoryMapPlace, loadVisitedPlaces } = await importWithRealDb(
+  () => import('../story-map/story-map-service.js'),
+);
 const schema = await importWithRealDb(() => import('../../../../db/schema/index.js'));
-const { campaigns, characters, gameSessions, memories } = schema;
+const {
+  campaigns,
+  characters,
+  gameSessions,
+  memories,
+  starterCampaigns,
+  storyMapEdges,
+  storyMapPlaces,
+  storyMapProgress,
+} = schema;
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -200,6 +213,9 @@ describeWithDb('journal facts route (#318)', () => {
       'Promised to take a sealed letter to the cellar steward by tomorrow dawn.',
     );
     expect(await factsOf(bobFirst)).toEqual([]);
+    // #2079: a session with no story map has no places.
+    const answer = (await (await journalRequest(aliceSecond, USER_ID)).json()) as Json;
+    expect(answer.places).toEqual([]);
   });
   test('a fact older than 300 newer rows of other types still reaches the Journal', async () => {
     const lonely = await session(aliceId, 3);
@@ -499,5 +515,139 @@ describeWithDb('journal facts route (#318)', () => {
     const body = await denied.text();
     expect(body).not.toContain('Quillon');
     expect(body).not.toContain('facts');
+  });
+
+  test('#2079: Places lists what the story map says this hero visited, for the owner only', async () => {
+    const starterId = testId('jf-starter');
+    const [fay] = await database
+      .insert(characters)
+      .values({ userId: USER_ID, campaignId, name: 'Fay', class: 'Wizard', level: 1 })
+      .returning({ id: characters.id });
+    await database.insert(starterCampaigns).values({
+      id: starterId,
+      slug: starterId,
+      title: 'Journal places fixture',
+      genre: ['horror'],
+      tone: ['grim'],
+      difficulty: 'medium',
+      premise: 'A fixture.',
+    });
+    try {
+      // The watchtower shares the stones' zone, so visiting the stones makes it known only.
+      await database.insert(storyMapPlaces).values(
+        [
+          ['the-old-leeds-manor', 'The Old Leeds Manor', 'manor'],
+          ['the-boundary-stones', 'The Boundary Stones', 'barrens'],
+          ['the-watchtower', 'The Watchtower', 'barrens'],
+        ].map(([placeKey, name, zoneKey], index) => ({
+          campaignId: starterId,
+          placeKey,
+          name,
+          zoneKey,
+          x: 0.1 + index * 0.1,
+          y: 0.5,
+          fightEnv: 'dungeon_room',
+          fightSize: 'medium',
+          fightSeed: index + 1,
+        })),
+      );
+      await database.insert(storyMapEdges).values([
+        { campaignId: starterId, fromKey: 'the-old-leeds-manor', toKey: 'the-boundary-stones' },
+        { campaignId: starterId, fromKey: 'the-boundary-stones', toKey: 'the-old-leeds-manor' },
+      ]);
+      const [{ id: mine }] = await database
+        .insert(gameSessions)
+        .values({
+          campaignId,
+          characterId: fay.id,
+          sessionNumber: 1,
+          status: 'active',
+          starterCampaignId: starterId,
+        })
+        .returning({ id: gameSessions.id });
+      const journal = async (): Promise<Json> =>
+        (await (await journalRequest(mine, USER_ID)).json()) as Json;
+
+      // A map with nothing visited.
+      expect((await journal()).places).toEqual([]);
+
+      // Progress through the real write (applyStoryMapPlace -> writeMove). The stones are
+      // visited first and last, so the order below is by the latest visit.
+      for (const place of ['the-boundary-stones', 'the-old-leeds-manor', 'the-boundary-stones']) {
+        const applied = await applyStoryMapPlace({ sessionId: mine, userId: USER_ID, place });
+        expect(applied.accepted).toBe(true);
+      }
+      expect(((await journal()).places as Json[]).map((place) => place.key)).toEqual(
+        JOURNAL_PLACES_WIRE.places.map((place) => place.key),
+      );
+
+      // Memory rows through the real extractor parser; none names the Boundary Stones.
+      const lines = JOURNAL_PLACES_WIRE.facts.map((fact) => fact.content);
+      const reply = JSON.stringify({
+        memories: lines.map((content) => ({
+          type: 'location',
+          content,
+          importance: 5,
+          quote: content,
+        })),
+      });
+      const rows = parseExtractionText(
+        reply,
+        {
+          sessionId: mine,
+          campaignId,
+          characterId: fay.id,
+          kind: 'memories',
+          prompt: `CONVERSATION:\nPlayer: I look around.\nDM: ${lines.join('\n')}`,
+        },
+        'job-journal-places',
+      );
+      await MemoryService.insert(rows, USER_ID);
+
+      // Ids and clocks are the database's; pin them so the whole body can be compared.
+      await database.delete(memories).where(
+        inArray(
+          memories.id,
+          JOURNAL_PLACES_WIRE.facts.map((fact) => fact.id),
+        ),
+      );
+      for (const fact of JOURNAL_PLACES_WIRE.facts) {
+        await database
+          .update(memories)
+          .set({ id: fact.id, createdAt: new Date(fact.createdAt) })
+          .where(and(eq(memories.sessionId, mine), eq(memories.content, fact.content)));
+      }
+      for (const place of JOURNAL_PLACES_WIRE.places) {
+        await database
+          .update(storyMapProgress)
+          .set({ visitedAt: new Date(place.visitedAt) })
+          .where(
+            and(eq(storyMapProgress.characterId, fay.id), eq(storyMapProgress.placeKey, place.key)),
+          );
+      }
+      expect(await journal()).toEqual(JOURNAL_PLACES_WIRE);
+
+      // Another hero of the same campaign has no progress of their own.
+      const [{ id: bobs }] = await database
+        .insert(gameSessions)
+        .values({
+          campaignId,
+          characterId: bobId,
+          sessionNumber: 9,
+          status: 'active',
+          starterCampaignId: starterId,
+        })
+        .returning({ id: gameSessions.id });
+      expect(await loadVisitedPlaces(bobs, USER_ID)).toEqual([]);
+
+      // A stranger: the route answers 404 as before, and the new read alone gives nothing.
+      const denied = await journalRequest(mine, STRANGER_ID);
+      expect(denied.status).toBe(404);
+      expect(await denied.text()).not.toContain('Boundary');
+      expect(await loadVisitedPlaces(mine, STRANGER_ID)).toEqual([]);
+    } finally {
+      await database.delete(storyMapProgress).where(eq(storyMapProgress.campaignId, campaignId));
+      await database.delete(starterCampaigns).where(eq(starterCampaigns.id, starterId));
+    }
   });
 });
