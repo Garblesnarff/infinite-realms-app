@@ -49,6 +49,8 @@ export interface CombatActionBarProps {
   nameOf: (participantId: string) => string;
   /** "{Weapon} · +{bonus}" for the default attack. */
   attackSub?: string;
+  /** Why Attack is off on the player's own turn (#2133): the engine offers no attack now. */
+  attackOffReason?: string;
   /** "{feet} ft" of movement left. */
   moveSub?: string;
   /** The map can show move mode (a map exists and movement remains). */
@@ -145,23 +147,39 @@ function choicesFor(actions: LegalAction[]): LegalAction[] {
   );
 }
 
-const BarButton: React.FC<
-  React.ButtonHTMLAttributes<HTMLButtonElement> & { isPrimary?: boolean; sub?: string }
-> = React.forwardRef<
-  HTMLButtonElement,
-  React.ButtonHTMLAttributes<HTMLButtonElement> & { isPrimary?: boolean; sub?: string }
->(({ isPrimary, sub, className, disabled, children, ...rest }, ref) => (
-  <button
-    ref={ref}
-    type="button"
-    disabled={disabled}
-    className={cn(buttonBase, isPrimary && primary, disabled && disabledClass, className)}
-    {...rest}
-  >
-    <span>{children}</span>
-    {sub && <span className={subClass}>{sub}</span>}
-  </button>
-));
+type BarButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
+  isPrimary?: boolean;
+  sub?: string;
+  /** Why the button is off (#2133). Unlike `sub` it shows on a phone too, and is not dimmed. */
+  offReason?: string;
+};
+
+const BarButton: React.FC<BarButtonProps> = React.forwardRef<HTMLButtonElement, BarButtonProps>(
+  ({ isPrimary, sub, offReason, className, disabled, children, ...rest }, ref) => (
+    <button
+      ref={ref}
+      type="button"
+      disabled={disabled}
+      className={cn(
+        buttonBase,
+        isPrimary && primary,
+        disabled && !offReason && disabledClass,
+        offReason && 'max-[699px]:flex-col max-[699px]:gap-0.5 max-[699px]:leading-none',
+        className,
+      )}
+      {...rest}
+    >
+      <span className={offReason && disabledClass}>{children}</span>
+      {offReason ? (
+        <span className="text-xs text-foreground max-[699px]:text-[11px] max-[699px]:leading-none min-[700px]:whitespace-nowrap">
+          {offReason}
+        </span>
+      ) : (
+        sub && <span className={subClass}>{sub}</span>
+      )}
+    </button>
+  ),
+);
 BarButton.displayName = 'BarButton';
 
 /**
@@ -227,6 +245,7 @@ export const CombatActionBar: React.FC<CombatActionBarProps> = ({
   raging,
   nameOf,
   attackSub,
+  attackOffReason,
   moveSub,
   canMove,
   moveArmed = false,
@@ -269,6 +288,7 @@ export const CombatActionBar: React.FC<CombatActionBarProps> = ({
       <BarButton
         isPrimary
         sub={attackSub}
+        offReason={attackOn ? undefined : attackOffReason}
         disabled={!attackOn}
         onClick={() => attacks[0] && onAction(attacks[0])}
       >
@@ -512,6 +532,21 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
   // button and canMove still read movementRemaining).
   const nearest = mapActor ? nearestEnemyDistanceFeet(encounter, map?.entities ?? []) : null;
   const moveSub = nearest ? `${nearest.feet} ft to ${nearest.name}` : undefined;
+  // #2133: the engine leaves Attack out of the list without a reason, so the bar names it: the
+  // spent Action from the combat state, else no foe the hero can get to and hit this turn.
+  const actionSpent = encounter.participants.some(
+    (participant) =>
+      participant.id === encounter.currentTurnParticipantId && participant.actionTaken === true,
+  );
+  const listReady = actions.length > 0 && !isRefreshing;
+  const attackOffReason =
+    !isPlayerTurn || turnInFlight || smiteChoice || defaultAttack || !listReady
+      ? undefined
+      : actionSpent
+        ? 'Action used'
+        : nearest && nearest.feet > 5
+          ? 'No foe in reach'
+          : 'No target';
   const spellInfo = (action: LegalAction): ActionBarSpellInfo | null => {
     const spell = allSpells.find(
       (candidate) => candidate.id === action.spellId || `Cast ${candidate.name}` === action.label,
@@ -568,6 +603,7 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
         )}
         nameOf={nameOf}
         attackSub={attackSub}
+        attackOffReason={attackOffReason}
         moveSub={moveSub}
         canMove={!smiteChoice && Boolean(mapActor && mapActor.movementRemaining > 0)}
         moveArmed={moveArmed}
