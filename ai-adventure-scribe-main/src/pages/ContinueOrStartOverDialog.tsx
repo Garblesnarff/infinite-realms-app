@@ -1,0 +1,72 @@
+import React from 'react';
+
+import type { SavedPlaythrough } from './saved-playthroughs';
+
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+
+export interface ContinuePrompt {
+  row: SavedPlaythrough;
+  /** The control the player pressed; focus goes back to it when the dialog closes. */
+  opener: HTMLElement | null;
+}
+
+const lastPlayedSentence = (iso: string | null): string | null => {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return `You last played on ${date.toLocaleDateString('en-US', { dateStyle: 'long' })}.`;
+};
+
+/**
+ * #2118: "Play as" on a hero with a living game asks first. Closing without a choice does nothing.
+ */
+export const ContinueOrStartOverDialog: React.FC<{
+  prompt: ContinuePrompt | null;
+  onContinue: () => void;
+  onStartOver: () => void;
+  onClose: () => void;
+}> = ({ prompt, onContinue, onStartOver, onClose }) => {
+  // The content stays mounted while it fades out, so it keeps reading the last prompt.
+  const shownRef = React.useRef(prompt);
+  if (prompt) shownRef.current = prompt;
+  const shown = shownRef.current;
+
+  return (
+    <Dialog
+      open={prompt !== null}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          shownRef.current?.opener?.focus();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>{shown?.row.name} has a game in progress</DialogTitle>
+          <DialogDescription>
+            {lastPlayedSentence(shown?.row.lastPlayedAt ?? null)} Start over makes a new game. Your
+            old game is kept.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-2">
+          <Button type="button" variant="ir-gold" className="min-h-11" onClick={onContinue}>
+            Continue your game
+          </Button>
+          <Button type="button" variant="outline" className="min-h-11" onClick={onStartOver}>
+            Start over
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+};
