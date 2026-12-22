@@ -775,3 +775,35 @@ body.ir-table-look .ir-table-menu-row {
     padding-block: 6px;
   }
 }
+
+/* #2137: on a phone the fight board, the region map and the side panel (Journal, Memory, sheet)
+   open inside the story box, so they got only the height that the fixed rows leave: 150 to 250 px.
+   While one of them is open the DM screen panels, the character card and the tiles row step aside.
+   The turn bar and the chat box stay. */
+@media (max-width: 698.98px) {
+  body.ir-table-look:has(#tactical-map-sheet, #story-map-sheet, [data-testid='rail-over-story'])
+    :is(.ir-ts-screen, .ir-ts-char, [data-testid='table-phone-tiles']) {
+    display: none;
+  }
+  /* The open character card is a panel too: the party panel repeats its name and hit points. The
+     plaque stays, because it opens the region map. */
+  body.ir-table-look:has(.ir-ts-char [aria-expanded='true'])
+    :is(.ir-ts-panel--left, .ir-ts-panel--right, [data-testid='table-phone-tiles']) {
+    display: none;
+  }
+  body.ir-table-look:has(.ir-ts-char [aria-expanded='true']) .ir-ts-panel--center {
+    grid-column: 1 / -1;
+  }
+  /* "Close map" shares the row of the board's own controls, which sit at its right end. In a row of
+     its own it pushed the foot of the board out of the sheet. */
+  body.ir-table-look #tactical-map-sheet > div:first-child {
+    position: absolute;
+    z-index: 1;
+    top: 0.5rem;
+    left: 0.75rem;
+    padding: 0.5rem;
+  }
+  body.ir-table-look #tactical-map-sheet > section {
+    margin-top: 0.5rem;
+  }
+}

@@ -10,6 +10,7 @@ import {
   insideMap,
   labelBox,
   layoutMapLabels,
+  pinRadius,
   PLACE_FONT,
   routeHits,
   ZONE_FONT,
@@ -162,5 +163,40 @@ describe('layoutMapLabels: a label with no free spot is hidden (#1742)', () => {
     const label = labels.places.get('p') as MapLabel;
     expect(label.text).toBe('Blocked Ford');
     expect(label.hidden).toBe(true);
+  });
+});
+
+describe('layoutMapLabels: larger names for a small frame (#2137)', () => {
+  const view = deriveStoryMapView(FIXTURE_STORY_MAP);
+  const routes = segmentsOf(view);
+  // A 317 px frame (a 360 px phone) draws 12 px names at 12 * 400 / 317 map units.
+  const font = (12 * MAP_W) / 317;
+  const labels = layoutMapLabels(view, everyLabelled, font);
+  const all = [...labels.zones.values(), ...labels.places.values()].filter((l) => !l.hidden);
+
+  it('keeps every zone name and every place name', () => {
+    expect([...labels.zones.values(), ...labels.places.values()].some((l) => l.hidden)).toBe(false);
+  });
+
+  it('keeps every shown name inside the map, off the routes, and off the other names', () => {
+    const boxes = all.map((label) => labelBox(label, font));
+    for (const box of boxes) {
+      expect(insideMap(box)).toBe(true);
+      expect(routeHits(box, routes)).toBe(false);
+    }
+    for (const [i, a] of boxes.entries())
+      for (const b of boxes.slice(i + 1))
+        expect(a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2).toBe(false);
+  });
+
+  it('puts no name on a pin or on the ring around the current place', () => {
+    for (const label of all) {
+      const box = labelBox(label, font);
+      const covered = view.places.filter((place) => {
+        const [x, y, r] = [place.x * MAP_W, place.y * MAP_H, pinRadius(place)];
+        return x + r > box.x1 && x - r < box.x2 && y + r > box.y1 && y - r < box.y2;
+      });
+      expect(covered.map((place) => `${label.text} on ${place.key}`)).toEqual([]);
+    }
   });
 });

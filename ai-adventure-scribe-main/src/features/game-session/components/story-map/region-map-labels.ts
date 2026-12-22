@@ -6,6 +6,8 @@ import type { StoryMapPlaceView, StoryMapView } from './useStoryMap';
 const ZONE_PAD = 0.07;
 export const PLACE_FONT = 10;
 export const ZONE_FONT = 10;
+/** Half the box that RegionMap draws for a pin: the disc, and the ring around the current place. */
+export const pinRadius = (place: StoryMapPlaceView): number => (place.isCurrent ? 13 : 8);
 
 export interface ZoneRect {
   x: number;
@@ -111,7 +113,8 @@ export function insideMap(box: Box): boolean {
 
 /**
  * The first candidate inside the map that crosses no route line and covers no earlier label.
- * When none qualifies the label is hidden: no fallback is drawn outside the map or on a line.
+ * One that also covers no pin wins, where `pins` is given. When none qualifies the label is
+ * hidden: no fallback is drawn outside the map or on a line.
  */
 function pick(
   candidates: Omit<MapLabel, 'text' | 'hidden'>[],
@@ -119,41 +122,60 @@ function pick(
   fontSize: number,
   routes: Segment[],
   placed: Box[],
+  pins: Box[] = [],
 ): MapLabel {
   const options = candidates.map((c) => ({ ...c, text, hidden: false }));
-  const clear = options.find((option) => {
+  const fits = options.filter((option) => {
     const box = textBox(option, fontSize);
     return (
       insideMap(box) && !routeHits(box, routes) && !placed.some((other) => overlaps(box, other))
     );
   });
+  const clear =
+    fits.find((option) => !pins.some((pin) => overlaps(textBox(option, fontSize), pin))) ?? fits[0];
   if (!clear) return { ...options[0], hidden: true };
   placed.push(textBox(clear, fontSize));
   return { ...clear, hidden: false };
 }
 
-function placeCandidates(place: StoryMapPlaceView): Omit<MapLabel, 'text' | 'hidden'>[] {
+function placeCandidates(
+  place: StoryMapPlaceView,
+  font: number,
+): Omit<MapLabel, 'text' | 'hidden'>[] {
   const cx = place.x * MAP_W;
   const cy = place.y * MAP_H;
+  // Larger text beside the current place would run into the ring around its pin.
+  const side = font > PLACE_FONT ? 15 : 11;
   // Below and above the pin first; then beside it, level, lower and higher, so a pin on an
-  // edge still has a spot inside the map.
-  return [
-    { x: cx, y: cy + 20, anchor: 'middle' },
+  // edge still has a spot inside the map. A larger font moves the baseline so the text's top
+  // keeps the same distance from the pin.
+  const near: Omit<MapLabel, 'text' | 'hidden'>[] = [
+    { x: cx, y: cy + 12 + font * 0.8, anchor: 'middle' },
     { x: cx, y: cy - 12, anchor: 'middle' },
-    { x: cx + 11, y: cy + 4, anchor: 'start' },
-    { x: cx - 11, y: cy + 4, anchor: 'end' },
-    { x: cx + 11, y: cy + 14, anchor: 'start' },
-    { x: cx - 11, y: cy + 14, anchor: 'end' },
-    { x: cx + 11, y: cy - 4, anchor: 'start' },
-    { x: cx - 11, y: cy - 4, anchor: 'end' },
+    { x: cx + side, y: cy + font * 0.4, anchor: 'start' },
+    { x: cx - side, y: cy + font * 0.4, anchor: 'end' },
+    { x: cx + side, y: cy + 4 + font, anchor: 'start' },
+    { x: cx - side, y: cy + 4 + font, anchor: 'end' },
+    { x: cx + side, y: cy - 4, anchor: 'start' },
+    { x: cx - side, y: cy - 4, anchor: 'end' },
   ];
+  if (font <= PLACE_FONT) return near;
+  // Larger text can find no spot around a pin near the map's edge: try a line that starts at the
+  // edge, a little below or above the pin.
+  const edge: Pick<MapLabel, 'x' | 'anchor'> =
+    cx < MAP_W / 2 ? { x: 2, anchor: 'start' } : { x: MAP_W - 2, anchor: 'end' };
+  return [...near, { ...edge, y: cy + 18 + font * 0.8 }, { ...edge, y: cy - 18 }];
 }
 
-function zoneCandidates(rect: ZoneRect, known: boolean): Omit<MapLabel, 'text' | 'hidden'>[] {
+function zoneCandidates(
+  rect: ZoneRect,
+  known: boolean,
+  font: number,
+): Omit<MapLabel, 'text' | 'hidden'>[] {
   const corners: Omit<MapLabel, 'text' | 'hidden'>[] = [
-    { x: rect.x + 8, y: rect.y + 13, anchor: 'start' },
+    { x: rect.x + 8, y: rect.y + 3 + font, anchor: 'start' },
     { x: rect.x + 8, y: rect.y + rect.h - 6, anchor: 'start' },
-    { x: rect.x + rect.w - 8, y: rect.y + 13, anchor: 'end' },
+    { x: rect.x + rect.w - 8, y: rect.y + 3 + font, anchor: 'end' },
     { x: rect.x + rect.w - 8, y: rect.y + rect.h - 6, anchor: 'end' },
   ];
   const centre: Omit<MapLabel, 'text' | 'hidden'> = {
@@ -161,7 +183,14 @@ function zoneCandidates(rect: ZoneRect, known: boolean): Omit<MapLabel, 'text' |
     y: rect.y + rect.h / 2,
     anchor: 'middle',
   };
-  return known ? corners : [centre, ...corners];
+  const inside = known ? corners : [centre, ...corners];
+  if (font <= PLACE_FONT) return inside;
+  // Larger text can outgrow a small zone's corners, so it may also sit just above or below it.
+  return [
+    ...inside,
+    { x: rect.x + rect.w / 2, y: rect.y - 4, anchor: 'middle' },
+    { x: rect.x + rect.w / 2, y: rect.y + rect.h + font, anchor: 'middle' },
+  ];
 }
 
 export interface MapLabels {
@@ -172,11 +201,12 @@ export interface MapLabels {
 /**
  * Where each zone and place label goes, so that no route line runs through a label (#1742).
  * Zone labels are placed first, then the labelled places, each avoiding the labels placed
- * before it. The map is in map units, so the result is the same at every screen width.
+ * before it. All of it is in map units; `font` is the label size in those units.
  */
 export function layoutMapLabels(
   view: StoryMapView,
   isLabelled: (place: StoryMapPlaceView) => boolean,
+  font: number = PLACE_FONT,
 ): MapLabels {
   const routes: Segment[] = view.routes.map((route) => ({
     x1: route.from.x * MAP_W,
@@ -185,18 +215,32 @@ export function layoutMapLabels(
     y2: route.to.y * MAP_H,
   }));
   const placed: Box[] = [];
+  // Larger names (#2137) reach the pins that the usual size stays clear of.
+  const pins: Box[] =
+    font > PLACE_FONT
+      ? view.places.map((place) => {
+          const [x, y, r] = [place.x * MAP_W, place.y * MAP_H, pinRadius(place)];
+          return { x1: x - r, y1: y - r, x2: x + r, y2: y + r };
+        })
+      : [];
   const zones = new Map<string, MapLabel>();
   for (const zone of view.zones) {
     if (!zone.bounds) continue;
     const known = zone.places.length > 0;
     // A zone box can run past the map edge; its label is placed inside the part that shows.
     const rect = clampRect(zoneRect(zone.bounds));
-    zones.set(zone.key, pick(zoneCandidates(rect, known), zone.name, ZONE_FONT, routes, placed));
+    zones.set(
+      zone.key,
+      pick(zoneCandidates(rect, known, font), zone.name, font, routes, placed, pins),
+    );
   }
   const places = new Map<string, MapLabel>();
   for (const place of view.places) {
     if (!isLabelled(place)) continue;
-    places.set(place.key, pick(placeCandidates(place), place.name, PLACE_FONT, routes, placed));
+    places.set(
+      place.key,
+      pick(placeCandidates(place, font), place.name, font, routes, placed, pins),
+    );
   }
   return { zones, places };
 }

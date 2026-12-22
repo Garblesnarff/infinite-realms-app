@@ -1,12 +1,6 @@
 import React from 'react';
 
-import {
-  layoutMapLabels,
-  PLACE_FONT,
-  zoneRect,
-  ZONE_FONT,
-  type MapLabel,
-} from './region-map-labels';
+import { layoutMapLabels, PLACE_FONT, zoneRect, type MapLabel } from './region-map-labels';
 import {
   centreView,
   FULL_VIEW,
@@ -26,9 +20,11 @@ const CREAM = '#f6e3b8';
 function Pin({
   place,
   label,
+  font,
 }: {
   place: StoryMapPlaceView;
   label: MapLabel | undefined;
+  font: number;
 }): React.ReactElement {
   const cx = place.x * MAP_W;
   const cy = place.y * MAP_H;
@@ -64,7 +60,7 @@ function Pin({
           x={label.x}
           y={label.y}
           textAnchor={label.anchor}
-          fontSize={PLACE_FONT}
+          fontSize={font}
           fill={CREAM}
           stroke={NAVY}
           strokeWidth={3}
@@ -78,6 +74,27 @@ function Pin({
   );
 }
 
+/** The label size in map units: the usual one, or larger where the frame draws the map smaller. */
+function useLabelFont(
+  frameRef: React.RefObject<HTMLDivElement>,
+  minLabelPx: number | undefined,
+): number {
+  const [framePx, setFramePx] = React.useState(0);
+  React.useLayoutEffect(() => {
+    const frame = frameRef.current;
+    if (!frame || minLabelPx === undefined) return;
+    const measure = (): void => setFramePx(frame.clientWidth);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, [frameRef, minLabelPx]);
+  if (minLabelPx === undefined || framePx === 0) return PLACE_FONT;
+  // clientWidth is a rounded number; one pixel less keeps the names at the minimum or over it.
+  return Math.max(PLACE_FONT, (minLabelPx * MAP_W) / (framePx - 1));
+}
+
 /**
  * #1754: the drawn region map (design §8–§10). The drawing is one role="img"; the pins are
  * real buttons laid over it in list order, so Tab reaches them and they stay 44 px.
@@ -86,13 +103,21 @@ export const RegionMap: React.FC<{
   view: StoryMapView;
   selectedKey: string | null;
   onSelectPlace: (key: string) => void;
-}> = ({ view, selectedKey, onSelectPlace }) => {
+  /** The smallest label on the screen, in CSS pixels, with the whole map in view. */
+  minLabelPx?: number;
+}> = ({ view, selectedKey, onSelectPlace, minLabelPx }) => {
   const [box, setBox] = React.useState<ViewBox>(FULL_VIEW);
   const frameRef = React.useRef<HTMLDivElement>(null);
+  const font = useLabelFont(frameRef, minLabelPx);
   // Labels sit where no route line crosses them (#1742). Places with a label: visited, or selected.
   const labels = React.useMemo(
-    () => layoutMapLabels(view, (place) => place.state === 'visited' || place.key === selectedKey),
-    [view, selectedKey],
+    () =>
+      layoutMapLabels(
+        view,
+        (place) => place.state === 'visited' || place.key === selectedKey,
+        font,
+      ),
+    [view, selectedKey, font],
   );
   const pointers = React.useRef(new Map<number, { x: number; y: number }>());
   const moved = React.useRef(false);
@@ -203,7 +228,7 @@ export const RegionMap: React.FC<{
                     x={label.x}
                     y={label.y}
                     textAnchor={label.anchor}
-                    fontSize={ZONE_FONT}
+                    fontSize={font}
                     fill={GOLD}
                     fillOpacity={known ? 1 : 0.55}
                     className="ir-display"
@@ -229,7 +254,7 @@ export const RegionMap: React.FC<{
             />
           ))}
           {view.places.map((place) => (
-            <Pin key={place.key} place={place} label={labels.places.get(place.key)} />
+            <Pin key={place.key} place={place} label={labels.places.get(place.key)} font={font} />
           ))}
         </svg>
         {view.places.map((place) => (

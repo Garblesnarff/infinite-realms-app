@@ -111,7 +111,8 @@ for (const { width, height } of [
     const build = await page.getByTestId('build-session-status').boundingBox();
     if (build) expect(boxes.send.bottom, seen).toBeLessThanOrEqual(build.y + build.height - 44);
     // The tall phone has room for the DM's words; the box's own floor is 96 px (min-h-24).
-    if (height === 844) expect(boxes.story.height, seen).toBeGreaterThanOrEqual(180);
+    expect(boxes.story.height, seen).toBeGreaterThanOrEqual(height === 844 ? 180 : 96);
+    expect(boxes.story.onTop, seen).toBe(true);
     expect(boxes.pageWidth).toBeLessThanOrEqual(width);
 
     await page.screenshot({ path: test.info().outputPath(`fight-phone-${width}x${height}.png`) });

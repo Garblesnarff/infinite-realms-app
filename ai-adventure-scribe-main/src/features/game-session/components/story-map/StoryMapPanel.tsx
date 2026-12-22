@@ -39,7 +39,13 @@ export const StoryMapPanel: React.FC<{
     />
   );
   const map = view && (
-    <RegionMap view={view} selectedKey={selectedKey} onSelectPlace={setSelectedKey} />
+    <RegionMap
+      view={view}
+      selectedKey={selectedKey}
+      onSelectPlace={setSelectedKey}
+      // #2137: the phone draws the 400-unit map about 300 px wide, so 10-unit names were 8 px.
+      minLabelPx={layout === 'sheet' ? 12 : undefined}
+    />
   );
   const list = view && <PlaceList view={view} onSelectPlace={setSelectedKey} onTravel={onTravel} />;
 
