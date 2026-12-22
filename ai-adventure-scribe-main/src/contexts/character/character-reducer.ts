@@ -86,9 +86,20 @@ export function characterReducer(state: CharacterState, action: CharacterAction)
           };
         }
 
+        // #2136: the loader leaves `inventory` unset when only the equipment request failed.
+        // A refresh of the same hero keeps the gear already loaded; "not known" is not "gone".
+        const loaded = state.character;
+        const keepsGear =
+          action.payload.inventory === undefined &&
+          loaded?.inventory !== undefined &&
+          Boolean(loaded.id) &&
+          loaded.id === action.payload.id;
+
         return {
           ...state,
-          character: action.payload,
+          character: keepsGear
+            ? { ...action.payload, inventory: loaded.inventory }
+            : action.payload,
           isDirty: false,
           error: null, // Clear any previous errors
         };
