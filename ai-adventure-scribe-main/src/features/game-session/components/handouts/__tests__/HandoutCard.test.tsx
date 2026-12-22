@@ -119,6 +119,20 @@ describe('HandoutCard image existence (#2069)', () => {
     expect(dialogImg.getAttribute('src')).toContain(HANDOUT_WITH_IMAGE_PATH);
   });
 
+  it('keeps the text readable under an image, in the card and in the open dialog', () => {
+    render(<HandoutCard entry={withImage} />);
+
+    expect(screen.getByText(withImage.body)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button'));
+    const dialog = screen.getByRole('dialog');
+    const image = within(dialog).getByRole('img', { name: withImage.title });
+    expect(
+      image.compareDocumentPosition(within(dialog).getByText(withImage.body)) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it('shows a handout with no image object as its title and text, and asks for no file', () => {
     const { container } = render(<HandoutCard entry={withoutImage} />);
 
