@@ -4,6 +4,7 @@ import {
 } from '../../../../shared/combat-intent-no-event-line.js';
 import { looksLikeCombatIntent } from '../../../../shared/combat-intent-prefilter.js';
 import { isSelfHarmAct } from '../../../../shared/lethal-action-detector.js';
+import { unprovenOutcomeShadowPatterns } from '../../../../shared/narration-harm.js';
 import { logger } from '../../lib/logger.js';
 
 // A shield press can engage an approaching foe without an attack verb in the input.
@@ -15,12 +16,15 @@ export async function reportCombatIntentWithoutEngineEvent({
   sessionId,
   userId,
   persistedReplyId,
+  narrationGated,
 }: {
   envelope: Record<string, unknown> | null;
   playerInput: string | null | undefined;
   sessionId: string;
   userId: string;
   persistedReplyId?: string;
+  /** The client's own mark for a turn the engine resolved nothing for (#2373). */
+  narrationGated?: boolean;
 }): Promise<void> {
   if (
     !envelope ||
@@ -30,24 +34,36 @@ export async function reportCombatIntentWithoutEngineEvent({
     !Array.isArray(envelope.roll_requests) ||
     envelope.roll_requests.length !== 0 ||
     !Array.isArray(envelope.combat_actions) ||
-    envelope.combat_actions.length !== 0 ||
-    !playerInput ||
-    isSelfHarmAct(playerInput)
+    envelope.combat_actions.length !== 0
   ) {
     return;
   }
 
-  const intentClass = looksLikeCombatIntent(playerInput)
-    ? 'combat_intent'
-    : shieldPress.test(playerInput)
-      ? 'shield_press'
-      : null;
-  if (!intentClass) return;
+  // #1595 shadow: does not depend on the player's words. Story damage and a campaign ending are
+  // the engine's own events, as in the client's `narrativeTurnHasNoEngineEvent`.
+  const outcomePatterns =
+    narrationGated === true && !envelope.damage && !envelope.campaign_ending
+      ? unprovenOutcomeShadowPatterns(typeof envelope.text === 'string' ? envelope.text : '')
+      : [];
+
+  const intentClass =
+    !playerInput || isSelfHarmAct(playerInput)
+      ? null
+      : looksLikeCombatIntent(playerInput)
+        ? 'combat_intent'
+        : shieldPress.test(playerInput)
+          ? 'shield_press'
+          : null;
+  if (!intentClass && outcomePatterns.length === 0) return;
 
   try {
     const { CombatEncounterService } = await import('./combat-encounter-service.js');
     if (await CombatEncounterService.getActiveEncounter(sessionId, userId)) return;
 
+    if (outcomePatterns.length > 0) {
+      logger.info({ msg: 'DM_UNPROVEN_OUTCOME_SHADOW', sessionId, patterns: outcomePatterns });
+    }
+    if (!intentClass) return;
     logger.info({ msg: 'COMBAT_INTENT_NO_ENGINE_EVENT', sessionId, intentClass });
     // A reply held by the narration or cancellation gate has no chat row to follow.
     if (process.env.COMBAT_INTENT_NO_EVENT_GUARD !== 'enforce' || !persistedReplyId) return;

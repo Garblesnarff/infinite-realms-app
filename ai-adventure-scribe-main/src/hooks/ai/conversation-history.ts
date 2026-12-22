@@ -1,3 +1,4 @@
+import { isCombatEntryDeclinedLine } from '../../../shared/combat-entry-declined-line';
 import { isCombatIntentNoEventLine } from '../../../shared/combat-intent-no-event-line';
 import { isStoryCastLine } from '../../../shared/story-cast-line';
 
@@ -49,7 +50,9 @@ export function conversationHistoryFrom(messages: readonly ChatMessage[]): Servi
     .filter(
       (msg) =>
         msg.sender !== 'system' ||
-        (!isStoryCastLine(msg.context) && !isCombatIntentNoEventLine(msg.context)),
+        (!isStoryCastLine(msg.context) &&
+          !isCombatIntentNoEventLine(msg.context) &&
+          !isCombatEntryDeclinedLine(msg.context)),
     )
     .map((msg) => ({
       id: `msg_${Date.now()}_${Math.random()}`,
