@@ -14,6 +14,14 @@
  */
 
 import { ownedSessionCharacter } from './dm-feature-gate.js';
+import {
+  ensureGoldNotices,
+  GOLD_MOVED,
+  GOLD_REFUSED,
+  goldAmount,
+  MAX_GOLD,
+  splitGold,
+} from './story-gold.js';
 import { playerMessage } from './story-spell-slots.js';
 import { resolveCatalogItem } from '../../data/itemCatalog.js';
 import { logger } from '../../lib/logger.js';
@@ -43,13 +51,18 @@ function validItems(items: unknown): items is StoryItemChange[] {
     const c = item as StoryItemChange;
     if (typeof c.name !== 'string' || c.name.trim().length === 0 || c.name.trim().length > 120)
       return false;
-    if (!Number.isInteger(c.quantity) || c.quantity < 1 || c.quantity > 99) return false;
+    if (!Number.isInteger(c.quantity) || c.quantity < 1) return false;
+    // #2136: 99 is the limit for things. A 100 gp reward is coins, and is one line.
+    const gold = goldAmount(c);
+    if (gold === null ? c.quantity > 99 : gold < 1 || gold > MAX_GOLD) return false;
     return c.change === 'gain' || c.change === 'lose';
   });
 }
 
 export async function applyStoryItemsOnce(input: {
   characterId: string;
+  /** Names the owner on the purse write. The caller has already checked ownership. */
+  userId?: string;
   sessionId: string;
   /** The persisted DM reply row; legacy direct callers may omit it. */
   dialogueId?: string;
@@ -58,20 +71,94 @@ export async function applyStoryItemsOnce(input: {
   items: StoryItemChange[];
 }): Promise<'applied' | 'already_applied'> {
   const { db } = await import('../../../../db/client');
-  const { and, eq, or, sql } = await import('drizzle-orm');
+  const { and, eq, inArray, or, sql } = await import('drizzle-orm');
   const { characters, inventoryItems, storyItemEvents, characterEquipment } =
     await import('../../../../db/schema/index');
-  const { characterId, sessionId, dialogueId, playerMessageAt, items } = input;
+  const { characterId, userId, sessionId, dialogueId, playerMessageAt } = input;
+  const { gold, rest: items } = splitGold(input.items);
   const outcome = await db.transaction(async (tx) => {
     // Lock the character row: two turns for one message cannot both read
     // "nothing applied yet" and both move the items.
     const [locked] = await tx
-      .select({ id: characters.id })
+      .select({ id: characters.id, gold: characters.goldPieces })
       .from(characters)
       .where(eq(characters.id, characterId))
       .for('update');
     if (!locked) return 'already_applied';
     let anyApplied = false;
+    // The reply key covers late reconciliation; the turn key also preserves Retry
+    // and pre-deploy markers whose dialogue_id is NULL.
+    const thisTurn = and(
+      eq(storyItemEvents.characterId, characterId),
+      eq(storyItemEvents.sessionId, sessionId),
+      dialogueId
+        ? or(
+            eq(storyItemEvents.dialogueId, dialogueId),
+            eq(storyItemEvents.playerMessageAt, playerMessageAt),
+          )
+        : eq(storyItemEvents.playerMessageAt, playerMessageAt),
+    );
+    const { claimStoryEffect } = await import('../story-effect-claim.js');
+    const claimEvent = (name: string, change: 'gain' | 'lose', quantity: number, seed = name) =>
+      claimStoryEffect(
+        JSON.stringify([
+          'story-item',
+          sessionId,
+          characterId,
+          playerMessageAt.getTime(),
+          seed.toLowerCase(),
+          change,
+        ]),
+        (id) =>
+          tx
+            .insert(storyItemEvents)
+            .values({
+              id,
+              characterId,
+              sessionId,
+              ...(dialogueId ? { dialogueId } : {}),
+              playerMessageAt,
+              itemName: name,
+              change,
+              quantity,
+            })
+            .onConflictDoNothing({ target: storyItemEvents.id })
+            .returning({ id: storyItemEvents.id }),
+      );
+    // #2136: coins move the purse. The gain goes first, so a sale can pay for a purchase in the
+    // same reply. A payment larger than the purse moves nothing, and stays refused on Retry.
+    let purse = locked.gold ?? 0;
+    for (const change of ['gain', 'lose'] as const) {
+      const amount = gold[change];
+      if (amount === 0) continue;
+      const [marked] = await tx
+        .select({ id: storyItemEvents.id })
+        .from(storyItemEvents)
+        .where(
+          and(
+            thisTurn,
+            inArray(storyItemEvents.itemName, [GOLD_MOVED, GOLD_REFUSED]),
+            eq(storyItemEvents.change, change),
+          ),
+        )
+        .limit(1);
+      if (marked) continue;
+      const refused = change === 'lose' && amount > purse;
+      if (!(await claimEvent(refused ? GOLD_REFUSED : GOLD_MOVED, change, amount, GOLD_MOVED)))
+        continue;
+      anyApplied = true;
+      if (refused) continue;
+      purse = change === 'gain' ? Math.min(MAX_GOLD, purse + amount) : purse - amount;
+      await tx
+        .update(characters)
+        .set({ goldPieces: purse, updatedAt: new Date() })
+        .where(
+          and(
+            eq(characters.id, characterId),
+            userId ? or(eq(characters.userId, userId), eq(characters.ownerId, userId)) : undefined,
+          ),
+        );
+    }
     // FIX round 3: two gain lines for the same item in one reply must both count.
     // Sum duplicate (name, change) lines before applying, so one idempotency
     // marker covers the total instead of the second line being skipped as a retry.
@@ -95,47 +182,14 @@ export async function applyStoryItemsOnce(input: {
         .from(storyItemEvents)
         .where(
           and(
-            eq(storyItemEvents.characterId, characterId),
-            eq(storyItemEvents.sessionId, sessionId),
-            // The reply key covers late reconciliation; the turn key also preserves Retry
-            // and pre-deploy markers whose dialogue_id is NULL.
-            dialogueId
-              ? or(
-                  eq(storyItemEvents.dialogueId, dialogueId),
-                  eq(storyItemEvents.playerMessageAt, playerMessageAt),
-                )
-              : eq(storyItemEvents.playerMessageAt, playerMessageAt),
+            thisTurn,
             eq(sql`lower(${storyItemEvents.itemName})`, canonicalName.toLowerCase()),
             eq(storyItemEvents.change, item.change),
           ),
         )
         .limit(1);
       if (marked) continue;
-      const { claimStoryEffect } = await import('../story-effect-claim.js');
-      const claimSeed = JSON.stringify([
-        'story-item',
-        sessionId,
-        characterId,
-        playerMessageAt.getTime(),
-        canonicalName.toLowerCase(),
-        item.change,
-      ]);
-      const claim = await claimStoryEffect(claimSeed, (id) =>
-        tx
-          .insert(storyItemEvents)
-          .values({
-            id,
-            characterId,
-            sessionId,
-            ...(dialogueId ? { dialogueId } : {}),
-            playerMessageAt,
-            itemName: canonicalName,
-            change: item.change,
-            quantity: item.quantity,
-          })
-          .onConflictDoNothing({ target: storyItemEvents.id })
-          .returning({ id: storyItemEvents.id }),
-      );
+      const claim = await claimEvent(canonicalName, item.change, item.quantity);
       if (!claim) continue;
       if (item.change === 'gain') {
         // FIX round 3: a row with the same item already on the character absorbs
@@ -313,11 +367,20 @@ export async function applyStoryItems(input: {
   else {
     outcome = await applyStoryItemsOnce({
       characterId: character.id,
+      userId,
       sessionId,
       dialogueId: input.dialogueId ?? message.id,
       playerMessageAt: message.createdAt,
       items: input.items,
     });
+    if (input.items.some((item) => goldAmount(item) !== null)) {
+      await ensureGoldNotices({
+        sessionId,
+        userId,
+        characterId: character.id,
+        playerMessageAt: message.createdAt,
+      });
+    }
   }
   logger.info({
     msg: 'DM_STORY_ITEMS',

@@ -304,6 +304,19 @@ export async function loadCharacterWithSpells(
       // the session coin is grey rather than hidden.
       inspiration: characterData.inspiration === true,
       equipment: [],
+      // #2136: the purse the story moves. Absent when the record does not carry it, so the
+      // sheet shows no line rather than a false zero.
+      ...(typeof characterData.gold_pieces === 'number'
+        ? {
+            currency: {
+              cp: characterData.copper_pieces ?? 0,
+              sp: characterData.silver_pieces ?? 0,
+              ep: characterData.electrum_pieces ?? 0,
+              gp: characterData.gold_pieces,
+              pp: characterData.platinum_pieces ?? 0,
+            },
+          }
+        : {}),
       ...(equipmentRows ? { inventory: equipmentRowsToInventory(equipmentRows) } : {}),
       // Character images
       avatar_url: characterData.avatar_url,
