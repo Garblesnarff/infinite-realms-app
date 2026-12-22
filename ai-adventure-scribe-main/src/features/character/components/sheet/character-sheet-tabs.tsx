@@ -162,7 +162,7 @@ const CharacterSheetTabs: React.FC<CharacterSheetTabsProps> = ({
       {/* Tab Navigation and Content */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <TabsList
-          className="grid w-full grid-cols-4 md:grid-cols-8 h-auto p-2 bg-[linear-gradient(180deg,#111726_0%,#0e1422_100%)] backdrop-blur-sm border-2 border-white/10 shadow-lg"
+          className="grid w-full grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 h-auto p-2 bg-[linear-gradient(180deg,#111726_0%,#0e1422_100%)] backdrop-blur-sm border-2 border-white/10 shadow-lg"
           aria-label="Character sheet sections"
         >
           {tabs.map((tab) => {
@@ -172,7 +172,7 @@ const CharacterSheetTabs: React.FC<CharacterSheetTabsProps> = ({
                 key={tab.id}
                 value={tab.id}
                 className={`
-                  flex flex-col items-center gap-2 px-3 py-4 text-xs font-semibold rounded-lg transition-all duration-300 ease-in-out
+                  flex min-h-11 min-w-0 flex-row items-center justify-start gap-2 whitespace-normal px-2 py-2 text-xs sm:flex-col sm:justify-center sm:py-4 font-semibold rounded-lg transition-all duration-300 ease-in-out
                   data-[state=active]:bg-gradient-to-br data-[state=active]:from-infinite-purple/20 data-[state=active]:to-infinite-purple/10
                   data-[state=active]:text-infinite-purple data-[state=active]:shadow-lg data-[state=active]:shadow-infinite-purple/25
                   data-[state=active]:border-2 data-[state=active]:border-infinite-purple/30 data-[state=active]:transform data-[state=active]:scale-[1.02]
@@ -181,8 +181,10 @@ const CharacterSheetTabs: React.FC<CharacterSheetTabsProps> = ({
                   disabled:opacity-50 disabled:pointer-events-none
                 `}
               >
-                <Icon className="w-5 h-5 transition-colors duration-200" />
-                <span className="font-ui tracking-wide text-center leading-tight">{tab.label}</span>
+                <Icon className="w-5 h-5 shrink-0 transition-colors duration-200" />
+                <span className="font-ui tracking-wide text-left sm:text-center leading-tight">
+                  {tab.label}
+                </span>
               </TabsTrigger>
             );
           })}
