@@ -17,7 +17,7 @@ const { chatWithDM, execute, getAIResponse, server, shown, updates } = vi.hoiste
   chatWithDM: vi.fn(),
   execute: vi.fn(),
   getAIResponse: vi.fn(),
-  server: { rows: [] as any[], rewrite: (text: string) => text },
+  server: { run: 0, rows: [] as any[], rewrite: (text: string) => text },
   shown: { messages: [] as any[], log: [] as any[][] },
   updates: { gate: false },
 }));
@@ -31,7 +31,10 @@ vi.mock('@/services/user-data-api', () => ({
     })),
     saveSessionMessages: vi.fn(async (_session: string, row: any) => {
       // A save is a network round trip, never instant.
+      const { run } = server;
       await new Promise((ok) => setTimeout(ok, 5));
+      // A save left over from the test before is not this test's row.
+      if (run !== server.run) return {};
       if (!server.rows.some((saved) => saved.id === row.id))
         server.rows.push({ ...row, message: server.rewrite(row.message) });
       else
@@ -118,6 +121,7 @@ vi.mock('../../../chat/message-list/MessageListContainer', () => ({
   },
 }));
 
+const { showEngineLinesPreview } = await import('@/services/combat/engine-lines-preview');
 const { resolveDeclaredCombatActions } = await import('@/hooks/ai/combat-resolution-step');
 
 const HERO = { id: 'hero-1', name: 'The Hero', participantType: 'player' };
@@ -231,6 +235,7 @@ async function finish(narration: ReturnType<typeof deferred>, turn: Promise<void
 describe('the engine result shows before the narration returns (#144)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    server.run += 1;
     server.rows = [];
     server.rewrite = (text) => text;
     shown.messages = [];
@@ -360,12 +365,61 @@ describe('the engine result shows before the narration returns (#144)', () => {
     expectOneLineThroughout();
   });
 
+  it('keeps one line when the lines have no card and the reply waits on a roll', async () => {
+    const line = '⚙️ Engine: the spell is placed on the map and waits for you.';
+    getAIResponse.mockImplementation(async (...args: any[]) => {
+      showEngineLinesPreview('session-1', [
+        { sequence: 0, round: 1, source: 'player', lines: [line] },
+      ]);
+      await chatWithDM();
+      args[6]({ text: line, persist: true });
+      const roll = { type: 'check', formula: '1d20', purpose: 'Arcana check' };
+      return { text: NARRATION, sender: 'dm', context: {}, rollRequests: [roll] };
+    });
+    await mount();
+    const { narration, turn } = await sendAndWaitForLine();
+
+    act(() => narration.ok({}));
+    await turn;
+    await waitFor(() =>
+      expect(server.rows.some((row) => row.speaker_type === 'system')).toBe(true),
+    );
+    await waitFor(() =>
+      expect(engineRows(shown.messages)).toEqual([expect.objectContaining({ sender: 'system' })]),
+    );
+    expect(shown.messages.every((m) => !String(m.id).startsWith('engine-lines-preview'))).toBe(
+      true,
+    );
+    expectOneLineThroughout();
+  });
+
+  it('keeps a local notice above the reply, as before', async () => {
+    getAIResponse.mockImplementation(async (...args: any[]) => ({
+      ...(await fightTurn()(...args)),
+      localNotice: 'Your next action is queued.',
+    }));
+    const client = await mount();
+    const { narration, turn } = await sendAndWaitForLine();
+
+    await finish(narration, turn, client);
+    // Both saves are done, so nothing of this turn runs into the next test.
+    await waitFor(() =>
+      expect(server.rows.map((row) => row.message)).toContain('Your next action is queued.'),
+    );
+    // The first screen with the reply on it. A later refetch orders rows as the server does.
+    const first = shown.log
+      .map((messages) => messages.map((m) => m.text))
+      .find((texts) => texts.some((text) => text.includes(NARRATION)))!;
+    const notice = first.indexOf('Your next action is queued.');
+    expect(notice).toBeGreaterThanOrEqual(0);
+    expect(notice).toBeLessThan(first.findIndex((text) => text.includes(NARRATION)));
+  });
+
   it('replaces the preview when a second one is announced', async () => {
     const client = await mount();
     const { narration, turn } = await sendAndWaitForLine();
     const [first] = engineRows(shown.messages);
 
-    const { showEngineLinesPreview } = await import('@/services/combat/engine-lines-preview');
     act(() =>
       showEngineLinesPreview('session-1', [
         { sequence: 0, round: 2, source: 'player', lines: ['⚙️ Engine: second roll.'] },

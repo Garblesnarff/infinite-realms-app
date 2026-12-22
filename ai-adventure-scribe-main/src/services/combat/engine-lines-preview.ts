@@ -55,12 +55,20 @@ export function replacingEngineLinesPreview(message: ChatMessage): ChatMessage {
 }
 
 /**
- * True when these are cards of the pending preview (the same objects the step announced): the
- * row that carries them takes the preview's place.
+ * True when this notice carries the pending preview's lines: the row it becomes takes the
+ * preview's place. Cards are matched as the same objects the step announced.
+ *
+ * TODO(#144): lines with no card are matched by text, because `use-ai-response.ts` is held by
+ * open PR #2156. Replace this with an explicit turn key after #2156 merges.
  */
-export function carriesPreviewCards(cards: readonly unknown[] | undefined): boolean {
-  return Boolean(
-    cards?.length &&
-    current?.blocks.some((block) => block.cards?.some((card) => cards.includes(card))),
-  );
+export function carriesPreviewCards(cards: readonly unknown[] | undefined, text: string): boolean {
+  if (!current) return false;
+  const previewCards = current.blocks.flatMap((block) => block.cards ?? []);
+  if (previewCards.length) return previewCards.some((card) => cards?.includes(card));
+  // Built the same way as the notice in `use-ai-response.ts`.
+  const lines = current.blocks
+    .flatMap((block) => block.lines)
+    .filter(Boolean)
+    .join('\n\n');
+  return Boolean(lines) && text.startsWith(lines);
 }

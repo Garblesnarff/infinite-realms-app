@@ -927,7 +927,9 @@ export const useMessageHandlerLogic = ({
             };
             // A reply that waits on a roll saves its engine lines here instead (#2386).
             return sendMessage(
-              carriesPreviewCards(notice.cards) ? replacingEngineLinesPreview(row) : row,
+              carriesPreviewCards(notice.cards, notice.text)
+                ? replacingEngineLinesPreview(row)
+                : row,
             );
           },
           abortController.signal,
@@ -1147,7 +1149,7 @@ export const useMessageHandlerLogic = ({
             text: sanitizeDMText(aiResponseMessage.text),
             sender: 'dm',
           });
-          if (deathRow.context?.replacesEnginePreview) updateMessage(deathRow);
+          if (messagesRef.current.some((row) => row.id === deathRow.id)) updateMessage(deathRow);
           await persistDmReply(deathRow);
         }
         return;
@@ -1233,9 +1235,14 @@ export const useMessageHandlerLogic = ({
           setComposerBlocked(Boolean(sanitizedAiResponseMessage.combatDetection?.isCombat));
         }
         // The early response is already the visible DM row. Replace that row in place so
-        // engine-authored final narration cannot append a duplicate paragraph/message. The
-        // same write swaps the engine preview for the reply, under a new or an existing id.
-        if ((textShown && earlyMessage) || previewKey) updateMessage(finalMessage);
+        // engine-authored final narration cannot append a duplicate paragraph/message. A row
+        // that is not on screen yet is added by its save, after the deferred local notices.
+        if (
+          (textShown && earlyMessage) ||
+          (previewKey && messagesRef.current.some((row) => row.id === finalMessage.id))
+        ) {
+          updateMessage(finalMessage);
+        }
 
         // The single persistence point for DM narration on this turn. The early render is
         // cache-only, so dialogue_history receives the authoritative text exactly once.
