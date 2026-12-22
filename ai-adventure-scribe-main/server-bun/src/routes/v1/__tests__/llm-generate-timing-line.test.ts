@@ -4,7 +4,7 @@
  * Real POST /v1/llm/generate through the request pipeline and the real LLMProviderService;
  * only the provider's HTTP call is stubbed. No live model.
  */
-import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
 import { Elysia } from 'elysia';
 
 type LogLine = Record<string, unknown>;
@@ -132,6 +132,7 @@ beforeEach(() => {
 afterEach(() => {
   globalThis.fetch = realFetch;
   delete process.env.OPENROUTER_API_KEY;
+  delete process.env.DM_GENERATE_TIMING_STREAM_COPY;
 });
 
 // Bodies as LlmApiClient.generateText sends them (src/services/ai-service.ts).
@@ -208,6 +209,7 @@ describe('DM_GENERATE_TIMING (#144)', () => {
   });
 
   it('keeps the failover flag on its own request on a real server', async () => {
+    process.env.DM_GENERATE_TIMING_STREAM_COPY = 'true';
     providerMode = 'first-fails-for-marked';
     const server = new Elysia().use(app).listen(0);
     try {
@@ -229,6 +231,7 @@ describe('DM_GENERATE_TIMING (#144)', () => {
       expect(await streamed.text()).toContain('"type":"done"');
       await new Promise((resolve) => setTimeout(resolve, 10));
       expect(timing()).toHaveLength(1);
+      expect(timing()[0]).toMatchObject({ outcome: 'success', streamComplete: true });
     } finally {
       await server.stop();
     }
@@ -254,7 +257,27 @@ describe('DM_GENERATE_TIMING (#144)', () => {
     expect(timing()[0]).toMatchObject({ phase: 'player_turn', status: 422, outcome: 'error' });
   });
 
-  it('times a streamed turn to the end of the stream, and leaves the stream as it was', async () => {
+  it('by default does not copy a stream: one line at the headers, marked incomplete', async () => {
+    streamHoldMs = 60;
+    const clone = spyOn(Response.prototype, 'clone');
+    const response = await post({ ...playerTurn, stream: true });
+    expect(clone).not.toHaveBeenCalled();
+    clone.mockRestore();
+    expect(timing()).toHaveLength(1);
+    expect(timing()[0]).toMatchObject({
+      phase: 'player_turn',
+      stream: true,
+      streamComplete: false,
+      model: null,
+      failover: null,
+      outcome: 'unknown',
+    });
+    expect(await response.text()).toContain('"type":"done"');
+    expect(timing()).toHaveLength(1);
+  });
+
+  it('with the flag on, times a streamed turn to its end and leaves the stream as it was', async () => {
+    process.env.DM_GENERATE_TIMING_STREAM_COPY = 'true';
     streamHoldMs = 60;
     const response = await post({ ...playerTurn, stream: true });
     expect(timing()).toHaveLength(0);
@@ -266,9 +289,38 @@ describe('DM_GENERATE_TIMING (#144)', () => {
     expect(timing()[0]).toMatchObject({
       phase: 'player_turn',
       stream: true,
+      streamComplete: true,
       model: firstModel,
       outcome: 'success',
     });
     expect(timing()[0]!.durationMs as number).toBeGreaterThanOrEqual(50);
+  });
+
+  it('with the flag on, ends the copy when the client leaves after the first chunk', async () => {
+    process.env.DM_GENERATE_TIMING_STREAM_COPY = 'true';
+    streamHoldMs = 150;
+    const rejections: unknown[] = [];
+    const onRejection = (reason: unknown) => rejections.push(reason);
+    process.on('unhandledRejection', onRejection);
+    const server = new Elysia().use(app).listen(0);
+    try {
+      const client = new AbortController();
+      const response = await realFetch(`http://localhost:${server.server!.port}/v1/llm/generate`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer test', 'content-type': 'application/json' },
+        body: JSON.stringify({ ...playerTurn, stream: true }),
+        signal: client.signal,
+      });
+      await response.body!.getReader().read();
+      expect(timing()).toHaveLength(0);
+      client.abort();
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(timing()).toHaveLength(1);
+      expect(timing()[0]).toMatchObject({ outcome: 'aborted', streamComplete: true });
+      expect(rejections).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onRejection);
+      await server.stop();
+    }
   });
 });

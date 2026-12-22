@@ -276,7 +276,7 @@ export function createRequestPipelineApp() {
       });
       watchForClientDisconnect(request);
       // Before the await below, so the handler inherits the timing context (#144).
-      if (isDmGenerate(request)) beginDmGenerate(request);
+      beginDmGenerate(request, isDmGenerate(request));
       await captureDmTurnRequest(request);
     })
     .onAfterResponse(({ request }) => {

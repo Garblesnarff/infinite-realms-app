@@ -10,12 +10,12 @@ import { logger } from './logger.js';
 type Phase = 'player_turn' | 'engine_narration' | 'gate_regeneration' | 'other';
 
 interface GenerateRecord {
-  failover: boolean;
+  failover: boolean | null;
   fields: Record<string, unknown>;
   provider: string | null;
 }
 
-const current = new AsyncLocalStorage<GenerateRecord>();
+const current = new AsyncLocalStorage<GenerateRecord | undefined>();
 const records = new WeakMap<Request, GenerateRecord>();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -30,8 +30,18 @@ export function dmTurnOutcome(status: number, response: unknown): string {
   return isRecord(response) && response.degraded === true ? 'degraded' : 'success';
 }
 
-/** Call before the request hook's first `await`, so the handler inherits the context. */
-export function beginDmGenerate(request: Request): void {
+/**
+ * Call for EVERY request, before the request hook's first `await`, so the handler inherits the
+ * context. No store leaks to another request: each request enters its own value first (a new
+ * record for a generate, `undefined` for anything else), so it never reads an inherited one.
+ * Work detached from a request keeps that request's record; after the line is written, a mark
+ * on it changes nothing. The record only feeds the `failover` flag of the log line.
+ */
+export function beginDmGenerate(request: Request, isGenerate: boolean): void {
+  if (!isGenerate) {
+    current.enterWith(undefined);
+    return;
+  }
   const record: GenerateRecord = { failover: false, fields: {}, provider: null };
   records.set(request, record);
   current.enterWith(record);
@@ -88,6 +98,7 @@ function write(
   outcome: string,
   startedAt: number,
   requestId: string,
+  stream: { streamComplete?: boolean },
 ): void {
   const reply = isRecord(response) ? response : {};
   logger.info({
@@ -101,10 +112,14 @@ function write(
     failover: record.failover,
     status,
     outcome,
+    ...stream,
   });
 }
 
-/** Reads a copy of the SSE reply to its end, so the line times the whole turn. */
+/**
+ * Reads a copy of the SSE reply to its end, so the line times the whole turn. If the client
+ * leaves, the copy still drains: the handler writes every event and closes the stream.
+ */
 async function writeAfterStream(
   copy: Response,
   finish: (response: unknown, failed: boolean) => void,
@@ -131,10 +146,13 @@ export function endDmGenerate(
   if (!record) return;
   records.delete(request);
   try {
-    const finish = (reply: unknown, failed: boolean): void => {
+    const emit = (
+      reply: unknown,
+      outcome: string,
+      stream: { streamComplete?: boolean } = {},
+    ): void => {
       try {
-        const outcome = failed ? 'error' : dmTurnOutcome(status, reply);
-        write(record, status, reply, outcome, startedAt, requestId);
+        write(record, status, reply, outcome, startedAt, requestId, stream);
       } catch {
         // Logging never breaks a turn.
       }
@@ -143,10 +161,24 @@ export function endDmGenerate(
       response instanceof Response &&
       response.headers.get('content-type')?.includes('text/event-stream')
     ) {
-      void writeAfterStream(response.clone(), finish);
+      // Off by default: the copy tees the body of a streamed turn.
+      if (process.env.DM_GENERATE_TIMING_STREAM_COPY !== 'true') {
+        // Only the headers have gone out, so the model, failover and result are not known.
+        record.failover = null;
+        emit(null, 'unknown', { streamComplete: false });
+        return;
+      }
+      void writeAfterStream(response.clone(), (reply, failed) => {
+        const outcome = request.signal.aborted
+          ? 'aborted'
+          : failed
+            ? 'error'
+            : dmTurnOutcome(status, reply);
+        emit(reply, outcome, { streamComplete: true });
+      });
       return;
     }
-    finish(response, false);
+    emit(response, dmTurnOutcome(status, response));
   } catch {
     // Logging never breaks a turn.
   }
