@@ -41,6 +41,8 @@ export function newestDmLineToSpeak(
     if (message.sender !== 'dm') continue;
     // A withheld roll reply is not on screen. Skip it and keep looking.
     if (hidden?.has(message)) continue;
+    // #144: engine lines shown ahead of the reply are not the DM's line. The reply is spoken.
+    if (message.context?.enginePreview) continue;
     // A DM line with no id cannot be marked spoken. Do not fall through to an older line.
     if (!message.id || seenIds.has(message.id)) return null;
     return message;

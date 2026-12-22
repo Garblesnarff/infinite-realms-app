@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 
 import { AiVoiceNotice } from './message-list/AiVoiceNotice';
 import { MessageListContainer } from './message-list/MessageListContainer';
+import { useEngineLinesPreview } from './message-list/use-engine-lines-preview';
 import { useImageGeneration } from './message-list/useImageGeneration';
 import { useScrollBehavior } from './message-list/useScrollBehavior';
 
@@ -109,7 +110,7 @@ export const MessageList: React.FC<MessageListProps> = React.memo(
     timedOutWithPendingEntry = false,
   }) => {
     const {
-      messages = [],
+      messages: savedMessages = [],
       isLoading,
       messagesReady,
       sendMessage,
@@ -119,6 +120,7 @@ export const MessageList: React.FC<MessageListProps> = React.memo(
       failedSends = [],
       clearFailedSend,
     } = useMessageContext();
+    const messages = useEngineLinesPreview(sessionId, savedMessages);
     const { state: characterState } = useCharacter();
     const { state: campaignState } = useCampaign();
     const { state: combatState } = useCombat();
