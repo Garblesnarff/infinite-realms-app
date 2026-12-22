@@ -1,0 +1,128 @@
+/**
+ * #2136 item 2: a coin line in the reply's `items` moves the hero's purse
+ * (`characters.gold_pieces`), not an inventory row. Before, a narrated payment was logged as
+ * applied and took nothing, and found gold became an item beside the purse.
+ *
+ * Only gold: silver and copper lines stay ordinary items.
+ */
+import { logger } from '../../lib/logger.js';
+import { engineChatLineExists, postEngineChatLine } from '../engine-chat-line.js';
+
+import type { StoryItemChange } from './story-items.js';
+import type { EngineChatLineWriter } from '../engine-chat-line.js';
+
+/** The `item_name` of a purse movement in `story_item_events`. No item has this name. */
+export const GOLD_MOVED = 'gold_pieces';
+/** The same for a payment larger than the purse. `quantity` holds the price; nothing moved. */
+export const GOLD_REFUSED = 'gold_pieces_refused';
+
+/** `characters.gold_pieces` is a Postgres integer. */
+export const MAX_GOLD = 2_147_483_647;
+
+/** "gold", "gp", "Gold Pieces", "gold coins", with an amount or not: "10 gp", "1,000 gold". */
+const COIN_NAME =
+  /^(?:(\d[\d,]*)\s*)?(?:gp|gold|gold[\s_]+(?:pieces?|coins?)|gold\s+pieces?\s*\(gp\))$/i;
+
+/**
+ * The gold a line moves, or null for a line that is not coins ("gold ring", "pouch with 15 gp").
+ * An amount in the name counts `quantity` times, as creation reads it, except that
+ * `10 gp` x10 is the same ten coins written twice.
+ */
+export function goldAmount(item: Pick<StoryItemChange, 'name' | 'quantity'>): number | null {
+  const match = COIN_NAME.exec(item.name.trim());
+  if (!match) return null;
+  if (match[1] === undefined) return item.quantity;
+  const named = Number(match[1].replace(/,/g, ''));
+  return named === item.quantity ? named : named * item.quantity;
+}
+
+export interface GoldMovement {
+  gain: number;
+  lose: number;
+}
+
+/** Splits a reply's lines into the purse movement and the items. */
+export function splitGold(items: StoryItemChange[]): {
+  gold: GoldMovement;
+  rest: StoryItemChange[];
+} {
+  const gold: GoldMovement = { gain: 0, lose: 0 };
+  const rest: StoryItemChange[] = [];
+  for (const item of items) {
+    const amount = goldAmount(item);
+    if (amount === null) rest.push(item);
+    else gold[item.change] = Math.min(MAX_GOLD, gold[item.change] + amount);
+  }
+  return { gold, rest };
+}
+
+/**
+ * Posts one engine line for each purse change of this player message. It reads the stored
+ * events, so a Retry posts a line that was lost and never a second one. Never throws.
+ */
+export async function ensureGoldNotices(
+  input: { sessionId: string; userId: string; characterId: string; playerMessageAt: Date },
+  writer: EngineChatLineWriter = postEngineChatLine,
+): Promise<void> {
+  const { sessionId, userId, characterId, playerMessageAt } = input;
+  try {
+    const { db } = await import('../../../../db/client');
+    const { and, eq, inArray } = await import('drizzle-orm');
+    const { characters, storyItemEvents } = await import('../../../../db/schema/index');
+    const events = await db
+      .select({
+        itemName: storyItemEvents.itemName,
+        change: storyItemEvents.change,
+        quantity: storyItemEvents.quantity,
+      })
+      .from(storyItemEvents)
+      .where(
+        and(
+          eq(storyItemEvents.characterId, characterId),
+          eq(storyItemEvents.sessionId, sessionId),
+          eq(storyItemEvents.playerMessageAt, playerMessageAt),
+          inArray(storyItemEvents.itemName, [GOLD_MOVED, GOLD_REFUSED]),
+        ),
+      );
+    if (events.length === 0) return;
+    const [hero] = await db
+      .select({ gold: characters.goldPieces })
+      .from(characters)
+      .where(eq(characters.id, characterId));
+    const purse = hero?.gold ?? 0;
+    const gained = events.find((event) => event.change === 'gain');
+    const paid = events.find((event) => event.change === 'lose' && event.itemName === GOLD_MOVED);
+    const refused = events.find((event) => event.itemName === GOLD_REFUSED);
+    const lines: Array<{ kind: string; text: string }> = [];
+    // The gain is applied first, so its total is the purse before the payment left.
+    if (gained)
+      lines.push({
+        kind: 'gain',
+        text: `+${gained.quantity} gp. You have ${purse + (paid?.quantity ?? 0)} gp.`,
+      });
+    if (paid) lines.push({ kind: 'lose', text: `−${paid.quantity} gp. ${purse} gp left.` });
+    if (refused)
+      lines.push({
+        kind: 'lose',
+        text: `Not enough gold: ${refused.quantity} gp needed, you have ${purse} gp. No gold was paid.`,
+      });
+    for (const line of lines) {
+      const idSeed = `story-gold:${sessionId}:${characterId}:${playerMessageAt.getTime()}:${line.kind}`;
+      if (await engineChatLineExists(idSeed)) continue;
+      await writer({
+        sessionId,
+        userId,
+        idSeed,
+        text: `⚙️ Engine: Gold — ${line.text}`,
+        context: { intent: 'story_gold' },
+      });
+    }
+  } catch (error) {
+    logger.warn({
+      msg: 'STORY_GOLD_NOTICE_FAILED_WILL_RETRY',
+      sessionId,
+      characterId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
