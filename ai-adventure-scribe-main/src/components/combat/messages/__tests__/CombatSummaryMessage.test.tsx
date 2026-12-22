@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
 
 import { CombatSummaryMessage } from '@/components/combat/messages/CombatSummaryMessage';
@@ -60,6 +60,44 @@ describe('CombatSummaryMessage', () => {
     expect(damageDiv).toHaveTextContent('Total Damage: 29');
     expect(damageDiv).not.toHaveTextContent('35');
     expect(screen.queryByText(/all combatants/)).toBeNull();
+  });
+
+  it('tells the fight in round order, with the quiet round and both totals (#2133)', () => {
+    // The reported fight: 5 and 15 dealt, 2, 2 and 1 taken, nobody hit in round 4. The rows are
+    // newest first, as cards saved before the fix hold them.
+    render(
+      <CombatSummaryMessage
+        summary={{
+          rounds: 5,
+          totalDamage: 20,
+          hits: [
+            { round: 5, side: 'player', damage: 15, label: 'R5' },
+            { round: 3, side: 'npc', damage: 1, label: 'R3' },
+            { round: 2, side: 'player', damage: 5, label: 'R2' },
+            { round: 2, side: 'npc', damage: 2, label: 'R2' },
+            { round: 1, side: 'npc', damage: 2, label: 'R1' },
+          ],
+          participants: [
+            { name: 'Hero', damageDealt: 20, damageTaken: 5, status: 'ok' },
+            { name: 'Ape', damageDealt: 5, damageTaken: 20, status: 'dead' },
+          ],
+          outcome: 'Combat concluded',
+        }}
+      />,
+    );
+    const rows = within(screen.getByRole('list', { name: 'Damage by round' }));
+    expect(rows.getAllByRole('listitem').map((row) => row.textContent)).toEqual([
+      'R1 · foes dealt 2',
+      'R2 · your side dealt 5',
+      'R2 · foes dealt 2',
+      'R3 · foes dealt 1',
+      'R4 · no damage',
+      'R5 · your side dealt 15',
+    ]);
+    expect(screen.getByText(/Total Damage:/).closest('div')).toHaveTextContent(
+      "Your side's Total Damage: 20",
+    );
+    expect(screen.getByText(/Foes' damage:/).closest('div')).toHaveTextContent("Foes' damage: 5");
   });
 
   it('renders each participant with damage dealt, taken and status', () => {
