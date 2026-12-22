@@ -24,6 +24,11 @@ mock.module('../../../lib/auth.js', () => ({
   },
 }));
 
+// The route imports the Journal's places read, which opens the database on import.
+mock.module('../../../services/story-map/story-map-service.js', () => ({
+  loadVisitedPlaces: async () => [],
+}));
+
 mock.module('../../../services/memory-service.js', () => ({
   MemoryService: {
     insert: async (records: unknown[]) => {
