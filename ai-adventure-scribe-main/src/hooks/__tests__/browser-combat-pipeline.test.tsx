@@ -12,6 +12,8 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
+import postCombatContext from '../../../shared/test-fixtures/post-combat-context-2133.json';
+
 import { CombatProvider, useCombat } from '@/contexts/CombatContext';
 import { useAIResponse } from '@/hooks/use-ai-response';
 import { AIService } from '@/services/ai-service';
@@ -359,6 +361,46 @@ describe('the DM turn reads server combat truth', () => {
         SESSION_ID,
       );
     });
+    expect(userDataApi.getTacticalMapContext).not.toHaveBeenCalled();
+  });
+
+  /**
+   * #2133: the fixture is the reply of the real `GET /tactical-map/context/-` route after a stubbed
+   * fight in which every turn went through the action bar's intents and no message was typed. Its
+   * random delivery token is replaced here.
+   */
+  it('tells the DM how a fight ended when every turn was played from the action bar (#2133)', async () => {
+    const { result } = renderHook(() => ({ combat: useCombat(), ai: useAIResponse() }), {
+      wrapper,
+    });
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    broadcastCombatState('active');
+    broadcastCombatState('completed');
+    expect(result.current.combat.state.isInCombat).toBe(false);
+    vi.mocked(userDataApi.getTacticalMapContext).mockResolvedValue({
+      ok: true,
+      json: async () => ({ ...postCombatContext, deliveryToken: 'tok-2133' }),
+    } as any);
+
+    const type = (text: string): Promise<void> =>
+      act(async () => {
+        await result.current.ai.getAIResponse(
+          [{ text, sender: 'player', timestamp: new Date().toISOString() }] as any,
+          SESSION_ID,
+        );
+      });
+    await type('I catch my breath and look around');
+
+    expect(userDataApi.getTacticalMapContext).toHaveBeenCalledWith(SESSION_ID, '-');
+    const sent = vi.mocked(AIService.chatWithDM).mock.calls[0][0].context.gameState as any;
+    expect(sent.tacticalContext).toBe(postCombatContext.tacticalContext);
+    expect(sent.tacticalContext).toContain('Hero attacked Ape with Greataxe: HIT for 15 damage.');
+    expect(sent.tacticalContext).toContain('THE FIGHT IS OVER');
+    expect(sent.tacticalDeliveryToken).toBe('tok-2133');
+
+    // One-shot: the next message does not ask again.
+    vi.mocked(userDataApi.getTacticalMapContext).mockClear();
+    await type('I move on');
     expect(userDataApi.getTacticalMapContext).not.toHaveBeenCalled();
   });
 
