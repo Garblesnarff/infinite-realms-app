@@ -31,7 +31,6 @@ const STOP_WORDS = new Set([
   'the',
   'an',
   'a',
-  'little',
   'manager',
   'guard',
   'innkeeper',
@@ -166,6 +165,30 @@ function guardAssetTags(text: string): string {
   });
 }
 
+// Words that begin ordinary sentences. A name built from one has no safe one-word form: "Fig
+// trees line the bank" is not Little Fig (#2135). A list, not a dictionary: add to it when a new
+// cast needs it.
+const COMMON_WORDS = new Set(
+  (
+    'little old young big great small tall long blind mad quiet black white red green blue grey ' +
+    'gray dark bright gold golden silver iron stone glass fig prophet factor branches twice rain ' +
+    'rose ash reed river hunter hope will grace mother father brother sister elder'
+  ).split(' '),
+);
+
+/** False when one word of the name is not enough to mean this person. */
+function isSafeOneWordAlias(alias: string, fullName: string): boolean {
+  if (alias === fullName) return true;
+  // Read the name without its epithet, its "of ..." part and its title.
+  const words = fullName
+    .replace(/"[^"]*"/g, ' ')
+    .split(/ of /i)[0]
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter((word, i) => word && !(i === 0 && ['abbess', 'factor', ...TITLES].includes(word)));
+  return ![alias.toLowerCase(), ...words].some((word) => COMMON_WORDS.has(word));
+}
+
 /**
  * The short forms a DM uses beyond the first word (#2135): a name without its "The", and a
  * surname that no other asset's name contains.
@@ -201,7 +224,9 @@ function getPreparedAssets(assets: AssetInfo[]): PreparedMatchItem[] {
   for (const asset of assets) {
     const isNpc = asset.type === 'npc' || asset.type === 'character';
     const aliases = isNpc
-      ? [...new Set([...generateNpcAliases(asset.name), ...shortNpcAliases(asset, assets)])]
+      ? [...new Set([...generateNpcAliases(asset.name), ...shortNpcAliases(asset, assets)])].filter(
+          (alias) => alias.includes(' ') || isSafeOneWordAlias(alias, asset.name),
+        )
       : [asset.name];
     candidateMap.set(asset, aliases);
 

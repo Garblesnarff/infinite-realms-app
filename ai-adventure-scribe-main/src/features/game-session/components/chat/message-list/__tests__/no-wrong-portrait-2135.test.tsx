@@ -52,7 +52,7 @@ describe('#2135: every named NPC is tagged, and only them', () => {
     ['Gives-Twice signs to Ines.', ['npc:gives-twice', 'npc:ines-calado']],
     ['The Abbess asks Ines for the pole.', ['npc:abbess-hessarine', 'npc:ines-calado']],
     ['You ask the Glass Prophet why.', ['npc:the-glass-prophet']],
-    ['The Prophet turns his head.', ['npc:the-glass-prophet']],
+    ['Hessarine nods.', ['npc:abbess-hessarine']],
     [
       'Brandt smiles while Hessarine watches.',
       ['npc:abbess-hessarine', 'npc:factor-ottilie-brandt'],
@@ -61,8 +61,13 @@ describe('#2135: every named NPC is tagged, and only them', () => {
     expect(tagged(text).sort()).toEqual(expected.sort());
   });
 
-  it('does not take "Little by little" for Little Fig', () => {
-    expect(tagged('Little by little, the river rises.')).toEqual([]);
+  it.each([
+    'Fig trees line the bank.',
+    'Little by little the fog lifts.',
+    'Factor in the current before you pole.',
+    'Prophet or madman, the river does not care.',
+  ])('takes no name from an ordinary word: %s', (text) => {
+    expect(tagged(text)).toEqual([]);
   });
 
   it('does not tag a person or faction inside a longer name', () => {
