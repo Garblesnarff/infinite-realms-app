@@ -153,6 +153,23 @@ describe('GameContextPrompts', () => {
       expect(result).not.toContain('None recorded');
     });
 
+    it.each([
+      [40, '\nGOLD: 40 gp. Never narrate the character paying more gold than this.'],
+      [0, '\nGOLD: 0 gp. Never narrate the character paying more gold than this.'],
+    ])('a purse of %i gp adds one line and changes no other byte (#2136)', async (gold, line) => {
+      const hero = { id: 'char-gold', name: 'Dulce', class: 'Barbarian', level: 3 };
+      const loadout = { weapons: [], armor: [], armorClass: 13, carriedItems: [] };
+      getCharacterLoadout.mockResolvedValueOnce(loadout);
+      const without = await GameContextPrompts.buildCharacterSection(hero);
+      const withPurse = { ...loadout, goldPieces: gold };
+      getCharacterLoadout.mockResolvedValueOnce(withPurse);
+      const withGold = await GameContextPrompts.buildCharacterSection(hero);
+
+      expect(without).not.toContain('GOLD');
+      expect(withGold).toContain(`${line}\n</equipment>`);
+      expect(withGold.replace(line, '')).toBe(without);
+    });
+
     it('bounds a large carried inventory by count and field length (#1069)', async () => {
       getCharacterLoadout.mockResolvedValueOnce({
         weapons: [],

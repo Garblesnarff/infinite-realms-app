@@ -14,7 +14,12 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { listEquippedWeaponProfiles, verifyCharacterOwnership } from './data-access.js';
 import { UNARMED_STRIKE } from './weapon-catalog.js';
 import { db } from '../../../../db/client';
-import { characterEquipment, characterStats, inventoryItems } from '../../../../db/schema/index';
+import {
+  characterEquipment,
+  characters,
+  characterStats,
+  inventoryItems,
+} from '../../../../db/schema/index';
 import { isAlreadyOnSheet, sheetItemNameSet } from '../character/sheet-item-names.js';
 
 import type { WeaponRuleProfile } from './combat-rules.js';
@@ -32,6 +37,8 @@ export type EquippedLoadout = {
     quantity: number;
     equipped: boolean;
   }>;
+  /** The purse, `characters.gold_pieces` (#2136). */
+  goldPieces: number;
 };
 
 /**
@@ -62,7 +69,7 @@ export async function getEquippedLoadout(
 ): Promise<EquippedLoadout> {
   await verifyCharacterOwnership(characterId, userId);
 
-  const [weapons, inventoryArmor, legacyArmor, inventoryRows, legacyRows, stats] =
+  const [weapons, inventoryArmor, legacyArmor, inventoryRows, legacyRows, stats, purse] =
     await Promise.all([
       listEquippedWeaponProfiles({ characterId }),
       db
@@ -111,6 +118,10 @@ export async function getEquippedLoadout(
         where: eq(characterStats.characterId, characterId),
         columns: { armorClass: true },
       }),
+      db.query.characters.findFirst({
+        where: eq(characters.id, characterId),
+        columns: { goldPieces: true },
+      }),
     ]);
 
   const sheetNames = sheetItemNameSet(legacyArmor.map((row) => row.name));
@@ -124,6 +135,7 @@ export async function getEquippedLoadout(
         .map((row) => row.name),
     ],
     armorClass: stats?.armorClass ?? null,
+    goldPieces: purse?.goldPieces ?? 0,
     carriedItems: [
       ...legacyRows.map((row) => ({
         name: row.name,
