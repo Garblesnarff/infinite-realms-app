@@ -53,3 +53,14 @@ export function replacingEngineLinesPreview(message: ChatMessage): ChatMessage {
   if (!current) return message;
   return { ...message, context: { ...message.context, replacesEnginePreview: current.key } };
 }
+
+/**
+ * True when these are cards of the pending preview (the same objects the step announced): the
+ * row that carries them takes the preview's place.
+ */
+export function carriesPreviewCards(cards: readonly unknown[] | undefined): boolean {
+  return Boolean(
+    cards?.length &&
+    current?.blocks.some((block) => block.cards?.some((card) => cards.includes(card))),
+  );
+}

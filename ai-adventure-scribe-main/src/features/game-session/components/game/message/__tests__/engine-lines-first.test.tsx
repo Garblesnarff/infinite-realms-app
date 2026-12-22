@@ -218,10 +218,8 @@ const expectOneLineThroughout = () => {
 };
 
 async function finish(narration: ReturnType<typeof deferred>, turn: Promise<void>, client: any) {
-  await act(async () => {
-    narration.ok({ text: NARRATION });
-    await turn;
-  });
+  act(() => narration.ok({ text: NARRATION }));
+  await turn;
   await waitFor(() =>
     expect(server.rows.some((row) => row.message.includes(NARRATION))).toBe(true),
   );
@@ -340,14 +338,18 @@ describe('the engine result shows before the narration returns (#144)', () => {
       const onEngineNotice = args[6];
       const reply = await fightTurn()(...args);
       const [block] = reply.context.combatEngineBlocks as any[];
-      onEngineNotice({ text: block.lines.join(), persist: true, cards: block.cards }, true);
-      return { text: NARRATION, sender: 'dm', context: {} };
+      onEngineNotice({ text: block.lines.join(), persist: true, cards: [...block.cards] });
+      const roll = { type: 'check', formula: '1d20', purpose: 'Arcana check' };
+      return { text: NARRATION, sender: 'dm', context: {}, rollRequests: [roll] };
     });
     const client = await mount();
     const { narration, turn } = await sendAndWaitForLine();
 
-    await finish(narration, turn, client);
-    await waitFor(() => expect(server.rows).toHaveLength(3));
+    act(() => narration.ok({ text: NARRATION }));
+    await turn;
+    await waitFor(() =>
+      expect(server.rows.some((row) => row.speaker_type === 'system')).toBe(true),
+    );
     await act(async () => {
       await client.invalidateQueries();
     });

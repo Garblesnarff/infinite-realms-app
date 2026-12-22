@@ -48,6 +48,7 @@ import {
 import { registerCombatEntryPlayerSource } from '@/services/combat/combat-entry-delivery';
 import { submitDeathSave, DeathSaveRejectedError } from '@/services/combat/death-save-api';
 import {
+  carriesPreviewCards,
   clearEngineLinesPreview,
   replacingEngineLinesPreview,
 } from '@/services/combat/engine-lines-preview';
@@ -907,7 +908,7 @@ export const useMessageHandlerLogic = ({
       // so the turn is one row whichever side writes it and a dead tab cannot lose the reply.
       let dmMessageId: string = crypto.randomUUID();
       reservedDmRowId = dmMessageId;
-      const showEngineNotice = (notice: LocalNotice, carriesEngineLines?: boolean): void => {
+      const showEngineNotice = (notice: LocalNotice): void => {
         if (attackNoticesReplaceStatus && attackPhase) {
           setAttackPhase(null);
         }
@@ -924,7 +925,10 @@ export const useMessageHandlerLogic = ({
                 ...(notice.cards ? { engineCards: notice.cards } : {}),
               },
             };
-            return sendMessage(carriesEngineLines ? replacingEngineLinesPreview(row) : row);
+            // A reply that waits on a roll saves its engine lines here instead (#2386).
+            return sendMessage(
+              carriesPreviewCards(notice.cards) ? replacingEngineLinesPreview(row) : row,
+            );
           },
           abortController.signal,
         );

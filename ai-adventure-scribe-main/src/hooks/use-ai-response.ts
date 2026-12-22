@@ -305,7 +305,7 @@ export const useAIResponse = (): {
     onTurnPhase?: TurnPhaseReporter,
     onTextReady?: (message: EnhancedChatMessage, options: TextReadyOptions) => Promise<void> | void,
     dmMessageId?: string,
-    onEngineNotice?: (notice: LocalNotice, carriesEngineLines?: boolean) => void,
+    onEngineNotice?: (notice: LocalNotice) => void,
     signal?: AbortSignal,
     /**
      * #633 PR2: progressive DM narration chunks, in order, while the turn
@@ -469,7 +469,7 @@ export const useAIResponse = (): {
         options: TextReadyOptions,
       ) => Promise<void> | void,
       dmMessageId?: string,
-      onEngineNotice?: (notice: LocalNotice, carriesEngineLines?: boolean) => void,
+      onEngineNotice?: (notice: LocalNotice) => void,
       signal?: AbortSignal,
       onStreamChunk?: (chunk: string) => void,
       onStreamReset?: () => void,
@@ -1506,11 +1506,7 @@ export const useAIResponse = (): {
             .join('\n\n');
           if (engineText && finalResponseText.startsWith(engineText)) {
             const cards = combatEngineBlocks.flatMap((block) => block.cards ?? []);
-            // The second argument: this notice takes over the lines shown early (#144).
-            onEngineNotice(
-              { text: engineText, persist: true, ...(cards.length ? { cards } : {}) },
-              true,
-            );
+            onEngineNotice({ text: engineText, persist: true, ...(cards.length ? { cards } : {}) });
             finalResponseText = finalResponseText.slice(engineText.length).trimStart();
             replyEngineBlocks = undefined;
           } else if (engineText) {
