@@ -146,3 +146,26 @@ describe('processDMResponse never renders tool-call markup (#2046)', () => {
     expect(result.text).toBe(NARRATION);
   });
 });
+
+describe('processDMResponse gives the art tagger what the DM said before (#2135)', () => {
+  it('passes the earlier DM messages only, for the introduction rule', async () => {
+    vi.mocked(getCachedAssets).mockReturnValue([]);
+
+    await processDMResponse({
+      rawResponse: NARRATION,
+      context: { sessionId: 'session-123' },
+      message: 'I wait',
+      conversationHistory: [
+        { id: '1', role: 'user', content: 'I call for Rye.', timestamp: new Date() },
+        { id: '2', role: 'assistant', content: 'Ines Calado waits.', timestamp: new Date() },
+      ],
+      voiceContext: null,
+      isFirstMessage: false,
+    });
+
+    expect(applyAssetPostProcessing).toHaveBeenLastCalledWith(
+      { text: NARRATION },
+      'Ines Calado waits.',
+    );
+  });
+});

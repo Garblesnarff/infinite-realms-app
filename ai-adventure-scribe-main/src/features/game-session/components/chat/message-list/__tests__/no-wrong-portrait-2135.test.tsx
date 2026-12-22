@@ -44,32 +44,84 @@ const ASSETS = [
   asset('faction', "Ombu's Children"),
 ];
 
-const tagged = (text: string) =>
-  parseAssetTags(insertAssetTags(text, ASSETS)).assets.map((tag) => `${tag.type}:${tag.key}`);
+const tagged = (text: string, earlier = '', assets: CampaignAsset[] = ASSETS) =>
+  parseAssetTags(insertAssetTags(text, assets, earlier)).assets.map(
+    (tag) => `${tag.type}:${tag.key}`,
+  );
 
-describe('#2135: every named NPC is tagged, and only them', () => {
-  it.each([
-    ['Gives-Twice signs to Ines.', ['npc:gives-twice', 'npc:ines-calado']],
-    ['The Abbess asks Ines for the pole.', ['npc:abbess-hessarine', 'npc:ines-calado']],
-    ['You ask the Glass Prophet why.', ['npc:the-glass-prophet']],
-    ['Hessarine nods.', ['npc:abbess-hessarine']],
-    [
-      'Brandt smiles while Hessarine watches.',
-      ['npc:abbess-hessarine', 'npc:factor-ottilie-brandt'],
-    ],
-  ])('%s', (text, expected) => {
-    expect(tagged(text).sort()).toEqual(expected.sort());
-  });
+// Real names from other published casts that are also ordinary words.
+const OTHER_CASTS = [
+  'Constance Rye',
+  'Louisa Marsh',
+  'Josiah Kettle',
+  'Gate Hopefuls',
+  'Harbor Row Lamplighters',
+].map((name) => asset('npc', name));
 
+describe('#2135: one word of a longer name means someone only after an introduction', () => {
   it.each([
-    'Fig trees line the bank.',
+    'Rye is the grain we planted this spring.',
+    'Marsh birds call at dusk.',
+    'Kettle is still on the stove.',
+    'Gate is shut until the bell rings.',
+    'Harbor walls are wet with salt.',
     'Little by little the fog lifts.',
-    'Factor in the current before you pole.',
-    'Prophet or madman, the river does not care.',
-  ])('takes no name from an ordinary word: %s', (text) => {
-    expect(tagged(text)).toEqual([]);
+    'Fig trees line the bank.',
+  ])('tags nothing: %s', (text) => {
+    expect(tagged(text, '', [...ASSETS, ...OTHER_CASTS])).toEqual([]);
   });
 
+  it('tags only Constance Rye once her full name has appeared', () => {
+    expect(tagged('Constance Rye sets down the sack. Rye is quiet.', '', OTHER_CASTS)).toEqual([
+      'npc:constance-rye',
+    ]);
+    expect(tagged('Rye is quiet.', 'Constance Rye sets down the sack.', OTHER_CASTS)).toEqual([
+      'npc:constance-rye',
+    ]);
+  });
+
+  it('does not count a full name that comes after the single word', () => {
+    expect(tagged('Marsh birds call. Later, Louisa Marsh waves.', '', OTHER_CASTS)).toEqual([
+      'npc:louisa-marsh',
+    ]);
+    expect(insertAssetTags('Marsh birds call. Louisa Marsh waves.', OTHER_CASTS)).toBe(
+      'Marsh birds call. [ASSET:npc:louisa-marsh] Louisa Marsh waves.',
+    );
+  });
+
+  it('tags Gives-Twice, a one-word whole name, and Ines only after Ines Calado', () => {
+    expect(tagged('Gives-Twice signs to Ines.')).toEqual(['npc:gives-twice']);
+    expect(tagged('Ines Calado waits. Gives-Twice signs to Ines.').sort()).toEqual([
+      'npc:gives-twice',
+      'npc:ines-calado',
+    ]);
+    expect(tagged('Gives-Twice signs to Ines.', 'Ines Calado poles the barge.').sort()).toEqual([
+      'npc:gives-twice',
+      'npc:ines-calado',
+    ]);
+  });
+
+  it('tags The Glass Prophet by a short name after the introduction', () => {
+    expect(tagged('The Glass Prophet turns. The Prophet speaks.')).toEqual([
+      'npc:the-glass-prophet',
+    ]);
+    expect(tagged('The Prophet speaks.', 'You find the Glass Prophet.')).toEqual([
+      'npc:the-glass-prophet',
+    ]);
+    expect(tagged('The Prophet speaks.')).toEqual([]);
+  });
+
+  it('knows Hessarine and Brandt once they were introduced', () => {
+    const earlier = 'Abbess Hessarine meets Factor Ottilie Brandt.';
+    expect(tagged('Hessarine nods. Brandt smiles.', earlier).sort()).toEqual([
+      'npc:abbess-hessarine',
+      'npc:factor-ottilie-brandt',
+    ]);
+    expect(tagged('Hessarine nods. Brandt smiles.')).toEqual([]);
+  });
+});
+
+describe('#2135: names inside names, and tags the DM wrote', () => {
   it('does not tag a person or faction inside a longer name', () => {
     expect(tagged("You lift Benedito's Compass.")).toEqual(['item:benedito-compass']);
     expect(tagged("Ombu's Heart-Knot glows.")).toEqual(['item:ombu-heart-knot']);

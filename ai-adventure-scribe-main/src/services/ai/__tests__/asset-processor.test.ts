@@ -152,7 +152,7 @@ describe('insertAssetTags — short-name NPC alias matching & guards', () => {
   it('tags subsequent short-name capitalized mentions (turn 2 scenario)', () => {
     const turn2Text =
       'Your gaze lingers on Remy, trying to read the static-laced features of his face.';
-    const result = insertAssetTags(turn2Text, [REMY_MANAGER]);
+    const result = insertAssetTags(turn2Text, [REMY_MANAGER], 'Remy The Manager waves.');
 
     expect(result).toBe(
       'Your gaze lingers on [ASSET:npc:remy-the-manager] Remy, trying to read the static-laced features of his face.',
@@ -161,7 +161,7 @@ describe('insertAssetTags — short-name NPC alias matching & guards', () => {
 
   it("tags possessive short-name mentions (Remy's)", () => {
     const text = "Your gaze lingers on Remy's face as he stands near the podium.";
-    const result = insertAssetTags(text, [REMY_MANAGER]);
+    const result = insertAssetTags(text, [REMY_MANAGER], 'Remy The Manager waves.');
 
     expect(result).toBe(
       "Your gaze lingers on [ASSET:npc:remy-the-manager] Remy's face as he stands near the podium.",
@@ -226,14 +226,18 @@ describe('insertAssetTags — title-stripped NPC alias (end to end)', () => {
   };
 
   it('keeps the visible short name without prepending the full display name', () => {
-    const result = insertAssetTags('Gareth greets you.', [SIR_GARETH]);
+    const result = insertAssetTags('Gareth greets you.', [SIR_GARETH], 'Sir Gareth rides in.');
 
     expect(result).toBe('[ASSET:npc:sir-gareth-of-oakhaven] Gareth greets you.');
     expect(result).not.toContain('Sir Gareth Of Oakhaven');
   });
 
   it('keeps the visible short name mid-sentence and on later mentions', () => {
-    const result = insertAssetTags('You meet Gareth at the gate. Gareth smiles.', [SIR_GARETH]);
+    const result = insertAssetTags(
+      'You meet Gareth at the gate. Gareth smiles.',
+      [SIR_GARETH],
+      'Sir Gareth rides in.',
+    );
 
     expect(result).toBe(
       'You meet [ASSET:npc:sir-gareth-of-oakhaven] Gareth at the gate. Gareth smiles.',

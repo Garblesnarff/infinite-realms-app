@@ -165,30 +165,6 @@ function guardAssetTags(text: string): string {
   });
 }
 
-// Words that begin ordinary sentences. A name built from one has no safe one-word form: "Fig
-// trees line the bank" is not Little Fig (#2135). A list, not a dictionary: add to it when a new
-// cast needs it.
-const COMMON_WORDS = new Set(
-  (
-    'little old young big great small tall long blind mad quiet black white red green blue grey ' +
-    'gray dark bright gold golden silver iron stone glass fig prophet factor branches twice rain ' +
-    'rose ash reed river hunter hope will grace mother father brother sister elder'
-  ).split(' '),
-);
-
-/** False when one word of the name is not enough to mean this person. */
-function isSafeOneWordAlias(alias: string, fullName: string): boolean {
-  if (alias === fullName) return true;
-  // Read the name without its epithet, its "of ..." part and its title.
-  const words = fullName
-    .replace(/"[^"]*"/g, ' ')
-    .split(/ of /i)[0]
-    .toLowerCase()
-    .split(/[^a-z]+/)
-    .filter((word, i) => word && !(i === 0 && ['abbess', 'factor', ...TITLES].includes(word)));
-  return ![alias.toLowerCase(), ...words].some((word) => COMMON_WORDS.has(word));
-}
-
 /**
  * The short forms a DM uses beyond the first word (#2135): a name without its "The", and a
  * surname that no other asset's name contains.
@@ -224,9 +200,7 @@ function getPreparedAssets(assets: AssetInfo[]): PreparedMatchItem[] {
   for (const asset of assets) {
     const isNpc = asset.type === 'npc' || asset.type === 'character';
     const aliases = isNpc
-      ? [...new Set([...generateNpcAliases(asset.name), ...shortNpcAliases(asset, assets)])].filter(
-          (alias) => alias.includes(' ') || isSafeOneWordAlias(alias, asset.name),
-        )
+      ? [...new Set([...generateNpcAliases(asset.name), ...shortNpcAliases(asset, assets)])]
       : [asset.name];
     candidateMap.set(asset, aliases);
 
@@ -288,10 +262,33 @@ function isProperNounUse(matched: string, aliasText: string): boolean {
 }
 
 /**
- * Post-process AI response to automatically insert asset tags
- * Scans for entity names and inserts [ASSET:type:key] before them
+ * The introduction rule (#2135): one word of a longer name ("Rye", "Gate", "Ines") may be an
+ * ordinary word, so it means this entity only after a longer form of the name has appeared.
+ * Returns where in `text` that was, -1 when an earlier message did it, or Infinity for never.
  */
-export function insertAssetTags(text: string, assets: AssetInfo[]): string {
+function introducedAt(
+  asset: AssetInfo,
+  items: PreparedMatchItem[],
+  text: string,
+  earlierText: string,
+): number {
+  let first = Infinity;
+  for (const item of items) {
+    if (item.asset !== asset || !item.text.includes(' ')) continue;
+    const pattern = new RegExp(item.pattern.source, 'gi');
+    const isUse = (match: RegExpMatchArray) => isProperNounUse(match[0], item.text);
+    if ([...earlierText.matchAll(pattern)].some(isUse)) return -1;
+    first = Math.min(first, [...text.matchAll(pattern)].find(isUse)?.index ?? Infinity);
+  }
+  return first;
+}
+
+/**
+ * Post-process AI response to automatically insert asset tags
+ * Scans for entity names and inserts [ASSET:type:key] before them. `earlierText` is what the
+ * DM said before `text`; it only decides which one-word names are already introduced.
+ */
+export function insertAssetTags(text: string, assets: AssetInfo[], earlierText = ''): string {
   let result = text;
 
   if (!assets || assets.length === 0) return guardAssetTags(result);
@@ -306,8 +303,11 @@ export function insertAssetTags(text: string, assets: AssetInfo[]): string {
   for (const item of preparedItems) {
     const { asset, text: aliasText, pattern } = item;
 
-    const matches = [...claimed.matchAll(new RegExp(pattern.source, 'gi'))].filter((match) =>
-      isProperNounUse(match[0], aliasText),
+    const isShortForm = !aliasText.includes(' ') && aliasText !== asset.name;
+    const after = isShortForm ? introducedAt(asset, preparedItems, result, earlierText) : -1;
+
+    const matches = [...claimed.matchAll(new RegExp(pattern.source, 'gi'))].filter(
+      (match) => match.index > after && isProperNounUse(match[0], aliasText),
     );
     if (matches.length === 0) continue;
 
@@ -348,7 +348,10 @@ export function insertAssetTags(text: string, assets: AssetInfo[]): string {
  * Apply asset tag post-processing to response text
  * Uses cached assets from fetchCampaignAssetsForPrompt
  */
-export function applyAssetPostProcessing<T extends { text: string }>(response: T): T {
+export function applyAssetPostProcessing<T extends { text: string }>(
+  response: T,
+  earlierText = '',
+): T {
   if (!cachedAssets || !cachedAssets.assets.length) {
     const processedText = guardAssetTags(response.text);
     if (processedText === response.text) return response;
@@ -358,7 +361,7 @@ export function applyAssetPostProcessing<T extends { text: string }>(response: T
       text: processedText,
     };
   }
-  const processedText = insertAssetTags(response.text, cachedAssets.assets);
+  const processedText = insertAssetTags(response.text, cachedAssets.assets, earlierText);
   if (processedText !== response.text) {
     logger.info(
       `[Asset Post-Processing] Inserted asset tags for ${cachedAssets.assets.length} available assets`,
