@@ -303,6 +303,8 @@ export async function applyCombatEntryGate(params: {
    * the same actors. Pipeline tests omit this, so detection stays pure.
    */
   holdPending?: (pending: CombatEntryPending) => Promise<'keep' | 'drop'>;
+  /** #1595: a declined offer was suppressed; the route tells the player how to start it. */
+  onDeclinedSuppressed?: (combatantNames: string[]) => void;
 }): Promise<LLMResponse> {
   const { combatEntry, declaredAttack, untargetedSpellRoster } = params;
   const sanitizedResult = stripUntargetedInitiativeRollRequests(params.result, declaredAttack);
@@ -315,7 +317,10 @@ export async function applyCombatEntryGate(params: {
   // only the server-owned envelope is added around it.
   let envelope =
     parseEnvelope(sanitizedResult.text) ?? (declaredAttack ? { text: sanitizedResult.text } : null);
-  if (!envelope) return sanitizedResult;
+  if (!envelope) {
+    logger.info({ msg: 'COMBAT_ENTRY_NO_OFFER', reason: 'unparsed_reply' });
+    return sanitizedResult;
+  }
 
   // Detection is pure. Keep the optional dependency seam for tests that need to assert scene
   // sanitization, but never import or call the database-backed seating dependencies here.
@@ -553,6 +558,13 @@ export async function applyCombatEntryGate(params: {
         hasCombatActions,
       });
     }
+    // #1595: no trigger. The reason code is what makes a prose-only turn countable. No ids.
+    const rolls = (envelope as { roll_requests?: unknown }).roll_requests;
+    logger.info({
+      msg: 'COMBAT_ENTRY_NO_OFFER',
+      reason:
+        Array.isArray(rolls) && rolls.length > 0 ? 'non_combat_roll_only' : 'no_combat_signal',
+    });
     return sanitizedResult;
   }
 
@@ -610,6 +622,7 @@ export async function applyCombatEntryGate(params: {
           detail: pending.detail,
           actorKey,
         });
+        params.onDeclinedSuppressed?.(pending.combatants.map((combatant) => combatant.name));
         const rest = { ...envelope } as Record<string, unknown>;
         delete rest.combat_entry_pending;
         return {

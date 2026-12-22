@@ -31,6 +31,10 @@ import {
   npcs,
 } from '../../../../../db/schema/index';
 import {
+  COMBAT_ENTRY_DECLINED_CONTEXT,
+  combatEntryDeclinedLine,
+} from '../../../../../shared/combat-entry-declined-line';
+import {
   COMBAT_INTENT_NO_EVENT_CONTEXT,
   COMBAT_INTENT_NO_EVENT_LINE,
 } from '../../../../../shared/combat-intent-no-event-line';
@@ -251,6 +255,7 @@ describeWithDb('pending combat entry seats, dedupes, and is polled (#913)', () =
     targetSessionId = sessionId,
     playerInput = 'Continue the scene.',
     providerText = dmText(),
+    narrationGated?: boolean,
   ): Promise<Record<string, unknown>> => {
     generatedResult = { text: providerText, provider: 'openrouter', model: 'test/model' };
     const response = await app!.handle(
@@ -262,7 +267,7 @@ describeWithDb('pending combat entry seats, dedupes, and is polled (#913)', () =
           player_input: playerInput,
           sessionId: targetSessionId,
           combatEntry: { sessionId: targetSessionId, player },
-          dmReply: { messageId, inCombat: false },
+          dmReply: { messageId, inCombat: false, narrationGated },
         }),
       }),
     );
@@ -990,6 +995,118 @@ describeWithDb('pending combat entry seats, dedupes, and is polled (#913)', () =
           .where(eq(dialogueHistory.sessionId, sessionId))
       ).filter((row) => row.id === messageId),
     ).toHaveLength(1);
+  });
+
+  const declinedLineRows = async (): Promise<Array<{ message: string | null; context: unknown }>> =>
+    (await historyRows()).filter(
+      (row) =>
+        (row.context as { intent?: string } | null)?.intent ===
+        COMBAT_ENTRY_DECLINED_CONTEXT.intent,
+    );
+  const startWith = (name: string): string =>
+    JSON.stringify({ ...JSON.parse(dmText()), combatants: [{ name, count: 1 }] });
+
+  test.each([
+    ['Dutch Pellam', 'Dutch Pellam'],
+    ['Head Chef Balthazar', null],
+  ])('#1595 says a declined fight with %s was not offered again', async (name, target) => {
+    const actorKey = name.toLowerCase();
+    const before = (await declinedLineRows()).length;
+    await recordCombatEntryDecline(sessionId, actorKey);
+    try {
+      const reply = await generateWithDmReply(
+        crypto.randomUUID(),
+        sessionId,
+        'I step into the ring.',
+        startWith(name),
+        true,
+      );
+      expect(reply.combat_entry_pending).toBeUndefined();
+      const rows = (await declinedLineRows()).slice(before);
+      expect(rows.map((row) => row.message)).toEqual([combatEntryDeclinedLine(target)]);
+      if (target) {
+        // The sentence the line prints must lift the decline through the same route.
+        const attacked = await generateWithDmReply(
+          crypto.randomUUID(),
+          sessionId,
+          `I attack ${target}`,
+          startWith(name),
+        );
+        expect(attacked.combat_entry_pending).toBeDefined();
+      }
+    } finally {
+      await liftCombatEntryDecline(sessionId, actorKey);
+    }
+  });
+
+  test('#1595 prints no declined line on a narration regeneration', async () => {
+    const before = (await declinedLineRows()).length;
+    await recordCombatEntryDecline(sessionId, 'head chef balthazar');
+    try {
+      const reply = await generate();
+      expect(reply.combat_entry_pending).toBeUndefined();
+      expect((await declinedLineRows()).length).toBe(before);
+    } finally {
+      await liftCombatEntryDecline(sessionId, 'head chef balthazar');
+    }
+  });
+
+  const logsNamed = (info: { mock: { calls: unknown[][] } }, msg: string): unknown[] =>
+    info.mock.calls
+      .map(([entry]) => entry)
+      .filter((entry) => (entry as { msg?: string } | null)?.msg === msg);
+
+  test.each(['gated', 'ungated', 'active'] as const)(
+    '#1595 counts an unproven blow in shadow only: %s turn',
+    async (turn) => {
+      if (turn === 'active') {
+        await generate();
+        expect((await enter()).status).toBe(201);
+      }
+      const narration = 'Your javelin strikes his shoulder and he reels.';
+      const info = spyOn(logger, 'info');
+      try {
+        const reply = await generateWithDmReply(
+          crypto.randomUUID(),
+          sessionId,
+          'I climb the ladder.',
+          noEventEnvelope(narration),
+          turn !== 'ungated',
+        );
+        expect(reply.text).toBe(narration);
+        expect(logsNamed(info, 'DM_UNPROVEN_OUTCOME_SHADOW')).toEqual(
+          turn === 'gated'
+            ? [{ msg: 'DM_UNPROVEN_OUTCOME_SHADOW', sessionId, patterns: ['your_blow_resolves'] }]
+            : [],
+        );
+      } finally {
+        info.mockRestore();
+      }
+    },
+  );
+
+  test.each([
+    ['The room is quiet.', [], 'no_combat_signal'],
+    [
+      'The beam is slick.',
+      [{ type: 'check', formula: '1d20', purpose: 'Strength check', dc: 12 }],
+      'non_combat_roll_only',
+    ],
+  ])('#1595 logs why a turn gave no offer: %s', async (text, rolls, reason) => {
+    const info = spyOn(logger, 'info');
+    try {
+      await generateWithDmReply(
+        crypto.randomUUID(),
+        sessionId,
+        'I look around.',
+        JSON.stringify({ ...JSON.parse(noEventEnvelope(text)), roll_requests: rolls }),
+      );
+      expect(logsNamed(info, 'COMBAT_ENTRY_NO_OFFER')).toEqual([
+        { msg: 'COMBAT_ENTRY_NO_OFFER', reason },
+      ]);
+    } finally {
+      info.mockRestore();
+    }
   });
 
   test('a recorded decline persists in the session_state row and lifts (#1328)', async () => {

@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 
-import { fabricatedOutcomeClaims } from '../../../../../shared/narration-harm.js';
+import {
+  fabricatedOutcomeClaims,
+  unprovenOutcomeShadowPatterns,
+} from '../../../../../shared/narration-harm.js';
 
 // #468 (Hark NT-106): a lethal free-text action narrated as final death with no roll, while the
 // sheet still showed full HP. The DM asserting the player character's death for a turn the
@@ -10,7 +13,9 @@ import { fabricatedOutcomeClaims } from '../../../../../shared/narration-harm.js
 // mechanic, not a death claim.
 describe('fabricatedOutcomeClaims — player death (#468)', () => {
   test('"you die" with no engine event is flagged', () => {
-    expect(fabricatedOutcomeClaims('You step off the edge. You die instantly.').length).toBeGreaterThan(0);
+    expect(
+      fabricatedOutcomeClaims('You step off the edge. You die instantly.').length,
+    ).toBeGreaterThan(0);
   });
 
   test('"you are dead" is flagged', () => {
@@ -26,7 +31,9 @@ describe('fabricatedOutcomeClaims — player death (#468)', () => {
   });
 
   test('"slays you" is flagged', () => {
-    expect(fabricatedOutcomeClaims('The blade slays you where you stand.').length).toBeGreaterThan(0);
+    expect(fabricatedOutcomeClaims('The blade slays you where you stand.').length).toBeGreaterThan(
+      0,
+    );
   });
 
   test('"your death" is flagged', () => {
@@ -115,5 +122,32 @@ describe('fabricatedOutcomeClaims — player death (#468)', () => {
 
   test('"may kill you" (possibility) is clean', () => {
     expect(fabricatedOutcomeClaims('The fall may kill you.')).toEqual([]);
+  });
+});
+
+describe('unprovenOutcomeShadowPatterns (#1595)', () => {
+  test.each([
+    ['Dutch Pellam lunges. Your javelin strikes his shoulder and he reels.', 'your_blow_resolves'],
+    ['You punch Brannoc. He staggers.', 'you_hit_someone'],
+    ['You strike the goblin.', 'you_hit_the_target'],
+    ['The blade bites through. The fossils start to move.', 'weapon_bites'],
+    ['Your throw is true and strikes home.', 'strikes_home'],
+    ["Pellam's fist catches your jaw.", 'blow_on_your_body'],
+    ['The bout ends in a draw.', 'contest_result'],
+  ])('names the outcome in "%s" and changes no behaviour', (text, name) => {
+    expect(unprovenOutcomeShadowPatterns(text)).toEqual([name]);
+    expect(fabricatedOutcomeClaims(text)).toEqual([]);
+  });
+
+  test.each([
+    'A lantern swings. You swing your leg over the lip.',
+    'His weight swings out.',
+    'You kick open the door.',
+    'You kick the door.',
+    'If your javelin strikes him, he falls.',
+    'Your javelin does not strike him.',
+    'The crowd chants, "The bout ends in a draw."',
+  ])('stays quiet on "%s"', (text) => {
+    expect(unprovenOutcomeShadowPatterns(text)).toEqual([]);
   });
 });
