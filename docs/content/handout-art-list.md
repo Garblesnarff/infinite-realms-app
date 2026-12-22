@@ -4,7 +4,7 @@
 
 ## Read this before any art is made or uploaded
 
-1. **An image hides the handout text.** In `HandoutCard.tsx`, the text shows only when there is no image (`!showImage && entry.body` on the card; the dialog shows the image instead of the text). We opened the Drive original of the uploaded art for `handout-jubals-card` (Drive name `handout-business-card.png`). It is a blank card. So the player reads nothing on it. Before upload, either the card must show the text with the image, or each image must carry the full text. The briefs below ask only for the short key words, so they assume the card will show the text.
+1. **Do not upload art before #2127 is live.** Without it, an image hides the handout text (`HandoutCard.tsx` shows `body` only when there is no image). #2127 shows the text under the image, so the briefs below ask only for short key words. We opened the Drive original of the uploaded art for `handout-jubals-card` (Drive name `handout-business-card.png`): it is a blank card.
 2. **Art may already exist for 50 of the missing handouts.** Google Drive holds book art with matching file names. The match is by **similar file name only**, and each campaign has its own Drive folder. Nobody has compared them with the handout text. Check them before you make new art. See the last table.
 3. **The count is higher than the issue says.** The rows of the 2026-12-18 table on #2069 add up to 176 keys and 154 missing, not 167 and 145. The bibles give the same per-campaign numbers.
 
