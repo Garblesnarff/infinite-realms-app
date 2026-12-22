@@ -2096,6 +2096,89 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           }
           if (!placeApplied) envelope.place = null;
         }
+        // #2100 (c): the place a roll reply carried waits for that roll. The block above drops
+        // it (`roll_requested`); here it is kept under the roll reply's DM row id (a second roll
+        // reply before the first resolves replaces it). The reply that answers the roll
+        // (`dmReply.rollRequestId`) takes it back. It moves the hero only when the server's check
+        // verdict for that roll is SUCCESS, the reply sends no place of its own and no fight is
+        // on, and then through the same reach rules as any place. Every other outcome drops it
+        // with a reason. A passed roll whose answer asks for another roll carries it forward.
+        if (envelope && dmReply && !openingPlaced && castSessionId && !storyEffectsClosed) {
+          try {
+            const { keepRollPlace, takeKeptRollPlace } =
+              await import('../../services/story-map/story-map-roll-place.js');
+            const inFight =
+              dmReply.inCombat === true ||
+              (envelope as { combat_transition?: unknown }).combat_transition === 'start';
+            let keptPlace: string | null = null;
+            if (dmReply.rollRequestId) {
+              keptPlace = await takeKeptRollPlace({
+                sessionId: castSessionId,
+                userId,
+                rollRequestId: dmReply.rollRequestId,
+              });
+            }
+            if (keptPlace !== null && dmReply.rollRequestId) {
+              let dropReason: string | null = null;
+              if (inFight) {
+                dropReason = 'combat_started';
+              } else if (dmPlace !== null) {
+                dropReason = 'result_sent_place';
+              } else {
+                const { SessionMessageService } =
+                  await import('../../services/session/session-message-service.js');
+                const [check] = await SessionMessageService.serverCheckRowsForRequest(
+                  castSessionId,
+                  userId,
+                  dmReply.rollRequestId,
+                );
+                if (check?.verdict === 'FAIL') dropReason = 'roll_failed';
+                else if (check?.verdict !== 'SUCCESS') dropReason = 'roll_outcome_unknown';
+              }
+              if (dropReason !== null) {
+                logger.info({
+                  msg: 'DM_STORY_MAP_PLACE_DROPPED',
+                  sessionId: castSessionId,
+                  place: keptPlace,
+                  kept: true,
+                  reason: dropReason,
+                });
+                keptPlace = null;
+              }
+            }
+            const carried = dmPlace ?? keptPlace;
+            if (inFight) {
+              // A fight is on: no place is kept or applied, as in the block above.
+            } else if (rollRequested && carried !== null) {
+              await keepRollPlace({
+                sessionId: castSessionId,
+                userId,
+                messageId: canonicalMessageId ?? dmReply.messageId,
+                place: carried,
+              });
+            } else if (!rollRequested && dmPlace === null && keptPlace !== null) {
+              const { applyStoryMapPlace } =
+                await import('../../services/story-map/story-map-service.js');
+              const placeResult = await applyStoryMapPlace({
+                sessionId: castSessionId,
+                userId,
+                place: keptPlace,
+              });
+              if (placeResult.accepted) envelope.place = placeResult.placeKey;
+              logger.info({
+                msg: placeResult.accepted ? 'DM_STORY_MAP_PLACE' : 'DM_STORY_MAP_PLACE_DROPPED',
+                sessionId: castSessionId,
+                place: keptPlace,
+                kept: true,
+                ...(placeResult.accepted
+                  ? { via: placeResult.via }
+                  : { reason: placeResult.reason }),
+              });
+            }
+          } catch (error) {
+            logger.warn({ msg: 'DM_STORY_MAP_PLACE_FAILED', sessionId: castSessionId, error });
+          }
+        }
         // #1084: a tracker-forced ending completes the session through
         // the same applier as a declared one, but the force runs inside
         // the tracker step — mirror its stored summary onto the envelope
