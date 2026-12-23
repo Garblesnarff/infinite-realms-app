@@ -512,7 +512,8 @@ export const useAIResponse = (): {
         // `messages.length` is the same on every turn, and the same words typed twice in a row
         // were taken for one turn and silently skipped, with no request sent and no UI (#2530).
         const previousRow = messages[messages.length - 2];
-        const sig = `${sessionId}|${latestMessage.text}|${messages.length}|${
+        // #2134: a message with its own id is never a repeat of a different message.
+        const sig = `${sessionId}|${latestMessage.id ?? ''}|${latestMessage.text}|${messages.length}|${
           previousRow?.id ?? ''
         }|${previousRow?.sequenceNumber ?? ''}|${previousRow?.timestamp ?? ''}`;
         if (lastSigRef.current === sig) {
