@@ -258,8 +258,6 @@ const send = async (words: string) => {
   await settle();
 };
 const retry = async () => {
-  // `AIService` joins equal requests that start inside 2 s; no player sees a reply and retries so fast.
-  later(10_000);
   await act(async () => {
     await handler.retrySendMessage('');
   });
