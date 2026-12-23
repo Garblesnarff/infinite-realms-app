@@ -149,6 +149,24 @@ describeWithDb('story gold moves the purse (#2136)', () => {
       5,
       ['⚙️ Engine: Gold — +15 gp. You have 65 gp.', '⚙️ Engine: Gold — −60 gp. 5 gp left.'],
     ],
+    [
+      'the name "gold (gp)"',
+      [gain('gold (gp)', 5)],
+      55,
+      ['⚙️ Engine: Gold — +5 gp. You have 55 gp.'],
+    ],
+    [
+      'the largest quest reward',
+      [gain('gold pieces', 10_000)],
+      10_050,
+      ['⚙️ Engine: Gold — +10,000 gp. You have 10,050 gp.'],
+    ],
+    [
+      'a fortune, cut to the cap,',
+      [gain('gold pieces', 9_000), gain('5,000,000,000 gp')],
+      10_050,
+      ['⚙️ Engine: Gold — +10,000 gp (the most one reply can give). You have 10,050 gp.'],
+    ],
     ['100 gp of back pay', [gain('gp', 100)], 150, ['⚙️ Engine: Gold — +100 gp. You have 150 gp.']],
   ] as Array<[string, StoryItemChange[], number, string[]]>)(
     '%s moves the purse, makes no item, and says so once',
@@ -176,6 +194,15 @@ describeWithDb('story gold moves the purse (#2136)', () => {
     expect(await engineLines(sessionId)).toEqual([
       '⚙️ Engine: Gold — Not enough gold: 10 gp needed, you have 4 gp. No gold was paid.',
     ]);
+  });
+
+  it('a cut gain is paid once and says once that it was cut, also on Retry', async () => {
+    const { characterId, sessionId } = await hero(0);
+    const items = [gain('gold pieces', 1_000_000)];
+    expect(await applyStoryItems({ userId, sessionId, items })).toBe('applied');
+    expect(await applyStoryItems({ userId, sessionId, items })).toBe('already_applied');
+    expect(await purse(characterId)).toBe(10_000);
+    expect(await engineLines(sessionId)).toHaveLength(1);
   });
 
   it('pays once when two calls for one message overlap, and again on the next message', async () => {
@@ -228,7 +255,7 @@ describeWithDb('story gold moves the purse (#2136)', () => {
       .where(eq(dialogueHistory.sessionId, sessionId));
     const turn = { characterId, sessionId, playerMessageAt: message.createdAt as Date };
     await applyStoryItemsOnce({ ...turn, items: [lose('gold pieces', 10)] });
-    await ensureGoldNotices({ ...turn, userId }, async () => {
+    await ensureGoldNotices({ ...turn, userId, purse: 40 }, async () => {
       throw new Error('chat is down');
     });
     expect(await engineLines(sessionId)).toEqual([]);

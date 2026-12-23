@@ -15,13 +15,21 @@ import type { EngineChatLineWriter } from '../engine-chat-line.js';
 export const GOLD_MOVED = 'gold_pieces';
 /** The same for a payment larger than the purse. `quantity` holds the price; nothing moved. */
 export const GOLD_REFUSED = 'gold_pieces_refused';
+/** The same for a gain that was cut to the cap. `quantity` holds the gold that moved. */
+export const GOLD_CAPPED = 'gold_pieces_capped';
+export const GOLD_EVENTS = [GOLD_MOVED, GOLD_REFUSED, GOLD_CAPPED];
 
 /** `characters.gold_pieces` is a Postgres integer. */
 export const MAX_GOLD = 2_147_483_647;
 
+/**
+ * The most gold one reply can give (#2136). The DM is a model, and a player can talk it into a
+ * fortune. The largest quest reward in the finished campaigns is 10,000 gp.
+ */
+export const MAX_GOLD_GAIN = 10_000;
+
 /** "gold", "gp", "Gold Pieces", "gold coins", with an amount or not: "10 gp", "1,000 gold". */
-const COIN_NAME =
-  /^(?:(\d[\d,]*)\s*)?(?:gp|gold|gold[\s_]+(?:pieces?|coins?)|gold\s+pieces?\s*\(gp\))$/i;
+const COIN_NAME = /^(?:(\d[\d,]*)\s*)?(?:gp|gold(?:[\s_]+(?:pieces?|coins?))?(?:\s*\(gp\))?)$/i;
 
 /**
  * The gold a line moves, or null for a line that is not coins ("gold ring", "pouch with 15 gp").
@@ -61,14 +69,21 @@ export function splitGold(items: StoryItemChange[]): {
  * events, so a Retry posts a line that was lost and never a second one. Never throws.
  */
 export async function ensureGoldNotices(
-  input: { sessionId: string; userId: string; characterId: string; playerMessageAt: Date },
+  input: {
+    sessionId: string;
+    userId: string;
+    characterId: string;
+    playerMessageAt: Date;
+    /** The purse after this message, from the row the writer held locked. */
+    purse: number;
+  },
   writer: EngineChatLineWriter = postEngineChatLine,
 ): Promise<void> {
-  const { sessionId, userId, characterId, playerMessageAt } = input;
+  const { sessionId, userId, characterId, playerMessageAt, purse } = input;
   try {
     const { db } = await import('../../../../db/client');
     const { and, eq, inArray } = await import('drizzle-orm');
-    const { characters, storyItemEvents } = await import('../../../../db/schema/index');
+    const { storyItemEvents } = await import('../../../../db/schema/index');
     const events = await db
       .select({
         itemName: storyItemEvents.itemName,
@@ -81,15 +96,11 @@ export async function ensureGoldNotices(
           eq(storyItemEvents.characterId, characterId),
           eq(storyItemEvents.sessionId, sessionId),
           eq(storyItemEvents.playerMessageAt, playerMessageAt),
-          inArray(storyItemEvents.itemName, [GOLD_MOVED, GOLD_REFUSED]),
+          inArray(storyItemEvents.itemName, GOLD_EVENTS),
         ),
       );
     if (events.length === 0) return;
-    const [hero] = await db
-      .select({ gold: characters.goldPieces })
-      .from(characters)
-      .where(eq(characters.id, characterId));
-    const purse = hero?.gold ?? 0;
+    const gp = (amount: number): string => `${amount.toLocaleString('en-US')} gp`;
     const gained = events.find((event) => event.change === 'gain');
     const paid = events.find((event) => event.change === 'lose' && event.itemName === GOLD_MOVED);
     const refused = events.find((event) => event.itemName === GOLD_REFUSED);
@@ -98,13 +109,16 @@ export async function ensureGoldNotices(
     if (gained)
       lines.push({
         kind: 'gain',
-        text: `+${gained.quantity} gp. You have ${purse + (paid?.quantity ?? 0)} gp.`,
+        text:
+          `+${gp(gained.quantity)}` +
+          (gained.itemName === GOLD_CAPPED ? ' (the most one reply can give)' : '') +
+          `. You have ${gp(purse + (paid?.quantity ?? 0))}.`,
       });
-    if (paid) lines.push({ kind: 'lose', text: `−${paid.quantity} gp. ${purse} gp left.` });
+    if (paid) lines.push({ kind: 'lose', text: `−${gp(paid.quantity)}. ${gp(purse)} left.` });
     if (refused)
       lines.push({
         kind: 'lose',
-        text: `Not enough gold: ${refused.quantity} gp needed, you have ${purse} gp. No gold was paid.`,
+        text: `Not enough gold: ${gp(refused.quantity)} needed, you have ${gp(purse)}. No gold was paid.`,
       });
     for (const line of lines) {
       const idSeed = `story-gold:${sessionId}:${characterId}:${playerMessageAt.getTime()}:${line.kind}`;
