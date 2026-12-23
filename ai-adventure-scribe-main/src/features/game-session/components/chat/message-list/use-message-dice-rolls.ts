@@ -540,7 +540,9 @@ export function useMessageDiceRolls({
           ...roll,
           rollConfig: {
             ...roll.rollConfig,
-            modifier: recordedModifier,
+            // Without a natural face the message text keeps the queued modifier: it prints
+            // "(nat N+M)", which is wrong for a sum of damage dice.
+            modifier: details?.naturalRoll !== undefined ? recordedModifier : queuedModifier,
             // #1414 round 2 (B4): the popup's details carry what the dice actually rolled
             // with — the request's values plus any armed Inspiration. The queued config
             // predates the arm and would record a paid advantage as a straight roll.

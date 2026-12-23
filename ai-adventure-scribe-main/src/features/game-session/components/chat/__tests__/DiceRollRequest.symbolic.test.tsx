@@ -192,6 +192,6 @@ describe('DiceRollRequest — one modifier format (#2134)', () => {
       />,
     );
 
-    expect(screen.getByText('INT −1').textContent).toBe('INT −1');
+    expect(screen.getByText('INT − 1').textContent).toBe('INT − 1');
   });
 });

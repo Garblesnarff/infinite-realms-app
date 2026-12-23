@@ -69,8 +69,11 @@ export const DiceRollResultFlash: React.FC<DiceRollResultFlashProps> = React.mem
             <span className="text-sm">Resolving…</span>
           ) : (
             <>
-              <span aria-hidden="true" className="flex shrink-0 flex-col items-center">
-                <span className="flex h-12 w-12 items-center justify-center rounded-xl border border-white/10 text-[22px] font-bold tabular-nums">
+              <span className="flex shrink-0 flex-col items-center">
+                <span
+                  aria-hidden="true"
+                  className="flex h-12 w-12 items-center justify-center rounded-xl border border-white/10 text-[22px] font-bold tabular-nums"
+                >
                   {several ? '·' : shownDie}
                 </span>
                 {isNatural && <span className="ir-text-min">natural</span>}
