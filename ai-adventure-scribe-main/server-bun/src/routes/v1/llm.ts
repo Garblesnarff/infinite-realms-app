@@ -2036,16 +2036,23 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           !storyEffectsClosed
         ) {
           try {
-            const { namesOtherListedPlace } =
+            const { namesOtherListedPlace, namesUnlistedPlace } =
               await import('../../services/story-map/story-map-missing-place.js');
+            const { loadMapPlaceNames } =
+              await import('../../services/story-map/story-map-service.js');
+            const narration = typeof envelope.text === 'string' ? envelope.text : '';
             logger.info({
               msg: 'DM_STORY_MAP_PLACE_MISSING',
               sessionId: castSessionId ?? null,
               rollRequested,
-              namesOtherPlace: namesOtherListedPlace(
-                storyMapDirective,
-                typeof envelope.text === 'string' ? envelope.text : '',
-              ),
+              namesOtherPlace: namesOtherListedPlace(storyMapDirective, narration),
+              namesUnlistedPlace:
+                !!castSessionId &&
+                namesUnlistedPlace(
+                  storyMapDirective,
+                  narration,
+                  await loadMapPlaceNames(castSessionId, user!.userId),
+                ),
             });
           } catch (error) {
             logger.warn({

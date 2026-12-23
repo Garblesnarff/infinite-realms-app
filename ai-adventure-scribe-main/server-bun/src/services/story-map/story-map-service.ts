@@ -225,6 +225,13 @@ export async function loadVisitedPlaces(
   }
 }
 
+/** Every place name on this session's map, listed to the DM or not. */
+export async function loadMapPlaceNames(sessionId: string, userId: string): Promise<string[]> {
+  const scope = await loadSessionMapScope(sessionId, userId);
+  if (!scope) return [];
+  return (await loadMap(scope.starterCampaignId)).places.map((place) => place.name);
+}
+
 /** The DM's <story_map> block for this session, or null when it has no map. */
 export async function loadStoryMapDirective(input: {
   sessionId: string;
