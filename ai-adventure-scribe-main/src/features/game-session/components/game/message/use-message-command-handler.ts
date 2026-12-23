@@ -1,4 +1,5 @@
 import React from 'react';
+import { v4 as uuidv4 } from 'uuid';
 
 import type { ExtendedGameSession, SessionStateUpdater } from '../../../types/session';
 import type { TextReadyOptions } from '@/hooks/use-ai-response';
@@ -122,7 +123,11 @@ export const useMessageCommandHandler = ({
         disadvantage: diceCommand.disadvantage,
       });
 
+      // #2134: the roll has its own id from the start. Without one, its unsaved copy in the history
+      // matched the next identical roll, and that turn was skipped as a repeat.
       const diceRollMessage: ChatMessage = {
+        id: uuidv4(),
+        timestamp: new Date().toISOString(),
         text: `Rolled ${diceCommand.formula}${diceCommand.label ? ` for ${diceCommand.label}` : ''}`,
         sender: 'player',
         characterName: character?.name,
@@ -159,7 +164,8 @@ export const useMessageCommandHandler = ({
 
       let earlyResponse: ChatMessage | null = null;
       const aiResponseMessage = await getAIResponse(
-        [...messagesRef.current, diceRollMessage],
+        // The chat may already hold the unsaved copy of this roll; the DM gets it once.
+        [...messagesRef.current.filter((row) => row.id !== diceRollMessage.id), diceRollMessage],
         sessionId,
         undefined,
         undefined,
@@ -171,7 +177,11 @@ export const useMessageCommandHandler = ({
           : undefined,
       );
 
-      if (!earlyResponse || (earlyResponse as ChatMessage).text !== aiResponseMessage.text) {
+      // The save route refuses an empty message (422), which would report a good roll as failed.
+      if (
+        aiResponseMessage.text.trim() &&
+        (!earlyResponse || (earlyResponse as ChatMessage).text !== aiResponseMessage.text)
+      ) {
         await sendMessage(aiResponseMessage);
       }
 
