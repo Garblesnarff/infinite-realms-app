@@ -48,8 +48,8 @@ import {
 import { registerCombatEntryPlayerSource } from '@/services/combat/combat-entry-delivery';
 import { submitDeathSave, DeathSaveRejectedError } from '@/services/combat/death-save-api';
 import {
-  carriesPreviewCards,
   clearEngineLinesPreview,
+  ownsEngineLinesPreview,
   replacingEngineLinesPreview,
 } from '@/services/combat/engine-lines-preview';
 import { decideLethalFreeTextSend } from '@/services/combat/lethal-free-text-send';
@@ -938,9 +938,7 @@ export const useMessageHandlerLogic = ({
             };
             // A reply that waits on a roll saves its engine lines here instead (#2386).
             return sendMessage(
-              carriesPreviewCards(notice.cards, notice.text)
-                ? replacingEngineLinesPreview(row)
-                : row,
+              ownsEngineLinesPreview(notice.engineBlocks) ? replacingEngineLinesPreview(row) : row,
             );
           },
           abortController.signal,
