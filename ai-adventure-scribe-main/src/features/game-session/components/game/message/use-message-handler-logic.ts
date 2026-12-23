@@ -25,7 +25,7 @@ import {
   logCombatTurnUiState,
   type CombatTurnUiState,
 } from '@/hooks/ai/combat-turn-preflight';
-import { useAIResponse } from '@/hooks/use-ai-response';
+import { combatEndFactsPending, useAIResponse } from '@/hooks/use-ai-response';
 import { useToast } from '@/hooks/use-toast';
 import {
   createTurnPhaseReporter,
@@ -53,7 +53,10 @@ import {
   replacingEngineLinesPreview,
 } from '@/services/combat/engine-lines-preview';
 import { decideLethalFreeTextSend } from '@/services/combat/lethal-free-text-send';
-import { settlePendingPlayerRoll } from '@/services/combat/player-roll-bridge';
+import {
+  hasPendingPlayerRoll,
+  settlePendingPlayerRoll,
+} from '@/services/combat/player-roll-bridge';
 import { settlePendingSpellTargetSave } from '@/services/combat/spell-target-save-bridge';
 import { buildCombatEntryPlayer } from '@/services/combat/structured-combat-payload';
 import { isTerminalDefeatError, userDataApi } from '@/services/user-data-api';
@@ -634,6 +637,10 @@ export const useMessageHandlerLogic = ({
     playerInput: string,
     providedContext?: MessageSendContext,
   ): Promise<void> => {
+    // #2133: the DM tells the end of a fight the action bar ended. A turn the player sent first has
+    // already carried the ending facts, so there is nothing left to tell.
+    const isCombatEndTurn = providedContext?.intent === 'combat_end_turn';
+    if (isCombatEndTurn && !combatEndFactsPending(sessionId)) return;
     const abortController = new AbortController();
     const turnSignal = abortController.signal as TurnAbortSignal;
     let timedOut = false;
@@ -648,10 +655,13 @@ export const useMessageHandlerLogic = ({
     let pausedForPlayerInput = false;
     let stillThinkingTimer: ReturnType<typeof setTimeout> | undefined;
     let turnTimeoutTimer: ReturnType<typeof setTimeout> | undefined;
+    // #2133: a roll that waited on the player before the DM's end-of-fight turn is not that turn's
+    // to settle when it fails.
+    const keepsOpenRoll = isCombatEndTurn && hasPendingPlayerRoll();
     const settlePendingPlayerInput = (): void => {
       settlePendingCombatEntryConfirmation(false);
       settlePendingSpellTargetSave('cancel');
-      settlePendingPlayerRoll({ d20: null });
+      if (!keepsOpenRoll) settlePendingPlayerRoll({ d20: null });
     };
     const clearTurnTimers = (): void => {
       if (stillThinkingTimer) clearTimeout(stillThinkingTimer);
@@ -872,7 +882,8 @@ export const useMessageHandlerLogic = ({
               },
             }
       ) as ChatMessage;
-      if (!resumingSavedMessage) {
+      // The player said nothing at a fight's end: no player row, no turn counted (#2133).
+      if (!resumingSavedMessage && !isCombatEndTurn) {
         await rejectWhenAborted(sendMessage(playerMessage), turnSignal); // This adds to UI and saves to dialogue_history
         playerMessagePersisted = true;
         // #354: the server accepted the turn — drop the pending-input snapshot
@@ -1083,7 +1094,7 @@ export const useMessageHandlerLogic = ({
               setComposerBlocked(combatGatePending);
               updateMessage(earlyMessage);
 
-              if (providedContext?.intent !== 'dice_roll') {
+              if (providedContext?.intent !== 'dice_roll' && !isCombatEndTurn) {
                 runDeferredTask(
                   'player memory extraction',
                   () => extractMemories(playerInput),
@@ -1339,7 +1350,7 @@ export const useMessageHandlerLogic = ({
           // The parsed response callback already scheduled scene persistence and narrative
           // extraction. Keep the fallback for callers/tests that do not provide onTextReady.
           if (!textShown) {
-            if (providedContext?.intent !== 'dice_roll') {
+            if (providedContext?.intent !== 'dice_roll' && !isCombatEndTurn) {
               runDeferredTask(
                 'player memory extraction',
                 () => extractMemories(playerInput),
@@ -1422,6 +1433,15 @@ export const useMessageHandlerLogic = ({
           setComposerBlocked(false);
           return;
         }
+      }
+      // #2133: the player did not ask for this turn, so its failure shows nothing and holds nothing.
+      // The ending facts stay pending for the player's next message.
+      if (isCombatEndTurn) {
+        savedReplyWaitRef.current = null;
+        logger.warn('COMBAT_END_TURN_FAILED', { sessionId, timedOut, networkError });
+        if (reservedDmRowId && !textShown) removeMessage(reservedDmRowId);
+        setComposerBlocked(false);
+        return;
       }
       handleAsyncError(error, {
         userMessage: sessionExpired ? SESSION_EXPIRED_MESSAGE : 'Failed to process your message',

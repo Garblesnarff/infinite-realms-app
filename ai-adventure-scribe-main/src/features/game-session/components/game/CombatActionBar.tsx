@@ -481,6 +481,8 @@ type CombatActionBarLiveProps = {
   turnInFlight: boolean;
   onSendMessage: (message: ChatMessage) => Promise<void>;
   onSendText: (text: string) => Promise<void>;
+  /** #2133: an action here ended the fight; the DM tells the end. */
+  onFightEnded?: (endLine: string) => void;
   onMove: () => void;
 };
 
@@ -494,6 +496,7 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
   turnInFlight,
   onSendMessage,
   onSendText,
+  onFightEnded,
   onMove,
 }) => {
   const { state } = useCombat();
@@ -513,6 +516,7 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
     enabled: Boolean(encounter),
     onSendMessage,
     onSendText,
+    onFightEnded,
   });
   const vm = useOverhaulViewModel();
   const map = useTacticalMapContext()?.map ?? null;

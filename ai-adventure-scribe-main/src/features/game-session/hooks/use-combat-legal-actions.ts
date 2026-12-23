@@ -13,19 +13,20 @@ import { useInspirationArmed } from '@/features/game-session/contexts/inspiratio
 import { fetchWithAuth, SessionExpiredError } from '@/infrastructure/api/rest-client';
 import logger from '@/lib/logger';
 import { equipCharacterItem } from '@/services/character-equipment-api';
-import { executeAoECombatAction } from '@/services/combat/aoe-combat-action';
+import { executeAoECombatAction as sendAoECombatAction } from '@/services/combat/aoe-combat-action';
 import {
   combatBoundaryFromResult,
+  endedReasonFromResult,
   resultCarriesPersistedPlayerRow,
 } from '@/services/combat/combat-action-boundary';
 import {
   CombatIntentRefusedError,
-  executeAuthoritativeCombatIntent,
-  executeStructuredCombatActionWithBoundary,
+  executeAuthoritativeCombatIntent as sendCombatIntent,
+  executeStructuredCombatActionWithBoundary as sendStructuredCombatAction,
   type ClientCombatIntent,
   type StructuredCombatAction,
 } from '@/services/combat/combat-action-executor';
-import { runCombatCheck } from '@/services/combat/combat-check-client';
+import { runCombatCheck as sendCombatCheck } from '@/services/combat/combat-check-client';
 import {
   engineRosterOf,
   formatCombatActionParts,
@@ -33,7 +34,7 @@ import {
   formatDeathSaveParts,
   formatWakeParts,
 } from '@/services/combat/combat-outcome-transcript';
-import { endTurnUnlessAlreadyMoved } from '@/services/combat/end-turn-already-moved';
+import { endTurnUnlessAlreadyMoved as sendEndTurn } from '@/services/combat/end-turn-already-moved';
 import { clearEngineLinesPreview } from '@/services/combat/engine-lines-preview';
 import { askPlayerForAttackDie } from '@/services/combat/player-attack-roll';
 import { actorHasUsableBonusAction } from '@/services/combat/player-bonus-action-remaining';
@@ -179,6 +180,41 @@ async function sendEngineNotice(
   }
 }
 
+/** A lost fight has its own end screen, which tells the end. */
+const ENDINGS_WITH_OWN_SCREEN: ReadonlySet<string> = new Set([
+  'party_defeated',
+  'death_save_failed',
+]);
+
+/**
+ * #2133: any call an action makes can end the fight: the blow, the flee, or a creature's turn after
+ * it. Wraps the calls, notes the first ending, and announces it once with the engine's end line.
+ */
+function createFightEndWatch(onFightEnded: ((endLine: string) => void) | undefined): {
+  watch: <R>(call: Promise<R>) => Promise<R>;
+  announce: () => void;
+} {
+  let reason: string | null = null;
+  return {
+    watch: async (call) => {
+      const value = await call;
+      // The executors wrap the server's result: `{ result }`, or `{ execution: { result } }`.
+      const wrapped = value as { result?: unknown; execution?: { result?: unknown } } | undefined;
+      reason ??=
+        endedReasonFromResult(value) ??
+        endedReasonFromResult(wrapped?.result) ??
+        endedReasonFromResult(wrapped?.execution?.result);
+      return value;
+    },
+    announce: () => {
+      if (!reason || ENDINGS_WITH_OWN_SCREEN.has(reason)) return;
+      const endLine = formatCombatEndLine(reason);
+      reason = null;
+      if (endLine) onFightEnded?.(endLine);
+    },
+  };
+}
+
 /** The window in which map changes share one weapon-list read (#1797). */
 const BOARD_REFRESH_WINDOW_MS = 150;
 
@@ -186,6 +222,8 @@ export function useCombatLegalActions(input: {
   enabled: boolean;
   onSendMessage?: (message: ChatMessage) => Promise<void>;
   onSendText: (text: string) => Promise<void>;
+  /** #2133: an action here ended the fight. Gets the engine's end line, once. */
+  onFightEnded?: (endLine: string) => void;
 }): {
   actorId?: string;
   actions: LegalAction[];
@@ -367,6 +405,18 @@ export function useCombatLegalActions(input: {
       // legal actions in the finally, and the combat-state update in between can
       // commit while the fetch has not started yet (#118).
       setIsRefreshingLegalActions(true);
+      const fightEnd = createFightEndWatch(input.onFightEnded);
+      const executeAuthoritativeCombatIntent: typeof sendCombatIntent = (...args) =>
+        fightEnd.watch(sendCombatIntent(...args));
+      const executeStructuredCombatActionWithBoundary: typeof sendStructuredCombatAction = (
+        ...args
+      ) => fightEnd.watch(sendStructuredCombatAction(...args));
+      const executeAoECombatAction: typeof sendAoECombatAction = (...args) =>
+        fightEnd.watch(sendAoECombatAction(...args));
+      const endTurnUnlessAlreadyMoved: typeof sendEndTurn = (...args) =>
+        fightEnd.watch(sendEndTurn(...args));
+      const runCombatCheck: typeof sendCombatCheck = (...args) =>
+        fightEnd.watch(sendCombatCheck(...args));
       try {
         if (action.type === 'metamagic') {
           // #1233: arm (or disarm) a known option. No intent: the next spell cast carries it.
@@ -1045,6 +1095,7 @@ export function useCombatLegalActions(input: {
             : 'The action could not be completed. You can end your turn.',
         );
       } finally {
+        fightEnd.announce();
         await refreshLegalActions();
       }
     },
@@ -1064,27 +1115,32 @@ export function useCombatLegalActions(input: {
 
   const chooseSmite = async (slotLevel?: number): Promise<void> => {
     if (!encounter || !smiteChoice || !encounter.currentTurnParticipantId) return;
+    const fightEnd = createFightEndWatch(input.onFightEnded);
     try {
       setError(null);
       clearEngineLinesPreview();
-      await executeAuthoritativeCombatIntent(
-        encounter.id,
-        {
-          type: 'attack',
-          actorId: encounter.currentTurnParticipantId,
-          targetId: smiteChoice.targetId,
-          smiteChoiceId: smiteChoice.id,
-          ...(slotLevel === undefined ? {} : { divineSmiteSlotLevel: slotLevel }),
-        },
-        'dm',
-        Date.now(),
-        'action_bar',
+      await fightEnd.watch(
+        sendCombatIntent(
+          encounter.id,
+          {
+            type: 'attack',
+            actorId: encounter.currentTurnParticipantId,
+            targetId: smiteChoice.targetId,
+            smiteChoiceId: smiteChoice.id,
+            ...(slotLevel === undefined ? {} : { divineSmiteSlotLevel: slotLevel }),
+          },
+          'dm',
+          Date.now(),
+          'action_bar',
+        ),
       );
       await refreshCombatState();
       setLocalSmite(undefined);
       await refreshLegalActions();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Could not resolve Divine Smite.');
+    } finally {
+      fightEnd.announce();
     }
   };
 

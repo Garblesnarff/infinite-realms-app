@@ -850,6 +850,9 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                               turnInFlight={isProcessing}
                               onSendMessage={sendMessage}
                               onSendText={(text) => handleSendMessage(text)}
+                              onFightEnded={(endLine) =>
+                                void handleSendMessage(endLine, { intent: 'combat_end_turn' })
+                              }
                               onMove={openMapInMoveMode}
                             />
                           )}

@@ -188,7 +188,8 @@ function markCombatEndFactsPending(sessionId: string): void {
   }
 }
 
-function combatEndFactsPending(sessionId: string): boolean {
+/** True while a fight this tab saw has ending facts the DM has not been given yet (#2133). */
+export function combatEndFactsPending(sessionId: string): boolean {
   try {
     return window.sessionStorage.getItem(COMBAT_END_FACTS_PENDING_KEY + sessionId) === '1';
   } catch {
@@ -480,6 +481,8 @@ export const useAIResponse = (): {
       onStreamChunk?: (chunk: string) => void,
       onStreamReset?: () => void,
     ): Promise<EnhancedChatMessage> => {
+      // #2133: this request took the fight's ending facts. If it fails, the next one must take them.
+      let tookCombatEndFacts = false;
       try {
         let timingCheckpoint = performance.now();
         logger.info('Getting AI response for session:', sessionId);
@@ -538,12 +541,16 @@ export const useAIResponse = (): {
 
         // Clear processed roll requests on new player ACTION (not dice roll)
         const isDiceRollMessage = latestMessage.context?.intent === 'dice_roll';
+        // The DM's turn at a fight's end is not something the player did (#2133), so a roll that
+        // still waits on the player stays.
+        const isPlayerAction =
+          !isDiceRollMessage && latestMessage.context?.intent !== 'combat_end_turn';
         // Taking any other action is an answer to a waiting attack die too, and the answer is
         // "not this one". Settle it engine-rolled before this turn starts, so the pending
         // attack resolves instead of sitting behind a popup the player has visibly left. There
         // is deliberately no wall-clock timeout: a popup open overnight is a player who came
         // back, not a failure.
-        if (!isDiceRollMessage && hasPendingPlayerRoll()) {
+        if (isPlayerAction && hasPendingPlayerRoll()) {
           const label = pendingPlayerRollLabel();
           logger.info('[PlayerRoll] superseded by a new player action; the engine rolls it');
           // #261 CB-025: a death-save prompt settles through its own named path, never the
@@ -558,7 +565,7 @@ export const useAIResponse = (): {
         // when the player takes another action is set aside the same way, and the player is told.
         // Nothing in the send pipeline waits on it (#2530). A retry of an unanswered turn is not
         // another action, and a die the player has already thrown is not set aside.
-        if (!isDiceRollMessage && latestMessage.context?.intent !== 'resume_unanswered') {
+        if (isPlayerAction && latestMessage.context?.intent !== 'resume_unanswered') {
           for (const roll of diceRollQueueRef.current.pendingRolls) {
             if (
               roll.status !== 'pending' ||
@@ -840,8 +847,10 @@ export const useAIResponse = (): {
               // neither context nor a delivery token means the board is still
               // there but nothing was pending on it yet, and the fight's ending
               // facts can still be recorded against it (#919).
-              if (postCombatFactsPending && (payload.tacticalContext || payload.deliveryToken))
+              if (postCombatFactsPending && (payload.tacticalContext || payload.deliveryToken)) {
                 clearCombatEndFactsPending(sessionId);
+                tookCombatEndFacts = true;
+              }
             }
           } catch (error) {
             logger.warn('Unable to load tactical context; continuing without map context', error);
@@ -1657,6 +1666,7 @@ export const useAIResponse = (): {
         };
       } catch (error) {
         logger.error('Error in getAIResponse:', error);
+        if (tookCombatEndFacts) markCombatEndFactsPending(sessionId);
         // #2456: the preflight was set to 'running' at the top of getAIResponse.
         // If the turn fails, settle it back to idle so the UI cannot wedge on
         // "Checking whose turn it is… / Resuming…".
