@@ -541,12 +541,16 @@ export const useAIResponse = (): {
 
         // Clear processed roll requests on new player ACTION (not dice roll)
         const isDiceRollMessage = latestMessage.context?.intent === 'dice_roll';
+        // The DM's turn at a fight's end is not something the player did (#2133), so a roll that
+        // still waits on the player stays.
+        const isPlayerAction =
+          !isDiceRollMessage && latestMessage.context?.intent !== 'combat_end_turn';
         // Taking any other action is an answer to a waiting attack die too, and the answer is
         // "not this one". Settle it engine-rolled before this turn starts, so the pending
         // attack resolves instead of sitting behind a popup the player has visibly left. There
         // is deliberately no wall-clock timeout: a popup open overnight is a player who came
         // back, not a failure.
-        if (!isDiceRollMessage && hasPendingPlayerRoll()) {
+        if (isPlayerAction && hasPendingPlayerRoll()) {
           const label = pendingPlayerRollLabel();
           logger.info('[PlayerRoll] superseded by a new player action; the engine rolls it');
           // #261 CB-025: a death-save prompt settles through its own named path, never the
@@ -561,7 +565,7 @@ export const useAIResponse = (): {
         // when the player takes another action is set aside the same way, and the player is told.
         // Nothing in the send pipeline waits on it (#2530). A retry of an unanswered turn is not
         // another action, and a die the player has already thrown is not set aside.
-        if (!isDiceRollMessage && latestMessage.context?.intent !== 'resume_unanswered') {
+        if (isPlayerAction && latestMessage.context?.intent !== 'resume_unanswered') {
           for (const roll of diceRollQueueRef.current.pendingRolls) {
             if (
               roll.status !== 'pending' ||

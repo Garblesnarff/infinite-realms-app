@@ -53,7 +53,10 @@ import {
   replacingEngineLinesPreview,
 } from '@/services/combat/engine-lines-preview';
 import { decideLethalFreeTextSend } from '@/services/combat/lethal-free-text-send';
-import { settlePendingPlayerRoll } from '@/services/combat/player-roll-bridge';
+import {
+  hasPendingPlayerRoll,
+  settlePendingPlayerRoll,
+} from '@/services/combat/player-roll-bridge';
 import { settlePendingSpellTargetSave } from '@/services/combat/spell-target-save-bridge';
 import { buildCombatEntryPlayer } from '@/services/combat/structured-combat-payload';
 import { isTerminalDefeatError, userDataApi } from '@/services/user-data-api';
@@ -652,10 +655,13 @@ export const useMessageHandlerLogic = ({
     let pausedForPlayerInput = false;
     let stillThinkingTimer: ReturnType<typeof setTimeout> | undefined;
     let turnTimeoutTimer: ReturnType<typeof setTimeout> | undefined;
+    // #2133: a roll that waited on the player before the DM's end-of-fight turn is not that turn's
+    // to settle when it fails.
+    const keepsOpenRoll = isCombatEndTurn && hasPendingPlayerRoll();
     const settlePendingPlayerInput = (): void => {
       settlePendingCombatEntryConfirmation(false);
       settlePendingSpellTargetSave('cancel');
-      settlePendingPlayerRoll({ d20: null });
+      if (!keepsOpenRoll) settlePendingPlayerRoll({ d20: null });
     };
     const clearTurnTimers = (): void => {
       if (stillThinkingTimer) clearTimeout(stillThinkingTimer);

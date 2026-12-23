@@ -18,23 +18,32 @@ import type { ChatMessage } from '@/types/game';
 
 import { MessageProvider, useMessageContext } from '@/contexts/MessageContext';
 import { isRestRequest } from '@/hooks/ai/combat-notice';
+import {
+  hasPendingPlayerRoll,
+  requestPlayerAttackRoll,
+  setPlayerRollHost,
+  settlePendingPlayerRoll,
+} from '@/services/combat/player-roll-bridge';
 import { parseDiceCommand } from '@/utils/diceCommandParser';
 
 const SESSION = 'session-1';
 const PENDING_KEY = 'ir:combat-end-facts-pending:';
 
-const { generateText, getTacticalMapContext, server, toast, report, combat } = vi.hoisted(() => ({
-  generateText: vi.fn(),
-  getTacticalMapContext: vi.fn(),
-  server: { rows: [] as any[] },
-  toast: vi.fn(),
-  report: vi.fn(),
-  combat: {
-    state: { isInCombat: true, activeEncounter: { sessionId: 'session-1' } } as any,
-    refreshCombatState: vi.fn(async () => null),
-    recordDeathSaveTally: vi.fn(),
-  },
-}));
+const { generateText, getTacticalMapContext, server, toast, report, combat, dice } = vi.hoisted(
+  () => ({
+    dice: { pendingRolls: [] as any[], cancel: vi.fn() },
+    generateText: vi.fn(),
+    getTacticalMapContext: vi.fn(),
+    server: { rows: [] as any[] },
+    toast: vi.fn(),
+    report: vi.fn(),
+    combat: {
+      state: { isInCombat: true, activeEncounter: { sessionId: 'session-1' } } as any,
+      refreshCombatState: vi.fn(async () => null),
+      recordDeathSaveTally: vi.fn(),
+    },
+  }),
+);
 
 vi.mock('@/infrastructure/api', async (importOriginal) => ({
   ...(await importOriginal<any>()),
@@ -90,8 +99,8 @@ vi.mock('@/contexts/GameContext', () => ({
   useGame: () => ({
     processAiResponse: vi.fn(),
     setGamePhase: vi.fn(),
-    cancelDiceRoll: vi.fn(),
-    state: { currentPhase: 'exploration', diceRollQueue: { pendingRolls: [] } },
+    cancelDiceRoll: dice.cancel,
+    state: { currentPhase: 'exploration', diceRollQueue: { pendingRolls: dice.pendingRolls } },
   }),
 }));
 vi.mock('@/contexts/CharacterContext', () => ({
@@ -260,6 +269,48 @@ describe('the DM tells the end of a fight the action bar ended (#2133)', () => {
     generateText.mockResolvedValue(reply);
     await act(async () => handler.handleSendMessage('I look around.'));
     expect(generateText.mock.calls[0][0].prompt).toContain('THE FIGHT IS OVER');
+  });
+
+  describe('with rolls still waiting on the player', () => {
+    const STEALTH = {
+      id: 'roll-1',
+      status: 'pending',
+      requestType: 'check',
+      description: 'Stealth',
+    };
+    beforeEach(() => {
+      dice.pendingRolls = [STEALTH];
+      setPlayerRollHost({ present: () => ({ rollId: 'attack-1', dismiss: vi.fn() }) });
+      void requestPlayerAttackRoll({ label: 'attack Greataxe' } as any);
+      expect(hasPendingPlayerRoll()).toBe(true);
+    });
+    afterEach(() => {
+      settlePendingPlayerRoll({ d20: null });
+      setPlayerRollHost(null);
+      dice.pendingRolls = [];
+    });
+    const tookRollLines = () =>
+      messages.filter((row) => row.text.includes('because you took another action'));
+
+    it.each(['answers', 'fails'])('leaves them open when the call %s', async (outcome) => {
+      if (outcome === 'fails') generateText.mockRejectedValue(new Error('provider down'));
+      await mountAfterFight();
+      await endTurn();
+
+      expect(generateText).toHaveBeenCalled();
+      expect(hasPendingPlayerRoll()).toBe(true);
+      expect(dice.cancel).not.toHaveBeenCalled();
+      expect(tookRollLines()).toEqual([]);
+    });
+
+    it('still sets them aside for a message the player types', async () => {
+      await mountAfterFight();
+      await act(async () => handler.handleSendMessage('I look around.'));
+
+      expect(hasPendingPlayerRoll()).toBe(false);
+      expect(dice.cancel).toHaveBeenCalledWith('roll-1');
+      await waitFor(() => expect(tookRollLines()).toHaveLength(2));
+    });
   });
 
   it.each(END_REASON_KEYS)('the end line for %s is no attack, rest or dice command', (reason) => {
