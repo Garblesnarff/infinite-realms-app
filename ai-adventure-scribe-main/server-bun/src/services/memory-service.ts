@@ -14,7 +14,7 @@ import {
   shouldRunMatch,
   takeRecallSlot,
 } from './memory-recall.js';
-import { isSupersededMemory, ledgerDeadNames, markContradictingMemories } from './memory-truth.js';
+import { isSupersededMemory, loadEngineFacts, markContradictingMemories } from './memory-truth.js';
 import { getOwnershipCondition } from './session/session-authorization.js';
 import { SessionService } from './session-service.js';
 import { db } from '../../../db/client';
@@ -213,9 +213,9 @@ export class MemoryService {
         : [options.minNarrativeWeight ? asc(memories.createdAt) : desc(memories.createdAt)],
       limit: options.limit ?? 50,
     });
-    // #2177: a row that contradicts an engine death is not shown to the player or the DM.
-    const dead = await ledgerDeadNames(sessionId, userId);
-    return rows.filter((row) => !isSupersededMemory(row, dead));
+    // #2177: a row that an engine fact overrules is not shown to the player or the DM.
+    const facts = await loadEngineFacts(sessionId, userId);
+    return rows.filter((row) => !isSupersededMemory(row, facts));
   }
 
   /**
@@ -267,7 +267,7 @@ export class MemoryService {
       }),
     ]);
 
-    // #2177: prose that contradicts the dead ledger is saved as superseded.
+    // #2177: prose that an engine fact overrules is saved as superseded.
     const checked = await markContradictingMemories(records, userId);
     const { rows, fresh }: { rows: Array<Memory | StoredMemory>; fresh: Memory[] } = checked.some(
       isInitialMemory,
@@ -432,12 +432,12 @@ export class MemoryService {
         const vector = `[${embedded.values.join(',')}]`;
         const left = RECALL_BUDGET_MS - (Date.now() - started);
         const matched = await this.matchWithin(sessionId, userId, vector, limit, 0.7, left);
-        const dead = await ledgerDeadNames(sessionId, userId);
+        const facts = await loadEngineFacts(sessionId, userId);
         const rows = (
           matched.map((row) => matchRow(row as Record<string, unknown>)) as Awaited<
             ReturnType<typeof MemoryService.list>
           >
-        ).filter((row) => !isSupersededMemory(row, dead));
+        ).filter((row) => !isSupersededMemory(row, facts));
         similarIds = new Set(rows.map((row) => row.id));
         return rows;
       },

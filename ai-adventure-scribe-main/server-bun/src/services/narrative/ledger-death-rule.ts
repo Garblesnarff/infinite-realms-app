@@ -83,7 +83,3 @@ export function withoutRevivingSentences(content: string, deadNames: readonly st
   );
   return kept.length === sentences.length ? content : kept.join(' ').trim();
 }
-
-export function contradictsLedgerDeath(content: string, deadNames: readonly string[]): boolean {
-  return withoutRevivingSentences(content, deadNames) !== content;
-}

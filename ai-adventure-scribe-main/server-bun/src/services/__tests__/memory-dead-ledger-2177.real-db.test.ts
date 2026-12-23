@@ -180,4 +180,18 @@ describeWithDb('memory against the dead ledger (#2177)', () => {
     const journal = await get(`/v1/memories/journal?session_id=${sessionId}`);
     expect(journal.facts.map((fact: { content: string }) => fact.content)).not.toContain(content);
   });
+
+  test('a remembered coin amount is not read back; a price is (#2176)', async () => {
+    await extract([
+      ['event', 'The player is short on coin'],
+      ['item', 'Brisa Tolland has only 4 gp'],
+      ['event', 'A bed at the inn costs 2 gp'],
+    ]);
+    const recalled: string[] = (await get(`/v1/memories?session_id=${sessionId}&top=true`)).map(
+      (row: { content: string }) => row.content,
+    );
+    expect(recalled).toContain('A bed at the inn costs 2 gp');
+    expect(recalled).not.toContain('The player is short on coin');
+    expect(recalled).not.toContain('Brisa Tolland has only 4 gp');
+  });
 });

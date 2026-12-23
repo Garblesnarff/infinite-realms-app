@@ -1,12 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 
-import {
-  contradictsLedgerDeath,
-  deadPersonSpellings,
-  withoutRevivingSentences,
-} from '../narrative/ledger-death-rule.js';
+import { deadPersonSpellings, withoutRevivingSentences } from '../narrative/ledger-death-rule.js';
 
 const DEAD = ['dutch pellam', 'aldous crane'];
+
+const contradictsLedgerDeath = (content: string, dead: string[]): boolean =>
+  withoutRevivingSentences(content, dead) !== content;
 
 describe('ledger death rule (#2177)', () => {
   test.each([
