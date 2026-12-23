@@ -2,6 +2,7 @@ import React from 'react';
 
 import {
   layoutMapLabels,
+  LINE_HEIGHT,
   PLACE_FONT,
   zoneRect,
   ZONE_FONT,
@@ -46,11 +47,6 @@ function Pin({
           strokeWidth={2}
           strokeDasharray={visited ? undefined : '3 2'}
         />
-        {!visited && (
-          <text y={4} textAnchor="middle" fontSize={12} fill={CREAM} className="ir-display">
-            ?
-          </text>
-        )}
       </g>
       {label && !label.hidden && (
         <text
@@ -64,7 +60,12 @@ function Pin({
           paintOrder="stroke"
           className="ir-display"
         >
-          {place.name}
+          {label.lines.map((line, index) => (
+            <tspan key={line} x={label.x} dy={index === 0 ? 0 : `${LINE_HEIGHT}em`}>
+              {/* The space keeps the name whole for a reader of the text. */}
+              {index === 0 ? line : ` ${line}`}
+            </tspan>
+          ))}
         </text>
       )}
     </g>
@@ -110,14 +111,10 @@ export const RegionMap: React.FC<{
   const unit = box.w / useFrameWidth(drawingRef);
   // The edge a label must not cross: the opening view's, or the region's when all of it shows.
   const opened = box.w < MAP_W ? home : FULL_VIEW;
-  // Labels sit where no route line crosses them (#1742). Places with a label: visited, or selected.
+  // Every place drawn is known or visited, so every one is named (#2136).
   const labels = React.useMemo(
-    () =>
-      layoutMapLabels(view, (place) => place.state === 'visited' || place.key === selectedKey, {
-        unit,
-        home: opened,
-      }),
-    [view, selectedKey, unit, opened],
+    () => layoutMapLabels(view, () => true, { unit, home: opened }),
+    [view, unit, opened],
   );
   const pointers = React.useRef(new Map<number, { x: number; y: number }>());
   const moved = React.useRef(false);
