@@ -26,7 +26,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { afterAll, beforeAll, expect, it, mock } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, mock } from 'bun:test';
 import { eq, inArray } from 'drizzle-orm';
 import { Client } from 'pg';
 
@@ -40,6 +40,7 @@ import {
   characterSubclasses,
   classFeaturesLibrary,
 } from '../../../../../db/schema/index';
+import { proficiencyBonus } from '../../../../../shared/proficiency-bonus';
 import {
   closeRealDb,
   describeWithDb,
@@ -50,6 +51,7 @@ import {
   testId,
   grantLegendPlan,
 } from '../../../services/__tests__/fixtures/real-db.ts';
+import { attackActionSwings } from '../../../services/combat/extra-attack.ts';
 
 const stub = () => ({
   info: mock(() => {}),
@@ -311,6 +313,221 @@ describeWithDb('character create every class (#388)', () => {
       }
     }
     await closeRealDb();
+  });
+
+  /**
+   * #2083: migration 0049 puts the Jersey Devil premades at level 4 and the Abyssal Descent
+   * premades at level 7. The seeds and the migration run here as written, then the bodies the
+   * client seeder builds from those rows (shared fixture) go through the real route, as a Free
+   * player: a body whose level does not match its row would be refused as a custom hero.
+   */
+  describe('premade heroes at their campaign level (#2083)', () => {
+    const CAMPAIGNS = ['curse-of-the-jersey-devil', 'abyssal-descent'];
+    const heroes = JSON.parse(
+      readFileSync(
+        new URL('../../../../../shared/test-fixtures/premade-levels-2083.json', import.meta.url),
+        'utf8',
+      ),
+    ) as Array<{ template: Record<string, any>; payload: Record<string, any> }>;
+    const sqlFile = (path: string): string =>
+      readFileSync(new URL(`../../../../../${path}`, import.meta.url), 'utf8');
+    const migration = (): string => sqlFile('db/migrations/0049_premade_levels_2083.sql');
+
+    // Hand-worked 2014 values: HP = die + CON, then (die/2 + 1 + CON) per further level.
+    const EXPECTED: Record<string, { hp: number; ac: number; slots: Record<number, number> }> = {
+      'the-tracker': { hp: 36, ac: 16, slots: { 1: 3 } },
+      'the-circuit-preacher': { hp: 31, ac: 18, slots: { 1: 4, 2: 3 } },
+      'the-almanac-keeper': { hp: 26, ac: 12, slots: { 1: 4, 2: 3 } },
+      'the-moonshiner': { hp: 31, ac: 16, slots: {} },
+      'the-furnace-born': { hp: 40, ac: 18, slots: {} },
+      'the-veteran': { hp: 60, ac: 19, slots: {} },
+      'the-scholar': { hp: 37, ac: 11, slots: { 1: 4, 2: 3, 3: 3, 4: 1 } },
+      'the-hunter': { hp: 60, ac: 16, slots: { 1: 4, 2: 3 } },
+      'the-pact-bound': { hp: 52, ac: 14, slots: { 4: 2 } },
+      'the-exile': { hp: 53, ac: 17, slots: { 1: 4, 2: 3 } },
+    };
+
+    let client: Client;
+    const createdCampaigns: string[] = [];
+    let previousUser = '';
+
+    const readRows = async (): Promise<Record<string, any>[]> =>
+      (
+        await client.query(
+          'SELECT * FROM starter_character_templates WHERE starter_campaign_id = ANY($1)',
+          [CAMPAIGNS],
+        )
+      ).rows;
+    const withoutServerColumns = ({
+      id: _id,
+      created_at: _created,
+      updated_at: _updated,
+      portrait_url: _portrait,
+      card_image_url: _card,
+      ...row
+    }: Record<string, any>) => row;
+
+    beforeAll(async () => {
+      previousUser = userId;
+      userId = testId('user-2083-free');
+      client = new Client({ connectionString: realDbUrl });
+      await client.connect();
+      // Schema drift: replay has supabase/migrations/20251112_04's item_type CHECK, which refuses
+      // the seeder's 'trinket' flavor rows. Prod created heroes with them (#52), so match prod.
+      await client.query(
+        'ALTER TABLE inventory_items DROP CONSTRAINT IF EXISTS inventory_items_item_type_check',
+      );
+      for (const id of CAMPAIGNS) {
+        const inserted = await client.query(
+          `INSERT INTO starter_campaigns
+             (id, slug, title, genre, tone, difficulty, premise, is_complete, is_published)
+           VALUES ($1, $1, $1, ARRAY['test'], ARRAY['test'], 'medium', 'test', false, false)
+           ON CONFLICT (id) DO NOTHING`,
+          [id],
+        );
+        if (inserted.rowCount) createdCampaigns.push(id);
+      }
+      await client.query(
+        'DELETE FROM starter_character_templates WHERE starter_campaign_id = ANY($1)',
+        [CAMPAIGNS],
+      );
+      // The January file also seeds The Eternal Feast, which this suite does not need.
+      await client.query(
+        sqlFile('supabase/migrations/20260103_seed_starter_character_templates.sql').split(
+          '-- THE ETERNAL FEAST CHARACTERS',
+        )[0]!,
+      );
+      for (const name of [
+        '20260929_seed_curse_of_the_jersey_devil_character_templates',
+        '20261001_fix_premade_skill_proficiencies_2014',
+        '20261002_reset_the_exile_template_to_ranger',
+      ]) {
+        await client.query(sqlFile(`supabase/migrations/${name}.sql`));
+      }
+    });
+
+    afterAll(async () => {
+      await client.query(
+        'DELETE FROM starter_character_templates WHERE starter_campaign_id = ANY($1)',
+        [CAMPAIGNS],
+      );
+      await client.query('DELETE FROM starter_campaigns WHERE id = ANY($1)', [createdCampaigns]);
+      await db.delete(campaigns).where(eq(campaigns.userId, userId));
+      await client.query(
+        `ALTER TABLE inventory_items ADD CONSTRAINT inventory_items_item_type_check CHECK
+           (item_type IN ('weapon','armor','consumable','ammunition','equipment','treasure'))
+         NOT VALID`,
+      );
+      await client.end();
+      userId = previousUser;
+    });
+
+    it('stops without a partial write when a row has another class', async () => {
+      await client.query(
+        "UPDATE starter_character_templates SET class = 'Druid' WHERE template_key = 'the-exile'",
+      );
+      await expect(client.query(migration())).rejects.toThrow('#2083');
+      expect((await readRows()).map((row) => row.level)).toEqual(Array(10).fill(1));
+      await client.query(
+        "UPDATE starter_character_templates SET class = 'Ranger' WHERE template_key = 'the-exile'",
+      );
+    });
+
+    it('stops without a partial write when a row is missing under its key', async () => {
+      const rename =
+        'UPDATE starter_character_templates SET template_key = $2 WHERE template_key = $1';
+      await client.query(rename, ['the-exile', 'the-exile-renamed']);
+      await expect(client.query(migration())).rejects.toThrow('#2083');
+      expect((await readRows()).map((row) => row.level)).toEqual(Array(10).fill(1));
+      await client.query(rename, ['the-exile-renamed', 'the-exile']);
+    });
+
+    it('writes the fixture rows, the same on a second run', async () => {
+      for (let run = 0; run < 2; run += 1) {
+        await client.query(migration());
+        const rows = await readRows();
+        expect(rows).toHaveLength(10);
+        for (const hero of heroes) {
+          const row = rows.find((entry) => entry.template_key === hero.template.template_key)!;
+          expect(withoutServerColumns(row)).toEqual(hero.template);
+        }
+      }
+    });
+
+    it('creates each of the ten at its level through the real route', async () => {
+      const rows = await readRows();
+      for (const { template, payload } of heroes) {
+        const key = template.template_key as string;
+        const expected = EXPECTED[key]!;
+        const level = template.starter_campaign_id === 'abyssal-descent' ? 7 : 4;
+        const [campaign] = await db
+          .insert(campaigns)
+          .values({ name: `2083 ${key}`, userId })
+          .returning({ id: campaigns.id });
+        const created = await request('/v1/characters', 'POST', {
+          ...payload,
+          campaign_id: campaign.id,
+          starter_template_id: rows.find((row) => row.template_key === key)!.id,
+        });
+        expect(created.status, `${key} ${await created.clone().text()}`).toBe(201);
+        const { id } = (await created.json()) as { id: string };
+        createdIds.push(id);
+
+        const [character] = await db.select().from(characters).where(eq(characters.id, id));
+        expect([key, character.level, character.origin]).toEqual([key, level, 'starter']);
+        expect([key, proficiencyBonus(character.level)]).toEqual([key, level === 7 ? 3 : 2]);
+        const [stats] = await db
+          .select()
+          .from(characterStats)
+          .where(eq(characterStats.characterId, id));
+        expect([key, stats.maxHitPoints, stats.currentHitPoints, stats.armorClass]).toEqual([
+          key,
+          expected.hp,
+          expected.hp,
+          expected.ac,
+        ]);
+        const slots = await db
+          .select()
+          .from(characterSpellSlots)
+          .where(eq(characterSpellSlots.characterId, id));
+        expect([
+          key,
+          Object.fromEntries(slots.map((slot: any) => [slot.spellLevel, slot.totalSlots])),
+        ]).toEqual([key, expected.slots]);
+        const [subclass] = await db
+          .select()
+          .from(characterSubclasses)
+          .where(eq(characterSubclasses.characterId, id));
+        expect([key, subclass?.subclassName]).toEqual([key, template.subclass]);
+
+        const features = (
+          await db
+            .select({ name: classFeaturesLibrary.featureName })
+            .from(characterFeatures)
+            .innerJoin(
+              classFeaturesLibrary,
+              eq(characterFeatures.featureId, classFeaturesLibrary.id),
+            )
+            .where(eq(characterFeatures.characterId, id))
+        ).map((feature: { name: string }) => feature.name);
+        expect(features, key).toContain('Ability Score Improvement');
+        const extraAttack = level >= 5 && ['Fighter', 'Ranger'].includes(template.class);
+        expect([key, features.includes('Extra Attack')]).toEqual([key, extraAttack]);
+        expect([key, attackActionSwings(character)]).toEqual([key, extraAttack ? 2 : 1]);
+
+        // The Life Domain spells are granted on top of the template's prepared list.
+        const domain =
+          key === 'the-circuit-preacher'
+            ? ['Bless', 'Cure Wounds', 'Lesser Restoration', 'Spiritual Weapon']
+            : [];
+        expect([key, character.preparedSpells]).toEqual([key, payload.prepared_spells]);
+        expect([key, character.cantrips]).toEqual([key, payload.cantrips]);
+        expect([key, character.knownSpells]).toEqual([
+          key,
+          domain.length ? domain.join(',') : payload.known_spells,
+        ]);
+      }
+    });
   });
 
   it('persists the actual Mobile writer body through create and reload (#1317)', async () => {
