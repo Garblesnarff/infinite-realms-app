@@ -79,6 +79,7 @@ import { SessionStateService } from '@/services/session-state-service';
 import { fetchSessionTrackers } from '@/services/session-trackers';
 import { userDataApi } from '@/services/user-data-api';
 import { voiceConsistencyService } from '@/services/voice-consistency-service';
+import { sanitizeDMText } from '@/utils/chatSanitizer';
 import { messagesSupersededByCombatEnd } from '@/utils/combat-engine-blocks';
 import { stripEngineGeneratedLinesFromSegments } from '@/utils/engine-lines';
 import { ensureActionOptions } from '@/utils/ensure-action-options';
@@ -139,6 +140,8 @@ export interface EnhancedChatMessage extends ChatMessage {
   /** Engine-authored notices with per-message persistence ownership. */
   localNotices?: LocalNotice[];
   sceneSpec?: SceneSpec | null;
+  /** The model was asked and sent no text (#2134). Other empty replies are empty on purpose. */
+  dmSentNothing?: boolean;
   combatDetection?: {
     isCombat: boolean;
     confidence: number;
@@ -1127,6 +1130,8 @@ export const useAIResponse = (): {
         });
         if (!answered || castSignal?.aborted)
           return castCancelledReply(SPELL_CAST_CANCELLED_NOTICE);
+        const dmSentNothing =
+          askDm === AIService.chatWithDM && !sanitizeDMText(answered.text).trim();
         let result = answered;
 
         if (result.combatUtilityLine) {
@@ -1655,6 +1660,7 @@ export const useAIResponse = (): {
           localNotice,
           localNotices,
           sceneSpec: (result.scene_spec as SceneSpec | null | undefined) ?? null,
+          dmSentNothing,
           combatDetection: {
             isCombat: result.combatDetection?.isCombat || false,
             confidence: result.combatDetection?.confidence || 1,

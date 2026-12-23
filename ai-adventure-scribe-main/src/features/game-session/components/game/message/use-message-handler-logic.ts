@@ -3,6 +3,7 @@ import React from 'react';
 import { readSavedDmReply, waitForSavedDmReply } from './saved-dm-reply';
 import { toHeaderExcerpt } from './scene-blurb';
 import { ATTACK_WAIT_RESOLVING, TURN_WAIT_WORKING } from './turn-wait-copy';
+import { isUnansweredReply, NO_DM_REPLY_MESSAGE } from './unanswered-reply';
 import { useHeldEntryRecovery, playerMessageIsStillNewest } from './use-held-entry-recovery';
 import { useMessageCommandHandler } from './use-message-command-handler';
 import { useMessageSendQueue } from './use-message-send-queue';
@@ -632,6 +633,18 @@ export const useMessageHandlerLogic = ({
     }
   };
 
+  /** #2134: the player's message is saved and the DM answered it with nothing: say so, once. */
+  const offerRetryForNoReply = (savedText: string): void => {
+    logger.warn('DM_REPLY_EMPTY', { sessionId });
+    retryInputRef.current = savedText;
+    retryContextRef.current = { intent: 'resume_unanswered' };
+    setSendError(NO_DM_REPLY_MESSAGE);
+    userDataApi.reportClientFailure('client_turn_failure', sessionId, NO_DM_REPLY_MESSAGE, {
+      message: NO_DM_REPLY_MESSAGE,
+      provisionalFetched: false,
+    });
+  };
+
   // The actual message sending logic (extracted from handleSendMessage)
   const actualSendMessage = async (
     playerInput: string,
@@ -795,20 +808,25 @@ export const useMessageHandlerLogic = ({
             earlyResponse.context?.combat_transition === 'start',
           );
           turnPhase('text shown');
-          runDeferredTask(
-            'dice DM message persistence',
-            async () => {
-              await sendMessage(earlyResponse);
-              turnPhase('persist');
-            },
-            turnSignal,
-          );
+          // The save route refuses an empty message (#2134).
+          if (earlyResponse.text.trim()) {
+            runDeferredTask(
+              'dice DM message persistence',
+              async () => {
+                await sendMessage(earlyResponse);
+                turnPhase('persist');
+              },
+              turnSignal,
+            );
+          }
           setComposerBlocked(combatPreflightPending);
           if (!combatPreflightPending) setComposerBlocked(false);
         }),
         turnSignal,
       );
       if (diceCommandResult.isDiceCommand) {
+        if (diceCommandResult.unansweredRoll)
+          offerRetryForNoReply(diceCommandResult.unansweredRoll.text);
         if (!combatPreflightPending) setComposerBlocked(false);
         return;
       }
@@ -919,7 +937,9 @@ export const useMessageHandlerLogic = ({
       // so the turn is one row whichever side writes it and a dead tab cannot lose the reply.
       let dmMessageId: string = crypto.randomUUID();
       reservedDmRowId = dmMessageId;
+      let engineNoticeShown = false;
       const showEngineNotice = (notice: LocalNotice): void => {
+        engineNoticeShown = true;
         if (attackNoticesReplaceStatus && attackPhase) {
           setAttackPhase(null);
         }
@@ -1172,6 +1192,15 @@ export const useMessageHandlerLogic = ({
         ...aiResponseMessage,
         text: processedText,
       };
+
+      if (isUnansweredReply(sanitizedAiResponseMessage) && !engineNoticeShown && !isCombatEndTurn) {
+        withdrawPreview();
+        // Frees the duplicate-turn guard, which would skip the retry of a turn it holds as done.
+        abortController.abort();
+        setComposerBlocked(false);
+        offerRetryForNoReply(playerMessage.text);
+        return;
+      }
 
       // Check for auto-triggered safety commands in AI response
       const autoSafetyResult = await rejectWhenAborted(
