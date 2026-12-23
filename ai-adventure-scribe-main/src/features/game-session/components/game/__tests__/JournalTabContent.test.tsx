@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 
 import { JOURNAL_FACT_LINE_LIMIT } from '../../../../../../shared/journal-fact-group';
+import { JOURNAL_PEOPLE_WIRE } from '../../../../../../shared/test-fixtures/journal-people-wire';
 import { JOURNAL_PLACES_WIRE } from '../../../../../../shared/test-fixtures/journal-places-wire';
 import {
   JERSEY_DEVIL_OBJECTIVE,
@@ -523,8 +524,45 @@ describe('JournalTabContent visited places (#2079)', () => {
   });
 
   it('shows the rows as before when the response has no places', () => {
-    render(<JournalTabContent {...baseProps} journalFacts={JOURNAL_PLACES_WIRE.facts} />);
+    // A server older than the client sends neither `places` nor `entry`.
+    const facts = JOURNAL_PLACES_WIRE.facts.map(({ entry: _entry, ...fact }) => fact);
+    render(<JournalTabContent {...baseProps} journalFacts={facts} />);
 
     expect(placeLines()).toEqual(['Pine Barrens', JOURNAL_PLACES_WIRE.facts[1].content]);
+  });
+});
+
+describe('JournalTabContent named people and places (#2079)', () => {
+  const linesUnder = (heading: string): string[] =>
+    within(screen.getByRole('heading', { name: heading }).parentElement!)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent ?? '');
+
+  it('lists each person and place once, under one name, from the route body', () => {
+    render(
+      <JournalTabContent
+        {...baseProps}
+        journalFacts={JOURNAL_PEOPLE_WIRE.facts}
+        journalPlaces={JOURNAL_PEOPLE_WIRE.places}
+        journalPeople={JOURNAL_PEOPLE_WIRE.people}
+      />,
+    );
+
+    expect(linesUnder('People')).toEqual([
+      'Breaks-Branches(1 more note)',
+      'Ines Calado',
+      'Little Fig(1 more note)',
+    ]);
+    // The known place the row calls a chamber is one entry under the map's name.
+    expect(linesUnder('Places')).toEqual([
+      'The Hanging Archive(1 more note)',
+      'The Weeping Pool(1 more note)',
+    ]);
+  });
+
+  it('shows People for a story that has named someone and stored no row', () => {
+    render(<JournalTabContent {...baseProps} journalPeople={JOURNAL_PEOPLE_WIRE.people} />);
+
+    expect(linesUnder('People')).toEqual(['Breaks-Branches', 'Ines Calado', 'Little Fig']);
   });
 });

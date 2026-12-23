@@ -7,7 +7,7 @@ import { RightSheetLive } from './overhaul/RightSheetLive';
 
 import type { EndSessionTarget } from './game-content/EndSessionButton';
 import type { SpellCastHandlerRef } from './spell-cast-handler';
-import type { JournalPlace } from '../../../../../shared/journal-fact-group';
+import type { JournalName, JournalPlace } from '../../../../../shared/journal-fact-group';
 import type { CharacterState } from '@/contexts/character/types';
 import type { ExtendedGameSession } from '@/hooks/use-game-session';
 import type { JournalFact, JournalHandoutEntry } from '@/services/user-data-api';
@@ -48,6 +48,7 @@ export interface GameSidePanelContentProps {
   journalEntries?: JournalHandoutEntry[];
   journalFacts?: JournalFact[];
   journalPlaces?: JournalPlace[];
+  journalPeople?: JournalName[];
   journalFactsStatus?: 'loading' | 'error' | 'ready';
   journalLoading?: boolean;
   spellCastHandlerRef?: SpellCastHandlerRef;
@@ -80,6 +81,7 @@ export const GameSidePanelContent: React.FC<GameSidePanelContentProps> = React.m
     journalEntries = [],
     journalFacts = [],
     journalPlaces = [],
+    journalPeople = [],
     journalFactsStatus = 'ready',
     journalLoading = false,
     spellCastHandlerRef,
@@ -174,6 +176,7 @@ export const GameSidePanelContent: React.FC<GameSidePanelContentProps> = React.m
                 journalEntries={journalEntries}
                 journalFacts={journalFacts}
                 journalPlaces={journalPlaces}
+                journalPeople={journalPeople}
                 journalFactsStatus={journalFactsStatus}
                 journalLoading={journalLoading}
               />
