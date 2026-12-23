@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { requestMapMoveMode } from './map-move-mode';
@@ -339,5 +339,88 @@ describe('tactical map combat flow', () => {
         activeEncounter: { id: 'enc-1', currentTurnParticipantId: 'pc' },
       };
     }
+  });
+
+  describe('says what Move does and what the marks mean (#2133)', () => {
+    const openBoard = async (validMoves: () => Promise<unknown>): Promise<void> => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string) =>
+          url.includes('valid-moves')
+            ? validMoves()
+            : Promise.resolve({ ok: false, status: 404, json: async () => null }),
+        ),
+      );
+      render(
+        <TacticalMapProvider sessionId="s">
+          <TacticalMapBoard sessionId="s" />
+        </TacticalMapProvider>,
+      );
+      const board = map();
+      board.cells[1][0].decoration = 'crate';
+      await act(async () =>
+        window.dispatchEvent(
+          new CustomEvent('tactical-map-delta', { detail: { type: 'map_created', map: board } }),
+        ),
+      );
+      await screen.findByText('2×2');
+    };
+    const reply = (moves: unknown[]): Promise<unknown> =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        json: async () => ({ entityId: 'pc', moves }),
+      });
+
+    it('tells the player to choose a square, also when the board was collapsed', async () => {
+      await openBoard(() =>
+        reply([
+          { x: 0, y: 0 },
+          { x: 1, y: 1 },
+        ]),
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Collapse tactical map' }));
+      expect(screen.queryByTestId('canvas')).toBeNull();
+
+      act(() => requestMapMoveMode());
+
+      expect(await screen.findByRole('status')).toHaveTextContent(
+        'Choose a lit square on the board to move there.',
+      );
+      expect(screen.getByTestId('canvas')).toBeInTheDocument();
+    });
+
+    it('says when no square is in reach', async () => {
+      // `getValidMoves` always lists the square the hero stands on.
+      await openBoard(() => reply([{ x: 0, y: 0 }]));
+      act(() => requestMapMoveMode());
+      expect(await screen.findByRole('status')).toHaveTextContent('No square is in reach.');
+    });
+
+    it('says so when the squares do not load', async () => {
+      await openBoard(() =>
+        Promise.resolve({
+          ok: false,
+          status: 404,
+          headers: new Headers(),
+          json: async () => ({ error: 'No active tactical map' }),
+        }),
+      );
+      act(() => requestMapMoveMode());
+      expect(await screen.findByRole('status')).toHaveTextContent(
+        'The squares in reach did not load. Press Move again.',
+      );
+    });
+
+    it('lists only the marks that are on this board', async () => {
+      await openBoard(() => reply([]));
+      const legend = within(screen.getByRole('list', { name: 'Board legend' }));
+      expect(legend.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+        'Your side',
+        'Foe',
+        '◆Scenery (gold symbols)',
+      ]);
+    });
   });
 });

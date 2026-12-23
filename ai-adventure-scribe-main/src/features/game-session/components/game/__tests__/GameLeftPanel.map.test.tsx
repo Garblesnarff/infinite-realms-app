@@ -7,6 +7,7 @@ import {
   useOpenStoryMapCampaign,
 } from '../../story-map/story-map-state';
 import { resetStoryMapCache } from '../../story-map/useStoryMap';
+import { consumeMapMoveMode, requestMapMoveMode } from '../../tactical/map-move-mode';
 import { setFightBoardExpanded } from '../game-content/fight-board-state';
 import { GameLeftPanel } from '../game-content/GameLeftPanel';
 
@@ -76,7 +77,9 @@ vi.mock('../../tactical/TacticalMapProvider', () => ({
 }));
 vi.mock('../../tactical/TacticalMapBoard', () => ({
   TacticalMapBoard: ({ canvasClassName }: { canvasClassName?: string }) => (
-    <div data-testid="tactical-map-board" data-canvas={canvasClassName} />
+    <div data-testid="tactical-map-board" data-canvas={canvasClassName}>
+      <canvas />
+    </div>
   ),
 }));
 
@@ -104,6 +107,59 @@ describe('GameLeftPanel tactical map (#2252)', () => {
     expect(
       screen.queryByRole('dialog', { name: 'Tactical map', hidden: true }),
     ).not.toBeInTheDocument();
+  });
+
+  it('#2133: Move leaves the rail board where it is while the rail can draw it', () => {
+    combatHolder.current = { state: { isInCombat: true } };
+    render(
+      <GameLeftPanel sessionId="s" isCollapsed={false} onToggle={vi.fn()} onOpenSheet={vi.fn()} />,
+    );
+    act(() => requestMapMoveMode());
+    expect(screen.getByTestId('tactical-map-board')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('dialog', { name: 'Tactical map', hidden: true }),
+    ).not.toBeInTheDocument();
+    act(() => consumeMapMoveMode());
+  });
+
+  it('#2133: Move opens the full board where the rail is too short to draw one', () => {
+    combatHolder.current = { state: { isInCombat: true } };
+    // jsdom has no layout: give the 3x2 board a box with 10 px squares, under the 18 px minimum.
+    const box = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ width: 30, height: 20 } as DOMRect);
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly measure: () => void) {}
+        observe(): void {
+          this.measure();
+        }
+        disconnect(): void {}
+      },
+    );
+    try {
+      render(
+        <GameLeftPanel
+          sessionId="s"
+          isCollapsed={false}
+          onToggle={vi.fn()}
+          onOpenSheet={vi.fn()}
+        />,
+      );
+      expect(screen.getByText('Open the board')).toBeInTheDocument();
+      expect(screen.queryByTestId('tactical-map-board')).toBeNull();
+
+      act(() => requestMapMoveMode());
+
+      expect(screen.getByRole('dialog', { name: 'Tactical map', hidden: true })).toContainElement(
+        screen.getByTestId('tactical-map-board'),
+      );
+    } finally {
+      act(() => consumeMapMoveMode());
+      box.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('#1953: opened from the plaque, focus moves into the board and Escape from outside closes it', () => {

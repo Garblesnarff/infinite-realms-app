@@ -1,9 +1,14 @@
 import { Maximize2, Minimize2 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
 import { consumeMapMoveMode, setMoveModeArmed, useMapMoveModeRequested } from './map-move-mode';
-import { entityFootprint, type Point, type TacticalEntity } from './tactical-map-state';
+import {
+  entityFootprint,
+  type Point,
+  type TacticalEntity,
+  type TacticalMap,
+} from './tactical-map-state';
 import { TacticalMapCanvas } from './TacticalMapCanvas';
 import { useTacticalMapContext, type TacticalMapState } from './TacticalMapProvider';
 
@@ -24,6 +29,42 @@ type Props = {
   /** Shown at the start of the toolbar row (the full-size board's title and Close, #1974). */
   toolbarLead?: ReactNode;
 };
+
+/** What the marks on the canvas mean (#2133). Only the kinds that are on this board are listed. */
+function BoardLegend({ map }: { map: TacticalMap }): JSX.Element {
+  const has = (type: TacticalEntity['type']): boolean =>
+    map.entities.some((entity) => entity.type === type);
+  const mark = 'inline-block h-2.5 w-2.5 border';
+  const items = [
+    has('pc') && ['Your side', `${mark} rotate-45 border-infinite-gold bg-infinite-teal`],
+    has('monster') && ['Foe', `${mark} rounded-full border-[rgb(245,148,120)] bg-[rgb(190,72,72)]`],
+    (has('npc') || has('object')) && [
+      'Other',
+      `${mark} rounded-full border-white/55 bg-infinite-purple`,
+    ],
+  ].filter((item): item is [string, string] => Boolean(item));
+  return (
+    <ul
+      aria-label="Board legend"
+      className="flex w-fit flex-wrap items-center gap-x-3 rounded bg-infinite-dark/95 px-2 py-1 text-xs text-white"
+    >
+      {items.map(([label, swatch]) => (
+        <li key={label} className="flex items-center gap-1.5">
+          <span aria-hidden="true" className={swatch} />
+          {label}
+        </li>
+      ))}
+      {map.cells.some((row) => row.some((cell) => cell.decoration)) && (
+        <li className="flex items-center gap-1.5">
+          <span aria-hidden="true" className="text-infinite-gold">
+            ◆
+          </span>
+          Scenery (gold symbols)
+        </li>
+      )}
+    </ul>
+  );
+}
 
 export function TacticalMapBoard(props: Props): JSX.Element {
   const shared = useTacticalMapContext();
@@ -84,26 +125,42 @@ function TacticalMapBoardView({
     setMoveModeArmed(selectedId !== null);
   }, [selectedId]);
   useEffect(() => () => setMoveModeArmed(false), []);
+  /** Selects the hero, lights the squares in reach, and says what to do next (#2133). */
+  const armMove = useCallback(
+    async (hero: TacticalEntity): Promise<void> => {
+      const turnAtRequest = turnRef.current;
+      const response = await request<{ moves: Point[] }>(
+        `/valid-moves/${encodeURIComponent(hero.id)}`,
+      ).catch(() => null);
+      // A reply that lands after the turn changed is for the old turn: drop it.
+      if (!mountedRef.current || turnRef.current !== turnAtRequest) return;
+      if (!response?.ok) {
+        setHint('The squares in reach did not load. Press Move again.');
+        return;
+      }
+      setSelectedId(hero.id);
+      setMoves(response.data.moves);
+      setLineOfSight(null);
+      // The server's list always holds the square the hero stands on.
+      setHint(
+        response.data.moves.some((move) => move.x !== hero.x || move.y !== hero.y)
+          ? 'Choose a lit square on the board to move there.'
+          : 'No square is in reach.',
+      );
+    },
+    [request],
+  );
   useEffect(() => {
     if (!moveModeRequested) return;
     // Taking the request re-renders with it cleared, so the reply is kept unless the board left.
     consumeMapMoveMode();
+    setCollapsed(false);
     if (!activePlayer) {
       setHint('Move is for your turn.');
       return;
     }
-    const turnAtRequest = currentTurnId;
-    void request<{ moves: Point[] }>(`/valid-moves/${encodeURIComponent(activePlayer.id)}`).then(
-      (response) => {
-        // A reply that lands after the turn changed is for the old turn: drop it.
-        if (!mountedRef.current || !response.ok || turnRef.current !== turnAtRequest) return;
-        setSelectedId(activePlayer.id);
-        setMoves(response.data.moves);
-        setLineOfSight(null);
-        setHint(null);
-      },
-    );
-  }, [moveModeRequested, activePlayer, request, currentTurnId]);
+    void armMove(activePlayer);
+  }, [moveModeRequested, activePlayer, armMove]);
   const previewPath =
     activePlayer && hovered && moves.some((move) => move.x === hovered.x && move.y === hovered.y)
       ? [{ x: activePlayer.x, y: activePlayer.y }, hovered]
@@ -120,15 +177,7 @@ function TacticalMapBoardView({
         point.y < entity.y + entityFootprint(entity.size),
     );
     if (occupant && occupant.id === activePlayer?.id) {
-      const response = await request<{ moves: Point[] }>(
-        `/valid-moves/${encodeURIComponent(occupant.id)}`,
-      );
-      if (response.ok) {
-        setSelectedId(occupant.id);
-        setMoves(response.data.moves);
-        setLineOfSight(null);
-        setHint(null);
-      }
+      await armMove(occupant);
       return;
     }
     if (occupant && activePlayer) {
@@ -200,14 +249,14 @@ function TacticalMapBoardView({
       )}
       aria-label="Tactical combat"
     >
-      <div
-        className={cn(
-          'flex items-center gap-2 px-3 py-2 text-sm text-infinite-gold',
-          toolbarLead ? 'justify-between' : 'justify-end',
-        )}
-      >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm text-infinite-gold">
         {toolbarLead}
-        <div className="flex gap-2">
+        {/* Beside the buttons the legend gives way first, down to 7rem; only then do they wrap, so
+            the rail's board keeps its height (#2133). */}
+        <div className={toolbarLead ? undefined : 'min-w-0 flex-1 basis-28'}>
+          <BoardLegend map={map} />
+        </div>
+        <div className="ml-auto flex flex-wrap justify-end gap-2">
           {aoeTemplate?.state === 'player-pending' && (
             <Button size="sm" onClick={confirmAoE}>
               Confirm spell area
@@ -278,9 +327,14 @@ function TacticalMapBoardView({
             onCellHover={setHovered}
           />
           {hint && (
-            <p role="status" className="mt-2 text-xs text-infinite-gold">
+            // Over the board, not below it: a line below would shrink the rail's board (#2133).
+            // A div: the rail's paragraphs are ink on paper, and this one is on the dark board.
+            <div
+              role="status"
+              className="pointer-events-none absolute inset-x-5 top-2 rounded bg-infinite-dark/95 px-2 py-1 text-center text-sm text-white shadow"
+            >
               {hint}
-            </p>
+            </div>
           )}
           {degradeLine && (
             <p role="status" className="mt-2 text-xs text-infinite-gold">
