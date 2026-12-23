@@ -54,6 +54,7 @@ import {
 } from '@/services/combat/engine-lines-preview';
 import { decideLethalFreeTextSend } from '@/services/combat/lethal-free-text-send';
 import {
+  hasPendingDeathSaveRoll,
   hasPendingPlayerRoll,
   settlePendingPlayerRoll,
 } from '@/services/combat/player-roll-bridge';
@@ -661,7 +662,8 @@ export const useMessageHandlerLogic = ({
     const settlePendingPlayerInput = (): void => {
       settlePendingCombatEntryConfirmation(false);
       settlePendingSpellTargetSave('cancel');
-      if (!keepsOpenRoll) settlePendingPlayerRoll({ d20: null });
+      // #2178: a dying hero's save is not this turn's to settle; it opened beside it.
+      if (!keepsOpenRoll && !hasPendingDeathSaveRoll()) settlePendingPlayerRoll({ d20: null });
     };
     const clearTurnTimers = (): void => {
       if (stillThinkingTimer) clearTimeout(stillThinkingTimer);
@@ -1214,6 +1216,13 @@ export const useMessageHandlerLogic = ({
           ? [{ text: aiResponseMessage.localNotice, persist: true }]
           : []);
       for (const notice of localNotices) showEngineNotice(notice);
+
+      // #2178: a typed End turn asks the DM nothing. When a creature's turn then ended the fight,
+      // the end is told by the same turn the action bar sends (#2133), queued behind this one.
+      const fightEndLine = aiResponseMessage.context?.fightEndLine;
+      if (typeof fightEndLine === 'string') {
+        void queuedHandleSendMessage(fightEndLine, { intent: 'combat_end_turn' });
+      }
 
       // A roll is still pending: the player has not rolled, so no narration may be shown or
       // saved for this turn. Everything else renders — including a turn whose early render was

@@ -67,6 +67,8 @@ export interface ResumeUnansweredTurnContext {
  */
 export interface DeathSaveTurnContext {
   intent: 'death_save_turn';
+  /** The save this turn tells; the panel started it already (#2178). */
+  actionId?: string;
 }
 
 /**

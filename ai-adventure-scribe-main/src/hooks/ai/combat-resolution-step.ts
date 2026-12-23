@@ -16,7 +16,7 @@ import {
 } from './combat-notice';
 import { enforceNarrationGate, gateInventedExtraStrike } from './narration-gate';
 import { SILENT_PLAYER_TURN_SETUP, silentPlayerTurnPayload } from './silent-player-turn';
-import { describeDeathSaveRollLine, ownDeathSaveTally } from '../../../shared/death-save-lines';
+import { ownDeathSaveTally } from '../../../shared/death-save-lines';
 import {
   facingName,
   playerFacingWeaponName,
@@ -31,6 +31,7 @@ import type {
 } from '../../../shared/combat-outcome-transcript';
 import type { DMAoESpellAction } from '@/services/ai/dm-response-schema';
 import type { StructuredCombatAction } from '@/services/combat/combat-action-executor';
+import type { SettledDeathSave } from '@/services/combat/death-save-turn';
 import type { EngineResultCard } from '@/services/combat/engine-result-card';
 import type { AdvanceNpcTurnsResponse } from '@/services/user-data-api';
 
@@ -60,21 +61,19 @@ import {
   engineRosterOf,
   formatCombatEngineParts,
   formatDeathSaveParts,
+  formatOwnDeathSaveParts,
   formatWakeParts,
   formatRefusedSpellPart,
   prependCombatEngineTranscript,
 } from '@/services/combat/combat-outcome-transcript';
 import { repairRefusedCombatAction } from '@/services/combat/combat-repair';
+import { rollDeathSave } from '@/services/combat/death-save-turn';
 import { isSameSpell } from '@/services/combat/declared-player-spell';
 import { dmFacingResolvedActions, ENGINE_FACT_NOTE } from '@/services/combat/dm-resolved-action';
 import { endTurnUnlessAlreadyMoved } from '@/services/combat/end-turn-already-moved';
 import { showEngineLinesPreview } from '@/services/combat/engine-lines-preview';
 import { chatWithDMLoggingPayloadSize } from '@/services/combat/narration-payload-size';
-import {
-  askPlayerForAttackDie,
-  askPlayerForDeathSaveDie,
-  isPlayerActor,
-} from '@/services/combat/player-attack-roll';
+import { askPlayerForAttackDie, isPlayerActor } from '@/services/combat/player-attack-roll';
 import { actorHasUsableBonusAction } from '@/services/combat/player-bonus-action-remaining';
 import {
   playerCombatSpellLabel,
@@ -139,6 +138,8 @@ export interface CombatResolutionParams {
     participantId: string,
     tally: { successes: number; failures: number },
   ) => void;
+  /** The dying hero's save the panel already started (#2178); without one, the step asks for it. */
+  deathSave?: Promise<SettledDeathSave>;
   combatActions: unknown[];
   /** #1554: engine lines the server attached to this turn (a typed Lay on Hands it resolved). */
   serverEngineLines?: string[];
@@ -339,6 +340,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     encounterId,
     sessionId,
     recordDeathSaveTally,
+    deathSave,
     combatActions,
     declarationText,
     aiContext,
@@ -717,6 +719,22 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
       return runAoEAction(declared, origin);
     }
     const action = declared;
+    if (action.action_type === 'death_save' && isPlayerActor(action.actor_id, participants)) {
+      // The dying player's whole turn is this one die. Never withdrawn by dismissal: a
+      // dismissed prompt closes without rolling (RG-019) and the bridge's bounded timer
+      // rolls it on timeout; the line says which happened.
+      const actorLabel =
+        participants?.find((participant) => participant.id === action.actor_id)?.name ??
+        action.actor_id;
+      const { execution, autoRolled } = await awaitPlayerInput(
+        deathSave ?? rollDeathSave({ encounterId, actorId: action.actor_id, actorLabel }),
+      );
+      if (execution.boundary === 'encounter_already_concluded') {
+        encounterAlreadyConcluded = true;
+        return 'combat_ended';
+      }
+      return settleExecutedAction(action, execution, autoRolled);
+    }
     // The player throws their own attack die; monsters keep rolling behind the screen. The
     // detour is scoped to attacks with a target, since that is the roll the popup can describe.
     let playerDie: PlayerAttackRoll;
@@ -735,14 +753,6 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
         (action.action_type === 'attack' || action.action_type === 'cast_spell');
       if (entryRoll) {
         playerDie = entryRoll;
-      } else if (
-        action.action_type === 'death_save' &&
-        isPlayerActor(action.actor_id, participants)
-      ) {
-        // The dying player's whole turn is this one die. Never withdrawn by dismissal: a
-        // dismissed prompt closes without rolling (RG-019) and the bridge's bounded timer
-        // rolls it on timeout; the line says which happened.
-        playerDie = await awaitPlayerInput(askPlayerForDeathSaveDie({ actorLabel }));
       } else if (asksPlayer) {
         const asked = await awaitPlayerInput(
           trackPlayerRollDismissal(() =>
@@ -1000,34 +1010,21 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     }
     // Death saves on a single executed action get their own engine lines and cards (#2457).
     const actionParts = formatCombatEngineParts(action, execution.result, roster);
-    let saveParts = formatDeathSaveParts(execution.result, roster);
-    if (action.action_type === 'death_save') {
-      // #874: the player's own save prints as the compact chat line — the roll,
-      // the outcome word, the running count — not the DM's narrative sentence.
-      // (The DM still receives that sentence as its fact: dmFacingResolvedAction
-      // formats the same result separately.) Saves settled for other creatures
-      // at a turn boundary keep the named sentence; only this action's own
-      // rolled saves are re-lined, in the order formatDeathSaveParts emitted them.
-      const rolledSaves = (
-        (execution.result as { deathSaves?: EngineDeathSave[] } | null)?.deathSaves ?? []
-      ).filter(
-        (save): save is EngineDeathSave =>
-          Boolean(save) && typeof save.roll === 'number' && Number.isFinite(save.roll),
-      );
+    // #874: the player's own save prints as the compact chat line. Saves settled for other
+    // creatures at a turn boundary keep the named sentence.
+    const saveParts =
+      action.action_type === 'death_save'
+        ? formatOwnDeathSaveParts(execution.result, roster)
+        : formatDeathSaveParts(execution.result, roster);
+    // A save handed over by the dying panel was recorded there; the board can be ahead by now.
+    if (action.action_type === 'death_save' && !deathSave) {
       // #906: the dying tray shows the tally this save printed, in the same render as its card.
       // Only the actor's own saves count: a dying teammate's boundary save can sit in the same result.
-      const ownTally = ownDeathSaveTally(rolledSaves, action.actor_id);
+      const ownTally = ownDeathSaveTally(
+        (execution.result as { deathSaves?: EngineDeathSave[] } | null)?.deathSaves ?? [],
+        action.actor_id,
+      );
       if (ownTally && recordDeathSaveTally) recordDeathSaveTally(action.actor_id, ownTally);
-      saveParts = saveParts.map((part, index) => {
-        const save = rolledSaves[index];
-        if (!save) return part;
-        const rollLine = describeDeathSaveRollLine(save);
-        // Terminal states (revived, stabilized, dead) keep the full sentence
-        // formatDeathSaveParts already printed for them.
-        if (!rollLine) return part;
-        const line = `⚙️ Engine: ${rollLine}`;
-        return { ...part, line, card: { ...part.card, line } };
-      });
     }
     const engineParts = [...actionParts, ...saveParts];
     if (isPlayerActor(action.actor_id, participants)) {
@@ -1037,7 +1034,9 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     }
     // The 45 s timer is the stall guard for a dismissed death-save prompt: when it fires the
     // engine rolls the save, and the transcript says so first (strategist decision, #261).
-    if (action.action_type === 'death_save' && autoRolled) {
+    // The server's own row says it already when there is one.
+    const persistedOwnRow = resultCarriesPersistedPlayerRow(execution.result);
+    if (action.action_type === 'death_save' && autoRolled && !persistedOwnRow) {
       appendEngineBlock({
         source: 'player',
         actorId: action.actor_id,
@@ -1051,7 +1050,6 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     // engine row (action lines, death-save lines, wake lines and the end line) so
     // the Victory notice could post behind it. Appending the same parts to this
     // reply would print the blow twice; the row is the transcript record.
-    const persistedOwnRow = resultCarriesPersistedPlayerRow(execution.result);
     if (!persistedOwnRow) {
       appendEngineBlock({
         source: isPlayerActor(action.actor_id, participants) ? 'player' : 'npc',

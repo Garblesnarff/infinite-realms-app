@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, mock } from 'bun:test';
 import { Elysia } from 'elysia';
 
+import { buildNpcEngineMessage } from '../../../../../../shared/npc-engine-message';
 import {
   deathSaveIntentWire,
   deathSaveIntentWireAutoRolled,
@@ -85,7 +86,33 @@ const stateNow = () => {
   };
 };
 
-mock.module('../../../../../../db/client', () => ({ db: {} }));
+mock.module('../../../../../../db/client', () => ({
+  db: {},
+  withNpcActionTransaction: async (_encounterId: string, run: () => Promise<unknown>) => run(),
+}));
+/** The saved rows, keyed as the real writer keys them; the row itself is the real builder's. */
+const rows = new Map<string, { text: string; result: Record<string, unknown> }>();
+mock.module('../../../../services/combat/npc-engine-row.js', () => ({
+  readNpcEngineResult: async (_encounterId: string, actionId: string) => rows.get(actionId)?.result,
+  writeNpcEngineRow: async (
+    state: { participants: never[]; encounter: { currentRound: number } },
+    intent: never,
+    actionId: string,
+    result: Record<string, unknown>,
+  ) => {
+    const built = buildNpcEngineMessage(
+      state.participants,
+      state.encounter.currentRound,
+      intent,
+      result,
+    );
+    rows.set(actionId, { text: built.text, result });
+    return [{ kind: built.context.combatEngineBlocks[0].source, actionId, text: built.text }];
+  },
+  writeEngineLineRow: async () => [],
+  writeNpcCapRow: async () => [],
+  writePlayerMoveRow: async () => [],
+}));
 mock.module('../../../../lib/env.js', () => ({
   env: { WORKOS_CLIENT_ID: 'test-client', NODE_ENV: 'test' },
 }));
@@ -260,10 +287,12 @@ const deathSaveAction = {
   spell_id: null,
   slot_level: null,
   movement_feet: 0,
+  action_id: 'save-1',
 };
 
 beforeEach(() => {
   currentId = SCHOLAR_ID;
+  rows.clear();
   savesRolled.length = 0;
   turnsAdvanced.length = 0;
   sentRequests.length = 0;
@@ -281,7 +310,7 @@ describe('the dying player’s death save through the client bridge and the real
 
     const { dmStartedAt, ...sent } = sentRequests[0].body;
     expect(typeof dmStartedAt).toBe('number');
-    expect(sent).toEqual(deathSaveIntentWire(SCHOLAR_ID, 14));
+    expect(sent).toEqual(deathSaveIntentWire(SCHOLAR_ID, 14, 'save-1'));
     expect(savesRolled).toEqual([{ actorId: SCHOLAR_ID, d20: 14 }]);
     // One save, and the save was the whole turn: the order moved on to the spider.
     expect(execution.result?.deathSaves).toHaveLength(1);
@@ -301,8 +330,35 @@ describe('the dying player’s death save through the client bridge and the real
     );
 
     const { dmStartedAt: _clock, ...sent } = sentRequests[0].body;
-    expect(sent).toEqual(deathSaveIntentWireAutoRolled(SCHOLAR_ID));
+    expect(sent).toEqual(deathSaveIntentWireAutoRolled(SCHOLAR_ID, 'save-1'));
     expect(savesRolled).toEqual([{ actorId: SCHOLAR_ID, d20: undefined }]);
+    expect(rows.get('save-1')?.text).toContain(
+      'No die was rolled, so the engine rolled this save.',
+    );
+  });
+
+  it('the save comes back with its own saved player row, and a repeat post rolls nothing (#2178)', async () => {
+    const save = () =>
+      executeStructuredCombatActionWithBoundary(
+        ENCOUNTER_ID,
+        deathSaveAction,
+        14,
+        undefined,
+        'dice_roll',
+      );
+    const first = await save();
+    expect(first.result?.engineRows).toEqual([
+      {
+        kind: 'player',
+        actionId: 'save-1',
+        text: '⚙️ Engine: Death saving throw: 14 — success (2/3)',
+      },
+    ]);
+
+    const again = await save();
+    expect(savesRolled).toHaveLength(1);
+    expect(turnsAdvanced).toHaveLength(1);
+    expect(again.result?.deathSaves).toEqual(first.result?.deathSaves);
   });
 
   it('a death save the DM produced (origin dm) is refused: the die is the player’s', async () => {
