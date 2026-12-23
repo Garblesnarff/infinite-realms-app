@@ -45,9 +45,9 @@ export function findPlaceInText(text: string, locations: CampaignAsset[]): Campa
  *
  * The hero's current place is not in this list. The server tracks it on the
  * story map (`currentPlaceKey` from GET /v1/story-map, per campaign and hero,
- * #1742 and #1906). For the newest DM message, DMMessage puts that place
- * after the explicit tags and ahead of this list's other entries, for the
- * scene band only (#1953). The background effect still uses this list alone.
+ * #1742 and #1906). For the newest DM message, when that place is known,
+ * DMMessage drops this list's locations and scenes and shows that place's
+ * art or none (#2135).
  */
 export function sceneCandidateTags(
   assetTags: Array<{ type: string; key: string }>,

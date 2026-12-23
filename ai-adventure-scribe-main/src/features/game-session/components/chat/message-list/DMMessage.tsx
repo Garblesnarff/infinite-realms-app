@@ -16,13 +16,14 @@ import { EngineResultWithSeal } from '../../game/EngineResultWithSeal';
 import { STORY_CLOCK_HELP } from '../../game/game-content/story-clock-help';
 import { useShowTargetNumbers } from '../../../hooks/use-show-target-numbers';
 import { useShowNPCRolls } from '@/features/settings/useShowNPCRolls';
+import { slugForLookup } from '../../../../../../shared/slug-for-lookup';
 import type { ChatMessage } from '@/types/game';
 
 import { Button } from '@/components/ui/button';
 import { useCampaignAssetsContext } from '@/contexts/CampaignAssetsContext';
 import { useOptionalCombat } from '@/contexts/CombatContext';
 import { useSceneBackground, type AssetType } from '@/contexts/SceneBackgroundContext';
-import { findPlaceInText, sceneCandidateTags } from './scene-place';
+import { sceneCandidateTags } from './scene-place';
 import {
   useSessionStoryMapCampaign,
   useSessionStoryMapCharacter,
@@ -157,8 +158,12 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
     const mapCharacterId = useSessionStoryMapCharacter();
     const storyMap = useStoryMap(isLatestDmMessage ? mapCampaignId : null, mapCharacterId);
     const mapPlaceName = isLatestDmMessage ? (storyMap.view?.current?.name ?? null) : null;
+    // #2135: until the session's map answers, the hero's place is not known.
+    const mapPending = isLatestDmMessage && mapCampaignId !== null && storyMap.status === 'loading';
     const mapPlaceTag = useMemo(() => {
-      const place = mapPlaceName ? findPlaceInText(mapPlaceName, locations) : null;
+      // The same name only: "The Heartwood" is not the art of "The Heartwood Basin" (#2135).
+      const slug = mapPlaceName ? slugForLookup(mapPlaceName) : null;
+      const place = slug ? locations.find((entry) => slugForLookup(entry.name) === slug) : null;
       return place ? [{ type: 'location', key: place.key }] : [];
     }, [mapPlaceName, locations]);
 
@@ -171,7 +176,18 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
       [assetTags, cleanContent, message.context?.location, locations],
     );
 
-    // Generated art on the last message of a group; otherwise the place or scene the DM tagged.
+    // #2135: when the story map knows the hero's place, only that place's art is scene art. A
+    // tag or a prose mention of another place (asset-processor tags every name) does not show,
+    // and no art shows when the place has none.
+    const backgroundTags = useMemo(() => {
+      if (mapPending) return [];
+      if (!mapPlaceName) return candidateTags;
+      const others = candidateTags.filter((tag) => tag.type !== 'location' && tag.type !== 'scene');
+      return [...mapPlaceTag, ...others];
+    }, [mapPending, mapPlaceName, mapPlaceTag, candidateTags]);
+
+    // Generated art on the last message of a group; otherwise the hero's place, or with no story
+    // map the place or scene the DM tagged.
     // When the DM's reply names no place, the band falls back to the last
     // location-or-scene image the background effect set (#1026) — tracked in
     // the provider, so a monster or NPC reply cannot clear it. Only the
@@ -179,20 +195,16 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
     // named instead of being re-labelled with the current place, and the
     // latest reply keeps its band while a player reply below it awaits a
     // DM response.
-    // #1953 item 4: for the newest message the order is an explicit tag, then the hero's
-    // current place on the story map, then the list above (context location, then the place
-    // named last in the prose), then the last image. A step with no image passes to the next,
-    // so the band is never emptied where it had an image.
-    const sceneArt =
-      isLastInGroup && imageUrl
-        ? { url: imageUrl, caption: 'Scene' }
-        : ((mapPlaceTag.length > 0
-            ? (pickSceneArt(assetTags, getAsset) ?? pickSceneArt(mapPlaceTag, getAsset))
-            : null) ??
-          pickSceneArt(candidateTags, getAsset) ??
-          (isLatestDmMessage && lastSceneArtUrl
-            ? { url: lastSceneArtUrl, caption: lastSceneArtName ?? 'Scene' }
-            : null));
+    let sceneArt: { url: string; caption: string } | null = null;
+    if (isLastInGroup && imageUrl) sceneArt = { url: imageUrl, caption: 'Scene' };
+    else if (mapPlaceName) sceneArt = pickSceneArt(mapPlaceTag, getAsset);
+    else if (!mapPending) {
+      sceneArt =
+        pickSceneArt(candidateTags, getAsset) ??
+        (isLatestDmMessage && lastSceneArtUrl
+          ? { url: lastSceneArtUrl, caption: lastSceneArtName ?? 'Scene' }
+          : null);
+    }
 
     // #1062: the server-attached tracker line, rendered from envelope
     // state — never from the DM's prose, which is where the bracket-line
@@ -219,14 +231,15 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
     // Set scene background based on referenced assets (priority: location > scene > monster > npc)
     useEffect(() => {
       // Only set background once per message and only for the last message in a group
-      if (hasSetBackgroundRef.current || !isLastInGroup) {
+      // With a known map place the background follows the hero (#2135), so it may change.
+      if (!isLastInGroup || (!mapPlaceName && hasSetBackgroundRef.current)) {
         return;
       }
 
       // The DM rarely tags a place, but names it in the prose or sets an
       // official context location. Those become candidates after the tags; a
       // place with no chunk adds nothing, so the previous image stays up.
-      if (candidateTags.length === 0) {
+      if (!mapPlaceName && backgroundTags.length === 0) {
         return;
       }
 
@@ -244,7 +257,7 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
       let bestAsset = null;
       let bestPriority = Infinity;
 
-      for (const tag of candidateTags) {
+      for (const tag of backgroundTags) {
         const asset = getAsset(tag.type, tag.key);
         if (asset?.imageUrl) {
           const priority = priorityOrder.indexOf(tag.type as AssetType);
@@ -258,8 +271,12 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
       if (bestAsset) {
         setSceneBackground(bestAsset.imageUrl, bestAsset.name, bestAsset.type as AssetType);
         hasSetBackgroundRef.current = true;
+      } else if (mapPlaceName) {
+        // The picture of the place the hero left must not stay.
+        setSceneBackground(null, null, null);
+        hasSetBackgroundRef.current = true;
       }
-    }, [candidateTags, getAsset, setSceneBackground, isLastInGroup]);
+    }, [backgroundTags, getAsset, setSceneBackground, isLastInGroup, mapPlaceName]);
 
     // Don't render if content is empty after removing roll requests — unless the
     // engine still has a fact to show as a chip.
