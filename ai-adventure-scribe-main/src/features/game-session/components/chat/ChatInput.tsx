@@ -88,6 +88,12 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
   const travelInFlightRef = useRef(false);
   useEffect(() => {
     if (!draft) return;
+    // The travel line goes under anything the player has typed, never over it.
+    const addToBox = (): void =>
+      setInput((typed) => {
+        if (!typed.trim()) return draft.text;
+        return typed.endsWith(draft.text) ? typed : `${typed}\n${draft.text}`;
+      });
     if (draft.send && !isDisabled && draft.text.length <= PLAYER_INPUT_MAX_CHARS) {
       clearDraft?.();
       if (travelInFlightRef.current) return;
@@ -98,20 +104,21 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
           await onSendMessage(draft.text);
           if (!isSessionEnded()) clearPendingInput();
         } catch {
-          setInput((typed) => typed || draft.text);
+          addToBox();
         } finally {
           travelInFlightRef.current = false;
         }
       })();
       return;
     }
-    setInput(draft.text);
+    if (draft.send) addToBox();
+    else setInput(draft.text);
     // Only a new draft acts: a later change of the composer's state must not send an old one.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft]);
 
   useEffect(() => {
-    if (!draft || input !== draft.text) return;
+    if (!draft || (draft.send ? !input.endsWith(draft.text) : input !== draft.text)) return;
     const field = textareaRef.current;
     if (!field) return;
     field.focus();

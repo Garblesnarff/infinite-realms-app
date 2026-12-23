@@ -50,6 +50,15 @@ describe('a travel draft (#2179)', () => {
     expect(onSendMessage).not.toHaveBeenCalled();
   });
 
+  it('goes under what the player typed while a reply is coming', async () => {
+    const { setDisabled } = renderComposer(false);
+    await userEvent.type(box(), 'I wave first.');
+    setDisabled(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Travel' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Travel' }));
+    expect(box()).toHaveValue('I wave first.\nI travel to Barrow Gate.');
+  });
+
   it('puts the line back in the box when the send fails', async () => {
     const { onSendMessage } = renderComposer(false);
     onSendMessage.mockRejectedValueOnce(new Error('send failed'));
