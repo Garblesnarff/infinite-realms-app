@@ -396,6 +396,15 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
               {storyClockLine}
             </div>
           )}
+          {/* #2136: a phone has no tooltip. One time, on the newest reply. */}
+          {storyTrackers.length > 0 && isLatestDmMessage && (
+            <p
+              aria-hidden="true"
+              className="mt-1 text-sm text-white/70 [body.ir-table-look_&]:!text-[#2a1a0c]"
+            >
+              {STORY_CLOCK_HELP}
+            </p>
+          )}
 
           {canClamp && (
             <div className="mt-4 flex justify-end">
