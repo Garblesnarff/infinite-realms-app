@@ -271,6 +271,30 @@ export function normalizeDmPlace(value: unknown): string | null {
 }
 
 /**
+ * #2100 step 2: the place the bible's opening node names, when it names exactly one map place
+ * ("aboard the *Sweet Mud*"). A leading "The" is optional, a space and a hyphen are equal, and a
+ * longer name is read before a shorter one inside it. None or two: null.
+ */
+export function openingNodePlace(places: MapPlace[], openingNode: string | null): MapPlace | null {
+  if (!openingNode) return null;
+  let text = openingNode.replace(/[*_]/g, '');
+  const named: MapPlace[] = [];
+  for (const place of [...places].sort((a, b) => b.name.length - a.name.length)) {
+    const pattern = place.name
+      .replace(/^the\s+/i, '')
+      .split(/[\s-]+/)
+      .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/['’]/g, "['’]"))
+      .join('[\\s-]+');
+    if (!pattern) continue;
+    const name = new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, 'giu');
+    if (!name.test(text)) continue;
+    named.push(place);
+    text = text.replace(name, '|');
+  }
+  return named.length === 1 ? named[0] : null;
+}
+
+/**
  * #2018: the campaign's authored start place, for an opening scene whose DM reply gave no place
  * or one that is not a place key.
  *

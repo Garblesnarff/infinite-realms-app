@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { afterAll, beforeAll, expect, spyOn, test } from 'bun:test';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import postgres from 'postgres';
 
 import {
@@ -33,6 +33,7 @@ import {
   testId,
 } from './fixtures/real-db.js';
 import {
+  campaignChunks,
   campaigns,
   characters,
   dialogueHistory,
@@ -605,5 +606,47 @@ describeWithDb('#2018 a new Jersey Devil game shows its start place on turn 1', 
       'the-boundary-stones (the sand road out of Leeds Point)',
       'town-hall-archive (village square)',
     ]);
+  });
+
+  test('#2100: a new game starts at the place the bible opening node names', async () => {
+    await database.insert(campaignChunks).values({
+      campaignId: starterId,
+      chunkType: 'quest_main',
+      entityName: 'Barrens Blood',
+      sequenceOrder: 1,
+      content: "**Barrens Blood**\n\nThe party meets the drover at the *Sawyer's Inn* at dusk.",
+    });
+    const [{ id: nextHero }] = await database
+      .insert(characters)
+      .values({ userId: ownerId, campaignId, name: 'Second hero' })
+      .returning({ id: characters.id });
+    [{ id: sessionId }] = await database
+      .insert(gameSessions)
+      .values({
+        campaignId,
+        characterId: nextHero,
+        starterCampaignId: starterId,
+        sessionNumber: 2,
+        status: 'active',
+      })
+      .returning({ id: gameSessions.id });
+    try {
+      // A zone name is no place: the hero goes to the start place.
+      await opening('nowhere-at-all');
+      expect(prompts.at(-1)).toContain(
+        "The opening scene is set at the-sawyer-inn (The Sawyer's Inn)",
+      );
+      const [row] = await database
+        .select({ placeKey: storyMapProgress.placeKey })
+        .from(storyMapProgress)
+        .where(
+          and(eq(storyMapProgress.characterId, nextHero), eq(storyMapProgress.state, 'visited')),
+        );
+      expect(row?.placeKey).toBe('the-sawyer-inn');
+    } finally {
+      await database.delete(storyMapProgress).where(eq(storyMapProgress.characterId, nextHero));
+      await database.delete(gameSessions).where(eq(gameSessions.characterId, nextHero));
+      await database.delete(characters).where(eq(characters.id, nextHero));
+    }
   });
 });
