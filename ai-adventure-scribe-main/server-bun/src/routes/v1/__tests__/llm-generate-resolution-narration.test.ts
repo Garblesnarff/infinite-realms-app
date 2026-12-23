@@ -55,7 +55,11 @@ mock.module('../../../services/llm-provider-service.js', () => ({
   LLMProviderService: {
     generate: async () => {
       generatedCalls += 1;
-      return { text: 'The DM narrates the settled turn.', provider: 'openrouter', model: 'test/model' };
+      return {
+        text: 'The DM narrates the settled turn.',
+        provider: 'openrouter',
+        model: 'test/model',
+      };
     },
   },
 }));
@@ -92,10 +96,10 @@ mock.module('../../../lib/user-plan.js', () => ({
   resolveUserPlanStrict: async () => 'free',
 }));
 const { llmRoutes } = await import('../llm.js');
-const {
-  buildDeathSaveNarrationPayload,
-  buildNarrationGenerateBody,
-} = await import('../../../../../shared/test-fixtures/death-save-narration-payload');
+const { buildDeathSaveNarrationPayload, buildNarrationGenerateBody } =
+  await import('../../../../../shared/test-fixtures/death-save-narration-payload');
+const { buildNumbersOffGenerateBody, NUMBERS_OFF_PAYLOAD } =
+  await import('../../../../../shared/test-fixtures/numbers-off-narration-157');
 const app = createRequestPipelineApp().use(llmRoutes);
 
 const postGenerate = (body: Record<string, unknown>): Promise<Response> =>
@@ -117,7 +121,9 @@ describe('llm generate resolution narration (#874)', () => {
     const payload = buildDeathSaveNarrationPayload(4);
     expect(payload.length).toBeGreaterThan(20_000);
 
-    const res = await postGenerate(buildNarrationGenerateBody(payload, { includePlayerInput: false }));
+    const res = await postGenerate(
+      buildNarrationGenerateBody(payload, { includePlayerInput: false }),
+    );
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
     expect(generatedCalls).toBe(1);
@@ -133,11 +139,24 @@ describe('llm generate resolution narration (#874)', () => {
     rollTurnPlayerInputs = [];
     const payload = buildDeathSaveNarrationPayload(4);
 
-    const res = await postGenerate(buildNarrationGenerateBody(payload, { includePlayerInput: true }));
+    const res = await postGenerate(
+      buildNarrationGenerateBody(payload, { includePlayerInput: true }),
+    );
     // Elysia body validation rejects before the handler runs — this is the
     // exact failure every death-save Roll hit in production.
     expect(res.status).toBe(422);
     expect(generatedCalls).toBe(0);
     expect(rollTurnPlayerInputs).toEqual([]);
+  });
+
+  it('accepts the narration body of a session with target numbers off (#157)', async () => {
+    generatedCalls = 0;
+    rollTurnPlayerInputs = [];
+
+    const res = await postGenerate(buildNumbersOffGenerateBody());
+
+    expect(res.status).toBe(200);
+    expect(generatedCalls).toBe(1);
+    expect(rollTurnPlayerInputs).toEqual([NUMBERS_OFF_PAYLOAD]);
   });
 });

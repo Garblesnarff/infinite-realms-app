@@ -18,6 +18,7 @@ import {
 } from './combat-outcome-transcript';
 import { displaySaveAbility } from './combat-spell-transcript';
 import { facingName, type EngineRosterEntry } from '../../../shared/engine-display-name';
+import { hideCheckTargetNumbers } from '../../../shared/show-target-numbers';
 
 /** Sits next to `authoritativeCombatResults` whenever an entry carries an `engineFact`. */
 export const ENGINE_FACT_NOTE =
@@ -140,6 +141,21 @@ export function dmFacingResolvedAction(
   };
 }
 
+/** The fields of an engine result that hold a target's AC or a DC. */
+const TARGET_NUMBER_FIELDS = new Set(['targetAC', 'baseAc', 'saveDC', 'dc', 'parleyDc']);
+
+/** A copy with no target number, in words or in fields, for target numbers off (#157). */
+const withoutTargetNumbers = (value: unknown): unknown => {
+  if (typeof value === 'string') return hideCheckTargetNumbers(value);
+  if (Array.isArray(value)) return value.map(withoutTargetNumbers);
+  if (!isRecord(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !TARGET_NUMBER_FIELDS.has(key))
+      .map(([key, entry]) => [key, withoutTargetNumbers(entry)]),
+  );
+};
+
 /**
  * The whole `authoritativeCombatResults` list as the DM reads it (#905). Each entry is mapped by
  * `dmFacingResolvedAction` first, so its `engineFact` comes from the full engine result. Then the
@@ -158,6 +174,7 @@ export function dmFacingResolvedAction(
 export function dmFacingResolvedActions(
   entries: readonly Record<string, unknown>[],
   roster: readonly EngineRosterEntry[] = [],
+  showTargetNumbers = true,
 ): Record<string, unknown>[] {
   const mappedEntries = entries.map((entry) => dmFacingResolvedAction(entry, roster));
   const keptCreatureResults = new Set<unknown>();
@@ -213,9 +230,10 @@ export function dmFacingResolvedActions(
     };
   };
 
-  return mappedEntries.map((mapped) =>
+  const facts = mappedEntries.map((mapped) =>
     isRecord(mapped.engineResult)
       ? { ...mapped, engineResult: trimEngineResult(mapped.engineResult) }
       : mapped,
   );
+  return showTargetNumbers ? facts : (withoutTargetNumbers(facts) as Record<string, unknown>[]);
 }
