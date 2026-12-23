@@ -7,6 +7,7 @@ import type { AutoRollResult } from '@/services/combat/npc-auto-roller';
 
 import logger from '@/lib/logger';
 import { AIService } from '@/services/ai-service';
+import { sessionShowTargetNumbers } from '@/services/combat/session-target-numbers-store';
 
 export interface NPCRollContinuationResult {
   narrative: string;
@@ -42,6 +43,9 @@ export async function continueNarrativeWithNPCRolls(
   });
 
   try {
+    // #157: the DM repeats what it is told. With target numbers hidden it gets the verdict only.
+    const showTargetNumbers = sessionShowTargetNumbers(sessionId);
+
     // Format roll results for AI comprehension
     const rollSummary = rolls.map((r) => {
       const { request, result } = r;
@@ -58,14 +62,14 @@ export async function continueNarrativeWithNPCRolls(
         // Hit/miss info for attacks
         ...(request.type === 'attack' && request.ac
           ? {
-              targetAC: request.ac,
+              ...(showTargetNumbers ? { targetAC: request.ac } : {}),
               hitOrMiss: result.total >= request.ac ? 'HIT' : 'MISS',
             }
           : {}),
         // Success/fail info for saves/checks
         ...(request.dc
           ? {
-              targetDC: request.dc,
+              ...(showTargetNumbers ? { targetDC: request.dc } : {}),
               successOrFail: result.total >= request.dc ? 'SUCCESS' : 'FAIL',
             }
           : {}),
@@ -84,8 +88,12 @@ ${rollSummary
     line += `\n   - Rolled: ${r.result}`;
     if (r.naturalRoll) line += ` (natural ${r.naturalRoll})`;
     if (r.critical) line += ' **CRITICAL!**';
-    if (r.hitOrMiss) line += `\n   - vs AC ${r.targetAC}: **${r.hitOrMiss}**`;
-    if (r.successOrFail) line += `\n   - vs DC ${r.targetDC}: **${r.successOrFail}**`;
+    if (r.hitOrMiss) {
+      line += `\n   - ${showTargetNumbers ? `vs AC ${r.targetAC}` : 'Attack'}: **${r.hitOrMiss}**`;
+    }
+    if (r.successOrFail) {
+      line += `\n   - ${showTargetNumbers ? `vs DC ${r.targetDC}` : 'Result'}: **${r.successOrFail}**`;
+    }
     line += `\n   - Breakdown: ${r.breakdown}`;
     return line;
   })
