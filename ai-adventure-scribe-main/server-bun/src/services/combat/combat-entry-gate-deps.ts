@@ -54,8 +54,19 @@ export const combatEntryGateDeps: CombatEntryGateDeps = {
   // #2139: seating sizes the roster again, so it must not add a dead companion back.
   loadEncounterContext: async (sessionId, userId) => {
     const context = await loadSessionEncounterContext(sessionId, userId);
-    const { loadDeadActorCheck } = await import('./combat-intent-roster.js');
-    return { ...context, isDead: await loadDeadActorCheck(sessionId, userId) };
+    let isDead: (name: string) => boolean = () => false;
+    try {
+      const { loadDeadActorCheck } = await import('./combat-intent-roster.js');
+      isDead = await loadDeadActorCheck(sessionId, userId);
+    } catch (error) {
+      // Fail open: a failed ledger read must not turn off encounter sizing.
+      combatLogger.warn({
+        msg: 'COMBAT_ENTRY_DEAD_LEDGER_UNAVAILABLE',
+        sessionId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    return { ...context, isDead };
   },
   logger: combatLogger,
 };
