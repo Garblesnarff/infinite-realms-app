@@ -192,8 +192,32 @@ describeWithDb('story gold moves the purse (#2136)', () => {
 
     expect(await purse(characterId)).toBe(30);
     expect(await engineLines(sessionId)).toEqual([
-      '⚙️ Engine: Gold — Not enough gold: 10 gp needed, you have 4 gp. No gold was paid.',
+      '⚙️ Engine: Gold — Not enough gold: 10 gp needed, you have 4 gp. No gold was paid and no item changed hands.',
     ]);
+  });
+
+  it('a deal the hero cannot pay for moves no item in or out, also on Retry (#2166 probe)', async () => {
+    const { characterId, sessionId } = await hero(4);
+    await applyStoryItems({ userId, sessionId, items: [gain('Dagger')] });
+    const owned = await itemNames(characterId);
+    await playerSays(sessionId);
+    const deal = [lose('gold pieces', 10), lose('Dagger'), gain('Rope')];
+
+    expect(await applyStoryItems({ userId, sessionId, items: deal })).toBe('applied');
+    await db.update(characters).set({ goldPieces: 30 }).where(eq(characters.id, characterId));
+    expect(await applyStoryItems({ userId, sessionId, items: deal })).toBe('already_applied');
+
+    expect(await itemNames(characterId)).toEqual(owned);
+    expect(await purse(characterId)).toBe(30);
+    expect(await engineLines(sessionId)).toEqual([
+      '⚙️ Engine: Gold — Not enough gold: 10 gp needed, you have 4 gp. No gold was paid and no item changed hands.',
+    ]);
+
+    // The next message is a new deal, and this one is paid.
+    await playerSays(sessionId);
+    await applyStoryItems({ userId, sessionId, items: [lose('gold pieces', 10), gain('Rope')] });
+    expect(await purse(characterId)).toBe(20);
+    expect((await itemNames(characterId)).length).toBe(owned.length + 2);
   });
 
   it('a cut gain is paid once and says once that it was cut, also on Retry', async () => {

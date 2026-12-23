@@ -118,7 +118,7 @@ export async function ensureGoldNotices(
     if (refused)
       lines.push({
         kind: 'lose',
-        text: `Not enough gold: ${gp(refused.quantity)} needed, you have ${gp(purse)}. No gold was paid.`,
+        text: `Not enough gold: ${gp(refused.quantity)} needed, you have ${gp(purse)}. No gold was paid and no item changed hands.`,
       });
     for (const line of lines) {
       const idSeed = `story-gold:${sessionId}:${characterId}:${playerMessageAt.getTime()}:${line.kind}`;
