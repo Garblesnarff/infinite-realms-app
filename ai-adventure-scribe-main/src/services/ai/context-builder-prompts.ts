@@ -157,6 +157,8 @@ skips — and otherwise set it to \`null\`. On a turn that requests a roll, leav
     // #353: the server writes these to the character's Inventory (once per player
     // message, out of combat). The story engine never sees an item the DM only
     // narrates — it must be in the `items` field.
+    // #2136: a live probe gave the bought rope in 4 of 5 replies and the payment in none, because
+    // nothing here said that gold goes in the same list.
     const storyItemsField = `<story_items_field>
 <title>STORY ITEMS</title>
 When the story gives the player's character an item (found, gifted, looted, purchased) or takes
@@ -165,6 +167,8 @@ one away (spent, lost, stolen, broken), set the \`items\` JSON field to an array
 Use the item's full canonical name as the story established it (e.g. "brass thimble etched with
 a heron", not "thimble"). Otherwise set it to \`null\`. The game updates the character's
 Inventory; do not narrate receiving an item without setting the field.
+Gold is an item named "gold pieces". A purchase needs two lines: "gain" the thing and "lose" its
+price in "gold pieces".
 </story_items_field>
 
 `;

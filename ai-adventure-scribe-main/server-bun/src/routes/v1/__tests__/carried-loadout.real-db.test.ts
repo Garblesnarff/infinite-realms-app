@@ -115,6 +115,21 @@ describeWithDb('carried loadout reaches the real character prompt (#1069)', () =
     expect(prompt).toContain('Rope x1');
     expect(prompt).not.toContain('x99');
   });
+  it('tells the DM the purse as it is now (#2136)', async () => {
+    const hero = {
+      id: characterId,
+      name: 'Synthetic Rogue',
+      class: 'Rogue',
+      race: 'Human',
+      level: 1,
+    };
+    for (const goldPieces of [50, 40]) {
+      await realDb().update(characters).set({ goldPieces }).where(eq(characters.id, characterId));
+      expect(await CharacterContextPrompts.buildCharacterSection(hero)).toContain(
+        `GOLD: ${goldPieces} gp. Never narrate the character paying more gold than this.`,
+      );
+    }
+  });
   it('does not expose another owner’s carried items', async () => {
     const owner = userId;
     userId = testId('other-carried');
