@@ -178,6 +178,16 @@ export async function applyStoryItemsOnce(input: {
       if (existing) existing.quantity = Math.min(99, existing.quantity + item.quantity);
       else grouped.set(key, { name, quantity: item.quantity, change: item.change });
     }
+    // #2136: a deal the hero cannot pay for does not happen. Without this the payment was refused
+    // and the rope still landed, free. It reads the marker, so a Retry with a fuller purse holds.
+    if (gold.lose > 0) {
+      const [unpaid] = await tx
+        .select({ id: storyItemEvents.id })
+        .from(storyItemEvents)
+        .where(and(thisTurn, eq(storyItemEvents.itemName, GOLD_REFUSED)))
+        .limit(1);
+      if (unpaid) grouped.clear();
+    }
     for (const item of grouped.values()) {
       // FIX round 3: resolve the name against the item catalog first, so a found
       // "Longsword" lands with the right type and stats. Uncatalogued names fall
