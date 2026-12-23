@@ -8,6 +8,7 @@ import { describe, expect, it, mock, beforeEach } from 'bun:test';
 import { Elysia } from 'elysia';
 
 let generatedInput: Record<string, unknown> | undefined;
+let generatedInputs: Record<string, unknown>[] = [];
 let generatedQueue: Record<string, unknown>[] = [];
 const generatedResult: Record<string, unknown> = {
   text: 'The frozen guests smell faintly of winter roses. What do you do?',
@@ -56,6 +57,7 @@ mock.module('../../../services/llm-provider-service.js', () => ({
   LLMProviderService: {
     generate: async (input: Record<string, unknown>) => {
       generatedInput = input;
+      generatedInputs.push(input);
       return generatedQueue.shift() || generatedResult;
     },
   },
@@ -110,6 +112,7 @@ const postGenerate = (body: string): Promise<Response> =>
 describe('#352 systemPrompt on POST /v1/llm/generate', () => {
   beforeEach(() => {
     generatedInput = undefined;
+    generatedInputs = [];
     generatedQueue = [];
     loggedInfoEntries = [];
   });
@@ -174,6 +177,31 @@ describe('#352 systemPrompt on POST /v1/llm/generate', () => {
       cachedTokens: 0,
       cacheWriteTokens: 0,
     });
+  });
+
+  it('sends systemPrompt again on the combat corrective re-prompt (#352)', async () => {
+    // A save for a creature outside a scene breaks the combat contract, so the route re-prompts.
+    generatedQueue.push({
+      text: JSON.stringify({
+        text: 'The goblin must make a Dexterity save.',
+        narration_segments: [],
+        roll_requests: [{ type: 'save', formula: '1d20+1', purpose: 'Goblin Dexterity save' }],
+        combat_transition: 'start',
+        scene_spec: null,
+        map_actions: [],
+        handout_actions: [],
+        combatants: [],
+        combat_actions: [],
+      }),
+      provider: 'openrouter',
+      model: 'test/model',
+    });
+    const response = await postGenerate(clientBody({}));
+    expect(response.status).toBe(200);
+    expect(generatedInputs.length).toBeGreaterThan(1);
+    for (const input of generatedInputs) {
+      expect(input.systemPrompt).toBe('<persona>stable system block</persona>');
+    }
   });
 
   it('does not log LLM_CACHE_TOKENS for generations without a systemPrompt', async () => {

@@ -94,6 +94,8 @@ interface WireTurn {
   /** `marked` plus the user message, in the order the provider reads them. */
   full: string;
   metrics: Record<string, number>;
+  /** The request's messages, as built. */
+  messages: any[];
 }
 
 const message = (id: string, speakerType: 'player' | 'dm', content: string): ChatMessage => ({
@@ -136,7 +138,7 @@ function toWireTurn(body: any, metrics: Record<string, number>): WireTurn {
     .join('\n');
   expect(system.length).toBeGreaterThan(0);
   const marked = `${JSON.stringify(body.tools)}\n${system}`;
-  return { marked, full: `${marked}\n${user}`, metrics };
+  return { marked, full: `${marked}\n${user}`, metrics, messages: body.messages };
 }
 
 let playCounter = 0;
@@ -322,6 +324,36 @@ describe('DM request byte prefix between consecutive turns (#352)', () => {
       if (process.env.PROMPT_PREFIX_TABLE) process.stdout.write(`${table(label, turns)}\n`);
       expect(turns).toHaveLength(TURN_COUNT);
       expect(new Set(turns.map((turn) => turn.marked)).size).toBe(1);
+
+      // The order around the cache marker: one marker, on the system block, then one user
+      // message with its blocks in this order.
+      const { messages } = turns[5];
+      expect(messages.map((m) => m.role)).toEqual(['system', 'user']);
+      expect(messages[0].content).toHaveLength(1);
+      expect(messages[0].content[0].cache_control).toEqual({ type: 'ephemeral' });
+      expect(JSON.stringify(messages[1])).not.toContain('cache_control');
+      const system = messages[0].content[0].text as string;
+      const user = messages[1].content as string;
+      const sent = USER_BLOCKS.filter((tag) => block(user, tag) !== '');
+      const positions = sent.map((tag) => user.lastIndexOf(block(user, tag)));
+      expect(positions).toEqual([...positions].sort((a, b) => a - b));
+      expect(sent).toContain('starter_campaign_lore');
+
+      // #352: the authored setting ends the system block, ahead of the marker, and is sent once.
+      const setting = block(system, 'starter_campaign_lore');
+      for (const tag of [
+        'canonical_setting',
+        'darkness_rule',
+        'creative_direction',
+        'world_rules',
+      ]) {
+        expect(block(setting, tag)).not.toBe('');
+        expect(user).not.toContain(`<${tag}>`);
+      }
+      expect(system.indexOf('</security_rules>')).toBeLessThan(system.indexOf(setting));
+      // Nothing the player wrote may enter the system block.
+      expect(system).not.toContain(FIXTURE_CHARACTER.name);
+      expect(block(user, 'player_identity')).toContain(FIXTURE_CHARACTER.name);
     },
     60_000,
   );

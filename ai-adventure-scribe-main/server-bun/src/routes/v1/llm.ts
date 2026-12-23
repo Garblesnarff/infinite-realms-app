@@ -1313,6 +1313,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         result = await enforceCombatTransitionContract({
           result,
           prompt: llmPrompt,
+          systemPrompt: typeof systemPrompt === 'string' ? systemPrompt : undefined,
           model: safeModel,
           maxTokens: safeMaxTokens,
           temperature,
