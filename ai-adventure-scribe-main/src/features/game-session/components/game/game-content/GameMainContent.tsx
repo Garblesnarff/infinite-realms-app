@@ -710,7 +710,7 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
               }) => (
                 <RollTraySlotProvider value={rollTraySlot}>
                   <ComposerDraftProvider>
-                    <StoryMapTravelBridge />
+                    <StoryMapTravelBridge closeMap={showStoryMapSheet} />
                     {/* min-h-24: the newest story line keeps a place above the tray. contain:size keeps the
                       story's length out of this column's minimum height. */}
                     <div

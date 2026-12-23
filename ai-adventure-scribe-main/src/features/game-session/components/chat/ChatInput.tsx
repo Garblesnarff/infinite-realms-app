@@ -83,9 +83,31 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
 
   // An option click replaces the composer text and focuses it (#760). The player
   // still sends with Send or Enter. A later edit is left alone.
+  // A draft that asks for a send (#2179, "Travel here") goes now and leaves typed text alone.
+  // While the composer cannot send, it waits in the box like any other draft.
+  const travelInFlightRef = useRef(false);
   useEffect(() => {
     if (!draft) return;
+    if (draft.send && !isDisabled && draft.text.length <= PLAYER_INPUT_MAX_CHARS) {
+      clearDraft?.();
+      if (travelInFlightRef.current) return;
+      travelInFlightRef.current = true;
+      savePendingInput(draft.text);
+      void (async (): Promise<void> => {
+        try {
+          await onSendMessage(draft.text);
+          if (!isSessionEnded()) clearPendingInput();
+        } catch {
+          setInput((typed) => typed || draft.text);
+        } finally {
+          travelInFlightRef.current = false;
+        }
+      })();
+      return;
+    }
     setInput(draft.text);
+    // Only a new draft acts: a later change of the composer's state must not send an old one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft]);
 
   useEffect(() => {
