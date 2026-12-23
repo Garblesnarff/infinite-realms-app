@@ -190,6 +190,7 @@ export async function applyStoryDamageOnce(input: {
       userId,
       capped,
       `story: ${sourceText}`,
+      { sessionId },
     );
     // #130: the live sheet only refreshes on combat-state-updated (#2641), but
     // story damage lands out of combat — publish the invalidation so the

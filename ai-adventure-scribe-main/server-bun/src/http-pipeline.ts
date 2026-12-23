@@ -2,6 +2,12 @@ import { randomUUID } from 'crypto';
 
 import { Elysia } from 'elysia';
 
+import {
+  beginDmGenerate,
+  describeDmGenerate,
+  dmTurnOutcome,
+  endDmGenerate,
+} from './lib/dm-generate-timing.js';
 import { logger } from './lib/logger.js';
 import { httpRequestCounter, httpRequestDuration } from './lib/metrics.js';
 import { QuotaUnavailableError } from './lib/quota-errors.js';
@@ -43,11 +49,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+const isDmGenerate = (request: Request): boolean =>
+  request.method === 'POST' && new URL(request.url).pathname === DM_GENERATE_ROUTE;
+
 async function captureDmTurnRequest(request: Request): Promise<void> {
-  if (request.method !== 'POST' || new URL(request.url).pathname !== DM_GENERATE_ROUTE) return;
+  if (!isDmGenerate(request)) return;
 
   try {
     const body = (await request.clone().json()) as unknown;
+    describeDmGenerate(request, body);
     if (!isRecord(body) || !isRecord(body.dmReply)) return;
     dmTurnRequests.set(request, {
       sessionId: typeof body.sessionId === 'string' ? body.sessionId : null,
@@ -56,13 +66,8 @@ async function captureDmTurnRequest(request: Request): Promise<void> {
     });
   } catch {
     // The route's validation/error log owns malformed request details.
+    describeDmGenerate(request, null);
   }
-}
-
-function dmTurnOutcome(status: number, response: unknown): string {
-  if (status === 402) return 'quota_exceeded';
-  if (status >= 400) return 'error';
-  return isRecord(response) && response.degraded === true ? 'degraded' : 'success';
 }
 
 function logDmTurnTiming(
@@ -270,6 +275,8 @@ export function createRequestPipelineApp() {
         msg: 'request.start',
       });
       watchForClientDisconnect(request);
+      // Before the await below, so the handler inherits the timing context (#144).
+      beginDmGenerate(request, isDmGenerate(request));
       await captureDmTurnRequest(request);
     })
     .onAfterResponse(({ request }) => {
@@ -287,6 +294,7 @@ export function createRequestPipelineApp() {
             : 200;
       const requestId = resolveRequestId(request);
       logDmTurnTiming(request, status, response, durationMs);
+      endDmGenerate(request, status, response, start, requestId);
       // Hand the id back so a client-side failure can be joined to this log line
       // instead of matched by timestamp. (#2050 D)
       set.headers['x-request-id'] = requestId;
@@ -331,6 +339,7 @@ export function createRequestPipelineApp() {
         null,
         performance.now() - (startTimes.get(request) ?? performance.now()),
       );
+      endDmGenerate(request, status, null, startTimes.get(request) ?? performance.now(), requestId);
 
       // Elysia's ValidationError.message is a JSON document that holds the submitted body
       // (`found`), and `stack` starts with that message. A validation failure logs the error kind

@@ -20,6 +20,7 @@ import {
   rosterEntryForParticipant,
   type EngineRosterEntry,
 } from './engine-display-name';
+import { hideCheckTargetNumbers } from './show-target-numbers';
 
 import type {
   CombatEngineResult,
@@ -201,7 +202,8 @@ export function engineCardSide(
  * (#2513).
  */
 export function hideTargetNumbers(text: string, card: EngineResultCard): string {
-  if (!card.math) return text;
+  // A narrative check card has no math fields, so its DC is taken out by text (#157).
+  if (!card.math) return card.kind === 'check' ? hideCheckTargetNumbers(text) : text;
   if (card.math.kind === 'attack') {
     // Every occurrence goes: a longer text holding the line (a tracker log, a
     // saved block) must not keep a second copy of the number. Only spaces are

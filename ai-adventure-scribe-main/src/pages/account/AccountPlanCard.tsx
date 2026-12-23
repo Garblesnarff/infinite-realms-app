@@ -107,7 +107,7 @@ export const AccountPlanCard: React.FC<AccountPlanCardProps> = ({
             <Button
               onClick={onUpgrade}
               disabled={loading}
-              className="px-8 py-6 text-lg font-bold bg-infinite-gold hover:bg-infinite-purple text-infinite-dark shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 transition-all"
+              className="px-8 py-6 text-lg font-bold max-[699px]:h-auto max-[699px]:min-h-12 max-[699px]:max-w-full max-[699px]:whitespace-normal max-[699px]:px-4 max-[699px]:py-3 bg-infinite-gold hover:bg-infinite-purple text-infinite-dark shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 transition-all"
             >
               <Crown className="h-5 w-5 mr-2" />
               {loading ? 'Loading...' : `Upgrade to Legend - ${upgradePriceLabel}`}

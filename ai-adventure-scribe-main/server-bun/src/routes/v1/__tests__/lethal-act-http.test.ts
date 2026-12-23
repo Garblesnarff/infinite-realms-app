@@ -138,6 +138,11 @@ mock.module('../../../services/character-vitals-service.js', () => ({
   },
 }));
 
+let showTargetNumbers = true;
+mock.module('../../../services/combat/session-target-numbers.js', () => ({
+  showTargetNumbersForSession: async () => showTargetNumbers,
+}));
+
 const { createRequestPipelineApp } = await import('../../../http-pipeline.js');
 const { lethalActRoutes } = await import('../lethal-act.js');
 
@@ -163,6 +168,7 @@ describe('POST /v1/sessions/:id/lethal-act (#468)', () => {
     nextNatural = 15;
     rollCount = 0;
     activeFight = false;
+    showTargetNumbers = true;
     currentVitals = standing(20);
   });
 
@@ -235,5 +241,19 @@ describe('POST /v1/sessions/:id/lethal-act (#468)', () => {
     expect(body.currentHitPoints).toBe(0);
     expect(body.vitalState).toBe('dying');
     expect(rollCount).toBe(1);
+  });
+
+  it('words the card with the DC when target numbers are on, and without it when off (#157)', async () => {
+    const card = async () => {
+      currentVitals = standing(20);
+      const body = (await (await post('owner-token')).json()) as {
+        engineCard: { line: string; detail: string };
+      };
+      return [body.engineCard.line, body.engineCard.detail];
+    };
+
+    expect(await card()).toEqual(['Dexterity saving throw: 15 vs DC 15, SUCCESS', '15 vs DC 15']);
+    showTargetNumbers = false;
+    expect(await card()).toEqual(['Dexterity saving throw: 15, SUCCESS', '15']);
   });
 });

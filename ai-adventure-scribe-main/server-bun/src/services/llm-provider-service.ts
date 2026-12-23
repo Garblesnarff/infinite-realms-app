@@ -27,6 +27,7 @@ import {
   hasToolCallMarkup,
   repairToolCallMarkupReplyText,
 } from '../../../shared/tool-call-markup.js';
+import { markDmGenerateFailover } from '../lib/dm-generate-timing.js';
 import { logger } from '../lib/logger.js';
 import { getCircuitBreaker, CircuitOpenError } from '../utils/circuit-breaker.js';
 
@@ -178,6 +179,7 @@ const failoverReason = (status?: number): string =>
   status ? `upstream_status_${status}` : 'provider_error';
 
 const logFailover = (from: string, to: string, status?: number): void => {
+  markDmGenerateFailover();
   logger.warn({
     msg: 'LLM_FAILOVER',
     from,

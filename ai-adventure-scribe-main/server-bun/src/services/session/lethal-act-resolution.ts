@@ -8,6 +8,7 @@
  * owned by an open PR. The default proposal follows 2014 typical Hard DC 15.
  */
 import { abilityModifier } from '../../../../shared/ability-modifier.js';
+import { hideCheckTargetNumbers } from '../../../../shared/show-target-numbers.js';
 import {
   computeVitalsAfterDamage,
   type CharacterVitals,
@@ -101,6 +102,8 @@ export function resolveLethalAct(input: {
   abilityScore: number;
   vitals: CharacterVitals;
   natural: number;
+  /** The campaign's target-number setting (#157). Off, the card carries no DC. */
+  showTargetNumbers?: boolean;
 }): LethalActResolution {
   const modifier = abilityModifier(input.abilityScore);
   const natural = Math.trunc(input.natural);
@@ -113,7 +116,8 @@ export function resolveLethalAct(input: {
     damage > 0 ? computeVitalsAfterDamage(input.vitals, damage) : vitalsWriteFrom(input.vitals);
 
   const verdict = success ? 'SUCCESS' : 'FAIL';
-  const numbers = `${total} vs DC ${dc}`;
+  const versus = `${total} vs DC ${dc}`;
+  const numbers = (input.showTargetNumbers ?? true) ? versus : hideCheckTargetNumbers(versus);
   const engineCard: EngineResultCard = {
     kind: 'check',
     side: 'party',

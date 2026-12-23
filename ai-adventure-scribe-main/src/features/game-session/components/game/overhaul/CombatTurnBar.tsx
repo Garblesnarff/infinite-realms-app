@@ -106,7 +106,7 @@ const TurnBarShell: React.FC<{
       role="status"
       aria-live="polite"
       className={cn(
-        'flex shrink-0 flex-wrap items-center gap-3.5 border-b border-white/10 bg-infinite-surface/95 px-4 py-2.5 max-[699px]:gap-y-1.5 max-[699px]:py-1.5',
+        'flex shrink-0 flex-wrap items-center gap-3.5 border-b border-white/10 bg-infinite-surface/95 px-4 py-2.5 max-[699px]:gap-y-1 max-[699px]:py-1',
         EDGE_SHADOW[edge],
       )}
     >
@@ -126,13 +126,16 @@ const TurnBarShell: React.FC<{
         {sub && (
           <p
             data-testid="combat-turn-sub"
-            className="truncate text-xs text-muted-foreground [body.ir-table-look_&]:overflow-visible [body.ir-table-look_&]:whitespace-normal"
+            className="truncate text-xs max-[699px]:text-sm max-[699px]:leading-tight text-muted-foreground [body.ir-table-look_&]:overflow-visible [body.ir-table-look_&]:whitespace-normal"
           >
             {sub}
           </p>
         )}
         {next && (
-          <p data-testid="combat-turn-next" className="text-xs">
+          <p
+            data-testid="combat-turn-next"
+            className="text-xs max-[699px]:text-sm max-[699px]:leading-tight"
+          >
             {next}
           </p>
         )}
@@ -204,7 +207,7 @@ export const CombatTurnBar: React.FC<CombatTurnBarProps> = ({
             data-testid="combat-turn-pip"
             data-state={actor.state}
             className={cn(
-              'ir-tent-card inline-flex h-[30px] w-[30px] min-w-[30px] shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold [body.ir-table-look_&]:h-auto [body.ir-table-look_&]:w-[112px] [body.ir-table-look_&]:min-w-[112px] min-[700px]:[body.ir-table-look_&]:w-[92px] min-[700px]:[body.ir-table-look_&]:min-w-[92px] [body.ir-table-look_&]:flex-col [body.ir-table-look_&]:rounded [body.ir-table-look_&]:px-2 [body.ir-table-look_&]:py-1',
+              'ir-tent-card inline-flex h-[30px] w-[30px] min-w-[30px] shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold max-[699px]:text-sm max-[699px]:leading-tight [body.ir-table-look_&]:h-auto [body.ir-table-look_&]:w-[112px] [body.ir-table-look_&]:min-w-[112px] min-[700px]:[body.ir-table-look_&]:w-[92px] min-[700px]:[body.ir-table-look_&]:min-w-[92px] [body.ir-table-look_&]:flex-col [body.ir-table-look_&]:rounded [body.ir-table-look_&]:px-2 [body.ir-table-look_&]:py-1 max-[699px]:[body.ir-table-look_&]:py-0.5',
               actor.isPlayer ? 'ir-tent-card--player' : 'ir-tent-card--foe',
               actor.state === 'now' && 'ir-tent-card--current',
               actor.isPlayer ? 'border-infinite-gold' : 'border-infinite-teal',
@@ -230,7 +233,7 @@ export const CombatTurnBar: React.FC<CombatTurnBarProps> = ({
                 {actorIsDying(actor, actor.id === summary.active.id ? playerDown : false) ? (
                   <span
                     data-testid="combat-turn-dying"
-                    className="inline-flex max-w-full flex-wrap items-center justify-center gap-x-1 rounded bg-[#475569] px-0.5 py-0.5 text-xs font-bold leading-tight tracking-tight text-[#f1f5f9]"
+                    className="inline-flex max-w-full flex-wrap items-center justify-center gap-x-1 rounded bg-[#475569] px-0.5 py-0.5 text-xs font-bold leading-tight tracking-tight max-[699px]:text-sm text-[#f1f5f9]"
                   >
                     <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
                       <path
