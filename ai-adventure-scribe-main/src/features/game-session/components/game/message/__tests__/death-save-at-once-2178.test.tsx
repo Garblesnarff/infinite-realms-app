@@ -543,6 +543,13 @@ describe('a dying hero rolls at once (#2178)', () => {
       settlePrompt!({ d20: 9 });
     });
     await waitFor(() => expect(rollButton()).not.toBeNull());
+    expect(screen.getByText('Your last roll did not count. Roll again.')).toBeInTheDocument();
+    // A save that does not count is never told to the DM.
+    await settle(300);
+    expect(h.generateText).not.toHaveBeenCalled();
+    expect(messages.map((m) => m.text)).toContain(
+      'Your death save did not count. Roll again if it is still your turn.',
+    );
     // The control rolls again, and this save counts.
     onIntent = (intent) => (h.store.set(board('ape', HERO, 4)), saved(intent, SAVE));
     await act(async () => {
@@ -554,6 +561,9 @@ describe('a dying hero rolls at once (#2178)', () => {
     });
     await waitFor(() => expect(saves()).toHaveLength(2));
     await waitFor(() => expect(rollButton()).toBeNull());
+    await waitFor(() => expect(h.generateText).toHaveBeenCalledTimes(1));
+    await settle(300);
+    expect(h.generateText).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -578,6 +588,9 @@ describe('the fight summary never waits for the prose (#2178)', () => {
       h.store.set(board('hero', two));
     });
     await waitFor(() => expect(prompts).toHaveLength(1));
+    // The DM is asked nothing before the die is in.
+    await settle(300);
+    expect(h.generateText).not.toHaveBeenCalled();
     await act(async () => {
       settlePrompt!({ d20: 13 });
     });

@@ -247,6 +247,7 @@ export const DyingComposerSlot: React.FC<DyingComposerSlotProps> = ({
       isOwnTurn={isOwnTurn}
       promptOpen={promptOpen}
       onRoll={onRoll}
+      lastSaveNotCounted={retryFailedSend && Boolean(turnRef.current?.saveFailed)}
       waitingOn={waitingOn}
       autoRollSecondsLeft={autoRollSecondsLeft}
     />

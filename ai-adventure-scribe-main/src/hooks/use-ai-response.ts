@@ -35,7 +35,11 @@ import {
 import { shadowConfrontationWithoutCombatEntry } from '@/hooks/ai/confrontation-without-combat-entry-shadow';
 import { conversationHistoryFrom } from '@/hooks/ai/conversation-history';
 import { handleDmActionsAndTransitions } from '@/hooks/ai/dm-actions-handler';
-import { DYING_ACTION_REFUSED_NOTICE, dyingTurnDeclaration } from '@/hooks/ai/dying-turn';
+import {
+  DEATH_SAVE_NOT_COUNTED_NOTICE,
+  DYING_ACTION_REFUSED_NOTICE,
+  dyingTurnDeclaration,
+} from '@/hooks/ai/dying-turn';
 import { shadowFailedCheckHarm } from '@/hooks/ai/failed-check-harm-shadow';
 import { updateGamePhase, clampCombatIntentFlags } from '@/hooks/ai/game-phase-updater';
 import {
@@ -745,6 +749,27 @@ export const useAIResponse = (): {
           };
         }
 
+        // #2178: a save that did not count is not told. The dying panel has the Roll control back.
+        if (deathSaveTurn) {
+          const counted = await awaitPlayerInput(
+            deathSaveTurn.save.then(
+              () => true,
+              () => false,
+            ),
+          );
+          if (!counted) {
+            closeDeathSaveTurn(deathSaveTurn.actionId);
+            return {
+              text: '',
+              sender: 'dm',
+              timestamp: new Date().toISOString(),
+              context: { emotion: 'neutral', intent: 'response' },
+              localNotice: DEATH_SAVE_NOT_COUNTED_NOTICE,
+              localNotices: [{ text: DEATH_SAVE_NOT_COUNTED_NOTICE, persist: true }],
+            };
+          }
+        }
+
         setCombatTurnUiState(
           combatTurnUiStateForEncounter(activeEncounter, isInCombat, characterId, 'running'),
         );
@@ -1338,7 +1363,7 @@ export const useAIResponse = (): {
         }).finally(() => window.removeEventListener('session-engine-rows', collectEngineRows));
         if (deathSaveTurn) {
           // Its rows can have arrived before this turn listened, so they are read from the save.
-          const saved = (await deathSaveTurn.save.catch(() => null))?.execution.result as
+          const saved = (await deathSaveTurn.save).execution.result as
             | { engineRows?: Array<{ text: string; round?: number }> }
             | undefined;
           turnEngineRows.splice(0, turnEngineRows.length, ...(saved?.engineRows ?? []));
