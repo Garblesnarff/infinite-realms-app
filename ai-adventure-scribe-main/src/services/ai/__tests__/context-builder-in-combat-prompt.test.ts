@@ -110,6 +110,17 @@ describe('the prompt outside combat (#2400)', () => {
     );
   });
 
+  it('tells the DM that a purchase has a gold line beside the item line (#2136)', () => {
+    const outside = ContextBuilderPrompts.buildResponseStructureSection({ inCombat: false });
+    const field = outside.split('<story_items_field>')[1].split('</story_items_field>')[0];
+    expect(field).toContain('Gold is an item named "gold pieces"');
+    expect(field).toContain('"gain" the thing and "lose" its\nprice in "gold pieces"');
+    // The server applies `items` out of combat only.
+    expect(ContextBuilderPrompts.buildResponseStructureSection({ inCombat: true })).not.toContain(
+      'gold pieces',
+    );
+  });
+
   it('sends the out-of-combat variants when no combat was detected', async () => {
     vi.spyOn(ContextBuilderPrompts, 'buildGameContextSection').mockResolvedValue('<game_context/>');
     const prompt = await ContextBuilder.build({
@@ -161,6 +172,7 @@ describe('the prompt outside combat (#2400)', () => {
    * #1020 leaves the default hash untouched — the campaign-ending field is gated to one-shot
    * campaigns — and pins the one-shot variant's hash separately below.
    * #1704 re-pinned the rules-of-play hash after adding the NPC-attack / accepted-challenge rule.
+   * #2136 re-pinned both response-structure hashes after adding the gold line to the items field.
    */
   it('keeps the byte-identical sections it had before the combat variants existed', () => {
     const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -169,12 +181,12 @@ describe('the prompt outside combat (#2400)', () => {
       '73322ee368837c421972c3fed29b61684473aa80e465710b2bd84c24142b6e6b',
     );
     expect(sha256(ContextBuilderPrompts.buildResponseStructureSection())).toBe(
-      'e34003b21b67a589eb91f56a89f6b257d244930f1749bb7c16091f25373bcd9b',
+      'f9a0e9e63a24dc84b3bbf1e15d9464f6df8b7825cacb2aafed627d1844ec5a0d',
     );
     // #1020: the one-shot variant (campaign-ending field taught) is pinned too.
     expect(
       sha256(ContextBuilderPrompts.buildResponseStructureSection({ oneShotCampaign: true })),
-    ).toBe('cd986ca326cfe569f2e9e707fa644797559dda16346348745ff7924c04690230');
+    ).toBe('657d591bc3eaf54991d80c6720c71b41d522b17ba086c44584a82312093b20bd');
     expect(sha256(ContextBuilderPrompts.buildFinalRemindersSection())).toBe(
       'f73f18110ce03c6aca6e4a04932ba834ce476d71c27392f86d1b4b81221fada2',
     );
