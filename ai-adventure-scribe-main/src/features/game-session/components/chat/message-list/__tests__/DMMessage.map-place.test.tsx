@@ -215,6 +215,18 @@ describe('#1953 item 4: the newest scene band follows the hero on the story map'
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
+  it('#2135: a reply that stops being the newest does not set its own place behind the next', async () => {
+    vi.mocked(fetchWithAuth).mockImplementation(() => new Promise<Response>(() => {}));
+    act(() => setSessionStoryMapCampaign(CAMPAIGN, HERO));
+    const view = render(scene(dm('dm-first', lookAround, true)));
+    await settle();
+    await settle();
+    setSceneBackground.mockClear();
+    view.rerender(scene(dm('dm-first', lookAround, false)));
+    await settle();
+    expect(setSceneBackground).not.toHaveBeenCalled();
+  });
+
   it('a map that arrives after mount moves the band to the hero, with no old label left', async () => {
     // GameMainContent sets the session map in an effect, after the chat below it has mounted.
     render(scene(dm('dm-late', lookAround, true)));

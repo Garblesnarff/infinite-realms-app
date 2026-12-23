@@ -115,6 +115,8 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
     const { getAsset, assets } = useCampaignAssetsContext();
     const { setSceneBackground, lastSceneArtUrl, lastSceneArtName } = useSceneBackground();
     const hasSetBackgroundRef = useRef(false);
+    // #2135: a reply that was the newest does not set the background again when a newer one lands.
+    const wasLatestRef = useRef(false);
     // The generated image URL that failed to load, so the Illustrate control comes back.
     const [brokenImageUrl, setBrokenImageUrl] = React.useState<string | null>(null);
 
@@ -235,6 +237,8 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
       if (!isLastInGroup || (!mapPlaceName && hasSetBackgroundRef.current)) {
         return;
       }
+      if (isLatestDmMessage) wasLatestRef.current = true;
+      else if (wasLatestRef.current) return;
 
       // The DM rarely tags a place, but names it in the prose or sets an
       // official context location. Those become candidates after the tags; a
@@ -276,7 +280,14 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
         setSceneBackground(null, null, null);
         hasSetBackgroundRef.current = true;
       }
-    }, [backgroundTags, getAsset, setSceneBackground, isLastInGroup, mapPlaceName]);
+    }, [
+      backgroundTags,
+      getAsset,
+      setSceneBackground,
+      isLastInGroup,
+      isLatestDmMessage,
+      mapPlaceName,
+    ]);
 
     // Don't render if content is empty after removing roll requests — unless the
     // engine still has a fact to show as a chip.
