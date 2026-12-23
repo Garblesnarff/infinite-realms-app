@@ -482,6 +482,7 @@ describe('CampaignDetailPage premise taken from the overview (#2083)', () => {
     ['the whole first paragraph', FIRST],
     ['a premise the ingest cut at a sentence', 'The Eternal Feast is a legendary restaurant.'],
     ['a premise the ingest cut at a word', 'The Eternal Feast is a legendary…'],
+    ['a premise with a space before the dots', 'The Eternal Feast is a legendary ...'],
   ])('shows the story one time when the premise is %s', (_name, premise) => {
     state.campaign = campaign({ premise, overview });
     const { container } = renderPage();

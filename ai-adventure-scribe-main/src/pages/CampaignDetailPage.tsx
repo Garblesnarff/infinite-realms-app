@@ -672,8 +672,8 @@ const CampaignDetailPage: React.FC = () => {
   const comparable = (text: string): string =>
     text
       .replace(/\s+/g, ' ')
-      .replace(/(\.{3}|…)$/, '')
-      .trim();
+      .trim()
+      .replace(/ ?(\.{3}|…)$/, '');
   const storyRepeatsPremise =
     Boolean(premise) && comparable(overviewFull).startsWith(comparable(premise));
   const hasStory = Boolean(premise || overviewStory);

@@ -56,6 +56,8 @@ describe('the own-campaign story (#2083)', () => {
     ['a plain premise', FIRST],
     ['a typed story with a bold label of its own', `**Warning:** the doors bite.\n\n${FIRST}`],
     ['a number sign inside a line', 'Table #4 sends the soup back.'],
+    ['typed text with a later heading', `${FIRST}\n\n## Act II\n\nThey run.`],
+    ['a typed tone line', `**Tone:** dark\n\n${FIRST}`],
     ['a long typed story', `${FIRST} `.repeat(40).trim()],
   ])('leaves %s as typed', (_name, text) => {
     expect(shown(text)).toBe(text);
