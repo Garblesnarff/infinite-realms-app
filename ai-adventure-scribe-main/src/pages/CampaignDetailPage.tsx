@@ -667,6 +667,15 @@ const CampaignDetailPage: React.FC = () => {
   } else if (overviewPreview) {
     overviewStory = collapsedStory(overviewPreview);
   }
+  // #2083: with no Core Premise line the ingest takes the premise from the overview's first
+  // paragraph (The Eternal Feast), so the story already starts with it. Show it one time.
+  const comparable = (text: string): string =>
+    text
+      .replace(/\s+/g, ' ')
+      .replace(/(\.{3}|…)$/, '')
+      .trim();
+  const storyRepeatsPremise =
+    Boolean(premise) && comparable(overviewFull).startsWith(comparable(premise));
   const hasStory = Boolean(premise || overviewStory);
 
   return (
@@ -778,7 +787,7 @@ const CampaignDetailPage: React.FC = () => {
               The story
             </h2>
             <div className="mt-3 space-y-4 text-muted-foreground leading-relaxed">
-              {premise && <p className="whitespace-pre-line">{premise}</p>}
+              {premise && !storyRepeatsPremise && <p className="whitespace-pre-line">{premise}</p>}
               {overviewStory && <p className="whitespace-pre-line">{overviewStory}</p>}
             </div>
             {/* With no overview text the premise is the whole story: nothing more to show. */}

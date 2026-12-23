@@ -473,6 +473,23 @@ describe('CampaignDetailPage one title, one difficulty, one level range (#2083)'
   });
 });
 
+describe('CampaignDetailPage premise taken from the overview (#2083)', () => {
+  // The Eternal Feast has no Core Premise line, so the ingest's premise is its first paragraph.
+  const FIRST = 'The Eternal Feast is a legendary restaurant. The party are the new staff.';
+  const overview = `# The Eternal Feast\n## "A Restaurant"\n\n### Campaign Overview\n\n${FIRST}\n\nThe old owner vanished.`;
+
+  it.each([
+    ['the whole first paragraph', FIRST],
+    ['a premise the ingest cut at a sentence', 'The Eternal Feast is a legendary restaurant.'],
+    ['a premise the ingest cut at a word', 'The Eternal Feast is a legendary…'],
+  ])('shows the story one time when the premise is %s', (_name, premise) => {
+    state.campaign = campaign({ premise, overview });
+    const { container } = renderPage();
+    expect(container.textContent?.split('The Eternal Feast is a legendary')).toHaveLength(2);
+    expect(container.textContent).toContain('The old owner vanished.');
+  });
+});
+
 describe('CampaignDetailPage difficulty chip and hard-campaign note (#1432 item 2)', () => {
   // Fixtures follow the real producer: mapCampaignRow in
   // use-starter-campaigns maps `difficulty` straight off the DB row, so the

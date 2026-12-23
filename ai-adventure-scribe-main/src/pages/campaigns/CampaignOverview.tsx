@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/contexts/AuthContext';
 import { wholePremise } from '@/pages/campaign-story-preview';
 import { userDataApi } from '@/services/user-data-api';
+import { previewCampaignOverview } from '@/utils/campaign/preview-campaign-overview';
 
 interface CampaignOverviewProps {
   campaign?: {
@@ -23,6 +24,16 @@ interface CampaignOverviewProps {
     background_image?: string | null;
   } | null;
   onStartNewSession?: () => void;
+}
+
+// #2083: a heading or a bible header line. Only such a text goes through the public page's
+// cleaner; a story the player typed is shown as typed.
+const BIBLE_MARKDOWN =
+  /^(#{1,6}\s|\*\*(Campaign Type|Genre|Tone|Difficulty|Player Level Range|Estimated Length|Core Premise)\b)/im;
+
+function storyText(description: string): string {
+  if (!BIBLE_MARKDOWN.test(description)) return wholePremise(description);
+  return previewCampaignOverview(description, Number.POSITIVE_INFINITY, { keepCorePremise: true });
 }
 
 // Session expiry times
@@ -148,7 +159,7 @@ const CampaignOverview: React.FC<CampaignOverviewProps> = ({ campaign, onStartNe
 
             <div className="prose prose-lg max-w-none">
               <p className="text-foreground leading-relaxed whitespace-pre-line text-base sm:text-lg">
-                {(campaign.description && wholePremise(campaign.description)) ||
+                {(campaign.description && storyText(campaign.description)) ||
                   'No description provided yet. The journey awaits...'}
               </p>
             </div>
