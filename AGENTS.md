@@ -4,7 +4,7 @@ These rules apply to every AI session — Claude Code (local, Hetzner, cloud), C
 
 **Canonical file:** `ai-adventure-scribe-main/AGENTS.md` (this file). A copy lives at the repository root so tools that only load `/AGENTS.md` still see the rules. Keep both in lockstep. Do not replace this file with a symlink to `CLAUDE.md`. `CLAUDE.md` is Claude-specific context only.
 
-Order in this file: worker rules (§1–§13); Hetzner (ops) rules; Playtest rules; pre-merge check procedure (#2056); deploy-ordering note (#229).
+Order in this file: worker rules (§1–§15); Hetzner (ops) rules; Playtest rules; pre-merge check procedure (#2056); deploy-ordering note (#229).
 
 Authored monster attack lines (name, reach, and range) are in `docs/content/stat-block-format.md` at the repository root. That file is the copy content authors should read. The comment on `labelPattern` in `ai-adventure-scribe-main/server-bun/src/services/combat/authored-stat-block-parser.ts` is not a substitute.
 
@@ -138,6 +138,24 @@ Only make the changes the issue asks for or that are clearly needed to make them
 ## 13. Finish the task, then stop
 
 Rob often pastes a task and walks away. A turn that ends with a summary, a list of options, or an offer to wait is a stopped task, not a finished one. Put status in the same message as your next action and carry on. Wait for background commands to finish before calling anything done. Stop only when: the task is done and reported; a decision only Rob can make is needed (say exactly what you need); a prod change needs Rob's line; or you are blocked by something outside the repo. When you stop, the last line says which of those four it is.
+
+## 14. How much to check
+
+Pick the level from the change, not from habit. Check for Risky first. When a PR is open and has no conflict, CI runs the jobs that its changed paths need, in about 3 minutes. Let that run be the wide check; do not run the full suite locally as well.
+
+- **Risky** (migration, money, auth, owner filtering or secrets (§4), deleting data, prod data, deploy or host scripts, the DM request, combat rules, a bug that is hard to reproduce): check as much as you need, and say in the PR what you checked. Size does not matter: one changed line can be risky.
+- **Small** (not Risky; copy, style or one value; 20 changed source lines or fewer): run the tests for the changed files once, push, and let CI do the rest. No benchmark, no second run of a passing test, no comparison with main.
+- **Normal:** also show once that each new test fails without the change. The baseline in §3 may be the CI run of the exact `main` commit your branch is based on, if the job you compare ran there and was not skipped. If it did not, run that baseline locally one time.
+
+**Try to break your own rule before the first push.** When a change reads names, prose, bible text or lists, feed it five hostile inputs taken from real content: empty, very long, two matches at once, an ordinary word that is also a name, and a shape the issue did not mention. Put the five and their results in the PR body. Between 2026-12-08 and 12-22, 38 of 159 PRs came back with a FIX, about half of them for an input the author had not tried, and a FIX round took a median of 8.9 hours. Example: #2148, where "Fig trees line the bank." showed the portrait of Little Fig.
+
+## 15. Work that a player sees
+
+- **One PR for each screen.** Put every open row of your issue that touches the same screen or component into one PR. Do not open one PR for each row. Leave out a row that another open PR already holds (§5), and name that PR. #1973 became 21 PRs. #2152 and #2154 changed the same map files for two issues and conflicted. Split only when a row is risky (§14) or waits on something else.
+- **Look at it.** Take a screenshot of the finished screen at the sizes the issue names; for the game screen use at least 390x844, 360x740 and 1440x900.
+- **Fresh eyes.** Give a new subagent only the screenshots, who the screen is for, and what it is judged on. In Claude Code use the `fresh-eyes` agent; in another tool, paste the text of `.claude/agents/fresh-eyes.md` into a new agent. Do not tell it what you changed. Check each claim, fix the true ones that your change caused or that your issue names, and list the rest in the PR (§12). Two rounds at most.
+- Skip the fresh-eyes step for a Small change (§14).
+- The PR body gets one line: `Fresh eyes: <rounds> rounds, fixed <what>, still weak <what>`.
 
 ---
 
