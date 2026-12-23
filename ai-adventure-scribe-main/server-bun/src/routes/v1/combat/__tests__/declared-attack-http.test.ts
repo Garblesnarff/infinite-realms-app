@@ -60,6 +60,8 @@ const app = createRequestPipelineApp().use(
     getActiveEncounter: async () => liveEncounter,
     // #1755: no story map place in these sessions; the stub keeps the gate off the database.
     placeFightRecipe: async () => null,
+    // #2139: the roster stub already drops the dead; this keeps the gate off the database.
+    deadActorCheck: async () => () => false,
   }),
 );
 
