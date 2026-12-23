@@ -2038,21 +2038,28 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           try {
             const { namesOtherListedPlace, namesUnlistedPlace } =
               await import('../../services/story-map/story-map-missing-place.js');
-            const { loadMapPlaceNames } =
-              await import('../../services/story-map/story-map-service.js');
             const narration = typeof envelope.text === 'string' ? envelope.text : '';
+            // The extra map read has its own catch, so a failure there keeps the count.
+            let unlisted: boolean | null = false;
+            if (castSessionId) {
+              try {
+                const { loadMapPlaceNames } =
+                  await import('../../services/story-map/story-map-service.js');
+                unlisted = namesUnlistedPlace(
+                  storyMapDirective,
+                  narration,
+                  await loadMapPlaceNames(castSessionId, user!.userId),
+                );
+              } catch {
+                unlisted = null;
+              }
+            }
             logger.info({
               msg: 'DM_STORY_MAP_PLACE_MISSING',
               sessionId: castSessionId ?? null,
               rollRequested,
               namesOtherPlace: namesOtherListedPlace(storyMapDirective, narration),
-              namesUnlistedPlace:
-                !!castSessionId &&
-                namesUnlistedPlace(
-                  storyMapDirective,
-                  narration,
-                  await loadMapPlaceNames(castSessionId, user!.userId),
-                ),
+              namesUnlistedPlace: unlisted,
             });
           } catch (error) {
             logger.warn({
