@@ -1,0 +1,53 @@
+import { describe, expect, test } from 'bun:test';
+
+import {
+  contradictsLedgerDeath,
+  deadPersonSpellings,
+  withoutRevivingSentences,
+} from '../narrative/ledger-death-rule.js';
+
+const DEAD = ['dutch pellam', 'aldous crane'];
+
+describe('ledger death rule (#2177)', () => {
+  test.each([
+    'Dutch Pellam, the victor of the duel, is alive and wounded',
+    'Dutch is grinning; not a killing blow.',
+    'The victor is Dutch Pellam.',
+    'Aldous Crane, present at the gate of the arena',
+    'Aldous Crane dodges the greatsword with ease',
+  ])('contradicts: %s', (content) => {
+    expect(contradictsLedgerDeath(content, DEAD)).toBe(true);
+  });
+
+  test.each([
+    '',
+    'Aldous Crane, the Marshal of the Ring, has died',
+    "Aldous Crane's remark about finishing the duel quickly",
+    "Aldous Crane's warning to Brisa Tolland about the consequences",
+    'Brisa Tolland stands over Dutch Pellam',
+    'Dutch Pellam fell; Merrit was the victor.',
+    "Dutch Pellam fell to Aldous's blade, and the victor bowed.",
+    'Dutch Pellam is in the ground now.',
+    'Dutch Pellam was present at his burial.',
+    'Dutch Pellam lies still while the crowd waits',
+    'Merrit mourns Dutch Pellam and Aldous Crane, who stood here',
+    'I lower my greatsword, check Dutch, and look to Merrit',
+    'The dutch oven sits on the fire',
+    `Brisa Tolland walks to the gate. ${'The crowd cheers. '.repeat(2000)}`,
+  ])('agrees: %s', (content) => {
+    expect(contradictsLedgerDeath(content, DEAD)).toBe(false);
+  });
+
+  test('a creature or a job is not one person', () => {
+    for (const name of ['goblin 2', 'giant rat', 'bandit', 'guard', 'the figure']) {
+      expect(deadPersonSpellings(name)).toEqual([]);
+    }
+    expect(deadPersonSpellings('Old Mother Cairn')).toEqual(['old mother cairn', 'cairn']);
+  });
+
+  test('a summary keeps its other sentences', () => {
+    expect(withoutRevivingSentences('The party won. Dutch Pellam waits at the gate.', DEAD)).toBe(
+      'The party won.',
+    );
+  });
+});
