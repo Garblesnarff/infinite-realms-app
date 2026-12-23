@@ -373,7 +373,7 @@ const HIT = {
   targetIsConscious: true,
 };
 const WORDS = 'I hit the ape with my quarterstaff.';
-const STANDS = "The result stands. The DM's telling did not arrive.";
+const STANDS = "The result stands. The DM's story for it did not arrive.";
 const swing = async () =>
   say('You swing.', [act_('attack', { target_ids: [APE], weapon_id: 'quarterstaff' })]);
 const requests = () => h.generateText.mock.calls.map(([request]: any) => JSON.stringify(request));
@@ -411,7 +411,7 @@ describe('#2160 the narration fails after the engine resolved the attack', () =>
     failTelling();
     await send();
 
-    expect(handler.sendError).toBe(`${STANDS} Retry asks for the telling only.`);
+    expect(handler.sendError).toBe(`${STANDS} Retry asks for the story only.`);
     expect(messages.map((m) => m.text).join('\n')).not.toMatch(/send(ing)? your message again/i);
     expect(engineRows()).toHaveLength(1);
     expect(engineRows()[0].context.engineCards.length).toBeGreaterThan(0);

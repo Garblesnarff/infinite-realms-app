@@ -97,8 +97,8 @@ export const DM_NETWORK_ERROR_MESSAGE = 'The connection was lost. Your message i
 export const DM_PROCESSING_ERROR_MESSAGE =
   'The DM could not finish this turn. Your message is still here. Retry to continue.';
 /** #2160: the engine resolved the turn and only the DM's telling of it is missing. */
-export const UNTOLD_TURN_MESSAGE = "The result stands. The DM's telling did not arrive.";
-export const UNTOLD_TURN_RETRY_MESSAGE = `${UNTOLD_TURN_MESSAGE} Retry asks for the telling only.`;
+export const UNTOLD_TURN_MESSAGE = "The result stands. The DM's story for it did not arrive.";
+export const UNTOLD_TURN_RETRY_MESSAGE = `${UNTOLD_TURN_MESSAGE} Retry asks for the story only.`;
 // #350: a provider key/credit limit. Same words as the server's degraded text.
 export const DM_KEY_LIMIT_MESSAGE =
   'The Dungeon Master is unavailable right now. Your turn was not lost; try again in a few minutes.';

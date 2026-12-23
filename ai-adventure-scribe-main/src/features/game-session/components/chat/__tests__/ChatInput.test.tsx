@@ -184,7 +184,7 @@ describe('ChatInput', () => {
       <ChatInput
         onSendMessage={vi.fn()}
         isDisabled={false}
-        sendError="The result stands. The DM's telling did not arrive."
+        sendError="The result stands. The DM's story for it did not arrive."
         onRetry={onRetry}
       />,
     );
