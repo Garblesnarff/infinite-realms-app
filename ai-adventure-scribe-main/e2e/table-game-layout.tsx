@@ -68,8 +68,34 @@ story.push(
     },
   },
 );
+// ?long=true (#2132): a DM reply of about 1,400 characters with four options is the newest row, and
+// `window.arriveDmReply()` makes a second one arrive, as a finished turn does.
+const PARAGRAPH =
+  'The lantern throws a long yellow light across the flooded hall, and every step sends slow rings over the black water. Ines wades beside you with her blade low, counting the doors under her breath. ';
+const longReply = (opening: string): string =>
+  [
+    opening,
+    PARAGRAPH + PARAGRAPH,
+    PARAGRAPH + PARAGRAPH,
+    PARAGRAPH + PARAGRAPH,
+    'The last door waits.',
+  ]
+    .join('\n\n')
+    .concat(
+      '\n\nA. **Open the door**, and keep the lantern high.\nB. **Listen first**, with an ear to the wood.\nC. **Search the water**, for whatever sank here.\nD. **Turn back**, and try the stair.',
+    );
+const dmRow = (id: number, message: string): (typeof story)[number] => ({
+  id: `message-long-${id}`,
+  speaker_type: 'dm',
+  message,
+  timestamp: `2026-11-05T00:01:0${id}.000Z`,
+  sequence_number: 20 + id,
+  context: {},
+});
+if (params.get('long') === 'true')
+  story.push(dmRow(1, longReply('FIRSTLINE-ONE the water is cold.')));
 userDataApi.listSessionMessages = async () => ({
-  messages: story,
+  messages: story.map((row) => ({ ...row })),
   total: story.length,
   hasMore: false,
 });
@@ -162,6 +188,25 @@ function Fixture(): React.JSX.Element {
         portraitUrl: null,
         controller: 'ai',
       })),
+    });
+  }, [queryClient]);
+  React.useEffect(() => {
+    Object.assign(window, {
+      arriveDmReply: async () => {
+        story.push(
+          {
+            ...dmRow(2, 'I open the door.'),
+            speaker_type: 'player',
+          },
+          dmRow(3, longReply('FIRSTLINE-TWO the door swings inward.')),
+        );
+        await queryClient.invalidateQueries({ queryKey: ['messages'] });
+      },
+      // An engine line by itself, as an enemy turn or an initiative result arrives.
+      arriveEngineLine: async () => {
+        story.push({ ...dmRow(4, 'Initiative is rolled.'), speaker_type: 'system' });
+        await queryClient.invalidateQueries({ queryKey: ['messages'] });
+      },
     });
   }, [queryClient]);
   const { requestDiceRoll } = useGame();

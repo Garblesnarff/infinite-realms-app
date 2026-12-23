@@ -129,7 +129,7 @@ body.ir-table-look .ir-candle::before {
   animation: ir-table-flame 1.7s ease-in-out infinite alternate;
 }
 body.ir-table-look .ir-ink-reveal {
-  animation: ir-table-ink 2.2s steps(40) both;
+  animation: ir-table-ink 0.4s ease-out both;
 }
 @keyframes ir-table-pulse {
   50% {
@@ -141,12 +141,14 @@ body.ir-table-look .ir-ink-reveal {
     transform: rotate(6deg);
   }
 }
+/* #2132: a fade, not a left-to-right wipe, which cut every line mid-word while it ran and
+   left the page blank when it began. */
 @keyframes ir-table-ink {
   from {
-    clip-path: inset(0 100% 0 0);
+    opacity: 0.4;
   }
   to {
-    clip-path: inset(0);
+    opacity: 1;
   }
 }
 @media (prefers-reduced-motion: reduce) {

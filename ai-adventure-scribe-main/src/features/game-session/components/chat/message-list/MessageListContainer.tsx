@@ -6,6 +6,7 @@ import { RollAutoCountdown } from './RollAutoCountdown';
 import { useLiveDmFallbackPush } from './use-live-dm-fallback-push';
 import { useMessageDiceRolls } from './use-message-dice-rolls';
 import { usePendingDmRollRecovery } from './use-pending-dm-roll-recovery';
+import { newestReplyTop } from './useScrollBehavior';
 import { isPlayerChatBubble } from './utils/player-chat-bubble';
 import {
   rosterEntryForParticipant,
@@ -40,6 +41,9 @@ import {
   previousEngineDividerKeys,
 } from '@/utils/combat-engine-blocks';
 import { withheldDmRollReplies } from '@/utils/dm-roll-recovery';
+
+// #2132: text within this distance of the bottom counts as seen.
+const MORE_BELOW_PX = 24;
 
 interface MessageListContainerProps {
   retryInFlight?: boolean;
@@ -185,9 +189,52 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
         return;
       }
       if (newestKey !== null && newestKey !== prevKey && scrolledUpRef.current) {
-        setShowNewMessagePill(true);
+        // #2132: a player held on the newest reply's first line has not scrolled away. The
+        // stream is already placed (useScrollBehavior, a layout effect) when this runs.
+        const el = messagesRef.current;
+        const top = el ? newestReplyTop(el) : null;
+        const onReply =
+          !!el &&
+          top !== null &&
+          Math.abs(el.scrollTop - Math.min(top, el.scrollHeight - el.clientHeight)) <= 2;
+        setShowNewMessagePill(!onReply);
       }
-    }, [messages]);
+    }, [messages, messagesRef]);
+
+    // #2132: a reply held at its first line can leave text and choices under the fold.
+    const [hasMoreBelow, setHasMoreBelow] = useState(false);
+    useEffect(() => {
+      const el = messagesRef.current;
+      if (!el) return;
+      const check = (): void =>
+        setHasMoreBelow(el.scrollHeight - el.scrollTop - el.clientHeight > MORE_BELOW_PX);
+      check();
+      el.addEventListener('scroll', check, { passive: true });
+      // Choices load after the reply, and the box shrinks when the roll tray opens.
+      const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(check);
+      const added = typeof MutationObserver === 'undefined' ? null : new MutationObserver(check);
+      resized?.observe(el);
+      added?.observe(el, { childList: true, subtree: true });
+      return () => {
+        el.removeEventListener('scroll', check);
+        resized?.disconnect();
+        added?.disconnect();
+      };
+    }, [messagesRef, messages]);
+
+    // One page at a time, so no text is skipped on the way down.
+    const scrollDownAPage = (): void => {
+      const el = messagesRef.current;
+      if (!el) return;
+      const reduced =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollTo({
+        top: el.scrollTop + el.clientHeight * 0.8,
+        behavior: reduced ? 'auto' : 'smooth',
+      });
+    };
 
     const scrollToNewest = (): void => {
       const el = messagesRef.current;
@@ -196,7 +243,9 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
         typeof window !== 'undefined' &&
         typeof window.matchMedia === 'function' &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      el.scrollTo({ top: el.scrollHeight, behavior: reduced ? 'auto' : 'smooth' });
+      // #2132: a new reply is read from its first line.
+      const top = newestReplyTop(el) ?? el.scrollHeight;
+      el.scrollTo({ top, behavior: reduced ? 'auto' : 'smooth' });
       setShowNewMessagePill(false);
     };
 
@@ -495,6 +544,20 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
             </button>
           </div>
         )}
+
+        {/* #2132: always in the stream, with no height. A new child would make the scroll hook
+            pin the bottom again, under a player who has just scrolled up. */}
+        <div className="pointer-events-none sticky bottom-4 z-10 !mt-0 flex h-0 items-end justify-center">
+          {hasMoreBelow && !showNewMessagePill && (
+            <button
+              type="button"
+              onClick={scrollDownAPage}
+              className="pointer-events-auto rounded-full border border-white/10 bg-infinite-dark-lighter px-3 py-1 text-xs font-medium text-infinite-gold shadow-lg"
+            >
+              More below ↓
+            </button>
+          )}
+        </div>
       </>
     );
   },

@@ -271,7 +271,9 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
       return null;
     }
     const exceedsClampThreshold = charCount > 800 || paragraphCount > 4;
-    const shouldClamp = exceedsClampThreshold && !isExpanded;
+    // #2132: the newest reply is never folded; it folds once a newer one arrives.
+    const canClamp = exceedsClampThreshold && !isLatestDmMessage;
+    const shouldClamp = canClamp && !isExpanded;
 
     // #88: narration uses the ir-narr token (EB Garamond, italic per ticket 3).
     // `dm-narrative` stays alongside it: the #464 display path (FallenStoryLog's
@@ -368,6 +370,7 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
         )}
         <article
           aria-label="Dungeon Master message"
+          data-latest-reply={isLatestDmMessage || undefined}
           className={cn(
             'ir-parchment message-bubble dm-bubble relative overflow-hidden rounded-2xl rounded-tl-[4px] border border-white/10 bg-infinite-dark-lighter',
             'px-[18px] py-3.5 max-w-[72ch] transition-all duration-300',
@@ -394,7 +397,7 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
             </div>
           )}
 
-          {exceedsClampThreshold && (
+          {canClamp && (
             <div className="mt-4 flex justify-end">
               <Button
                 size="sm"

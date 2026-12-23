@@ -519,3 +519,165 @@ for (const [width, height] of [
     await expect(composer).toHaveValue('');
   });
 }
+
+// #2132: the newest DM reply is read from its first line, is never folded or cut, and the panel
+// is never blank. `?long=true` gives a reply of about 1,400 characters with four lettered
+// options; `window.arriveDmReply()` makes a second one arrive.
+for (const size of [
+  { width: 1920, height: 959 },
+  { width: 1280, height: 720 },
+]) {
+  test.describe(`story column at ${size.width}x${size.height}`, () => {
+    test.use({ viewport: size });
+
+    const replies = (page: Page) => page.getByRole('article', { name: 'Dungeon Master message' });
+
+    async function open(page: Page): Promise<void> {
+      await stubSession(page);
+      await page.goto(`${layoutUrl}/e2e/table-game-layout.html?long=true`);
+      await expect(replies(page).last()).toContainText('FIRSTLINE-ONE', { timeout: 150_000 });
+      await waitForAppFonts(page);
+    }
+
+    async function arrive(page: Page): Promise<void> {
+      await page.evaluate(() =>
+        (window as unknown as { arriveDmReply: () => Promise<void> }).arriveDmReply(),
+      );
+      await expect(replies(page).last()).toContainText('FIRSTLINE-TWO');
+    }
+
+    /** Where the newest reply's first line sits against the story log. */
+    const firstLine = (page: Page) =>
+      replies(page)
+        .last()
+        .evaluate((article) => {
+          const log = article.closest('[role="log"]')!.getBoundingClientRect();
+          const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
+          let node = walker.nextNode();
+          while (node && !node.textContent!.includes('FIRSTLINE')) node = walker.nextNode();
+          const range = document.createRange();
+          range.selectNodeContents(node!);
+          const line = range.getClientRects()[0];
+          return { belowTop: line.top - log.top, aboveBottom: log.bottom - line.bottom };
+        });
+
+    async function expectFirstLineInView(page: Page): Promise<void> {
+      await expect(async () => {
+        const line = await firstLine(page);
+        expect(
+          line.belowTop,
+          JSON.stringify(line) +
+            (await page
+              .getByRole('log')
+              .evaluate(
+                (l) => ' st=' + l.scrollTop + ' sh=' + l.scrollHeight + ' ch=' + l.clientHeight,
+              )),
+        ).toBeGreaterThanOrEqual(0);
+        expect(line.aboveBottom, JSON.stringify(line)).toBeGreaterThanOrEqual(0);
+      }).toPass({ timeout: 10_000 });
+    }
+
+    test('a reply lands on its first line, and so does the next one', async ({ page }) => {
+      await open(page);
+      await expectFirstLineInView(page);
+      await arrive(page);
+      await expectFirstLineInView(page);
+      // Options load late and grow the stream; the view must not move off the first line.
+      await expect(page.getByRole('button', { name: /Listen first/ }).last()).toBeVisible({
+        timeout: 20_000,
+      });
+      await expectFirstLineInView(page);
+    });
+
+    test('the newest reply is not folded, and the older one is', async ({ page }) => {
+      await open(page);
+      await expect(replies(page).last().getByRole('button', { name: 'Read more' })).toHaveCount(0);
+      await expect(replies(page).last().locator('.clamp-fade')).toHaveCount(0);
+      await arrive(page);
+      await expect(replies(page).last().getByRole('button', { name: 'Read more' })).toHaveCount(0);
+      await expect(replies(page).last().locator('.clamp-fade')).toHaveCount(0);
+      await expect(
+        replies(page)
+          .filter({ hasText: 'FIRSTLINE-ONE' })
+          .getByRole('button', { name: 'Read more' }),
+      ).toHaveCount(1);
+    });
+
+    test('the text is not wiped in, so no line is cut and no page is blank', async ({ page }) => {
+      await open(page);
+      await arrive(page);
+      const narrative = replies(page).last().locator('.dm-narrative');
+      expect(await narrative.evaluate((node) => getComputedStyle(node).clipPath)).toBe('none');
+    });
+
+    test('one column scrolls, to the end of the reply and each option', async ({ page }) => {
+      await open(page);
+      await arrive(page);
+      const option = page.getByRole('button', { name: /Listen first/ }).last();
+      await expect(option).toBeVisible({ timeout: 20_000 });
+      const nested = await page
+        .getByRole('log')
+        .evaluate(
+          (log) =>
+            [...log.querySelectorAll('*')].filter(
+              (node) =>
+                ['auto', 'scroll'].includes(getComputedStyle(node).overflowY) &&
+                node.scrollHeight > node.clientHeight,
+            ).length,
+        );
+      expect(nested).toBe(0);
+      // No scripted scrolling: the player follows the mark down to the end, then wheels back up.
+      // Every choice is wholly inside the log at some step (with the voice notice up, the three
+      // are taller than the log together).
+      const names = [/Open the door/, /Listen first/, /Search the water/];
+      const seen = new Set<number>();
+      const lookForChoices = async (): Promise<void> => {
+        for (const [index, name] of names.entries()) {
+          const whole = await page
+            .getByRole('button', { name })
+            .last()
+            .evaluate((node) => {
+              const log = node.closest('[role="log"]')!.getBoundingClientRect();
+              const box = node.getBoundingClientRect();
+              return (
+                box.top >= log.top - 1 &&
+                box.bottom <= log.bottom + 1 &&
+                node.scrollHeight - node.clientHeight < 2
+              );
+            });
+          if (whole) seen.add(index);
+        }
+      };
+      const more = page.getByRole('button', { name: 'More below ↓' });
+      await expect(more).toBeVisible();
+      for (let step = 0; step < 20 && (await more.isVisible()); step += 1) {
+        await more.click();
+        await page.waitForTimeout(700);
+        await lookForChoices();
+      }
+      await expect(more).toHaveCount(0);
+      await expect(page.getByRole('button', { name: names[2] }).last()).toBeInViewport({
+        ratio: 1,
+      });
+      await page.getByRole('log').hover();
+      for (let step = 0; step < 6; step += 1) {
+        await page.mouse.wheel(0, -60);
+        await page.waitForTimeout(700);
+        await lookForChoices();
+      }
+      expect([...seen].sort()).toEqual([0, 1, 2]);
+    });
+
+    test('an engine line after the reply leaves its first line in view', async ({ page }) => {
+      await open(page);
+      await arrive(page);
+      await expectFirstLineInView(page);
+      await page.evaluate(() =>
+        (window as unknown as { arriveEngineLine: () => Promise<void> }).arriveEngineLine(),
+      );
+      await expect(page.getByRole('log')).toContainText('Initiative is rolled');
+      await page.waitForTimeout(1_000);
+      await expectFirstLineInView(page);
+    });
+  });
+}
