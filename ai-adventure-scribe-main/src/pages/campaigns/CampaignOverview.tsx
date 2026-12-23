@@ -26,10 +26,10 @@ interface CampaignOverviewProps {
   onStartNewSession?: () => void;
 }
 
-// #2083: a heading or a bible header line. Only such a text goes through the public page's
-// cleaner; a story the player typed is shown as typed.
+// #2083: a bible opens with a heading, or holds one of the header lines only a bible writes. Only
+// such a text goes through the public page's cleaner; a story the player typed is shown as typed.
 const BIBLE_MARKDOWN =
-  /^(#{1,6}\s|\*\*(Campaign Type|Genre|Tone|Difficulty|Player Level Range|Estimated Length|Core Premise)\b)/im;
+  /^\s*#{1,6}\s|(^|\n)\*\*(Difficulty|Player Level Range|Estimated Length)[^*\n]*:\*\*/i;
 
 function storyText(description: string): string {
   if (!BIBLE_MARKDOWN.test(description)) return wholePremise(description);
