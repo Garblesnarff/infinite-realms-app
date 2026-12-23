@@ -56,6 +56,8 @@ export type EquippedLoadout = {
     quantity: number;
     equipped: boolean;
   }>;
+  /** The purse. Absent from a server that does not send it yet. */
+  goldPieces?: number;
 };
 
 export type SessionMessagePayload = {

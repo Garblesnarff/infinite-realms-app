@@ -86,12 +86,19 @@ let the engine resolve them.
           ? `AC ${loadout.armorClass}`
           : 'AC unknown';
 
+    // #2136: the server refuses a payment larger than the purse, so the DM must know the number.
+    // No number, no line: an unknown purse must not read as an empty one.
+    const goldText =
+      typeof loadout.goldPieces === 'number'
+        ? `\nGOLD: ${loadout.goldPieces} gp. Never narrate the character paying more gold than this.`
+        : '';
+
     return `
 <equipment>
 EQUIPPED WEAPONS: ${weapons.length > 0 ? weapons.join(' | ') : 'None — unarmed strike (1d1 bludgeoning, reach 5 ft)'}
 ARMOR: ${armorText} | ${acText}
 **These are the character's real, equipped items. Never name a weapon that is not on this list.**${carriedItems.length > 0 ? `\n CARRIED ITEMS: ${carriedText}${carriedGuidance}` : ''}
-**USE EXACT WEAPON DICE from this list for damage roll requests.**
+**USE EXACT WEAPON DICE from this list for damage roll requests.**${goldText}
 </equipment>`;
   }
 
