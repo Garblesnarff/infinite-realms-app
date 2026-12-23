@@ -52,7 +52,10 @@ export async function continueNarrativeWithNPCRolls(
 
       return {
         actor: request.actorName || 'NPC',
-        action: request.purpose,
+        // The DM writes the purpose, and can put the number in it: "Dex save (DC 13)".
+        action: showTargetNumbers
+          ? request.purpose
+          : request.purpose.replace(/\s*\(?(?:vs\.? )?\b(?:AC|DC) ?\d+\b\)?/g, ''),
         rollType: request.type,
         formula: request.formula,
         result: result.total,

@@ -45,6 +45,28 @@ describe('#157 NPC roll continuation and target numbers', () => {
     expect(JSON.stringify(context.npcRollResults)).not.toMatch(/targetAC|targetDC/);
   });
 
+  it('takes the number out of a purpose the DM wrote', async () => {
+    setSessionShowTargetNumbers('session-157', false);
+    const purposes = [
+      'Dex save (DC 13)',
+      'Bite vs AC 15',
+      'DC 12 to resist the howl',
+      'Acid spray',
+    ];
+    await continueNarrativeWithNPCRolls(
+      purposes.map((purpose) => roll({ type: 'save', purpose, dc: 13 }, 9)),
+      {},
+      'session-157',
+    );
+    const { message } = chatWithDM.mock.calls[0][0] as { message: string };
+
+    expect(message).not.toMatch(/\b(AC|DC) ?\d/);
+    expect(message).toContain('Dex save:');
+    expect(message).toContain('Bite:');
+    expect(message).toContain('to resist the howl:');
+    expect(message).toContain('Acid spray:');
+  });
+
   it('keeps the AC and DC when the numbers are shown', async () => {
     setSessionShowTargetNumbers('session-157', true);
     const { message } = await sent();
