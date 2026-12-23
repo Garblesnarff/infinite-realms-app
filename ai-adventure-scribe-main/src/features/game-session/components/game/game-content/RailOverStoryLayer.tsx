@@ -64,7 +64,8 @@ export const RailOverStoryLayer: React.FC<RailOverStoryLayerProps> = ({
       tabIndex={-1}
       data-testid="rail-over-story"
       data-stage={stage}
-      className="relative shrink-0 overflow-y-auto rounded-t-xl border-t border-infinite-gold/30 bg-infinite-dark/95 shadow-[0_-8px_24px_rgba(0,0,0,0.4)] backdrop-blur-sm outline-none"
+      // #2137: a phone's story box is short, so with no cast in it the sheet takes 80 % there.
+      className="relative shrink-0 overflow-y-auto rounded-t-xl border-t border-infinite-gold/30 bg-infinite-dark/95 shadow-[0_-8px_24px_rgba(0,0,0,0.4)] backdrop-blur-sm outline-none max-[698.98px]:data-[stage=idle]:!h-[80%]"
       style={{ zIndex: Z_INDEX.CARD_HOVER, height: `${SHEET_HEIGHT_PERCENT[stage]}%` }}
       onKeyDown={handleKeyDown}
     >

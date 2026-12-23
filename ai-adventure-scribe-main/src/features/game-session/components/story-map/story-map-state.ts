@@ -45,7 +45,11 @@ export function closeStoryMap(): void {
   set({ campaignId: null, characterId: null });
   const target = trigger;
   trigger = null;
-  target?.focus();
+  if (!target) return;
+  target.focus();
+  // On a phone the plaque is hidden while the map is open (#2137), and a hidden control takes no
+  // focus. Ask again after the map has left the page.
+  if (document.activeElement !== target) requestAnimationFrame(() => target.focus());
 }
 
 /**

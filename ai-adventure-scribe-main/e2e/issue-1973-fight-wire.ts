@@ -13,6 +13,7 @@ import type { Page } from '@playwright/test';
  */
 export const FIGHT_SESSION = 'fight-layout-session';
 export const FIGHT_HERO_ID = 'fixture-pact-bound';
+export const STORY_MAP_CAMPAIGN = 'fight-layout-campaign';
 
 const participant = (
   id: string,

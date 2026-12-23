@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { HelmetProvider } from 'react-helmet-async';
 import { MemoryRouter } from 'react-router-dom';
 
-import { FIGHT_HERO_ID, FIGHT_SESSION } from './issue-1973-fight-wire';
+import { FIGHT_HERO_ID, FIGHT_SESSION, STORY_MAP_CAMPAIGN } from './issue-1973-fight-wire';
 import { describeAttackRoll } from '../shared/describe-attack-roll';
 import { TooltipProvider } from '../src/components/ui/tooltip';
 import { AuthProvider } from '../src/contexts/AuthContext';
@@ -26,6 +26,10 @@ import '../src/index.css';
  * roll host asks for it (`use-player-roll-host.ts`).
  */
 const params = new URLSearchParams(window.location.search);
+/** ?map=region: a starter campaign, whose region map the spec answers (#2137). */
+const STARTER = params.get('map') === 'region';
+/** ?mode=explore: the game between fights, with no turn bar (#2137). */
+const EXPLORING = params.get('mode') === 'explore';
 
 // The hero goes through the client's real row mapper, the one the character GET feeds.
 const hero = transformCharacterData(
@@ -155,12 +159,13 @@ function Fixture(): React.JSX.Element {
     <div className="ir-app">
       <GameLayout
         sessionId={FIGHT_SESSION}
-        campaignIdForHandler={null}
+        campaignIdForHandler={STARTER ? STORY_MAP_CAMPAIGN : null}
         characterIdForHandler={FIGHT_HERO_ID}
         sessionData={
           {
             id: FIGHT_SESSION,
             turn_count: 4,
+            ...(STARTER ? { starter_campaign_id: STORY_MAP_CAMPAIGN } : {}),
             current_scene_description: 'A basalt ledge over the Infinite Chasm.',
           } as never
         }
@@ -171,10 +176,10 @@ function Fixture(): React.JSX.Element {
         setIsRightCollapsed={setRight}
         showSceneBlurb={false}
         onSceneBlurbToggle={noop}
-        combatMode
+        combatMode={!EXPLORING}
         showTracker={false}
         setShowTracker={noop}
-        isCombatDetected
+        isCombatDetected={!EXPLORING}
         isGeneratingGreeting={false}
         innerHandleAIResponse={asyncNoop}
         isDM={false}
