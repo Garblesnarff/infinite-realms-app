@@ -30,7 +30,6 @@ import {
   setPlayerRollHost,
   settlePendingPlayerRoll,
 } from '@/services/combat/player-roll-bridge';
-import { sessionShowTargetNumbers } from '@/services/combat/session-target-numbers-store';
 
 vi.mock('@/contexts/GameContext', () => ({ useGame: vi.fn() }));
 vi.mock('@/contexts/CharacterContext', () => ({ useCharacter: vi.fn() }));
@@ -509,25 +508,5 @@ describe('usePlayerRollHost: dismissed initiative reports dismissed flag (#115)'
     expect(settleCombatInitiativeRoll(rollId, 12)).toBe(true);
 
     await expect(pending).resolves.toEqual({ d20: 12 });
-  });
-});
-
-describe('usePlayerRollHost publishes the target-number setting (#157)', () => {
-  beforeEach(() => {
-    vi.mocked(useGame).mockReturnValue({
-      requestDiceRoll: vi.fn(),
-      cancelDiceRoll: vi.fn(),
-    } as never);
-    vi.mocked(useOptionalCampaign).mockReturnValue({
-      state: { campaign: { difficulty_level: 'Hard' } },
-    } as never);
-    window.localStorage.clear();
-  });
-
-  it('is off on a Hard campaign while mounted, and on again after unmount', () => {
-    const { unmount } = renderHook(() => usePlayerRollHost());
-    expect(sessionShowTargetNumbers()).toBe(false);
-    unmount();
-    expect(sessionShowTargetNumbers()).toBe(true);
   });
 });

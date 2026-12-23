@@ -1532,7 +1532,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
         authoritativeCombatResults: dmFacingResolvedActions(
           resolvedActions,
           roster,
-          sessionShowTargetNumbers(),
+          sessionShowTargetNumbers(sessionId),
         ),
         ...(resolvedActions.length ? { authoritativeCombatResultsNote: ENGINE_FACT_NOTE } : {}),
         ...(resolvedPlayerCheck

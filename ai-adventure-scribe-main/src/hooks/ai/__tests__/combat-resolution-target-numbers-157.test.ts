@@ -47,7 +47,7 @@ const SERVER = { id: SERVER_ID, name: 'Mechanical Server', participantType: 'mon
 const { setSessionShowTargetNumbers } =
   await import('@/services/combat/session-target-numbers-store');
 
-const resolvedMessage = async (): Promise<string> => {
+const resolvedMessage = async (resolvedPlayerCheck?: object): Promise<string> => {
   await resolveDeclaredCombatActions({
     encounterId: 'enc-157',
     sessionId: 'session-157',
@@ -67,6 +67,7 @@ const resolvedMessage = async (): Promise<string> => {
     conversationHistory: [],
     participants: [APPRENTICE, SERVER],
     playerInputOrigin: 'action_bar',
+    ...(resolvedPlayerCheck ? { resolvedPlayerCheck: resolvedPlayerCheck as never } : {}),
   });
   return chatWithDM.mock.calls[0]![0].message as string;
 };
@@ -97,7 +98,7 @@ describe('resolution narration target numbers (#157)', () => {
       boundary: null,
     });
   });
-  afterEach(() => setSessionShowTargetNumbers(true));
+  afterEach(() => setSessionShowTargetNumbers('session-157', true));
 
   it('sends the AC with the setting on', async () => {
     const message = await resolvedMessage();
@@ -106,9 +107,26 @@ describe('resolution narration target numbers (#157)', () => {
   });
 
   it('sends no AC with the setting off', async () => {
-    setSessionShowTargetNumbers(false);
+    setSessionShowTargetNumbers('session-157', false);
     const message = await resolvedMessage();
     expect(message).toContain('= 22 against Mechanical Server');
     expect(message).not.toMatch(/vs AC|targetAC/);
+  });
+
+  // The strings below are what main sends: the server words them, the client passes them on.
+  it.each([
+    [
+      'check',
+      'Hide: 16 (nat 14+2) vs passive Perception 13 — success, Rook is hidden',
+      'Rook Hide: Hide: 16 (nat 14+2) vs passive Perception 13 — success, Rook is hidden. Restate the engine numbers exactly; never contradict the outcome.',
+    ],
+    [
+      'parley',
+      'Persuasion: 15 (nat 14+1) vs DC 13 — success',
+      'Rook Persuasion check 15 against DC 13: success. Restate the engine line; never invent a surrender or a recruitment.',
+    ],
+  ])('sends the %s fact as main does with the setting on', async (_kind, engineLine, dmFact) => {
+    const message = await resolvedMessage({ actorId: APPRENTICE_ID, engineLine, dmFact });
+    expect(JSON.parse(message).authoritativeCheckResult).toEqual({ engineLine, fact: dmFact });
   });
 });

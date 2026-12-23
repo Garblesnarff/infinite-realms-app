@@ -9,6 +9,7 @@ import type {
 } from '@/services/ai/shared/types';
 import type { ChatMessage } from '@/types/game';
 
+import { activeSessionId } from '@/services/client-failure-reporting';
 import { sessionShowTargetNumbers } from '@/services/combat/session-target-numbers-store';
 
 type GameNarrationSegment = NonNullable<ChatMessage['narrationSegments']>[number];
@@ -50,7 +51,7 @@ function toServiceSegments(
  */
 export function conversationHistoryFrom(
   messages: readonly ChatMessage[],
-  showTargetNumbers = sessionShowTargetNumbers(),
+  showTargetNumbers = sessionShowTargetNumbers(activeSessionId()),
 ): ServiceChatMessage[] {
   // Engine text only: a system line, or an Engine line inside a reply. A row saved while target
   // numbers were on goes back to the DM without them once they are off (#157).

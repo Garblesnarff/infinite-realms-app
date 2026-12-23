@@ -28,7 +28,6 @@ export {
 import { useGame } from '@/contexts/GameContext';
 import { useShowTargetNumbers } from '@/features/game-session/hooks/use-show-target-numbers';
 import { releasePlayerRollHost, setPlayerRollHost } from '@/services/combat/player-roll-bridge';
-import { setSessionShowTargetNumbers } from '@/services/combat/session-target-numbers-store';
 
 /**
  * Mounts the dice popup as the place combat goes to ask the player for an attack or initiative die.
@@ -48,11 +47,6 @@ export function usePlayerRollHost(): string | null {
   const { requestDiceRoll, cancelDiceRoll } = useGame();
   const { showTargetNumbers } = useShowTargetNumbers();
   const [pendingRollId, setPendingRollId] = useState<string | null>(null);
-
-  useEffect(() => {
-    setSessionShowTargetNumbers(showTargetNumbers);
-    return () => setSessionShowTargetNumbers(true);
-  }, [showTargetNumbers]);
 
   useEffect(() => {
     const rollHost: PlayerRollHost = {

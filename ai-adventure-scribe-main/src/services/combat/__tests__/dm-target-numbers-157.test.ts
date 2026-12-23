@@ -9,6 +9,7 @@ import { hideCheckTargetNumbers } from '../../../../shared/show-target-numbers';
 import type { ChatMessage } from '@/types/game';
 
 import { conversationHistoryFrom } from '@/hooks/ai/conversation-history';
+import { setActiveClientFailureSessionId } from '@/services/client-failure-reporting';
 import { dmFacingResolvedActions } from '@/services/combat/dm-resolved-action';
 import { setSessionShowTargetNumbers } from '@/services/combat/session-target-numbers-store';
 
@@ -121,12 +122,15 @@ describe('target numbers off (#157)', () => {
     ]);
   });
 
-  it('follows the value the roll host publishes', () => {
-    setSessionShowTargetNumbers(false);
+  it('follows the value published for the open session, and no other', () => {
+    setActiveClientFailureSessionId('session-b');
+    setSessionShowTargetNumbers('session-a', false);
+    expect(conversationHistoryFrom(messages)[1]!.content).toBe(messages[1]!.text);
+    setSessionShowTargetNumbers('session-b', false);
     expect(conversationHistoryFrom(messages)[1]!.content).toBe(
       'Dexterity saving throw: 16, SUCCESS',
     );
-    setSessionShowTargetNumbers(true);
+    setActiveClientFailureSessionId(undefined);
   });
 
   it('keeps the sentence punctuation when the clause goes', () => {
