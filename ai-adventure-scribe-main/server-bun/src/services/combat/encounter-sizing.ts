@@ -58,6 +58,8 @@ export interface EncounterContext {
   /** Raw difficulty value the campaign row carries, for logging/tests. */
   difficultyRaw: string | null;
   index: CampaignMonsterIndex;
+  /** #2139: a stated companion the ledger holds as dead is not added back. */
+  isDead?: (name: string) => boolean;
 }
 
 /**
@@ -274,7 +276,11 @@ export interface SizedCombatant {
  */
 export function expandDerivedCombatants<T extends SizedCombatant>(
   combatants: readonly T[],
-  context: { difficulty: EncounterDifficulty | null; index: CampaignMonsterIndex },
+  context: {
+    difficulty: EncounterDifficulty | null;
+    index: CampaignMonsterIndex;
+    isDead?: (name: string) => boolean;
+  },
 ): T[] {
   if (combatants.length === 0) return [...combatants];
   const primary = combatants[0]!;
@@ -314,6 +320,7 @@ export function expandDerivedCombatants<T extends SizedCombatant>(
 
   for (const companion of statedCompanionNames(context.index, primary.name, note)) {
     if (need <= 0) break;
+    if (context.isDead?.(companion)) continue;
     addKind(companion, undefined);
     need -= 1;
   }
