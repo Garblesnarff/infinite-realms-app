@@ -125,6 +125,7 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
       pendingRollId,
       rollError,
       completedRoll,
+      completedRollNatural,
     } = useMessageDiceRolls({ onSendMessage, onSendFullMessage, messages });
 
     // Combat asks the player for their own attack die through this popup. Registered here
@@ -422,6 +423,8 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
               die={completedRoll.die}
               modifier={completedRoll.modifier}
               total={completedRoll.total}
+              natural={completedRollNatural}
+              dice={completedRoll.dice}
               engineOutcome={completedRoll.engineOutcome}
               checkSuccess={completedRoll.checkSuccess}
               awaitingEngine={Boolean(completedRoll.rollId && !completedRoll.engineOutcome)}

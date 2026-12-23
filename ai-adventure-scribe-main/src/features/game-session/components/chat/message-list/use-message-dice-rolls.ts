@@ -40,9 +40,13 @@ import { isEngineChannelRollType } from '@/utils/roll-request/engine-channel';
 
 export const ROLL_SUBMISSION_TIMEOUT_MS = 90_000;
 
+const sumFaces = (faces: number[] | undefined): number | undefined =>
+  faces?.length ? faces.reduce((sum, face) => sum + face, 0) : undefined;
+
 /** The tray's result flash (#84): the settled die, its modifier, its total. */
-export interface CompletedRollFlash {
+interface CompletedRollFlash {
   die: number;
+  dice?: number[];
   modifier: number;
   total: number;
   rollId?: string;
@@ -125,6 +129,8 @@ export function useMessageDiceRolls({
   rollError: string | null;
   /** The just-settled roll's flash, while it stays in the tray (≤ 1.5 s). */
   completedRoll: CompletedRollFlash | null;
+  /** True when the flashed die is a d20 face read from the dice. */
+  completedRollNatural: boolean;
 } {
   const { state, getCurrentDiceRoll, completeDiceRoll, cancelDiceRoll, clearBatch } = useGame();
   const tableLook = useTableLookActive();
@@ -222,6 +228,7 @@ export function useMessageDiceRolls({
    * its next roll shows that roll, not the flash.
    */
   const [completedRoll, setCompletedRoll] = useState<CompletedRollFlash | null>(null);
+  const [completedRollNatural, setCompletedRollNatural] = useState(false);
   const prevCurrentRollIdRef = useRef<string | null>(null);
   const completedRollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
@@ -246,11 +253,11 @@ export function useMessageDiceRolls({
       return;
     }
     const total = done.result.total;
-    // #2134: the queue keeps modifier 0 for a check, so read the bonus from the natural face.
-    const modifier =
-      done.result.naturalRoll !== undefined
-        ? total - done.result.naturalRoll
-        : done.rollConfig.modifier;
+    // #2134: the queue keeps modifier 0 for a check, so read the bonus from the dice.
+    const natural = done.result.naturalRoll;
+    const dice = done.result.keptResults;
+    const counted = natural ?? sumFaces(dice);
+    const modifier = counted !== undefined ? total - counted : done.rollConfig.modifier;
     const rollId =
       tableLook && (done.combatAttackRoll || done.combatCheckRoll) ? done.id : undefined;
     if (rollId && engineRollWasRefused(rollId)) {
@@ -258,9 +265,11 @@ export function useMessageDiceRolls({
       return;
     }
     const engineOutcome = rollId ? engineRollOutcome(rollId) : undefined;
+    setCompletedRollNatural(natural !== undefined);
     setCompletedRoll({
-      die: done.result.naturalRoll ?? total - modifier,
+      die: natural ?? total - modifier,
       modifier,
+      ...(natural === undefined && dice && dice.length > 1 ? { dice } : {}),
       total,
       ...(rollId ? { rollId } : {}),
       ...(engineOutcome ? { engineOutcome } : {}),
@@ -517,18 +526,23 @@ export function useMessageDiceRolls({
         // face, so nothing is added and the typed-entry format is unchanged.
         const settledResult = (details?.naturalRoll !== undefined
           ? { total: numericResult, naturalRoll: details.naturalRoll }
-          : { total: numericResult }) as unknown as DiceRoll;
+          : {
+              total: numericResult,
+              ...(details?.keptResults ? { keptResults: details.keptResults } : {}),
+            }) as unknown as DiceRoll;
 
         // The queue stores modifier 0 for a save. The dialog total already includes the
         // character's bonus, so the saved modifier is total minus the natural face.
         const queuedModifier = roll.rollConfig.modifier;
-        const recordedModifier =
-          details?.naturalRoll !== undefined ? numericResult - details.naturalRoll : queuedModifier;
+        const counted = details?.naturalRoll ?? sumFaces(details?.keptResults);
+        const recordedModifier = counted !== undefined ? numericResult - counted : queuedModifier;
         const completedRoll = {
           ...roll,
           rollConfig: {
             ...roll.rollConfig,
-            modifier: recordedModifier,
+            // Without a natural face the message text keeps the queued modifier: it prints
+            // "(nat N+M)", which is wrong for a sum of damage dice.
+            modifier: details?.naturalRoll !== undefined ? recordedModifier : queuedModifier,
             // #1414 round 2 (B4): the popup's details carry what the dice actually rolled
             // with — the request's values plus any armed Inspiration. The queued config
             // predates the arm and would record a paid advantage as a straight roll.
@@ -591,7 +605,7 @@ export function useMessageDiceRolls({
         // dropped face, so nothing is added and the typed-entry format is unchanged.
         const faces = details?.results;
         const d20Rolls =
-          faces?.length === 2 && faces.includes(naturalFace)
+          details?.naturalRoll !== undefined && faces?.length === 2 && faces.includes(naturalFace)
             ? ([naturalFace, faces[0] === naturalFace ? faces[1] : faces[0]] as [number, number])
             : undefined;
         if (settleCombatAttackRoll(roll.id, naturalFace, d20Rolls ? { d20Rolls } : undefined)) {
@@ -719,5 +733,6 @@ export function useMessageDiceRolls({
     pendingRollId,
     rollError,
     completedRoll,
+    completedRollNatural,
   };
 }

@@ -11,6 +11,10 @@ export interface DiceRollResultFlashProps {
   modifier: number;
   /** The settled total. */
   total: number;
+  /** True when `die` is a d20 face read from the dice. */
+  natural?: boolean;
+  /** Each counted die of a roll of several. */
+  dice?: number[];
   engineOutcome?: EngineRollOutcome;
   checkSuccess?: boolean;
   awaitingEngine?: boolean;
@@ -22,7 +26,7 @@ export interface DiceRollResultFlashProps {
  * prompt; no buttons, nothing to click.
  */
 export const DiceRollResultFlash: React.FC<DiceRollResultFlashProps> = React.memo(
-  ({ die, modifier, total, engineOutcome, checkSuccess, awaitingEngine }) => {
+  ({ die, modifier, total, natural, dice, engineOutcome, checkSuccess, awaitingEngine }) => {
     const tableLook = useTableLookActive();
     const outcome = tableLook ? engineOutcome : undefined;
     const shownDie = outcome?.d20 ?? die;
@@ -47,7 +51,12 @@ export const DiceRollResultFlash: React.FC<DiceRollResultFlashProps> = React.mem
           ? 'var(--ir-wax-red-2)'
           : 'var(--ir-wax-slate)';
     const signedModifier =
-      shownModifier >= 0 ? `+ ${shownModifier}` : `- ${Math.abs(shownModifier)}`;
+      shownModifier >= 0 ? `+ ${shownModifier}` : `− ${Math.abs(shownModifier)}`;
+    const several = !outcome && dice !== undefined;
+    const terms = several
+      ? `${dice.join(' + ')}${shownModifier === 0 ? '' : ` ${signedModifier}`}`
+      : `${shownDie} ${signedModifier}`;
+    const isNatural = natural === true || outcome?.d20 !== undefined;
     return (
       <div
         role="status"
@@ -60,14 +69,17 @@ export const DiceRollResultFlash: React.FC<DiceRollResultFlashProps> = React.mem
             <span className="text-sm">Resolving…</span>
           ) : (
             <>
-              <span
-                aria-hidden="true"
-                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-white/10 text-[22px] font-bold tabular-nums"
-              >
-                {shownDie}
+              <span className="flex shrink-0 flex-col items-center">
+                <span
+                  aria-hidden="true"
+                  className="flex h-12 w-12 items-center justify-center rounded-xl border border-white/10 text-[22px] font-bold tabular-nums"
+                >
+                  {several ? '·' : shownDie}
+                </span>
+                {isNatural && <span className="ir-text-min">natural</span>}
               </span>
               <span className="text-[22px] font-bold tabular-nums">
-                {shownDie} {signedModifier}
+                {terms}
                 {outcome?.blessDie ? ` + ${outcome.blessDie}` : ''} = {shownTotal}
               </span>
             </>

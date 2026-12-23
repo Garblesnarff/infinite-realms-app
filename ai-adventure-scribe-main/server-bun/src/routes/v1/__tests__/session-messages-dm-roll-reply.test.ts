@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, mock } from 'bun:test';
  * client's save-queue test asserts it sends.
  */
 
+import { DAMAGE_ROLL_PLAYER_SAVE } from '../../../../../shared/test-fixtures/dice-roll-player-save';
 import { DM_OPTIONS_RELOAD } from '../../../../../shared/test-fixtures/dm-options-reload';
 import {
   DECLINED_ROLL_BODY,
@@ -116,6 +117,16 @@ describe('POST /v1/sessions/:id/messages — narrative roll replies (#2280)', ()
     expect(response.status).toBe(200);
     expect(saved[0]?.[0]?.context).toEqual(DM_OPTIONS_RELOAD.context);
     expect(saved[0]?.[0]?.message).toBe(DM_OPTIONS_RELOAD.message);
+  });
+
+  it("accepts the player's popup damage roll exactly as the client posts it (#2134)", async () => {
+    const response = await post(DAMAGE_ROLL_PLAYER_SAVE);
+
+    expect(response.status).toBe(200);
+    const [row] = saved[0] ?? [];
+    expect(row?.context).toEqual(DAMAGE_ROLL_PLAYER_SAVE.context);
+    expect(row?.message).toBe(DAMAGE_ROLL_PLAYER_SAVE.message);
+    expect(row?.id).toBe(DAMAGE_ROLL_PLAYER_SAVE.id);
   });
 
   it('retains the exact client spell-save answer identity through the real route', async () => {
