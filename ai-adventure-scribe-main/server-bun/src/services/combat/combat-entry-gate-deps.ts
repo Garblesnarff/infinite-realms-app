@@ -51,6 +51,11 @@ export const combatEntryGateDeps: CombatEntryGateDeps = {
     publishHeldReplyAtSeating({ sessionId, userId, messageId, text }),
   publishCombatState,
   deriveFirstAction: (params) => deriveCombatEntryFirstAction(params),
-  loadEncounterContext: (sessionId, userId) => loadSessionEncounterContext(sessionId, userId),
+  // #2139: seating sizes the roster again, so it must not add a dead companion back.
+  loadEncounterContext: async (sessionId, userId) => {
+    const context = await loadSessionEncounterContext(sessionId, userId);
+    const { loadDeadActorCheck } = await import('./combat-intent-roster.js');
+    return { ...context, isDead: await loadDeadActorCheck(sessionId, userId) };
+  },
   logger: combatLogger,
 };

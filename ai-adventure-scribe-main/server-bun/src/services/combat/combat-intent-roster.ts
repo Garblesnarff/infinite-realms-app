@@ -40,6 +40,40 @@ function deadSubjectKeys(facts: unknown[]): Set<string> {
   return dead;
 }
 
+/**
+ * #2139: the one test for "the ledger holds this creature as dead", for the declared-attack
+ * roster and the DM-started fight. A creature that stands on the active board is present now,
+ * so it is not dead (#1086 g). The match is the full name.
+ */
+function deadActorCheck(
+  facts: unknown[],
+  mapEntities: ReadonlyArray<{ type?: string; name?: string; slug?: string; id: string }>,
+): (name: string) => boolean {
+  const dead = deadSubjectKeys(facts);
+  for (const entity of mapEntities) {
+    if (entity.type === 'pc') continue;
+    const name = entity.name?.trim() || entity.slug?.trim() || entity.id.trim();
+    dead.delete(normalizeName(name));
+  }
+  return (name) => dead.has(normalizeName(name));
+}
+
+/** #2139: `deadActorCheck` for a session, for callers that do not load the whole roster. */
+export async function loadDeadActorCheck(
+  sessionId: string,
+  userId: string,
+): Promise<(name: string) => boolean> {
+  const [{ NarrativeLedgerService }, { loadActiveTacticalMap }] = await Promise.all([
+    import('../narrative/narrative-ledger-service.js'),
+    import('./tactical-map-store.js'),
+  ]);
+  const [facts, tacticalMap] = await Promise.all([
+    NarrativeLedgerService.currentFacts(sessionId, userId, { subjectType: 'npc' }),
+    loadActiveTacticalMap(sessionId),
+  ]);
+  return deadActorCheck(facts, tacticalMap?.entities ?? []);
+}
+
 function addActor(actors: Map<string, CombatIntentActor>, actor: CombatIntentActor): void {
   const name = actor.name.trim();
   if (!name) return;
@@ -129,17 +163,12 @@ export async function loadCombatIntentRoster(
       }),
     ]);
 
-    const deadSet = deadSubjectKeys(facts);
-    const mapKeys = new Set<string>();
-
     for (const actor of actorsFromFacts(facts)) addActor(actors, actor);
 
     for (const entity of tacticalMap?.entities ?? []) {
       if (entity.type === 'pc') continue;
       const name = entity.name?.trim() || entity.slug?.trim() || entity.id.trim();
       if (!name) continue;
-      const key = normalizeName(name);
-      if (key) mapKeys.add(key);
       addActor(actors, {
         name,
         source: 'map',
@@ -208,10 +237,9 @@ export async function loadCombatIntentRoster(
 
     // #1086 (g): a creature the ledger records as dead is not a target, whichever source
     // named it, unless it stands on the active board (present now).
-    for (const key of deadSet) {
-      if (mapKeys.has(key)) continue;
-      const removed = actors.get(key);
-      if (!removed) continue;
+    const isDead = deadActorCheck(facts, tacticalMap?.entities ?? []);
+    for (const [key, removed] of actors) {
+      if (!isDead(removed.name)) continue;
       deadNames.push(removed.name);
       actors.delete(key);
     }

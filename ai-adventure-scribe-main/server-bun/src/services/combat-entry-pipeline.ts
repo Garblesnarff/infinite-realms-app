@@ -305,6 +305,8 @@ export async function applyCombatEntryGate(params: {
   holdPending?: (pending: CombatEntryPending) => Promise<'keep' | 'drop'>;
   /** #1595: a declined offer was suppressed; the route tells the player how to start it. */
   onDeclinedSuppressed?: (combatantNames: string[]) => void;
+  /** #2139: who the ledger holds as dead. Loaded by default in production; tests pass a stub. */
+  deadActorCheck?: (sessionId: string, userId: string) => Promise<(name: string) => boolean>;
 }): Promise<LLMResponse> {
   const { combatEntry, declaredAttack, untargetedSpellRoster } = params;
   const sanitizedResult = stripUntargetedInitiativeRollRequests(params.result, declaredAttack);
@@ -471,6 +473,35 @@ export async function applyCombatEntryGate(params: {
     pending = { ...pending, combatants: named };
   }
 
+  // #2139: a creature the ledger holds as dead is not a foe, whoever named it. The declared-attack
+  // roster applies the same test. A failed read keeps the combatants as they were.
+  let isDead: (name: string) => boolean = () => false;
+  let deadDropped = 0;
+  const dropDead = (entry: CombatEntryPending): CombatEntryPending => {
+    const combatants = entry.combatants.filter((combatant) => !isDead(combatant.name));
+    deadDropped += entry.combatants.length - combatants.length;
+    return { ...entry, combatants };
+  };
+  if (pending) {
+    try {
+      isDead = await (params.deadActorCheck ?? loadDefaultDeadActorCheck)(
+        combatEntry.sessionId,
+        params.userId,
+      );
+    } catch (error) {
+      logger.warn({
+        msg: 'COMBAT_ENTRY_DEAD_LEDGER_UNAVAILABLE',
+        sessionId: combatEntry.sessionId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    pending = dropDead(pending);
+    if (pending.combatants.length === 0) {
+      logger.info({ msg: 'COMBAT_ENTRY_NO_OFFER', reason: 'ledger_dead' });
+      return { ...sanitizedResult, text: JSON.stringify(withoutCombatEntryFields(envelope)) };
+    }
+  }
+
   // #1755: a fight at a known story map place uses that place's board, so the same place gives
   // the same board on every visit. The place's environment, size and seed replace the DM's (or
   // the synthesized) ones and the merged spec goes through the same sanitizer; a recipe the
@@ -533,7 +564,8 @@ export async function applyCombatEntryGate(params: {
           ? null
           : await loadSessionEncounterContext(combatEntry.sessionId, params.userId);
       if (context?.difficulty) {
-        pending = { ...pending, combatants: expandDerivedCombatants(pending.combatants, context) };
+        const combatants = expandDerivedCombatants(pending.combatants, { ...context, isDead });
+        pending = dropDead({ ...pending, combatants });
       }
     } catch (sizingError) {
       logger.warn({
@@ -542,6 +574,14 @@ export async function applyCombatEntryGate(params: {
         error: sizingError,
       });
     }
+  }
+
+  if (deadDropped > 0) {
+    logger.info({
+      msg: 'COMBAT_ENTRY_COMBATANT_DROPPED',
+      reason: 'ledger_dead',
+      dropped: deadDropped,
+    });
   }
 
   if (!pending) {
@@ -677,4 +717,13 @@ async function loadDefaultPlaceFightRecipe(
 ): Promise<PlaceFightRecipe | null> {
   const { loadPlaceFightRecipe } = await import('./story-map/story-map-service.js');
   return loadPlaceFightRecipe(sessionId, userId);
+}
+
+/** Production loader for the dead check; imported lazily so the gate stays DB-free to load. */
+async function loadDefaultDeadActorCheck(
+  sessionId: string,
+  userId: string,
+): Promise<(name: string) => boolean> {
+  const { loadDeadActorCheck } = await import('./combat/combat-intent-roster.js');
+  return loadDeadActorCheck(sessionId, userId);
 }

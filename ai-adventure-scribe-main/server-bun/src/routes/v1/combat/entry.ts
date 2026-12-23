@@ -478,6 +478,8 @@ export interface DeclaredAttackRouteOptions {
   getActiveEncounter?: (sessionId: string, userId: string) => Promise<unknown>;
   /** #1755: the current story map place's board; the gate loads it by default when omitted. */
   placeFightRecipe?: Parameters<typeof applyCombatEntryGate>[0]['placeFightRecipe'];
+  /** #2139: the gate loads the ledger's dead by default when omitted. */
+  deadActorCheck?: Parameters<typeof applyCombatEntryGate>[0]['deadActorCheck'];
 }
 
 /**
@@ -492,6 +494,7 @@ export function createDeclaredAttackRoutes({
   loadCombatIntentRoster = defaultLoadCombatIntentRoster,
   getActiveEncounter,
   placeFightRecipe,
+  deadActorCheck,
 }: DeclaredAttackRouteOptions = {}) {
   return new Elysia().post(
     '/sessions/:sessionId/declared-attack',
@@ -556,6 +559,7 @@ export function createDeclaredAttackRoutes({
         declaredAttack,
         ...(getActiveEncounter ? { liveEncounter: getActiveEncounter } : {}),
         ...(placeFightRecipe ? { placeFightRecipe } : {}),
+        ...(deadActorCheck ? { deadActorCheck } : {}),
       });
       const envelope = JSON.parse(gated.text) as { combat_entry_pending?: unknown };
       return { pending: envelope.combat_entry_pending ?? null };

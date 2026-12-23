@@ -338,4 +338,34 @@ describeWithDb('combat intent roster and player-intent seating', () => {
     const envelope = JSON.parse(gated.text) as { combat_entry_pending?: unknown };
     expect(envelope.combat_entry_pending).toBeUndefined();
   });
+
+  test('#2139: a DM start that names a ledger-dead NPC is not offered as a fight', async () => {
+    // Glass-Hide Ape is dead in the ledger from the test above; Ledger Warden is alive.
+    const gate = async (names: string[]) => {
+      const gated = await applyCombatEntryGate({
+        result: {
+          text: JSON.stringify({
+            text: 'They square up.',
+            combat_transition: 'start',
+            combatants: names.map((name) => ({ name, count: 1 })),
+          }),
+        } as never,
+        userId,
+        combatEntry: {
+          sessionId,
+          player: { characterId, name: 'Roster Player', initiativeModifier: 3 },
+        },
+      });
+      return JSON.parse(gated.text) as {
+        combat_entry_pending?: { combatants: Array<{ name: string }> };
+      };
+    };
+
+    // The first test left a live encounter and its board; the Ape is on neither.
+    expect((await gate(['Glass-Hide Ape'])).combat_entry_pending).toBeUndefined();
+    const mixed = await gate(['Glass-Hide Ape', 'Ledger Warden']);
+    expect(mixed.combat_entry_pending?.combatants.map((combatant) => combatant.name)).toEqual([
+      'Ledger Warden',
+    ]);
+  });
 });
