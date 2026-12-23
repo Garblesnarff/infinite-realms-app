@@ -158,7 +158,12 @@ describeWithDb('full 30-turn session (#660 item 5)', () => {
     setRngSeed(660);
     const [campaign] = await database
       .insert(campaigns)
-      .values({ userId, name: testId('full-session-campaign') })
+      .values({
+        userId,
+        name: testId('full-session-campaign'),
+        // #2083: Hard, so the solo cap leaves the two goblins this session is scripted around.
+        difficultyLevel: 'Hard',
+      })
       .returning({ id: campaigns.id });
     campaignId = campaign.id;
     const [character] = await database
