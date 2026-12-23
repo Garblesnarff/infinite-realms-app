@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
-import { deadPersonSpellings, withoutRevivingSentences } from '../narrative/ledger-death-rule.js';
+import { deadPersonSpellings } from '../../../../shared/dead-person-spellings.js';
+import { withoutRevivingSentences } from '../narrative/ledger-death-rule.js';
 
 const DEAD = ['dutch pellam', 'aldous crane'];
 

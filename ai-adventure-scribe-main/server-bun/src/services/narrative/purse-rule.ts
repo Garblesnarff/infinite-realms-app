@@ -4,7 +4,7 @@
  * in the DM prompt beside the engine's own GOLD line. Prices, rewards and past payments are not
  * the purse and stay. Pure text in, verdict out.
  */
-import { deadPersonSpellings } from './ledger-death-rule.js';
+import { deadPersonSpellings } from '../../../../shared/dead-person-spellings.js';
 
 const NUMBER =
   '(?:\\d[\\d,]*|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|hundred|a few|a handful of|several)';

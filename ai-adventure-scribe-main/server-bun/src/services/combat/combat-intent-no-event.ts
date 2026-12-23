@@ -41,10 +41,10 @@ export async function reportCombatIntentWithoutEngineEvent({
 
   // #1595 shadow: does not depend on the player's words. Story damage and a campaign ending are
   // the engine's own events, as in the client's `narrativeTurnHasNoEngineEvent`.
-  const outcomePatterns =
-    narrationGated === true && !envelope.damage && !envelope.campaign_ending
-      ? unprovenOutcomeShadowPatterns(typeof envelope.text === 'string' ? envelope.text : '')
-      : [];
+  const checked = narrationGated === true && !envelope.damage && !envelope.campaign_ending;
+  const outcomePatterns = checked
+    ? unprovenOutcomeShadowPatterns(typeof envelope.text === 'string' ? envelope.text : '')
+    : [];
 
   const intentClass =
     !playerInput || isSelfHarmAct(playerInput)
@@ -54,6 +54,15 @@ export async function reportCombatIntentWithoutEngineEvent({
         : shieldPress.test(playerInput)
           ? 'shield_press'
           : null;
+  // The denominator: without it a count of zero cannot be told from no turn checked. It comes
+  // before the encounter lookup, so it adds no query and it also counts fight turns.
+  if (checked) {
+    logger.info({
+      msg: 'DM_UNPROVEN_OUTCOME_CHECKED',
+      sessionId,
+      matched: outcomePatterns.length > 0,
+    });
+  }
   if (!intentClass && outcomePatterns.length === 0) return;
 
   try {
