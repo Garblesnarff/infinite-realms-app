@@ -94,6 +94,13 @@ describe('#2100 openingNodePlace', () => {
     expect(named(map, 'Node 0, about 25 minutes, in the market square.')).toBe('The Market Square');
   });
 
+  it('a one-word name needs a capital, and in lower case still counts as a second place', () => {
+    const map = at('The Forge', 'The Threshing Floor', 'The Agora');
+    expect(named(map, 'You forge ahead to the ridge.')).toBeNull();
+    expect(named(map, 'The night shift starts at the Forge.')).toBe('The Forge');
+    expect(named(map, 'In the agora. Later, the Threshing Floor.')).toBeNull();
+  });
+
   it('no node, and a name with pattern characters', () => {
     expect(named(GARDENER, null)).toBeNull();
     expect(named(at('The Weeping Pool (Lower)'), 'the weeping pool (lower)')).toBe(
