@@ -27,7 +27,9 @@ if (hasRealDb && !process.env.DATABASE_URL && process.env.TEST_DATABASE_URL) {
   process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 }
 
-const { loadStoryTrackerDirective } = await importWithRealDb(() => import('../story-tracker.js'));
+const { applyStoryTrackers, loadStoryTrackerDirective } = await importWithRealDb(
+  () => import('../story-tracker.js'),
+);
 
 const userId = testId('2179-clock');
 const starterId = testId('2179-twelve-bells');
@@ -113,6 +115,16 @@ describeWithDb('a story clock that stands still (#2179)', () => {
     expect(await directive(id)).not.toMatch(STALLED);
     const loaded = await loadStoryTrackerDirective({ sessionId: id, userId });
     expect(loaded.trackers).toEqual([{ name: 'Midnight', value: 1, limit: 6 }]);
+  });
+
+  it('a tracker change that moves nothing does not restart the count', async () => {
+    const id = await session([1, 2, 3, 4]);
+    await applyStoryTrackers({
+      userId,
+      sessionId: id,
+      changes: [{ name: 'Midnight Clock', set: 0 }],
+    });
+    expect((await directive(id)).match(STALLED)?.[1]).toBe('4');
   });
 
   it('stays quiet below 4 turns, for dice answers, and for a full clock', async () => {

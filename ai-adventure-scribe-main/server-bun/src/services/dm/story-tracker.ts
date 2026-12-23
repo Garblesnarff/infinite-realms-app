@@ -825,7 +825,12 @@ export async function loadStoryTrackerDirective(input: {
     const pacing = budget !== null ? { turns: state.playerTurns, budget } : null;
     const stalled = state.phase
       ? []
-      : await loadStalledClocks(input.sessionId, state.definitions, state.trackers, state.movedAt);
+      : await loadStalledClocks(
+          input.sessionId,
+          state.definitions,
+          state.trackers,
+          state.movedAt,
+        ).catch(() => []);
     let inCombat = false;
     if (state.campaignLength === 'one-shot' || stalled.length > 0) {
       try {
@@ -1195,12 +1200,21 @@ export async function applyStoryTrackers(input: {
       // and the crossing math.
       const rawValue = change.set !== undefined ? change.set : current + (change.delta ?? 0);
       const value = Math.min(Math.max(rawValue, 0), definition.limit);
+      // #2179: `updatedAt` is when the clock last moved. A change that moves
+      // nothing keeps it; a first row that moved nothing reads as never moved.
+      const moved = value !== current;
       await tx
         .insert(sessionTrackers)
-        .values({ sessionId, name: definition.name, value, limit: definition.limit })
+        .values({
+          sessionId,
+          name: definition.name,
+          value,
+          limit: definition.limit,
+          updatedAt: moved ? new Date() : new Date(0),
+        })
         .onConflictDoUpdate({
           target: [sessionTrackers.sessionId, sessionTrackers.name],
-          set: { value, limit: definition.limit, updatedAt: new Date() },
+          set: { value, limit: definition.limit, ...(moved ? { updatedAt: new Date() } : {}) },
         });
       appliedChanges += 1;
       const crossed = value >= definition.limit && current < definition.limit;
