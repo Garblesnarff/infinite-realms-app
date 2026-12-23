@@ -73,6 +73,22 @@ describe('quick /roll row (#2134)', () => {
     expect(handleAsyncError).not.toHaveBeenCalled();
   });
 
+  it('shows the engine notice of a turn that has no DM text', async () => {
+    getAIResponse.mockResolvedValue({
+      text: '',
+      sender: 'dm',
+      localNotices: [{ text: 'You cannot rest during a fight.', persist: true }],
+    });
+    await roll('/roll 1d20', [12]);
+
+    expect(sendMessage.mock.calls[1]![0]).toMatchObject({
+      text: 'You cannot rest during a fight.',
+      sender: 'system',
+      persist: true,
+    });
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+  });
+
   it('gives the DM the roll once when the chat already holds its unsaved copy', async () => {
     await roll('/roll 1d100', [20]);
 

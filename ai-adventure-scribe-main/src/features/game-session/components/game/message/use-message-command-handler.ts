@@ -185,6 +185,18 @@ export const useMessageCommandHandler = ({
         await sendMessage(aiResponseMessage);
       }
 
+      // A turn the engine refused has no DM text, only its notice (rest in combat, dead foe).
+      if (!aiResponseMessage.text.trim()) {
+        for (const notice of aiResponseMessage.localNotices ?? []) {
+          await sendMessage({
+            text: notice.text,
+            sender: 'system',
+            persist: notice.persist,
+            context: { intent: 'combat_pending_intent' },
+          });
+        }
+      }
+
       if (onAIResponse) {
         try {
           await onAIResponse({
