@@ -25,6 +25,7 @@ import { useCombat } from '@/contexts/CombatContext';
 import { useMemoryContext } from '@/contexts/MemoryContext';
 import { useMessageContext } from '@/contexts/MessageContext';
 import { useDeferredCombatSummary } from '@/features/game-session/hooks/use-deferred-combat-summary';
+import { usePublishShowTargetNumbers } from '@/features/game-session/hooks/use-publish-show-target-numbers';
 import { useCombatAIIntegration } from '@/hooks/use-combat-ai-integration';
 import { useGameSession } from '@/hooks/use-game-session';
 import { useInitialGreeting } from '@/hooks/use-initial-greeting';
@@ -98,6 +99,7 @@ const GameContent: React.FC = () => {
     setActiveClientFailureSessionId(sessionId);
     return () => setActiveClientFailureSessionId(undefined);
   }, [sessionId]);
+  usePublishShowTargetNumbers(sessionId);
 
   // Load character and campaign data
   const { isLoading, loadingPhase, error, resolvedCharacterId, missingTarget } = useGameData(

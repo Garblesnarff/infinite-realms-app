@@ -34,20 +34,24 @@ export function showTargetNumbersFor(
   return showTargetNumbersByDefault(difficulty);
 }
 
-/** "vs DC 15", "vs AC 12 (+2 half cover = 14)", "vs passive Perception 13". */
-const TARGET_CLAUSE = String.raw`vs (?:your )?(?:DC|AC|passive Perception) \d+(?: \([^)]*\))?`;
+/** "vs DC 15", "vs AC 12 (+2 half cover = 14)", "vs passive Perception 13", "against DC 13". */
+const TARGET_CLAUSE = String.raw`(?:vs (?:your )?(?:DC|AC|passive Perception)|against DC) \d+(?: \([^)]*\))?`;
 
 /**
  * Engine text with the target number taken out, for when target numbers are off (#157). Nothing
- * is replaced with a placeholder. The client's display calls this for the player's copy; the
- * server calls it for the lines and facts it words with the campaign's setting.
+ * is replaced with a placeholder, and text with no such clause comes back unchanged. The client's
+ * display calls this for the player's copy; client and server call it for the facts and history
+ * that go to the DM.
  */
 export function hideCheckTargetNumbers(line: string): string {
+  if (!new RegExp(TARGET_CLAUSE).test(line)) return line;
   return (
     line
-      // A clause that closes a bracket or comes before a comma takes its space with it.
-      .replace(new RegExp(String.raw`\s+${TARGET_CLAUSE}(?=[,)])`, 'g'), '')
-      .replace(new RegExp(String.raw`(^|\s)${TARGET_CLAUSE}\.?`, 'g'), '$1')
+      // A clause that is a whole sentence ("vs DC 13. PASS") goes with its period.
+      .replace(new RegExp(String.raw`(^|[.!?]\s+)${TARGET_CLAUSE}\.\s*`, 'g'), '$1')
+      // Before punctuation the clause takes its space, so the sentence keeps its period.
+      .replace(new RegExp(String.raw`\s+${TARGET_CLAUSE}(?=[,.;:!?)])`, 'g'), '')
+      .replace(new RegExp(String.raw`(^|\s)${TARGET_CLAUSE}`, 'g'), '$1')
       .replace(/ {2,}/g, ' ')
       .trim()
   );

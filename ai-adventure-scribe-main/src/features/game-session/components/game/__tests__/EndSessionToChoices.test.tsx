@@ -40,7 +40,10 @@ vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: store.user }),
   useOptionalAuth: () => ({ user: store.user }),
 }));
-vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => store.campaignValue }));
+vi.mock('@/contexts/CampaignContext', () => ({
+  useCampaign: () => store.campaignValue,
+  useOptionalCampaign: () => undefined,
+}));
 vi.mock('@/contexts/CharacterContext', () => ({ useCharacter: () => store.characterValue }));
 vi.mock('@/services/character-loader', () => ({
   characterLoaderService: {

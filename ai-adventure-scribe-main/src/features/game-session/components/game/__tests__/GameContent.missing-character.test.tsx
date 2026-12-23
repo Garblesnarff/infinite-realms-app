@@ -16,7 +16,10 @@ const stable = vi.hoisted(() => ({
 }));
 
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: stable.user }) }));
-vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => stable.campaignValue }));
+vi.mock('@/contexts/CampaignContext', () => ({
+  useCampaign: () => stable.campaignValue,
+  useOptionalCampaign: () => undefined,
+}));
 vi.mock('@/contexts/CharacterContext', () => ({ useCharacter: () => stable.characterValue }));
 vi.mock('@/services/character-loader', () => ({
   characterLoaderService: {
