@@ -469,6 +469,28 @@ describeWithDb('concentration', () => {
       expect(await getConcentration(liveCharacterId)).toBeNull();
     });
 
+    it('a campaign with target numbers off gets no DC from the live route (#157)', async () => {
+      const [campaign] = await db
+        .insert(campaigns)
+        .values({
+          userId: liveUserId,
+          name: testId('live-numbers-off'),
+          rulesConfig: { show_target_numbers: false },
+        })
+        .returning({ id: campaigns.id });
+      const setCampaign = (campaignId: string | null) =>
+        db.update(characters).set({ campaignId }).where(eq(characters.id, liveCharacterId));
+      await setCampaign(campaign.id);
+      await startConcentration(liveCharacterId, { name: 'Bless' });
+
+      const { json } = await postDamageWithRoll(30, 0.99999);
+      await setCampaign(null);
+
+      expect(json.engineLines).toContain(
+        'The character maintains concentration on Bless (CON save 22).',
+      );
+    });
+
     it('a successful CON save through the live route maintains concentration and reports the DC', async () => {
       await startConcentration(liveCharacterId, { name: 'Bless' });
       expect(await getConcentration(liveCharacterId)).not.toBeNull();

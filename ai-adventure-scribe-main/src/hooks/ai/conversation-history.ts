@@ -1,5 +1,6 @@
 import { isCombatEntryDeclinedLine } from '../../../shared/combat-entry-declined-line';
 import { isCombatIntentNoEventLine } from '../../../shared/combat-intent-no-event-line';
+import { hideCheckTargetNumbers } from '../../../shared/show-target-numbers';
 import { isStoryCastLine } from '../../../shared/story-cast-line';
 
 import type {
@@ -7,6 +8,8 @@ import type {
   NarrationSegment as ServiceNarrationSegment,
 } from '@/services/ai/shared/types';
 import type { ChatMessage } from '@/types/game';
+
+import { sessionShowTargetNumbers } from '@/services/combat/session-target-numbers-store';
 
 type GameNarrationSegment = NonNullable<ChatMessage['narrationSegments']>[number];
 
@@ -45,7 +48,20 @@ function toServiceSegments(
  * "System: …" rather than as something the DM said. Story cast slot lines and no-event notices
  * are for the player's transcript only.
  */
-export function conversationHistoryFrom(messages: readonly ChatMessage[]): ServiceChatMessage[] {
+export function conversationHistoryFrom(
+  messages: readonly ChatMessage[],
+  showTargetNumbers = sessionShowTargetNumbers(),
+): ServiceChatMessage[] {
+  // Engine text only: a system line, or an Engine line inside a reply. A row saved while target
+  // numbers were on goes back to the DM without them once they are off (#157).
+  const textOf = (msg: ChatMessage): string => {
+    if (showTargetNumbers || msg.sender === 'player' || msg.sender === 'companion') return msg.text;
+    if (msg.sender === 'system') return hideCheckTargetNumbers(msg.text);
+    return msg.text
+      .split('\n')
+      .map((line) => (line.trimStart().startsWith('⚙') ? hideCheckTargetNumbers(line) : line))
+      .join('\n');
+  };
   return messages
     .filter(
       (msg) =>
@@ -63,7 +79,7 @@ export function conversationHistoryFrom(messages: readonly ChatMessage[]): Servi
       content:
         msg.sender === 'companion'
           ? `Companion ${msg.speakerName ?? msg.characterName ?? 'Unknown'} (in-world speech): ${msg.text}`
-          : msg.text,
+          : textOf(msg),
       // #2609: carry the source timestamp, not "now". The roll-outcome staleness
       // bound compares the outcome's roll_result entry against the latest DM
       // reply; stamping every entry with the conversion time would make every

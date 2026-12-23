@@ -84,6 +84,7 @@ import { actorMovementRemaining } from '@/services/combat/player-movement-remain
 import { trackPlayerRollDismissal } from '@/services/combat/player-roll-bridge';
 import { askPlayerForSpellCast } from '@/services/combat/player-spell-cast';
 import { publishEngineRollOutcome } from '@/services/combat/roll-outcome-display';
+import { sessionShowTargetNumbers } from '@/services/combat/session-target-numbers-store';
 import {
   beginSheetCastCommit,
   reopenSheetCast,
@@ -1528,7 +1529,11 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
   const narrate = (violation?: string): Promise<any> =>
     chatWithDMLoggingPayloadSize({
       message: JSON.stringify({
-        authoritativeCombatResults: dmFacingResolvedActions(resolvedActions, roster),
+        authoritativeCombatResults: dmFacingResolvedActions(
+          resolvedActions,
+          roster,
+          sessionShowTargetNumbers(),
+        ),
         ...(resolvedActions.length ? { authoritativeCombatResultsNote: ENGINE_FACT_NOTE } : {}),
         ...(resolvedPlayerCheck
           ? {

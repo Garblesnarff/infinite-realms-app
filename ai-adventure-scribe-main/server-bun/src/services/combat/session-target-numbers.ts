@@ -55,3 +55,50 @@ export async function showTargetNumbersForSession(sessionId: string): Promise<bo
     return true;
   }
 }
+
+/**
+ * The same answer for a write with no session: the character's campaign, or else the session the
+ * character played last. Owner-scoped, and never throws.
+ */
+export async function showTargetNumbersForCharacter(
+  characterId: string,
+  userId: string,
+): Promise<boolean> {
+  try {
+    const [{ db }, { campaigns, characters, gameSessions }, { and, desc, eq, or }] =
+      await Promise.all([
+        import('../../../../db/client.js'),
+        import('../../../../db/schema/index.js'),
+        import('drizzle-orm'),
+      ]);
+    const [character] = await db
+      .select({ campaignId: characters.campaignId })
+      .from(characters)
+      .where(
+        and(
+          eq(characters.id, characterId),
+          or(eq(characters.userId, userId), eq(characters.ownerId, userId)),
+        ),
+      )
+      .limit(1);
+    if (!character) return true;
+    if (character.campaignId) {
+      const [campaign] = await db
+        .select({ difficultyLevel: campaigns.difficultyLevel, rulesConfig: campaigns.rulesConfig })
+        .from(campaigns)
+        .where(eq(campaigns.id, character.campaignId))
+        .limit(1);
+      return showTargetNumbersFor(campaign?.rulesConfig, campaign?.difficultyLevel);
+    }
+    const [session] = await db
+      .select({ id: gameSessions.id })
+      .from(gameSessions)
+      .where(eq(gameSessions.characterId, characterId))
+      .orderBy(desc(gameSessions.createdAt))
+      .limit(1);
+    return session ? showTargetNumbersForSession(session.id) : true;
+  } catch (error) {
+    logger.warn({ msg: 'CHARACTER_TARGET_NUMBERS_UNAVAILABLE', characterId, error });
+    return true;
+  }
+}
