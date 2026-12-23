@@ -1375,10 +1375,13 @@
     pointer-events: none;
     z-index: 10;
   }
-  /* #1503: each dot's 44 px target is centred on the rail, so the rail moves in until the target fits the phone. */
+  /* #1503, #2137: on a phone the global 44 px button minimum painted each dot as a 44 px disc over
+     the date line and "Illustrate this scene". The dot keeps its 14 px; the 44 px tap box around it
+     (ir-hit-slop) then fits between the messages and the page edge. */
   @media (max-width: 699px) {
-    .timeline-rail {
-      right: 36px;
+    .timeline-rail .timeline-dot {
+      min-width: 0;
+      min-height: 0;
     }
   }
   /* #1505: a sealed engine card reserves room for its seal at the title, so the seal never covers the title. */

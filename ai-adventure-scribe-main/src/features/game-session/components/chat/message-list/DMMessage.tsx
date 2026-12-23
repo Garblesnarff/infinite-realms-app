@@ -13,6 +13,7 @@ import { HandoutCard } from '../../handouts/HandoutCard';
 import { EngineLine } from './EngineLine';
 import { parseEngineLine, type EngineRosterRow } from './engine-line-model';
 import { EngineResultWithSeal } from '../../game/EngineResultWithSeal';
+import { STORY_CLOCK_HELP } from '../../game/game-content/story-clock-help';
 import { useShowTargetNumbers } from '../../../hooks/use-show-target-numbers';
 import { useShowNPCRolls } from '@/features/settings/useShowNPCRolls';
 import type { ChatMessage } from '@/types/game';
@@ -211,6 +212,9 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
           (entry as { limit: number }).limit > 0,
       );
     }, [message.context]);
+    const storyClockLine = storyTrackers
+      .map((tracker) => `${tracker.name} Clock: ${tracker.value}/${tracker.limit}`)
+      .join(' · ');
 
     // Set scene background based on referenced assets (priority: location > scene > monster > npc)
     useEffect(() => {
@@ -382,11 +386,11 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
             <div
               data-testid="story-tracker-line"
               className="mt-3 text-sm text-white/70 [body.ir-table-look_&]:!text-[#2a1a0c]"
-              aria-label="Story clock"
+              role="note"
+              title={STORY_CLOCK_HELP}
+              aria-label={`Story clock. ${storyClockLine}`}
             >
-              {storyTrackers
-                .map((tracker) => `${tracker.name} Clock: ${tracker.value}/${tracker.limit}`)
-                .join(' · ')}
+              {storyClockLine}
             </div>
           )}
 

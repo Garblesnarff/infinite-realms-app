@@ -40,6 +40,14 @@ describe('Inspiration coin (#1414)', () => {
     expect(grey.className).toContain('var(--ir-wax-slate)');
   });
 
+  it.each([true, false])('says in one line what Inspiration is, held: %s (#2136)', (held) => {
+    value.inspiration = held;
+    renderCoin();
+    expect(screen.getByRole('button', { name: /inspiration/i })).toHaveAccessibleDescription(
+      /roll two d20 and keep the higher one/i,
+    );
+  });
+
   it('meets the 44 px touch target', () => {
     value.inspiration = true;
     renderCoin();

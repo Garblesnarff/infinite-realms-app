@@ -103,6 +103,9 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
     const config = ROLL_TYPE_CONFIG[request.type] || DEFAULT_TYPE_CONFIG;
     const isRollPending = Boolean(requestId && pendingRollId === requestId);
     const isRollInFlight = isRolling || isSubmitting || isRollPending;
+    // #2137: once the dice are thrown on a phone, the choices made before the roll give their
+    // height to the dice, so the total and the buttons are in the tray's 70dvh with no scroll.
+    const beforeRollOnly = showDiceAnimation && 'max-[699px]:hidden';
 
     useEffect(() => {
       promptRef.current?.focus();
@@ -177,7 +180,12 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
             </div>
 
             {(request.dc != null || request.ac != null) && (
-              <div className="flex flex-wrap items-center gap-2 text-sm [body.ir-table-look_&]:!text-[#2a1a0c]">
+              <div
+                className={cn(
+                  'flex flex-wrap items-center gap-2 text-sm [body.ir-table-look_&]:!text-[#2a1a0c]',
+                  beforeRollOnly,
+                )}
+              >
                 {!showTargetNumbers && (
                   <span>
                     {request.dc != null
@@ -208,14 +216,19 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
               request.ac == null &&
               request.type !== 'damage' &&
               request.type !== 'damage_taken' && (
-                <p className="text-sm [body.ir-table-look_&]:!text-[#2a1a0c]">
+                <p className={cn('text-sm [body.ir-table-look_&]:!text-[#2a1a0c]', beforeRollOnly)}>
                   Tap the Inspiration coin to roll with advantage (2d20, keep the higher).
                 </p>
               )}
 
             {/* Modifier Breakdown */}
             {rollCalculation.breakdown.length > 1 && (
-              <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground [body.ir-table-look_&]:!text-[#2a1a0c]">
+              <div
+                className={cn(
+                  'flex flex-wrap items-center gap-1 text-xs text-muted-foreground [body.ir-table-look_&]:!text-[#2a1a0c]',
+                  beforeRollOnly,
+                )}
+              >
                 <Info className="h-3 w-3" aria-hidden="true" />
                 {rollCalculation.breakdown.map((part, index) => (
                   <span
@@ -238,12 +251,14 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
 
             {/* Advantage/Disadvantage Controls */}
             {request.type !== 'damage' && isSingleD20Formula(request.formula) && (
-              <DiceRollModifierControls
-                hasAdvantage={hasAdvantage}
-                hasDisadvantage={hasDisadvantage}
-                onToggleAdvantage={toggleAdvantage}
-                onToggleDisadvantage={toggleDisadvantage}
-              />
+              <div className={cn(beforeRollOnly)}>
+                <DiceRollModifierControls
+                  hasAdvantage={hasAdvantage}
+                  hasDisadvantage={hasDisadvantage}
+                  onToggleAdvantage={toggleAdvantage}
+                  onToggleDisadvantage={toggleDisadvantage}
+                />
+              </div>
             )}
           </div>
 
@@ -284,7 +299,8 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
               ) : (
                 <>
                   {showDiceAnimation && resolvedFormula && (
-                    <div className="rounded-lg border border-white/10 p-2">
+                    // The dice card repeats the purpose shown above; on a phone that line goes.
+                    <div className="rounded-lg border border-white/10 p-2 max-[699px]:p-0 max-[699px]:[&_[title^='Purpose:']]:hidden">
                       <DiceRollEmbed
                         expression={resolvedFormula}
                         purpose={request.purpose}

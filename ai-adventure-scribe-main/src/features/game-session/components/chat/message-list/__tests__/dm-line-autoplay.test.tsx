@@ -190,7 +190,7 @@ describe('DmLineAutoplay', () => {
     expect(play).toHaveBeenCalledTimes(1);
   });
 
-  it('forces Standard before play for a free account, even if premium was saved', () => {
+  it('plays Standard for a free account, even if premium was saved, and keeps the setting', () => {
     enableAutoplay();
     setVoiceMode('premium');
     const fetchSpy = vi.mocked(global.fetch);
@@ -208,8 +208,32 @@ describe('DmLineAutoplay', () => {
     );
 
     expect(standardAtPlay).toEqual([true]);
-    expect(localStorage.getItem('progressive-voice-mode')).toBe(JSON.stringify('standard'));
+    // #1941: the plan decides. Storing 'standard' here kept a later paid plan on the free voice.
+    expect(localStorage.getItem('progressive-voice-mode')).toBe(JSON.stringify('premium'));
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['this browser stored nothing', null],
+    ['an older version stored standard for the free plan', JSON.stringify('standard')],
+  ])('a free player who pays hears the premium voice: %s (#1941)', (_case, stored) => {
+    if (stored) localStorage.setItem('progressive-voice-mode', stored);
+    reloadVoiceModeStatus();
+    enableAutoplay();
+    const table = (messages: ChatMessage[]): React.ReactElement => (
+      <DmLineAutoplay messages={messages} />
+    );
+    const { rerender } = render(table([dm('old')]));
+    rerender(table([dm('old'), dm('free')]));
+    expect(standardAtPlay).toEqual([true]);
+
+    // The player pays, then opens the page again.
+    authState.auth = { userPlan: 'pro', userPlanLoading: false };
+    reloadVoiceModeStatus();
+    rerender(table([dm('old'), dm('free'), dm('paid')]));
+
+    expect(standardAtPlay).toEqual([true, false]);
+    expect(localStorage.getItem('progressive-voice-mode')).not.toBe(JSON.stringify('standard'));
   });
 
   it('leaves a Legend account on premium and does not write Standard', () => {

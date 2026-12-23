@@ -407,6 +407,12 @@ export async function processDMResponse(params: ProcessDMResponseParams): Promis
     deferSideEffects,
   } = params;
 
+  // Read only, for the art tags' introduction rule (#2135); nothing here is saved or sent.
+  const earlierDmText = (params.conversationHistory ?? [])
+    .filter((entry) => entry.role === 'assistant')
+    .map((entry) => entry.content)
+    .join('\n');
+
   const baseCombatDetection: CombatDetectionResult = combatDetection ?? {
     isCombat: context.gameState?.isInCombat === true,
     confidence: context.gameState?.isInCombat === true ? 1 : 0,
@@ -449,7 +455,9 @@ export async function processDMResponse(params: ProcessDMResponseParams): Promis
     if (hasStructuredResponseText) {
       // Structured openings use the same text field as every other DM turn.
       // Do not run legacy fence-stripping against the serialized JSON object.
-      result = { text: applyAssetPostProcessing({ text: structuredResponse!.text }).text };
+      result = {
+        text: applyAssetPostProcessing({ text: structuredResponse!.text }, earlierDmText).text,
+      };
     } else {
       // Fence-stripping is retained only for legacy plain-text providers.
       let sampledText: string;
@@ -459,7 +467,7 @@ export async function processDMResponse(params: ProcessDMResponseParams): Promis
       } else {
         sampledText = rawResponse.replace(/^\s*```[\w\s]*\n[\s\S]*?```\s*(?:\n+|$)/, '').trim();
       }
-      result = { text: applyAssetPostProcessing({ text: sampledText }).text };
+      result = { text: applyAssetPostProcessing({ text: sampledText }, earlierDmText).text };
     }
     logger.info('[Opening Message] Sampled text length:', result.text.length);
   } else if (structuredResponse || voiceContext) {
@@ -500,12 +508,15 @@ export async function processDMResponse(params: ProcessDMResponseParams): Promis
 
       if (assets.length > 0) {
         if (parsedResponse.text) {
-          parsedResponse.text = insertAssetTags(parsedResponse.text, assets);
+          parsedResponse.text = insertAssetTags(parsedResponse.text, assets, earlierDmText);
         }
         if (narrationSegments) {
+          let earlierSegments = earlierDmText;
           for (const segment of narrationSegments) {
             if (segment.text) {
-              segment.text = insertAssetTags(segment.text, assets);
+              const spoken = segment.text;
+              segment.text = insertAssetTags(spoken, assets, earlierSegments);
+              earlierSegments += `\n${spoken}`;
             }
           }
         }
@@ -527,7 +538,7 @@ export async function processDMResponse(params: ProcessDMResponseParams): Promis
             .replace(/\\n/g, '\n')
             .replace(/\\\\/g, '\\');
           logger.debug('🔧 Extracted text from malformed JSON');
-          result = applyAssetPostProcessing({ text: extractedText });
+          result = applyAssetPostProcessing({ text: extractedText }, earlierDmText);
         } else {
           // Final fallback - return raw response with minimal cleaning
           let cleanText = rawResponse;
@@ -552,15 +563,15 @@ export async function processDMResponse(params: ProcessDMResponseParams): Promis
                 .replace(/\\\\/g, '\\');
             }
           }
-          result = applyAssetPostProcessing({ text: cleanText || rawResponse });
+          result = applyAssetPostProcessing({ text: cleanText || rawResponse }, earlierDmText);
         }
       } catch (extractError) {
         logger.warn('Could not extract text from malformed JSON:', extractError);
-        result = applyAssetPostProcessing({ text: rawResponse });
+        result = applyAssetPostProcessing({ text: rawResponse }, earlierDmText);
       }
     }
   } else {
-    result = applyAssetPostProcessing({ text: rawResponse });
+    result = applyAssetPostProcessing({ text: rawResponse }, earlierDmText);
   }
 
   // #1008: whichever fallback produced the text, a serialized reply envelope

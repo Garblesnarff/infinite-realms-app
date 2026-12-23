@@ -68,6 +68,7 @@ import { repairRefusedCombatAction } from '@/services/combat/combat-repair';
 import { isSameSpell } from '@/services/combat/declared-player-spell';
 import { dmFacingResolvedActions, ENGINE_FACT_NOTE } from '@/services/combat/dm-resolved-action';
 import { endTurnUnlessAlreadyMoved } from '@/services/combat/end-turn-already-moved';
+import { showEngineLinesPreview } from '@/services/combat/engine-lines-preview';
 import { chatWithDMLoggingPayloadSize } from '@/services/combat/narration-payload-size';
 import {
   askPlayerForAttackDie,
@@ -1602,6 +1603,10 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
       // `message`, so it reaches the prompt rules and never the memory-extraction input.
       ...(violation ? { narrationViolation: violation } : {}),
     });
+  // #144: the engine has decided. Put its lines on screen now; the narration is still to come.
+  if (orderedEngineTranscriptLines.length > 0 && !signal?.aborted) {
+    showEngineLinesPreview(sessionId, orderedEngineBlocks);
+  }
   let narration = await narrate();
   if (signal?.aborted) throw new DOMException('The request was aborted.', 'AbortError');
   // #261 CB-027: the DM envelope can carry the handled terminal state directly (the server

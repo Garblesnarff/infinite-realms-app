@@ -307,7 +307,7 @@ const CombatVitals: React.FC<CombatVitalsProps> = ({
         {/* Damage/Healing Controls */}
         {hasStoredHp && (
           <div className="flex gap-2">
-            <div className="flex-1">
+            <div className="flex-1 max-[699px]:min-w-0">
               <Label htmlFor={damageId} className="sr-only">
                 Damage amount
               </Label>
@@ -323,13 +323,13 @@ const CombatVitals: React.FC<CombatVitalsProps> = ({
                 size="sm"
                 variant="destructive"
                 onClick={() => void applyDamage()}
-                className="w-full mt-1"
+                className="w-full mt-1 max-[699px]:px-1"
               >
-                <Minus className="w-3 h-3 mr-1" />
+                <Minus className="w-3 h-3 mr-1 max-[699px]:hidden" />
                 Apply Damage
               </Button>
             </div>
-            <div className="flex-1">
+            <div className="flex-1 max-[699px]:min-w-0">
               <Label htmlFor={healingId} className="sr-only">
                 Healing amount
               </Label>
@@ -345,9 +345,9 @@ const CombatVitals: React.FC<CombatVitalsProps> = ({
                 size="sm"
                 variant="default"
                 onClick={() => void applyHealing()}
-                className="w-full mt-1 bg-green-600 hover:bg-green-700"
+                className="w-full mt-1 max-[699px]:px-1 bg-green-600 hover:bg-green-700"
               >
-                <Plus className="w-3 h-3 mr-1" />
+                <Plus className="w-3 h-3 mr-1 max-[699px]:hidden" />
                 Apply Healing
               </Button>
             </div>

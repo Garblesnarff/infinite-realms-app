@@ -648,8 +648,9 @@ describe('joinJournalPlaces (#2079)', () => {
     name,
     visitedAt: '2026-12-21T04:00:00.000Z',
   });
-  const notesUnder = (name: string, content: string): boolean =>
-    joinJournalPlaces([place('p', name)], [{ content }])[0].facts.length === 1;
+  // One entry means the row went to the visited place; a second entry means it stayed free.
+  const takes = (name: string, content: string): boolean =>
+    joinJournalPlaces([place('p', name)], [{ content }]).length === 1;
 
   it.each([
     ['The Boundary Stones', 'Boundary Stones'],
@@ -659,8 +660,8 @@ describe('joinJournalPlaces (#2079)', () => {
     ['The Ironworks', 'The old iron works'.replace('old ', '')],
     ["The Sawyer's Inn", "Sawyer's Inn is a low house by the road."],
     ['Church of the Pines', 'The Church of the Pines - a white chapel.'],
-  ])('a row that leads with %j is a note: %j', (name, content) => {
-    expect(notesUnder(name, content)).toBe(true);
+  ])('%j takes a row that leads with its name: %j', (name, content) => {
+    expect(takes(name, content)).toBe(true);
   });
 
   it.each([
@@ -671,13 +672,25 @@ describe('joinJournalPlaces (#2079)', () => {
     ['The Old Leeds Manor', "Old Leeds Manor's cellar"],
     ['The Ironworks', 'The old ironworks'],
   ])('%j does not take the row %j', (name, content) => {
-    expect(notesUnder(name, content)).toBe(false);
+    expect(takes(name, content)).toBe(false);
+  });
+
+  it.each([
+    ['The Archive', 'Archive'],
+    ['The Archive', 'the archive.'],
+    ['The Archive', 'Archive?'],
+    ['The Ironworks', 'The iron works'],
+    ['Rest Hollow', 'Rest-Hollow'],
+  ])('%j drops a row that is only its name: %j', (name, content) => {
+    const list = joinJournalPlaces([place('p', name)], [{ content }]);
+    expect(list).toHaveLength(1);
+    expect(list[0].facts).toEqual([]);
   });
 
   it('keeps the visit order, and puts rows naming no visited place after, grouped as before', () => {
     const facts = [
       { content: 'The old iron works' },
-      { content: 'Old Leeds Manor' },
+      { content: 'Old Leeds Manor, a collapsed shell.' },
       { content: 'The old ironworks' },
     ];
     const list = joinJournalPlaces(

@@ -166,6 +166,26 @@ function guardAssetTags(text: string): string {
 }
 
 /**
+ * The short forms a DM uses beyond the first word (#2135): a name without its "The", and a
+ * surname that no other asset's name contains.
+ */
+function shortNpcAliases(asset: AssetInfo, assets: AssetInfo[]): string[] {
+  const name = asset.name.trim();
+  if (/["]| of /i.test(name)) return [];
+
+  const aliases = /^the\s+\S+\s+\S/i.test(name) ? [name.replace(/^the\s+/i, '')] : [];
+  const words = name.split(/\s+/);
+  const surname = words[words.length - 1];
+  if (words.length > 1 && /^[A-Z]/.test(surname) && surname.length > 2) {
+    const wholeWord = new RegExp(`\\b${escapeRegex(surname)}\\b`, 'i');
+    const owners = new Set(assets.filter((a) => wholeWord.test(a.name)).map((a) => a.key));
+    if (owners.size === 1) aliases.push(surname);
+  }
+
+  return aliases.filter((alias) => !STOP_WORDS.has(alias.toLowerCase()));
+}
+
+/**
  * Internal helper to prepare assets for processing (alias generation, sorting, and regex compilation)
  */
 function getPreparedAssets(assets: AssetInfo[]): PreparedMatchItem[] {
@@ -179,7 +199,9 @@ function getPreparedAssets(assets: AssetInfo[]): PreparedMatchItem[] {
 
   for (const asset of assets) {
     const isNpc = asset.type === 'npc' || asset.type === 'character';
-    const aliases = isNpc ? generateNpcAliases(asset.name) : [asset.name];
+    const aliases = isNpc
+      ? [...new Set([...generateNpcAliases(asset.name), ...shortNpcAliases(asset, assets)])]
+      : [asset.name];
     candidateMap.set(asset, aliases);
 
     for (const alias of aliases) {
@@ -225,74 +247,98 @@ function getPreparedAssets(assets: AssetInfo[]): PreparedMatchItem[] {
 }
 
 /**
- * Post-process AI response to automatically insert asset tags
- * Scans for entity names and inserts [ASSET:type:key] before them
+ * A match counts only as a proper noun: it starts with a capital, and every capitalized word
+ * of the alias is capitalized in the text (so "the manager" is not "The Manager").
  */
-export function insertAssetTags(text: string, assets: AssetInfo[]): string {
+function isProperNounUse(matched: string, aliasText: string): boolean {
+  if (!/^[A-Z]/.test(matched)) return false;
+
+  const matchedWords = matched.split(/\s+/);
+  return aliasText.split(/\s+/).every((word, i) => {
+    const aliasWord = word.replace(/^[^a-zA-Z]+|[^a-zA-Z]+$/g, '');
+    if (!/^[A-Z]/.test(aliasWord) || ['The', 'An', 'A', 'Of'].includes(aliasWord)) return true;
+    return /^[^a-zA-Z]*[A-Z]/.test(matchedWords[i] ?? '');
+  });
+}
+
+/**
+ * The introduction rule (#2135): one word of a longer name ("Rye", "Gate", "Ines") may be an
+ * ordinary word, so it means this entity only after a longer form of the name has appeared.
+ * Returns where in `text` that was, -1 when an earlier message did it, or Infinity for never.
+ */
+function introducedAt(
+  asset: AssetInfo,
+  items: PreparedMatchItem[],
+  text: string,
+  earlierText: string,
+): number {
+  let first = Infinity;
+  for (const item of items) {
+    if (item.asset !== asset || !item.text.includes(' ')) continue;
+    const pattern = new RegExp(item.pattern.source, 'gi');
+    const isUse = (match: RegExpMatchArray) => isProperNounUse(match[0], item.text);
+    if ([...earlierText.matchAll(pattern)].some(isUse)) return -1;
+    first = Math.min(first, [...text.matchAll(pattern)].find(isUse)?.index ?? Infinity);
+  }
+  return first;
+}
+
+/**
+ * Post-process AI response to automatically insert asset tags
+ * Scans for entity names and inserts [ASSET:type:key] before them. `earlierText` is what the
+ * DM said before `text`; it only decides which one-word names are already introduced.
+ */
+export function insertAssetTags(text: string, assets: AssetInfo[], earlierText = ''): string {
   let result = text;
 
   if (!assets || assets.length === 0) return guardAssetTags(result);
 
   const preparedItems = getPreparedAssets(assets);
 
+  // Same length as `result`, with tags and already-named entities blanked, so a short name
+  // never matches inside a longer one ("Ombu" in "Ombu's Heart-Knot"). Two names that only
+  // stand close to each other both get their tag (#2135).
+  let claimed = result.replace(ASSET_TAG_PATTERN, (tag) => '\0'.repeat(tag.length));
+
   for (const item of preparedItems) {
     const { asset, text: aliasText, pattern } = item;
+
+    const isShortForm = !aliasText.includes(' ') && aliasText !== asset.name;
+    const after = isShortForm ? introducedAt(asset, preparedItems, result, earlierText) : -1;
+
+    const matches = [...claimed.matchAll(new RegExp(pattern.source, 'gi'))].filter(
+      (match) => match.index > after && isProperNounUse(match[0], aliasText),
+    );
+    if (matches.length === 0) continue;
+
+    for (const match of matches) {
+      const end = match.index + match[0].length;
+      claimed = claimed.slice(0, match.index) + '\0'.repeat(match[0].length) + claimed.slice(end);
+    }
+
+    // A place or scene tag outranks the story map's current place (#1953), so only the DM
+    // writes one: a passing mention must not replace the scene art (#2135).
+    if (asset.type === 'location' || asset.type === 'scene') continue;
 
     // Skip if tag already exists for this asset
     const existingTag = `[ASSET:${asset.type}:${asset.key}]`;
     if (result.includes(existingTag)) continue;
 
-    const match = result.match(pattern);
+    // The DM's own tag already stands at this name.
+    let insertIndex = matches[0].index;
+    const before = result.slice(0, insertIndex);
+    if (/\[ASSET:[^\]]*\][\s*]*(?:(?:the|an|a)\s+)?$/i.test(before)) continue;
 
-    if (match && match.index !== undefined) {
-      const matchedStr = match[0];
-
-      // Capitalization context check:
-      // Must start with an uppercase letter to ensure proper-noun usage.
-      const matchedChar = result[match.index];
-      if (!/^[A-Z]/.test(matchedChar)) continue;
-
-      // For multi-word candidates, enforce that capitalized words in aliasText
-      // are also capitalized in matchedStr (to avoid matching common nouns like "the manager").
-      if (aliasText.includes(' ')) {
-        const aliasWords = aliasText.split(/\s+/);
-        const matchedWords = matchedStr.split(/\s+/);
-        let capitalizationMismatch = false;
-
-        for (let i = 0; i < Math.min(aliasWords.length, matchedWords.length); i++) {
-          const aliasWord = aliasWords[i].replace(/^[^a-zA-Z]+|[^a-zA-Z]+$/g, '');
-          const matchedWord = matchedWords[i].replace(/^[^a-zA-Z]+|[^a-zA-Z]+$/g, '');
-          if (
-            aliasWord &&
-            /^[A-Z]/.test(aliasWord) &&
-            !['The', 'An', 'A', 'Of'].includes(aliasWord)
-          ) {
-            if (!matchedWord || !/^[A-Z]/.test(matchedWord)) {
-              capitalizationMismatch = true;
-              break;
-            }
-          }
-        }
-
-        if (capitalizationMismatch) continue;
-      }
-
-      // Check if there's already an asset tag right before this match
-      const beforeMatch = result.slice(Math.max(0, match.index - 50), match.index);
-      if (beforeMatch.includes('[ASSET:')) continue;
-
-      // Walk back past leading markdown markers so the tag lands outside any emphasis span.
-      // Handles "*Name", "**Name", "* Name", "** Name" (space between marker and name).
-      let insertIndex = match.index;
-      const before = result.slice(0, insertIndex);
-      const trailingEmphasis = before.match(/\*+\s*$/);
-      if (trailingEmphasis) {
-        insertIndex -= trailingEmphasis[0].length;
-      }
-
-      const tag = `[ASSET:${asset.type}:${asset.key}] `;
-      result = result.slice(0, insertIndex) + tag + result.slice(insertIndex);
+    // Walk back past leading markdown markers so the tag lands outside any emphasis span.
+    // Handles "*Name", "**Name", "* Name", "** Name" (space between marker and name).
+    const trailingEmphasis = before.match(/\*+\s*$/);
+    if (trailingEmphasis) {
+      insertIndex -= trailingEmphasis[0].length;
     }
+
+    const tag = `[ASSET:${asset.type}:${asset.key}] `;
+    result = result.slice(0, insertIndex) + tag + result.slice(insertIndex);
+    claimed = claimed.slice(0, insertIndex) + '\0'.repeat(tag.length) + claimed.slice(insertIndex);
   }
 
   return guardAssetTags(result);
@@ -302,7 +348,10 @@ export function insertAssetTags(text: string, assets: AssetInfo[]): string {
  * Apply asset tag post-processing to response text
  * Uses cached assets from fetchCampaignAssetsForPrompt
  */
-export function applyAssetPostProcessing<T extends { text: string }>(response: T): T {
+export function applyAssetPostProcessing<T extends { text: string }>(
+  response: T,
+  earlierText = '',
+): T {
   if (!cachedAssets || !cachedAssets.assets.length) {
     const processedText = guardAssetTags(response.text);
     if (processedText === response.text) return response;
@@ -312,7 +361,7 @@ export function applyAssetPostProcessing<T extends { text: string }>(response: T
       text: processedText,
     };
   }
-  const processedText = insertAssetTags(response.text, cachedAssets.assets);
+  const processedText = insertAssetTags(response.text, cachedAssets.assets, earlierText);
   if (processedText !== response.text) {
     logger.info(
       `[Asset Post-Processing] Inserted asset tags for ${cachedAssets.assets.length} available assets`,
@@ -348,7 +397,10 @@ export function normalizePcName(value: string): string {
  * NPC chunk row) gets the same marking so the DM never introduces the PC as
  * a separate NPC.
  */
-function isPlayerCharacterAsset(assetName: string, playerCharacterName: string | undefined): boolean {
+function isPlayerCharacterAsset(
+  assetName: string,
+  playerCharacterName: string | undefined,
+): boolean {
   if (!playerCharacterName) return false;
   const pc = normalizePcName(playerCharacterName);
   return pc.length > 0 && normalizePcName(assetName) === pc;
@@ -447,12 +499,12 @@ INCORRECT: "As you enter, Elara greets you [ASSET:npc:elara]."
 </MANDATORY_REQUIREMENT>
 
 ${assets
-    .map((a) =>
-      isPlayerCharacterAsset(a.name, playerCharacterName)
-        ? `- ${a.name} [ASSET:${a.type}:${a.key}] — THIS IS THE PLAYER'S OWN CHARACTER. Do NOT introduce them as an NPC; use this tag when the narration refers to the player.`
-        : `- ${a.name} [ASSET:${a.type}:${a.key}]`,
-    )
-    .join('\n')}
+  .map((a) =>
+    isPlayerCharacterAsset(a.name, playerCharacterName)
+      ? `- ${a.name} [ASSET:${a.type}:${a.key}] — THIS IS THE PLAYER'S OWN CHARACTER. Do NOT introduce them as an NPC; use this tag when the narration refers to the player.`
+      : `- ${a.name} [ASSET:${a.type}:${a.key}]`,
+  )
+  .join('\n')}
 </available_visual_assets>`;
 
   return prompt;

@@ -34,15 +34,21 @@ export function showTargetNumbersFor(
   return showTargetNumbersByDefault(difficulty);
 }
 
+/** "vs DC 15", "vs AC 12 (+2 half cover = 14)", "vs passive Perception 13". */
+const TARGET_CLAUSE = String.raw`vs (?:your )?(?:DC|AC|passive Perception) \d+(?: \([^)]*\))?`;
+
 /**
- * Engine text with the target's AC or DC taken out, for the player to read when the player has
- * target numbers off (#157). Drops "vs DC 15", "vs AC 12 (+2 half cover = 14)", and a clause at
- * the start of a sentence ("vs DC 13. PASS"). Nothing is replaced with a placeholder. Only the
- * client's display calls this; the DM's copy of the engine text is not passed through here.
+ * Engine text with the target number taken out, for when target numbers are off (#157). Nothing
+ * is replaced with a placeholder. The client's display calls this for the player's copy; the
+ * server calls it for the lines and facts it words with the campaign's setting.
  */
 export function hideCheckTargetNumbers(line: string): string {
-  return line
-    .replace(/(^|\s)vs (?:your )?(?:DC|AC) \d+(?: \([^)]*\))?\.?/g, '$1')
-    .replace(/ {2,}/g, ' ')
-    .trim();
+  return (
+    line
+      // A clause that closes a bracket or comes before a comma takes its space with it.
+      .replace(new RegExp(String.raw`\s+${TARGET_CLAUSE}(?=[,)])`, 'g'), '')
+      .replace(new RegExp(String.raw`(^|\s)${TARGET_CLAUSE}\.?`, 'g'), '$1')
+      .replace(/ {2,}/g, ' ')
+      .trim()
+  );
 }

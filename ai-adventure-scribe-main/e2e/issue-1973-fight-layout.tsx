@@ -85,7 +85,9 @@ const story = lines.map(([speaker_type, message], index) => ({
   message,
   timestamp: `2026-12-13T05:00:${String(index).padStart(2, '0')}.000Z`,
   sequence_number: index + 1,
-  context: {},
+  // ?place=<name>: the DM's last words carry the place, which the plaque shows out of a fight.
+  context:
+    index === lines.length - 1 && params.get('place') ? { location: params.get('place') } : {},
 }));
 userDataApi.listSessionMessages = async () => ({
   messages: story,
@@ -122,6 +124,15 @@ function Fixture(): React.JSX.Element {
     });
   }, [campaignDispatch]);
   React.useEffect(() => {
+    // ?roll=damage: the damage of that attack, with more than one die (#2137).
+    if (params.get('roll') === 'damage') {
+      requestDiceRoll({
+        requestType: 'damage',
+        description: 'Crossbow, light damage against The Gaunt Figure 1',
+        rollConfig: { dieType: 6, count: 2, modifier: 3 },
+      });
+      return;
+    }
     if (params.get('roll') !== 'attack') return;
     const spec = {
       kind: 'weapon' as const,

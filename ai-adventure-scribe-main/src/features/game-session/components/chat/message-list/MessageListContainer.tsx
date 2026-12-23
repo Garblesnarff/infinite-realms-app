@@ -340,7 +340,7 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
               )}
 
               <div
-                className={`flex flex-col ${group.isPlayer ? 'items-end' : 'items-start'} space-y-2 w-full`}
+                className={`flex flex-col ${group.isPlayer ? 'items-end' : 'items-start'} space-y-2 w-full max-[699px]:min-w-0`}
               >
                 {group.messages.map((message, msgIndex) => {
                   const messageId = message.id || message.timestamp || `${groupIndex}-${msgIndex}`;
