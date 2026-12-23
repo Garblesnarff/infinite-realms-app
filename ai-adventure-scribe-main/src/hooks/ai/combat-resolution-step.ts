@@ -92,6 +92,11 @@ import {
 } from '@/services/combat/sheet-cast-progress';
 import { standingHostiles } from '@/services/combat/sheet-cast-save-hold';
 import {
+  holdUntoldTurn,
+  type UntoldTurn,
+  type UntoldTurnRemainder,
+} from '@/services/combat/untold-turn';
+import {
   combatRoundFrom,
   combatSequenceFrom,
   orderCombatEngineBlocks,
@@ -213,6 +218,8 @@ export interface CombatResolutionParams {
    * and the narration is told the engine line rather than the DM's first-pass prose.
    */
   resolvedPlayerCheck?: { actorId: string; engineLine: string; dmFact: string };
+  /** What the caller still does after the telling, kept for a retry of the telling (#2160). */
+  untoldRemainder?: UntoldTurnRemainder;
   signal?: AbortSignal;
   onPlayerWaitChange?: (waiting: boolean) => void;
 }
@@ -1526,7 +1533,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     orderedEngineTranscriptLines.length > 0 ||
     resolvedActions.some((entry) => !entry.actorIsPlayer);
   const narrationGated = silentTurn && !hadEngineLines;
-  const narrate = (violation?: string): Promise<any> =>
+  const narrate = (signal?: AbortSignal, violation?: string): Promise<any> =>
     chatWithDMLoggingPayloadSize({
       message: JSON.stringify({
         authoritativeCombatResults: dmFacingResolvedActions(
@@ -1608,194 +1615,214 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
       // `message`, so it reaches the prompt rules and never the memory-extraction input.
       ...(violation ? { narrationViolation: violation } : {}),
     });
-  // #144: the engine has decided. Put its lines on screen now; the narration is still to come.
-  if (orderedEngineTranscriptLines.length > 0 && !signal?.aborted) {
-    showEngineLinesPreview(sessionId, orderedEngineBlocks);
-  }
-  let narration = await narrate();
-  if (signal?.aborted) throw new DOMException('The request was aborted.', 'AbortError');
-  // #261 CB-027: the DM envelope can carry the handled terminal state directly (the server
-  // answers 200 with terminalState). Short-circuit before the gate and repair passes: they
-  // would rewrite the empty-text terminal envelope into a "Processing Error". The caller
-  // takes the terminal path from the flag.
-  if (narration?.terminalState === 'party_defeated') {
-    return { ...narration, combatEngineBlocks: orderedEngineBlocks };
-  }
-  if (narrationGated) {
-    narration = (
-      await enforceNarrationGate({
+  /** Everything after the engine: the DM's telling and what the reply says around it. */
+  const tellTurn = async (signal?: AbortSignal): Promise<any> => {
+    // #144: the engine has decided. Put its lines on screen now; the narration is still to come.
+    if (orderedEngineTranscriptLines.length > 0 && !untoldTurn?.linesSaved && !signal?.aborted) {
+      showEngineLinesPreview(sessionId, orderedEngineBlocks);
+    }
+    let narration = await narrate(signal);
+    if (signal?.aborted) throw new DOMException('The request was aborted.', 'AbortError');
+    // #261 CB-027: the DM envelope can carry the handled terminal state directly (the server
+    // answers 200 with terminalState). Short-circuit before the gate and repair passes: they
+    // would rewrite the empty-text terminal envelope into a "Processing Error". The caller
+    // takes the terminal path from the flag.
+    if (narration?.terminalState === 'party_defeated') {
+      return { ...narration, combatEngineBlocks: orderedEngineBlocks };
+    }
+    if (narrationGated) {
+      narration = (
+        await enforceNarrationGate({
+          narration,
+          sessionId,
+          branch: 'combat',
+          encounterId,
+          regenerate: (violation) => narrate(signal, violation),
+        })
+      ).narration;
+      if (signal?.aborted) throw new DOMException('The request was aborted.', 'AbortError');
+    } else if (orderedEngineTranscriptLines.length > 0) {
+      // The player's facing name, computed over the same roster the card producers used, so
+      // the hit counter can tell the player's HP block from a companion's (#716).
+      const engineHits = engineHitsOnPlayer(
+        orderedEngineBlocks.flatMap((b) => b.cards ?? []),
+        playerParticipant ? labelFor(playerParticipant.id) : undefined,
+      );
+      narration = await gateInventedExtraStrike({
         narration,
+        engineHits,
         sessionId,
-        branch: 'combat',
         encounterId,
-        regenerate: narrate,
-      })
-    ).narration;
-    if (signal?.aborted) throw new DOMException('The request was aborted.', 'AbortError');
-  } else if (orderedEngineTranscriptLines.length > 0) {
-    // The player's facing name, computed over the same roster the card producers used, so
-    // the hit counter can tell the player's HP block from a companion's (#716).
-    const engineHits = engineHitsOnPlayer(
-      orderedEngineBlocks.flatMap((b) => b.cards ?? []),
-      playerParticipant ? labelFor(playerParticipant.id) : undefined,
-    );
-    narration = await gateInventedExtraStrike({
-      narration,
-      engineHits,
-      sessionId,
-      encounterId,
-      regenerate: narrate,
-    });
-    if (signal?.aborted) throw new DOMException('The request was aborted.', 'AbortError');
-  }
+        regenerate: (violation) => narrate(signal, violation),
+      });
+      if (signal?.aborted) throw new DOMException('The request was aborted.', 'AbortError');
+    }
 
-  const narratedText = prependCombatEngineTranscript(
-    narration?.text ?? '',
-    orderedEngineTranscriptLines,
-  );
-  const handedOffText =
-    playerTurn && !encounterAlreadyConcluded
-      ? ensurePlayerTurnHandoff(narratedText, playerName)
-      : narratedText;
-  if (silentTurn) {
-    // #614: the notice is an engine line, not story prose. A rest request gets its own line.
-    const notice = isRestRequest(silentPlayerTurn?.playerMessage)
-      ? REST_IN_COMBAT_NOTICE
-      : noMechanicalActionNotice(hadEngineLines);
-    const noticeBlock: CombatEngineBlock = {
-      sequence: (orderedEngineBlocks.at(-1)?.sequence ?? -1) + 1,
-      round: combatRound ?? 1,
-      source: 'player',
-      actor: playerName,
-      lines: [notice],
-    };
-    return {
-      ...narration,
-      combatEngineBlocks: [...orderedEngineBlocks, noticeBlock],
-      text: ensurePlayerTurnHandoff(withoutPlayerTurnHandoff(narratedText, playerName), playerName),
-    };
-  }
-  if (!refusedPlayerActions.length) {
-    // After a successful repair the refusal is stale only if the turn came back to the player —
-    // the handoff line then says so. If a creature still holds the turn, the player is told who
-    // deterministically; a prompt instruction alone is the #1744 lockout.
-    const repairNotice =
-      playerRefusalRepaired && !playerTurn && !encounterAlreadyConcluded
-        ? repairedTurnNotice(turnHolder)
-        : null;
-    if (repairNotice) {
-      return {
-        ...narration,
-        combatEngineBlocks: orderedEngineBlocks,
-        text: `${narratedText}\n\n${repairNotice}`.trim(),
-      };
-    }
-    // The engine paused with a creature up and the DM said nothing: the reply must still say whose
-    // turn it is, or it goes out empty and the player has nothing to act on (#2641).
-    if (
-      !narratedText.trim() &&
-      turnHolder &&
-      !isPlayerActor(turnHolder.id ?? '', participants) &&
-      !combatOver
-    ) {
-      return {
-        ...narration,
-        text: repairedTurnNotice(turnHolder),
-        combatEngineBlocks: orderedEngineBlocks,
-      };
-    }
-    return orderedEngineTranscriptLines.length || handedOffText !== narratedText
-      ? { ...narration, text: handedOffText, combatEngineBlocks: orderedEngineBlocks }
-      : narration;
-  }
-  // Whose turn it is, stated by the engine rather than hoped for from the model. The prompt above
-  // asks for it; this is the half that does not depend on compliance, and #1702 is the standing
-  // argument for not leaving a rule the model follows half the time as the only guarantee.
-  logger.warn(
-    `[CombatRepair] player_action_refused actor=${refusedPlayerActions[0].actor} ` +
-      `turn=${String(refusedPlayerActions[0].currentTurn ?? 'unknown')}`,
-  );
-  // #1640: a Help, Ready or Use an Object declaration is an engine line, not story text. The
-  // turn is not used, so no prose notice is needed and the engine block says what to do.
-  const unsupportedRefusal =
-    !refusedPlayerActions.some(
-      (refusal) => refusal.refusalReason === COMBAT_INTENT_UNRESOLVED_TARGET,
-    ) && unrepairablePlayerRefusal?.refusalReason === ACTION_NOT_SUPPORTED_REASON
-      ? unrepairablePlayerRefusal
-      : undefined;
-  // Said whoever holds the turn: after NPC pre-flight `turnHolder` is already the player, which
-  // would otherwise read as "declared out of turn" for a target that simply is not here.
-  const notice: string | null = unsupportedRefusal
-    ? null
-    : refusedPlayerActions.some(
-          (refusal) => refusal.refusalReason === COMBAT_INTENT_UNRESOLVED_TARGET,
-        )
-      ? unresolvedTargetNotice(
-          // List the names the player has actually seen — the ones on the result cards —
-          // not the seating labels only the engine knows (#876).
-          standingHostiles(participants ?? []).flatMap((participant) => {
-            const label = participant.displayName ?? participant.name;
-            return label ? [label] : [];
-          }),
-          { holder: turnHolder, holderIsPlayer: playerTurn },
-          resolvedActions.length > 0,
-        )
-      : unrepairablePlayerRefusal
-        ? // Named in every case: an unrepairable declaration was never "declared out of
-          // turn", and when another action in the batch settled the turn it must not claim
-          // the turn is still the player's either.
-          playerKeepsTurn
-          ? stillYourTurnNotice(String(unrepairablePlayerRefusal.playerFacingReason ?? ''))
-          : `*(That action was not resolved: ${String(
-              unrepairablePlayerRefusal.playerFacingReason ?? 'the game could not resolve it',
-            )})*`
-        : playerKeepsTurn
-          ? stillYourTurnNotice(
-              String(
-                refusedPlayerActions[0].playerFacingReason ??
-                  refusedPlayerActions[0].engineRefusal ??
-                  '',
-              ),
-            )
-          : turnNotice(
-              turnHolder,
-              isPlayerActor(turnHolder?.id ?? '', participants),
-              String(refusedPlayerActions[0].refusalReason ?? ''),
-            );
-  const refusedText = notice === null ? narratedText : `${narratedText}\n\n${notice}`.trim();
-  // #1640: the unsupported-action line travels as an engine block, plain text, saved with the
-  // message (#614). It names the refused action and the choices the player still has.
-  const unsupportedBlock: CombatEngineBlock | null = unsupportedRefusal
-    ? {
+    const narratedText = prependCombatEngineTranscript(
+      narration?.text ?? '',
+      orderedEngineTranscriptLines,
+    );
+    const handedOffText =
+      playerTurn && !encounterAlreadyConcluded
+        ? ensurePlayerTurnHandoff(narratedText, playerName)
+        : narratedText;
+    if (silentTurn) {
+      // #614: the notice is an engine line, not story prose. A rest request gets its own line.
+      const notice = isRestRequest(silentPlayerTurn?.playerMessage)
+        ? REST_IN_COMBAT_NOTICE
+        : noMechanicalActionNotice(hadEngineLines);
+      const noticeBlock: CombatEngineBlock = {
         sequence: (orderedEngineBlocks.at(-1)?.sequence ?? -1) + 1,
         round: combatRound ?? 1,
         source: 'player',
         actor: playerName,
-        lines: [unsupportedActionNotice(String(unsupportedRefusal.action))],
+        lines: [notice],
+      };
+      return {
+        ...narration,
+        combatEngineBlocks: [...orderedEngineBlocks, noticeBlock],
+        text: ensurePlayerTurnHandoff(
+          withoutPlayerTurnHandoff(narratedText, playerName),
+          playerName,
+        ),
+      };
+    }
+    if (!refusedPlayerActions.length) {
+      // After a successful repair the refusal is stale only if the turn came back to the player —
+      // the handoff line then says so. If a creature still holds the turn, the player is told who
+      // deterministically; a prompt instruction alone is the #1744 lockout.
+      const repairNotice =
+        playerRefusalRepaired && !playerTurn && !encounterAlreadyConcluded
+          ? repairedTurnNotice(turnHolder)
+          : null;
+      if (repairNotice) {
+        return {
+          ...narration,
+          combatEngineBlocks: orderedEngineBlocks,
+          text: `${narratedText}\n\n${repairNotice}`.trim(),
+        };
       }
-    : null;
-  // #975 (strategist check): a refused fighter feature otherwise exists only
-  // inside this reply text, and the in-combat reply is not persisted — a
-  // player who reloads sees nothing, and nothing on screen says the feature
-  // was refused until engine lines for something else arrive. The handler
-  // turns these into a persisted system line of their own.
-  const refusedFighterFeatures = refusedPlayerActions
-    .filter((refusal) => refusal.action === 'second_wind' || refusal.action === 'action_surge')
-    .map((refusal) => ({
-      actionType: String(refusal.action),
-      reason: String(refusal.playerFacingReason ?? refusal.engineRefusal ?? ''),
-    }));
-  return {
-    ...narration,
-    combatEngineBlocks: unsupportedBlock
-      ? [...orderedEngineBlocks, unsupportedBlock]
-      : orderedEngineBlocks,
-    ...(refusedFighterFeatures.length ? { refusedFighterFeatures } : {}),
-    text:
-      playerTurn && !encounterAlreadyConcluded
-        ? ensurePlayerTurnHandoff(refusedText, playerName)
-        : refusedText,
+      // The engine paused with a creature up and the DM said nothing: the reply must still say whose
+      // turn it is, or it goes out empty and the player has nothing to act on (#2641).
+      if (
+        !narratedText.trim() &&
+        turnHolder &&
+        !isPlayerActor(turnHolder.id ?? '', participants) &&
+        !combatOver
+      ) {
+        return {
+          ...narration,
+          text: repairedTurnNotice(turnHolder),
+          combatEngineBlocks: orderedEngineBlocks,
+        };
+      }
+      return orderedEngineTranscriptLines.length || handedOffText !== narratedText
+        ? { ...narration, text: handedOffText, combatEngineBlocks: orderedEngineBlocks }
+        : narration;
+    }
+    // Whose turn it is, stated by the engine rather than hoped for from the model. The prompt above
+    // asks for it; this is the half that does not depend on compliance, and #1702 is the standing
+    // argument for not leaving a rule the model follows half the time as the only guarantee.
+    logger.warn(
+      `[CombatRepair] player_action_refused actor=${refusedPlayerActions[0].actor} ` +
+        `turn=${String(refusedPlayerActions[0].currentTurn ?? 'unknown')}`,
+    );
+    // #1640: a Help, Ready or Use an Object declaration is an engine line, not story text. The
+    // turn is not used, so no prose notice is needed and the engine block says what to do.
+    const unsupportedRefusal =
+      !refusedPlayerActions.some(
+        (refusal) => refusal.refusalReason === COMBAT_INTENT_UNRESOLVED_TARGET,
+      ) && unrepairablePlayerRefusal?.refusalReason === ACTION_NOT_SUPPORTED_REASON
+        ? unrepairablePlayerRefusal
+        : undefined;
+    // Said whoever holds the turn: after NPC pre-flight `turnHolder` is already the player, which
+    // would otherwise read as "declared out of turn" for a target that simply is not here.
+    const notice: string | null = unsupportedRefusal
+      ? null
+      : refusedPlayerActions.some(
+            (refusal) => refusal.refusalReason === COMBAT_INTENT_UNRESOLVED_TARGET,
+          )
+        ? unresolvedTargetNotice(
+            // List the names the player has actually seen — the ones on the result cards —
+            // not the seating labels only the engine knows (#876).
+            standingHostiles(participants ?? []).flatMap((participant) => {
+              const label = participant.displayName ?? participant.name;
+              return label ? [label] : [];
+            }),
+            { holder: turnHolder, holderIsPlayer: playerTurn },
+            resolvedActions.length > 0,
+          )
+        : unrepairablePlayerRefusal
+          ? // Named in every case: an unrepairable declaration was never "declared out of
+            // turn", and when another action in the batch settled the turn it must not claim
+            // the turn is still the player's either.
+            playerKeepsTurn
+            ? stillYourTurnNotice(String(unrepairablePlayerRefusal.playerFacingReason ?? ''))
+            : `*(That action was not resolved: ${String(
+                unrepairablePlayerRefusal.playerFacingReason ?? 'the game could not resolve it',
+              )})*`
+          : playerKeepsTurn
+            ? stillYourTurnNotice(
+                String(
+                  refusedPlayerActions[0].playerFacingReason ??
+                    refusedPlayerActions[0].engineRefusal ??
+                    '',
+                ),
+              )
+            : turnNotice(
+                turnHolder,
+                isPlayerActor(turnHolder?.id ?? '', participants),
+                String(refusedPlayerActions[0].refusalReason ?? ''),
+              );
+    const refusedText = notice === null ? narratedText : `${narratedText}\n\n${notice}`.trim();
+    // #1640: the unsupported-action line travels as an engine block, plain text, saved with the
+    // message (#614). It names the refused action and the choices the player still has.
+    const unsupportedBlock: CombatEngineBlock | null = unsupportedRefusal
+      ? {
+          sequence: (orderedEngineBlocks.at(-1)?.sequence ?? -1) + 1,
+          round: combatRound ?? 1,
+          source: 'player',
+          actor: playerName,
+          lines: [unsupportedActionNotice(String(unsupportedRefusal.action))],
+        }
+      : null;
+    // #975 (strategist check): a refused fighter feature otherwise exists only
+    // inside this reply text, and the in-combat reply is not persisted — a
+    // player who reloads sees nothing, and nothing on screen says the feature
+    // was refused until engine lines for something else arrive. The handler
+    // turns these into a persisted system line of their own.
+    const refusedFighterFeatures = refusedPlayerActions
+      .filter((refusal) => refusal.action === 'second_wind' || refusal.action === 'action_surge')
+      .map((refusal) => ({
+        actionType: String(refusal.action),
+        reason: String(refusal.playerFacingReason ?? refusal.engineRefusal ?? ''),
+      }));
+    return {
+      ...narration,
+      combatEngineBlocks: unsupportedBlock
+        ? [...orderedEngineBlocks, unsupportedBlock]
+        : orderedEngineBlocks,
+      ...(refusedFighterFeatures.length ? { refusedFighterFeatures } : {}),
+      text:
+        playerTurn && !encounterAlreadyConcluded
+          ? ensurePlayerTurnHandoff(refusedText, playerName)
+          : refusedText,
+    };
   };
+  // #2160: the engine is done here, so a failure from now on is the telling's alone.
+  const untoldTurn: UntoldTurn | null =
+    sessionId &&
+    (resolvedActions.length || resolvedPlayerCheck || orderedEngineTranscriptLines.length)
+      ? {
+          sessionId,
+          blocks: orderedEngineBlocks,
+          remainder: params.untoldRemainder,
+          linesSaved: false,
+          retell: tellTurn,
+        }
+      : null;
+  if (untoldTurn) holdUntoldTurn(untoldTurn);
+  return tellTurn(signal);
 }
 
 /** What the player sees after dismissing an attack or spell prompt. */

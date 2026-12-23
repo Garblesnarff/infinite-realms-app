@@ -42,6 +42,7 @@ import {
 import { askPlayerForSpellCast } from '@/services/combat/player-spell-cast';
 import { standingHostiles } from '@/services/combat/sheet-cast-save-hold';
 import { buildCombatEntryPlayer } from '@/services/combat/structured-combat-payload';
+import { type UntoldTurn } from '@/services/combat/untold-turn';
 import { userDataApi } from '@/services/user-data-api';
 import {
   definedRollRequests,
@@ -88,6 +89,8 @@ export interface HandleDmActionsParams {
    * and HP changes on screen with nothing said (#2378).
    */
   onEngineNotice?: (notice: LocalNotice) => void;
+  /** #2160: the engine resolved this turn earlier. Only its telling is asked for. */
+  untoldTurn?: UntoldTurn;
   signal?: AbortSignal;
   onPlayerWaitChange?: (waiting: boolean) => void;
 }
@@ -988,7 +991,11 @@ export async function handleDmActionsAndTransitions(
     }
   ).combat_exits;
   const preflightCombatEnded = preflightNpcTurns?.combatEnded === true;
-  if (
+  let narrationResult: any = null;
+  if (params.untoldTurn) {
+    narrationResult = await params.untoldTurn.retell(signal);
+    localNotices.push(...(params.untoldTurn.remainder?.notices ?? []));
+  } else if (
     !preflightCombatEnded &&
     activeEncounter &&
     (isInCombat || hasPreflightEngineLines) &&
@@ -998,7 +1005,7 @@ export async function handleDmActionsAndTransitions(
       resolvedCombatCheck ||
       silentPlayerTurn)
   ) {
-    const narrationResult = await resolveDeclaredCombatActions({
+    narrationResult = await resolveDeclaredCombatActions({
       encounterId: activeEncounter.id,
       sessionId,
       recordDeathSaveTally,
@@ -1028,10 +1035,17 @@ export async function handleDmActionsAndTransitions(
       playerMessage,
       declaredPlayerSpell,
       ...(resolvedCombatCheck ? { resolvedPlayerCheck: resolvedCombatCheck } : {}),
+      untoldRemainder: {
+        combatTransition: endRequested ? 'end' : undefined,
+        combatExits: declaredExits,
+        notices: [...localNotices],
+      },
       signal,
       onPlayerWaitChange: params.onPlayerWaitChange,
       ...(silentPlayerTurn ? { silentPlayerTurn: { playerMessage: playerMessage as string } } : {}),
     });
+  }
+  if (narrationResult) {
     result = narrationResult;
     responseText = narrationResult.text;
     narrationSegments = narrationResult.narrationSegments;

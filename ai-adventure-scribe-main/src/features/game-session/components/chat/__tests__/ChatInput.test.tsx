@@ -178,6 +178,23 @@ describe('ChatInput', () => {
     expect(textarea).toHaveValue('');
   });
 
+  it('keeps typed text that Retry did not send (#2160)', async () => {
+    const onRetry = vi.fn().mockResolvedValue(true);
+    render(
+      <ChatInput
+        onSendMessage={vi.fn()}
+        isDisabled={false}
+        sendError="The result stands. The DM's telling did not arrive."
+        onRetry={onRetry}
+      />,
+    );
+    const textarea = screen.getByPlaceholderText(/describe what your character would like to do/i);
+    await user.type(textarea, 'I step back.');
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(textarea).toHaveValue('I step back.');
+  });
+
   it('shows the key-limit outage message with the Retry control (#350)', async () => {
     const onRetry = vi.fn().mockResolvedValue(undefined);
     render(

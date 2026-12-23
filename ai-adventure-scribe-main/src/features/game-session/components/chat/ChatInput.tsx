@@ -30,7 +30,8 @@ interface ChatInputProps {
    */
   attackWaitLabel?: string | null;
   sendError?: string;
-  onRetry?: (input: string) => void | Promise<void>;
+  /** Resolves true when the text was not sent, so it stays in the composer. */
+  onRetry?: (input: string) => void | Promise<boolean | void>;
   /**
    * Why the input is disabled, when it is not because a message is sending. A roll lock used to
    * read "Sending message..." here, which a stranger took for a hung send (#2280).
@@ -158,8 +159,8 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
 
     setIsRetrying(true);
     try {
-      await onRetry(input);
-      if (isSessionEnded()) return;
+      const textNotSent = await onRetry(input);
+      if (isSessionEnded() || textNotSent) return;
       clearPendingInput();
       clearDraft?.();
       setInput('');
