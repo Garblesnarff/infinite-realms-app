@@ -23,7 +23,7 @@ export interface DeathSaveTurn {
 }
 
 /** Ask for the die, then post the save. The one place the client does either. */
-export async function rollDeathSave(params: {
+export async function requestDeathSave(params: {
   encounterId: string;
   actorId: string;
   actorLabel: string;
@@ -66,7 +66,7 @@ export function startDeathSaveTurn(params: {
   const turn: DeathSaveTurn = {
     actionId,
     encounter: params.encounter,
-    save: rollDeathSave({
+    save: requestDeathSave({
       encounterId: params.encounter.id,
       actorId: params.actorId,
       actorLabel: params.actorLabel,

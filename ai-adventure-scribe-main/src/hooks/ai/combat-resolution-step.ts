@@ -67,7 +67,7 @@ import {
   prependCombatEngineTranscript,
 } from '@/services/combat/combat-outcome-transcript';
 import { repairRefusedCombatAction } from '@/services/combat/combat-repair';
-import { rollDeathSave } from '@/services/combat/death-save-turn';
+import { requestDeathSave } from '@/services/combat/death-save-turn';
 import { isSameSpell } from '@/services/combat/declared-player-spell';
 import { dmFacingResolvedActions, ENGINE_FACT_NOTE } from '@/services/combat/dm-resolved-action';
 import { endTurnUnlessAlreadyMoved } from '@/services/combat/end-turn-already-moved';
@@ -727,7 +727,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
         participants?.find((participant) => participant.id === action.actor_id)?.name ??
         action.actor_id;
       const { execution, autoRolled } = await awaitPlayerInput(
-        deathSave ?? rollDeathSave({ encounterId, actorId: action.actor_id, actorLabel }),
+        deathSave ?? requestDeathSave({ encounterId, actorId: action.actor_id, actorLabel }),
       );
       if (execution.boundary === 'encounter_already_concluded') {
         encounterAlreadyConcluded = true;
