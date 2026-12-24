@@ -31,8 +31,10 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { overlayClassName?: string }
->(({ className, children, overlayClassName, ...props }, ref) => {
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
+    overlay?: { className?: string; style?: React.CSSProperties };
+  }
+>(({ className, children, overlay, ...props }, ref) => {
   // The navy+gold theme's CSS custom properties (--background, --card,
   // --c-infinite-*, etc. — see src/styles/ir-overhaul.css) are scoped to
   // the `.ir-app` wrapper around the authenticated /app/* routes (see
@@ -53,7 +55,7 @@ const DialogContent = React.forwardRef<
 
   return (
     <DialogPortal container={irAppContainer}>
-      <DialogOverlay className={overlayClassName} />
+      <DialogOverlay {...overlay} />
       <DialogPrimitive.Content
         ref={ref}
         className={cn(

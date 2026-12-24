@@ -960,7 +960,12 @@ const CampaignDetailPage: React.FC = () => {
           {choices ? (
             <>
               <SavedPlaythroughList rows={choices} onChoose={continueGame} />
-              <Button type="button" variant="ghost" className="min-h-11" onClick={startOver}>
+              <Button
+                type="button"
+                variant="ghost"
+                className="min-h-11 shrink-0"
+                onClick={startOver}
+              >
                 Start over
               </Button>
             </>

@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { SAVED_GAME_DIALOG } from './saved-game-dialog';
+import { SAVED_GAME_CHOICES, SAVED_GAME_DIALOG } from './saved-game-dialog';
 
 import type { SavedPlaythrough } from './saved-playthroughs';
 
@@ -62,11 +62,21 @@ export const ContinueOrStartOverDialog: React.FC<{
             old game is kept.
           </DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-2">
-          <Button type="button" variant="ir-gold" className="min-h-11" onClick={onContinue}>
+        <div className={SAVED_GAME_CHOICES}>
+          <Button
+            type="button"
+            variant="ir-gold"
+            className="min-h-11 shrink-0"
+            onClick={onContinue}
+          >
             Continue your game
           </Button>
-          <Button type="button" variant="outline" className="min-h-11" onClick={onStartOver}>
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 shrink-0"
+            onClick={onStartOver}
+          >
             Start over
           </Button>
         </div>
