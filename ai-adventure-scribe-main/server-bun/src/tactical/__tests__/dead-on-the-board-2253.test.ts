@@ -182,6 +182,24 @@ describe('the player names a dead creature', () => {
     expect(targets(accept(words))).toEqual([['aldous-crane']]);
   });
 
+  test('a cone with a clear aim goes off, also over a body', () => {
+    const cast = accept('I cast Burning Hands east over Dutch Pellam');
+    expect(cast.awaitingTarget).toBe(false);
+    expect(cast.response.combat_actions).toEqual([
+      expect.objectContaining({ spell_id: 'burning-hands', direction: { x: 1, y: 0 } }),
+    ]);
+    expect(accept('I cast Burning Hands at Dutch Pellam').response.text).toBe(
+      'Dutch Pellam is already dead. Who do you aim at?',
+    );
+  });
+
+  test('the one the player avenges is not the target', () => {
+    const words = 'I attack him to avenge Dutch Pellam';
+    expect(targets(accept(words))).toEqual([['aldous-crane']]);
+    const declared = { combat_actions: [{ ...aimed, target_ids: ['aldous-crane'] }] };
+    expect(targets(accept(words, declared))).toEqual([['aldous-crane']]);
+  });
+
   test('words about him that are no attack get no such answer', () => {
     for (const words of [
       'I search Dutch Pellam',
