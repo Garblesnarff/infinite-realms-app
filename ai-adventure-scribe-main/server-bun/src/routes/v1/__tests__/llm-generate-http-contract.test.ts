@@ -2,6 +2,8 @@
 import { describe, expect, it, mock } from 'bun:test';
 import { Elysia } from 'elysia';
 
+import { DEGRADED_UNAVAILABLE } from '../../../../../shared/test-fixtures/dm-degraded-envelope.js';
+
 let generatedInput: Record<string, unknown> | undefined;
 let generatedInputs: Record<string, unknown>[] = [];
 let generatedQueue: Record<string, unknown>[] = [];
@@ -57,6 +59,7 @@ mock.module('../../../middleware/rate-limit.js', () => ({
 }));
 mock.module('../../../services/ai-usage-service.js', () => ({
   AIUsageService: {
+    refundOutage: async () => true,
     checkQuotaAndConsume: async () => ({
       allowed: quotaAllowed,
       remaining: quotaAllowed ? 99 : 0,
@@ -140,10 +143,14 @@ describe('#2158 client model and maxTokens guard', () => {
     expect(generatedInput?.maxTokens).toBe(8192);
 
     await postLlm('generate', clientBody({ maxTokens: -5 }));
-    expect(generatedInput?.maxTokens).toBe(1);
+    expect(generatedInput?.maxTokens).toBe(2048);
+
+    // #46: a small limit only cuts the reply into an invalid one, so it is raised.
+    await postLlm('generate', clientBody({ maxTokens: 1 }));
+    expect(generatedInput?.maxTokens).toBe(2048);
 
     await postLlm('generate', clientBody({ maxTokens: undefined }));
-    expect(generatedInput?.maxTokens).toBe(1000);
+    expect(generatedInput?.maxTokens).toBe(2048);
   });
 
   it('passes a model the server already configures', async () => {
@@ -240,12 +247,7 @@ describe('POST /v1/llm/generate HTTP contract', () => {
 
       expect(response.status).toBe(200);
       expect(response.headers.get('retry-after')).toBeNull();
-      expect(body).toEqual({
-        parsed: false,
-        degraded: true,
-        reason: 'llm_generate_unavailable',
-        text: 'The Dungeon Master pauses. The storyteller service did not answer; try your action again.',
-      });
+      expect(body).toEqual(DEGRADED_UNAVAILABLE);
       expect(
         loggedInfoEntries.find((entry) => entry.msg === 'LLM_GENERATE_ENVELOPE_SHAPE'),
       ).toMatchObject({
@@ -316,12 +318,7 @@ describe('POST /v1/llm/generate HTTP contract', () => {
 
       expect(response.status).toBe(200);
       expect(generatedInputs).toHaveLength(2);
-      expect(body).toEqual({
-        parsed: false,
-        degraded: true,
-        reason: 'llm_generate_unavailable',
-        text: 'The Dungeon Master pauses. The storyteller service did not answer; try your action again.',
-      });
+      expect(body).toEqual(DEGRADED_UNAVAILABLE);
     } finally {
       generatedQueue = [];
     }
@@ -343,6 +340,23 @@ describe('POST /v1/llm/generate HTTP contract', () => {
       expect(response.status).toBe(200);
       expect(generatedInputs).toHaveLength(1);
       expect(body.degraded).toBe(true);
+    } finally {
+      generatedQueue = [];
+    }
+  });
+
+  it('#46: a stream sends the degraded envelope as its done payload', async () => {
+    generatedQueue = [{ text: '', error: 'LLM request failed', status: 400 }];
+    try {
+      const response = await postLlm('generate', clientBody({ stream: true }));
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toContain('text/event-stream');
+      const events = (await response.text())
+        .split('\n\n')
+        .filter(Boolean)
+        .map((block) => JSON.parse(block.replace(/^data: /, '')));
+      expect(events.at(-1)).toEqual({ type: 'done', payload: DEGRADED_UNAVAILABLE });
     } finally {
       generatedQueue = [];
     }
