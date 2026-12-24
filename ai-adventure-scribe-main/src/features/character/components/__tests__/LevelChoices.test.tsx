@@ -1,0 +1,130 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ABILITY_SCORE_CHOICE_BODY } from '../../../../../shared/test-fixtures/level-choice';
+import { LevelChoices } from '../LevelChoices';
+
+import type { LevelChoices as LevelChoicesData } from '../../../../../shared/level-up-choices';
+
+const fetchSpy = vi.hoisted(() => vi.fn());
+vi.mock('@/infrastructure/api/rest-client', () => ({
+  fetchWithAuth: fetchSpy,
+  SessionExpiredError: class extends Error {},
+}));
+vi.mock('@/infrastructure/api/request-id-log', () => ({ logServerRequestId: vi.fn() }));
+vi.mock('@/lib/auth-gate', () => ({ waitForAuth: vi.fn(async () => undefined) }));
+
+const reply = (body: unknown, status = 200) => ({
+  ok: status < 400,
+  status,
+  headers: new Headers(),
+  json: async () => body,
+  text: async () => JSON.stringify(body),
+});
+
+/** The shape GET /level-choices answers (level-up.real-db.test.ts checks the server side). */
+const answer = (levels: number[]): LevelChoicesData => ({
+  owed: [
+    { kind: 'subclass', level: 3 },
+    ...levels.map((level) => ({ kind: 'ability-score' as const, level })),
+  ],
+  abilityScores: {
+    scores: {
+      strength: 19,
+      dexterity: 20,
+      constitution: 15,
+      intelligence: 9,
+      wisdom: 10,
+      charisma: 8,
+    },
+    constitutionHitPoints: [4, 4],
+  },
+});
+
+const posts = () =>
+  (fetchSpy.mock.calls as [string, RequestInit][]).filter(([, init]) => init?.method === 'POST');
+const open = async () => fireEvent.click(await screen.findByRole('button', { name: 'Choose' }));
+const pick = (name: RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+
+describe('LevelChoices (#2232)', () => {
+  let owedLevels: number[];
+  let refusal: string | undefined;
+
+  beforeEach(() => {
+    owedLevels = [4];
+    refusal = undefined;
+    fetchSpy.mockReset();
+    fetchSpy.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method !== 'POST') return reply(answer(owedLevels));
+      if (refusal) return reply({ error: refusal, code: 'BUSINESS_LOGIC_ERROR' }, 422);
+      owedLevels = owedLevels.slice(1);
+      return reply({ hitPointsGained: 4, owed: [] });
+    });
+  });
+
+  it('shows nothing when no ability score improvement is owed', async () => {
+    owedLevels = [];
+    const { container } = render(<LevelChoices characterId="char-1" />);
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('shows the result first, sends the exact body, then offers the next choice', async () => {
+    owedLevels = [4, 8, 12];
+    const refreshed = vi.fn();
+    window.addEventListener('character-state-updated', refreshed);
+    render(<LevelChoices characterId="char-1" />);
+    expect(await screen.findByText('2 more choices wait after this one.')).toBeInTheDocument();
+    await open();
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
+    pick(/Constitution/);
+    expect(screen.getByText('15 → 17')).toBeInTheDocument();
+    expect(screen.getByText('Constitution modifier: +2 → +3')).toBeInTheDocument();
+    expect(screen.getByText('Hit points: +4')).toBeInTheDocument();
+    pick(/Confirm/);
+
+    expect(
+      await screen.findByText('Constitution is now 17. You gain 4 hit points.'),
+    ).toBeInTheDocument();
+    expect(posts()).toHaveLength(1);
+    expect(posts()[0][0]).toContain('/v1/characters/char-1/level-choices');
+    expect(JSON.parse(posts()[0][1].body as string)).toEqual(ABILITY_SCORE_CHOICE_BODY);
+    expect(refreshed).toHaveBeenCalled();
+    expect(await screen.findByText('Level 8: raise your ability scores')).toBeInTheDocument();
+    window.removeEventListener('character-state-updated', refreshed);
+  });
+
+  it('+1 to two scores: a third pick replaces the first, and 20 is the limit', async () => {
+    render(<LevelChoices characterId="char-1" />);
+    await open();
+    // +2 would pass 20.
+    expect(screen.getByRole('button', { name: /Strength/ })).toBeDisabled();
+    pick(/\+1 to two/);
+    expect(screen.getByRole('button', { name: /Strength/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /Dexterity/ })).toBeDisabled();
+    pick(/Wisdom/);
+    expect(screen.getByText('Pick one more ability score.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
+    pick(/Strength/);
+    pick(/Intelligence/);
+    expect(screen.getByText('Intelligence modifier: -1 → +0')).toBeInTheDocument();
+    pick(/Confirm/);
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(JSON.parse(posts()[0][1].body as string).increases).toEqual({
+      strength: 1,
+      intelligence: 1,
+    });
+  });
+
+  it('keeps the pick and says why when the server refuses', async () => {
+    refusal = 'Make this choice after the fight ends';
+    render(<LevelChoices characterId="char-1" />);
+    await open();
+    pick(/Constitution/);
+    pick(/Confirm/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(refusal);
+    expect(screen.getByText('15 → 17')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled();
+  });
+});

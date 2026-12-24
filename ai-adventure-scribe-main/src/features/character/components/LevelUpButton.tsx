@@ -33,7 +33,7 @@ export const LevelUpButton: React.FC<{
       </Button>
       {choicesLater && (
         <p className="mt-1 text-sm text-muted-foreground">
-          Ability score, feat, subclass and new spells are chosen later.
+          You raise ability scores after you level up. Subclass and new spells are chosen later.
         </p>
       )}
       {error && (

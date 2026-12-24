@@ -327,6 +327,34 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     expect((await statsOf(downed)).currentHitPoints).toBe(0);
   });
 
+  it('gives the picker the scores and the hit points that Constitution would add', async () => {
+    const { id } = await createHero('Fighter', 1);
+    expect(await (await get(choicesPath(id))).json()).toEqual({ owed: [] });
+    await levelTo(id, 4);
+    await db
+      .update(characterStats)
+      .set({ constitution: 15 })
+      .where(eq(characterStats.characterId, id));
+    expect(await (await get(choicesPath(id))).json()).toEqual({
+      owed: [
+        { kind: 'subclass', level: 3 },
+        { kind: 'ability-score', level: 4 },
+      ],
+      abilityScores: {
+        scores: {
+          strength: 16,
+          dexterity: 12,
+          constitution: 15,
+          intelligence: 10,
+          wisdom: 16,
+          charisma: 10,
+        },
+        // 15 → 16 and 15 → 17 both give +1 for each of 4 levels.
+        constitutionHitPoints: [4, 4],
+      },
+    });
+  });
+
   it('armour class follows the raised scores, with and without armour', async () => {
     const { id: monk } = await createHero('Monk', 1);
     await levelTo(monk, 4);

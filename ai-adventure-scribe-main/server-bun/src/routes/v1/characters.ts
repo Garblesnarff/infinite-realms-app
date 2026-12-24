@@ -1121,7 +1121,7 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
   .get('/:id/level-choices', async ({ params, user }) => {
     const { LevelChoiceService } =
       await import('../../services/progression/level-choice-service.js');
-    return { owed: await LevelChoiceService.listOwed(params.id, user!.userId) };
+    return LevelChoiceService.listOwed(params.id, user!.userId);
   })
 
   /**

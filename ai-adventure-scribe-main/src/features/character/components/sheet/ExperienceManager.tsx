@@ -12,6 +12,7 @@ import { levelUpOwesChoice } from '../../../../../shared/level-up-choices';
 import type { Character, CharacterSheetUpdateFn } from '@/types/character';
 
 import { HexagonalBadge } from '@/components/ui/hexagonal-badge';
+import { LevelChoices } from '@/features/character/components/LevelChoices';
 import { LevelUpButton } from '@/features/character/components/LevelUpButton';
 
 interface ExperienceManagerProps {
@@ -99,6 +100,8 @@ const ExperienceManager: React.FC<ExperienceManagerProps> = ({ character, onUpda
           ) : null
         }
       />
+
+      {character.id && <LevelChoices characterId={character.id} />}
 
       {/* Experience Management */}
       <ExperienceActions

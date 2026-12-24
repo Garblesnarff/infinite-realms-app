@@ -23,6 +23,7 @@ import {
   abilityScoreLevels,
   owedLevelChoices,
   type AbilityScoreIncreases,
+  type LevelChoices,
   type OwedLevelChoice,
 } from '../../../../shared/level-up-choices';
 import { findSrdClass } from '../../../../shared/srd-class-data';
@@ -93,8 +94,12 @@ async function owedChoicesOf(character: Character): Promise<OwedLevelChoice[]> {
 }
 
 export class LevelChoiceService {
-  /** What the owner's hero owes, lowest level first. */
-  static async listOwed(characterId: string, userId: string): Promise<OwedLevelChoice[]> {
+  /**
+   * What the owner's hero owes, lowest level first. With an ability score improvement owed, also
+   * the numbers the picker shows before the player confirms: the scores, and the hit points that
+   * +1 and +2 Constitution give.
+   */
+  static async listOwed(characterId: string, userId: string): Promise<LevelChoices> {
     const [character] = await db
       .select()
       .from(characters)
@@ -106,7 +111,27 @@ export class LevelChoiceService {
       )
       .limit(1);
     if (!character) throw new NotFoundError('Character', characterId);
-    return owedChoicesOf(character);
+    const owed = await owedChoicesOf(character);
+    if (!owed.some((entry) => entry.kind === 'ability-score')) return { owed };
+
+    const [scores] = await db
+      .select({
+        strength: characterStats.strength,
+        dexterity: characterStats.dexterity,
+        constitution: characterStats.constitution,
+        intelligence: characterStats.intelligence,
+        wisdom: characterStats.wisdom,
+        charisma: characterStats.charisma,
+      })
+      .from(characterStats)
+      .where(eq(characterStats.characterId, character.id))
+      .limit(1);
+    if (!scores) return { owed };
+    const maxHitPointsAt = await heroMaxHitPoints(character);
+    const gain = (amount: number): number =>
+      maxHitPointsAt(character.level, scores.constitution + amount) -
+      maxHitPointsAt(character.level, scores.constitution);
+    return { owed, abilityScores: { scores, constitutionHitPoints: [gain(1), gain(2)] } };
   }
 
   /**

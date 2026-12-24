@@ -317,10 +317,9 @@ export function buildCharacterSheet(
   const xpCurrent = character.experience ?? getExperienceForLevel(level);
   const xpMax = nextXpThreshold(xpCurrent);
   // A multiclass hero levels each class on the Advancement tab.
-  const levelUpCharacterId =
-    levelUpReady(level, xpCurrent) && (character.classLevels?.length ?? 0) <= 1
-      ? character.id
-      : undefined;
+  const levelChoicesCharacterId =
+    (character.classLevels?.length ?? 0) <= 1 ? character.id : undefined;
+  const levelUpCharacterId = levelUpReady(level, xpCurrent) ? levelChoicesCharacterId : undefined;
   const { current: hpCurrent, maximum: hpMax } = encounter
     ? resolvePlayerHitPoints(encounter, character)
     : getCharacterSheetHitPoints(character);
@@ -470,6 +469,7 @@ export function buildCharacterSheet(
           ),
         }
       : {}),
+    levelChoicesCharacterId,
     avatarUrl: character.avatar_url,
     hpCurrent,
     hpMax,

@@ -122,6 +122,8 @@ export interface CharacterSheetVM {
   levelUpCharacterId?: string;
   /** The waiting level owes a choice the button does not make. */
   levelUpOwesChoice?: boolean;
+  /** #2232: the hero whose level choices the sheet offers. Absent for a hero with two classes. */
+  levelChoicesCharacterId?: string;
   avatarUrl?: string;
   hpCurrent: number | null;
   hpMax: number | null;

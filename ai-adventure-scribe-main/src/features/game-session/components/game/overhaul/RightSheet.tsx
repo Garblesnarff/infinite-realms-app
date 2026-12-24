@@ -14,6 +14,7 @@ import {
   IRThumb,
 } from '@/components/ui/ir-primitives';
 import { useCampaign } from '@/contexts/CampaignContext';
+import { LevelChoices } from '@/features/character/components/LevelChoices';
 import { LevelUpButton } from '@/features/character/components/LevelUpButton';
 import { ResourceSection } from '@/features/character/components/sheet/sections/class-feature-tracker/ResourceSection';
 import { INSPIRATION_HELP } from '@/features/game-session/components/game/InspirationCoin';
@@ -62,6 +63,9 @@ const SheetHeader: React.FC<{ c: CharacterSheetVM; isInCombat: boolean }> = ({ c
               </>
             )}
           </div>
+        )}
+        {c.levelChoicesCharacterId && !isInCombat && (
+          <LevelChoices characterId={c.levelChoicesCharacterId} />
         )}
       </div>
     </IRPanel>

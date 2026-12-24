@@ -53,7 +53,12 @@ describe('Level Up button on the table sheet (#2213)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Level Up to 5' }));
     await waitFor(() => expect(refreshed).toHaveBeenCalled());
-    const [url, init] = fetchSpy.mock.calls.at(-1) as [string, RequestInit];
+    // The sheet also reads the owed level choices (#2232), so find the one POST.
+    const posts = (fetchSpy.mock.calls as [string, RequestInit][]).filter(
+      ([, options]) => options?.method === 'POST',
+    );
+    expect(posts).toHaveLength(1);
+    const [url, init] = posts[0];
     expect(url).toContain('/v1/characters/char-1/level-up');
     expect(init.method).toBe('POST');
     expect(JSON.parse(init.body as string)).toEqual(LEVEL_UP_BODY);
@@ -82,8 +87,30 @@ describe('Level Up button on the table sheet (#2213)', () => {
     expect(button()).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['offers the level choices out of a fight', {}, false, 1],
+    ['does not in a fight', {}, true, 0],
+    [
+      'does not to a hero with two classes',
+      { classLevels: [{ className: 'Fighter' }, { className: 'Wizard' }] },
+      false,
+      0,
+    ],
+  ])('%s (#2232)', async (_name, extra, isInCombat, reads) => {
+    render(
+      <RightSheet
+        c={hero(4, 2700, extra as unknown as Partial<Character>)}
+        isInCombat={isInCombat}
+      />,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const urls = fetchSpy.mock.calls.map(([url]) => String(url));
+    expect(urls.filter((url) => url.endsWith('/char-1/level-choices'))).toHaveLength(reads);
+  });
+
   it('says the choices come later only at a level that owes one', () => {
-    const line = 'Ability score, feat, subclass and new spells are chosen later.';
+    const line =
+      'You raise ability scores after you level up. Subclass and new spells are chosen later.';
     render(<RightSheet c={hero(4, 11100)} />);
     expect(screen.queryByText(line)).not.toBeInTheDocument();
     render(<RightSheet c={hero(3, 2700)} />);

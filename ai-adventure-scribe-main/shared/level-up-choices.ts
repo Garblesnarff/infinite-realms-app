@@ -62,6 +62,17 @@ export function owedLevelChoices(hero: {
 
 export type AbilityScoreIncreases = Partial<Record<SrdAbilityName, number>>;
 
+/** What GET /v1/characters/:id/level-choices answers. */
+export interface LevelChoices {
+  owed: OwedLevelChoice[];
+  /** Present when an ability score improvement is owed. */
+  abilityScores?: {
+    scores: Record<SrdAbilityName, number>;
+    /** Hit points that +1 and +2 Constitution give at the hero's level. */
+    constitutionHitPoints: [number, number];
+  };
+}
+
 /** The 2014 limit an ability score improvement cannot pass. */
 export const ABILITY_SCORE_CAP = 20;
 
