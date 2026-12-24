@@ -362,7 +362,6 @@ describe('ClassFeaturesService', () => {
           characterId: mockCharacterId,
           className: 'Fighter',
           subclassName: 'Champion',
-          level: 3,
           userId: mockUserId,
         }),
       ).rejects.toThrow(NotFoundError);

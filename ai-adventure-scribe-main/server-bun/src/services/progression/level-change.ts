@@ -41,7 +41,18 @@ export async function lockHeroForLevelChange(
     throw new NotFoundError('Character', characterId);
   }
 
-  const [inFight] = await db
+  if (await heroInFight(characterId)) {
+    throw new BusinessLogicError(messages.inCombat, { reason: 'in_combat' });
+  }
+  if (parseClassLevels(character.classLevels).length > 1) {
+    throw new BusinessLogicError(messages.multiclass, { reason: 'multiclass' });
+  }
+  return character;
+}
+
+/** Whether the hero is in an active fight. */
+export async function heroInFight(characterId: string): Promise<boolean> {
+  const [row] = await db
     .select({ id: combatParticipants.id })
     .from(combatParticipants)
     .innerJoin(combatEncounters, eq(combatParticipants.encounterId, combatEncounters.id))
@@ -49,13 +60,7 @@ export async function lockHeroForLevelChange(
       and(eq(combatParticipants.characterId, characterId), eq(combatEncounters.status, 'active')),
     )
     .limit(1);
-  if (inFight) {
-    throw new BusinessLogicError(messages.inCombat, { reason: 'in_combat' });
-  }
-  if (parseClassLevels(character.classLevels).length > 1) {
-    throw new BusinessLogicError(messages.multiclass, { reason: 'multiclass' });
-  }
-  return character;
+  return row !== undefined;
 }
 
 /** The hero's formula maximum hit points at a level and a Constitution score. */

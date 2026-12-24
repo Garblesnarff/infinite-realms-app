@@ -3,6 +3,7 @@
 import { isFinishedOneShotSession } from '../../shared/one-shot-completion';
 
 import type { JournalName, JournalPlace } from '../../shared/journal-fact-group';
+import type { LevelChoice, LevelChoiceResult, LevelChoices } from '../../shared/level-up-choices';
 import type { SessionListApiRow } from '../../shared/session-list-contract';
 import type {
   CombatEntryPayload,
@@ -824,6 +825,15 @@ export const userDataApi = {
     request(`/v1/characters/${encodeURIComponent(characterId)}/level-up`, {
       method: 'POST',
       body: JSON.stringify({}),
+    }),
+  /** #2232: the choices the hero's levels give and that are not made yet. */
+  levelChoices: (characterId: string): Promise<LevelChoices> =>
+    request(`/v1/characters/${encodeURIComponent(characterId)}/level-choices`),
+  /** #2232: take one of them. The body is the shared fixture (shared/test-fixtures/level-choice.ts). */
+  makeLevelChoice: (characterId: string, choice: LevelChoice): Promise<LevelChoiceResult> =>
+    request(`/v1/characters/${encodeURIComponent(characterId)}/level-choices`, {
+      method: 'POST',
+      body: JSON.stringify(choice),
     }),
   /**
    * #1554: Lay on Hands out of combat. The body is the shared sheet body (see

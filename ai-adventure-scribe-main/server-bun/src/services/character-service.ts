@@ -826,20 +826,25 @@ export class CharacterService {
     // The CTE updates an existing row or inserts a new one only when the caller
     // owns the character. This avoids the old check-then-act gap without using
     // Drizzle's known-broken insert-select builder.
+    // #2232: once a level has raised a score, the stored scores win. The only caller is the
+    // creation wizard, and an old wizard tab would write the starting scores over the raise.
     const result = await db.execute(sql`
       WITH authorized_character AS (
-        SELECT c.id
+        SELECT c.id, EXISTS (
+          SELECT 1 FROM character_level_choices AS lc
+          WHERE lc.character_id = c.id AND lc.kind = 'ability-score' AND lc.choice IS NOT NULL
+        ) AS raised
         FROM characters AS c
         WHERE c.id = ${characterId}
           AND (c.user_id = ${userId} OR c.owner_id = ${userId})
       ), updated AS (
         UPDATE character_stats AS cs
-        SET strength = COALESCE(${data.strength ?? null}, cs.strength),
-            dexterity = COALESCE(${data.dexterity ?? null}, cs.dexterity),
-            constitution = COALESCE(${data.constitution ?? null}, cs.constitution),
-            intelligence = COALESCE(${data.intelligence ?? null}, cs.intelligence),
-            wisdom = COALESCE(${data.wisdom ?? null}, cs.wisdom),
-            charisma = COALESCE(${data.charisma ?? null}, cs.charisma),
+        SET strength = CASE WHEN ac.raised THEN cs.strength ELSE COALESCE(${data.strength ?? null}, cs.strength) END,
+            dexterity = CASE WHEN ac.raised THEN cs.dexterity ELSE COALESCE(${data.dexterity ?? null}, cs.dexterity) END,
+            constitution = CASE WHEN ac.raised THEN cs.constitution ELSE COALESCE(${data.constitution ?? null}, cs.constitution) END,
+            intelligence = CASE WHEN ac.raised THEN cs.intelligence ELSE COALESCE(${data.intelligence ?? null}, cs.intelligence) END,
+            wisdom = CASE WHEN ac.raised THEN cs.wisdom ELSE COALESCE(${data.wisdom ?? null}, cs.wisdom) END,
+            charisma = CASE WHEN ac.raised THEN cs.charisma ELSE COALESCE(${data.charisma ?? null}, cs.charisma) END,
             temporary_hit_points = COALESCE(${data.temporaryHitPoints ?? null}, cs.temporary_hit_points),
             initiative_bonus = COALESCE(${data.initiativeBonus ?? null}, cs.initiative_bonus),
             speed = COALESCE(${data.speed ?? null}, cs.speed),

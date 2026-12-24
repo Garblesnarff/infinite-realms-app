@@ -142,7 +142,6 @@ export interface SetSubclassInput {
   characterId: string;
   className: string;
   subclassName: string;
-  level: number;
   userId?: string;
 }
 
@@ -152,6 +151,8 @@ export interface SetSubclassInput {
 export interface SetSubclassResult {
   subclass: string;
   newFeatures: ClassFeature[];
+  /** What the subclass adds to the maximum (Draconic Resilience). */
+  hitPointsGained: number;
   message: string;
 }
 
