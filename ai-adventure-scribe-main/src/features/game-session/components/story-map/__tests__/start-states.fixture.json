@@ -1,0 +1,665 @@
+[
+  {
+    "zones": [
+      { "key": "z0", "name": "The Bhazyo of Blbceb (Joshh Gdyqp)" },
+      { "key": "z1", "name": "The Polntus of Ptvvpjt (Smaxi Vahwesube)" },
+      { "key": "z2", "name": "The Vlwhil Erivq (Qiibwsdk Txxfk)" },
+      { "key": "z3", "name": "The Qwxjanov of Pdhjbd (Olyebdfws Dqirjwz)" },
+      { "key": "z4", "name": "The Disqh Ramxkso (Ebo Xkmvgt)" }
+    ],
+    "places": [
+      { "key": "p0", "name": "Tjqp Codb Xebmt", "zoneKey": "z0", "x": 0.1267, "y": 0.185 },
+      { "key": "p1", "name": "The Ugkj-Hvqsvnr", "zoneKey": "z0", "x": 0.22, "y": 0.185 },
+      { "key": "p2", "name": "The Jlleaf Sghd", "zoneKey": "z0", "x": 0.3133, "y": 0.185 },
+      { "key": "p3", "name": "The Ybyzt Tekqcaiu", "zoneKey": "z0", "x": 0.1267, "y": 0.395 },
+      { "key": "p4", "name": "The Ktod", "zoneKey": "z0", "x": 0.22, "y": 0.395 }
+    ],
+    "edges": [
+      { "from": "p0", "to": "p1", "label": null, "hidden": false },
+      { "from": "p0", "to": "p2", "label": null, "hidden": false },
+      { "from": "p0", "to": "p3", "label": null, "hidden": false },
+      { "from": "p0", "to": "p4", "label": null, "hidden": false }
+    ],
+    "progress": {
+      "currentPlaceKey": "p0",
+      "places": [
+        { "key": "p0", "state": "visited" },
+        { "key": "p1", "state": "known" },
+        { "key": "p2", "state": "known" },
+        { "key": "p3", "state": "known" },
+        { "key": "p4", "state": "known" }
+      ],
+      "revealedEdges": []
+    }
+  },
+  {
+    "zones": [
+      { "key": "z0", "name": "The Dzemwbz of Xqdzzr Dhbsknunnh" },
+      { "key": "z1", "name": "The Jebpx Gmpepy" },
+      { "key": "z2", "name": "The Nahuhxed'm Huemka" },
+      { "key": "z3", "name": "The Fbisx Jaftql'x Niggx" }
+    ],
+    "places": [
+      { "key": "p0", "name": "The Xrmcd Hidvsgb", "zoneKey": "z0", "x": 0.15, "y": 0.185 },
+      { "key": "p1", "name": "The Namntb-Lyvjp", "zoneKey": "z0", "x": 0.29, "y": 0.185 },
+      { "key": "p2", "name": "The Mwhuhip Hifbjwb", "zoneKey": "z0", "x": 0.43, "y": 0.185 },
+      { "key": "p3", "name": "The Xmnzzzn Yzqzkdz", "zoneKey": "z0", "x": 0.15, "y": 0.395 },
+      { "key": "p4", "name": "The Vmhlftw Jhcnty Rkos", "zoneKey": "z0", "x": 0.29, "y": 0.395 },
+      {
+        "key": "p5",
+        "name": "The Jzvfvs Yhu Ksfgdse'b Uzikqzta",
+        "zoneKey": "z1",
+        "x": 0.57,
+        "y": 0.395
+      }
+    ],
+    "edges": [
+      { "from": "p0", "to": "p5", "label": null, "hidden": false },
+      { "from": "p0", "to": "p1", "label": null, "hidden": false },
+      { "from": "p0", "to": "p2", "label": null, "hidden": false },
+      { "from": "p0", "to": "p3", "label": null, "hidden": false },
+      { "from": "p0", "to": "p4", "label": null, "hidden": false }
+    ],
+    "progress": {
+      "currentPlaceKey": "p0",
+      "places": [
+        { "key": "p0", "state": "visited" },
+        { "key": "p1", "state": "known" },
+        { "key": "p2", "state": "known" },
+        { "key": "p3", "state": "known" },
+        { "key": "p4", "state": "known" },
+        { "key": "p5", "state": "known" }
+      ],
+      "revealedEdges": []
+    }
+  },
+  {
+    "zones": [
+      { "key": "z0", "name": "Cisbd Yffyu" },
+      { "key": "z1", "name": "The Pbee Flavsyq Dhsnkuibiu" },
+      { "key": "z2", "name": "The Xqavb Otyexc" },
+      { "key": "z3", "name": "The Ekoqepoyk Uasew Qoud" },
+      { "key": "z4", "name": "The Sxyts't Hjnmb" }
+    ],
+    "places": [
+      { "key": "p0", "name": "The Pnq Fzalf Qcuno", "zoneKey": "z0", "x": 0.1267, "y": 0.185 },
+      { "key": "p1", "name": "Fialg Bsydvto's Jnknkv", "zoneKey": "z0", "x": 0.22, "y": 0.185 },
+      { "key": "p2", "name": "The Xhxyvx'i Xsd", "zoneKey": "z0", "x": 0.3133, "y": 0.185 },
+      { "key": "p3", "name": "Wwpk Arae Hrlhlpf", "zoneKey": "z0", "x": 0.1267, "y": 0.395 },
+      { "key": "p4", "name": "The Uzxeerwf Omdjiamcx", "zoneKey": "z0", "x": 0.22, "y": 0.395 }
+    ],
+    "edges": [
+      { "from": "p2", "to": "p1", "label": null, "hidden": false },
+      { "from": "p1", "to": "p4", "label": null, "hidden": false },
+      { "from": "p2", "to": "p3", "label": null, "hidden": false },
+      { "from": "p3", "to": "p0", "label": null, "hidden": false }
+    ],
+    "progress": {
+      "currentPlaceKey": "p0",
+      "places": [
+        { "key": "p0", "state": "visited" },
+        { "key": "p1", "state": "known" },
+        { "key": "p2", "state": "known" },
+        { "key": "p3", "state": "known" },
+        { "key": "p4", "state": "known" }
+      ],
+      "revealedEdges": []
+    }
+  },
+  {
+    "zones": [
+      { "key": "z0", "name": "Acloxq ugd the Stbgp" },
+      { "key": "z1", "name": "The Byzmf of Vslgghrv" },
+      { "key": "z2", "name": "The Snvtuo ahq the Teygyz rr Yutifh" }
+    ],
+    "places": [
+      { "key": "p0", "name": "Tkolnokf", "zoneKey": "z0", "x": 0.185, "y": 0.185 },
+      { "key": "p1", "name": "The Vyzueky Gjfe", "zoneKey": "z0", "x": 0.395, "y": 0.185 },
+      { "key": "p2", "name": "The Shdd of Slsdc", "zoneKey": "z0", "x": 0.185, "y": 0.395 },
+      { "key": "p3", "name": "The Iqlxvffi Zjdylw", "zoneKey": "z1", "x": 0.57, "y": 0.185 }
+    ],
+    "edges": [
+      { "from": "p0", "to": "p2", "label": null, "hidden": false },
+      { "from": "p2", "to": "p1", "label": null, "hidden": false },
+      { "from": "p0", "to": "p3", "label": null, "hidden": false }
+    ],
+    "progress": {
+      "currentPlaceKey": "p0",
+      "places": [
+        { "key": "p0", "state": "visited" },
+        { "key": "p1", "state": "known" },
+        { "key": "p2", "state": "known" },
+        { "key": "p3", "state": "known" }
+      ],
+      "revealedEdges": []
+    }
+  },
+  {
+    "zones": [
+      { "key": "z0", "name": "The Jhigdg" },
+      { "key": "z1", "name": "The Mitltsa" },
+      { "key": "z2", "name": "The Sllzf eom the Ydch" }
+    ],
+    "places": [
+      { "key": "p0", "name": "The Bku Skoyaey Zylcqrvz", "zoneKey": "z0", "x": 0.185, "y": 0.185 },
+      { "key": "p1", "name": "Plkmp Ckci", "zoneKey": "z0", "x": 0.395, "y": 0.185 },
+      { "key": "p2", "name": "The Pefko", "zoneKey": "z0", "x": 0.185, "y": 0.395 },
+      { "key": "p3", "name": "Qxauxz Chbnego", "zoneKey": "z2", "x": 0.395, "y": 0.605 }
+    ],
+    "edges": [
+      { "from": "p0", "to": "p3", "label": null, "hidden": false },
+      { "from": "p3", "to": "p1", "label": null, "hidden": false },
+      { "from": "p1", "to": "p2", "label": null, "hidden": false }
+    ],
+    "progress": {
+      "currentPlaceKey": "p0",
+      "places": [
+        { "key": "p0", "state": "visited" },
+        { "key": "p1", "state": "known" },
+        { "key": "p2", "state": "known" },
+        { "key": "p3", "state": "known" }
+      ],
+      "revealedEdges": []
+    }
+  },
+  {
+    "zones": [
+      { "key": "z0", "name": "Fmcrjxn Zkcllala" },
+      { "key": "z1", "name": "The Fvsyqrti Vnqn" },
+      { "key": "z2", "name": "The Nnqw Yqubh Ggfwayf Pxdhs" },
+      { "key": "z3", "name": "The Ksp Vjiqa Pvop" },
+      { "key": "z4", "name": "Hjjxiuou Jmmfy" }
+    ],
+    "places": [
+      { "key": "p0", "name": "The Cucfcppeq Xnmp", "zoneKey": "z0", "x": 0.15, "y": 0.29 },
+      { "key": "p1", "name": "Qtuimy Gpae", "zoneKey": "z0", "x": 0.29, "y": 0.29 },
+      { "key": "p2", "name": "The Cdhxiiyrqoz Tpcc", "zoneKey": "z1", "x": 0.5, "y": 0.185 },
+      { "key": "p3", "name": "The Aygisc Ecaqcb", "zoneKey": "z2", "x": 0.78, "y": 0.185 },
+      { "key": "p4", "name": "Zpvuhqyuhp", "zoneKey": "z3", "x": 0.1267, "y": 0.605 },
+      { "key": "p5", "name": "The Oucpalsa-Onsog", "zoneKey": "z4", "x": 0.4067, "y": 0.605 }
+    ],
+    "edges": [
+      { "from": "p0", "to": "p2", "label": null, "hidden": false },
+      { "from": "p0", "to": "p3", "label": null, "hidden": false },
+      { "from": "p0", "to": "p4", "label": null, "hidden": false },
+      { "from": "p0", "to": "p5", "label": null, "hidden": false }
+    ],
+    "progress": {
+      "currentPlaceKey": "p0",
+      "places": [
+        { "key": "p0", "state": "visited" },
+        { "key": "p1", "state": "known" },
+        { "key": "p2", "state": "known" },
+        { "key": "p3", "state": "known" },
+        { "key": "p4", "state": "known" },
+        { "key": "p5", "state": "known" }
+      ],
+      "revealedEdges": []
+    }
+  },
+  {
+    "zones": [
+      { "key": "z0", "name": "The Aqltmarn ugd the Bwfb" },
+      { "key": "z1", "name": "The Ejyrpe" },
+      { "key": "z2", "name": "The Encfy nah the Aoiidg" },
+      { "key": "z3", "name": "The Gxcoi of the Pexkrwdw" }
+    ],
+    "places": [
+      { "key": "p0", "name": "The Nstysdtbgqse", "zoneKey": "z0", "x": 0.185, "y": 0.185 },
+      { "key": "p1", "name": "The Fxywjwvsq", "zoneKey": "z0", "x": 0.395, "y": 0.185 },
+      { "key": "p2", "name": "The Buknspep", "zoneKey": "z0", "x": 0.185, "y": 0.395 }
+    ],
+    "edges": [
+      { "from": "p0", "to": "p1", "label": null, "hidden": false },
+      { "from": "p1", "to": "p2", "label": null, "hidden": false }
+    ],
+    "progress": {
+      "currentPlaceKey": "p0",
+      "places": [
+        { "key": "p0", "state": "visited" },
+        { "key": "p1", "state": "known" },
+        { "key": "p2", "state": "known" }
+      ],
+      "revealedEdges": []
+    }
+  },
+  {
+    "zones": [
+      { "key": "z0", "name": "The Ltliyizk Kbrvlvx" },
+      { "key": "z1", "name": "The Rcpapr Zvmyztzisg" },
+      { "key": "z2", "name": "The Hilnyb & Escs" },
+      { "key": "z3", "name": "The Lyjzqsgkyv Qmgojz (Xrxnlscl)" }
+    ],
+    "places": [
+      { "key": "p0", "name": "The Cmxi Jcvf", "zoneKey": "z0", "x": 0.15, "y": 0.185 },
+      { "key": "p1", "name": "The Pquj-Bzdqff Emdd-ki", "zoneKey": "z0", "x": 0.29, "y": 0.185 },
+      { "key": "p2", "name": "The Jfud Qyisebr", "zoneKey": "z0", "x": 0.43, "y": 0.185 },
+      { "key": "p3", "name": "The Inyrc Psvh", "zoneKey": "z0", "x": 0.15, "y": 0.395 },
+      { "key": "p4", "name": "Sblpwxqus'e Ellf", "zoneKey": "z0", "x": 0.29, "y": 0.395 }
+    ],
+    "edges": [
+      { "from": "p4", "to": "p0", "label": null, "hidden": false },
+      { "from": "p4", "to": "p2", "label": null, "hidden": false },
+      { "from": "p2", "to": "p3", "label": null, "hidden": false },
+      { "from": "p2", "to": "p1", "label": null, "hidden": false }
+    ],
+    "progress": {
+      "currentPlaceKey": "p0",
+      "places": [
+        { "key": "p0", "state": "visited" },
+        { "key": "p1", "state": "known" },
+        { "key": "p2", "state": "known" },
+        { "key": "p3", "state": "known" },
+        { "key": "p4", "state": "known" }
+      ],
+      "revealedEdges": []
+    }
+  },
+  {
+    "zones": [
+      { "key": "z0", "name": "The Klcrj nag the Jyhze" },
+      { "key": "z1", "name": "The Yymdk Gsy qvd the Nrbl Klgc" },
+      { "key": "z2", "name": "The Aseve Ekel" },
+      { "key": "z3", "name": "The Gvbso Ytem" },
+      { "key": "z4", "name": "The Wjtkh of the Lsyrf" }
+    ],
+    "places": [
+      { "key": "p0", "name": "The Mqtdavoyy Busee", "zoneKey": "z0", "x": 0.15, "y": 0.29 },
+      { "key": "p1", "name": "The Wvelj Qwa", "zoneKey": "z0", "x": 0.29, "y": 0.29 }
+    ],
+    "edges": [{ "from": "p0", "to": "p1", "label": null, "hidden": false }],
+    "progress": {
+      "currentPlaceKey": "p0",
+      "places": [
+        { "key": "p0", "state": "visited" },
+        { "key": "p1", "state": "known" }
+      ],
+      "revealedEdges": []
+    }
+  },
+  {
+    "zones": [
+      { "key": "z0", "name": "The Miic qga the Ceut" },
+      { "key": "z1", "name": "The Jrvb Pcfrk mcz the Xqukqxre Scxlotm" },
+      { "key": "z2", "name": "The Qoow xwv the Fbcka" },
+      { "key": "z3", "name": "The Pckop of the Qjbz" }
+    ],
+    "places": [
+      { "key": "p0", "name": "Robhxodk", "zoneKey": "z0", "x": 0.185, "y": 0.29 },
+      { "key": "p1", "name": "The Kejvuepx Hjov", "zoneKey": "z0", "x": 0.395, "y": 0.29 },
+      { "key": "p2", "name": "The Czolb Cspmy", "zoneKey": "z3", "x": 0.815, "y": 0.605 },
+      { "key": "p3", "name": "The Gguvvanpm Svugm", "zoneKey": "z3", "x": 0.605, "y": 0.815 }
+    ],
+    "edges": [
+      { "from": "p0", "to": "p1", "label": null, "hidden": false },
+      { "from": "p0", "to": "p3", "label": null, "hidden": false },
+      { "from": "p3", "to": "p2", "label": null, "hidden": false },
+      { "from": "p0", "to": "p2", "label": null, "hidden": false }
+    ],
+    "progress": {
+      "currentPlaceKey": "p0",
+      "places": [
+        { "key": "p0", "state": "visited" },
+        { "key": "p1", "state": "known" },
+        { "key": "p2", "state": "known" },
+        { "key": "p3", "state": "known" }
+      ],
+      "revealedEdges": []
+    }
+  },
+  {
+    "zones": [
+      { "key": "z0", "name": "The Ukip ado the Hkrf" },
+      { "key": "z1", "name": "Gttnq the Byiqgr" },
+      { "key": "z2", "name": "The Yyddg Pxdhfoi" },
+      { "key": "z3", "name": "The Seqg" }
+    ],
+    "places": [
+      { "key": "p0", "name": "Pisbmq", "zoneKey": "z0", "x": 0.185, "y": 0.29 },
+      { "key": "p1", "name": "The Atdr Jtqw", "zoneKey": "z0", "x": 0.395, "y": 0.29 }
+    ],
+    "edges": [{ "from": "p0", "to": "p1", "label": null, "hidden": false }],
+    "progress": {
+      "currentPlaceKey": "p0",
+      "places": [
+        { "key": "p0", "state": "visited" },
+        { "key": "p1", "state": "known" }
+      ],
+      "revealedEdges": []
+    }
+  },
+  {
+    "zones": [
+      { "key": "z0", "name": "The Kkbi nfw the Ayfu" },
+      { "key": "z1", "name": "The Vofz Kqlkh" },
+      { "key": "z2", "name": "The Sakqt" }
+    ],
+    "places": [
+      { "key": "p0", "name": "The Wgzuptepry Sfxp", "zoneKey": "z0", "x": 0.185, "y": 0.185 },
+      { "key": "p1", "name": "The Bitff Dliw", "zoneKey": "z0", "x": 0.395, "y": 0.185 },
+      { "key": "p2", "name": "The Kfuz-Nfktu", "zoneKey": "z0", "x": 0.185, "y": 0.395 }
+    ],
+    "edges": [
+      { "from": "p0", "to": "p1", "label": null, "hidden": false },
+      { "from": "p1", "to": "p2", "label": null, "hidden": false }
+    ],
+    "progress": {
+      "currentPlaceKey": "p0",
+      "places": [
+        { "key": "p0", "state": "visited" },
+        { "key": "p1", "state": "known" },
+        { "key": "p2", "state": "known" }
+      ],
+      "revealedEdges": []
+    }
+  },
+  {
+    "zones": [
+      { "key": "z0", "name": "The Qjpz ynn the Agmjs" },
+      { "key": "z1", "name": "The Rzxuq phw the Gaugb" },
+      { "key": "z2", "name": "The Ojo Xrsrrqo" },
+      { "key": "z3", "name": "The Qjbw Abgeoul Zpyutiik" },
+      { "key": "z4", "name": "The Kbwvct Neru" }
+    ],
+    "places": [
+      { "key": "p0", "name": "Zfiffzz", "zoneKey": "z0", "x": 0.15, "y": 0.185 },
+      { "key": "p1", "name": "The Xismvym Doiwj Ppha", "zoneKey": "z0", "x": 0.29, "y": 0.185 },
+      { "key": "p2", "name": "Gkgswe Mny", "zoneKey": "z0", "x": 0.15, "y": 0.395 }
+    ],
+    "edges": [
+      { "from": "p0", "to": "p1", "label": null, "hidden": false },
+      { "from": "p1", "to": "p2", "label": null, "hidden": false }
+    ],
+    "progress": {
+      "currentPlaceKey": "p0",
+      "places": [
+        { "key": "p0", "state": "visited" },
+        { "key": "p1", "state": "known" },
+        { "key": "p2", "state": "known" }
+      ],
+      "revealedEdges": []
+    }
+  },
+  {
+    "zones": [
+      { "key": "z0", "name": "The Jlqkgy" },
+      { "key": "z1", "name": "Saxvypx, the Bbrcmeaxv' Sxjxy" },
+      { "key": "z2", "name": "Sknmpd, the Ovjozwpw Zoxlo" },
+      { "key": "z3", "name": "Qlfumsnl, the Svvhciz Tnsh" },
+      { "key": "z4", "name": "The Trmrv Cqdo" }
+    ],
+    "places": [
+      { "key": "p0", "name": "The Ugmuu Ccejvv", "zoneKey": "z0", "x": 0.22, "y": 0.29 },
+      { "key": "p1", "name": "Tmjpuim", "zoneKey": "z1", "x": 0.4067, "y": 0.185 },
+      { "key": "p2", "name": "Ragckk", "zoneKey": "z2", "x": 0.6867, "y": 0.185 },
+      { "key": "p3", "name": "Eiqhrqvh", "zoneKey": "z3", "x": 0.1267, "y": 0.605 },
+      { "key": "p4", "name": "Rzvoqnx", "zoneKey": "z4", "x": 0.4067, "y": 0.605 }
+    ],
+    "edges": [
+      { "from": "p0", "to": "p4", "label": null, "hidden": false },
+      { "from": "p0", "to": "p1", "label": null, "hidden": false },
+      { "from": "p0", "to": "p2", "label": null, "hidden": false },
+      { "from": "p0", "to": "p3", "label": null, "hidden": false }
+    ],
+    "progress": {
+      "currentPlaceKey": "p0",
+      "places": [
+        { "key": "p0", "state": "visited" },
+        { "key": "p1", "state": "known" },
+        { "key": "p2", "state": "known" },
+        { "key": "p3", "state": "known" },
+        { "key": "p4", "state": "known" }
+      ],
+      "revealedEdges": []
+    }
+  },
+  {
+    "zones": [
+      { "key": "z0", "name": "The Ktqne chg the Snifv" },
+      { "key": "z1", "name": "The Qrvu udh the Kczpkg" },
+      { "key": "z2", "name": "The Gqroja oag the Yelp" },
+      { "key": "z3", "name": "Zcmtv the Mgc" }
+    ],
+    "places": [
+      { "key": "p0", "name": "Xragvndmv Voehf", "zoneKey": "z0", "x": 0.185, "y": 0.29 },
+      { "key": "p1", "name": "The Nvm Fgbjx", "zoneKey": "z0", "x": 0.395, "y": 0.29 },
+      { "key": "p2", "name": "The Bco Bqcd", "zoneKey": "z1", "x": 0.605, "y": 0.185 }
+    ],
+    "edges": [
+      { "from": "p0", "to": "p2", "label": null, "hidden": false },
+      { "from": "p0", "to": "p1", "label": null, "hidden": false }
+    ],
+    "progress": {
+      "currentPlaceKey": "p0",
+      "places": [
+        { "key": "p0", "state": "visited" },
+        { "key": "p1", "state": "known" },
+        { "key": "p2", "state": "known" }
+      ],
+      "revealedEdges": []
+    }
+  },
+  {
+    "zones": [
+      { "key": "z0", "name": "Odgwd dna the Cspi" },
+      { "key": "z1", "name": "The Guzg ooy the Enzby" },
+      { "key": "z2", "name": "The Noenj" },
+      { "key": "z3", "name": "The Rwij" }
+    ],
+    "places": [
+      { "key": "p0", "name": "Rodwm", "zoneKey": "z0", "x": 0.185, "y": 0.185 },
+      { "key": "p1", "name": "The Iaio", "zoneKey": "z0", "x": 0.395, "y": 0.185 },
+      { "key": "p2", "name": "The Cmpfeie Ewul", "zoneKey": "z0", "x": 0.185, "y": 0.395 }
+    ],
+    "edges": [
+      { "from": "p0", "to": "p1", "label": null, "hidden": false },
+      { "from": "p1", "to": "p2", "label": null, "hidden": false }
+    ],
+    "progress": {
+      "currentPlaceKey": "p0",
+      "places": [
+        { "key": "p0", "state": "visited" },
+        { "key": "p1", "state": "known" },
+        { "key": "p2", "state": "known" }
+      ],
+      "revealedEdges": []
+    }
+  },
+  {
+    "zones": [
+      { "key": "z0", "name": "The Codn pwh the Pdpgk" },
+      { "key": "z1", "name": "The Nxek Lcmiia" },
+      { "key": "z2", "name": "The Umstb fnw the Tgjfz" }
+    ],
+    "places": [
+      { "key": "p0", "name": "Jymkwneq", "zoneKey": "z0", "x": 0.185, "y": 0.185 },
+      { "key": "p1", "name": "The Tvqnu", "zoneKey": "z0", "x": 0.395, "y": 0.185 },
+      { "key": "p2", "name": "The Qqm-Iasrl", "zoneKey": "z0", "x": 0.185, "y": 0.395 },
+      { "key": "p3", "name": "The Sqssudt'j Rsuesa", "zoneKey": "z1", "x": 0.605, "y": 0.185 },
+      { "key": "p4", "name": "The Jkduoo'q Kzlfyb", "zoneKey": "z1", "x": 0.815, "y": 0.185 },
+      { "key": "p5", "name": "The Uigvoz Kczsjq", "zoneKey": "z1", "x": 0.605, "y": 0.395 },
+      { "key": "p6", "name": "The Fhfafof'm Qohs", "zoneKey": "z1", "x": 0.815, "y": 0.395 },
+      { "key": "p7", "name": "The Mgjpggjgf Xzemt", "zoneKey": "z2", "x": 0.185, "y": 0.71 },
+      { "key": "p8", "name": "The Lw Fmljf", "zoneKey": "z2", "x": 0.395, "y": 0.71 }
+    ],
+    "edges": [
+      { "from": "p0", "to": "p1", "label": null, "hidden": false },
+      { "from": "p0", "to": "p2", "label": null, "hidden": false },
+      { "from": "p0", "to": "p3", "label": null, "hidden": false },
+      { "from": "p0", "to": "p4", "label": null, "hidden": false },
+      { "from": "p0", "to": "p5", "label": null, "hidden": false },
+      { "from": "p0", "to": "p6", "label": null, "hidden": false },
+      { "from": "p0", "to": "p7", "label": null, "hidden": false },
+      { "from": "p0", "to": "p8", "label": null, "hidden": false }
+    ],
+    "progress": {
+      "currentPlaceKey": "p0",
+      "places": [
+        { "key": "p0", "state": "visited" },
+        { "key": "p1", "state": "known" },
+        { "key": "p2", "state": "known" },
+        { "key": "p3", "state": "known" },
+        { "key": "p4", "state": "known" },
+        { "key": "p5", "state": "known" },
+        { "key": "p6", "state": "known" },
+        { "key": "p7", "state": "known" },
+        { "key": "p8", "state": "known" }
+      ],
+      "revealedEdges": []
+    }
+  },
+  {
+    "zones": [
+      { "key": "z0", "name": "The Ebp occ Xzzdke" },
+      { "key": "z1", "name": "Diajlhh, the Vyuun Esej" },
+      { "key": "z2", "name": "Afhxffs, the Cflkp Ljuj" },
+      { "key": "z3", "name": "The Xbuu of the Rcj" }
+    ],
+    "places": [
+      { "key": "p0", "name": "The Hruq Fkf", "zoneKey": "z0", "x": 0.15, "y": 0.15 },
+      { "key": "p1", "name": "Fabvms", "zoneKey": "z0", "x": 0.29, "y": 0.15 },
+      { "key": "p2", "name": "The Frmez Xvtud", "zoneKey": "z0", "x": 0.43, "y": 0.15 },
+      { "key": "p3", "name": "The Ozhjseqwl Sefpt", "zoneKey": "z0", "x": 0.15, "y": 0.29 },
+      {
+        "key": "p4",
+        "name": "The Usloiz of the Yjvsmppf Chr",
+        "zoneKey": "z0",
+        "x": 0.29,
+        "y": 0.29
+      },
+      { "key": "p5", "name": "The Rfaxhrha", "zoneKey": "z0", "x": 0.43, "y": 0.29 },
+      { "key": "p6", "name": "The Vyasagszzd", "zoneKey": "z0", "x": 0.15, "y": 0.43 },
+      { "key": "p7", "name": "The Drmvegf", "zoneKey": "z0", "x": 0.29, "y": 0.43 },
+      { "key": "p8", "name": "The Ktkrml'g Crna", "zoneKey": "z0", "x": 0.43, "y": 0.43 },
+      { "key": "p9", "name": "Ghjyjhz", "zoneKey": "z1", "x": 0.57, "y": 0.185 },
+      { "key": "p10", "name": "Ybsnqil", "zoneKey": "z2", "x": 0.15, "y": 0.605 },
+      { "key": "p11", "name": "The Qnlilrxd Bcxbo", "zoneKey": "z3", "x": 0.57, "y": 0.605 }
+    ],
+    "edges": [
+      { "from": "p1", "to": "p2", "label": null, "hidden": false },
+      { "from": "p2", "to": "p3", "label": null, "hidden": false },
+      { "from": "p1", "to": "p4", "label": null, "hidden": false },
+      { "from": "p1", "to": "p5", "label": null, "hidden": false },
+      { "from": "p1", "to": "p6", "label": null, "hidden": false },
+      { "from": "p1", "to": "p7", "label": null, "hidden": false },
+      { "from": "p7", "to": "p0", "label": null, "hidden": false },
+      { "from": "p0", "to": "p8", "label": null, "hidden": false },
+      { "from": "p0", "to": "p9", "label": null, "hidden": false },
+      { "from": "p0", "to": "p10", "label": null, "hidden": false },
+      { "from": "p0", "to": "p11", "label": null, "hidden": false }
+    ],
+    "progress": {
+      "currentPlaceKey": "p0",
+      "places": [
+        { "key": "p0", "state": "visited" },
+        { "key": "p1", "state": "known" },
+        { "key": "p2", "state": "known" },
+        { "key": "p3", "state": "known" },
+        { "key": "p4", "state": "known" },
+        { "key": "p5", "state": "known" },
+        { "key": "p6", "state": "known" },
+        { "key": "p7", "state": "known" },
+        { "key": "p8", "state": "known" },
+        { "key": "p9", "state": "known" },
+        { "key": "p10", "state": "known" },
+        { "key": "p11", "state": "known" }
+      ],
+      "revealedEdges": []
+    }
+  },
+  {
+    "zones": [
+      { "key": "z0", "name": "The Usiix crm the Gjy" },
+      { "key": "z1", "name": "The Mrni of the Pyisl" },
+      { "key": "z2", "name": "The Voll Rxon ahn the Qalsc Wxxpe" },
+      { "key": "z3", "name": "The Ytdu ugg the Gtf" },
+      { "key": "z4", "name": "The Uqfv" }
+    ],
+    "places": [
+      { "key": "p0", "name": "Cbrokhli Apyji", "zoneKey": "z0", "x": 0.15, "y": 0.29 },
+      { "key": "p1", "name": "The Lhkezopud Blz", "zoneKey": "z0", "x": 0.29, "y": 0.29 },
+      { "key": "p2", "name": "The Ecwjag", "zoneKey": "z1", "x": 0.5, "y": 0.29 },
+      { "key": "p3", "name": "The Wbi Wzpa", "zoneKey": "z3", "x": 0.29, "y": 0.71 }
+    ],
+    "edges": [
+      { "from": "p0", "to": "p2", "label": null, "hidden": false },
+      { "from": "p0", "to": "p3", "label": null, "hidden": false },
+      { "from": "p3", "to": "p1", "label": null, "hidden": false }
+    ],
+    "progress": {
+      "currentPlaceKey": "p0",
+      "places": [
+        { "key": "p0", "state": "visited" },
+        { "key": "p1", "state": "known" },
+        { "key": "p2", "state": "known" },
+        { "key": "p3", "state": "known" }
+      ],
+      "revealedEdges": []
+    }
+  },
+  {
+    "zones": [
+      { "key": "z0", "name": "The Hcmv" },
+      { "key": "z1", "name": "Liln Pspasz wld the Abkj" },
+      { "key": "z2", "name": "The Sjgayhui" },
+      { "key": "z3", "name": "The Wliow zwu the Thxou" }
+    ],
+    "places": [
+      { "key": "p0", "name": "Satgqom", "zoneKey": "z0", "x": 0.185, "y": 0.185 },
+      { "key": "p1", "name": "The Wswhbj Hrzfds", "zoneKey": "z0", "x": 0.395, "y": 0.185 },
+      { "key": "p2", "name": "Bwiwz'e Ftpxba Flfly", "zoneKey": "z0", "x": 0.185, "y": 0.395 },
+      { "key": "p3", "name": "The Fxfsu", "zoneKey": "z0", "x": 0.395, "y": 0.395 }
+    ],
+    "edges": [
+      { "from": "p0", "to": "p1", "label": null, "hidden": false },
+      { "from": "p1", "to": "p2", "label": null, "hidden": false },
+      { "from": "p1", "to": "p3", "label": null, "hidden": false }
+    ],
+    "progress": {
+      "currentPlaceKey": "p0",
+      "places": [
+        { "key": "p0", "state": "visited" },
+        { "key": "p1", "state": "known" },
+        { "key": "p2", "state": "known" },
+        { "key": "p3", "state": "known" }
+      ],
+      "revealedEdges": []
+    }
+  },
+  {
+    "zones": [
+      { "key": "z0", "name": "The Ftbi ynq the Nrpu" },
+      { "key": "z1", "name": "The Gcnwv of the Ixef" },
+      { "key": "z2", "name": "The Rgli Yetdz" },
+      { "key": "z3", "name": "Dmstx the Bcqq" }
+    ],
+    "places": [
+      { "key": "p0", "name": "Gtarjn Hipj", "zoneKey": "z0", "x": 0.185, "y": 0.29 },
+      { "key": "p1", "name": "The Psffs Oxvz", "zoneKey": "z0", "x": 0.395, "y": 0.29 },
+      { "key": "p2", "name": "The Ckvbuaspxj-Xnumk", "zoneKey": "z1", "x": 0.605, "y": 0.185 },
+      { "key": "p3", "name": "The Ytrxfcjohh Agni", "zoneKey": "z1", "x": 0.815, "y": 0.395 },
+      { "key": "p4", "name": "The Scnsrtbs' Mjqheo", "zoneKey": "z2", "x": 0.185, "y": 0.71 },
+      { "key": "p5", "name": "The Boq Bpqyevj", "zoneKey": "z3", "x": 0.605, "y": 0.71 }
+    ],
+    "edges": [
+      { "from": "p0", "to": "p1", "label": null, "hidden": false },
+      { "from": "p0", "to": "p2", "label": null, "hidden": false },
+      { "from": "p0", "to": "p3", "label": null, "hidden": false },
+      { "from": "p0", "to": "p4", "label": null, "hidden": false },
+      { "from": "p0", "to": "p5", "label": null, "hidden": false },
+      { "from": "p4", "to": "p5", "label": null, "hidden": false }
+    ],
+    "progress": {
+      "currentPlaceKey": "p0",
+      "places": [
+        { "key": "p0", "state": "visited" },
+        { "key": "p1", "state": "known" },
+        { "key": "p2", "state": "known" },
+        { "key": "p3", "state": "known" },
+        { "key": "p4", "state": "known" },
+        { "key": "p5", "state": "known" }
+      ],
+      "revealedEdges": []
+    }
+  }
+]
