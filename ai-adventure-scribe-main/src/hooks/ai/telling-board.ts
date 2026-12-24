@@ -17,7 +17,10 @@ export async function withBoardAfterTurn<T extends Record<string, unknown> | und
   if (!sessionId || !entityId || typeof gameState?.tacticalContext !== 'string') return gameState;
   try {
     const response = await userDataApi.getTacticalMapForTelling(sessionId, entityId, signal);
-    if (!response.ok && response.status !== 404) return gameState;
+    if (!response.ok && response.status !== 404) {
+      logger.warn('Unable to read the board after the turn', { status: response.status });
+      return gameState;
+    }
     const { tacticalContext: _before, tacticalDeliveryToken: _told, ...rest } = gameState;
     if (response.status === 404) return rest as T;
     const { tacticalContext, deliveryToken } = (await response.json()) as {
