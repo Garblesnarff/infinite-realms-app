@@ -29,6 +29,8 @@ import {
   testId,
 } from '../../../../services/__tests__/fixtures/real-db.js';
 
+import type { TacticalMap } from '../../../../tactical/types.js';
+
 const userId = `check-menu-route-${process.pid}`;
 
 mock.module('../../../../lib/auth.js', () => ({
@@ -348,6 +350,14 @@ describeWithDb('Check menu chips resolve through the real route (#1635)', () => 
       .update(combatParticipants)
       .set({ actionUsed: false })
       .where(eq(combatParticipants.id, heroId));
+    // #2236: a push moves the token, and the giant stands behind the goblin. Give it room.
+    const [board] = await db
+      .select({ id: tacticalMaps.id, state: tacticalMaps.state })
+      .from(tacticalMaps)
+      .where(eq(tacticalMaps.sessionId, sessionId));
+    const state = board.state as TacticalMap;
+    state.entities = state.entities.filter((entity) => entity.id !== giantId);
+    await db.update(tacticalMaps).set({ state }).where(eq(tacticalMaps.id, board.id));
     const res = await post(
       combatCheckMenuIntentBody('shove', {
         targetId: CHECK_MENU_TARGET_ID,

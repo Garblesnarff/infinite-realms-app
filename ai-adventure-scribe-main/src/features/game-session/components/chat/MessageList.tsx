@@ -109,6 +109,8 @@ interface MessageListProps {
   sessionId?: string;
   containerRef?: React.RefObject<HTMLDivElement>;
   suppressEmptyState?: boolean;
+  /** How many times the player acted on the combat bar, which adds no line of theirs (#2132). */
+  barActions?: number;
 }
 
 /**
@@ -130,6 +132,7 @@ export const MessageList: React.FC<MessageListProps> = React.memo(
     suppressEmptyState,
     retryInFlight,
     timedOutWithPendingEntry = false,
+    barActions = 0,
   }) => {
     const {
       messages: savedMessages = [],
@@ -171,6 +174,7 @@ export const MessageList: React.FC<MessageListProps> = React.memo(
       loadMore,
       isFetchingMore,
       combatState.isInCombat,
+      barActions,
     );
 
     // #88: retry a failed send. The row clears first so a failed retry

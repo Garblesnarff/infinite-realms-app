@@ -5,6 +5,7 @@
  */
 
 import type { PendingCombatIntent } from '../../../db/schema/index';
+import type { DamageRoll } from '../../../shared/damage-parts';
 import type { ConcentrationCheckResult } from '../services/combat/concentration-service.js';
 import type { ConfirmedSmiteHit } from '../services/combat/smite-choice.js';
 import type { EntitySize } from '../tactical/types.js';
@@ -679,6 +680,10 @@ export interface AttackResult {
   totalAttackRoll: number;
   damage?: number;
   damageType?: DamageType;
+  /** The damage dice as they fell, one entry for the weapon or spell and one for each rider (#2134). */
+  damageRolls?: DamageRoll[];
+  /** What was done to the whole hit when a rider added dice: "Whole hit limited to 7". */
+  damageRollsNote?: string;
   damageBeforeResistances?: number;
   effectiveResistance: boolean;
   effectiveVulnerability: boolean;
@@ -700,6 +705,8 @@ export interface AttackResult {
   autoCritOnDowned?: boolean;
   /** Why the hit is critical when the die is not a natural 20: the target's condition (#2640). */
   autoCritReason?: 'unconscious' | 'paralyzed';
+  /** The feature that made a hit critical on a die below 20 (#2261). */
+  criticalBy?: 'Champion';
   /** Authoritative condition tier after damage; numeric HP stays private to engine/UI state. */
   targetCondition?: 'unharmed' | 'wounded' | 'bloodied' | 'near death';
   isCritical: boolean;
@@ -774,6 +781,8 @@ export interface HitCheckInput {
    * a hit or a 19 into a crit (2014).
    */
   blessDie?: number;
+  /** The lowest face that makes a hit critical: 20, or lower for a Champion's weapon (#2261). */
+  criticalFrom?: number;
 }
 
 /**
@@ -818,6 +827,8 @@ export interface DamageCalculationResult {
   effectiveImmunity: boolean;
   finalDamage: number;
   damageType: DamageType;
+  /** The dice as they fell; no faces for flat damage. Absent when no damage was rolled (#2134). */
+  roll?: DamageRoll;
 }
 
 // ==========================================

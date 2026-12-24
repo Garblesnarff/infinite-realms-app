@@ -124,8 +124,8 @@ describe('Spell Validation Utils', () => {
       } as any;
       expect(getMaxSpellCounts(mockClass, 1)).toEqual({ cantrips: 0, spells: 0 });
       expect(getMaxSpellCounts(mockClass, 2)).toEqual({ cantrips: 0, spells: 2 });
-      expect(getMaxSpellCounts(mockClass, 5)).toEqual({ cantrips: 0, spells: 5 });
-      expect(getMaxSpellCounts(mockClass, 15)).toEqual({ cantrips: 0, spells: 14 });
+      expect(getMaxSpellCounts(mockClass, 5)).toEqual({ cantrips: 0, spells: 4 });
+      expect(getMaxSpellCounts(mockClass, 15)).toEqual({ cantrips: 0, spells: 9 });
     });
   });
 

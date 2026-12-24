@@ -1114,6 +1114,28 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
   )
 
   /**
+   * POST /v1/characters/:id/level
+   *
+   * #2232: put the hero at a level, with everything the level gives (LevelUpService.setLevel).
+   */
+  .post(
+    '/:id/level',
+    async ({ params, body, user, set }) => {
+      const { LevelUpService } = await import('../../services/progression/level-up-service.js');
+      try {
+        return await LevelUpService.setLevel(params.id, body.level, user!.userId);
+      } catch (error) {
+        if (error instanceof BusinessLogicError) {
+          set.status = 422;
+          return { error: error.message, code: 'BUSINESS_LOGIC_ERROR', details: error.details };
+        }
+        throw error;
+      }
+    },
+    { body: t.Object({ level: t.Integer({ minimum: 1, maximum: 20 }) }) },
+  )
+
+  /**
    * GET /v1/characters/:id/level-choices
    *
    * #2232: the choices the hero's levels give and that are not made yet, lowest level first.
@@ -1121,7 +1143,7 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
   .get('/:id/level-choices', async ({ params, user }) => {
     const { LevelChoiceService } =
       await import('../../services/progression/level-choice-service.js');
-    return { owed: await LevelChoiceService.listOwed(params.id, user!.userId) };
+    return LevelChoiceService.listOwed(params.id, user!.userId);
   })
 
   /**
@@ -1145,23 +1167,35 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
       }
     },
     {
-      body: t.Object({
-        kind: t.Literal('ability-score'),
-        level: t.Integer(),
-        increases: t.Partial(
-          t.Object(
-            {
-              strength: t.Integer(),
-              dexterity: t.Integer(),
-              constitution: t.Integer(),
-              intelligence: t.Integer(),
-              wisdom: t.Integer(),
-              charisma: t.Integer(),
-            },
-            { additionalProperties: false },
+      body: t.Union([
+        t.Object({
+          kind: t.Union([t.Literal('cantrips'), t.Literal('spells')]),
+          level: t.Integer(),
+          spellIds: t.Array(t.String({ maxLength: 64 }), { minItems: 1, maxItems: 50 }),
+        }),
+        t.Object({
+          kind: t.Literal('subclass'),
+          level: t.Integer(),
+          subclassName: t.String({ minLength: 1, maxLength: 100 }),
+        }),
+        t.Object({
+          kind: t.Literal('ability-score'),
+          level: t.Integer(),
+          increases: t.Partial(
+            t.Object(
+              {
+                strength: t.Integer(),
+                dexterity: t.Integer(),
+                constitution: t.Integer(),
+                intelligence: t.Integer(),
+                wisdom: t.Integer(),
+                charisma: t.Integer(),
+              },
+              { additionalProperties: false },
+            ),
           ),
-        ),
-      }),
+        }),
+      ]),
     },
   )
 

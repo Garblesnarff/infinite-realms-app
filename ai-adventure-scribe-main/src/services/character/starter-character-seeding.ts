@@ -1,7 +1,12 @@
 /* eslint-disable max-lines */
 import { normalizeAbilityScores } from './ability-score-normalization';
 import { abilityModifier } from '../../../shared/ability-modifier';
-import { findSrdClass, getSrdSpellQuotas } from '../../../shared/srd-class-data';
+import { highestSpellLevel } from '../../../shared/spell-slot-tables';
+import {
+  findSrdClass,
+  getSrdCantripsKnown,
+  getSrdSpellQuotas,
+} from '../../../shared/srd-class-data';
 
 import type { CharacterClass } from '@/types/character';
 
@@ -148,25 +153,6 @@ export function getStarterSpellQuotas(
   return getSrdSpellQuotas(className, level, abilityModifier);
 }
 
-/**
- * Highest spell level the class can cast at this level, from the same slot
- * progression the seed's spellSlots derive from (2014 PHB tables in
- * shared/spell-slot-tables.ts). Half-casters top out at 1st-level slots at
- * levels 2-4; Warlocks use their pact slot level. Returns 0 when the class
- * has no slots at this level.
- */
-function getMaxSpellLevel(className: string, level: number): number {
-  if (className.toLowerCase() === 'warlock') {
-    return getPactMagicProgression(level)?.pactSlotLevel ?? 0;
-  }
-  const slots = getSpellSlotsByLevel(className, level);
-  let max = 0;
-  for (let index = 0; index < slots.length; index++) {
-    if (slots[index] > 0) max = index + 1;
-  }
-  return max;
-}
-
 function uniqueSpellIds(spellIds: string[]): string[] {
   return [...new Set(spellIds)];
 }
@@ -235,9 +221,7 @@ export function buildStarterSpellSeed(
     .map((entry) => resolveAuthoredSpellEntry(entry, authoredAvailable.cantrips, template.name))
     .filter((id): id is string => id !== null)
     .filter((id) => validCantrips.has(id));
-  // 2014 Circle of the Land: Bonus Cantrip, one more druid cantrip from level 2.
-  const cantripCount =
-    info.cantripsKnown + (template.subclass === 'Circle of the Land' && level >= 2 ? 1 : 0);
+  const cantripCount = getSrdCantripsKnown(className, level, template.subclass);
   const cantrips = selectSpellIds(
     curatedCantrips,
     available.cantrips.map((spell) => spell.id),
@@ -245,7 +229,7 @@ export function buildStarterSpellSeed(
   );
 
   const quotas = getStarterSpellQuotas(className, level, abilityScores);
-  const maxSpellLevel = getMaxSpellLevel(className, level);
+  const maxSpellLevel = highestSpellLevel(className, level);
   const eligibleAuthoredSpells = authoredAvailable.spells.filter(
     (spell) => spell.level <= maxSpellLevel,
   );

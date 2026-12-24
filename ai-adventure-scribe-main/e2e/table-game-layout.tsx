@@ -92,6 +92,9 @@ const dmRow = (id: number, message: string): (typeof story)[number] => ({
   sequence_number: 20 + id,
   context: {},
 });
+// ?opening=true (#2132): the story is empty until `window.arriveRows()` brings rows, as a new
+// game's opening scene comes.
+if (params.get('opening') === 'true') story.length = 0;
 if (params.get('long') === 'true')
   story.push(dmRow(1, longReply('FIRSTLINE-ONE the water is cold.')));
 userDataApi.listSessionMessages = async () => ({
@@ -200,6 +203,15 @@ function Fixture(): React.JSX.Element {
           },
           dmRow(3, longReply('FIRSTLINE-TWO the door swings inward.')),
         );
+        await queryClient.invalidateQueries({ queryKey: ['messages'] });
+      },
+      // Any rows, in the stored shape. A row with a known id replaces the stored one.
+      arriveRows: async (rows: typeof story) => {
+        for (const row of rows) {
+          const at = story.findIndex((known) => known.id === row.id);
+          if (at === -1) story.push(row);
+          else story[at] = row;
+        }
         await queryClient.invalidateQueries({ queryKey: ['messages'] });
       },
       // An engine line by itself, as an enemy turn or an initiative result arrives.

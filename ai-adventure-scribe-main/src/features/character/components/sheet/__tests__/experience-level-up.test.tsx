@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import ExperienceManager from '../ExperienceManager';
 
@@ -24,7 +24,25 @@ const render4 = (extra: Partial<Character> = {}) =>
     { wrapper: TooltipProvider },
   );
 
+const { levelChoices, setLevel } = vi.hoisted(() => ({
+  levelChoices: vi.fn(),
+  setLevel: vi.fn(() => new Promise(() => undefined)),
+}));
+vi.mock('@/services/user-data-api', () => ({ userDataApi: { levelChoices, setLevel } }));
+
 describe('Level Up on the Advancement tab (#2213)', () => {
+  beforeEach(() => levelChoices.mockResolvedValue({ owed: [] }));
+
+  it('#2232: a milestone campaign offers the next level itself, not the button for XP', async () => {
+    levelChoices.mockResolvedValue({ owed: [], milestone: true });
+    render4();
+    expect(await screen.findByText(/gives levels at milestones/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Level Up to 5' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Level Up Available/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Take Level 5' }));
+    expect(setLevel).toHaveBeenCalledWith('char-1', 5);
+  });
+
   it('offers the button to a one-class hero', () => {
     render4();
     expect(screen.getByRole('button', { name: 'Level Up to 5' })).toBeInTheDocument();

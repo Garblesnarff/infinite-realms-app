@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { HelmetProvider } from 'react-helmet-async';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -253,6 +253,40 @@ describe.each(entryPoints)('#2118 continue or start over: $entry', ({ open }) =>
         screen.queryByRole('dialog', { name: 'Bram has a game in progress' }),
       ).not.toBeInTheDocument();
       expect(heroPosts()).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    ['one living game', ['standing'], 'Bram has a game in progress'],
+    ['two living games', ['standing', 'standing'], 'Choose a saved playthrough'],
+  ] as Array<[string, HeroVitalState[], string]>)(
+    'covers the hero cards and scrolls a long list: %s (#2136)',
+    async (_, games, name) => {
+      serve(...games);
+      press(await open());
+      const dialog = await screen.findByRole('dialog', { name });
+      // Radix puts the backdrop just before the content.
+      const backdrop = dialog.previousElementSibling;
+      expect(backdrop).toHaveClass('fixed', 'inset-0', 'bg-[rgb(4,7,13)]');
+      expect(backdrop).not.toHaveClass('bg-black/80');
+      // The character selection window stays open under the question. The backdrop must stand above
+      // it, or its hero cards show.
+      const layer = (element: Element | null): number =>
+        Number(getComputedStyle(element as Element).zIndex);
+      for (const other of document.querySelectorAll('[role="dialog"]'))
+        if (other !== dialog) expect(layer(backdrop)).toBeGreaterThan(layer(other));
+      expect(layer(dialog)).toBeGreaterThan(layer(backdrop));
+      expect(dialog).toHaveClass('max-h-dvh', '[overflow-wrap:anywhere]');
+      // The choices scroll, not the dialog, so the close button stays in view.
+      const scroller = dialog.querySelector('.overflow-y-auto');
+      expect(scroller).toHaveClass('min-h-0');
+      expect(scroller).not.toContainElement(within(dialog).getByTitle('Close (Esc)'));
+      // A saved game's row wraps; on one line it was wider than the dialog, which cut it.
+      for (const row of screen.queryAllByRole('button', { name: /^Bram · / }))
+        expect(row).toHaveClass('h-auto', 'whitespace-normal');
+      expect(screen.queryAllByRole('button', { name: /^Bram · / })).toHaveLength(
+        games.length > 1 ? games.length : 0,
+      );
     },
   );
 

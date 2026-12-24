@@ -1,3 +1,9 @@
+import {
+  findSrdClass,
+  getSrdCantripsKnown,
+  getSrdSpellQuotas,
+} from '../../../shared/srd-class-data';
+
 import type { CharacterClass } from '@/types/character';
 import type { SpellcastingInfo } from '@/utils/spell-validation/types';
 
@@ -92,59 +98,21 @@ export function getSpellcastingInfo(
       'intelligence',
   };
 
-  // Wizard cantrip scaling: 3 at lvl 1, 4 at lvl 4, 5 at lvl 10
-  if (normalizedClassName === 'Wizard') {
-    result.cantripsKnown = level >= 10 ? 5 : level >= 4 ? 4 : 3;
-    result.spellsKnown = 6 + (level - 1) * 2;
+  const srdClass = findSrdClass(normalizedClassName);
+  if (srdClass) {
+    result.cantripsKnown = getSrdCantripsKnown(srdClass.name, level);
+    const { known } = getSrdSpellQuotas(srdClass.name, level, 0);
+    if (srdClass.spellcasting?.knownSpellsByLevel || result.hasSpellbook) {
+      result.spellsKnown = known;
+    }
   }
 
-  // Sorcerer cantrip scaling: 4 at lvl 1, 5 at lvl 4, 6 at lvl 10
-  if (normalizedClassName === 'Sorcerer') {
-    result.cantripsKnown = level >= 10 ? 6 : level >= 4 ? 5 : 4;
-    // Sorcerer spells known table
-    const sorcererSpells = [
-      0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 12, 13, 13, 14, 14, 15, 15, 15, 15,
-    ];
-    result.spellsKnown = sorcererSpells[Math.min(level, 20)];
-  }
-
-  // Bard cantrip scaling: 2 at lvl 1, 3 at lvl 4, 4 at lvl 10
-  if (normalizedClassName === 'Bard') {
-    result.cantripsKnown = level >= 10 ? 4 : level >= 4 ? 3 : 2;
-    const bardSpells = [
-      0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 15, 16, 18, 19, 19, 20, 22, 22, 22,
-    ];
-    result.spellsKnown = bardSpells[Math.min(level, 20)];
-  }
-
-  // Cleric/Druid cantrip scaling: 3/2 at lvl 1, 4/3 at lvl 4, 5/4 at lvl 10
-  if (normalizedClassName === 'Cleric') {
-    result.cantripsKnown = level >= 10 ? 5 : level >= 4 ? 4 : 3;
-    result.spellsPrepared = level; // Base preparation: level + mod
-  }
-  if (normalizedClassName === 'Druid') {
-    result.cantripsKnown = level >= 10 ? 4 : level >= 4 ? 3 : 2;
+  // Base preparation: the ability modifier is added where the scores are known.
+  if (normalizedClassName === 'Cleric' || normalizedClassName === 'Druid') {
     result.spellsPrepared = level;
   }
-
-  // Warlock cantrip scaling: 2 at lvl 1, 3 at lvl 4, 4 at lvl 10
-  if (normalizedClassName === 'Warlock') {
-    result.cantripsKnown = level >= 10 ? 4 : level >= 4 ? 3 : 2;
-    const warlockSpells = [
-      0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15,
-    ];
-    result.spellsKnown = warlockSpells[Math.min(level, 20)];
-  }
-
-  // Half-casters: Paladin and Ranger
   if (normalizedClassName === 'Paladin') {
-    result.cantripsKnown = 0;
     result.spellsPrepared = level >= 2 ? Math.floor(level / 2) : 0;
-  }
-  if (normalizedClassName === 'Ranger') {
-    result.cantripsKnown = 0;
-    const rangerSpells = [0, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 11, 12, 14, 14, 15, 15, 15, 15, 15];
-    result.spellsKnown = rangerSpells[Math.min(level, 20)];
   }
 
   return result;

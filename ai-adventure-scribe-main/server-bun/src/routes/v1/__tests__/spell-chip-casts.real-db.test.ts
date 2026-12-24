@@ -296,6 +296,110 @@ describeWithDb('save, auto-hit and area spell chips through the real routes (#12
     );
   });
 
+  // #2262: the cone took in every square beyond its length, so one creature across the board
+  // refused the cast ("out of its 15-foot reach"), and one in the corner behind the wizard burned.
+  test.each([
+    { where: '40 ft away', x: 11, y: 3 },
+    { where: 'in the corner behind her', x: 0, y: 0 },
+  ])('Burning Hands leaves a creature $where alone (#2262)', async ({ x, y }) => {
+    const { characterId, sessionId, encounterId, wizardId, sentinelId } = await seedWizardFight();
+    const db = realDb();
+    const [{ id: otherId }] = await db
+      .insert(combatParticipants)
+      .values({
+        encounterId,
+        name: 'Quarry Rat',
+        participantType: 'monster',
+        turnOrder: 2,
+        initiative: 5,
+        armorClass: 10,
+        maxHp: 60,
+        speed: 30,
+      })
+      .returning({ id: combatParticipants.id });
+    await db
+      .insert(combatParticipantStatus)
+      .values({ participantId: otherId, currentHp: 60, maxHp: 60, isConscious: true });
+    const [{ state }] = await db
+      .select({ state: tacticalMaps.state })
+      .from(tacticalMaps)
+      .where(eq(tacticalMaps.sessionId, sessionId));
+    const map = state as TacticalMap;
+    map.entities.push({ ...map.entities[1], id: otherId, slug: 'quarry-rat', x, y });
+    await db.update(tacticalMaps).set({ state: map }).where(eq(tacticalMaps.sessionId, sessionId));
+
+    const cast = await call(
+      'POST',
+      `/v1/sessions/${sessionId}/tactical-map/aoe-cast`,
+      burningHandsChipAoECast(wizardId, { x: 5, y: 3 }),
+    );
+    expect(cast.status, JSON.stringify(cast.json)).toBe(200);
+    expect((cast.json.delta.targets as Json[]).map((target) => target.entityId)).toEqual([
+      sentinelId,
+    ]);
+    // The squares the board draws are the squares the engine burned.
+    expect(cast.json.delta.geometry.cells).toContainEqual({ x: 5, y: 3 });
+    expect(cast.json.delta.geometry.cells).not.toContainEqual({ x, y });
+    expect(await damageRowsFor(encounterId, otherId)).toEqual([]);
+    expect(await usedSlotsOf(characterId, 2)).toBe(1);
+  });
+
+  // #2262: one creature behind a wall refused the whole cast ("you cannot see Quarry Rat").
+  test.each([
+    { wall: { x: 5, y: 2 }, hit: 'the one in the open', status: 200, slots: 1 },
+    { wall: { x: 4, y: 3 }, hit: 'nobody', status: 422, slots: 0 },
+  ])('Burning Hands past a wall at $wall.x,$wall.y hits $hit (#2262)', async (row) => {
+    const { characterId, sessionId, encounterId, wizardId, sentinelId } = await seedWizardFight();
+    const db = realDb();
+    const [{ id: ratId }] = await db
+      .insert(combatParticipants)
+      .values({
+        encounterId,
+        name: 'Quarry Rat',
+        participantType: 'monster',
+        turnOrder: 2,
+        initiative: 5,
+        armorClass: 10,
+        maxHp: 60,
+        speed: 30,
+      })
+      .returning({ id: combatParticipants.id });
+    await db
+      .insert(combatParticipantStatus)
+      .values({ participantId: ratId, currentHp: 60, maxHp: 60, isConscious: true });
+    const [{ state }] = await db
+      .select({ state: tacticalMaps.state })
+      .from(tacticalMaps)
+      .where(eq(tacticalMaps.sessionId, sessionId));
+    const map = state as TacticalMap;
+    map.entities.push({ ...map.entities[1], id: ratId, slug: 'quarry-rat', x: 6, y: 2 });
+    map.cells[row.wall.y][row.wall.x] = {
+      terrain: 'wall',
+      blocksMovement: true,
+      blocksSight: true,
+      cover: 3,
+      elevation: 0,
+    };
+    await db.update(tacticalMaps).set({ state: map }).where(eq(tacticalMaps.sessionId, sessionId));
+
+    const cast = await call(
+      'POST',
+      `/v1/sessions/${sessionId}/tactical-map/aoe-cast`,
+      burningHandsChipAoECast(wizardId, { x: 5, y: 3 }),
+    );
+    expect(cast.status, JSON.stringify(cast.json)).toBe(row.status);
+    expect(await damageRowsFor(encounterId, ratId)).toEqual([]);
+    expect(await usedSlotsOf(characterId, 2)).toBe(row.slots);
+    if (row.status === 200)
+      expect((cast.json.delta.targets as Json[]).map((target) => target.entityId)).toEqual([
+        sentinelId,
+      ]);
+    else
+      expect(cast.json.error).toBe(
+        'a wall stops the 15-foot cone before it reaches a creature — move to where nothing stands between you and cast it again; no slot was spent',
+      );
+  });
+
   test('Magic Missile from the chip at 1st level: an L1 slot spent, three darts resolved by the engine', async () => {
     const { characterId, encounterId, wizardId, sentinelId } = await seedWizardFight();
 

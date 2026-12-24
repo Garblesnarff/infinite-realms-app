@@ -201,12 +201,12 @@ export async function endMageArmorOnLongRest(characterId: string): Promise<void>
  * Recompute and store one character's armour class.
  *
  * Returns `null` when there is nothing to decide — no stats row, or no armour and no shield in
- * the character's kit — and never writes in that case. A raised ability score (#2232) is a reason
- * to decide without armour: Unarmoured Defence and `10 + DEX` follow the scores.
+ * the character's kit — and never writes in that case. A choice of a level (#2232) is a
+ * reason to decide without armour: Unarmoured Defence, `10 + DEX` and Draconic Resilience follow it.
  */
 export async function recomputeStoredArmorClass(
   characterId: string,
-  options: { mageArmorExpired?: boolean; abilityScoresChanged?: boolean } = {},
+  options: { mageArmorExpired?: boolean; heroChanged?: boolean } = {},
 ): Promise<RecomputedArmorClass | null> {
   const [stats, equipment, character] = await Promise.all([
     db.query.characterStats.findFirst({
@@ -240,7 +240,7 @@ export async function recomputeStoredArmorClass(
     ) || wornByName !== computeArmorClass([], 0);
   const mageArmorId = await activeMageArmorId(characterId);
   const wearsArmor = describeArmorClass(equipment, 0).armor !== null;
-  if (!ownsArmor && !mageArmorId && !options.mageArmorExpired && !options.abilityScoresChanged) {
+  if (!ownsArmor && !mageArmorId && !options.mageArmorExpired && !options.heroChanged) {
     return null;
   }
   if (mageArmorId && wearsArmor) {

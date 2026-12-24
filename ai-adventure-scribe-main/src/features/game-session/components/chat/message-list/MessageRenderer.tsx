@@ -3,7 +3,7 @@ import React from 'react';
 import { CompanionMessage } from './CompanionMessage';
 import { DMMessage } from './DMMessage';
 import { DynamicOptionsSection } from './DynamicOptionsSection';
-import { engineLineFromDiceRoll, isEngineLine, parseEngineLine } from './engine-line-model';
+import { engineLineFromDiceRoll, isEngineRow, parseEngineLine } from './engine-line-model';
 import { EngineLine } from './EngineLine';
 import { NarrationSegmentsProvider } from './narration-read-along';
 import { PlayerMessage } from './PlayerMessage';
@@ -60,6 +60,8 @@ interface MessageRendererProps {
    * forwards it to DMMessage.
    */
   isLatestDmMessage?: boolean;
+  /** Payments the server refused in this DM reply's turn; forwarded to DMMessage (#2136). */
+  refusedPayments?: ChatMessage[];
   /**
    * A later message in the transcript ended a fight after this one (#864): its saved options
    * belong to the pre-fight world and no longer render.
@@ -97,6 +99,7 @@ export const MessageRenderer: React.FC<MessageRendererProps> = React.memo(
     encounterActive = false,
     isLatestMessage = true,
     isLatestDmMessage = false,
+    refusedPayments,
     optionsSuperseded = false,
     rollTrayOpen = false,
   }) => {
@@ -140,11 +143,7 @@ export const MessageRenderer: React.FC<MessageRendererProps> = React.memo(
       });
     };
 
-    // A notice that is one bare engine line (no cards, no combat block) is an engine row (#87).
-    const isStandaloneEngineLine =
-      isEngineLine(message.text) &&
-      !(Array.isArray(message.context?.engineCards) && message.context.engineCards.length > 0) &&
-      !message.context?.combatEngineBlocks;
+    const isStandaloneEngineLine = isEngineRow(message);
 
     // Image presence (persisted or ephemeral) for DM messages
     const hasMessageImages = isDM && Array.isArray(message.images) && message.images.length > 0;
@@ -227,6 +226,7 @@ export const MessageRenderer: React.FC<MessageRendererProps> = React.memo(
               onGenerateImage={() => onGenerateScene(message)}
               previousEngineKey={previousEngineKey}
               isLatestDmMessage={isLatestDmMessage}
+              refusedPayments={refusedPayments}
             />
           </NarrationSegmentsProvider>
         ) : isCompanion ? (
@@ -284,6 +284,7 @@ export const MessageRenderer: React.FC<MessageRendererProps> = React.memo(
       prev.isCompanion === next.isCompanion &&
       prev.characterName === next.characterName &&
       prev.previousEngineKey === next.previousEngineKey &&
+      prev.refusedPayments === next.refusedPayments &&
       prev.onGenerateScene === next.onGenerateScene &&
       prev.onOptionSelect === next.onOptionSelect;
 
