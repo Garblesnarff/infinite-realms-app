@@ -509,19 +509,35 @@ export class PartyDefeatedError extends Error {
 }
 
 /**
- * #350: the DM turn was degraded because the provider key or credit is spent.
- * The server gave the quota unit back; the caller shows the outage message and
- * the composer's Retry control instead of a DM reply.
+ * #350, #46: the server answered HTTP 200 with a degraded envelope: every storyteller candidate
+ * failed, so its `text` is an outage notice and not a DM reply. The caller shows the outage message
+ * and the composer's Retry control. `reason` is the server's stable code (routes/v1/llm.ts):
+ * `llm_provider_key_limit`, where the quota unit was given back, or `llm_generate_unavailable`.
+ * The name is from #350, when only the key limit was raised.
  */
 export class DmProviderKeyLimitError extends Error {
-  constructor() {
-    super('DM unavailable — provider key limit');
+  readonly reason: string;
+
+  constructor(reason = 'llm_provider_key_limit') {
+    super(`DM unavailable — ${reason}`);
     this.name = 'DmProviderKeyLimitError';
+    this.reason = reason;
   }
 }
 
-/** The stable `reason` the server sends on a key-limit degraded turn (routes/v1/llm.ts). */
-const DM_PROVIDER_KEY_LIMIT_REASON = 'llm_provider_key_limit';
+/** #46: a degraded envelope is a failed turn, whichever way it arrives. Its text is never story. */
+function throwIfDegraded(
+  payload: { degraded?: boolean; reason?: string } | null | undefined,
+  params: GenerateTextParams,
+  requestId: string | null,
+): void {
+  if (payload?.degraded !== true) return;
+  const reason = payload.reason ?? 'unknown';
+  logger.error('LLM_GENERATE_DEGRADED', { reason, sessionId: params.sessionId, requestId });
+  // Prose of the failed attempt may be on screen already; it is not part of the story.
+  params.onStreamReset?.();
+  throw new DmProviderKeyLimitError(reason);
+}
 
 function isV1Route(path: string): boolean {
   return path.startsWith('/v1/') || path.startsWith('/api/trpc/');
@@ -897,6 +913,8 @@ export interface GenerateStreamPayload {
   encounterId?: string;
   error?: string;
   resetAt?: string;
+  degraded?: boolean;
+  reason?: string;
 }
 
 export interface GenerateImageParams {
@@ -1157,6 +1175,7 @@ class LlmApiClient {
       if (params.onStream) {
         const streamed = await this.readGenerateStream(res, params.onStream, params.onStreamReset);
         if (streamed) {
+          throwIfDegraded(streamed, params, this.lastRequestId);
           // #2456: the party was defeated. This is a handled terminal state,
           // not a DM reply — throw so callers can render the death screen
           // instead of treating it as ordinary text or an error.
@@ -1195,11 +1214,7 @@ class LlmApiClient {
         degraded?: boolean;
         reason?: string;
       };
-      // #350: a key-limit degraded turn arrives as HTTP 200 with a stable reason.
-      // It is not a DM reply, so throw rather than save its text as prose.
-      if (data?.degraded === true && data?.reason === DM_PROVIDER_KEY_LIMIT_REASON) {
-        throw new DmProviderKeyLimitError();
-      }
+      throwIfDegraded(data, params, this.lastRequestId);
       // #2456: the party was defeated. This is a handled terminal state, not a
       // DM reply — throw so callers can render the death screen instead of
       // treating it as ordinary text or an error.
@@ -1232,7 +1247,10 @@ class LlmApiClient {
           model?: string;
           terminalState?: string;
           encounterId?: string;
+          degraded?: boolean;
+          reason?: string;
         };
+        throwIfDegraded(data, params, this.lastRequestId);
         // #261 CB-027: the fallback provider's envelope can carry the handled terminal
         // state too; dropping it here turned a defeat into empty text.
         if (data?.terminalState === 'party_defeated') {
@@ -1252,7 +1270,10 @@ class LlmApiClient {
           model?: string;
           terminalState?: string;
           encounterId?: string;
+          degraded?: boolean;
+          reason?: string;
         };
+        throwIfDegraded(data, params, this.lastRequestId);
         // #261 CB-027: same handled terminal state on the other fallback direction.
         if (data?.terminalState === 'party_defeated') {
           throw new PartyDefeatedError(

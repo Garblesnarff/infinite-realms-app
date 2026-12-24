@@ -11,8 +11,9 @@
 import { describe, expect, it, mock } from 'bun:test';
 import { Elysia } from 'elysia';
 
-const PLAYER_MESSAGE =
-  'The Dungeon Master is unavailable right now. Your turn was not lost; try again in a few minutes.';
+import { DEGRADED_KEY_LIMIT } from '../../../../../shared/test-fixtures/dm-degraded-envelope.js';
+
+const PLAYER_MESSAGE = DEGRADED_KEY_LIMIT.text;
 
 let quotaConsumeCalls: Array<Record<string, unknown>> = [];
 let refundCalls: Array<Record<string, unknown>> = [];
@@ -161,9 +162,7 @@ describe('POST /v1/llm/generate degraded by a provider key limit (#350)', () => 
 
     expect(response.status).toBe(200);
     const body = (await response.json()) as Record<string, unknown>;
-    expect(body.degraded).toBe(true);
-    expect(body.parsed).toBe(false);
-    expect(body.text).toBe(PLAYER_MESSAGE);
+    expect(body).toEqual(DEGRADED_KEY_LIMIT);
     // The turn consumed one quota unit up front…
     expect(quotaConsumeCalls).toEqual([
       { userId: 'key-limit-user', plan: 'free', type: 'llm', units: 1 },

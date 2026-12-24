@@ -43,6 +43,7 @@ import type { PersistedRollOutcome } from '@/types/session-state';
 
 import { llmApiClient } from '@/infrastructure/api';
 import {
+  DmProviderKeyLimitError,
   PartyDefeatedError,
   QuotaExceededError,
   SessionExpiredError,
@@ -878,6 +879,8 @@ export class AIService {
         logger.error('LLM API failed:', providerError);
         // The daily quota is the player's to read, with its reset time; wrapping it hides both.
         if (providerError instanceof QuotaExceededError) throw providerError;
+        // #46: the turn's error row and its Retry are chosen by this type.
+        if (providerError instanceof DmProviderKeyLimitError) throw providerError;
         // #2456: the party was defeated. Return the handled terminal state so
         // the UI renders the death screen; this is not a provider failure.
         if (providerError instanceof PartyDefeatedError) {
