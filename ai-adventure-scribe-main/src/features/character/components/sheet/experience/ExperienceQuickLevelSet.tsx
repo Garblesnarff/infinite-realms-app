@@ -3,20 +3,19 @@ import React from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 interface ExperienceQuickLevelSetProps {
   currentLevel: number;
   setToLevel: (level: number) => void;
+  /** A change is on its way to the server. */
+  busy: boolean;
 }
 
 export const ExperienceQuickLevelSet: React.FC<ExperienceQuickLevelSetProps> = ({
   currentLevel,
   setToLevel,
+  busy,
 }) => {
   return (
     <Card>
@@ -36,20 +35,22 @@ export const ExperienceQuickLevelSet: React.FC<ExperienceQuickLevelSetProps> = (
                   variant={level === currentLevel ? 'default' : 'outline'}
                   size="sm"
                   onClick={() => setToLevel(level)}
-                  disabled={level === currentLevel}
+                  disabled={busy || level === currentLevel}
                   aria-label={`Set experience to level ${level}`}
+                  className="min-h-11"
                 >
                   {level}
                 </Button>
               </TooltipTrigger>
               <TooltipContent>
-                <p>Set experience to level {level}</p>
+                <p>Go to level {level}</p>
               </TooltipContent>
             </Tooltip>
           ))}
         </div>
-        <p className="text-xs text-muted-foreground mt-2">
-          Click a level to set your experience to that level's minimum requirement.
+        <p className="mt-2 text-sm text-muted-foreground">
+          Your hit points, spell slots and features change with the level. A lower level takes them
+          back, and keeps the choices you made.
         </p>
       </CardContent>
     </Card>

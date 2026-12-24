@@ -27,7 +27,10 @@ const keyOf = (entry: OwedLevelChoice): string => `${entry.kind}-${entry.level}`
  * server says what is owed; nothing owed shows nothing. Used on the table sheet and on the
  * character page.
  */
-export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId }) => {
+export const LevelChoices: React.FC<{
+  characterId: string;
+  onLoad?: (choices: LevelChoicesData) => void;
+}> = ({ characterId, onLoad }) => {
   const [choices, setChoices] = useState<LevelChoicesData>();
   /** The key of the open choice, so that a choice which goes away does not open the next one. */
   const [openKey, setOpenKey] = useState<string>();
@@ -39,6 +42,8 @@ export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId })
   const chooseButton = useRef<HTMLButtonElement>(null);
   const message = useRef<HTMLParagraphElement>(null);
   const latestLoad = useRef(0);
+  const latestOnLoad = useRef(onLoad);
+  latestOnLoad.current = onLoad;
   /** After Confirm, where the focus goes when the hero is read again. */
   const focusAfterLoad = useRef<'heading' | 'refusal'>();
 
@@ -46,7 +51,10 @@ export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId })
     const thisLoad = ++latestLoad.current;
     try {
       const next = await userDataApi.levelChoices(characterId);
-      if (thisLoad === latestLoad.current) setChoices(next);
+      if (thisLoad === latestLoad.current) {
+        setChoices(next);
+        latestOnLoad.current?.(next);
+      }
     } catch (error) {
       logger.warn('Level choices did not load', { characterId, error });
     }

@@ -144,6 +144,8 @@ export interface LevelChoices {
   owed: OwedLevelChoice[];
   /** True while the hero is in a fight: the server takes no choice until it ends. */
   inCombat?: true;
+  /** True when the hero's campaign gives levels at milestones: the server refuses Level Up. */
+  milestone?: true;
   /** Present when an ability score improvement is owed. */
   abilityScores?: {
     className: string;

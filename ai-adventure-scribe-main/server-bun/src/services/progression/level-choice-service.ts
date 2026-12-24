@@ -8,7 +8,12 @@
  */
 import { and, eq, or, sql } from 'drizzle-orm';
 
-import { heroInFight, heroMaxHitPoints, lockHeroForLevelChange } from './level-change.js';
+import {
+  heroInFight,
+  heroMaxHitPoints,
+  inMilestoneCampaign,
+  lockHeroForLevelChange,
+} from './level-change.js';
 import { countClassSpells, learnSpells, spellOffer } from './spell-choice.js';
 import { db } from '../../../../db/client';
 import {
@@ -120,6 +125,7 @@ export class LevelChoiceService {
       owed.some((entry) => entry.kind === kind);
     return {
       owed,
+      ...((await inMilestoneCampaign(character)) ? { milestone: true } : {}),
       ...(owed.length > 0 && (await heroInFight(characterId)) ? { inCombat: true } : {}),
       ...(owes('subclass') ? { subclass: await this.subclassOffer(character) } : {}),
       ...(owes('ability-score')

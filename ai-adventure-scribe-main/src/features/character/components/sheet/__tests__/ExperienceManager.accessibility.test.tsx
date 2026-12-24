@@ -22,6 +22,11 @@ vi.mock('@/data/levelProgression', () => ({
   experienceTable: { 1: 0, 2: 300, 3: 900 },
 }));
 
+const setLevel = vi.hoisted(() => vi.fn(() => new Promise(() => undefined)));
+vi.mock('@/services/user-data-api', () => ({
+  userDataApi: { setLevel, levelChoices: vi.fn(async () => ({ owed: [] })) },
+}));
+
 describe('ExperienceManager Accessibility', () => {
   const mockCharacter = {
     id: 'char-123',
@@ -154,6 +159,7 @@ describe('ExperienceManager Accessibility', () => {
   });
 
   it('sets level correctly', () => {
+    mockOnUpdate.mockClear();
     render(
       <TooltipProvider>
         <ExperienceManager character={mockCharacter} onUpdate={mockOnUpdate} />
@@ -163,10 +169,10 @@ describe('ExperienceManager Accessibility', () => {
     const level3Button = screen.getByRole('button', { name: /Set experience to level 3/i });
     fireEvent.click(level3Button);
 
-    expect(mockOnUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        experience: 900,
-      }),
-    );
+    // #2232: the server owns what a level gives; the sheet writes nothing itself.
+    expect(setLevel).toHaveBeenCalledWith(mockCharacter.id, 3);
+    expect(mockOnUpdate).not.toHaveBeenCalled();
+    // A second press waits for the first.
+    expect(level3Button).toBeDisabled();
   });
 });

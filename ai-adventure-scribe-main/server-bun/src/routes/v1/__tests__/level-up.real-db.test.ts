@@ -20,6 +20,7 @@ import {
   characterSpellSlots,
   characterStats,
   characterSubclasses,
+  classes,
   classFeaturesLibrary,
   combatEncounters,
   combatParticipants,
@@ -32,7 +33,7 @@ import {
   SPELL_CHOICE_BODY,
   SUBCLASS_CHOICE_BODY,
 } from '../../../../../shared/test-fixtures/level-choice';
-import { LEVEL_UP_BODY } from '../../../../../shared/test-fixtures/level-up';
+import { LEVEL_UP_BODY, SET_LEVEL_BODY } from '../../../../../shared/test-fixtures/level-up';
 import {
   closeRealDb,
   describeWithDb,
@@ -144,6 +145,10 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     };
   };
   const press = (id: string) => request(`/v1/characters/${id}/level-up`, LEVEL_UP_BODY);
+  const setLevel = (id: string, level: unknown = SET_LEVEL_BODY.level) =>
+    request(`/v1/characters/${id}/level`, { ...SET_LEVEL_BODY, level });
+  const setMode = (campaignId: string, levelingMode: string) =>
+    db.update(campaigns).set({ rulesConfig: { levelingMode } }).where(eq(campaigns.id, campaignId));
 
   it('gives one level for each press, keeps the XP, and stops at the XP', async () => {
     const { id } = await createHero('Fighter', 4);
@@ -189,8 +194,9 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
   it('the end of a fight says the level-up is ready, and only then', async () => {
     const { awardCombatVictoryXp } = await import('../../../services/combat/combat-xp.js');
     const notices: string[] = [];
-    const win = async (xpValue: number, classLevels?: unknown) => {
+    const win = async (xpValue: number, classLevels?: unknown, levelingMode = 'xp') => {
       const { id, campaignId } = await createHero('Fighter', 4);
+      await setMode(campaignId, levelingMode);
       if (classLevels) {
         await db.update(characters).set({ classLevels }).where(eq(characters.id, id));
       }
@@ -237,6 +243,191 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     expect(notices[1]).toContain('can level up: press Level Up on the character sheet.');
     // The button refuses a hero with two classes, so the line does not offer it.
     expect(notices[2]).not.toContain('can level up');
+    // Nor in a milestone campaign.
+    await win(8400, undefined, 'milestone');
+    expect(notices[3]).toContain('XP');
+    expect(notices[3]).not.toContain('can level up');
+  });
+
+  it('Quick Level Set gives what the same number of Level Ups gives, and takes it back', async () => {
+    const { id: stepped } = await createHero('Cleric', 4);
+    await setXp(stepped, 23000);
+    for (let count = 0; count < 3; count += 1) expect((await press(stepped)).status).toBe(200);
+
+    const { id } = await createHero('Cleric', 4);
+    const before = await read(id);
+    const up = await setLevel(id, 7);
+    expect(up.status, await up.clone().text()).toBe(200);
+    // Hill Dwarf Cleric, CON 16: 9 for each level.
+    expect(await up.json()).toEqual({ oldLevel: 4, newLevel: 7, hitPointsGained: 27 });
+    expect(await read(id)).toEqual(await read(stepped));
+
+    expect((await setLevel(id, 4)).status).toBe(200);
+    expect(await read(id)).toEqual(before);
+    const [progression] = await db
+      .select()
+      .from(levelProgression)
+      .where(eq(levelProgression.characterId, id));
+    expect([progression.currentLevel, progression.currentXp]).toEqual([4, 2700]);
+  });
+
+  it('a lower level takes back the domain spells of the lost levels, not a spell the player picked', async () => {
+    const { id } = await createHero('Cleric', 3);
+    await db.insert(characterSubclasses).values({
+      characterId: id,
+      className: 'Cleric',
+      subclassName: 'Life Domain',
+      chosenAtLevel: 1,
+    });
+    const spellsOf = async () => {
+      const rows = await db
+        .select({ name: spells.name, always: characterSpells.isAlwaysPrepared })
+        .from(characterSpells)
+        .innerJoin(spells, eq(characterSpells.spellId, spells.id))
+        .where(eq(characterSpells.characterId, id));
+      const [hero] = await db.select().from(characters).where(eq(characters.id, id));
+      const always = rows.filter((row) => row.always).map((row) => row.name);
+      return { rows, always: always.sort(), known: hero.knownSpells?.split(',').sort() };
+    };
+    const [picked] = await db.select().from(spells).where(eq(spells.name, 'Revivify')).limit(1);
+    const [cleric] = await db.select().from(classes).where(eq(classes.name, 'Cleric')).limit(1);
+    await db
+      .insert(characterSpells)
+      .values({ characterId: id, spellId: picked.id, sourceClassId: cleric.id });
+
+    expect((await setLevel(id, 5)).status).toBe(200);
+    const raised = await spellsOf();
+    expect(raised.always).toEqual(expect.arrayContaining(['Beacon of Hope', 'Bless', 'Revivify']));
+    expect((await setLevel(id, 3)).status).toBe(200);
+    const lowered = await spellsOf();
+    expect(lowered.always).toContain('Bless');
+    expect(lowered.always).not.toContain('Beacon of Hope');
+    expect(lowered.known).not.toContain('Beacon of Hope');
+    expect(lowered.rows).toContainEqual({ name: 'Revivify', always: false });
+    expect(lowered.rows.map((row) => row.name)).not.toContain('Beacon of Hope');
+    // Up again gives them again.
+    expect((await setLevel(id, 5)).status).toBe(200);
+    expect((await spellsOf()).always).toEqual(raised.always);
+  });
+
+  it('a set level keeps rolled hit points, a hero at 0, the XP on top and the choices made', async () => {
+    const { id } = await createHero('Fighter', 1);
+    await db
+      .update(characterStats)
+      .set({ maxHitPoints: 20, currentHitPoints: 0 })
+      .where(eq(characterStats.characterId, id));
+    await setXp(id, 7000);
+    expect((await setLevel(id)).status).toBe(200);
+    expect(await read(id)).toMatchObject({ level: 5, xp: 7000, maxHp: 60, hp: 0 });
+
+    const choices = `/v1/characters/${id}/level-choices`;
+    const raised = await request(choices, {
+      kind: 'ability-score',
+      level: 4,
+      increases: { strength: 2 },
+    });
+    expect(raised.status).toBe(200);
+    // Down and up again: the raise stays and is not owed a second time.
+    expect((await setLevel(id, 3)).status).toBe(200);
+    expect((await setLevel(id, 5)).status).toBe(200);
+    const { owed } = (await (await get(choices)).json()) as LevelChoices;
+    expect(owed.map((entry) => entry.kind)).toEqual(['subclass']);
+    // The lower level put the XP at its own threshold.
+    expect(await read(id)).toMatchObject({ level: 5, xp: 6500, maxHp: 60, hp: 0 });
+  });
+
+  it('a milestone campaign refuses the button for XP and takes a set level', async () => {
+    const { id, campaignId } = await createHero('Fighter', 4);
+    await setXp(id, 6500);
+    await setMode(campaignId, 'milestone');
+    const refused = await press(id);
+    expect(refused.status).toBe(422);
+    expect(await refused.json()).toMatchObject({ details: { reason: 'milestone' } });
+    const choicesOf = async () =>
+      (await (await get(`/v1/characters/${id}/level-choices`)).json()) as LevelChoices;
+    expect((await choicesOf()).milestone).toBe(true);
+    expect((await read(id)).level).toBe(4);
+    expect((await setLevel(id)).status).toBe(200);
+    expect((await read(id)).level).toBe(5);
+
+    await setXp(id, 14000);
+    await setMode(campaignId, 'xp');
+    expect((await choicesOf()).milestone).toBeUndefined();
+
+    // The campaign that the hero plays now counts, not the one it was made in.
+    const other = await createHero('Fighter', 1);
+    await setMode(other.campaignId, 'milestone');
+    await db.insert(gameSessions).values({
+      campaignId: other.campaignId,
+      characterId: id,
+      sessionNumber: 1,
+      status: 'active',
+    });
+    expect((await press(id)).status).toBe(422);
+    await setMode(other.campaignId, 'xp');
+    expect((await press(id)).status).toBe(200);
+  });
+
+  it('refuses a level that is not one, a fight, two classes and another player’s hero', async () => {
+    const { id, campaignId } = await createHero('Fighter', 4);
+    const before = await read(id);
+    for (const level of [0, 21, 4.5, 'five', null]) {
+      expect((await setLevel(id, level)).status, String(level)).toBe(422);
+    }
+    // The same level again writes nothing.
+    expect(await (await setLevel(id, 4)).json()).toEqual({
+      oldLevel: 4,
+      newLevel: 4,
+      hitPointsGained: 0,
+    });
+    const [session] = await db
+      .insert(gameSessions)
+      .values({ campaignId, characterId: id, sessionNumber: 1, status: 'active' })
+      .returning({ id: gameSessions.id });
+    const [encounter] = await db
+      .insert(combatEncounters)
+      .values({ sessionId: session.id, status: 'active', currentRound: 1, currentTurnOrder: 0 })
+      .returning({ id: combatEncounters.id });
+    await db.insert(combatParticipants).values({
+      encounterId: encounter.id,
+      characterId: id,
+      name: 'Hero',
+      participantType: 'player',
+      turnOrder: 0,
+      initiative: 10,
+      armorClass: 15,
+      maxHp: 44,
+      speed: 25,
+    });
+    expect((await setLevel(id)).status).toBe(422);
+    await db
+      .update(combatEncounters)
+      .set({ status: 'completed' })
+      .where(eq(combatEncounters.id, encounter.id));
+
+    const classLevels = [
+      { className: 'Fighter', level: 3 },
+      { className: 'Wizard', level: 1 },
+    ];
+    await db.update(characters).set({ classLevels }).where(eq(characters.id, id));
+    expect((await setLevel(id)).status).toBe(422);
+    await db.update(characters).set({ classLevels: null }).where(eq(characters.id, id));
+
+    const owner = userId;
+    userId = testId('someone-else');
+    expect((await setLevel(id)).status).toBe(404);
+    userId = owner;
+    expect(await read(id)).toEqual(before);
+  });
+
+  it('two set levels and a Level Up at the same moment leave one whole result', async () => {
+    const { id } = await createHero('Cleric', 4);
+    await setXp(id, 6500);
+    const replies = await Promise.all([setLevel(id, 7), press(id), setLevel(id, 7)]);
+    expect(replies.filter((reply) => reply.status >= 500)).toEqual([]);
+    const after = await read(id);
+    // 12 at level 1 and 9 for each level, whatever the order was.
+    expect(after.maxHp).toBe(12 + 9 * (after.level - 1));
   });
 
   it('refuses during a fight and for another player’s hero', async () => {
