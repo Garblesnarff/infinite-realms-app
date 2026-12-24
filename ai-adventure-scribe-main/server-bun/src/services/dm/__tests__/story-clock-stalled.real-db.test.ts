@@ -3,12 +3,13 @@
  * DM's tracker_changes, so the directive now says when one has stood still.
  * Rules rows copy the Twelve Bells spec's causality lines, as ingest stores them.
  */
-import { afterAll, beforeAll, expect, it } from 'bun:test';
+import { afterAll, beforeAll, expect, it, spyOn } from 'bun:test';
 import { eq } from 'drizzle-orm';
 
 import {
   campaignRules,
   campaigns,
+  combatEncounters,
   dialogueHistory,
   gameSessions,
   sessionTrackers,
@@ -29,6 +30,10 @@ if (hasRealDb && !process.env.DATABASE_URL && process.env.TEST_DATABASE_URL) {
 
 const { applyStoryTrackers, loadStoryTrackerDirective } = await importWithRealDb(
   () => import('../story-tracker.js'),
+);
+
+const { CombatEncounterService } = await importWithRealDb(
+  () => import('../../combat/combat-encounter-service.js'),
 );
 
 const userId = testId('2179-clock');
@@ -125,6 +130,40 @@ describeWithDb('a story clock that stands still (#2179)', () => {
       changes: [{ name: 'Midnight Clock', set: 0 }],
     });
     expect((await directive(id)).match(STALLED)?.[1]).toBe('4');
+  });
+
+  it('limits the catch-up to one step, for a tick event the campaign names', async () => {
+    const text = await directive(await session([1, 2, 3, 4]));
+    expect(text).toContain('Move it at most one step in one reply');
+    expect(text).toContain('only for a tick event the campaign names');
+  });
+
+  it('stays quiet in a fight', async () => {
+    const id = await session([1, 2, 3, 4]);
+    await db.insert(combatEncounters).values({ sessionId: id, status: 'active' });
+    expect(await directive(id)).not.toMatch(STALLED);
+  });
+
+  it('stays quiet in the climax', async () => {
+    const id = await session([1, 2, 3, 4]);
+    await db
+      .update(gameSessions)
+      .set({ sessionState: { tracker: { phase: 'climax', clock: 'Midnight', climaxTurns: 1 } } })
+      .where(eq(gameSessions.id, id));
+    const text = await directive(id);
+    expect(text).toContain('The story is in its climax');
+    expect(text).not.toMatch(STALLED);
+  });
+
+  it('stays quiet when the fight lookup fails, and keeps the clock block', async () => {
+    const id = await session([1, 2, 3, 4]);
+    const lookup = spyOn(CombatEncounterService, 'getActiveEncounter').mockRejectedValue(
+      new Error('lookup failed'),
+    );
+    const text = await directive(id);
+    lookup.mockRestore();
+    expect(text).toContain('- Midnight Clock: 0/6');
+    expect(text).not.toMatch(STALLED);
   });
 
   it('stays quiet below 4 turns, for dice answers, and for a full clock', async () => {

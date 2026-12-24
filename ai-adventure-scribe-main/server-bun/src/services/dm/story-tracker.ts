@@ -575,9 +575,9 @@ export function trackerDirectiveText(input: {
   if (!phase && input.inCombat !== true) {
     for (const clock of input.stalled ?? []) {
       lines.push(
-        `The ${clock.name} Clock has not moved for ${clock.turns} player turns. In this reply, ` +
-          "check the campaign's tick events since it last moved, including time that has " +
-          'passed. If one happened, send it in tracker_changes now.',
+        `The ${clock.name} Clock has not moved for ${clock.turns} player turns. If a tick event ` +
+          'the campaign names has happened since it last moved, send it in tracker_changes now. ' +
+          'Move it at most one step in one reply, and only for a tick event the campaign names.',
       );
     }
   }
@@ -823,7 +823,7 @@ export async function loadStoryTrackerDirective(input: {
     });
     const budget = pacingBudgetFor(state.campaignLength);
     const pacing = budget !== null ? { turns: state.playerTurns, budget } : null;
-    const stalled = state.phase
+    let stalled = state.phase
       ? []
       : await loadStalledClocks(
           input.sessionId,
@@ -842,6 +842,8 @@ export async function loadStoryTrackerDirective(input: {
         inCombat = !!encounter;
       } catch {
         inCombat = false;
+        // #2179: a fight that cannot be ruled out gets no "move the clock" line.
+        stalled = [];
       }
     }
     const text = trackerDirectiveText({
