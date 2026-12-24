@@ -1330,16 +1330,34 @@ describeWithDb('out-of-reach melee proposals repeat safely (#1802)', () => {
       const afterDeath = await readMap();
       expect(afterDeath.resolvedUnreachableApproaches ?? []).toEqual([]);
 
-      // The next proposal re-plans from the new board instead of reusing the stale
-      // resolution: with no marker it walks the north-gap detour as far as the
-      // remaining 25 ft reaches — to (5,1), 15 ft from the corpse — and records a
-      // second fact. The stale repeat would have answered movedFeet 0 from (3,4)
-      // with still one fact. (The corpse is NOT reachable in 25 ft: the cheapest
-      // detour to a cell adjacent to (6,4) costs 35 ft, so this propose is
-      // movement-only again — what matters is that it re-planned and spent, not
-      // that it reached. Attacking a corpse is the existing propose behaviour —
-      // the dead-target exclusion lives in the action listing, #314 — and is out
-      // of scope here.)
+      // #2253: a dead creature is no target. The proposal is refused, and the hero stays put.
+      const refused = await app!.handle(
+        new Request(`http://localhost/v1/combat/${encounterId}/intent`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${userId}` },
+          body: JSON.stringify({
+            phase: 'propose',
+            intent: { type: 'attack', actorId: heroId, targetId, expectedVersion: await version() },
+            origin: 'action_bar',
+          }),
+        }),
+      );
+      expect(refused.status).toBe(422);
+      expect(await refused.json()).toMatchObject({ details: { reason: 'target_dead' } });
+      const afterRefusal = await readMap();
+      expect(afterRefusal.entities.find((entity) => entity.id === heroId)).toMatchObject({
+        x: 3,
+        y: 4,
+      });
+
+      // Brought back to life, he is a target again, and the next proposal re-plans from
+      // the new board instead of reusing the stale resolution: with no marker it walks
+      // the north-gap detour as far as the remaining 25 ft reaches — to (5,1), 15 ft from
+      // him — and records a second fact. The stale repeat would have answered movedFeet 0
+      // from (3,4) with still one fact. (He is NOT reachable in 25 ft: the cheapest detour
+      // to a cell adjacent to (6,4) costs 35 ft, so this propose is movement-only again —
+      // what matters is that it re-planned and spent, not that it reached.)
+      await CombatHPService.healDamage(targetId, encounterId, 400, 'a revival', userId);
       const second = await propose();
       expect(second.proposal).toMatchObject({
         movementOnly: true,
