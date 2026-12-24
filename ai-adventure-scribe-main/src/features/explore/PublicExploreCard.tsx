@@ -105,23 +105,23 @@ export const PublicExploreCard: React.FC<{
           }}
         />
 
-        <div className="absolute left-4 top-4 flex max-w-[calc(100%-8rem)] flex-nowrap items-center gap-1.5 overflow-hidden">
+        <div className="absolute left-4 top-4 flex max-w-[calc(100%-8rem)] flex-nowrap items-center gap-1.5 overflow-hidden max-[700px]:flex-wrap">
           {genres.shown.map((genre) => (
             <span
               key={genre}
-              className="shrink-0 rounded-full border border-[rgba(234,238,250,0.4)] bg-[#070b14] px-2.5 py-1 text-xs font-bold uppercase tracking-[0.06em] text-[#eaeefa]"
+              className="shrink-0 max-[700px]:min-w-0 max-[700px]:shrink rounded-full border border-[rgba(234,238,250,0.4)] bg-[#070b14] px-2.5 py-1 text-xs max-[700px]:text-sm font-bold uppercase tracking-[0.06em] text-[#eaeefa]"
             >
               {genre}
             </span>
           ))}
           {genres.hidden > 0 && (
-            <span className="shrink-0 rounded-full border border-[rgba(234,238,250,0.4)] bg-[#070b14] px-2.5 py-1 text-xs font-bold tracking-[0.06em] text-[#eaeefa]">
+            <span className="shrink-0 max-[700px]:min-w-0 max-[700px]:shrink rounded-full border border-[rgba(234,238,250,0.4)] bg-[#070b14] px-2.5 py-1 text-xs max-[700px]:text-sm font-bold tracking-[0.06em] text-[#eaeefa]">
               +{genres.hidden}
             </span>
           )}
         </div>
         <span
-          className="absolute right-4 top-4 rounded-full bg-[#070b14] px-2.5 py-1 text-xs font-bold uppercase tracking-[0.06em]"
+          className="absolute right-4 top-4 rounded-full bg-[#070b14] px-2.5 py-1 text-xs max-[700px]:text-sm font-bold uppercase tracking-[0.06em]"
           style={{
             border: `1px solid ${difficultyColour}`,
             color: difficultyColour,

@@ -165,12 +165,16 @@ describe('DM prompt budget on the fixed fixture session (#2533)', () => {
    * Medians over the 22 DM turns of this fixture, measured with this same test on origin/main
    * 84fc56268 (before #2533). They are constants because main's prompt is no longer reachable
    * from this code; regenerate them only by re-running this test on that commit.
+   *
+   * They were counted at one token per 4 characters. #2217 (#352) changed the counter to one per
+   * 2.45, so `counted` restates them in its unit; the limits below did not move.
    */
+  const counted = (tokensAtFourChars: number): number => (tokensAtFourChars * 4) / 2.45;
   const BASELINE = {
-    system_rules: 8303,
-    campaign_and_canon: 10689,
-    history: 2241,
-    total: 21738,
+    system_rules: counted(8303),
+    campaign_and_canon: counted(10689),
+    history: counted(2241),
+    total: counted(21738),
   };
   const KEYS = [
     'system_rules',
@@ -203,7 +207,7 @@ describe('DM prompt budget on the fixed fixture session (#2533)', () => {
     // #1704 adds two verbatim sentences (+57 tokens) to rules-prompts.ts with no other prompt edits;
     // system_rules had only 3 tokens of headroom below the pre-#2533 baseline (8300 vs 8303).
     expect(medians.campaign_and_canon).toBeLessThanOrEqual(BASELINE.campaign_and_canon * 0.4);
-    expect(medians.system_rules).toBeLessThanOrEqual(BASELINE.system_rules + 60);
+    expect(medians.system_rules).toBeLessThanOrEqual(BASELINE.system_rules + counted(60));
     expect(medians.history).toBeLessThanOrEqual(BASELINE.history * 0.6);
     // The counter's sections still sum to the total, so the cut is not a re-labelling.
     for (const counts of run.turns) {

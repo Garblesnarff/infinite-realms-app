@@ -235,7 +235,9 @@ export function buildStarterSpellSeed(
     .map((entry) => resolveAuthoredSpellEntry(entry, authoredAvailable.cantrips, template.name))
     .filter((id): id is string => id !== null)
     .filter((id) => validCantrips.has(id));
-  const cantripCount = info.cantripsKnown;
+  // 2014 Circle of the Land: Bonus Cantrip, one more druid cantrip from level 2.
+  const cantripCount =
+    info.cantripsKnown + (template.subclass === 'Circle of the Land' && level >= 2 ? 1 : 0);
   const cantrips = selectSpellIds(
     curatedCantrips,
     available.cantrips.map((spell) => spell.id),

@@ -10,10 +10,11 @@
  * for any client version, without changing what is sent to the provider.
  *
  * Counts only: this module returns numbers, never prompt text, so its
- * output is safe to log verbatim. The estimator matches the client's
- * `approximateTokens` (src/services/ai/shared/token-budget.ts): one token
- * per four characters, rounded up. It is an estimate, not a provider
- * tokenizer count; `ai_usage` remains the billed-token record.
+ * output is safe to log verbatim. It counts one token per 2.45 characters,
+ * rounded up (#352: measured against the provider's billed tokens). The
+ * client's budget estimator (`approximateTokens`, one per four) is not
+ * changed: it sizes the prompt, this only reports it. It is an estimate, not
+ * a provider tokenizer count; `ai_usage` remains the billed-token record.
  *
  * Section mapping (tagged blocks in the assembled DM prompt, see
  * src/services/ai-service.ts `fullPrompt` and the ContextBuilder /
@@ -70,7 +71,12 @@ export interface PromptSectionTokenCounts {
   total: number;
 }
 
-const CHARS_PER_TOKEN = 4;
+export const CHARS_PER_TOKEN = 2.45;
+
+/** A client `metrics` count (four characters per token) restated at CHARS_PER_TOKEN. */
+export function toLoggedTokens(clientEstimate: number): number {
+  return Math.round((clientEstimate * 4) / CHARS_PER_TOKEN);
+}
 
 export function approximatePromptTokens(value: string): number {
   return Math.ceil(value.length / CHARS_PER_TOKEN);

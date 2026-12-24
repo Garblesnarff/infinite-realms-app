@@ -1,4 +1,8 @@
-import { isCombatEntryDeclinedLine } from '../../../shared/combat-entry-declined-line';
+import {
+  isCombatEntryDeclinedLine,
+  isDeclineAtNoLine,
+  NO_ENCOUNTER_SEATED_NOTICE,
+} from '../../../shared/combat-entry-declined-line';
 import { isCombatIntentNoEventLine } from '../../../shared/combat-intent-no-event-line';
 import { hideCheckTargetNumbers } from '../../../shared/show-target-numbers';
 import { isStoryCastLine } from '../../../shared/story-cast-line';
@@ -56,6 +60,10 @@ export function conversationHistoryFrom(
   // Engine text only: a system line, or an Engine line inside a reply. A row saved while target
   // numbers were on goes back to the DM without them once they are off (#157).
   const textOf = (msg: ChatMessage): string => {
+    // #2179: the line at the "no" is for the player. The DM reads the same fact as before.
+    if (msg.sender === 'system' && isDeclineAtNoLine(msg.context)) {
+      return NO_ENCOUNTER_SEATED_NOTICE;
+    }
     if (showTargetNumbers || msg.sender === 'player' || msg.sender === 'companion') return msg.text;
     if (msg.sender === 'system') return hideCheckTargetNumbers(msg.text);
     return msg.text
@@ -69,7 +77,7 @@ export function conversationHistoryFrom(
         msg.sender !== 'system' ||
         (!isStoryCastLine(msg.context) &&
           !isCombatIntentNoEventLine(msg.context) &&
-          !isCombatEntryDeclinedLine(msg.context)),
+          (!isCombatEntryDeclinedLine(msg.context) || isDeclineAtNoLine(msg.context))),
     )
     .map((msg) => ({
       id: `msg_${Date.now()}_${Math.random()}`,
