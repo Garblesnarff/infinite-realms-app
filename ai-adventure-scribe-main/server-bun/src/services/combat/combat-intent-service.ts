@@ -112,6 +112,7 @@ import {
   METAMAGIC_COSTS,
   METAMAGIC_OPTION_LABELS,
 } from '../../../../shared/limited-feature-counts';
+import { ENGINE_METAMAGIC_LINES, isEngineMetamagic } from '../../../../shared/metamagic-options';
 import {
   playerTextDeclares,
   playerTextDeclaresLeaving,
@@ -3154,7 +3155,7 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
       actions.push({
         type: 'metamagic',
         option,
-        label: `${METAMAGIC_OPTION_LABELS[option]}${option === 'twinned' ? '' : ` (${pointsCost} sorcery point${pointsCost === 1 ? '' : 's'})`}`,
+        label: `${METAMAGIC_OPTION_LABELS[option]}${option === 'twinned' ? '' : ` (${pointsCost} sorcery point${pointsCost === 1 ? '' : 's'})`}${isEngineMetamagic(option) ? `: ${ENGINE_METAMAGIC_LINES[option]}` : ''}`,
         pointsCost: option === 'twinned' ? null : pointsCost,
         castingTime: option === 'quickened' ? 'bonus action' : 'as the spell',
       });

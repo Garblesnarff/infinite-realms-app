@@ -91,6 +91,8 @@ export type ResolvedSpellOutcome = {
   autoHit?: boolean;
   /** #2271: what a healing spell gave this creature. */
   healing?: HealingOutcome;
+  /** What the armed Metamagic option did to this cast (#2261). */
+  metamagicLine?: string;
   /** True for the Hex cast itself: a no-damage curse, narrated as such (#754). */
   hexCurse?: boolean;
   /** A utility cast: the action is spent and nothing is rolled or wounded (#715). */
@@ -144,7 +146,14 @@ const resolvedSpellLine = (
   outcome: ResolvedSpellOutcome,
   resolution: string,
 ): string =>
-  `${resolution} ${damageLine(outcome)} ${authoritativeSpellTrailer(targetLabel, outcome)}`;
+  [
+    resolution,
+    damageLine(outcome),
+    outcome.metamagicLine,
+    authoritativeSpellTrailer(targetLabel, outcome),
+  ]
+    .filter(Boolean)
+    .join(' ');
 
 /** The engine line the DM receives for one of the bounded player spell actions. */
 export function describeResolvedSpell(
@@ -164,6 +173,7 @@ export function describeResolvedSpell(
         ? `${spellName}: `
         : `${actorLabel} cast ${spellName} at ${targetLabel} — HEALS. `) +
       `${healingSentence(targetLabel, outcome.healing, outcome.targetNewHp ?? undefined)} ` +
+      (outcome.metamagicLine ? `${outcome.metamagicLine} ` : '') +
       'Narrate this outcome; it already happened.'
     );
   }

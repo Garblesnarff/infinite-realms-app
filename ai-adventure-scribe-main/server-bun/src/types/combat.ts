@@ -732,6 +732,8 @@ export interface AttackResult {
    * was concentrating when the damage landed.
    */
   concentration?: ConcentrationCheckResult;
+  /** What the armed Metamagic option did to this cast, and its price (#2261). */
+  metamagicLine?: string;
   /** Spell-resolution facts used to build the authoritative DM engine line. */
   spellName?: string;
   /** #2271: what a healing spell gave this creature. */
@@ -817,6 +819,8 @@ export interface DamageCalculationInput {
    * Great Weapon Fighting uses it to reroll a 1 or a 2. Absent, the face stands.
    */
   adjustDamageDie?: (face: number, sides: number) => number;
+  /** Called once with every rolled die, in order. Empowered Spell rolls the lowest again (#2261). */
+  adjustDamageDice?: (faces: number[], sides: number) => number[];
 }
 
 /**

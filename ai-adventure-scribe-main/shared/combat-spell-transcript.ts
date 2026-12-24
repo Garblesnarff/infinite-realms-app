@@ -97,9 +97,10 @@ function formatSpellPart(
   const trailer = spellTargetTrailer(target, result, options);
   const hp = playerHpOf(result, target, options);
   const card = (
-    line: string,
+    engineLine: string,
     parts: Pick<EngineResultCard, 'badge' | 'math' | 'effect'> & { title?: string },
   ): EngineTranscriptPart => {
+    const line = result.metamagicLine ? `${engineLine} ${result.metamagicLine}` : engineLine;
     const status = hp ? terminalStatus(result) : trailer.trim() || undefined;
     const { title, ...rest } = parts;
     // A self-targeted cast does not name the same character twice in the title
@@ -110,6 +111,7 @@ function formatSpellPart(
       line,
       card: {
         kind: 'spell',
+        ...(result.metamagicLine ? { detail: result.metamagicLine } : {}),
         side,
         line,
         title: title ?? defaultTitle,
@@ -206,10 +208,11 @@ function formatSpellPart(
       result.healing,
       showsHp ? (result.targetNewHp ?? undefined) : undefined,
     );
-    const line =
+    const healLine =
       'passedOver' in result.healing
         ? `⚙️ Engine: ${spell}: ${healed}`
         : `⚙️ Engine: ${castClause} — HEALS. ${healed}`;
+    const line = [healLine, result.metamagicLine].filter(Boolean).join(' ');
     return {
       line,
       card: {
@@ -220,6 +223,7 @@ function formatSpellPart(
           actor === target ? `${actor} casts ${spell}` : `${actor} casts ${spell} at ${target}`,
         ...('passedOver' in result.healing ? {} : { badge: engineBadge('heals', side) }),
         effect: healed,
+        ...(result.metamagicLine ? { detail: result.metamagicLine } : {}),
       },
     };
   }

@@ -118,6 +118,8 @@ export interface CombatEngineResult {
   spellName?: string;
   /** #2271: what a healing spell gave this creature. */
   healing?: HealingOutcome;
+  /** What the armed Metamagic option did to this cast, and its price (#2261). */
+  metamagicLine?: string;
   saveAbility?: string;
   saveRoll?: number;
   saveDC?: number;
