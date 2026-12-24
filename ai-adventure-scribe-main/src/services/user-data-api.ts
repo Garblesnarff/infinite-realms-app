@@ -817,6 +817,15 @@ export const userDataApi = {
       body: JSON.stringify({}),
     }),
   /**
+   * #2213: one level, when the XP has reached it. The body is the shared fixture
+   * (shared/test-fixtures/level-up.ts).
+   */
+  levelUp: (characterId: string): Promise<{ newLevel: number; hpGained: number }> =>
+    request(`/v1/characters/${encodeURIComponent(characterId)}/level-up`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
+  /**
    * #1554: Lay on Hands out of combat. The body is the shared sheet body (see
    * shared/test-fixtures/lay-on-hands-intent.ts); the engine draws the pool and heals.
    */

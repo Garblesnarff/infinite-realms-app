@@ -304,7 +304,7 @@ export async function applyCombatEntryGate(params: {
    */
   holdPending?: (pending: CombatEntryPending) => Promise<'keep' | 'drop'>;
   /** #1595: a declined offer was suppressed; the route tells the player how to start it. */
-  onDeclinedSuppressed?: (combatantNames: string[]) => void;
+  onDeclinedSuppressed?: (combatantNames: string[], actorKey: string) => void;
   /** #2139: who the ledger holds as dead. Loaded by default in production; tests pass a stub. */
   deadActorCheck?: (sessionId: string, userId: string) => Promise<(name: string) => boolean>;
 }): Promise<LLMResponse> {
@@ -662,7 +662,10 @@ export async function applyCombatEntryGate(params: {
           detail: pending.detail,
           actorKey,
         });
-        params.onDeclinedSuppressed?.(pending.combatants.map((combatant) => combatant.name));
+        params.onDeclinedSuppressed?.(
+          pending.combatants.map((combatant) => combatant.name),
+          actorKey,
+        );
         const rest = { ...envelope } as Record<string, unknown>;
         delete rest.combat_entry_pending;
         return {

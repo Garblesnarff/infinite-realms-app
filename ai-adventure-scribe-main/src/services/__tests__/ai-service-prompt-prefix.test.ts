@@ -348,7 +348,6 @@ describe('DM request byte prefix between consecutive turns (#352)', () => {
         expect(restBlock.text).toContain(`<${tag}>`);
       }
       expect(sceneBlock.text).not.toContain('<player_input>');
-      const system = messages[0].content[0].text as string;
       const user = `${sceneBlock.text}${restBlock.text}`;
       const sent = USER_BLOCKS.filter((tag) => block(user, tag) !== '');
       const positions = sent.map((tag) => user.lastIndexOf(block(user, tag)));
@@ -359,21 +358,6 @@ describe('DM request byte prefix between consecutive turns (#352)', () => {
           ? expect.arrayContaining(['tactical_context', 'immutable_game_state'])
           : expect.arrayContaining(['immutable_game_state']),
       );
-      // #352: the authored setting ends the system block, ahead of the marker, and is sent once.
-      const setting = block(system, 'starter_campaign_lore');
-      for (const tag of [
-        'canonical_setting',
-        'darkness_rule',
-        'creative_direction',
-        'world_rules',
-      ]) {
-        expect(block(setting, tag)).not.toBe('');
-        expect(user).not.toContain(`<${tag}>`);
-      }
-      expect(system.indexOf('</security_rules>')).toBeLessThan(system.indexOf(setting));
-      // Nothing the player wrote may enter the system block.
-      expect(system).not.toContain(FIXTURE_CHARACTER.name);
-      expect(block(user, 'player_identity')).toContain(FIXTURE_CHARACTER.name);
     },
     60_000,
   );

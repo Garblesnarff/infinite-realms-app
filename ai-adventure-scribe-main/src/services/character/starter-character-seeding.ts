@@ -5,6 +5,8 @@ import { findSrdClass, getSrdSpellQuotas } from '../../../shared/srd-class-data'
 
 import type { CharacterClass } from '@/types/character';
 
+import { splitBareGold } from '@/components/character-creation/steps/equipment-selection/starting-equipment';
+import { lookupBackgrounds } from '@/data/backgroundOptions';
 import { classes } from '@/data/classes';
 import {
   normalizeEquipmentLookupKey,
@@ -233,7 +235,9 @@ export function buildStarterSpellSeed(
     .map((entry) => resolveAuthoredSpellEntry(entry, authoredAvailable.cantrips, template.name))
     .filter((id): id is string => id !== null)
     .filter((id) => validCantrips.has(id));
-  const cantripCount = info.cantripsKnown;
+  // 2014 Circle of the Land: Bonus Cantrip, one more druid cantrip from level 2.
+  const cantripCount =
+    info.cantripsKnown + (template.subclass === 'Circle of the Land' && level >= 2 ? 1 : 0);
   const cantrips = selectSpellIds(
     curatedCantrips,
     available.cantrips.map((spell) => spell.id),
@@ -425,6 +429,23 @@ export function transformStarterInventory(
   return [...records.values()];
 }
 
+function goldInKit(kit: StarterTemplateEquipmentInput[]): number {
+  return splitBareGold(kit.filter(Boolean).map((entry) => templateEquipmentItem(entry).name))
+    .bareGold;
+}
+
+/**
+ * The gold a premade hero starts with: the gold of the 2014 background (#2136). Without it the
+ * purse is 0 and the engine refuses every payment. A kit with its own "15 gp" line keeps that
+ * amount instead: the server moves such a line to the purse (#971).
+ */
+export function starterBackgroundGold(template: StarterCharacterTemplateLike): number {
+  if (goldInKit(template.equipment ?? []) > 0) return 0;
+  const name = template.background?.trim().toLowerCase();
+  const background = lookupBackgrounds.find((entry) => entry.name.toLowerCase() === name);
+  return goldInKit(background?.equipment ?? []);
+}
+
 export function buildStarterCharacterSeed(
   template: StarterCharacterTemplateLike,
   campaignId: string,
@@ -470,6 +491,7 @@ export function buildStarterCharacterSeed(
       ...abilityScores,
     },
     equipment,
+    gold_pieces: starterBackgroundGold(template),
     ...(inventoryItems.length > 0 ? { inventory_items: inventoryItems } : {}),
   };
 }

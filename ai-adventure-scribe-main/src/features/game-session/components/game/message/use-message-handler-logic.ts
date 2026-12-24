@@ -21,6 +21,7 @@ import { useCharacter } from '@/contexts/CharacterContext';
 import { useGame } from '@/contexts/GameContext';
 import { useMemoryContext } from '@/contexts/MemoryContext';
 import { useMessageContext } from '@/contexts/MessageContext';
+import { useDecidedTurn } from '@/features/game-session/hooks/use-engine-deciding';
 import {
   INITIAL_COMBAT_TURN_UI_STATE,
   logCombatTurnUiState,
@@ -49,12 +50,13 @@ import {
 import { registerCombatEntryPlayerSource } from '@/services/combat/combat-entry-delivery';
 import { submitDeathSave, DeathSaveRejectedError } from '@/services/combat/death-save-api';
 import {
-  carriesPreviewCards,
   clearEngineLinesPreview,
+  ownsEngineLinesPreview,
   replacingEngineLinesPreview,
 } from '@/services/combat/engine-lines-preview';
 import { decideLethalFreeTextSend } from '@/services/combat/lethal-free-text-send';
 import {
+  hasPendingDeathSaveRoll,
   hasPendingPlayerRoll,
   settlePendingPlayerRoll,
 } from '@/services/combat/player-roll-bridge';
@@ -299,6 +301,7 @@ export const useMessageHandlerLogic = ({
   const [isReconnecting, setIsReconnecting] = React.useState(false);
   const [isStillThinking, setIsStillThinking] = React.useState(false);
   const [attackWaitLabel, setAttackWaitLabel] = React.useState<string | null>(null);
+  const decidedTurn = useDecidedTurn(sessionId);
   React.useEffect(() => {
     const onSeated = (): void => setAttackWaitLabel(null);
     window.addEventListener('combat-entry-seated', onSeated);
@@ -735,7 +738,10 @@ export const useMessageHandlerLogic = ({
     const settlePendingPlayerInput = (): void => {
       settlePendingCombatEntryConfirmation(false);
       settlePendingSpellTargetSave('cancel');
-      if (!keepsOpenRoll) settlePendingPlayerRoll({ d20: null });
+      // #2178: a dying hero's save is not this turn's to settle; it opened beside it.
+      // Nor is a roll that is open once the engine is done with this turn: the bar opened it.
+      if (!keepsOpenRoll && !hasPendingDeathSaveRoll() && !untoldTurnFor(sessionId))
+        settlePendingPlayerRoll({ d20: null });
     };
     const clearTurnTimers = (): void => {
       if (stillThinkingTimer) clearTimeout(stillThinkingTimer);
@@ -1021,9 +1027,7 @@ export const useMessageHandlerLogic = ({
             };
             // A reply that waits on a roll saves its engine lines here instead (#2386).
             return sendMessage(
-              carriesPreviewCards(notice.cards, notice.text)
-                ? replacingEngineLinesPreview(row)
-                : row,
+              ownsEngineLinesPreview(notice.engineBlocks) ? replacingEngineLinesPreview(row) : row,
             );
           },
           abortController.signal,
@@ -1306,6 +1310,13 @@ export const useMessageHandlerLogic = ({
           ? [{ text: aiResponseMessage.localNotice, persist: true }]
           : []);
       for (const notice of localNotices) showEngineNotice(notice);
+
+      // #2178: a typed End turn asks the DM nothing. When a creature's turn then ended the fight,
+      // the end is told by the same turn the action bar sends (#2133), queued behind this one.
+      const fightEndLine = aiResponseMessage.context?.fightEndLine;
+      if (typeof fightEndLine === 'string') {
+        void queuedHandleSendMessage(fightEndLine, { intent: 'combat_end_turn' });
+      }
 
       // A roll is still pending: the player has not rolled, so no narration may be shown or
       // saved for this turn. Everything else renders — including a turn whose early render was
@@ -1828,7 +1839,8 @@ export const useMessageHandlerLogic = ({
     isProcessing,
     isReconnecting: isProcessing && isReconnecting,
     isStillThinking,
-    attackWaitLabel,
+    // #2178: "Resolving your attack…" is not true any more once the engine has decided it.
+    attackWaitLabel: decidedTurn ? null : attackWaitLabel,
     sendError,
     timedOutWithPendingEntry,
     retrySendMessage,

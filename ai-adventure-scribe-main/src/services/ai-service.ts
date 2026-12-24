@@ -405,7 +405,7 @@ export class AIService {
         // stage it. Every later turn splits stable -> volatile for caching.
         // #352: how many characters at the start of the user message are the scene lore.
         let scenePrefixChars: number | undefined;
-        let systemPrompt = isFirstMessage
+        const systemPrompt = isFirstMessage
           ? undefined
           : buildSystemPrompt({
               campaignName,
@@ -631,8 +631,6 @@ export class AIService {
                   // the name roster — never the ranked fill. Input-matched
                   // extras ride the tail block.
                   sceneOnly: true,
-                  // #352: sent in the system block, ahead of the cache marker.
-                  settingInSystem: true,
                 },
               );
               loreSceneSection = sceneResult.section;
@@ -662,12 +660,6 @@ export class AIService {
             if (tailResult.keptEntities > 0) {
               loreInputTail = `<input_matched_lore>\n${tailResult.section}\n</input_matched_lore>`;
             }
-          }
-
-          // #352: the authored setting goes at the end of the system block. It is added after
-          // the canon budget is sized, so the budget and the cards chosen do not change.
-          if (starterLoreData && starterCampaignId) {
-            systemPrompt += CampaignContextPrompts.renderCampaignSetting(starterLoreData);
           }
 
           const fixedPrompt = `${systemPrompt ?? ''}${assembleUserPrompt({

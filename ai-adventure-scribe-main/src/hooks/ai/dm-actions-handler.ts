@@ -1,9 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { detectCombatCheck } from '../../../shared/combat-check-intent';
+import { NO_ENCOUNTER_SEATED_NOTICE } from '../../../shared/combat-entry-declined-line';
 
 import type { LocalNotice } from '@/hooks/ai/types';
 import type { StructuredCombatAction } from '@/services/combat/combat-action-executor';
+import type { SettledDeathSave } from '@/services/combat/death-save-turn';
 import type { PlayerAttackRollSpec } from '@/services/combat/player-roll-bridge';
 import type {
   AdvanceNpcTurnsResponse,
@@ -69,6 +71,8 @@ export interface HandleDmActionsParams {
     participantId: string,
     tally: { successes: number; failures: number },
   ) => void;
+  /** The dying hero's save the panel already started (#2178). */
+  deathSave?: Promise<SettledDeathSave>;
   aiContext: any;
   conversationHistory: any[];
   /** Round captured before preflight advances the authoritative encounter. */
@@ -336,7 +340,8 @@ export async function handleDmActionsAndTransitions(
           // narrate the hostile away). The notice names the mechanical state: no encounter was
           // seated and the hostile is still in the scene.
           narrationSegments = undefined;
-          appendLocalNotice('No encounter was seated; the hostile is still in the scene.');
+          // #2179: one line for the player. The server's declined line, when it posted one.
+          if (!delivered.lineShown) appendLocalNotice(NO_ENCOUNTER_SEATED_NOTICE);
           logger.warn('[CombatEntry] entry_declined: player declined the pending entry');
           logClearedRollRequests('entry_declined');
           result = {
@@ -1009,6 +1014,7 @@ export async function handleDmActionsAndTransitions(
       encounterId: activeEncounter.id,
       sessionId,
       recordDeathSaveTally,
+      ...(params.deathSave ? { deathSave: params.deathSave } : {}),
       combatActions: result.combat_actions || [],
       // #1554: the engine line for a typed Lay on Hands the server resolved this turn.
       serverEngineLines: Array.isArray((result as { engine_lines?: unknown }).engine_lines)

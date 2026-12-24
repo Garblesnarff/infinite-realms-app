@@ -84,7 +84,11 @@ import {
   getConfiguredOpenRouterModels,
 } from '../../services/llm-model-config.js';
 import { LLMProviderService, type LLMResponse } from '../../services/llm-provider-service.js';
-import { countPromptSections } from '../../services/prompt-section-counter.js';
+import {
+  CHARS_PER_TOKEN,
+  countPromptSections,
+  toLoggedTokens,
+} from '../../services/prompt-section-counter.js';
 import { normalizeDmPlace } from '../../services/story-map/story-map-rules.js';
 
 import type { CombatEntryPending } from '../../services/combat/combat-entry-gate.js';
@@ -261,7 +265,12 @@ function logPromptSections(
   try {
     const sections = countPromptSections(prompt, history);
     logger.info(
-      `[PromptSections] ${JSON.stringify({ sessionId: sessionId ?? null, dm, ...sections })}`,
+      `[PromptSections] ${JSON.stringify({
+        sessionId: sessionId ?? null,
+        dm,
+        ...sections,
+        chars_per_token: CHARS_PER_TOKEN,
+      })}`,
     );
   } catch (sectionsError) {
     logger.warn({ msg: 'PROMPT_SECTIONS_LOG_FAILED', error: sectionsError });
@@ -822,7 +831,22 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
                 : (Object.entries(loggedMetrics) as [string, number][])
                     .filter(([key]) => key !== 'canon_cut' && key !== 'history_below_floor')
                     .reduce<number>((sum, [, value]) => sum + value, 0);
-            const line = `[PromptMetrics] ${JSON.stringify({ ...loggedMetrics, total })}`;
+            // #352: the client counts four characters per token, which read about 40% low.
+            // Log-only: the client's own budget numbers are not touched.
+            const restated = Object.fromEntries(
+              Object.entries(loggedMetrics).map(([key, value]) => [
+                key,
+                key === 'canon_cut' || key === 'history_below_floor'
+                  ? value
+                  : toLoggedTokens(value),
+              ]),
+            );
+            const line = `[PromptMetrics] ${JSON.stringify({
+              ...restated,
+              total: toLoggedTokens(total),
+              chars_per_token: CHARS_PER_TOKEN,
+            })}`;
+            // The same turns warn as before: the threshold is 30,000 of the client's counts.
             if (total > 30_000) {
               logger.warn(line);
             } else {
@@ -1322,7 +1346,6 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         result = await enforceCombatTransitionContract({
           result,
           prompt: llmPrompt,
-          systemPrompt: typeof systemPrompt === 'string' ? systemPrompt : undefined,
           model: safeModel,
           maxTokens: safeMaxTokens,
           temperature,
@@ -1352,6 +1375,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         let gateKeptPending = false;
         // #1595: set when the gate suppressed a fight the player declined.
         let declinedCombatants: string[] = [];
+        let declinedActorKey = '';
         result = await applyCombatEntryGate({
           result,
           userId,
@@ -1368,8 +1392,9 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           // refusal strips the handoff, and that turn must not occupy the slot.
           // The declared-attack hold confirms before this route runs; storing
           // there would drop the generate that follows.
-          onDeclinedSuppressed: (names) => {
+          onDeclinedSuppressed: (names, actorKey) => {
             declinedCombatants = names;
+            declinedActorKey = actorKey;
           },
           holdPending: async (pending) => {
             const holdSessionId = combatEntry?.sessionId;
@@ -2046,16 +2071,30 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           !storyEffectsClosed
         ) {
           try {
-            const { namesOtherListedPlace } =
+            const { namesOtherListedPlace, namesUnlistedPlace } =
               await import('../../services/story-map/story-map-missing-place.js');
+            const narration = typeof envelope.text === 'string' ? envelope.text : '';
+            // The extra map read has its own catch, so a failure there keeps the count.
+            let unlisted: boolean | null = false;
+            if (castSessionId) {
+              try {
+                const { loadMapPlaceNames } =
+                  await import('../../services/story-map/story-map-service.js');
+                unlisted = namesUnlistedPlace(
+                  storyMapDirective,
+                  narration,
+                  await loadMapPlaceNames(castSessionId, user!.userId),
+                );
+              } catch {
+                unlisted = null;
+              }
+            }
             logger.info({
               msg: 'DM_STORY_MAP_PLACE_MISSING',
               sessionId: castSessionId ?? null,
               rollRequested,
-              namesOtherPlace: namesOtherListedPlace(
-                storyMapDirective,
-                typeof envelope.text === 'string' ? envelope.text : '',
-              ),
+              namesOtherPlace: namesOtherListedPlace(storyMapDirective, narration),
+              namesUnlistedPlace: unlisted,
             });
           } catch (error) {
             logger.warn({
@@ -2581,7 +2620,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           await postDeclinedCombatLine({
             sessionId: dmSessionId,
             userId,
-            replyId: dmReply.messageId,
+            actorKey: declinedActorKey,
             combatantNames: declinedCombatants,
           });
         }

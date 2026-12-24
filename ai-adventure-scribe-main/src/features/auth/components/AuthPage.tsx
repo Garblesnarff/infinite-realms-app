@@ -121,7 +121,7 @@ const AuthPage: React.FC = () => {
               </button>
 
               <div className="mt-6 border-t border-white/10 pt-5 text-center">
-                <p className="text-xs leading-relaxed text-slate-400">
+                <p className="text-xs leading-relaxed text-slate-400 max-[700px]:text-sm">
                   Sign in or create an account with email or Google.
                 </p>
                 <p className="mt-4 text-sm text-slate-300">

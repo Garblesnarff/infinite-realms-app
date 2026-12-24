@@ -251,8 +251,6 @@ function findBreach(response: DMResponse, prompt: string): ContractBreach | null
 export async function enforceCombatTransitionContract(params: {
   result: LLMResponse;
   prompt: string;
-  /** The turn's system block. The corrective call needs it: the campaign setting is in it (#352). */
-  systemPrompt?: string;
   model?: string;
   maxTokens: number;
   temperature: number;
@@ -388,7 +386,6 @@ export async function enforceCombatTransitionContract(params: {
     });
   const retry = await LLMProviderService.generate({
     prompt: breach ? breach.correctivePrompt : hint!,
-    systemPrompt: params.systemPrompt,
     model: params.model,
     maxTokens: params.maxTokens,
     temperature: params.temperature,

@@ -1,6 +1,8 @@
 // External/SDK Imports
 import { useRef, useCallback, useEffect, useState } from 'react';
 
+import { formatCombatEndLine } from '../../shared/combat-outcome-transcript';
+
 import type { SceneSpec } from '../../../server-bun/src/tactical/types';
 import type { LocalNotice } from '@/hooks/ai/types';
 import type { TurnPhaseReporter } from '@/infrastructure/api/rest-client';
@@ -35,7 +37,11 @@ import {
 import { shadowConfrontationWithoutCombatEntry } from '@/hooks/ai/confrontation-without-combat-entry-shadow';
 import { conversationHistoryFrom } from '@/hooks/ai/conversation-history';
 import { handleDmActionsAndTransitions } from '@/hooks/ai/dm-actions-handler';
-import { DYING_ACTION_REFUSED_NOTICE, dyingTurnDeclaration } from '@/hooks/ai/dying-turn';
+import {
+  DEATH_SAVE_NOT_COUNTED_NOTICE,
+  DYING_ACTION_REFUSED_NOTICE,
+  dyingTurnDeclaration,
+} from '@/hooks/ai/dying-turn';
 import { shadowFailedCheckHarm } from '@/hooks/ai/failed-check-harm-shadow';
 import { updateGamePhase, clampCombatIntentFlags } from '@/hooks/ai/game-phase-updater';
 import {
@@ -57,6 +63,10 @@ import {
   optionList,
 } from '@/services/ai/sheet-option-filter';
 import { AIService, isRollOutcomeStale } from '@/services/ai-service';
+import {
+  endedReasonFromResult,
+  endingHasOwnScreen,
+} from '@/services/combat/combat-action-boundary';
 import { executeAuthoritativeCombatIntent } from '@/services/combat/combat-action-executor';
 import { playerInputOriginOf } from '@/services/combat/combat-action-origin';
 import { consumeCombatEntryTypedAnswer } from '@/services/combat/combat-entry-confirmation-bridge';
@@ -64,12 +74,13 @@ import {
   clearCombatEntryTurnConfirmed,
   markCombatEntryTurnConfirmed,
 } from '@/services/combat/combat-entry-delivery';
+import { deathSaveTurnFor, withTurnHolder } from '@/services/combat/death-save-turn';
 import { participantVital } from '@/services/combat/participant-vital';
 import {
+  hasPendingDeathSaveRoll,
   hasPendingPlayerRoll,
   isNarrativeRollCommitted,
   pendingPlayerRollLabel,
-  settleDeathSaveRoll,
   settlePendingPlayerRoll,
 } from '@/services/combat/player-roll-bridge';
 import { sheetCastSignal } from '@/services/combat/sheet-cast-progress';
@@ -517,15 +528,23 @@ export const useAIResponse = (): {
         throwIfAborted();
         lastCombatSessionIdRef.current = sessionId;
 
+        const deathSaveTurn =
+          latestMessage.context?.intent === 'death_save_turn'
+            ? deathSaveTurnFor(latestMessage.context.actionId as string | undefined)
+            : undefined;
+
         // Guard against repeated message processing. The history the player's message sits on is
         // part of its identity: the loaded message window is capped (PAGE_SIZE), so past the cap
         // `messages.length` is the same on every turn, and the same words typed twice in a row
         // were taken for one turn and silently skipped, with no request sent and no UI (#2530).
         const previousRow = messages[messages.length - 2];
         // #2134: a message with its own id is never a repeat of a different message.
+        // #2178: two death saves told back to back have the same words; the save's id tells them apart.
         const sig = `${sessionId}|${latestMessage.id ?? ''}|${latestMessage.text}|${messages.length}|${
           previousRow?.id ?? ''
-        }|${previousRow?.sequenceNumber ?? ''}|${previousRow?.timestamp ?? ''}`;
+        }|${previousRow?.sequenceNumber ?? ''}|${previousRow?.timestamp ?? ''}|${
+          deathSaveTurn?.actionId ?? ''
+        }`;
         if (lastSigRef.current === sig) {
           logger.warn('DUPLICATE_PLAYER_TURN_SKIPPED', {
             sessionId,
@@ -561,12 +580,12 @@ export const useAIResponse = (): {
         // attack resolves instead of sitting behind a popup the player has visibly left. There
         // is deliberately no wall-clock timeout: a popup open overnight is a player who came
         // back, not a failure.
-        if (isPlayerAction && hasPendingPlayerRoll()) {
+        // #2178: a death save is never another action's to settle. It opens while an earlier turn
+        // still waits on its prose, and only the player or its own timer answers it.
+        if (isPlayerAction && hasPendingPlayerRoll() && !hasPendingDeathSaveRoll()) {
           const label = pendingPlayerRollLabel();
           logger.info('[PlayerRoll] superseded by a new player action; the engine rolls it');
-          // #261 CB-025: a death-save prompt settles through its own named path, never the
-          // generic attack-roll settle.
-          if (!settleDeathSaveRoll({ d20: null })) settlePendingPlayerRoll({ d20: null });
+          settlePendingPlayerRoll({ d20: null });
           onEngineNotice?.({
             text: `Your ${label ?? 'combat'} roll was rolled for you because you took another action.`,
             persist: true,
@@ -616,6 +635,13 @@ export const useAIResponse = (): {
         });
         timingCheckpoint = performance.now();
         let isInCombat = activeEncounter?.phase === 'active';
+        // #2178: the save does not wait for this turn, so the board can have moved on, or the fight
+        // can be over. The turn tells the save on the board it was owed on; the truth is read again
+        // after the resolution.
+        if (deathSaveTurn) {
+          activeEncounter = deathSaveTurn.encounter;
+          isInCombat = true;
+        }
 
         // Detect if this is the first player message in the session
         const isFirstMessage = messages.filter((m) => m.sender === 'player').length <= 1;
@@ -709,11 +735,12 @@ export const useAIResponse = (): {
           activeEncounter.currentTurnParticipantId === endTurnPlayer.id &&
           isTypedEndTurn(latestMessage.text)
         ) {
-          await executeAuthoritativeCombatIntent(activeEncounter.id, {
+          const endTurn = await executeAuthoritativeCombatIntent(activeEncounter.id, {
             type: 'end_turn',
             actorId: endTurnPlayer.id,
             actionId: crypto.randomUUID(),
           });
+          const endedReason = endedReasonFromResult(endTurn);
           await rejectWhenAborted(refreshCombatState(signal), signal);
           setCombatTurnUiState(
             combatTurnUiStateForEncounter(activeEncounter, isInCombat, characterId),
@@ -722,8 +749,43 @@ export const useAIResponse = (): {
             text: '',
             sender: 'dm',
             timestamp: new Date().toISOString(),
-            context: { emotion: 'neutral', intent: 'response' },
+            context: {
+              emotion: 'neutral',
+              intent: 'response',
+              // #2178: a creature's turn ended the fight, and this turn asks the DM nothing.
+              ...(endedReason && !endingHasOwnScreen(endedReason)
+                ? { fightEndLine: formatCombatEndLine(endedReason) }
+                : {}),
+            },
           };
+        }
+
+        // The board the DM is told about. A creature can have acted since a death save began.
+        let toldEncounter = activeEncounter;
+        let deathSave = deathSaveTurn?.save;
+        // #2178: a save that did not count is not told. The dying panel has the Roll control back.
+        if (deathSaveTurn) {
+          const counted = await awaitPlayerInput(
+            deathSaveTurn.save.then(
+              () => true,
+              () => false,
+            ),
+          );
+          if (!counted) {
+            return {
+              text: '',
+              sender: 'dm',
+              timestamp: new Date().toISOString(),
+              context: { emotion: 'neutral', intent: 'response' },
+              localNotice: DEATH_SAVE_NOT_COUNTED_NOTICE,
+              localNotices: [{ text: DEATH_SAVE_NOT_COUNTED_NOTICE, persist: true }],
+            };
+          }
+          const current = await rejectWhenAborted(refreshCombatState(signal), signal);
+          if (current?.phase === 'active' && current.id === deathSaveTurn.encounter.id) {
+            toldEncounter = current;
+            deathSave = deathSaveTurn.save.then((settled) => withTurnHolder(settled, current));
+          }
         }
 
         setCombatTurnUiState(
@@ -804,11 +866,11 @@ export const useAIResponse = (): {
           character: gameContext.character,
           currentPhase: gameState.currentPhase,
           isInCombat,
-          encounterId: activeEncounter?.id,
-          currentTurnParticipantId: activeEncounter?.currentTurnParticipantId,
+          encounterId: toldEncounter?.id,
+          currentTurnParticipantId: toldEncounter?.currentTurnParticipantId,
           pendingRollsCount: gameState.diceRollQueue.pendingRolls.length,
-          currentRound: activeEncounter?.currentRound,
-          participants: activeEncounter?.participants,
+          currentRound: toldEncounter?.currentRound,
+          participants: toldEncounter?.participants,
         });
 
         // The tactical server computes geometry. The DM receives only its bounded
@@ -826,7 +888,7 @@ export const useAIResponse = (): {
         const postCombatFactsPending =
           !isInCombat && !untoldTurn && sessionId ? combatEndFactsPending(sessionId) : false;
         const tacticalEntityId = isInCombat
-          ? activeEncounter?.currentTurnParticipantId
+          ? toldEncounter?.currentTurnParticipantId
           : postCombatFactsPending
             ? '-'
             : undefined;
@@ -1309,6 +1371,7 @@ export const useAIResponse = (): {
           isInCombat,
           refreshCombatState,
           recordDeathSaveTally,
+          ...(deathSave ? { deathSave } : {}),
           aiContext,
           conversationHistory,
           combatRound: activeEncounter?.currentRound,
@@ -1326,6 +1389,13 @@ export const useAIResponse = (): {
           signal,
           onPlayerWaitChange: turnSignal?.onPlayerWaitChange,
         }).finally(() => window.removeEventListener('session-engine-rows', collectEngineRows));
+        if (deathSaveTurn) {
+          // Its rows can have arrived before this turn listened, so they are read from the save.
+          const saved = (await deathSaveTurn.save).execution.result as
+            | { engineRows?: Array<{ text: string; round?: number }> }
+            | undefined;
+          turnEngineRows.splice(0, turnEngineRows.length, ...(saved?.engineRows ?? []));
+        }
         throwIfAborted();
 
         result = dmActionsResult.result;
@@ -1546,7 +1616,12 @@ export const useAIResponse = (): {
             .join('\n\n');
           if (engineText && finalResponseText.startsWith(engineText)) {
             const cards = combatEngineBlocks.flatMap((block) => block.cards ?? []);
-            onEngineNotice({ text: engineText, persist: true, ...(cards.length ? { cards } : {}) });
+            onEngineNotice({
+              text: engineText,
+              persist: true,
+              engineBlocks: combatEngineBlocks,
+              ...(cards.length ? { cards } : {}),
+            });
             finalResponseText = finalResponseText.slice(engineText.length).trimStart();
             replyEngineBlocks = undefined;
           } else if (engineText) {

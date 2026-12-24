@@ -1041,6 +1041,79 @@ describeWithDb('pending combat entry seats, dedupes, and is polled (#913)', () =
     }
   });
 
+  test('#2179: one "no" prints one declined line, and the next "no" prints one more', async () => {
+    const actorKey = 'dutch pellam';
+    const before = (await declinedLineRows()).length;
+    const suppressedReply = () =>
+      generateWithDmReply(
+        crypto.randomUUID(),
+        sessionId,
+        'I look at the rafters.',
+        startWith('Dutch Pellam'),
+        true,
+      );
+    const added = async () => (await declinedLineRows()).length - before;
+    await recordCombatEntryDecline(sessionId, actorKey);
+    try {
+      for (let turn = 0; turn < 3; turn += 1) await suppressedReply();
+      expect(await added()).toBe(1);
+      // A second record of the same "no" is not a new one.
+      await recordCombatEntryDecline(sessionId, actorKey);
+      await suppressedReply();
+      expect(await added()).toBe(1);
+      // A new offer for the same actors (the lift), declined again.
+      await liftCombatEntryDecline(sessionId, actorKey);
+      await recordCombatEntryDecline(sessionId, actorKey);
+      await suppressedReply();
+      await suppressedReply();
+      expect(await added()).toBe(2);
+    } finally {
+      await liftCombatEntryDecline(sessionId, actorKey);
+    }
+  });
+
+  test('#2179: the "no" route posts the one line, and a later reply adds none', async () => {
+    const before = (await declinedLineRows()).length;
+    await generateWithDmReply(
+      crypto.randomUUID(),
+      sessionId,
+      'I step into the ring.',
+      startWith('Dutch Pellam'),
+    );
+    try {
+      const response = await app!.handle(
+        new Request(`http://localhost/v1/combat/sessions/${sessionId}/pending`, {
+          method: 'DELETE',
+          headers: { authorization: 'Bearer test' },
+        }),
+      );
+      expect(await response.json()).toEqual({ cleared: true, declinedLine: true });
+      const atNo = (await declinedLineRows()).slice(before);
+      expect(atNo.map((row) => row.message)).toEqual([combatEntryDeclinedLine('Dutch Pellam')]);
+      expect(atNo[0]?.context).toEqual({ ...COMBAT_ENTRY_DECLINED_CONTEXT, atDecline: true });
+      await generateWithDmReply(
+        crypto.randomUUID(),
+        sessionId,
+        'I look at the rafters.',
+        startWith('Dutch Pellam'),
+        true,
+      );
+      expect((await declinedLineRows()).length).toBe(before + 1);
+    } finally {
+      await liftCombatEntryDecline(sessionId, 'dutch pellam');
+    }
+  });
+
+  test('#2179: two "no"s at one time keep both actors', async () => {
+    const keys = ['dutch pellam', 'head chef balthazar', 'gilded husk'];
+    try {
+      await Promise.all(keys.map((key) => recordCombatEntryDecline(sessionId, key)));
+      expect((await readDeclinedCombatEntryActorKeys(sessionId)).sort()).toEqual([...keys].sort());
+    } finally {
+      for (const key of keys) await liftCombatEntryDecline(sessionId, key);
+    }
+  });
+
   test('#1595 prints no declined line on a narration regeneration', async () => {
     const before = (await declinedLineRows()).length;
     await recordCombatEntryDecline(sessionId, 'head chef balthazar');

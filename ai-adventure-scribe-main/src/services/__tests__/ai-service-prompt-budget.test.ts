@@ -171,8 +171,7 @@ describe('AIService prompt budget guard (#2450)', () => {
     // The canon was cut...
     expect(metrics.canon_cut).toBe(1);
     // ...but the campaign overview and the active scene NPC survived the cut.
-    // #352: the overview now travels in the system block, ahead of the cache marker.
-    expect(call.systemPrompt).toContain('The Gilded Cauldron');
+    expect(prompt).toContain('The Gilded Cauldron');
     expect(prompt).toContain('Active NPC');
     // The current scene description renders as its own block.
     expect(prompt).toContain('<current_scene>');
@@ -186,10 +185,8 @@ describe('AIService prompt budget guard (#2450)', () => {
     expect(prompt).toContain('Turn 19 content.');
     expect(prompt).toContain('Turn 8 content.');
     expect(prompt).not.toContain('Turn 7 content.');
-    // The whole prompt, system block included, stays within the 24k budget.
-    expect(approximateTokens(`${call.systemPrompt}${prompt}`)).toBeLessThanOrEqual(
-      DM_PROMPT_TOKEN_BUDGET,
-    );
+    // The whole prompt stays within the 24k budget.
+    expect(approximateTokens(prompt)).toBeLessThanOrEqual(DM_PROMPT_TOKEN_BUDGET);
     // The cut trips the loud client-side alarm (counts only, no prompt text).
     expect(logger.warn).toHaveBeenCalledWith(
       '[AIService] Prompt budget guard tripped',

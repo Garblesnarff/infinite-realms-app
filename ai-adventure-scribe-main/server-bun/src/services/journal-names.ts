@@ -48,6 +48,12 @@ export function nameKey(name: string): string {
 
 const bare = (name: string): string => name.trim().replace(/^the\s+/iu, '');
 
+/** A way leads somewhere else: "The Sunken Temple road" is not the Temple. */
+const WAY_AFTER = new RegExp(
+  `^(?:['\u2019]s)?\\s+(?:path|road|trail|bridge)s?(?![\\p{L}\\p{M}\\p{N}])`,
+  'iu',
+);
+
 /** A row or a label without opening quotes and without a leading "The". */
 const rowText = (content: string): string => bare(content.trim().replace(/^[\u201C"'*_]+/, ''));
 
@@ -65,11 +71,50 @@ function namePattern(name: string): string {
 
 const WORD_END = `(?![\\p{L}\\p{M}\\p{N}])`;
 
+/** What one name needs for matching, worked out once: a Journal asks for it for every row. */
+interface NameForm {
+  /** The letters a match must begin with: the first word, up to any apostrophe. */
+  opening: string;
+  letter: string;
+  pattern: string;
+  leading: Map<string, RegExp>;
+  anywhere: RegExp | null;
+}
+
+const ascii = (letter: string): boolean => letter !== '' && letter.charCodeAt(0) < 128;
+
+const forms = new Map<string, NameForm>();
+function formOf(name: string): NameForm {
+  let form = forms.get(name);
+  if (!form) {
+    if (forms.size > 5000) forms.clear();
+    const opening = bare(name).split(/[\s\u2010-\u2015'\u2019-]/u)[0];
+    form = {
+      opening,
+      letter: opening.charAt(0).toLowerCase(),
+      pattern: namePattern(name),
+      leading: new Map(),
+      anywhere: null,
+    };
+    forms.set(name, form);
+  }
+  return form;
+}
+
 /** What follows `name` when `text` leads with it, or null. */
 function after(text: string, name: string, flags: string): string | null {
-  const pattern = namePattern(name);
-  if (!pattern) return null;
-  const match = text.match(new RegExp(`^${pattern}${WORD_END}`, flags));
+  const form = formOf(name);
+  // Most rows do not start with the name: the first letter settles that without a pattern.
+  // Only for ASCII: other letters can match under `i` without sharing a lower case.
+  const head = text.charAt(0);
+  const plain = ascii(head) && ascii(form.letter);
+  if (!form.pattern || (plain && head.toLowerCase() !== form.letter)) return null;
+  let regex = form.leading.get(flags);
+  if (!regex) {
+    regex = new RegExp(`^${form.pattern}${WORD_END}`, flags);
+    form.leading.set(flags, regex);
+  }
+  const match = text.match(regex);
   return match ? text.slice(match[0].length) : null;
 }
 
@@ -78,12 +123,27 @@ function after(text: string, name: string, flags: string): string | null {
  * possessive is not holding it: "Zdena's Pastry Stall" is Zdena's own.
  */
 function heldByOthers(word: string, own: string, names: string[]): boolean {
-  const lower = word.toLocaleLowerCase();
-  return names.some(
-    (other) =>
-      nameKey(other) !== nameKey(own) &&
-      (other.match(WORD) ?? []).some((held) => held.toLocaleLowerCase() === lower),
-  );
+  const holders = holdersOf(names).get(word.toLocaleLowerCase());
+  if (!holders) return false;
+  return holders.size > 1 || !holders.has(nameKey(own));
+}
+
+/** Each word of a list of names, with the names that hold it; built once per list. */
+const wordIndexes = new WeakMap<string[], Map<string, Set<string>>>();
+function holdersOf(names: string[]): Map<string, Set<string>> {
+  let index = wordIndexes.get(names);
+  if (!index) {
+    index = new Map();
+    for (const name of names) {
+      const key = nameKey(name);
+      for (const word of name.match(WORD) ?? []) {
+        const lower = word.toLocaleLowerCase();
+        index.set(lower, (index.get(lower) ?? new Set()).add(key));
+      }
+    }
+    wordIndexes.set(names, index);
+  }
+  return index;
 }
 
 const PIECE_AFTER = new RegExp(`^(?:['\u2019]s)?\\s+${PIECE}${WORD_END}`, 'iu');
@@ -104,14 +164,16 @@ export function placeOfRow(
   if (ofPiece) text = text.slice(ofPiece[0].length);
 
   const goesOn = (rest: string): boolean => PIECE_AFTER.test(rest) || endsLeadingName(rest);
-  // The longest name that leads the row decides, shown or not.
+  // The longest name that leads the row decides, shown or not. Any word may follow it, except
+  // a way, and "of", which makes another name ("The Gate of Basalt" is not "The Gate").
   const whole = allNames
-    .filter((name) => {
-      const rest = after(text, name, 'iu');
-      return rest !== null && goesOn(rest);
-    })
+    .filter((name) => after(text, name, 'iu') !== null)
     .sort((a, b) => nameKey(b).length - nameKey(a).length)[0];
-  if (whole) return shown.find((place) => nameKey(place.name) === nameKey(whole)) ?? null;
+  if (whole) {
+    const rest = after(text, whole, 'iu')!;
+    if (WAY_AFTER.test(rest) || /^\s+of(?![\p{L}\p{M}\p{N}])/iu.test(rest)) return null;
+    return shown.find((place) => nameKey(place.name) === nameKey(whole)) ?? null;
+  }
 
   const byHead = shown.filter((place) => {
     const words = wordsOf(bare(place.name));
@@ -218,12 +280,12 @@ const VERB_NEXT = new RegExp(`^\\s+(${[...PERSON_VERBS].join('|')})${WORD_END}`,
  */
 export function proseNames(text: string, person: JournalPerson): boolean {
   return [...person.names, ...person.parts].some((name) => {
-    const pattern = namePattern(name);
-    if (!pattern) return false;
+    // Most messages do not hold the name at all.
+    const form = formOf(name);
+    if (!form.pattern || !text.includes(form.opening)) return false;
+    form.anywhere ??= new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${form.pattern}${WORD_END}`, 'gu');
     const single = wordsOf(bare(name)).length === 1;
-    for (const match of text.matchAll(
-      new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${pattern}${WORD_END}`, 'gu'),
-    )) {
+    for (const match of text.matchAll(form.anywhere)) {
       const before = text.slice(0, match.index);
       const rest = text.slice(match.index + match[0].length);
       const part = person.parts.includes(name);

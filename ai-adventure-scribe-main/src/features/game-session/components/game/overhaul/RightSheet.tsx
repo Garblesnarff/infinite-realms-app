@@ -14,12 +14,14 @@ import {
   IRThumb,
 } from '@/components/ui/ir-primitives';
 import { useCampaign } from '@/contexts/CampaignContext';
+import { LevelUpButton } from '@/features/character/components/LevelUpButton';
 import { ResourceSection } from '@/features/character/components/sheet/sections/class-feature-tracker/ResourceSection';
+import { INSPIRATION_HELP } from '@/features/game-session/components/game/InspirationCoin';
 import { MISSING_ARMOR_CLASS_LABEL } from '@/utils/character/character-sheet-armor-class';
 import { formatCharacterSheetHitPoints } from '@/utils/character/character-sheet-hit-points';
 import { CompanionPartyStrip } from '@/webmcp/CompanionPartyStrip';
 
-const SheetHeader: React.FC<{ c: CharacterSheetVM }> = ({ c }) => {
+const SheetHeader: React.FC<{ c: CharacterSheetVM; isInCombat: boolean }> = ({ c, isInCombat }) => {
   const { state } = useCampaign();
   const mode = state.campaign?.id
     ? localStorage.getItem(`game:levelingMode:${state.campaign.id}`)
@@ -47,6 +49,18 @@ const SheetHeader: React.FC<{ c: CharacterSheetVM }> = ({ c }) => {
             <p className="mt-1 text-right ir-text-min text-muted-foreground">
               {c.xpCurrent.toLocaleString()} / {c.xpMax.toLocaleString()} XP
             </p>
+            {c.levelUpCharacterId && !isInCombat && (
+              <>
+                <p className="mt-2 ir-text-min text-foreground/90">
+                  You have the XP for level {c.level + 1}.
+                </p>
+                <LevelUpButton
+                  characterId={c.levelUpCharacterId}
+                  newLevel={c.level + 1}
+                  choicesLater={Boolean(c.levelUpOwesChoice)}
+                />
+              </>
+            )}
           </div>
         )}
       </div>
@@ -360,9 +374,11 @@ export const RightSheet: React.FC<{
 }) => (
   <div tabIndex={-1} className="flex h-full flex-col gap-3 overflow-y-auto pr-1 outline-none">
     <CastingDock />
-    <SheetHeader c={c} />
+    <SheetHeader c={c} isInCombat={isInCombat} />
     {sessionId ? <CompanionPartyStrip sessionId={sessionId} /> : null}
     <CoreStats c={c} />
+    {/* #2136: the header coin says this only in a tooltip. */}
+    <p className="shrink-0 px-1 ir-text-min text-muted-foreground">{INSPIRATION_HELP}</p>
     <AbilityScores c={c} />
     {c.features && c.features.length > 0 && (
       <IRPanel>
@@ -490,7 +506,8 @@ export const RightSheet: React.FC<{
             <div className="mb-1.5 flex items-center justify-between border-b border-white/5 pb-1.5 ir-text-min">
               {c.gold != null && (
                 <span className="font-semibold text-infinite-gold">
-                  Gold {c.gold.toLocaleString()} gp
+                  {/* #2136: one text node, so a reader never gets "Gold0gp". */}
+                  {`Gold ${c.gold.toLocaleString()} gp`}
                 </span>
               )}
               {c.carriedWeight != null && (

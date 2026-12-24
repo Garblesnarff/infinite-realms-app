@@ -67,12 +67,6 @@ export interface LoreRenderOptions {
    */
   entitiesOnly?: boolean;
   /**
-   * #352: leave the setting, darkness rule, creative direction and world rules out of the
-   * output, for a caller that sends `renderCampaignSetting` in the system block. Budgets and
-   * entity selection are charged as if they were still here, so the same cards are chosen.
-   */
-  settingInSystem?: boolean;
-  /**
    * #352: keep only the scene's entities (plus their handouts) and roster the
    * rest — skip the relevance-ranked fill. For the scene-stable lore section,
    * which must stay small and byte-stable per scene.
@@ -316,18 +310,15 @@ ${playerName} is the player — the person whose messages you are answering. In 
 `;
 }
 
-function renderCanonicalSetting(lore: StarterCampaignLore): string {
-  return `
+function renderLoreHead(lore: StarterCampaignLore): string {
+  let head = `
+<starter_campaign_lore>
 <canonical_setting>
 TITLE: ${lore.title}
 PREMISE: ${lore.premise}
 OVERVIEW: ${lore.overviewText}
-</canonical_setting>`;
-}
-
-/** Darkness rule, creative direction and world rules: authored text, fixed for the session. */
-function renderWorldDirection(lore: StarterCampaignLore): string {
-  let direction = `
+</canonical_setting>
+${playerIdentityBlock(lore.playerCharacterName)}
 <darkness_rule>
 No one sees in total darkness without a light source or darkvision. The character block's "Sight:" line says whether the player has darkvision and its range (60 ft, or 120 ft for superior darkvision); within that range, dim light counts as bright light and darkness as dim light, in shades of gray. Without darkvision and without light, narrate only sound, touch and smell.
 </darkness_rule>
@@ -336,7 +327,7 @@ ${lore.creativeBrief}
 </creative_direction>`;
 
   if (lore.rules.length > 0) {
-    direction += `
+    head += `
 <world_rules>
 These rules govern how the world responds to player actions:
 ${lore.rules
@@ -344,16 +335,7 @@ ${lore.rules
   .join('\n')}
 </world_rules>`;
   }
-  return direction;
-}
-
-/** With `settingInSystem`, only the player identity: the rest travels in the system block. */
-function renderLoreHead(lore: StarterCampaignLore, settingInSystem: boolean): string {
-  const identity = playerIdentityBlock(lore.playerCharacterName);
-  if (settingInSystem) return `\n<starter_campaign_lore>${identity && `\n${identity}`}`;
-  return `
-<starter_campaign_lore>${renderCanonicalSetting(lore)}
-${identity}${renderWorldDirection(lore)}`;
+  return head;
 }
 
 function renderLoreTail(): string {
@@ -602,7 +584,7 @@ export class CampaignContextPrompts {
     lore: StarterCampaignLore,
     options: LoreRenderOptions = {},
   ): LoreRenderResult {
-    const head = renderLoreHead(lore, false);
+    const head = renderLoreHead(lore);
     const tail = renderLoreTail();
 
     const units: { entity: CampaignChunk; sectionType: LoreSectionType; order: number }[] = [];
@@ -804,10 +786,7 @@ export class CampaignContextPrompts {
     // setting head, adherence tail or assets (those live in the scene section).
     const section = options.entitiesOnly
       ? entitiesSection
-      : (options.settingInSystem ? renderLoreHead(lore, true) : head) +
-        entitiesSection +
-        tail +
-        assetsSection;
+      : head + entitiesSection + tail + assetsSection;
     const sectionTokens = approximateTokens(section);
     return {
       section,
@@ -817,16 +796,6 @@ export class CampaignContextPrompts {
       droppedEntities: units.length - kept.length,
       keptEntityNames: kept.map((unit) => (unit.entity.entityName || '').toLowerCase()),
     };
-  }
-
-  /**
-   * #352: the fixed part of the lore head, for the system block ahead of the cache marker.
-   * Authored campaign text only: nothing the player wrote may enter the system block.
-   */
-  public static renderCampaignSetting(lore: StarterCampaignLore): string {
-    return `
-<starter_campaign_lore>${renderCanonicalSetting(lore)}${renderWorldDirection(lore)}
-</starter_campaign_lore>`;
   }
 
   public static async buildStarterCampaignLoreSection(

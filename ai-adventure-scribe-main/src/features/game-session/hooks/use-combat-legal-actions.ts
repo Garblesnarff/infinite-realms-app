@@ -17,6 +17,7 @@ import { executeAoECombatAction as sendAoECombatAction } from '@/services/combat
 import {
   combatBoundaryFromResult,
   endedReasonFromResult,
+  endingHasOwnScreen,
   resultCarriesPersistedPlayerRow,
 } from '@/services/combat/combat-action-boundary';
 import {
@@ -180,12 +181,6 @@ async function sendEngineNotice(
   }
 }
 
-/** A lost fight has its own end screen, which tells the end. */
-const ENDINGS_WITH_OWN_SCREEN: ReadonlySet<string> = new Set([
-  'party_defeated',
-  'death_save_failed',
-]);
-
 /**
  * #2133: any call an action makes can end the fight: the blow, the flee, or a creature's turn after
  * it. Wraps the calls, notes the first ending, and announces it once with the engine's end line.
@@ -207,7 +202,7 @@ function createFightEndWatch(onFightEnded: ((endLine: string) => void) | undefin
       return value;
     },
     announce: () => {
-      if (!reason || ENDINGS_WITH_OWN_SCREEN.has(reason)) return;
+      if (!reason || endingHasOwnScreen(reason)) return;
       const endLine = formatCombatEndLine(reason);
       reason = null;
       if (endLine) onFightEnded?.(endLine);
@@ -224,6 +219,8 @@ export function useCombatLegalActions(input: {
   onSendText: (text: string) => Promise<void>;
   /** #2133: an action here ended the fight. Gets the engine's end line, once. */
   onFightEnded?: (endLine: string) => void;
+  /** #2178: the DM still tells an earlier turn, and its reply takes over the lines on screen. */
+  turnInFlight?: boolean;
 }): {
   actorId?: string;
   actions: LegalAction[];
@@ -400,7 +397,7 @@ export function useCombatLegalActions(input: {
       }
       setError(null);
       // #144: a button is the player's next move too.
-      clearEngineLinesPreview();
+      if (!input.turnInFlight) clearEngineLinesPreview();
       // The refresh cycle starts with the dispatch: every path below re-fetches
       // legal actions in the finally, and the combat-state update in between can
       // commit while the fetch has not started yet (#118).
@@ -1118,7 +1115,7 @@ export function useCombatLegalActions(input: {
     const fightEnd = createFightEndWatch(input.onFightEnded);
     try {
       setError(null);
-      clearEngineLinesPreview();
+      if (!input.turnInFlight) clearEngineLinesPreview();
       await fightEnd.watch(
         sendCombatIntent(
           encounter.id,

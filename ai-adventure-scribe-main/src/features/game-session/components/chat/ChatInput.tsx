@@ -90,13 +90,50 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
 
   // An option click replaces the composer text and focuses it (#760). The player
   // still sends with Send or Enter. A later edit is left alone.
+  // A draft that asks for a send (#2179, "Travel here") goes now and leaves typed text alone.
+  // While the composer cannot send, it waits in the box like any other draft.
+  const travelInFlightRef = useRef(false);
+  // A send request staged before this composer existed (the dying panel stood in its place) is
+  // old: it is dropped, never sent.
+  const staleSendRef = useRef(draft?.send ? draft : null);
   useEffect(() => {
     if (!draft) return;
-    setInput(draft.text);
+    if (draft === staleSendRef.current) {
+      clearDraft?.();
+      return;
+    }
+    // The travel line goes under anything the player has typed, never over it.
+    const addToBox = (): void =>
+      setInput((typed) => {
+        if (!typed.trim()) return draft.text;
+        return typed.endsWith(draft.text) ? typed : `${typed}\n${draft.text}`;
+      });
+    // A send request is used one time: a remount must not send a draft that waited in the box.
+    if (draft.send) clearDraft?.();
+    if (draft.send && !isDisabled && draft.text.length <= PLAYER_INPUT_MAX_CHARS) {
+      if (travelInFlightRef.current) return;
+      travelInFlightRef.current = true;
+      savePendingInput(draft.text);
+      void (async (): Promise<void> => {
+        try {
+          await onSendMessage(draft.text);
+          if (!isSessionEnded()) clearPendingInput();
+        } catch {
+          addToBox();
+        } finally {
+          travelInFlightRef.current = false;
+        }
+      })();
+      return;
+    }
+    if (draft.send) addToBox();
+    else setInput(draft.text);
+    // Only a new draft acts: a later change of the composer's state must not send an old one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft]);
 
   useEffect(() => {
-    if (!draft || input !== draft.text) return;
+    if (!draft || (draft.send ? !input.endsWith(draft.text) : input !== draft.text)) return;
     const field = textareaRef.current;
     if (!field) return;
     field.focus();

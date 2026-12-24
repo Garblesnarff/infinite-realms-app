@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'bun:test';
 
-import { namesOtherListedPlace } from '../story-map-missing-place.js';
+import { namesOtherListedPlace, namesUnlistedPlace } from '../story-map-missing-place.js';
 import {
   storyMapPromptBlock,
   type MapEdge,
@@ -89,5 +89,25 @@ describe('#2100 namesOtherListedPlace', () => {
     const block = storyMapPromptBlock([], [], at());
     expect(namesOtherListedPlace(block, 'You reach the Boundary Stones.')).toBe(false);
     expect(namesOtherListedPlace('', 'You reach the Boundary Stones.')).toBe(false);
+  });
+});
+
+describe('#2100 namesUnlistedPlace', () => {
+  const ALL = [...PLACES.map((p) => p.name), 'The Forge', 'Batsto Village'];
+  const unlisted = (narration: string): boolean => namesUnlistedPlace(MANOR, narration, ALL);
+
+  it.each([
+    ['a map place the block does not list', 'Smoke rises over Batsto Village.', true],
+    ['only listed places', 'You walk from the Old Leeds Manor to the Boundary Stones.', false],
+    ['one listed and one not', "The Sawyer's Inn and the Forge glow.", true],
+    ['part of a name', 'A village of batsmen.', false],
+    ['an empty narration', '', false],
+    ['a very long narration', `${'You walk. '.repeat(5000)}Batsto Village.`, true],
+  ])('%s', (_label, narration, expected) => {
+    expect(unlisted(narration)).toBe(expected);
+  });
+
+  it('a listed longer name is not also an unlisted shorter one', () => {
+    expect(namesUnlistedPlace(MANOR, 'The Old Leeds Manor is dark.', ['Old Leeds'])).toBe(false);
   });
 });

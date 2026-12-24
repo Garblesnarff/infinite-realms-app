@@ -96,7 +96,7 @@ export function buildFoes(input: {
   index: CampaignMonsterIndex;
   declared: DeclaredCreature[];
   difficulty: EncounterDifficulty | null;
-  /** Leave out to seat the declared count as it was before the solo cap (#2083). */
+  /** Pass false to seat the declared count as it was before the solo cap (#2083). */
   soloCap?: boolean;
 }): Foe[] {
   const inputs: Array<{ name: string; characterId?: string | null }> = [

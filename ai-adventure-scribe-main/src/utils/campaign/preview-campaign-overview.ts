@@ -25,12 +25,26 @@ export function previewCampaignOverview(
   const [firstSection = '', ...rest] = sections;
   const first = withoutBibleHeader(firstSection, options.keepCorePremise === true);
 
-  const plain = hasProse(first)
-    ? toPlainText(first)
-    : laterStory(rest, options.keepCorePremise === true);
+  const plain = withoutRepeats(
+    hasProse(first) ? toPlainText(first) : laterStory(rest, options.keepCorePremise === true),
+  );
 
   if (plain.length <= limit) return plain;
   return `${plain.slice(0, limit).trim()}...`;
+}
+
+/** Each paragraph one time (#2083). Two that differ only in spaces or line breaks are one. */
+function withoutRepeats(text: string): string {
+  const seen = new Set<string>();
+  return text
+    .split(/\n[ \t]*\n/)
+    .filter((paragraph) => {
+      const key = paragraph.replace(/\s+/g, ' ').trim();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .join('\n\n');
 }
 
 // The labels the ingest (tools/lore-keeper-ingest/src/parser.ts) reads from the bible's header.
@@ -107,12 +121,17 @@ function laterStory(sections: string[], keepCorePremise: boolean): string {
  * line ends, and a title with no blank line after it is read as one.
  */
 function withoutBibleHeader(section: string, keepCorePremise: boolean): string {
-  const text = section.replace(/\r\n?/g, '\n').replace(/^(#\s+.*)\n(?=\S)/m, '$1\n\n');
+  const text = section
+    .replace(/\r\n?/g, '\n')
+    .replace(/^(#\s+.*)\n(?=\S)/m, '$1\n\n')
+    // A rule ends the block above it, blank line or not.
+    .replace(HORIZONTAL_RULE, '\n$&\n');
   const blocks = text.split(/\n[ \t]*\n/);
   let seenTitle = false;
   let afterTitle = false;
   const kept = blocks.flatMap((block, index) => {
-    const lines = block.split('\n').filter((line) => line.trim() !== '');
+    // A "---" rule closes a header with or without a blank line. It is never story.
+    const lines = block.split('\n').filter((line) => line.trim() !== '' && !isRuleLine(line));
     if (lines.length === 0) return [block];
     if (!seenTitle && lines.length === 1 && /^#\s+/.test(lines[0])) {
       seenTitle = true;
