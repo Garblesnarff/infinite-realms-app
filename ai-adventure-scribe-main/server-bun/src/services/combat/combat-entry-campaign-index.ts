@@ -1,11 +1,36 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 
 import { emptyCampaignMonsterIndex, type CampaignMonsterIndex } from './campaign-monster-index.js';
-import {
-  normalizeEncounterDifficulty,
-  type EncounterContext,
-} from './encounter-sizing.js';
+import { normalizeEncounterDifficulty, type EncounterContext } from './encounter-sizing.js';
 import { logger } from '../../lib/logger.js';
+
+/**
+ * The hero plus active companions: the same player characters `startCombat` seats. Unknown on a
+ * failed read, so the solo cap (#2083) never trims a party it could not count.
+ */
+async function sessionPartySize(sessionId: string): Promise<number | undefined> {
+  try {
+    const { isCompanionsEnabled } = await import('../../lib/companion-feature.js');
+    if (!isCompanionsEnabled()) return 1;
+    const [{ db }, schema] = await Promise.all([
+      import('../../../../db/client.js'),
+      import('../../../../db/schema/index.js'),
+    ]);
+    const companions = await db
+      .select({ characterId: schema.sessionCompanions.characterId })
+      .from(schema.sessionCompanions)
+      .where(
+        and(
+          eq(schema.sessionCompanions.sessionId, sessionId),
+          eq(schema.sessionCompanions.status, 'active'),
+        ),
+      );
+    return 1 + companions.length;
+  } catch (error) {
+    logger.warn({ msg: 'COMBAT_ENTRY_PARTY_SIZE_UNAVAILABLE', sessionId, error });
+    return undefined;
+  }
+}
 
 /**
  * The authored creatures of the campaign a session was started from.
@@ -77,7 +102,12 @@ export async function loadSessionEncounterContext(
       });
     }
 
-    return { difficulty: normalizeEncounterDifficulty(difficultyRaw), difficultyRaw, index };
+    return {
+      difficulty: normalizeEncounterDifficulty(difficultyRaw),
+      difficultyRaw,
+      index,
+      partySize: await sessionPartySize(sessionId),
+    };
   } catch (error) {
     logger.warn({ msg: 'COMBAT_ENTRY_CAMPAIGN_INDEX_UNAVAILABLE', sessionId, error });
     return { difficulty: null, difficultyRaw: null, index: emptyCampaignMonsterIndex('') };

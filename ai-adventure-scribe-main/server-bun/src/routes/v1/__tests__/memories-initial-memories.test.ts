@@ -52,6 +52,9 @@ mock.module('../../../lib/logger.js', () => ({
 mock.module('../../../services/story-map/story-map-service.js', () => ({
   loadVisitedPlaces: async () => [],
 }));
+mock.module('../../../services/journal-people.js', () => ({
+  loadJournalNames: async () => ({ entries: new Map(), people: [] }),
+}));
 
 const inserted: Array<Array<Record<string, unknown>>> = [];
 mock.module('../../../services/memory-service.js', () => ({

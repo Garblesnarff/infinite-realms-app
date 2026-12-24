@@ -992,6 +992,11 @@ export class AIService {
     inFlight.set(key, { ts: now, promise: p });
     // A cancelled call must not answer a retry of the same message inside the dedupe window.
     if (params.signal) p.catch(() => inFlight.delete(key));
+    // Nor may a blank answer: the player's Retry would get the same blank back (#2134).
+    p.then(
+      (reply) => !reply.text?.trim() && inFlight.delete(key),
+      () => undefined,
+    );
     return trackDmWait(p);
   }
 
