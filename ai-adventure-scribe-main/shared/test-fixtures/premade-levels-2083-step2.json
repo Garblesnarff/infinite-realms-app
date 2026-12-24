@@ -136,6 +136,7 @@
           "weight": 0
         }
       ],
+      "gold_pieces": 10,
       "inventory_items": [
         {
           "name": "bottle of black ink",
@@ -301,6 +302,7 @@
           "weight": 0
         }
       ],
+      "gold_pieces": 10,
       "inventory_items": [
         {
           "name": "artisan's tools",
@@ -480,6 +482,7 @@
           "weight": 0
         }
       ],
+      "gold_pieces": 5,
       "inventory_items": [
         {
           "name": "druidic focus",
@@ -662,6 +665,7 @@
           "weight": 0
         }
       ],
+      "gold_pieces": 10,
       "inventory_items": [
         {
           "name": "map of your home city",
@@ -792,7 +796,8 @@
           "quantity": 1,
           "equipped": false
         }
-      ]
+      ],
+      "gold_pieces": 15
     }
   },
   {
@@ -934,6 +939,7 @@
           "weight": 0
         }
       ],
+      "gold_pieces": 15,
       "inventory_items": [
         {
           "name": "arcane focus",
@@ -1124,6 +1130,7 @@
           "equipped": false
         }
       ],
+      "gold_pieces": 10,
       "inventory_items": [
         {
           "name": "ink and quill",
@@ -1279,6 +1286,7 @@
           "equipped": false
         }
       ],
+      "gold_pieces": 15,
       "inventory_items": [
         {
           "name": "hand bell",
@@ -1429,6 +1437,7 @@
           "equipped": false
         }
       ],
+      "gold_pieces": 10,
       "inventory_items": [
         {
           "name": "iron slag talisman",
@@ -1572,6 +1581,7 @@
           "equipped": false
         }
       ],
+      "gold_pieces": 15,
       "inventory_items": [
         {
           "name": "copper still coil",
@@ -1715,7 +1725,8 @@
           "quantity": 1,
           "equipped": false
         }
-      ]
+      ],
+      "gold_pieces": 10
     }
   }
 ]
