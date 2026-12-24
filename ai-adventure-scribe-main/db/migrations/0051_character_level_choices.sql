@@ -36,7 +36,9 @@ JOIN (VALUES
   ('Paladin', ARRAY[4,8,12,16,19]), ('Ranger', ARRAY[4,8,12,16,19]),
   ('Rogue', ARRAY[4,8,10,12,16,19]), ('Sorcerer', ARRAY[4,8,12,16,19]),
   ('Warlock', ARRAY[4,8,12,16,19]), ('Wizard', ARRAY[4,8,12,16,19])
-) AS cls("name", "levels") ON lower(btrim(c."class")) = lower(cls."name")
+) AS cls("name", "levels") 
+  -- The same match as findSrdClass in shared/srd-class-data.ts.
+  ON regexp_replace(lower(c."class"), '[^a-z0-9]', '', 'g') = lower(cls."name")
 CROSS JOIN LATERAL unnest(cls."levels") AS asi("lvl")
 WHERE c."level" >= asi."lvl"
   AND (

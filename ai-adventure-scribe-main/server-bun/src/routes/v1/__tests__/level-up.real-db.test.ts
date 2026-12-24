@@ -438,6 +438,8 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     await db.update(characters).set({ origin: 'starter' }).where(eq(characters.id, oldPremade));
     // An import has no features from creation, then a level-up gave level 10.
     await levelTo(oldPremade, 10);
+    // Stored class names are not all clean; the code still reads this one as Rogue.
+    await db.update(characters).set({ class: 'rogue ' }).where(eq(characters.id, oldPremade));
     for (const id of ids) {
       await db.delete(characterLevelChoices).where(eq(characterLevelChoices.characterId, id));
     }
