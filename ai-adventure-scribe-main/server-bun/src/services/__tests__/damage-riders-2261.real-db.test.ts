@@ -40,6 +40,7 @@ mock.module('../../lib/auth.js', () => ({
 
 const { createRequestPipelineApp } = await importWithRealDb(() => import('../../http-pipeline.js'));
 const { intentRoutes } = await importWithRealDb(() => import('../../routes/v1/combat/intents.js'));
+const { charactersRoutes } = await importWithRealDb(() => import('../../routes/v1/characters.js'));
 const { CombatEncounterService } = await importWithRealDb(
   () => import('../combat/combat-encounter-service.js'),
 );
@@ -47,7 +48,9 @@ const { CombatHPService } = await importWithRealDb(() => import('../combat-hp-se
 const { RestService } = await importWithRealDb(() => import('../rest-service.js'));
 
 const app = hasRealDb
-  ? createRequestPipelineApp().use(new Elysia({ prefix: '/v1/combat' }).use(intentRoutes))
+  ? createRequestPipelineApp()
+      .use(new Elysia({ prefix: '/v1/combat' }).use(intentRoutes))
+      .use(charactersRoutes)
   : null;
 
 interface Hero {
@@ -71,7 +74,7 @@ const evoker = (level: number): Hero => ({ class: 'Wizard', level, subclass: EVO
 
 describeWithDb('class features on a damage roll (#2261)', () => {
   const db = hasRealDb ? realDb() : (null as never);
-  const seats = { hero: '', foe: '', friend: '' };
+  const seats = { hero: '', foe: '', friend: '', ghast: '' };
   let campaignId: string;
   let characterId: string;
   let sessionId: string;
@@ -141,7 +144,7 @@ describeWithDb('class features on a damage roll (#2261)', () => {
       )
       .returning({ id: combatParticipants.id, turnOrder: combatParticipants.turnOrder });
     const seat = (turnOrder: number): string => rows.find((row) => row.turnOrder === turnOrder)!.id;
-    Object.assign(seats, { hero: seat(0), foe: seat(1), friend: seat(2) });
+    Object.assign(seats, { hero: seat(0), foe: seat(1), friend: seat(2), ghast: seat(3) });
     await db
       .insert(combatParticipantStatus)
       .values(
@@ -320,6 +323,52 @@ describeWithDb('class features on a damage roll (#2261)', () => {
       "Vex keeps 12 temporary hit points (Dark One's Blessing gives 8).",
     );
     expect(await temporaryHitPoints()).toEqual({ seat: 12, sheet: 12 });
+  });
+
+  test('two kills with one spell: one gain, and the second line says he keeps it', async () => {
+    await hero(fiend(5));
+    let results: any[] = [];
+    for (let seed = 1; seed <= 40; seed += 1) {
+      await vitals(seats.hero, 30, 0);
+      await db
+        .update(characterStats)
+        .set({ temporaryHitPoints: 0 })
+        .where(eq(characterStats.characterId, characterId));
+      await vitals(seats.foe, 1);
+      await vitals(seats.ghast, 1);
+      setRngSeed(seed);
+      ({ results } = await act({
+        type: 'spell',
+        targetIds: [seats.foe, seats.ghast],
+        spellId: 'acid-splash',
+        spellName: 'Acid Splash',
+      }));
+      if (results.every((result) => result.targetNewHp === 0)) break;
+    }
+    await vitals(seats.ghast, 30);
+    expect(results.map((result) => result.featureLine).sort()).toEqual([
+      "Vex gains 8 temporary hit points (Dark One's Blessing).",
+      "Vex keeps 8 temporary hit points (Dark One's Blessing gives 8).",
+    ]);
+    expect(await temporaryHitPoints()).toEqual({ seat: 8, sheet: 8 });
+  });
+
+  test('temporary hit points typed on the sheet in a fight go on the seat and the sheet', async () => {
+    const type = async (amount: number): Promise<number> => {
+      const response = await app!.handle(
+        new Request(`http://localhost/v1/characters/${characterId}/temp-hp`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${userId}` },
+          body: JSON.stringify({ amount }),
+        }),
+      );
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { temporaryHitPoints: number }).temporaryHitPoints;
+    };
+    expect(await type(10)).toBe(10);
+    expect(await temporaryHitPoints()).toEqual({ seat: 10, sheet: 10 });
+    expect(await type(4)).toBe(10);
+    expect(await temporaryHitPoints()).toEqual({ seat: 10, sheet: 10 });
   });
 
   test('a foe that stays up gives nothing', async () => {

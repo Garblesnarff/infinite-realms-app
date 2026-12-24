@@ -18,7 +18,7 @@
  * @module server/services/combat-hp-service
  */
 
-import { and, desc, eq, exists, or, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, lt, or, sql } from 'drizzle-orm';
 
 import { CharacterVitalsService } from './character-vitals-service.js';
 import {
@@ -669,8 +669,7 @@ export class CombatHPService {
   }
 
   /**
-   * #2261: the grant goes on the seat and on the sheet. The blow that earns it is often the last
-   * one of the fight, so no later damage write would carry it to the sheet.
+   * #2261: temporary hit points for the source, when he holds Dark One's Blessing.
    */
   private static async grantDarkOnesBlessing(
     sourceParticipantId: string,
@@ -683,10 +682,9 @@ export class CombatHPService {
       await import('./combat/dark-ones-blessing.js');
     const blessing = await darkOnesBlessingFor(sourceParticipantId, targetParticipantId);
     if (!blessing) return undefined;
-    const { characterId, name, hitPoints } = blessing;
-    const { oldTempHp } = await this.setTempHP(sourceParticipantId, encounterId, hitPoints, userId);
-    await CharacterVitalsService.setTemporaryHitPoints(characterId, userId, hitPoints);
-    return darkOnesBlessingLine(name, hitPoints, oldTempHp);
+    const { name, hitPoints } = blessing;
+    const held = await this.setTempHP(sourceParticipantId, encounterId, hitPoints, userId);
+    return darkOnesBlessingLine(name, hitPoints, held);
   }
 
   /**
@@ -751,56 +749,58 @@ export class CombatHPService {
   }
 
   /**
-   * Set temporary HP for a participant
-   * - Temp HP doesn't stack (always use higher value)
-   * - Temp HP doesn't add to current HP
+   * Give a participant temporary hit points. They do not add up: the higher number stays.
+   *
+   * Write-through, like damage and healing: a hero's sheet and seat are written together, so what
+   * he still holds at the end of the fight goes with him. The seat is raised in one conditional
+   * statement, not read and then written: the targets of one spell resolve in parallel inside one
+   * transaction, where a row lock does not make the second wait (#2261).
    */
   static async setTempHP(
     participantId: string,
     encounterId: string,
     tempHpAmount: number,
-    userId?: string,
-  ): Promise<{ participantId: string; oldTempHp: number; newTempHp: number }> {
+    userId: string,
+  ): Promise<{ participantId: string; newTempHp: number; raised: boolean }> {
     if (tempHpAmount < 0) {
       throw new ValidationError('Temporary HP amount must be non-negative', { tempHpAmount });
     }
 
     // ⚡ Bolt: Consolidated authorization and data retrieval into a single query.
-    const { status } = await getParticipantWithFullContext(participantId, encounterId, userId);
+    const { participant } = await getParticipantWithFullContext(participantId, encounterId, userId);
 
-    const oldTempHp = status.tempHp;
+    return db.transaction(async (tx) => {
+      // The sheet before the seat: the order in which damage locks them.
+      if (participant.characterId) {
+        await CharacterVitalsService.setTemporaryHitPoints(
+          participant.characterId,
+          userId,
+          tempHpAmount,
+          tx,
+        );
+      }
+      const seat = eq(combatParticipantStatus.participantId, participantId);
+      // 🛡️ Sentinel: Atomic update with ownership check
+      const [raised] = await tx
+        .update(combatParticipantStatus)
+        .set({ tempHp: tempHpAmount, updatedAt: new Date() })
+        .where(
+          and(
+            seat,
+            lt(combatParticipantStatus.tempHp, tempHpAmount),
+            this.getEncounterOwnershipFilter(participantId, encounterId, userId),
+          ),
+        )
+        .returning();
+      if (raised) return { participantId, newTempHp: tempHpAmount, raised: true };
 
-    // Temp HP doesn't stack - use higher value
-    const newTempHp = Math.max(oldTempHp, tempHpAmount);
-
-    // 🛡️ Sentinel: Atomic update with ownership check
-    //
-    // Not write-through. PR2 of #1826 covers the four paths that move hit points, and this is
-    // not one of them: temporary hit points granted in a fight are spent in that fight, and the
-    // next damage write mirrors whatever survives to the character record anyway.
-    const [updated] = await db
-      .update(combatParticipantStatus)
-      .set({
-        tempHp: newTempHp,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(combatParticipantStatus.participantId, participantId),
-          userId ? this.getEncounterOwnershipFilter(participantId, encounterId, userId) : sql`true`,
-        ),
-      )
-      .returning();
-
-    if (userId && !updated) {
-      throw new NotFoundError('Participant', participantId);
-    }
-
-    return {
-      participantId,
-      oldTempHp,
-      newTempHp,
-    };
+      const [held] = await tx
+        .select({ tempHp: combatParticipantStatus.tempHp })
+        .from(combatParticipantStatus)
+        .where(seat);
+      if (!held) throw new NotFoundError('Participant', participantId);
+      return { participantId, newTempHp: held.tempHp, raised: false };
+    });
   }
 
   /**

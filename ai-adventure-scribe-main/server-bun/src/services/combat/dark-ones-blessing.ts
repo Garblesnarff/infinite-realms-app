@@ -19,7 +19,7 @@ import { subclassLevelOf } from '../character/subclass-level.js';
 export async function darkOnesBlessingFor(
   sourceParticipantId: string,
   targetParticipantId: string,
-): Promise<{ characterId: string; name: string; hitPoints: number } | null> {
+): Promise<{ name: string; hitPoints: number } | null> {
   const [source] = await db
     .select({
       name: combatParticipants.name,
@@ -49,12 +49,16 @@ export async function darkOnesBlessingFor(
     .limit(1);
   if (!target || target.characterId) return null;
   if (nonHostileDisposition(target) && !isProvoked(target)) return null;
-  return { characterId: source.characterId, name: source.name, hitPoints };
+  return { name: source.name, hitPoints };
 }
 
-/** Temporary hit points do not add up: the line says when the hero keeps the higher number. */
-export function darkOnesBlessingLine(name: string, hitPoints: number, held: number): string {
-  return held >= hitPoints
-    ? `${name} keeps ${held} temporary hit points (${DARK_ONES_BLESSING} gives ${hitPoints}).`
-    : `${name} gains ${hitPoints} temporary hit points (${DARK_ONES_BLESSING}).`;
+/** Temporary hit points do not add up: the line says when the hero keeps what he has. */
+export function darkOnesBlessingLine(
+  name: string,
+  hitPoints: number,
+  held: { newTempHp: number; raised: boolean },
+): string {
+  return held.raised
+    ? `${name} gains ${hitPoints} temporary hit points (${DARK_ONES_BLESSING}).`
+    : `${name} keeps ${held.newTempHp} temporary hit points (${DARK_ONES_BLESSING} gives ${hitPoints}).`;
 }
