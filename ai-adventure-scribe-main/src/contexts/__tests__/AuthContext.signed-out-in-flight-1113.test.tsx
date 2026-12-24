@@ -141,7 +141,7 @@ describe('sign-out in another tab while this tab has auth work open (#1113)', ()
     persistSession({ access_token: jwt(180_000), refresh_token: 'old-refresh' });
     mount();
     await waitFor(() => expect(probe().signedIn).toBe(true));
-
+    await settle();
     signOutInOtherTab();
     await settle(62_000);
 
