@@ -1,6 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+import {
+  DM_FIGHT_DELIVERY_TOKEN,
+  DM_FIGHT_ENVELOPE,
+  DM_FIGHT_GAME_STATE,
+} from '../../../shared/test-fixtures/dm-fight-game-state';
 import { ContextBuilder } from '../ai/context-builder';
 import { processDMResponse } from '../ai/dm-response-processor';
 import { AIService } from '../ai-service';
@@ -122,6 +127,25 @@ describe('tactical context in the DM prompt', () => {
       expect(metrics.tactical).toBeGreaterThan(0);
       expect(metrics.scene_state).toBeGreaterThan(0);
       expect(lastPrompt()).toContain('the hall is flooded');
+    });
+  });
+
+  describe('one copy of the board (#352)', () => {
+    it('keeps the tactical text and the delivery token out of the game-state JSON', async () => {
+      await chat({
+        ...DM_FIGHT_GAME_STATE,
+        tacticalContext: TACTICAL_DIGEST,
+        tacticalDeliveryToken: DM_FIGHT_DELIVERY_TOKEN,
+      });
+
+      const prompt = lastPrompt();
+      expect(prompt).toContain(`<immutable_game_state>${DM_FIGHT_ENVELOPE}</immutable_game_state>`);
+      expect(prompt.split('ACTIVE sentient-glaze')).toHaveLength(2);
+      expect(prompt).not.toContain(DM_FIGHT_DELIVERY_TOKEN);
+      // The token is still confirmed to the server, in the request body.
+      expect(vi.mocked(llmApiClient.generateText).mock.calls.at(-1)![0]).toMatchObject({
+        tacticalDeliveryToken: DM_FIGHT_DELIVERY_TOKEN,
+      });
     });
   });
 

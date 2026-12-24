@@ -327,7 +327,7 @@ describe('DM request byte prefix between consecutive turns (#352)', () => {
 
       // The order around the cache marker: one marker, on the system block, then one user
       // message with its blocks in this order.
-      const { messages } = turns[5];
+      const { messages, full } = turns[5];
       expect(messages.map((m) => m.role)).toEqual(['system', 'user']);
       expect(messages[0].content).toHaveLength(1);
       expect(messages[0].content[0].cache_control).toEqual({ type: 'ephemeral' });
@@ -338,6 +338,14 @@ describe('DM request byte prefix between consecutive turns (#352)', () => {
       const positions = sent.map((tag) => user.lastIndexOf(block(user, tag)));
       expect(positions).toEqual([...positions].sort((a, b) => a - b));
       expect(sent).toContain('starter_campaign_lore');
+      expect(sent).toEqual(
+        combat
+          ? expect.arrayContaining(['tactical_context', 'immutable_game_state'])
+          : expect.arrayContaining(['immutable_game_state']),
+      );
+      // The tactical text is sent once, and the delivery token not at all (#352).
+      expect(full.split('the Wick-Eater misses')).toHaveLength(combat ? 2 : 1);
+      expect(full).not.toContain('00000000-0000-4000-8000-');
 
       // #352: the authored setting ends the system block, ahead of the marker, and is sent once.
       const setting = block(system, 'starter_campaign_lore');
