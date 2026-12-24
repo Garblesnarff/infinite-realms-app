@@ -84,7 +84,11 @@ import {
   getConfiguredOpenRouterModels,
 } from '../../services/llm-model-config.js';
 import { LLMProviderService, type LLMResponse } from '../../services/llm-provider-service.js';
-import { countPromptSections } from '../../services/prompt-section-counter.js';
+import {
+  CHARS_PER_TOKEN,
+  countPromptSections,
+  toLoggedTokens,
+} from '../../services/prompt-section-counter.js';
 import { normalizeDmPlace } from '../../services/story-map/story-map-rules.js';
 
 import type { CombatEntryPending } from '../../services/combat/combat-entry-gate.js';
@@ -261,7 +265,12 @@ function logPromptSections(
   try {
     const sections = countPromptSections(prompt, history);
     logger.info(
-      `[PromptSections] ${JSON.stringify({ sessionId: sessionId ?? null, dm, ...sections })}`,
+      `[PromptSections] ${JSON.stringify({
+        sessionId: sessionId ?? null,
+        dm,
+        ...sections,
+        chars_per_token: CHARS_PER_TOKEN,
+      })}`,
     );
   } catch (sectionsError) {
     logger.warn({ msg: 'PROMPT_SECTIONS_LOG_FAILED', error: sectionsError });
@@ -821,7 +830,22 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
                 : (Object.entries(loggedMetrics) as [string, number][])
                     .filter(([key]) => key !== 'canon_cut' && key !== 'history_below_floor')
                     .reduce<number>((sum, [, value]) => sum + value, 0);
-            const line = `[PromptMetrics] ${JSON.stringify({ ...loggedMetrics, total })}`;
+            // #352: the client counts four characters per token, which read about 40% low.
+            // Log-only: the client's own budget numbers are not touched.
+            const restated = Object.fromEntries(
+              Object.entries(loggedMetrics).map(([key, value]) => [
+                key,
+                key === 'canon_cut' || key === 'history_below_floor'
+                  ? value
+                  : toLoggedTokens(value),
+              ]),
+            );
+            const line = `[PromptMetrics] ${JSON.stringify({
+              ...restated,
+              total: toLoggedTokens(total),
+              chars_per_token: CHARS_PER_TOKEN,
+            })}`;
+            // The same turns warn as before: the threshold is 30,000 of the client's counts.
             if (total > 30_000) {
               logger.warn(line);
             } else {
