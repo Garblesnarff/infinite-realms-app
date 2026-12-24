@@ -56,7 +56,8 @@ export async function requestDeathSave(params: {
 
 /**
  * The saves this page started, by action id. They outlive the panel that started them, and a told
- * save stays, so a panel that mounts again on a board that has not caught up finds it.
+ * save stays, so a panel that mounts again on a board that has not caught up finds it. Nothing is
+ * dropped: a telling whose save is missing here would ask for a second die.
  */
 const turns = new Map<string, DeathSaveTurn>();
 
@@ -71,9 +72,6 @@ export function startDeathSaveTurn(params: {
   actorLabel: string;
   turnKey: string;
 }): DeathSaveTurn {
-  for (const [id, old] of turns) {
-    if (old.encounter.id !== params.encounter.id) turns.delete(id);
-  }
   const actionId = uuidv4();
   const turn: DeathSaveTurn = {
     actionId,
