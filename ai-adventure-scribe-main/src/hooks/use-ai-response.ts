@@ -85,6 +85,7 @@ import {
 } from '@/services/combat/player-roll-bridge';
 import { sheetCastSignal } from '@/services/combat/sheet-cast-progress';
 import { holdSaveCardBeforeDm } from '@/services/combat/sheet-cast-save-hold';
+import { followEngineRows } from '@/services/combat/told-rows';
 import { withoutUntoldLines, type UntoldTurn } from '@/services/combat/untold-turn';
 import { MemoryManager } from '@/services/memory-manager';
 import { SessionStateService } from '@/services/session-state-service';
@@ -151,6 +152,8 @@ export interface EnhancedChatMessage extends ChatMessage {
   localNotice?: string;
   /** Engine-authored notices with per-message persistence ownership. */
   localNotices?: LocalNotice[];
+  /** The row that the notices stand after. Not set when they came after the seating of a fight. */
+  noticesTellThroughRowId?: string;
   sceneSpec?: SceneSpec | null;
   /** The model was asked and sent no text (#2134). Other empty replies are empty on purpose. */
   dmSentNothing?: boolean;
@@ -498,6 +501,10 @@ export const useAIResponse = (): {
     ): Promise<EnhancedChatMessage> => {
       // #2133: this request took the fight's ending facts. If it fails, the next one must take them.
       let tookCombatEndFacts = false;
+      const engineRowsOfTurn = followEngineRows(
+        sessionId,
+        messages[messages.length - 1]?.sequenceNumber,
+      );
       try {
         let timingCheckpoint = performance.now();
         logger.info('Getting AI response for session:', sessionId);
@@ -532,6 +539,36 @@ export const useAIResponse = (): {
           latestMessage.context?.intent === 'death_save_turn'
             ? deathSaveTurnFor(latestMessage.context.actionId as string | undefined)
             : undefined;
+        // The save can have ended before this turn listened. A failed save is handled below.
+        deathSaveTurn?.save.then(
+          ({ execution }) =>
+            engineRowsOfTurn.note(
+              (
+                execution.result as
+                  | { engineRows?: Parameters<typeof engineRowsOfTurn.note>[0] }
+                  | undefined
+              )?.engineRows,
+            ),
+          () => undefined,
+        );
+        // A saved message that is asked for again can have engine lines under it already. Only a
+        // system row counts: a late story has a high number and stands higher up.
+        if (typeof latestMessage.sequenceNumber === 'number') {
+          engineRowsOfTurn.note(
+            messages
+              .filter(
+                (row) =>
+                  row.sender === 'system' &&
+                  (row.sequenceNumber ?? 0) > latestMessage.sequenceNumber!,
+              )
+              .map(({ id, sequenceNumber, context }) => ({
+                id,
+                sessionId,
+                sequence: sequenceNumber,
+                context,
+              })),
+          );
+        }
 
         // Guard against repeated message processing. The history the player's message sits on is
         // part of its identity: the loaded message window is capped (PAGE_SIZE), so past the cap
@@ -589,6 +626,7 @@ export const useAIResponse = (): {
           onEngineNotice?.({
             text: `Your ${label ?? 'combat'} roll was rolled for you because you took another action.`,
             persist: true,
+            tellsThroughRowId: engineRowsOfTurn.lastRowId(latestMessage.id),
           });
         }
         // A narrative roll the DM asked for (a skill check, a save) that is still unanswered
@@ -612,6 +650,7 @@ export const useAIResponse = (): {
             onEngineNotice?.({
               text: `Your ${roll.description} roll was set aside because you took another action.`,
               persist: true,
+              tellsThroughRowId: engineRowsOfTurn.lastRowId(latestMessage.id),
             });
           }
         }
@@ -1080,6 +1119,18 @@ export const useAIResponse = (): {
           markCombatEntryTurnConfirmed(sessionId);
         }
 
+        // #2234: a story stands after the last row that exists when the DM is asked for it. Outside
+        // a fight only an engine row counts: there the player's row is the row before it already.
+        let tellsThroughRowId = untoldTurn?.tellsThroughRowId;
+        let askedToTellTheEngine = false;
+        const nameLastRowTold = (): string | undefined => {
+          tellsThroughRowId = engineRowsOfTurn.lastRowId(
+            combatWasActiveAtRequestStart ? latestMessage.id : undefined,
+          );
+          return tellsThroughRowId;
+        };
+        if (!untoldTurn) nameLastRowTold();
+
         // Call AIService
         const answered = await askDmUnlessCancelled({
           message: latestMessage.text,
@@ -1386,6 +1437,10 @@ export const useAIResponse = (): {
           entryConfirmed: heldEntry?.decision === 'confirmed' || typedEntryAnswer,
           onEngineNotice,
           untoldTurn,
+          onTelling: () => {
+            askedToTellTheEngine = true;
+            return nameLastRowTold();
+          },
           signal,
           onPlayerWaitChange: turnSignal?.onPlayerWaitChange,
         }).finally(() => window.removeEventListener('session-engine-rows', collectEngineRows));
@@ -1397,6 +1452,14 @@ export const useAIResponse = (): {
           turnEngineRows.splice(0, turnEngineRows.length, ...(saved?.engineRows ?? []));
         }
         throwIfAborted();
+
+        // #2234: a reply that took the place of the DM's first text without a new telling (a roll
+        // that was dismissed, a refused check) is made now, so it stands after the rows until now.
+        const replyMadeNow =
+          !askedToTellTheEngine &&
+          !untoldTurn &&
+          (dmActionsResult.responseText ?? '') !== (responseText ?? '');
+        if (replyMadeNow) nameLastRowTold();
 
         result = dmActionsResult.result;
         responseText = dmActionsResult.responseText;
@@ -1436,6 +1499,17 @@ export const useAIResponse = (): {
         const deliveredHandouts = dmActionsResult.deliveredHandouts;
         isInCombat = dmActionsResult.isInCombat;
         activeEncounter = dmActionsResult.activeEncounter;
+        // The notices of the turn stand with it. The fight's own rows come before them.
+        const noticesTellThroughRowId = tellsThroughRowId;
+        // The story that began the fight was made before the fight's own rows.
+        if (
+          isInCombat &&
+          !combatWasActiveAtRequestStart &&
+          !askedToTellTheEngine &&
+          !replyMadeNow
+        ) {
+          tellsThroughRowId ??= latestMessage.id;
+        }
         const localNotice = dmActionsResult.localNotice;
         const localNotices = dmActionsResult.localNotices;
         const combatEngineBlocks = (
@@ -1620,6 +1694,7 @@ export const useAIResponse = (): {
               text: engineText,
               persist: true,
               engineBlocks: combatEngineBlocks,
+              ...(noticesTellThroughRowId ? { tellsThroughRowId: noticesTellThroughRowId } : {}),
               ...(cards.length ? { cards } : {}),
             });
             finalResponseText = finalResponseText.slice(engineText.length).trimStart();
@@ -1734,6 +1809,7 @@ export const useAIResponse = (): {
             handouts: deliveredHandouts,
             combatEngineBlocks: replyEngineBlocks,
             combatEnded: combatWasActiveAtRequestStart && !isInCombat,
+            ...(tellsThroughRowId ? { tellsThroughRowId } : {}),
             // #1062: the server-attached tracker line, latched from the
             // final result like the ending above — the handler may have
             // replaced the reply, so an early parse-time read would be
@@ -1753,6 +1829,7 @@ export const useAIResponse = (): {
           rollRequests: processedRolls.playerRollRequests,
           localNotice,
           localNotices,
+          ...(noticesTellThroughRowId ? { noticesTellThroughRowId } : {}),
           sceneSpec: (result.scene_spec as SceneSpec | null | undefined) ?? null,
           dmSentNothing,
           combatDetection: {
@@ -1776,6 +1853,7 @@ export const useAIResponse = (): {
         );
         throw error;
       } finally {
+        engineRowsOfTurn.stop();
         if (sessionId) clearCombatEntryTurnConfirmed(sessionId);
       }
     },
