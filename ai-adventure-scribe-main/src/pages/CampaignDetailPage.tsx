@@ -595,7 +595,11 @@ const CampaignDetailPage: React.FC = () => {
           {campaignError ? (
             <div role="alert" className="mb-8">
               <p className="text-muted-foreground mb-4">Check your connection and try again.</p>
-              <Button variant="ir-gold" onClick={() => navigate(0)}>
+              <Button
+                variant="ir-gold"
+                onClick={() => navigate(0)}
+                className="max-[700px]:!text-sm"
+              >
                 Try again
               </Button>
             </div>
@@ -840,7 +844,11 @@ const CampaignDetailPage: React.FC = () => {
               <p className="text-sm text-muted-foreground mt-1">Sign in again to pick a hero.</p>
               {/* #1122: the return is real now (login carries returnTo; the callback comes back here). */}
               <p className="text-sm text-muted-foreground">You come back to this page.</p>
-              <Button variant="ir-gold" onClick={handleSignIn} className="mt-3 min-h-11">
+              <Button
+                variant="ir-gold"
+                onClick={handleSignIn}
+                className="mt-3 min-h-11 max-[700px]:!text-sm"
+              >
                 Sign in
               </Button>
             </div>
@@ -853,7 +861,11 @@ const CampaignDetailPage: React.FC = () => {
               <p className="text-sm text-muted-foreground mt-1">
                 Try again. If it keeps failing, pick another campaign.
               </p>
-              <Button variant="ir-gold" onClick={retryTemplates} className="mt-3 min-h-11">
+              <Button
+                variant="ir-gold"
+                onClick={retryTemplates}
+                className="mt-3 min-h-11 max-[700px]:!text-sm"
+              >
                 Try again
               </Button>
             </div>
@@ -864,7 +876,7 @@ const CampaignDetailPage: React.FC = () => {
               </p>
               <p className="text-sm text-muted-foreground mt-1">Try one of the other campaigns.</p>
               <Link to="/explore">
-                <Button variant="ir-gold" className="mt-3 min-h-11 max-[700px]:text-sm">
+                <Button variant="ir-gold" className="mt-3 min-h-11 max-[700px]:!text-sm">
                   All campaigns
                 </Button>
               </Link>
@@ -883,7 +895,7 @@ const CampaignDetailPage: React.FC = () => {
                     onClick={() =>
                       void playAs(failedStart.template, failedStart.fresh, failedStart.heroName)
                     }
-                    className="mt-3 min-h-11"
+                    className="mt-3 min-h-11 max-[700px]:!text-sm"
                   >
                     Try again
                   </Button>
