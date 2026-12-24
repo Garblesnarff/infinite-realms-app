@@ -7,6 +7,7 @@
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { buildNpcEngineMessage } from '../../../../../../../shared/npc-engine-message';
@@ -183,10 +184,13 @@ const standing = {
   vitalState: 'standing',
   status: { ...HERO.status, currentHp: 7, isConscious: true, deathSavesFailures: 0 },
 };
+/** Each test is a fight of its own: the client remembers the saves of a fight. */
+let fight = 0;
 const board = (holder: 'hero' | 'ape', hero: any = standing, round = 3) =>
   mapAuthoritativeCombat({
     encounter: {
       ...DYING_SCHOLAR_ENCOUNTER,
+      id: `fight-${fight}`,
       currentRound: round,
       currentTurnOrder: holder === 'hero' ? 0 : 1,
     },
@@ -230,7 +234,10 @@ let prompts: string[] = [];
 let settlePrompt: ((o: any) => void) | null = null;
 const update = vi.fn(async () => undefined);
 
+let setPanelKey: (next: (key: number) => number) => void;
 const Harness = () => {
+  const [panelKey, setKey] = useState(0);
+  setPanelKey = setKey;
   messages = useMessageContext().messages;
   handler = useMessageHandlerLogic({
     sessionId: SESSION,
@@ -248,6 +255,7 @@ const Harness = () => {
   });
   return (
     <DyingComposerSlot
+      key={panelKey}
       onSendMessage={handler.handleSendMessage}
       isProcessing={handler.isProcessing}
       promptOpen={false}
@@ -290,6 +298,7 @@ const settle = (ms = 150) =>
   });
 
 beforeEach(() => {
+  fight += 1;
   vi.clearAllMocks();
   window.sessionStorage.clear();
   h.generateText.mockReset().mockImplementation(async () => say('The dust settles.'));
@@ -388,7 +397,12 @@ const saved = (intent: any, save: any, extra: any = {}) => {
     timestamp: new Date().toISOString(),
     context: message.context,
   };
-  return { ...result, currentParticipant: { id: APE, name: 'Ape' }, engineRows: [row] };
+  // The server keeps a player's row only for an intent with an action id (`writesEngineRow`).
+  return {
+    ...result,
+    currentParticipant: { id: APE, name: 'Ape' },
+    ...(intent.actionId ? { engineRows: [row] } : {}),
+  };
 };
 const MISS = {
   actorId: HERO.id,
@@ -604,22 +618,137 @@ describe('the fight summary never waits for the prose (#2178)', () => {
   });
 });
 
-describe('a typed End turn that ends the fight is told once (#2178)', () => {
-  it.each([
-    ['player_down_stable', 1],
-    // A lost fight has its own end screen.
-    ['party_defeated', 0],
-  ])('%s: %i end-of-fight request', async (endedReason, requests) => {
-    await mount(board('hero'));
-    onIntent = () => (
-      h.store.set(null),
-      { npcTurns: { results: [], combatEnded: true, endedReason } }
-    );
+/** The game state in the DM request, as the model reads it. */
+const toldState = (call: number) => {
+  const request = JSON.stringify(h.generateText.mock.calls[call]);
+  const block = /<immutable_game_state>(.*?)<\/immutable_game_state>/.exec(request);
+  let json = block![1];
+  while (!json.startsWith('{"')) json = JSON.parse(`"${json}"`);
+  return JSON.parse(json);
+};
+
+describe('the DM is told the save on the board as it is now (#2178)', () => {
+  it('a creature that acted since the save: its round, HP and turn holder reach the DM', async () => {
+    const prose = await downedWhileTheDmWrites();
+    await waitFor(() => expect(prompts).toHaveLength(1));
     await act(async () => {
-      await handler.handleSendMessage('I end my turn.');
+      settlePrompt!({ d20: 13 });
     });
-    await settle(400);
-    expect(intents.map((intent) => intent.type)).toEqual(['end_turn']);
-    expect(h.generateText).toHaveBeenCalledTimes(requests);
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    // While the prose still waits, the ape is hurt by its own turn's end and the round moves on.
+    const later = board('hero', HERO, 5);
+    later.participants.find((p) => p.id === APE)!.currentHitPoints = 31;
+    await act(async () => {
+      h.store.set(later);
+    });
+    await act(async () => {
+      prose.ok(say('The ape drops you.'));
+    });
+    await waitFor(() => expect(told()).toBe(1));
+    const state = toldState(2);
+    expect(state).toMatchObject({ isInCombat: true, round: 5, currentTurnPlayerId: HERO.id });
+    expect(state.participants.find((p: any) => p.id === APE).hp).toBe(31);
+    // The hero holds the turn again, still down: the DM must not ask what they do.
+    const request = JSON.stringify(h.generateText.mock.calls[2]);
+    expect(request).toContain('is unconscious and dying');
+    expect(request).not.toContain('what do you do?');
+  });
+});
+
+describe('a panel that mounts again makes no second save for the same turn (#2178)', () => {
+  const remount = async () => {
+    await act(async () => setPanelKey((n) => n + 1));
+    await settle(200);
+  };
+
+  it('after the save counted, while the board has not caught up', async () => {
+    await mount(board('ape', HERO));
+    // The save counts, but every read of the board still answers with the turn before it.
+    onIntent = (intent) => saved(intent, SAVE);
+    await act(async () => {
+      h.store.set(board('hero', HERO));
+    });
+    await waitFor(() => expect(prompts).toHaveLength(1));
+    await act(async () => {
+      settlePrompt!({ d20: 13 });
+    });
+    await waitFor(() => expect(h.generateText).toHaveBeenCalledTimes(1));
+    await settle(300);
+    await remount();
+    await remount();
+    expect(prompts).toEqual(['death save']);
+    expect(saves()).toHaveLength(1);
+    expect(h.generateText).toHaveBeenCalledTimes(1);
+    expect(rollButton()).toBeNull();
+  });
+
+  it('while the save is on its way to the engine', async () => {
+    await mount(board('ape', HERO));
+    const answer = deferred();
+    onIntent = async (intent) => {
+      await answer.promise;
+      h.store.set(board('ape', HERO, 4));
+      return saved(intent, SAVE);
+    };
+    await act(async () => {
+      h.store.set(board('hero', HERO));
+    });
+    await waitFor(() => expect(prompts).toHaveLength(1));
+    await act(async () => {
+      settlePrompt!({ d20: 13 });
+    });
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    await remount();
+    await act(async () => {
+      answer.ok(null);
+    });
+    await waitFor(() => expect(h.generateText).toHaveBeenCalledTimes(1));
+    await settle(300);
+    expect(prompts).toEqual(['death save']);
+    expect(saves()).toHaveLength(1);
+    expect(h.generateText).toHaveBeenCalledTimes(1);
+  });
+
+  it('a save whose telling still waits is told once by the panel that mounts next', async () => {
+    const prose = await downedWhileTheDmWrites();
+    await waitFor(() => expect(prompts).toHaveLength(1));
+    await act(async () => {
+      settlePrompt!({ d20: 13 });
+    });
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    await remount();
+    await act(async () => {
+      prose.ok(say('The ape drops you.'));
+    });
+    await waitFor(() => expect(told()).toBe(1));
+    await settle(300);
+    expect(told()).toBe(1);
+    expect(saves()).toHaveLength(1);
+    expect(prompts).toEqual(['death save']);
+  });
+
+  it('a save that did not count: the new panel gives the Roll button, and rolls nothing itself', async () => {
+    await mount(board('ape', HERO));
+    onIntent = () => ({ status: 500, body: { error: 'boom' } });
+    await act(async () => {
+      h.store.set(board('hero', HERO));
+    });
+    await waitFor(() => expect(prompts).toHaveLength(1));
+    await act(async () => {
+      settlePrompt!({ d20: 9 });
+    });
+    await waitFor(() => expect(rollButton()).not.toBeNull());
+    await remount();
+    expect(prompts).toHaveLength(1);
+    expect(rollButton()).not.toBeNull();
+    onIntent = (intent) => (h.store.set(board('ape', HERO, 4)), saved(intent, SAVE));
+    await act(async () => {
+      rollButton()!.click();
+    });
+    await waitFor(() => expect(prompts).toHaveLength(2));
+    await act(async () => {
+      settlePrompt!({ d20: 13 });
+    });
+    await waitFor(() => expect(saves()).toHaveLength(2));
   });
 });

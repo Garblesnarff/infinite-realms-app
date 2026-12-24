@@ -14,9 +14,10 @@ import {
   endingHasOwnScreen,
 } from '@/services/combat/combat-action-boundary';
 import {
-  closeDeathSaveTurn,
+  deathSaveTurnForKey,
   latestDeathSaveTurn,
   startDeathSaveTurn,
+  untoldDeathSaveTurns,
   type DeathSaveTurn,
 } from '@/services/combat/death-save-turn';
 import { participantVital } from '@/services/combat/participant-vital';
@@ -45,8 +46,8 @@ export interface DyingComposerSlotProps {
  * The composer, or — while the player's character is on the floor — the dying panel in its place
  * (#2518, spec §8 of #2520). It also starts the dying turn: when the order reaches a player at 0
  * HP with saves owed, it opens the roll prompt at once, whatever an earlier DM turn still waits
- * on (#2178), and sends the chat turn that tells the save when the chat is free. Nothing the player types can reach the engine while they are
- * down: there is no composer to type in.
+ * on (#2178), and sends the chat turn that tells the save when the chat is free. Nothing the player
+ * types can reach the engine while they are down: there is no composer to type in.
  *
  * Each (encounter, round, turn holder, tally) rolls once. A turn that did not complete (a failed
  * send, a refused save) leaves the panel's Roll button to try again; it never loops.
@@ -86,11 +87,11 @@ export const DyingComposerSlot: React.FC<DyingComposerSlotProps> = ({
           player.deathSaves.failures,
         ].join(':')
       : null;
-  const turnRef = React.useRef<{ key: string; turn: DeathSaveTurn; saveFailed: boolean } | null>(
-    null,
-  );
+  const turnRef = React.useRef<{ key: string; turn: DeathSaveTurn } | null>(null);
   // #2178: the saves whose telling is not sent yet. The save itself waits for no DM turn.
   const [owedTellings, setOwedTellings] = React.useState<DeathSaveTurn[]>([]);
+  const oweTellings = (added: DeathSaveTurn[]): void =>
+    setOwedTellings((owed) => [...owed, ...added.filter((turn) => !owed.includes(turn))]);
   // #261 CB-025: the panel's Roll button is a retry path only. While the auto-send for the
   // current turn is in flight the button must not render at all — a click in that window
   // dispatched a duplicate turn the server's compare-and-set then refused. A send that
@@ -107,15 +108,23 @@ export const DyingComposerSlot: React.FC<DyingComposerSlotProps> = ({
     dying: NonNullable<typeof player>,
     board: CombatEncounter,
   ): void => {
-    // A panel that mounts again while its prompt waits takes that save up; it never asks twice.
-    const waiting = hasPendingDeathSaveRoll() ? latestDeathSaveTurn(board.id) : undefined;
+    // A panel that mounts again takes up the save that waits on its prompt, or the one already made
+    // for this turn; it never asks twice.
+    const made = hasPendingDeathSaveRoll()
+      ? latestDeathSaveTurn(board.id)
+      : deathSaveTurnForKey(key);
     const turn =
-      waiting ??
-      startDeathSaveTurn({ encounter: board, actorId: dying.id, actorLabel: dying.name });
-    const current = { key, turn, saveFailed: false };
-    turnRef.current = current;
+      made && !made.saveFailed
+        ? made
+        : startDeathSaveTurn({
+            encounter: board,
+            actorId: dying.id,
+            actorLabel: dying.name,
+            turnKey: key,
+          });
+    turnRef.current = { key, turn };
     setFailedKey(null);
-    if (!turn.tellingSent) setOwedTellings((owed) => [...owed, turn]);
+    if (!turn.tellingSent) oweTellings([turn]);
     turn.save.then(
       ({ execution }) => {
         const result = execution.result as { deathSaves?: EngineDeathSave[] } | null | undefined;
@@ -128,8 +137,6 @@ export const DyingComposerSlot: React.FC<DyingComposerSlotProps> = ({
       (error) => {
         // The save did not count (refused, or the request failed). Give the Roll button back.
         logger.warn('DEATH_SAVE_NOT_COUNTED', { error });
-        current.saveFailed = true;
-        if (!turn.tellingSent) closeDeathSaveTurn(turn.actionId);
         setOwedTellings((owed) => owed.filter((owedTurn) => owedTurn !== turn));
         setDismissedKey(null);
         setFailedKey(key);
@@ -147,8 +154,21 @@ export const DyingComposerSlot: React.FC<DyingComposerSlotProps> = ({
     }
   };
 
+  // A panel that went away before the chat was free left its tellings to this one.
+  const encounterId = encounter?.id;
+  React.useEffect(() => {
+    if (encounterId) oweTellings(untoldDeathSaveTurns(encounterId));
+  }, [encounterId]);
+
   React.useEffect(() => {
     if (!turnKey || !player || !encounter || turnRef.current?.key === turnKey) return;
+    const refused = hasPendingDeathSaveRoll() ? undefined : deathSaveTurnForKey(turnKey);
+    if (refused?.saveFailed) {
+      // Already rolled and refused before this panel mounted: the player has the Roll button.
+      turnRef.current = { key: turnKey, turn: refused };
+      setFailedKey(turnKey);
+      return;
+    }
     // Another roll the player still owes has the tray; the save opens when it is answered.
     if (promptOpen && !hasPendingDeathSaveRoll()) return;
     beginTurn(turnKey, player, encounter);
@@ -157,6 +177,7 @@ export const DyingComposerSlot: React.FC<DyingComposerSlotProps> = ({
 
   const sendTelling = React.useCallback(
     (turn: DeathSaveTurn): void => {
+      if (turn.tellingSent) return;
       turn.tellingSent = true;
       void onSendMessage(DEATH_SAVE_TURN_TEXT, {
         intent: 'death_save_turn',
@@ -179,11 +200,12 @@ export const DyingComposerSlot: React.FC<DyingComposerSlotProps> = ({
   const retryDyingTurn = (): void => {
     const current = turnRef.current;
     if (!turnKey || failedKey !== turnKey || !current || !player || !encounter) return;
-    if (current.saveFailed) {
+    if (current.turn.saveFailed) {
       beginTurn(turnKey, player, encounter);
       return;
     }
     setFailedKey(null);
+    current.turn.tellingSent = false;
     sendTelling(current.turn);
   };
 
@@ -247,7 +269,7 @@ export const DyingComposerSlot: React.FC<DyingComposerSlotProps> = ({
       isOwnTurn={isOwnTurn}
       promptOpen={promptOpen}
       onRoll={onRoll}
-      lastSaveNotCounted={retryFailedSend && Boolean(turnRef.current?.saveFailed)}
+      lastSaveNotCounted={retryFailedSend && Boolean(turnRef.current?.turn.saveFailed)}
       waitingOn={waitingOn}
       autoRollSecondsLeft={autoRollSecondsLeft}
     />

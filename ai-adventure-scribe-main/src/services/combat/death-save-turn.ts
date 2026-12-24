@@ -4,6 +4,7 @@ import type { StructuredCombatActionExecution } from './combat-action-boundary';
 import type { CombatEncounter } from '@/types/combat';
 
 import { executeStructuredCombatActionWithBoundary } from '@/services/combat/combat-action-executor';
+import { participantVital } from '@/services/combat/participant-vital';
 import { askPlayerForDeathSaveDie } from '@/services/combat/player-attack-roll';
 
 /** A death save the engine has settled. */
@@ -18,6 +19,10 @@ export interface DeathSaveTurn {
   actionId: string;
   encounter: CombatEncounter;
   save: Promise<SettledDeathSave>;
+  /** The board state the save was owed on: one save for each (#2178). */
+  turnKey: string;
+  /** The save was refused or its request failed: the player may roll for this turn again. */
+  saveFailed: boolean;
   /** The chat turn that tells this save has been sent. */
   tellingSent: boolean;
 }
@@ -49,7 +54,10 @@ export async function requestDeathSave(params: {
   return { execution, autoRolled: die.autoRolled };
 }
 
-/** The saves whose telling the DM still owes, by action id. */
+/**
+ * The saves this page started, by action id. They outlive the panel that started them, and a told
+ * save stays, so a panel that mounts again on a board that has not caught up finds it.
+ */
 const turns = new Map<string, DeathSaveTurn>();
 
 /**
@@ -61,7 +69,11 @@ export function startDeathSaveTurn(params: {
   encounter: CombatEncounter;
   actorId: string;
   actorLabel: string;
+  turnKey: string;
 }): DeathSaveTurn {
+  for (const [id, old] of turns) {
+    if (old.encounter.id !== params.encounter.id) turns.delete(id);
+  }
   const actionId = uuidv4();
   const turn: DeathSaveTurn = {
     actionId,
@@ -72,8 +84,13 @@ export function startDeathSaveTurn(params: {
       actorLabel: params.actorLabel,
       actionId,
     }),
+    turnKey: params.turnKey,
+    saveFailed: false,
     tellingSent: false,
   };
+  turn.save.catch(() => {
+    turn.saveFailed = true;
+  });
   turns.set(actionId, turn);
   return turn;
 }
@@ -87,7 +104,32 @@ export function latestDeathSaveTurn(encounterId: string): DeathSaveTurn | undefi
   return [...turns.values()].reverse().find((turn) => turn.encounter.id === encounterId);
 }
 
-/** The telling arrived, or the save did not count: nothing is owed for this turn any more. */
-export function closeDeathSaveTurn(actionId: string): void {
-  turns.delete(actionId);
+/** The newest save made for this turn, for a panel that mounts again before the board moves on. */
+export function deathSaveTurnForKey(turnKey: string): DeathSaveTurn | undefined {
+  return [...turns.values()].reverse().find((turn) => turn.turnKey === turnKey);
+}
+
+/** The saves of this fight whose telling a panel started and did not send before it went away. */
+export function untoldDeathSaveTurns(encounterId: string): DeathSaveTurn[] {
+  return [...turns.values()].filter(
+    (turn) => turn.encounter.id === encounterId && !turn.tellingSent && !turn.saveFailed,
+  );
+}
+
+/** The save as it is told: its own result, and whoever holds the turn on the board now. */
+export function withTurnHolder(
+  settled: SettledDeathSave,
+  board: CombatEncounter,
+): SettledDeathSave {
+  const holder = board.participants.find(({ id }) => id === board.currentTurnParticipantId);
+  if (!holder) return settled;
+  const { id, name, displayName } = holder;
+  const currentParticipant = { id, name, displayName, vitalState: participantVital(holder) };
+  return {
+    ...settled,
+    execution: {
+      ...settled.execution,
+      result: { ...(settled.execution.result as object), currentParticipant },
+    },
+  };
 }

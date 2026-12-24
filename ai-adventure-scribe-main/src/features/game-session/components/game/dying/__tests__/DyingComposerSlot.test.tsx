@@ -37,6 +37,9 @@ const spiderWire = {
   vitalState: 'standing',
 };
 
+/** Each test is a fight of its own: the client remembers the saves of a fight. */
+let fight = 0;
+
 /** The board as the client holds it, mapped by the real hydration from the server's wire shape. */
 const board = (options: {
   holder?: 'scholar' | 'spider';
@@ -47,6 +50,7 @@ const board = (options: {
   mapAuthoritativeCombat({
     encounter: {
       ...DYING_SCHOLAR_ENCOUNTER,
+      id: `fight-${fight}`,
       status: options.phase ?? 'active',
       currentRound: options.round ?? 3,
       currentTurnOrder: (options.holder ?? 'scholar') === 'scholar' ? 0 : 1,
@@ -76,6 +80,7 @@ const renderSlot = (props: Partial<React.ComponentProps<typeof DyingComposerSlot
 
 describe('DyingComposerSlot (#2518)', () => {
   beforeEach(() => {
+    fight += 1;
     vi.clearAllMocks();
     settlePendingPlayerRoll({ d20: null });
     setPlayerRollHost(null);
