@@ -182,19 +182,34 @@ for (const { width, height } of phones) {
       const scale = svg.getScreenCTM()!.a;
       return [...svg.querySelectorAll('text')]
         .filter((text) => text.textContent!.trim().length > 1)
-        .map((text) => ({
-          name: text.textContent,
-          px: scale * parseFloat(getComputedStyle(text).fontSize),
-        }));
+        .map((text) => {
+          const frame = svg.parentElement!.getBoundingClientRect();
+          const r = text.getBoundingClientRect();
+          return {
+            name: text.textContent,
+            px: scale * parseFloat(getComputedStyle(text).fontSize),
+            // A text box has room above and below its letters; 2 px of it may pass the edge.
+            inside:
+              r.left >= frame.left - 2 &&
+              r.right <= frame.right + 2 &&
+              r.top >= frame.top - 2 &&
+              r.bottom <= frame.bottom + 2,
+          };
+        });
     });
-    // Every name that the map shows at its usual size is still there.
+    // Every place that the hero knows has its name (#2136), and so has each of their zones.
     expect(names.map(({ name }) => name).sort()).toEqual([
+      'Barrow Gate',
       'Greywood',
       'Hollow Hills',
       'Old Toll Bridge',
       'Reedhaven',
+      'Sunken Chapel',
       'The Lowmarsh',
+      "Woodcutters' Camp",
     ]);
+    // A name outside the drawing is not on the screen, though it is in the document.
+    expect(names.filter(({ inside }) => !inside).map(({ name }) => name)).toEqual([]);
     // 12 px, but for the last decimals of the drawing's scale.
     for (const { px } of names) expect(px, JSON.stringify(names)).toBeCloseTo(12, 2);
 

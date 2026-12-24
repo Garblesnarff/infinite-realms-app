@@ -224,6 +224,24 @@ describe('TokenService', () => {
       ]);
     });
 
+    it('does not spend the refresh token of a session that was signed out while it waited (#1113)', async () => {
+      persistSession({ access_token: 'old-access', refresh_token: 'old-refresh' });
+      // Another tab holds the refresh lease, and then signs out.
+      localStorage.setItem(
+        'aas_workos_token_refresh_lease',
+        JSON.stringify({ owner: 'other-tab', expiresAt: Date.now() + 1_000 }),
+      );
+      const refresh = refreshAccessToken('old-refresh', 'old-access');
+      await vi.advanceTimersByTimeAsync(200);
+      persistSession(null);
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      await expect(refresh).resolves.toBeNull();
+      expect(fetch).not.toHaveBeenCalled();
+      expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull();
+      expect(isSessionEnded()).toBe(false);
+    });
+
     it('releases the single-flight refresh after a response body stalls past the overall deadline', async () => {
       let responseBody: Promise<unknown> = new Promise(() => {});
       (fetch as any).mockImplementation(() =>
