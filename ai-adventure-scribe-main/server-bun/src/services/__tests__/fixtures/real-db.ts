@@ -64,6 +64,30 @@ export function testId(prefix: string): string {
 }
 
 /**
+ * #2261: no hero rests in a fight. Runs `run` with the hero's active fights closed, then opens them
+ * again, for a suite that rests a hero and goes on in the same encounter.
+ */
+export async function betweenFights<T>(characterId: string, run: () => Promise<T>): Promise<T> {
+  // Raw client: Drizzle's relation setup breaks when another suite mocks the schema.
+  const raw = postgres(realDbUrl, { max: 1, connect_timeout: 10, onnotice: () => {} });
+  try {
+    const closed = await raw<{ id: string }[]>`
+      UPDATE combat_encounters SET status = 'completed'
+      WHERE status = 'active' AND id IN (
+        SELECT encounter_id FROM combat_participants WHERE character_id = ${characterId}
+      ) RETURNING id`;
+    try {
+      return await run();
+    } finally {
+      const ids = closed.map((row) => row.id);
+      await raw`UPDATE combat_encounters SET status = 'active' WHERE id = ANY(${ids}::uuid[])`;
+    }
+  } finally {
+    await raw.end({ timeout: 5 });
+  }
+}
+
+/**
  * #1344: the Legend gate on POST /v1/characters reads the plan from the users table, not
  * from the auth mock. A fixture user that creates custom heroes needs a paid row first.
  */

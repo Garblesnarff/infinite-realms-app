@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, test } from 'vitest';
 
 import { formatCombatActionParts } from './combat-outcome-transcript';
 
@@ -9,5 +9,5 @@ test('the Rage engine line names the spell whose concentration ended', () => {
     [{ id: 'hero', name: 'The Hero', participantType: 'player' }],
   );
 
-  expect(part.line).toEndWith('The Hero loses concentration on Bless.');
+  expect(part.line).toMatch(/The Hero loses concentration on Bless\.$/);
 });

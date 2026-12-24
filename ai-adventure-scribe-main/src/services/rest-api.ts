@@ -180,13 +180,17 @@ async function requestRest(
   characterId: string,
   restType: 'short' | 'long',
   hitDiceToSpend: number = 0,
+  sessionId?: string,
 ): Promise<RestApiResult> {
   const response = await fetchWithAuth(
     `/v1/rest/characters/${encodeURIComponent(characterId)}/${restType}`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(restType === 'short' ? { hitDiceToSpend } : {}),
+      body: JSON.stringify({
+        ...(restType === 'short' ? { hitDiceToSpend } : {}),
+        ...(sessionId ? { sessionId } : {}),
+      }),
     },
   );
   if (!response.ok) {
@@ -203,7 +207,9 @@ async function requestRest(
 export const restApi = {
   shortRest: (characterId: string, hitDiceToSpend: number = 0) =>
     requestRest(characterId, 'short', hitDiceToSpend),
-  longRest: (characterId: string) => requestRest(characterId, 'long'),
+  /** `sessionId` names the game: then a fight left open in another game does not stop the rest. */
+  longRest: (characterId: string, sessionId?: string) =>
+    requestRest(characterId, 'long', 0, sessionId),
   attuneItem: async (characterId: string, itemId: string): Promise<void> => {
     const response = await fetchWithAuth(
       `/v1/characters/${encodeURIComponent(characterId)}/attune/${encodeURIComponent(itemId)}`,
