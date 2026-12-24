@@ -256,6 +256,29 @@ describe.each(entryPoints)('#2118 continue or start over: $entry', ({ open }) =>
     },
   );
 
+  it.each([
+    ['one living game', ['standing'], 'Bram has a game in progress'],
+    ['two living games', ['standing', 'standing'], 'Choose a saved playthrough'],
+  ] as Array<[string, HeroVitalState[], string]>)(
+    'covers the hero cards and scrolls a long list: %s (#2136)',
+    async (_, games, name) => {
+      serve(...games);
+      press(await open());
+      const dialog = await screen.findByRole('dialog', { name });
+      // Radix puts the backdrop just before the content.
+      const backdrop = dialog.previousElementSibling;
+      expect(backdrop).toHaveClass('fixed', 'inset-0', 'bg-[rgb(4,7,13)]');
+      expect(backdrop).not.toHaveClass('bg-black/80');
+      expect(dialog).toHaveClass('max-h-dvh', 'overflow-y-auto');
+      // A saved game's row wraps; on one line it was wider than the dialog, which cut it.
+      for (const row of screen.queryAllByRole('button', { name: /^Bram · / }))
+        expect(row).toHaveClass('h-auto', 'whitespace-normal');
+      expect(screen.queryAllByRole('button', { name: /^Bram · / })).toHaveLength(
+        games.length > 1 ? games.length : 0,
+      );
+    },
+  );
+
   it('offers Start over beside the picker when two games are living', async () => {
     serve('standing', 'standing');
     press(await open());

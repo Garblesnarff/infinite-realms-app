@@ -15,6 +15,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 
 import { collapsedStory, wholePremise } from './campaign-story-preview';
 import { ContinueOrStartOverDialog } from './ContinueOrStartOverDialog';
+import { SAVED_GAME_DIALOG } from './saved-game-dialog';
 import {
   buildSavedPlaythroughs,
   loadPlaythroughCharacters,
@@ -949,8 +950,8 @@ const CampaignDetailPage: React.FC = () => {
           if (!open) setResume(null);
         }}
       >
-        <DialogContent>
-          <DialogHeader>
+        <DialogContent {...SAVED_GAME_DIALOG}>
+          <DialogHeader className="px-10 sm:pl-0">
             <DialogTitle>Choose a saved playthrough</DialogTitle>
             <DialogDescription>
               You have more than one saved game with this hero. Choose which one to continue.

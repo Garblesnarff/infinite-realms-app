@@ -16,7 +16,7 @@ export const SavedPlaythroughList: React.FC<{
         key={row.characterId}
         type="button"
         variant="outline"
-        className="min-h-11 justify-start text-left"
+        className="h-auto min-h-11 justify-start whitespace-normal text-left"
         onClick={() => onChoose(row)}
       >
         {playthroughLabel(row, now)}
