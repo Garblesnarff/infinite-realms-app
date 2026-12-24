@@ -7,12 +7,20 @@ import type { AutoRollResult } from '@/services/combat/npc-auto-roller';
 
 import logger from '@/lib/logger';
 import { AIService } from '@/services/ai-service';
+import { sessionShowTargetNumbers } from '@/services/combat/session-target-numbers-store';
 
 export interface NPCRollContinuationResult {
   narrative: string;
   success: boolean;
   error?: string;
 }
+
+/**
+ * A target number inside a purpose: "(DC 13)", "dc 13", "DC: 13", "vs AC 15", and a bare "vs 14"
+ * at the end of a phrase ("vs 2 goblins" stays).
+ */
+const PURPOSE_TARGET_NUMBER =
+  /\s*\(?(?:(?:\b(?:vs\.?|versus)\s+)?\b(?:AC|DC)\s*[:=]?\s*\d+\b|\b(?:vs\.?|versus)\s+\d+\b(?=\s*(?:$|[).,;:!?])))\)?/gi;
 
 /**
  * Send auto-executed NPC roll results back to AI DM for narrative continuation
@@ -42,13 +50,19 @@ export async function continueNarrativeWithNPCRolls(
   });
 
   try {
+    // #157: the DM repeats what it is told. With target numbers hidden it gets the verdict only.
+    const showTargetNumbers = sessionShowTargetNumbers(sessionId);
+
     // Format roll results for AI comprehension
     const rollSummary = rolls.map((r) => {
       const { request, result } = r;
 
       return {
         actor: request.actorName || 'NPC',
-        action: request.purpose,
+        // The DM writes the purpose, and can put the number in it: "Dex save (DC 13)".
+        action: showTargetNumbers
+          ? request.purpose
+          : (request.purpose ?? 'roll').replace(PURPOSE_TARGET_NUMBER, ''),
         rollType: request.type,
         formula: request.formula,
         result: result.total,
@@ -58,14 +72,14 @@ export async function continueNarrativeWithNPCRolls(
         // Hit/miss info for attacks
         ...(request.type === 'attack' && request.ac
           ? {
-              targetAC: request.ac,
+              ...(showTargetNumbers ? { targetAC: request.ac } : {}),
               hitOrMiss: result.total >= request.ac ? 'HIT' : 'MISS',
             }
           : {}),
         // Success/fail info for saves/checks
         ...(request.dc
           ? {
-              targetDC: request.dc,
+              ...(showTargetNumbers ? { targetDC: request.dc } : {}),
               successOrFail: result.total >= request.dc ? 'SUCCESS' : 'FAIL',
             }
           : {}),
@@ -84,8 +98,12 @@ ${rollSummary
     line += `\n   - Rolled: ${r.result}`;
     if (r.naturalRoll) line += ` (natural ${r.naturalRoll})`;
     if (r.critical) line += ' **CRITICAL!**';
-    if (r.hitOrMiss) line += `\n   - vs AC ${r.targetAC}: **${r.hitOrMiss}**`;
-    if (r.successOrFail) line += `\n   - vs DC ${r.targetDC}: **${r.successOrFail}**`;
+    if (r.hitOrMiss) {
+      line += `\n   - ${showTargetNumbers ? `vs AC ${r.targetAC}` : 'Attack'}: **${r.hitOrMiss}**`;
+    }
+    if (r.successOrFail) {
+      line += `\n   - ${showTargetNumbers ? `vs DC ${r.targetDC}` : 'Result'}: **${r.successOrFail}**`;
+    }
     line += `\n   - Breakdown: ${r.breakdown}`;
     return line;
   })

@@ -56,3 +56,21 @@ describe('home page campaign search (#228 MB-005)', () => {
     expect(container?.className).toContain('lg:max-w-md');
   });
 });
+
+describe('home page header on a phone (#2137)', () => {
+  it('shows the art as its own band, not behind the intro', () => {
+    setFlag(false);
+    render(
+      <MemoryRouter>
+        <Index />
+      </MemoryRouter>,
+    );
+
+    const art = screen.getByRole('img', { name: 'Infinite Realms' });
+    expect(art).toHaveClass('sm:hidden');
+
+    const header = art.parentElement as HTMLElement;
+    expect(header.style.backgroundImage).toBe('');
+    expect(header.className).toContain("sm:bg-[url('/hero_header.png')]");
+  });
+});
