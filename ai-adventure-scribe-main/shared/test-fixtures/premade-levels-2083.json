@@ -72,6 +72,7 @@
       "cantrips": "",
       "known_spells": "hunters-mark, goodberry, speak-with-animals",
       "prepared_spells": "",
+      "gold_pieces": 10,
       "total_level": 4,
       "stats": {
         "wisdom": 15,
@@ -212,6 +213,7 @@
       "cantrips": "sacred-flame, guidance, spare-the-dying, light",
       "known_spells": "",
       "prepared_spells": "guiding-bolt, healing-word, protection-from-evil-and-good, detect-magic, aid, hold-person, prayer-of-healing, zone-of-truth",
+      "gold_pieces": 15,
       "total_level": 4,
       "stats": {
         "wisdom": 18,
@@ -373,6 +375,7 @@
       "cantrips": "fire-bolt, light, mage-hand, prestidigitation",
       "known_spells": "magic-missile, shield, mage-armor, sleep, detect-magic, identify, find-familiar, comprehend-languages, misty-step, scorching-ray, invisibility, detect-thoughts",
       "prepared_spells": "magic-missile, shield, mage-armor, sleep, detect-magic, misty-step, scorching-ray, invisibility",
+      "gold_pieces": 10,
       "total_level": 4,
       "stats": {
         "wisdom": 13,
@@ -514,6 +517,7 @@
       "cantrips": "",
       "known_spells": "",
       "prepared_spells": "",
+      "gold_pieces": 15,
       "total_level": 4,
       "stats": {
         "wisdom": 10,
@@ -664,6 +668,7 @@
       "cantrips": "",
       "known_spells": "",
       "prepared_spells": "",
+      "gold_pieces": 10,
       "total_level": 4,
       "stats": {
         "wisdom": 12,
@@ -815,6 +820,7 @@
       "cantrips": "",
       "known_spells": "",
       "prepared_spells": "",
+      "gold_pieces": 10,
       "total_level": 7,
       "stats": {
         "wisdom": 13,
@@ -999,6 +1005,7 @@
       "cantrips": "fire-bolt, light, mage-hand, message",
       "known_spells": "magic-missile, shield, mage-armor, detect-magic, identify, comprehend-languages, feather-fall, misty-step, invisibility, detect-thoughts, see-invisibility, counterspell, dispel-magic, fireball, magic-circle, tongues, banishment, dimension-door",
       "prepared_spells": "magic-missile, shield, mage-armor, detect-magic, feather-fall, misty-step, see-invisibility, counterspell, dispel-magic, fireball, banishment, dimension-door",
+      "gold_pieces": 10,
       "total_level": 7,
       "stats": {
         "wisdom": 14,
@@ -1155,6 +1162,7 @@
       "cantrips": "",
       "known_spells": "hunters-mark, cure-wounds, goodberry, pass-without-trace, silence",
       "prepared_spells": "",
+      "gold_pieces": 10,
       "total_level": 7,
       "stats": {
         "wisdom": 14,
@@ -1312,6 +1320,7 @@
       "cantrips": "eldritch-blast, mage-hand, minor-illusion",
       "known_spells": "hellish-rebuke, charm-person, misty-step, hold-person, counterspell, fly, dimension-door, banishment",
       "prepared_spells": "",
+      "gold_pieces": 0,
       "total_level": 7,
       "stats": {
         "wisdom": 10,
@@ -1489,6 +1498,7 @@
       "cantrips": "",
       "known_spells": "hunters-mark, cure-wounds, fog-cloud, pass-without-trace, spike-growth",
       "prepared_spells": "",
+      "gold_pieces": 10,
       "total_level": 7,
       "stats": {
         "wisdom": 14,
