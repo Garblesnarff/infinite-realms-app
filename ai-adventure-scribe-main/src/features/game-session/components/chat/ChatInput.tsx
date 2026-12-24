@@ -16,7 +16,11 @@ import {
   loadPendingInput,
   savePendingInput,
 } from '@/services/auth/TokenService';
-import { mightBeDiceCommand, getDiceCommandSuggestions } from '@/utils/diceCommandParser';
+import {
+  getDiceCommandSuggestions,
+  mightBeDiceCommand,
+  parseDiceCommand,
+} from '@/utils/diceCommandParser';
 
 interface ChatInputProps {
   retryInFlight?: boolean;
@@ -66,6 +70,8 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
   } = props;
   const [input, setInput] = useState(loadPendingInput);
   const [isExpanded, setIsExpanded] = useState(false);
+  /** The dice button offers the player's last roll again (#2134). */
+  const [quickRoll, setQuickRoll] = useState('/roll 1d20');
   const [showDiceSuggestions, setShowDiceSuggestions] = useState(false);
   const [diceSuggestions, setDiceSuggestions] = useState<string[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -149,6 +155,7 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
       clearPendingInput();
       clearDraft?.();
       setInput('');
+      if (parseDiceCommand(submittedInput)?.isValid) setQuickRoll(submittedInput);
     } catch {
       // Keep the pending input available for retry after a failed request.
     }
@@ -180,12 +187,14 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
     textareaRef.current?.focus();
   };
 
+  const quickRollLabel = `Quick dice roll (${quickRoll.replace(/^\/\S+\s+/, '')})`;
+
   /**
    * Add quick dice roll button
    */
   const handleQuickDiceRoll = (): void => {
     if (input.trim()) return; // Don't override existing input
-    setInput('/roll 1d20');
+    setInput(quickRoll);
     textareaRef.current?.focus();
   };
 
@@ -306,13 +315,13 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
                     onClick={handleQuickDiceRoll}
                     className="h-10 w-10 p-0 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg ir-hit touch-manipulation"
                     disabled={isDisabled}
-                    aria-label="Quick dice roll (1d20)"
+                    aria-label={quickRollLabel}
                   >
                     <Dice6 className="h-5 w-5" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p>Quick dice roll (1d20)</p>
+                  <p>{quickRollLabel}</p>
                 </TooltipContent>
               </Tooltip>
             </div>
