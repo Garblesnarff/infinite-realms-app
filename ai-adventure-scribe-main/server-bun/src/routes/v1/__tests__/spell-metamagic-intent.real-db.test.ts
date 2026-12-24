@@ -20,9 +20,11 @@ import {
   gameSessions,
   tacticalMaps,
 } from '../../../../../db/schema/index';
+import { formatCombatEngineParts } from '../../../../../shared/combat-outcome-transcript';
 import { metamagicEnvelopeJson } from '../../../../../shared/test-fixtures/metamagic-envelope';
 import { metamagicMagicMissileBody } from '../../../../../shared/test-fixtures/metamagic-spell-intent';
-import { setRngSeed } from '../../../lib/rng.js';
+import { burningHandsChipAoECast } from '../../../../../shared/test-fixtures/spell-chip-casts';
+import { mulberry32, setRngSeed } from '../../../lib/rng.js';
 import {
   closeRealDb,
   describeWithDb,
@@ -31,6 +33,7 @@ import {
   realDb,
   testId,
 } from '../../../services/__tests__/fixtures/real-db.js';
+import { describeResolvedSpell } from '../../../services/combat/attack-narration.js';
 
 import type { TacticalMap } from '../../../tactical/types.js';
 
@@ -55,6 +58,7 @@ mock.module('../../../lib/auth.js', () => ({
 const { createRequestPipelineApp } = await importWithRealDb(
   () => import('../../../http-pipeline.js'),
 );
+const { tacticalMapRoutes } = await importWithRealDb(() => import('../tactical-maps.js'));
 const { combatRoutes } = await importWithRealDb(() => import('../combat/index.js'));
 
 if (!hasRealDb) {
@@ -62,7 +66,9 @@ if (!hasRealDb) {
 }
 
 describeWithDb('Metamagic casts through the real intent route (#1233)', () => {
-  const app = hasRealDb ? createRequestPipelineApp().use(combatRoutes) : (null as never);
+  const app = hasRealDb
+    ? createRequestPipelineApp().use(tacticalMapRoutes).use(combatRoutes)
+    : (null as never);
   const seeded: Array<{ campaignId: string; characterId: string; sessionId: string }> = [];
   let fontId = '';
   let heroId = '';
@@ -128,6 +134,10 @@ describeWithDb('Metamagic casts through the real intent route (#1233)', () => {
       .set({ actionUsed: false, bonusActionUsed: false })
       .where(eq(combatParticipants.id, heroId));
     await db
+      .update(combatParticipantStatus)
+      .set({ currentHp: 60, isConscious: true })
+      .where(eq(combatParticipantStatus.participantId, foeId));
+    await db
       .update(combatEncounters)
       .set({ currentTurnOrder: 0, currentRound: 1, version: 1 })
       .where(eq(combatEncounters.id, encounterId));
@@ -172,7 +182,8 @@ describeWithDb('Metamagic casts through the real intent route (#1233)', () => {
         class: 'Sorcerer',
         level: 3,
         classLevels: [{ className: 'Sorcerer', level: 3 }],
-        preparedSpells: 'Magic Missile',
+        cantrips: 'fire-bolt,ray-of-frost,acid-splash',
+        preparedSpells: 'Magic Missile, Burning Hands',
         personalityNotes: metamagicEnvelopeJson(['quickened', 'careful']),
       })
       .returning({ id: characters.id });
@@ -241,12 +252,12 @@ describeWithDb('Metamagic casts through the real intent route (#1233)', () => {
       state: {
         id: crypto.randomUUID(),
         sessionId,
-        width: 12,
+        width: 40,
         height: 10,
         round: 1,
         sceneDescription: '1233 metamagic fixture',
         cells: Array.from({ length: 10 }, () =>
-          Array.from({ length: 12 }, () => ({
+          Array.from({ length: 40 }, () => ({
             terrain: 'floor' as const,
             blocksMovement: false,
             blocksSight: false,
@@ -340,8 +351,8 @@ describeWithDb('Metamagic casts through the real intent route (#1233)', () => {
     expect(body.result.results).toHaveLength(1);
   });
 
-  // #1233 (strategist FIX): Twinned Spell applies only to a spell that can target one creature.
-  // Magic Missile hits up to three creatures, so Twinned is refused at its cast, with no cost.
+  // #2261: no screen picks a second target, so the engine does not have Twinned Spell. It took the
+  // points of a single-target spell and struck nobody else. It is refused for every spell now.
   test('Twinned Magic Missile is refused with 422 at the cast, and spends nothing', async () => {
     const db = realDb();
     await db
@@ -352,7 +363,7 @@ describeWithDb('Metamagic casts through the real intent route (#1233)', () => {
       await turn(3);
       const response = await post(metamagicMagicMissileBody(heroId, foeId, 'twinned'));
       expect(response.status).toBe(422);
-      expect(response.text).toContain('Twinned Spell cannot apply to Magic Missile');
+      expect(response.text).toContain('Twinned Spell is not in the game yet');
       expect(await points()).toBe(3);
       expect(await usedSlots(1)).toBe(0);
     } finally {
@@ -391,5 +402,201 @@ describeWithDb('Metamagic casts through the real intent route (#1233)', () => {
         .set({ personalityNotes: metamagicEnvelopeJson(['quickened', 'careful']) })
         .where(eq(characters.id, characterId));
     }
+  });
+
+  const knows = (...options: string[]) =>
+    realDb()
+      .update(characters)
+      .set({ personalityNotes: metamagicEnvelopeJson(options) })
+      .where(eq(characters.id, characterId));
+
+  const cast = async (metamagic: string, spellId: string, extra: Record<string, unknown> = {}) => {
+    const body = metamagicMagicMissileBody(heroId, foeId, metamagic);
+    const response = await post({
+      ...body,
+      intent: { ...body.intent, spellId, spellName: spellId, slotLevel: null, ...extra },
+    });
+    const json = JSON.parse(response.text) as {
+      error?: string;
+      result?: { results: Array<Record<string, any>> };
+    };
+    return { status: response.status, error: json.error, result: json.result?.results[0] };
+  };
+
+  /** The foe's cell, so many feet east of the hero. */
+  const foeAt = async (feet: number) => {
+    const [row] = await realDb()
+      .select()
+      .from(tacticalMaps)
+      .where(eq(tacticalMaps.sessionId, sessionId));
+    const state = row.state as TacticalMap;
+    const hero = state.entities.find((entity) => entity.id === heroId)!;
+    state.entities.find((entity) => entity.id === foeId)!.x = hero.x + feet / 5;
+    await realDb().update(tacticalMaps).set({ state }).where(eq(tacticalMaps.id, row.id));
+  };
+
+  /** The first seed whose dice, in the order the engine rolls them, pass the test. */
+  const seedWhere = (sides: number, count: number, accept: (faces: number[]) => boolean) => {
+    for (let seed = 1; ; seed += 1) {
+      const rng = mulberry32(seed);
+      if (accept(Array.from({ length: count }, () => Math.floor(rng() * sides) + 1))) return seed;
+    }
+  };
+
+  test.each(['careful', 'extended', 'subtle', 'twinned'])(
+    '%s is known, is not in the game, and costs nothing (#2261)',
+    async (option) => {
+      await knows(option, 'quickened');
+      await turn(3);
+      const refused = await cast(option, 'fire-bolt', { d20: 15 });
+      expect(refused.status).toBe(422);
+      expect(refused.error).toContain('is not in the game yet');
+      expect(await points()).toBe(3);
+      expect(await participantFlags()).toMatchObject({ actionUsed: false });
+    },
+  );
+
+  test('Heightened Spell: the target keeps the lower of two save dice, for 3 points', async () => {
+    await knows('heightened', 'quickened');
+    await turn(3);
+    const seed = seedWhere(20, 2, ([first, second]) => first === 19 && second === 2);
+    setRngSeed(seed);
+    const { result } = await cast('heightened', 'acid-splash');
+    expect(result).toMatchObject({ saveRoll: 2, saved: false });
+    expect(result!.metamagicLine).toBe(
+      'Heightened Spell (3 sorcery points): Rubble Sentinel rolled the save with disadvantage.',
+    );
+    // The engine line, the card and the DM's fact all say it.
+    const [{ line, card }] = formatCombatEngineParts(
+      { action_type: 'cast_spell', actor_id: heroId, target_ids: [foeId] },
+      { results: [result!] },
+    );
+    expect(line).toContain(result!.metamagicLine);
+    expect(card.detail).toBe(result!.metamagicLine);
+    expect(
+      describeResolvedSpell('Sable', 'Rubble Sentinel', 'Acid Splash', result!, true),
+    ).toContain(result!.metamagicLine);
+    expect(await points()).toBe(0);
+  });
+
+  test('Heightened Spell on a spell with no save is refused, and costs nothing', async () => {
+    await knows('heightened', 'quickened');
+    await turn(3);
+    const refused = await cast('heightened', 'fire-bolt', { d20: 15 });
+    expect(refused.error).toBe(
+      'Spell refused: Heightened Spell needs a spell that makes its target roll a save, and Fire Bolt does not',
+    );
+    expect(await points()).toBe(3);
+  });
+
+  test('Empowered Spell rolls low damage dice again, for 1 point', async () => {
+    await knows('empowered', 'quickened');
+    await turn(3);
+    // Darts 1, 4, 3. The 1 is rolled again at once, so the dice fall 1, 4, 4, 3.
+    setRngSeed(seedWhere(4, 4, (faces) => faces.join() === '1,4,4,3'));
+    const { result } = await cast('empowered', 'magic-missile', { slotLevel: 1 });
+    expect(result).toMatchObject({ damage: 4 + 4 + 3 + 3 });
+    expect(result!.metamagicLine).toBe(
+      'Empowered Spell (1 sorcery point): 1 low damage die rolled again.',
+    );
+    expect(await points()).toBe(2);
+  });
+
+  test('Empowered Spell rolls again no more dice than the Charisma modifier', async () => {
+    await knows('empowered', 'quickened');
+    await turn(3);
+    // Charisma 16: three dice. A level 2 slot has four darts, and every face here is a 1.
+    setRngSeed(seedWhere(4, 7, (faces) => faces.every((face) => face === 1)));
+    const { result } = await cast('empowered', 'magic-missile', { slotLevel: 2 });
+    expect(result).toMatchObject({ damage: 4 + 4 });
+    expect(result!.metamagicLine).toContain('3 low damage dice rolled again');
+  });
+
+  test.each([
+    [
+      'no low die',
+      'magic-missile',
+      { slotLevel: 1 },
+      4,
+      (faces: number[]) => faces.every((face) => face > 2),
+    ],
+    ['a miss', 'fire-bolt', { d20: 1 }, 10, () => true],
+  ])('Empowered Spell with %s costs nothing', async (_name, spellId, extra, sides, accept) => {
+    await knows('empowered', 'quickened');
+    await turn(3);
+    setRngSeed(seedWhere(sides, 3, accept));
+    const { result } = await cast('empowered', spellId, extra);
+    expect(result!.metamagicLine).toBe(
+      'Empowered Spell: no low damage die to roll again, so no sorcery point was spent.',
+    );
+    expect(await points()).toBe(3);
+  });
+
+  test('Distant Spell doubles the range, for 1 point, only when the target is too far', async () => {
+    await knows('distant', 'quickened');
+    try {
+      await turn(3);
+      const near = await cast('distant', 'ray-of-frost', { d20: 15 });
+      expect(near.error).toBe(
+        'Spell refused: Ray of Frost reaches its target without Distant Spell',
+      );
+      expect(await points()).toBe(3);
+
+      await foeAt(120);
+      const plain = await cast('quickened', 'ray-of-frost', { d20: 15 });
+      expect(plain.error).toContain('out of its 60-foot reach');
+      const far = await cast('distant', 'ray-of-frost', { d20: 15 });
+      expect(far.result!.metamagicLine).toBe(
+        'Distant Spell (1 sorcery point): the spell reaches 120 feet.',
+      );
+      expect(await points()).toBe(2);
+
+      await turn(3);
+      await foeAt(125);
+      expect((await cast('distant', 'ray-of-frost', { d20: 15 })).error).toContain(
+        'out of its 120-foot reach',
+      );
+      expect(await points()).toBe(3);
+    } finally {
+      await foeAt(10);
+    }
+  });
+
+  test('the proposal refuses too, so the player hears it before the roll', async () => {
+    await knows('heightened', 'quickened');
+    await turn(3);
+    const body = metamagicMagicMissileBody(heroId, foeId, 'heightened');
+    const response = await post({
+      ...body,
+      phase: 'propose',
+      intent: { ...body.intent, spellId: 'fire-bolt', spellName: 'Fire Bolt', slotLevel: null },
+    });
+    expect(response.status).toBe(422);
+    expect(response.text).toContain('Heightened Spell needs a spell');
+  });
+
+  test.each([
+    ['heightened', 0, 'rolled the save with disadvantage'],
+    ['empowered', 2, 'rolled again'],
+  ])('Burning Hands carries %s through the area route', async (option, left, words) => {
+    await knows(option, 'quickened');
+    await turn(3);
+    setRngSeed(3);
+    const [row] = await realDb()
+      .select()
+      .from(tacticalMaps)
+      .where(eq(tacticalMaps.sessionId, sessionId));
+    const foe = (row.state as TacticalMap).entities.find((entity) => entity.id === foeId)!;
+    const response = await app.handle(
+      new Request(`http://localhost/v1/sessions/${sessionId}/tactical-map/aoe-cast`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${userId}`, 'content-type': 'application/json' },
+        body: JSON.stringify(burningHandsChipAoECast(heroId, { x: foe.x, y: foe.y }, option)),
+      }),
+    );
+    const text = await response.text();
+    expect(response.status, text).toBe(200);
+    expect(JSON.parse(text).result.results[0].metamagicLine).toContain(words);
+    expect(await points()).toBe(left);
   });
 });

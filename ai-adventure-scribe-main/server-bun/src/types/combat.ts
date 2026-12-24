@@ -731,6 +731,8 @@ export interface AttackResult {
    * was concentrating when the damage landed.
    */
   concentration?: ConcentrationCheckResult;
+  /** What the armed Metamagic option did to this cast, and its price (#2261). */
+  metamagicLine?: string;
   /** Spell-resolution facts used to build the authoritative DM engine line. */
   spellName?: string;
   saveAbility?: string;

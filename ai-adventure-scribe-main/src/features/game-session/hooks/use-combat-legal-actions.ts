@@ -958,6 +958,7 @@ export function useCombatLegalActions(input: {
                   origin: aim,
                   direction: null,
                   slot_level: slotLevel,
+                  ...(armedMetamagic ? { metamagic: armedMetamagic } : {}),
                 },
                 'action_bar',
               );

@@ -65,6 +65,12 @@ import {
 import { healthConditionForCombat } from './health-condition.js';
 import { appliesHexRider, hexRiderDice } from './hex-rider.js';
 import { autoCritReason, checkHit, checkAutoCrit } from './hit-check.js';
+import {
+  distantReachFeet,
+  empoweredReroll,
+  metamagicLine,
+  metamagicRefusal,
+} from './metamagic-cast.js';
 import { markPlayerDamageProvocation } from './npc-provocation.js';
 import { resolveParticipantArmorClass } from './participant-armor-class.js';
 import { recklessAttackRefusal } from './reckless-attack-rules.js';
@@ -100,7 +106,11 @@ import {
   METAMAGIC_COSTS,
   METAMAGIC_OPTION_LABELS,
 } from '../../../../shared/limited-feature-counts';
-import { isMetamagicOptionId } from '../../../../shared/metamagic-options';
+import {
+  isEngineMetamagic,
+  isMetamagicOptionId,
+  type EngineMetamagicId,
+} from '../../../../shared/metamagic-options';
 import { proficiencyBonus } from '../../../../shared/proficiency-bonus';
 import { weaponCriticalFrom } from '../../../../shared/weapon-critical';
 import {
@@ -109,7 +119,6 @@ import {
   isPlayerCombatUtilitySpell,
   isSelfCastSpell,
   resolveCatalogSpell,
-  twinnedAllowed,
 } from '../../data/spellData.js';
 import { rollD20Pair } from '../../lib/dice.js';
 import { NotFoundError, InternalServerError, BusinessLogicError } from '../../lib/errors.js';
@@ -1553,7 +1562,10 @@ export class CombatAttackService {
    */
   private async prepareSpellCast(
     encounterId: string,
-    input: Pick<SpellAttackInput, 'casterId' | 'targetIds' | 'spellId' | 'spellName' | 'slotLevel'>,
+    input: Pick<
+      SpellAttackInput,
+      'casterId' | 'targetIds' | 'spellId' | 'spellName' | 'slotLevel' | 'metamagic'
+    >,
     userId: string,
   ) {
     const { casterId, targetIds, spellId, spellName } = input;
@@ -1620,7 +1632,10 @@ export class CombatAttackService {
     // both read their targets, so neither can aim a Self-range spell at anyone else.
     const effectiveTargetIds = isSelfCastSpell(spell) ? [casterId] : targetIds;
     const tacticalMap = await loadActiveTacticalMap(casterData.participant.encounter.sessionId);
-    const spellRange = spellReachFeet(spell);
+    const statedReach = spellReachFeet(spell);
+    const spellRange =
+      input.metamagic === 'distant' ? distantReachFeet(spell.range, statedReach) : statedReach;
+    const distancesFeet: number[] = [];
     const casterConditions = await getActiveConditionNames(casterId);
     const spellRules = new Map<string, ReturnType<typeof resolveAttackRules>>();
     // #1651: a hidden caster's attack spell gets the unseen-attacker advantage; a save-only spell
@@ -1649,6 +1664,7 @@ export class CombatAttackService {
               cover: getCover(tacticalMap, casterId, targetId),
             }
           : undefined;
+      if (geometry) distancesFeet.push(geometry.distanceFeet);
       const rules = resolveAttackRules({
         strength: casterProfile.scores.str ?? 10,
         dexterity: casterProfile.scores.dex ?? 10,
@@ -1710,7 +1726,71 @@ export class CombatAttackService {
       spellModifier,
       spellAttackBonus,
       casterHidden,
+      statedReach,
+      spellRange,
+      distancesFeet,
     };
+  }
+
+  /**
+   * #1233: the Metamagic option on this cast, or null. Checked against the rules, the hero's stored
+   * list and the points before anything is claimed or spent. The proposal asks too, so the player
+   * hears a refusal before the roll and not after it.
+   */
+  private async metamagicForCast(
+    prepared: Awaited<ReturnType<CombatAttackService['prepareSpellCast']>>,
+    input: Pick<SpellAttackInput, 'metamagic'>,
+    userId: string,
+  ): Promise<{ option: EngineMetamagicId; cost: number } | null> {
+    const option = input.metamagic;
+    if (!option) return null;
+    const { spell, casterData, casterProfile, slotLevel, distancesFeet, statedReach } = prepared;
+    if (isMetamagicOptionId(option) && !isEngineMetamagic(option)) {
+      throw new BusinessLogicError(
+        `Spell refused: ${METAMAGIC_OPTION_LABELS[option]} is not in the game yet`,
+        { reason: 'metamagic_not_in_game', spell: spell.name, option },
+      );
+    }
+    const characterId = casterData.participant.characterId;
+    const known = characterId ? await metamagicOptionsLedger(characterId) : [];
+    if (!isEngineMetamagic(option) || !known.includes(option)) {
+      throw new BusinessLogicError(
+        `Spell refused: ${spell.name} cannot use ${option}, which this Sorcerer does not know`,
+        { reason: 'metamagic_not_known', spell: spell.name, option },
+      );
+    }
+    const refusal = metamagicRefusal({
+      option,
+      spell,
+      rollsDamage: Boolean(
+        spell.damageType &&
+        this.damageDiceForLevel(
+          spell.damageByLevel,
+          spell.level,
+          slotLevel ?? undefined,
+          casterProfile.level,
+        ),
+      ),
+      reachFeet: statedReach,
+      distancesFeet,
+    });
+    if (refusal) {
+      throw new BusinessLogicError(`Spell refused: ${refusal.why}`, {
+        reason: refusal.reason,
+        spell: spell.name,
+      });
+    }
+    const cost = METAMAGIC_COSTS[option];
+    const pool = characterId
+      ? await sorceryPointsLedger({ characterId, userId, className: 'Sorcerer' })
+      : null;
+    if (!pool || pool.remaining < cost) {
+      throw new BusinessLogicError(
+        `Spell refused: ${METAMAGIC_OPTION_LABELS[option]} costs ${cost} sorcery point${cost === 1 ? '' : 's'}, and this Sorcerer has ${pool?.remaining ?? 0}`,
+        { reason: 'metamagic_not_enough_points', cost },
+      );
+    }
+    return { option, cost };
   }
 
   /**
@@ -1737,8 +1817,9 @@ export class CombatAttackService {
     advantageSources: string[];
     disadvantageSources: string[];
   }> {
-    const { spell, spellRules, seatedAcByTarget, spellAttackBonus, casterData } =
-      await this.prepareSpellCast(encounterId, input, userId);
+    const prepared = await this.prepareSpellCast(encounterId, input, userId);
+    const { spell, spellRules, seatedAcByTarget, spellAttackBonus, casterData } = prepared;
+    await this.metamagicForCast(prepared, input, userId);
     const bonusAction =
       spell.castingTime.toLowerCase().includes('bonus action') || input.metamagic === 'quickened';
     const participant = casterData.participant as typeof casterData.participant & {
@@ -1800,6 +1881,7 @@ export class CombatAttackService {
       }
     }
     const { casterId, expectedVersion, d20, d20Rolls } = input;
+    const prepared = await this.prepareSpellCast(encounterId, input, userId);
     const {
       spell,
       targetIds,
@@ -1812,7 +1894,7 @@ export class CombatAttackService {
       spellAttackBonus,
       slotLevel,
       casterHidden,
-    } = await this.prepareSpellCast(encounterId, input, userId);
+    } = prepared;
     if (spell.id === 'mage-armor') {
       const targetCharacterId = allParticipantDataMap.get(targetIds[0] ?? '')?.participant
         .characterId;
@@ -1858,61 +1940,9 @@ export class CombatAttackService {
         );
       }
     }
-    // #1233: Metamagic on this cast. The option is checked against the stored list and the pool
-    // before the claim, so a refusal spends nothing. Quickened needs a 1-action spell and makes
-    // the cast a bonus action; Twinned needs a single target and costs the spell level.
-    const metamagicOption = input.metamagic ?? null;
-    let metamagicCost = 0;
-    if (metamagicOption) {
-      const metamagicCharacterId = casterData.participant.characterId;
-      const known = metamagicCharacterId ? await metamagicOptionsLedger(metamagicCharacterId) : [];
-      if (!isMetamagicOptionId(metamagicOption) || !known.includes(metamagicOption)) {
-        throw new BusinessLogicError(
-          `Spell refused: ${spell.name} cannot use ${metamagicOption}, which this Sorcerer does not know`,
-          { reason: 'metamagic_not_known', spell: spell.name, option: metamagicOption },
-        );
-      }
-      if (metamagicOption === 'quickened' && !/^1 action\b/i.test(spell.castingTime.trim())) {
-        throw new BusinessLogicError(
-          `Spell refused: Quickened Spell needs a spell with a 1-action casting time, and ${spell.name} does not have one`,
-          { reason: 'metamagic_quickened_casting_time', spell: spell.name },
-        );
-      }
-      if (metamagicOption === 'twinned') {
-        // #1233 (strategist FIX): the spell itself must target one creature. An area spell, a
-        // multi-target spell or a Self spell is refused whatever the target count was.
-        if (!twinnedAllowed(spell)) {
-          throw new BusinessLogicError(
-            `Spell refused: Twinned Spell cannot apply to ${spell.name}, which can hit more than one creature or covers an area`,
-            { reason: 'metamagic_twinned_not_single_target_spell', spell: spell.name },
-          );
-        }
-        if (targetIds.length !== 1) {
-          throw new BusinessLogicError(
-            `Spell refused: Twinned Spell needs exactly one target for ${spell.name}`,
-            { reason: 'metamagic_twinned_single_target', targetCount: targetIds.length },
-          );
-        }
-        metamagicCost = Math.max(1, spell.level);
-      } else {
-        metamagicCost = METAMAGIC_COSTS[metamagicOption];
-      }
-      const pool = casterData.participant.characterId
-        ? await sorceryPointsLedger({
-            characterId: casterData.participant.characterId,
-            userId,
-            className: 'Sorcerer',
-          })
-        : null;
-      if (!pool || pool.remaining < metamagicCost) {
-        throw new BusinessLogicError(
-          `Spell refused: ${METAMAGIC_OPTION_LABELS[metamagicOption]} costs ${metamagicCost} sorcery point${metamagicCost === 1 ? '' : 's'}, and this Sorcerer has ${pool?.remaining ?? 0}`,
-          { reason: 'metamagic_not_enough_points', cost: metamagicCost },
-        );
-      }
-    }
+    const metamagic = await this.metamagicForCast(prepared, input, userId);
     const usesBonusAction =
-      spell.castingTime.toLowerCase().includes('bonus action') || metamagicOption === 'quickened';
+      spell.castingTime.toLowerCase().includes('bonus action') || metamagic?.option === 'quickened';
     // Same release-on-throw wrapper as resolveAttack. It matters more here: the
     // claim is made once and then damage is applied to every target in turn, so
     // a throw on target three would otherwise strand the caster after two
@@ -1920,6 +1950,21 @@ export class CombatAttackService {
     const claimAndResolve = usesBonusAction
       ? claimTurnBonusActionAndResolve
       : claimTurnActionAndResolve;
+    const spendPoints = ({ option, cost }: NonNullable<typeof metamagic>) =>
+      spendMetamagicPoints({
+        characterId: casterData.participant.characterId,
+        userId,
+        featureName: METAMAGIC_OPTION_LABELS[option],
+        cost,
+      });
+    // Heightened Spell acts on one target. Of several, the engine takes the one with the most HP.
+    const currentHpOf = (id: string): number =>
+      allParticipantDataMap.get(id)?.participant.status?.currentHp ?? 0;
+    const heightenedTargetId =
+      metamagic?.option === 'heightened'
+        ? targetIds.reduce((most, id) => (currentHpOf(id) > currentHpOf(most) ? id : most))
+        : null;
+    let rerolledDice = 0;
     // #1287: the slot this cast spent, kept so a cast that throws after the spend can give it back.
     let spentSlot: UseSpellSlotResult | null = null;
     // #1287: set before any target is touched. Damage and state writes commit per target, so a
@@ -1957,17 +2002,13 @@ export class CombatAttackService {
 
       // #1233: the points are spent after the slot and before the cast commits. A refusal here
       // throws before commit, so the slot spent above is given back.
-      if (metamagicOption && casterData.participant.characterId) {
-        const spentPoints = await spendMetamagicPoints({
-          characterId: casterData.participant.characterId,
-          userId,
-          featureName: METAMAGIC_OPTION_LABELS[metamagicOption],
-          cost: metamagicCost,
-        });
+      // Empowered Spell pays after the damage roll, and only when a die is rolled again.
+      if (metamagic && metamagic.option !== 'empowered') {
+        const spentPoints = await spendPoints(metamagic);
         if (!spentPoints.ok) {
           throw new BusinessLogicError(spentPoints.reason, {
             reason: 'metamagic_not_enough_points',
-            cost: metamagicCost,
+            cost: metamagic.cost,
           });
         }
       }
@@ -1992,6 +2033,16 @@ export class CombatAttackService {
         }
 
         const { participant: targetParticipant, stats: targetStats } = targetData;
+        const empowered =
+          metamagic?.option === 'empowered'
+            ? {
+                adjustDamageDie: empoweredReroll(
+                  this.abilityModifier(casterProfile.scores.cha),
+                  rollDie,
+                  () => (rerolledDice += 1),
+                ),
+              }
+            : {};
 
         if (healing) {
           const rolledHealing =
@@ -2153,6 +2204,7 @@ export class CombatAttackService {
           }
           const damageCalc = calculateDamage({
             ...damageProfile,
+            ...empowered,
             damageType,
             isCritical: false,
             resistances: defenses.resistances,
@@ -2293,6 +2345,7 @@ export class CombatAttackService {
 
             const damageCalc = calculateDamage({
               ...damageProfile,
+              ...empowered,
               damageType,
               isCritical: spellIsCrit,
               resistances: defenses.resistances,
@@ -2432,7 +2485,12 @@ export class CombatAttackService {
           // #902: the saving creature adds Bless's 1d4 when a live Bless covers it.
           const saveBlessDie = await this.blessDieFor(targetParticipant);
           const saveRoll =
-            (await rollCombatSavingThrow(encounterId, targetId, ability)) +
+            (await rollCombatSavingThrow(
+              encounterId,
+              targetId,
+              ability,
+              targetId === heightenedTargetId,
+            )) +
             saveBonus +
             saveBlessDie;
           const savedSuccessfully = saveRoll >= saveDC;
@@ -2440,6 +2498,7 @@ export class CombatAttackService {
           if (damageProfile && damageType) {
             const damageCalc = calculateDamage({
               ...damageProfile,
+              ...empowered,
               damageType,
               isCritical: false, // Spells with saves don't crit
               resistances: defenses.resistances,
@@ -2562,6 +2621,20 @@ export class CombatAttackService {
       resolutionResults.forEach((res) => {
         if (res) results.push(res);
       });
+      if (metamagic?.option === 'empowered' && rerolledDice > 0) {
+        // The damage is already dealt, so a spend that fails here is a race and only gets logged.
+        const spentPoints = await spendPoints(metamagic);
+        if (!spentPoints.ok) logger.warn({ msg: 'COMBAT_EMPOWERED_SPEND_FAILED', casterId });
+      }
+      if (metamagic && results[0]) {
+        results[0].metamagicLine = metamagicLine(metamagic.option, {
+          reachFeet: prepared.spellRange,
+          heightenedTarget: heightenedTargetId
+            ? (allParticipantDataMap.get(heightenedTargetId)?.participant.name ?? 'the target')
+            : '',
+          rerolledDice,
+        });
+      }
 
       return { results };
     }).catch(async (error: unknown) => {

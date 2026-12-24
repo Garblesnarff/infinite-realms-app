@@ -243,6 +243,7 @@ export function createTacticalMapRoutes({
             origin: body.origin,
             direction: body.direction,
             slotLevel: body.slotLevel,
+            ...(body.metamagic ? { metamagic: body.metamagic } : {}),
             ...(body.actionOrigin ? { actionOrigin: body.actionOrigin } : {}),
           };
           const resolved = async (): Promise<{ delta: AoECastDelta; result: unknown }> => {
@@ -295,6 +296,7 @@ export function createTacticalMapRoutes({
             origin: t.Object({ x: t.Number(), y: t.Number() }),
             direction: t.Nullable(t.Object({ x: t.Number(), y: t.Number() })),
             slotLevel: t.Nullable(t.Number({ minimum: 1, maximum: 9 })),
+            metamagic: t.Optional(t.String({ minLength: 1, maxLength: 20 })),
             actionOrigin: t.Optional(
               t.Union(COMBAT_ACTION_ORIGINS.map((origin) => t.Literal(origin))),
             ),
