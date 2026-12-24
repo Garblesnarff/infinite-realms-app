@@ -1122,7 +1122,11 @@ export class LLMProviderService {
       built.push({
         role: 'user',
         content:
-          Number.isInteger(splitAt) && splitAt > 0 && splitAt < prompt.length
+          Number.isInteger(splitAt) &&
+          splitAt > 0 &&
+          splitAt < prompt.length &&
+          // Never between the two halves of one character (a UTF-16 surrogate pair).
+          (prompt.charCodeAt(splitAt - 1) & 0xfc00) !== 0xd800
             ? [
                 {
                   type: 'text',
