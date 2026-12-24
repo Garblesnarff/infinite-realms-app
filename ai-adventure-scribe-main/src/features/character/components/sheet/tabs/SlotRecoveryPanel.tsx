@@ -100,7 +100,7 @@ export const SlotRecoveryPanel: React.FC<SlotRecoveryPanelProps> = ({
       key={slotRecoveryOption(levels)}
       size="sm"
       variant={levels === best ? 'default' : 'outline'}
-      className="h-auto min-h-11 whitespace-normal text-left"
+      className="h-auto min-h-11 py-1.5 whitespace-normal text-left"
       disabled={pending}
       onClick={() => void recover(levels)}
     >
