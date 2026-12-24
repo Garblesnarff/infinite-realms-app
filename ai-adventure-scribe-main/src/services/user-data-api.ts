@@ -3,7 +3,11 @@
 import { isFinishedOneShotSession } from '../../shared/one-shot-completion';
 
 import type { JournalName, JournalPlace } from '../../shared/journal-fact-group';
-import type { AbilityScoreIncreases, LevelChoices } from '../../shared/level-up-choices';
+import type {
+  AbilityScoreIncreases,
+  LevelChoiceResult,
+  LevelChoices,
+} from '../../shared/level-up-choices';
 import type { SessionListApiRow } from '../../shared/session-list-contract';
 import type {
   CombatEntryPayload,
@@ -833,7 +837,7 @@ export const userDataApi = {
   makeLevelChoice: (
     characterId: string,
     choice: { kind: 'ability-score'; level: number; increases: AbilityScoreIncreases },
-  ): Promise<{ hitPointsGained: number }> =>
+  ): Promise<LevelChoiceResult> =>
     request(`/v1/characters/${encodeURIComponent(characterId)}/level-choices`, {
       method: 'POST',
       body: JSON.stringify(choice),

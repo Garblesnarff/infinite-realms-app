@@ -73,6 +73,14 @@ export interface LevelChoices {
   };
 }
 
+/** What POST /v1/characters/:id/level-choices answers. */
+export interface LevelChoiceResult {
+  /** The new value of each score that went up. */
+  raised: AbilityScoreIncreases;
+  hitPointsGained: number;
+  owed: OwedLevelChoice[];
+}
+
 /** The 2014 limit an ability score improvement cannot pass. */
 export const ABILITY_SCORE_CAP = 20;
 

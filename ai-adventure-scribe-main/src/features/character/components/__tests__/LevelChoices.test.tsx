@@ -49,16 +49,18 @@ const pick = (name: RegExp) => fireEvent.click(screen.getByRole('button', { name
 describe('LevelChoices (#2232)', () => {
   let owedLevels: number[];
   let refusal: string | undefined;
+  let serverRaised: Record<string, number>;
 
   beforeEach(() => {
     owedLevels = [4];
     refusal = undefined;
+    serverRaised = { constitution: 17 };
     fetchSpy.mockReset();
     fetchSpy.mockImplementation(async (_url: string, init?: RequestInit) => {
       if (init?.method !== 'POST') return reply(answer(owedLevels));
       if (refusal) return reply({ error: refusal, code: 'BUSINESS_LOGIC_ERROR' }, 422);
       owedLevels = owedLevels.slice(1);
-      return reply({ hitPointsGained: 4, owed: [] });
+      return reply({ raised: serverRaised, hitPointsGained: 4, owed: [] });
     });
   });
 
@@ -115,6 +117,27 @@ describe('LevelChoices (#2232)', () => {
       strength: 1,
       intelligence: 1,
     });
+  });
+
+  it("says the server's score when another tab changed it first", async () => {
+    serverRaised = { constitution: 19 };
+    render(<LevelChoices characterId="char-1" />);
+    await open();
+    pick(/Constitution/);
+    pick(/Confirm/);
+    expect(await screen.findByText(/Constitution is now 19/)).toBeInTheDocument();
+  });
+
+  it('drops a choice that another tab already took', async () => {
+    refusal = 'This hero does not owe that choice';
+    render(<LevelChoices characterId="char-1" />);
+    await open();
+    pick(/Constitution/);
+    owedLevels = [];
+    pick(/Confirm/);
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument(),
+    );
   });
 
   it('keeps the pick and says why when the server refuses', async () => {

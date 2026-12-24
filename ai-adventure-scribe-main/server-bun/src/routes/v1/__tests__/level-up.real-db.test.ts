@@ -366,6 +366,7 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     });
     expect(raised.status, await raised.clone().text()).toBe(200);
     expect(await raised.json()).toEqual({
+      raised: { dexterity: 14 },
       hitPointsGained: 0,
       owed: [{ kind: 'subclass', level: 3 }],
     });

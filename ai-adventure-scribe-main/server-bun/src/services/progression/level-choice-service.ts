@@ -23,6 +23,7 @@ import {
   abilityScoreLevels,
   owedLevelChoices,
   type AbilityScoreIncreases,
+  type LevelChoiceResult,
   type LevelChoices,
   type OwedLevelChoice,
 } from '../../../../shared/level-up-choices';
@@ -142,7 +143,7 @@ export class LevelChoiceService {
     characterId: string,
     userId: string,
     choice: AbilityScoreChoice,
-  ): Promise<{ hitPointsGained: number; owed: OwedLevelChoice[] }> {
+  ): Promise<LevelChoiceResult> {
     const afterCommit: Array<() => void> = [];
     const result = await db.transaction(async (tx) =>
       transactionContext.run({ database: tx, afterCommit }, async () => {
@@ -156,8 +157,8 @@ export class LevelChoiceService {
             reason: 'not_owed',
           });
         }
-        const hitPointsGained = await this.raiseAbilityScores(character, choice);
-        return { hitPointsGained, owed: await owedChoicesOf(character) };
+        const result = await this.raiseAbilityScores(character, choice);
+        return { ...result, owed: await owedChoicesOf(character) };
       }),
     );
     for (const publish of afterCommit) publish();
@@ -167,7 +168,7 @@ export class LevelChoiceService {
   private static async raiseAbilityScores(
     character: Character,
     { level, increases }: AbilityScoreChoice,
-  ): Promise<number> {
+  ): Promise<Omit<LevelChoiceResult, 'owed'>> {
     const className = findSrdClass(character.class)?.name;
     const [stats] = await db
       .select()
@@ -211,6 +212,6 @@ export class LevelChoiceService {
       choice: increases,
     });
     await recomputeStoredArmorClass(character.id, { abilityScoresChanged: true });
-    return gained;
+    return { raised, hitPointsGained: gained };
   }
 }

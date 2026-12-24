@@ -21,7 +21,8 @@ export const AbilityScorePicker: React.FC<{
   abilityScores: NonNullable<LevelChoices['abilityScores']>;
   onDone: (line: string) => void;
   onLater: () => void;
-}> = ({ characterId, level, abilityScores, onDone, onLater }) => {
+  onRefused: () => void;
+}> = ({ characterId, level, abilityScores, onDone, onLater, onRefused }) => {
   const { scores, constitutionHitPoints } = abilityScores;
   /** 2 = +2 to one score; 1 = +1 to two scores. */
   const [amount, setAmount] = useState<1 | 2>(2);
@@ -49,25 +50,28 @@ export const AbilityScorePicker: React.FC<{
     setBusy(true);
     setError(undefined);
     try {
-      const { hitPointsGained } = await userDataApi.makeLevelChoice(characterId, {
+      const { raised, hitPointsGained } = await userDataApi.makeLevelChoice(characterId, {
         kind: 'ability-score',
         level,
         increases,
       });
-      const raised = picked.map(
-        (ability) => `${title(ability)} is now ${scores[ability] + amount}`,
-      );
+      // The server's scores, not the ones this screen loaded: another tab may have changed them.
+      const lines = picked.map((ability) => `${title(ability)} is now ${raised[ability]}`);
       onDone(
-        `${raised.join('. ')}.${hitPointsGained > 0 ? ` You gain ${hitPointsGained} hit points.` : ''}`,
+        `${lines.join('. ')}.${hitPointsGained > 0 ? ` You gain ${hitPointsGained} hit points.` : ''}`,
       );
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'The choice was not saved');
       setBusy(false);
+      onRefused();
     }
   };
 
   return (
     <div className="mt-2 max-w-xl">
+      <p className="mb-2 text-sm text-foreground/90">
+        Add 2 to one ability score, or add 1 to two of them. No score can pass {ABILITY_SCORE_CAP}.
+      </p>
       <div role="group" aria-label="How to raise" className="grid grid-cols-2 gap-2">
         {([2, 1] as const).map((option) => (
           <Button

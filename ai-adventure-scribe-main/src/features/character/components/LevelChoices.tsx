@@ -43,10 +43,15 @@ export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId })
   const abilityScores = choices?.abilityScores;
   const waiting = owed.length - 1;
 
+  /** The sheet and this section both read the hero again. */
+  const refreshHero = (): void => {
+    window.dispatchEvent(new CustomEvent('character-state-updated'));
+  };
+
   const finish = (line: string): void => {
     setDone(line);
     setOpen(false);
-    window.dispatchEvent(new CustomEvent('character-state-updated'));
+    refreshHero();
   };
 
   return (
@@ -79,6 +84,7 @@ export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId })
               abilityScores={abilityScores}
               onDone={finish}
               onLater={() => setOpen(false)}
+              onRefused={refreshHero}
             />
           ) : (
             <Button

@@ -101,7 +101,7 @@ const ExperienceManager: React.FC<ExperienceManagerProps> = ({ character, onUpda
         }
       />
 
-      {character.id && <LevelChoices characterId={character.id} />}
+      {character.id && <LevelChoices key={character.id} characterId={character.id} />}
 
       {/* Experience Management */}
       <ExperienceActions

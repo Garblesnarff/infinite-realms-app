@@ -65,7 +65,7 @@ const SheetHeader: React.FC<{ c: CharacterSheetVM; isInCombat: boolean }> = ({ c
           </div>
         )}
         {c.levelChoicesCharacterId && !isInCombat && (
-          <LevelChoices characterId={c.levelChoicesCharacterId} />
+          <LevelChoices key={c.levelChoicesCharacterId} characterId={c.levelChoicesCharacterId} />
         )}
       </div>
     </IRPanel>
