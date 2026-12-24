@@ -11,7 +11,16 @@
  * test) and the provider `fetch` (no real provider is contacted). The provider API keys are stub
  * values set here, never read from the environment.
  */
-import { afterAll, beforeAll, beforeEach, expect, mock, setSystemTime, test } from 'bun:test';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  setSystemTime,
+  test,
+} from 'bun:test';
 import { sql } from 'drizzle-orm';
 import { Elysia } from 'elysia';
 
@@ -862,11 +871,15 @@ describeWithDb(
 /** #350 FIX round 2: a successful turn carries its ai_usage row ids back, and
  * DELETE /v1/llm/usage removes exactly those rows (the deploy smoke's cleanup).
  * Real routes, real ai_usage table; the provider fetch is stubbed. */
-async function postGenerate(token: string): Promise<Response> {
+async function postGenerate(token: string, ip?: string): Promise<Response> {
   return (llmApp as unknown as Handler).handle(
     new Request('http://localhost/v1/llm/generate', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${token}`,
+        ...(ip ? { 'x-forwarded-for': ip } : {}),
+      },
       body: JSON.stringify({
         prompt: 'Reply with exactly these three words: smoke test ok',
         player_input: 'smoke test',
@@ -941,6 +954,101 @@ describeWithDb(
       expect(del.status).toBe(200);
       expect(((await del.json()) as Record<string, unknown>).deleted).toBe(2);
       expect(await usageRowCount(user)).toBe(0);
+    });
+
+    describe('a storyteller failure and the daily messages (#46)', () => {
+      const used = async (user: string): Promise<number> =>
+        Number(
+          (
+            (await realDb().execute(
+              sql`SELECT COALESCE(SUM(units), 0) AS total FROM ai_usage WHERE user_id = ${user} AND type = 'llm'`,
+            )) as unknown as Array<{ total: unknown }>
+          )[0]?.total,
+        );
+      // Each player sends from an own address, so these turns do not use up the per-IP rate
+      // limit that the other tests in this file share.
+      const oldTrustProxy = process.env.TRUST_PROXY_HEADERS;
+      beforeAll(() => {
+        process.env.TRUST_PROXY_HEADERS = 'true';
+      });
+      afterAll(() => {
+        if (oldTrustProxy === undefined) delete process.env.TRUST_PROXY_HEADERS;
+        else process.env.TRUST_PROXY_HEADERS = oldTrustProxy;
+      });
+      const ips = new Map<string, string>();
+      const ipOf = (user: string): string => {
+        if (!ips.has(user)) ips.set(user, `10.46.0.${ips.size + 1}`);
+        return ips.get(user)!;
+      };
+      /** One turn whose provider answers with `status`; returns the reason the route sent. */
+      const failedTurn = async (user: string, status: number): Promise<unknown> => {
+        resetCircuitBreakersForTests();
+        globalThis.fetch = (async () =>
+          new Response(status === 403 ? 'Key limit exceeded' : 'bad request', {
+            status,
+          })) as unknown as typeof fetch;
+        try {
+          return ((await (await postGenerate(user, ipOf(user))).json()) as { reason?: unknown })
+            .reason;
+        } finally {
+          globalThis.fetch = stubbedFetch as unknown as typeof fetch;
+        }
+      };
+      const refund = (userId: string, type: 'llm' | 'llm_system' = 'llm', periodStart?: string) =>
+        AIUsageService.refundOutage({
+          userId,
+          plan: 'free',
+          type,
+          periodStart: periodStart ?? utcToday(),
+        });
+
+      test('five failures cost nothing, the sixth counts and says so, a reply costs one', async () => {
+        const user = userFor('free');
+        for (let turn = 0; turn < 5; turn += 1) {
+          expect(await failedTurn(user, 400)).toBe('llm_generate_unavailable');
+          expect(await used(user)).toBe(0);
+        }
+        expect(await failedTurn(user, 400)).toBe('llm_generate_unavailable_counted');
+        expect(await used(user)).toBe(1);
+        // The key limit costs us nothing: no cap, also after the five.
+        expect(await failedTurn(user, 403)).toBe('llm_provider_key_limit');
+        expect(await used(user)).toBe(1);
+
+        resetCircuitBreakersForTests();
+        resetProviderKeyLimitForTests();
+        const reply = (await (await postGenerate(user, ipOf(user))).json()) as Record<
+          string,
+          unknown
+        >;
+        expect(reply.parsed).toBe(true);
+        expect(await used(user)).toBe(2);
+      });
+
+      test('key-limit refunds have no cap and do not use up the five', async () => {
+        const user = userFor('free');
+        for (let turn = 0; turn < 7; turn += 1) {
+          expect(await failedTurn(user, 403)).toBe('llm_provider_key_limit');
+        }
+        expect(await used(user)).toBe(0);
+        expect(await failedTurn(user, 400)).toBe('llm_generate_unavailable');
+        expect(await used(user)).toBe(0);
+      });
+
+      test('parallel requests cannot pass the cap', async () => {
+        const user = userFor('free');
+        const results = await Promise.all(Array.from({ length: 12 }, () => refund(user)));
+        expect(results.filter(Boolean)).toHaveLength(5);
+        expect(await used(user)).toBe(-5);
+      });
+
+      test('the cap is for each player and day, over both message types', async () => {
+        const [a, b] = [userFor('free'), userFor('free')];
+        for (let n = 0; n < 5; n += 1)
+          expect(await refund(a, n % 2 ? 'llm_system' : 'llm')).toBe(true);
+        expect(await refund(a, 'llm_system')).toBe(false);
+        expect(await refund(a, 'llm', '2026-01-01')).toBe(true);
+        expect(await refund(b)).toBe(true);
+      });
     });
 
     test('deleting usage rows without the cleanup secret is refused (403)', async () => {
