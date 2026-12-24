@@ -7,6 +7,7 @@ import {
   METAMAGIC_OPTION_LABELS,
 } from '../../../../../../shared/limited-feature-counts';
 import {
+  ENGINE_METAMAGIC_LINES,
   isEngineMetamagic,
   METAMAGIC_OPTION_IDS,
   metamagicOptionCap,
@@ -186,7 +187,7 @@ export const VariableSpendPanel: React.FC<VariableSpendPanelProps> = ({
           <p className="text-sm text-muted-foreground">
             Pick up to {cap} option{cap === 1 ? '' : 's'}. You can use only the options you know.
           </p>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {METAMAGIC_OPTION_IDS.map((option) => (
               <label key={option} className="flex items-center gap-2 text-sm">
                 <Checkbox
@@ -196,7 +197,9 @@ export const VariableSpendPanel: React.FC<VariableSpendPanelProps> = ({
                   aria-label={`Know ${METAMAGIC_OPTION_LABELS[option]}`}
                 />
                 {METAMAGIC_OPTION_LABELS[option]}
-                {isEngineMetamagic(option) ? '' : ' (not in the game yet)'}
+                {isEngineMetamagic(option)
+                  ? `: ${ENGINE_METAMAGIC_LINES[option]}`
+                  : ' (not in the game yet)'}
               </label>
             ))}
           </div>
@@ -220,13 +223,15 @@ export const VariableSpendPanel: React.FC<VariableSpendPanelProps> = ({
               <li key={option}>
                 {METAMAGIC_OPTION_LABELS[option] ?? option}
                 {isEngineMetamagic(option)
-                  ? `: ${METAMAGIC_COSTS[option]} sorcery point${METAMAGIC_COSTS[option] === 1 ? '' : 's'}`
+                  ? ` (${METAMAGIC_COSTS[option]} sorcery point${METAMAGIC_COSTS[option] === 1 ? '' : 's'}): ${ENGINE_METAMAGIC_LINES[option]}`
                   : ': not in the game yet'}
               </li>
             ))}
           </ul>
           <p className="text-sm text-muted-foreground">
-            In a fight, choose an option under More, then cast. The cast pays the points.
+            {knownMetamagic.some(isEngineMetamagic)
+              ? 'In a fight, choose an option under More, then cast. The cast pays the points.'
+              : 'The options that you know are not in the game yet. They take no sorcery points.'}
           </p>
         </div>
       )}

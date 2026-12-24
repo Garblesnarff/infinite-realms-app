@@ -1964,7 +1964,14 @@ export class CombatAttackService {
       metamagic?.option === 'heightened'
         ? targetIds.reduce((most, id) => (currentHpOf(id) > currentHpOf(most) ? id : most))
         : null;
-    let rerolledDice = 0;
+    const empoweredDice = {
+      left: Math.max(1, this.abilityModifier(casterProfile.scores.cha)),
+      rerolled: 0,
+    };
+    const empowered =
+      metamagic?.option === 'empowered'
+        ? { adjustDamageDice: empoweredReroll(empoweredDice, rollDie) }
+        : {};
     // #1287: the slot this cast spent, kept so a cast that throws after the spend can give it back.
     let spentSlot: UseSpellSlotResult | null = null;
     // #1287: set before any target is touched. Damage and state writes commit per target, so a
@@ -2033,17 +2040,6 @@ export class CombatAttackService {
         }
 
         const { participant: targetParticipant, stats: targetStats } = targetData;
-        const empowered =
-          metamagic?.option === 'empowered'
-            ? {
-                adjustDamageDie: empoweredReroll(
-                  this.abilityModifier(casterProfile.scores.cha),
-                  rollDie,
-                  () => (rerolledDice += 1),
-                ),
-              }
-            : {};
-
         if (healing) {
           const rolledHealing =
             healing.fixed ??
@@ -2498,7 +2494,8 @@ export class CombatAttackService {
           if (damageProfile && damageType) {
             const damageCalc = calculateDamage({
               ...damageProfile,
-              ...empowered,
+              // A save that leaves no damage leaves nothing to roll again, and no point to pay.
+              ...(savedSuccessfully && spell.saveSuccess !== 'half' ? {} : empowered),
               damageType,
               isCritical: false, // Spells with saves don't crit
               resistances: defenses.resistances,
@@ -2621,7 +2618,7 @@ export class CombatAttackService {
       resolutionResults.forEach((res) => {
         if (res) results.push(res);
       });
-      if (metamagic?.option === 'empowered' && rerolledDice > 0) {
+      if (metamagic?.option === 'empowered' && empoweredDice.rerolled > 0) {
         // The damage is already dealt, so a spend that fails here is a race and only gets logged.
         const spentPoints = await spendPoints(metamagic);
         if (!spentPoints.ok) logger.warn({ msg: 'COMBAT_EMPOWERED_SPEND_FAILED', casterId });
@@ -2632,7 +2629,7 @@ export class CombatAttackService {
           heightenedTarget: heightenedTargetId
             ? (allParticipantDataMap.get(heightenedTargetId)?.participant.name ?? 'the target')
             : '',
-          rerolledDice,
+          rerolledDice: empoweredDice.rerolled,
         });
       }
 

@@ -65,20 +65,25 @@ export function metamagicRefusal(input: {
 }
 
 /**
- * Empowered Spell on one damage roll: a die that shows half of its sides or less is rolled again,
- * in the order the dice fall, up to the hero's Charisma modifier (minimum one). The new face stands.
+ * Empowered Spell: the lowest damage dice are rolled again, and the new faces stand. The player
+ * chooses the dice in the book; here the engine takes the dice that show half of their sides or
+ * less, lowest first. `dice.left` is the limit of the whole cast, however many targets it has.
  */
 export function empoweredReroll(
-  charismaModifier: number,
+  dice: { left: number; rerolled: number },
   rollDie: (sides: number) => number,
-  onReroll: () => void,
-): (face: number, sides: number) => number {
-  let left = Math.max(1, charismaModifier);
-  return (face, sides) => {
-    if (left < 1 || face > sides / 2) return face;
-    left -= 1;
-    onReroll();
-    return rollDie(sides);
+): (faces: number[], sides: number) => number[] {
+  return (faces, sides) => {
+    const lowest = faces
+      .map((face, index) => ({ face, index }))
+      .filter(({ face }) => face <= sides / 2)
+      .sort((left, right) => left.face - right.face)
+      .slice(0, dice.left);
+    dice.left -= lowest.length;
+    dice.rerolled += lowest.length;
+    const result = [...faces];
+    for (const { index } of lowest) result[index] = rollDie(sides);
+    return result;
   };
 }
 

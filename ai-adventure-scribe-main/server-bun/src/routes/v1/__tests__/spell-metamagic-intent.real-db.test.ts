@@ -489,27 +489,54 @@ describeWithDb('Metamagic casts through the real intent route (#1233)', () => {
     expect(await points()).toBe(3);
   });
 
-  test('Empowered Spell rolls low damage dice again, for 1 point', async () => {
+  /** Magic Missile with Empowered Spell, on the seed whose dice fall as named. */
+  const empoweredMissile = async (falls: string, slotLevel: number) => {
     await knows('empowered', 'quickened');
     await turn(3);
-    // Darts 1, 4, 3. The 1 is rolled again at once, so the dice fall 1, 4, 4, 3.
-    setRngSeed(seedWhere(4, 4, (faces) => faces.join() === '1,4,4,3'));
-    const { result } = await cast('empowered', 'magic-missile', { slotLevel: 1 });
+    const count = falls.split(',').length;
+    setRngSeed(seedWhere(4, count, (faces) => faces.join() === falls));
+    return (await cast('empowered', 'magic-missile', { slotLevel })).result!;
+  };
+
+  test('Empowered Spell rolls low damage dice again, for 1 point', async () => {
+    // Darts 1, 4, 3, and then the 1 becomes a 4.
+    const result = await empoweredMissile('1,4,3,4', 1);
     expect(result).toMatchObject({ damage: 4 + 4 + 3 + 3 });
-    expect(result!.metamagicLine).toBe(
+    expect(result.metamagicLine).toBe(
       'Empowered Spell (1 sorcery point): 1 low damage die rolled again.',
     );
     expect(await points()).toBe(2);
   });
 
-  test('Empowered Spell rolls again no more dice than the Charisma modifier', async () => {
+  test('Empowered Spell takes the lowest dice first, up to the Charisma modifier', async () => {
+    // Charisma 16: three dice. Of 2, 1, 2, 1 the two 1s go first, then the first 2.
+    const result = await empoweredMissile('2,1,2,1,4,4,3', 2);
+    expect(result.damageRolls[0].faces).toEqual([3, 4, 2, 4]);
+    expect(result.metamagicLine).toContain('3 low damage dice rolled again');
+  });
+
+  test.each([
+    ['a save that leaves no damage', 'acid-splash', [] as string[]],
+    ['a target that is immune', 'fire-bolt', ['fire']],
+  ])('Empowered Spell costs nothing on %s', async (_name, spellId, immunities) => {
     await knows('empowered', 'quickened');
     await turn(3);
-    // Charisma 16: three dice. A level 2 slot has four darts, and every face here is a 1.
-    setRngSeed(seedWhere(4, 7, (faces) => faces.every((face) => face === 1)));
-    const { result } = await cast('empowered', 'magic-missile', { slotLevel: 2 });
-    expect(result).toMatchObject({ damage: 4 + 4 });
-    expect(result!.metamagicLine).toContain('3 low damage dice rolled again');
+    const foe = eq(combatParticipants.id, foeId);
+    await realDb().update(combatParticipants).set({ damageImmunities: immunities }).where(foe);
+    try {
+      // The save die is a 20, and every damage die after it is low.
+      setRngSeed(seedWhere(20, 4, ([save, ...rest]) => save === 20 && rest.every((f) => f < 4)));
+      const { result } = await cast(
+        'empowered',
+        spellId,
+        spellId === 'fire-bolt' ? { d20: 19 } : {},
+      );
+      expect(result).toMatchObject({ finalDamage: 0 });
+      expect(result!.metamagicLine).toContain('no sorcery point was spent');
+      expect(await points()).toBe(3);
+    } finally {
+      await realDb().update(combatParticipants).set({ damageImmunities: [] }).where(foe);
+    }
   });
 
   test.each([
@@ -575,13 +602,7 @@ describeWithDb('Metamagic casts through the real intent route (#1233)', () => {
     expect(response.text).toContain('Heightened Spell needs a spell');
   });
 
-  test.each([
-    ['heightened', 0, 'rolled the save with disadvantage'],
-    ['empowered', 2, 'rolled again'],
-  ])('Burning Hands carries %s through the area route', async (option, left, words) => {
-    await knows(option, 'quickened');
-    await turn(3);
-    setRngSeed(3);
+  const burningHands = async (option: string) => {
     const [row] = await realDb()
       .select()
       .from(tacticalMaps)
@@ -596,7 +617,71 @@ describeWithDb('Metamagic casts through the real intent route (#1233)', () => {
     );
     const text = await response.text();
     expect(response.status, text).toBe(200);
-    expect(JSON.parse(text).result.results[0].metamagicLine).toContain(words);
+    return JSON.parse(text).result.results as Array<Record<string, any>>;
+  };
+
+  test.each([
+    ['heightened', 0, 'rolled the save with disadvantage'],
+    ['empowered', 2, 'rolled again'],
+  ])('Burning Hands carries %s through the area route', async (option, left, words) => {
+    await knows(option, 'quickened');
+    await turn(3);
+    setRngSeed(3);
+    expect((await burningHands(option))[0].metamagicLine).toContain(words);
     expect(await points()).toBe(left);
+  });
+
+  test('Empowered Spell on three targets has one limit: the Charisma modifier', async () => {
+    const db = realDb();
+    const [row] = await db.select().from(tacticalMaps).where(eq(tacticalMaps.sessionId, sessionId));
+    const state = row.state as TacticalMap;
+    const foe = state.entities.find((entity) => entity.id === foeId)!;
+    const more = await db
+      .insert(combatParticipants)
+      .values(
+        [2, 3].map((turnOrder) => ({
+          encounterId,
+          name: `Rubble Sentinel ${turnOrder}`,
+          participantType: 'monster' as const,
+          turnOrder,
+          initiative: 5,
+          armorClass: 11,
+          maxHp: 60,
+          speed: 30,
+        })),
+      )
+      .returning({ id: combatParticipants.id });
+    const ids = more.map((participant) => participant.id);
+    try {
+      await db
+        .insert(combatParticipantStatus)
+        .values(
+          ids.map((id) => ({ participantId: id, currentHp: 60, maxHp: 60, isConscious: true })),
+        );
+      const entities = [
+        ...state.entities,
+        ...ids.map((id, index) => ({
+          ...foe,
+          id,
+          slug: `sentinel-${index}`,
+          y: foe.y + 2 * index - 1,
+        })),
+      ];
+      await db
+        .update(tacticalMaps)
+        .set({ state: { ...state, entities } })
+        .where(eq(tacticalMaps.id, row.id));
+      await knows('empowered', 'quickened');
+      await turn(3);
+      // Three saves and twelve d6: with this seed far more than three dice are low.
+      setRngSeed(seedWhere(6, 24, (faces) => faces.filter((face) => face < 4).length > 14));
+      const results = await burningHands('empowered');
+      expect(results).toHaveLength(3);
+      expect(results[0].metamagicLine).toContain('3 low damage dice rolled again');
+      expect(await points()).toBe(2);
+    } finally {
+      await db.update(tacticalMaps).set({ state }).where(eq(tacticalMaps.id, row.id));
+      await db.delete(combatParticipants).where(inArray(combatParticipants.id, ids));
+    }
   });
 });

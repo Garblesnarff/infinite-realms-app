@@ -118,11 +118,19 @@ describe('VariableSpendPanel wire bodies (#1233)', () => {
 
     const known = screen.getAllByRole('listitem').map((item) => item.textContent);
     expect(known).toEqual([
-      'Quickened Spell: 2 sorcery points',
+      'Quickened Spell (2 sorcery points): casts a 1-action spell as a bonus action',
       'Careful Spell: not in the game yet',
     ]);
     expect(screen.getByText(/In a fight, choose an option under More/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Spend' })).toBeNull();
+  });
+
+  it('tells a hero with only unbuilt options the truth', () => {
+    renderPanel([row('meta-1', 'Sorcerer', 'Metamagic')], undefined, {
+      knownMetamagic: ['careful', 'subtle'],
+    });
+    expect(screen.getByText(/are not in the game yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/choose an option under More/)).toBeNull();
   });
 
   it('with no stored list, shows the one-time picker and saves the chosen options (#1233)', async () => {
@@ -146,6 +154,9 @@ describe('VariableSpendPanel wire bodies (#1233)', () => {
     // An option that the game does not have cannot be chosen (#2261).
     expect(screen.getByRole('checkbox', { name: 'Know Careful Spell' })).toBeDisabled();
     expect(screen.getByText('Careful Spell (not in the game yet)')).toBeInTheDocument();
+    expect(
+      screen.getByText('Empowered Spell: rolls your lowest damage dice again'),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: 'Know Empowered Spell' }));
     await user.click(screen.getByRole('button', { name: 'Save Metamagic' }));
 
