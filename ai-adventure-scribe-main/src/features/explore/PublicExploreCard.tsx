@@ -105,21 +105,6 @@ export const PublicExploreCard: React.FC<{
           }}
         />
 
-        <div className="absolute left-4 top-4 flex max-w-[calc(100%-8rem)] flex-nowrap items-center gap-1.5 overflow-hidden max-[700px]:flex-wrap">
-          {genres.shown.map((genre) => (
-            <span
-              key={genre}
-              className="shrink-0 max-[700px]:min-w-0 max-[700px]:shrink rounded-full border border-[rgba(234,238,250,0.4)] bg-[#070b14] px-2.5 py-1 text-xs max-[700px]:text-sm font-bold uppercase tracking-[0.06em] text-[#eaeefa]"
-            >
-              {genre}
-            </span>
-          ))}
-          {genres.hidden > 0 && (
-            <span className="shrink-0 max-[700px]:min-w-0 max-[700px]:shrink rounded-full border border-[rgba(234,238,250,0.4)] bg-[#070b14] px-2.5 py-1 text-xs max-[700px]:text-sm font-bold tracking-[0.06em] text-[#eaeefa]">
-              +{genres.hidden}
-            </span>
-          )}
-        </div>
         <span
           className="absolute right-4 top-4 rounded-full bg-[#070b14] px-2.5 py-1 text-xs max-[700px]:text-sm font-bold uppercase tracking-[0.06em]"
           style={{
@@ -130,27 +115,44 @@ export const PublicExploreCard: React.FC<{
           {difficultyLabel}
         </span>
 
-        <div className="relative col-start-1 row-start-1 mx-[22px] mb-5 mt-14 flex min-w-0 flex-col gap-2 self-end">
-          <h2 className="font-heading text-[28px] font-bold leading-[1.12] text-[#f3deb0] [text-shadow:0_2px_8px_#000]">
-            {campaign.title}
-          </h2>
-          <p className="m-0 min-h-[68px] break-words text-[15px] leading-normal text-[#d4dbef]">
-            {exploreCardPremise(campaign.premise)}
-          </p>
-          <p className="m-0 flex h-[22px] items-center text-sm text-[#aab3cc]">{meta}</p>
-          <span className="inline-flex min-h-7 items-center gap-1.5 text-base font-bold text-[#d5b070]">
-            Explore adventure
-            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                d="M5 12h14M13 6l6 6-6 6"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </span>
+        <div className="relative col-start-1 row-start-1 flex min-w-0 flex-col justify-between">
+          <div className="mx-4 mt-4 flex min-h-7 max-w-[calc(100%-8rem)] flex-wrap content-start items-center gap-1.5">
+            {genres.shown.map((genre) => (
+              <span
+                key={genre}
+                className="min-w-0 rounded-full border border-[rgba(234,238,250,0.4)] bg-[#070b14] px-2.5 py-1 text-xs max-[700px]:text-sm font-bold uppercase tracking-[0.06em] text-[#eaeefa]"
+              >
+                {genre}
+              </span>
+            ))}
+            {genres.hidden > 0 && (
+              <span className="min-w-0 rounded-full border border-[rgba(234,238,250,0.4)] bg-[#070b14] px-2.5 py-1 text-xs max-[700px]:text-sm font-bold tracking-[0.06em] text-[#eaeefa]">
+                +{genres.hidden}
+              </span>
+            )}
+          </div>
+          <div className="mx-[22px] mb-5 mt-3 flex min-w-0 flex-col gap-2">
+            <h2 className="font-heading text-[28px] font-bold leading-[1.12] text-[#f3deb0] [text-shadow:0_2px_8px_#000]">
+              {campaign.title}
+            </h2>
+            <p className="m-0 min-h-[68px] break-words text-[15px] leading-normal text-[#d4dbef]">
+              {exploreCardPremise(campaign.premise)}
+            </p>
+            <p className="m-0 flex h-[22px] items-center text-sm text-[#aab3cc]">{meta}</p>
+            <span className="inline-flex min-h-7 items-center gap-1.5 text-base font-bold text-[#d5b070]">
+              Explore adventure
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M5 12h14M13 6l6 6-6 6"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </span>
+          </div>
         </div>
       </Link>
     </article>
