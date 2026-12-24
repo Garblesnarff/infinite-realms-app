@@ -1,8 +1,8 @@
 /**
  * #1953 item 4 (Hark, Retest 12-06): after "I look around" at Base Camp Alpha, the newest DM
  * reply's scene image was labelled "The Wind-Tunnels", the last place the prose named.
- * #2135: for the newest DM message, when the story map knows the hero's place, the band shows
- * that place's art or none. A campaign with no story map works as before.
+ * #2135: in a game session the newest DM message shows the art of the hero's known place or
+ * none, and an older one keeps what it showed. Outside a session the band works as before.
  */
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -215,15 +215,39 @@ describe('#1953 item 4: the newest scene band follows the hero on the story map'
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
-  it('#2135: a reply that stops being the newest does not set its own place behind the next', async () => {
-    vi.mocked(fetchWithAuth).mockImplementation(() => new Promise<Response>(() => {}));
+  it.each([
+    ['fails', () => Promise.resolve(new Response('{}', { status: 500 }))],
+    [
+      'has no rows',
+      () =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({ ...mapAt(''), available: false, unavailableReason: 'no_map_rows' }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          ),
+        ),
+    ],
+  ])('#2135: when the map read %s, a named place shows no picture', async (_label, answer) => {
+    vi.mocked(fetchWithAuth).mockImplementation(answer);
     act(() => setSessionStoryMapCampaign(CAMPAIGN, HERO));
-    const view = render(scene(dm('dm-first', lookAround, true)));
+    render(scene(dm('dm-none', `${lookAround} [ASSET:location:the-wind-tunnels]`, true)));
+    await waitFor(() => expect(setSceneBackground).toHaveBeenLastCalledWith(null, null, null));
     await settle();
-    await settle();
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+  });
+
+  it('#2135: an older reply keeps the art it had while it was the newest', async () => {
+    act(() => setSessionStoryMapCampaign(CAMPAIGN, HERO));
+    const view = render(scene(dm('dm-kept', lookAround, true)));
+    await waitFor(() =>
+      expect(screen.getByRole('img', { name: 'Base Camp Alpha' })).toBeInTheDocument(),
+    );
     setSceneBackground.mockClear();
-    view.rerender(scene(dm('dm-first', lookAround, false)));
+
+    view.rerender(scene(dm('dm-kept', lookAround, false)));
     await settle();
+    expect(screen.getByRole('img', { name: 'Base Camp Alpha' })).toHaveAttribute('src', 'camp.png');
+    expect(screen.queryByRole('img', { name: 'The Wind-Tunnels' })).not.toBeInTheDocument();
     expect(setSceneBackground).not.toHaveBeenCalled();
   });
 
@@ -269,17 +293,14 @@ describe('#1953 item 4: the newest scene band follows the hero on the story map'
     expect(screen.queryByText('Base Camp Alpha')).not.toBeInTheDocument();
   });
 
-  it('an older DM message keeps the art it named and asks for no map', async () => {
+  it('#2135: an older reply that was never the newest shows no picture and sets none', async () => {
     act(() => setSessionStoryMapCampaign(CAMPAIGN, HERO));
+    setSceneBackground.mockClear();
     render(scene(dm('dm-old', lookAround, false)));
-    await waitFor(() =>
-      expect(screen.getByRole('img', { name: 'The Wind-Tunnels' })).toHaveAttribute(
-        'src',
-        'tunnels.png',
-      ),
-    );
+    await settle();
     await settle();
     expect(fetchWithAuth).not.toHaveBeenCalled();
-    expect(screen.queryByRole('img', { name: 'Base Camp Alpha' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(setSceneBackground).not.toHaveBeenCalled();
   });
 });

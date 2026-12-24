@@ -115,8 +115,8 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
     const { getAsset, assets } = useCampaignAssetsContext();
     const { setSceneBackground, lastSceneArtUrl, lastSceneArtName } = useSceneBackground();
     const hasSetBackgroundRef = useRef(false);
-    // #2135: a reply that was the newest does not set the background again when a newer one lands.
-    const wasLatestRef = useRef(false);
+    // #2135: the art this reply showed while it was the newest, so an older reply keeps it.
+    const keptArtRef = useRef<{ url: string; caption: string } | null>(null);
     // The generated image URL that failed to load, so the Illustrate control comes back.
     const [brokenImageUrl, setBrokenImageUrl] = React.useState<string | null>(null);
 
@@ -154,14 +154,15 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
     const locations = useMemo(() => assets.filter((asset) => asset.type === 'location'), [assets]);
 
     // #1953 item 4: the story map knows where this session's hero is (#1742, #1906). Only the
-    // newest DM message asks for it; older messages keep the art they named. A campaign with no
-    // story map has no current place, so the band works as before.
+    // newest DM message asks for it. Outside a game session there is no map campaign, and the
+    // band works as it did before the map.
     const mapCampaignId = useSessionStoryMapCampaign();
     const mapCharacterId = useSessionStoryMapCharacter();
     const storyMap = useStoryMap(isLatestDmMessage ? mapCampaignId : null, mapCharacterId);
     const mapPlaceName = isLatestDmMessage ? (storyMap.view?.current?.name ?? null) : null;
-    // #2135: until the session's map answers, the hero's place is not known.
-    const mapPending = isLatestDmMessage && mapCampaignId !== null && storyMap.status === 'loading';
+    const inMapSession = mapCampaignId !== null;
+    // #2135: until the session's map answers, nothing is set or cleared.
+    const mapPending = isLatestDmMessage && inMapSession && storyMap.status === 'loading';
     const mapPlaceTag = useMemo(() => {
       // The same name only: "The Heartwood" is not the art of "The Heartwood Basin" (#2135).
       const slug = mapPlaceName ? slugForLookup(mapPlaceName) : null;
@@ -178,35 +179,33 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
       [assetTags, cleanContent, message.context?.location, locations],
     );
 
-    // #2135: when the story map knows the hero's place, only that place's art is scene art. A
-    // tag or a prose mention of another place (asset-processor tags every name) does not show,
-    // and no art shows when the place has none.
+    // #2135: in a game session only the art of the hero's known place is scene art. A tag or a
+    // prose mention of another place (asset-processor tags every name) does not show, and no art
+    // shows when the place is not known or has none.
     const backgroundTags = useMemo(() => {
-      if (mapPending) return [];
-      if (!mapPlaceName) return candidateTags;
+      if (!inMapSession) return candidateTags;
       const others = candidateTags.filter((tag) => tag.type !== 'location' && tag.type !== 'scene');
       return [...mapPlaceTag, ...others];
-    }, [mapPending, mapPlaceName, mapPlaceTag, candidateTags]);
+    }, [inMapSession, mapPlaceTag, candidateTags]);
 
-    // Generated art on the last message of a group; otherwise the hero's place, or with no story
-    // map the place or scene the DM tagged.
-    // When the DM's reply names no place, the band falls back to the last
-    // location-or-scene image the background effect set (#1026) — tracked in
-    // the provider, so a monster or NPC reply cannot clear it. Only the
-    // latest DM message takes the fallback: earlier replies keep the art they
-    // named instead of being re-labelled with the current place, and the
-    // latest reply keeps its band while a player reply below it awaits a
-    // DM response.
+    // Generated art on the last message of a group comes first. Then, in a game session, the
+    // newest reply takes the hero's place and an older reply keeps what it showed while newest.
+    // Without a session: the place or scene the DM tagged, then for the latest DM message the
+    // last location-or-scene image the background effect set (#1026).
     let sceneArt: { url: string; caption: string } | null = null;
-    if (isLastInGroup && imageUrl) sceneArt = { url: imageUrl, caption: 'Scene' };
-    else if (mapPlaceName) sceneArt = pickSceneArt(mapPlaceTag, getAsset);
-    else if (!mapPending) {
+    if (inMapSession) {
+      if (isLatestDmMessage && !mapPending) {
+        keptArtRef.current = pickSceneArt(mapPlaceTag, getAsset);
+      }
+      sceneArt = keptArtRef.current;
+    } else {
       sceneArt =
         pickSceneArt(candidateTags, getAsset) ??
         (isLatestDmMessage && lastSceneArtUrl
           ? { url: lastSceneArtUrl, caption: lastSceneArtName ?? 'Scene' }
           : null);
     }
+    if (isLastInGroup && imageUrl) sceneArt = { url: imageUrl, caption: 'Scene' };
 
     // #1062: the server-attached tracker line, rendered from envelope
     // state — never from the DM's prose, which is where the bracket-line
@@ -232,18 +231,14 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
 
     // Set scene background based on referenced assets (priority: location > scene > monster > npc)
     useEffect(() => {
-      // Only set background once per message and only for the last message in a group
-      // With a known map place the background follows the hero (#2135), so it may change.
-      if (!isLastInGroup || (!mapPlaceName && hasSetBackgroundRef.current)) {
-        return;
-      }
-      if (isLatestDmMessage) wasLatestRef.current = true;
-      else if (wasLatestRef.current) return;
-
-      // The DM rarely tags a place, but names it in the prose or sets an
-      // official context location. Those become candidates after the tags; a
-      // place with no chunk adds nothing, so the previous image stays up.
-      if (!mapPlaceName && backgroundTags.length === 0) {
+      // Only the last message in a group sets the background. In a game session only the
+      // newest reply does, and it may change it as the hero moves (#2135). Elsewhere each
+      // message sets it once.
+      if (!isLastInGroup) return;
+      if (inMapSession) {
+        if (!isLatestDmMessage || mapPending) return;
+      } else if (hasSetBackgroundRef.current || backgroundTags.length === 0) {
+        // A place with no chunk adds no candidate, so the previous image stays up.
         return;
       }
 
@@ -275,10 +270,9 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
       if (bestAsset) {
         setSceneBackground(bestAsset.imageUrl, bestAsset.name, bestAsset.type as AssetType);
         hasSetBackgroundRef.current = true;
-      } else if (mapPlaceName) {
-        // The picture of the place the hero left must not stay.
+      } else if (inMapSession) {
+        // Another place's picture must not stay.
         setSceneBackground(null, null, null);
-        hasSetBackgroundRef.current = true;
       }
     }, [
       backgroundTags,
@@ -286,7 +280,8 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
       setSceneBackground,
       isLastInGroup,
       isLatestDmMessage,
-      mapPlaceName,
+      inMapSession,
+      mapPending,
     ]);
 
     // Don't render if content is empty after removing roll requests — unless the
