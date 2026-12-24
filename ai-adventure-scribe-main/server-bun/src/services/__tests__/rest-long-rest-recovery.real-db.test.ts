@@ -22,6 +22,7 @@ import { afterAll, beforeAll, expect, it, mock } from 'bun:test';
 import { eq } from 'drizzle-orm';
 
 import {
+  betweenFights,
   closeRealDb,
   describeWithDb,
   hasRealDb,
@@ -153,7 +154,9 @@ describeWithDb('long rest refuses a dying or dead character (#180)', () => {
       }
     };
     await drop(() =>
-      db.delete(combatParticipantStatus).where(eq(combatParticipantStatus.participantId, participantId)),
+      db
+        .delete(combatParticipantStatus)
+        .where(eq(combatParticipantStatus.participantId, participantId)),
     );
     await drop(() => db.delete(combatParticipants).where(eq(combatParticipants.id, participantId)));
     await drop(() => db.delete(combatEncounters).where(eq(combatEncounters.id, encounterId)));
@@ -249,7 +252,9 @@ describeWithDb('long rest refuses a dying or dead character (#180)', () => {
     expect(await restEventCount()).toBe(0);
 
     // The short rest is allowed: nothing is spent, but the rest is recorded.
-    const result = await RestService.takeShortRest(characterId, userId);
+    const result = await betweenFights(characterId, () =>
+      RestService.takeShortRest(characterId, userId),
+    );
     expect(result.restType).toBe('short');
     expect(await restEventCount()).toBe(1);
   });

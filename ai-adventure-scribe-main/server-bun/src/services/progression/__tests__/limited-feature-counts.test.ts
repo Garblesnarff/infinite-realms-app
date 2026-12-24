@@ -161,38 +161,15 @@ describe('variable-cost features (#1233)', () => {
     }
   });
 
-  it('resolves each Metamagic option to its cost, Twinned to the spell level', () => {
-    expect(variableSpendRoute('Sorcerer', 'Metamagic', { option: 'quickened' })).toEqual({
-      kind: 'points',
-      family: 'sorcerer-sorcery-points',
-      cost: 2,
-      label: 'Quickened Spell',
-    });
-    expect(variableSpendRoute('Sorcerer', 'Metamagic', { option: 'heightened' })).toMatchObject({
-      cost: 3,
-    });
-    expect(variableSpendRoute('Sorcerer', 'Metamagic', { option: 'twinned:3' })).toEqual({
-      kind: 'points',
-      family: 'sorcerer-sorcery-points',
-      cost: 3,
-      label: 'Twinned Spell',
-    });
-    expect(variableSpendRoute('Sorcerer', 'Metamagic', { option: 'twinned' })).toMatchObject({
-      kind: 'refuse',
-    });
-    expect(variableSpendRoute('Sorcerer', 'Metamagic', { option: 'twinned:0' })).toMatchObject({
-      kind: 'refuse',
-    });
-    expect(variableSpendRoute('Sorcerer', 'Metamagic', { option: 'silent' })).toEqual({
-      kind: 'refuse',
-      reason:
-        'Metamagic needs an option: careful, distant, empowered, extended, heightened, quickened, subtle, or twinned:<spell level>.',
-    });
-    expect(variableSpendRoute('Sorcerer', 'Metamagic', {})).toMatchObject({ kind: 'refuse' });
-    // Option names are case- and space-insensitive.
-    expect(variableSpendRoute('Sorcerer', 'Metamagic', { option: ' Quickened ' })).toMatchObject({
-      cost: 2,
-    });
+  // #2261: these options resolved to a cost here, and the points bought nothing: no cast read them.
+  it('refuses every Metamagic option on the sheet, because the cast pays for it', () => {
+    for (const option of ['quickened', 'heightened', 'subtle', 'twinned:3', 'silent', undefined]) {
+      expect(variableSpendRoute('Sorcerer', 'Metamagic', { option })).toEqual({
+        kind: 'refuse',
+        reason:
+          'Metamagic is paid when you cast the spell: in a fight, choose the option under More, then cast. No sorcery points were spent.',
+      });
+    }
   });
 
   it('resolves Flexible Casting from the slot level the option names', () => {

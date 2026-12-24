@@ -88,6 +88,8 @@ export type ResolvedSpellOutcome = {
   saveDC?: number;
   saved?: boolean;
   autoHit?: boolean;
+  /** What the armed Metamagic option did to this cast (#2261). */
+  metamagicLine?: string;
   /** True for the Hex cast itself: a no-damage curse, narrated as such (#754). */
   hexCurse?: boolean;
   /** A utility cast: the action is spent and nothing is rolled or wounded (#715). */
@@ -141,7 +143,14 @@ const resolvedSpellLine = (
   outcome: ResolvedSpellOutcome,
   resolution: string,
 ): string =>
-  `${resolution} ${damageLine(outcome)} ${authoritativeSpellTrailer(targetLabel, outcome)}`;
+  [
+    resolution,
+    damageLine(outcome),
+    outcome.metamagicLine,
+    authoritativeSpellTrailer(targetLabel, outcome),
+  ]
+    .filter(Boolean)
+    .join(' ');
 
 /** The engine line the DM receives for one of the bounded player spell actions. */
 export function describeResolvedSpell(

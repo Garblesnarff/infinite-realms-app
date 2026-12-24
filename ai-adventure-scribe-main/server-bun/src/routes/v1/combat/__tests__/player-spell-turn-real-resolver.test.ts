@@ -165,6 +165,13 @@ mock.module('../../../../services/combat/npc-engine-row.js', () => ({
   writeNpcCapRow: async () => [],
   readNpcEngineResult: async () => undefined,
 }));
+// #2261: the proposal checks the option like the cast does, so Merlin knows Quickened Spell and can pay.
+const ledger = await import('../../../../services/combat/resource-ledger.js');
+mock.module('../../../../services/combat/resource-ledger.js', () => ({
+  ...ledger,
+  metamagicOptionsLedger: async () => ['quickened'],
+  sorceryPointsLedger: async () => ({ max: 3, remaining: 3 }),
+}));
 const order: string[] = [];
 let drainDropsMerlin = false;
 mock.module('../../../../services/combat/npc-turn-runner.js', () => ({

@@ -281,17 +281,10 @@ describeWithDb('Champion: Improved Critical (#2261)', () => {
   });
 
   test('a critical 19 rolls the weapon dice twice, and every surface says why', async () => {
-    const totals = new Set<number>();
-    for (let seed = 1; seed <= 40; seed += 1) {
-      setRngSeed(seed);
-      const { finalDamage } = await swing(19);
-      expect(finalDamage).toBeGreaterThanOrEqual(5);
-      totals.add(finalDamage);
-    }
-    // 1d8 + 3 stops at 11; 2d8 + 3 does not.
-    expect(Math.max(...totals)).toBeGreaterThan(11);
-
     const result = await swing(19);
+    const [weapon] = result.damageRolls ?? [];
+    expect(weapon).toMatchObject({ dice: '2d8', modifier: 3 });
+    expect(weapon?.faces).toHaveLength(2);
     const { line, card } = engineCard(result);
     expect(line).toContain('CRITICAL HIT (critical on 19: Champion).');
     expect(card.badge?.word).toBe('CRITICAL HIT');

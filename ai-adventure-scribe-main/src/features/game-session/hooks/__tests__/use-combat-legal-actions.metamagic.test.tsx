@@ -2,6 +2,7 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { metamagicMagicMissileBody } from '../../../../../shared/test-fixtures/metamagic-spell-intent';
+import { burningHandsChipAoECast } from '../../../../../shared/test-fixtures/spell-chip-casts';
 import {
   TACTICAL_MAP_SESSION_ID,
   TACTICAL_MAP_WIZARD_ID,
@@ -181,5 +182,28 @@ describe('Metamagic arms from More and rides the next spell cast (#1233)', () =>
     const commits = calls.filter((call) => call.url.includes('/intent') && !call.body.phase);
     expect(commits).toHaveLength(1);
     expect((commits[0].body.intent as Record<string, unknown>).metamagic).toBeUndefined();
+  });
+
+  it('an area spell carries the armed option too, and the arm clears (#2261)', async () => {
+    const burningHands = {
+      type: 'spell',
+      label: 'Cast Burning Hands',
+      spellId: 'burning-hands',
+      targetIds: [TARGET_ID],
+      slotLevel: 2,
+    };
+    const { calls, result } = await renderWith([METAMAGIC_CHIP, burningHands]);
+    await act(async () => {
+      await result.current.runAction({ ...METAMAGIC_CHIP, option: 'empowered' } as never);
+    });
+    await act(async () => {
+      await result.current.runAction(burningHands as never);
+    });
+    const casts = calls.filter((call) => call.url.endsWith('/aoe-cast'));
+    expect(casts).toHaveLength(1);
+    expect(casts[0].body).toEqual(
+      burningHandsChipAoECast(TACTICAL_MAP_WIZARD_ID, { x: 2, y: 2 }, 'empowered'),
+    );
+    expect(result.current.armedMetamagic).toBeNull();
   });
 });

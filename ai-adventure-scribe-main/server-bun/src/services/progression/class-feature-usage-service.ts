@@ -24,7 +24,6 @@ import {
   featureUsageLog,
   characters,
   classFeaturesLibrary,
-  type CharacterFeature,
   type FeatureUsageLog,
 } from '../../../../db/schema/index';
 import {
@@ -33,8 +32,10 @@ import {
   familyCountRule,
   limitedFeatureRule,
   variableSpendRoute,
+  type LimitedFeatureRule,
   type VariableSpendRoute,
 } from '../../../../shared/limited-feature-counts';
+import { SLOT_RECOVERY_FEATURES, isSlotRecoveryFamily } from '../../../../shared/slot-recovery';
 import {
   BusinessLogicError,
   InternalServerError,
@@ -274,6 +275,9 @@ export class ClassFeatureUsageService {
             : `${feature.featureName} used. ${spent.usesRemaining} ${rule.pool} remaining.`,
       };
     }
+    if (rule?.kind === 'count' && isSlotRecoveryFamily(rule.family)) {
+      return this.recoverSlots(input, feature, rule);
+    }
     if (rule?.kind === 'count') {
       const spent = await spendCountedFeatureUse({
         characterId,
@@ -385,6 +389,54 @@ export class ClassFeatureUsageService {
           ? `${feature.featureName} used. ${newUsesRemaining} HP remaining in the pool.`
           : `${feature.featureName} used. ${newUsesRemaining} uses remaining.`,
     };
+  }
+
+  /**
+   * #2261: Arcane Recovery and Natural Recovery. The use took one count and gave no slot back.
+   */
+  private static async recoverSlots(
+    input: UseFeatureInput & { userId: string },
+    feature: { className: string; featureName: string },
+    rule: Extract<LimitedFeatureRule, { kind: 'count' }>,
+  ): Promise<UseFeatureResult> {
+    const { characterId, userId, sessionId, context, option } = input;
+    const { className, featureName } = feature;
+    const { recoverSpellSlots } = await import('./slot-recovery-service.js');
+    const recovered = await recoverSpellSlots({
+      characterId,
+      userId,
+      className,
+      featureName,
+      rule,
+      option,
+      sessionId,
+    });
+    if (!recovered.ok) {
+      return { success: false, usesRemaining: 0, effect: '', message: recovered.reason };
+    }
+    const usage = await this.logFeatureUsage(
+      characterId,
+      recovered.featureId,
+      userId,
+      context,
+      sessionId,
+    );
+    const line = `${featureName}: ${recovered.words} came back.`;
+    if (sessionId) {
+      try {
+        const { postEngineChatLine } = await import('../engine-chat-line.js');
+        await postEngineChatLine({
+          sessionId,
+          userId,
+          idSeed: `slot-recovery:${sessionId}:${characterId}:${usage.id}`,
+          text: `⚙️ Engine: ${line}`,
+          context: { intent: 'slot_recovery' },
+        });
+      } catch (error) {
+        logger.warn({ msg: 'SLOT_RECOVERY_ENGINE_ROW_FAILED', characterId, error });
+      }
+    }
+    return { success: true, usesRemaining: recovered.usesRemaining, effect: line, message: line };
   }
 
   /**
@@ -553,8 +605,8 @@ export class ClassFeatureUsageService {
       };
     }
 
-    // Metamagic ('points') and Flexible Casting creating a slot ('createSlot'): both draw
-    // sorcery points from the Font of Magic family; creating then grants the slot.
+    // Flexible Casting creating a slot ('createSlot') draws sorcery points from the Font of Magic
+    // family, then grants the slot.
     const poolRule = familyCountRule(variable.family);
     if (!poolRule) {
       return refused(
@@ -570,26 +622,13 @@ export class ClassFeatureUsageService {
       spentBy: { featureName: feature.featureName, cost: variable.cost },
     });
     if (!spent.ok) return refused(spent.reason);
-    if (variable.kind === 'createSlot') {
-      const granted = await SpellSlotsService.grantSpellSlot(
-        characterId,
-        variable.slotLevel,
-        userId,
-      );
-      await this.logFeatureUsage(characterId, featureId, userId, context, sessionId);
-      return {
-        success: true,
-        usesRemaining: spent.usesRemaining,
-        effect: feature.mechanicalEffects || feature.description,
-        message: `${feature.featureName} used. A level ${variable.slotLevel} spell slot was created (${granted.totalSlots} total). ${spent.usesRemaining} sorcery points remaining.`,
-      };
-    }
+    const granted = await SpellSlotsService.grantSpellSlot(characterId, variable.slotLevel, userId);
     await this.logFeatureUsage(characterId, featureId, userId, context, sessionId);
     return {
       success: true,
       usesRemaining: spent.usesRemaining,
       effect: feature.mechanicalEffects || feature.description,
-      message: `${feature.featureName} used (${variable.label}). ${spent.usesRemaining} ${pool} remaining.`,
+      message: `${feature.featureName} used. A level ${variable.slotLevel} spell slot was created (${granted.totalSlots} total). ${spent.usesRemaining} sorcery points remaining.`,
     };
   }
 
@@ -810,7 +849,10 @@ export class ClassFeatureUsageService {
   static async getCharacterFeaturesWithUsage(
     characterId: string,
     userId: string,
-    getCharacterFeatures: (characterId: string, userId: string) => Promise<CharacterFeature[]>,
+    getCharacterFeatures: (
+      characterId: string,
+      userId: string,
+    ) => Promise<CharacterFeaturesWithUsage['features']>,
   ): Promise<CharacterFeaturesWithUsage> {
     const features = await getCharacterFeatures(characterId, userId);
 
@@ -822,9 +864,20 @@ export class ClassFeatureUsageService {
       }
     }
 
+    const recovers = features.some((row) =>
+      SLOT_RECOVERY_FEATURES.some(
+        (recovery) =>
+          recovery.className === row.feature?.className &&
+          recovery.featureName === row.feature.featureName,
+      ),
+    );
+
+    if (!recovers) return { features, usesRemaining };
+    const { slotRecoveryBlocked } = await import('./slot-recovery-service.js');
     return {
       features,
       usesRemaining,
+      slotRecoveryBlocked: await slotRecoveryBlocked(characterId),
     };
   }
 }

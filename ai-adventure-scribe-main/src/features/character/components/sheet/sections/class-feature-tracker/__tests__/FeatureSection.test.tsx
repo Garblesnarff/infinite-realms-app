@@ -47,6 +47,19 @@ describe('FeatureSection Lay on Hands row (#1618)', () => {
     expect(within(row).queryByRole('button', { name: /use feature/i })).toBeNull();
   });
 
+  it.each([
+    ['arcane_recovery', 'Arcane Recovery'],
+    ['natural_recovery', 'Natural Recovery'],
+    ['font_of_magic', 'Font of Magic'],
+  ])('shows none on %s: the button took a use and gave nothing (#2261)', (name, displayName) => {
+    const feature = { ...secondWind, id: name, name, displayName } as unknown as ClassFeature;
+    render(
+      <FeatureSection character={paladin} classFeatures={[feature]} onUseResource={vi.fn()} />,
+    );
+    expect(screen.getByRole('heading', { name: displayName })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /use feature/i })).toBeNull();
+  });
+
   it('keeps the Use Feature button on other features that have uses left', () => {
     const onUseResource = vi.fn();
     render(

@@ -6,6 +6,7 @@ import { SheetRestControls } from '../SheetRestControls';
 import type { RestApiResult } from '@/services/rest-api';
 import type { Character, CharacterSheetUpdateFn } from '@/types/character';
 
+import { InCombatFlagContext } from '@/contexts/in-combat-flag';
 import { restApi } from '@/services/rest-api';
 
 const { mockToast } = vi.hoisted(() => ({ mockToast: vi.fn() }));
@@ -181,5 +182,16 @@ describe('SheetRestControls (#264)', () => {
         }),
       );
     });
+  });
+
+  it('#2261: in a fight both rests are off, and the reason is on the sheet', () => {
+    render(
+      <InCombatFlagContext.Provider value={true}>
+        <SheetRestControls character={characterWithDice} onUpdate={onUpdateProp} />
+      </InCombatFlagContext.Provider>,
+    );
+    expect(screen.getByRole('button', { name: 'Short Rest' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Long Rest' })).toBeDisabled();
+    expect(screen.getByText('You cannot rest in a fight.')).toBeInTheDocument();
   });
 });

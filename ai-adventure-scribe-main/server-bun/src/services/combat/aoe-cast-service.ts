@@ -21,6 +21,8 @@ export type AoECastRequest = {
   origin: Point;
   direction: Point | null;
   slotLevel: number | null;
+  /** #2261: a known Metamagic option on this cast; the engine checks it and spends its points. */
+  metamagic?: string;
   /**
    * Who produced the cast (#2305), forwarded to the intent gateway: the chat batch sends the
    * turn's player-input origin (`sheet_cast` for the sheet's Cast button), the repair loop sends
@@ -263,6 +265,7 @@ export async function resolveAoECast(
       spellId: request.spellId,
       spellName: spell.name,
       slotLevel: request.slotLevel ?? undefined,
+      ...(request.metamagic ? { metamagic: request.metamagic } : {}),
       expectedVersion: combatState.encounter.version,
     },
     userId,
