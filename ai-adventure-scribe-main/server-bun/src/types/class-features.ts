@@ -5,6 +5,8 @@
  * character features, subclass tracking, and feature usage.
  */
 
+import { SUBCLASS_CHOICE_LEVELS } from '../../../shared/level-up-choices';
+
 /**
  * Feature usage type - how the feature is activated
  */
@@ -190,38 +192,41 @@ export interface FeatureUsageHistoryParams {
 }
 
 /**
- * Subclass choice level mapping
- * Most classes choose subclass at level 3, but some differ
+ * Subclass choice level mapping. Owned by shared/level-up-choices.ts.
  */
-export const SUBCLASS_CHOICE_LEVELS: Record<string, number> = {
-  'Barbarian': 3,
-  'Bard': 3,
-  'Cleric': 1,    // Chooses Divine Domain at 1st level
-  'Druid': 2,     // Chooses Druid Circle at 2nd level
-  'Fighter': 3,
-  'Monk': 3,
-  'Paladin': 3,
-  'Ranger': 3,
-  'Rogue': 3,
-  'Sorcerer': 1,  // Chooses Sorcerous Origin at 1st level
-  'Warlock': 1,   // Chooses Otherworldly Patron at 1st level
-  'Wizard': 2,    // Chooses Arcane Tradition at 2nd level
-};
+export { SUBCLASS_CHOICE_LEVELS };
 
 /**
  * Available subclasses by class (PHB only)
  */
 export const AVAILABLE_SUBCLASSES: Record<string, string[]> = {
-  'Fighter': ['Champion', 'Battle Master', 'Eldritch Knight'],
-  'Rogue': ['Thief', 'Assassin', 'Arcane Trickster'],
-  'Wizard': ['School of Evocation', 'School of Abjuration', 'School of Conjuration', 'School of Divination', 'School of Enchantment', 'School of Illusion', 'School of Necromancy', 'School of Transmutation'],
-  'Cleric': ['Life Domain', 'War Domain', 'Knowledge Domain', 'Light Domain', 'Nature Domain', 'Tempest Domain', 'Trickery Domain'],
-  'Barbarian': ['Path of the Berserker', 'Path of the Totem Warrior'],
-  'Bard': ['College of Lore', 'College of Valor'],
-  'Druid': ['Circle of the Land', 'Circle of the Moon'],
-  'Monk': ['Way of the Open Hand', 'Way of Shadow', 'Way of the Four Elements'],
-  'Paladin': ['Oath of Devotion', 'Oath of the Ancients', 'Oath of Vengeance'],
-  'Ranger': ['Hunter', 'Beast Master'],
-  'Sorcerer': ['Draconic Bloodline', 'Wild Magic'],
-  'Warlock': ['The Archfey', 'The Fiend', 'The Great Old One'],
+  Fighter: ['Champion', 'Battle Master', 'Eldritch Knight'],
+  Rogue: ['Thief', 'Assassin', 'Arcane Trickster'],
+  Wizard: [
+    'School of Evocation',
+    'School of Abjuration',
+    'School of Conjuration',
+    'School of Divination',
+    'School of Enchantment',
+    'School of Illusion',
+    'School of Necromancy',
+    'School of Transmutation',
+  ],
+  Cleric: [
+    'Life Domain',
+    'War Domain',
+    'Knowledge Domain',
+    'Light Domain',
+    'Nature Domain',
+    'Tempest Domain',
+    'Trickery Domain',
+  ],
+  Barbarian: ['Path of the Berserker', 'Path of the Totem Warrior'],
+  Bard: ['College of Lore', 'College of Valor'],
+  Druid: ['Circle of the Land', 'Circle of the Moon'],
+  Monk: ['Way of the Open Hand', 'Way of Shadow', 'Way of the Four Elements'],
+  Paladin: ['Oath of Devotion', 'Oath of the Ancients', 'Oath of Vengeance'],
+  Ranger: ['Hunter', 'Beast Master'],
+  Sorcerer: ['Draconic Bloodline', 'Wild Magic'],
+  Warlock: ['The Archfey', 'The Fiend', 'The Great Old One'],
 };

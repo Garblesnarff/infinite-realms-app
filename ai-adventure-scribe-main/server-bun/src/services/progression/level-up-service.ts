@@ -7,20 +7,34 @@
  * @module server/services/progression/level-up-service
  */
 
-import { eq, and, or, exists } from 'drizzle-orm';
+import { eq, and, or, exists, sql } from 'drizzle-orm';
 
+import { ProgressionMechanics } from './progression-mechanics.js';
 import { db } from '../../../../db/client';
 import {
   experienceEvents,
   levelProgression,
   characters,
   characterStats,
+  characterSubclasses,
+  characterHitDice,
+  combatEncounters,
+  combatParticipants,
 } from '../../../../db/schema/index';
+import { transactionContext } from '../../../../db/transaction-context';
+import { isDraconicBloodline } from '../../../../shared/class-feature-choices';
+import {
+  computeMaxHitPointsForLevel,
+  findSrdClassForHitPoints,
+  hasToughFeat,
+} from '../../../../shared/level-1-hit-points';
+import { levelUpReady } from '../../../../shared/xp-tables';
 import { NotFoundError, ValidationError, BusinessLogicError } from '../../lib/errors.js';
-import { ProgressionService } from '../progression-service.js';
-import { ProgressionMechanics } from './progression-mechanics.js';
 import { grantAlwaysPreparedSubclassSpells } from '../character/always-prepared-spell-grant.js';
+import { ClassFeaturesService } from '../class-features-service.js';
+import { ProgressionService } from '../progression-service.js';
 import { SpellSlotDataAccess } from '../spell-slots/spell-slot-data-access.js';
+import { parseClassLevels } from '../spell-slots/spell-slot-mechanics.js';
 
 import type {
   LevelUpOptions,
@@ -96,6 +110,67 @@ export class LevelUpService {
   }
 
   /**
+   * #2213: the player's Level Up button. One level for each call, only when the XP has reached
+   * it, out of combat. Hit points take the class average. Ability score, subclass and new-spell
+   * choices are not made here.
+   */
+  static async levelUpWhenReady(characterId: string, userId: string): Promise<LevelUpResult> {
+    // One transaction, so a failure part-way leaves the hero at the old level, and the row
+    // lock makes a second press wait and then read the new level.
+    const afterCommit: Array<() => void> = [];
+    const result = await db.transaction(async (tx) =>
+      transactionContext.run({ database: tx, afterCommit }, async () => {
+        const [character] = await db
+          .select({
+            level: characters.level,
+            experiencePoints: characters.experiencePoints,
+            classLevels: characters.classLevels,
+          })
+          .from(characters)
+          .where(
+            and(
+              eq(characters.id, characterId),
+              or(eq(characters.userId, userId), eq(characters.ownerId, userId)),
+            ),
+          )
+          .limit(1)
+          .for('update');
+        if (!character) {
+          throw new NotFoundError('Character', characterId);
+        }
+
+        const [inFight] = await db
+          .select({ id: combatParticipants.id })
+          .from(combatParticipants)
+          .innerJoin(combatEncounters, eq(combatParticipants.encounterId, combatEncounters.id))
+          .where(
+            and(
+              eq(combatParticipants.characterId, characterId),
+              eq(combatEncounters.status, 'active'),
+            ),
+          )
+          .limit(1);
+        if (inFight) {
+          throw new BusinessLogicError('Level up after the fight ends', { reason: 'in_combat' });
+        }
+        if (parseClassLevels(character.classLevels).length > 1) {
+          throw new BusinessLogicError('Level up each class on the Advancement tab', {
+            reason: 'multiclass',
+          });
+        }
+        if (!levelUpReady(character.level ?? 1, character.experiencePoints ?? 0)) {
+          throw new BusinessLogicError('Not enough XP for the next level', { reason: 'xp' });
+        }
+
+        await ProgressionService.initializeProgression(characterId, userId);
+        return this.levelUp({ characterId }, userId);
+      }),
+    );
+    for (const publish of afterCommit) publish();
+    return result;
+  }
+
+  /**
    * Perform a level-up for a character
    */
   static async levelUp(input: LevelUpInput, userId: string): Promise<LevelUpResult> {
@@ -120,25 +195,8 @@ export class LevelUpService {
       throw new BusinessLogicError('Character has no stats', { characterId });
     }
 
-    const results = await db
-      .select({ progression: levelProgression })
-      .from(levelProgression)
-      .innerJoin(characters, eq(levelProgression.characterId, characters.id))
-      .where(
-        and(
-          eq(levelProgression.characterId, characterId),
-          or(eq(characters.userId, userId), eq(characters.ownerId, userId)),
-        ),
-      )
-      .limit(1);
-
-    const progression = results[0]?.progression;
-
-    if (!progression) {
-      throw new NotFoundError('Progression for character', characterId);
-    }
-
-    const oldLevel = progression.currentLevel;
+    // The sheet's level is the truth: the progression row does not follow every level writer.
+    const oldLevel = character.level ?? 1;
     const newLevel = oldLevel + 1;
 
     if (newLevel > 20) {
@@ -152,8 +210,47 @@ export class LevelUpService {
     const className = character.class || 'Fighter';
     const dieType = ProgressionMechanics.getHitDieType(className);
     const conModifier = ProgressionMechanics.calculateConModifier(character.stats.constitution);
+    const averageRoll = Math.floor(parseInt(dieType.substring(1)) / 2) + 1;
     const roll = hpRoll || ProgressionMechanics.rollHitDie(dieType, true);
-    const hpGained = Math.max(1, roll + conModifier);
+    const [subclass] = await db
+      .select({ name: characterSubclasses.subclassName })
+      .from(characterSubclasses)
+      .where(eq(characterSubclasses.characterId, characterId))
+      .limit(1);
+    const hpOptions = {
+      draconicBloodline:
+        isDraconicBloodline(character.classFeatures) || subclass?.name === 'Draconic Bloodline',
+      tough: hasToughFeat(undefined, character.classFeatures),
+    };
+    // One level of the same formula creation uses (Hill Dwarf, Draconic and Tough included),
+    // added to the stored maximum so earlier rolled hit points are kept.
+    const hpAt = (level: number): number =>
+      computeMaxHitPointsForLevel(
+        className,
+        character.stats!.constitution,
+        character.subrace,
+        level,
+        hpOptions,
+      );
+    const hpGained = findSrdClassForHitPoints(className)
+      ? Math.max(1, hpAt(newLevel) - hpAt(oldLevel) + (hpRoll ? hpRoll - averageRoll : 0))
+      : Math.max(1, roll + conModifier);
+
+    // Claim the level first: a second press that read the same level writes nothing.
+    const claimed = await db
+      .update(characters)
+      .set({ level: newLevel, updatedAt: new Date() })
+      .where(
+        and(
+          eq(characters.id, characterId),
+          eq(characters.level, oldLevel),
+          or(eq(characters.userId, userId), eq(characters.ownerId, userId)),
+        ),
+      )
+      .returning({ id: characters.id });
+    if (claimed.length === 0) {
+      throw new BusinessLogicError('This level was already applied', { reason: 'stale' });
+    }
 
     const hpIncrease: HitPointIncrease = {
       roll,
@@ -308,9 +405,43 @@ export class LevelUpService {
       await Promise.all([charUpdate, progressionUpdate]);
     }
 
+    // Hit points after the ability scores: the gain is added to whatever is stored.
+    await db
+      .update(characterStats)
+      .set({
+        maxHitPoints: sql`${characterStats.maxHitPoints} + ${hpGained}`,
+        currentHitPoints: sql`case when ${characterStats.currentHitPoints} > 0 then ${characterStats.currentHitPoints} + ${hpGained} else ${characterStats.currentHitPoints} end`,
+        updatedAt: new Date(),
+      })
+      .where(eq(characterStats.characterId, characterId));
+
+    const [singleClass, ...otherClasses] = parseClassLevels(character.classLevels);
+    if (singleClass && otherClasses.length === 0 && Array.isArray(character.classLevels)) {
+      await db
+        .update(characters)
+        .set({
+          classLevels: character.classLevels.map((entry) => ({
+            ...(entry as Record<string, unknown>),
+            level: newLevel,
+          })),
+        })
+        .where(eq(characters.id, characterId));
+    }
+    if (character.totalLevel != null) {
+      await db
+        .update(characters)
+        .set({ totalLevel: newLevel })
+        .where(eq(characters.id, characterId));
+    }
+    await db
+      .update(characterHitDice)
+      .set({ totalDice: newLevel })
+      .where(eq(characterHitDice.characterId, characterId));
+
     // #270: the new level may grant more (or fewer) slots. Totals come from
     // the single slot source; spent slots survive, clamped to the new total.
     await SpellSlotDataAccess.syncSpellSlotTotals(characterId, userId);
+    await ClassFeaturesService.grantFeaturesForLevel(characterId, className, newLevel, userId);
     await grantAlwaysPreparedSubclassSpells(characterId, userId);
 
     // Get class features for this level (placeholder)

@@ -38,6 +38,17 @@ export function levelFromXp(totalXp: number): number {
   return 1;
 }
 
+/** True when the XP total has reached the level after `level`, so one level-up is waiting. */
+export function levelUpReady(level: number, totalXp: number): boolean {
+  const next = XP_TO_REACH_LEVEL[level + 1];
+  return next !== undefined && totalXp >= next;
+}
+
+/** The first XP threshold above `totalXp`; at the level 20 total there is none, so `totalXp`. */
+export function nextXpThreshold(totalXp: number): number {
+  return Object.values(XP_TO_REACH_LEVEL).find((threshold) => threshold > totalXp) ?? totalXp;
+}
+
 /** XP per character for an encounter at each difficulty, by character level: [easy, medium, hard, deadly] (2014 DMG p. 82). */
 export const ENCOUNTER_XP_BY_LEVEL: Record<number, [number, number, number, number]> = {
   1: [25, 50, 75, 100],
