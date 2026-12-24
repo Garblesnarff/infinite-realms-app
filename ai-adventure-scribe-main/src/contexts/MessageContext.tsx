@@ -51,7 +51,9 @@ interface MessageContextType {
   messagesError: Error | null;
   hasMore: boolean;
   loadMore: () => void;
-  sendMessage: (message: ChatMessage) => Promise<void>;
+  /** Resolves with the saved row; `any` because most callers expect `Promise<void>`. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  sendMessage: (message: ChatMessage) => Promise<any>;
   updateMessage: (message: ChatMessage) => void;
   /** #633 PR2: remove a render-only row (the streaming narration preview). */
   removeMessage: (id: string) => void;
@@ -101,8 +103,9 @@ export const MessageProvider: React.FC<{
   const notifyPeers = useSessionStorySocket(sessionId, handleRemoteMessage);
   const sendMessage = useCallback(
     async (message: ChatMessage) => {
-      await mutateAsync(message);
+      const saved = await mutateAsync(message);
       notifyPeers(message.text);
+      return saved;
     },
     [mutateAsync, notifyPeers],
   );

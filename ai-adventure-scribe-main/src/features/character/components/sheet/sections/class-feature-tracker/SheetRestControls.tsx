@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
+import React, { useContext, useState } from 'react';
 
 import { RestActionButtons } from './RestActionButtons';
 
@@ -7,6 +8,7 @@ import type { Character, CharacterSheetUpdateFn } from '@/types/character';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useIsInCombatOptional } from '@/contexts/in-combat-flag';
 import { useToast } from '@/hooks/use-toast';
 import logger from '@/lib/logger';
 import { applyRestResultToCharacter, restApi } from '@/services/rest-api';
@@ -36,6 +38,8 @@ export const SheetRestControls: React.FC<SheetRestControlsProps> = ({
   offers = 'both',
 }) => {
   const { toast } = useToast();
+  const queryClient = useContext(QueryClientContext);
+  const inFight = useIsInCombatOptional();
   const [promptOpen, setPromptOpen] = useState(false);
   const [diceToSpend, setDiceToSpend] = useState('0');
   const [resting, setResting] = useState(false);
@@ -61,6 +65,8 @@ export const SheetRestControls: React.FC<SheetRestControlsProps> = ({
         restType === 'short'
           ? await restApi.shortRest(character.id, spent)
           : await restApi.longRest(character.id);
+      // The Features tab keeps its rows: a rest refills uses and opens Arcane Recovery (#2261).
+      void queryClient?.invalidateQueries({ queryKey: ['class-features', character.id] });
       const saved = await onUpdate(applyRestResultToCharacter(character, result));
       if (!saved) return;
       toast({
@@ -106,8 +112,10 @@ export const SheetRestControls: React.FC<SheetRestControlsProps> = ({
       <RestActionButtons
         onRest={handleRest}
         offers={offers === 'both' ? ['short', 'long'] : [offers]}
+        disabled={inFight}
       />
-      {promptOpen && (
+      {inFight && <p className="text-sm text-muted-foreground">You cannot rest in a fight.</p>}
+      {promptOpen && !inFight && (
         <div
           role="group"
           aria-label="Spend hit dice on a short rest"

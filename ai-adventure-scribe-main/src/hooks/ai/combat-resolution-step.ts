@@ -223,6 +223,8 @@ export interface CombatResolutionParams {
   resolvedPlayerCheck?: { actorId: string; engineLine: string; dmFact: string };
   /** What the caller still does after the telling, kept for a retry of the telling (#2160). */
   untoldRemainder?: UntoldTurnRemainder;
+  /** Names the last row that the telling tells, at the moment it is asked for (#2234). */
+  onTelling?: () => string | undefined;
   signal?: AbortSignal;
   onPlayerWaitChange?: (waiting: boolean) => void;
 }
@@ -1864,6 +1866,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     };
   };
   // #2160: the engine is done here, so a failure from now on is the telling's alone.
+  const tellsThroughRowId = params.onTelling?.();
   const untoldTurn: UntoldTurn | null =
     sessionId &&
     (resolvedActions.length || resolvedPlayerCheck || orderedEngineTranscriptLines.length)
@@ -1872,6 +1875,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
           blocks: orderedEngineBlocks,
           remainder: params.untoldRemainder,
           linesSaved: false,
+          tellsThroughRowId,
           retell: tellTurn,
         }
       : null;

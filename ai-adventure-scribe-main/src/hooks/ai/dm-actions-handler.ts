@@ -96,6 +96,8 @@ export interface HandleDmActionsParams {
   onEngineNotice?: (notice: LocalNotice) => void;
   /** #2160: the engine resolved this turn earlier. Only its telling is asked for. */
   untoldTurn?: UntoldTurn;
+  /** Called when the engine is done and before the DM is asked to tell it (#2234). */
+  onTelling?: () => string | undefined;
   signal?: AbortSignal;
   onPlayerWaitChange?: (waiting: boolean) => void;
 }
@@ -1062,6 +1064,7 @@ export async function handleDmActionsAndTransitions(
       },
       signal,
       onPlayerWaitChange: params.onPlayerWaitChange,
+      onTelling: params.onTelling,
       ...(silentPlayerTurn ? { silentPlayerTurn: { playerMessage: playerMessage as string } } : {}),
     });
   }
