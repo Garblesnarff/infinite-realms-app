@@ -315,7 +315,6 @@ export const classFeaturesRoutes = new Elysia({ prefix: '/v1/class-features' })
           characterId: params.id,
           className,
           subclassName,
-          level,
           userId: user!.userId,
         });
 

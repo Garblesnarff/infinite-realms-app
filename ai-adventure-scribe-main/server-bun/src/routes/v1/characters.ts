@@ -1145,23 +1145,30 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
       }
     },
     {
-      body: t.Object({
-        kind: t.Literal('ability-score'),
-        level: t.Integer(),
-        increases: t.Partial(
-          t.Object(
-            {
-              strength: t.Integer(),
-              dexterity: t.Integer(),
-              constitution: t.Integer(),
-              intelligence: t.Integer(),
-              wisdom: t.Integer(),
-              charisma: t.Integer(),
-            },
-            { additionalProperties: false },
+      body: t.Union([
+        t.Object({
+          kind: t.Literal('subclass'),
+          level: t.Integer(),
+          subclassName: t.String({ minLength: 1, maxLength: 100 }),
+        }),
+        t.Object({
+          kind: t.Literal('ability-score'),
+          level: t.Integer(),
+          increases: t.Partial(
+            t.Object(
+              {
+                strength: t.Integer(),
+                dexterity: t.Integer(),
+                constitution: t.Integer(),
+                intelligence: t.Integer(),
+                wisdom: t.Integer(),
+                charisma: t.Integer(),
+              },
+              { additionalProperties: false },
+            ),
           ),
-        ),
-      }),
+        }),
+      ]),
     },
   )
 

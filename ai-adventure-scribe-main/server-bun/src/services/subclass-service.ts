@@ -8,14 +8,24 @@
  * @module server/services/subclass-service
  */
 
-import { eq, and, exists, or } from 'drizzle-orm';
+import { eq, and, asc, exists, lte, or, sql } from 'drizzle-orm';
 
 import { grantAlwaysPreparedSubclassSpells } from './character/always-prepared-spell-grant.js';
+import { recomputeStoredArmorClass } from './character/character-armor-class.js';
 import { ClassFeaturesService } from './class-features-service.js';
+import { heroMaxHitPoints } from './progression/level-change.js';
+import { classLevelOf } from './progression/limited-feature-uses.js';
 import { SpellSlotDataAccess } from './spell-slots/spell-slot-data-access.js';
+import { parseClassLevels } from './spell-slots/spell-slot-mechanics.js';
 import { db } from '../../../db/client';
-import { classFeaturesLibrary, characterSubclasses, characters } from '../../../db/schema/index';
+import {
+  characters,
+  characterStats,
+  characterSubclasses,
+  classFeaturesLibrary,
+} from '../../../db/schema/index';
 import { ALWAYS_PREPARED_SUBCLASS_SPELLS } from '../../../shared/always-prepared-subclass-spells';
+import { findSrdClass } from '../../../shared/srd-class-data';
 import {
   NotFoundError,
   ConflictError,
@@ -24,6 +34,7 @@ import {
 } from '../lib/errors.js';
 import { SUBCLASS_CHOICE_LEVELS, AVAILABLE_SUBCLASSES } from '../types/class-features.js';
 
+import type { Character, ClassFeatureLibrary } from '../../../db/schema/index';
 import type {
   SetSubclassInput,
   SetSubclassResult,
@@ -45,10 +56,10 @@ export class SubclassService {
   static async setSubclass(
     input: SetSubclassInput & { userId: string },
   ): Promise<SetSubclassResult> {
-    const { characterId, className, subclassName, level, userId } = input;
+    const { characterId, className, subclassName, userId } = input;
 
     // Verify character exists and verify ownership
-    await this.verifyCharacterOwnership(characterId, userId);
+    const character = await this.verifyCharacterOwnership(characterId, userId);
 
     // Verify subclass is valid for the class
     const validSubclasses = AVAILABLE_SUBCLASSES[className];
@@ -75,7 +86,8 @@ export class SubclassService {
       );
     }
 
-    // Verify level is appropriate for subclass choice
+    // The hero's own level, never the caller's word (#2232).
+    const level = this.levelInClass(character, className);
     const requiredLevel = this.getSubclassChoiceLevel(className);
     if (level < requiredLevel) {
       throw new BusinessLogicError(
@@ -83,6 +95,9 @@ export class SubclassService {
         { className, requiredLevel, characterLevel: level },
       );
     }
+
+    // Read before the subclass row exists: Draconic Resilience changes the formula.
+    const maxHitPointsBefore = await heroMaxHitPoints(character);
 
     // Set the subclass.
     // The insert-select projected 4 of character_subclasses' 6 columns and Drizzle
@@ -102,14 +117,11 @@ export class SubclassService {
     // upsert+prune, so non-caster subclasses are unaffected.
     await SpellSlotDataAccess.syncSpellSlotTotals(characterId, userId);
 
-    // Get subclass features acquired at the choice level
-    const subclassFeatures = await db.query.classFeaturesLibrary.findMany({
-      where: and(
-        eq(classFeaturesLibrary.className, className),
-        eq(classFeaturesLibrary.subclassName, subclassName),
-        eq(classFeaturesLibrary.levelAcquired, requiredLevel),
-      ),
-    });
+    const hitPointsGained = await this.addSubclassHitPoints(character, maxHitPointsBefore);
+    if (hitPointsGained > 0) await recomputeStoredArmorClass(characterId, { heroChanged: true });
+
+    // Every feature up to the hero's level: a hero that picks late has passed some of them.
+    const subclassFeatures = await this.subclassFeaturesUpTo(className, subclassName, level);
 
     // Grant subclass features
     // ⚡ Bolt: Optimized to grant all subclass features in a single batch operation.
@@ -125,8 +137,63 @@ export class SubclassService {
     return {
       subclass: subclassName,
       newFeatures,
+      hitPointsGained,
       message: `Subclass ${subclassName} chosen for ${className}. Granted ${newFeatures.length} features.`,
     };
+  }
+
+  /** A stored one-entry classLevels can be older than the hero's level, so only two or more count. */
+  private static levelInClass(character: Character, className: string): number {
+    if (parseClassLevels(character.classLevels).length > 1) {
+      return classLevelOf(character, className);
+    }
+    return findSrdClass(character.class)?.name === className ? character.level : 0;
+  }
+
+  /** The features a subclass gives from its first level to `level`, lowest level first. */
+  static async subclassFeaturesUpTo(
+    className: string,
+    subclassName: string,
+    level: number,
+  ): Promise<ClassFeatureLibrary[]> {
+    return db
+      .select()
+      .from(classFeaturesLibrary)
+      .where(
+        and(
+          eq(classFeaturesLibrary.className, className),
+          eq(classFeaturesLibrary.subclassName, subclassName),
+          lte(classFeaturesLibrary.levelAcquired, level),
+        ),
+      )
+      .orderBy(asc(classFeaturesLibrary.levelAcquired), asc(classFeaturesLibrary.featureName));
+  }
+
+  /** Add what the new subclass row changes in the hero's maximum (Draconic Resilience). */
+  private static async addSubclassHitPoints(
+    character: Character,
+    before: (level: number, constitution: number) => number,
+  ): Promise<number> {
+    const [stats] = await db
+      .select({ constitution: characterStats.constitution })
+      .from(characterStats)
+      .where(eq(characterStats.characterId, character.id))
+      .limit(1);
+    if (!stats) return 0;
+    const after = await heroMaxHitPoints(character);
+    const gained =
+      after(character.level, stats.constitution) - before(character.level, stats.constitution);
+    if (gained > 0) {
+      await db
+        .update(characterStats)
+        .set({
+          maxHitPoints: sql`${characterStats.maxHitPoints} + ${gained}`,
+          currentHitPoints: sql`case when ${characterStats.currentHitPoints} > 0 then ${characterStats.currentHitPoints} + ${gained} else ${characterStats.currentHitPoints} end`,
+          updatedAt: new Date(),
+        })
+        .where(eq(characterStats.characterId, character.id));
+    }
+    return gained;
   }
 
   /**
@@ -181,17 +248,17 @@ export class SubclassService {
   private static async verifyCharacterOwnership(
     characterId: string,
     userId: string,
-  ): Promise<void> {
+  ): Promise<Character> {
     const character = await db.query.characters.findFirst({
       where: and(
         eq(characters.id, characterId),
         or(eq(characters.userId, userId), eq(characters.ownerId, userId)),
       ),
-      columns: { id: true },
     });
 
     if (!character) {
       throw new NotFoundError('Character', characterId);
     }
+    return character;
   }
 }

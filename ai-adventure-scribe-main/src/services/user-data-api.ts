@@ -3,11 +3,7 @@
 import { isFinishedOneShotSession } from '../../shared/one-shot-completion';
 
 import type { JournalName, JournalPlace } from '../../shared/journal-fact-group';
-import type {
-  AbilityScoreIncreases,
-  LevelChoiceResult,
-  LevelChoices,
-} from '../../shared/level-up-choices';
+import type { LevelChoice, LevelChoiceResult, LevelChoices } from '../../shared/level-up-choices';
 import type { SessionListApiRow } from '../../shared/session-list-contract';
 import type {
   CombatEntryPayload,
@@ -834,10 +830,7 @@ export const userDataApi = {
   levelChoices: (characterId: string): Promise<LevelChoices> =>
     request(`/v1/characters/${encodeURIComponent(characterId)}/level-choices`),
   /** #2232: take one of them. The body is the shared fixture (shared/test-fixtures/level-choice.ts). */
-  makeLevelChoice: (
-    characterId: string,
-    choice: { kind: 'ability-score'; level: number; increases: AbilityScoreIncreases },
-  ): Promise<LevelChoiceResult> =>
+  makeLevelChoice: (characterId: string, choice: LevelChoice): Promise<LevelChoiceResult> =>
     request(`/v1/characters/${encodeURIComponent(characterId)}/level-choices`, {
       method: 'POST',
       body: JSON.stringify(choice),

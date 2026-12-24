@@ -1,7 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ABILITY_SCORE_CHOICE_BODY } from '../../../../../shared/test-fixtures/level-choice';
+import {
+  ABILITY_SCORE_CHOICE_BODY,
+  SUBCLASS_CHOICE_BODY,
+} from '../../../../../shared/test-fixtures/level-choice';
 import { LevelChoices } from '../LevelChoices';
 
 import type { LevelChoices as LevelChoicesData } from '../../../../../shared/level-up-choices';
@@ -24,10 +27,7 @@ const reply = (body: unknown, status = 200) => ({
 
 /** The shape GET /level-choices answers (level-up.real-db.test.ts checks the server side). */
 const answer = (levels: number[]): LevelChoicesData => ({
-  owed: [
-    { kind: 'subclass', level: 3 },
-    ...levels.map((level) => ({ kind: 'ability-score' as const, level })),
-  ],
+  owed: [...levels.map((level) => ({ kind: 'ability-score' as const, level }))],
   abilityScores: {
     scores: {
       strength: 19,
@@ -95,6 +95,32 @@ describe('LevelChoices (#2232)', () => {
     expect(refreshed).toHaveBeenCalled();
     expect(await screen.findByText('From level 8: raise your ability scores')).toBeInTheDocument();
     window.removeEventListener('character-state-updated', refreshed);
+  });
+
+  it('offers the subclass with its features, and sends the exact body', async () => {
+    const subclassAnswer: LevelChoicesData = {
+      owed: [{ kind: 'subclass', level: 3 }],
+      subclass: {
+        name: 'Champion',
+        features: [{ name: 'Improved Critical', level: 3, description: 'Crit on 19 or 20.' }],
+      },
+    };
+    fetchSpy.mockImplementation(async (_url: string, init?: RequestInit) =>
+      init?.method === 'POST'
+        ? reply({ raised: {}, hitPointsGained: 0, owed: [] })
+        : reply(posts().length > 0 ? { owed: [] } : subclassAnswer),
+    );
+    render(<LevelChoices characterId="char-1" />);
+    expect(await screen.findByText('From level 3: choose your subclass')).toBeInTheDocument();
+    await open();
+    expect(screen.getByText('Improved Critical')).toBeInTheDocument();
+    expect(screen.getByText('Crit on 19 or 20.')).toBeInTheDocument();
+    pick(/Confirm/);
+    expect(await screen.findByText('Your subclass is now Champion.')).toBeInTheDocument();
+    expect(JSON.parse(posts()[0][1].body as string)).toEqual(SUBCLASS_CHOICE_BODY);
+    await waitFor(() =>
+      expect(screen.queryByText('From level 3: choose your subclass')).not.toBeInTheDocument(),
+    );
   });
 
   it('+1 to two scores: a third pick replaces the first, and 20 is the limit', async () => {

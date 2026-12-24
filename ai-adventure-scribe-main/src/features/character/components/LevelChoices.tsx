@@ -1,12 +1,21 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { AbilityScorePicker } from './AbilityScorePicker';
+import { SubclassPicker } from './SubclassPicker';
 
-import type { LevelChoices as LevelChoicesData } from '../../../../shared/level-up-choices';
+import type {
+  LevelChoices as LevelChoicesData,
+  OwedLevelChoice,
+} from '../../../../shared/level-up-choices';
 
 import { Button } from '@/components/ui/button';
 import logger from '@/lib/logger';
 import { userDataApi } from '@/services/user-data-api';
+
+const HEADLINES: Record<OwedLevelChoice['kind'], string> = {
+  subclass: 'choose your subclass',
+  'ability-score': 'raise your ability scores',
+};
 
 /**
  * #2232: the choices a hero's levels gave and that the player has not made, one at a time. The
@@ -38,9 +47,8 @@ export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId })
     };
   }, [load]);
 
-  const owed = (choices?.owed ?? []).filter((entry) => entry.kind === 'ability-score');
+  const owed = choices?.owed ?? [];
   const next = owed[0];
-  const abilityScores = choices?.abilityScores;
   const waiting = owed.length - 1;
 
   /** The sheet and this section both read the hero again. */
@@ -54,6 +62,27 @@ export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId })
     refreshHero();
   };
 
+  const picker = (entry: OwedLevelChoice): React.ReactNode => {
+    const form = {
+      characterId,
+      level: entry.level,
+      onDone: finish,
+      onLater: () => setOpen(false),
+      onRefused: refreshHero,
+    };
+    const key = `${entry.kind}-${entry.level}`;
+    if (entry.kind === 'subclass') {
+      return (
+        choices?.subclass && <SubclassPicker key={key} {...form} subclass={choices.subclass} />
+      );
+    }
+    return (
+      choices?.abilityScores && (
+        <AbilityScorePicker key={key} {...form} abilityScores={choices.abilityScores} />
+      )
+    );
+  };
+
   return (
     <>
       {done && (
@@ -61,13 +90,13 @@ export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId })
           {done}
         </p>
       )}
-      {next && abilityScores && (
+      {next && (
         <section
           aria-label={`Level ${next.level} choice`}
           className="mt-2 rounded-lg border border-infinite-gold/40 p-3"
         >
           <p className="text-sm font-semibold text-foreground">
-            From level {next.level}: raise your ability scores
+            From level {next.level}: {HEADLINES[next.kind]}
           </p>
           {waiting > 0 && (
             <p className="text-sm text-muted-foreground">
@@ -77,15 +106,7 @@ export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId })
             </p>
           )}
           {open ? (
-            <AbilityScorePicker
-              key={next.level}
-              characterId={characterId}
-              level={next.level}
-              abilityScores={abilityScores}
-              onDone={finish}
-              onLater={() => setOpen(false)}
-              onRefused={refreshHero}
-            />
+            picker(next)
           ) : (
             <Button
               type="button"

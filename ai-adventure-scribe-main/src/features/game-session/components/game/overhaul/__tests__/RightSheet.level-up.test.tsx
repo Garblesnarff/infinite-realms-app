@@ -110,7 +110,7 @@ describe('Level Up button on the table sheet (#2213)', () => {
 
   it('says the choices come later only at a level that owes one', () => {
     const line =
-      'You raise ability scores after you level up. Subclass and new spells are chosen later.';
+      'You choose your subclass and raise ability scores after you level up. New spells are chosen later.';
     render(<RightSheet c={hero(4, 11100)} />);
     expect(screen.queryByText(line)).not.toBeInTheDocument();
     render(<RightSheet c={hero(3, 2700)} />);
