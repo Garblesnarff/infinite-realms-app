@@ -10,3 +10,10 @@ export const SUBCLASS_CHOICE_BODY = {
   level: 3,
   subclassName: 'Champion',
 } as const;
+
+/** A Wizard writes Shield and Magic Missile in the book at level 2: ids from the spell catalog. */
+export const SPELL_CHOICE_BODY = {
+  kind: 'spells',
+  level: 2,
+  spellIds: ['b69a1665-196d-53fb-bb22-254e9cfe47a1', 'cdc94dd7-2c88-43b0-bf9f-6dbd8b928a9b'],
+} as const;

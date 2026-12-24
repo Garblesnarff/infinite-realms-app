@@ -22,6 +22,7 @@ import type {
   ProgressionStatus,
   LevelUpInput,
   LevelUpResult,
+  SetLevelResult,
 } from '../types/progression.js';
 
 /**
@@ -372,14 +373,14 @@ export class ProgressionService {
   }
 
   /**
-   * Set character level directly (milestone leveling)
+   * Put the hero at any level
    */
   static async setLevel(
     characterId: string,
     level: number,
     userId: string,
     reason?: string,
-  ): Promise<{ oldLevel: number; newLevel: number }> {
+  ): Promise<SetLevelResult> {
     return LevelUpService.setLevel(characterId, level, userId, reason);
   }
 

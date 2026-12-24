@@ -1,9 +1,11 @@
+import { RACIAL_SPELLS } from '../../../shared/racial-spells';
+
 import type { Subrace } from '@/types/character';
 
 const SPELL_MINIMUM_LEVELS: Record<string, number> = {
   'hellish-rebuke': 3,
   'faerie-fire': 3,
-  'darkness': 5,
+  darkness: 5,
 };
 
 /**
@@ -38,48 +40,10 @@ export function getRacialSpells(
     }
   }
 
-  // Fallback to hardcoded mapping for backwards compatibility and level-based unlocks
-  const racialSpells: Record<
-    string,
-    {
-      cantrips: string[];
-      spells: string[];
-      bonusCantrips?: number;
-      bonusCantripSource?: string;
-      levelUnlocks?: Array<{ level: number; spells?: string[]; cantrips?: string[] }>;
-    }
-  > = {
-    'High Elf': {
-      cantrips: [],
-      spells: [],
-      bonusCantrips: 1,
-      bonusCantripSource: 'wizard',
-    },
-    Drow: {
-      cantrips: ['dancing-lights'],
-      spells: [],
-      levelUnlocks: [
-        { level: 3, spells: ['faerie-fire'] },
-        { level: 5, spells: ['darkness'] },
-      ],
-    },
-    'Forest Gnome': {
-      cantrips: ['minor-illusion'],
-      spells: [],
-    },
-    Tiefling: {
-      cantrips: ['thaumaturgy'],
-      spells: [],
-      levelUnlocks: [
-        { level: 3, spells: ['hellish-rebuke'] },
-        { level: 5, spells: ['darkness'] },
-      ],
-    },
-  };
-
+  // Fallback to the shared mapping for backwards compatibility and level-based unlocks
   // Helper to apply fallback data
   const applyFallback = (key: string) => {
-    const fallback = racialSpells[key];
+    const fallback = RACIAL_SPELLS[key];
     if (!fallback) return;
 
     if (result.cantrips.length === 0 && fallback.cantrips) {
@@ -110,16 +74,14 @@ export function getRacialSpells(
 
   // Check subrace first, then race for fallback
   const subraceKey = subrace?.name;
-  if (subraceKey && racialSpells[subraceKey]) {
+  if (subraceKey && RACIAL_SPELLS[subraceKey]) {
     applyFallback(subraceKey);
-  } else if (racialSpells[race]) {
+  } else if (RACIAL_SPELLS[race]) {
     applyFallback(race);
   }
 
   // Filter spells by minimum required level
-  result.spells = result.spells.filter(
-    (spell) => level >= (SPELL_MINIMUM_LEVELS[spell] ?? 1),
-  );
+  result.spells = result.spells.filter((spell) => level >= (SPELL_MINIMUM_LEVELS[spell] ?? 1));
 
   return result;
 }

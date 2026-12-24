@@ -25,6 +25,8 @@ import { logger } from '../../lib/logger.js';
 import { AVAILABLE_SUBCLASSES } from '../../types/class-features.js';
 import { parseClassLevels } from '../spell-slots/spell-slot-mechanics.js';
 
+import type { Character } from '../../../../db/schema/index';
+
 function classLevelFor(
   character: { class: string | null; level: number | null; classLevels: unknown },
   className: string,
@@ -45,6 +47,53 @@ function classLevelFor(
 interface PreparedTarget {
   classId: string;
   catalog: { id: string; name: string; level: number }[];
+}
+
+/**
+ * #2232: take the granted spells back before a lower level; the grant below then adds the ones that
+ * level still gives. A spell the player also picked stays, as a normal spell. The caller holds the
+ * hero's lock and has checked the owner.
+ */
+export async function clearAlwaysPreparedSubclassSpells(
+  character: Pick<Character, 'id' | 'knownSpells'>,
+): Promise<void> {
+  const granted = await db
+    .select({ id: characterSpells.id, name: spells.name, source: characterSpells.sourceFeature })
+    .from(characterSpells)
+    .innerJoin(spells, eq(characterSpells.spellId, spells.id))
+    .where(
+      and(
+        eq(characterSpells.characterId, character.id),
+        eq(characterSpells.isAlwaysPrepared, true),
+      ),
+    );
+  if (granted.length === 0) return;
+  await db
+    .update(characterSpells)
+    .set({ isAlwaysPrepared: false, updatedAt: new Date() })
+    .where(
+      inArray(
+        characterSpells.id,
+        granted.map((row) => row.id),
+      ),
+    );
+  const added = granted.filter((row) => row.source === 'always-prepared');
+  if (added.length === 0) return;
+  await db.delete(characterSpells).where(
+    inArray(
+      characterSpells.id,
+      added.map((row) => row.id),
+    ),
+  );
+  const gone = new Set(added.map((row) => row.name.toLowerCase()));
+  const known = (character.knownSpells ?? '').split(',').map((name) => name.trim());
+  await db
+    .update(characters)
+    .set({
+      knownSpells: known.filter((name) => name && !gone.has(name.toLowerCase())).join(','),
+      updatedAt: new Date(),
+    })
+    .where(eq(characters.id, character.id));
 }
 
 export async function grantAlwaysPreparedSubclassSpells(

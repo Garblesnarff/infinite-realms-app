@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { AbilityScorePicker } from './AbilityScorePicker';
+import { SpellPicker } from './SpellPicker';
 import { SubclassPicker } from './SubclassPicker';
 import { useHeroChanged } from '../hooks/use-hero-changed';
 
@@ -13,9 +14,11 @@ import { Button } from '@/components/ui/button';
 import logger from '@/lib/logger';
 import { userDataApi } from '@/services/user-data-api';
 
-const HEADLINES: Record<OwedLevelChoice['kind'], string> = {
-  subclass: 'choose your subclass',
-  'ability-score': 'raise your ability scores',
+const headline = (entry: OwedLevelChoice): string => {
+  if (entry.kind === 'subclass') return 'choose your subclass';
+  if (entry.kind === 'ability-score') return 'raise your ability scores';
+  const noun = entry.kind === 'cantrips' ? 'cantrip' : 'spell';
+  return entry.count === 1 ? `learn a new ${noun}` : `learn ${entry.count} new ${noun}s`;
 };
 
 const keyOf = (entry: OwedLevelChoice): string => `${entry.kind}-${entry.level}`;
@@ -25,7 +28,10 @@ const keyOf = (entry: OwedLevelChoice): string => `${entry.kind}-${entry.level}`
  * server says what is owed; nothing owed shows nothing. Used on the table sheet and on the
  * character page.
  */
-export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId }) => {
+export const LevelChoices: React.FC<{
+  characterId: string;
+  onLoad?: (choices: LevelChoicesData) => void;
+}> = ({ characterId, onLoad }) => {
   const [choices, setChoices] = useState<LevelChoicesData>();
   /** The key of the open choice, so that a choice which goes away does not open the next one. */
   const [openKey, setOpenKey] = useState<string>();
@@ -37,6 +43,8 @@ export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId })
   const chooseButton = useRef<HTMLButtonElement>(null);
   const message = useRef<HTMLParagraphElement>(null);
   const latestLoad = useRef(0);
+  const latestOnLoad = useRef(onLoad);
+  latestOnLoad.current = onLoad;
   /** After Confirm, where the focus goes when the hero is read again. */
   const focusAfterLoad = useRef<'heading' | 'refusal'>();
 
@@ -44,7 +52,10 @@ export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId })
     const thisLoad = ++latestLoad.current;
     try {
       const next = await userDataApi.levelChoices(characterId);
-      if (thisLoad === latestLoad.current) setChoices(next);
+      if (thisLoad === latestLoad.current) {
+        setChoices(next);
+        latestOnLoad.current?.(next);
+      }
     } catch (error) {
       logger.warn('Level choices did not load', { characterId, error });
     }
@@ -116,6 +127,22 @@ export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId })
         choices?.subclass && <SubclassPicker key={key} {...form} subclass={choices.subclass} />
       );
     }
+    if (entry.kind !== 'ability-score') {
+      const offer = choices?.[entry.kind];
+      // The count in the key: after a part of the picks, the picker starts empty again.
+      return (
+        offer && (
+          <SpellPicker
+            key={`${key}-${entry.count}`}
+            {...form}
+            kind={entry.kind}
+            count={entry.count}
+            offer={offer}
+            otherLists={entry.kind === 'spells' && choices?.otherLists}
+          />
+        )
+      );
+    }
     return (
       choices?.abilityScores && (
         <AbilityScorePicker key={key} {...form} abilityScores={choices.abilityScores} />
@@ -141,7 +168,7 @@ export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId })
           className="mt-2 rounded-lg border border-infinite-gold/40 p-3"
         >
           <p ref={heading} tabIndex={-1} className="text-sm font-semibold text-foreground">
-            Level {next.level} choice: {HEADLINES[next.kind]}
+            Level {next.level} choice: {headline(next)}
           </p>
           {waiting > 0 && (
             <p className="text-sm text-muted-foreground">
