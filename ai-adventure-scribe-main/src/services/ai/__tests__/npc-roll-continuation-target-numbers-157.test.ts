@@ -67,6 +67,38 @@ describe('#157 NPC roll continuation and target numbers', () => {
     expect(message).toContain('Acid spray:');
   });
 
+  it('takes out the other ways a purpose writes the number', async () => {
+    setSessionShowTargetNumbers('session-157', false);
+    const purposes = [
+      'Passive Perception vs 14',
+      'Stealth (dc 13)',
+      'Dex save DC: 13',
+      'Charge vs 2 goblins',
+    ];
+    await continueNarrativeWithNPCRolls(
+      purposes.map((purpose) => roll({ type: 'save', purpose, dc: 13 }, 9)),
+      {},
+      'session-157',
+    );
+    const { message } = chatWithDM.mock.calls[0][0] as { message: string };
+
+    expect(message).toContain('Passive Perception:');
+    expect(message).toContain('Stealth:');
+    expect(message).toContain('Dex save:');
+    expect(message).toContain('Charge vs 2 goblins:');
+    expect(message).not.toMatch(/1[34]/);
+  });
+
+  it('still calls the DM for a roll with no purpose', async () => {
+    setSessionShowTargetNumbers('session-157', false);
+    await continueNarrativeWithNPCRolls(
+      [roll({ type: 'save', purpose: undefined, dc: 13 }, 9)],
+      {},
+      'session-157',
+    );
+    expect(chatWithDM).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the AC and DC when the numbers are shown', async () => {
     setSessionShowTargetNumbers('session-157', true);
     const { message } = await sent();

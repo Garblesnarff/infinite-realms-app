@@ -16,6 +16,13 @@ export interface NPCRollContinuationResult {
 }
 
 /**
+ * A target number inside a purpose: "(DC 13)", "dc 13", "DC: 13", "vs AC 15", and a bare "vs 14"
+ * at the end of a phrase ("vs 2 goblins" stays).
+ */
+const PURPOSE_TARGET_NUMBER =
+  /\s*\(?(?:(?:\b(?:vs\.?|versus)\s+)?\b(?:AC|DC)\s*[:=]?\s*\d+\b|\b(?:vs\.?|versus)\s+\d+\b(?=\s*(?:$|[).,;:!?])))\)?/gi;
+
+/**
  * Send auto-executed NPC roll results back to AI DM for narrative continuation
  * The AI will receive the roll outcomes and narrate what happens next
  *
@@ -55,7 +62,7 @@ export async function continueNarrativeWithNPCRolls(
         // The DM writes the purpose, and can put the number in it: "Dex save (DC 13)".
         action: showTargetNumbers
           ? request.purpose
-          : request.purpose.replace(/\s*\(?(?:vs\.? )?\b(?:AC|DC) ?\d+\b\)?/g, ''),
+          : (request.purpose ?? 'roll').replace(PURPOSE_TARGET_NUMBER, ''),
         rollType: request.type,
         formula: request.formula,
         result: result.total,
