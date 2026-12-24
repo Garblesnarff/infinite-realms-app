@@ -251,7 +251,7 @@ describe('#2100 two steps from the current place', () => {
   it('lists the further places with the place between, and none when there are none', () => {
     const block = storyMapPromptBlock(map, routes, inHall);
     expect(block).toContain(
-      'Two steps away, if the story has already carried the hero there:\n- vault (Vault) by way of stair (Stair)\n',
+      'not on the way and not with it close ahead:\n- vault (Vault) by way of stair (Stair)\n',
     );
     expect(block).not.toContain('well (Well)');
     expect(block).not.toContain('pit (Pit)');

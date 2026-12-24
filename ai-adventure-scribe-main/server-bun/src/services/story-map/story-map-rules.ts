@@ -293,7 +293,10 @@ export function storyMapPromptBlock(
       return between ? [`- ${label(place.placeKey)} by way of ${label(between)}`] : [];
     });
     if (further.length) {
-      lines.push('Two steps away, if the story has already carried the hero there:', ...further);
+      lines.push(
+        'Two steps away. Set `place` to one of these only when this turn ends with the hero there, not on the way and not with it close ahead:',
+        ...further,
+      );
     }
   }
   lines.push(
