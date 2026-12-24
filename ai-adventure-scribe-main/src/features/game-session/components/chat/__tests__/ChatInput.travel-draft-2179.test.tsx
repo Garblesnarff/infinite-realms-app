@@ -64,6 +64,28 @@ describe('a travel draft (#2179)', () => {
     expect(onSendMessage).not.toHaveBeenCalled();
   });
 
+  it('drops a travel line staged while no composer was on screen', async () => {
+    const onSendMessage = vi.fn().mockResolvedValue(undefined);
+    // The dying and stable panels stand where the composer was (DyingComposerSlot).
+    const tree = (composer: boolean): ReactElement => (
+      <StrictMode>
+        <ComposerDraftProvider>
+          <Travel />
+          {composer && <ChatInput onSendMessage={onSendMessage} isDisabled={false} />}
+        </ComposerDraftProvider>
+      </StrictMode>
+    );
+    const view = render(tree(false));
+    await userEvent.click(screen.getByRole('button', { name: 'Travel' }));
+    view.rerender(tree(true));
+
+    expect(box()).toHaveValue('');
+    expect(onSendMessage).not.toHaveBeenCalled();
+    // A new request from the same map still goes.
+    await userEvent.click(screen.getByRole('button', { name: 'Travel' }));
+    await waitFor(() => expect(onSendMessage).toHaveBeenCalledTimes(1));
+  });
+
   it('goes under what the player typed while a reply is coming', async () => {
     const { setDisabled } = renderComposer(false);
     await userEvent.type(box(), 'I wave first.');

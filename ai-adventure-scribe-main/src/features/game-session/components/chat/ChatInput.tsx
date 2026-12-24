@@ -86,8 +86,15 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
   // A draft that asks for a send (#2179, "Travel here") goes now and leaves typed text alone.
   // While the composer cannot send, it waits in the box like any other draft.
   const travelInFlightRef = useRef(false);
+  // A send request staged before this composer existed (the dying panel stood in its place) is
+  // old: it is dropped, never sent.
+  const staleSendRef = useRef(draft?.send ? draft : null);
   useEffect(() => {
     if (!draft) return;
+    if (draft === staleSendRef.current) {
+      clearDraft?.();
+      return;
+    }
     // The travel line goes under anything the player has typed, never over it.
     const addToBox = (): void =>
       setInput((typed) => {
