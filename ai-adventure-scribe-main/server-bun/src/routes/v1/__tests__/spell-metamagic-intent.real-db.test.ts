@@ -673,8 +673,8 @@ describeWithDb('Metamagic casts through the real intent route (#1233)', () => {
         .where(eq(tacticalMaps.id, row.id));
       await knows('empowered', 'quickened');
       await turn(3);
-      // Three saves and twelve d6: with this seed far more than three dice are low.
-      setRngSeed(seedWhere(6, 24, (faces) => faces.filter((face) => face < 4).length > 14));
+      // Three saves, then one roll of 4d6 for all three targets (#2271): with this seed all are low.
+      setRngSeed(seedWhere(6, 12, (faces) => faces.every((face) => face < 4)));
       const results = await burningHands('empowered');
       expect(results).toHaveLength(3);
       expect(results[0].metamagicLine).toContain('3 low damage dice rolled again');

@@ -7,8 +7,8 @@ import type { TacticalMap } from '../../../tactical/types.js';
  * the propose step that precedes area placement ("Confirm spell area").
  *
  * A L1 Wizard who does not know Fireball is refused as "not on your sheet"
- * (`spell_not_known`), not as "no attack roll or damage". A known spell outside
- * PLAYER_COMBAT_SPELL_ID_SET still gets the "no attack roll or damage" refusal.
+ * (`spell_not_known`), not as "has no rule in a fight yet". A known spell outside
+ * PLAYER_COMBAT_SPELL_ID_SET still gets the "has no rule in a fight yet" refusal.
  *
  * Through the real `proposeSpellAttack` (which calls the real `prepareSpellCast` first):
  * only the DB-facing leaves are stubbed. The two refusal cases are sufficient to prove
@@ -206,7 +206,7 @@ describe('#313 GP-061 sheet check order through the real proposeSpellAttack', ()
     expect(err.details?.reason).toBe('spell_not_known');
   });
 
-  it('still refuses a known-but-unresolved spell (Light) as no attack roll or damage', async () => {
+  it('still refuses a known-but-unresolved spell (Light) as a spell with no rule', async () => {
     const error = await propose('Light', 'light').catch((e: unknown) => e);
     expect(error).toBeInstanceOf(Error);
     const err = error as Error & { details?: { reason?: string } };

@@ -8,6 +8,7 @@
  */
 import { damagePartsSentence, type DamagePart } from '../../../../shared/damage-parts';
 import { formatVersusArmorClass } from '../../../../shared/engine-display-name';
+import { strikesOf } from '../../../../shared/spell-strikes';
 import { criticalHitWords } from '../../../../shared/weapon-critical';
 /**
  * The sentence the DM reads after an attack the engine actually rolled.
@@ -101,6 +102,9 @@ export type ResolvedSpellOutcome = {
   targetNewHp?: number;
   targetIsConscious?: boolean;
   targetIsDead?: boolean;
+  /** Each beam at this target, when there was more than one (#2271). */
+  strikes?: ResolvedSpellOutcome[];
+  strikeLabel?: string;
 };
 
 const displaySaveAbility = (ability: string): string => {
@@ -160,6 +164,14 @@ export function describeResolvedSpell(
   outcome: ResolvedSpellOutcome,
   showTargetNumbers: boolean,
 ): string {
+  if (outcome.strikes?.length) {
+    return strikesOf(outcome)
+      .map((strike) =>
+        describeResolvedSpell(actorLabel, targetLabel, spellName, strike, showTargetNumbers),
+      )
+      .join(' ');
+  }
+  const at = `${targetLabel}${outcome.strikeLabel ? ` (${outcome.strikeLabel})` : ''}`;
   // #754: the Hex cast is a no-damage curse, not a spell attack. One engine line, exactly.
   if (outcome.hexCurse) {
     return `${actorLabel} curses ${targetLabel} with ${spellName}.`;
@@ -174,7 +186,7 @@ export function describeResolvedSpell(
     return resolvedSpellLine(
       targetLabel,
       outcome,
-      `${actorLabel} cast ${spellName} at ${targetLabel} — AUTO-HIT.`,
+      `${actorLabel} cast ${spellName} at ${at} — AUTO-HIT.`,
     );
   }
   if (outcome.saveAbility && outcome.saveRoll != null && outcome.saveDC != null) {
@@ -195,7 +207,9 @@ export function describeResolvedSpell(
     );
   }
   if (outcome.d20 != null && outcome.attackBonus != null && outcome.totalAttackRoll != null) {
-    const result = outcome.hit ? 'HIT' : 'MISS';
+    // Damage on a miss is the spell's own rule (Acid Arrow), so it is named as half (#2271).
+    const missed = Number(outcome.finalDamage ?? 0) > 0 ? 'MISS (half damage on a miss)' : 'MISS';
+    const result = outcome.hit ? 'HIT' : missed;
     // Same rule for AC, and an unknown AC drops the clause rather than printing
     // "vs AC ?": an unknown target number is not a number the DM can be told.
     const versus =
@@ -210,7 +224,7 @@ export function describeResolvedSpell(
     const line = resolvedSpellLine(
       targetLabel,
       outcome,
-      `${actorLabel} cast ${spellName} at ${targetLabel} — spell attack ${outcome.d20} + ${
+      `${actorLabel} cast ${spellName} at ${at} — spell attack ${outcome.d20} + ${
         outcome.attackBonus
       } = ${outcome.totalAttackRoll}${versus} — ${result}.`,
     );

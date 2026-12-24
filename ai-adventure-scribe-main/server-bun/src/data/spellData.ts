@@ -29,6 +29,12 @@ export interface Spell {
   attackType?: 'melee' | 'ranged';
   saveAbility?: string;
   saveSuccess?: string;
+  /** An attack spell that still does half its damage on a miss. */
+  missDamage?: 'half';
+  /** Beams or darts, by slot level, or for a cantrip by the caster's level. */
+  strikesByLevel?: Record<string, number>;
+  /** "beam", "dart". */
+  strikeName?: string;
   damageType?: string;
   damageByLevel?: Record<string, string>;
   areaOfEffect?: {
@@ -204,6 +210,9 @@ export const allSpells: Spell[] = sourceSpells.map((spell) => ({
   attackType: spell.attack_type as 'melee' | 'ranged' | undefined,
   saveAbility: spell.save_ability,
   saveSuccess: spell.save_success,
+  missDamage: spell.miss_damage,
+  strikesByLevel: spell.strikes_by_level,
+  strikeName: spell.strike_name,
   damageType: spell.damage_type,
   damageByLevel: spell.damage_by_level,
   areaOfEffect: spell.area_of_effect
@@ -358,7 +367,7 @@ export function assessPlayerCombatSpell(
       castable: false,
       spell,
       reason: 'unsupported_spell',
-      message: `Spell refused: ${spell.name} has no attack roll or damage the combat engine resolves — describe what you do with it and the DM will narrate it, or cast a damaging spell`,
+      message: `Spell refused: ${spell.name} has no rule in a fight yet, so nothing is spent — choose another action`,
     };
   }
   if (spell.level >= 1 && (slotLevel === undefined || slotLevel === null)) {

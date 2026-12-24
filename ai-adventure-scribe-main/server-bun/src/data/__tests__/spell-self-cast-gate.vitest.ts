@@ -11,8 +11,7 @@
  * damaging surface.
  *
  * Admitted: concentration senses and utility the DM narrates (Detect Magic and its kin),
- * plus concentration auras/defenses whose effects no engine state tracks today (Blur,
- * Spirit Guardians) — for all of them the cast's mechanical content is the slot, the
+ * plus concentration defenses whose effects no engine state tracks today (Blur) — for all of them the cast's mechanical content is the slot, the
  * action, and the concentration row that tracks the spell's life.
  * Refused: every non-concentration Self spell, whose effect is instant or lives in
  * state the acknowledgment does not write (False Life's and Armor of Agathys' temporary
@@ -45,7 +44,6 @@ const ADMITTED = [
   'mislead',
   'pass-without-trace',
   'shapechange',
-  'spirit-guardians',
   'tree-stride',
 ];
 
@@ -118,6 +116,17 @@ describe('self-cast gate evidence matrix (#902)', () => {
         castable: ADMITTED.includes(spell.id),
       });
     }
+  });
+
+  it('Spirit Guardians is no self cast: it has damage and a save, and no rule yet (#2271)', () => {
+    const spell = allSpells.find((each) => each.id === 'spirit-guardians');
+    expect(spell).toMatchObject({ saveAbility: 'wis', saveSuccess: 'half', damageType: 'radiant' });
+    expect(spell?.damageByLevel).toMatchObject({ 3: '3d8', 4: '4d8', 9: '9d8' });
+    expect(isSelfCastSpell(spell)).toBe(false);
+    expect(assessPlayerCombatSpell('spirit-guardians', null, 3)).toMatchObject({
+      castable: false,
+      reason: 'unsupported_spell',
+    });
   });
 
   it('the reported case and the two named exclusions sit on their decided sides', () => {

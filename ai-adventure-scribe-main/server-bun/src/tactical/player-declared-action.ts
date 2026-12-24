@@ -8,6 +8,7 @@ import {
   WEAPON_NOUN,
 } from './player-attack-input.js';
 import { nearestHostile, weaponIdFromProse } from './prose-attack-intent.js';
+import { readSplitTargets } from './split-targets.js';
 import {
   contradictsEngineOutcome,
   spliceContradictingSentences,
@@ -148,7 +149,15 @@ export function groundPlayerDeclaredAction(
         .filter((id) => actor.relations.has(id)),
     ),
   ];
-  const namedTarget = targets.length === 1 ? digest.entities.get(targets[0]) : null;
+  // "Magic Missile at the goblin and the wolf": a spell that can split names them all (#2271).
+  const splitTargets = spell?.strikesByLevel
+    ? readSplitTargets(playerInput, spell.name, digest, actor)
+    : null;
+  const namedTarget = splitTargets
+    ? digest.entities.get(splitTargets[0])
+    : targets.length === 1
+      ? digest.entities.get(targets[0])
+      : null;
   const modelDeclaredAttack =
     response.combat_actions.some(
       (a) =>
@@ -234,7 +243,7 @@ export function groundPlayerDeclaredAction(
         action_type: 'cast_spell',
         spell_id: spell.id,
         slot_level: slotLevel,
-        target_ids: [target!.id],
+        target_ids: splitTargets ?? [target!.id],
         weapon_id: null,
         movement_feet: 0,
       };

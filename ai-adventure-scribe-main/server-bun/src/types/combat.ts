@@ -740,6 +740,10 @@ export interface AttackResult {
   saveDC?: number;
   saved?: boolean;
   autoHit?: boolean;
+  /** Each beam at this target, in order, when there was more than one. This result holds the total. */
+  strikes?: AttackResult[];
+  /** Which strike this is: "beam 2 of 3", or "2 darts" when several creatures share them. */
+  strikeLabel?: string;
 }
 
 /**
