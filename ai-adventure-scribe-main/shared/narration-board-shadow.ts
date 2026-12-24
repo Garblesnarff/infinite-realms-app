@@ -1,7 +1,11 @@
 /**
- * #2236 shadow: DM prose in a fight that states a distance the board denies, and the word "engine"
- * in prose. Built as the shadow patterns of `narration-harm.ts`: each pattern has a name, and only
- * names reach the log. Log only: nothing here changes a reply.
+ * #2236 shadow: DM prose in a fight that states a distance the board denies, and prose that names
+ * the rules engine. Built as the shadow patterns of `narration-harm.ts`: each pattern has a name,
+ * and only names reach the log. Log only: nothing here changes a reply.
+ *
+ * The log holds no prose, so a wrong count cannot be checked later. A claim therefore counts only
+ * when its subject is clear: a creature on the board that is the subject of the same clause, or the
+ * player ("you") and such a creature. Anything else is a miss, not a count.
  */
 
 /** A creature on the board and its distance from the player's hero, as the engine measures it. */
@@ -11,72 +15,72 @@ export interface BoardCreature {
   distanceFeet: number;
 }
 
-const NUMBER_WORDS: Record<string, number> = {
-  one: 1,
-  two: 2,
-  three: 3,
-  four: 4,
-  five: 5,
-  six: 6,
-  seven: 7,
-  eight: 8,
-  nine: 9,
-  ten: 10,
-  twelve: 12,
-  fifteen: 15,
-  twenty: 20,
-  'twenty-five': 25,
-  thirty: 30,
-  'thirty-five': 35,
-  forty: 40,
-  'forty-five': 45,
-  fifty: 50,
-  sixty: 60,
-};
+const ONES = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+const TEENS =
+  'ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
+const TENS = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
+const NUMBER = [
+  String.raw`\d{1,3}`,
+  String.raw`(?:an?|${ONES.join('|')})\s+hundred`,
+  String.raw`(?:${TENS.join('|')})(?:[ -](?:${ONES.join('|')}))?`,
+  TEENS.join('|'),
+  ONES.join('|'),
+].join('|');
 
-// Longest first, so "twenty-five" is not read as "five".
-const NUMBER = `\\d{1,3}|${Object.keys(NUMBER_WORDS)
-  .sort((a, b) => b.length - a.length)
-  .join('|')}`;
+function numberOf(words: string): number {
+  const [first, second] = words.toLowerCase().split(/[\s-]+/);
+  if (/^\d/.test(first)) return Number(first);
+  const one = ONES.indexOf(first) + 1;
+  if (second === 'hundred') return (one || 1) * 100;
+  if (TENS.includes(first)) {
+    return (TENS.indexOf(first) + 2) * 10 + (second ? ONES.indexOf(second) + 1 : 0);
+  }
+  return TEENS.includes(first) ? TEENS.indexOf(first) + 10 : one;
+}
+
 /** Words that stand for a creature. They count only with one creature on the board. */
-const CREATURE = 'brute|beast|creature|monster|foe|enemy|attacker|thing';
-const MEANS_CREATURE = new RegExp(
-  `\\b(?:it|its|he|him|his|she|her|they|them|their|${CREATURE})\\b`,
-  'i',
-);
+const GENERIC = 'brute|beast|creature|monster|foe|enemy|attacker';
+
+const LIMIT = String.raw`(?:within|under|inside|less\s+than|over|beyond|more\s+than|at\s+least)`;
+const FEET = String.raw`(?:(?<limit>${LIMIT})\s+)?(?<feet>${NUMBER})(?:[ -]?(?:feet|foot|ft)\b|\s?['’′])`;
+/** The end of the claim: nothing after it may tie the distance to something else than the player. */
+const FROM_YOU = String.raw`(?:\s+(?:from|of)\s+you\b|(?!\s+(?:from|of)\b))`;
+const AWAY = String.raw`(?:\s+(?:away|off|distant|out)\b${FROM_YOU}|\s+(?:from|of)\s+you\b)`;
+const REACH_WORDS = String.raw`(?:(?:the|your|easy|striking|melee|arm['’]s|sword['’]s|weapon['’]s)\s+)*reach\b(?!\s+(?:of|from)\s+(?!you\b|your\b))`;
+const NOT = String.raw`(?:not|never|no\s+longer|(?:is|are)n['’]t)(?:\s+(?:yet|quite))?`;
+
+const CLAIMS: Array<{ kind: 'feet' | 'out' | 'in' | 'far'; pattern: string }> = [
+  { kind: 'feet', pattern: FEET + AWAY },
+  { kind: 'in', pattern: String.raw`${NOT}\s+(?:out\s+of|beyond|outside)\s+${REACH_WORDS}` },
+  { kind: 'out', pattern: String.raw`${NOT}\s+(?:with)?in\s+${REACH_WORDS}` },
+  { kind: 'out', pattern: String.raw`(?:out\s+of|beyond|outside)\s+${REACH_WORDS}` },
+  // "In range" is left out: 35 ft is in range of a bow.
+  { kind: 'in', pattern: String.raw`(?:(?:with)?in\s+${REACH_WORDS}|at\s+arm['’]s\s+length\b)` },
+  {
+    kind: 'far',
+    pattern: String.raw`far\s+(?:(?:off|away)\b${FROM_YOU}|to\s+the\s+(?:north|south|east|west|left|right)\b)`,
+  },
+];
+
+const ADVERB = String.raw`(?:still|now|only|just|already|also|yet|there|here|again|some|about|around|roughly|barely|a\s+mere|\w+ly)`;
+const STANDS = String.raw`(?:is|are|stands?|remains?|stays?|waits?|looms?|lurks?|crouches|hovers?|towers?|sits?|halts?|stops?|lands?|keeps?)`;
 /**
- * "ten feet from you", "25 ft away". A bare "30 feet" is a move or a size, and "ten feet from the
- * altar" is not about a creature.
+ * What may stand between the creature and the claim: verbs of place and adverbs, or one other verb
+ * ("snarls"). A noun there is another subject, so "The ogre guards a chest ten feet away" is out.
  */
-const STATED_FEET = new RegExp(
-  `(?<![\\w-])(${NUMBER})[ -]?(?:feet|foot|ft)\\b\\s+(?:(?:away|off|distant|out)\\b(?!\\s+from\\s+(?!you\\b))|(?:away\\s+)?(?:from|of)\\s+(?:you\\b|(?:the|your)\\s+(?:${CREATURE})\\b))`,
-  'gi',
-);
-/** The number is how far something went, not how far away it is. */
-const MOVEMENT =
-  /\b(?:mov(?:es?|ed|ing)|push(?:es|ed|ing)?|shov(?:es?|ed|ing)|steps?|stepped|stepping|stagger(?:s|ed|ing)?|stumbl(?:es?|ed|ing)|driv(?:es?|en|ing)|drove|slid(?:es?|ing)?|skid(?:s|ded)?|runs?|ran|running|dash(?:es|ed|ing)?|sprint(?:s|ed|ing)?|charg(?:es?|ed|ing)|clos(?:es|ed|ing)|cross(?:es|ed|ing)|leap(?:s|ed|t|ing)?|jump(?:s|ed|ing)?|hurl(?:s|ed|ing)?|throw(?:s|n|ing)?|threw|flings?|flung|falls?|fell|falling|knock(?:s|ed|ing)?|crawl(?:s|ed|ing)?|retreat(?:s|ed|ing)?)\b[^,;:]*$/i;
+const BETWEEN = String.raw`(?:\s+(?:${STANDS}|${ADVERB})|,)*(?:\s+(?<verb>(?!${STANDS}\b)[a-z]+s)(?:\s+${ADVERB}|,)*)?\s+`;
+/** "the closest", "the big ugly", and never a word that starts another noun phrase. */
+const ADJECTIVES = String.raw`(?:(?!(?:in|at|on|by|near|of|beside|behind|with|from|to|the|an?|and|or|is|are|than|its|his|her|your)\b)[a-z-]+\s+){0,3}?`;
+const PLACE = String.raw`(?:\s+(?:in|at|on)\s+the\s+(?:(?:front|back|rear|left|right|far|near)\s+)?(?:rank|line|front|back|rear|left|right|side))?`;
 
-/** "within ten feet" and "more than ten feet" state a limit, not a distance. */
-const AT_MOST = /\b(?:within|under|inside|less\s+than)\s+$/i;
-const AT_LEAST = /\b(?:over|beyond|more\s+than|at\s+least)\s+$/i;
-
-const REACH_OWNER = String.raw`(?:(?:your|its|his|her|their|the|striking|melee|easy|arm['’]s|sword['’]s|weapon['’]s)\s+)*`;
-const REACH = `${REACH_OWNER}(?:reach|range)`;
-const NOT_OUT_OF =
-  /(?:\b(?:not|never)|n['’]t|\bno\s+longer)\s+(?:\w+\s+){0,2}?(?:out\s+of|beyond|outside)\b/i;
-const NOT_WITHIN = String.raw`(?:not|never|no\s+longer|n['’]t)\s+(?:\w+\s+){0,2}?(?:with)?in\s+`;
-const OUT_OF_REACH = new RegExp(
-  `\\b(?:(?:just\\s+)?(?:out\\s+of|beyond|outside)\\s+${REACH}|a\\s+(?:stride|step|pace)\\s+short\\s+of\\s+(?:you|the))\\b|${NOT_WITHIN}${REACH}\\b`,
-  'i',
-);
-// "In range" is left out: 35 ft is in range of a bow.
-const IN_REACH = new RegExp(
-  `\\b(?:with)?in\\s+${REACH_OWNER}reach\\b|\\bat\\s+arm['’]s\\s+length\\b`,
-  'i',
-);
-const FAR_OFF = /\bfar\s+(?:off|away|to\s+the\s+(?:north|south|east|west|left|right))\b/i;
-/** A plan or a wish, not where things are. */
-const HYPOTHETICAL = /\b(?:if|would|could|might|until|unless|before|once|when|try|tries|trying)\b/i;
+/** The verb says how far something went, or where somebody looks, not where the creature is. */
+const NOT_A_PLACE =
+  /^(?:moves|pushes|shoves|steps|staggers|stumbles|drives|slides|skids|runs|dashes|sprints|charges|closes|crosses|leaps|jumps|hurls|throws|flings|falls|knocks|crawls|retreats|backs|flees|drags|pulls|rolls|flies|looks|stares|gazes|peers|glances|points|gestures|aims|shoots|swings|strikes)$/i;
+/** A plan, a wish, the past, or "nearly": not where things are now. */
+const NOT_NOW =
+  /\b(?:if|would|could|might|until|unless|before|once|when|try|tries|trying|was|were|had|been|ago|earlier|almost|nearly|practically)\b/i;
+/** "not far away", "not ten feet away" are no claim of that distance. */
+const NEGATED_CLAIM = new RegExp(String.raw`\b${NOT}\s+(?:\w+\s+)?$`, 'i');
 
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const isNamed = (sentence: string, name: string): boolean =>
@@ -85,15 +89,12 @@ const isNamed = (sentence: string, name: string): boolean =>
     sentence,
   );
 
-/** The creatures the sentence names. "Goblin 1" is that goblin, not each goblin on the board. */
-function namedCreatures(sentence: string, creatures: readonly BoardCreature[]): BoardCreature[] {
+/** The names the sentence uses. "Goblin 1" is that goblin, not each goblin on the board. */
+function namesIn(sentence: string, creatures: readonly BoardCreature[]): string[] {
   const names = [...new Set(creatures.flatMap((creature) => creature.names))].filter((name) =>
     isNamed(sentence, name),
   );
-  const whole = names.filter(
-    (name) => !names.some((other) => other !== name && isNamed(other, name)),
-  );
-  return creatures.filter((creature) => creature.names.some((name) => whole.includes(name)));
+  return names.filter((name) => !names.some((other) => other !== name && isNamed(other, name)));
 }
 
 const narrationSentences = (text: string | null | undefined): string[] =>
@@ -106,10 +107,81 @@ const narrationSentences = (text: string | null | undefined): string[] =>
     .replace(/\bft\./gi, 'ft')
     .split(/(?<=[.!?])\s+|\n+/);
 
+/** Each clause has its own subject. A comma does not end one: "The goblin snarls, ten feet away". */
+const clausesOf = (sentence: string): string[] =>
+  sentence.split(/\s*[;:—–]\s*|,?\s+\b(?:and|but|as|while|so|though|although|where|because)\s+/i);
+
+interface Claim {
+  kind: 'feet' | 'out' | 'in' | 'far' | 'short';
+  limit?: string;
+  feet?: string;
+}
+
+/** The claims of one clause about the creature that `who` matches. */
+function claimsOf(clause: string, who: string, soleCreature: boolean): Claim[] {
+  const claims: Claim[] = [];
+  const read = (kind: Claim['kind'], pattern: string): void => {
+    const match = new RegExp(pattern, 'i').exec(clause);
+    if (!match) return;
+    const { limit, feet, verb, lead } = match.groups ?? {};
+    if (verb && NOT_A_PLACE.test(verb)) return;
+    if (lead !== undefined && NEGATED_CLAIM.test(lead)) return;
+    claims.push({ kind, limit, feet });
+  };
+  const creature = String.raw`(?:(?:the|an?|your)\s+)?${ADJECTIVES}(?:${who})(?!['’\w-])`;
+  const start = String.raw`^\W*(?:(?:now|then|still|here|there|ahead),?\s+)?`;
+  for (const { kind, pattern } of CLAIMS) {
+    const before = claims.length;
+    read(kind, `${start}${creature}${PLACE}${BETWEEN}${pattern}`);
+    if (claims.length > before && (kind === 'in' || kind === 'out')) break;
+  }
+  const you = String.raw`^\W*(?:(?:now|then|still),?\s+)?you(?:\s+are|\s+stand|\s+remain|['’]re)(?:\s+${ADVERB})*\s+`;
+  read('feet', `${you}${FEET}(?:\\s+away)?\\s+from\\s+${creature}`);
+  const owner = String.raw`(?:(?:the\s+)?${ADJECTIVES}(?:${who})['’]s${soleCreature ? '|its|his|her|their' : ''})\s+(?:\w+\s+)?reach\b`;
+  read('out', `${you}(?:${NOT}\\s+(?:with)?in|out\\s+of|beyond|outside)\\s+${owner}`);
+  read('in', `${you}(?:with)?in\\s+${owner}`);
+  // "Far to the north, the ogre's greatclub crashes down a stride short of you."
+  read(
+    'far',
+    String.raw`^\W*far\s+(?:off|away|to\s+the\s+(?:north|south|east|west|left|right)),\s+the\s+${ADJECTIVES}(?:${who})\b`,
+  );
+  read(
+    'short',
+    String.raw`\bthe\s+${ADJECTIVES}(?:${who})(?:['’]s\s+\w+)?(?:\s+\w+){1,3}\s+a\s+(?:stride|step|pace)\s+short\s+of\s+you\b`,
+  );
+  return claims;
+}
+
+/** The pattern name when the board denies the claim for each creature that it can mean. */
+function deniedPattern(claim: Claim, meant: readonly BoardCreature[]): string | null {
+  const denied = (holds: (distanceFeet: number) => boolean): boolean =>
+    meant.every((creature) => !holds(creature.distanceFeet));
+  switch (claim.kind) {
+    case 'feet': {
+      // The board counts squares of 5 ft: "three feet away" is the next square.
+      const onGrid = Math.max(5, Math.ceil(numberOf(claim.feet ?? '') / 5) * 5);
+      const holds = (distance: number): boolean => {
+        if (!claim.limit) return distance === onGrid;
+        return /^(?:within|under|inside|less)/i.test(claim.limit)
+          ? distance <= onGrid
+          : distance >= onGrid;
+      };
+      return denied(holds) ? 'stated_feet' : null;
+    }
+    case 'in':
+      // 10 ft is in reach of a glaive or a large creature, so only more than that is denied.
+      return denied((distance) => distance <= 10) ? 'distant_told_in_reach' : null;
+    case 'far':
+      return denied((distance) => distance > 5) ? 'adjacent_told_far_off' : null;
+    default:
+      return denied((distance) => distance > 5) ? 'adjacent_told_out_of_reach' : null;
+  }
+}
+
 /**
- * The names of the distance claims that the board denies. A claim counts only when the sentence
- * names one creature, or when it means a creature ("the brute", "it") and only one is on the board. When several creatures share the
- * name, the board must deny the claim for each of them.
+ * The names of the distance claims that the board denies. When several creatures share the name,
+ * the board must deny the claim for each of them. A sentence with two different creatures or with
+ * an ally is left out: the distance can be between them.
  */
 export function boardDistanceShadowPatterns(
   text: string | null | undefined,
@@ -119,61 +191,42 @@ export function boardDistanceShadowPatterns(
   const found = new Set<string>();
   if (!creatures.length) return [];
   for (const sentence of narrationSentences(text)) {
-    if (HYPOTHETICAL.test(sentence) || allyNames.some((name) => isNamed(sentence, name))) continue;
-    const named = namedCreatures(sentence, creatures);
-    const meant = named.length
-      ? named
-      : creatures.length === 1 && MEANS_CREATURE.test(sentence)
-        ? creatures
-        : [];
-    if (!meant.length) continue;
-    // Two different creatures: the distance can be between them.
-    if (meant.some((a) => !meant.every((b) => a.names.some((name) => b.names.includes(name))))) {
-      continue;
-    }
-    const denied = (claim: (distanceFeet: number) => boolean): boolean =>
-      meant.every((creature) => !claim(creature.distanceFeet));
-
-    for (const match of sentence.matchAll(STATED_FEET)) {
-      const before = sentence.slice(0, match.index);
-      if (MOVEMENT.test(before)) continue;
-      const stated = NUMBER_WORDS[match[1].toLowerCase()] ?? Number(match[1]);
-      // The board counts squares of 5 ft: "three feet away" is the next square.
-      const onGrid = Math.max(5, Math.ceil(stated / 5) * 5);
-      const holds = (distance: number): boolean =>
-        AT_MOST.test(before)
-          ? distance <= onGrid
-          : AT_LEAST.test(before)
-            ? distance >= onGrid
-            : distance === onGrid;
-      if (denied(holds)) found.add('stated_feet');
-    }
-    if (NOT_OUT_OF.test(sentence)) {
-      if (denied((distance) => distance <= 10)) found.add('distant_told_in_reach');
-    } else if (OUT_OF_REACH.test(sentence)) {
-      if (denied((distance) => distance > 5)) found.add('adjacent_told_out_of_reach');
-    } else if (IN_REACH.test(sentence)) {
-      // 10 ft is in reach of a glaive or a large creature, so only more than that is denied.
-      if (denied((distance) => distance <= 10)) found.add('distant_told_in_reach');
-    }
-    if (FAR_OFF.test(sentence) && denied((distance) => distance > 5)) {
-      found.add('adjacent_told_far_off');
+    if (NOT_NOW.test(sentence) || allyNames.some((name) => isNamed(sentence, name))) continue;
+    const names = namesIn(sentence, creatures);
+    if (names.length > 1) continue;
+    const sole = creatures.length === 1;
+    if (!names.length && !sole) continue;
+    const meant = names.length
+      ? creatures.filter((creature) => creature.names.includes(names[0]))
+      : creatures;
+    const who = [...names.map((name) => escapeRegExp(name.trim())), ...(sole ? [GENERIC] : [])];
+    for (const clause of clausesOf(sentence)) {
+      for (const claim of claimsOf(clause, who.join('|'), sole)) {
+        const pattern = deniedPattern(claim, meant);
+        if (pattern) found.add(pattern);
+      }
     }
   }
   return [...found].sort();
 }
 
-/** "The engine says you hit" is the DM's request showing; a siege engine is part of the story. */
-const ENGINE_WORD = /\bengine\b(?![\s-]+(?:of|room|block|oil|bay|house)\b)/gi;
-const REAL_ENGINE =
-  /\b(?:siege|steam|war|clockwork|arcane|infernal|great|old|brass|iron|dwarven|gnomish|fire|train|ship['’]s)\s+$/i;
+/**
+ * "The engine says you hit" is the DM's request showing. A machine that hums or roars is part of the
+ * story, so the word counts only when the engine rules, or when a hit or a miss is by the engine.
+ */
+const RULES_ENGINE = [
+  /\bengine\s+(?:has\s+|have\s+)?(?:says?|said|decides?|decided|rules|ruled|resolves?|resolved|reports?|reported|determines?|determined|confirms?|confirmed|declares?|declared|states|stated|rolls?\s+(?:(?:an?|the|your|its)\s+)?(?:attack|hit|damage|die|dice|d?\d+))\b/i,
+  /\bengine(?:(?:['’]s)?\s+(?:rulings?|verdict|results?|outcomes?)|['’]s\s+(?:facts?|rolls?|numbers))\b/i,
+  /\bengine\s+gives?\s+(?:you|it|him|her|them)\s+(?:\w+\s+){1,2}(?:move|turn|action)\b/i,
+  /\baccording\s+to\s+the\s+(?:\w+\s+)?engine\b/i,
+  /\bby\s+the\s+engine,.*\b(?:hits?|misse[sd]|strikes?|attack|damage)\b/i,
+];
 
 /** `['engine_word']` when the prose names the rules engine, else an empty list. */
 export function engineWordShadowPatterns(text: string | null | undefined): string[] {
-  const hit = narrationSentences(text).some((sentence) =>
-    [...sentence.matchAll(ENGINE_WORD)].some(
-      (match) => !REAL_ENGINE.test(sentence.slice(0, match.index)),
-    ),
-  );
-  return hit ? ['engine_word'] : [];
+  return narrationSentences(text).some((sentence) =>
+    RULES_ENGINE.some((pattern) => pattern.test(sentence)),
+  )
+    ? ['engine_word']
+    : [];
 }
