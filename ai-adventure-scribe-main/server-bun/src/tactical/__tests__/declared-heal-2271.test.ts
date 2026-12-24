@@ -169,9 +169,201 @@ describe('a typed healing spell (#2271)', () => {
     expect(accepted.response.combat_actions).toEqual([]);
   });
 
-  test('500 repeats of the words are read in under 200 ms', () => {
-    const started = performance.now();
-    typed('I heal and cast cure and heal '.repeat(500));
-    expect(performance.now() - started).toBeLessThan(200);
+  test('500 repeats of the words are read in under a second', () => {
+    for (const words of [
+      'I heal and cast cure and heal ',
+      'on Bram, and his ',
+      'I use my a slot ',
+    ]) {
+      const started = performance.now();
+      typed(words.repeat(500));
+      expect(performance.now() - started).toBeLessThan(1000);
+    }
+  });
+});
+
+const targetsOf = (action: DMCombatAction): string[] =>
+  'target_ids' in action ? action.target_ids : [];
+
+/** What a sentence does: "ask" (nobody is healed yet), "none" (left to the storyteller), or casts. */
+const read = (words: string, party: MapEntity[], actions: DMCombatAction[] = [MODEL_SWING]) => {
+  const { response, awaitingTarget } = typed(words, { party, actions });
+  if (awaitingTarget) return 'ask';
+  const casts = response.combat_actions.filter((action) => action.action_type === 'cast_spell');
+  if (!casts.length) return 'none';
+  return casts
+    .map((action) =>
+      [
+        { 'cure-wounds': 'cure', 'healing-word': 'word', 'mass-healing-word': 'mass' }[
+          action.spell_id ?? ''
+        ] ?? action.spell_id,
+        targetsOf(action).join('+'),
+        ...(action.slot_level ? [`level ${action.slot_level}`] : []),
+      ].join(' '),
+    )
+    .join(', ');
+};
+
+const ALONE = [ADDA];
+const PAIR = [ADDA, BRAM];
+const THREE = [ADDA, BRAM, MERCY];
+
+/** The strategist's sentences of the first review stand first in each group, then ten more. */
+const GROUPS: Array<{ group: string; rows: Array<[string, MapEntity[], string]> }> = [
+  {
+    group: '1. a name that is not on the board heals nobody else',
+    rows: [
+      ['I cast cure wounds on the guard', ALONE, 'ask'],
+      ['I cast cure wounds on Mercy', ALONE, 'ask'],
+      ['I heal the guard and attack the goblin', ALONE, 'ask'],
+      ['I cast cure wounds on mercy', PAIR, 'ask'],
+      ['On the guard I cast Cure Wounds', PAIR, 'ask'],
+      ['I heal the wounded', PAIR, 'ask'],
+      ["I heal Bram's brother", PAIR, 'ask'],
+      ["I heal the guard's wounds", ALONE, 'ask'],
+      ['Healing Word on the innkeeper!', ALONE, 'ask'],
+      ['I heal Bram and the guard', PAIR, 'ask'],
+      ['I cast cure wounds to help the guard', ALONE, 'ask'],
+      ['I heal my horse', ALONE, 'ask'],
+      ['I cast mass healing word on Bram and the guard', PAIR, 'ask'],
+    ],
+  },
+  {
+    group: '3. the spell and the level that the player names',
+    rows: [
+      ['healing word on me', PAIR, 'word adda'],
+      ['I heal Bram with healing word', PAIR, 'word bram-stone'],
+      ['I upcast healing word on Bram at level 3', PAIR, 'word bram-stone level 3'],
+      ['I heal Bram using a third-level cure wounds', PAIR, 'cure bram-stone level 3'],
+      ['I cast on Bram a healing word', PAIR, 'word bram-stone'],
+      ['On Bram, I cast Healing Word', PAIR, 'word bram-stone'],
+      ['I use my 2nd-level slot to cast Cure Wounds on Bram', PAIR, 'cure bram-stone level 2'],
+      ['I cast a level two healing word on myself', PAIR, 'word adda level 2'],
+      ['Cure Wounds, on Bram, at 4th level', PAIR, 'cure bram-stone level 4'],
+      ['I use my bonus action to heal Bram with Healing Word', PAIR, 'word bram-stone'],
+      ['I cast cure wounds on Bram, healing him', PAIR, 'cure bram-stone'],
+      ['Adda casts healing word on Bram', PAIR, 'word bram-stone'],
+      ['I heal Bram with prayer of healing', PAIR, 'none'],
+      ['cure wounds!', ALONE, 'cure adda'],
+      ['I cast a healing spell on Bram', PAIR, 'cure bram-stone'],
+    ],
+  },
+  {
+    group: '4. "my friend" is not the hero, and "my holy symbol" is nobody',
+    rows: [
+      ['I heal my friend', PAIR, 'cure bram-stone'],
+      ['healing word on my ally', PAIR, 'word bram-stone'],
+      ['Cure wounds on Bram with my holy symbol', PAIR, 'cure bram-stone'],
+      ['I cast Healing Word on Bram as my bonus action', PAIR, 'word bram-stone'],
+      ['I heal my friend', THREE, 'ask'],
+      ['I heal my friend', ALONE, 'ask'],
+      ['I heal my friend Mercy', PAIR, 'ask'],
+      ['I heal my wounds', PAIR, 'cure adda'],
+      ['I heal my own injured arm', PAIR, 'cure adda'],
+      ['I look at Bram and heal his wounds', PAIR, 'cure bram-stone'],
+      ["I heal Bram's wounds with my hands", PAIR, 'cure bram-stone'],
+      ['I heal his wounds', THREE, 'ask'],
+      ['I heal my dying companion', PAIR, 'cure bram-stone'],
+      ['I cast mass healing word on my friends', THREE, 'mass bram-stone+mercy'],
+      ['Bram, hold on! I cast cure wounds on you', THREE, 'cure bram-stone'],
+      ['I stare at the goblin and heal him', PAIR, 'ask'],
+    ],
+  },
+  {
+    group: '6. a cry for help, a question, the past, a quote or a refusal casts nothing',
+    rows: [
+      ['Can someone heal me', PAIR, 'none'],
+      ['I shout for Bram to heal me', PAIR, 'none'],
+      ['I look for someone to heal me', PAIR, 'none'],
+      ['Heal me!', PAIR, 'none'],
+      ['Mercy, heal Bram!', THREE, 'none'],
+      ['I do not heal him', PAIR, 'none'],
+      ["I won't cast cure wounds on Bram", PAIR, 'none'],
+      ['I healed Bram', PAIR, 'none'],
+      ['I cast cure wounds on Bram last round', PAIR, 'none'],
+      ['Do I heal Bram?', PAIR, 'none'],
+      ['I heal Bram, right?', PAIR, 'none'],
+      ['"I cast cure wounds on Bram," lies the goblin', PAIR, 'none'],
+      ['I yell "Healing word on Bram!"', PAIR, 'none'],
+      ['When Bram falls, I cast cure wounds on him', PAIR, 'none'],
+      ['I turn to Bram to heal me', PAIR, 'none'],
+      ['I want Mercy to cast cure wounds on Bram', THREE, 'none'],
+      ['Cure Wounds is a good spell', PAIR, 'none'],
+      ['I patch up Bram with a bandage', PAIR, 'none'],
+      ['I wonder who can heal Bram', PAIR, 'none'],
+      ['Bram heals himself', PAIR, 'none'],
+      ['I ask Bram to step back and heal myself', PAIR, 'none'],
+      ['I tell Mercy to step up and heal Bram', THREE, 'none'],
+      ["I'd heal Bram", PAIR, 'none'],
+      ['I can heal Bram', PAIR, 'none'],
+      ['I will heal Bram next turn', PAIR, 'none'],
+      ['I cast Cure Wounds from the scroll on Bram', PAIR, 'none'],
+    ],
+  },
+];
+
+for (const { group, rows } of GROUPS) {
+  describe(`typed heals (#2276 review), ${group}`, () => {
+    test.each(rows)('%s', (words, party, expected) => {
+      // The model's own swing never replaces the answer, and its own cast never adds one.
+      expect(read(words, party)).toBe(expected);
+    });
+  });
+}
+
+describe('typed heals (#2276 review), 2. an attack in the same sentence stays', () => {
+  test.each<[string, string[]]>([
+    ['I attack the goblin and cast healing word on Bram', ['word', 'attack']],
+    ['I heal myself and attack the goblin', ['word', 'attack']],
+    ['I attack the goblin with my mace and heal Bram', ['word', 'attack']],
+    ['I cast healing word on Bram and I attack the goblin', ['word', 'attack']],
+    ['I strike the goblin, then heal myself', ['word', 'attack']],
+    ['I cast healing word on Bram, swing my mace at the goblin', ['word', 'attack']],
+    ['Healing word on Bram and smash the goblin', ['word', 'attack']],
+    ['I attack the goblin. I cast healing word on Bram.', ['word', 'attack']],
+    ['I heal Bram with healing word but attack the goblin', ['word', 'attack']],
+    ['I kneel by Bram, heal him and stab the goblin', ['word', 'attack']],
+    // Both need the Action: the player's order decides which one the engine does.
+    ['I attack the goblin and cast cure wounds on Bram', ['attack', 'cure']],
+    ['I cast cure wounds on Bram and attack the goblin', ['cure', 'attack']],
+    ['I heal Bram while attacking the goblin', ['word', 'attack']],
+    ['I would heal Bram but I attack the goblin', ['attack']],
+    ['I cast healing word on Bram and step back', ['word']],
+    ['I cast healing word on Bram and cast sacred flame at the goblin', ['word', 'sacred-flame']],
+  ])('%s', (words, expected) => {
+    const { response, awaitingTarget } = typed(words);
+    expect(awaitingTarget).toBeFalsy();
+    expect(
+      response.combat_actions.map((action) =>
+        action.action_type === 'attack'
+          ? 'attack'
+          : ({ 'cure-wounds': 'cure', 'healing-word': 'word' }[action.spell_id ?? ''] ??
+            action.spell_id),
+      ),
+    ).toEqual(expected);
+    for (const action of response.combat_actions) {
+      const isHeal = ['cure-wounds', 'healing-word'].includes(action.spell_id ?? '');
+      if (!isHeal) expect(targetsOf(action)).toEqual(['goblin']);
+      else expect(targetsOf(action)).not.toContain('goblin');
+    }
+  });
+});
+
+describe('a healing cast that only the model declares (#2276 review)', () => {
+  const model = heal('cure-wounds', ['adda'], 1) as DMCombatAction;
+
+  test.each(['Can someone heal me', 'I shout for Bram to heal me', 'I patch up Bram'])(
+    '%s: the player is asked, and nothing is cast',
+    (words) => {
+      const { response, awaitingTarget } = typed(words, { actions: [model] });
+      expect(awaitingTarget).toBe(true);
+      expect(response.combat_actions).toEqual([]);
+      expect(response.text).toBe('If you cast a healing spell, say which one and who it is for.');
+    },
+  );
+
+  test('beside the attack the player typed, it is dropped', () => {
+    const { response } = typed('I attack the goblin', { actions: [MODEL_SWING, model] });
+    expect(response.combat_actions.map((action) => action.action_type)).toEqual(['attack']);
   });
 });

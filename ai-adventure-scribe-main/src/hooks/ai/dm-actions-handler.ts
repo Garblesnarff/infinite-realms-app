@@ -52,6 +52,7 @@ import {
   loggableRollType,
 } from '@/utils/roll-request/engine-channel';
 import { slugify } from '@/utils/slug';
+import { getSpellById } from '@/utils/spell-lookup';
 
 export interface HandleDmActionsParams {
   sessionId: string;
@@ -796,8 +797,13 @@ export async function handleDmActionsAndTransitions(
     !alreadyDeclared
   ) {
     const targets: any[] = healTargets ?? standingHostiles<any>(activeEncounter.participants ?? []);
+    // One cast of Mass Healing Word heals up to six, so nobody is asked: the lowest six are healed.
+    const healsAtOnce = healTargets
+      ? (getSpellById(sheetSpell.id, false)?.healing_targets ?? 1)
+      : 1;
     // The hero alone is hurt: nobody to ask about.
-    const onlyHealTarget = healTargets?.length === 1 ? healTargets[0] : null;
+    const onlyHealTarget =
+      healTargets?.length === 1 || healsAtOnce > 1 ? (healTargets?.[0] ?? null) : null;
     const answer = onlyHealTarget
       ? { confirmed: true, target: onlyHealTarget.name ?? onlyHealTarget.id }
       : targets.length
@@ -828,7 +834,10 @@ export async function handleDmActionsAndTransitions(
           {
             actor_id: sheetCaster.id,
             action_type: 'cast_spell',
-            target_ids: [target.id],
+            target_ids:
+              healsAtOnce > 1
+                ? targets.slice(0, healsAtOnce).map((member: any) => member.id)
+                : [target.id],
             weapon_id: null,
             spell_id: declaredPlayerSpell.spellId,
             // The slot the sheet declared. A leveled spell synthesized with no slot is

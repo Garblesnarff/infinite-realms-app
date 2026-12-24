@@ -206,15 +206,19 @@ function formatSpellPart(
       result.healing,
       showsHp ? (result.targetNewHp ?? undefined) : undefined,
     );
+    const line =
+      'passedOver' in result.healing
+        ? `⚙️ Engine: ${spell}: ${healed}`
+        : `⚙️ Engine: ${castClause} — HEALS. ${healed}`;
     return {
-      line: `⚙️ Engine: ${castClause} — HEALS. ${healed}`,
+      line,
       card: {
         kind: 'spell',
         side,
-        line: `⚙️ Engine: ${castClause} — HEALS. ${healed}`,
+        line,
         title:
           actor === target ? `${actor} casts ${spell}` : `${actor} casts ${spell} at ${target}`,
-        badge: engineBadge('heals', side),
+        ...('passedOver' in result.healing ? {} : { badge: engineBadge('heals', side) }),
         effect: healed,
       },
     };

@@ -44,16 +44,12 @@ export function rollHealingSpell(
 
 export type HealingTarget = VitalsInput & { name?: string | null; creatureType?: string | null };
 
-/** Whether a healing spell can give this creature hit points: not dead, not of a kind it skips. */
-const canBeHealed = (spell: Spell, target: HealingTarget): boolean =>
-  vitalStateOf(target) !== 'dead' && !hasNoEffectOn(spell, target);
-
 const hasNoEffectOn = (spell: Spell, target: HealingTarget): boolean =>
   (spell.noEffectOn ?? []).some((kind) =>
     (target.creatureType ?? '').toLowerCase().split(/\W+/).includes(kind),
   );
 
-const missingHitPoints = (target: HealingTarget): number =>
+export const missingHitPoints = (target: HealingTarget): number =>
   Math.max(0, target.maxHp - (target.status?.currentHp ?? target.maxHp));
 
 /**
@@ -68,7 +64,7 @@ export function healingChipTargets<
   return participants
     .filter((target) => {
       if (target.participantType !== 'player' || target.isActive === false) return false;
-      if (!canBeHealed(spell, target) || missingHitPoints(target) === 0) return false;
+      if (healingObstacle(spell, target) || missingHitPoints(target) === 0) return false;
       if (!map || !caster || target.id === casterId) return true;
       const entity = map.entities.find((candidate) => candidate.id === target.id);
       return (
@@ -78,6 +74,27 @@ export function healingChipTargets<
       );
     })
     .sort((a, b) => (a.status?.currentHp ?? 0) - (b.status?.currentHp ?? 0));
+}
+
+/** Why this spell gives this creature nothing, or null. */
+export function healingObstacle(
+  spell: Spell,
+  target: HealingTarget,
+): { why: string; reason: string } | null {
+  const name = target.name ?? 'the target';
+  if (vitalStateOf(target) === 'dead') {
+    return {
+      why: `${name} is dead, and this spell does not bring back the dead`,
+      reason: 'heal_target_dead',
+    };
+  }
+  if (hasNoEffectOn(spell, target)) {
+    return {
+      why: `it does nothing for undead and constructs, and ${name} is one`,
+      reason: 'heal_no_effect',
+    };
+  }
+  return null;
 }
 
 /** Why this cast cannot heal, asked before anything is spent, or null. */
@@ -95,26 +112,13 @@ export function healingRefusal(
       reason: 'heal_too_many_targets',
     };
   }
-  for (const target of targets) {
-    const name = target.name ?? 'the target';
-    if (vitalStateOf(target) === 'dead') {
-      return {
-        why: `${name} is dead, and this spell does not bring back the dead`,
-        reason: 'heal_target_dead',
-      };
-    }
-    if (hasNoEffectOn(spell, target)) {
-      return {
-        why: `it does nothing for undead and constructs, and ${name} is one — pick another creature`,
-        reason: 'heal_no_effect',
-      };
-    }
-  }
-  if (targets.every((target) => missingHitPoints(target) === 0)) {
+  const able = targets.filter((target) => !healingObstacle(spell, target));
+  if (!able.length) return healingObstacle(spell, targets[0]);
+  if (able.every((target) => missingHitPoints(target) === 0)) {
     return {
       why:
-        targets.length === 1
-          ? `${targets[0].name ?? 'the target'} is already at full health`
+        able.length === 1
+          ? `${able[0].name ?? 'the target'} is already at full health`
           : 'everybody you named is already at full health',
       reason: 'heal_target_full',
     };

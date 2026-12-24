@@ -36,7 +36,7 @@ export const COMBAT_CHAT_PLACEHOLDER =
 
 export interface ActionBarSpellInfo {
   range?: string;
-  timing: 'action' | 'bonus';
+  timing: 'action' | 'bonus action';
 }
 
 export interface CombatActionBarProps {
@@ -119,7 +119,7 @@ export const LEGAL_ACTION_PLACEMENT = {
 
 /** Why a sheet spell is greyed in the Cast menu (#1171). */
 export const NARRATED_CAST_REASON =
-  'Describe this spell in chat. Only attack and damage spells can be cast from this menu.';
+  'Describe this spell in chat. It cannot be cast from this menu yet.';
 export const ENGINE_ONLY_ACTION_REASON = 'Reload to use this';
 
 const isMoreAction = (action: LegalAction): boolean => {
@@ -582,7 +582,7 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
     if (!spell) return null;
     return {
       range: spell.range,
-      timing: spell.castingTime?.toLowerCase().includes('bonus action') ? 'bonus' : 'action',
+      timing: spell.castingTime?.toLowerCase().includes('bonus action') ? 'bonus action' : 'action',
     };
   };
   const run = (work: () => Promise<void>): void => {

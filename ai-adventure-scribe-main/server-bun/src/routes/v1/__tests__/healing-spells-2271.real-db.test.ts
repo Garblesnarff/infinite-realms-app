@@ -435,6 +435,51 @@ describeWithDb('healing spells in a fight (#2271)', () => {
     expect((await cast(healingChipIntent(addaId, [bramId], WORD))).status).toBe(200);
   });
 
+  test.each([
+    {
+      name: 'dead',
+      status: { currentHp: 0, isConscious: false, deathSavesFailures: 3 },
+      bramX: 4,
+      why: 'dead',
+    },
+    { name: 'out of reach', status: {}, bramX: 16, why: 'out of reach' },
+  ])(
+    'Mass Healing Word passes over a companion who is $name and heals the others',
+    async ({ status, bramX, why }) => {
+      const { addaId, bramId } = fight;
+      await setStatus(bramId, { currentHp: 10, ...status });
+      await saveBoard({ bramX });
+      const before = (await statusOf(bramId)).currentHp;
+      const intent = healingChipIntent(addaId, [bramId, addaId], MASS, 3);
+      const answer = await cast(intent);
+      expect(answer.status, JSON.stringify(answer.json)).toBe(200);
+      // The results stay in the order of the targets.
+      const [bram, adda] = answer.json.result.results as Json[];
+      expect(bram.healing).toEqual({ passedOver: why });
+      expect(adda.healing.restored).toBeGreaterThan(0);
+      expect((await statusOf(bramId)).currentHp).toBe(before);
+      expect(await usedSlots()).toEqual([0, 0, 1, 0, 0]);
+      const [line] = formatCombatEngineParts(
+        { actor_id: addaId, action_type: 'cast_spell', target_ids: intent.targetIds },
+        answer.json.result,
+        [{ id: bramId, name: 'Bram Stone', participantType: 'player' }],
+      );
+      expect(line.line).toBe(`⚙️ Engine: Mass Healing Word: Bram Stone gets nothing: ${why}.`);
+      expect((await pendingFacts()).join('\n')).toContain(`Bram Stone gets nothing: ${why}.`);
+    },
+  );
+
+  test('Mass Healing Word that reaches nobody who is hurt is refused and costs nothing', async () => {
+    const { addaId, bramId } = fight;
+    await setStatus(addaId, { currentHp: 100 });
+    await saveBoard({ bramX: 16 });
+    await expectRefusal(
+      await cast(healingChipIntent(addaId, [bramId, addaId], MASS, 3)),
+      'nobody that it reaches is hurt',
+    );
+    expect(await usedSlots()).toEqual([0, 0, 0, 0, 0]);
+  });
+
   test('one creature for each cast: a second target is refused', async () => {
     const { addaId, bramId } = fight;
     await expectRefusal(

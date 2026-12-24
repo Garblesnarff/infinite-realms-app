@@ -62,7 +62,12 @@ import {
   divineSmiteRefusal,
   divineSmiteRefusalText,
 } from './divine-smite-rider.js';
-import { healingRefusal, rollHealingSpell } from './healing-spell.js';
+import {
+  healingObstacle,
+  healingRefusal,
+  missingHitPoints,
+  rollHealingSpell,
+} from './healing-spell.js';
 import { healthConditionForCombat } from './health-condition.js';
 import { appliesHexRider, hexRiderDice } from './hex-rider.js';
 import { autoCritReason, checkHit, checkAutoCrit } from './hit-check.js';
@@ -1679,9 +1684,20 @@ export class CombatAttackService {
       string,
       { seated: number; effective: number; cover: 0 | 1 | 2 | 3 | null }
     >();
+    // #2271: a healing spell for a group passes over a creature it cannot help, and heals the others.
+    const isGroupHeal = isPlayerCombatHealingSpell(spell) && (spell.healingTargets ?? 1) > 1;
+    const passedOver = new Map<string, string>();
     for (const targetId of effectiveTargetIds) {
       const targetData = allParticipantDataMap.get(targetId);
       if (!targetData) throw new NotFoundError('Target participant', targetId);
+      const obstacle = isGroupHeal && healingObstacle(spell, targetData.participant);
+      if (obstacle) {
+        passedOver.set(
+          targetId,
+          obstacle.reason === 'heal_target_dead' ? 'dead' : 'undead or a construct',
+        );
+        continue;
+      }
       const targetConditions = await getActiveConditionNames(targetId);
       const targetAc = resolveParticipantArmorClass(targetData.participant.armorClass, {
         participantId: targetData.participant.id,
@@ -1722,6 +1738,13 @@ export class CombatAttackService {
           !!targetData.participant.characterId &&
           (await isReckless(encounterId, targetId)),
       });
+      if (!rules.legal && isGroupHeal && passedOver.size + 1 < effectiveTargetIds.length) {
+        passedOver.set(
+          targetId,
+          rules.refusal === 'out_of_range' ? 'out of reach' : 'out of sight',
+        );
+        continue;
+      }
       if (!rules.legal) {
         const targetName = targetData.participant.name ?? 'the target';
         const why =
@@ -1743,6 +1766,18 @@ export class CombatAttackService {
         cover: geometry?.cover ?? null,
       });
     }
+    if (
+      passedOver.size &&
+      effectiveTargetIds.every((targetId) => {
+        const target = allParticipantDataMap.get(targetId)?.participant;
+        return passedOver.has(targetId) || missingHitPoints(target) === 0;
+      })
+    ) {
+      throw new BusinessLogicError(
+        `Spell refused: ${spell.name}: nobody that it reaches is hurt — move closer and cast it again`,
+        { reason: 'heal_target_full', spell: spell.name },
+      );
+    }
     const spellAbility = this.spellcastingAbility(casterProfile.className);
     const spellModifier = this.abilityModifier(casterProfile.scores[spellAbility]);
     const spellAttackBonus = spellModifier + proficiencyBonus(casterProfile.level);
@@ -1750,6 +1785,7 @@ export class CombatAttackService {
       spell,
       slotLevel,
       targetIds: effectiveTargetIds,
+      passedOver,
       casterData,
       casterProfile,
       allParticipantDataMap,
@@ -1850,6 +1886,7 @@ export class CombatAttackService {
     const {
       spell,
       targetIds,
+      passedOver,
       casterData,
       casterProfile,
       allParticipantDataMap,
@@ -2037,6 +2074,24 @@ export class CombatAttackService {
         }
 
         const { participant: targetParticipant, stats: targetStats } = targetData;
+
+        const whyNothing = passedOver.get(targetId);
+        if (whyNothing) {
+          return {
+            hit: false,
+            targetAC: 0,
+            totalAttackRoll: 0,
+            finalDamage: 0,
+            effectiveResistance: false,
+            effectiveVulnerability: false,
+            effectiveImmunity: false,
+            isCritical: false,
+            isNaturalOne: false,
+            isNaturalTwenty: false,
+            spellName: spell.name,
+            healing: { passedOver: whyNothing },
+          };
+        }
 
         if (isPlayerCombatHealingSpell(spell)) {
           const roll = rollHealingSpell(spell, effectiveSlotLevel, spellModifier);

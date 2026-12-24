@@ -147,10 +147,33 @@ describe("the sheet's Cast on a healing spell (#2271)", () => {
       ],
     );
     expect(vi.mocked(requestCombatEntryAnswer).mock.calls[0][0]).toMatchObject({
-      targetChoices: ['Adda', 'Bram'],
+      targetChoices: ['Bram', 'Adda'],
       spellLabel: 'Healing Word',
     });
     expect(sentActions().map((action) => action.target_ids)).toEqual([['bram-1']]);
+  });
+
+  it('Mass Healing Word heals every hurt party member with one cast, the lowest first', async () => {
+    vi.mocked(executeStructuredCombatActionWithBoundary).mockResolvedValue(
+      outcomeFor('bram-1', 'Mass Healing Word') as any,
+    );
+    const hurt = ['c', 'd', 'e', 'f', 'g'].map((id, index) =>
+      person(id, `Member ${id}`, 8 + index),
+    );
+    await pressCast(
+      [
+        person('adda-1', 'Adda', 7),
+        person('bram-1', 'Bram', 0),
+        person('cato-1', 'Cato', 20),
+        ...hurt,
+      ],
+      { name: 'Mass Healing Word', id: 'mass-healing-word', level: 3 },
+    );
+    expect(requestCombatEntryAnswer).not.toHaveBeenCalled();
+    // Seven are hurt, and one cast heals six.
+    expect(sentActions().map((action) => action.target_ids)).toEqual([
+      ['bram-1', 'adda-1', 'c', 'd', 'e', 'f'],
+    ]);
   });
 
   it('casts nothing when nobody in the party is hurt', async () => {

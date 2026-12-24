@@ -160,7 +160,9 @@ export function describeResolvedSpell(
   }
   if (outcome.healing) {
     return (
-      `${actorLabel} cast ${spellName} at ${targetLabel} — HEALS. ` +
+      ('passedOver' in outcome.healing
+        ? `${spellName}: `
+        : `${actorLabel} cast ${spellName} at ${targetLabel} — HEALS. `) +
       `${healingSentence(targetLabel, outcome.healing, outcome.targetNewHp ?? undefined)} ` +
       'Narrate this outcome; it already happened.'
     );
