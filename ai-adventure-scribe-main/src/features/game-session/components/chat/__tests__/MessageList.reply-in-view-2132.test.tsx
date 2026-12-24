@@ -112,8 +112,10 @@ const topOf = (node: Element): number => {
 
 const logRef = createRef<HTMLDivElement>();
 // MessageList is memoized: a new callback makes it read the harness again.
+let barActions = 0;
 const tree = () => (
   <MessageList
+    barActions={barActions}
     sessionId="session-2132"
     containerRef={logRef}
     onSendFullMessage={async () => undefined}
@@ -125,6 +127,12 @@ const log = (): HTMLDivElement => logRef.current!;
 /** Rows arrive, then the browser tells the page about the scroll the hook made. */
 const arrive = (...rows: ChatMessage[]): void => {
   harness.messages = [...harness.messages, ...rows];
+  act(() => view.rerender(tree()));
+  act(() => void log().dispatchEvent(new Event('scroll')));
+};
+/** A press on the combat bar, which adds no player row. */
+const pressBar = (): void => {
+  barActions += 1;
   act(() => view.rerender(tree()));
   act(() => void log().dispatchEvent(new Event('scroll')));
 };
@@ -160,6 +168,7 @@ const says = (id: string, text: string): ChatMessage => ({ id, text, sender: 'pl
 
 beforeEach(() => {
   box = 300;
+  barActions = 0;
   resized = [];
   harness.messages = [];
   harness.images = {};
@@ -268,6 +277,34 @@ describe('a DM reply that arrives with another row starts in view (#2132)', () =
     });
     expectInView('The ape falls');
     expect(screen.queryByText('New message ↓')).not.toBeInTheDocument();
+  });
+
+  it('the victory reply after a press on the action bar, when the player had read down', () => {
+    arrive(dm('r0', 'The ape turns on you.'));
+    playerScrolls(60);
+    pressBar();
+    arrive({ id: 'engine', sender: 'system', text: 'The ape is dead. The fight is over.' });
+    arrive(dm('victory', 'The ape falls.'));
+    expectInView('The ape falls');
+    expect(screen.queryByText('New message ↓')).not.toBeInTheDocument();
+  });
+
+  it('still leaves a player who reads far up after the press where they are', () => {
+    arrive(dm('r0', 'The ape turns on you.'));
+    pressBar();
+    playerScrolls(-250);
+    const before = log().scrollTop;
+    arrive(dm('victory', 'The ape falls.'));
+    expect(log().scrollTop).toBe(before);
+  });
+
+  it('keeps "More below" off the first line in a very short box, and shows it further down', () => {
+    box = 110;
+    arrive(dm('r0', 'The hall is dark.'));
+    expectInView('The hall is dark');
+    expect(screen.queryByText('More below ↓')).not.toBeInTheDocument();
+    playerScrolls(60);
+    expect(screen.getByText('More below ↓')).toBeInTheDocument();
   });
 
   it("the reply to an 'examine', when an engine line is saved after it as a DM row", () => {

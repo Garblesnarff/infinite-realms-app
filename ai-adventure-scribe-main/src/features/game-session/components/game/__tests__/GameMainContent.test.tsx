@@ -127,12 +127,19 @@ vi.mock('../../chat/MessageList', () => ({
     suppressEmptyState,
     containerRef,
     isDmWriting,
+    barActions,
   }: {
     suppressEmptyState: boolean;
     containerRef?: React.RefObject<HTMLDivElement>;
     isDmWriting?: boolean;
+    barActions?: number;
   }) => (
-    <div ref={containerRef} data-testid="message-list" data-suppress-empty={suppressEmptyState}>
+    <div
+      ref={containerRef}
+      data-testid="message-list"
+      data-suppress-empty={suppressEmptyState}
+      data-bar-actions={barActions || undefined}
+    >
       streamed DM narrative
       {isDmWriting && <div>Dungeon Master is writing…</div>}
       <div data-testid="dice-card">d20: 18</div>
@@ -171,14 +178,19 @@ vi.mock('../CombatActionBar', () => ({
   CombatActionBarLive: ({
     onMove,
     onFightEnded,
+    onAct,
   }: {
     onMove: () => void;
+    onAct: () => void;
     onFightEnded: (endLine: string) => void;
   }) =>
     state.barInCombat ? (
       <div role="toolbar" aria-label="Your actions">
         <button type="button" onClick={() => onFightEnded('the end line')}>
           Killing blow
+        </button>
+        <button type="button" onClick={onAct}>
+          Dodge
         </button>
         <button type="button" onClick={onMove}>
           Move
@@ -654,6 +666,15 @@ describe('GameMainContent overhaul behavior contract', () => {
     render(<GameMainContent {...baseProps} isCombatDetected />);
     fireEvent.click(screen.getByRole('button', { name: 'Killing blow' }));
     expect(sendMessage.mock.calls).toEqual([['the end line', { intent: 'combat_end_turn' }]]);
+  });
+
+  it('tells the story column about each press on the action bar (#2132)', () => {
+    state.barInCombat = true;
+    render(<GameMainContent {...baseProps} isCombatDetected />);
+    const story = screen.getByTestId('message-list');
+    expect(story).not.toHaveAttribute('data-bar-actions');
+    fireEvent.click(screen.getByRole('button', { name: 'Dodge' }));
+    expect(story).toHaveAttribute('data-bar-actions', '1');
   });
 
   it('enables the composer after a move-only action and the NPC turn hand back to the player', () => {

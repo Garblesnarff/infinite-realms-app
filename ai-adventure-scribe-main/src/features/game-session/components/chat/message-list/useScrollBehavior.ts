@@ -52,6 +52,7 @@ export const useScrollBehavior = (
   loadMore?: () => void,
   isFetchingMore?: boolean,
   isInCombat = false,
+  barActions = 0,
 ) => {
   const [isUserScrolledUp, setIsUserScrolledUp] = useState(false);
   const isUserScrolledUpRef = useRef(false);
@@ -195,6 +196,17 @@ export const useScrollBehavior = (
     if (holdRef.current === 'reply') holdReply(el);
     else holdBottom(el);
   }, [isInCombat, messagesRef, holdBottom, holdReply]);
+
+  // An action on the combat bar counts as sending a line: it brings the player back, so the reply
+  // that follows is shown from its first line (#2132).
+  const barActionsRef = useRef(barActions);
+  useLayoutEffect(() => {
+    if (barActionsRef.current === barActions) return;
+    barActionsRef.current = barActions;
+    isUserScrolledUpRef.current = false;
+    setIsUserScrolledUp(false);
+    if (messagesRef.current) holdBottom(messagesRef.current);
+  }, [barActions, messagesRef, holdBottom]);
 
   // Keep the newest reply's first line, or the newest line, in view when the stream's box shrinks — the roll tray opening below
   // it, for one (#2252) — or its content grows after the auto-scroll, as the combat options do

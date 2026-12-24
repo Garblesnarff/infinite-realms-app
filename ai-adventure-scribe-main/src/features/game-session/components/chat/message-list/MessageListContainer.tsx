@@ -45,6 +45,10 @@ import { withheldDmRollReplies } from '@/utils/dm-roll-recovery';
 
 // #2132: text within this distance of the bottom counts as seen.
 const MORE_BELOW_PX = 24;
+// The newest reply's first line ends at most 40 px below the top of its text, and the "More below"
+// pill needs the last 72 px of the stream's box. In a shorter box the pill would cover that line.
+const REPLY_FIRST_LINE_PX = 40;
+const MORE_BELOW_PILL_PX = 72;
 
 interface MessageListContainerProps {
   retryInFlight?: boolean;
@@ -208,8 +212,18 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
     useEffect(() => {
       const el = messagesRef.current;
       if (!el) return;
-      const check = (): void =>
-        setHasMoreBelow(el.scrollHeight - el.scrollTop - el.clientHeight > MORE_BELOW_PX);
+      const check = (): void => {
+        const reply = el.querySelector('[data-latest-reply]');
+        const firstLineEnd = reply
+          ? reply.getBoundingClientRect().top - el.getBoundingClientRect().top + REPLY_FIRST_LINE_PX
+          : 0;
+        const coversFirstLine =
+          firstLineEnd > el.clientHeight - MORE_BELOW_PILL_PX &&
+          firstLineEnd < el.clientHeight + REPLY_FIRST_LINE_PX;
+        setHasMoreBelow(
+          !coversFirstLine && el.scrollHeight - el.scrollTop - el.clientHeight > MORE_BELOW_PX,
+        );
+      };
       check();
       el.addEventListener('scroll', check, { passive: true });
       // Choices load after the reply, and the box shrinks when the roll tray opens.
