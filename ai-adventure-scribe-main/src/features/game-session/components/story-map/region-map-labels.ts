@@ -208,7 +208,8 @@ export function insideMap(box: Box): boolean {
  * The first candidate inside the map that covers no earlier label or pin and crosses no route
  * line. A label that the edge of the opening view would cut is not a candidate either (#2136).
  * With `mayCross` a name with no spot clear of the lines takes one a line runs under: a known
- * place keeps its name (#2136). When none qualifies the label is hidden.
+ * place keeps its name (#2136). With `keep` the name must be inside the opening view, on a spot
+ * that `keep` accepts. When none qualifies the label is hidden.
  */
 function pick(
   candidates: Spot[],
@@ -219,6 +220,7 @@ function pick(
   home: Box,
   mayCross: boolean,
   pin?: Pins,
+  keep?: (box: Box) => boolean,
 ): MapLabel {
   // Every spot on one line first. More lines grow downward, so a spot above its pin moves up.
   const options = [1, 2, 3, 4].flatMap((count) => {
@@ -237,11 +239,12 @@ function pick(
     const box = textBox(option, fontSize);
     // A place the opening view shows has its name there too; otherwise a name may be outside
     // the view, but never cut by it.
-    const inView = pin ? contains(home, pin.own) : false;
+    const inView = keep !== undefined || (pin ? contains(home, pin.own) : false);
     return (
       insideMap(box) &&
       (contains(home, box) || (!inView && !overlaps(home, box))) &&
       (!pin || readsAs(pin, box, fontSize / PLACE_FONT)) &&
+      (!keep || keep(box)) &&
       !placed.some((other) => overlaps(box, other))
     );
   };
@@ -357,6 +360,43 @@ function zoneCandidates(rect: ZoneRect, known: boolean, unit: number): Spot[] {
   return known ? corners : [centre, ...corners];
 }
 
+/** How far past its area a zone's name may go to stay in the view, in screen pixels (#2137). */
+const ZONE_REACH = 56;
+
+/**
+ * #2137: spots on and round the part of a zone that the opening view shows, for a zone whose
+ * corners have no room. The nearest to the area come first.
+ */
+function nearCandidates(shown: ZoneRect, unit: number): Spot[] {
+  const step = 8 * unit;
+  const reach = ZONE_REACH * unit;
+  const spots: Array<Spot & { gap: number }> = [];
+  for (let y = shown.y - reach; y <= shown.y + shown.h + reach; y += step) {
+    for (let x = shown.x - reach; x <= shown.x + shown.w + reach; x += step) {
+      const gap = Math.hypot(
+        Math.max(shown.x - x, 0, x - shown.x - shown.w),
+        Math.max(shown.y - y, 0, y - shown.y - shown.h),
+      );
+      spots.push({ x, y, anchor: 'start', gap }, { x, y, anchor: 'end', gap });
+    }
+  }
+  return spots.sort((a, b) => a.gap - b.gap);
+}
+
+const gapBetween = (area: ZoneRect, box: Box): number =>
+  Math.hypot(
+    Math.max(area.x - box.x2, 0, box.x1 - area.x - area.w),
+    Math.max(area.y - box.y2, 0, box.y1 - area.y - area.h),
+  );
+
+/** #2137: a zone name off its area must be nearer it than any other drawn area. */
+function readsAsArea(own: ZoneRect, others: ZoneRect[], unit: number): (box: Box) => boolean {
+  return (box) => {
+    const gap = gapBetween(own, box);
+    return gap <= BESIDE * unit || others.every((other) => gapBetween(other, box) > gap);
+  };
+}
+
 /** Layouts tried from each starting order. A map that is zoomed or panned lays out again. */
 const MAX_TRIES = 3;
 
@@ -399,7 +439,8 @@ export function layoutMapLabels(
     font: number,
     mayCross: boolean,
     pin?: Pins,
-  ): MapLabel => pick(candidates, text, font * unit, routes, placed, homeBox, mayCross, pin);
+    keep?: (box: Box) => boolean,
+  ): MapLabel => pick(candidates, text, font * unit, routes, placed, homeBox, mayCross, pin, keep);
   const pinsOf = (place: StoryMapPlaceView): Pins => {
     const own = pins[view.places.indexOf(place)];
     return { own, others: pins.filter((other) => other !== own) };
@@ -408,8 +449,8 @@ export function layoutMapLabels(
     ...view.places.filter((place) => place.isCurrent && isLabelled(place)),
     ...view.places.filter((place) => !place.isCurrent && isLabelled(place)),
   ];
-  const layout = (order: StoryMapPlaceView[]): Map<string, MapLabel> => {
-    placed = [...pins];
+  const layout = (order: StoryMapPlaceView[], reserved: Box[]): Map<string, MapLabel> => {
+    placed = [...pins, ...reserved];
     return new Map(
       order.map((place) => [
         place.key,
@@ -419,25 +460,83 @@ export function layoutMapLabels(
   };
   // #2136: names placed early can take the only spot of a later one. A name left without a spot
   // goes first in the next try, from two starting orders; the try with the fewest hidden wins.
-  let best: { places: Map<string, MapLabel>; placed: Box[]; hidden: number } | null = null;
-  const longestFirst = [...labelled].sort((a, b) => textWidth(b.name) - textWidth(a.name));
-  for (let order of [labelled, longestFirst]) {
-    for (let attempt = 0; attempt < MAX_TRIES && best?.hidden !== 0; attempt += 1) {
-      const places = layout(order);
-      const hidden = order.filter((place) => places.get(place.key)!.hidden);
-      if (!best || hidden.length < best.hidden) best = { places, placed, hidden: hidden.length };
-      order = [...hidden, ...order.filter((place) => !hidden.includes(place))];
+  type Places = { places: Map<string, MapLabel>; placed: Box[]; hidden: number };
+  const placePass = (reserved: Box[]): Places => {
+    let best: Places | null = null;
+    const longestFirst = [...labelled].sort((a, b) => textWidth(b.name) - textWidth(a.name));
+    for (let order of [labelled, longestFirst]) {
+      for (let attempt = 0; attempt < MAX_TRIES && best?.hidden !== 0; attempt += 1) {
+        const places = layout(order, reserved);
+        const hidden = order.filter((place) => places.get(place.key)!.hidden);
+        if (!best || hidden.length < best.hidden) best = { places, placed, hidden: hidden.length };
+        order = [...hidden, ...order.filter((place) => !hidden.includes(place))];
+      }
     }
-  }
-  const places = best!.places;
-  placed = best!.placed;
-  const zones = new Map<string, MapLabel>();
-  for (const zone of view.zones) {
-    if (!zone.bounds) continue;
+    return best!;
+  };
+  // #2137: a known zone with a place in the opening view has its name there too.
+  const shownZone = (zone: StoryMapView['zones'][number]): boolean =>
+    view.places.some((place, i) => place.zoneKey === zone.key && contains(homeBox, pins[i]));
+  const zoneSpot = (zone: StoryMapView['zones'][number]): MapLabel | null => {
+    if (!zone.bounds) return null;
     const known = zone.places.length > 0;
+    const keep = shownZone(zone);
     // A zone box can run past the map edge; its label is placed inside the part that shows.
     const rect = clampRect(zoneRect(zone.bounds));
-    zones.set(zone.key, spot(zoneCandidates(rect, known, unit), zone.name, ZONE_FONT, false));
+    let candidates = zoneCandidates(rect, known, unit);
+    if (keep) {
+      const x = Math.max(rect.x, homeBox.x1);
+      const y = Math.max(rect.y, homeBox.y1);
+      const shown = {
+        x,
+        y,
+        w: Math.min(rect.x + rect.w, homeBox.x2) - x,
+        h: Math.min(rect.y + rect.h, homeBox.y2) - y,
+      };
+      candidates = [
+        ...candidates,
+        ...zoneCandidates(shown, known, unit),
+        ...nearCandidates(shown, unit),
+      ];
+    }
+    const others = view.zones.flatMap((other) =>
+      other !== zone && other.bounds && other.places.length > 0
+        ? [clampRect(zoneRect(other.bounds))]
+        : [],
+    );
+    const reads = keep ? readsAsArea(rect, others, unit) : undefined;
+    return spot(candidates, zone.name, ZONE_FONT, keep, undefined, reads);
+  };
+  const zoneOrder = [...view.zones].sort((a, b) => Number(shownZone(b)) - Number(shownZone(a)));
+  // The zones over the spots the places left; `first` are already placed, under `taken`.
+  const zonePass = (taken: Box[], first = new Map<string, MapLabel>()) => {
+    placed = [...taken];
+    const zones = new Map(first);
+    for (const zone of zoneOrder) {
+      const label = zones.has(zone.key) ? null : zoneSpot(zone);
+      if (label) zones.set(zone.key, label);
+    }
+    const missing = zoneOrder.filter((zone) => shownZone(zone) && zones.get(zone.key)!.hidden);
+    return { zones, missing };
+  };
+  const first = placePass([]);
+  let places = first.places;
+  const { missing, ...taken } = zonePass(first.placed);
+  let { zones } = taken;
+  // #2137: a place name can take the only spot of a zone's name. That zone then goes first, and
+  // the try counts only when no place loses its name.
+  if (missing.length > 0) {
+    // `pick` adds each label's box to `placed`, so the places below keep off these.
+    placed = [...pins];
+    const early = new Map(missing.map((zone) => [zone.key, zoneSpot(zone)!]));
+    const again = placePass(placed.slice(pins.length));
+    if (again.hidden <= first.hidden) {
+      const retry = zonePass(again.placed, early);
+      if (retry.missing.length < missing.length) {
+        places = again.places;
+        zones = retry.zones;
+      }
+    }
   }
   return { zones, places };
 }
