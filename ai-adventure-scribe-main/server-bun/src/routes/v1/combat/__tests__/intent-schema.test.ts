@@ -9,6 +9,10 @@ import {
   fighterFeaturePlayerIntentBody,
 } from '../../../../../../shared/test-fixtures/fighter-feature-intent';
 import { playerExitIntentBody } from '../../../../../../shared/test-fixtures/player-exit-intent';
+import {
+  typedAttackIntentWire,
+  typedSpellIntentWire,
+} from '../../../../../../shared/test-fixtures/typed-attack-intent';
 import { combatIntentRequestValidator, describeIntentRejection } from '../intent-schema.js';
 
 const cantrip = {
@@ -215,4 +219,29 @@ describe('the class feature intents (second_wind / action_surge / divine_sense)'
       ).toBe(false);
     },
   );
+});
+
+describe('the player typed attack and spell carry the action id (#2160)', () => {
+  const attack = typedAttackIntentWire({
+    actorId: 'player-1',
+    targetId: 'enemy-1',
+    weaponId: 'quarterstaff',
+    d20: 15,
+    actionId: '7f0d8a7e-3c5b-4d3e-9a53-0a1b2c3d4e5f',
+  });
+  const spell = typedSpellIntentWire({
+    actorId: 'player-1',
+    targetIds: ['enemy-1'],
+    spellId: 'fire-bolt',
+    spellName: 'Fire Bolt',
+    d20: 15,
+    actionId: '7f0d8a7e-3c5b-4d3e-9a53-0a1b2c3d4e5f',
+  });
+
+  it.each([
+    ['attack', attack],
+    ['spell', spell],
+  ])('accepts the %s body the client sends', (_label, body) => {
+    expect(combatIntentRequestValidator.Check({ ...body, dmStartedAt: 1_000 })).toBe(true);
+  });
 });
