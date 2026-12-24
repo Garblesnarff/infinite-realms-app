@@ -5,6 +5,7 @@
 
 import { inSameZone } from '../../../../shared/story-map-zone';
 import { generateAssetKey } from '../../../../src/utils/asset-key';
+import { isNullText } from '../dm/reply-repair.js';
 
 export interface MapPlace {
   placeKey: string;
@@ -267,7 +268,7 @@ export function storyMapPromptBlock(
 export function normalizeDmPlace(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
-  return trimmed === '' || trimmed.toLowerCase() === 'null' ? null : trimmed;
+  return trimmed === '' || isNullText(trimmed) ? null : trimmed;
 }
 
 /**

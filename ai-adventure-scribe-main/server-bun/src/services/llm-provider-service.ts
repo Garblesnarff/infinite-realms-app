@@ -11,6 +11,7 @@ import {
   stripToolParameterBlocks,
   type NarrationNormalization,
 } from './dm/narration-text.js';
+import { repairReply } from './dm/reply-repair.js';
 import { isRetryableUpstreamStatus, LLMUpstreamError } from './llm-errors.js';
 import { llmFetch } from './llm-fixture-fetch.js';
 import { alertProviderKeyLimit, isProviderKeyLimitError } from './llm-key-limit.js';
@@ -668,16 +669,21 @@ export const validateToolReplyText = (
   responseSchema: Record<string, unknown>,
   phase?: string,
 ): string => {
-  const parsed = stripOptionalNulls(
+  const repair = repairReply(
     parseStringifiedNested(validateStructuredResponseText(text, responseSchema), responseSchema),
     responseSchema,
   );
+  const parsed = stripOptionalNulls(repair.value, responseSchema);
   const validate = compiledStrippingValidator(responseSchema);
   if (!validate(parsed)) {
     logToolSchemaFailure(parsed, validate.errors, phase);
     throw new Error(
       `Structured response does not match schema: ${strippingSchemaAjv.errorsText(validate.errors)}`,
     );
+  }
+  repair.finish(parsed);
+  if (Object.keys(repair.repaired).length > 0) {
+    logger.info({ msg: 'LLM_REPLY_REPAIRED', fields: repair.repaired });
   }
   // validateStructuredResponseText has already guaranteed a string `text`
   // before stripOptionalNulls/parseStringifiedNested ran, so normalization
@@ -1350,10 +1356,13 @@ export class LLMProviderService {
                   } | null = null;
                   try {
                     const preStrip = stripOptionalNulls(
-                      parseStringifiedNested(
-                        validateStructuredResponseText(text, responseSchema),
+                      repairReply(
+                        parseStringifiedNested(
+                          validateStructuredResponseText(text, responseSchema),
+                          responseSchema,
+                        ),
                         responseSchema,
-                      ),
+                      ).value,
                       responseSchema,
                     );
                     const comparisonInput = JSON.parse(JSON.stringify(preStrip)) as unknown;
