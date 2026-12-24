@@ -336,7 +336,8 @@ describe('useAIResponse: the dying player’s turn (#2518)', () => {
     expect(intentBodies).toHaveLength(1);
     const { dmStartedAt, ...sent } = intentBodies[0];
     expect(typeof dmStartedAt).toBe('number');
-    expect(sent).toEqual(deathSaveIntentWire(SCHOLAR.id, 14));
+    expect(sent.intent.actionId).toEqual(expect.any(String));
+    expect(sent).toEqual(deathSaveIntentWire(SCHOLAR.id, 14, sent.intent.actionId));
     // No `end_turn`: the save is the whole turn and the server already moved the order on.
     expect(intentBodies.some((body) => body.intent?.type === 'end_turn')).toBe(false);
     // The monsters act BETWEEN saves, after this one, never inside it: the server ran them
@@ -413,7 +414,7 @@ describe('useAIResponse: the dying player’s turn (#2518)', () => {
     await playDyingTurn(() => {});
 
     const { dmStartedAt: _clock, ...sent } = intentBodies[0];
-    expect(sent).toEqual(deathSaveIntentWireAutoRolled(SCHOLAR.id));
+    expect(sent).toEqual(deathSaveIntentWireAutoRolled(SCHOLAR.id, sent.intent.actionId));
     const asked = vi.mocked(AIService.chatWithDM).mock.calls[0][0] as any;
     expect(JSON.parse(asked.message).authoritativeCombatResults[0].autoRolled).toBe(true);
   });
@@ -423,7 +424,11 @@ describe('useAIResponse: the dying player’s turn (#2518)', () => {
     await playDyingTurn(() => {});
 
     expect(intentBodies).toHaveLength(1);
-    expect(intentBodies[0].intent).toEqual({ type: 'death_save', actorId: SCHOLAR.id });
+    expect(intentBodies[0].intent).toEqual({
+      type: 'death_save',
+      actorId: SCHOLAR.id,
+      actionId: expect.any(String),
+    });
   });
 
   it('refuses a typed action for the dying player with the reason: no DM turn, no engine call', async () => {

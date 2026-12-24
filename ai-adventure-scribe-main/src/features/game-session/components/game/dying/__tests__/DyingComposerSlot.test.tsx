@@ -11,7 +11,6 @@ import { mapAuthoritativeCombat } from '@/contexts/combat/authoritative-combat-s
 import { useOptionalCombat } from '@/contexts/CombatContext';
 import {
   markDeathSavePromptDismissed,
-  requestPlayerDeathSaveRoll,
   setPlayerRollHost,
   settlePendingPlayerRoll,
 } from '@/services/combat/player-roll-bridge';
@@ -38,6 +37,9 @@ const spiderWire = {
   vitalState: 'standing',
 };
 
+/** Each test is a fight of its own: the client remembers the saves of a fight. */
+let fight = 0;
+
 /** The board as the client holds it, mapped by the real hydration from the server's wire shape. */
 const board = (options: {
   holder?: 'scholar' | 'spider';
@@ -48,6 +50,7 @@ const board = (options: {
   mapAuthoritativeCombat({
     encounter: {
       ...DYING_SCHOLAR_ENCOUNTER,
+      id: `fight-${fight}`,
       status: options.phase ?? 'active',
       currentRound: options.round ?? 3,
       currentTurnOrder: (options.holder ?? 'scholar') === 'scholar' ? 0 : 1,
@@ -77,9 +80,15 @@ const renderSlot = (props: Partial<React.ComponentProps<typeof DyingComposerSlot
 
 describe('DyingComposerSlot (#2518)', () => {
   beforeEach(() => {
+    fight += 1;
     vi.clearAllMocks();
     settlePendingPlayerRoll({ d20: null });
     setPlayerRollHost(null);
+    // The engine has not answered the save yet; what follows it is not this file's subject.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => {})),
+    );
   });
 
   it('replaces the composer with the dying panel: there is nothing to type into', () => {
@@ -163,7 +172,10 @@ describe('DyingComposerSlot (#2518)', () => {
     const { onSendMessage, rerender } = renderSlot();
 
     expect(onSendMessage).toHaveBeenCalledTimes(1);
-    expect(onSendMessage).toHaveBeenCalledWith(DEATH_SAVE_TURN_TEXT, { intent: 'death_save_turn' });
+    expect(onSendMessage).toHaveBeenCalledWith(DEATH_SAVE_TURN_TEXT, {
+      intent: 'death_save_turn',
+      actionId: expect.any(String),
+    });
     // A re-render of the same turn (a roll tray opening, a refresh) never sends it again.
     rerender(
       <DyingComposerSlot onSendMessage={onSendMessage} isProcessing={false} promptOpen>
@@ -256,15 +268,26 @@ describe('DyingComposerSlot (#2518)', () => {
   });
 
   it('after the death-save prompt is dismissed the Roll button stays so the player can roll when ready', async () => {
-    // The bridge holds the waiting death-save prompt with its 45 s timer running; the
-    // player dismissed the popup (RG-019: dismiss alone never rolls).
+    // The panel opened the prompt itself (#2178), and the bridge holds it with its 45 s timer
+    // running; the player dismissed the popup (RG-019: dismiss alone never rolls).
     const present = vi.fn(() => ({ rollId: 'death-roll-1', dismiss: vi.fn() }));
     setPlayerRollHost({ present });
-    const pendingRoll = requestPlayerDeathSaveRoll({ actorLabel: 'The Scholar' });
-    markDeathSavePromptDismissed();
 
     useCombatNow(board({ holder: 'scholar' }));
-    const { onSendMessage } = renderSlot({ promptOpen: false });
+    const { onSendMessage, rerender } = renderSlot({ promptOpen: false });
+    const redraw = (promptOpen: boolean) =>
+      rerender(
+        <DyingComposerSlot
+          onSendMessage={onSendMessage}
+          isProcessing={false}
+          promptOpen={promptOpen}
+        >
+          <textarea data-testid="composer" />
+        </DyingComposerSlot>,
+      );
+    redraw(true);
+    markDeathSavePromptDismissed();
+    redraw(false);
 
     // The auto-send still went out once for the turn; the button is not a second send.
     expect(onSendMessage).toHaveBeenCalledTimes(1);
@@ -280,7 +303,6 @@ describe('DyingComposerSlot (#2518)', () => {
     expect(onSendMessage).toHaveBeenCalledTimes(1);
 
     settlePendingPlayerRoll({ d20: 10 });
-    await pendingRoll;
   });
 
   it('a player on their feet keeps the composer and sends nothing', () => {

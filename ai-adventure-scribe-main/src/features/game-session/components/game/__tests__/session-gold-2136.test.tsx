@@ -100,6 +100,17 @@ describe('#2136 the session sheet shows the purse', () => {
     expect(screen.getByText('Gold 0 gp')).toBeInTheDocument();
   });
 
+  it('writes the purse as one piece of text, spaces included', async () => {
+    render(<RightSheet c={buildCharacterSheet(await load(0))} />);
+    const gold = screen.getByText('Gold 0 gp');
+    expect([...gold.childNodes].map((node) => node.textContent)).toEqual(['Gold 0 gp']);
+  });
+
+  it('says what Inspiration is in text on the sheet', async () => {
+    render(<RightSheet c={buildCharacterSheet(await load(0))} />);
+    expect(screen.getByText(/^Inspiration: the DM gives it for good roleplay/)).toBeVisible();
+  });
+
   it('shows no gold line when the record does not carry the purse', async () => {
     render(<RightSheet c={buildCharacterSheet(await load())} />);
     expect(screen.queryByText(/^Gold \d/)).not.toBeInTheDocument();

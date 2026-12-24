@@ -4,6 +4,7 @@ import { detectCombatCheck } from '../../../shared/combat-check-intent';
 
 import type { LocalNotice } from '@/hooks/ai/types';
 import type { StructuredCombatAction } from '@/services/combat/combat-action-executor';
+import type { SettledDeathSave } from '@/services/combat/death-save-turn';
 import type { PlayerAttackRollSpec } from '@/services/combat/player-roll-bridge';
 import type {
   AdvanceNpcTurnsResponse,
@@ -69,6 +70,8 @@ export interface HandleDmActionsParams {
     participantId: string,
     tally: { successes: number; failures: number },
   ) => void;
+  /** The dying hero's save the panel already started (#2178). */
+  deathSave?: Promise<SettledDeathSave>;
   aiContext: any;
   conversationHistory: any[];
   /** Round captured before preflight advances the authoritative encounter. */
@@ -1009,6 +1012,7 @@ export async function handleDmActionsAndTransitions(
       encounterId: activeEncounter.id,
       sessionId,
       recordDeathSaveTally,
+      ...(params.deathSave ? { deathSave: params.deathSave } : {}),
       combatActions: result.combat_actions || [],
       // #1554: the engine line for a typed Lay on Hands the server resolved this turn.
       serverEngineLines: Array.isArray((result as { engine_lines?: unknown }).engine_lines)

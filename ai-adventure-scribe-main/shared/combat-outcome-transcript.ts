@@ -7,7 +7,7 @@
  */
 import { formatSpellEngineParts } from './combat-spell-transcript';
 import { damagePartsSentence, type DamagePart } from './damage-parts';
-import { describeDeathSave, describeWake } from './death-save-lines';
+import { describeDeathSave, describeDeathSaveRollLine, describeWake } from './death-save-lines';
 import {
   facingName,
   formatVersusArmorClass,
@@ -779,6 +779,31 @@ export function formatDeathSaveParts(
     // The Engine: prefix marks this as engine fact, not DM fiction (#2457).
     const line = `⚙️ Engine: ${describeDeathSave(name, save)}`;
     return [{ line, card: deathSaveCard(name, save, line) }];
+  });
+}
+
+/** The server's row for a save that came with no die: the server cannot know why none came. */
+export const DEATH_SAVE_ENGINE_ROLLED_LINE =
+  '⚙️ Engine: No die was rolled, so the engine rolled this save.';
+
+/**
+ * The parts for a death saving throw the actor made on their own turn (#874): the compact chat
+ * line, with the roll, the outcome word and the running count. The terminal states (revived,
+ * stable, dead) keep the full sentence. Used by the server's row and the client's reply.
+ */
+export function formatOwnDeathSaveParts(
+  value: unknown,
+  roster: readonly EngineRosterEntry[] = [],
+): EngineTranscriptPart[] {
+  const saves = (
+    isRecord(value) && Array.isArray(value.deathSaves) ? value.deathSaves : []
+  ) as EngineDeathSave[];
+  const rolled = saves.filter((save) => save && isFiniteNumber(save.roll));
+  return formatDeathSaveParts(value, roster).map((part, index) => {
+    const rollLine = describeDeathSaveRollLine(rolled[index]);
+    if (!rollLine) return part;
+    const line = `⚙️ Engine: ${rollLine}`;
+    return { ...part, line, card: { ...part.card, line } };
   });
 }
 

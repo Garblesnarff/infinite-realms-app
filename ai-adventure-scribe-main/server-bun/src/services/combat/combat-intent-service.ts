@@ -1475,7 +1475,10 @@ export async function executeCombatIntent(
     const writesEngineRow =
       actor.participantType !== 'player' ||
       (submitted.actionId !== undefined &&
-        (resolved.type === 'end_turn' || resolved.type === 'attack' || resolved.type === 'spell'));
+        (resolved.type === 'end_turn' ||
+          resolved.type === 'attack' ||
+          resolved.type === 'spell' ||
+          resolved.type === 'death_save'));
     // After the turn gate, not before: an absorbed advance that then refuses must stand (#2666).
     if (
       !inNpcTransaction &&
@@ -1523,8 +1526,11 @@ export async function executeCombatIntent(
     // stalled with the player out of the order and nothing left to act.
     let yieldEndedCombat = false;
     let fleeEndedCombat = false;
-    if (intent.type === 'attack' && intent.confirmedSmiteHit &&
-        intent.confirmedSmiteHit.version !== encounter.version) {
+    if (
+      intent.type === 'attack' &&
+      intent.confirmedSmiteHit &&
+      intent.confirmedSmiteHit.version !== encounter.version
+    ) {
       throw new BusinessLogicError('The turn changed. Roll the attack again.', {
         reason: 'stale_smite_choice',
       });
@@ -1737,9 +1743,13 @@ export async function executeCombatIntent(
               providedD20: intent.d20,
               providedD20Rolls: intent.d20Rolls,
               divineSmiteSlotLevel: intent.divineSmiteSlotLevel,
-              offerSmite: actorIsPlayer && origin === 'action_bar' && intent.offerSmite
-                ? { classLevels: (actor as { characterClassLevels?: unknown }).characterClassLevels }
-                : undefined,
+              offerSmite:
+                actorIsPlayer && origin === 'action_bar' && intent.offerSmite
+                  ? {
+                      classLevels: (actor as { characterClassLevels?: unknown })
+                        .characterClassLevels,
+                    }
+                  : undefined,
               confirmedSmiteHit: intent.confirmedSmiteHit,
               knockout: actorIsPlayer && origin === 'typed' && declaresKnockout(playerInput),
             } satisfies AttackRollInput,
