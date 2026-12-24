@@ -6,6 +6,7 @@ import {
   getClassSkillProficiencies,
   getRaceSkillProficiencies,
   getClassSavingThrowProficiencies,
+  passiveSkillScore,
   type SkillModifiers,
   type SavingThrowModifiers,
 } from './character-proficiency-calculations';
@@ -261,7 +262,7 @@ export const calculatePassivePerception = (
   skillMods?: SkillModifiers,
 ): number => {
   const mods = skillMods || calculateSkillModifiers(character);
-  return 10 + (mods['Perception']?.modifier || 0);
+  return passiveSkillScore(mods, 'Perception');
 };
 
 const movementEquipment = (character: Character) => {
@@ -417,8 +418,8 @@ export const calculateAllCharacterStats = (character: Character): CharacterStats
     stealthDisadvantage: equippedArmor?.stealthDisadvantage === true,
     totalCarriedWeight: encumbrance.totalWeight,
     passivePerception: calculatePassivePerception(character, skillMods),
-    passiveInvestigation: 10 + (skillMods['Investigation']?.modifier || 0),
-    passiveInsight: 10 + (skillMods['Insight']?.modifier || 0),
+    passiveInvestigation: passiveSkillScore(skillMods, 'Investigation'),
+    passiveInsight: passiveSkillScore(skillMods, 'Insight'),
 
     // Additional combined data for future use
     allTraits,

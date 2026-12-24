@@ -76,7 +76,8 @@ export const calculateSkillModifiers = (
 
   Object.entries(SKILLS_MAP).forEach(([skill, ability]) => {
     const skillKey = canonicalProficiencyKey(skill);
-    const abilityMod = character.abilityScores?.[ability]?.modifier || 0;
+    const abilityData = character.abilityScores?.[ability];
+    const abilityMod = abilityData?.modifier ?? abilityModifier(abilityData?.score ?? 10);
     const proficient = profSet?.has(skillKey) ?? false;
     const expertise = proficient && expertiseSet.has(skillKey);
 
@@ -89,6 +90,15 @@ export const calculateSkillModifiers = (
 
   return skillMods;
 };
+
+/**
+ * A passive score: 10 plus everything a roll of the skill adds. The sheet and the DM's prompt both
+ * read it here, so they show one number (#2261).
+ */
+export const passiveSkillScore = (
+  skillMods: SkillModifiers,
+  skill: 'Perception' | 'Insight' | 'Investigation',
+): number => 10 + skillMods[skill].modifier;
 
 /**
  * Get skill proficiencies for a class (simplified)

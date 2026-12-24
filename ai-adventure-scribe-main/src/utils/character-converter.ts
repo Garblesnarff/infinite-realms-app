@@ -2,6 +2,9 @@ import { abilityModifier } from '../../shared/ability-modifier';
 
 import type { Character } from '@/types/character';
 
+import { parseClassLevels } from '@/utils/character/data-transformers';
+import { parseProficiencyList } from '@/utils/character/parse-proficiency-list';
+
 const ABILITY_KEYS = [
   'strength',
   'dexterity',
@@ -15,7 +18,10 @@ interface CharacterDetails {
   id: string;
   name: string;
   level: number;
+  class?: string | null;
+  class_levels?: unknown;
   skill_proficiencies?: string;
+  expertise_proficiencies?: string | null;
   character_stats?: Array<{
     strength?: number;
     dexterity?: number;
@@ -33,13 +39,15 @@ export function convertCharacterDetailsToCharacter(charDetails: CharacterDetails
     id: charDetails.id,
     name: charDetails.name,
     level: charDetails.level,
+    ...(charDetails.class ? { class: { name: charDetails.class } as Character['class'] } : {}),
+    classLevels: parseClassLevels(charDetails.class_levels),
     abilityScores: stats
-      ? Object.fromEntries(
+      ? (Object.fromEntries(
           ABILITY_KEYS.map((key) => {
             const score = stats[key] || 10;
             return [key, { score, modifier: abilityModifier(score), savingThrow: false }];
           }),
-        ) as Character['abilityScores']
+        ) as Character['abilityScores'])
       : {
           // Provide a default if stats are missing
           strength: { score: 10, modifier: 0, savingThrow: false },
@@ -49,6 +57,7 @@ export function convertCharacterDetailsToCharacter(charDetails: CharacterDetails
           wisdom: { score: 10, modifier: 0, savingThrow: false },
           charisma: { score: 10, modifier: 0, savingThrow: false },
         },
+    expertiseProficiencies: parseProficiencyList(charDetails.expertise_proficiencies),
     skillProficiencies: charDetails.skill_proficiencies?.split(',').map((s) => s.trim()) || [],
   };
 }

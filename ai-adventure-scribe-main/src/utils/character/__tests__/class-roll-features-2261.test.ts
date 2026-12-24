@@ -6,8 +6,11 @@ import type { Character } from '@/types/character';
 import { resolveDialogRollFormula } from '@/hooks/game/resolve-dialog-roll';
 import { combatCheckProfile, skillCheckModifierFor } from '@/services/combat/combat-check-client';
 import { buildCombatEntryPlayer } from '@/services/combat/structured-combat-payload';
+import { getCharacterPassiveScores } from '@/services/passive-skills-service';
+import { transformCharacterData } from '@/utils/character/data-transformers';
 import { calculateRollWithBreakdown } from '@/utils/character/roll-breakdown';
 import { calculateAllCharacterStats } from '@/utils/character-calculations';
+import { convertCharacterDetailsToCharacter } from '@/utils/character-converter';
 import { calculateSaveModifier, calculateSkillModifier } from '@/utils/characterModifiers';
 
 const ability = (score: number) => ({
@@ -152,5 +155,65 @@ describe('Aura of Protection and Danger Sense in a story save', () => {
         character,
       ).advantageBy,
     ).toBeUndefined();
+  });
+});
+
+describe('the sheet and the DM read one passive score', () => {
+  it.each<[string, Record<string, unknown>, number]>([
+    ['neither feature', { class: 'Fighter', level: 5 }, 12],
+    ['proficiency', { class: 'Fighter', level: 5, skill_proficiencies: 'perception' }, 15],
+    [
+      'Expertise',
+      {
+        class: 'Rogue',
+        level: 5,
+        skill_proficiencies: 'stealth, perception',
+        expertise_proficiencies: 'Perception',
+      },
+      18,
+    ],
+    ['Bard 1', { class: 'Bard', level: 1 }, 12],
+    ['Bard 2', { class: 'Bard', level: 2 }, 13],
+    ['Bard 9', { class: 'Bard', level: 9 }, 14],
+    [
+      'Rogue 8 / Bard 1',
+      {
+        class: 'Rogue',
+        level: 9,
+        class_levels: [
+          { className: 'Rogue', level: 8 },
+          { className: 'Bard', level: 1 },
+        ],
+      },
+      12,
+    ],
+  ])('%s', async (_name, columns, passive) => {
+    const stats = {
+      strength: 10,
+      dexterity: 10,
+      constitution: 10,
+      intelligence: 14,
+      wisdom: 14,
+      charisma: 10,
+    };
+    const row = {
+      id: 'hero-1',
+      name: 'Bram',
+      race: 'Human',
+      skill_proficiencies: 'athletics',
+      ...columns,
+    };
+    const sheet = calculateAllCharacterStats(
+      transformCharacterData(row as never, stats as never, []),
+    );
+    expect(sheet.passivePerception).toBe(passive);
+    const dm = getCharacterPassiveScores(
+      convertCharacterDetailsToCharacter({ ...row, character_stats: [stats] } as never),
+    );
+    expect(dm).toEqual({
+      perception: sheet.passivePerception,
+      insight: sheet.passiveInsight,
+      investigation: sheet.passiveInvestigation,
+    });
   });
 });
