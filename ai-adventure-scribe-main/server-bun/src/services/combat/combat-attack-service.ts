@@ -102,6 +102,7 @@ import {
 } from '../../../../shared/limited-feature-counts';
 import { isMetamagicOptionId } from '../../../../shared/metamagic-options';
 import { proficiencyBonus } from '../../../../shared/proficiency-bonus';
+import { weaponCriticalFrom } from '../../../../shared/weapon-critical';
 import {
   assessPlayerCombatSpell,
   isPlayerCombatBuffSpell,
@@ -692,6 +693,7 @@ export class CombatAttackService {
       targetRaging,
       attackerReckless,
       targetReckless,
+      championLevel,
     ] = await Promise.all([
       getEquippedWeaponProfile(attackerData.participant, weaponId),
       getParticipantAbilityProfile(attackerData.participant),
@@ -704,6 +706,12 @@ export class CombatAttackService {
       targetData.participant.characterId ? isRaging(encounterId, targetId) : false,
       attackerCharacterId ? isRecklessOnCurrentTurn(encounterId, attackerId) : false,
       targetData.participant.characterId ? isReckless(encounterId, targetId) : false,
+      // Lazy, like the concentration service: unit tests that mock the database never load it.
+      attackerCharacterId
+        ? import('../character/subclass-level.js').then(({ subclassLevelOf }) =>
+            subclassLevelOf(attackerCharacterId, 'Fighter', 'Champion'),
+          )
+        : 0,
     ]);
     // #1638: Rage's damage follows the attacker's Barbarian level (+2, +3 at 9, +4 at 16; #1654).
     const ragingDamageBonus =
@@ -793,6 +801,7 @@ export class CombatAttackService {
       fightingStyles: attackerProfile.fightingStyles,
       targetRaging,
       attackerRaging,
+      criticalFrom: weaponCriticalFrom(championLevel),
     };
   }
 
@@ -843,7 +852,11 @@ export class CombatAttackService {
     {
       rules,
       attackerData,
-    }: Pick<Awaited<ReturnType<CombatAttackService['prepareAttack']>>, 'rules' | 'attackerData'>,
+      criticalFrom,
+    }: Pick<
+      Awaited<ReturnType<CombatAttackService['prepareAttack']>>,
+      'rules' | 'attackerData' | 'criticalFrom'
+    >,
   ) {
     // The player's own die when they rolled one, and only then. `rollD20Pair` already applied
     // advantage when it rolled; a provided die was rolled in the popup, which was told the
@@ -874,6 +887,7 @@ export class CombatAttackService {
       advantage: rules.advantage,
       disadvantage: rules.disadvantage,
       blessDie,
+      criticalFrom,
     });
 
     return { attackRoll, autoRolled, bothDice, blessDie, hitCheck };
@@ -906,6 +920,7 @@ export class CombatAttackService {
       fightingStyles,
       targetRaging,
       attackerRaging,
+      criticalFrom,
     } = await this.prepareAttack(encounterId, input, userId);
 
     const weaponInUse = weaponAtDistance(weapon, geometry?.distanceFeet);
@@ -1021,7 +1036,7 @@ export class CombatAttackService {
       };
       const { attackRoll, autoRolled, bothDice, blessDie, hitCheck } = await this.rollWeaponAttack(
         input,
-        { rules, attackerData },
+        { rules, attackerData, criticalFrom },
       );
       const targetAC = rules.targetAc;
       const characterId = attackerData.participant.characterId;
@@ -1162,7 +1177,7 @@ export class CombatAttackService {
       );
       const isCrit = hitCheck.isCritical || autoCrit;
       // When the die is not a natural 20 the line says what made the hit critical (#2640).
-      const critReason = autoCritReason(targetConditions, attackRoll, isCrit);
+      const critReason = autoCritReason(targetConditions, attackRoll, autoCrit);
 
       // Aggregate resistances using the extracted module; Rage adds its three types (#1638).
       const defenses = withRageResistances(
@@ -1392,6 +1407,9 @@ export class CombatAttackService {
           ...deathSaveFailureFields(hpResult, targetParticipant.participantType),
           ...(autoCritOnDowned ? { autoCritOnDowned: true } : {}),
           ...(critReason ? { autoCritReason: critReason } : {}),
+          ...(hitCheck.isCritical && !hitCheck.isNaturalTwenty && !critReason
+            ? { criticalBy: 'Champion' as const }
+            : {}),
           targetCondition: healthConditionForCombat(
             hpResult.newCurrentHp,
             targetParticipant.maxHp,

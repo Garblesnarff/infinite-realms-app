@@ -700,6 +700,8 @@ export interface AttackResult {
   autoCritOnDowned?: boolean;
   /** Why the hit is critical when the die is not a natural 20: the target's condition (#2640). */
   autoCritReason?: 'unconscious' | 'paralyzed';
+  /** The feature that made a hit critical on a die below 20 (#2261). */
+  criticalBy?: 'Champion';
   /** Authoritative condition tier after damage; numeric HP stays private to engine/UI state. */
   targetCondition?: 'unharmed' | 'wounded' | 'bloodied' | 'near death';
   isCritical: boolean;
@@ -774,6 +776,8 @@ export interface HitCheckInput {
    * a hit or a 19 into a crit (2014).
    */
   blessDie?: number;
+  /** The lowest face that makes a hit critical: 20, or lower for a Champion's weapon (#2261). */
+  criticalFrom?: number;
 }
 
 /**

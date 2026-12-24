@@ -42,6 +42,20 @@ describe('DiceRollResultFlash', () => {
     expect(flash).toHaveAttribute('data-engine-critical', 'true');
     expect(screen.getByTestId('engine-roll-seal')).toHaveTextContent('20 CRIT');
   });
+  it("says CRIT on a Champion's 19, and does not call it a 20 (#2261)", () => {
+    document.body.classList.add('ir-table-look');
+    const outcome = {
+      rollId: 'roll-1',
+      kind: 'attack' as const,
+      d20: 19,
+      bonus: 5,
+      total: 24,
+      hit: true,
+      isCritical: true,
+    };
+    render(<DiceRollResultFlash die={19} modifier={5} total={24} engineOutcome={outcome} />);
+    expect(screen.getByTestId('engine-roll-seal').textContent).toBe('CRIT');
+  });
   it.each([
     [true, 'SUCCESS'],
     [false, 'FAILED'],

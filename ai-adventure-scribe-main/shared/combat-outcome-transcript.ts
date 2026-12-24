@@ -24,6 +24,7 @@ import {
   type EngineResultCard,
 } from './engine-result-card';
 import { combatEndPhrase } from './player-combat-wording';
+import { criticalHitWords } from './weapon-critical';
 
 export type { DamagePart };
 
@@ -134,6 +135,8 @@ export interface CombatEngineResult {
   autoCritOnDowned?: boolean;
   /** Why a non-natural-20 hit is critical: the target's condition (#2640). */
   autoCritReason?: 'unconscious' | 'paralyzed';
+  /** The feature that made a hit critical on a die below 20 (#2261). */
+  criticalBy?: 'Champion';
 }
 
 export interface EngineDeathSave {
@@ -316,11 +319,8 @@ export function formatCombatEngineParts(
   const roll = hasRoll
     ? `${formatD20Roll(result)} ${formatModifier(result.attackBonus as number)} = ${result.totalAttackRoll} ${formatVersusArmorClass(result)}`
     : `resolved an attack against ${target}`;
-  const critical =
-    result.autoCritReason !== undefined
-      ? `CRITICAL HIT (the target is ${result.autoCritReason})`
-      : 'CRITICAL HIT';
-  const outcome = result.isCritical && result.hit ? critical : result.hit ? 'HIT' : 'MISS';
+  const outcome =
+    result.isCritical && result.hit ? criticalHitWords(result) : result.hit ? 'HIT' : 'MISS';
   const auto = result.autoRolled === true ? ' (auto-rolled)' : '';
   let line = `⚙️ Engine: ${actor} ${roll}${roll.startsWith('rolled ') ? ` against ${target}` : ''}${weapon} — ${outcome}${auto}.`;
   if (result.hit) {
@@ -379,6 +379,7 @@ export function formatCombatEngineParts(
         }
       : {}),
     effect: damageEffectText(result),
+    ...(result.criticalBy ? { detail: `Critical on ${result.d20}: ${result.criticalBy}` } : {}),
     ...(hp ? { hp } : {}),
     ...(status ? { status } : {}),
   };
