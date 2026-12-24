@@ -179,6 +179,12 @@ describe('visibleMap', () => {
 });
 
 describe('storyMapPromptBlock', () => {
+  it('tells the DM to send a place again after a reply that asked for a roll (#2100)', () => {
+    expect(storyMapPromptBlock(PLACES, EDGES, at([]))).toContain(
+      'A `place` on a reply that asks for a roll is held back: when a later reply ends with the hero there, set `place` again.\n</story_map>',
+    );
+  });
+
   it('lists every place before the first visit', () => {
     const block = storyMapPromptBlock(PLACES, EDGES, at([]));
     expect(block).toContain('not been placed on the map yet');

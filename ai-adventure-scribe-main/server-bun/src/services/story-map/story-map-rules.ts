@@ -303,6 +303,7 @@ export function storyMapPromptBlock(
   lines.push(
     'When this turn ends with the hero at one of these places, set `place` to its key. ' +
       'Do not name a place that is not listed here as somewhere the hero can go.',
+    'A `place` on a reply that asks for a roll is held back: when a later reply ends with the hero there, set `place` again.',
   );
   lines.push('</story_map>');
   return lines.join('\n');
