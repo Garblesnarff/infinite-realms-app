@@ -1,3 +1,4 @@
+import { markDeadOnBoard } from './board-vitals.js';
 import { mapActionTarget } from './combat-entry-gate.js';
 import { trackCombatEvent } from './combat-events.js';
 import {
@@ -358,7 +359,10 @@ export async function consumeTacticalMapContext(sessionId: string): Promise<{
     const silentTurns = map ? (facts.length ? 0 : (map.dmSilentTurns ?? 0) + 1) : 0;
     if (map) map.dmSilentTurns = silentTurns;
     assignEntitySlugs(state.entities);
-    if (map) assignEntitySlugs(map.entities);
+    if (map) {
+      assignEntitySlugs(map.entities);
+      await markDeadOnBoard(map, tx);
+    }
     for (const target of activeRow && activeRow.id !== row.id ? [row, activeRow] : [row]) {
       if (target.active || facts.length || actions.length || correction) {
         await tx

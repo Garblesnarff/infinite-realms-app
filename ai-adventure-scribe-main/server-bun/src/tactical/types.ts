@@ -37,6 +37,10 @@ export interface MapEntity {
   name?: string;
   /** Player-facing name when it differs from `name` (bestiary heading, #2398); an alias for resolution. */
   displayName?: string;
+  /**
+   * False for a dead creature. `markDeadOnBoard` sets it from the participant row each time the
+   * board is read, so the stored value of a combatant is never the answer (#2253).
+   */
   isLiving?: boolean;
 }
 

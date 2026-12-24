@@ -16,6 +16,8 @@
  * so an attack that was translated already counts as declared and cannot be read a second time
  * out of the paragraph that describes it — one swing, one roll.
  */
+import { collectEntityMentions } from './attack-pair.js';
+import { parseTacticalDigest } from './digest-parse.js';
 import { translateLegacyAttackRolls } from './legacy-attack-translation.js';
 import { groundPlayerDeclaredAction } from './player-declared-action.js';
 import { applyProseAttackIntent, inferProseAttackIntent } from './prose-attack-intent.js';
@@ -35,6 +37,19 @@ export type AcceptedResponse = {
   awaitingTarget?: boolean;
 };
 
+/**
+ * The player named a dead creature and no living one (#2253). The floor below reads words that
+ * name nobody as "the nearest hostile", and here that would strike a creature they did not name.
+ */
+function playerNamesOnlyTheDead(prompt: string, playerInput: string | undefined): boolean {
+  const digest = playerInput ? parseTacticalDigest(prompt) : null;
+  if (!digest?.deadIds.size) return false;
+  const named = collectEntityMentions(digest, playerInput!)
+    .flatMap((mention) => mention.ids)
+    .filter((id) => id !== digest.activeId);
+  return named.length > 0 && named.every((id) => digest.deadIds.has(id));
+}
+
 export function acceptWhateverWasEmitted(
   parsed: DMResponse,
   prompt: string,
@@ -52,7 +67,9 @@ export function acceptWhateverWasEmitted(
     };
   const translation = translateLegacyAttackRolls(parsed, prompt, combatActive);
   const translated = translation?.response ?? parsed;
-  const inference = inferProseAttackIntent(translated, prompt, combatActive, playerInput);
+  const inference = playerNamesOnlyTheDead(prompt, playerInput)
+    ? null
+    : inferProseAttackIntent(translated, prompt, combatActive, playerInput);
   return {
     response: inference ? applyProseAttackIntent(translated, inference) : translated,
     translation,

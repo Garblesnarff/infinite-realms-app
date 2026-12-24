@@ -7,6 +7,7 @@ import {
   getValidMoves,
 } from './engine.js';
 import { entitySlug, resolveEntityRef, unknownEntityMessage } from './identity.js';
+import { isDeadCreature } from './living.js';
 
 import type { Cell, MapEntity, TacticalMap } from './types.js';
 import type { DMMapAction, DMResponse } from '../services/dm/dm-response-schema.js';
@@ -23,14 +24,15 @@ export type DispatchResult =
  * — never a silent drop, which is what froze the board for a whole encounter in run 6.
  */
 function unknownEntity(map: TacticalMap, action: MapAction, token: string): DispatchResult {
+  const roster = map.entities.filter((entity) => !isDeadCreature(entity));
   return {
     applied: false,
     action,
     refusal: {
       reason: 'unknown_entity',
       entityId: token,
-      message: unknownEntityMessage(map.entities, token),
-      entities: map.entities.map((entity) => ({
+      message: unknownEntityMessage(roster, token),
+      entities: roster.map((entity) => ({
         entityId: entitySlug(entity),
         x: entity.x,
         y: entity.y,

@@ -12,6 +12,7 @@
  * context has already forgotten.
  */
 import { entitySlug, resolveEntityRef } from './identity.js';
+import { isDeadCreature } from './living.js';
 
 import type { TacticalMap } from './types.js';
 
@@ -45,11 +46,11 @@ export function buildStallDirective(
   // Objects are on the board too; only the other side of the fight is a legal target.
   const opposing = (active?.type ?? 'pc') === 'pc' ? 'monster' : 'pc';
   const target = map.entities.find(
-    (entity) => entity.id !== active?.id && entity.type === opposing,
+    (entity) => entity.id !== active?.id && entity.type === opposing && !isDeadCreature(entity),
   );
   const targetId = target ? entitySlug(target) : 'unknown';
   const roster = map.entities
-    .filter((entity) => entity.type !== 'object')
+    .filter((entity) => entity.type !== 'object' && !isDeadCreature(entity))
     .map((entity) => entitySlug(entity))
     .join(', ');
   return `<combat_directive>

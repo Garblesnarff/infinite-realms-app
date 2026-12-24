@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { consumeMapMoveMode, setMoveModeArmed, useMapMoveModeRequested } from './map-move-mode';
 import {
   entityFootprint,
+  livingFirst,
   type Point,
   type TacticalEntity,
   type TacticalMap,
@@ -168,8 +169,11 @@ function TacticalMapBoardView({
 
   if (!map) return null;
   const cell = hovered ? map.cells[hovered.y]?.[hovered.x] : null;
+  const hoveredName = livingFirst(map.entities).find(
+    (entity) => entity.x === hovered?.x && entity.y === hovered?.y,
+  )?.name;
   const click = async (point: Point) => {
-    const occupant = map.entities.find(
+    const occupant = livingFirst(map.entities).find(
       (entity) =>
         point.x >= entity.x &&
         point.x < entity.x + entityFootprint(entity.size) &&
@@ -180,7 +184,12 @@ function TacticalMapBoardView({
       await armMove(occupant);
       return;
     }
-    if (occupant && activePlayer) {
+    // A body does not hold its square (#2253): a lit square with one on it is a move, not a measure.
+    const stepsOntoBody =
+      occupant?.isLiving === false &&
+      selected?.id === activePlayer?.id &&
+      moves.some((move) => move.x === point.x && move.y === point.y);
+    if (occupant && activePlayer && !stepsOntoBody) {
       const response = await request<{
         distanceFeet: number;
         cover: number;
@@ -345,9 +354,7 @@ function TacticalMapBoardView({
             <div className="pointer-events-none absolute bottom-5 left-5 rounded bg-infinite-dark/95 px-2 py-1 text-xs text-white shadow">
               {cell.terrain.replace('_', ' ')} · cover {cell.cover}
               {cell.terrain === 'difficult' ? ' · difficult terrain' : ''}
-              {map.entities.find((entity) => entity.x === hovered.x && entity.y === hovered.y)?.name
-                ? ` · ${map.entities.find((entity) => entity.x === hovered.x && entity.y === hovered.y)?.name}`
-                : ''}
+              {hoveredName ? ` · ${hoveredName}` : ''}
             </div>
           )}
         </div>
