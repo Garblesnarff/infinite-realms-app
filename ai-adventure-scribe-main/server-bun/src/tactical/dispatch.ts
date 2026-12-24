@@ -74,6 +74,17 @@ export function dispatchMapAction(map: TacticalMap, action: MapAction): Dispatch
     // Downstream deltas and the frontend board key on the internal id, so the resolved
     // action — not the model's spelling — is what the result reports.
     const resolved: MapAction = { ...action, entityId: entity.id };
+    // A body does not walk (#2253). A `forced_move` may still drag or push it.
+    if (isDeadCreature(entity))
+      return {
+        applied: false,
+        action: resolved,
+        refusal: {
+          reason: 'actor_dead',
+          entityId: entitySlug(entity),
+          message: `${entitySlug(entity)} is dead and cannot move`,
+        },
+      };
     const result = moveEntity(map, entity.id, action.x, action.y);
     if (!result.success)
       return {

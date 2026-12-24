@@ -56,6 +56,7 @@ const REFUSAL_PHRASES: Record<string, string> = {
   declared_weapon_not_equipped: 'that weapon is not in your hand',
   no_ammunition: 'you are out of ammunition',
   actor_unconscious: 'that creature is unconscious',
+  actor_dead: 'that creature is dead',
   actor_mismatch: 'that action is for someone else',
   feature_not_on_sheet: 'that feature is not on your sheet',
   feature_uses_exhausted: 'that feature has no uses left',

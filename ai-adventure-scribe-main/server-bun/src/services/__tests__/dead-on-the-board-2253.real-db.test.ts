@@ -379,6 +379,36 @@ describeWithDb('the board knows who is dead (#2253)', () => {
     expect((await strike(2)).status).toBe(200);
   });
 
+  test('the DM cannot walk a body across the board, and is told that he is dead', async () => {
+    await seat([
+      { name: 'Goblin', x: 6, y: 4, hp: 1 },
+      { name: 'Orc', x: 9, y: 9 },
+    ]);
+    await poison(1);
+    const response = await app!.handle(
+      new Request(`http://localhost/v1/sessions/${sessionId}/tactical-map/dm-actions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          actions: ['goblin', 'orc'].map((entityId) => ({
+            action: 'move',
+            entityId,
+            x: 8,
+            y: entityId === 'orc' ? 8 : 4,
+            changes: null,
+          })),
+        }),
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as { degraded: unknown[] }).degraded).toEqual([
+      { reason: 'actor_dead', entityId: 'goblin', message: 'goblin is dead and cannot move' },
+    ]);
+    expect(await token(1)).toMatchObject({ x: 6, y: 4 });
+    expect(await token(2)).toMatchObject({ x: 8, y: 8 });
+    expect(await context()).toContain('goblin is dead and cannot move');
+  });
+
   test('healing makes him living again with no extra step, and he can leave a shared square', async () => {
     await seat([
       { name: 'Goblin', x: 6, y: 4, hp: 1 },
