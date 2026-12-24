@@ -639,11 +639,54 @@ export class CombatHPService {
       }
     }
 
+    let blessingLine: string | undefined;
+    if (
+      userId &&
+      sourceParticipantId &&
+      participant.participantType !== 'player' &&
+      status.currentHp > 0 &&
+      final.newCurrentHp <= 0
+    ) {
+      try {
+        blessingLine = await this.grantDarkOnesBlessing(
+          sourceParticipantId,
+          participantId,
+          encounterId,
+          userId,
+        );
+      } catch (error) {
+        // The blow has landed. A grant that fails must not report the attack as failed.
+        logger.error({ msg: 'DARK_ONES_BLESSING_FAILED', encounterId, participantId, error });
+      }
+    }
+
     return {
       ...final,
       rageEnded,
       ...(relentlessLine ? { relentlessEnduranceLine: relentlessLine } : {}),
+      ...(blessingLine ? { darkOnesBlessingLine: blessingLine } : {}),
     };
+  }
+
+  /**
+   * #2261: the grant goes on the seat and on the sheet. The blow that earns it is often the last
+   * one of the fight, so no later damage write would carry it to the sheet.
+   */
+  private static async grantDarkOnesBlessing(
+    sourceParticipantId: string,
+    targetParticipantId: string,
+    encounterId: string,
+    userId: string,
+  ): Promise<string | undefined> {
+    // Lazy: the module reads the NPC runner, which reads this service.
+    const { darkOnesBlessingFor, darkOnesBlessingLine } =
+      await import('./combat/dark-ones-blessing.js');
+    const blessing = await darkOnesBlessingFor(sourceParticipantId, targetParticipantId);
+    if (!blessing) return undefined;
+    const { characterId, name, hitPoints } = blessing;
+    const { oldTempHp } = await this.setTempHP(sourceParticipantId, encounterId, hitPoints, userId);
+    await CharacterVitalsService.setTemporaryHitPoints(characterId, userId, hitPoints);
+    return darkOnesBlessingLine(name, hitPoints, oldTempHp);
   }
 
   /**

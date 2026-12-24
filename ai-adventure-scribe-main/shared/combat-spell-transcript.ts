@@ -99,7 +99,8 @@ function formatSpellPart(
     engineLine: string,
     parts: Pick<EngineResultCard, 'badge' | 'math' | 'effect'> & { title?: string },
   ): EngineTranscriptPart => {
-    const line = result.metamagicLine ? `${engineLine} ${result.metamagicLine}` : engineLine;
+    const extra = [result.metamagicLine, result.featureLine].filter(Boolean).join(' ');
+    const line = extra ? `${engineLine} ${extra}` : engineLine;
     const status = hp ? terminalStatus(result) : trailer.trim() || undefined;
     const { title, ...rest } = parts;
     // A self-targeted cast does not name the same character twice in the title
@@ -110,7 +111,7 @@ function formatSpellPart(
       line,
       card: {
         kind: 'spell',
-        ...(result.metamagicLine ? { detail: result.metamagicLine } : {}),
+        ...(extra ? { detail: extra } : {}),
         side,
         line,
         title: title ?? defaultTitle,
