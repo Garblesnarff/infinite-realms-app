@@ -222,8 +222,15 @@ export const useMessages = (
             : previous,
       );
     };
+    const readAgain = (): void => {
+      void queryClient.invalidateQueries({ queryKey: ['messages', sessionId] });
+    };
     window.addEventListener('session-engine-rows', receive);
-    return () => window.removeEventListener('session-engine-rows', receive);
+    window.addEventListener('session-engine-rows-saved', readAgain);
+    return () => {
+      window.removeEventListener('session-engine-rows', receive);
+      window.removeEventListener('session-engine-rows-saved', readAgain);
+    };
   }, [queryClient, sessionId]);
 
   // Update allMessages whenever query data changes
