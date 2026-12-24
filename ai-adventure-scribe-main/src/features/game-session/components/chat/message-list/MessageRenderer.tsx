@@ -3,7 +3,7 @@ import React from 'react';
 import { CompanionMessage } from './CompanionMessage';
 import { DMMessage } from './DMMessage';
 import { DynamicOptionsSection } from './DynamicOptionsSection';
-import { engineLineFromDiceRoll, isEngineLine, parseEngineLine } from './engine-line-model';
+import { engineLineFromDiceRoll, isEngineRow, parseEngineLine } from './engine-line-model';
 import { EngineLine } from './EngineLine';
 import { NarrationSegmentsProvider } from './narration-read-along';
 import { PlayerMessage } from './PlayerMessage';
@@ -140,11 +140,7 @@ export const MessageRenderer: React.FC<MessageRendererProps> = React.memo(
       });
     };
 
-    // A notice that is one bare engine line (no cards, no combat block) is an engine row (#87).
-    const isStandaloneEngineLine =
-      isEngineLine(message.text) &&
-      !(Array.isArray(message.context?.engineCards) && message.context.engineCards.length > 0) &&
-      !message.context?.combatEngineBlocks;
+    const isStandaloneEngineLine = isEngineRow(message);
 
     // Image presence (persisted or ephemeral) for DM messages
     const hasMessageImages = isDM && Array.isArray(message.images) && message.images.length > 0;

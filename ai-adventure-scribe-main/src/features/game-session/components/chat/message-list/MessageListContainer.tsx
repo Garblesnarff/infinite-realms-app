@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { DmLineAutoplay } from './DmLineAutoplay';
+import { isEngineRow } from './engine-line-model';
 import { MessageRenderer } from './MessageRenderer';
 import { RollAutoCountdown } from './RollAutoCountdown';
 import { useLiveDmFallbackPush } from './use-live-dm-fallback-push';
 import { useMessageDiceRolls } from './use-message-dice-rolls';
 import { usePendingDmRollRecovery } from './use-pending-dm-roll-recovery';
-import { newestReplyTop } from './useScrollBehavior';
+import { newestReplyTop, REPLY_MARGIN } from './useScrollBehavior';
 import { isPlayerChatBubble } from './utils/player-chat-bubble';
 import {
   rosterEntryForParticipant,
@@ -196,7 +197,8 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
         const onReply =
           !!el &&
           top !== null &&
-          Math.abs(el.scrollTop - Math.min(top, el.scrollHeight - el.clientHeight)) <= 2;
+          // A new row slides 10 px as it fades in, so its place is not exact at first.
+          Math.abs(el.scrollTop - Math.min(top, el.scrollHeight - el.clientHeight)) <= REPLY_MARGIN;
         setShowNewMessagePill(!onReply);
       }
     }, [messages, messagesRef]);
@@ -303,16 +305,16 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
     // player reply below it awaits a DM response — and not the last message
     // of a group, since in an alternating transcript each DM reply is the
     // sole message of its group. Withheld DM roll replies are already out of
-    // groupedMessages, so a hidden reply never carries the band.
-    const latestDmMessageForBand = useMemo(() => {
-      for (let i = groupedMessages.length - 1; i >= 0; i--) {
-        const group = groupedMessages[i];
-        if (group.sender === 'dm') {
-          return group.messages[group.messages.length - 1];
-        }
-      }
-      return null;
-    }, [groupedMessages]);
+    // groupedMessages, so a hidden reply never carries the band. An engine line saved as a DM
+    // row has no story text, so the reply above it stays the newest (#2132).
+    const latestDmMessageForBand = useMemo(
+      () =>
+        groupedMessages
+          .flatMap((group) => group.messages)
+          .reverse()
+          .find((message) => message.sender === 'dm' && !isEngineRow(message)) ?? null,
+      [groupedMessages],
+    );
 
     return (
       <>

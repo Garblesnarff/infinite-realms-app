@@ -1,5 +1,7 @@
 import { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 
+import { isEngineRow } from './engine-line-model';
+
 import type { ChatMessage } from '@/types/game';
 import type { RefObject } from 'react';
 
@@ -13,7 +15,7 @@ const SCROLL_THRESHOLD = 100; // px from top to trigger load more
 const FOLLOW_THRESHOLD = 120; // px from bottom to count as at the bottom
 
 // #2132: space kept above the newest reply's first line.
-const REPLY_MARGIN = 16;
+export const REPLY_MARGIN = 16;
 
 /**
  * #2132: the scroll position that puts the newest DM reply's first line at the top of the
@@ -60,12 +62,16 @@ export const useScrollBehavior = (
   // What the stream holds: its bottom, the top of the newest reply, or wherever the player went.
   const holdRef = useRef<'bottom' | 'reply' | 'player'>('bottom');
   const replyScrollTopRef = useRef(0);
+  // The stream's sizes when it was last placed or scrolled, to tell a layout change from the player.
+  const sizesRef = useRef({ content: 0, box: 0 });
   const lastReplyTextRef = useRef<string | null>(null);
+  const firstTextRef = useRef<string | null>(null);
   const lastMessageCountRef = useRef(0);
 
   const holdBottom = useCallback((el: HTMLElement): void => {
     holdRef.current = 'bottom';
     jumpTo(el, el.scrollHeight);
+    sizesRef.current = { content: el.scrollHeight, box: el.clientHeight };
   }, []);
 
   const holdReply = useCallback(
@@ -79,6 +85,7 @@ export const useScrollBehavior = (
       jumpTo(el, top);
       // Read back: a short reply cannot scroll as far as its own top.
       replyScrollTopRef.current = el.scrollTop;
+      sizesRef.current = { content: el.scrollHeight, box: el.clientHeight };
     },
     [holdBottom],
   );
@@ -89,6 +96,12 @@ export const useScrollBehavior = (
     if (!el) return;
 
     const onScroll = () => {
+      // #2132: scene art above the text, or a panel that opens or closes under the stream, moves
+      // the position too, and this event can come before the resize observer. Not the player.
+      const resized =
+        el.scrollHeight !== sizesRef.current.content || el.clientHeight !== sizesRef.current.box;
+      sizesRef.current = { content: el.scrollHeight, box: el.clientHeight };
+      if (resized && holdRef.current === 'reply') holdReply(el);
       // The scroll that showed the newest reply is not the player leaving.
       const onReply =
         holdRef.current === 'reply' && Math.abs(el.scrollTop - replyScrollTopRef.current) <= 2;
@@ -117,7 +130,7 @@ export const useScrollBehavior = (
 
     el.addEventListener('scroll', onScroll, { passive: true });
     return () => el.removeEventListener('scroll', onScroll);
-  }, [messagesRef, hasMore, loadMore, isFetchingMore]);
+  }, [messagesRef, hasMore, loadMore, isFetchingMore, holdReply]);
 
   // A new DM reply is shown from its first line (#2132) and held there when engine lines follow
   // it. The player's own line goes to the bottom.
@@ -127,7 +140,12 @@ export const useScrollBehavior = (
     // A reply that waits on a roll is off screen (#2280); it is new when it is revealed.
     const withheld = withheldDmRollReplies(messages);
     let replyAt = messages.length - 1;
-    while (replyAt >= 0 && (messages[replyAt]?.sender !== 'dm' || withheld.has(messages[replyAt])))
+    while (
+      replyAt >= 0 &&
+      (messages[replyAt].sender !== 'dm' ||
+        withheld.has(messages[replyAt]) ||
+        isEngineRow(messages[replyAt]))
+    )
       replyAt -= 1;
     // By text, not id: a saved row replaces the live one and must not move the view again.
     const replyText = messages[replyAt]?.text ?? null;
@@ -140,15 +158,22 @@ export const useScrollBehavior = (
       replyText !== lastReplyTextRef.current &&
       !(firstView && playerSpokeSince);
     const isNewLine = messages.length > lastMessageCountRef.current;
+    // Older rows load in front; they are not lines that the player just sent.
+    const olderLoaded = !firstView && messages[0]?.text !== firstTextRef.current;
     const playerSent =
-      isNewLine && messages.slice(lastMessageCountRef.current).some((m) => m.sender === 'player');
+      isNewLine &&
+      !olderLoaded &&
+      messages.slice(lastMessageCountRef.current).some((m) => m.sender === 'player');
+    firstTextRef.current = messages[0]?.text ?? null;
     lastReplyTextRef.current = replyText;
     lastMessageCountRef.current = messages.length;
 
     if (isUserScrolledUp) {
-      // Sending a line brings the player back; anything else waits behind the pill.
-      if (!isNewLine || messages[messages.length - 1]?.sender !== 'player') return;
-      holdBottom(el);
+      // Sending a line or a roll brings the player back; anything else waits behind the pill.
+      if (!playerSent) return;
+      // The roll can reveal the reply that waited on it.
+      if (isNewReply) holdReply(el);
+      else holdBottom(el);
     } else if (isNewReply) holdReply(el);
     // A held reply keeps its first line in view; only the player's own line moves on.
     else if (!playerSent && holdRef.current === 'reply') holdReply(el);
@@ -184,6 +209,11 @@ export const useScrollBehavior = (
     });
     observer.observe(el);
     for (const child of Array.from(el.children)) observer.observe(child);
+    // A new row slides up 10 px as it fades in, so its first place was measured too low.
+    const onSettled = (): void => {
+      if (holdRef.current === 'reply') holdReply(el);
+    };
+    el.addEventListener('animationend', onSettled);
 
     let childObserver: MutationObserver | null = null;
     if (typeof MutationObserver !== 'undefined') {
@@ -198,6 +228,7 @@ export const useScrollBehavior = (
     }
 
     return () => {
+      el.removeEventListener('animationend', onSettled);
       observer.disconnect();
       childObserver?.disconnect();
     };
