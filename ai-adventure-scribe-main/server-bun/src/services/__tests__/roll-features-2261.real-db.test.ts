@@ -412,24 +412,27 @@ describeWithDb('class features inside a roll (#2261)', () => {
       })
       .where(eq(combatParticipants.id, seats.foe));
     const plain = await window();
-    await sheet('hero', {
-      class: 'Paladin',
-      level: 8,
-      charisma: 16,
-      classLevels: [
-        { className: 'Paladin', level: 6 },
-        { className: 'Barbarian', level: 2 },
-      ],
-    });
+    // The window strikes either hero, so both get the features.
+    for (const who of ['hero', 'ally'] as const) {
+      await sheet(who, {
+        class: 'Paladin',
+        level: 8,
+        charisma: 16,
+        classLevels: [
+          { className: 'Paladin', level: 6 },
+          { className: 'Barbarian', level: 2 },
+        ],
+      });
+    }
     const featured = await window();
     await db.delete(combatBossState).where(eq(combatBossState.encounterId, encounterId));
     await db
       .update(combatParticipants)
       .set({ bossMoves: null, monsterAttack: null })
       .where(eq(combatParticipants.id, seats.foe));
-    expect(plain).toMatch(/Bram (saves|fails), takes \d+ fire$/);
+    expect(plain).toMatch(/(Bram|Sera) (saves|fails), takes \d+ fire$/);
     expect(featured).toMatch(
-      /Bram (saves|fails), takes \d+ fire \(\+3 Aura of Protection; advantage: Danger Sense\)$/,
+      /(Bram|Sera) (saves|fails), takes \d+ fire \(\+3 Aura of Protection; advantage: Danger Sense\)$/,
     );
   });
 
