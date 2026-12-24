@@ -40,7 +40,8 @@ function engineLinesOfMessage(message: ChatMessage, showTargetNumbers: boolean):
 /**
  * The lines the combat tracker log shows: the engine lines the chat shows since the latest fight
  * started, latest first, at most `limit`. Earlier fights stay in the chat only (#143). A DM reply
- * held back behind its roll is not on screen in chat, so its lines are not here either. Engine lines shown ahead of the reply arrive as system rows (#2378, #2386).
+ * held back behind its roll is not on screen in chat, so its lines are not here either. Engine
+ * lines shown ahead of the reply arrive as system rows (#2378, #2386).
  */
 export function combatLogLines(
   messages: readonly ChatMessage[],
