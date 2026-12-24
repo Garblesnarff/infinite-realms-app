@@ -1,6 +1,6 @@
 import { collectEntityMentions } from './attack-pair.js';
 import { chooseHealingSpell, readDeclaredHeals } from './declared-heal.js';
-import { parseTacticalDigest } from './digest-parse.js';
+import { parseTacticalDigest, resolveDigestEntity } from './digest-parse.js';
 import { narratedCastInsteadOfWeaponAttack } from './narrated-player-cast.js';
 import {
   playerOwnWeapon,
@@ -14,7 +14,11 @@ import {
   spliceContradictingSentences,
 } from '../../../shared/narration-harm.js';
 import { isPlayerCombatHealingSpellId } from '../../../shared/player-combat-spells.js';
-import { findPlayerCombatSpellInText, getSpellById } from '../data/spellData.js';
+import {
+  findPlayerCombatSpellInText,
+  getSpellById,
+  resolveCatalogSpell,
+} from '../data/spellData.js';
 
 import type { DigestEntity, TacticalDigest } from './digest-parse.js';
 import type { PlayerAttackRead } from './player-attack-input.js';
@@ -130,6 +134,12 @@ const attackIn = (text: string, digest: TacticalDigest): PlayerAttackRead =>
     namesWeapon: (clause) => new RegExp(`\\b(?:${WEAPON_NOUN})\\b`, 'i').test(clause),
   });
 
+/** The words that `readDeclaredHeals` reads, with the hero's own spell and a companion's name. */
+function askHowToHeal(heldSpells: readonly string[], ally: DigestEntity | undefined): string {
+  const spell = getSpellById(heldSpells[0] ?? '')?.name ?? 'Cure Wounds';
+  return `Which healing spell do you cast, and on whom? For example: "I cast ${spell} on ${ally ? (ally.name ?? ally.id) : 'myself'}."`;
+}
+
 /**
  * A typed healing spell is the player's own action with the player's own target (#2271). The model
  * never casts one for the hero: a healing cast that the player's words do not declare is asked about.
@@ -147,66 +157,65 @@ export function groundPlayerDeclaredAction(
   if (!playerInput || !digest || !actor) {
     return groundPlayerDeclaredStrike(response, prompt, playerInput);
   }
+  // The model writes the hero and the spell in several spellings ("Adda", "cure_wounds").
+  const isHeroes = (action: DMCombatAction): boolean =>
+    (resolveDigestEntity(digest, action.actor_id)?.id ?? actor.id) === actor.id;
   const isModelHeal = (action: DMCombatAction): boolean =>
-    action.actor_id === actor.id &&
+    isHeroes(action) &&
     action.action_type === 'cast_spell' &&
-    isPlayerCombatHealingSpellId(action.spell_id);
-  const modelHeals = response.combat_actions.filter(isModelHeal);
-  const withoutHeals: DMResponse = modelHeals.length
+    isPlayerCombatHealingSpellId(resolveCatalogSpell(action.spell_id)?.id);
+  const hasModelHeal = response.combat_actions.some(isModelHeal);
+  const withoutHeals: DMResponse = hasModelHeal
     ? { ...response, combat_actions: response.combat_actions.filter((a) => !isModelHeal(a)) }
     : response;
 
-  const declared = readDeclaredHeals(playerInput, digest, actor);
-  const strike = groundPlayerDeclaredStrike(
-    withoutHeals,
-    prompt,
-    declared ? declared.rest : playerInput,
-    !!declared,
+  const ally = [...digest.entities.values()].find(
+    (entity) => entity.id !== actor.id && !actor.relations.has(entity.id),
   );
-  const besideStrike = !!strike?.response.combat_actions.some((a) => a.actor_id === actor.id);
-  const heals = (declared?.heals ?? []).map((heal) => ({
-    ...heal,
-    spellId:
-      heal.spellId ??
-      chooseHealingSpell(
-        heldHealingSpells,
-        actor,
-        digest.entities.get(heal.targetIds[0] ?? ''),
-        besideStrike,
-      ),
-  }));
-  if (!declared || heals.some((heal) => !heal.spellId)) {
-    return strike || !modelHeals.length
-      ? strike
-      : requestPlayerAim(response, 'If you cast a healing spell, say which one and who it is for.');
+  const askHow = (): { response: DMResponse; awaitingTarget: boolean } =>
+    requestPlayerAim(response, askHowToHeal(heldHealingSpells, ally));
+
+  const declared = readDeclaredHeals(playerInput, digest, actor);
+  // "I heal Bram" from a hero with no healing spell is the storyteller's (a potion, Lay on Hands).
+  if (!declared || (!declared.heal?.spellId && !heldHealingSpells.length)) {
+    const strike = groundPlayerDeclaredStrike(withoutHeals, prompt, playerInput);
+    return strike || !hasModelHeal ? strike : askHow();
   }
-  if (heals.some((heal) => !heal.targetIds.length)) {
-    return requestPlayerAim(response, 'Who do you heal?');
-  }
+  const { heal, rest } = declared;
+  if (!heal) return askHow();
+  if (!heal.targetIds.length) return requestPlayerAim(response, 'Who do you heal?');
+  const strike = groundPlayerDeclaredStrike(withoutHeals, prompt, rest, true);
   if (strike?.awaitingTarget) return strike;
-  if (!strike && attackIn(declared.rest, digest).declared) return requestPlayerAim(response);
-  const casts = heals.map((heal): DMCombatAction => {
-    const modelCast = modelHeals.find((action) => action.spell_id === heal.spellId);
-    return {
-      actor_id: actor.id,
-      action_type: 'cast_spell',
-      spell_id: heal.spellId,
-      slot_level: heal.slotLevel ?? modelCast?.slot_level ?? null,
-      target_ids: heal.targetIds,
-      weapon_id: null,
-      movement_feet: 0,
-    };
-  });
+  const declaresStrike = attackIn(rest, digest).declared;
+  if (!strike && declaresStrike) return requestPlayerAim(response);
+  // Words that nobody read may be the attack that the model wrote down: ask, do not drop it.
+  const isHeroesAttack = (action: DMCombatAction): boolean =>
+    isHeroes(action) && action.action_type === 'attack';
+  if (!strike && declared.hasUnread && withoutHeals.combat_actions.some(isHeroesAttack)) {
+    return askHow();
+  }
+  const spellId = chooseHealingSpell(heldHealingSpells, heal, { digest, actor }, declaresStrike);
+  if (!spellId) return askHow();
+  const cast: DMCombatAction = {
+    actor_id: actor.id,
+    action_type: 'cast_spell',
+    spell_id: spellId,
+    // No level named: the engine takes the lowest slot, never one that the model picked.
+    slot_level: heal.slotLevel,
+    target_ids: heal.targetIds,
+    weapon_id: null,
+    movement_feet: 0,
+  };
   // No attack in the player's words: an attack that the model added is not the player's. Another
   // spell that the player named (Bless) stays.
   const kept: DMResponse = strike?.response ?? {
     ...withoutHeals,
     combat_actions: withoutHeals.combat_actions.filter(
       (existing) =>
-        existing.actor_id !== actor.id ||
+        !isHeroes(existing) ||
         (existing.action_type !== 'attack' &&
           (existing.action_type !== 'cast_spell' ||
-            declared.rest
+            rest
               .toLowerCase()
               .includes(getSpellById(existing.spell_id ?? '')?.name.toLowerCase() ?? '\n'))),
     ),
@@ -214,16 +223,14 @@ export function groundPlayerDeclaredAction(
   };
   // A bonus-action spell goes before the attack, which can end the turn. A spell that needs the
   // Action keeps the player's order: the first of the two gets it.
-  const needsAction = !getSpellById(casts[0].spell_id ?? '')
-    ?.castingTime.toLowerCase()
-    .includes('bonus action');
+  const needsAction = !getSpellById(spellId)?.castingTime.toLowerCase().includes('bonus action');
   return {
     response: {
       ...kept,
       combat_actions:
         needsAction && declared.strikeFirst
-          ? [...kept.combat_actions, ...casts]
-          : [...casts, ...kept.combat_actions],
+          ? [...kept.combat_actions, cast]
+          : [cast, ...kept.combat_actions],
     },
     awaitingTarget: false,
   };
