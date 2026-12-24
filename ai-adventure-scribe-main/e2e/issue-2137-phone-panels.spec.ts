@@ -97,7 +97,7 @@ for (const { width, height } of phones) {
     test.setTimeout(180_000);
     await page.setViewportSize({ width, height });
     await openGame(page, '', true);
-    await expect(page.getByRole('button', { name: 'More' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'More', exact: true })).toBeVisible();
     const bar = page.getByTestId('combat-turn-bar');
     await bar.getByRole('button', { name: 'Map', exact: true }).click({ timeout: 120_000 });
     const sheet = page.locator('#tactical-map-sheet');
