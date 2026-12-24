@@ -20,7 +20,7 @@
  * Requires TEST_DATABASE_URL — see fixtures/real-db.ts.
  */
 import { afterAll, expect, mock, spyOn, test } from 'bun:test';
-import { eq, sql as drizzleSql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { Elysia } from 'elysia';
 
 import {
@@ -32,6 +32,7 @@ import {
   testId,
 } from './fixtures/real-db.js';
 import {
+  aiUsage,
   campaigns,
   characters,
   combatEncounters,
@@ -159,7 +160,7 @@ describeWithDb('tactical context delivery (#849)', () => {
 
   afterAll(async () => {
     if (!hasRealDb) return;
-    await database.execute(drizzleSql`DELETE FROM ai_usage WHERE user_id = ${userId}`);
+    await database.delete(aiUsage).where(eq(aiUsage.userId, userId));
     for (const id of sessionIds) await database.delete(gameSessions).where(eq(gameSessions.id, id));
     for (const id of characterIds) await database.delete(characters).where(eq(characters.id, id));
     for (const id of campaignIds) await database.delete(campaigns).where(eq(campaigns.id, id));
