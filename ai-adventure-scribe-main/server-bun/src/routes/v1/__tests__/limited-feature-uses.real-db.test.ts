@@ -173,6 +173,9 @@ describeWithDb('limited class features are counted, never unlimited (#1225)', ()
   const longRest = (characterId: string) =>
     api(`/v1/rest/characters/${characterId}/long`, 'POST', {});
 
+  const shortRest = (characterId: string) =>
+    api(`/v1/rest/characters/${characterId}/short`, 'POST', {});
+
   /** The spell-slot row for a level, or null when no row has been derived yet. */
   const slotRow = async (characterId: string, spellLevel: number) => {
     const [row] = await db
@@ -680,8 +683,18 @@ describeWithDb('limited class features are counted, never unlimited (#1225)', ()
       acquiredAtLevel: 1,
     });
 
+    // #2261: a use now brings a slot back, so it needs a spent slot and a short rest.
+    const spendSlotAndRest = async () => {
+      await db
+        .update(characterSpellSlots)
+        .set({ usedSlots: 1 })
+        .where(eq(characterSpellSlots.characterId, wizardId));
+      expect((await shortRest(wizardId)).status).toBe(200);
+    };
+    await spendSlotAndRest();
     expect((await use(wizardId, row.id)).body.usesRemaining).toBe(0);
     expect((await rest(wizardId, 'short')).status).toBe(200);
+    await spendSlotAndRest();
     const afterShort = await use(wizardId, row.id);
     expect(afterShort.status).toBe(400);
     expect(afterShort.body.message).toBe('No uses remaining for Arcane Recovery');

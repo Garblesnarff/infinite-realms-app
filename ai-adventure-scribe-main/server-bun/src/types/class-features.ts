@@ -179,6 +179,8 @@ export interface AvailableSubclasses {
 export interface CharacterFeaturesWithUsage {
   features: CharacterFeature[];
   usesRemaining: Record<string, number>;
+  /** #2261: why Arcane or Natural Recovery cannot be used now, or null. Only for its owners. */
+  slotRecoveryBlocked?: string | null;
 }
 
 /**

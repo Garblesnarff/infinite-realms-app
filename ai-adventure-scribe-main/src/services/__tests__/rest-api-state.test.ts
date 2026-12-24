@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { longRestInGameBody } from '../../../shared/test-fixtures/rest-bodies';
 import {
   applyRestResultToCharacter,
   applyRestResultToCombatParticipant,
@@ -307,6 +308,21 @@ describe('rest API state application', () => {
       expect(url).toContain('/v1/rest/characters/char-1/short');
       expect(init.method).toBe('POST');
       expect(JSON.parse(init.body as string)).toEqual({ hitDiceToSpend: 2 });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('#2261: a long rest in a game sends the game', async () => {
+    (restApi.longRest as unknown as { mockRestore?: () => void }).mockRestore?.();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue({ ok: true, json: () => Promise.resolve(serverShortRest) });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      await restApi.longRest('char-1', 'session-1');
+      const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(JSON.parse(init.body as string)).toEqual(longRestInGameBody('session-1'));
     } finally {
       vi.unstubAllGlobals();
     }

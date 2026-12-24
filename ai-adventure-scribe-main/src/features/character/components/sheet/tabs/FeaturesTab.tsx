@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { Users, Zap, BookOpen } from 'lucide-react';
-import React from 'react';
+import React, { useEffect } from 'react';
 
 import { FeatureCategoryCard } from './FeatureCategoryCard';
 import { FeaturesProficienciesCard } from './FeaturesProficienciesCard';
+import { SlotRecoveryPanel } from './SlotRecoveryPanel';
 import { VariableSpendPanel } from './VariableSpendPanel';
 import ClassFeatureTracker from '../sections/ClassFeatureTracker';
 import FightingStylesDisplay from '../sections/FightingStylesDisplay';
@@ -45,11 +46,18 @@ const FeaturesTab: React.FC<FeaturesTabProps> = ({ character, onUpdate, onServer
   const racialTraits = [
     ...new Set([...(character.race?.traits ?? []), ...(character.subrace?.traits ?? [])]),
   ];
-  const { data: classFeatures } = useQuery({
+  const { data: classFeatures, refetch } = useQuery({
     queryKey: ['class-features', character.id],
     queryFn: () => getCharacterClassFeatures(character.id ?? ''),
     enabled: Boolean(character.id),
+    // #2261: a rest or a cast in the chat changes what the hero can use, also with the tab closed.
+    refetchOnMount: 'always',
   });
+  useEffect(() => {
+    const reload = (): void => void refetch();
+    window.addEventListener('character-state-updated', reload);
+    return () => window.removeEventListener('character-state-updated', reload);
+  }, [refetch]);
   const subclassFeatures: Feature[] = (classFeatures?.features ?? []).flatMap((row) => {
     const feature = row.feature;
     if (!feature?.subclassName) return [];
@@ -116,6 +124,15 @@ const FeaturesTab: React.FC<FeaturesTabProps> = ({ character, onUpdate, onServer
         character={character}
         onUpdate={onUpdate}
         onServerStateChanged={onServerStateChanged}
+      />
+
+      <SlotRecoveryPanel
+        character={character}
+        rows={classFeatures?.features ?? []}
+        blocked={classFeatures?.slotRecoveryBlocked ?? null}
+        onRecovered={() => {
+          void onUpdate(character);
+        }}
       />
 
       {/* #1233: Divine Smite, Metamagic and Flexible Casting spend through the use route */}

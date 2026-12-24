@@ -13,6 +13,8 @@ import { CombatHPService } from '../combat-hp-service.js';
 vi.mock('../character-vitals-service.js', () => ({
   CharacterVitalsService: { heal: vi.fn() },
 }));
+// The guard against a rest in a fight is proved on a real database (slot-recovery-2261).
+vi.mock('../rest/rest-fight-guard.js', () => ({ restBlockedByFight: vi.fn(async () => null) }));
 vi.mock('../combat-hp-service.js', () => ({
   CombatHPService: { healDamage: vi.fn() },
 }));
@@ -325,6 +327,7 @@ describe('RestService Security', () => {
           }),
         });
 
+        // The fight stands open in another game than the one the hero rests in.
         await RestService.takeLongRest(mockCharacterId, mockUserId);
 
         // The sheet is healed through CharacterVitalsService (vitalState,
@@ -385,14 +388,12 @@ describe('RestService Security', () => {
       });
       (db.query.characterHitDice.findMany as any).mockResolvedValue([]);
       mockRestEventInsert();
-      const getSpy = vi
-        .spyOn(SpellSlotsService, 'getCharacterSpellSlots')
-        .mockResolvedValue({
-          characterId: mockCharacterId,
-          slots: tableRowsAllSpent,
-          totalAvailableSlots: 4,
-          totalUsedSlots: 4,
-        } as any);
+      const getSpy = vi.spyOn(SpellSlotsService, 'getCharacterSpellSlots').mockResolvedValue({
+        characterId: mockCharacterId,
+        slots: tableRowsAllSpent,
+        totalAvailableSlots: 4,
+        totalUsedSlots: 4,
+      } as any);
 
       const result = await RestService.takeShortRest(mockCharacterId, mockUserId);
       getSpy.mockRestore();
@@ -432,21 +433,17 @@ describe('RestService Security', () => {
           where: vi.fn(() => ({ limit: vi.fn().mockResolvedValue([]) })),
         })),
       });
-      const restoreSpy = vi
-        .spyOn(SpellSlotsService, 'restoreSpellSlots')
-        .mockResolvedValue({
-          characterId: mockCharacterId,
-          slotsRestored: [{ level: 1, restoredAmount: 4 }],
-          totalRestored: 4,
-        } as any);
-      const getSpy = vi
-        .spyOn(SpellSlotsService, 'getCharacterSpellSlots')
-        .mockResolvedValue({
-          characterId: mockCharacterId,
-          slots: tableRowsRestored,
-          totalAvailableSlots: 4,
-          totalUsedSlots: 0,
-        } as any);
+      const restoreSpy = vi.spyOn(SpellSlotsService, 'restoreSpellSlots').mockResolvedValue({
+        characterId: mockCharacterId,
+        slotsRestored: [{ level: 1, restoredAmount: 4 }],
+        totalRestored: 4,
+      } as any);
+      const getSpy = vi.spyOn(SpellSlotsService, 'getCharacterSpellSlots').mockResolvedValue({
+        characterId: mockCharacterId,
+        slots: tableRowsRestored,
+        totalAvailableSlots: 4,
+        totalUsedSlots: 0,
+      } as any);
       const setCalls: any[] = [];
       const updateMock = db.update as any;
       const updateImpl = updateMock.getMockImplementation();

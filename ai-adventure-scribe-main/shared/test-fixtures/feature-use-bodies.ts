@@ -28,3 +28,6 @@ export const flexibleCastingCreateUseBody = { option: '2' };
  * (class-feature-usage-service.ts). Outside a session the body is `divineSmiteUseBody`.
  */
 export const divineSmiteInSessionUseBody = { slotLevel: 1, sessionId: 'session-1' };
+
+/** #2261: a level-5 Wizard brings back a 2nd-level and a 1st-level slot with Arcane Recovery. */
+export const arcaneRecoveryUseBody = { option: '2+1' };
