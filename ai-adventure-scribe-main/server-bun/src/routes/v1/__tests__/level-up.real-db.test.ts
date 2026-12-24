@@ -815,6 +815,7 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
       [{ spellIds: await idsOf('Sleep') }, 'in the book'],
       [{ spellIds: await idsOf('Ray of Frost') }, 'a cantrip'],
       [{ spellIds: [shield, shield] }, 'the same two times'],
+      [{ spellIds: await idsOf('Shield', 'Magic Missile', 'Thunderwave') }, 'more than owed'],
       [{ spellIds: ["'; drop table spells; --"] }, 'not an id'],
       [{ spellIds: [] }, 'empty'],
       [{ kind: 'cantrips' }, 'no cantrip owed'],
