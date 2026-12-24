@@ -54,11 +54,13 @@ export function repairReply(input: unknown, responseSchema: Schema): ReplyRepair
       const property = Object.prototype.hasOwnProperty.call(properties, key)
         ? properties[key]
         : undefined;
-      if (!isObject(property)) {
+      const at = `${path}/${key}`;
+      // #782: a map action's "null" stays as sent. Its one loose item schema would let the
+      // repair turn a refused move into an accepted one with no square, and the reverse.
+      if (!isObject(property) || at === '/map_actions') {
         out[key] = child;
         continue;
       }
-      const at = `${path}/${key}`;
       const { nullable } = unwrap(property);
       if (isNullText(child) && (nullable || !required.includes(key))) {
         count(at);
@@ -91,7 +93,11 @@ export function repairReply(input: unknown, responseSchema: Schema): ReplyRepair
   const scene = reply.scene_spec;
   const environments = environmentValues(responseSchema);
   if (isObject(scene) && typeof scene.environment === 'string' && environments.length > 0) {
-    if (!environments.includes(scene.environment)) {
+    const known = scene.environment.trim().toLowerCase();
+    if (known !== scene.environment && environments.includes(known)) {
+      scene.environment = known;
+      count('/scene_spec/environment');
+    } else if (!environments.includes(scene.environment)) {
       scene.environment = environments[0];
       clearEnvironment = true;
       count('/scene_spec/environment');

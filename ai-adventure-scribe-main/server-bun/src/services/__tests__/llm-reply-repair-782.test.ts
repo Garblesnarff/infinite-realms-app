@@ -9,7 +9,7 @@ import {
   UNKNOWN_ENUM_FAULT,
 } from '../../../../shared/test-fixtures/dm-reply-faults.js';
 import { logger } from '../../lib/logger.js';
-import { dmResponseSchema } from '../dm/dm-response-schema.js';
+import { dmResponseSchema, parseDmResponse } from '../dm/dm-response-schema.js';
 import { LLMProviderService, validateToolReplyText } from '../llm-provider-service.js';
 
 const realFetch = globalThis.fetch;
@@ -123,5 +123,36 @@ describe('DM reply repairs (#782)', () => {
         validateToolReplyText(JSON.stringify({ ...VALID, ...fault }), dmResponseSchema),
       ).toThrow(/does not match schema/);
     }
+  });
+
+  const check = (map_actions: unknown[]) =>
+    JSON.parse(validateToolReplyText(JSON.stringify({ ...VALID, map_actions }), dmResponseSchema));
+
+  it('leaves map actions as sent, so a move is accepted or refused as before', () => {
+    // Refused by the schema, as on main: no move without a square.
+    for (const bad of [
+      { action: 'move', entityId: 'a', x: 'null', y: 'null' },
+      { action: 'forced_move', target: 'a', mode: 'null' },
+    ]) {
+      expect(() => check([bad])).toThrow(/does not match schema/);
+    }
+    // Accepted by the schema and the route's parser, as on main, with its legal move.
+    const batch = [
+      { action: 'forced_move', target: 'null', mode: 'shove' },
+      { action: 'move', entityId: 'b', x: 2, y: 3 },
+    ];
+    const reply = check(batch);
+    expect(reply.map_actions).toEqual(batch);
+    expect(parseDmResponse(reply).success).toBe(true);
+  });
+
+  it('reads an environment that differs only in case as the known value', () => {
+    const reply = JSON.parse(
+      validateToolReplyText(
+        JSON.stringify({ ...VALID, scene_spec: { environment: ' Cave ', seed: null } }),
+        dmResponseSchema,
+      ),
+    );
+    expect(reply.scene_spec.environment).toBe('cave');
   });
 });
