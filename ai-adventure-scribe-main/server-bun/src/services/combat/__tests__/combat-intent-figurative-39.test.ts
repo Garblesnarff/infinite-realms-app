@@ -107,3 +107,67 @@ describe('a real attack is never lost to the figurative guard (#39)', () => {
     });
   });
 });
+
+describe('an idiom never hides a real attack in the same message (#39)', () => {
+  it.each([
+    // The filler before the idiom's noun is an object, not an adjective.
+    'I strike the guard with the mace of truth',
+    'I strike the guard with the Sword of Truth',
+    'I hit the guard with the book of facts',
+    'I hit the guard with a scroll of truth',
+    'I hit the guard with the relic called Truth',
+    'I hit the guard with the hammer Truth',
+    // The attack comes after the idiom, or before it.
+    'I shoot the guard a look and shoot him',
+    'I shoot the guard a look, then shoot her',
+    'I shoot the guard a look and kick his knee',
+    'I shoot the guard a look and slit her throat',
+    'I shoot the guard a look and then lunge at his chest',
+    'I shoot the guard a dirty look before punching her',
+    'I shoot the guard a look while drawing my sword',
+    'I shoot the guard a look. Then I stab them.',
+    "I shoot the guard a look and don't hesitate to stab him",
+    'I throw a dirty look at the guard and swing my sword at him',
+    'I throw a dirty look at the guard, then swing my sword at her',
+    'I throw a look at the guard before stabbing him',
+    'I throw a look at the guard and go for his throat',
+    'I attack the guard with a question and my sword',
+    'I attack the guard with a question and then his own dagger',
+    'I attack the guard with a question and a chair',
+    'I hit the guard with a compliment, then a bottle',
+    'I shoot the guard a look and snap his neck',
+    'I shoot the guard a look with my crossbow',
+    // Verbs that are on no list: what is done to the creature is an attack unless it is peaceful.
+    'I shoot the guard a look and gore him',
+    'I shoot the guard a look and then lay into her',
+    'I throw a look at the guard before opening his throat',
+    'I hit the guard with a question about the journal before striking him',
+    'I strike the guard as odd and gut him',
+    "I kick the guard's argument apart and take him down",
+    'I lunge with my spear and shoot the guard a look',
+  ])('%s', (input) => {
+    expect(detectDeclaredAttack(input, roster)).toMatchObject({ actorName: 'Guard' });
+    expect(detectDeclaredAttack(input, [{ name: 'Guard' }])).toMatchObject({ actorName: 'Guard' });
+  });
+
+  it('a later pronoun means the creature the idiom names, with the verb and weapon of the attack', () => {
+    expect(
+      detectDeclaredAttack('I throw a dirty look at the guard and swing my sword at him', roster),
+    ).toMatchObject({ verb: 'swing', weaponName: 'sword', actorName: 'Guard' });
+  });
+
+  it.each([
+    'I shoot the guard a look and hit him with a question',
+    'I shoot the guard a look and walk past him',
+    'I shoot the guard a piercing look, then ask him about the journal',
+    'I hit the guard with a question: "Who attacked you with that sword?"',
+    'I hit the guard with a question about the journal',
+    'I walk up to the guard and shoot him a dirty look',
+    'I shoot the guard a look and wait for his answer',
+    'I shoot the guard a look as he walks past',
+    'I shoot the guard a look and leave the room',
+    'I shoot the guard a look and say “strike me and see”',
+  ])('still no attack: %s', (input) => {
+    expect(detectDeclaredAttack(input, roster)).toBeNull();
+  });
+});
