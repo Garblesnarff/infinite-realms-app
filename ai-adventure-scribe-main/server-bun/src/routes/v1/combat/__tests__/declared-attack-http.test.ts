@@ -124,6 +124,17 @@ describe('POST /v1/combat/sessions/:sessionId/declared-attack', () => {
     });
   });
 
+  // #39: the popup must not open for an idiom; the DM is called as for any other line.
+  it.each([
+    'i shoot the professor a dirty look',
+    "i kick the professor's argument apart",
+    'i hit the professor with a question',
+  ])('offers no combat entry for a figure of speech: %s', async (playerInput) => {
+    const response = await post({ ...declaredAttackCheckBody, playerInput });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ pending: null });
+  });
+
   it.each([
     'I grab the Professor',
     'I draw my sword on the Professor',

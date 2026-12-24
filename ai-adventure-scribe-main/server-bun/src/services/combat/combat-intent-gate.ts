@@ -540,6 +540,70 @@ const HELPING_PURPOSE =
 const isHelpingPurpose = (clause: string): boolean =>
   HELPING_PURPOSE.test(clause.replace(/[’‘]/g, "'"));
 
+/** Things an idiom "shoots", "kicks" or "hits with" (#39). A smile is only ever shot or thrown. */
+const LOOK = '(?:look|glance|glare|stare|smile|grin|smirk|wink|scowl|frown|sneer)s?';
+const IDEA = '(?:argument|theory|reasoning|logic|claim|idea|excuse|alibi)s?';
+const WORDS = '(?:questions?|compliments?|riddles?|facts?|truth|news|accusations?)';
+const SEEMING =
+  '(?:odd|strange|weird|suspicious|honest|dishonest|trustworthy|rude|friendly|dangerous|harmless|foolish|familiar)';
+
+/**
+ * The known idioms in which an attack verb hurts no one (#39). `actor` has to be the creature the
+ * clause resolved to and nothing more, so "shoot the guard giving me a dirty look" stays an attack.
+ * The list is short on purpose: a phrase that is not on it is still an attack.
+ */
+const FIGURATIVE_PATTERNS: readonly RegExp[] = [
+  // "shoot the professor a dirty look"
+  new RegExp(`^shoot\\s+(?<actor>.+?)\\s+(?:a|an|another)\\s+(?:[\\w-]+\\s+){0,2}${LOOK}\\b`, 'i'),
+  // "shoot a glance at the professor", "fire a question at him"
+  new RegExp(
+    `^(?:shoot|throw|fire|hurl|launch)\\s+(?:a|an|another)\\s+(?:[\\w-]+\\s+){0,2}(?:${LOOK}|${WORDS})\\s+at\\s`,
+    'i',
+  ),
+  // "kick the professor's argument apart"
+  new RegExp(
+    `^[a-z]+\\s+(?<actor>.+?)(?:'s|(?<=s)')\\s+${IDEA}(?:\\s+(?:apart|down|to\\s+(?:pieces|shreds|bits)))?$`,
+    'i',
+  ),
+  // "hit the professor with a question"
+  new RegExp(
+    `^(?:hit|strike|attack)\\s+(?<actor>.+?)\\s+with\\s+(?:a|an|another|some|the)\\s+(?:[\\w-]+\\s+){0,2}${WORDS}(?:\\s+about\\s+.+)?$`,
+    'i',
+  ),
+  // "strike the professor as odd"
+  new RegExp(
+    `^strike\\s+(?<actor>.+?)\\s+as\\s+(?:(?:very|rather|quite|too)\\s+)?${SEEMING}$`,
+    'i',
+  ),
+];
+
+/** The phrase is the resolved creature itself: its name, a pronoun or a title, one adjective at most. */
+const namesOnly = (phrase: string, actorName: string): boolean => {
+  const phraseWords = actorWords(phrase);
+  if (
+    phraseWords.length === 1 &&
+    (PRONOUN_TARGETS.has(phraseWords[0]) || HONORIFIC_WORDS.has(phraseWords[0]))
+  )
+    return true;
+  const nameWords = new Set(actorWords(actorName));
+  return (
+    nameWords.has(phraseWords[phraseWords.length - 1]) &&
+    phraseWords.slice(1).every((word) => nameWords.has(word))
+  );
+};
+
+const isFigurativeAttack = (rawClause: string, attack: DeclaredAttack): boolean => {
+  const clause = stripLeadingPlayerIntent(
+    stripTrailingPunctuation(rawClause.trim().replace(/[’‘]/g, "'")),
+  );
+  return FIGURATIVE_PATTERNS.some((pattern) => {
+    const match = pattern.exec(clause);
+    if (!match) return false;
+    const actor = match.groups?.actor;
+    return actor === undefined || namesOnly(actor, attack.actorName);
+  });
+};
+
 const resolveClauseAttack = (
   rawClause: string,
   actors: readonly CombatIntentActor[],
@@ -628,6 +692,7 @@ export function detectDeclaredAttack(
   const clauses = splitIntoClauses(withoutSheetSpellTag(playerInput).trim().replace(/\s+/g, ' '));
   let declaredAttack: DeclaredAttack | null = null;
   let previousApproachTarget: CombatIntentActor | null = null;
+  let figurativeVerb: string | null = null;
   for (const clause of clauses) {
     if (isCombatDeescalationSpeech(clause)) continue;
     previousApproachTarget = resolveApproachTarget(clause, actors) ?? previousApproachTarget;
@@ -637,7 +702,18 @@ export function detectDeclaredAttack(
       antecedentGiven,
     });
     if (match && helpingGrab && (match.verb === 'grab' || match.verb === 'shove')) continue;
+    if (match && isFigurativeAttack(clause, match)) {
+      figurativeVerb = match.verb;
+      continue;
+    }
     if (match) declaredAttack = match;
+  }
+  if (!declaredAttack && figurativeVerb) {
+    logger.info({
+      msg: 'COMBAT_INTENT_NO_DECLARATION',
+      reason: 'figurative',
+      verb: figurativeVerb,
+    });
   }
   return declaredAttack;
 }
