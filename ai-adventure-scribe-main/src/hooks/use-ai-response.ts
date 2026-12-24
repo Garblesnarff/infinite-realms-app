@@ -1,6 +1,8 @@
 // External/SDK Imports
 import { useRef, useCallback, useEffect, useState } from 'react';
 
+import { formatCombatEndLine } from '../../shared/combat-outcome-transcript';
+
 import type { SceneSpec } from '../../../server-bun/src/tactical/types';
 import type { LocalNotice } from '@/hooks/ai/types';
 import type { TurnPhaseReporter } from '@/infrastructure/api/rest-client';
@@ -57,6 +59,10 @@ import {
   optionList,
 } from '@/services/ai/sheet-option-filter';
 import { AIService, isRollOutcomeStale } from '@/services/ai-service';
+import {
+  endedReasonFromResult,
+  endingHasOwnScreen,
+} from '@/services/combat/combat-action-boundary';
 import { executeAuthoritativeCombatIntent } from '@/services/combat/combat-action-executor';
 import { playerInputOriginOf } from '@/services/combat/combat-action-origin';
 import { consumeCombatEntryTypedAnswer } from '@/services/combat/combat-entry-confirmation-bridge';
@@ -699,11 +705,12 @@ export const useAIResponse = (): {
           activeEncounter.currentTurnParticipantId === endTurnPlayer.id &&
           isTypedEndTurn(latestMessage.text)
         ) {
-          await executeAuthoritativeCombatIntent(activeEncounter.id, {
+          const endTurn = await executeAuthoritativeCombatIntent(activeEncounter.id, {
             type: 'end_turn',
             actorId: endTurnPlayer.id,
             actionId: crypto.randomUUID(),
           });
+          const endedReason = endedReasonFromResult(endTurn);
           await rejectWhenAborted(refreshCombatState(signal), signal);
           setCombatTurnUiState(
             combatTurnUiStateForEncounter(activeEncounter, isInCombat, characterId),
@@ -712,7 +719,14 @@ export const useAIResponse = (): {
             text: '',
             sender: 'dm',
             timestamp: new Date().toISOString(),
-            context: { emotion: 'neutral', intent: 'response' },
+            context: {
+              emotion: 'neutral',
+              intent: 'response',
+              // #2178: a creature's turn ended the fight, and this turn asks the DM nothing.
+              ...(endedReason && !endingHasOwnScreen(endedReason)
+                ? { fightEndLine: formatCombatEndLine(endedReason) }
+                : {}),
+            },
           };
         }
 

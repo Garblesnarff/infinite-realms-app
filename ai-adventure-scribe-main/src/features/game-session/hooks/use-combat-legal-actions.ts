@@ -17,6 +17,7 @@ import { executeAoECombatAction as sendAoECombatAction } from '@/services/combat
 import {
   combatBoundaryFromResult,
   endedReasonFromResult,
+  endingHasOwnScreen,
   resultCarriesPersistedPlayerRow,
 } from '@/services/combat/combat-action-boundary';
 import {
@@ -180,12 +181,6 @@ async function sendEngineNotice(
   }
 }
 
-/** A lost fight has its own end screen, which tells the end. */
-const ENDINGS_WITH_OWN_SCREEN: ReadonlySet<string> = new Set([
-  'party_defeated',
-  'death_save_failed',
-]);
-
 /**
  * #2133: any call an action makes can end the fight: the blow, the flee, or a creature's turn after
  * it. Wraps the calls, notes the first ending, and announces it once with the engine's end line.
@@ -207,7 +202,7 @@ function createFightEndWatch(onFightEnded: ((endLine: string) => void) | undefin
       return value;
     },
     announce: () => {
-      if (!reason || ENDINGS_WITH_OWN_SCREEN.has(reason)) return;
+      if (!reason || endingHasOwnScreen(reason)) return;
       const endLine = formatCombatEndLine(reason);
       reason = null;
       if (endLine) onFightEnded?.(endLine);
