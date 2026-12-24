@@ -344,6 +344,13 @@
       "when": 1798086000000,
       "tag": "0050_premade_levels_academy_jersey_2083",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1798137219114,
+      "tag": "0051_character_level_choices",
+      "breakpoints": true
     }
   ]
 }

@@ -8,11 +8,13 @@
  * Requires TEST_DATABASE_URL or DATABASE_URL — see fixtures/real-db.ts.
  */
 import { afterAll, beforeAll, expect, it, mock } from 'bun:test';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 
 import {
   campaigns,
+  characterEquipment,
   characterFeatures,
+  characterLevelChoices,
   characters,
   characterSpellSlots,
   characterStats,
@@ -22,6 +24,7 @@ import {
   gameSessions,
   levelProgression,
 } from '../../../../../db/schema/index';
+import { ABILITY_SCORE_CHOICE_BODY } from '../../../../../shared/test-fixtures/level-choice';
 import { LEVEL_UP_BODY } from '../../../../../shared/test-fixtures/level-up';
 import {
   closeRealDb,
@@ -52,6 +55,7 @@ if (hasRealDb) {
 describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
   const db = hasRealDb ? realDb() : (null as never);
   let request: (path: string, body: unknown) => Promise<Response>;
+  let get: (path: string) => Promise<Response>;
 
   beforeAll(async () => {
     userId = testId('level-up-user');
@@ -61,6 +65,7 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
       const { charactersRoutes } = await import('../characters.js');
       return createRequestPipelineApp().use(charactersRoutes);
     });
+    get = (path) => app.handle(new Request(`http://localhost${path}`));
     request = (path, body) =>
       app.handle(
         new Request(`http://localhost${path}`, {
@@ -257,5 +262,193 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     userId = owner;
     expect(other.status).toBe(404);
     expect((await read(id)).level).toBe(4);
+  });
+
+  // ---- #2232: the choices a level gives ----
+
+  const choicesPath = (id: string) => `/v1/characters/${id}/level-choices`;
+  const choose = (id: string, body: unknown = ABILITY_SCORE_CHOICE_BODY) =>
+    request(choicesPath(id), body);
+  const owedBy = async (id: string) => {
+    const response = await get(choicesPath(id));
+    expect(response.status, await response.clone().text()).toBe(200);
+    const { owed } = (await response.json()) as { owed: { kind: string; level: number }[] };
+    return owed.map((entry) => `${entry.kind} ${entry.level}`);
+  };
+  const levelTo = async (id: string, level: number) => {
+    await setXp(id, 355000);
+    while ((await read(id)).level < level) expect((await press(id)).status).toBe(200);
+  };
+  const statsOf = async (id: string) =>
+    (await db.select().from(characterStats).where(eq(characterStats.characterId, id)))[0];
+
+  it('owes what the levels taken in play gave, and not what the starting scores include', async () => {
+    const { id } = await createHero('Fighter', 4);
+    // Level 4 is in the starting scores of a hero made at level 4.
+    expect(await owedBy(id)).toEqual(['subclass 3']);
+    await levelTo(id, 8);
+    expect(await owedBy(id)).toEqual(['subclass 3', 'ability-score 6', 'ability-score 8']);
+    expect((await choose(id)).status).toBe(422);
+  });
+
+  it('+2 Constitution gives hit points for every level, keeps rolled ones, and is taken once', async () => {
+    const { id } = await createHero('Fighter', 1);
+    await levelTo(id, 5);
+    // Four hit points above the average, as earlier rolls leave them.
+    await db
+      .update(characterStats)
+      .set({ maxHitPoints: 58, currentHitPoints: 20 })
+      .where(eq(characterStats.characterId, id));
+
+    const statuses = (await Promise.all([choose(id), choose(id)])).map((r) => r.status);
+    expect(statuses.sort()).toEqual([200, 422]);
+    const stats = await statsOf(id);
+    // CON 16 → 18 is +1 for each of 5 levels.
+    expect([stats.constitution, stats.maxHitPoints, stats.currentHitPoints]).toEqual([18, 63, 25]);
+    expect(await owedBy(id)).toEqual(['subclass 3']);
+    const [row] = await db
+      .select()
+      .from(characterLevelChoices)
+      .where(eq(characterLevelChoices.characterId, id));
+    expect([row.className, row.classLevel, row.choice]).toEqual([
+      'Fighter',
+      4,
+      { constitution: 2 },
+    ]);
+
+    // A hero at 0 hit points does not wake up.
+    const { id: downed } = await createHero('Fighter', 1);
+    await levelTo(downed, 4);
+    await db
+      .update(characterStats)
+      .set({ currentHitPoints: 0 })
+      .where(eq(characterStats.characterId, downed));
+    expect((await choose(downed)).status).toBe(200);
+    expect((await statsOf(downed)).currentHitPoints).toBe(0);
+  });
+
+  it('armour class follows the raised scores, with and without armour', async () => {
+    const { id: monk } = await createHero('Monk', 1);
+    await levelTo(monk, 4);
+    // DEX 12, WIS 16: 10 + 1 + 3.
+    expect((await statsOf(monk)).armorClass).toBe(14);
+    const raised = await choose(monk, {
+      ...ABILITY_SCORE_CHOICE_BODY,
+      increases: { dexterity: 2 },
+    });
+    expect(raised.status, await raised.clone().text()).toBe(200);
+    expect(await raised.json()).toEqual({
+      hitPointsGained: 0,
+      owed: [{ kind: 'subclass', level: 3 }],
+    });
+    expect((await statsOf(monk)).armorClass).toBe(15);
+
+    const { id: fighter } = await createHero('Fighter', 1);
+    await db
+      .insert(characterEquipment)
+      .values({ characterId: fighter, itemName: 'Chain Mail', itemType: 'armor', equipped: true });
+    await levelTo(fighter, 4);
+    await choose(fighter, { ...ABILITY_SCORE_CHOICE_BODY, increases: { dexterity: 2 } });
+    expect((await statsOf(fighter)).armorClass).toBe(16);
+  });
+
+  it('refuses what the hero does not owe or may not take, and changes nothing', async () => {
+    const { id, campaignId } = await createHero('Fighter', 1);
+    await levelTo(id, 4);
+    await db.update(characterStats).set({ strength: 19 }).where(eq(characterStats.characterId, id));
+    const before = await statsOf(id);
+    const body = ABILITY_SCORE_CHOICE_BODY;
+    const refused: [string, unknown][] = [
+      ['a level not reached', { ...body, level: 6 }],
+      ['a level that gives none', { ...body, level: 3 }],
+      ['above 20', { ...body, increases: { strength: 2 } }],
+      ['+3', { ...body, increases: { constitution: 3 } }],
+      ['+3 and -1', { ...body, increases: { constitution: 3, charisma: -1 } }],
+      ['three scores', { ...body, increases: { constitution: 1, wisdom: 1, charisma: 1 } }],
+      ['nothing', { ...body, increases: {} }],
+      ['half a point', { ...body, increases: { constitution: 1.5, wisdom: 0.5 } }],
+      ['a number as text', { ...body, increases: { constitution: 'two' } }],
+      ['a score that is not an ability', { ...body, increases: { maxHitPoints: 2 } }],
+      ['an unknown kind', { ...body, kind: 'feat' }],
+    ];
+    for (const [name, bad] of refused) {
+      expect((await choose(id, bad)).status, name).toBe(422);
+    }
+
+    const owner = userId;
+    userId = testId('someone-else');
+    expect((await choose(id)).status).toBe(404);
+    expect((await get(choicesPath(id))).status).toBe(404);
+    userId = owner;
+
+    const [session] = await db
+      .insert(gameSessions)
+      .values({ campaignId, characterId: id, sessionNumber: 1, status: 'active' })
+      .returning({ id: gameSessions.id });
+    const [encounter] = await db
+      .insert(combatEncounters)
+      .values({ sessionId: session.id, status: 'active', currentRound: 1, currentTurnOrder: 0 })
+      .returning({ id: combatEncounters.id });
+    await db.insert(combatParticipants).values({
+      encounterId: encounter.id,
+      characterId: id,
+      name: 'Hero',
+      participantType: 'player',
+      turnOrder: 0,
+      initiative: 10,
+      armorClass: 15,
+      maxHp: 44,
+      speed: 25,
+    });
+    expect((await choose(id)).status).toBe(422);
+
+    expect(await statsOf(id)).toEqual(before);
+    expect(await owedBy(id)).toEqual(['subclass 3', 'ability-score 4']);
+  });
+
+  it('migration 0051 gives an older hero its owed choices, and a premade no free ones', async () => {
+    const { readFileSync } = await import('node:fs');
+    const file = readFileSync(
+      new URL('../../../../../db/migrations/0051_character_level_choices.sql', import.meta.url),
+      'utf8',
+    );
+    const backfill = file.slice(file.indexOf('INSERT INTO "character_level_choices"'));
+
+    // Made at 4 and levelled to 6; made at 1 and levelled to 4; made at 8 by code that granted no
+    // features (a premade, then a wizard hero whose level was typed in).
+    const { id: premade } = await createHero('Fighter', 4);
+    const { id: wizardMade } = await createHero('Rogue', 1);
+    const { id: oldPremade } = await createHero('Rogue', 8);
+    const { id: typedLevel } = await createHero('Rogue', 8);
+    const ids = [premade, wizardMade, oldPremade, typedLevel];
+    // The heroes are a day old; the levels are taken now.
+    for (const id of ids) {
+      await db.execute(
+        sql`UPDATE characters SET created_at = created_at - interval '1 day' WHERE id = ${id}`,
+      );
+      await db.execute(
+        sql`UPDATE character_features SET created_at = created_at - interval '1 day' WHERE character_id = ${id}`,
+      );
+    }
+    await levelTo(premade, 6);
+    await levelTo(wizardMade, 4);
+    for (const id of [oldPremade, typedLevel]) {
+      await db.delete(characterFeatures).where(eq(characterFeatures.characterId, id));
+    }
+    await db.update(characters).set({ origin: 'starter' }).where(eq(characters.id, oldPremade));
+    // An import has no features from creation, then a level-up gave level 10.
+    await levelTo(oldPremade, 10);
+    for (const id of ids) {
+      await db.delete(characterLevelChoices).where(eq(characterLevelChoices.characterId, id));
+    }
+
+    await db.execute(sql.raw(backfill));
+    await db.execute(sql.raw(backfill));
+    const scoresOwed = async (id: string) =>
+      (await owedBy(id)).filter((entry) => entry.startsWith('ability-score'));
+    expect(await scoresOwed(premade)).toEqual(['ability-score 6']);
+    expect(await scoresOwed(wizardMade)).toEqual(['ability-score 4']);
+    expect(await scoresOwed(oldPremade)).toEqual(['ability-score 10']);
+    expect(await scoresOwed(typedLevel)).toEqual(['ability-score 4', 'ability-score 8']);
   });
 });
