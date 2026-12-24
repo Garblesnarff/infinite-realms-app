@@ -9,6 +9,7 @@
  * the icon always carry the same meaning as the colour.
  */
 import { damagePartsText } from './combat-outcome-transcript';
+import { damageRollText, type DamageRoll } from './damage-parts';
 import {
   describeDamageAtZeroHp,
   describeInstantDeath,
@@ -107,6 +108,8 @@ export interface EngineResultCard {
   title: string;
   badge?: EngineBadge;
   math?: EngineCardMath;
+  /** The damage dice as they fell, shown over the effect (#2134). */
+  damageRolls?: DamageRoll[];
   /** Damage, or "No damage." */
   effect?: string;
   /** The player was hit: name, new HP and the loss. */
@@ -218,7 +221,9 @@ export function hideTargetNumbers(text: string, card: EngineResultCard): string 
 
 /** The card's screen reader sentence: the engine line, less the target numbers when they are off. */
 export function engineCardAriaLabel(card: EngineResultCard, showTargetNumbers: boolean): string {
-  const label = card.line.replace(/^[ \t]*⚙(?:️)?[ \t]*Engine:\s*/, '').trim();
+  const sentence = card.line.replace(/^[ \t]*⚙(?:️)?[ \t]*Engine:\s*/, '').trim();
+  const dice = engineCardDamageText(card);
+  const label = dice ? `${sentence} ${dice}.` : sentence;
   return showTargetNumbers ? label : hideTargetNumbers(label, card);
 }
 
@@ -244,6 +249,13 @@ export function engineCardMathText(math: EngineCardMath, showTargetNumbers: bool
   if (!showTargetNumbers) return roll;
   const phrase = armorClassPhrase(math);
   return phrase ? `${roll} ${phrase}` : roll;
+}
+
+/** `Damage dice: d8 5 + 3 = 8`, with each rider's dice after it. Null on a card with no dice. */
+export function engineCardDamageText(card: EngineResultCard): string | null {
+  return card.damageRolls?.length
+    ? `Damage dice: ${card.damageRolls.map(damageRollText).join(' · ')}`
+    : null;
 }
 
 function isFiniteNumber(value: unknown): value is number {

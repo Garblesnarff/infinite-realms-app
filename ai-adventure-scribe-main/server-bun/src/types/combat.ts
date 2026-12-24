@@ -5,6 +5,7 @@
  */
 
 import type { PendingCombatIntent } from '../../../db/schema/index';
+import type { DamageRoll } from '../../../shared/damage-parts';
 import type { ConcentrationCheckResult } from '../services/combat/concentration-service.js';
 import type { ConfirmedSmiteHit } from '../services/combat/smite-choice.js';
 import type { EntitySize } from '../tactical/types.js';
@@ -679,6 +680,8 @@ export interface AttackResult {
   totalAttackRoll: number;
   damage?: number;
   damageType?: DamageType;
+  /** The damage dice as they fell, one entry for the weapon or spell and one for each rider (#2134). */
+  damageRolls?: DamageRoll[];
   damageBeforeResistances?: number;
   effectiveResistance: boolean;
   effectiveVulnerability: boolean;
@@ -818,6 +821,8 @@ export interface DamageCalculationResult {
   effectiveImmunity: boolean;
   finalDamage: number;
   damageType: DamageType;
+  /** The dice as they fell. Absent when no die was rolled (#2134). */
+  roll?: DamageRoll;
 }
 
 // ==========================================

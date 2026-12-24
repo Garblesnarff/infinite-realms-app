@@ -112,6 +112,7 @@ function formatSpellPart(
         line,
         title: title ?? defaultTitle,
         ...rest,
+        ...(result.damageRolls ? { damageRolls: result.damageRolls } : {}),
         ...(hp ? { hp } : {}),
         ...(status ? { status } : {}),
       },

@@ -352,6 +352,15 @@ describeWithDb('Sneak Attack and the hidden attacker (#1637)', () => {
       dice: outcome.sneakAttackDice,
     });
     expect(parts.reduce((sum, part) => sum + (part.amount as number), 0)).toBe(outcome.finalDamage);
+    // #2134: the card's dice add up to the same total, and the rider's dice carry its name.
+    const rolls = outcome.damageRolls!;
+    expect(rolls.map((roll) => roll.source)).toEqual([undefined, 'Sneak Attack']);
+    expect(rolls[1].faces.reduce((sum, face) => sum + face, 0)).toBe(rider);
+    expect(
+      rolls
+        .flatMap((roll) => [...roll.faces, roll.modifier])
+        .reduce((sum, value) => sum + value, 0),
+    ).toBe(outcome.finalDamage);
     expect(outcome.transcriptLines?.join('\n')).toContain(
       `Sneak Attack: ${outcome.sneakAttackDice} piercing`,
     );
@@ -719,6 +728,26 @@ describeWithDb('Sneak Attack and the hidden attacker (#1637)', () => {
     }
   });
 
+  it('an immune target shows no damage dice, the rider included (#2134)', async () => {
+    await db
+      .update(combatParticipants)
+      .set({ damageImmunities: ['piercing'] })
+      .where(eq(combatParticipants.id, orcId));
+    try {
+      await markHiddenAttacker(encounterId, rogueId);
+      const outcome = await attack(await giveTurnToRogue(), { providedD20: 15 });
+      expect(outcome.hit).toBe(true);
+      expect(outcome.sneakAttackDice).toBe('1d6');
+      expect(outcome.finalDamage).toBe(0);
+      expect(outcome.damageRolls).toBeUndefined();
+    } finally {
+      await db
+        .update(combatParticipants)
+        .set({ damageImmunities: [] })
+        .where(eq(combatParticipants.id, orcId));
+    }
+  });
+
   it('a miss leaves no Sneak Attack claim and still clears the Hide mark', async () => {
     await db
       .update(combatParticipantStatus)
@@ -780,7 +809,9 @@ describeWithDb('Sneak Attack and the hidden attacker (#1637)', () => {
       expect(outcome.sneakAttackDamage).toBeUndefined();
       expect(claim).toHaveBeenCalled();
       expect(
-        warn.mock.calls.some((call) => JSON.stringify(call).includes('COMBAT_SNEAK_ATTACK_CLAIM_FAILED')),
+        warn.mock.calls.some((call) =>
+          JSON.stringify(call).includes('COMBAT_SNEAK_ATTACK_CLAIM_FAILED'),
+        ),
       ).toBe(true);
     } finally {
       warn.mockRestore();
