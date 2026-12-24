@@ -4,7 +4,7 @@
  * database. The engine checks the stored list, spends the sorcery points for the option, and
  * claims the bonus action for Quickened. A refusal spends nothing.
  */
-import { afterAll, beforeAll, beforeEach, expect, mock, test } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test';
 import { and, eq, inArray } from 'drizzle-orm';
 
 import {
@@ -185,7 +185,7 @@ describeWithDb('Metamagic casts through the real intent route (#1233)', () => {
         level: 3,
         classLevels: [{ className: 'Sorcerer', level: 3 }],
         cantrips: 'fire-bolt,ray-of-frost,acid-splash',
-        preparedSpells: 'Magic Missile, Burning Hands',
+        preparedSpells: 'Magic Missile, Burning Hands, Cure Wounds',
         personalityNotes: metamagicEnvelopeJson(['quickened', 'careful']),
       })
       .returning({ id: characters.id });
@@ -404,6 +404,70 @@ describeWithDb('Metamagic casts through the real intent route (#1233)', () => {
         .set({ personalityNotes: metamagicEnvelopeJson(['quickened', 'careful']) })
         .where(eq(characters.id, characterId));
     }
+  });
+
+  // #2271: a healing spell with an option: both rules act on the one cast.
+  describe('a healing spell with a Metamagic option (#2271)', () => {
+    const heal = (targetId: string, metamagic?: string) => {
+      const body = metamagicMagicMissileBody(heroId, targetId, 'quickened');
+      return post({
+        ...body,
+        intent: {
+          ...body.intent,
+          spellId: 'cure-wounds',
+          spellName: 'Cure Wounds',
+          slotLevel: 1,
+          metamagic,
+        },
+      });
+    };
+    const setHp = (participantId: string, currentHp: number) =>
+      realDb()
+        .update(combatParticipantStatus)
+        .set({ currentHp })
+        .where(eq(combatParticipantStatus.participantId, participantId));
+
+    test('Quickened Cure Wounds heals as a bonus action, and then only a cantrip is left', async () => {
+      await turn(3);
+      await setHp(heroId, 2);
+      const healed = await heal(heroId, 'quickened');
+      expect(healed.status, healed.text).toBe(200);
+      const [outcome] = JSON.parse(healed.text).result.results;
+      expect(outcome.targetNewHp).toBe(2 + outcome.healing.restored);
+      expect(outcome.healing.restored).toBeGreaterThan(0);
+      expect(outcome.metamagicLine).toContain('Quickened Spell (2 sorcery points)');
+      expect(await points()).toBe(1);
+      expect(await usedSlots(1)).toBe(1);
+      expect(await participantFlags()).toEqual({ actionUsed: false, bonusActionUsed: true });
+      const second = await heal(heroId);
+      expect(second.status).toBe(422);
+      expect(second.text).toContain('your action can cast only a cantrip');
+      expect(await usedSlots(1)).toBe(1);
+      await setHp(heroId, 16);
+    });
+
+    test('Distant Cure Wounds reaches 10 feet; without the option it is refused', async () => {
+      await realDb()
+        .update(characters)
+        .set({ personalityNotes: metamagicEnvelopeJson(['distant']) })
+        .where(eq(characters.id, characterId));
+      await turn(3);
+      await setHp(foeId, 20);
+      const near = await heal(foeId);
+      expect(near.status).toBe(422);
+      expect(near.text).toContain('out of its 5-foot reach');
+      const far = await heal(foeId, 'distant');
+      expect(far.status, far.text).toBe(200);
+      const [outcome] = JSON.parse(far.text).result.results;
+      expect(outcome.targetNewHp).toBe(20 + outcome.healing.restored);
+      expect(outcome.metamagicLine).toContain('the spell reaches 30 feet');
+      expect(await points()).toBe(2);
+      expect(await usedSlots(1)).toBe(1);
+      await realDb()
+        .update(characters)
+        .set({ personalityNotes: metamagicEnvelopeJson(['quickened', 'careful']) })
+        .where(eq(characters.id, characterId));
+    });
   });
 
   const knows = (...options: string[]) =>
