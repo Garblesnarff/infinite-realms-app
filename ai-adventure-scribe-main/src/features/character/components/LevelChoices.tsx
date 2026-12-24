@@ -20,6 +20,8 @@ const headline = (entry: OwedLevelChoice): string => {
   return entry.count === 1 ? `learn a new ${noun}` : `learn ${entry.count} new ${noun}s`;
 };
 
+const keyOf = (entry: OwedLevelChoice): string => `${entry.kind}-${entry.level}`;
+
 /**
  * #2232: the choices a hero's levels gave and that the player has not made, one at a time. The
  * server says what is owed; nothing owed shows nothing. Used on the table sheet and on the
@@ -27,9 +29,18 @@ const headline = (entry: OwedLevelChoice): string => {
  */
 export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId }) => {
   const [choices, setChoices] = useState<LevelChoicesData>();
-  const [open, setOpen] = useState(false);
+  /** The key of the open choice, so that a choice which goes away does not open the next one. */
+  const [openKey, setOpenKey] = useState<string>();
   const [done, setDone] = useState<string>();
+  const [refused, setRefused] = useState<{ key: string; reason: string }>();
+  /** Set when the control with the focus goes away; a new object moves the focus one time. */
+  const [focus, setFocus] = useState<{ on: 'heading' | 'choose' | 'refusal' }>();
+  const heading = useRef<HTMLParagraphElement>(null);
+  const chooseButton = useRef<HTMLButtonElement>(null);
+  const message = useRef<HTMLParagraphElement>(null);
   const latestLoad = useRef(0);
+  /** After Confirm, where the focus goes when the hero is read again. */
+  const focusAfterLoad = useRef<'heading' | 'refusal'>();
 
   const load = useCallback(async (): Promise<void> => {
     const thisLoad = ++latestLoad.current;
@@ -38,6 +49,10 @@ export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId })
       if (thisLoad === latestLoad.current) setChoices(next);
     } catch (error) {
       logger.warn('Level choices did not load', { characterId, error });
+    }
+    if (thisLoad === latestLoad.current && focusAfterLoad.current) {
+      setFocus({ on: focusAfterLoad.current });
+      focusAfterLoad.current = undefined;
     }
   }, [characterId]);
 
@@ -50,9 +65,24 @@ export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId })
     };
   }, [load]);
 
+  useEffect(() => {
+    if (!focus) return;
+    if (focus.on === 'refusal') {
+      // With the picker still open, the picker shows the reason and takes the focus.
+      if (message.current?.role === 'alert') message.current.focus();
+      return;
+    }
+    const target = focus.on === 'choose' ? chooseButton.current : heading.current;
+    (target ?? message.current)?.focus();
+  }, [focus]);
+
   const owed = choices?.owed ?? [];
   const next = owed[0];
   const waiting = owed.length - 1;
+  const inCombat = choices?.inCombat === true;
+  const isOpen = next !== undefined && openKey === keyOf(next) && !inCombat;
+  /** The picker shows the reason; when the picker is gone, this section does. */
+  const lostRefusal = refused && !(isOpen && refused.key === openKey) ? refused.reason : undefined;
 
   /** The sheet and this section both read the hero again. */
   const refreshHero = (): void => {
@@ -61,19 +91,30 @@ export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId })
 
   const finish = (line: string): void => {
     setDone(line);
-    setOpen(false);
+    setRefused(undefined);
+    setOpenKey(undefined);
+    focusAfterLoad.current = 'heading';
     refreshHero();
   };
 
   const picker = (entry: OwedLevelChoice): React.ReactNode => {
+    const key = keyOf(entry);
     const form = {
       characterId,
       level: entry.level,
+      refusal: refused?.key === key ? refused.reason : undefined,
       onDone: finish,
-      onLater: () => setOpen(false),
-      onRefused: refreshHero,
+      onLater: () => {
+        setOpenKey(undefined);
+        setRefused(undefined);
+        setFocus({ on: 'choose' });
+      },
+      onRefused: (reason: string) => {
+        setRefused({ key, reason });
+        focusAfterLoad.current = 'refusal';
+        refreshHero();
+      },
     };
-    const key = `${entry.kind}-${entry.level}`;
     if (entry.kind === 'subclass') {
       return (
         choices?.subclass && <SubclassPicker key={key} {...form} subclass={choices.subclass} />
@@ -103,9 +144,14 @@ export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId })
 
   return (
     <>
-      {done && (
-        <p role="status" className="mt-2 text-sm text-foreground/90">
-          {done}
+      {(done || lostRefusal) && (
+        <p
+          ref={message}
+          tabIndex={-1}
+          role={lostRefusal ? 'alert' : 'status'}
+          className={`mt-2 text-sm ${lostRefusal ? 'text-destructive' : 'text-foreground/90'}`}
+        >
+          {lostRefusal ?? done}
         </p>
       )}
       {next && (
@@ -113,8 +159,8 @@ export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId })
           aria-label={`Level ${next.level} choice`}
           className="mt-2 rounded-lg border border-infinite-gold/40 p-3"
         >
-          <p className="text-sm font-semibold text-foreground">
-            From level {next.level}: {headline(next)}
+          <p ref={heading} tabIndex={-1} className="text-sm font-semibold text-foreground">
+            Level {next.level} choice: {headline(next)}
           </p>
           {waiting > 0 && (
             <p className="text-sm text-muted-foreground">
@@ -123,15 +169,21 @@ export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId })
                 : `${waiting} more choices wait after this one.`}
             </p>
           )}
-          {open ? (
+          {isOpen ? (
             picker(next)
           ) : (
             <Button
+              ref={chooseButton}
               type="button"
               className="mt-2 min-h-11 w-full max-w-xl"
-              onClick={() => setOpen(true)}
+              disabled={inCombat}
+              onClick={() => {
+                setRefused(undefined);
+                setOpenKey(keyOf(next));
+                setFocus({ on: 'heading' });
+              }}
             >
-              Choose
+              {inCombat ? 'Choose after the fight' : 'Choose'}
             </Button>
           )}
         </section>

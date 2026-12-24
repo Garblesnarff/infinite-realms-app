@@ -30,6 +30,7 @@ const reply = (body: unknown, status = 200) => ({
 const answer = (levels: number[]): LevelChoicesData => ({
   owed: [...levels.map((level) => ({ kind: 'ability-score' as const, level }))],
   abilityScores: {
+    className: 'Fighter',
     scores: {
       strength: 19,
       dexterity: 20,
@@ -85,7 +86,7 @@ describe('LevelChoices (#2232)', () => {
     expect(screen.getByText('15 → 17')).toBeInTheDocument();
     expect(screen.getByText('Constitution modifier: +2 → +3')).toBeInTheDocument();
     expect(screen.getByText('Hit points: +4')).toBeInTheDocument();
-    pick(/Confirm/);
+    pick(/^Raise Constitution to 17$/);
 
     expect(
       await screen.findByText('Constitution is now 17. You gain 4 hit points.'),
@@ -94,7 +95,9 @@ describe('LevelChoices (#2232)', () => {
     expect(posts()[0][0]).toContain('/v1/characters/char-1/level-choices');
     expect(JSON.parse(posts()[0][1].body as string)).toEqual(ABILITY_SCORE_CHOICE_BODY);
     expect(refreshed).toHaveBeenCalled();
-    expect(await screen.findByText('From level 8: raise your ability scores')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Level 8 choice: raise your ability scores'),
+    ).toBeInTheDocument();
     window.removeEventListener('character-state-updated', refreshed);
   });
 
@@ -112,15 +115,15 @@ describe('LevelChoices (#2232)', () => {
         : reply(posts().length > 0 ? { owed: [] } : subclassAnswer),
     );
     render(<LevelChoices characterId="char-1" />);
-    expect(await screen.findByText('From level 3: choose your subclass')).toBeInTheDocument();
+    expect(await screen.findByText('Level 3 choice: choose your subclass')).toBeInTheDocument();
     await open();
     expect(screen.getByText('Improved Critical')).toBeInTheDocument();
     expect(screen.getByText('Crit on 19 or 20.')).toBeInTheDocument();
-    pick(/Confirm/);
+    pick(/^Choose Champion$/);
     expect(await screen.findByText('Your subclass is now Champion.')).toBeInTheDocument();
     expect(JSON.parse(posts()[0][1].body as string)).toEqual(SUBCLASS_CHOICE_BODY);
     await waitFor(() =>
-      expect(screen.queryByText('From level 3: choose your subclass')).not.toBeInTheDocument(),
+      expect(screen.queryByText('Level 3 choice: choose your subclass')).not.toBeInTheDocument(),
     );
   });
 
@@ -140,9 +143,9 @@ describe('LevelChoices (#2232)', () => {
         : reply(posts().length > 0 ? { owed: [] } : answer),
     );
     render(<LevelChoices characterId="char-1" />);
-    expect(await screen.findByText('From level 2: learn 2 new spells')).toBeInTheDocument();
+    expect(await screen.findByText('Level 2 choice: learn 2 new spells')).toBeInTheDocument();
     await open();
-    expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Pick a spell first' })).toBeDisabled();
     fireEvent.click(screen.getByRole('checkbox', { name: /Shield/ }));
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'missile' } });
     expect(screen.queryByRole('checkbox', { name: /Alarm/ })).not.toBeInTheDocument();
@@ -150,7 +153,7 @@ describe('LevelChoices (#2232)', () => {
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } });
     expect(screen.getByRole('checkbox', { name: /Alarm/ })).toBeDisabled();
     expect(screen.getByText('Picked 2 of 2: Shield, Magic Missile')).toBeInTheDocument();
-    pick(/Confirm/);
+    pick(/^Learn /);
     expect(await screen.findByText('You learned Shield, Magic Missile.')).toBeInTheDocument();
     expect(JSON.parse(posts()[0][1].body as string)).toEqual(SPELL_CHOICE_BODY);
   });
@@ -169,7 +172,7 @@ describe('LevelChoices (#2232)', () => {
     pick(/Strength/);
     pick(/Intelligence/);
     expect(screen.getByText('Intelligence modifier: -1 → +0')).toBeInTheDocument();
-    pick(/Confirm/);
+    pick(/^Raise Strength to 20 and Intelligence to 10$/);
     await waitFor(() => expect(posts()).toHaveLength(1));
     expect(JSON.parse(posts()[0][1].body as string).increases).toEqual({
       strength: 1,
@@ -182,7 +185,7 @@ describe('LevelChoices (#2232)', () => {
     render(<LevelChoices characterId="char-1" />);
     await open();
     pick(/Constitution/);
-    pick(/Confirm/);
+    pick(/^Raise /);
     expect(await screen.findByText(/Constitution is now 19/)).toBeInTheDocument();
   });
 
@@ -192,10 +195,65 @@ describe('LevelChoices (#2232)', () => {
     await open();
     pick(/Constitution/);
     owedLevels = [];
-    pick(/Confirm/);
-    await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument(),
-    );
+    pick(/^Raise /);
+    // The picker that asked is gone; the reason stays, and has the focus.
+    await waitFor(() => expect(screen.queryByRole('button')).not.toBeInTheDocument());
+    expect(screen.getByRole('alert')).toHaveTextContent(refusal);
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveFocus());
+  });
+
+  it('a refused choice that is gone does not open the next one', async () => {
+    refusal = 'This hero does not owe that choice';
+    owedLevels = [4, 8];
+    render(<LevelChoices characterId="char-1" />);
+    await open();
+    pick(/Constitution/);
+    owedLevels = [8];
+    pick(/^Raise /);
+    expect(await screen.findByText('Level 8 choice: raise your ability scores')).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent(refusal);
+    expect(screen.getByRole('button', { name: 'Choose' })).toBeInTheDocument();
+  });
+
+  it('moves the focus when the pressed button goes away', async () => {
+    owedLevels = [4, 8];
+    render(<LevelChoices characterId="char-1" />);
+    await open();
+    expect(screen.getByText('Level 4 choice: raise your ability scores')).toHaveFocus();
+    pick(/^Later$/);
+    expect(screen.getByRole('button', { name: 'Choose' })).toHaveFocus();
+    for (const level of [4, 8]) {
+      pick(/^Choose$/);
+      pick(/Constitution/);
+      pick(/^Raise /);
+      if (level === 4) {
+        await waitFor(() =>
+          expect(screen.getByText('Level 8 choice: raise your ability scores')).toHaveFocus(),
+        );
+      }
+    }
+    // Nothing more is owed: the result line has it.
+    await waitFor(() => expect(screen.getByRole('status')).toHaveFocus());
+  });
+
+  it('waits for the end of a fight', async () => {
+    fetchSpy.mockResolvedValue(reply({ ...answer([4]), inCombat: true }));
+    render(<LevelChoices characterId="char-1" />);
+    expect(await screen.findByRole('button', { name: 'Choose after the fight' })).toBeDisabled();
+  });
+
+  it('marks the main score of the class, and says when a raise gives no new bonus', async () => {
+    render(<LevelChoices characterId="char-1" />);
+    await open();
+    expect(
+      screen.getByRole('button', { name: /Strength.*Main score for a Fighter/ }),
+    ).toBeVisible();
+    expect(screen.getAllByText(/Main score/)).toHaveLength(1);
+    pick(/\+1 to two/);
+    pick(/Wisdom/);
+    expect(
+      screen.getByText('Wisdom modifier: stays +0, no new bonus until 12'),
+    ).toBeInTheDocument();
   });
 
   it('keeps the pick and says why when the server refuses', async () => {
@@ -203,9 +261,9 @@ describe('LevelChoices (#2232)', () => {
     render(<LevelChoices characterId="char-1" />);
     await open();
     pick(/Constitution/);
-    pick(/Confirm/);
+    pick(/^Raise /);
     expect(await screen.findByRole('alert')).toHaveTextContent(refusal);
     expect(screen.getByText('15 → 17')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /^Raise Constitution/ })).toBeEnabled();
   });
 });

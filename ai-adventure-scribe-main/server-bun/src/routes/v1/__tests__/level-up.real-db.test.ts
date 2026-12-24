@@ -391,6 +391,7 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
         ],
       },
       abilityScores: {
+        className: 'Fighter',
         scores: {
           strength: 16,
           dexterity: 12,
@@ -480,6 +481,14 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
       speed: 25,
     });
     expect((await choose(id)).status).toBe(422);
+    const inCombat = async () =>
+      ((await (await get(choicesPath(id))).json()) as LevelChoices).inCombat;
+    expect(await inCombat()).toBe(true);
+    await db
+      .update(combatEncounters)
+      .set({ status: 'completed' })
+      .where(eq(combatEncounters.id, encounter.id));
+    expect(await inCombat()).toBeUndefined();
 
     expect(await statsOf(id)).toEqual(before);
     expect(await owedBy(id)).toEqual(['subclass 3', 'ability-score 4']);
@@ -754,6 +763,41 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     expect((await spellColumns(tiefling)).cantrips).toEqual(
       [...cleric, 'Thaumaturgy', 'Mending'].sort(),
     );
+  });
+
+  it('a spell from a race that the app does not give fills the class table', async () => {
+    // Hellish Rebuke is a class spell here: the race gives it at 3, and only once a day.
+    const warlock = await createCaster(
+      'Warlock',
+      2,
+      ['Eldritch Blast', 'Chill Touch', 'Thaumaturgy', 'Hex', 'Charm Person', 'Hellish Rebuke'],
+      { race: 'Tiefling' },
+    );
+    expect(await spellsOwed(warlock)).toEqual([]);
+  });
+
+  it('a spell choice and a Level Up at the same moment both finish', async () => {
+    // Life Domain has spells at 5, so this Level Up writes spells too.
+    const id = await createCaster('Cleric', 4, ['Sacred Flame', 'Light', 'Guidance']);
+    await choose(id, { kind: 'subclass', level: 1, subclassName: 'Life Domain' });
+    await db.update(characters).set({ experiencePoints: 6500 }).where(eq(characters.id, id));
+    const { cantrips = [] } = (await (await get(choicesPath(id))).json()) as LevelChoices;
+
+    // Hold the spell lock, so that the choice waits first and the Level Up comes after it.
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const holder = db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${id}::text, 0))`);
+      await held;
+    });
+    const choice = choose(id, { kind: 'cantrips', level: 4, spellIds: [cantrips[0].id] });
+    await Bun.sleep(200);
+    const levelUp = press(id);
+    await Bun.sleep(400);
+    release();
+    await holder;
+    expect((await choice).status).toBe(200);
+    expect((await levelUp).status).toBe(200);
   });
 
   it('refuses a spell the hero may not learn', async () => {

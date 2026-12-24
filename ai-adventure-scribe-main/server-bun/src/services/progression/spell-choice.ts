@@ -5,7 +5,7 @@
  *
  * @module server/services/progression/spell-choice
  */
-import { asc, eq, sql } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 
 import { db } from '../../../../db/client';
 import {
@@ -156,9 +156,4 @@ export async function learnSpells(
     .update(characters)
     .set({ [column]: names, updatedAt: new Date() })
     .where(eq(characters.id, character.id));
-}
-
-/** The lock that every other writer of a hero's spells takes first (CharacterSpellService). */
-export async function lockHeroSpells(characterId: string): Promise<void> {
-  await db.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${characterId}::text, 0))`);
 }

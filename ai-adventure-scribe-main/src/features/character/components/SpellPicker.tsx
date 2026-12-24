@@ -70,6 +70,12 @@ export const SpellPicker: React.FC<
     );
   const names = picked.map((spell) => spell.name).join(', ');
 
+  // The button says what it does with the picks, and what happens to the open ones.
+  const left = count - picked.length;
+  let confirmLabel = `Learn ${picked.length <= 2 ? picked.map((spell) => spell.name).join(' and ') : `these ${picked.length} ${noun}s`}`;
+  if (picked.length === 0) confirmLabel = `Pick a ${noun} first`;
+  else if (left > 0) confirmLabel += `, keep ${left} for later`;
+
   const rows = (spells: SpellOffer[]): React.ReactNode => (
     <ul>
       {spells.map((spell) => (
@@ -88,6 +94,7 @@ export const SpellPicker: React.FC<
     <LevelChoiceForm
       {...form}
       choice={picked.length > 0 ? { kind, level, spellIds: picked.map(({ id }) => id) } : null}
+      confirmLabel={confirmLabel}
       resultLine={() => `You learned ${names}.`}
     >
       <p className="text-sm text-foreground/90">

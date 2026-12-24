@@ -120,12 +120,9 @@ export function classSpellsHeld(
   held: readonly { slug: string; level: number }[],
 ): { cantrips: number; spells: number } {
   const racial = racialSpellsOf(hero.race, hero.subrace);
-  const racialSlugs = new Set(
-    [racial, ...(racial?.levelUnlocks ?? [])].flatMap((entry) => [
-      ...(entry?.cantrips ?? []),
-      ...(entry?.spells ?? []),
-    ]),
-  );
+  // The spells that a race gives at 3 and 5 count: nothing in the app gives them, so a hero that
+  // holds one took it as a class spell.
+  const racialSlugs = new Set([...(racial?.cantrips ?? []), ...(racial?.spells ?? [])]);
   const own = held.filter((spell) => !racialSlugs.has(spell.slug));
   const cantrips = own.filter((spell) => spell.level === 0).length;
   return {
@@ -145,8 +142,11 @@ export interface SpellOffer {
 /** What GET /v1/characters/:id/level-choices answers. */
 export interface LevelChoices {
   owed: OwedLevelChoice[];
+  /** True while the hero is in a fight: the server takes no choice until it ends. */
+  inCombat?: true;
   /** Present when an ability score improvement is owed. */
   abilityScores?: {
+    className: string;
     scores: Record<SrdAbilityName, number>;
     /** Hit points that +1 and +2 Constitution give at the hero's level. */
     constitutionHitPoints: [number, number];

@@ -7,7 +7,11 @@ import {
   abilityScoreIncreaseError,
   type LevelChoices,
 } from '../../../../shared/level-up-choices';
-import { SRD_ABILITY_NAMES, type SrdAbilityName } from '../../../../shared/srd-class-data';
+import {
+  findSrdClass,
+  SRD_ABILITY_NAMES,
+  type SrdAbilityName,
+} from '../../../../shared/srd-class-data';
 
 import { Button } from '@/components/ui/button';
 
@@ -18,7 +22,8 @@ const signed = (modifier: number): string => (modifier < 0 ? `${modifier}` : `+$
 export const AbilityScorePicker: React.FC<
   LevelPickerProps & { abilityScores: NonNullable<LevelChoices['abilityScores']> }
 > = ({ level, abilityScores, ...form }) => {
-  const { scores, constitutionHitPoints } = abilityScores;
+  const { className, scores, constitutionHitPoints } = abilityScores;
+  const mainAbility = findSrdClass(className)?.primaryAbility;
   /** 2 = +2 to one score; 1 = +1 to two scores. */
   const [amount, setAmount] = useState<1 | 2>(2);
   const [picked, setPicked] = useState<SrdAbilityName[]>([]);
@@ -43,6 +48,11 @@ export const AbilityScorePicker: React.FC<
     <LevelChoiceForm
       {...form}
       choice={ready ? { kind: 'ability-score', level, increases } : null}
+      confirmLabel={
+        ready
+          ? `Raise ${picked.map((ability) => `${title(ability)} to ${scores[ability] + amount}`).join(' and ')}`
+          : 'Confirm'
+      }
       // The server's scores, not the ones this screen loaded: another tab may have changed them.
       resultLine={({ raised }) =>
         `${picked.map((ability) => `${title(ability)} is now ${raised[ability]}`).join('. ')}.`
@@ -84,6 +94,9 @@ export const AbilityScorePicker: React.FC<
                 {isPicked ? `${scores[ability]} → ${scores[ability] + amount}` : scores[ability]}
                 {tooHigh ? ` (limit ${ABILITY_SCORE_CAP})` : ''}
               </span>
+              {ability === mainAbility && (
+                <span className="whitespace-normal text-xs">Main score for a {className}</span>
+              )}
             </Button>
           );
         })}
@@ -99,7 +112,7 @@ export const AbilityScorePicker: React.FC<
             <p key={ability}>
               {title(ability)} modifier:{' '}
               {before === after
-                ? `stays ${signed(before)}`
+                ? `stays ${signed(before)}, no new bonus until ${scores[ability] + amount + 1}`
                 : `${signed(before)} → ${signed(after)}`}
             </p>
           );
