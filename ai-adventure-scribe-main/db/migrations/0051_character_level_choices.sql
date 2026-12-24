@@ -24,7 +24,9 @@ REVOKE ALL ON "character_level_choices" FROM anon, authenticated;--> statement-b
 --   1. creation grants the features of every level in the same request, so a feature of that level
 --      (or higher) made within a minute of the hero proves the starting level;
 --   2. a premade, imported or pre-origin hero with no feature from creation at all (older code, or
---      an import) counts as created at its level, except for a level whose feature a level-up gave.
+--      an import) counts as created at its level, except for a level whose "Ability Score
+--      Improvement" feature came later: only a level-up gives that one. Other late features prove
+--      nothing: opening a paladin's sheet and a late subclass pick write rows too.
 -- Everything else stays owed: a wizard hero starts at level 1.
 INSERT INTO "character_level_choices" ("character_id", "class_name", "class_level", "kind")
 SELECT c."id", cls."name", asi."lvl", 'ability-score'
@@ -52,10 +54,11 @@ WHERE c."level" >= asi."lvl"
       c."origin" <> 'custom'
       AND NOT EXISTS (
         SELECT 1 FROM "character_features" AS f
+        JOIN "class_features_library" AS lib ON lib."id" = f."feature_id"
         WHERE f."character_id" = c."id"
           AND (
             f."created_at" <= c."created_at" + interval '1 minute'
-            OR f."acquired_at_level" = asi."lvl"
+            OR (f."acquired_at_level" = asi."lvl" AND lib."feature_name" = 'Ability Score Improvement')
           )
       )
     )
