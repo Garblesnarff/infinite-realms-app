@@ -166,6 +166,7 @@ describeWithDb('#2234 the lines of a turn stand before its story', () => {
       ...lateStoryWireBody,
       id,
       message: 'The story of the turn.',
+      timestamp: new Date().toISOString(),
       context: { ...lateStoryWireBody.context, tellsThroughRowId },
     });
   type Row = { id: string; message: string; speaker_type: string; sequence_number: number };
