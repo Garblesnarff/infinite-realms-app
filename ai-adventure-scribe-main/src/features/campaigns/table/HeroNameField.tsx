@@ -27,6 +27,7 @@ export const HeroNameField: React.FC<{
   const suggestions = React.useMemo(() => suggestHeroNames(hero), [hero]);
   const inputId = `hero-name-${hero.id}`;
   const errorId = `${inputId}-error`;
+  const hintId = `${inputId}-hint`;
   const shown = check.ok && value.trim() !== '' ? heroEpithetName(check.name, hero.name) : null;
 
   return (
@@ -40,9 +41,9 @@ export const HeroNameField: React.FC<{
         value={value}
         maxLength={HERO_NAME_MAX_LENGTH}
         disabled={disabled}
-        placeholder={`Leave empty to keep "${hero.name}"`}
+        placeholder="Type a new name"
         aria-invalid={!check.ok}
-        aria-describedby={check.ok ? undefined : errorId}
+        aria-describedby={check.ok ? hintId : `${hintId} ${errorId}`}
         onChange={(event) => onChange(event.target.value)}
         style={{
           backgroundColor: HERO_NAME_FIELD_COLORS.background,
@@ -50,6 +51,10 @@ export const HeroNameField: React.FC<{
         }}
         className="w-full min-h-11 rounded border border-white/20 px-3 placeholder:text-[#e7d7b4]"
       />
+      {/* A line, not the placeholder: a placeholder cannot wrap, so a phone cut a long name (#2136). */}
+      <p id={hintId} className="text-sm [overflow-wrap:anywhere]">
+        Leave empty to keep &quot;{hero.name}&quot;.
+      </p>
       <div className="flex flex-wrap gap-2" aria-label="Suggested names">
         {suggestions.map((name) => (
           <button
