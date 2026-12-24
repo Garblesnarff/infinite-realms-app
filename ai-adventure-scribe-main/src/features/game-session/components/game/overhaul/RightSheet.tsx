@@ -50,7 +50,12 @@ const SheetHeader: React.FC<{ c: CharacterSheetVM; isInCombat: boolean }> = ({ c
               {c.xpCurrent.toLocaleString()} / {c.xpMax.toLocaleString()} XP
             </p>
             {c.levelUpCharacterId && !isInCombat && (
-              <LevelUpButton characterId={c.levelUpCharacterId} newLevel={c.level + 1} />
+              <>
+                <p className="mt-2 ir-text-min text-foreground/90">
+                  You have the XP for level {c.level + 1}.
+                </p>
+                <LevelUpButton characterId={c.levelUpCharacterId} newLevel={c.level + 1} />
+              </>
             )}
           </div>
         )}

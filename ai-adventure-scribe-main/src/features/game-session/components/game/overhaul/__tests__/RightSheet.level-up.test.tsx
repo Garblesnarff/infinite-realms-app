@@ -49,6 +49,7 @@ describe('Level Up button on the table sheet (#2213)', () => {
     window.addEventListener('character-state-updated', refreshed);
     render(<RightSheet c={hero(4, 11100)} />);
     expect(screen.getByText('11,100 / 14,000 XP')).toBeInTheDocument();
+    expect(screen.getByText('You have the XP for level 5.')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Level Up to 5' }));
     await waitFor(() => expect(refreshed).toHaveBeenCalled());

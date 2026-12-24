@@ -20,6 +20,7 @@ import {
   combatEncounters,
   combatParticipants,
   gameSessions,
+  levelProgression,
 } from '../../../../../db/schema/index';
 import { LEVEL_UP_BODY } from '../../../../../shared/test-fixtures/level-up';
 import {
@@ -147,6 +148,11 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     expect([after.level, after.xp, after.maxHp, after.hp]).toEqual([5, 11100, 54, 20]);
     expect(before.features).not.toContain('Extra Attack');
     expect(after.features).toContain('Extra Attack');
+    const [progression] = await db
+      .select({ level: levelProgression.currentLevel })
+      .from(levelProgression)
+      .where(eq(levelProgression.characterId, id));
+    expect(progression.level).toBe(5);
 
     // 11,100 is below the level 6 threshold, 14,000.
     const second = await press(id);
