@@ -55,6 +55,7 @@ import {
 } from '@/services/combat/engine-lines-preview';
 import { decideLethalFreeTextSend } from '@/services/combat/lethal-free-text-send';
 import {
+  hasPendingDeathSaveRoll,
   hasPendingPlayerRoll,
   settlePendingPlayerRoll,
 } from '@/services/combat/player-roll-bridge';
@@ -735,7 +736,8 @@ export const useMessageHandlerLogic = ({
     const settlePendingPlayerInput = (): void => {
       settlePendingCombatEntryConfirmation(false);
       settlePendingSpellTargetSave('cancel');
-      if (!keepsOpenRoll) settlePendingPlayerRoll({ d20: null });
+      // #2178: a dying hero's save is not this turn's to settle; it opened beside it.
+      if (!keepsOpenRoll && !hasPendingDeathSaveRoll()) settlePendingPlayerRoll({ d20: null });
     };
     const clearTurnTimers = (): void => {
       if (stillThinkingTimer) clearTimeout(stillThinkingTimer);

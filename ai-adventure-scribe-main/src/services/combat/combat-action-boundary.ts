@@ -43,6 +43,16 @@ export function endedReasonFromResult(result: unknown): string | null {
   return typeof ending?.endedReason === 'string' ? ending.endedReason : null;
 }
 
+/** A lost fight has its own end screen, which tells the end. */
+const ENDINGS_WITH_OWN_SCREEN: ReadonlySet<string> = new Set([
+  'party_defeated',
+  'death_save_failed',
+]);
+
+export function endingHasOwnScreen(reason: string | null): boolean {
+  return reason !== null && ENDINGS_WITH_OWN_SCREEN.has(reason);
+}
+
 /** Boundary metadata returned by the server without coupling the browser to server types. */
 export function combatBoundaryFromResult(
   result: unknown,
