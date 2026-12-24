@@ -12,8 +12,7 @@
  * action economy, conditions, and the words the DM reads.
  *
  * Additive: no new columns. Prone and Grappled are rows the shipped `conditions_library` seed
- * already inserts, and a shove's push is recorded as an engine fact rather than a map move,
- * because `combat_participants` has no displacement column to write.
+ * already inserts, and a shove's push moves the target on the tactical map (`pushOnBoard`).
  */
 import { describeOutcome } from './combat-check-outcome-text.js';
 import {

@@ -69,9 +69,8 @@ const { intentRoutes } = await importWithRealDb(() => import('../../routes/v1/co
 const { resetTacticalMovementForTurn, grantTacticalDash } = await importWithRealDb(
   () => import('../combat/tactical-combat-lifecycle.js'),
 );
-const { applyTacticalMapAction, consumeTacticalMapContext } = await importWithRealDb(
-  () => import('../combat/tactical-action-service.js'),
-);
+const { applyTacticalMapAction, confirmTacticalContextDelivery, consumeTacticalMapContext } =
+  await importWithRealDb(() => import('../combat/tactical-action-service.js'));
 const { CombatHPService } = await importWithRealDb(() => import('../combat-hp-service.js'));
 
 const app = hasRealDb
@@ -1706,6 +1705,50 @@ describeWithDb('out-of-reach melee proposals repeat safely (#1802)', () => {
       expect(request.digest).toBe(5);
       expect(request.board).toBe(5);
       expect(request.outcomes).not.toContain('is pushed');
+    });
+  });
+
+  test('#2236 the telling reads the board after the turn and takes no one-shot fact', async () => {
+    await equip([], ['Longsword']);
+    const contextOf = async (query = ''): Promise<Record<string, any>> => {
+      const response = await app!.handle(
+        new Request(
+          `http://localhost/v1/sessions/${sessionId}/tactical-map/context/${heroId}${query}`,
+          { headers: { authorization: `Bearer ${userId}` } },
+        ),
+      );
+      expect(response.status).toBe(200);
+      return (await response.json()) as Record<string, any>;
+    };
+    await onBoard({ x: 0, y: 3 }, { x: 5, y: 3 }, [], async () => {
+      expect((await contextOf()).tacticalContext).toContain('practice-dummy:25ft');
+      // The attack walks up to the enemy and is rolled.
+      await intentOf({ type: 'attack', targetId, d20: 12 });
+
+      const telling = await contextOf('?telling=1');
+      expect(telling.tacticalContext).toContain('practice-dummy:5ft');
+      expect(telling.tacticalContext).not.toContain('25ft');
+      expect(telling.tacticalContext).toContain('- attack x1');
+      expect(telling.tacticalContext).not.toContain('<engine_resolved_outcomes>');
+      expect(telling.deliveryToken).toBeNull();
+      // Asked twice (a retry, a second telling): the same answer.
+      expect(await contextOf('?telling=1')).toEqual(telling);
+
+      // The next turn still gets the facts, one time, under a token.
+      const next = await contextOf();
+      expect(next.tacticalContext).toContain('<engine_resolved_outcomes>');
+      expect(next.deliveryToken).toEqual(expect.any(String));
+      // Until a request confirms them they are untold, so a telling without a declaration request
+      // (a death save, a second telling) carries them with the same token.
+      const untold = await contextOf('?telling=1');
+      expect(untold.tacticalContext).toContain('<engine_resolved_outcomes>');
+      expect(untold.deliveryToken).toBe(next.deliveryToken);
+      // The declaration request confirms them: its telling does not say them a second time.
+      expect(await confirmTacticalContextDelivery(sessionId, next.deliveryToken)).toBe(true);
+      const told = await contextOf('?telling=1');
+      expect(told.tacticalContext).not.toContain('<engine_resolved_outcomes>');
+      expect(told.tacticalContext).not.toContain('- attack x1');
+      expect(told.deliveryToken).toBeNull();
     });
   });
 });

@@ -460,6 +460,16 @@ export const userDataApi = {
       `/v1/sessions/${encodeURIComponent(sessionId)}/tactical-map/context/${encodeURIComponent(entityId)}`,
       signal ? { signal } : undefined,
     ),
+  /** The board after the last resolved action, for the telling. It spends no one-shot facts (#2236). */
+  getTacticalMapForTelling: (
+    sessionId: string,
+    entityId: string,
+    signal?: AbortSignal,
+  ): Promise<Response> =>
+    requestResponse(
+      `/v1/sessions/${encodeURIComponent(sessionId)}/tactical-map/context/${encodeURIComponent(entityId)}?telling=1`,
+      signal ? { signal } : undefined,
+    ),
   detectDeclaredAttack: (
     sessionId: string,
     payload: DeclaredAttackCheckPayload,
