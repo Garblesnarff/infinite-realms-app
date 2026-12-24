@@ -30,11 +30,20 @@ import {
 } from '../../../../db/schema/index';
 import { deathSaveIntentWire } from '../../../../shared/test-fixtures/death-save-intent';
 import { ENEMY_HITS_PLAYER, REEVES } from '../../../../shared/test-fixtures/engine-results';
+import {
+  typedAttackIntentWire,
+  typedSpellIntentWire,
+} from '../../../../shared/test-fixtures/typed-attack-intent';
 import { upcastAcidArrowIntent } from '../../../../shared/test-fixtures/upcast-spell-intent';
 import { setRngSeed } from '../../lib/rng.js';
 import { parseAuthoredStatBlock } from '../combat/authored-stat-block-parser.js';
 import { resolveMonsterAttackProfile } from '../combat/monster-attack-profile.js';
 
+/** Imported by specifier: the frontend graph stays out of the server tsconfig. */
+const boundaryModule = '../../../../src/services/combat/combat-action-boundary';
+const { withoutOwnEngineRow } = (await import(boundaryModule)) as {
+  withoutOwnEngineRow(result: unknown, actionId: string | undefined): object;
+};
 const userId = testId('npc-engine-rows-user');
 const bossUserId = testId('boss-move-user');
 const engineD20Pair = (await import('../../lib/dice.js')).rollD20Pair;
@@ -1517,6 +1526,44 @@ describeWithDb('a keyed player attack roll resolves exactly once (#974)', () => 
     expect(await keyedRowsOf(duel.sessionId, rollId)).toHaveLength(1);
   });
 
+  test('the typed attack body the client sends: one post one row, and a repeat post resolves nothing (#2160)', async () => {
+    const attack = (duel: Awaited<ReturnType<typeof seedDuel>>, actionId: string) =>
+      typedAttackIntentWire({
+        actorId: duel.playerId,
+        targetId: duel.monsterId,
+        weaponId: 'longsword',
+        d20: 14,
+        actionId,
+      });
+    const duel = await seedDuel(50);
+    const actionId = testId('typed-attack');
+    const first = await postTo(duel.encounterId, attack(duel, actionId));
+    expect(first.status).toBe(200);
+    const [row] = await keyedRowsOf(duel.sessionId, actionId);
+    expect(first.body.result.engineRows).toHaveLength(1);
+    expect(first.body.result.engineRows[0]).toMatchObject({ id: row.id, kind: 'player', actionId });
+    expect(row.message).toContain('Balthazar');
+
+    const again = await postTo(duel.encounterId, attack(duel, actionId));
+    expect(again.body.result).toMatchObject({
+      actionId,
+      finalDamage: first.body.result.finalDamage,
+      engineRows: [],
+    });
+    expect(await damageRowsOf(duel.encounterId, duel.monsterId)).toHaveLength(1);
+    expect(await keyedRowsOf(duel.sessionId, actionId)).toHaveLength(1);
+
+    // Without the key's own fields, the result is the one the server gives an attack with no key.
+    // The DM reads that result, so its fields and their order must not change.
+    const plain = await seedDuel(50);
+    const { actionId: _noKey, ...intent } = attack(plain, '').intent;
+    const unkeyed = await postTo(plain.encounterId, { ...attack(plain, ''), intent });
+    expect(unkeyed.status).toBe(200);
+    expect(Object.keys(withoutOwnEngineRow(first.body.result, actionId))).toEqual(
+      Object.keys(unkeyed.body.result),
+    );
+  });
+
   test('a keyed killing blow lands once, concludes the fight, and replays after conclusion', async () => {
     const duel = await seedDuel(4);
     const rollId = testId('tray-roll-kill');
@@ -2022,6 +2069,40 @@ describeWithDb(
       // The cast claims the Action but does not advance the turn: the wizard still holds it.
       const state = await CombatEncounterService.getCombatState(encounterId, userId);
       expect(state.currentParticipant?.id).toBe(wizardId);
+    });
+
+    test('the typed spell body the client sends: one post one row and one slot, and a repeat post casts nothing (#2160)', async () => {
+      const { characterId, encounterId, wizardId, sentinelId } = await seedWizardDuel();
+      const actionId = testId('typed-spell');
+      const cast = () =>
+        postTo(
+          encounterId,
+          typedSpellIntentWire({
+            actorId: wizardId,
+            targetIds: [sentinelId],
+            spellId: 'acid-arrow',
+            spellName: 'Acid Arrow',
+            slotLevel: 2,
+            d20: 15,
+            actionId,
+          }),
+        );
+      const first = await cast();
+      expect(first.status).toBe(200);
+      expect(first.body.result.engineRows).toHaveLength(1);
+      expect(first.body.result.engineRows[0]).toMatchObject({ kind: 'player', actionId });
+      expect(first.body.result.engineRows[0].text).toContain('Acid Arrow');
+
+      const again = await cast();
+      expect(again.body.result).toMatchObject({ actionId, engineRows: [] });
+      expect(again.body.result.results).toEqual(first.body.result.results);
+      expect(await usedSlotsOf(characterId, 2)).toBe(1);
+      const saved = await realDb()
+        .select()
+        .from(dialogueHistory)
+        .where(eq(dialogueHistory.id, first.body.result.engineRows[0].id));
+      expect(saved).toHaveLength(1);
+      expect(saved[0].message).toBe(first.body.result.engineRows[0].text);
     });
 
     // #1206: L1 0/4, L2 2/2. Burning Hands is offered and names the 2nd-level slot; cast with

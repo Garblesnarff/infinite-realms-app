@@ -105,7 +105,7 @@ describe('player spell resolution', () => {
     );
     expect(executeStructuredCombatActionWithBoundary).toHaveBeenCalledWith(
       'enc-1',
-      spellAction('fire-bolt'),
+      { ...spellAction('fire-bolt'), action_id: expect.any(String) },
       17,
       undefined,
     );
@@ -152,7 +152,7 @@ describe('player spell resolution', () => {
     );
     expect(executeStructuredCombatActionWithBoundary).toHaveBeenCalledWith(
       'enc-1',
-      spellAction('acid-splash'),
+      { ...spellAction('acid-splash'), action_id: expect.any(String) },
       undefined,
       undefined,
     );

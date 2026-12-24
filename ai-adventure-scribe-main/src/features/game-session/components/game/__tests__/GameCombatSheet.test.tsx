@@ -134,6 +134,23 @@ describe('GameCombatSheet (#2257)', () => {
     expect(screen.queryByText('Nothing has happened yet.')).toBeNull();
   });
 
+  it('shows the lines of this fight only (#143)', () => {
+    vi.stubEnv('DEV', false);
+    mocks.messages = [
+      { sender: 'system', text: '⚙️ Engine: Initiative — You: 9 + 0 = 9. Swarm: 4 + 0 = 4.' },
+      { sender: 'dm', text: '⚙️ Engine: Swarm is defeated.\nSilence.' },
+      {
+        sender: 'system',
+        text: '⚙️ Engine: Initiative — Goblin Boss: 15 + 0 = 15. You: 6 + 0 = 6.',
+      },
+      { sender: 'dm', text: '⚙️ Engine: Goblin Boss attacks: HIT for 3.\nYou stagger.' },
+    ] satisfies ChatMessage[];
+    renderSheet();
+    expect(screen.getByText('Goblin Boss attacks: HIT for 3.')).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.queryByText(/Swarm/)).toBeNull();
+  });
+
   it('says nothing has happened when the chat has no engine lines', () => {
     vi.stubEnv('DEV', false);
     mocks.messages = [{ sender: 'dm', text: 'Roll for initiative.' }] satisfies ChatMessage[];

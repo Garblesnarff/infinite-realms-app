@@ -842,6 +842,8 @@ export interface GenerateTextParams {
    * the caller didn't compute it or computation failed.
    */
   metrics?: Record<string, number>;
+  /** #352: leading characters of `prompt` that stay the same while the scene does. */
+  promptCachePrefixChars?: number;
   /**
    * #1907 PR1: session + player context for server-side combat entry detection. When present,
    * the returned envelope may carry `combat_entry_pending`; the explicit `/combat/sessions/:id/enter`
@@ -1126,6 +1128,9 @@ class LlmApiClient {
           // #352: the stable system block; the server prepends it as the
           // `system` message before history and the user prompt.
           ...(params.systemPrompt ? { systemPrompt: params.systemPrompt } : {}),
+          ...(params.promptCachePrefixChars
+            ? { promptCachePrefixChars: params.promptCachePrefixChars }
+            : {}),
           player_input: params.player_input,
           model: model || params.model,
           maxTokens: params.maxTokens,
