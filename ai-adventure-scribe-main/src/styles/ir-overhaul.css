@@ -218,6 +218,14 @@
   filter: brightness(1.06);
 }
 
+/* #2137: a button's words are text the player reads: 14 px on a phone. */
+@media (max-width: 699px) {
+  .ir-app .ir-btn-gold,
+  .ir-app .ir-gold-button {
+    font-size: 14px;
+  }
+}
+
 /* ---- retint light/parchment surfaces that predate the navy theme ---- */
 /* Chat composer was a cream parchment gradient (index.css) -> navy */
 .ir-app .chat-composer {
