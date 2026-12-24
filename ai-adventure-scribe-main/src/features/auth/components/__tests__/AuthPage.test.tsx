@@ -6,6 +6,18 @@ import { authLoginUrl } from '../auth-login-url';
 import AuthPage from '../AuthPage';
 
 describe('AuthPage', () => {
+  it('writes how to sign in at 14 px on a phone (#2137)', () => {
+    render(
+      <MemoryRouter initialEntries={['/app']}>
+        <AuthPage />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Sign in or create an account with email or Google.')).toHaveClass(
+      'max-[700px]:text-sm',
+    );
+  });
+
   it('presents a branded return path before handing authentication to WorkOS', () => {
     render(
       <MemoryRouter initialEntries={['/app']}>

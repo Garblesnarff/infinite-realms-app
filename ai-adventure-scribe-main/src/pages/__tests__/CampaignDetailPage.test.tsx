@@ -571,6 +571,20 @@ describe('CampaignDetailPage banner (PublicCampaign board)', () => {
     expect(screen.queryByRole('list', { name: 'About this campaign' })).toBeNull();
   });
 
+  it('writes the text a player must read at 14 px on a phone (#2137)', () => {
+    state.campaign = campaign({ difficulty: 'hard' });
+    state.templates = [template()];
+    renderPage();
+
+    const read = [
+      within(screen.getByRole('list', { name: 'About this campaign' })).getByText('Hard'),
+      screen.getByText(/1 Campaign ›/),
+      screen.getByText(/You can view your hero’s full stats/),
+      screen.getByText(/· Level \d+$/),
+    ];
+    for (const line of read) expect(line).toHaveClass('max-[700px]:text-sm');
+  });
+
   it('ends on the board footer line with the year', () => {
     state.campaign = campaign({});
     renderPage();

@@ -168,6 +168,18 @@ describeWithDb('a premade hero keeps the name typed at hero choice (#1741)', () 
     expect(template.name).toBe(PREMADE_TEMPLATE_ROW.name);
   });
 
+  it('starts the premade with the gold of its background, in the purse and in the reply (#2136)', async () => {
+    const res = await post(premadeCreateBody(HERO_NAME_TEMPLATE_ID, 'Orla'));
+    expect(res.status).toBe(201);
+    const created = (await res.json()) as { id: string; gold_pieces: number };
+    createdIds.push(created.id);
+    expect(created.gold_pieces).toBe(10);
+    const [row] = (await sql`
+      SELECT gold_pieces FROM characters WHERE id = ${created.id}
+    `) as unknown as Array<{ gold_pieces: number }>;
+    expect(row.gold_pieces).toBe(10);
+  });
+
   it('refuses a typed name the shared rule does not allow, and saves nothing', async () => {
     const refused = ['Mara2', 'R2-D2!', ' Mara', 'Mara ', 'a'.repeat(41)];
     for (const name of refused) {

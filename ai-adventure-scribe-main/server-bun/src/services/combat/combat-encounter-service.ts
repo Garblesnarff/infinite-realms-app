@@ -290,22 +290,22 @@ export class CombatEncounterService {
           difficultyRaw = row?.difficultyLevel ?? null;
         }
         const difficulty = normalizeEncounterDifficulty(difficultyRaw);
-        if (difficulty) {
-          const before = participantsToSeat.filter((input) => !input.characterId).length;
-          participantsToSeat = expandParticipantInputs(participantsToSeat, {
+        const before = participantsToSeat.filter((input) => !input.characterId).length;
+        // Unknown difficulty still sizes: the solo cap (#2083) covers it.
+        participantsToSeat = expandParticipantInputs(participantsToSeat, {
+          difficulty,
+          index: campaignIndex,
+          partySize: participantsToSeat.filter((input) => Boolean(input.characterId)).length,
+        });
+        const after = participantsToSeat.filter((input) => !input.characterId).length;
+        if (after !== before) {
+          logger.info({
+            msg: 'COMBAT_ENCOUNTER_SIZED',
+            sessionId,
+            encounterId: encounter.id,
             difficulty,
-            index: campaignIndex,
+            hostileCount: after,
           });
-          const after = participantsToSeat.filter((input) => !input.characterId).length;
-          if (after !== before) {
-            logger.info({
-              msg: 'COMBAT_ENCOUNTER_SIZED',
-              sessionId,
-              encounterId: encounter.id,
-              difficulty,
-              hostileCount: after,
-            });
-          }
         }
       } catch (sizingError) {
         logger.warn({

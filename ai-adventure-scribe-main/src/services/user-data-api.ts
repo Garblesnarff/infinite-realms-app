@@ -2,7 +2,7 @@
 /* eslint-disable max-lines */
 import { isFinishedOneShotSession } from '../../shared/one-shot-completion';
 
-import type { JournalPlace } from '../../shared/journal-fact-group';
+import type { JournalName, JournalPlace } from '../../shared/journal-fact-group';
 import type { SessionListApiRow } from '../../shared/session-list-contract';
 import type {
   CombatEntryPayload,
@@ -221,6 +221,8 @@ export type JournalFact = {
   type: 'npc' | 'item' | 'quest' | 'location' | 'plot_point';
   content: string;
   createdAt: string;
+  /** The person or place this row goes under (#2079). */
+  entry?: JournalName;
 };
 
 export type WorldBuilderStats = {
@@ -692,10 +694,10 @@ export const userDataApi = {
       method: 'PATCH',
       body: JSON.stringify(updates),
     }),
-  /** `places` is absent from a server older than the client, during a deploy (#2079). */
+  /** `places` and `people` are absent from a server older than the client, during a deploy (#2079). */
   getJournalFacts: (
     sessionId: string,
-  ): Promise<{ facts: JournalFact[]; places?: JournalPlace[] }> =>
+  ): Promise<{ facts: JournalFact[]; places?: JournalPlace[]; people?: JournalName[] }> =>
     request(`/v1/memories/journal?session_id=${encodeURIComponent(sessionId)}`),
   recallMemories: (sessionId: string, query: string, limit: number): Promise<any[]> =>
     request('/v1/memories/recall', {

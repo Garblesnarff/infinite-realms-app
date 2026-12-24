@@ -1041,6 +1041,37 @@ describeWithDb('pending combat entry seats, dedupes, and is polled (#913)', () =
     }
   });
 
+  test('#2179: one "no" prints one declined line, and the next "no" prints one more', async () => {
+    const actorKey = 'dutch pellam';
+    const before = (await declinedLineRows()).length;
+    const suppressedReply = () =>
+      generateWithDmReply(
+        crypto.randomUUID(),
+        sessionId,
+        'I look at the rafters.',
+        startWith('Dutch Pellam'),
+        true,
+      );
+    const added = async () => (await declinedLineRows()).length - before;
+    await recordCombatEntryDecline(sessionId, actorKey);
+    try {
+      for (let turn = 0; turn < 3; turn += 1) await suppressedReply();
+      expect(await added()).toBe(1);
+      // A second record of the same "no" is not a new one.
+      await recordCombatEntryDecline(sessionId, actorKey);
+      await suppressedReply();
+      expect(await added()).toBe(1);
+      // A new offer for the same actors (the lift), declined again.
+      await liftCombatEntryDecline(sessionId, actorKey);
+      await recordCombatEntryDecline(sessionId, actorKey);
+      await suppressedReply();
+      await suppressedReply();
+      expect(await added()).toBe(2);
+    } finally {
+      await liftCombatEntryDecline(sessionId, actorKey);
+    }
+  });
+
   test('#1595 prints no declined line on a narration regeneration', async () => {
     const before = (await declinedLineRows()).length;
     await recordCombatEntryDecline(sessionId, 'head chef balthazar');
