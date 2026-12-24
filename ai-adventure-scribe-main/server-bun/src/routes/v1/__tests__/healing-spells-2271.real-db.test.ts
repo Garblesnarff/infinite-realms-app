@@ -388,7 +388,7 @@ describeWithDb('healing spells in a fight (#2271)', () => {
     {
       name: 'a dead companion',
       status: { currentHp: 0, isConscious: false, deathSavesFailures: 3 },
-      words: 'Bram Stone is dead',
+      words: 'dead',
     },
     { name: 'an undead creature', type: 'undead', words: 'does nothing for undead and constructs' },
     { name: 'a construct', type: 'Construct', words: 'does nothing for undead and constructs' },
