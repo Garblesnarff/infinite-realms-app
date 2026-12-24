@@ -93,7 +93,7 @@ describe('LevelChoices (#2232)', () => {
     expect(posts()[0][0]).toContain('/v1/characters/char-1/level-choices');
     expect(JSON.parse(posts()[0][1].body as string)).toEqual(ABILITY_SCORE_CHOICE_BODY);
     expect(refreshed).toHaveBeenCalled();
-    expect(await screen.findByText('Level 8: raise your ability scores')).toBeInTheDocument();
+    expect(await screen.findByText('From level 8: raise your ability scores')).toBeInTheDocument();
     window.removeEventListener('character-state-updated', refreshed);
   });
 

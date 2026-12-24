@@ -129,6 +129,9 @@ export const AbilityScorePicker: React.FC<{
         {amount === 1 && picked.length === 1 && <p>Pick one more ability score.</p>}
         {hitPoints > 0 && <p>Hit points: +{hitPoints}</p>}
       </div>
+      <p className="mt-2 text-sm text-muted-foreground">
+        Confirm is permanent. With Later, the choice waits for you here.
+      </p>
       {error && (
         <p role="alert" className="mt-2 text-sm text-destructive">
           {error}

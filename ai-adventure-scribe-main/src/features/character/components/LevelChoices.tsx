@@ -67,7 +67,7 @@ export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId })
           className="mt-2 rounded-lg border border-infinite-gold/40 p-3"
         >
           <p className="text-sm font-semibold text-foreground">
-            Level {next.level}: raise your ability scores
+            From level {next.level}: raise your ability scores
           </p>
           {waiting > 0 && (
             <p className="text-sm text-muted-foreground">

@@ -54,7 +54,7 @@ if (hasRealDb) {
 
 describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
   const db = hasRealDb ? realDb() : (null as never);
-  let request: (path: string, body: unknown) => Promise<Response>;
+  let request: (path: string, body: unknown, method?: string) => Promise<Response>;
   let get: (path: string) => Promise<Response>;
 
   beforeAll(async () => {
@@ -67,10 +67,10 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
       return createRequestPipelineApp().use(charactersRoutes).use(classFeaturesRoutes);
     });
     get = (path) => app.handle(new Request(`http://localhost${path}`));
-    request = (path, body) =>
+    request = (path, body, method = 'POST') =>
       app.handle(
         new Request(`http://localhost${path}`, {
-          method: 'POST',
+          method,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
         }),
@@ -326,6 +326,36 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
       .where(eq(characterStats.characterId, downed));
     expect((await choose(downed)).status).toBe(200);
     expect((await statsOf(downed)).currentHitPoints).toBe(0);
+  });
+
+  it('an old wizard tab does not write the starting scores over a raise', async () => {
+    const { id } = await createHero('Fighter', 1);
+    await levelTo(id, 4);
+    const wizardSave = {
+      strength: 16,
+      dexterity: 12,
+      constitution: 16,
+      intelligence: 10,
+      wisdom: 16,
+      charisma: 10,
+    };
+    const put = (body: unknown) =>
+      request(`/v1/characters/${id}/stats`, body, 'PUT').then((res) =>
+        expect(res.status).toBe(200),
+      );
+    // Before a raise the wizard still sets the scores.
+    await put({ ...wizardSave, strength: 15 });
+    expect((await statsOf(id)).strength).toBe(15);
+
+    expect((await choose(id, ABILITY_SCORE_CHOICE_BODY)).status).toBe(200);
+    const raised = await statsOf(id);
+    await put(wizardSave);
+    const after = await statsOf(id);
+    expect({ con: after.constitution, str: after.strength, hp: after.maxHitPoints }).toEqual({
+      con: 18,
+      str: 15,
+      hp: raised.maxHitPoints,
+    });
   });
 
   it('gives the picker the scores and the hit points that Constitution would add', async () => {
