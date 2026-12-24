@@ -1,7 +1,12 @@
 import { collectEntityMentions } from './attack-pair.js';
 import { parseTacticalDigest } from './digest-parse.js';
 import { narratedCastInsteadOfWeaponAttack } from './narrated-player-cast.js';
-import { playerOwnWeapon, readPlayerAttack, WEAPON_NOUN } from './player-attack-input.js';
+import {
+  playerOwnWeapon,
+  readPlayerAttack,
+  strikesOnlyAPronoun,
+  WEAPON_NOUN,
+} from './player-attack-input.js';
 import { nearestHostile, weaponIdFromProse } from './prose-attack-intent.js';
 import {
   contradictsEngineOutcome,
@@ -43,32 +48,35 @@ function withoutUnrolledAttackVerdict(text: string, description: string): string
   return joined.length > 0 ? joined : UNROLLED_ATTACK_FALLBACK;
 }
 
-/** A creature the player points at without its name: "I hit it with my longsword". */
-const POINTED_AT = /(?<!\bwith\s+)\b(?:it|its|him|his|her|them|their)\b/i;
-
 /**
  * The creature a pronoun means (#2236): the nearest hostile, when it is the only one or the reply
  * aims its own attack at it too. The narration alone never picks a target for a player (#823), so
- * anything less sure still asks.
+ * anything less sure still asks: another creature in the player's words, or a reply that aims at one.
  */
 function hostilePointedAt(
   response: DMResponse,
   digest: TacticalDigest,
   actor: DigestEntity,
-  source: string,
+  playerInput: string,
 ): DigestEntity | null {
-  if (!POINTED_AT.test(source)) return null;
+  if (!strikesOnlyAPronoun(playerInput)) return null;
   const nearest = nearestHostile(digest, actor);
   if (!nearest || nearest === 'tie') return null;
-  const onlyHostile = actor.relations.size === 1;
-  const replyAimsAtIt = response.combat_actions.some(
-    (action) =>
-      action.actor_id === actor.id &&
-      'target_ids' in action &&
-      action.target_ids.length === 1 &&
-      action.target_ids[0] === nearest.id,
+  const namesAnother = (text: string): boolean =>
+    collectEntityMentions(digest, text).some(
+      (mention) => !mention.ids.includes(nearest.id) && !mention.ids.includes(actor.id),
+    );
+  if (namesAnother(playerInput)) return null;
+  const aimedAt = response.combat_actions.flatMap((action) =>
+    action.actor_id === actor.id && 'target_ids' in action ? action.target_ids : [],
   );
-  return onlyHostile || replyAimsAtIt ? nearest : null;
+  const aimsElsewhere =
+    aimedAt.some((id) => id !== nearest.id) ||
+    response.roll_requests.some(
+      (request) => request.type === 'attack' && namesAnother(request.purpose),
+    );
+  if (aimsElsewhere) return null;
+  return actor.relations.size === 1 || aimedAt.includes(nearest.id) ? nearest : null;
 }
 
 /** The reply's own attack, struck with the weapon the player named (#2236). Its target stays. */
@@ -149,7 +157,7 @@ export function groundPlayerDeclaredAction(
   const target =
     namedTarget ??
     (!spell && targets.length === 0 && modelDeclaredAttack
-      ? hostilePointedAt(response, digest, actor, read.source)
+      ? hostilePointedAt(response, digest, actor, playerInput)
       : null);
   if (!spell) {
     // No named target: keep today's split. A model attack asks who to aim at. A model

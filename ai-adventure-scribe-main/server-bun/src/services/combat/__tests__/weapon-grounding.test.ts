@@ -293,6 +293,16 @@ describe('the weapon of an attack that names none (#2236)', () => {
     expect(result.weaponId).toBe('javelin');
   });
 
+  test.each([
+    ['next to the target, a thrown weapon', [longbow, dagger], 5, 'dagger'],
+    ['farther away, a weapon to walk up with', [longbow, longsword], 30, 'longsword'],
+    ['no other weapon', [longbow], 30, 'longbow'],
+  ] as const)('a first bow with no arrows: %s', (_name, equipped, distance, expected) => {
+    const empty = { ...longbow, missingAmmunition: 'arrows' as const };
+    const result = groundRequestedWeapon(null, [...equipped], [empty], distance);
+    expect(result.weaponId).toBe(expected);
+  });
+
   test('a named weapon is never changed by the distance', () => {
     const result = groundRequestedWeapon('javelin', [javelin, longsword], [], 5);
     expect(result.weaponId).toBe('javelin');

@@ -19,7 +19,7 @@
 import { collectEntityMentions } from './attack-pair.js';
 import { parseTacticalDigest } from './digest-parse.js';
 import { actionFromPurpose } from './legacy-attack-translation.js';
-import { readPlayerAttack, WEAPON_NOUN } from './player-attack-input.js';
+import { readPlayerAttack, UNARMED_INTENT, WEAPON_NOUN } from './player-attack-input.js';
 import { combatLogger } from '../lib/logger.js';
 import { isCombatDeescalationSpeech } from '../services/combat/combat-intent-gate.js';
 
@@ -74,9 +74,6 @@ export function hasAttackLanguage(text: string): boolean {
  * request's purpose is one clause about one attack, while narration is a paragraph, and "meets
  * it with a snarl" would hand the engine `snarl` as a weapon id.
  */
-const UNARMED_INTENT =
-  /\b(?:punch(?:es|ing|ed)?|kicks?|kicking|fists?|head-?butts?|unarmed(?:\s+strike)?)\b/i;
-
 export function weaponIdFromProse(text: string): string | null {
   if (UNARMED_INTENT.test(text)) return 'unarmed-strike';
   const nouns = [...text.matchAll(new RegExp(ATTACK_NOUNS, 'gi'))].map((m) => m[0].toLowerCase());

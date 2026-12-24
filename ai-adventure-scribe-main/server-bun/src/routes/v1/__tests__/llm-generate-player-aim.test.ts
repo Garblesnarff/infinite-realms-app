@@ -529,4 +529,74 @@ describe('#2236 the weapon the player typed is the weapon of the attack', () => 
     const result = await turn(words, knightMap, swordless('knight'));
     expect(result.combat_actions[0].weapon_id).toBeNull();
   });
+
+  it.each([
+    'I punch the knight',
+    'I punched the knight',
+    'I kick the knight',
+    'I kicked the knight',
+    'I head-butted the knight',
+    'I headbutt the knight',
+    'I elbowed the knight',
+    'I elbow the knight',
+    'I kneed the knight',
+    'I kneed him',
+    'I kicked it',
+  ])('a strike with the body is unarmed, also in the past form: %s', async (words) => {
+    const result = await turn(words, knightMap, swordless('knight'));
+    expect(result.combat_actions[0]).toMatchObject({
+      weapon_id: 'unarmed-strike',
+      target_ids: ['knight'],
+    });
+  });
+
+  it('a body part that is struck is not the weapon', async () => {
+    const result = await turn('I stab the knight in the knee with my dagger', knightMap);
+    expect(result.combat_actions[0].weapon_id).toBe('dagger');
+  });
+
+  // An ally has the type of the player: the digest lists every other type as an enemy.
+  const withMira: TacticalMap = {
+    ...knightMap,
+    entities: [
+      ...knightMap.entities,
+      { ...knightMap.entities[1], id: 'mira', name: 'Mira', type: 'pc', x: 2, y: 2 },
+    ],
+  };
+
+  it.each([
+    ['I hit it with my longsword', withMira],
+    ['I punch him in the face', withMira],
+    ['I drive my long sword into its chest', withMira],
+    ['I swing my axe at its left wing', knightMap],
+    ['I fire a bolt from my light crossbow at it', knightMap],
+    ['I hit her hard with my mace', knightMap],
+    ['I draw my longsword and I hit it', knightMap],
+  ])('a pronoun is the only enemy, also with an ally beside it: %s', async (words, board) => {
+    const result = await turn(words, board, swordless('knight'));
+    expect(result.combat_actions).toEqual([expect.objectContaining({ target_ids: ['knight'] })]);
+  });
+
+  it.each([
+    ['I punch Mira in her face', withMira],
+    ['I punch Mira in her face', knightMap],
+    ['i punch mira in her face', knightMap],
+    ['I attack the dragon and its rider', knightMap],
+    ['I attack its rider', knightMap],
+    ['I stab her brother with my dagger', knightMap],
+    ['The dragon roars. I hit it with my longsword', knightMap],
+    ['Mira screams. I hit it with my longsword', knightMap],
+    ['I attack it and the dragon', knightMap],
+    ['Mira steps aside and I hit it with my longsword', withMira],
+  ])('asks when the words name somebody else: %s', async (words, board) => {
+    const result = await turn(words, board, swordless('knight'));
+    expect(result.text).toBe('Who do you aim at?');
+    expect(result.combat_actions).toEqual([]);
+  });
+
+  it('asks when the reply aims at somebody else', async () => {
+    const result = await turn('I hit it with my longsword', withMira, swordless('mira'));
+    expect(result.text).toBe('Who do you aim at?');
+    expect(result.combat_actions).toEqual([]);
+  });
 });
