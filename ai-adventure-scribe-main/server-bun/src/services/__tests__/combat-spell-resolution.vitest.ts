@@ -366,6 +366,29 @@ describe('CombatAttackService.resolveSpellAttack', () => {
     );
   });
 
+  it('reports the damage dice of every kind of spell that rolls them (#2134)', async () => {
+    random.mockReset().mockReturnValue(0.5);
+    const rolls = async (...cast: Parameters<typeof resolveSpell>) =>
+      (await resolveSpell(...cast)).results[0]?.damageRolls;
+
+    expect(await rolls('Fire Bolt', undefined, 17)).toEqual([
+      { dice: '1d10', faces: [6], modifier: 0 },
+    ]);
+    expect(await rolls('Fire Bolt', undefined, 20)).toEqual([
+      { dice: '2d10', faces: [6, 6], modifier: 0 },
+    ]);
+    expect(await rolls('Magic Missile', 1)).toEqual([
+      { dice: '3d4', faces: [3, 3, 3], modifier: 3 },
+    ]);
+    random.mockReturnValueOnce(0.95);
+    expect(await rolls('Burning Hands', 1)).toEqual([
+      { dice: '3d6', faces: [4, 4, 4], modifier: 0, changes: ['halved by the save'] },
+    ]);
+    // A save that stops all the damage has no sum to show.
+    random.mockReturnValueOnce(0.95);
+    expect(await rolls('Sacred Flame')).toBeUndefined();
+  });
+
   it.each([
     [1, 6, 3],
     [2, 8, 4],

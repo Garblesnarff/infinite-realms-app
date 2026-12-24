@@ -3,7 +3,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { db } from '../../../../db/client';
+import monsterCatalog from '../../../../src/data/srd/monsters.json' with { type: 'json' };
+import { formatCombatEngineParts } from '../../../../shared/combat-outcome-transcript';
+import { engineCardDamageText } from '../../../../shared/engine-result-card';
 import { NotFoundError } from '../../lib/errors.js';
+import { parseSrdActions, resolveMonsterAttackProfile } from '../combat/monster-attack-profile.js';
 import { CombatAttackService } from '../combat-attack-service.js';
 import type { AttackRollInput } from '../../types/combat.js';
 import { CombatHPService } from '../combat-hp-service.js';
@@ -328,7 +332,7 @@ describe('CombatAttackService', () => {
       providedD20Rolls: [8, 14],
     };
 
-    const mockPlayerAttackReads = () => {
+    const mockPlayerAttackReads = (attacker: Record<string, unknown> = {}, target = {}) => {
       (db.select as any)
         .mockReturnValueOnce({
           from: vi.fn().mockReturnThis(),
@@ -344,6 +348,7 @@ describe('CombatAttackService', () => {
                 damageImmunities: [],
                 damageResistances: [],
                 damageVulnerabilities: [],
+                ...target,
               },
               stats: { armorClass: 15 },
               status: {
@@ -356,7 +361,12 @@ describe('CombatAttackService', () => {
               encounter: { currentRound: 1, sessionId: 'session-123' },
             },
             {
-              participant: { id: 'attacker-123', armorClass: 10, participantType: 'player' },
+              participant: {
+                id: 'attacker-123',
+                armorClass: 10,
+                participantType: 'player',
+                ...attacker,
+              },
               stats: null,
               status: null,
               encounter: {},
@@ -382,6 +392,104 @@ describe('CombatAttackService', () => {
         .mockReturnValueOnce(statusRead(true)) // attacker: getActiveConditionNames reads its status row
         .mockReturnValueOnce(statusRead(true)); // target
     };
+
+    describe('damage dice (#2134)', () => {
+      const berserker = {
+        participantType: 'monster',
+        name: 'Berserker',
+        monsterAttack: resolveMonsterAttackProfile({
+          maxHp: 67,
+          catalog: parseSrdActions(
+            monsterCatalog.find((entry) => entry.id === 'srd:berserker')?.actions as never,
+          ),
+        }),
+      };
+      const hit = async (
+        d20: number,
+        target = {},
+        limit = Infinity,
+        attacker: Record<string, unknown> = berserker,
+      ) => {
+        mockPlayerAttackReads(attacker, target);
+        vi.mocked(CombatHPService.applyDamage).mockImplementationOnce(
+          async (_target, _encounter, damage) =>
+            ({
+              damageDealt: Math.min(limit, Math.max(0, damage.damageAmount)),
+              newCurrentHp: 2,
+              isConscious: true,
+            }) as any,
+        );
+        // The dice fall 1, 7 and so on, each different, so a copied face would show.
+        const faces = [d20 / 20, 1 / 12, 7 / 12, 3 / 12];
+        vi.spyOn(Math, 'random').mockImplementation(() => (faces.shift() ?? 0.5) - 0.001);
+        const result = await service.resolveAttack(
+          'enc-123',
+          {
+            attackerId: 'attacker-123',
+            expectedVersion: 1,
+            targetId: 'target-123',
+            attackType: 'melee',
+          },
+          mockUserId,
+        );
+        const [{ line, card }] = formatCombatEngineParts(
+          { action_type: 'attack', actor_id: 'attacker-123', target_ids: ['target-123'] },
+          result,
+        );
+        return { result, line, dice: engineCardDamageText(card), effect: card.effect };
+      };
+
+      it('puts the face and the modifier on the card, and the line keeps the total', async () => {
+        const { dice, effect, line } = await hit(14);
+        expect(dice).toBe('Damage dice: d12 1 + 3 = 4');
+        expect(effect).toBe('4 slashing damage');
+        expect(line).toContain('HIT (auto-rolled). 4 slashing damage.');
+        expect(line).not.toContain('d12');
+      });
+
+      it('shows both dice of a critical hit and adds the modifier once', async () => {
+        const { dice, effect } = await hit(20);
+        expect(dice).toBe('Damage dice: 2d12 (1 + 7) + 3 = 11');
+        expect(effect).toBe('11 slashing damage');
+      });
+
+      it('says why the total is less than the dice', async () => {
+        const halved = await hit(14, { damageResistances: ['slashing'] });
+        expect(halved.dice).toBe('Damage dice: d12 1 + 3 = 4, halved');
+        expect(halved.effect).toBe('2 slashing damage');
+        const limited = await hit(20, {}, 7);
+        expect(limited.dice).toBe('Damage dice: 2d12 (1 + 7) + 3 = 11, limited to 7');
+        expect(limited.effect).toBe('7 slashing damage');
+      });
+
+      it('shows no dice line for an unarmed strike alone', async () => {
+        const { dice, result } = await hit(14, {}, Infinity, {});
+        expect(result.finalDamage).toBe(1);
+        expect(dice).toBeNull();
+      });
+
+      it('shows 0, not a sum below 0', async () => {
+        const weak = {
+          ...berserker,
+          monsterAttack: {
+            ...berserker.monsterAttack,
+            attacks: berserker.monsterAttack!.attacks.map((entry) => ({
+              ...entry,
+              damageBonus: -3,
+            })),
+          },
+        };
+        const { dice, effect } = await hit(14, {}, Infinity, weak);
+        expect(dice).toBe('Damage dice: d12 1 - 3 = 0');
+        expect(effect).toBe('0 slashing damage');
+      });
+
+      it('shows no dice when none were rolled', async () => {
+        const immune = await hit(14, { damageImmunities: ['slashing'] });
+        expect(immune.dice).toBeNull();
+        expect(immune.effect).toBe('0 slashing damage');
+      });
+    });
 
     it('names both dice when the popup supplies its dropped die (#263 CB-028)', async () => {
       mockPlayerAttackReads();

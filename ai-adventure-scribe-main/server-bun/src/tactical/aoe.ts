@@ -1,6 +1,6 @@
-import { getAoECells, getAoETargets } from './engine.js';
+import { checkLineOfSight, entityFootprint, getAoECells, getAoETargets } from './engine.js';
 
-import type { AoEParams, AoEShape, Point, TacticalMap } from './types.js';
+import type { AoEParams, AoEShape, MapEntity, Point, TacticalMap } from './types.js';
 
 export type SpellAreaOfEffect = {
   shape: AoEShape;
@@ -25,8 +25,7 @@ function parametersForArea(
   direction: Point | null,
   sourceEntityId?: string,
 ): AoEParams {
-  if (area.shape === 'sphere')
-    return { radiusFeet: area.sizeFeet, sourceEntityId };
+  if (area.shape === 'sphere') return { radiusFeet: area.sizeFeet, sourceEntityId };
   if (area.shape === 'cube') return { sizeFeet: area.sizeFeet, sourceEntityId };
   return {
     lengthFeet: area.sizeFeet,
@@ -36,7 +35,23 @@ function parametersForArea(
   };
 }
 
-/** Produce target IDs and display geometry from one engine calculation contract. */
+/** One square, as `checkLineOfSight` reads an end of a line. */
+const probe = (id: string, { x, y }: Point): MapEntity => ({
+  id,
+  x,
+  y,
+  size: 'medium',
+  type: 'object',
+  speedFeet: 0,
+  movementRemaining: 0,
+});
+
+/**
+ * Produce target IDs and display geometry from one engine calculation contract.
+ *
+ * SRD 5.1: a square with no unblocked straight line from the origin is not in the area, so a wall
+ * protects who stands behind it (#2262). `shielded` names those creatures.
+ */
 export function calculateAoECast(
   map: TacticalMap,
   sourceEntityId: string,
@@ -45,17 +60,30 @@ export function calculateAoECast(
   direction: Point | null,
 ) {
   const params = parametersForArea(area, direction, sourceEntityId);
+  const cells = getAoECells(map, area.shape, origin, params).filter((cell) =>
+    checkLineOfSight(
+      { ...map, entities: [probe('origin', origin), probe('cell', cell)] },
+      'origin',
+      'cell',
+    ),
+  );
+  const inArea = getAoETargets(map, area.shape, origin, params).filter((target) => {
+    const entity = map.entities.find((candidate) => candidate.id === target.id);
+    return target.id !== sourceEntityId && entity?.type !== 'object';
+  });
+  const isReached = (id: string): boolean =>
+    entityFootprint(map.entities.find((entity) => entity.id === id)!).some((square) =>
+      cells.some((cell) => cell.x === square.x && cell.y === square.y),
+    );
   return {
     geometry: {
       shape: area.shape,
       sizeFeet: area.sizeFeet,
       origin,
       direction,
-      cells: getAoECells(map, area.shape, origin, params),
+      cells,
     } satisfies AoECastGeometry,
-    targets: getAoETargets(map, area.shape, origin, params).filter((target) => {
-      const entity = map.entities.find((candidate) => candidate.id === target.id);
-      return target.id !== sourceEntityId && entity?.type !== 'object';
-    }),
+    targets: inArea.filter((target) => isReached(target.id)),
+    shielded: inArea.filter((target) => !isReached(target.id)).map((target) => target.id),
   };
 }

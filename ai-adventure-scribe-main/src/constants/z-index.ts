@@ -14,6 +14,7 @@
  * 7. FLOATING_PANEL (40) - Action panels and right panels
  * 8. MODAL_BACKDROP (50) - Modal background overlays
  * 9. MODAL (60) - Dialog and sheet content
+ *    MODAL_OVER_MODAL_BACKDROP (61), MODAL_OVER_MODAL (62) - A dialog opened from another dialog
  * 10. POPOVER (70) - Context menus and popovers
  * 11. TOOLTIP (80) - Tooltips and hints
  * 12. TOAST (90) - Toast notifications
@@ -69,6 +70,10 @@ export const Z_INDEX = {
 
   // Modal content (dialogs, sheets, alerts)
   MODAL: 60,
+
+  // A dialog that opens over another open dialog and must cover it (#2136)
+  MODAL_OVER_MODAL_BACKDROP: 61,
+  MODAL_OVER_MODAL: 62,
 
   // Popovers and context menus
   POPOVER: 70,

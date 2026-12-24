@@ -97,6 +97,7 @@ vi.mock('@/services/user-data-api', () => ({
       ok: true,
       json: async () => ({ tacticalContext: 'THE FIGHT IS OVER', deliveryToken: 't' }),
     })),
+    getTacticalMapForTelling: vi.fn(async () => ({ ok: false, status: 503 })),
     detectDeclaredAttack: vi.fn(async () => ({ ok: false, json: async () => ({}) })),
     fetchSessionFallenState: vi.fn(async () => null),
     endTacticalMap: vi.fn(),
@@ -459,6 +460,49 @@ describe('#2160 the narration fails after the engine resolved the attack', () =>
     expect(userDataApi.detectDeclaredAttack).not.toHaveBeenCalled();
     expect(dmRow().text).toContain('The ape falls.');
     expect(combatMessageEndedCombat(dmRow())).toBe(true);
+  });
+
+  it('#2236 the telling states one set of hit points, one round and one turn holder', async () => {
+    const block = (round: number, hp: number, heroHolds: boolean) =>
+      `<turn_order round="${round}">\n` +
+      `${heroHolds ? '→' : ' '} 1. the-scholar | The Scholar | 7/8 HP | action:available${heroHolds ? ' | CURRENT TURN' : ''} | role:player\n` +
+      `${heroHolds ? ' ' : '→'} 2. ape | Ape | ${hp}/40 HP | action:available${heroHolds ? '' : ' | CURRENT TURN'} | role:hostile\n` +
+      '</turn_order>';
+    const answer = (tacticalContext: string) =>
+      ({
+        ok: true,
+        status: 200,
+        json: async () => ({ tacticalContext, deliveryToken: null }),
+      }) as any;
+    vi.mocked(userDataApi.getTacticalMapContext).mockResolvedValue(answer(block(3, 40, true)));
+    vi.mocked(userDataApi.getTacticalMapForTelling).mockResolvedValue(answer(block(4, 35, false)));
+    await mount(board('hero'));
+    onIntent = (i) => (i.type === 'attack' ? HIT : {});
+    h.generateText.mockImplementationOnce(swing);
+    await send();
+
+    const [declaration, telling] = h.generateText.mock.calls.map(([request]: any) => {
+      const envelope = /<immutable_game_state>(.*?)<\/immutable_game_state>/s.exec(request.prompt)!;
+      const { tacticalContext, ...state } = JSON.parse(envelope[1]);
+      return { state, tacticalContext };
+    });
+    // The declaration: both places are of the same moment, as before.
+    expect(declaration.state).toMatchObject({ round: 3, currentTurnPlayerId: HERO.id });
+    expect(declaration.state.participants.find((p: any) => p.id === APE).hp).toBe(40);
+    expect(declaration.tacticalContext).toContain('Ape | 40/40 HP');
+    // The telling: only the board has these facts.
+    expect(telling.tacticalContext).toBe(block(4, 35, false));
+    expect(telling.state).not.toHaveProperty('round');
+    expect(telling.state).not.toHaveProperty('currentTurnPlayerId');
+    const ape = telling.state.participants.find((p: any) => p.id === APE);
+    expect(ape).toEqual({
+      id: APE,
+      name: 'Ape',
+      type: 'monster',
+      maxHp: 40,
+      armorClass: expect.any(Number),
+      conditions: [],
+    });
   });
 
   it('a telling that fails again keeps the offer and one engine row', async () => {
