@@ -16,7 +16,11 @@ import {
   loadPendingInput,
   savePendingInput,
 } from '@/services/auth/TokenService';
-import { mightBeDiceCommand, getDiceCommandSuggestions } from '@/utils/diceCommandParser';
+import {
+  getDiceCommandSuggestions,
+  mightBeDiceCommand,
+  parseDiceCommand,
+} from '@/utils/diceCommandParser';
 
 interface ChatInputProps {
   retryInFlight?: boolean;
@@ -30,7 +34,8 @@ interface ChatInputProps {
    */
   attackWaitLabel?: string | null;
   sendError?: string;
-  onRetry?: (input: string) => void | Promise<void>;
+  /** Resolves true when the text was not sent, so it stays in the composer. */
+  onRetry?: (input: string) => void | Promise<boolean | void>;
   /**
    * Why the input is disabled, when it is not because a message is sending. A roll lock used to
    * read "Sending message..." here, which a stranger took for a hung send (#2280).
@@ -65,6 +70,8 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
   } = props;
   const [input, setInput] = useState(loadPendingInput);
   const [isExpanded, setIsExpanded] = useState(false);
+  /** The dice button offers the player's last roll again (#2134). */
+  const [quickRoll, setQuickRoll] = useState('/roll 1d20');
   const [showDiceSuggestions, setShowDiceSuggestions] = useState(false);
   const [diceSuggestions, setDiceSuggestions] = useState<string[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -185,6 +192,7 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
       clearPendingInput();
       clearDraft?.();
       setInput('');
+      if (parseDiceCommand(submittedInput)?.isValid) setQuickRoll(submittedInput);
     } catch {
       // Keep the pending input available for retry after a failed request.
     }
@@ -195,8 +203,8 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
 
     setIsRetrying(true);
     try {
-      await onRetry(input);
-      if (isSessionEnded()) return;
+      const textNotSent = await onRetry(input);
+      if (isSessionEnded() || textNotSent) return;
       clearPendingInput();
       clearDraft?.();
       setInput('');
@@ -216,12 +224,14 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
     textareaRef.current?.focus();
   };
 
+  const quickRollLabel = `Quick dice roll (${quickRoll.replace(/^\/\S+\s+/, '')})`;
+
   /**
    * Add quick dice roll button
    */
   const handleQuickDiceRoll = (): void => {
     if (input.trim()) return; // Don't override existing input
-    setInput('/roll 1d20');
+    setInput(quickRoll);
     textareaRef.current?.focus();
   };
 
@@ -276,6 +286,27 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
     <TooltipProvider>
       <div className="ir-ts-composer-wrap px-4 pb-4">
         <div className="chat-composer transition-all duration-300 focus-within:ring-2 focus-within:ring-infinite-purple/30 focus-within:ring-offset-2 focus-within:ring-offset-background rounded-2xl bg-card/90 border border-border/60 hover:border-border hover:shadow-lg">
+          {/* First in the box: under it, a small phone cut it off with its Retry (#2160). */}
+          {visibleSendError && (
+            <div
+              className="flex items-center justify-between gap-3 px-3 pt-2 text-sm text-destructive"
+              role="alert"
+            >
+              <span>{visibleSendError}</span>
+              {onRetry && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleRetry}
+                  disabled={isRetrying || retryInFlight || isOverCap}
+                >
+                  {isRetrying || retryInFlight ? 'Retrying…' : 'Retry'}
+                </Button>
+              )}
+            </div>
+          )}
+
           <div className="ir-ts-composer-row flex items-end gap-3 p-3 max-[699px]:flex-wrap max-[699px]:gap-1">
             {/* Enhanced Quick action buttons with better touch targets */}
             <div className="flex items-center gap-1 pb-1 max-[699px]:order-2 max-[699px]:flex-1">
@@ -321,13 +352,13 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
                     onClick={handleQuickDiceRoll}
                     className="h-10 w-10 p-0 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg ir-hit touch-manipulation"
                     disabled={isDisabled}
-                    aria-label="Quick dice roll (1d20)"
+                    aria-label={quickRollLabel}
                   >
                     <Dice6 className="h-5 w-5" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p>Quick dice roll (1d20)</p>
+                  <p>{quickRollLabel}</p>
                 </TooltipContent>
               </Tooltip>
             </div>
@@ -468,26 +499,6 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
             <div className="px-3 pb-2 text-sm text-destructive" role="alert">
               Message too long — {input.trim().length.toLocaleString()} of{' '}
               {PLAYER_INPUT_MAX_CHARS.toLocaleString()} characters. Shorten it to send.
-            </div>
-          )}
-
-          {visibleSendError && (
-            <div
-              className="flex items-center justify-between gap-3 px-3 pb-2 text-sm text-destructive"
-              role="alert"
-            >
-              <span>{visibleSendError}</span>
-              {onRetry && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleRetry}
-                  disabled={isRetrying || retryInFlight || isOverCap}
-                >
-                  {isRetrying || retryInFlight ? 'Retrying…' : 'Retry'}
-                </Button>
-              )}
             </div>
           )}
 

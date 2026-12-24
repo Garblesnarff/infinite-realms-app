@@ -54,7 +54,29 @@ export interface MapLabel {
   y: number;
   anchor: TextAnchor;
   text: string;
+  /** The text as it is drawn: one line, or two when a long name has no room in one. */
+  lines: string[];
   hidden: boolean;
+}
+
+/** The space from one line's baseline to the next, in font sizes. */
+export const LINE_HEIGHT = 1.05;
+
+/** A name in `count` lines, the longest as short as its words allow; null with too few words. */
+export function wrapLines(text: string, count: number): string[] | null {
+  const words = text.split(' ');
+  if (words.length < count) return null;
+  if (count === 1) return [text];
+  let best: string[] | null = null;
+  for (let i = 1; i <= words.length - count + 1; i += 1) {
+    const rest = wrapLines(words.slice(i).join(' '), count - 1);
+    if (!rest) continue;
+    const lines = [words.slice(0, i).join(' '), ...rest];
+    if (!best || Math.max(...lines.map((l) => l.length)) < Math.max(...best.map((l) => l.length))) {
+      best = lines;
+    }
+  }
+  return best;
 }
 
 export interface Box {
@@ -76,10 +98,11 @@ export interface Segment {
  * to 0.73), 0.8 em above and 0.2 em below.
  */
 function textBox(label: MapLabel, fontSize: number): Box {
-  const w = label.text.length * fontSize * 0.66;
+  const w = Math.max(...label.lines.map((line) => line.length)) * fontSize * 0.66;
   const x1 =
     label.anchor === 'start' ? label.x : label.anchor === 'end' ? label.x - w : label.x - w / 2;
-  return { x1, y1: label.y - fontSize * 0.8, x2: x1 + w, y2: label.y + fontSize * 0.2 };
+  const last = label.y + (label.lines.length - 1) * fontSize * LINE_HEIGHT;
+  return { x1, y1: label.y - fontSize * 0.8, x2: x1 + w, y2: last + fontSize * 0.2 };
 }
 
 const overlaps = (a: Box, b: Box): boolean =>
@@ -120,9 +143,10 @@ export function insideMap(box: Box): boolean {
 }
 
 /**
- * The first candidate inside the map that crosses no route line and covers no earlier label.
- * A label that the edge of the opening view would cut is not a candidate either (#2136).
- * When none qualifies the label is hidden: no fallback is drawn outside the map or on a line.
+ * The first candidate inside the map that covers no earlier label or pin and crosses no route
+ * line. A label that the edge of the opening view would cut is not a candidate either (#2136).
+ * With `mayCross` a name with no spot clear of the lines takes one a line runs under: a known
+ * place keeps its name (#2136). When none qualifies the label is hidden.
  */
 function pick(
   candidates: Spot[],
@@ -131,29 +155,51 @@ function pick(
   routes: Segment[],
   placed: Box[],
   home: Box,
+  mayCross: boolean,
 ): MapLabel {
-  const options = candidates.map((c) => ({ ...c, text, hidden: false }));
-  const clear = options.find((option) => {
+  // Every spot on one line first. More lines grow downward, so a spot above its pin moves up.
+  const options = [1, 2, 3].flatMap((count) => {
+    const lines = wrapLines(text, count);
+    if (!lines) return [];
+    return candidates.map((c) => ({
+      x: c.x,
+      y: c.above ? c.y - (count - 1) * fontSize * LINE_HEIGHT : c.y,
+      anchor: c.anchor,
+      text,
+      lines,
+      hidden: false,
+    }));
+  });
+  const free = (option: MapLabel): boolean => {
     const box = textBox(option, fontSize);
     return (
       insideMap(box) &&
       (contains(home, box) || !overlaps(home, box)) &&
-      !routeHits(box, routes) &&
       !placed.some((other) => overlaps(box, other))
     );
-  });
+  };
+  const lines = (option: MapLabel): number => {
+    const box = textBox(option, fontSize);
+    return routes.filter((route) => routeHits(box, [route])).length;
+  };
+  let clear = options.find((option) => free(option) && lines(option) === 0);
+  if (!clear && mayCross) {
+    // The fewest lines under the name; among equals, the spot nearest the pin (listed first).
+    clear = options.filter(free).sort((a, b) => lines(a) - lines(b))[0];
+  }
   if (!clear) return { ...options[0], hidden: true };
   placed.push(textBox(clear, fontSize));
-  return { ...clear, hidden: false };
+  return clear;
 }
 
-type Spot = Omit<MapLabel, 'text' | 'hidden'>;
+type Spot = Pick<MapLabel, 'x' | 'y' | 'anchor'> & { above?: boolean };
 
 function placeCandidates(place: StoryMapPlaceView, unit: number): Spot[] {
   const at = (dx: number, dy: number, anchor: TextAnchor): Spot => ({
     x: place.x * MAP_W + dx * unit,
     y: place.y * MAP_H + dy * unit,
     anchor,
+    above: dy < 0,
   });
   // Below and above the pin first; then beside it, level, lower and higher, so a pin on an
   // edge still has a spot inside the map. All clear the 12 px "you are here" ring.
@@ -172,6 +218,15 @@ function placeCandidates(place: StoryMapPlaceView, unit: number): Spot[] {
     at(10, 23, 'end'),
     at(6, -16, 'start'),
     at(-6, -16, 'end'),
+    // Farther out, for a cluster of places that leaves no room beside the pin (#2136).
+    at(0, 36, 'middle'),
+    at(0, -30, 'middle'),
+    at(26, 4, 'start'),
+    at(-26, 4, 'end'),
+    at(12, 34, 'start'),
+    at(-12, 34, 'end'),
+    at(12, -26, 'start'),
+    at(-12, -26, 'end'),
   ];
 }
 
@@ -203,9 +258,10 @@ export interface MapLabels {
 }
 
 /**
- * Where each zone and place label goes, so that no route line runs through a label (#1742).
- * The name of the current place goes first, then the zones, then the other labelled places,
- * each avoiding the labels placed before it. No label covers a pin.
+ * Where each zone and place label goes, keeping route lines off labels where there is room
+ * (#1742). The name of the current place goes first, then the other labelled places, then the
+ * zones (#2136: a place's name outranks a zone's), each avoiding the labels placed before it.
+ * No label covers a pin.
  *
  * `unit` is the number of map units in one screen pixel, so a label is 12 px at every frame
  * width and zoom (#2136). `home` is the view the map opens with.
@@ -228,22 +284,22 @@ export function layoutMapLabels(
     x2: place.x * MAP_W + PIN_CLEAR * unit,
     y2: place.y * MAP_H + PIN_CLEAR * unit,
   }));
-  const spot = (candidates: Spot[], text: string, font: number): MapLabel =>
-    pick(candidates, text, font * unit, routes, placed, homeBox);
+  const spot = (candidates: Spot[], text: string, font: number, mayCross: boolean): MapLabel =>
+    pick(candidates, text, font * unit, routes, placed, homeBox, mayCross);
   const places = new Map<string, MapLabel>();
   const labelPlace = (place: StoryMapPlaceView): void => {
-    places.set(place.key, spot(placeCandidates(place, unit), place.name, PLACE_FONT));
+    places.set(place.key, spot(placeCandidates(place, unit), place.name, PLACE_FONT, true));
   };
   view.places.filter((place) => place.isCurrent && isLabelled(place)).forEach(labelPlace);
+  view.places.filter((place) => !place.isCurrent && isLabelled(place)).forEach(labelPlace);
   const zones = new Map<string, MapLabel>();
   for (const zone of view.zones) {
     if (!zone.bounds) continue;
     const known = zone.places.length > 0;
     // A zone box can run past the map edge; its label is placed inside the part that shows.
     const rect = clampRect(zoneRect(zone.bounds));
-    zones.set(zone.key, spot(zoneCandidates(rect, known, unit), zone.name, ZONE_FONT));
+    zones.set(zone.key, spot(zoneCandidates(rect, known, unit), zone.name, ZONE_FONT, false));
   }
-  view.places.filter((place) => !place.isCurrent && isLabelled(place)).forEach(labelPlace);
   return { zones, places };
 }
 

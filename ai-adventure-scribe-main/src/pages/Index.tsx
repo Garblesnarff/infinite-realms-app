@@ -23,17 +23,18 @@ const Index = () => {
   return (
     <div className="min-h-screen bg-[image:var(--gradient-cosmic)]">
       {/* Hero Header */}
-      <div
-        className="relative bg-no-repeat py-16 sm:py-20 md:py-24 px-4 bg-gradient-to-br from-infinite-dark/70 via-infinite-dark/30 to-infinite-dark/70"
-        style={{
-          backgroundImage: "url('/hero_header.png')",
-          backgroundSize: 'cover',
-          backgroundPosition: 'center center',
-        }}
-      >
+      <div className="relative bg-no-repeat bg-cover bg-center pb-16 sm:py-20 md:py-24 sm:px-4 sm:bg-[url('/hero_header.png')]">
         <div className="absolute inset-0 bg-gradient-to-r from-black/50 via-black/30 to-black/50"></div>
-        <div className="relative max-w-7xl mx-auto text-center">
-          <div className="mb-8 sm:mb-12 md:mb-16"></div>
+        {/* #2137: the art has its own name written in the middle. On a phone the intro lay on
+            it, so there the art is a band above the text. The crop is the art without its black
+            margins (1020 by 304 of the square file). */}
+        <img
+          src="/hero_header.png"
+          alt="Infinite Realms"
+          className="relative block aspect-[1020/304] w-full object-cover sm:hidden"
+        />
+        <div className="relative max-w-7xl mx-auto px-4 pt-5 text-center sm:px-0 sm:pt-0">
+          <div className="hidden sm:block sm:mb-12 md:mb-16"></div>
           <p className="ir-narr text-lg sm:text-xl text-white/95 mb-8 sm:mb-12 max-w-3xl mx-auto drop-shadow-lg leading-relaxed px-4">
             Step into boundless worlds of adventure, where every choice shapes destiny and legends
             are forged in the fires of imagination

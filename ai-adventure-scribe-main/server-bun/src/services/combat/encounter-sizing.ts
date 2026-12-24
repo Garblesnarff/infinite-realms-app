@@ -22,6 +22,11 @@
  * A bible "solo" note overrides any difficulty to 1. Unknown/absent
  * difficulty yields 1 (no change from pre-#2514 behaviour).
  *
+ * Solo cap (#2083): a party of one on Easy, Medium or unknown difficulty
+ * fights one creature of each named kind, whatever count the DM declares.
+ * Two differently named creatures are both seated. Hard, Deadly and any
+ * party of two or more keep the rules above.
+ *
  * Multiplication rules (round 2, strategist review at `3631d169`;
  * round 3, strategist review at `6ee2c524`):
  * - Only generic creatures are ever multiplied. A named unique — an NPC
@@ -58,6 +63,8 @@ export interface EncounterContext {
   /** Raw difficulty value the campaign row carries, for logging/tests. */
   difficultyRaw: string | null;
   index: CampaignMonsterIndex;
+  /** Player characters in the fight. Unknown means the solo cap does not apply. */
+  partySize?: number;
   /** #2139: a stated companion the ledger holds as dead is not added back. */
   isDead?: (name: string) => boolean;
 }
@@ -256,13 +263,22 @@ export interface SizedCombatant {
   count: number;
 }
 
+/** #2083: Rob's rule of 12-22, "cap only on easy and medium". Unknown difficulty counts. */
+const soloCapApplies = (context: {
+  difficulty: EncounterDifficulty | null;
+  partySize?: number;
+}): boolean =>
+  context.partySize === 1 && context.difficulty !== 'hard' && context.difficulty !== 'deadly';
+
+const kindKey = (name: string): string => normalizeMonsterKey(baseKindName(name));
+
 /**
  * Expands a combatant list to the difficulty-sized total.
  *
  * Rules, in order:
- * - The current total is never reduced (a DM who already authored three
- *   creatures on Easy keeps three; sizing is a floor for the common
- *   one-named-creature entry, not a cap that deletes authored creatures).
+ * - Under the solo cap (#2083) each named kind is trimmed to one, and nothing
+ *   is added. Otherwise the current total is never reduced: sizing is a floor
+ *   for the common one-named-creature entry, not a cap.
  * - A named unique primary is never copied. Extra seats around it come
  *   only from the bible's stated group; if that group cannot fill the
  *   sized count, the encounter seats smaller.
@@ -279,10 +295,28 @@ export function expandDerivedCombatants<T extends SizedCombatant>(
   context: {
     difficulty: EncounterDifficulty | null;
     index: CampaignMonsterIndex;
+    partySize?: number;
     isDead?: (name: string) => boolean;
   },
 ): T[] {
   if (combatants.length === 0) return [...combatants];
+  if (soloCapApplies(context)) {
+    const kinds = new Map<string, T>();
+    for (const combatant of combatants) {
+      const key = kindKey(combatant.name);
+      const kept = kinds.get(key);
+      if (kept) {
+        kinds.set(key, {
+          ...kept,
+          name: baseKindName(kept.name),
+          monsterId: kept.monsterId ?? combatant.monsterId,
+        });
+      } else {
+        kinds.set(key, { ...combatant, count: 1 });
+      }
+    }
+    return [...kinds.values()];
+  }
   const primary = combatants[0]!;
   const note = encounterNoteFor(context.index, primary.monsterId, primary.name);
   const unique = isNamedUnique(context.index, primary);
@@ -387,10 +421,37 @@ export interface SizedParticipantInput {
  */
 export function expandParticipantInputs<T extends SizedParticipantInput>(
   inputs: readonly T[],
-  context: { difficulty: EncounterDifficulty | null; index: CampaignMonsterIndex },
+  context: {
+    difficulty: EncounterDifficulty | null;
+    index: CampaignMonsterIndex;
+    partySize?: number;
+  },
 ): T[] {
   const hostiles = inputs.filter((input) => !input.characterId);
   if (hostiles.length === 0) return [...inputs];
+
+  if (soloCapApplies(context)) {
+    // One seat for each kind. A seat with its own `npcId` is a specific person, so it stays.
+    const kinds = new Set<string>();
+    const people = new Set<string>();
+    const kept = inputs.filter((input) => {
+      if (input.characterId) return true;
+      const key = kindKey(input.name);
+      const newPerson = Boolean(input.npcId) && !people.has(input.npcId!);
+      if (kinds.has(key) && !newPerson) return false;
+      kinds.add(key);
+      if (input.npcId) people.add(input.npcId);
+      return true;
+    });
+    // A numbered kind with one seat left goes by its bare name.
+    const count = (seats: readonly T[], key: string): number =>
+      seats.filter((seat) => !seat.characterId && kindKey(seat.name) === key).length;
+    return kept.map((input) => {
+      const key = kindKey(input.name);
+      const trimmedToOne = !input.characterId && count(kept, key) === 1 && count(inputs, key) > 1;
+      return trimmedToOne ? { ...input, name: baseKindName(input.name) } : { ...input };
+    });
+  }
 
   const primary = hostiles[0]!;
   const note = encounterNoteFor(context.index, primary.monsterId, baseKindName(primary.name));

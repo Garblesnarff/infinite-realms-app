@@ -133,9 +133,10 @@ describe('RegionMap: the drawing (Done means 4, 5, 7)', () => {
     const rim = (key: string): Element | null =>
       container.querySelector(`[data-testid="pin-${key}"] circle[r="7"]`);
     expect(rim('barrow-gate')).toHaveAttribute('stroke-dasharray', '3 2');
+    // #2136: a known place shows its name, not a "?".
     expect(
-      within(screen.getByTestId('pin-barrow-gate') as unknown as HTMLElement).getByText('?'),
-    ).toBeInTheDocument();
+      within(screen.getByTestId('pin-barrow-gate') as unknown as HTMLElement).queryByText('?'),
+    ).not.toBeInTheDocument();
     expect(rim('reedhaven')).not.toHaveAttribute('stroke-dasharray');
     expect(container.querySelector('[data-testid="pin-heartwood"]')).toBeNull();
   });
@@ -159,14 +160,11 @@ describe('RegionMap: the drawing (Done means 4, 5, 7)', () => {
     expect(coast).toHaveTextContent('Ashen Coast');
   });
 
-  it('labels visited places, and a known place only when picked', () => {
-    const { rerender } = render(
-      <RegionMap view={view} selectedKey={null} onSelectPlace={() => {}} />,
-    );
-    expect(screen.getByTestId('pin-reedhaven')).toHaveTextContent('Reedhaven');
-    expect(screen.getByTestId('pin-barrow-gate')).not.toHaveTextContent('Barrow Gate');
-    rerender(<RegionMap view={view} selectedKey="barrow-gate" onSelectPlace={() => {}} />);
-    expect(screen.getByTestId('pin-barrow-gate')).toHaveTextContent('Barrow Gate');
+  it('names every place the player knows, visited or not (#2136)', () => {
+    render(<RegionMap view={view} selectedKey={null} onSelectPlace={() => {}} />);
+    for (const place of view.places) {
+      expect(screen.getByTestId(`pin-${place.key}`)).toHaveTextContent(place.name);
+    }
   });
 
   it('pins are 44 px buttons in list order and open the place', async () => {

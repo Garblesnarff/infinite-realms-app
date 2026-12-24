@@ -363,7 +363,8 @@ describeWithDb('an NPC turn ends on the spending of its action, not on the DM sa
     let drawIndex = 0;
     const realRandom = Math.random;
     Math.random = () => {
-      if (drawIndex >= draws.length) throw new Error('CB-006 test consumed more RNG draws than scripted');
+      if (drawIndex >= draws.length)
+        throw new Error('CB-006 test consumed more RNG draws than scripted');
       return draws[drawIndex++];
     };
     try {
@@ -394,10 +395,7 @@ describeWithDb('an NPC turn ends on the spending of its action, not on the DM sa
     // CB-007: with one living enemy left idling, there was no victory or end-of-fight message.
     // Drop the NPC to 1 HP, let it take its turn, then kill it on the player's turn: the
     // encounter must end with reason last_hostile_defeated.
-    await db
-      .update(combatParticipants)
-      .set({ maxHp: 1 })
-      .where(eq(combatParticipants.id, npcId));
+    await db.update(combatParticipants).set({ maxHp: 1 }).where(eq(combatParticipants.id, npcId));
     await db
       .update(combatParticipantStatus)
       .set({ currentHp: 1, maxHp: 1 })
@@ -678,6 +676,11 @@ describeWithDb('a Huge authored creature closes and attacks (#2016)', () => {
     if (!hasRealDb) return;
     // #2043 review. Five Gargantuan Bandits on a small open field: the generator cannot fit
     // every footprint and lists the rest on `unseatedEntityIds` (tactical.test.ts pins this).
+    // #2083: Hard, so the solo cap leaves all five seated.
+    await realDb()
+      .update(starterCampaigns)
+      .set({ difficulty: 'hard' })
+      .where(eq(starterCampaigns.id, starterId));
     const state = await CombatEncounterService.startCombat(
       unseatedSessionId,
       [

@@ -169,7 +169,7 @@ const HeroCard: React.FC<HeroCardProps> = ({
         <h3 className="text-base font-semibold text-foreground truncate">
           {heroEpithetName(nameCheck.ok ? nameCheck.name : template.name, template.name)}
         </h3>
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-[13px] text-muted-foreground max-[700px]:text-sm">
           {template.race} {template.class} · Level {template.level}
         </p>
         {template.tagline && (
@@ -667,6 +667,15 @@ const CampaignDetailPage: React.FC = () => {
   } else if (overviewPreview) {
     overviewStory = collapsedStory(overviewPreview);
   }
+  // #2083: with no Core Premise line the ingest takes the premise from the overview's first
+  // paragraph (The Eternal Feast), so the story already starts with it. Show it one time.
+  const comparable = (text: string): string =>
+    text
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/ ?(\.{3}|…)$/, '');
+  const storyRepeatsPremise =
+    Boolean(premise) && comparable(overviewFull).startsWith(comparable(premise));
   const hasStory = Boolean(premise || overviewStory);
 
   return (
@@ -736,7 +745,7 @@ const CampaignDetailPage: React.FC = () => {
               </svg>
               All campaigns
             </Link>
-            <p className="rounded-[10px] bg-[rgba(7,11,20,0.7)] px-3 py-1.5 text-[13px] text-[#d4dbef]">
+            <p className="rounded-[10px] bg-[rgba(7,11,20,0.7)] px-3 py-1.5 text-[13px] text-[#d4dbef] max-[700px]:text-sm">
               1 Campaign › <strong className="text-[#eaeefa]">2 Hero</strong> › 3 Play
             </p>
           </div>
@@ -748,7 +757,7 @@ const CampaignDetailPage: React.FC = () => {
                 {chips.map((chip) => (
                   <li
                     key={chip.label}
-                    className="rounded-full border bg-[#070b14] px-3 py-[5px] text-xs font-bold uppercase tracking-[0.06em]"
+                    className="rounded-full border bg-[#070b14] px-3 py-[5px] text-xs font-bold uppercase tracking-[0.06em] max-[700px]:text-sm"
                     style={{ borderColor: chip.color, color: chip.color }}
                   >
                     {chip.label}
@@ -778,7 +787,7 @@ const CampaignDetailPage: React.FC = () => {
               The story
             </h2>
             <div className="mt-3 space-y-4 text-muted-foreground leading-relaxed">
-              {premise && <p className="whitespace-pre-line">{premise}</p>}
+              {premise && !storyRepeatsPremise && <p className="whitespace-pre-line">{premise}</p>}
               {overviewStory && <p className="whitespace-pre-line">{overviewStory}</p>}
             </div>
             {/* With no overview text the premise is the whole story: nothing more to show. */}
@@ -807,7 +816,7 @@ const CampaignDetailPage: React.FC = () => {
         {/* Heroes */}
         <section id="heroes" className="mb-12">
           <h2 className="font-heading text-xl text-infinite-gold mb-1">Choose your hero</h2>
-          <p className="text-[13px] text-muted-foreground mb-4">
+          <p className="mb-4 text-[13px] text-muted-foreground max-[700px]:text-sm">
             You can view your hero’s full stats, abilities, and gear after you start.
           </p>
 

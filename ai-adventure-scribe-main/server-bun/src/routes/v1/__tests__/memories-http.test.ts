@@ -28,6 +28,9 @@ mock.module('../../../lib/auth.js', () => ({
 mock.module('../../../services/story-map/story-map-service.js', () => ({
   loadVisitedPlaces: async () => [],
 }));
+mock.module('../../../services/journal-people.js', () => ({
+  loadJournalNames: async () => ({ entries: new Map(), people: [] }),
+}));
 
 mock.module('../../../services/memory-service.js', () => ({
   MemoryService: {

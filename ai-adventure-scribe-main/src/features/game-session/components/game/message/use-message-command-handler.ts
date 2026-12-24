@@ -1,6 +1,8 @@
 import React from 'react';
 import { v4 as uuidv4 } from 'uuid';
 
+import { isUnansweredReply } from './unanswered-reply';
+
 import type { ExtendedGameSession, SessionStateUpdater } from '../../../types/session';
 import type { TextReadyOptions } from '@/hooks/use-ai-response';
 import type { ChatMessage } from '@/types/game';
@@ -100,7 +102,7 @@ export const useMessageCommandHandler = ({
   const handleDiceCommand = async (
     playerInput: string,
     onTextReady?: TextReadyHandler,
-  ): Promise<{ isDiceCommand: boolean }> => {
+  ): Promise<{ isDiceCommand: boolean; unansweredRoll?: ChatMessage }> => {
     const diceCommand = parseDiceCommand(playerInput);
     if (!diceCommand) {
       return { isDiceCommand: false };
@@ -163,6 +165,7 @@ export const useMessageCommandHandler = ({
       clearPendingInput();
 
       let earlyResponse: ChatMessage | null = null;
+      const turn = new AbortController();
       const aiResponseMessage = await getAIResponse(
         // The chat may already hold the unsaved copy of this roll; the DM gets it once.
         [...messagesRef.current.filter((row) => row.id !== diceRollMessage.id), diceRollMessage],
@@ -175,7 +178,16 @@ export const useMessageCommandHandler = ({
               await onTextReady(message, textReadyOptions);
             }
           : undefined,
+        undefined,
+        undefined,
+        turn.signal,
       );
+
+      if (isUnansweredReply(aiResponseMessage)) {
+        // The duplicate-turn guard keeps this turn as done until it is aborted, and would skip Retry.
+        turn.abort();
+        return { isDiceCommand: true, unansweredRoll: diceRollMessage };
+      }
 
       // The save route refuses an empty message (422), which would report a good roll as failed.
       if (

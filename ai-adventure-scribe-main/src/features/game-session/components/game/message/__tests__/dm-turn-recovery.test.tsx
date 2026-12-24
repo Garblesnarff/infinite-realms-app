@@ -69,7 +69,7 @@ describe('DM turn recovery (#2480)', () => {
     isProcessing: boolean;
     isStillThinking: boolean;
     sendError: string | null;
-    onRetry: (input: string) => Promise<void>;
+    onRetry: (input: string) => Promise<boolean | void>;
   };
 
   const renderHandler = (onAIResponse?: (message: { text: string }) => Promise<void>): void => {
