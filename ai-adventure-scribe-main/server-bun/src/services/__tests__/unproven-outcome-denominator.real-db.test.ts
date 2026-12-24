@@ -65,4 +65,28 @@ describeWithDb('unproven outcome shadow denominator (#1595)', () => {
       info.mockRestore();
     }
   });
+
+  test('a failing shadow line does not fail the turn', async () => {
+    const info = spyOn(logger, 'info').mockImplementation(() => {
+      throw new Error('log sink down');
+    });
+    try {
+      await expect(
+        reportCombatIntentWithoutEngineEvent({
+          envelope: {
+            text: 'The room is quiet.',
+            combat_transition: 'none',
+            roll_requests: [],
+            combat_actions: [],
+          },
+          playerInput: 'I look around.',
+          sessionId,
+          userId,
+          narrationGated: true,
+        }),
+      ).resolves.toBeUndefined();
+    } finally {
+      info.mockRestore();
+    }
+  });
 });

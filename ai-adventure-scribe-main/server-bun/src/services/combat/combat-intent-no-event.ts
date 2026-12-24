@@ -39,33 +39,34 @@ export async function reportCombatIntentWithoutEngineEvent({
     return;
   }
 
-  // #1595 shadow: does not depend on the player's words. Story damage and a campaign ending are
-  // the engine's own events, as in the client's `narrativeTurnHasNoEngineEvent`.
-  const checked = narrationGated === true && !envelope.damage && !envelope.campaign_ending;
-  const outcomePatterns = checked
-    ? unprovenOutcomeShadowPatterns(typeof envelope.text === 'string' ? envelope.text : '')
-    : [];
-
-  const intentClass =
-    !playerInput || isSelfHarmAct(playerInput)
-      ? null
-      : looksLikeCombatIntent(playerInput)
-        ? 'combat_intent'
-        : shieldPress.test(playerInput)
-          ? 'shield_press'
-          : null;
-  // The denominator: without it a count of zero cannot be told from no turn checked. It comes
-  // before the encounter lookup, so it adds no query and it also counts fight turns.
-  if (checked) {
-    logger.info({
-      msg: 'DM_UNPROVEN_OUTCOME_CHECKED',
-      sessionId,
-      matched: outcomePatterns.length > 0,
-    });
-  }
-  if (!intentClass && outcomePatterns.length === 0) return;
-
+  // All of it is shadow or follow-up work: nothing here may fail the turn.
   try {
+    // #1595 shadow: does not depend on the player's words. Story damage and a campaign ending are
+    // the engine's own events, as in the client's `narrativeTurnHasNoEngineEvent`.
+    const checked = narrationGated === true && !envelope.damage && !envelope.campaign_ending;
+    const outcomePatterns = checked
+      ? unprovenOutcomeShadowPatterns(typeof envelope.text === 'string' ? envelope.text : '')
+      : [];
+
+    const intentClass =
+      !playerInput || isSelfHarmAct(playerInput)
+        ? null
+        : looksLikeCombatIntent(playerInput)
+          ? 'combat_intent'
+          : shieldPress.test(playerInput)
+            ? 'shield_press'
+            : null;
+    // The denominator: without it a count of zero cannot be told from no turn checked. It comes
+    // before the encounter lookup, so it adds no query and it also counts fight turns.
+    if (checked) {
+      logger.info({
+        msg: 'DM_UNPROVEN_OUTCOME_CHECKED',
+        sessionId,
+        matched: outcomePatterns.length > 0,
+      });
+    }
+    if (!intentClass && outcomePatterns.length === 0) return;
+
     const { CombatEncounterService } = await import('./combat-encounter-service.js');
     if (await CombatEncounterService.getActiveEncounter(sessionId, userId)) return;
 
