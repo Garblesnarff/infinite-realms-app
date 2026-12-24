@@ -1342,6 +1342,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         let gateKeptPending = false;
         // #1595: set when the gate suppressed a fight the player declined.
         let declinedCombatants: string[] = [];
+        let declinedActorKey = '';
         result = await applyCombatEntryGate({
           result,
           userId,
@@ -1358,8 +1359,9 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           // refusal strips the handoff, and that turn must not occupy the slot.
           // The declared-attack hold confirms before this route runs; storing
           // there would drop the generate that follows.
-          onDeclinedSuppressed: (names) => {
+          onDeclinedSuppressed: (names, actorKey) => {
             declinedCombatants = names;
+            declinedActorKey = actorKey;
           },
           holdPending: async (pending) => {
             const holdSessionId = combatEntry?.sessionId;
@@ -2571,7 +2573,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           await postDeclinedCombatLine({
             sessionId: dmSessionId,
             userId,
-            replyId: dmReply.messageId,
+            actorKey: declinedActorKey,
             combatantNames: declinedCombatants,
           });
         }
