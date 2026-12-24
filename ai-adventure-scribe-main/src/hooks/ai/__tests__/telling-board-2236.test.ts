@@ -108,6 +108,21 @@ describe('the board of the telling (#2236)', () => {
     });
   });
 
+  it('is only the contract when the fight ended and its last action is not told yet', async () => {
+    const contract = '<narration_contract>\n- attack x1\n</narration_contract>';
+    getTelling.mockResolvedValue(reply({ tacticalContext: contract, deliveryToken: null }));
+    const participants = [{ id: 'wolf-1', name: 'Wolf', hp: 11, conditions: ['prone'] }];
+    const old = { ...declared, round: 2, currentTurnPlayerId: 'hero-1', participants };
+    expect(await tellingState(old)).toEqual({
+      isInCombat: true,
+      participants: [{ id: 'wolf-1', name: 'Wolf', conditions: ['prone'] }],
+      tacticalContext: contract,
+      resolutionOnly: true,
+    });
+    // The declaration's own state is not changed: later steps of the turn read it.
+    expect(old.participants[0].hp).toBe(11);
+  });
+
   it('is gone when the fight has no board left', async () => {
     getTelling.mockResolvedValue(reply({ error: 'No active tactical map' }, 404));
     expect(await tellingState(declared)).toEqual({ isInCombat: true, resolutionOnly: true });

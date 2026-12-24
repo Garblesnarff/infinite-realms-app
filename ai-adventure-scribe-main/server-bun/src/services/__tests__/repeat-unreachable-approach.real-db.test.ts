@@ -1708,18 +1708,19 @@ describeWithDb('out-of-reach melee proposals repeat safely (#1802)', () => {
     });
   });
 
+  const contextOf = async (query = ''): Promise<Record<string, any>> => {
+    const response = await app!.handle(
+      new Request(
+        `http://localhost/v1/sessions/${sessionId}/tactical-map/context/${heroId}${query}`,
+        { headers: { authorization: `Bearer ${userId}` } },
+      ),
+    );
+    expect(response.status).toBe(200);
+    return (await response.json()) as Record<string, any>;
+  };
+
   test('#2236 the telling reads the board after the turn and takes no one-shot fact', async () => {
     await equip([], ['Longsword']);
-    const contextOf = async (query = ''): Promise<Record<string, any>> => {
-      const response = await app!.handle(
-        new Request(
-          `http://localhost/v1/sessions/${sessionId}/tactical-map/context/${heroId}${query}`,
-          { headers: { authorization: `Bearer ${userId}` } },
-        ),
-      );
-      expect(response.status).toBe(200);
-      return (await response.json()) as Record<string, any>;
-    };
     await onBoard({ x: 0, y: 3 }, { x: 5, y: 3 }, [], async () => {
       expect((await contextOf()).tacticalContext).toContain('practice-dummy:25ft');
       // The attack walks up to the enemy and is rolled.
@@ -1749,6 +1750,21 @@ describeWithDb('out-of-reach melee proposals repeat safely (#1802)', () => {
       expect(told.tacticalContext).not.toContain('<engine_resolved_outcomes>');
       expect(told.tacticalContext).not.toContain('- attack x1');
       expect(told.deliveryToken).toBeNull();
+    });
+  });
+
+  test('#2236 the last action is told by the contract when its board is gone', async () => {
+    await equip([], ['Longsword']);
+    await onBoard({ x: 0, y: 3 }, { x: 5, y: 3 }, [], async () => {
+      await intentOf({ type: 'attack', targetId, d20: 12 });
+      await db
+        .update(tacticalMaps)
+        .set({ active: false })
+        .where(eq(tacticalMaps.sessionId, sessionId));
+      const { tacticalContext } = await contextOf('?telling=1');
+      expect(tacticalContext.trim()).toStartWith('<narration_contract>');
+      expect(tacticalContext).toContain('- attack x1');
+      expect(tacticalContext).not.toContain('<turn_order');
     });
   });
 });

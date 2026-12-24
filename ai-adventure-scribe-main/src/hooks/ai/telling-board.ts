@@ -7,6 +7,10 @@ import { userDataApi } from '@/services/user-data-api';
  * one-shot facts in this answer only when no request has told them yet. With no board left (the
  * fight is over, 404) the old one goes too. When the read itself fails, the old board stays,
  * because the rules of the fight are in the same text.
+ *
+ * The hit points, the round and the turn holder of the declaration are as old as its board. They go
+ * with it, so one request does not say two things: the new board's turn order has them. The
+ * conditions stay, because the board does not name them.
  */
 export async function withBoardAfterTurn<T extends Record<string, unknown> | undefined>(
   gameState: T,
@@ -21,7 +25,16 @@ export async function withBoardAfterTurn<T extends Record<string, unknown> | und
       logger.warn('Unable to read the board after the turn', { status: response.status });
       return gameState;
     }
-    const { tacticalContext: _before, tacticalDeliveryToken: _told, ...rest } = gameState;
+    const {
+      tacticalContext: _before,
+      tacticalDeliveryToken: _told,
+      round: _round,
+      currentTurnPlayerId: _holder,
+      ...rest
+    }: Record<string, unknown> = gameState;
+    if (Array.isArray(rest.participants)) {
+      rest.participants = rest.participants.map(({ hp: _hp, ...participant }) => participant);
+    }
     if (response.status === 404) return rest as T;
     const { tacticalContext, deliveryToken } = (await response.json()) as {
       tacticalContext?: string;
