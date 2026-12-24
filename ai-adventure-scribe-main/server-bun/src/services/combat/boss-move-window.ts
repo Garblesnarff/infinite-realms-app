@@ -111,10 +111,16 @@ async function fireMove(params: {
   const features = await heroSaveFeatures(encounterId, hero.participant.id, effect.ability);
   const bonus = (profile.saveBonuses?.[effect.ability] ?? 0) + features.bonus;
   const why = features.words ? ` (${features.words})` : '';
-  const first = await rollCombatSavingThrow(encounterId, hero.participant.id, effect.ability);
-  const roll = defyArmed
-    ? await rollCombatSavingThrow(encounterId, hero.participant.id, effect.ability)
-    : first;
+  const rollSave = (): Promise<number> =>
+    rollCombatSavingThrow(
+      encounterId,
+      hero.participant.id,
+      effect.ability,
+      false,
+      features.advantage,
+    );
+  const first = await rollSave();
+  const roll = defyArmed ? await rollSave() : first;
   const saved = roll + bonus >= dc;
 
   if (effect.kind === 'burst') {

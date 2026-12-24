@@ -55,6 +55,23 @@ describe('WebMCP companion roll rules', () => {
     expect(result.breakdown).toEqual(['1d20', 'INT -1']);
   });
 
+  it.each<[string, Partial<StoredRollCharacter>, 'skill' | 'ability' | 'save', string, string[]]>([
+    ['Bard 1', { class: 'Bard', level: 1 }, 'skill', 'acrobatics', []],
+    ['Bard 5', { class: 'Bard' }, 'skill', 'acrobatics', ['Jack of All Trades +1']],
+    ['Bard 5', { class: 'Bard' }, 'ability', 'dexterity', ['Jack of All Trades +1']],
+    ['Bard 5', { class: 'Bard' }, 'save', 'dexterity', []],
+    ['Paladin 5', { class: 'Paladin' }, 'save', 'dexterity', []],
+    ['Paladin 6', { class: 'Paladin', level: 6 }, 'save', 'dexterity', ['Aura of Protection +3']],
+    ['Paladin 6', { class: 'Paladin', level: 6 }, 'ability', 'dexterity', []],
+    ['Barbarian 1', { class: 'Barbarian', level: 1 }, 'save', 'dexterity', []],
+    ['Barbarian 2', { class: 'Barbarian', level: 2 }, 'save', 'dex', ['Danger Sense: advantage']],
+    ['Barbarian 2', { class: 'Barbarian', level: 2 }, 'save', 'constitution', []],
+  ])('class features of a %s (#2261): %j, %s %s', (_name, sheet, kind, name, features) => {
+    const result = calculateCompanionRollModifier(kind, name, { ...character, ...sheet }, stats);
+    expect(result.breakdown.slice(2)).toEqual(features);
+    expect(result.advantage).toBe(features[0] === 'Danger Sense: advantage' ? true : undefined);
+  });
+
   it('rejects names outside the explicit skill and ability vocabulary', () => {
     expect(() => calculateCompanionRollModifier('skill', 'cooking', character, stats)).toThrow(
       'Unknown skill: cooking',

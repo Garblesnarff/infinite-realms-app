@@ -2478,7 +2478,7 @@ export class CombatAttackService {
             targetProfile.savingThrowProficiencies.includes(namedAbility);
           const saveFeatures = targetParticipant.characterId
             ? await heroSaveFeatures(encounterId, targetId, ability)
-            : { bonus: 0 };
+            : { bonus: 0, advantage: false };
           const saveBonus =
             (explicitBonus ??
               this.abilityModifier(targetProfile.scores[ability]) +
@@ -2491,6 +2491,7 @@ export class CombatAttackService {
               targetId,
               ability,
               targetId === heightenedTargetId,
+              saveFeatures.advantage,
             )) +
             saveBonus +
             saveBlessDie;

@@ -122,6 +122,36 @@ describe('useDiceRollRequest', () => {
     expect(result.current.hasAdvantage).toBe(true);
   });
 
+  it('a class feature starts the roll with advantage, and the player can turn it off (#2261)', () => {
+    (calculateRollWithBreakdown as any).mockReturnValue({
+      formula: '1d20+2',
+      breakdown: ['1d20', 'DEX +2', 'Danger Sense: advantage'],
+      totalModifier: 2,
+      isProficient: false,
+      advantageBy: 'Danger Sense',
+    });
+    const request = { type: 'save' as const, formula: '1d20', purpose: 'Dexterity saving throw' };
+    const { result, rerender } = renderHook(
+      (props: { request: typeof request & { disadvantage?: boolean } }) =>
+        useDiceRollRequest({ ...props, onResult: mockOnManualResult }),
+      { initialProps: { request } },
+    );
+    expect(result.current.hasAdvantage).toBe(true);
+
+    act(() => result.current.toggleAdvantage());
+    rerender({ request: { ...request } });
+    expect(result.current.hasAdvantage).toBe(false);
+
+    // With a disadvantage in the request both flags stand, and the dice roll one d20.
+    const { result: both } = renderHook(() =>
+      useDiceRollRequest({
+        request: { ...request, disadvantage: true },
+        onResult: mockOnManualResult,
+      }),
+    );
+    expect(both.current).toMatchObject({ hasAdvantage: true, hasDisadvantage: true });
+  });
+
   it('toggles advantage correctly', () => {
     const { result } = renderHook(() =>
       useDiceRollRequest({ request: defaultRequest, onResult: mockOnManualResult }),

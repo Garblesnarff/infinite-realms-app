@@ -26,7 +26,7 @@ import {
 import { getDistance } from '../../tactical/engine.js';
 
 /** Danger Sense: advantage on this participant's Dexterity save. False for a creature. */
-export async function hasDangerSense(participantId: string): Promise<boolean> {
+async function hasDangerSense(participantId: string): Promise<boolean> {
   const [hero] = await db
     .select({
       class: characters.class,
@@ -124,17 +124,20 @@ export async function auraOfProtectionForCharacter(characterId: string): Promise
     : 0;
 }
 
-/** What the save line says: "+3 Aura of Protection; advantage: Danger Sense". */
+/**
+ * What this participant's class features do to one save, and the words for the save line:
+ * "+3 Aura of Protection; advantage: Danger Sense".
+ */
 export async function heroSaveFeatures(
   encounterId: string,
   participantId: string,
   ability: string,
-): Promise<{ bonus: number; words?: string }> {
+): Promise<{ bonus: number; advantage: boolean; words?: string }> {
   const bonus = await auraOfProtectionFor(encounterId, participantId);
-  const dangerSense = ability.startsWith('dex') && (await hasDangerSense(participantId));
+  const advantage = ability.startsWith('dex') && (await hasDangerSense(participantId));
   const words = [
     ...(bonus > 0 ? [auraOfProtectionWords(bonus)] : []),
-    ...(dangerSense ? [`advantage: ${DANGER_SENSE}`] : []),
+    ...(advantage ? [`advantage: ${DANGER_SENSE}`] : []),
   ].join('; ');
-  return { bonus, ...(words ? { words } : {}) };
+  return { bonus, advantage, ...(words ? { words } : {}) };
 }
