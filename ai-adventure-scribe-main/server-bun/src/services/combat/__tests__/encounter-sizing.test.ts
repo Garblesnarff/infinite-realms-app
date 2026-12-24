@@ -876,6 +876,15 @@ describe('the solo cap on easy and medium (#2083)', () => {
   });
 
   // Hostile inputs (AGENTS.md section 14).
+  it('keeps both a boss and its one minion', () => {
+    const inputs = [...declared(1), { name: 'Shadow Roach' }];
+    const context = { ...solo, index: indexWith('**Encounters:** boss') };
+    expect(hostileNames(expandParticipantInputs(inputs, context))).toEqual([
+      'Faceless Stalker',
+      'Shadow Roach',
+    ]);
+  });
+
   it('leaves an empty list and a fight with no hostile as they are', () => {
     expect(expandParticipantInputs([], solo)).toEqual([]);
     expect(expandDerivedCombatants([], solo)).toEqual([]);
