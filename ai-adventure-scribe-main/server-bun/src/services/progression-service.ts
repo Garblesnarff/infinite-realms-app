@@ -20,7 +20,6 @@ import type {
   XPSource,
   AwardXPResult,
   ProgressionStatus,
-  LevelUpOptions,
   LevelUpInput,
   LevelUpResult,
 } from '../types/progression.js';
@@ -56,13 +55,6 @@ export class ProgressionService {
    */
   static calculateXPToNextLevel(currentLevel: number, currentXp: number): number {
     return ProgressionMechanics.calculateXPToNextLevel(currentLevel, currentXp);
-  }
-
-  /**
-   * Check if a level grants ASI
-   */
-  static grantsAbilityScoreImprovement(level: number): boolean {
-    return ProgressionMechanics.grantsAbilityScoreImprovement(level);
   }
 
   /**
@@ -370,17 +362,6 @@ export class ProgressionService {
       .limit(limit);
 
     return history.map((h) => h.event);
-  }
-
-  /**
-   * Get level-up options for a character at a new level
-   */
-  static async getLevelUpOptions(
-    characterId: string,
-    newLevel: number,
-    userId: string,
-  ): Promise<LevelUpOptions> {
-    return LevelUpService.getLevelUpOptions(characterId, newLevel, userId);
   }
 
   /**

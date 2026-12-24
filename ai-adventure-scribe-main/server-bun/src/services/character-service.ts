@@ -29,6 +29,7 @@ import {
 import { checkEnvelopeMetamagic, checkMetamagicRepick } from './character-metamagic.js';
 import { CharacterVitalsService } from './character-vitals-service.js';
 import { ClassFeaturesService } from './class-features-service.js';
+import { recordStartingAbilityScoreLevels } from './progression/level-choice-service.js';
 import { classLevelOf } from './progression/limited-feature-uses.js';
 import { RestHitDiceService } from './rest/rest-hit-dice-service.js';
 import { SpellSlotDataAccess } from './spell-slots/spell-slot-data-access.js';
@@ -667,6 +668,7 @@ export class CharacterService {
         maxHitPoints,
         currentHitPoints: maxHitPoints,
       });
+      await recordStartingAbilityScoreLevels(tx, character);
 
       if (seededEquipment?.length) {
         // #388: starting kits list some items twice (the Fighter kit's two
@@ -1302,6 +1304,8 @@ export class CharacterService {
       wisdom: importedStats.wisdom ?? 10,
       charisma: importedStats.charisma ?? 10,
     });
+
+    await recordStartingAbilityScoreLevels(db, character);
 
     // #270: same seed as CharacterService.create — an imported caster gets
     // slot rows from the single slot source. The export carries no slot

@@ -31,6 +31,19 @@ export const GenreChips: React.FC<{ genres: string[] }> = ({ genres }) => {
     if (el && count > 1 && el.scrollWidth > el.clientWidth) setCount(count - 1);
   });
 
+  // The web font is wider than the one in use before it loads: measure again when it has loaded.
+  // The row's size does not change then, so the resize observer does not see it.
+  const [, setFontsReady] = useState(false);
+  useLayoutEffect(() => {
+    let live = true;
+    void document.fonts?.ready.then(() => {
+      if (live) setFontsReady(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
   // The row's width is set by its position, not its content, so a resize can re-measure it.
   useLayoutEffect(() => {
     const el = row.current;

@@ -6,11 +6,20 @@
  */
 
 import { relations } from 'drizzle-orm';
-import { pgTable, uuid, text, timestamp, integer, index } from 'drizzle-orm/pg-core';
+import {
+  pgTable,
+  uuid,
+  text,
+  timestamp,
+  integer,
+  index,
+  jsonb,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
 
-import { characters , gameSessions } from './game';
+import { characters, gameSessions } from './game';
 
-import type { InferSelectModel, InferInsertModel} from 'drizzle-orm';
+import type { InferSelectModel, InferInsertModel } from 'drizzle-orm';
 
 /**
  * Experience Events Table
@@ -20,10 +29,14 @@ export const experienceEvents = pgTable(
   'experience_events',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+    characterId: uuid('character_id')
+      .notNull()
+      .references(() => characters.id, { onDelete: 'cascade' }),
     sessionId: uuid('session_id').references(() => gameSessions.id, { onDelete: 'set null' }),
     xpGained: integer('xp_gained').notNull(),
-    source: text('source').notNull().$type<'combat' | 'quest' | 'roleplay' | 'milestone' | 'other'>(),
+    source: text('source')
+      .notNull()
+      .$type<'combat' | 'quest' | 'roleplay' | 'milestone' | 'other'>(),
     description: text('description'),
     timestamp: timestamp('timestamp', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
@@ -32,7 +45,7 @@ export const experienceEvents = pgTable(
     sessionIdx: index('idx_xp_events_session').on(table.sessionId),
     sourceIdx: index('idx_xp_events_source').on(table.source),
     timestampIdx: index('idx_xp_events_timestamp').on(table.timestamp),
-  })
+  }),
 );
 
 /**
@@ -42,7 +55,9 @@ export const experienceEvents = pgTable(
 export const levelProgression = pgTable(
   'level_progression',
   {
-    characterId: uuid('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),
+    characterId: uuid('character_id')
+      .primaryKey()
+      .references(() => characters.id, { onDelete: 'cascade' }),
     currentLevel: integer('current_level').notNull().default(1),
     currentXp: integer('current_xp').notNull().default(0),
     xpToNextLevel: integer('xp_to_next_level').notNull(),
@@ -53,7 +68,36 @@ export const levelProgression = pgTable(
   (table) => ({
     levelIdx: index('idx_level_progression_level').on(table.currentLevel),
     updatedIdx: index('idx_level_progression_updated').on(table.updatedAt),
-  })
+  }),
+);
+
+/**
+ * Character Level Choices Table (#2232)
+ * One row for each level choice that is done and that leaves no other trace on the sheet: today the
+ * ability score improvement. A level the class owes with no row here is still owed
+ * (shared/level-up-choices.ts). `choice` is null when the starting scores already include it.
+ */
+export const characterLevelChoices = pgTable(
+  'character_level_choices',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    characterId: uuid('character_id')
+      .notNull()
+      .references(() => characters.id, { onDelete: 'cascade' }),
+    className: text('class_name').notNull(),
+    classLevel: integer('class_level').notNull(),
+    kind: text('kind').notNull().$type<'ability-score'>(),
+    choice: jsonb('choice'),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+  },
+  (table) => ({
+    onePerLevel: uniqueIndex('character_level_choices_one_per_level').on(
+      table.characterId,
+      table.className,
+      table.classLevel,
+      table.kind,
+    ),
+  }),
 );
 
 // Define relations

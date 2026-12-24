@@ -1,4 +1,4 @@
-import { getSrdSpellQuotas } from './srd-class-data';
+import { findSrdClass, getSrdSpellQuotas, type SrdAbilityName } from './srd-class-data';
 
 /**
  * Subclass choice level mapping
@@ -21,6 +21,66 @@ export const SUBCLASS_CHOICE_LEVELS: Record<string, number> = {
 
 const ASI_LEVELS = [4, 8, 12, 16, 19];
 const EXTRA_ASI_LEVELS: Record<string, number[]> = { Fighter: [6, 14], Rogue: [10] };
+
+/** The class levels that give an ability score improvement (2014 rules), in order. */
+export function abilityScoreLevels(className: string | null | undefined): number[] {
+  const name = findSrdClass(className)?.name;
+  if (!name) return [];
+  return [...ASI_LEVELS, ...(EXTRA_ASI_LEVELS[name] ?? [])].sort((a, b) => a - b);
+}
+
+/** One choice that a hero's levels give and that the player has not made (#2232). */
+export type OwedLevelChoice =
+  | { kind: 'subclass'; level: number }
+  | { kind: 'ability-score'; level: number };
+
+/**
+ * #2232: what a hero of one class owes at its level, lowest level first. The subclass is read from
+ * the sheet, so a hero that levelled before the choices existed owes it too. An ability score
+ * improvement leaves no trace on the sheet, so the caller passes the levels already done.
+ */
+export function owedLevelChoices(hero: {
+  className: string | null | undefined;
+  level: number;
+  hasSubclass: boolean;
+  abilityScoreLevelsDone: readonly number[];
+}): OwedLevelChoice[] {
+  const name = findSrdClass(hero.className)?.name;
+  if (!name) return [];
+  const owed: OwedLevelChoice[] = [];
+  const subclassLevel = SUBCLASS_CHOICE_LEVELS[name];
+  if (!hero.hasSubclass && hero.level >= subclassLevel) {
+    owed.push({ kind: 'subclass', level: subclassLevel });
+  }
+  for (const level of abilityScoreLevels(name)) {
+    if (level <= hero.level && !hero.abilityScoreLevelsDone.includes(level)) {
+      owed.push({ kind: 'ability-score', level });
+    }
+  }
+  return owed;
+}
+
+export type AbilityScoreIncreases = Partial<Record<SrdAbilityName, number>>;
+
+/** The 2014 limit an ability score improvement cannot pass. */
+export const ABILITY_SCORE_CAP = 20;
+
+/** Why an ability score improvement is not allowed, or null: +2 to one score or +1 to two, cap 20. */
+export function abilityScoreIncreaseError(
+  scores: Record<SrdAbilityName, number>,
+  increases: AbilityScoreIncreases,
+): string | null {
+  const entries = Object.entries(increases) as [SrdAbilityName, number][];
+  const amounts = entries.map(([, amount]) => amount);
+  const allowed =
+    (amounts.length === 1 && amounts[0] === 2) ||
+    (amounts.length === 2 && amounts.every((amount) => amount === 1));
+  if (!allowed) return 'Raise one ability score by 2, or two ability scores by 1 each';
+  const over = entries.find(([ability, amount]) => scores[ability] + amount > ABILITY_SCORE_CAP);
+  if (over) return `This would raise ${over[0]} above ${ABILITY_SCORE_CAP}`;
+  return null;
+}
+
 /** 2014 Eldritch Knight and Arcane Trickster: the levels where spells known rise. */
 const THIRD_CASTER_SPELL_LEVELS = [3, 4, 7, 8, 10, 11, 13, 14, 16, 19, 20];
 
@@ -33,7 +93,7 @@ export function levelUpOwesChoice(
   newLevel: number,
   subclassName?: string | null,
 ): boolean {
-  if (ASI_LEVELS.includes(newLevel) || EXTRA_ASI_LEVELS[className]?.includes(newLevel)) return true;
+  if (abilityScoreLevels(className).includes(newLevel)) return true;
   if (!subclassName && SUBCLASS_CHOICE_LEVELS[className] === newLevel) return true;
   if (subclassName === 'Eldritch Knight' || subclassName === 'Arcane Trickster') {
     return THIRD_CASTER_SPELL_LEVELS.includes(newLevel);

@@ -6,6 +6,8 @@ import { extractEngineGeneratedLines } from '../engine-lines';
 
 import type { ChatMessage } from '@/types/game';
 
+import { sessionRowToChatMessage } from '@/hooks/use-messages';
+
 const engine = (text: string): string => `⚙️ Engine: ${text}`;
 const dm = (text: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({
   sender: 'dm',
@@ -81,5 +83,77 @@ describe('combatLogLines (#2257)', () => {
   it('leaves out a reply the chat is holding back behind its roll', () => {
     const held = dm(engine('held line'), { context: { intent: 'pending_roll_request' } });
     expect(combatLogLines([held, dm(engine('shown line'))])).toEqual([engine('shown line')]);
+  });
+});
+
+describe('the log of one fight (#143)', () => {
+  // The two shapes `buildCombatSeatingTranscript` writes, with and without the player's roll.
+  const seated1 = engine('Initiative: 9 (nat 9) — You: 9 + 0 = 9 (you rolled). Goblin: 4 + 0 = 4.');
+  const seated2 = engine('Initiative — Swarm of Bats: 12 + 2 = 14. You: 9 + 0 = 9.');
+  const system = (text: string): ChatMessage => ({ sender: 'system', text });
+  const firstFight = [
+    system(seated1),
+    dm(`${engine('Goblin attacks: MISS.')}\nIt snarls.`),
+    dm(`${engine('Goblin is defeated.')}\nIt falls.`, { context: { combatEnded: true } }),
+  ];
+  const between = dm(`${engine('Perception check: 14.')}\nYou hear wings.`);
+  const secondFight = [
+    system(seated2),
+    dm(`${engine('Swarm of Bats attacks: HIT for 3.')}\nTeeth.`),
+  ];
+  const secondLog = [engine('Swarm of Bats attacks: HIT for 3.'), seated2];
+
+  it('leaves out the earlier fight and what came between', () => {
+    expect(combatLogLines([...firstFight, between, ...secondFight])).toEqual(secondLog);
+  });
+
+  it('starts afresh the moment the new fight is seated', () => {
+    expect(combatLogLines([...firstFight, between, system(seated2)])).toEqual([seated2]);
+  });
+
+  it('keeps the last fight after it ends, until a new one starts', () => {
+    expect(combatLogLines([...firstFight, dm('Silence.')])).toEqual([
+      engine('Goblin is defeated.'),
+      engine('Goblin attacks: MISS.'),
+      seated1,
+    ]);
+  });
+
+  it('shows the same lines after a reload in the middle of a fight', () => {
+    const live = [...firstFight, between, ...secondFight];
+    const reloaded = live.map((message, index) =>
+      sessionRowToChatMessage({
+        id: `row-${index}`,
+        message: message.text,
+        speaker_type: message.sender,
+        sequence_number: index + 1,
+        timestamp: '2026-12-24T00:00:00.000Z',
+        context: message.context ?? null,
+      }),
+    );
+    expect(combatLogLines(reloaded)).toEqual(combatLogLines(live));
+    expect(combatLogLines(reloaded)).toEqual(secondLog);
+  });
+
+  it('starts at a seating line that shares its message with the reply', () => {
+    const joined = dm(`${seated2}\n${engine('You act first.')}\nThe bats wheel.`);
+    expect(combatLogLines([...firstFight, joined])).toEqual([engine('You act first.'), seated2]);
+  });
+
+  it('shows every loaded line when the start of the fight is not loaded or was never saved', () => {
+    expect(combatLogLines(firstFight.slice(1))).toHaveLength(2);
+  });
+
+  it('does not take another line that says initiative for a new fight', () => {
+    const later = dm(engine('Goblin loses its Initiative bonus.'));
+    const initiate = dm(engine('Initiate of the Flame attacks: MISS.'));
+    expect(combatLogLines([...secondFight, later, initiate])).toHaveLength(4);
+  });
+
+  it('still keeps only the newest twenty lines of a long fight', () => {
+    const rounds = Array.from({ length: 30 }, (_, i) => dm(engine(`line ${i + 1}`)));
+    const lines = combatLogLines([...firstFight, system(seated2), ...rounds]);
+    expect(lines).toHaveLength(COMBAT_LOG_LIMIT);
+    expect(lines[19]).toBe(engine('line 11'));
   });
 });
