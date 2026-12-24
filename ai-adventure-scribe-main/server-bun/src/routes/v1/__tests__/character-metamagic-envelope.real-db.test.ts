@@ -11,6 +11,7 @@ import { characters } from '../../../../../db/schema/index';
 import {
   metamagicEnvelopeJson,
   metamagicOverCapBody,
+  metamagicSwapBody,
   metamagicUnknownIdBody,
   metamagicValidBody,
 } from '../../../../../shared/test-fixtures/metamagic-envelope';
@@ -125,6 +126,29 @@ describeWithDb('Metamagic envelope through the real characters routes (#1233)', 
     });
     expect(response.status).toBe(422);
     expect(await storedEnvelope()).toBe(before);
+  });
+
+  test('#2261: an option not in the game is swapped for one that is, and the new one stays', async () => {
+    const created = await send('POST', '/v1/characters', {
+      name: testId('2261-metamagic-swap'),
+      class: 'Sorcerer',
+      level: 3,
+      ...metamagicValidBody,
+    });
+    expect(created.status).toBe(201);
+    const id = (JSON.parse(created.text) as { id: string }).id;
+    const swapped = await send('PUT', `/v1/characters/${id}`, metamagicSwapBody);
+    expect(swapped.status).toBe(200);
+    const again = await send('PUT', `/v1/characters/${id}`, {
+      personality_notes: metamagicEnvelopeJson(['distant', 'quickened']),
+    });
+    expect(again.status).toBe(422);
+    const [row] = await db
+      .select({ personalityNotes: characters.personalityNotes })
+      .from(characters)
+      .where(eq(characters.id, id));
+    expect(row.personalityNotes).toContain('"metamagicOptions":["empowered","quickened"]');
+    await db.delete(characters).where(eq(characters.id, id));
   });
 
   test('a removal of the stored list is refused with 422', async () => {

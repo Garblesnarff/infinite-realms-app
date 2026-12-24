@@ -22,7 +22,10 @@ import {
 } from '../../../../../db/schema/index';
 import { formatCombatEngineParts } from '../../../../../shared/combat-outcome-transcript';
 import { metamagicEnvelopeJson } from '../../../../../shared/test-fixtures/metamagic-envelope';
-import { metamagicMagicMissileBody } from '../../../../../shared/test-fixtures/metamagic-spell-intent';
+import {
+  metamagicMagicMissileBody,
+  typedQuickenedFireBoltBody,
+} from '../../../../../shared/test-fixtures/metamagic-spell-intent';
 import { burningHandsChipAoECast } from '../../../../../shared/test-fixtures/spell-chip-casts';
 import { mulberry32, setRngSeed } from '../../../lib/rng.js';
 import {
@@ -322,6 +325,14 @@ describeWithDb('Metamagic casts through the real intent route (#1233)', () => {
     const flags = await participantFlags();
     expect(flags.bonusActionUsed).toBe(true);
     expect(flags.actionUsed).toBe(false);
+  });
+
+  test('#2261: a typed quickened Fire Bolt spends 2 points and the bonus action', async () => {
+    await turn(3);
+    const response = await post(typedQuickenedFireBoltBody(heroId, foeId));
+    expect(response.status, response.text).toBe(200);
+    expect(await points()).toBe(1);
+    expect(await participantFlags()).toMatchObject({ bonusActionUsed: true, actionUsed: false });
   });
 
   test('a quickened cast with one point left is refused, spends nothing, and keeps the bonus action', async () => {

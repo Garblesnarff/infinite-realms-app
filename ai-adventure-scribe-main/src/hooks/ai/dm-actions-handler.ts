@@ -13,6 +13,7 @@ import type {
   TacticalMapActionPayload,
 } from '@/services/user-data-api';
 
+import { carryTypedMetamagic } from '@/hooks/ai/carry-typed-metamagic';
 import { confirmCombatEntry } from '@/hooks/ai/combat-entry-hold';
 import { resolveDeclaredCombatActions } from '@/hooks/ai/combat-resolution-step';
 import { isAbortError } from '@/hooks/ai/combat-turn-preflight';
@@ -258,6 +259,15 @@ export async function handleDmActionsAndTransitions(
     | { action: StructuredCombatAction; d20?: number; autoRolled: boolean; cancelled?: boolean }
     | undefined;
   let droppedNpcCombatActions = false;
+  const withTypedMetamagic = (actions: StructuredCombatAction[]): StructuredCombatAction[] =>
+    playerInputOrigin === 'typed'
+      ? carryTypedMetamagic(actions, {
+          message: playerMessage,
+          known: params.checkSheet?.metamagicOptions,
+          heroCharacterId: params.characterRecord?.id,
+          participants: activeEncounter?.participants,
+        })
+      : actions;
 
   const appendLocalNotice = (notice: unknown, persist = true, immediate = false): void => {
     if (typeof notice !== 'string' || !notice.trim()) return;
@@ -624,7 +634,9 @@ export async function handleDmActionsAndTransitions(
   // If the endpoint returned no first action, retain the model batch as the documented fallback.
   if (entryWasSeated && entryFirstActionPresent) {
     if (entryFirstAction) {
-      result = { ...result, combat_actions: [entryFirstAction] };
+      // The proposal and the cast take the same action. The fight is seated here, so the hero is known.
+      const [firstAction] = withTypedMetamagic([entryFirstAction]);
+      result = { ...result, combat_actions: [firstAction] };
       const playerParticipant = activeEncounter?.participants?.find(
         (participant: any) =>
           participant.participantType === 'player' &&
@@ -638,7 +650,7 @@ export async function handleDmActionsAndTransitions(
         isPlayerTurn(activeEncounter, playerParticipant)
       ) {
         if (
-          entryFirstAction.action_type === 'attack' &&
+          firstAction.action_type === 'attack' &&
           ((entryFirstActionPayload as any)?.reach === undefined ||
             (entryFirstActionPayload as any)?.reach?.inReach === true)
         ) {
@@ -647,30 +659,30 @@ export async function handleDmActionsAndTransitions(
           if (actualRollSpec) {
             const roll = await awaitPlayerInput(requestPlayerAttackRoll(actualRollSpec));
             entryPlayerAttackRoll = roll.cancelled
-              ? { action: entryFirstAction, autoRolled: false, cancelled: true }
+              ? { action: firstAction, autoRolled: false, cancelled: true }
               : {
-                  action: entryFirstAction,
+                  action: firstAction,
                   ...(roll.d20 === null ? {} : { d20: roll.d20 }),
                   autoRolled: roll.d20 === null,
                 };
           } else {
-            entryPlayerAttackRoll = { action: entryFirstAction, autoRolled: true };
+            entryPlayerAttackRoll = { action: firstAction, autoRolled: true };
           }
-        } else if (entryFirstAction.action_type === 'cast_spell') {
+        } else if (firstAction.action_type === 'cast_spell') {
           const { value: spellRoll, dismissed } = await awaitPlayerInput(
             trackPlayerRollDismissal(() =>
               askPlayerForSpellCast({
                 encounterId: activeEncounter?.id,
-                action: entryFirstAction,
+                action: firstAction,
                 actorLabel: playerParticipant.name,
                 participants: activeEncounter.participants,
               }),
             ),
           );
           entryPlayerAttackRoll = dismissed
-            ? { action: entryFirstAction, autoRolled: false, cancelled: true }
+            ? { action: firstAction, autoRolled: false, cancelled: true }
             : {
-                action: entryFirstAction,
+                action: firstAction,
                 ...(spellRoll.d20 === undefined ? {} : { d20: spellRoll.d20 }),
                 autoRolled: spellRoll.autoRolled,
               };
@@ -1017,7 +1029,9 @@ export async function handleDmActionsAndTransitions(
       sessionId,
       recordDeathSaveTally,
       ...(params.deathSave ? { deathSave: params.deathSave } : {}),
-      combatActions: result.combat_actions || [],
+      combatActions: entryFirstAction
+        ? result.combat_actions || []
+        : withTypedMetamagic(result.combat_actions || []),
       // #1554: the engine line for a typed Lay on Hands the server resolved this turn.
       serverEngineLines: Array.isArray((result as { engine_lines?: unknown }).engine_lines)
         ? (result as { engine_lines: unknown[] }).engine_lines.filter(
