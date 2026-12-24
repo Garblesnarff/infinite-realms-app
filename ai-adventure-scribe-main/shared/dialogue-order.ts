@@ -27,13 +27,14 @@ export function inDialogueOrder<T extends DialogueRow>(rows: readonly T[]): T[] 
     last = Math.max(last, own);
     return own;
   });
-  const placeOfId = new Map(
+  const placeOfId = new Map<unknown, unknown>(
     rows.map(({ id, context }, index) => [id, context?.tellsThroughSequence ?? ownPlaces[index]]),
   );
   return rows
     .map((row, index) => {
       const { tellsThroughRowId, tellsThroughSequence } = row.context ?? {};
-      const told = tellsThroughSequence ?? (tellsThroughRowId && placeOfId.get(tellsThroughRowId));
+      const told =
+        tellsThroughSequence ?? (tellsThroughRowId ? placeOfId.get(tellsThroughRowId) : undefined);
       const own = ownPlaces[index];
       return typeof told === 'number'
         ? { row, index, place: told, story: 1, own }
