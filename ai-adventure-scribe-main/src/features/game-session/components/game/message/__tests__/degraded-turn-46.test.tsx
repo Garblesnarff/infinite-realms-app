@@ -112,6 +112,9 @@ vi.mock('@/hooks/ai/session-logger', () => ({
 vi.mock('@/services/voice-consistency-service', () => ({
   voiceConsistencyService: { processVoiceAssignments: vi.fn(async () => undefined) },
 }));
+// Off unless VITE_ENABLE_SAFETY_GUARDS is set; test mode turns it on, and "pauses" in the outage
+// text would then pause the game before the text is saved.
+vi.mock('@/features/safety/types', async (o) => ({ ...(await o<any>()), SAFETY_ENABLED: false }));
 vi.mock('@/hooks/use-session-story-socket', () => ({ useSessionStorySocket: () => vi.fn() }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'u' }, userPlan: 'pro' }),
@@ -389,7 +392,6 @@ describe('#46 a degraded envelope is a failed turn', () => {
     expect(rowsOf('player').map((m) => m.text)).toEqual([LOOK]);
     expect(rowsOf('dm').map((m) => m.text)).toEqual(['The ape roars.']);
     expect(savedRows('dm')).toHaveLength(1);
-    // The outage text says "pauses", which the safety check read as the word that pauses the game.
     expect(rowsOf('system').map((m) => m.text)).toEqual([DM_KEY_LIMIT_MESSAGE]);
     expect(h.extractMemories).not.toHaveBeenCalled();
     expect(logger.error).toHaveBeenCalledWith(
