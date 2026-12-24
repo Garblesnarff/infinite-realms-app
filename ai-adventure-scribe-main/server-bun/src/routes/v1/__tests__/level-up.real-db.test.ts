@@ -26,9 +26,11 @@ import {
   combatParticipants,
   gameSessions,
   levelProgression,
+  classSpells,
   spells,
 } from '../../../../../db/schema/index';
 import { SRD_SUBCLASSES } from '../../../../../shared/level-up-choices';
+import { LONGEST_SPELL_LINE, spellLine } from '../../../../../shared/spell-lines';
 import {
   LONGEST_PLAIN_TEXT,
   subclassFeatureWords,
@@ -154,6 +156,30 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     request(`/v1/characters/${id}/level`, { ...SET_LEVEL_BODY, level });
   const setMode = (campaignId: string, levelingMode: string) =>
     db.update(campaigns).set({ rulesConfig: { levelingMode } }).where(eq(campaigns.id, campaignId));
+
+  it('a level down and up again does not heal a hurt hero', async () => {
+    const { id } = await createHero('Fighter', 8);
+    const read = async () =>
+      (
+        await db
+          .select({ now: characterStats.currentHitPoints, max: characterStats.maxHitPoints })
+          .from(characterStats)
+          .where(eq(characterStats.characterId, id))
+      )[0];
+    const { max } = await read();
+    const hurt = max - 10;
+    await db
+      .update(characterStats)
+      .set({ currentHitPoints: hurt })
+      .where(eq(characterStats.characterId, id));
+    expect((await setLevel(id, 7)).status).toBe(200);
+    const lower = await read();
+    // The damage stays the same: 10 below the maximum at each level.
+    expect(lower.max).toBeLessThan(max);
+    expect(lower.now).toBe(lower.max - 10);
+    expect((await setLevel(id, 8)).status).toBe(200);
+    expect(await read()).toEqual({ now: hurt, max });
+  });
 
   it('gives one level for each press, keeps the XP, and stops at the XP', async () => {
     const { id } = await createHero('Fighter', 4);
@@ -1025,6 +1051,29 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     await holder;
     expect((await choice).status).toBe(200);
     expect((await levelUp).status).toBe(200);
+  });
+
+  it('every spell on every class list has a written line of 120 characters or fewer', async () => {
+    const rows = await db
+      .selectDistinct({ name: spells.name })
+      .from(classSpells)
+      .innerJoin(spells, eq(classSpells.spellId, spells.id));
+    expect(rows.length).toBeGreaterThan(300);
+    // With no description to fall back on, a spell without a written line gives an empty one.
+    expect(rows.filter((row) => spellLine(row.name) === '').map((row) => row.name)).toEqual([]);
+    expect(
+      rows.filter((row) => spellLine(row.name).length > LONGEST_SPELL_LINE).map((row) => row.name),
+    ).toEqual([]);
+  });
+
+  it('a bard at level 10 is told of the other class lists, a bard at level 9 is not', async () => {
+    const { id } = await createHero('Bard', 1);
+    await levelTo(id, 9);
+    const at9 = (await (await get(choicesPath(id))).json()) as LevelChoices;
+    expect(at9.owed.some((entry) => entry.kind === 'spells')).toBe(true);
+    expect(at9.otherLists).toBeUndefined();
+    await levelTo(id, 10);
+    expect(((await (await get(choicesPath(id))).json()) as LevelChoices).otherLists).toBe(true);
   });
 
   it('refuses a spell the hero may not learn', async () => {

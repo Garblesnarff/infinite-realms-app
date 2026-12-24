@@ -4,6 +4,20 @@
  * of SRD_SUBCLASSES and the feature name of the library.
  */
 const PLAIN_LINES: Record<string, Record<string, string>> = {
+  'College of Lore': {
+    'Bonus Proficiencies': 'You would choose three skills to be good at.',
+    'Additional Magical Secrets': 'You would learn two spells from any class.',
+  },
+  Hunter: {
+    "Hunter's Prey": 'You would choose Colossus Slayer, Giant Killer or Horde Breaker.',
+    'Defensive Tactics': 'You would choose Escape the Horde, Multiattack Defense or Steel Will.',
+    Multiattack: 'You would choose Volley or Whirlwind Attack.',
+    "Superior Hunter's Defense":
+      'You would choose Evasion, Stand Against the Tide or Uncanny Dodge.',
+  },
+  'Draconic Bloodline': {
+    'Dragon Ancestor': 'You would choose a dragon type and learn Draconic.',
+  },
   'Life Domain': {
     'Disciple of Life': 'Your healing spells give back more hit points.',
     'Channel Divinity: Preserve Life': 'Share a large pool of healing among creatures near you.',
@@ -12,6 +26,7 @@ const PLAIN_LINES: Record<string, Record<string, string>> = {
     'Supreme Healing': 'Your healing spells always give the most hit points they can.',
   },
   Champion: {
+    'Additional Fighting Style': 'You would choose a second fighting style.',
     'Remarkable Athlete':
       'You are better at Strength, Dexterity and Constitution checks, and you jump farther.',
     Survivor: 'In a fight, you get hit points back each turn while you are badly hurt.',
@@ -61,9 +76,10 @@ export function subclassFeatureWords(
   feature: { name: string; description: string },
 ): SubclassFeatureWords {
   const line = PLAIN_LINES[subclassName]?.[feature.name];
+  const pickNotInGame = PICK_NOT_IN_GAME[subclassName]?.includes(feature.name) ?? false;
   return {
     line: line ?? feature.description,
-    ...(line ? { fullText: feature.description } : {}),
-    pickNotInGame: PICK_NOT_IN_GAME[subclassName]?.includes(feature.name) ?? false,
+    ...(line && !pickNotInGame ? { fullText: feature.description } : {}),
+    pickNotInGame,
   };
 }

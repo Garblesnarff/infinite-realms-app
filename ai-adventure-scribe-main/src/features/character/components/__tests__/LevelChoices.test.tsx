@@ -147,6 +147,11 @@ describe('LevelChoices (#2232)', () => {
     expect(await screen.findByText('Level 2 choice: learn 2 new spells')).toBeInTheDocument();
     await open();
     expect(screen.getByRole('button', { name: 'Pick a spell first' })).toBeDisabled();
+    expect(screen.getByText(/^Three darts of force always hit/)).toBeInTheDocument();
+    expect(screen.getByText('Full rule: Magic Missile').closest('details')).not.toHaveAttribute(
+      'open',
+    );
+    expect(screen.queryByText(/lists of other classes/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('checkbox', { name: /Shield/ }));
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'missile' } });
     expect(screen.queryByRole('checkbox', { name: /Alarm/ })).not.toBeInTheDocument();
@@ -157,6 +162,18 @@ describe('LevelChoices (#2232)', () => {
     pick(/^Learn /);
     expect(await screen.findByText('You learned Shield, Magic Missile.')).toBeInTheDocument();
     expect(JSON.parse(posts()[0][1].body as string)).toEqual(SPELL_CHOICE_BODY);
+  });
+
+  it('tells a bard that spells of other classes are not in the game', async () => {
+    const answer: LevelChoicesData = {
+      owed: [{ kind: 'spells', level: 10, count: 2 }],
+      spells: [{ id: 'a', name: 'Sleep', level: 1 }],
+      otherLists: true,
+    };
+    fetchSpy.mockImplementation(async () => reply(answer));
+    render(<LevelChoices characterId="char-1" />);
+    await open();
+    expect(screen.getByText(/lists of other classes.*not in the game yet/)).toBeInTheDocument();
   });
 
   const subclassReply = (name: string, features: { name: string; level: number }[]) =>

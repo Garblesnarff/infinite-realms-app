@@ -268,13 +268,14 @@ export class LevelUpService {
         ),
       );
 
-    // A hero at 0 stays at 0. A lower level cannot leave more than the new maximum, or kill.
+    // A hero at 0 stays at 0. The damage taken stays the same, so a level down and up does not
+    // heal. A lower level cannot kill.
     const newMaximum = sql`greatest(1, ${characterStats.maxHitPoints} + ${hpGained})`;
     await db
       .update(characterStats)
       .set({
         maxHitPoints: newMaximum,
-        currentHitPoints: sql`case when ${characterStats.currentHitPoints} > 0 then least(${newMaximum}, greatest(1, ${characterStats.currentHitPoints} + ${Math.max(0, hpGained)})) else ${characterStats.currentHitPoints} end`,
+        currentHitPoints: sql`case when ${characterStats.currentHitPoints} > 0 then least(${newMaximum}, greatest(1, ${characterStats.currentHitPoints} + ${hpGained})) else ${characterStats.currentHitPoints} end`,
         updatedAt: new Date(),
       })
       .where(eq(characterStats.characterId, characterId));
