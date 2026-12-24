@@ -131,6 +131,8 @@ describeWithDb('Metamagic casts through the real intent route (#1233)', () => {
       .update(combatEncounters)
       .set({ currentTurnOrder: 0, currentRound: 1, version: 1 })
       .where(eq(combatEncounters.id, encounterId));
+    // Every turn here is round 1: the last cast's entry for the bonus-action spell rule goes (#2271).
+    await db.update(gameSessions).set({ sessionState: {} }).where(eq(gameSessions.id, sessionId));
   };
 
   const participantFlags = async () => {

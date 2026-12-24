@@ -62,6 +62,7 @@ import {
   divineSmiteRefusal,
   divineSmiteRefusalText,
 } from './divine-smite-rider.js';
+import { healingRefusal, rollHealingSpell } from './healing-spell.js';
 import { healthConditionForCombat } from './health-condition.js';
 import { appliesHexRider, hexRiderDice } from './hex-rider.js';
 import { autoCritReason, checkHit, checkAutoCrit } from './hit-check.js';
@@ -88,6 +89,8 @@ import {
   sneakAttackWeaponQualifies,
   splitResistedSneakTotal,
 } from './sneak-attack-rider.js';
+import { spellTurnRefusal } from './spell-turn-rule.js';
+import { markSpellThisTurn, readSpellsThisTurn } from './spell-turn-store.js';
 import { loadActiveTacticalMap } from './tactical-map-store.js';
 import { UNARMED_STRIKE } from './weapon-catalog.js';
 import { abilityModifier } from '../../../../shared/ability-modifier';
@@ -102,10 +105,12 @@ import {
 } from '../../../../shared/limited-feature-counts';
 import { isMetamagicOptionId } from '../../../../shared/metamagic-options';
 import { proficiencyBonus } from '../../../../shared/proficiency-bonus';
+import { chooseSpellSlotLevel } from '../../../../shared/spell-slot-choice';
 import { weaponCriticalFrom } from '../../../../shared/weapon-critical';
 import {
   assessPlayerCombatSpell,
   isPlayerCombatBuffSpell,
+  isPlayerCombatHealingSpell,
   isPlayerCombatUtilitySpell,
   isSelfCastSpell,
   resolveCatalogSpell,
@@ -123,6 +128,7 @@ import { SpellSlotsService } from '../spell-slots-service.js';
 
 import type { ConcentrationCheckResult } from './concentration-service.js';
 import type { WeaponAttack, CreatureStats } from '../../../../db/schema/index';
+import type { Spell } from '../../data/spellData.js';
 import type {
   AttackRollInput,
   AttackResult,
@@ -246,6 +252,9 @@ function spellDamageProfile(
     damageBonus: parsed.damageBonus * darts,
   };
 }
+
+const castsAsBonusAction = (spell: Spell, metamagic?: string | null): boolean =>
+  spell.castingTime.toLowerCase().includes('bonus action') || metamagic === 'quickened';
 
 /**
  * How far a spell reaches a target, in feet. A "Self" area spell reaches as far as its area —
@@ -411,19 +420,6 @@ export class CombatAttackService {
         : Math.max(spellLevel, requestedLevel || spellLevel);
     const selected = [...keys].reverse().find((level) => level <= effectiveLevel) ?? keys[0];
     return selected === undefined ? undefined : damageByLevel[String(selected)];
-  }
-
-  private healingDice(
-    spellId: string,
-    slotLevel: number,
-  ): { die: number; count: number; fixed?: number } | null {
-    if (spellId === 'healing-word') return { die: 4, count: slotLevel };
-    if (spellId === 'cure-wounds') return { die: 8, count: slotLevel };
-    if (spellId === 'mass-healing-word') return { die: 4, count: Math.max(1, slotLevel - 2) };
-    if (spellId === 'mass-cure-wounds') return { die: 8, count: Math.max(3, slotLevel - 2) };
-    if (spellId === 'heal')
-      return { die: 1, count: 0, fixed: 70 + Math.max(0, slotLevel - 6) * 10 };
-    return null;
   }
 
   /**
@@ -1476,7 +1472,10 @@ export class CombatAttackService {
    */
   private async prepareSpellCast(
     encounterId: string,
-    input: Pick<SpellAttackInput, 'casterId' | 'targetIds' | 'spellId' | 'spellName' | 'slotLevel'>,
+    input: Pick<
+      SpellAttackInput,
+      'casterId' | 'targetIds' | 'spellId' | 'spellName' | 'slotLevel' | 'metamagic'
+    >,
     userId: string,
   ) {
     const { casterId, targetIds, spellId, spellName } = input;
@@ -1530,6 +1529,22 @@ export class CombatAttackService {
       );
       if (available.length === 1) slotLevel = available[0].spellLevel;
     }
+    // #2271: a healing spell with no slot named spends the lowest one that can pay for it.
+    if (
+      knownSpell &&
+      isPlayerCombatHealingSpell(knownSpell) &&
+      slotLevel == null &&
+      casterData.participant.characterId
+    ) {
+      const { slots } = await SpellSlotsService.getCharacterSpellSlots(
+        casterData.participant.characterId,
+        userId,
+      );
+      slotLevel =
+        chooseSpellSlotLevel(knownSpell.level, {
+          remaining: new Map(slots.map((slot) => [slot.spellLevel, slot.remainingSlots])),
+        }) ?? knownSpell.level;
+    }
     const verdict = assessPlayerCombatSpell(spellId, spellName, slotLevel);
     if (!verdict.castable) {
       throw new BusinessLogicError(verdict.message, {
@@ -1538,10 +1553,43 @@ export class CombatAttackService {
       });
     }
     const { spell } = verdict;
+    if (casterData.participant.characterId) {
+      const why = spellTurnRefusal(
+        spell,
+        castsAsBonusAction(spell, input.metamagic),
+        await readSpellsThisTurn(encounterId, casterId),
+      );
+      if (why) {
+        throw new BusinessLogicError(`Spell refused: ${spell.name}: ${why}`, {
+          reason: 'bonus_action_spell_rule',
+          spell: spell.name,
+        });
+      }
+    }
     // #902: a self cast (Detect Magic and its kin) has exactly one target — the caster —
     // whatever the declaration named. Clamped here, where the proposal and the resolution
     // both read their targets, so neither can aim a Self-range spell at anyone else.
-    const effectiveTargetIds = isSelfCastSpell(spell) ? [casterId] : targetIds;
+    const effectiveTargetIds = isSelfCastSpell(spell)
+      ? [casterId]
+      : isPlayerCombatHealingSpell(spell)
+        ? [...new Set(targetIds)]
+        : targetIds;
+    if (isPlayerCombatHealingSpell(spell)) {
+      const refusal = healingRefusal(
+        spell,
+        effectiveTargetIds.map((targetId) => {
+          const target = allParticipantDataMap.get(targetId);
+          if (!target) throw new NotFoundError('Target participant', targetId);
+          return target.participant;
+        }),
+      );
+      if (refusal) {
+        throw new BusinessLogicError(`Spell refused: ${spell.name}: ${refusal.why}`, {
+          reason: refusal.reason,
+          spell: spell.name,
+        });
+      }
+    }
     const tacticalMap = await loadActiveTacticalMap(casterData.participant.encounter.sessionId);
     const spellRange = spellReachFeet(spell);
     const casterConditions = await getActiveConditionNames(casterId);
@@ -1662,8 +1710,7 @@ export class CombatAttackService {
   }> {
     const { spell, spellRules, seatedAcByTarget, spellAttackBonus, casterData } =
       await this.prepareSpellCast(encounterId, input, userId);
-    const bonusAction =
-      spell.castingTime.toLowerCase().includes('bonus action') || input.metamagic === 'quickened';
+    const bonusAction = castsAsBonusAction(spell, input.metamagic);
     const participant = casterData.participant as typeof casterData.participant & {
       actionUsed?: boolean;
       bonusActionUsed?: boolean;
@@ -1834,8 +1881,7 @@ export class CombatAttackService {
         );
       }
     }
-    const usesBonusAction =
-      spell.castingTime.toLowerCase().includes('bonus action') || metamagicOption === 'quickened';
+    const usesBonusAction = castsAsBonusAction(spell, metamagicOption);
     // Same release-on-throw wrapper as resolveAttack. It matters more here: the
     // claim is made once and then damage is applied to every target in turn, so
     // a throw on target three would otherwise strand the caster after two
@@ -1874,7 +1920,6 @@ export class CombatAttackService {
       const damageType = spell.damageType as DamageType | undefined;
       const effectiveSlotLevel = Math.max(spell.level, slotLevel || spell.level);
       const damageProfile = spellDamageProfile(spell.id, rawDamageDice, effectiveSlotLevel);
-      const healing = this.healingDice(spell.id, effectiveSlotLevel);
 
       const results: AttackResult[] = [];
 
@@ -1916,17 +1961,12 @@ export class CombatAttackService {
 
         const { participant: targetParticipant, stats: targetStats } = targetData;
 
-        if (healing) {
-          const rolledHealing =
-            healing.fixed ??
-            Array.from(
-              { length: healing.count },
-              () => Math.floor(Math.random() * healing.die) + 1,
-            ).reduce((total, roll) => total + roll, 0) + spellModifier;
+        if (isPlayerCombatHealingSpell(spell)) {
+          const roll = rollHealingSpell(spell, effectiveSlotLevel, spellModifier);
           const hpResult = await CombatHPService.healDamage(
             targetId,
             encounterId,
-            Math.max(1, rolledHealing),
+            roll.total,
             spell.name,
             userId,
           );
@@ -1936,7 +1976,7 @@ export class CombatAttackService {
             totalAttackRoll: 0,
             finalDamage: 0,
             targetNewHp: hpResult.newCurrentHp,
-            targetIsConscious: true,
+            targetIsConscious: hpResult.isConscious,
             targetIsDead: false,
             effectiveResistance: false,
             effectiveVulnerability: false,
@@ -1944,6 +1984,14 @@ export class CombatAttackService {
             isCritical: false,
             isNaturalOne: false,
             isNaturalTwenty: false,
+            spellName: spell.name,
+            healing: {
+              dice: roll.dice,
+              modifier: roll.modifier,
+              rolled: roll.total,
+              restored: hpResult.healingApplied,
+              ...(hpResult.wasRevived ? { woke: true } : {}),
+            },
           };
         }
 
@@ -2482,6 +2530,9 @@ export class CombatAttackService {
       }
       throw error;
     });
+    if (casterData.participant.characterId) {
+      await markSpellThisTurn(encounterId, casterId, spell, usesBonusAction);
+    }
     // #709: a successfully cast concentration spell starts concentration (2014).
     // Hex tracks one cursed creature, while Bless tracks its recipients.
     await maybeStartConcentrationOnCast(

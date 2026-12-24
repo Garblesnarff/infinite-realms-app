@@ -7,6 +7,15 @@ interface LegalActionLike {
   narrated?: boolean;
 }
 
+/** A cast that spends the bonus action leaves the Action, so it never ends the turn (#2271). */
+export function castsWithBonusAction(action: {
+  spell_id: string | null;
+  metamagic?: string;
+}): boolean {
+  const castingTime = action.spell_id ? getSpellById(action.spell_id, false)?.casting_time : '';
+  return action.metamagic === 'quickened' || !!castingTime?.toLowerCase().includes('bonus action');
+}
+
 /**
  * Whether the actor's legal-action menu still offers something that costs only the bonus
  * action: Second Wind, or a live bonus-action spell chip (#1185). The server gates both on the

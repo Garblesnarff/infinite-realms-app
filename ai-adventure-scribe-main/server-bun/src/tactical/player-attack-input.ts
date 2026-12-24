@@ -111,7 +111,7 @@ export interface PlayerAttackRead {
 const NOT_DECLARED: PlayerAttackRead = { declared: false, source: '' };
 
 /** Pieces of the input, each with whether it ended in a question mark. */
-function clausesOf(input: string): Array<{ text: string; question: boolean }> {
+export function clausesOf(input: string): Array<{ text: string; question: boolean }> {
   // "but" and "then" end a clause; "and" does only before a new subject, so names and weapons
   // that contain it ("Sword and Shield Guard") stay whole.
   const marked = input.replace(

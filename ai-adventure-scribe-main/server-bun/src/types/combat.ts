@@ -5,6 +5,7 @@
  */
 
 import type { PendingCombatIntent } from '../../../db/schema/index';
+import type { HealingOutcome } from '../../../shared/healing-line';
 import type { ConcentrationCheckResult } from '../services/combat/concentration-service.js';
 import type { ConfirmedSmiteHit } from '../services/combat/smite-choice.js';
 import type { EntitySize } from '../tactical/types.js';
@@ -728,6 +729,8 @@ export interface AttackResult {
   concentration?: ConcentrationCheckResult;
   /** Spell-resolution facts used to build the authoritative DM engine line. */
   spellName?: string;
+  /** #2271: what a healing spell gave this creature. */
+  healing?: HealingOutcome;
   saveAbility?: string;
   saveRoll?: number;
   saveDC?: number;

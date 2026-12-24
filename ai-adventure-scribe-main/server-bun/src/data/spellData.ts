@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, max-lines */
+import { isPlayerCombatHealingSpellId } from '../../../shared/player-combat-spells.js';
 import { canonicalSpellId } from '../../../shared/spell-aliases.js';
 import { FULL_CASTER_SLOTS, WARLOCK_PACT_MAGIC } from '../../../shared/spell-slot-tables.js';
 import nonSrdSupplement from '../../../src/data/spells/non-srd-supplement.json';
@@ -39,6 +40,11 @@ export interface Spell {
     distanceFeet: number;
     direction: 'away' | 'toward';
   };
+  /** Healing dice for each slot level, "1d8 + MOD" (MOD is the spellcasting ability modifier). */
+  healingByLevel?: Record<string, string>;
+  healingTargets?: number;
+  /** Creature types the spell does nothing to. */
+  noEffectOn?: string[];
 }
 
 /**
@@ -96,6 +102,11 @@ const PLAYER_COMBAT_BUFF_SPELL_ID_SET = new Set<string>(PLAYER_COMBAT_BUFF_SPELL
 
 export function isPlayerCombatBuffSpell(spell: Spell | undefined): boolean {
   return !!spell && PLAYER_COMBAT_BUFF_SPELL_ID_SET.has(spell.id);
+}
+
+/** A healing spell the engine resolves in a fight (#2271): on the shared list, with healing data. */
+export function isPlayerCombatHealingSpell(spell: Spell | undefined): boolean {
+  return !!spell?.healingByLevel && isPlayerCombatHealingSpellId(spell.id);
 }
 
 /**
@@ -215,6 +226,9 @@ export const allSpells: Spell[] = sourceSpells.map((spell) => ({
         direction: spell.forced_move.direction,
       }
     : undefined,
+  healingByLevel: spell.healing_by_level,
+  healingTargets: spell.healing_targets,
+  noEffectOn: spell.no_effect_on,
 }));
 
 // Helper functions
@@ -340,6 +354,7 @@ export function assessPlayerCombatSpell(
   }
   if (
     isPlayerCombatBuffSpell(spell) ||
+    isPlayerCombatHealingSpell(spell) ||
     isSelfCastSpell(spell) ||
     isPlayerCombatUtilitySpell(spell)
   ) {

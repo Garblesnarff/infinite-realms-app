@@ -3,7 +3,9 @@
  * the player to participate. Resolution still belongs to the engine.
  */
 
-export type PlayerCombatSpellKind = 'attack' | 'save' | 'auto-hit';
+import { PLAYER_COMBAT_HEALING_SPELLS } from '../../../shared/player-combat-spells';
+
+export type PlayerCombatSpellKind = 'attack' | 'save' | 'auto-hit' | 'heal';
 
 export interface PlayerCombatSpell {
   id: string;
@@ -41,6 +43,8 @@ const PLAYER_COMBAT_SPELLS: readonly PlayerCombatSpell[] = [
     saveAbility: 'DEX',
     areaOfEffect: true,
   },
+  // #2271: a healing spell goes to a party member. No die is asked for: the engine rolls it.
+  ...PLAYER_COMBAT_HEALING_SPELLS.map(({ id, name }) => ({ id, name, kind: 'heal' as const })),
 ];
 
 const byId = new Map(PLAYER_COMBAT_SPELLS.map((spell) => [spell.id, spell]));

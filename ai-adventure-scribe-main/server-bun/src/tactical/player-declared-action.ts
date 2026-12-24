@@ -1,4 +1,5 @@
 import { collectEntityMentions } from './attack-pair.js';
+import { readDeclaredHeal } from './declared-heal.js';
 import { parseTacticalDigest } from './digest-parse.js';
 import { narratedCastInsteadOfWeaponAttack } from './narrated-player-cast.js';
 import {
@@ -102,11 +103,14 @@ function withPlayerOwnWeapon(
   };
 }
 
-function requestPlayerAim(response: DMResponse): { response: DMResponse; awaitingTarget: boolean } {
+function requestPlayerAim(
+  response: DMResponse,
+  text = 'Who do you aim at?',
+): { response: DMResponse; awaitingTarget: boolean } {
   return {
     response: {
       ...response,
-      text: 'Who do you aim at?',
+      text,
       combat_transition: 'none',
       narration_segments: [],
       roll_requests: [],
@@ -118,8 +122,65 @@ function requestPlayerAim(response: DMResponse): { response: DMResponse; awaitin
   };
 }
 
-/** Ground the player's cast/weapon before accepting a model-selected target or weapon (#823). */
+/**
+ * A typed healing spell is the player's own action with the player's own target (#2271). It goes
+ * first in the batch, and an attack in the same message ("... and I hit the goblin") follows it.
+ */
 export function groundPlayerDeclaredAction(
+  response: DMResponse,
+  prompt: string,
+  playerInput: string | undefined,
+  heldHealingSpells: readonly string[] = [],
+): { response: DMResponse; awaitingTarget: boolean } | null {
+  const digest = playerInput ? parseTacticalDigest(prompt) : null;
+  const actor = digest?.activeId ? digest.entities.get(digest.activeId) : null;
+  const heal =
+    playerInput && digest && actor
+      ? readDeclaredHeal(playerInput, digest, actor, heldHealingSpells)
+      : null;
+  if (!heal || !actor) return groundPlayerDeclaredStrike(response, prompt, playerInput);
+  if (!heal.targetIds.length) return requestPlayerAim(response, 'Who do you heal?');
+  const modelCast = response.combat_actions.find(
+    (action) =>
+      action.actor_id === actor.id &&
+      action.action_type === 'cast_spell' &&
+      action.spell_id === heal.spellId,
+  );
+  const action: DMCombatAction = {
+    actor_id: actor.id,
+    action_type: 'cast_spell',
+    spell_id: heal.spellId,
+    slot_level: heal.slotLevel ?? modelCast?.slot_level ?? null,
+    target_ids: heal.targetIds,
+    weapon_id: null,
+    movement_feet: 0,
+  };
+  const others: DMResponse = {
+    ...response,
+    combat_actions: response.combat_actions.filter((existing) => existing !== modelCast),
+  };
+  const strike = groundPlayerDeclaredStrike(others, prompt, heal.rest);
+  if (strike?.awaitingTarget) return strike;
+  // No attack in the player's words: an attack that the model added is not the player's.
+  const kept =
+    strike?.response ??
+    ({
+      ...others,
+      combat_actions: others.combat_actions.filter(
+        (existing) =>
+          existing.actor_id !== actor.id ||
+          (existing.action_type !== 'attack' && existing.action_type !== 'cast_spell'),
+      ),
+      roll_requests: others.roll_requests.filter((request) => request.type !== 'attack'),
+    } satisfies DMResponse);
+  return {
+    response: { ...kept, combat_actions: [action, ...kept.combat_actions] },
+    awaitingTarget: false,
+  };
+}
+
+/** Ground the player's cast/weapon before accepting a model-selected target or weapon (#823). */
+function groundPlayerDeclaredStrike(
   response: DMResponse,
   prompt: string,
   playerInput: string | undefined,

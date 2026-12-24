@@ -42,7 +42,7 @@ import {
   trackPlayerRollDismissal,
 } from '@/services/combat/player-roll-bridge';
 import { askPlayerForSpellCast } from '@/services/combat/player-spell-cast';
-import { standingHostiles } from '@/services/combat/sheet-cast-save-hold';
+import { hurtPartyMembers, standingHostiles } from '@/services/combat/sheet-cast-save-hold';
 import { buildCombatEntryPlayer } from '@/services/combat/structured-combat-payload';
 import { type UntoldTurn } from '@/services/combat/untold-turn';
 import { userDataApi } from '@/services/user-data-api';
@@ -769,10 +769,15 @@ export async function handleDmActionsAndTransitions(
       participant.participantType === 'player' &&
       (!params.characterRecord?.id || participant.characterId === params.characterRecord.id),
   );
+  // #2271: the sheet names no target. A healing spell goes to a hurt party member, and the DM's own
+  // pick of a target is not the player's.
+  const healTargets =
+    sheetSpell?.kind === 'heal' ? hurtPartyMembers(activeEncounter?.participants ?? []) : null;
   const alreadyDeclared = result.combat_actions?.some(
     (action: StructuredCombatAction) =>
       isPlayerActor(action.actor_id, activeEncounter?.participants) &&
       action.action_type === 'cast_spell' &&
+      !healTargets &&
       isSameSpell(action.spell_id, declaredPlayerSpell?.spellId),
   );
   if (
@@ -784,23 +789,30 @@ export async function handleDmActionsAndTransitions(
     // the area, and the batch converts the targeted shape into the area route — the same
     // conversion a DM declaration gets (#1029). Without it the sheet's Cast depended on the
     // DM declaring the spell, and an undeclared cast was refused as never declared.
-    (sheetSpell.kind === 'attack' || sheetSpell.singleTarget || sheetSpell.areaOfEffect) &&
+    (healTargets ||
+      sheetSpell.kind === 'attack' ||
+      sheetSpell.singleTarget ||
+      sheetSpell.areaOfEffect) &&
     !alreadyDeclared
   ) {
-    const targets = standingHostiles(activeEncounter.participants ?? []);
-    const answer = targets.length
-      ? await awaitPlayerInput(
-          requestCombatEntryAnswer({
-            actorLabel: sheetCaster.name ?? 'You',
-            combatantLabels: [],
-            targetChoices: targets.map((target: any) => target.name ?? target.id),
-            spellLabel: sheetSpell.name,
-            activeCombat: true,
-            initiativeRoll: null,
-            initiativeModifier: 0,
-          }),
-        )
-      : { confirmed: false };
+    const targets: any[] = healTargets ?? standingHostiles<any>(activeEncounter.participants ?? []);
+    // The hero alone is hurt: nobody to ask about.
+    const onlyHealTarget = healTargets?.length === 1 ? healTargets[0] : null;
+    const answer = onlyHealTarget
+      ? { confirmed: true, target: onlyHealTarget.name ?? onlyHealTarget.id }
+      : targets.length
+        ? await awaitPlayerInput(
+            requestCombatEntryAnswer({
+              actorLabel: sheetCaster.name ?? 'You',
+              combatantLabels: [],
+              targetChoices: targets.map((target: any) => target.name ?? target.id),
+              spellLabel: sheetSpell.name,
+              activeCombat: true,
+              initiativeRoll: null,
+              initiativeModifier: 0,
+            }),
+          )
+        : { confirmed: false };
     const target =
       answer.confirmed &&
       targets.find((candidate: any) => (candidate.name ?? candidate.id) === answer.target);
@@ -831,7 +843,9 @@ export async function handleDmActionsAndTransitions(
       appendLocalNotice(
         targets.length
           ? 'Cast cancelled. No spell was cast.'
-          : 'No target is available. Choose another action.',
+          : healTargets
+            ? 'Nobody in your party is hurt. No spell was cast.'
+            : 'No target is available. Choose another action.',
       );
       declaredPlayerSpell = null;
       result = { ...result, text: '', combat_actions: [], combat_transition: 'none' };
