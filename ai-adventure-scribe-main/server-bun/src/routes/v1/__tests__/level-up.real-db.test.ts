@@ -18,13 +18,22 @@ import {
   characters,
   characterSpellSlots,
   characterStats,
+  characterSubclasses,
   classFeaturesLibrary,
   combatEncounters,
   combatParticipants,
   gameSessions,
   levelProgression,
 } from '../../../../../db/schema/index';
-import { ABILITY_SCORE_CHOICE_BODY } from '../../../../../shared/test-fixtures/level-choice';
+import { SRD_SUBCLASSES } from '../../../../../shared/level-up-choices';
+import {
+  LONGEST_PLAIN_TEXT,
+  subclassFeatureWords,
+} from '../../../../../shared/subclass-feature-lines';
+import {
+  ABILITY_SCORE_CHOICE_BODY,
+  SUBCLASS_CHOICE_BODY,
+} from '../../../../../shared/test-fixtures/level-choice';
 import { LEVEL_UP_BODY } from '../../../../../shared/test-fixtures/level-up';
 import {
   closeRealDb,
@@ -35,6 +44,8 @@ import {
   testId,
   grantLegendPlan,
 } from '../../../services/__tests__/fixtures/real-db.ts';
+
+import type { LevelChoices } from '../../../../../shared/level-up-choices';
 
 let userId = '';
 
@@ -54,7 +65,7 @@ if (hasRealDb) {
 
 describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
   const db = hasRealDb ? realDb() : (null as never);
-  let request: (path: string, body: unknown) => Promise<Response>;
+  let request: (path: string, body: unknown, method?: string) => Promise<Response>;
   let get: (path: string) => Promise<Response>;
 
   beforeAll(async () => {
@@ -67,10 +78,10 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
       return createRequestPipelineApp().use(charactersRoutes).use(classFeaturesRoutes);
     });
     get = (path) => app.handle(new Request(`http://localhost${path}`));
-    request = (path, body) =>
+    request = (path, body, method = 'POST') =>
       app.handle(
         new Request(`http://localhost${path}`, {
-          method: 'POST',
+          method,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
         }),
@@ -328,6 +339,75 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     expect((await statsOf(downed)).currentHitPoints).toBe(0);
   });
 
+  it('an old wizard tab does not write the starting scores over a raise', async () => {
+    const { id } = await createHero('Fighter', 1);
+    await levelTo(id, 4);
+    const wizardSave = {
+      strength: 16,
+      dexterity: 12,
+      constitution: 16,
+      intelligence: 10,
+      wisdom: 16,
+      charisma: 10,
+    };
+    const put = (body: unknown) =>
+      request(`/v1/characters/${id}/stats`, body, 'PUT').then((res) =>
+        expect(res.status).toBe(200),
+      );
+    // Before a raise the wizard still sets the scores.
+    await put({ ...wizardSave, strength: 15 });
+    expect((await statsOf(id)).strength).toBe(15);
+
+    expect((await choose(id, ABILITY_SCORE_CHOICE_BODY)).status).toBe(200);
+    const raised = await statsOf(id);
+    await put(wizardSave);
+    const after = await statsOf(id);
+    expect({ con: after.constitution, str: after.strength, hp: after.maxHitPoints }).toEqual({
+      con: 18,
+      str: 15,
+      hp: raised.maxHitPoints,
+    });
+  });
+
+  it('gives the picker the scores and the hit points that Constitution would add', async () => {
+    const { id } = await createHero('Fighter', 1);
+    expect(await (await get(choicesPath(id))).json()).toEqual({ owed: [] });
+    await levelTo(id, 4);
+    await db
+      .update(characterStats)
+      .set({ constitution: 15 })
+      .where(eq(characterStats.characterId, id));
+    expect(await (await get(choicesPath(id))).json()).toEqual({
+      owed: [
+        { kind: 'subclass', level: 3 },
+        { kind: 'ability-score', level: 4 },
+      ],
+      subclass: {
+        name: 'Champion',
+        features: [
+          {
+            name: 'Improved Critical',
+            level: 3,
+            description: 'Your weapon attacks score a critical hit on a roll of 19 or 20.',
+          },
+        ],
+      },
+      abilityScores: {
+        className: 'Fighter',
+        scores: {
+          strength: 16,
+          dexterity: 12,
+          constitution: 15,
+          intelligence: 10,
+          wisdom: 16,
+          charisma: 10,
+        },
+        // 15 → 16 and 15 → 17 both give +1 for each of 4 levels.
+        constitutionHitPoints: [4, 4],
+      },
+    });
+  });
+
   it('armour class follows the raised scores, with and without armour', async () => {
     const { id: monk } = await createHero('Monk', 1);
     await levelTo(monk, 4);
@@ -339,6 +419,7 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     });
     expect(raised.status, await raised.clone().text()).toBe(200);
     expect(await raised.json()).toEqual({
+      raised: { dexterity: 14 },
       hitPointsGained: 0,
       owed: [{ kind: 'subclass', level: 3 }],
     });
@@ -402,9 +483,192 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
       speed: 25,
     });
     expect((await choose(id)).status).toBe(422);
+    const inCombat = async () =>
+      ((await (await get(choicesPath(id))).json()) as LevelChoices).inCombat;
+    expect(await inCombat()).toBe(true);
+    await db
+      .update(combatEncounters)
+      .set({ status: 'completed' })
+      .where(eq(combatEncounters.id, encounter.id));
+    expect(await inCombat()).toBeUndefined();
 
     expect(await statsOf(id)).toEqual(before);
     expect(await owedBy(id)).toEqual(['subclass 3', 'ability-score 4']);
+  });
+
+  const subclassFeatures = async (id: string, subclassName: string) =>
+    (
+      await db
+        .select({ name: classFeaturesLibrary.featureName })
+        .from(characterFeatures)
+        .innerJoin(classFeaturesLibrary, eq(characterFeatures.featureId, classFeaturesLibrary.id))
+        .where(
+          sql`${characterFeatures.characterId} = ${id} and ${classFeaturesLibrary.subclassName} = ${subclassName}`,
+        )
+    )
+      .map((row) => row.name)
+      .sort();
+
+  it('the picker has a short line for every subclass feature, and names the picks the game lacks', async () => {
+    const lacking: string[] = [];
+    for (const [className, subclassName] of Object.entries(SRD_SUBCLASSES)) {
+      const rows = await db
+        .select({
+          name: classFeaturesLibrary.featureName,
+          description: classFeaturesLibrary.description,
+        })
+        .from(classFeaturesLibrary)
+        .where(
+          sql`${classFeaturesLibrary.className} = ${className} and ${classFeaturesLibrary.subclassName} = ${subclassName}`,
+        );
+      expect(rows.length, subclassName).toBeGreaterThan(3);
+      for (const row of rows) {
+        const words = subclassFeatureWords(subclassName, row);
+        expect(words.line.length, row.name).toBeLessThanOrEqual(LONGEST_PLAIN_TEXT);
+        if (words.pickNotInGame) lacking.push(row.name);
+      }
+    }
+    expect(lacking.sort()).toEqual([
+      'Additional Fighting Style',
+      'Additional Magical Secrets',
+      'Bonus Proficiencies',
+      'Defensive Tactics',
+      'Dragon Ancestor',
+      "Hunter's Prey",
+      'Multiattack',
+      "Superior Hunter's Defense",
+    ]);
+  });
+
+  it('a late subclass gives every feature up to the level, and only once', async () => {
+    const { id } = await createHero('Fighter', 1);
+    await levelTo(id, 7);
+    // A level taken before Level Up kept class_levels in step: the hero's level counts.
+    await db
+      .update(characters)
+      .set({ classLevels: [{ className: 'Fighter', level: 1 }] })
+      .where(eq(characters.id, id));
+    const offer = (await (await get(choicesPath(id))).json()) as LevelChoices;
+    expect(offer.owed[0]).toEqual({ kind: 'subclass', level: 3 });
+    expect(offer.subclass?.name).toBe('Champion');
+    expect(offer.subclass?.features.map((feature) => [feature.name, feature.level])).toEqual([
+      ['Improved Critical', 3],
+      ['Remarkable Athlete', 7],
+    ]);
+    expect(offer.subclass?.features.every((feature) => feature.description.length > 0)).toBe(true);
+
+    const before = await statsOf(id);
+    const replies = await Promise.all([
+      choose(id, SUBCLASS_CHOICE_BODY),
+      choose(id, SUBCLASS_CHOICE_BODY),
+    ]);
+    expect(replies.map((reply) => reply.status).sort()).toEqual([200, 422]);
+    expect(await owedBy(id)).toEqual(['ability-score 4', 'ability-score 6']);
+    expect(await subclassFeatures(id, 'Champion')).toEqual([
+      'Improved Critical',
+      'Remarkable Athlete',
+    ]);
+    const rows = await db
+      .select()
+      .from(characterSubclasses)
+      .where(eq(characterSubclasses.characterId, id));
+    expect(rows.map((row) => [row.subclassName, row.chosenAtLevel])).toEqual([['Champion', 7]]);
+    // Champion changes no hit points and no AC.
+    const after = await statsOf(id);
+    expect([after.maxHitPoints, after.armorClass]).toEqual([
+      before.maxHitPoints,
+      before.armorClass,
+    ]);
+  });
+
+  it('Draconic Resilience: +1 hit point for each level and AC 13 + DEX', async () => {
+    const { id } = await createHero('Sorcerer', 5);
+    const before = await statsOf(id);
+    const reply = await choose(id, {
+      kind: 'subclass',
+      level: 1,
+      subclassName: 'Draconic Bloodline',
+    });
+    expect(reply.status, await reply.clone().text()).toBe(200);
+    expect(((await reply.json()) as { hitPointsGained: number }).hitPointsGained).toBe(5);
+    const after = await statsOf(id);
+    expect(after.maxHitPoints).toBe(before.maxHitPoints + 5);
+    expect(after.currentHitPoints).toBe(before.currentHitPoints + 5);
+    expect([before.armorClass, after.armorClass]).toEqual([11, 14]);
+  });
+
+  it('two subclass requests at the same moment, one on each route, give the hit points once', async () => {
+    const { id } = await createHero('Sorcerer', 5);
+    const before = await statsOf(id);
+    const older = () =>
+      request(`/v1/class-features/characters/${id}/subclass`, {
+        className: 'Sorcerer',
+        subclassName: 'Draconic Bloodline',
+        level: 5,
+      });
+    const newer = () =>
+      choose(id, { kind: 'subclass', level: 1, subclassName: 'Draconic Bloodline' });
+    // Hold the hero row, so that every request is past its first reads when it is let go.
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const holder = db.transaction(async (tx) => {
+      await tx.select().from(characters).where(eq(characters.id, id)).for('update');
+      await held;
+    });
+    const waiting = Promise.all([older(), newer(), older(), older()]);
+    await Bun.sleep(300);
+    release();
+    await holder;
+    const replies = await waiting;
+    const statuses = replies.map((reply) => reply.status);
+    expect(statuses.filter((status) => status < 300)).toHaveLength(1);
+    // Each loser is told no; none dies in a deadlock.
+    expect(statuses.filter((status) => status >= 500)).toEqual([]);
+    expect((await statsOf(id)).maxHitPoints).toBe(before.maxHitPoints + 5);
+  });
+
+  it('refuses a subclass the hero does not owe or may not take', async () => {
+    const { id } = await createHero('Fighter', 3);
+    const { id: cleric } = await createHero('Cleric', 4);
+    // The wizard offers names the subclass table does not know.
+    await db
+      .update(characters)
+      .set({ classFeatures: { 'divine-domain': { choice: 'Storm Domain: thunder' } } })
+      .where(eq(characters.id, cleric));
+    const { id: veteran } = await createHero('Fighter', 5);
+    await db.insert(characterSubclasses).values({
+      characterId: veteran,
+      className: 'Fighter',
+      subclassName: 'Battle Master',
+      chosenAtLevel: 3,
+    });
+    const { id: novice } = await createHero('Fighter', 2);
+
+    for (const [hero, change] of [
+      [id, { subclassName: 'Battle Master' }],
+      [id, { subclassName: 'Thief' }],
+      [id, { subclassName: 'champion' }],
+      [id, { subclassName: '' }],
+      [id, { level: 7 }],
+      [cleric, { level: 1, subclassName: 'Life Domain' }],
+      [veteran, {}],
+      [novice, {}],
+    ] as const) {
+      const reply = await choose(hero, { ...SUBCLASS_CHOICE_BODY, ...change });
+      expect(reply.status, JSON.stringify(change)).toBe(422);
+    }
+    expect(await subclassFeatures(id, 'Champion')).toEqual([]);
+    expect(await owedBy(veteran)).toEqual([]);
+    expect(await owedBy(cleric)).toEqual([]);
+
+    // The older subclass route no longer believes the level it is sent.
+    const early = await request(`/v1/class-features/characters/${novice}/subclass`, {
+      className: 'Fighter',
+      subclassName: 'Champion',
+      level: 20,
+    });
+    expect(early.ok).toBe(false);
+    expect(await subclassFeatures(novice, 'Champion')).toEqual([]);
   });
 
   // The backfill of migration 0051 on heroes made a day before it ran.

@@ -19,6 +19,22 @@ export const SUBCLASS_CHOICE_LEVELS: Record<string, number> = {
   Wizard: 2, // Chooses Arcane Tradition at 2nd level
 };
 
+/** The one subclass the 2014 SRD has for each class: what a level-up offers (#2232). */
+export const SRD_SUBCLASSES: Record<string, string> = {
+  Barbarian: 'Path of the Berserker',
+  Bard: 'College of Lore',
+  Cleric: 'Life Domain',
+  Druid: 'Circle of the Land',
+  Fighter: 'Champion',
+  Monk: 'Way of the Open Hand',
+  Paladin: 'Oath of Devotion',
+  Ranger: 'Hunter',
+  Rogue: 'Thief',
+  Sorcerer: 'Draconic Bloodline',
+  Warlock: 'The Fiend',
+  Wizard: 'School of Evocation',
+};
+
 const ASI_LEVELS = [4, 8, 12, 16, 19];
 const EXTRA_ASI_LEVELS: Record<string, number[]> = { Fighter: [6, 14], Rogue: [10] };
 
@@ -61,6 +77,38 @@ export function owedLevelChoices(hero: {
 }
 
 export type AbilityScoreIncreases = Partial<Record<SrdAbilityName, number>>;
+
+/** What GET /v1/characters/:id/level-choices answers. */
+export interface LevelChoices {
+  owed: OwedLevelChoice[];
+  /** True while the hero is in a fight: the server takes no choice until it ends. */
+  inCombat?: true;
+  /** Present when an ability score improvement is owed. */
+  abilityScores?: {
+    className: string;
+    scores: Record<SrdAbilityName, number>;
+    /** Hit points that +1 and +2 Constitution give at the hero's level. */
+    constitutionHitPoints: [number, number];
+  };
+  /** Present when a subclass is owed: the one on offer and what it gives at the hero's level. */
+  subclass?: {
+    name: string;
+    features: { name: string; level: number; description: string }[];
+  };
+}
+
+/** What POST /v1/characters/:id/level-choices takes. */
+export type LevelChoice =
+  | { kind: 'subclass'; level: number; subclassName: string }
+  | { kind: 'ability-score'; level: number; increases: AbilityScoreIncreases };
+
+/** What POST /v1/characters/:id/level-choices answers. */
+export interface LevelChoiceResult {
+  /** The new value of each score that went up. */
+  raised: AbilityScoreIncreases;
+  hitPointsGained: number;
+  owed: OwedLevelChoice[];
+}
 
 /** The 2014 limit an ability score improvement cannot pass. */
 export const ABILITY_SCORE_CAP = 20;
