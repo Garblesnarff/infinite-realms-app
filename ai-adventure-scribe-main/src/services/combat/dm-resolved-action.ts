@@ -156,6 +156,19 @@ const withoutTargetNumbers = (value: unknown): unknown => {
   );
 };
 
+/** The damage dice are for the player's card only; the DM reads the total (#2134). */
+const CARD_ONLY_FIELDS = new Set(['damageRolls', 'damageRollsNote']);
+
+const withoutCardFields = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(withoutCardFields);
+  if (!isRecord(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !CARD_ONLY_FIELDS.has(key))
+      .map(([key, entry]) => [key, withoutCardFields(entry)]),
+  );
+};
+
 /**
  * The whole `authoritativeCombatResults` list as the DM reads it (#905). Each entry is mapped by
  * `dmFacingResolvedAction` first, so its `engineFact` comes from the full engine result. Then the
@@ -235,5 +248,6 @@ export function dmFacingResolvedActions(
       ? { ...mapped, engineResult: trimEngineResult(mapped.engineResult) }
       : mapped,
   );
-  return showTargetNumbers ? facts : (withoutTargetNumbers(facts) as Record<string, unknown>[]);
+  const sent = withoutCardFields(facts) as Record<string, unknown>[];
+  return showTargetNumbers ? sent : (withoutTargetNumbers(sent) as Record<string, unknown>[]);
 }

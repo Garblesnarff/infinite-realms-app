@@ -19,18 +19,33 @@ export interface DamageRoll {
   source?: string;
   /** The dice rolled. A critical hit's extra dice are in it: "2d8" for a longsword. */
   dice: string;
+  /** Empty for flat damage, such as an unarmed strike's: `modifier` is then all of it. */
   faces: number[];
   modifier: number;
   /** What was done to the sum after the roll: "halved", "doubled", "halved by the save". */
   changes?: string[];
 }
 
+/** The dice fields a card copies from an engine result, only when there are dice. */
+export function damageRollCardFields(from: {
+  damageRolls?: DamageRoll[];
+  damageRollsNote?: string;
+}): { damageRolls?: DamageRoll[]; damageRollsNote?: string } {
+  return {
+    ...(from.damageRolls ? { damageRolls: from.damageRolls } : {}),
+    ...(from.damageRollsNote ? { damageRollsNote: from.damageRollsNote } : {}),
+  };
+}
+
 /**
  * `d8 5 + 3 = 8`, in the shape of the attack roll's `d20 14 + 6 = 20` (#2134). Several dice stand in
- * brackets, so the modifier is not read as one more die: `2d6 (6 + 5) + 3 = 14`.
+ * brackets, so the modifier is not read as one more die: `2d6 (6 + 5) + 3 = 14`. `alone` is false
+ * when a rider's dice stand beside these.
  */
-export function damageRollText(roll: DamageRoll): string {
-  const sum = roll.faces.reduce((total, face) => total + face, roll.modifier);
+export function damageRollText(roll: DamageRoll, alone = true): string {
+  const rolled = roll.faces.reduce((total, face) => total + face, roll.modifier);
+  // A hit never deals less than 0. Beside a rider the true sum stands, because it lowers the total.
+  const sum = alone ? Math.max(0, rolled) : rolled;
   const modifier =
     roll.modifier === 0
       ? ''
@@ -40,7 +55,9 @@ export function damageRollText(roll: DamageRoll): string {
   const total = roll.faces.length > 1 || modifier ? ` = ${sum}` : '';
   const shown = roll.faces.join(' + ');
   const dice = roll.faces.length > 1 && modifier ? `(${shown})` : shown;
-  const text = `${roll.dice.replace(/^1d/, 'd')} ${dice}${modifier}${total}`;
+  const text = roll.faces.length
+    ? `${roll.dice.replace(/^1d/, 'd')} ${dice}${modifier}${total}`
+    : `${rolled}`;
   return [roll.source ? `${roll.source} ${text}` : text, ...(roll.changes ?? [])].join(', ');
 }
 

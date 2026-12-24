@@ -152,20 +152,32 @@ type HexAttackResult = AttackResult & {
 };
 
 /**
- * The dice behind a hit's damage, for the player's card (#2134). The HP layer's per-hit limit can
- * take less than the dice said; the last entry then says so, or the sum looks wrong.
+ * The dice behind a hit's damage, for the player's card (#2134). The HP layer can take less than the
+ * dice said, or no less than 0. With one set of dice that note stands beside its sum. With riders it
+ * is about the whole hit, so it stands apart from each of them.
  */
 function damageRollFields(
   rolls: Array<DamageRoll | undefined>,
   total: number,
   applied = total,
-): { damageRolls?: DamageRoll[] } {
+): { damageRolls?: DamageRoll[]; damageRollsNote?: string } {
   const damageRolls = rolls.filter((roll): roll is DamageRoll => roll !== undefined);
-  const last = damageRolls.pop();
-  if (!last) return {};
-  const limited = applied < total ? [`limited to ${applied}`] : [];
-  const changes = [...(last.changes ?? []), ...limited];
-  return { damageRolls: [...damageRolls, { ...last, ...(changes.length ? { changes } : {}) }] };
+  // Flat damage alone (an unarmed strike) is the total itself.
+  if (!damageRolls.some((roll) => roll.faces.length > 0)) return {};
+  if (damageRolls.length > 1) {
+    const note =
+      applied < total
+        ? `Whole hit limited to ${applied}`
+        : total < 0
+          ? 'Whole hit counts as 0'
+          : undefined;
+    return { damageRolls, ...(note ? { damageRollsNote: note } : {}) };
+  }
+  if (applied >= total) return { damageRolls };
+  const [roll] = damageRolls;
+  return {
+    damageRolls: [{ ...roll, changes: [...(roll.changes ?? []), `limited to ${applied}`] }],
+  };
 }
 
 /**
@@ -567,20 +579,27 @@ export class CombatAttackService {
     // Weapon and rider share the weapon's damage type, so resistance applies once to the total. The
     // weapon's own part was resisted alone in damageCalc; the rider's part is what the total adds.
     const faces = rollDamageFaces(dice, false);
+    const weaponRaw = input.weaponCalc.damageBeforeResistances;
+    const riderRaw = faces.reduce((total, face) => total + face, 0);
     const split = splitResistedSneakTotal({
-      weaponRaw: input.weaponCalc.damageBeforeResistances,
-      riderRaw: faces.reduce((total, face) => total + face, 0),
+      weaponRaw,
+      riderRaw,
       damageType: input.weapon.damageType,
       resistances: input.defenses.resistances,
       vulnerabilities: input.defenses.vulnerabilities,
       immunities: input.defenses.immunities,
     });
-    const changes = input.weaponCalc.roll?.changes;
+    // The card shows the halving where it happened: one time, on the sum of the two.
+    const change = input.weaponCalc.roll?.changes?.[0];
+    const changes = change && [
+      `together ${weaponRaw + riderRaw}`,
+      `${change} to ${split.weapon + split.rider}`,
+    ];
     return {
       damage: split.rider,
       dice,
       // An immune target takes none of it, so there is no sum to show.
-      ...(split.rider > 0
+      ...(input.weaponCalc.roll
         ? {
             roll: { source: 'Sneak Attack', dice, faces, modifier: 0, ...(changes && { changes }) },
           }
@@ -1386,7 +1405,17 @@ export class CombatAttackService {
           damage: damageCalc.baseDamage,
           damageType: weapon.damageType as DamageType,
           ...damageRollFields(
-            [damageCalc.roll, hex?.roll, sneak?.roll, smiteApplied?.roll],
+            [
+              damageCalc.roll && {
+                ...damageCalc.roll,
+                ...(unarmed ? { source: weapon.name } : {}),
+                // Sneak Attack's entry says what was done to the sum of the two.
+                ...(sneak?.roll ? { changes: undefined } : {}),
+              },
+              sneak?.roll,
+              hex?.roll,
+              smiteApplied?.roll,
+            ],
             totalDamage,
             appliedDamage,
           ),

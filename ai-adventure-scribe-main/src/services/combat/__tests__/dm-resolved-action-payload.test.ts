@@ -62,6 +62,46 @@ describe('dmFacingResolvedActions trims the narration payload (#905)', () => {
     expect(Buffer.byteLength(buildNarrationMessage(mapped, 'Aldric'))).toBeLessThan(10_000);
   });
 
+  it.each([true, false])(
+    'the damage dice on the card change no byte of the DM request, target numbers %s (#2134)',
+    (showTargetNumbers) => {
+      const { resolvedActions, roster } = buildCombatRoundResolvedActions();
+      const send = (entries: Json[]): string =>
+        buildNarrationMessage(
+          dmFacingResolvedActions(entries, roster as never, showTargetNumbers),
+          'Aldric',
+        );
+      const before = send(resolvedActions);
+      // Every engine result gets dice, in place, so an object two entries share stays shared. The
+      // list inside is where a spell reports each target.
+      let results = 0;
+      const seen = new Set<unknown>();
+      const addDice = (value: unknown): void => {
+        if (!value || typeof value !== 'object' || seen.has(value)) return;
+        seen.add(value);
+        Object.values(value).forEach(addDice);
+        if (Array.isArray(value) || !('finalDamage' in value)) return;
+        results += 1;
+        const dice = {
+          damageRolls: [{ dice: '1d8', faces: [5], modifier: 3 }],
+          damageRollsNote: 'Whole hit limited to 7',
+        };
+        Object.assign(value, dice);
+      };
+      addDice(resolvedActions);
+      const spell = {
+        action: { actor_id: 'hero-a', action_type: 'cast_spell', target_ids: ['foe-1'] },
+        engineResult: { results: [{ hit: true, finalDamage: 4, damageType: 'fire' }] },
+      };
+      const spellBefore = send([structuredClone(spell)]);
+      addDice(spell);
+
+      expect(results).toBeGreaterThan(7);
+      expect(send(resolvedActions)).toBe(before);
+      expect(send([spell])).toBe(spellBefore);
+    },
+  );
+
   it('a batch stopped by the safety cap keeps the cap line and capReached', () => {
     const { resolvedActions, roster } = buildCombatRoundResolvedActions({ capReached: true });
     const mapped = dmFacingResolvedActions(resolvedActions, roster as never);

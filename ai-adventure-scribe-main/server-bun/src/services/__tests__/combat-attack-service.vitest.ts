@@ -404,12 +404,17 @@ describe('CombatAttackService', () => {
           ),
         }),
       };
-      const hit = async (d20: number, target = {}, limit = Infinity) => {
-        mockPlayerAttackReads(berserker, target);
+      const hit = async (
+        d20: number,
+        target = {},
+        limit = Infinity,
+        attacker: Record<string, unknown> = berserker,
+      ) => {
+        mockPlayerAttackReads(attacker, target);
         vi.mocked(CombatHPService.applyDamage).mockImplementationOnce(
           async (_target, _encounter, damage) =>
             ({
-              damageDealt: Math.min(limit, damage.damageAmount),
+              damageDealt: Math.min(limit, Math.max(0, damage.damageAmount)),
               newCurrentHp: 2,
               isConscious: true,
             }) as any,
@@ -455,6 +460,28 @@ describe('CombatAttackService', () => {
         const limited = await hit(20, {}, 7);
         expect(limited.dice).toBe('Damage dice: 2d12 (1 + 7) + 3 = 11, limited to 7');
         expect(limited.effect).toBe('7 slashing damage');
+      });
+
+      it('shows no dice line for an unarmed strike alone', async () => {
+        const { dice, result } = await hit(14, {}, Infinity, {});
+        expect(result.finalDamage).toBe(1);
+        expect(dice).toBeNull();
+      });
+
+      it('shows 0, not a sum below 0', async () => {
+        const weak = {
+          ...berserker,
+          monsterAttack: {
+            ...berserker.monsterAttack,
+            attacks: berserker.monsterAttack!.attacks.map((entry) => ({
+              ...entry,
+              damageBonus: -3,
+            })),
+          },
+        };
+        const { dice, effect } = await hit(14, {}, Infinity, weak);
+        expect(dice).toBe('Damage dice: d12 1 - 3 = 0');
+        expect(effect).toBe('0 slashing damage');
       });
 
       it('shows no dice when none were rolled', async () => {

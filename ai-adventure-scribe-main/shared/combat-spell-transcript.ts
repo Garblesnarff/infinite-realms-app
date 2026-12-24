@@ -1,3 +1,4 @@
+import { damageRollCardFields } from './damage-parts';
 import { facingName, formatVersusArmorClass, type EngineRosterEntry } from './engine-display-name';
 import {
   damageAtZeroHpPart,
@@ -112,7 +113,7 @@ function formatSpellPart(
         line,
         title: title ?? defaultTitle,
         ...rest,
-        ...(result.damageRolls ? { damageRolls: result.damageRolls } : {}),
+        ...damageRollCardFields(result),
         ...(hp ? { hp } : {}),
         ...(status ? { status } : {}),
       },

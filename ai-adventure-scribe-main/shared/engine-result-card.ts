@@ -110,6 +110,8 @@ export interface EngineResultCard {
   math?: EngineCardMath;
   /** The damage dice as they fell, shown over the effect (#2134). */
   damageRolls?: DamageRoll[];
+  /** What was done to the whole hit, after the dice (#2134). */
+  damageRollsNote?: string;
   /** Damage, or "No damage." */
   effect?: string;
   /** The player was hit: name, new HP and the loss. */
@@ -254,7 +256,10 @@ export function engineCardMathText(math: EngineCardMath, showTargetNumbers: bool
 /** `Damage dice: d8 5 + 3 = 8`, with each rider's dice after it. Null on a card with no dice. */
 export function engineCardDamageText(card: EngineResultCard): string | null {
   return card.damageRolls?.length
-    ? `Damage dice: ${card.damageRolls.map(damageRollText).join(' · ')}`
+    ? `Damage dice: ${[
+        ...card.damageRolls.map((roll) => damageRollText(roll, card.damageRolls?.length === 1)),
+        ...(card.damageRollsNote ? [card.damageRollsNote] : []),
+      ].join(' · ')}`
     : null;
 }
 

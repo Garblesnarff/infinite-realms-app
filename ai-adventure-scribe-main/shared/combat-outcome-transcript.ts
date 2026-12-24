@@ -6,7 +6,12 @@
  * instead, except for a hit on the player, whose own HP is theirs to see (`targetHp`, #2378).
  */
 import { formatSpellEngineParts } from './combat-spell-transcript';
-import { damagePartsSentence, type DamagePart, type DamageRoll } from './damage-parts';
+import {
+  damagePartsSentence,
+  damageRollCardFields,
+  type DamagePart,
+  type DamageRoll,
+} from './damage-parts';
 import { describeDeathSave, describeDeathSaveRollLine, describeWake } from './death-save-lines';
 import {
   facingName,
@@ -99,6 +104,8 @@ export interface CombatEngineResult {
   damageParts?: DamagePart[];
   /** The damage dice as they fell (#2134). On the card only; the line keeps the total. */
   damageRolls?: DamageRoll[];
+  /** What was done to the whole hit when a rider added dice (#2134). */
+  damageRollsNote?: string;
   isCritical?: boolean;
   targetCondition?: 'unharmed' | 'wounded' | 'bloodied' | 'near death';
   targetIsConscious?: boolean;
@@ -380,7 +387,7 @@ export function formatCombatEngineParts(
           },
         }
       : {}),
-    ...(result.damageRolls ? { damageRolls: result.damageRolls } : {}),
+    ...damageRollCardFields(result),
     effect: damageEffectText(result),
     ...(hp ? { hp } : {}),
     ...(status ? { status } : {}),
@@ -397,7 +404,7 @@ export function formatCombatEngineParts(
         ...damageAtZero.card,
         line: combinedLine,
         math: attackCard.math,
-        ...(attackCard.damageRolls ? { damageRolls: attackCard.damageRolls } : {}),
+        ...damageRollCardFields(attackCard),
         effect: attackCard.effect,
         ...(attackCard.hp ? { hp: attackCard.hp } : {}),
         ...(attackCard.status ? { status: attackCard.status } : {}),

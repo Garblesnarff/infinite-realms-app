@@ -55,7 +55,7 @@ export function calculateDamage(input: DamageCalculationInput): DamageCalculatio
 
   // Calculate base damage from dice
   let baseDamage: number;
-  let faces: number[] = [];
+  let faces: number[] | undefined;
   if (damageRoll !== undefined) {
     // Use provided damage roll
     baseDamage = damageRoll;
@@ -99,7 +99,7 @@ export function calculateDamage(input: DamageCalculationInput): DamageCalculatio
     effectiveImmunity: false,
     finalDamage,
     damageType,
-    ...(faces.length > 0
+    ...(faces
       ? {
           roll: {
             dice: `${faces.length}${damageDice.trim().replace(/^\d+/, '')}`,

@@ -107,6 +107,37 @@ describe('damage dice on the card (#2134)', () => {
     expect(line).not.toContain('3d6');
   });
 
+  it('writes the halving of weapon and rider one time, and the note after every rider', () => {
+    const [{ card }] = formatCombatEngineParts(
+      ACTION,
+      {
+        ...SMITE_HIT,
+        damageRolls: [
+          { dice: '1d6', faces: [2], modifier: 3 },
+          {
+            source: 'Sneak Attack',
+            dice: '1d6',
+            faces: [3],
+            modifier: 0,
+            changes: ['together 8', 'halved to 4'],
+          },
+          { source: 'Hex', dice: '1d6', faces: [6], modifier: 0 },
+        ],
+        damageRollsNote: 'Whole hit limited to 9',
+      },
+      ROSTER,
+    );
+    expect(engineCardDamageText(card)).toBe(
+      'Damage dice: d6 2 + 3 = 5 · Sneak Attack d6 3, together 8, halved to 4 · Hex d6 6 · Whole hit limited to 9',
+    );
+  });
+
+  it('keeps a sum below 0 only where a rider makes up for it', () => {
+    const weak = { dice: '1d4', faces: [1], modifier: -3 };
+    expect(damageRollText(weak)).toBe('d4 1 - 3 = 0');
+    expect(damageRollText(weak, false)).toBe('d4 1 - 3 = -2');
+  });
+
   it('writes one die, a minus and two changes plainly', () => {
     expect(damageRollText({ dice: '1d8', faces: [8], modifier: 0 })).toBe('d8 8');
     expect(damageRollText({ dice: '1d4', faces: [1], modifier: -1 })).toBe('d4 1 - 1 = 0');
