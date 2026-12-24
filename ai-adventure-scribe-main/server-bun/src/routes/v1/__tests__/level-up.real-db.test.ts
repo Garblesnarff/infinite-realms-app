@@ -406,6 +406,7 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     expect(await owedBy(id)).toEqual(['subclass 3', 'ability-score 4']);
   });
 
+  // The backfill of migration 0051 on heroes made a day before it ran.
   it('migration 0051 gives an older hero its owed choices, and a premade no free ones', async () => {
     const { readFileSync } = await import('node:fs');
     const file = readFileSync(
@@ -414,43 +415,101 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     );
     const backfill = file.slice(file.indexOf('INSERT INTO "character_level_choices"'));
 
-    // Made at 4 and levelled to 6; made at 1 and levelled to 4; made at 8 by code that granted no
-    // features (a premade, then a wizard hero whose level was typed in).
-    const { id: premade } = await createHero('Fighter', 4);
-    const { id: wizardMade } = await createHero('Rogue', 1);
-    const { id: oldPremade } = await createHero('Rogue', 8);
-    const { id: typedLevel } = await createHero('Rogue', 8);
-    const ids = [premade, wizardMade, oldPremade, typedLevel];
-    // The heroes are a day old; the levels are taken now.
-    for (const id of ids) {
+    type Shape = {
+      name: string;
+      class: string;
+      madeAt: number;
+      levelledTo?: number;
+      origin?: 'starter' | 'import' | 'custom';
+      noCreationFeatures?: boolean;
+      storedClass?: string;
+      owes: number[];
+    };
+    const shapes: Shape[] = [
+      // The creation wizard starts at 1, so the increase at 4 was never given.
+      { name: 'wizard hero 1 to 4', class: 'Rogue', madeAt: 1, levelledTo: 4, owes: [4] },
+      // Nothing to owe below 4; the level 4 that a level-up gave is owed.
+      { name: 'premade at 3', class: 'Fighter', madeAt: 3, origin: 'starter', owes: [] },
+      {
+        name: 'premade 3 to 4',
+        class: 'Fighter',
+        madeAt: 3,
+        levelledTo: 4,
+        origin: 'starter',
+        owes: [4],
+      },
+      // Creation gave the features of levels 1 to 5 with the hero: the scores include level 4.
+      { name: 'premade at 5', class: 'Ranger', madeAt: 5, origin: 'starter', owes: [] },
+      { name: 'premade 4 to 6', class: 'Fighter', madeAt: 4, levelledTo: 6, owes: [6] },
+      { name: 'API hero at 6', class: 'Fighter', madeAt: 6, owes: [] },
+      // No feature proves the level, but only a file could give it.
+      {
+        name: 'import with no features',
+        class: 'Fighter',
+        madeAt: 6,
+        origin: 'import',
+        noCreationFeatures: true,
+        owes: [],
+      },
+      // An old premade: 4 and 8 are in the scores, a level-up gave 10. Stored class names are not
+      // all clean; the code still reads this one as Rogue.
+      {
+        name: 'old premade 8 to 10',
+        class: 'Rogue',
+        madeAt: 8,
+        levelledTo: 10,
+        origin: 'starter',
+        noCreationFeatures: true,
+        storedClass: 'rogue ',
+        owes: [10],
+      },
+      // A wizard hero whose level was typed in on the Advancement tab.
+      {
+        name: 'typed level',
+        class: 'Rogue',
+        madeAt: 8,
+        noCreationFeatures: true,
+        owes: [4, 8],
+      },
+    ];
+
+    const heroes: Array<Shape & { id: string }> = [];
+    for (const shape of shapes) {
+      const { id } = await createHero(shape.class, shape.madeAt);
+      heroes.push({ ...shape, id });
       await db.execute(
         sql`UPDATE characters SET created_at = created_at - interval '1 day' WHERE id = ${id}`,
       );
       await db.execute(
         sql`UPDATE character_features SET created_at = created_at - interval '1 day' WHERE character_id = ${id}`,
       );
-    }
-    await levelTo(premade, 6);
-    await levelTo(wizardMade, 4);
-    for (const id of [oldPremade, typedLevel]) {
-      await db.delete(characterFeatures).where(eq(characterFeatures.characterId, id));
-    }
-    await db.update(characters).set({ origin: 'starter' }).where(eq(characters.id, oldPremade));
-    // An import has no features from creation, then a level-up gave level 10.
-    await levelTo(oldPremade, 10);
-    // Stored class names are not all clean; the code still reads this one as Rogue.
-    await db.update(characters).set({ class: 'rogue ' }).where(eq(characters.id, oldPremade));
-    for (const id of ids) {
+      if (shape.noCreationFeatures) {
+        await db.delete(characterFeatures).where(eq(characterFeatures.characterId, id));
+      }
+      await db
+        .update(characters)
+        .set({ origin: shape.origin ?? 'custom' })
+        .where(eq(characters.id, id));
+      if (shape.levelledTo) await levelTo(id, shape.levelledTo);
+      if (shape.storedClass) {
+        await db.update(characters).set({ class: shape.storedClass }).where(eq(characters.id, id));
+      }
       await db.delete(characterLevelChoices).where(eq(characterLevelChoices.characterId, id));
     }
 
     await db.execute(sql.raw(backfill));
     await db.execute(sql.raw(backfill));
-    const scoresOwed = async (id: string) =>
-      (await owedBy(id)).filter((entry) => entry.startsWith('ability-score'));
-    expect(await scoresOwed(premade)).toEqual(['ability-score 6']);
-    expect(await scoresOwed(wizardMade)).toEqual(['ability-score 4']);
-    expect(await scoresOwed(oldPremade)).toEqual(['ability-score 10']);
-    expect(await scoresOwed(typedLevel)).toEqual(['ability-score 4', 'ability-score 8']);
+
+    const owed: Record<string, string[]> = {};
+    for (const hero of heroes) {
+      owed[hero.name] = (await owedBy(hero.id)).filter((entry) =>
+        entry.startsWith('ability-score'),
+      );
+    }
+    expect(owed).toEqual(
+      Object.fromEntries(
+        shapes.map((shape) => [shape.name, shape.owes.map((level) => `ability-score ${level}`)]),
+      ),
+    );
   });
 });
