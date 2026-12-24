@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 
+import { useHeroChanged } from '../hooks/use-hero-changed';
+
 import { Button } from '@/components/ui/button';
 import { userDataApi } from '@/services/user-data-api';
 
@@ -10,6 +12,7 @@ export const LevelUpButton: React.FC<{
   /** This level owes a choice the button does not make (levelUpOwesChoice). */
   choicesLater: boolean;
 }> = ({ characterId, newLevel, choicesLater }) => {
+  const heroChanged = useHeroChanged(characterId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -18,7 +21,7 @@ export const LevelUpButton: React.FC<{
     setError(undefined);
     try {
       await userDataApi.levelUp(characterId);
-      window.dispatchEvent(new CustomEvent('character-state-updated'));
+      heroChanged();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Level up failed');
     } finally {

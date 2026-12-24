@@ -25,6 +25,11 @@ import {
   gameSessions,
   levelProgression,
 } from '../../../../../db/schema/index';
+import { SRD_SUBCLASSES } from '../../../../../shared/level-up-choices';
+import {
+  LONGEST_PLAIN_TEXT,
+  subclassFeatureWords,
+} from '../../../../../shared/subclass-feature-lines';
 import {
   ABILITY_SCORE_CHOICE_BODY,
   SUBCLASS_CHOICE_BODY,
@@ -503,6 +508,37 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     )
       .map((row) => row.name)
       .sort();
+
+  it('the picker has a short line for every subclass feature, and names the picks the game lacks', async () => {
+    const lacking: string[] = [];
+    for (const [className, subclassName] of Object.entries(SRD_SUBCLASSES)) {
+      const rows = await db
+        .select({
+          name: classFeaturesLibrary.featureName,
+          description: classFeaturesLibrary.description,
+        })
+        .from(classFeaturesLibrary)
+        .where(
+          sql`${classFeaturesLibrary.className} = ${className} and ${classFeaturesLibrary.subclassName} = ${subclassName}`,
+        );
+      expect(rows.length, subclassName).toBeGreaterThan(3);
+      for (const row of rows) {
+        const words = subclassFeatureWords(subclassName, row);
+        expect(words.line.length, row.name).toBeLessThanOrEqual(LONGEST_PLAIN_TEXT);
+        if (words.pickNotInGame) lacking.push(row.name);
+      }
+    }
+    expect(lacking.sort()).toEqual([
+      'Additional Fighting Style',
+      'Additional Magical Secrets',
+      'Bonus Proficiencies',
+      'Defensive Tactics',
+      'Dragon Ancestor',
+      "Hunter's Prey",
+      'Multiattack',
+      "Superior Hunter's Defense",
+    ]);
+  });
 
   it('a late subclass gives every feature up to the level, and only once', async () => {
     const { id } = await createHero('Fighter', 1);
