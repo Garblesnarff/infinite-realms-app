@@ -676,6 +676,8 @@ export const useMessageHandlerLogic = ({
   // The actual message sending logic (extracted from handleSendMessage)
   /** The engine's lines and notices of a turn the DM did not tell, as rows of their own (#2160). */
   const saveUntoldTurnRows = async (turn: UntoldTurn): Promise<void> => {
+    const { tellsThroughRowId } = turn;
+    const ofTheTurn = tellsThroughRowId ? { tellsThroughRowId } : {};
     try {
       const lines = untoldTurnLines(turn).join('\n\n');
       if (lines && !turn.linesSaved) {
@@ -688,6 +690,7 @@ export const useMessageHandlerLogic = ({
           context: {
             intent: 'combat_pending_intent',
             ...(cards.length ? { engineCards: cards } : {}),
+            ...ofTheTurn,
           },
         });
         await sendMessage(row);
@@ -705,6 +708,7 @@ export const useMessageHandlerLogic = ({
           context: {
             intent: 'combat_pending_intent',
             ...(notice.cards ? { engineCards: notice.cards } : {}),
+            ...ofTheTurn,
           },
         });
       }
@@ -972,6 +976,8 @@ export const useMessageHandlerLogic = ({
           : retoldTurn
             ? { text: sentInput, sender: 'system', context: providedContext }
             : {
+                // The turn's story can name this row as the last one it tells (#2234).
+                id: crypto.randomUUID(),
                 text: playerInput,
                 sender: 'player',
                 characterName: character?.name,
@@ -984,7 +990,13 @@ export const useMessageHandlerLogic = ({
       ) as ChatMessage;
       // The player said nothing at a fight's end: no player row, no turn counted (#2133).
       if (!resumingSavedMessage && !isCombatEndTurn && !retoldTurn) {
-        await rejectWhenAborted(sendMessage(playerMessage), turnSignal); // This adds to UI and saves to dialogue_history
+        // This adds to UI and saves to dialogue_history
+        const saved: ChatMessage | undefined = await rejectWhenAborted(
+          sendMessage(playerMessage),
+          turnSignal,
+        );
+        // An engine row with a lower number belongs to an earlier turn (#2234).
+        if (saved?.sequenceNumber) playerMessage.sequenceNumber = saved.sequenceNumber;
         playerMessagePersisted = true;
         // #354: the server accepted the turn — drop the pending-input snapshot
         // now, not when the DM turn completes. A reload from here on must not
@@ -1036,6 +1048,9 @@ export const useMessageHandlerLogic = ({
               context: {
                 intent: 'combat_pending_intent',
                 ...(notice.cards ? { engineCards: notice.cards } : {}),
+                ...(notice.tellsThroughRowId
+                  ? { tellsThroughRowId: notice.tellsThroughRowId }
+                  : {}),
               },
             };
             // A reply that waits on a roll saves its engine lines here instead (#2386).
@@ -1329,7 +1344,9 @@ export const useMessageHandlerLogic = ({
         (aiResponseMessage.localNotice
           ? [{ text: aiResponseMessage.localNotice, persist: true }]
           : []);
-      for (const notice of localNotices) showEngineNotice(notice);
+      // They stand with this turn's story, above it (#2234).
+      const tellsThroughRowId = aiResponseMessage.noticesTellThroughRowId;
+      for (const notice of localNotices) showEngineNotice({ ...notice, tellsThroughRowId });
 
       // #2178: a typed End turn asks the DM nothing. When a creature's turn then ended the fight,
       // the end is told by the same turn the action bar sends (#2133), queued behind this one.

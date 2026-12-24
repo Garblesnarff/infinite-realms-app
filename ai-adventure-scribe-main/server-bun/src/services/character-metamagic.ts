@@ -4,6 +4,7 @@
  * writes only the `metamagicOptions` key, leaving every other key as it found it.
  */
 import {
+  isEngineMetamagic,
   isMetamagicOptionId,
   metamagicOptionCap,
   validateMetamagicOptionList,
@@ -55,8 +56,11 @@ export const checkEnvelopeMetamagic = (
 /**
  * The re-pick rule on a save (#1233, strategist FIX). A stored, non-empty list is fixed: the same
  * list is accepted, and a superset is accepted only when the cap now allows more than the stored
- * count (Sorcerer 10 or 17). A swap, a shrink, a removal, or a superset the cap does not allow is
- * refused. A character with no stored list may make its first pick.
+ * count (Sorcerer 10 or 17). A shrink, a removal, or a superset the cap does not allow is refused.
+ * A character with no stored list may make its first pick.
+ *
+ * #2261: an option that is not in the game may be swapped for one that is. That works one time for
+ * each, because an option that is in the game cannot be swapped.
  */
 export const checkMetamagicRepick = (
   storedPersonalityNotes: string | null | undefined,
@@ -79,12 +83,14 @@ export const checkMetamagicRepick = (
   const sameList =
     list.length === storedList.length && storedList.every((option) => list.includes(option));
   if (sameList) return { ok: true };
-  const keepsAll = storedList.every((option) => list.includes(option));
-  const grows =
-    keepsAll && list.length > storedList.length && list.length <= metamagicOptionCap(sorcererLevel);
-  if (grows) return { ok: true };
+  const given = storedList.filter((option) => !list.includes(option));
+  const taken = list.filter((option) => !storedList.includes(option));
+  const swapsAreFair =
+    !given.some(isEngineMetamagic) && taken.filter(isEngineMetamagic).length >= given.length;
+  const grows = list.length > storedList.length && list.length <= metamagicOptionCap(sorcererLevel);
+  if (swapsAreFair && (list.length === storedList.length || grows)) return { ok: true };
   return { ok: false, reason: repickRefusal(storedList) };
 };
 
 const repickRefusal = (storedList: readonly string[]) =>
-  `Metamagic options cannot be swapped or removed once chosen. This Sorcerer knows ${storedList.join(', ')}; a new option can be added only when the level allows more (10th and 17th level).`;
+  `Metamagic options cannot be removed once chosen, and only an option that is not in the game yet can be swapped, for one that is. This Sorcerer knows ${storedList.join(', ')}; a new option can be added only when the level allows more (10th and 17th level).`;

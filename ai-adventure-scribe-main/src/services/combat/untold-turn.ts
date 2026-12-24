@@ -22,6 +22,8 @@ export interface UntoldTurn {
   remainder?: UntoldTurnRemainder;
   /** The lines are a saved row of their own, so the telling must not carry them again. */
   linesSaved: boolean;
+  /** The last row the telling tells, kept so that a retry stands with its own turn (#2234). */
+  tellsThroughRowId?: string;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   retell: (signal?: AbortSignal) => Promise<any>;
 }

@@ -13,6 +13,7 @@ import { resolveDeclaredCombatActions } from '@/hooks/ai/combat-resolution-step'
 import { SessionExpiredError } from '@/infrastructure/api/rest-client';
 import logger from '@/lib/logger';
 import { AIService } from '@/services/ai-service';
+import { proposeAuthoritativeSpell } from '@/services/combat/combat-attack-proposal';
 import { requestCombatEntryConfirmation } from '@/services/combat/combat-entry-confirmation-bridge';
 import { startCombatEntryDelivery } from '@/services/combat/combat-entry-delivery';
 import { enforceCombatActionOnAttempt } from '@/services/combat/combat-zero-action-guard';
@@ -605,6 +606,41 @@ describe('handleDmActionsAndTransitions — combat entry (#1907 PR2)', () => {
         }),
       }),
     );
+  });
+
+  it.each([
+    ['I quicken my fire bolt at Vance', 'quickened'],
+    ['I cast fire bolt at Vance', undefined],
+  ])('#2261: "%s" starts the fight: the proposal and the cast agree', async (message, option) => {
+    vi.mocked(userDataApi.enterCombat).mockResolvedValue(
+      response({
+        encounter: { id: 'encounter-1' },
+        first_action: { type: 'spell', combat_action: SPELL_ACTION },
+      }) as any,
+    );
+    const seated = {
+      ...PLAYER_TURN_ENCOUNTER,
+      participants: PLAYER_TURN_ENCOUNTER.participants.map((participant: any) =>
+        participant.id === 'storyteller-1'
+          ? { ...participant, characterId: 'character-1' }
+          : participant,
+      ),
+    };
+    await invoke(
+      { combat_transition: 'none', combat_entry_pending: PENDING_ENTRY, combat_actions: [] },
+      vi.fn().mockResolvedValue(seated),
+      {
+        characterRecord: { id: 'character-1', name: 'The Storyteller' },
+        checkSheet: { metamagicOptions: ['quickened'] },
+        playerInputOrigin: 'typed',
+        playerMessage: message,
+      },
+    );
+    const proposed = vi.mocked(proposeAuthoritativeSpell).mock.lastCall?.[1];
+    const [cast] = vi.mocked(resolveDeclaredCombatActions).mock.lastCall?.[0]
+      .combatActions as any[];
+    expect(proposed?.metamagic).toBe(option);
+    expect(cast.metamagic).toBe(option);
   });
 
   it('prompts for initiative exactly once when a spell declaration starts combat (#2234)', async () => {
