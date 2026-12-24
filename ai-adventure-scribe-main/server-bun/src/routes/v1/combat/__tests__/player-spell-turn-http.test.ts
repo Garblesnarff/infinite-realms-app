@@ -3,6 +3,8 @@
 import { beforeEach, describe, expect, it, mock } from 'bun:test';
 import { Elysia } from 'elysia';
 
+import { buildNpcEngineMessage } from '../../../../../../shared/npc-engine-message';
+
 import type { MapEntity, TacticalMap } from '../../../../tactical/types.js';
 
 /**
@@ -67,7 +69,22 @@ mock.module('../../../../../../db/client', () => ({
   db: {},
 }));
 mock.module('../../../../services/combat/npc-engine-row.js', () => ({
-  writeNpcEngineRow: async () => [],
+  // #2160: the row's words come from the real builder; only the insert is stubbed.
+  writeNpcEngineRow: async (
+    state: { participants: never; encounter: { currentRound: number } },
+    intent: { type: string; actorId: string },
+    actionId: string,
+    result: unknown,
+  ) => {
+    const { text, context } = buildNpcEngineMessage(
+      state.participants,
+      state.encounter.currentRound,
+      intent,
+      result,
+    );
+    const kind = context.combatEngineBlocks[0].source;
+    return [{ id: `row-${actionId}`, text, kind, actionId, context }];
+  },
   readNpcEngineResult: async () => undefined,
 }));
 // The spider's next turn is out of scope: the server hands the turn straight back to the player.
@@ -304,6 +321,16 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     body: init?.body ? JSON.parse(String(init.body)) : {},
     status: response.status,
   });
+  if (String(input).endsWith('/intent') && response.ok) {
+    const payload = (await response.clone().json()) as {
+      result?: { engineRows?: Array<{ kind: string; text: string }> };
+    };
+    savedLines.push(
+      ...(payload.result?.engineRows ?? []).flatMap((row) =>
+        row.kind === 'player' ? row.text : [],
+      ),
+    );
+  }
   return response;
 }) as typeof globalThis.fetch;
 
@@ -359,6 +386,8 @@ const resolveTurn = (action: ClientAction, playerInputOrigin: string | null) =>
   });
 
 const intentExchanges = () => exchanges.filter((exchange) => exchange.url.endsWith('/intent'));
+/** #2160: the engine lines that the route saved and returned, which the player reads as rows. */
+const savedLines: string[] = [];
 
 beforeEach(() => {
   spellProposals.length = 0;
@@ -368,6 +397,7 @@ beforeEach(() => {
   clientWarnings.length = 0;
   narrationCalls.length = 0;
   exchanges.length = 0;
+  savedLines.length = 0;
   prompts.length = 0;
   repairCalls = 0;
   proposeThrows = null;
@@ -431,9 +461,12 @@ describe('run 13: the first spell at combat entry (#2303)', () => {
       expect.objectContaining({ casterId: SCHOLAR_ID, targetIds: [SPIDER_ID], d20: 14 }),
     ]);
     // One cast, one engine line — and no REFUSED line beside it.
-    expect(result.text.match(/cast Chill Touch/g)).toHaveLength(1);
-    expect(result.text).toContain('spell attack 14 + 6 = 20 vs AC 15');
-    expect(result.text).not.toMatch(/refused/i);
+    // #2160: it is the row the route saved, and the reply does not say it a second time.
+    const shown = [...savedLines, result.text].join('\n');
+    expect(result.text).not.toContain('cast Chill Touch');
+    expect(shown.match(/cast Chill Touch/g)).toHaveLength(1);
+    expect(shown).toContain('spell attack 14 + 6 = 20 vs AC 15');
+    expect(shown).not.toMatch(/refused/i);
     expect(repairCalls).toBe(0);
     // The commit says it came from the player's typed message.
     const commit = intentExchanges().find(
