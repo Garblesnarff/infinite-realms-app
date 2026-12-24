@@ -9,7 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { placeOfStory } from '../../../../../../../shared/dialogue-order';
+import { COMBAT_SEATING_CONTEXT, placeOfStory } from '../../../../../../../shared/dialogue-order';
 import { buildNpcEngineMessage } from '../../../../../../../shared/npc-engine-message';
 import {
   DYING_SCHOLAR_ENCOUNTER,
@@ -26,6 +26,7 @@ import { mapAuthoritativeCombat } from '@/contexts/combat/authoritative-combat-s
 import { MessageProvider, useMessageContext } from '@/contexts/MessageContext';
 import { useCombatLegalActions } from '@/features/game-session/hooks/use-combat-legal-actions';
 import { QuotaExceededError } from '@/infrastructure/api/rest-client';
+import { setCombatEntryConfirmationHost } from '@/services/combat/combat-entry-confirmation-bridge';
 import {
   setPlayerRollHost,
   settleDeathSaveRoll,
@@ -99,6 +100,8 @@ vi.mock('@/services/user-data-api', () => ({
       json: async () => ({ tacticalContext: 'THE FIGHT IS OVER', deliveryToken: 't' }),
     })),
     getTacticalMapForTelling: vi.fn(async () => ({ ok: false, status: 503 })),
+    enterCombat: vi.fn(),
+    declinePendingCombatEntry: vi.fn(),
     detectDeclaredAttack: vi.fn(async () => ({ ok: false, json: async () => ({}) })),
     fetchSessionFallenState: vi.fn(async () => null),
     endTacticalMap: vi.fn(),
@@ -908,6 +911,108 @@ describe('#2160 the server saves the line of a typed attack or spell', () => {
       messages = [];
       await mount(board('hero'), h.rows.list);
       expect(ofTheFight()).toEqual(right);
+    });
+
+    /** Rolls with these answers in order; `null` is the Dismiss button. */
+    const playerRolls = (...answers: Array<number | null>) =>
+      setPlayerRollHost({
+        present: (_spec: any, settleRoll: any) => {
+          const d20 = answers.shift() ?? null;
+          queueMicrotask(() => settleRoll(d20 === null ? { d20, cancelled: true } : { d20 }));
+          return { rollId: 'r', dismiss: () => {} };
+        },
+      } as any);
+    const DISMISSED = expect.stringContaining('You dismissed the roll');
+    /** The same order on the screen, in the DM's next request and after a reload. */
+    const expectOrder = async (right: any[]) => {
+      expect(ofTheFight()).toEqual(right);
+      const calls = requests().length;
+      const texts = ofTheFight();
+      await send('I look around.');
+      const history = historyOf(calls).join('\n\n');
+      const places = texts.map((text) => history.indexOf(text));
+      expect(places).not.toContain(-1);
+      expect(places).toEqual([...places].sort((a, b) => a - b));
+      const live = ofTheFight();
+      cleanup();
+      messages = [];
+      await mount(h.store.encounter, h.rows.list);
+      expect(ofTheFight()).toEqual(live);
+      expect(ofTheFight().slice(0, right.length)).toEqual(right);
+    };
+
+    it('the notice of a dismissed second roll stands below the hit of the first', async () => {
+      numberSavedRows();
+      await mount(board('hero'));
+      onIntent = (i) => (i.type === 'attack' ? savedByServer(i, HIT) : {});
+      playerRolls(15, null);
+      const attack = act_('attack', { target_ids: [APE], weapon_id: 'quarterstaff' });
+      h.generateText.mockImplementationOnce(async () =>
+        say('You swing twice.', [attack, { ...attack }]),
+      );
+      await send('I hit the ape twice.');
+      expect(attacks()).toHaveLength(1);
+      await expectOrder(['I hit the ape twice.', HIT_LINE, DISMISSED]);
+    });
+
+    it('the notice of a dismissed first roll stands below the seating of the fight', async () => {
+      numberSavedRows();
+      await mount(null);
+      const SEATED = 'Combat begins. Initiative order: The Scholar 15, Ape 3.';
+      setCombatEntryConfirmationHost({
+        present: (_spec, settleCard) => {
+          queueMicrotask(() => settleCard(true));
+          return () => {};
+        },
+      });
+      // Initiative is rolled, the attack is dismissed.
+      playerRolls(12, null);
+      vi.mocked(userDataApi.detectDeclaredAttack).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          pending: {
+            trigger: 'declared_attack',
+            detail: 'attack',
+            combatants: [{ name: 'Ape', count: 1, monsterId: 'srd:ape' }],
+            sceneSpec: {},
+            declaredAttack: { actorName: 'Ape', attackSource: 'weapon' },
+          },
+        }),
+      } as any);
+      vi.mocked(userDataApi.enterCombat).mockImplementationOnce(async () => {
+        h.rows.list.push({
+          id: 'seats',
+          message: SEATED,
+          speaker_type: 'system',
+          context: COMBAT_SEATING_CONTEXT,
+          sequence_number: h.rows.list.length + 1,
+          timestamp: new Date().toISOString(),
+        });
+        h.store.set(board('hero'));
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            encounter: { id: DYING_SCHOLAR_ENCOUNTER.id },
+            seatingTranscript: SEATED,
+            first_action: {
+              type: 'attack',
+              actor: HERO.id,
+              target: APE,
+              weaponId: 'quarterstaff',
+              weaponName: 'Quarterstaff',
+              targetLabel: 'Ape',
+              roll_request: { modifier: 5, ac: 12, advantage: false, disadvantage: false },
+            },
+          }),
+        } as any;
+      });
+      await send();
+      setCombatEntryConfirmationHost(null);
+      expect(userDataApi.enterCombat).toHaveBeenCalledTimes(1);
+      expect(attacks()).toHaveLength(0);
+      await expectOrder([WORDS, SEATED, DISMISSED]);
     });
 
     it('a Retry after a newer line names the same row as the first try', async () => {

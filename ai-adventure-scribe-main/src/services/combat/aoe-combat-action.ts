@@ -113,6 +113,11 @@ export async function executeAoECombatAction(
     ...(action.metamagic ? { metamagic: action.metamagic } : {}),
   };
   const result = answer.result;
+  // The row of a killing cast. The socket can be down, so it is taken from the answer too (#2234).
+  const engineRows = (result as { engineRows?: unknown[] } | undefined)?.engineRows;
+  if (engineRows?.length && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('session-engine-rows', { detail: engineRows }));
+  }
   const boundary = combatBoundaryFromResult(result);
   const outcomes = (
     (result as { results?: Array<Record<string, unknown>> } | undefined)?.results ?? []

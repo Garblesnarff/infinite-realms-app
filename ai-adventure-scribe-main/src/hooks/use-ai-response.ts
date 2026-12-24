@@ -1453,6 +1453,14 @@ export const useAIResponse = (): {
         }
         throwIfAborted();
 
+        // #2234: a reply that took the place of the DM's first text without a new telling (a roll
+        // that was dismissed, a refused check) is made now, so it stands after the rows until now.
+        const replyMadeNow =
+          !askedToTellTheEngine &&
+          !untoldTurn &&
+          (dmActionsResult.responseText ?? '') !== (responseText ?? '');
+        if (replyMadeNow) nameLastRowTold();
+
         result = dmActionsResult.result;
         responseText = dmActionsResult.responseText;
         narrationSegments = dmActionsResult.narrationSegments;
@@ -1494,7 +1502,12 @@ export const useAIResponse = (): {
         // The notices of the turn stand with it. The fight's own rows come before them.
         const noticesTellThroughRowId = tellsThroughRowId;
         // The story that began the fight was made before the fight's own rows.
-        if (isInCombat && !combatWasActiveAtRequestStart && !askedToTellTheEngine) {
+        if (
+          isInCombat &&
+          !combatWasActiveAtRequestStart &&
+          !askedToTellTheEngine &&
+          !replyMadeNow
+        ) {
           tellsThroughRowId ??= latestMessage.id;
         }
         const localNotice = dmActionsResult.localNotice;
