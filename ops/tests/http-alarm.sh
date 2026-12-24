@@ -54,6 +54,25 @@ has() { grep -qF -- "$1" <<< "$OUT"; }
 alerts() { [ -e "$1/alerts.log" ] && grep -c 'HTTP ALARM' "$1/alerts.log" || echo 0; }
 comments() { [ -e "$1/gh.log" ] && grep -c '^ARGS: issue comment 2093 --repo test/repo --body-file -$' "$1/gh.log" || echo 0; }
 
+# Installed-script layout: scripts are siblings, checkout has an app subdirectory.
+mkdir -p "$TMP/checkout/ai-adventure-scribe-main" "$TMP/checkout/scripts"
+cp "$HERE/../http-alarm.sh" "$HERE/../auto-deploy.sh" "$TMP/checkout/scripts/"
+ALARM="$TMP/checkout/scripts/http-alarm.sh"
+D="$TMP/wrong-method"; mkdir -p "$D"
+{
+  for path in /v1/auth/refresh /v1/auth/password-login /v1/auth/exchange; do
+    for i in {1..20}; do line 03:05:00 GET "$path?probe=1" 404; done
+  done
+  for i in {1..20}; do line 03:05:00 POST /v1/auth/exchange 401; done
+  for i in {1..20}; do line 03:05:00 GET /v1/auth/login 404; done
+  line 03:05:00 GET /v1/auth/refresh 500
+} > "$D/access.log"
+alarm "$D"
+expect "wrong methods: auth GET 4xx do not page" bash -c '! grep -qE "GET /v1/auth/(refresh|password-login|exchange) [0-9]+/[0-9]+×4xx" "$1"' _ "$D/alerts.log"
+expect "wrong methods: supported POST 401 remains visible" grep -qF 'POST /v1/auth/exchange 20/20×4xx' "$D/alerts.log"
+expect "wrong methods: valid GET remains visible" grep -qF 'GET /v1/auth/login 20/20×4xx' "$D/alerts.log"
+expect "wrong methods: 5xx still pages" grep -qF 'GET /v1/auth/refresh 1×5xx' "$D/alerts.log"
+
 # 1. Quiet window: 200s, two 422s (under 3), and 422s from before the window.
 D="$TMP/quiet"; mkdir -p "$D"
 {
