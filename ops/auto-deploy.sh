@@ -470,18 +470,23 @@ fi
 # reset --hard can delete untracked paths in the way of incoming files.
 # Check additions and type changes before touching HEAD or the worktree.
 incoming_paths_clear() {
-  local top path parent untracked paths
+  local top path parent untracked paths others candidate
   top=$(git rev-parse --show-toplevel) || return 1
   paths=$(mktemp) || return 1
-  if ! git -C "$top" diff --name-only -z --no-renames --diff-filter=AT "$PREV_HEAD" "$NEW_HEAD" > "$paths"; then
-    rm -f "$paths"
+  others=$(mktemp) || { rm -f "$paths"; return 1; }
+  if ! git -C "$top" ls-files --others -z > "$others" ||
+     ! git -C "$top" diff --name-only -z --no-renames --diff-filter=AT "$PREV_HEAD" "$NEW_HEAD" > "$paths"; then
+    rm -f "$paths" "$others"
     return 1
   fi
   while IFS= read -r -d '' path; do
-    untracked=$(git -C "$top" --literal-pathspecs ls-files --others -- "$path") || {
-      rm -f "$paths"
-      return 1
-    }
+    untracked=
+    while IFS= read -r -d '' candidate; do
+      if [[ "$candidate" == "$path" || "$candidate" == "$path/"* ]]; then
+        untracked=collision
+        break
+      fi
+    done < "$others"
     parent=$path
     while [[ "$parent" == */* ]]; do
       parent=${parent%/*}
@@ -493,11 +498,11 @@ incoming_paths_clear() {
     done
     if [ -n "$untracked" ]; then
       printf "Untracked path collision at incoming path %q\n" "$path" >&2
-      rm -f "$paths"
+      rm -f "$paths" "$others"
       return 1
     fi
   done < "$paths"
-  rm -f "$paths"
+  rm -f "$paths" "$others"
 }
 
 if [[ "$PREV_HEAD" != "$NEW_HEAD" ]]; then

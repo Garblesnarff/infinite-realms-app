@@ -161,6 +161,30 @@ for path in app/local-file local-file app/local-file/child app/local-dir/new; do
   fi
 done
 
+# Time the real guard alone in a nested checkout with 300 incoming additions.
+D="$TMP/guard-speed"; setup "$D" moved
+mkdir -p "$D/pusher/app/new" "$D/repo/app/local-dir"
+for i in {1..300}; do printf 'incoming\n' > "$D/pusher/app/new/file-$i"; done
+printf 'local\n' > "$D/repo/app/local-dir/keep"
+git -C "$D/pusher" add app/new
+git -C "$D/pusher" commit -qm '300 incoming files'
+git -C "$D/pusher" push -q origin main
+git -C "$D/repo/app" fetch -q origin main
+PREV_HEAD=$(git -C "$D/repo/app" rev-parse HEAD)
+NEW_HEAD=$(git -C "$D/repo/app" rev-parse origin/main)
+export PREV_HEAD NEW_HEAD
+sed -n '/^incoming_paths_clear() {/,/^}/p' "$SCRIPT" > "$D/guard.sh"
+OUT=$(python3 - "$D/repo/app" "$D/guard.sh" <<'PYTIME'
+import subprocess, sys, time
+start = time.monotonic()
+result = subprocess.run(['bash', '-c', '. "$1"; incoming_paths_clear', '_', sys.argv[2]], cwd=sys.argv[1])
+elapsed = time.monotonic() - start
+print(f'300-path guard: {elapsed:.3f}s')
+sys.exit(0 if result.returncode == 0 and elapsed < 2 else 1)
+PYTIME
+) && SPEED_RC=0 || SPEED_RC=$?
+expect "300 additions: guard clears in under 2 seconds ($OUT)" test "$SPEED_RC" = 0
+
 D="$TMP/tracked-dirty"; setup "$D" moved
 echo edited >> "$D/repo/app/dist/index.html"
 deploy "$D" "$SCRIPT" --deploy-now
