@@ -15,6 +15,8 @@ export interface DyingPanelProps {
   isOwnTurn: boolean;
   /** Re-opens the death save when a turn did not start on its own (a refused or failed send). */
   onRoll?: () => void;
+  /** The last save did not count, so the panel says why its Roll button is back (#2178). */
+  lastSaveNotCounted?: boolean;
   /**
    * The roll prompt is open in the tray above (it carries the Roll button), so the panel shows
    * no second button. The countdown still reads the same bridge timer.
@@ -47,6 +49,7 @@ export const DyingPanel: React.FC<DyingPanelProps> = ({
   failures,
   isOwnTurn,
   onRoll,
+  lastSaveNotCounted = false,
   promptOpen = false,
   waitingOn,
   autoRollSecondsLeft = null,
@@ -122,6 +125,11 @@ export const DyingPanel: React.FC<DyingPanelProps> = ({
             ) : (
               <p className="mt-2.5 text-[15px] font-bold" data-testid="dying-panel-hint">
                 You cannot act. Wait for your turn.
+              </p>
+            )}
+            {showRoll && lastSaveNotCounted && (
+              <p role="status" className="mt-1.5 text-[15px] font-bold">
+                Your last roll did not count. Roll again.
               </p>
             )}
             {showRoll && (

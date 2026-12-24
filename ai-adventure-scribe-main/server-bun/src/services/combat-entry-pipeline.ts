@@ -563,7 +563,7 @@ export async function applyCombatEntryGate(params: {
         : params.campaignMonsterIndex
           ? null
           : await loadSessionEncounterContext(combatEntry.sessionId, params.userId);
-      if (context?.difficulty) {
+      if (context) {
         const combatants = expandDerivedCombatants(pending.combatants, { ...context, isDead });
         pending = dropDead({ ...pending, combatants });
       }

@@ -232,6 +232,11 @@ export function hasPendingPlayerRoll(): boolean {
   return pending !== null;
 }
 
+/** Whether the waiting prompt is the death save. Only the player or its own timer answers it (#2178). */
+export function hasPendingDeathSaveRoll(): boolean {
+  return pending?.deathSave === true;
+}
+
 /** What the waiting prompt asks for ("initiative", "attack Longsword"), or null. */
 export function pendingPlayerRollLabel(): string | null {
   return pending?.label ?? null;
