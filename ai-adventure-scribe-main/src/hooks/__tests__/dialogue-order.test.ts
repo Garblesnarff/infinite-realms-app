@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { inDialogueOrder, type DialogueRow } from '../../../shared/dialogue-order';
 
+import { refusedPaymentsByReply } from '@/features/game-session/components/chat/message-list/refused-payments';
+
 const row = (id: string, sequenceNumber?: number, context?: DialogueRow['context']) => ({
   id,
   sequenceNumber,
@@ -110,6 +112,30 @@ describe('the order of a session (#2234)', () => {
       's1',
     ]);
     expect(order(live.slice(0, 5))).toEqual(['p1', 'e1', 'p2', 'gold', 's2']);
+  });
+
+  it('a refusal shows on its own reply, not on the reply of the next turn (#2136)', () => {
+    const list = inDialogueOrder([
+      { ...row('p1', 1), sender: 'player' as const, text: 'I buy the draught.' },
+      { ...row('e1', 2), sender: 'system' as const, text: '⚙️ Engine: a check.' },
+      { ...row('p2', 3), sender: 'player' as const, text: 'I leave.' },
+      { ...row('s2', 4), sender: 'dm' as const, text: 'Rain meets you.' },
+      {
+        ...row('gold', 5, { storyReplyId: 's1' }),
+        sender: 'system' as const,
+        text: '⚙️ Engine: Gold — Not enough gold: 10 gp needed, you have 4 gp. No gold was paid and no item changed hands.',
+      },
+      {
+        ...row('s1', undefined, { tellsThroughRowId: 'e1' }),
+        sender: 'dm' as const,
+        text: 'Marta shakes her head.',
+      },
+    ]);
+    const shown = [...refusedPaymentsByReply(list as never)].map(([reply, rows]) => [
+      reply.id,
+      rows.map(({ id }) => id),
+    ]);
+    expect(shown).toEqual([['s1', ['gold']]]);
   });
 
   it('puts a whole older page above a newer page (#1678)', () => {
