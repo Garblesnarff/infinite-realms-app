@@ -1114,6 +1114,58 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
   )
 
   /**
+   * GET /v1/characters/:id/level-choices
+   *
+   * #2232: the choices the hero's levels give and that are not made yet, lowest level first.
+   */
+  .get('/:id/level-choices', async ({ params, user }) => {
+    const { LevelChoiceService } =
+      await import('../../services/progression/level-choice-service.js');
+    return { owed: await LevelChoiceService.listOwed(params.id, user!.userId) };
+  })
+
+  /**
+   * POST /v1/characters/:id/level-choices
+   *
+   * #2232: take one owed choice. The rule and the refusals live in LevelChoiceService.choose.
+   */
+  .post(
+    '/:id/level-choices',
+    async ({ params, body, user, set }) => {
+      const { LevelChoiceService } =
+        await import('../../services/progression/level-choice-service.js');
+      try {
+        return await LevelChoiceService.choose(params.id, user!.userId, body);
+      } catch (error) {
+        if (error instanceof BusinessLogicError) {
+          set.status = 422;
+          return { error: error.message, code: 'BUSINESS_LOGIC_ERROR', details: error.details };
+        }
+        throw error;
+      }
+    },
+    {
+      body: t.Object({
+        kind: t.Literal('ability-score'),
+        level: t.Integer(),
+        increases: t.Partial(
+          t.Object(
+            {
+              strength: t.Integer(),
+              dexterity: t.Integer(),
+              constitution: t.Integer(),
+              intelligence: t.Integer(),
+              wisdom: t.Integer(),
+              charisma: t.Integer(),
+            },
+            { additionalProperties: false },
+          ),
+        ),
+      }),
+    },
+  )
+
+  /**
    * POST /v1/characters/:id/lay-on-hands
    *
    * #1554: Lay on Hands out of combat, on the sheet's resource row. The engine draws the pool

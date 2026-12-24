@@ -10,6 +10,12 @@ import { removeRollRequestsFromMessage } from '@/utils/rollRequestParser';
 export const COMBAT_LOG_LIMIT = 20;
 
 /**
+ * The line `buildCombatSeatingTranscript` (server) writes when a fight is seated. It is saved as a
+ * chat row, so it marks the start of the fight after a reload too.
+ */
+const FIGHT_START_LINE = /^⚙️?\s*Engine: Initiative(?:: -?\d+ \(| —)/u;
+
+/**
  * Engine lines one DM message shows in chat, oldest first. Same rule as `DMMessage`: structured
  * combat blocks win, and the `⚙️ Engine:` lines in the text are only read when there are none.
  */
@@ -32,9 +38,10 @@ function engineLinesOfMessage(message: ChatMessage, showTargetNumbers: boolean):
 }
 
 /**
- * The lines the combat tracker log shows: the engine lines the chat shows, latest first, at most
- * `limit`. A DM reply held back behind its roll is not on screen in chat, so its lines are not
- * here either. Engine lines shown ahead of the reply arrive as system rows (#2378, #2386).
+ * The lines the combat tracker log shows: the engine lines the chat shows since the latest fight
+ * started, latest first, at most `limit`. Earlier fights stay in the chat only (#143). A DM reply
+ * held back behind its roll is not on screen in chat, so its lines are not here either. Engine
+ * lines shown ahead of the reply arrive as system rows (#2378, #2386).
  */
 export function combatLogLines(
   messages: readonly ChatMessage[],
@@ -42,12 +49,13 @@ export function combatLogLines(
   showTargetNumbers = true,
 ): string[] {
   const withheld = withheldDmRollReplies(messages);
-  return messages
+  const latestFirst = messages
     .filter(
       (message) =>
         message.sender === 'system' || (message.sender === 'dm' && !withheld.has(message)),
     )
     .flatMap((message) => engineLinesOfMessage(message, showTargetNumbers))
-    .slice(-limit)
     .reverse();
+  const start = latestFirst.findIndex((line) => FIGHT_START_LINE.test(line));
+  return latestFirst.slice(0, start === -1 ? limit : Math.min(start + 1, limit));
 }

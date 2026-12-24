@@ -5,7 +5,7 @@ import { useSessionValidator } from './SessionValidator';
 
 import type * as UserDataApiModule from '@/services/user-data-api';
 
-import { SessionExpiredError } from '@/infrastructure/api/rest-client';
+import { isNetworkError, SessionExpiredError } from '@/infrastructure/api/rest-client';
 import logger from '@/lib/logger';
 import {
   TokenRefreshTransientError,
@@ -103,7 +103,7 @@ describe('useSessionValidator', () => {
     );
   });
 
-  it('shows a connection message when the refresh endpoint fails transiently (#1113)', async () => {
+  it('fails the send as a lost connection when the refresh endpoint fails transiently (#1113)', async () => {
     vi.mocked(userDataApi.getSession).mockRejectedValueOnce(
       new TokenRefreshTransientError('Token refresh failed with status 503', 503),
     );
@@ -116,18 +116,16 @@ describe('useSessionValidator', () => {
       }),
     );
 
-    let isValid = true;
+    // A rejection, not false: false ends the send as a success and clears the typed text.
     await act(async () => {
-      isValid = await result.current();
+      await expect(result.current()).rejects.toSatisfy(isNetworkError);
     });
 
-    expect(isValid).toBe(false);
-    expect(toast).toHaveBeenCalledWith(
-      expect.objectContaining({ description: 'Connection problem — try again' }),
-    );
+    // The send handler tells the player; a second toast would cover its Retry on a phone.
+    expect(toast).not.toHaveBeenCalled();
   });
 
-  it('shows a connection message when the refresh endpoint is unreachable (#1113)', async () => {
+  it('fails the send as a lost connection when the refresh endpoint is unreachable (#1113)', async () => {
     vi.mocked(userDataApi.getSession).mockRejectedValueOnce(new TokenRefreshTransportError());
 
     const { result } = renderHook(() =>
@@ -139,12 +137,11 @@ describe('useSessionValidator', () => {
     );
 
     await act(async () => {
-      await result.current();
+      await expect(result.current()).rejects.toSatisfy(isNetworkError);
     });
 
-    expect(toast).toHaveBeenCalledWith(
-      expect.objectContaining({ description: 'Connection problem — try again' }),
-    );
+    // The send handler tells the player; a second toast would cover its Retry on a phone.
+    expect(toast).not.toHaveBeenCalled();
   });
 
   it('keeps the retry message when the session belongs to another campaign or character (#1113)', async () => {
