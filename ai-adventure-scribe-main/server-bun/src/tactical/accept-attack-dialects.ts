@@ -61,9 +61,14 @@ export function acceptWhateverWasEmitted(
   parsed: DMResponse,
   prompt: string,
   combatActive: boolean,
-  playerInput?: string,
+  playerMessage?: string,
 ): AcceptedResponse {
-  const deadTarget = combatActive ? deadTargetOf(prompt, playerInput) : null;
+  // "I attack him to avenge Dutch": the avenged is not the one attacked (#2253).
+  const playerInput = playerMessage?.replace(/\bto avenge\b[^,.;!?|]*/gi, '');
+  const grounded = combatActive ? groundPlayerDeclaredAction(parsed, prompt, playerInput) : null;
+  // A cone with a clear aim is grounded already, also when the player says that it goes over a body.
+  const unaimed = combatActive && (!grounded || grounded.awaitingTarget);
+  const deadTarget = unaimed ? deadTargetOf(prompt, playerInput) : null;
   if (deadTarget)
     return {
       response: requestPlayerAim(parsed, `${deadTarget} is already dead. Who do you aim at?`)
@@ -73,7 +78,6 @@ export function acceptWhateverWasEmitted(
       rewritten: true,
       awaitingTarget: true,
     };
-  const grounded = combatActive ? groundPlayerDeclaredAction(parsed, prompt, playerInput) : null;
   if (grounded)
     return {
       response: grounded.response,
