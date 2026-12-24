@@ -17,7 +17,8 @@ interface SessionValidatorProps {
  * @param sessionId - Current session ID
  * @param campaignId - Current campaign ID
  * @param characterId - Current character ID
- * @returns Boolean indicating if session is valid
+ * @returns Boolean indicating if session is valid. Rejects when the sign-in could not be
+ *   refreshed, so the send fails: the composer keeps the text and offers Retry (#1113).
  */
 export const useSessionValidator = ({
   sessionId,
@@ -52,11 +53,10 @@ export const useSessionValidator = ({
         error instanceof TokenRefreshTransientError ||
         error instanceof TokenRefreshTransportError
       ) {
-        toast({
-          title: 'Session Error',
-          description: 'Connection problem — try again',
-          variant: 'destructive',
-        });
+        // Returning false would end the send as a success and clear the typed text.
+        // isNetworkError() reads this shape as a lost connection, so the send handler shows its
+        // connection message and Retry. No toast here: on a phone, a second one covers both.
+        throw new TypeError('Network error while refreshing the sign-in', { cause: error });
       } else if (status === 404 || status === 403) {
         toast({
           title: 'Session Error',
