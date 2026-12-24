@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { DmLineAutoplay } from './DmLineAutoplay';
+import { isEngineRow } from './engine-line-model';
 import { MessageRenderer } from './MessageRenderer';
 import { refusedPaymentsByReply } from './refused-payments';
 import { RollAutoCountdown } from './RollAutoCountdown';
 import { useLiveDmFallbackPush } from './use-live-dm-fallback-push';
 import { useMessageDiceRolls } from './use-message-dice-rolls';
 import { usePendingDmRollRecovery } from './use-pending-dm-roll-recovery';
-import { newestReplyTop } from './useScrollBehavior';
+import { newestReplyTop, REPLY_MARGIN } from './useScrollBehavior';
 import { isPlayerChatBubble } from './utils/player-chat-bubble';
 import {
   rosterEntryForParticipant,
@@ -45,6 +46,10 @@ import { withheldDmRollReplies } from '@/utils/dm-roll-recovery';
 
 // #2132: text within this distance of the bottom counts as seen.
 const MORE_BELOW_PX = 24;
+// The newest reply's first line ends at most 40 px below the top of its text, and the "More below"
+// pill needs the last 72 px of the stream's box. In a shorter box the pill would cover that line.
+const REPLY_FIRST_LINE_PX = 40;
+const MORE_BELOW_PILL_PX = 72;
 
 interface MessageListContainerProps {
   retryInFlight?: boolean;
@@ -197,7 +202,8 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
         const onReply =
           !!el &&
           top !== null &&
-          Math.abs(el.scrollTop - Math.min(top, el.scrollHeight - el.clientHeight)) <= 2;
+          // A new row slides 10 px as it fades in, so its place is not exact at first.
+          Math.abs(el.scrollTop - Math.min(top, el.scrollHeight - el.clientHeight)) <= REPLY_MARGIN;
         setShowNewMessagePill(!onReply);
       }
     }, [messages, messagesRef]);
@@ -207,8 +213,18 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
     useEffect(() => {
       const el = messagesRef.current;
       if (!el) return;
-      const check = (): void =>
-        setHasMoreBelow(el.scrollHeight - el.scrollTop - el.clientHeight > MORE_BELOW_PX);
+      const check = (): void => {
+        const reply = el.querySelector('[data-latest-reply]');
+        const firstLineEnd = reply
+          ? reply.getBoundingClientRect().top - el.getBoundingClientRect().top + REPLY_FIRST_LINE_PX
+          : 0;
+        const coversFirstLine =
+          firstLineEnd > el.clientHeight - MORE_BELOW_PILL_PX &&
+          firstLineEnd < el.clientHeight + REPLY_FIRST_LINE_PX;
+        setHasMoreBelow(
+          !coversFirstLine && el.scrollHeight - el.scrollTop - el.clientHeight > MORE_BELOW_PX,
+        );
+      };
       check();
       el.addEventListener('scroll', check, { passive: true });
       // Choices load after the reply, and the box shrinks when the roll tray opens.
@@ -312,16 +328,16 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
     // player reply below it awaits a DM response — and not the last message
     // of a group, since in an alternating transcript each DM reply is the
     // sole message of its group. Withheld DM roll replies are already out of
-    // groupedMessages, so a hidden reply never carries the band.
-    const latestDmMessageForBand = useMemo(() => {
-      for (let i = groupedMessages.length - 1; i >= 0; i--) {
-        const group = groupedMessages[i];
-        if (group.sender === 'dm') {
-          return group.messages[group.messages.length - 1];
-        }
-      }
-      return null;
-    }, [groupedMessages]);
+    // groupedMessages, so a hidden reply never carries the band. An engine line saved as a DM
+    // row has no story text, so the reply above it stays the newest (#2132).
+    const latestDmMessageForBand = useMemo(
+      () =>
+        groupedMessages
+          .flatMap((group) => group.messages)
+          .reverse()
+          .find((message) => message.sender === 'dm' && !isEngineRow(message)) ?? null,
+      [groupedMessages],
+    );
 
     return (
       <>

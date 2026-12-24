@@ -21,6 +21,27 @@ describe('userDataApi tactical transport', () => {
     vi.mocked(loadCachedSession).mockReturnValue({ access_token: 'access-token' });
   });
 
+  it('asks for the board of the telling one time and waits at most 4 seconds (#2236)', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+    await expect(userDataApi.getTacticalMapForTelling('s', 'e')).rejects.toThrow('Failed to fetch');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    vi.useFakeTimers();
+    try {
+      fetchMock.mockReturnValue(new Promise(() => {}));
+      const settled = vi.fn();
+      const read = userDataApi.getTacticalMapForTelling('s', 'e').catch(settled);
+      await vi.advanceTimersByTimeAsync(3_900);
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      await read;
+      expect(settled).toHaveBeenCalledTimes(1);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('preserves tactical endpoint paths, payloads, and non-OK responses', async () => {
     const response = {
       ok: false,

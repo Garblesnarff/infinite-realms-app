@@ -42,7 +42,7 @@ import {
   claimTurnBonusActionAndResolve,
   claimTurnReactionAndResolve,
 } from './combat-turn-resources.js';
-import { calculateDamage, resolveCriticalHit, rollDamageDice } from './damage-calculator.js';
+import { calculateDamage, resolveCriticalHit, rollDamageFaces } from './damage-calculator.js';
 import {
   getParticipantWithStats,
   getParticipantsWithStatsBatch,
@@ -128,6 +128,7 @@ import { SpellSlotsService } from '../spell-slots-service.js';
 
 import type { ConcentrationCheckResult } from './concentration-service.js';
 import type { WeaponAttack, CreatureStats } from '../../../../db/schema/index';
+import type { DamageRoll } from '../../../../shared/damage-parts';
 import type { Spell } from '../../data/spellData.js';
 import type {
   AttackRollInput,
@@ -156,6 +157,35 @@ type HexAttackResult = AttackResult & {
   /** #1522: the hit split by damage type when Divine Smite added its radiant part. */
   damageParts?: Array<{ damageType: string; amount: number; source?: string; dice?: string }>;
 };
+
+/**
+ * The dice behind a hit's damage, for the player's card (#2134). The HP layer can take less than the
+ * dice said, or no less than 0. With one set of dice that note stands beside its sum. With riders it
+ * is about the whole hit, so it stands apart from each of them.
+ */
+function damageRollFields(
+  rolls: Array<DamageRoll | undefined>,
+  total: number,
+  applied = total,
+): { damageRolls?: DamageRoll[]; damageRollsNote?: string } {
+  const damageRolls = rolls.filter((roll): roll is DamageRoll => roll !== undefined);
+  // Flat damage alone (an unarmed strike) is the total itself.
+  if (!damageRolls.some((roll) => roll.faces.length > 0)) return {};
+  if (damageRolls.length > 1) {
+    const note =
+      applied < total
+        ? `Whole hit limited to ${applied}`
+        : total < 0
+          ? 'Whole hit counts as 0'
+          : undefined;
+    return { damageRolls, ...(note ? { damageRollsNote: note } : {}) };
+  }
+  if (applied >= total) return { damageRolls };
+  const [roll] = damageRolls;
+  return {
+    damageRolls: [{ ...roll, changes: [...(roll.changes ?? []), `limited to ${applied}`] }],
+  };
+}
 
 /**
  * Whether the caller supplied a real d20 face. Guards the whole player-rolled path against a
@@ -460,12 +490,12 @@ export class CombatAttackService {
     targetParticipantId: string | null | undefined,
     defenses: ReturnType<typeof aggregateResistances>,
     isCritical = false,
-  ): Promise<number> {
-    if (!attackerCharacterId || !targetParticipantId) return 0;
+  ): Promise<{ damage: number; roll?: DamageRoll } | null> {
+    if (!attackerCharacterId || !targetParticipantId) return null;
     const { getConcentration } = await import('./concentration-service.js');
     const concentration = await getConcentration(attackerCharacterId);
-    if (!appliesHexRider(concentration, targetParticipantId)) return 0;
-    return calculateDamage({
+    if (!appliesHexRider(concentration, targetParticipantId)) return null;
+    const { finalDamage, roll } = calculateDamage({
       // A critical hit doubles every damage die of the hit, Hex's included (2014 crit rule).
       damageDice: hexRiderDice(isCritical),
       damageBonus: 0,
@@ -474,7 +504,8 @@ export class CombatAttackService {
       resistances: defenses.resistances,
       vulnerabilities: defenses.vulnerabilities,
       immunities: defenses.immunities,
-    }).finalDamage;
+    });
+    return { damage: finalDamage, ...(roll ? { roll: { ...roll, source: 'Hex' } } : {}) };
   }
 
   /**
@@ -498,8 +529,8 @@ export class CombatAttackService {
     tacticalMap: Awaited<ReturnType<typeof loadActiveTacticalMap>>;
     defenses: ReturnType<typeof aggregateResistances>;
     isCritical: boolean;
-    weaponCalc: { damageBeforeResistances: number };
-  }): Promise<{ damage: number; dice: string } | null> {
+    weaponCalc: { damageBeforeResistances: number; roll?: DamageRoll };
+  }): Promise<{ damage: number; dice: string; roll?: DamageRoll } | null> {
     if (!input.characterId || !sneakAttackWeaponQualifies(input.weapon)) return null;
     const dice = sneakAttackDice(await rogueLevelOf(input.characterId), input.isCritical);
     if (!dice) return null;
@@ -544,15 +575,33 @@ export class CombatAttackService {
 
     // Weapon and rider share the weapon's damage type, so resistance applies once to the total. The
     // weapon's own part was resisted alone in damageCalc; the rider's part is what the total adds.
+    const faces = rollDamageFaces(dice, false);
+    const weaponRaw = input.weaponCalc.damageBeforeResistances;
+    const riderRaw = faces.reduce((total, face) => total + face, 0);
     const split = splitResistedSneakTotal({
-      weaponRaw: input.weaponCalc.damageBeforeResistances,
-      riderRaw: rollDamageDice(dice, false),
+      weaponRaw,
+      riderRaw,
       damageType: input.weapon.damageType,
       resistances: input.defenses.resistances,
       vulnerabilities: input.defenses.vulnerabilities,
       immunities: input.defenses.immunities,
     });
-    return { damage: split.rider, dice };
+    // The card shows the halving where it happened: one time, on the sum of the two.
+    const change = input.weaponCalc.roll?.changes?.[0];
+    const changes = change && [
+      `together ${weaponRaw + riderRaw}`,
+      `${change} to ${split.weapon + split.rider}`,
+    ];
+    return {
+      damage: split.rider,
+      dice,
+      // An immune target takes none of it, so there is no sum to show.
+      ...(input.weaponCalc.roll
+        ? {
+            roll: { source: 'Sneak Attack', dice, faces, modifier: 0, ...(changes && { changes }) },
+          }
+        : {}),
+    };
   }
 
   /**
@@ -571,7 +620,13 @@ export class CombatAttackService {
     creatureType?: string | null;
     defenses: ReturnType<typeof aggregateResistances>;
   }): Promise<
-    | { applied: true; spent: UseSpellSlotResult; damage: number; diceCount: number }
+    | {
+        applied: true;
+        spent: UseSpellSlotResult;
+        damage: number;
+        diceCount: number;
+        roll?: DamageRoll;
+      }
     | { applied: false; slotLevel: number }
   > {
     let spent: UseSpellSlotResult;
@@ -602,7 +657,7 @@ export class CombatAttackService {
       throw error;
     }
     const diceCount = divineSmiteDieCount(input.slotLevel, input.creatureType, input.isCritical);
-    const damage = calculateDamage({
+    const { finalDamage: damage, roll } = calculateDamage({
       damageDice: `${diceCount}d8`,
       damageBonus: 0,
       damageType: 'radiant',
@@ -610,8 +665,14 @@ export class CombatAttackService {
       resistances: input.defenses.resistances,
       vulnerabilities: input.defenses.vulnerabilities,
       immunities: input.defenses.immunities,
-    }).finalDamage;
-    return { applied: true, spent, damage, diceCount };
+    });
+    return {
+      applied: true,
+      spent,
+      damage,
+      diceCount,
+      ...(roll ? { roll: { ...roll, source: 'Divine Smite' } } : {}),
+    };
   }
 
   /**
@@ -1222,12 +1283,13 @@ export class CombatAttackService {
           : 0;
 
       // #754: Hex adds 1d6 necrotic to a hit on its cursed target, resisted separately.
-      const hexDamage = await this.hexRiderDamage(
+      const hex = await this.hexRiderDamage(
         attackerData.participant.characterId,
         targetId,
         defenses,
         isCrit,
       );
+      const hexDamage = hex?.damage ?? 0;
       // #1362: Divine Smite on this hit. The slot is spent before any HP write, so a refusal
       // (no slot of that level) throws here with nothing applied.
       const smite =
@@ -1353,6 +1415,21 @@ export class CombatAttackService {
           totalAttackRoll: hitCheck.totalAttackRoll,
           damage: damageCalc.baseDamage,
           damageType: weapon.damageType as DamageType,
+          ...damageRollFields(
+            [
+              damageCalc.roll && {
+                ...damageCalc.roll,
+                ...(unarmed ? { source: weapon.name } : {}),
+                // Sneak Attack's entry says what was done to the sum of the two.
+                ...(sneak?.roll ? { changes: undefined } : {}),
+              },
+              sneak?.roll,
+              hex?.roll,
+              smiteApplied?.roll,
+            ],
+            totalDamage,
+            appliedDamage,
+          ),
           damageBeforeResistances: damageCalc.damageBeforeResistances,
           effectiveResistance: damageCalc.effectiveResistance,
           effectiveVulnerability: damageCalc.effectiveVulnerability,
@@ -2151,6 +2228,7 @@ export class CombatAttackService {
               totalAttackRoll: 0,
               damage: damageCalc.baseDamage,
               damageType,
+              ...damageRollFields([damageCalc.roll], damageCalc.finalDamage, hpResult.damageDealt),
               damageBeforeResistances: damageCalc.damageBeforeResistances,
               effectiveResistance: damageCalc.effectiveResistance,
               effectiveVulnerability: damageCalc.effectiveVulnerability,
@@ -2271,12 +2349,13 @@ export class CombatAttackService {
             });
 
             // #754: Hex adds 1d6 necrotic to a spell-attack hit on its cursed target.
-            const hexDamage = await this.hexRiderDamage(
+            const hex = await this.hexRiderDamage(
               casterData.participant.characterId,
               targetId,
               defenses,
               spellIsCrit,
             );
+            const hexDamage = hex?.damage ?? 0;
             const totalDamage = damageCalc.finalDamage + hexDamage;
 
             // Apply damage to target HP
@@ -2313,6 +2392,11 @@ export class CombatAttackService {
                 totalAttackRoll: hitCheckResult.totalAttackRoll,
                 damage: damageCalc.baseDamage,
                 damageType,
+                ...damageRollFields(
+                  [damageCalc.roll, hex?.roll],
+                  totalDamage,
+                  hpResult.damageDealt,
+                ),
                 damageBeforeResistances: damageCalc.damageBeforeResistances,
                 effectiveResistance: damageCalc.effectiveResistance,
                 effectiveVulnerability: damageCalc.effectiveVulnerability,
@@ -2444,6 +2528,21 @@ export class CombatAttackService {
                 totalAttackRoll: saveRoll ?? 0,
                 damage: damageCalc.baseDamage,
                 damageType,
+                // A save that stops all the damage leaves no dice to add up.
+                ...(finalDamage > 0 && damageCalc.roll
+                  ? damageRollFields(
+                      [
+                        savedSuccessfully
+                          ? {
+                              ...damageCalc.roll,
+                              changes: [...(damageCalc.roll.changes ?? []), 'halved by the save'],
+                            }
+                          : damageCalc.roll,
+                      ],
+                      finalDamage,
+                      hpResult.damageDealt,
+                    )
+                  : {}),
                 damageBeforeResistances: damageCalc.damageBeforeResistances,
                 effectiveResistance: damageCalc.effectiveResistance,
                 effectiveVulnerability: damageCalc.effectiveVulnerability,

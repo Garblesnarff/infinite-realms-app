@@ -16,6 +16,7 @@ import {
 } from './combat-notice';
 import { enforceNarrationGate, gateInventedExtraStrike } from './narration-gate';
 import { SILENT_PLAYER_TURN_SETUP, silentPlayerTurnPayload } from './silent-player-turn';
+import { withBoardAfterTurn } from './telling-board';
 import { ownDeathSaveTally } from '../../../shared/death-save-lines';
 import {
   facingName,
@@ -1586,6 +1587,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     orderedEngineTranscriptLines.length > 0 ||
     resolvedActions.some((entry) => !entry.actorIsPlayer);
   const narrationGated = silentTurn && !hadEngineLines;
+  let tellingState = aiContext.gameState;
   const narrate = (signal?: AbortSignal, violation?: string): Promise<any> =>
     chatWithDMLoggingPayloadSize({
       message: JSON.stringify({
@@ -1650,7 +1652,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
             }
           : {}),
       }),
-      context: { ...aiContext, gameState: { ...aiContext.gameState, resolutionOnly: true } },
+      context: { ...aiContext, gameState: { ...tellingState, resolutionOnly: true } },
       conversationHistory: [
         ...conversationHistory,
         {
@@ -1674,6 +1676,13 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     if (orderedEngineTranscriptLines.length > 0 && !untoldTurn?.linesSaved && !signal?.aborted) {
       showEngineLinesPreview(sessionId, orderedEngineBlocks);
     }
+    tellingState = await withBoardAfterTurn(
+      aiContext.gameState,
+      sessionId,
+      turnHolder?.id ?? playerParticipant?.id,
+      signal,
+    );
+    if (signal?.aborted) throw new DOMException('The request was aborted.', 'AbortError');
     let narration = await narrate(signal);
     if (signal?.aborted) throw new DOMException('The request was aborted.', 'AbortError');
     // #261 CB-027: the DM envelope can carry the handled terminal state directly (the server

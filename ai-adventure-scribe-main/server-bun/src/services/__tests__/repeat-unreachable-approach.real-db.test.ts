@@ -44,6 +44,8 @@ import {
   tacticalMaps,
 } from '../../../../db/schema/index';
 import { setRngSeed } from '../../lib/rng.js';
+import { parseTacticalDigest } from '../../tactical/digest-parse.js';
+import { getDistance } from '../../tactical/engine.js';
 
 import type { TacticalMap } from '../../tactical/types.js';
 
@@ -60,17 +62,21 @@ mock.module('../../lib/auth.js', () => ({
 }));
 
 const { createRequestPipelineApp } = await importWithRealDb(() => import('../../http-pipeline.js'));
+const { createTacticalMapRoutes } = await importWithRealDb(
+  () => import('../../routes/v1/tactical-maps.js'),
+);
 const { intentRoutes } = await importWithRealDb(() => import('../../routes/v1/combat/intents.js'));
 const { resetTacticalMovementForTurn, grantTacticalDash } = await importWithRealDb(
   () => import('../combat/tactical-combat-lifecycle.js'),
 );
-const { applyTacticalMapAction, consumeTacticalMapContext } = await importWithRealDb(
-  () => import('../combat/tactical-action-service.js'),
-);
+const { applyTacticalMapAction, confirmTacticalContextDelivery, consumeTacticalMapContext } =
+  await importWithRealDb(() => import('../combat/tactical-action-service.js'));
 const { CombatHPService } = await importWithRealDb(() => import('../combat-hp-service.js'));
 
 const app = hasRealDb
-  ? createRequestPipelineApp().use(new Elysia({ prefix: '/v1/combat' }).use(intentRoutes))
+  ? createRequestPipelineApp()
+      .use(new Elysia({ prefix: '/v1/combat' }).use(intentRoutes))
+      .use(createTacticalMapRoutes())
   : null;
 
 if (!hasRealDb) {
@@ -1513,4 +1519,252 @@ describeWithDb('out-of-reach melee proposals repeat safely (#1802)', () => {
       await db.delete(tacticalMaps).where(eq(tacticalMaps.sessionId, sessionId));
     }
   }, 30_000);
+
+  /**
+   * #2236: the DM's fight request has one source for positions. Each case builds the request the
+   * way the client does (the intent route, then the context GET) and reads it as the DM gets it.
+   */
+  const onBoard = async (
+    hero: { x: number; y: number },
+    dummy: { x: number; y: number; size?: 'medium' | 'large' },
+    walls: string[],
+    body: () => Promise<void>,
+  ): Promise<void> => {
+    const mapId = crypto.randomUUID();
+    const seat = { speedFeet: 30, movementRemaining: 30 };
+    const state: TacticalMap = {
+      id: mapId,
+      sessionId,
+      width: 14,
+      height: 7,
+      round: 1,
+      sceneDescription: '2236 one source for positions',
+      cells: Array.from({ length: 7 }, (_, y) =>
+        Array.from({ length: 14 }, (_, x) => ({
+          terrain: 'floor' as const,
+          blocksMovement: walls.includes(`${x},${y}`),
+          blocksSight: false,
+          cover: 0 as const,
+          elevation: 0,
+        })),
+      ),
+      entities: [
+        { ...seat, id: heroId, name: 'Bram', type: 'pc', size: 'medium', ...hero },
+        {
+          ...seat,
+          id: targetId,
+          name: 'Practice Dummy',
+          type: 'monster',
+          size: 'medium',
+          ...dummy,
+        },
+      ],
+    };
+    await db.insert(tacticalMaps).values({ id: mapId, sessionId, state, active: true });
+    // Enough HP on the fight row and on the sheet that an enemy hit does not end the fight.
+    await db
+      .update(characterStats)
+      .set({ currentHitPoints: 4000, maxHitPoints: 4000 })
+      .where(eq(characterStats.characterId, characterId));
+    await db
+      .update(combatParticipantStatus)
+      .set({ currentHp: 4000, maxHp: 4000 })
+      .where(eq(combatParticipantStatus.participantId, heroId));
+    try {
+      await body();
+    } finally {
+      await db.delete(tacticalMaps).where(eq(tacticalMaps.id, mapId));
+      await db
+        .update(characterStats)
+        .set({ currentHitPoints: 12, maxHitPoints: 12 })
+        .where(eq(characterStats.characterId, characterId));
+      await db
+        .update(combatParticipantStatus)
+        .set({ currentHp: 12, maxHp: 12 })
+        .where(eq(combatParticipantStatus.participantId, heroId));
+      await db
+        .update(combatEncounters)
+        .set({ currentRound: 1, currentTurnOrder: 0 })
+        .where(eq(combatEncounters.id, encounterId));
+    }
+  };
+
+  /** The next fight request: its digest distance, its outcome lines, and the live board. */
+  const nextRequest = async (): Promise<{ digest: number; board: number; outcomes: string }> => {
+    const response = await app!.handle(
+      new Request(`http://localhost/v1/sessions/${sessionId}/tactical-map/context/${heroId}`, {
+        headers: { authorization: `Bearer ${userId}` },
+      }),
+    );
+    expect(response.status).toBe(200);
+    const { tacticalContext } = (await response.json()) as { tacticalContext: string };
+    const digest = parseTacticalDigest(`<tactical_context>${tacticalContext}</tactical_context>`)!;
+    const [hero] = [...digest.entities.values()].filter((entity) => entity.name === 'Bram');
+    const [row] = await db
+      .select({ state: tacticalMaps.state })
+      .from(tacticalMaps)
+      .where(eq(tacticalMaps.sessionId, sessionId));
+    const entities = (row!.state as TacticalMap).entities;
+    return {
+      digest: [...hero.relations.values()][0].distanceFeet,
+      board: getDistance(
+        entities.find((entity) => entity.id === heroId)!,
+        entities.find((entity) => entity.id === targetId)!,
+      ),
+      outcomes: tacticalContext.split('TACTICAL DIGEST')[1],
+    };
+  };
+
+  const intentOf = async (intent: Record<string, unknown>): Promise<Record<string, any>> =>
+    post({
+      origin: 'action_bar',
+      intent: {
+        actorId: heroId,
+        expectedVersion: await version(),
+        actionId: testId('one-source'),
+        ...intent,
+      },
+    });
+
+  test('#2236 a move, then the enemy turn: the outcome line does not say where the enemy is now', async () => {
+    await equip([], ['Longsword']);
+    await onBoard({ x: 0, y: 3 }, { x: 9, y: 3 }, [], async () => {
+      const { result } = await intentOf({ type: 'attack', targetId, d20: 12 });
+      expect(result).toMatchObject({
+        resolvedAs: 'movement_only',
+        movedFeet: 30,
+        distanceFeet: 15,
+      });
+      await intentOf({ type: 'end_turn' });
+      // The enemy turn runs after the response: wait until the turn is back with the hero.
+      for (let tries = 0; tries < 100; tries += 1) {
+        const [encounter] = await db
+          .select({
+            round: combatEncounters.currentRound,
+            turn: combatEncounters.currentTurnOrder,
+          })
+          .from(combatEncounters)
+          .where(eq(combatEncounters.id, encounterId));
+        if (encounter.round === 2 && encounter.turn === 0) break;
+        await Bun.sleep(50);
+      }
+
+      const request = await nextRequest();
+      // The enemy closed in on its own turn.
+      expect(request.digest).toBe(5);
+      expect(request.digest).toBe(request.board);
+      expect(request.outcomes).toContain('Bram could not reach Practice Dummy');
+      expect(request.outcomes).not.toMatch(/\bnow \d+ ft/);
+      expect(request.outcomes).not.toContain('15 ft away');
+    });
+  });
+
+  test.each([
+    ['a medium enemy', { x: 6, y: 3 }, { x: 5, y: 3 }],
+    // The ogre fills (6..7, 2..3); its corner is north-east of the hero, its body is due east.
+    ['a large enemy, straight back', { x: 6, y: 2, size: 'large' as const }, { x: 5, y: 3 }],
+  ])('#2236 a won push moves %s 5 ft, and the next request agrees', async (_name, dummy, hero) => {
+    await onBoard(hero, dummy, [], async () => {
+      const { result } = await intentOf({
+        type: 'check',
+        targetId,
+        checkKind: 'shove',
+        shoveOutcome: 'push',
+        d20: 20,
+      });
+      expect(result.success).toBe(true);
+      expect(result.engineLine).toContain('Practice Dummy is pushed 5 feet away from Bram');
+      const [row] = await db
+        .select({ state: tacticalMaps.state })
+        .from(tacticalMaps)
+        .where(eq(tacticalMaps.sessionId, sessionId));
+      const moved = (row!.state as TacticalMap).entities.find((entity) => entity.id === targetId)!;
+      expect({ x: moved.x, y: moved.y }).toEqual({ x: dummy.x + 1, y: dummy.y });
+
+      const request = await nextRequest();
+      expect(request.digest).toBe(10);
+      expect(request.digest).toBe(request.board);
+      expect(request.outcomes).toContain('is pushed 5 feet away');
+    });
+  });
+
+  test('#2236 a push into a wall does not move the token, and the line says so', async () => {
+    await onBoard({ x: 5, y: 3 }, { x: 6, y: 3 }, ['7,3'], async () => {
+      const { result } = await intentOf({
+        type: 'check',
+        targetId,
+        checkKind: 'shove',
+        shoveOutcome: 'push',
+        d20: 20,
+      });
+      expect(result.success).toBe(true);
+      expect(result.engineLine).toContain(
+        'but Practice Dummy does not move: the space behind it is blocked',
+      );
+      const request = await nextRequest();
+      expect(request.digest).toBe(5);
+      expect(request.board).toBe(5);
+      expect(request.outcomes).not.toContain('is pushed');
+    });
+  });
+
+  const contextOf = async (query = ''): Promise<Record<string, any>> => {
+    const response = await app!.handle(
+      new Request(
+        `http://localhost/v1/sessions/${sessionId}/tactical-map/context/${heroId}${query}`,
+        { headers: { authorization: `Bearer ${userId}` } },
+      ),
+    );
+    expect(response.status).toBe(200);
+    return (await response.json()) as Record<string, any>;
+  };
+
+  test('#2236 the telling reads the board after the turn and takes no one-shot fact', async () => {
+    await equip([], ['Longsword']);
+    await onBoard({ x: 0, y: 3 }, { x: 5, y: 3 }, [], async () => {
+      expect((await contextOf()).tacticalContext).toContain('practice-dummy:25ft');
+      // The attack walks up to the enemy and is rolled.
+      await intentOf({ type: 'attack', targetId, d20: 12 });
+
+      const telling = await contextOf('?telling=1');
+      expect(telling.tacticalContext).toContain('practice-dummy:5ft');
+      expect(telling.tacticalContext).not.toContain('25ft');
+      expect(telling.tacticalContext).toContain('- attack x1');
+      expect(telling.tacticalContext).not.toContain('<engine_resolved_outcomes>');
+      expect(telling.deliveryToken).toBeNull();
+      // Asked twice (a retry, a second telling): the same answer.
+      expect(await contextOf('?telling=1')).toEqual(telling);
+
+      // The next turn still gets the facts, one time, under a token.
+      const next = await contextOf();
+      expect(next.tacticalContext).toContain('<engine_resolved_outcomes>');
+      expect(next.deliveryToken).toEqual(expect.any(String));
+      // Until a request confirms them they are untold, so a telling without a declaration request
+      // (a death save, a second telling) carries them with the same token.
+      const untold = await contextOf('?telling=1');
+      expect(untold.tacticalContext).toContain('<engine_resolved_outcomes>');
+      expect(untold.deliveryToken).toBe(next.deliveryToken);
+      // The declaration request confirms them: its telling does not say them a second time.
+      expect(await confirmTacticalContextDelivery(sessionId, next.deliveryToken)).toBe(true);
+      const told = await contextOf('?telling=1');
+      expect(told.tacticalContext).not.toContain('<engine_resolved_outcomes>');
+      expect(told.tacticalContext).not.toContain('- attack x1');
+      expect(told.deliveryToken).toBeNull();
+    });
+  });
+
+  test('#2236 the last action is told by the contract when its board is gone', async () => {
+    await equip([], ['Longsword']);
+    await onBoard({ x: 0, y: 3 }, { x: 5, y: 3 }, [], async () => {
+      await intentOf({ type: 'attack', targetId, d20: 12 });
+      await db
+        .update(tacticalMaps)
+        .set({ active: false })
+        .where(eq(tacticalMaps.sessionId, sessionId));
+      const { tacticalContext } = await contextOf('?telling=1');
+      expect(tacticalContext.trim()).toStartWith('<narration_contract>');
+      expect(tacticalContext).toContain('- attack x1');
+      expect(tacticalContext).not.toContain('<turn_order');
+    });
+  });
 });
