@@ -552,6 +552,36 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     expect([before.armorClass, after.armorClass]).toEqual([11, 14]);
   });
 
+  it('two subclass requests at the same moment, one on each route, give the hit points once', async () => {
+    const { id } = await createHero('Sorcerer', 5);
+    const before = await statsOf(id);
+    const older = () =>
+      request(`/v1/class-features/characters/${id}/subclass`, {
+        className: 'Sorcerer',
+        subclassName: 'Draconic Bloodline',
+        level: 5,
+      });
+    const newer = () =>
+      choose(id, { kind: 'subclass', level: 1, subclassName: 'Draconic Bloodline' });
+    // Hold the hero row, so that every request is past its first reads when it is let go.
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const holder = db.transaction(async (tx) => {
+      await tx.select().from(characters).where(eq(characters.id, id)).for('update');
+      await held;
+    });
+    const waiting = Promise.all([older(), newer(), older(), older()]);
+    await Bun.sleep(300);
+    release();
+    await holder;
+    const replies = await waiting;
+    const statuses = replies.map((reply) => reply.status);
+    expect(statuses.filter((status) => status < 300)).toHaveLength(1);
+    // Each loser is told no; none dies in a deadlock.
+    expect(statuses.filter((status) => status >= 500)).toEqual([]);
+    expect((await statsOf(id)).maxHitPoints).toBe(before.maxHitPoints + 5);
+  });
+
   it('refuses a subclass the hero does not owe or may not take', async () => {
     const { id } = await createHero('Fighter', 3);
     const { id: cleric } = await createHero('Cleric', 4);

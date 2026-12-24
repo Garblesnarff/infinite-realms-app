@@ -24,6 +24,7 @@ import {
   characterSubclasses,
   classFeaturesLibrary,
 } from '../../../db/schema/index';
+import { transactionContext } from '../../../db/transaction-context';
 import { ALWAYS_PREPARED_SUBCLASS_SPELLS } from '../../../shared/always-prepared-subclass-spells';
 import { findSrdClass } from '../../../shared/srd-class-data';
 import {
@@ -51,15 +52,32 @@ export class SubclassService {
   }
 
   /**
-   * Set a character's subclass
+   * Set a character's subclass. One transaction with the hero row locked: the table has no unique
+   * key, so the lock is what stops two requests from both adding a subclass (#2232).
    */
   static async setSubclass(
     input: SetSubclassInput & { userId: string },
   ): Promise<SetSubclassResult> {
-    const { characterId, className, subclassName, userId } = input;
+    await this.verifyCharacterOwnership(input.characterId, input.userId);
+    const outer = transactionContext.getStore();
+    const afterCommit = outer?.afterCommit ?? [];
+    const result = await db.transaction(async (tx) =>
+      transactionContext.run({ database: tx, afterCommit }, () => this.setSubclassLocked(input)),
+    );
+    if (!outer) for (const publish of afterCommit) publish();
+    return result;
+  }
 
-    // Verify character exists and verify ownership
-    const character = await this.verifyCharacterOwnership(characterId, userId);
+  private static async setSubclassLocked(
+    input: SetSubclassInput & { userId: string },
+  ): Promise<SetSubclassResult> {
+    const { characterId, className, subclassName, userId } = input;
+    const [character] = await db
+      .select()
+      .from(characters)
+      .where(eq(characters.id, characterId))
+      .for('update');
+    if (!character) throw new NotFoundError('Character', characterId);
 
     // Verify subclass is valid for the class
     const validSubclasses = AVAILABLE_SUBCLASSES[className];
@@ -248,7 +266,7 @@ export class SubclassService {
   private static async verifyCharacterOwnership(
     characterId: string,
     userId: string,
-  ): Promise<Character> {
+  ): Promise<void> {
     const character = await db.query.characters.findFirst({
       where: and(
         eq(characters.id, characterId),
@@ -259,6 +277,5 @@ export class SubclassService {
     if (!character) {
       throw new NotFoundError('Character', characterId);
     }
-    return character;
   }
 }

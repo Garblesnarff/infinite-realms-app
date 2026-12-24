@@ -14,8 +14,8 @@ export const SubclassPicker: React.FC<
     resultLine={() => `Your subclass is now ${subclass.name}.`}
   >
     <p className="text-sm text-foreground/90">
-      A subclass gives your hero new features now and at later levels. The game has one for your
-      class.
+      Your class gets a subclass at level {level}. It gives your hero new features now and at later
+      levels. The game has one subclass for your class, so read it and press Confirm.
     </p>
     <p className="mt-2 text-base font-semibold text-infinite-gold">{subclass.name}</p>
     <ul className="mt-1 space-y-2">
