@@ -943,6 +943,34 @@ describeWithDb(
       expect(await usageRowCount(user)).toBe(0);
     });
 
+    test('a failed storyteller costs a free player nothing, and the next reply costs one (#46)', async () => {
+      const user = userFor('free');
+      const used = async (): Promise<number> =>
+        Number(
+          (
+            (await realDb().execute(
+              sql`SELECT COALESCE(SUM(units), 0) AS total FROM ai_usage WHERE user_id = ${user} AND type = 'llm'`,
+            )) as unknown as Array<{ total: unknown }>
+          )[0]?.total,
+        );
+      const down = async (): Promise<Response> => new Response('bad request', { status: 400 });
+
+      globalThis.fetch = down as unknown as typeof fetch;
+      try {
+        for (let turn = 0; turn < 2; turn += 1) {
+          const body = (await (await postGenerate(user)).json()) as Record<string, unknown>;
+          expect(body.degraded).toBe(true);
+          expect(await used()).toBe(0);
+        }
+      } finally {
+        globalThis.fetch = stubbedFetch as unknown as typeof fetch;
+      }
+
+      const body = (await (await postGenerate(user)).json()) as Record<string, unknown>;
+      expect(body.parsed).toBe(true);
+      expect(await used()).toBe(1);
+    });
+
     test('deleting usage rows without the cleanup secret is refused (403)', async () => {
       const user = userFor('free');
 

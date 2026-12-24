@@ -204,8 +204,8 @@ const degradedGenerateEnvelope = (): {
 });
 
 // #350: a turn degraded by a provider key/credit limit is not the player's
-// fault. The message says so plainly, and the route gives the consumed quota
-// unit back (see the degraded branch below) — "Your turn was not lost."
+// fault. The message says so plainly — "Your turn was not lost." Every degraded
+// turn gives the consumed quota unit back (see the degraded branch below).
 const LLM_GENERATE_KEY_LIMIT_REASON = 'llm_provider_key_limit';
 const LLM_GENERATE_KEY_LIMIT_TEXT =
   'The Dungeon Master is unavailable right now. Your turn was not lost; try again in a few minutes.';
@@ -802,6 +802,8 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         })();
       };
 
+      // #46: story prose of this request has reached the client as a stream delta.
+      let proseStreamed = false;
       const generateTurn = async (
         canonicalMessageId?: string,
         onToken?: (text: string) => void,
@@ -1459,9 +1461,11 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         }
 
         if (result.error) {
-          // #350: a provider key/credit limit is not the player's fault. Say so
-          // plainly, and give back the quota unit this turn consumed — the turn
-          // never reached a model, so the player must not pay for the outage.
+          // #46: a turn our providers failed to answer costs the player nothing, so
+          // the quota unit goes back. Two cases keep it, because the caller controls
+          // them: prose that was already streamed (a small `maxTokens` cuts the reply
+          // short, which fails it after its text was read), and a request the client
+          // aborted. #350: a key/credit limit is always refunded.
           const keyLimit = isKeyLimitResult(result);
           logger.error({
             msg: 'LLM_GENERATE_DEGRADED',
@@ -1474,7 +1478,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           const degradedEnvelope = keyLimit
             ? keyLimitDegradedEnvelope()
             : degradedGenerateEnvelope();
-          if (keyLimit) {
+          if (keyLimit || (!proseStreamed && !request.signal.aborted)) {
             try {
               await AIUsageService.refundQuota({
                 userId,
@@ -1484,7 +1488,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
                 periodStart: quotaPeriodStart,
               });
             } catch (refundError) {
-              logger.error({ msg: 'LLM_GENERATE_KEY_LIMIT_REFUND_FAILED', error: refundError });
+              logger.error({ msg: 'LLM_GENERATE_REFUND_FAILED', error: refundError });
             }
           }
           logEnvelopeShape(null, degradedEnvelope.text, sessionId ?? combatEntry?.sessionId, true);
@@ -2750,6 +2754,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           ) {
             const fresh = narration.slice(emittedNarration.length);
             emittedNarration = narration;
+            proseStreamed = true;
             sendEvent({ type: 'delta', text: fresh });
           }
         };
