@@ -1103,7 +1103,10 @@ export class LLMProviderService {
     // #352: the second sits after the scene lore at the start of the user
     // message, which stays the same while the scene does. Everything after it
     // changes every turn and must never be part of a cached prefix.
-    const buildMessages = (systemText: string | undefined): OpenRouterChatMessage[] => {
+    const buildMessages = (
+      systemText: string | undefined,
+      cacheScene = false,
+    ): OpenRouterChatMessage[] => {
       const built: OpenRouterChatMessage[] = [];
       if (typeof systemText === 'string' && systemText.length > 0) {
         built.push({
@@ -1118,7 +1121,7 @@ export class LLMProviderService {
           }
         }
       }
-      const splitAt = cachePrefixChars ?? 0;
+      const splitAt = cacheScene ? (cachePrefixChars ?? 0) : 0;
       built.push({
         role: 'user',
         content:
@@ -1139,7 +1142,9 @@ export class LLMProviderService {
       });
       return built;
     };
-    const messages = buildMessages(systemPrompt);
+    // #352: off unless the host turns it on. A cache write costs more than plain
+    // input, so the second breakpoint pays only when the scene text repeats.
+    const sceneCacheEnabled = process.env.LLM_SCENE_CACHE_ENABLED === 'true';
     // #633: Anthropic candidates cannot take strict json_schema, so the schema
     // rides in the stable system text instead (same cache block, so it is
     // byte-identical across turns). Built once; candidates pick, never mutate.
@@ -1158,7 +1163,7 @@ export class LLMProviderService {
           };
           return built;
         })()
-      : messages;
+      : [];
 
     type ORChatResp = {
       choices?: {
@@ -1196,6 +1201,7 @@ export class LLMProviderService {
       // constrained. The instructed-schema, tool and schema-less paths send no
       // `provider` field.
       const strictRequest = Boolean(responseSchema && strictSchema);
+      const cacheScene = sceneCacheEnabled && profile.promptCache;
       const reqBody = {
         model: candidate,
         messages: instructedSchema
@@ -1203,8 +1209,9 @@ export class LLMProviderService {
           : toolSchema
             ? buildMessages(
                 `${systemPrompt ?? ''}\nThe options belong only in the options field; never append an options block to text.`,
+                cacheScene,
               )
-            : messages,
+            : buildMessages(systemPrompt, cacheScene),
         max_tokens: maxTokens,
         // #783: omitted for vendors whose OpenRouter endpoints reject
         // `temperature` alongside require_parameters (anthropic/).

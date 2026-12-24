@@ -295,6 +295,7 @@ describe('DM request byte prefix between consecutive turns (#352)', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     vi.stubEnv('OPENROUTER_API_KEY', 'test-key-not-real');
+    vi.stubEnv('LLM_SCENE_CACHE_ENABLED', 'true');
     // Production picks the model from this env var; the client sends none.
     vi.stubEnv('OPENROUTER_TEXT_MODEL', MODEL);
     vi.stubEnv('LLM_FIXTURE_DIR', '');
