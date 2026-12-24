@@ -23,7 +23,7 @@ const isKind = (word: string): boolean => CREATURES.has(word) || KINDS.has(word)
 /**
  * The spellings that mean this one person: the full name and, for a longer name, the first word
  * that is not a title. A creature or job ("goblin 2", "bandit captain", "giant rat") has none.
- * When another known person shares that first word, the surname stands in for it.
+ * The surname counts too. A word another known person also carries does not count.
  */
 export function deadPersonSpellings(name: string, knownNames: readonly string[] = []): string[] {
   const lower = name.trim().toLowerCase();
@@ -40,10 +40,14 @@ export function deadPersonSpellings(name: string, knownNames: readonly string[] 
     .filter(
       (other) => !other.every((w) => own.includes(w)) && !own.every((w) => other.includes(w)),
     );
-  if (!others.some((other) => other[0] === first)) return [lower, first];
-  const last = own[own.length - 1]!;
-  const lastIsTheirs = last.length >= 3 && !isKind(last) && !others.some((o) => o.includes(last));
-  return lastIsTheirs ? [lower, last] : [lower];
+  // "Brother Aldous of the Marsh" has no surname.
+  const last = words.slice(1).some((word) => word === 'of' || word === 'the')
+    ? first
+    : own[own.length - 1]!;
+  const lastIsTheirs =
+    last !== first && last.length >= 3 && !isKind(last) && !others.some((o) => o.includes(last));
+  const firstIsTheirs = !others.some((other) => other[0] === first);
+  return [lower, ...(firstIsTheirs ? [first] : []), ...(lastIsTheirs ? [last] : [])];
 }
 
 const untitled = (name: string): string[] =>

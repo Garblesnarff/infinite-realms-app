@@ -10,7 +10,7 @@ import { deadPersonSpellings } from '../../../../shared/dead-person-spellings.js
 
 /** A sentence that says the death, or speaks of what is left, agrees with the ledger. */
 const AGREES_WITH_DEATH =
-  /\b(?:died|dies|dead|death|killed|slain|body|corpse|buried|burial|grave|in the ground|fell|gone|funeral|mourn\w*|lifeless|no longer|not alive)\b/i;
+  /\b(?:died|dies|dead|death|killed|slain|body|corpse|buried|burial|grave|in the ground|fell to|funeral|mourn\w*|lifeless|no longer|not alive)\b/i;
 
 /** What only a living creature does or is, in the present. */
 const LIVING =
@@ -18,7 +18,7 @@ const LIVING =
 
 /** Where the sentence moves to another subject. "bloodied and alive" stays one subject. */
 const NEW_SUBJECT =
-  /\b(?:[Ww]here|[Ww]hen|[Ww]hile|[Aa]s|[Aa]fter|[Bb]efore|[Uu]ntil)\b|\b(?:and|but) (?=\p{Lu}|(?:the|a|an|he|she|they|his|her|their|its) )|;|, (?:and|but) /u;
+  /\b(?:[Ww]here|[Ww]hen|[Ww]hile|[Aa]s|[Aa]fter|[Bb]efore|[Uu]ntil)\b|\b(?:and|but) (?=\p{Lu}|(?:the|a|an|he|she|they|his|her|their|its) )|\bthat (?=(?:his|her|their) )|;|, (?:and|but) /u;
 
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -33,6 +33,8 @@ function sentenceRevives(sentence: string, spellings: string[]): boolean {
       const after = sentence.slice(match.index + match[0].length);
       // "Aldous Vane" is not the first name of "Aldous Crane", known to the game or not.
       if (!spelling.includes(' ') && /^ \p{Lu}\p{Ll}/u.test(after)) continue;
+      // "Dutch Pellam is gone" says it of this name; "the lantern is gone" does not.
+      if (/^\s+(?:is|has) gone\b/i.test(after)) continue;
       // "Aldous's warning" is about something of theirs, which outlives them.
       if (/^['’]s\b/.test(after)) continue;
       if (LIVING.test(after.split(NEW_SUBJECT)[0]!)) return true;
