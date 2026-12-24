@@ -45,6 +45,7 @@ const {
   combatEncounters,
   combatParticipants,
   combatParticipantStatus,
+  npcs,
 } = schema;
 
 /** Rows saved after the deaths that say otherwise. */
@@ -172,6 +173,14 @@ describeWithDb('memory against the dead ledger (#2177)', () => {
     for (const content of [...KEPT.map(([, text]) => text), 'Dutch Pellam has died.']) {
       expect(shown).toContain(content);
     }
+  });
+
+  test('a living namesake in the cast keeps their rows', async () => {
+    await db.insert(npcs).values({ campaignId, name: 'Aldous Vane' });
+    const content = 'Aldous offers a deal at the gate';
+    await db.insert(memories).values({ sessionId, campaignId, type: 'npc', content });
+    const journal = await get(`/v1/memories/journal?session_id=${sessionId}`);
+    expect(journal.facts.map((fact: { content: string }) => fact.content)).toContain(content);
   });
 
   test('a reviving row already stored before this rule is not shown either', async () => {

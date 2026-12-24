@@ -14,7 +14,7 @@ import {
   shouldRunMatch,
   takeRecallSlot,
 } from './memory-recall.js';
-import { isSupersededMemory, ledgerDeadNames, markContradictingMemories } from './memory-truth.js';
+import { isSupersededMemory, ledgerPeople, markContradictingMemories } from './memory-truth.js';
 import { getOwnershipCondition } from './session/session-authorization.js';
 import { SessionService } from './session-service.js';
 import { db } from '../../../db/client';
@@ -214,7 +214,7 @@ export class MemoryService {
       limit: options.limit ?? 50,
     });
     // #2177: a row that contradicts an engine death is not shown to the player or the DM.
-    const dead = await ledgerDeadNames(sessionId, userId);
+    const dead = await ledgerPeople(sessionId, userId);
     return rows.filter((row) => !isSupersededMemory(row, dead));
   }
 
@@ -432,7 +432,7 @@ export class MemoryService {
         const vector = `[${embedded.values.join(',')}]`;
         const left = RECALL_BUDGET_MS - (Date.now() - started);
         const matched = await this.matchWithin(sessionId, userId, vector, limit, 0.7, left);
-        const dead = await ledgerDeadNames(sessionId, userId);
+        const dead = await ledgerPeople(sessionId, userId);
         const rows = (
           matched.map((row) => matchRow(row as Record<string, unknown>)) as Awaited<
             ReturnType<typeof MemoryService.list>
