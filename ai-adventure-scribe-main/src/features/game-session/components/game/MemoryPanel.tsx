@@ -135,6 +135,7 @@ export const GameSidePanel: React.FC<GameSidePanelProps> = React.memo(
     } = useJournalFacts(sessionData?.id);
     const journalFacts = journalFactsData?.facts || [];
     const journalPlaces = journalFactsData?.places || [];
+    const journalPeople = journalFactsData?.people || [];
     const journalFactsStatus = factsError ? 'error' : factsLoading ? 'loading' : 'ready';
     const chronicleEndSession = useMemo(
       () => ({
@@ -239,6 +240,7 @@ export const GameSidePanel: React.FC<GameSidePanelProps> = React.memo(
                   journalEntries={journalEntries}
                   journalFacts={journalFacts}
                   journalPlaces={journalPlaces}
+                  journalPeople={journalPeople}
                   journalFactsStatus={journalFactsStatus}
                   journalLoading={journalLoading}
                 />
@@ -309,6 +311,7 @@ export const GameSidePanel: React.FC<GameSidePanelProps> = React.memo(
         journalEntries={journalEntries}
         journalFacts={journalFacts}
         journalPlaces={journalPlaces}
+        journalPeople={journalPeople}
         journalFactsStatus={journalFactsStatus}
         spellCastHandlerRef={spellCastHandlerRef}
       />
