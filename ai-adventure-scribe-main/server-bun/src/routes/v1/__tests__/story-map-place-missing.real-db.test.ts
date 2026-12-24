@@ -283,6 +283,7 @@ describeWithDb('#2100 a story turn with no place is counted', () => {
         sessionId,
         rollRequested: false,
         namesOtherPlace: true,
+        namesUnlistedPlace: false,
       },
     ]);
   });
@@ -298,6 +299,7 @@ describeWithDb('#2100 a story turn with no place is counted', () => {
         sessionId,
         rollRequested: false,
         namesOtherPlace: false,
+        namesUnlistedPlace: false,
       },
     ]);
     expect(await currentPlace(heroId)).toBe('the-old-leeds-manor');
@@ -314,8 +316,27 @@ describeWithDb('#2100 a story turn with no place is counted', () => {
         sessionId,
         rollRequested: false,
         namesOtherPlace: false,
+        namesUnlistedPlace: false,
       },
     ]);
+  });
+
+  it('a map place the block did not list: namesUnlistedPlace is true', async () => {
+    const { sessionId } = await newGame();
+    await opening(sessionId);
+    // The block a story turn is sent, from the same hero at the same place.
+    await storyTurn(sessionId, 'You wait.', undefined);
+    missingLines();
+    const block = prompts[prompts.length - 1];
+    const unlisted = (
+      await realDb()
+        .select({ name: storyMapPlaces.name })
+        .from(storyMapPlaces)
+        .where(eq(storyMapPlaces.campaignId, starterId))
+    ).find(({ name }) => !block.includes(`(${name})`));
+    expect(unlisted).toBeDefined();
+    await storyTurn(sessionId, `Far off stands ${unlisted?.name}.`, undefined);
+    expect(missingLines()).toMatchObject([{ namesUnlistedPlace: true }]);
   });
 
   it('a count line that fails to write does not fail the turn', async () => {

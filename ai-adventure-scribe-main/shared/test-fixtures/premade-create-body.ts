@@ -50,6 +50,8 @@ export function premadeCreateBody(
     avatar_url: null,
     background_image: null,
     equipment: [],
+    // #2136: the gold of the Soldier background.
+    gold_pieces: 10,
     campaign_id: null,
     starter_template_id: templateId,
     skill_proficiencies: PREMADE_TEMPLATE_ROW.skills.join(', '),
