@@ -1,5 +1,6 @@
 import React from 'react';
 
+import { outageMessage } from './outage-message';
 import { readSavedDmReply, waitForSavedDmReply } from './saved-dm-reply';
 import { toHeaderExcerpt } from './scene-blurb';
 import { ATTACK_WAIT_RESOLVING, TURN_WAIT_WORKING } from './turn-wait-copy';
@@ -1592,7 +1593,7 @@ export const useMessageHandlerLogic = ({
         const untoldMessage = sessionExpired
           ? `${UNTOLD_TURN_MESSAGE} ${SESSION_EXPIRED_MESSAGE}`
           : keyLimitOutage
-            ? `${UNTOLD_TURN_MESSAGE} ${DM_KEY_LIMIT_MESSAGE}`
+            ? `${UNTOLD_TURN_MESSAGE} ${outageMessage(error) ?? DM_KEY_LIMIT_MESSAGE}`
             : quotaExceeded
               ? `${UNTOLD_TURN_MESSAGE} ${quotaExceededMessage(error.resetAt)}`
               : UNTOLD_TURN_RETRY_MESSAGE;
@@ -1615,7 +1616,7 @@ export const useMessageHandlerLogic = ({
       const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
       const combatIntentFailure = error instanceof CombatIntentRefusedError && !error.isRepairable;
       const recoveryMessage = keyLimitOutage
-        ? DM_KEY_LIMIT_MESSAGE
+        ? (outageMessage(error) ?? DM_KEY_LIMIT_MESSAGE)
         : quotaExceeded
           ? quotaExceededMessage(error.resetAt)
           : combatIntentFailure
@@ -1680,7 +1681,7 @@ export const useMessageHandlerLogic = ({
           : sessionExpired
             ? SESSION_EXPIRED_MESSAGE
             : keyLimitOutage
-              ? DM_KEY_LIMIT_MESSAGE
+              ? (outageMessage(error) ?? DM_KEY_LIMIT_MESSAGE)
               : quotaExceeded
                 ? recoveryMessage
                 : combatIntentFailure
@@ -1729,7 +1730,7 @@ export const useMessageHandlerLogic = ({
         description: sessionExpired
           ? SESSION_EXPIRED_MESSAGE
           : keyLimitOutage
-            ? DM_KEY_LIMIT_MESSAGE
+            ? (outageMessage(error) ?? DM_KEY_LIMIT_MESSAGE)
             : quotaExceeded || combatIntentFailure
               ? recoveryMessage
               : 'Something went wrong while processing your turn. Please try again.',

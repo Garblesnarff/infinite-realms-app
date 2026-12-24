@@ -1192,6 +1192,9 @@ export class LLMProviderService {
     let keyLimitSeen = false;
     // LLM_STRICT_BRANCH_VALIDATION=shadow: count of accepted replies that failed the full schema.
     let schemaShadowInvalid = 0;
+    // #46: attempts that failed because the reply hit its own token limit. That says nothing
+    // about the provider, so a chain of only such failures does not count for the breaker.
+    let truncatedFailures = 0;
 
     for (let index = 0; index < candidateModels.length; index += 1) {
       const candidate = candidateModels[index];
@@ -1488,6 +1491,7 @@ export class LLMProviderService {
                   }
                 }
               } catch (validationError) {
+                if (isTruncatedFinishReason(finishReason)) truncatedFailures += 1;
                 lastFailure = {
                   status: 502,
                   details:
@@ -1569,7 +1573,7 @@ export class LLMProviderService {
       if (nextCandidate) logFailover(candidate, nextCandidate, lastFailure?.status);
     }
 
-    breaker.onFailure();
+    if (attempts.length === 0 || truncatedFailures < attempts.length) breaker.onFailure();
     const upstreamStatus = lastFailure?.status ?? 503;
     const retryable = isRetryableUpstreamStatus(upstreamStatus);
     // #350 B2: compute the key-limit verdict once — OR'd across every model
@@ -1674,6 +1678,9 @@ export class LLMProviderService {
     let availableModels: Set<string> | null = null;
     // LLM_STRICT_BRANCH_VALIDATION=shadow: count of accepted replies that failed the full schema.
     let schemaShadowInvalid = 0;
+    // #46: attempts that failed because the reply hit its own token limit. That says nothing
+    // about the provider, so a chain of only such failures does not count for the breaker.
+    let truncatedFailures = 0;
 
     for (let index = 0; index < candidateModels.length; index += 1) {
       const candidate = candidateModels[index];
@@ -1744,6 +1751,9 @@ export class LLMProviderService {
                 );
               }
             } catch (validationError) {
+              if (isTruncatedFinishReason(payload?.candidates?.[0]?.finishReason)) {
+                truncatedFailures += 1;
+              }
               lastFailure = {
                 status: 502,
                 details:
@@ -1813,7 +1823,7 @@ export class LLMProviderService {
     }
 
     if (!successPayload || !successModel) {
-      breaker.onFailure();
+      if (attempts.length === 0 || truncatedFailures < attempts.length) breaker.onFailure();
       const status = lastFailure?.status ?? 400;
       const details =
         lastFailure?.details || `All Gemini model attempts failed. Tried: ${attempts.join(', ')}`;

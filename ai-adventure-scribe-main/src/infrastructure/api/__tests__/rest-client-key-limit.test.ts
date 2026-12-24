@@ -21,6 +21,10 @@ vi.mock('@/services/auth/TokenService', () => ({
   },
 }));
 
+import {
+  DEGRADED_KEY_LIMIT,
+  DEGRADED_UNAVAILABLE,
+} from '../../../../shared/test-fixtures/dm-degraded-envelope';
 import { DmProviderKeyLimitError, llmApiClient } from '../rest-client';
 
 import { markAuthReady } from '@/lib/auth-gate';
@@ -31,45 +35,89 @@ const jsonResponse = (status: number, body: Record<string, unknown>): Response =
     headers: { 'Content-Type': 'application/json' },
   });
 
-// #350: the server answers a key-limit degraded turn with HTTP 200 and the
-// stable reason `llm_provider_key_limit` (routes/v1/llm.ts). The client must
-// raise it as DmProviderKeyLimitError so the turn shows the outage message and
-// the Retry control, instead of saving the server text as a DM reply.
-const keyLimitEnvelope = {
-  parsed: false,
-  degraded: true,
-  reason: 'llm_provider_key_limit',
-  text: 'The Dungeon Master is unavailable right now. Your turn was not lost; try again in a few minutes.',
-};
+const params = { prompt: 'I look around the hall.' };
+const streamOf = (events: Array<Record<string, unknown>>): Response =>
+  new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''), {
+    headers: { 'Content-Type': 'text/event-stream' },
+  });
+const outage = (reason: string): Record<string, unknown> => ({
+  name: 'DmProviderKeyLimitError',
+  reason,
+});
 
-describe('LlmApiClient.generateText key-limit degraded turn (#350)', () => {
+// #350, #46: a degraded turn arrives as HTTP 200. The client raises it, whatever its reason, so the
+// turn shows the outage message and Retry instead of saving the server text as a DM reply.
+describe('LlmApiClient.generateText degraded turn (#350, #46)', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
     markAuthReady();
   });
 
-  it('throws DmProviderKeyLimitError for the key-limit reason', async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse(200, keyLimitEnvelope));
+  it.each([DEGRADED_KEY_LIMIT, DEGRADED_UNAVAILABLE])('throws for JSON: $reason', async (body) => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, body));
 
-    const request = llmApiClient.generateText({ prompt: 'I look around the hall.' });
-    await expect(request).rejects.toBeInstanceOf(DmProviderKeyLimitError);
+    const error = await llmApiClient.generateText(params).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(DmProviderKeyLimitError);
+    expect(error).toMatchObject(outage(body.reason));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('still returns the ordinary degraded text for other degraded reasons', async () => {
-    // Only the key-limit code changes behavior. The generic degraded envelope
-    // keeps its existing path (returned as text) — pinned here so it stays so.
-    fetchMock.mockResolvedValueOnce(
-      jsonResponse(200, {
-        parsed: false,
-        degraded: true,
-        reason: 'llm_generate_unavailable',
-        text: 'The Dungeon Master pauses. The storyteller service did not answer; try your action again.',
-      }),
-    );
+  it.each([DEGRADED_KEY_LIMIT, DEGRADED_UNAVAILABLE])(
+    'throws for a stream and clears its preview: $reason',
+    async (payload) => {
+      fetchMock.mockResolvedValueOnce(
+        streamOf([
+          { type: 'delta', text: 'The hall is ' },
+          { type: 'done', payload },
+        ]),
+      );
+      const onStreamReset = vi.fn();
+      const onResponseMetadata = vi.fn();
 
-    await expect(llmApiClient.generateText({ prompt: 'I look around the hall.' })).resolves.toBe(
-      'The Dungeon Master pauses. The storyteller service did not answer; try your action again.',
-    );
+      await expect(
+        llmApiClient.generateText({
+          ...params,
+          onStream: vi.fn(),
+          onStreamReset,
+          onResponseMetadata,
+        }),
+      ).rejects.toMatchObject(outage(payload.reason));
+      expect(onStreamReset).toHaveBeenCalledTimes(1);
+      expect(onResponseMetadata).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['openrouter', 'gemini'] as const)(
+    'throws when the second provider after %s is degraded too',
+    async (provider) => {
+      fetchMock
+        .mockResolvedValueOnce(jsonResponse(503, { error: 'down', retryable: true }))
+        .mockResolvedValueOnce(jsonResponse(200, DEGRADED_UNAVAILABLE));
+
+      await expect(llmApiClient.generateText({ ...params, provider })).rejects.toMatchObject(
+        outage('llm_generate_unavailable'),
+      );
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('throws for a degraded envelope with no reason or an unknown one', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(200, { degraded: true }))
+      .mockResolvedValueOnce(jsonResponse(200, { degraded: true, reason: 'later', text: 'x' }));
+
+    await expect(llmApiClient.generateText(params)).rejects.toMatchObject(outage('unknown'));
+    await expect(llmApiClient.generateText(params)).rejects.toMatchObject(outage('later'));
+  });
+
+  it('keeps a real reply, also one that says it is degraded in its prose', async () => {
+    const text = 'The signal degraded. "degraded": true, reads the rune.';
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(200, { text }))
+      .mockResolvedValueOnce(jsonResponse(200, { text, degraded: false }));
+
+    await expect(llmApiClient.generateText(params)).resolves.toBe(text);
+    await expect(llmApiClient.generateText(params)).resolves.toBe(text);
   });
 });
