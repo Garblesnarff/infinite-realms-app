@@ -1,15 +1,14 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { useCombat } from '@/contexts/CombatContext';
-import {
-  heldUntoldTurn,
-  subscribeUntoldTurn,
-  type UntoldTurn,
-} from '@/services/combat/untold-turn';
+import { subscribeUntoldTurn, untoldTurnFor, type UntoldTurn } from '@/services/combat/untold-turn';
 
-/** The turn the engine has decided and the DM may still be telling. Every send clears it first. */
-export const useDecidedTurn = (): UntoldTurn | null =>
-  useSyncExternalStore(subscribeUntoldTurn, heldUntoldTurn);
+/**
+ * The turn of this game that the engine has decided and the DM may still be telling. Every send
+ * clears it first. A turn of another game, which can end after the player left it, does not count.
+ */
+export const useDecidedTurn = (sessionId: string | null | undefined): UntoldTurn | null =>
+  useSyncExternalStore(subscribeUntoldTurn, () => (sessionId ? untoldTurnFor(sessionId) : null));
 
 /**
  * #2178, the one rule for the bar: it follows the engine, never the prose. True from the send until
@@ -17,8 +16,8 @@ export const useDecidedTurn = (): UntoldTurn | null =>
  * for the engine to decide counts as deciding until its reply is here.
  */
 export function useEngineDeciding(turnInFlight: boolean): boolean {
-  const { refreshCombatState } = useCombat();
-  const decided = useDecidedTurn();
+  const { state, refreshCombatState } = useCombat();
+  const decided = useDecidedTurn(state.activeEncounter?.sessionId);
   const [readFor, setReadFor] = useState<UntoldTurn | null>(null);
 
   useEffect(() => {

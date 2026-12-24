@@ -35,8 +35,6 @@ export function holdUntoldTurn(turn: UntoldTurn | null): void {
   listeners.forEach((listener) => listener());
 }
 
-export const heldUntoldTurn = (): UntoldTurn | null => held;
-
 export function subscribeUntoldTurn(listener: () => void): () => void {
   listeners.add(listener);
   return () => {

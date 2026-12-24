@@ -24,6 +24,7 @@ import {
   settleDeathSaveRoll,
   settlePendingPlayerRoll,
 } from '@/services/combat/player-roll-bridge';
+import { holdUntoldTurn } from '@/services/combat/untold-turn';
 
 const SESSION = DYING_SCHOLAR_ENCOUNTER.sessionId;
 const h = vi.hoisted(() => {
@@ -426,6 +427,28 @@ describe('#2178 the bar follows the engine, never the prose', () => {
     await start();
     await settle(300);
     expect(live()).toBe(false);
+    await act(async () => declare(await swing()));
+    await settle(300);
+    expect(live()).toBe(true);
+  });
+
+  it('a turn of another game that ends now does not open the bar of this one', async () => {
+    await mount(board('hero'));
+    let declare!: (reply: string) => void;
+    h.generateText.mockImplementationOnce(() => new Promise((resolve) => (declare = resolve)));
+    onIntent = (i) => (i.type === 'attack' ? HIT : {});
+    await start();
+    act(() =>
+      holdUntoldTurn({
+        sessionId: 'another-game',
+        blocks: [],
+        linesSaved: false,
+        retell: async () => ({}),
+      }),
+    );
+    await settle(300);
+    expect(live()).toBe(false);
+    expect(handler.attackWaitLabel).not.toBeNull();
     await act(async () => declare(await swing()));
     await settle(300);
     expect(live()).toBe(true);

@@ -326,7 +326,7 @@ export const CombatTurnBarLive: React.FC<{
   onOpenMap?: () => void;
 }> = ({ turnInFlight, onOpenMap }) => {
   const { state } = useCombat();
-  const engineDeciding = useDecidedTurn() === null && turnInFlight;
+  const engineDeciding = useDecidedTurn(state.activeEncounter?.sessionId) === null && turnInFlight;
   const { messages } = useMessageContext();
   const { state: campaignState } = useCampaign();
   const { state: characterState } = useCharacter();

@@ -63,7 +63,6 @@ import {
 import { settlePendingSpellTargetSave } from '@/services/combat/spell-target-save-bridge';
 import { buildCombatEntryPlayer } from '@/services/combat/structured-combat-payload';
 import {
-  heldUntoldTurn,
   holdUntoldTurn,
   untoldTurnFor,
   untoldTurnLines,
@@ -302,7 +301,7 @@ export const useMessageHandlerLogic = ({
   const [isReconnecting, setIsReconnecting] = React.useState(false);
   const [isStillThinking, setIsStillThinking] = React.useState(false);
   const [attackWaitLabel, setAttackWaitLabel] = React.useState<string | null>(null);
-  const decidedTurn = useDecidedTurn();
+  const decidedTurn = useDecidedTurn(sessionId);
   React.useEffect(() => {
     const onSeated = (): void => setAttackWaitLabel(null);
     window.addEventListener('combat-entry-seated', onSeated);
@@ -741,7 +740,7 @@ export const useMessageHandlerLogic = ({
       settlePendingSpellTargetSave('cancel');
       // #2178: a dying hero's save is not this turn's to settle; it opened beside it.
       // Nor is a roll that is open once the engine is done with this turn: the bar opened it.
-      if (!keepsOpenRoll && !hasPendingDeathSaveRoll() && !heldUntoldTurn())
+      if (!keepsOpenRoll && !hasPendingDeathSaveRoll() && !untoldTurnFor(sessionId))
         settlePendingPlayerRoll({ d20: null });
     };
     const clearTurnTimers = (): void => {
