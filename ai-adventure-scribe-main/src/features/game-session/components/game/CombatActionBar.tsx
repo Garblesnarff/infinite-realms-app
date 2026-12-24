@@ -485,6 +485,8 @@ type CombatActionBarLiveProps = {
   onSendText: (text: string) => Promise<void>;
   /** #2133: an action here ended the fight; the DM tells the end. */
   onFightEnded?: (endLine: string) => void;
+  /** The player pressed an action. It adds no line of theirs, so the story is told here (#2132). */
+  onAct?: () => void;
   onMove: () => void;
 };
 
@@ -499,6 +501,7 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
   onSendMessage,
   onSendText,
   onFightEnded,
+  onAct,
   onMove,
 }) => {
   const { state } = useCombat();
@@ -585,6 +588,7 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
   const run = (work: () => Promise<void>): void => {
     if (running) return;
     setRunning(true);
+    onAct?.();
     void work().finally(() => setRunning(false));
   };
 

@@ -172,6 +172,15 @@ export function isEngineLine(text: string | null | undefined): boolean {
   return Boolean(trimmed) && !/\n/.test(trimmed) && ENGINE_PREFIX.test(trimmed);
 }
 
+/** A row that is one bare engine line (no cards, no combat block) is an engine row (#87). */
+export function isEngineRow(message: ChatMessage): boolean {
+  return (
+    isEngineLine(message.text) &&
+    !(Array.isArray(message.context?.engineCards) && message.context.engineCards.length > 0) &&
+    !message.context?.combatEngineBlocks
+  );
+}
+
 const PILL: Record<EngineLineOutcome, string> = {
   hit: 'Hit',
   critical: 'Critical',
