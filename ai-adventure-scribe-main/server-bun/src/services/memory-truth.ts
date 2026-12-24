@@ -130,14 +130,26 @@ const overruledRemoved = (content: string, facts: EngineFacts): string =>
     facts.heroNames,
   );
 
-/** Whether a stored memory row must not be shown or recalled. */
-export function isSupersededMemory(
-  row: { content?: string | null; metadata?: unknown },
-  facts: EngineFacts,
-): boolean {
-  if ((row.metadata as Record<string, unknown> | null | undefined)?.[SUPERSEDED_KEY]) return true;
-  const content = row.content ?? '';
-  return !isEngineRow(row.metadata) && overruledRemoved(content, facts) !== content;
+type StoredMemory = { content?: string | null; metadata?: unknown; memoryType?: string | null };
+
+/** The similarity leg returns no memory_type, so the extractor's metadata is read as well. */
+const isSummary = (row: StoredMemory): boolean =>
+  row.memoryType === 'campaign_summary' ||
+  (row.metadata as { source?: unknown } | null | undefined)?.source === 'periodic_summary';
+
+/**
+ * The stored rows as they may be shown or recalled. A row an engine fact overrules is left
+ * out; a summary is returned without its overruled sentences, as a new one is written.
+ */
+export function readableMemories<T extends StoredMemory>(rows: T[], facts: EngineFacts): T[] {
+  return rows.flatMap((row) => {
+    if ((row.metadata as Record<string, unknown> | null | undefined)?.[SUPERSEDED_KEY]) return [];
+    if (isEngineRow(row.metadata)) return [row];
+    const content = row.content ?? '';
+    const kept = overruledRemoved(content, facts);
+    if (kept === content) return [row];
+    return isSummary(row) && kept ? [{ ...row, content: kept }] : [];
+  });
 }
 
 /**

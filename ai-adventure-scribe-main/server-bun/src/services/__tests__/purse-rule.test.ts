@@ -19,6 +19,10 @@ describe('purse rule (#2176)', () => {
     'Brisa has sixty gp',
     'Brisa has ninety-five silver',
     'Brisa has a dozen coins',
+    'Brisa has four hundred gold.',
+    'Brisa has two dozen gp',
+    'Brisa has four hundred and fifty gold pieces',
+    'Brisa has half a dozen silver',
   ])('states the purse: %s', (content) => {
     expect(withoutPurseSentences(content, HERO)).toBe('');
   });

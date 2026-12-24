@@ -183,6 +183,25 @@ describeWithDb('memory against the dead ledger (#2177)', () => {
     expect(journal.facts.map((fact: { content: string }) => fact.content)).toContain(content);
   });
 
+  test('a stored summary comes back without its purse sentence', async () => {
+    const [{ id }] = await db
+      .insert(memories)
+      .values({
+        sessionId,
+        campaignId,
+        type: 'story_beat',
+        memoryType: 'campaign_summary',
+        importance: 10,
+        content: 'The party reached the inn. The party has 4 gp. Merrit keeps watch.',
+        metadata: { source: 'periodic_summary' },
+      })
+      .returning({ id: memories.id });
+    const rows = await get(`/v1/memories?session_id=${sessionId}&top=true`);
+    expect(rows.find((row: { id: string }) => row.id === id)?.content).toBe(
+      'The party reached the inn. Merrit keeps watch.',
+    );
+  });
+
   test('a reviving row already stored before this rule is not shown either', async () => {
     const content = 'Dutch Pellam grins at the crowd';
     await db.insert(memories).values({ sessionId, campaignId, type: 'npc', content });

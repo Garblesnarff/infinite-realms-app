@@ -14,7 +14,7 @@ import {
   shouldRunMatch,
   takeRecallSlot,
 } from './memory-recall.js';
-import { isSupersededMemory, loadEngineFacts, markContradictingMemories } from './memory-truth.js';
+import { loadEngineFacts, markContradictingMemories, readableMemories } from './memory-truth.js';
 import { getOwnershipCondition } from './session/session-authorization.js';
 import { SessionService } from './session-service.js';
 import { db } from '../../../db/client';
@@ -215,7 +215,7 @@ export class MemoryService {
     });
     // #2177: a row that an engine fact overrules is not shown to the player or the DM.
     const facts = await loadEngineFacts(sessionId, userId);
-    return rows.filter((row) => !isSupersededMemory(row, facts));
+    return readableMemories(rows, facts);
   }
 
   /**
@@ -433,11 +433,12 @@ export class MemoryService {
         const left = RECALL_BUDGET_MS - (Date.now() - started);
         const matched = await this.matchWithin(sessionId, userId, vector, limit, 0.7, left);
         const facts = await loadEngineFacts(sessionId, userId);
-        const rows = (
+        const rows = readableMemories(
           matched.map((row) => matchRow(row as Record<string, unknown>)) as Awaited<
             ReturnType<typeof MemoryService.list>
-          >
-        ).filter((row) => !isSupersededMemory(row, facts));
+          >,
+          facts,
+        );
         similarIds = new Set(rows.map((row) => row.id));
         return rows;
       },

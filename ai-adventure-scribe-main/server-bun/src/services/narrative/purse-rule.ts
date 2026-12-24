@@ -9,7 +9,10 @@ import { deadPersonSpellings } from '../../../../shared/dead-person-spellings.js
 const UNITS = 'one|two|three|four|five|six|seven|eight|nine';
 const TENS = 'twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety';
 const TEENS = 'ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen';
-const NUMBER = `(?:\\d[\\d,]*|(?:${TENS})(?:[- ](?:${UNITS}))?|${TEENS}|${UNITS}|(?:a|one) (?:hundred|dozen)|hundred|dozen|a few|a handful of|several)`;
+const SMALL = `(?:(?:${TENS})(?:[- ](?:${UNITS}))?|${TEENS}|${UNITS})`;
+/** "two dozen", "four hundred and fifty", "half a dozen". */
+const LARGE = `(?:(?:half a|a few|a|${SMALL}) )?(?:hundred|dozen|thousand)(?: and ${SMALL})?`;
+const NUMBER = `(?:\\d[\\d,]*|${LARGE}|${SMALL}|a few|a handful of|several)`;
 /** "gold ring" and "silver dagger" are things, not money. */
 const THING =
   'rings?|chains?|lockets?|keys?|idols?|statues?|cups?|necklaces?|amulets?|daggers?|dragons?|bars?';
