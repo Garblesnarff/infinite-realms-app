@@ -20,6 +20,7 @@ import {
   spellSlotUsageLog,
 } from '../../../../../db/schema/index';
 import { arcaneRecoveryUseBody } from '../../../../../shared/test-fixtures/feature-use-bodies';
+import { longRestInGameBody } from '../../../../../shared/test-fixtures/rest-bodies';
 import {
   closeRealDb,
   describeWithDb,
@@ -57,6 +58,11 @@ describeWithDb('Arcane Recovery and Natural Recovery (#2261)', () => {
   let druidId = '';
   let plainDruidId = '';
   let sessionId = '';
+  /** The same Wizard in another game. */
+  let otherCampaignId = '';
+  let otherSessionId = '';
+  const openFight = () => `Odile is in a fight in ${campaignName}. Finish it first.`;
+  const campaignName = testId('2261-recovery');
 
   const api = async (path: string, payload: unknown = {}) => {
     const response = await app.handle(
@@ -79,7 +85,7 @@ describeWithDb('Arcane Recovery and Natural Recovery (#2261)', () => {
     return ((await response.json()) as { slotRecoveryBlocked?: string | null }).slotRecoveryBlocked;
   };
 
-  /** Puts the Wizard in an active fight while `run` runs. */
+  /** Puts the Wizard in an active fight in the first game while `run` runs. */
   const inFight = async (run: () => Promise<void>) => {
     const [{ id: encounterId }] = await db
       .insert(combatEncounters)
@@ -146,8 +152,8 @@ describeWithDb('Arcane Recovery and Natural Recovery (#2261)', () => {
       `/v1/class-features/characters/${characterId}/features/${(await featureRow(characterId, featureName)).id}/use`,
       payload,
     );
-  const rest = (characterId: string, type: 'short' | 'long') =>
-    api(`/v1/rest/characters/${characterId}/${type}`);
+  const rest = (characterId: string, type: 'short' | 'long', payload: object = {}) =>
+    api(`/v1/rest/characters/${characterId}/${type}`, payload);
 
   /** Spent slots by level. */
   const used = async (characterId: string) => {
@@ -184,7 +190,7 @@ describeWithDb('Arcane Recovery and Natural Recovery (#2261)', () => {
     });
     [{ id: campaignId }] = await db
       .insert(campaigns)
-      .values({ userId, name: testId('2261-recovery') })
+      .values({ userId, name: campaignName })
       .returning({ id: campaigns.id });
     wizardId = await create('Odile', 'Wizard', 5);
     druidId = await create('Fern', 'Druid', 3, 'Circle of the Land');
@@ -192,6 +198,19 @@ describeWithDb('Arcane Recovery and Natural Recovery (#2261)', () => {
     [{ id: sessionId }] = await db
       .insert(gameSessions)
       .values({ campaignId, characterId: wizardId, sessionNumber: 1, status: 'active' })
+      .returning({ id: gameSessions.id });
+    [{ id: otherCampaignId }] = await db
+      .insert(campaigns)
+      .values({ userId, name: testId('2261-other') })
+      .returning({ id: campaigns.id });
+    [{ id: otherSessionId }] = await db
+      .insert(gameSessions)
+      .values({
+        campaignId: otherCampaignId,
+        characterId: wizardId,
+        sessionNumber: 1,
+        status: 'active',
+      })
       .returning({ id: gameSessions.id });
   });
 
@@ -205,9 +224,9 @@ describeWithDb('Arcane Recovery and Natural Recovery (#2261)', () => {
 
   afterAll(async () => {
     if (!hasRealDb) return;
-    await db.delete(gameSessions).where(eq(gameSessions.id, sessionId));
+    await db.delete(gameSessions).where(inArray(gameSessions.id, [sessionId, otherSessionId]));
     await db.delete(characters).where(inArray(characters.id, [wizardId, druidId, plainDruidId]));
-    await db.delete(campaigns).where(eq(campaigns.id, campaignId));
+    await db.delete(campaigns).where(inArray(campaigns.id, [campaignId, otherCampaignId]));
     await closeRealDb();
   });
 
@@ -294,23 +313,60 @@ describeWithDb('Arcane Recovery and Natural Recovery (#2261)', () => {
       (await db.select().from(restEvents).where(eq(restEvents.characterId, wizardId))).length;
     const before = await rests();
     await inFight(async () => {
-      for (const type of ['short', 'long'] as const) {
-        const refused = await rest(wizardId, type);
-        expect(refused.status).toBe(422);
-        expect(JSON.stringify(refused.body)).toContain('You cannot rest in a fight.');
+      // The sheet names no game, so the words name the one with the fight.
+      for (const [game, words] of [
+        [{}, openFight()],
+        [{ sessionId }, 'You cannot rest in a fight.'],
+      ] as const) {
+        for (const type of ['short', 'long'] as const) {
+          const refused = await rest(wizardId, type, game);
+          expect(refused.status).toBe(422);
+          expect(JSON.stringify(refused.body)).toContain(words);
+        }
+        const refused = await recover(wizardId, { ...arcaneRecoveryUseBody, ...game });
+        expect(refused.status).toBe(400);
+        expect(refused.body.message).toBe(`${words} Arcane Recovery was not used.`);
       }
-      const refused = await recover(wizardId, arcaneRecoveryUseBody);
-      expect(refused.status).toBe(400);
-      expect(refused.body.message).toBe(
-        'You cannot rest in a fight. Arcane Recovery was not used.',
-      );
-      expect(await blocked(wizardId)).toBe('You cannot rest in a fight.');
+      expect(await blocked(wizardId)).toBe(openFight());
     });
     expect(await used(wizardId)).toEqual(spent);
     expect(await rests()).toBe(before);
     // The fight is over: the short rest before it still counts.
     expect(await blocked(wizardId)).toBeNull();
     expect((await recover(wizardId, arcaneRecoveryUseBody)).status).toBe(200);
+  });
+
+  test('a fight left open in one game stops nothing in another game', async () => {
+    const { applyStoryRest } = await importWithRealDb(
+      () => import('../../../services/dm/story-rest.js'),
+    );
+    const other = { userId, sessionId: otherSessionId, rest: undefined };
+    const says = (message: string) =>
+      db
+        .insert(dialogueHistory)
+        .values({ sessionId: otherSessionId, speakerType: 'player', message });
+    await inFight(async () => {
+      await cast(wizardId, [1, 2]);
+      await says('I take a short rest.');
+      expect(await applyStoryRest(other)).toBe('applied');
+      const back = await recover(wizardId, {
+        ...arcaneRecoveryUseBody,
+        sessionId: otherSessionId,
+      });
+      expect(back.status, JSON.stringify(back.body)).toBe(200);
+      expect(await used(wizardId)).toMatchObject({ 1: 0, 2: 0 });
+
+      await cast(wizardId, [3]);
+      await says('I take a long rest.');
+      expect(await applyStoryRest(other)).toBe('applied');
+      expect(await used(wizardId)).toMatchObject({ 3: 0 });
+
+      // The "Rest first?" prompt of the other game.
+      await cast(wizardId, [3]);
+      const first = await rest(wizardId, 'long', longRestInGameBody(otherSessionId));
+      expect(first.status).toBe(200);
+      expect(await used(wizardId)).toMatchObject({ 3: 0 });
+    });
   });
 
   test('a rest that the story tells in a fight gives nothing, and the chat says so', async () => {

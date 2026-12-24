@@ -14,7 +14,7 @@ vi.mock('../character-vitals-service.js', () => ({
   CharacterVitalsService: { heal: vi.fn() },
 }));
 // The guard against a rest in a fight is proved on a real database (slot-recovery-2261).
-vi.mock('../progression/level-change.js', () => ({ heroInFight: vi.fn(async () => false) }));
+vi.mock('../rest/rest-fight-guard.js', () => ({ restBlockedByFight: vi.fn(async () => null) }));
 vi.mock('../combat-hp-service.js', () => ({
   CombatHPService: { healDamage: vi.fn() },
 }));
@@ -327,15 +327,8 @@ describe('RestService Security', () => {
           }),
         });
 
-        // Only the rest of a hero who joins a new campaign gets here with a fight open.
-        await RestService.takeLongRest(
-          mockCharacterId,
-          mockUserId,
-          undefined,
-          undefined,
-          undefined,
-          { evenInFight: true },
-        );
+        // The fight stands open in another game than the one the hero rests in.
+        await RestService.takeLongRest(mockCharacterId, mockUserId);
 
         // The sheet is healed through CharacterVitalsService (vitalState,
         // isConscious and tallies move with the HP; dead are left alone).

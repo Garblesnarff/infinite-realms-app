@@ -32,6 +32,7 @@ import {
   spells,
 } from '../../../../../db/schema/index';
 import { equipmentSaveWireBody } from '../../../../../shared/test-fixtures/equipment-save-wire-body';
+import { longRestInGameBody } from '../../../../../shared/test-fixtures/rest-bodies';
 import {
   betweenFights,
   closeRealDb,
@@ -960,7 +961,7 @@ describeWithDb('one long-rest ruleset for the sheet and combat paths (#170)', ()
     };
   };
 
-  it('the sheet rest and the join rest with a fight open get the same long-rest result', async () => {
+  it('the sheet rest and a rest in another game with a fight open get the same long-rest result', async () => {
     if (!hasRealDb) return;
 
     // The sheet button's call.
@@ -971,19 +972,22 @@ describeWithDb('one long-rest ruleset for the sheet and combat paths (#170)', ()
     expect(sheetRes.status).toBe(200);
     const sheetBody = (await sheetRes.json()) as Record<string, unknown>;
 
-    // #2261: no button rests a hero in a fight. The one rest that can meet an open fight is the
-    // rest of a hero who joins a new campaign (#1239).
+    // #2261: no button rests a hero in a fight. A rest in another game can meet an open fight.
     await seedSpentState();
     const inFight = await request(`/v1/rest/characters/${characterId}/long`, 'POST', {});
     expect(inFight.status).toBe(422);
-    const { RestService } = await import('../../../services/rest-service.js');
-    const combatBody = JSON.parse(
-      JSON.stringify(
-        await RestService.takeLongRest(characterId, userId, undefined, undefined, undefined, {
-          evenInFight: true,
-        }),
-      ),
-    ) as Record<string, unknown>;
+    const [{ id: otherSessionId }] = await db
+      .insert(gameSessions)
+      .values({ characterId, sessionNumber: 1, status: 'active' })
+      .returning({ id: gameSessions.id });
+    const combatRes = await request(
+      `/v1/rest/characters/${characterId}/long`,
+      'POST',
+      longRestInGameBody(otherSessionId),
+    );
+    await db.delete(gameSessions).where(eq(gameSessions.id, otherSessionId));
+    expect(combatRes.status).toBe(200);
+    const combatBody = (await combatRes.json()) as Record<string, unknown>;
 
     expect(sheetBody.restType).toBe('long');
     expect(normalizeResult(combatBody)).toEqual(normalizeResult(sheetBody));

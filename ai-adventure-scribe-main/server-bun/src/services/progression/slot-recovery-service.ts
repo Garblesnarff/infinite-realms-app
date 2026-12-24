@@ -1,6 +1,5 @@
 import { and, desc, eq, exists, gte, or, sql } from 'drizzle-orm';
 
-import { heroInFight } from './level-change.js';
 import {
   countedFamilyPool,
   limitedFeatureContext,
@@ -20,6 +19,7 @@ import {
   slotRecoveryOption,
   slotRecoveryWords,
 } from '../../../../shared/slot-recovery';
+import { restBlockedByFight } from '../rest/rest-fight-guard.js';
 
 import type { LimitedFeatureRule } from '../../../../shared/limited-feature-counts';
 
@@ -37,10 +37,14 @@ async function spentSlots(characterId: string): Promise<Record<number, number>> 
 
 /**
  * Why no slot can come back now, in player words, or null: the last rest must be a short one with
- * no spell cast since, and the hero is not in a fight (#2261).
+ * no spell cast since, and no fight stops it (#2261).
  */
-export async function slotRecoveryBlocked(characterId: string): Promise<string | null> {
-  if (await heroInFight(characterId)) return 'You cannot rest in a fight.';
+export async function slotRecoveryBlocked(
+  characterId: string,
+  sessionId?: string,
+): Promise<string | null> {
+  const fight = await restBlockedByFight(characterId, sessionId);
+  if (fight) return fight;
   const [rest] = await db
     .select({
       type: restEvents.restType,
@@ -95,8 +99,10 @@ export async function recoverSpellSlots(input: {
   featureName: string;
   rule: Extract<LimitedFeatureRule, { kind: 'count' }>;
   option?: string;
+  /** The game that the hero plays in, when the use names one. */
+  sessionId?: string;
 }): Promise<SlotRecoveryResult> {
-  const { characterId, userId, className, featureName, rule, option } = input;
+  const { characterId, userId, className, featureName, rule, option, sessionId } = input;
   const refuse = (why: string): SlotRecoveryResult => ({
     ok: false,
     reason: `${why} ${featureName} was not used.`,
@@ -118,7 +124,7 @@ export async function recoverSpellSlots(input: {
       const context = owned && (await limitedFeatureContext(characterId, userId, className));
       if (!context) return refuse('Feature not found for this character.');
 
-      const blocked = await slotRecoveryBlocked(characterId);
+      const blocked = await slotRecoveryBlocked(characterId, sessionId);
       if (blocked) return refuse(blocked);
 
       const choices = slotRecoveryChoices(await spentSlots(characterId), context.classLevel);

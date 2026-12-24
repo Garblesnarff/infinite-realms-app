@@ -14,7 +14,7 @@ import { CharacterVitalsService } from './character-vitals-service.js';
 import { ClassFeaturesService } from './class-features-service.js';
 import { CombatHPService } from './combat-hp-service.js';
 import { ExhaustionService } from './exhaustion-service.js';
-import { heroInFight } from './progression/level-change.js';
+import { restBlockedByFight } from './rest/rest-fight-guard.js';
 import { RestHitDiceService } from './rest/rest-hit-dice-service.js';
 import { SpellSlotMechanics } from './spell-slots/spell-slot-mechanics.js';
 import { SpellSlotsService } from './spell-slots-service.js';
@@ -99,10 +99,9 @@ export class RestService {
   }
 
   /** #2261: a hero in an active fight takes no rest. */
-  private static async assertNotInFight(characterId: string): Promise<void> {
-    if (await heroInFight(characterId)) {
-      throw new BusinessLogicError('You cannot rest in a fight.', { reason: 'in_combat' });
-    }
+  private static async assertNotInFight(characterId: string, sessionId?: string): Promise<void> {
+    const blocked = await restBlockedByFight(characterId, sessionId);
+    if (blocked) throw new BusinessLogicError(blocked, { reason: 'in_combat' });
   }
 
   /**
@@ -531,7 +530,7 @@ export class RestService {
 
     // #180: refuse before anything is spent or written. A refused rest is not a claim.
     this.assertRestAllowed(character.stats, 'short');
-    await this.assertNotInFight(characterId);
+    await this.assertNotInFight(characterId, sessionId);
     const claimedEventId =
       since && sessionId
         ? await this.claimStoryRest({
@@ -729,10 +728,6 @@ export class RestService {
     notes?: string,
     /** Story once-per-message key. Sheet rests omit it. */
     since?: Date,
-    options?: {
-      /** #1239: the rest of a hero who joins a new campaign, with a fight open in another one. */
-      evenInFight?: boolean;
-    },
   ): Promise<LongRestResult> {
     // ⚡ Bolt: Consolidated character ownership verification, stats fetching, and hit dice retrieval
     // into a single database round-trip. This reduces sequential latency from 3-4 down to 1.
@@ -753,7 +748,7 @@ export class RestService {
 
     // #180: refuse before anything is healed, restored, or recorded.
     this.assertRestAllowed(character.stats, 'long');
-    if (!options?.evenInFight) await this.assertNotInFight(characterId);
+    await this.assertNotInFight(characterId, sessionId);
     const claimedEventId =
       since && sessionId
         ? await this.claimStoryRest({

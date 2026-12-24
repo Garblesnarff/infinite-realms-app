@@ -409,6 +409,7 @@ export class ClassFeatureUsageService {
       featureName,
       rule,
       option,
+      sessionId,
     });
     if (!recovered.ok) {
       return { success: false, usesRemaining: 0, effect: '', message: recovered.reason };

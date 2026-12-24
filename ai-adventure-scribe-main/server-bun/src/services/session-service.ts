@@ -520,8 +520,6 @@ export class SessionService {
           userId,
           session.id,
           'New campaign join rest (#1239 item 2)',
-          undefined,
-          { evenInFight: true },
         );
       } catch (error) {
         if (error instanceof BusinessLogicError || error instanceof NotFoundError) {
