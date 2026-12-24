@@ -18,6 +18,7 @@
   "cantrips": "",
   "known_spells": "hunters-mark, cure-wounds, goodberry",
   "prepared_spells": "",
+  "gold_pieces": 10,
   "total_level": 3,
   "stats": {
     "strength": 13,

@@ -161,17 +161,20 @@ summary=$(awk -v now="$NOW" -v window="$WINDOW" -v rwindow="$RATE_WINDOW" -v rmi
     gsub(/[0-9A-Fa-f]+-[0-9A-Fa-f]+-[0-9A-Fa-f]+-[0-9A-Fa-f]+-[0-9A-Fa-f]+/, ":id", path)
     gsub(/\/[0-9]+\//, "/:n/", path); sub(/\/[0-9]+$/, "/:n", path)
     route = q[1] " " path
+    # These auth endpoints register POST only; other-method 4xx are probes.
+    wrong_auth_method = q[1] != "POST" && (path == "/v1/auth/refresh" || path == "/v1/auth/password-login" || path == "/v1/auth/exchange") && status >= 400 && status <= 499
     if (epoch > now - rwindow && !smk && q[1] != "OPTIONS") {
-      if (path ~ /^\/v1\//) {
+      if (path ~ /^\/v1\// && !wrong_auth_method) {
         calls[route]++
         if (status >= 400 && status <= 499) c4xx[route]++
-      } else if (status >= 400 && status <= 499) {
+      } else if (path !~ /^\/v1\// && status >= 400 && status <= 499) {
         refused_non_api++
       }
     }
     if (epoch <= now - window) next
     seen++
     if (smk) { smoke++; next }
+    if (wrong_auth_method) next
     if (status != 422 && (status < 500 || status > 599)) next
     if (status == 422) c422[route]++; else c5xx[route]++
     routes[route] = 1

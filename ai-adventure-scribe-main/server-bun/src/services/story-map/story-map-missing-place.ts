@@ -17,6 +17,29 @@ const CURRENT = /The hero is at ([a-z0-9]+(?:-[a-z0-9]+)*) \(/;
 const asWords = (text: string): string =>
   `-${generateAssetKey(text.replace(/[^\p{L}\p{M}\p{N}'’]+/gu, ' '))}-`;
 
+/**
+ * #2100, count only: does the narration name a map place the block did not list, so the DM had
+ * no key to send for it? Longer names are read first, so a listed "The Old Leeds Manor" is not
+ * also an unlisted "Leeds Manor".
+ */
+export function namesUnlistedPlace(
+  storyMapBlock: string,
+  narration: string,
+  mapPlaceNames: string[],
+): boolean {
+  const listed = new Set([...storyMapBlock.matchAll(LISTED)].map(([, , name]) => asWords(name)));
+  const names = [...new Set([...listed, ...mapPlaceNames.map(asWords)])].sort(
+    (a, b) => b.length - a.length,
+  );
+  let words = asWords(narration);
+  for (const name of names) {
+    if (name === '--' || !words.includes(name)) continue;
+    if (!listed.has(name)) return true;
+    while (words.includes(name)) words = words.replace(name, '-|-');
+  }
+  return false;
+}
+
 export function namesOtherListedPlace(storyMapBlock: string, narration: string): boolean {
   const current = CURRENT.exec(storyMapBlock)?.[1] ?? null;
   const listed = new Map<string, string>();
