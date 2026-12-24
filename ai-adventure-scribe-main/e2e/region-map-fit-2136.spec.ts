@@ -48,12 +48,9 @@ async function openMap(page: Page, graph: StoryMapGraph): Promise<void> {
   await page.goto(new URL('/e2e/issue-1973-layout.html', layoutUrl).toString());
   await expect(page.getByText('The ledge comes into view.')).toBeVisible({ timeout: 120_000 });
   // The table normally opens the map from its plaque; the store is the same.
-  await page.evaluate(async () => {
-    const path = '/src/features/game-session/components/story-map/story-map-state.ts';
-    const store = (await import(/* @vite-ignore */ path)) as {
-      openStoryMap: (campaignId: string) => void;
-    };
-    store.openStoryMap('campaign-1');
+  await page.evaluate(() => {
+    const fixture = window as unknown as { openFixtureStoryMap: (campaignId: string) => void };
+    fixture.openFixtureStoryMap('campaign-1');
   });
   await expect(page.getByTestId('region-map')).toBeVisible();
 }
