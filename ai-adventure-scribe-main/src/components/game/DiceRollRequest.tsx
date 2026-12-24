@@ -132,6 +132,23 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
       handleManualSubmit();
     }, [handleManualSubmit, isRollInFlight, requestId]);
 
+    const handleBackToRollClick = useCallback(() => {
+      handleBackToRoll();
+      // The button that had focus is gone; without this the tray would not hear Escape.
+      promptRef.current?.focus();
+    }, [handleBackToRoll]);
+
+    // Escape is the Cancel button (#84): it works only where that button shows and can be used.
+    const isLoadingCharacter =
+      !character && resolvedFormula === null && !rollCalculation.modifierUnknown;
+    const canCancel =
+      !isRollInFlight && !manualMode && !isLoadingCharacter && !(rollError && onRetry);
+    const handleKeyDown = (event: React.KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.repeat || !onCancel || !canCancel) return;
+      event.stopPropagation();
+      onCancel();
+    };
+
     // Docked in the roll tray between the story and the chat box (#2252), so it is compact:
     // at 390 px the Roll button, the chat box and the newest story line all have to fit.
     return (
@@ -142,6 +159,7 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
         aria-modal="false"
         aria-label={`${request.purpose} roll request`}
         data-testid="dice-roll-request"
+        onKeyDown={handleKeyDown}
         className={cn(
           'ir-parchment w-full rounded-none border-0 border-t border-infinite-gold/50 bg-infinite-dark/95 text-foreground shadow-none outline-none',
           className,
@@ -331,7 +349,7 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
               resolvedFormula={resolvedFormula}
               onManualResultChange={setManualResult}
               onSubmit={handleManualSubmitClick}
-              onBackToRoll={handleBackToRoll}
+              onBackToRoll={handleBackToRollClick}
               onCancel={onCancel}
               faceOnly={request.engineOwned === true}
               error={manualError}
