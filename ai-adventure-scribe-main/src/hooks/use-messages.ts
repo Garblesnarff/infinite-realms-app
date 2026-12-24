@@ -1,6 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, useCallback, useEffect, useMemo } from 'react';
 
+import { inDialogueOrder } from '../../shared/dialogue-order';
+
 import type { ChatMessage, MessageContext } from '@/types/game';
 
 import logger from '@/lib/logger';
@@ -8,20 +10,6 @@ import { userDataApi } from '@/services/user-data-api';
 import { narrationSegmentsFromPersistedContext } from '@/utils/narration-segments';
 
 const PAGE_SIZE = 50;
-
-/**
- * Compare two messages for chronological ordering.
- * Prefers the server-assigned sequence number (monotonic, immune to clock skew and
- * same-millisecond ties) when both messages have one; falls back to ISO timestamp
- * string comparison otherwise. Used to keep `allMessages` strictly chronological
- * regardless of which order pages are loaded in (see #1678).
- */
-const compareMessages = (a: ChatMessage, b: ChatMessage): number => {
-  if (typeof a.sequenceNumber === 'number' && typeof b.sequenceNumber === 'number') {
-    return a.sequenceNumber - b.sequenceNumber;
-  }
-  return (a.timestamp || '').localeCompare(b.timestamp || '');
-};
 
 /**
  * One stored session row as the chat renders it. The history query and the
@@ -70,6 +58,16 @@ export const sessionRowToChatMessage = (msg: any): ChatMessage => {
         ? (characterData.avatar_url ?? undefined)
         : undefined,
   };
+};
+
+/** A row that is there already is replaced where it stands, so its neighbours keep their place. */
+const withReceivedRows = (previous: ChatMessage[], received: ChatMessage[]): ChatMessage[] => {
+  const byId = new Map(received.map((row) => [row.id, row]));
+  const known = new Set(previous.map((message) => message.id));
+  return [
+    ...previous.map((message) => byId.get(message.id) ?? message),
+    ...received.filter((row) => !known.has(row.id)),
+  ];
 };
 
 /**
@@ -127,8 +125,7 @@ export const useMessages = (
       logger.info(`[useMessages] Fetching messages page ${page}, range ${start}-${end}`);
 
       // Single JOIN query to get messages with character data
-      // Order by sequence_number ascending for chronological display (oldest first)
-      // Sequence numbers ensure proper ordering even with concurrent multi-tab inserts
+      // The server cuts and sorts pages by the key of `shared/dialogue-order.ts` (#2234)
       // ⚡ Bolt: Use explicit column list to avoid over-fetching and improve performance.
       const { messages: data, total: count } = await userDataApi.listSessionMessages(
         sessionId,
@@ -137,14 +134,6 @@ export const useMessages = (
       );
 
       const messages = (data || []).map(sessionRowToChatMessage);
-
-      // Defensive sort to guarantee chronological order (oldest first)
-      // Even though DB query uses ascending order, we enforce it client-side
-      // as a belt-and-suspenders approach for production reliability
-      messages.sort(compareMessages);
-
-      // Messages are now in chronological order (ascending by timestamp)
-      // Display oldest at top, newest at bottom
 
       // Check if there are more messages
       const totalMessages = count || 0;
@@ -200,24 +189,14 @@ export const useMessages = (
           context: row.context,
         }));
       if (!received.length) return;
-      setAllMessages((previous) =>
-        [
-          ...previous.filter((message) => !received.some((row) => row.id === message.id)),
-          ...received,
-        ].sort(compareMessages),
-      );
+      setAllMessages((previous) => withReceivedRows(previous, received));
       queryClient.setQueryData<{ messages: ChatMessage[] }>(
         ['messages', sessionId, 0],
         (previous) =>
           previous
             ? {
                 ...previous,
-                messages: [
-                  ...previous.messages.filter(
-                    (message) => !received.some((row) => row.id === message.id),
-                  ),
-                  ...received,
-                ].sort(compareMessages),
+                messages: withReceivedRows(previous.messages, received),
               }
             : previous,
       );
@@ -251,7 +230,7 @@ export const useMessages = (
         // walks the array from the end (#1678).
         const existingIds = new Set(prev.map((m) => m.id));
         const newMessages = query.data.messages.filter((m) => !existingIds.has(m.id));
-        return [...prev, ...newMessages].sort(compareMessages);
+        return inDialogueOrder([...prev, ...newMessages]);
       });
       setMessagesSessionId(sessionId);
       setLoadedPage(page);
@@ -280,9 +259,12 @@ export const useMessages = (
     query.data.page === 0 &&
     messagesSessionId === sessionId;
 
+  // One place for the order: a row that this tab adds (a reply, an engine line) is only appended.
+  const orderedMessages = useMemo(() => inDialogueOrder(allMessages), [allMessages]);
+
   return useMemo(
     () => ({
-      data: sessionId && messagesSessionId === sessionId ? allMessages : [],
+      data: sessionId && messagesSessionId === sessionId ? orderedMessages : [],
       messagesReady,
       historyReady: !!sessionId && messagesSessionId === sessionId && loadedPage === page,
       isLoading: query.isLoading,
@@ -293,7 +275,7 @@ export const useMessages = (
       resetPagination,
     }),
     [
-      allMessages,
+      orderedMessages,
       messagesSessionId,
       sessionId,
       messagesReady,

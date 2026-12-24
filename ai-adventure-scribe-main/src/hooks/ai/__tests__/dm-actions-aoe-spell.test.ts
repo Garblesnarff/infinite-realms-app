@@ -193,6 +193,19 @@ describe('the sheet-Cast Burning Hands at level 1 (#2304)', () => {
     vi.mocked(repairRefusedCombatAction).mockResolvedValue(null as any);
   });
 
+  it('gives the tab the row of a killing cast from the answer, with the socket down (#2234)', async () => {
+    const engineRows = [{ id: 'kill-row', sequence: 9, sessionId: 'session-m7' }];
+    vi.mocked(userDataApi.resolveAoECast).mockResolvedValue(
+      jsonResponse(200, { ...RESOLVED, result: { ...RESOLVED.result, engineRows } }),
+    );
+    const seen: unknown[] = [];
+    const listen = (event: Event) => seen.push(...(event as CustomEvent<unknown[]>).detail);
+    window.addEventListener('session-engine-rows', listen);
+    await invoke();
+    window.removeEventListener('session-engine-rows', listen);
+    expect(seen).toEqual(engineRows);
+  });
+
   it('is cast by the engine once and printed as one line: DEX save, fire damage', async () => {
     vi.mocked(userDataApi.resolveAoECast).mockResolvedValue(jsonResponse(200, RESOLVED));
 

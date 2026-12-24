@@ -85,6 +85,7 @@ import {
   initialGreetingMessage,
   initialGreetingWireBody,
 } from '../../../shared/test-fixtures/initial-greeting-save';
+import { LATE_STORY, lateStoryWireBody } from '../../../shared/test-fixtures/late-story-2234';
 import { useMessageQueue } from '../use-message-queue';
 
 import { rollReplyMessage } from '@/features/game-session/components/game/message/use-message-handler-logic';
@@ -620,6 +621,73 @@ describe('useMessageQueue', () => {
       });
     });
     expect(mockSaveSessionMessages).toHaveBeenCalledWith(sessionId, DM_OPTIONS_RELOAD);
+  });
+
+  describe('the saved context has one key list (#2234)', () => {
+    /** Every optional key of the saved context. */
+    const full = {
+      id: lateStoryWireBody.id,
+      text: LATE_STORY.text,
+      sender: 'dm',
+      timestamp: LATE_STORY.timestamp,
+      rollRequests: [{ type: 'check', formula: '1d20', purpose: 'Look' }],
+      narrationSegments: [{ type: 'dm', text: LATE_STORY.text }],
+      context: {
+        ...LATE_STORY.context,
+        location: 'the hall',
+        rollRequestId: 'roll-1',
+        handouts: [{ title: 'Note' }],
+        actionOptions: ['Look', 'Leave'],
+        scene_spec: true,
+        combatEngineBlocks: [{ sequence: 0, round: 1, source: 'player', lines: ['line'] }],
+        combatEnded: true,
+        initialGreeting: true,
+        previouslyOn: true,
+        engineCards: [{ kind: 'attack' }],
+        combatData: { rounds: 2 },
+        storyTrackers: [{ name: 'Clock', value: 1 }],
+      },
+    };
+
+    it('sends exactly the body the route test posts for a late story', async () => {
+      const { result } = renderHook(() => useMessageQueue(sessionId), { wrapper });
+      await act(async () => {
+        await result.current.messageMutation.mutateAsync({
+          id: lateStoryWireBody.id,
+          sender: 'dm',
+          ...LATE_STORY,
+        } as any);
+      });
+      expect(mockSaveSessionMessages).toHaveBeenCalledWith(sessionId, lateStoryWireBody);
+    });
+
+    it('the flush of a queued message sends the same body as the first save', async () => {
+      const failed = { error: { message: 'Fail' } };
+      mockInsert
+        .mockResolvedValueOnce(failed)
+        .mockResolvedValueOnce(failed)
+        .mockResolvedValueOnce(failed)
+        .mockResolvedValue({ error: null });
+      const { result } = renderHook(() => useMessageQueue(sessionId), { wrapper });
+      await act(async () => {
+        const handled = result.current.messageMutation
+          .mutateAsync(full as any)
+          .catch(() => undefined);
+        await vi.runAllTimersAsync();
+        await handled;
+      });
+      await act(async () => {
+        await result.current.messageMutation.mutateAsync({
+          text: 'After',
+          sender: 'player',
+        } as any);
+      });
+      const [first] = mockSaveSessionMessages.mock.calls.map(([, body]) => body);
+      expect(first).toMatchObject({
+        context: { tellsThroughRowId: LATE_STORY.context.tellsThroughRowId },
+      });
+      expect(mockSaveSessionMessages).toHaveBeenLastCalledWith(sessionId, [first]);
+    });
   });
 
   describe('narrative roll replies (#2280)', () => {
