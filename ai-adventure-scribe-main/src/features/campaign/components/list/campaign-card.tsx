@@ -115,7 +115,7 @@ const CampaignCardComponent = ({
 
   // Hot loaded image, then cover, then placeholder. Never keep Lost Temple jpeg.
   const resolvedImage = useMemo(() => {
-    if (hasImage && hotLoadedImage && hotLoadedImage !== '/campaign-background-placeholder.png') {
+    if (hasImage && hotLoadedImage && hotLoadedImage !== CAMPAIGN_ARTWORK_PLACEHOLDER) {
       return resolveCampaignArtwork(new URL(hotLoadedImage, import.meta.url).href);
     }
 
@@ -201,7 +201,7 @@ const CampaignCardComponent = ({
         <div className="featured-overlay bg-gradient-to-b from-infinite-purple/80 via-transparent to-infinite-dark/90" />
         {hasNoArtwork && (
           <div
-            className="absolute top-4 left-1/2 -translate-x-1/2 rounded-full border border-white/20 bg-black/60 px-3 py-1 text-xs font-medium text-gray-200 backdrop-blur-sm"
+            className="absolute top-4 left-1/2 -translate-x-1/2 rounded-full border border-white/20 bg-black/60 px-3 py-1 text-xs max-[700px]:text-sm font-medium text-gray-200 backdrop-blur-sm"
             role="status"
             style={{ zIndex: Z_INDEX.DROPDOWN }}
           >
