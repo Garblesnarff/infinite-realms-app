@@ -2045,9 +2045,6 @@ export class CombatAttackService {
         slotLevel ?? undefined,
         casterProfile.level,
       );
-      const damageType = spell.damageType as DamageType | undefined;
-      const effectiveSlotLevel = Math.max(spell.level, slotLevel || spell.level);
-      const damageProfile = spellDamageProfile(spell.id, rawDamageDice, effectiveSlotLevel);
       // #2261: Agonizing Blast, added to each hit below. Lazy, like the subclass level.
       const blasterId = spell.id === 'eldritch-blast' ? casterData.participant.characterId : null;
       const agonizing = blasterId ? await import('./agonizing-blast.js') : null;
@@ -2058,6 +2055,9 @@ export class CombatAttackService {
               this.abilityModifier(casterProfile.scores.cha),
             )
           : 0;
+      const damageType = spell.damageType as DamageType | undefined;
+      const effectiveSlotLevel = Math.max(spell.level, slotLevel || spell.level);
+      const damageProfile = spellDamageProfile(spell.id, rawDamageDice, effectiveSlotLevel);
       const healing = this.healingDice(spell.id, effectiveSlotLevel);
 
       const results: AttackResult[] = [];
