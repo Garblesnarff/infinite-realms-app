@@ -33,6 +33,7 @@ import {
 } from '../../../../../db/schema/index';
 import { equipmentSaveWireBody } from '../../../../../shared/test-fixtures/equipment-save-wire-body';
 import {
+  betweenFights,
   closeRealDb,
   describeWithDb,
   hasRealDb,
@@ -959,20 +960,30 @@ describeWithDb('one long-rest ruleset for the sheet and combat paths (#170)', ()
     };
   };
 
-  it('the sheet path and the combat path get the same long-rest result', async () => {
+  it('the sheet rest and the join rest with a fight open get the same long-rest result', async () => {
     if (!hasRealDb) return;
 
     // The sheet button's call.
     await seedSpentState();
-    const sheetRes = await request(`/v1/rest/characters/${characterId}/long`, 'POST', {});
+    const sheetRes = await betweenFights(characterId, () =>
+      request(`/v1/rest/characters/${characterId}/long`, 'POST', {}),
+    );
     expect(sheetRes.status).toBe(200);
     const sheetBody = (await sheetRes.json()) as Record<string, unknown>;
 
-    // The combat button's call: the same route, the same server implementation.
+    // #2261: no button rests a hero in a fight. The one rest that can meet an open fight is the
+    // rest of a hero who joins a new campaign (#1239).
     await seedSpentState();
-    const combatRes = await request(`/v1/rest/characters/${characterId}/long`, 'POST', {});
-    expect(combatRes.status).toBe(200);
-    const combatBody = (await combatRes.json()) as Record<string, unknown>;
+    const inFight = await request(`/v1/rest/characters/${characterId}/long`, 'POST', {});
+    expect(inFight.status).toBe(422);
+    const { RestService } = await import('../../../services/rest-service.js');
+    const combatBody = JSON.parse(
+      JSON.stringify(
+        await RestService.takeLongRest(characterId, userId, undefined, undefined, undefined, {
+          evenInFight: true,
+        }),
+      ),
+    ) as Record<string, unknown>;
 
     expect(sheetBody.restType).toBe('long');
     expect(normalizeResult(combatBody)).toEqual(normalizeResult(sheetBody));

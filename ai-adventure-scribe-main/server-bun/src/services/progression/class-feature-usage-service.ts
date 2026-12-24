@@ -24,7 +24,6 @@ import {
   featureUsageLog,
   characters,
   classFeaturesLibrary,
-  type CharacterFeature,
   type FeatureUsageLog,
 } from '../../../../db/schema/index';
 import {
@@ -36,7 +35,7 @@ import {
   type LimitedFeatureRule,
   type VariableSpendRoute,
 } from '../../../../shared/limited-feature-counts';
-import { isSlotRecoveryFamily } from '../../../../shared/slot-recovery';
+import { SLOT_RECOVERY_FEATURES, isSlotRecoveryFamily } from '../../../../shared/slot-recovery';
 import {
   BusinessLogicError,
   InternalServerError,
@@ -862,7 +861,10 @@ export class ClassFeatureUsageService {
   static async getCharacterFeaturesWithUsage(
     characterId: string,
     userId: string,
-    getCharacterFeatures: (characterId: string, userId: string) => Promise<CharacterFeature[]>,
+    getCharacterFeatures: (
+      characterId: string,
+      userId: string,
+    ) => Promise<CharacterFeaturesWithUsage['features']>,
   ): Promise<CharacterFeaturesWithUsage> {
     const features = await getCharacterFeatures(characterId, userId);
 
@@ -874,9 +876,20 @@ export class ClassFeatureUsageService {
       }
     }
 
+    const recovers = features.some((row) =>
+      SLOT_RECOVERY_FEATURES.some(
+        (recovery) =>
+          recovery.className === row.feature?.className &&
+          recovery.featureName === row.feature.featureName,
+      ),
+    );
+
+    if (!recovers) return { features, usesRemaining };
+    const { slotRecoveryBlocked } = await import('./slot-recovery-service.js');
     return {
       features,
       usesRemaining,
+      slotRecoveryBlocked: await slotRecoveryBlocked(characterId),
     };
   }
 }

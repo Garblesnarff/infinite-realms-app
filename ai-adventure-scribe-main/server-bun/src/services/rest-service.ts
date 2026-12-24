@@ -14,8 +14,10 @@ import { CharacterVitalsService } from './character-vitals-service.js';
 import { ClassFeaturesService } from './class-features-service.js';
 import { CombatHPService } from './combat-hp-service.js';
 import { ExhaustionService } from './exhaustion-service.js';
+import { heroInFight } from './progression/level-change.js';
 import { RestHitDiceService } from './rest/rest-hit-dice-service.js';
 import { SpellSlotMechanics } from './spell-slots/spell-slot-mechanics.js';
+import { SpellSlotsService } from './spell-slots-service.js';
 import { db } from '../../../db/client';
 import {
   characterConditions,
@@ -35,7 +37,6 @@ import {
 import { BusinessLogicError, NotFoundError } from '../lib/errors.js';
 import { RestMechanics } from './rest/rest-mechanics.js';
 import { SpellSlotDataAccess } from './spell-slots/spell-slot-data-access.js';
-import { SpellSlotsService } from './spell-slots-service.js';
 import { StoryRestAlreadyRecorded } from './story-rest-already-recorded.js';
 
 import type {
@@ -94,6 +95,13 @@ export class RestService {
       throw new BusinessLogicError(
         'A long rest requires at least 1 hit point to grant its benefits.',
       );
+    }
+  }
+
+  /** #2261: a hero in an active fight takes no rest. */
+  private static async assertNotInFight(characterId: string): Promise<void> {
+    if (await heroInFight(characterId)) {
+      throw new BusinessLogicError('You cannot rest in a fight.', { reason: 'in_combat' });
     }
   }
 
@@ -523,6 +531,7 @@ export class RestService {
 
     // #180: refuse before anything is spent or written. A refused rest is not a claim.
     this.assertRestAllowed(character.stats, 'short');
+    await this.assertNotInFight(characterId);
     const claimedEventId =
       since && sessionId
         ? await this.claimStoryRest({
@@ -720,6 +729,10 @@ export class RestService {
     notes?: string,
     /** Story once-per-message key. Sheet rests omit it. */
     since?: Date,
+    options?: {
+      /** #1239: the rest of a hero who joins a new campaign, with a fight open in another one. */
+      evenInFight?: boolean;
+    },
   ): Promise<LongRestResult> {
     // ⚡ Bolt: Consolidated character ownership verification, stats fetching, and hit dice retrieval
     // into a single database round-trip. This reduces sequential latency from 3-4 down to 1.
@@ -740,6 +753,7 @@ export class RestService {
 
     // #180: refuse before anything is healed, restored, or recorded.
     this.assertRestAllowed(character.stats, 'long');
+    if (!options?.evenInFight) await this.assertNotInFight(characterId);
     const claimedEventId =
       since && sessionId
         ? await this.claimStoryRest({

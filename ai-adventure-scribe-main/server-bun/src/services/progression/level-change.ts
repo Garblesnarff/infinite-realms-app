@@ -68,7 +68,7 @@ export async function lockHeroForLevelChange(
   return character;
 }
 
-/** Whether the hero is in an active fight. */
+/** Whether the hero is in an active fight. Level changes and rests (#2261) ask it. */
 export async function heroInFight(characterId: string): Promise<boolean> {
   const [row] = await db
     .select({ id: combatParticipants.id })

@@ -1,5 +1,6 @@
 import { and, desc, eq, exists, gte, or, sql } from 'drizzle-orm';
 
+import { heroInFight } from './level-change.js';
 import {
   countedFamilyPool,
   limitedFeatureContext,
@@ -32,6 +33,38 @@ async function spentSlots(characterId: string): Promise<Record<number, number>> 
     .from(characterSpellSlots)
     .where(eq(characterSpellSlots.characterId, characterId));
   return Object.fromEntries(slots.map((slot) => [slot.level, slot.used]));
+}
+
+/**
+ * Why no slot can come back now, in player words, or null: the last rest must be a short one with
+ * no spell cast since, and the hero is not in a fight (#2261).
+ */
+export async function slotRecoveryBlocked(characterId: string): Promise<string | null> {
+  if (await heroInFight(characterId)) return 'You cannot rest in a fight.';
+  const [rest] = await db
+    .select({
+      type: restEvents.restType,
+      // Compared inside the database: the log's column has no time zone, so a date sent from
+      // here is read wrong when the database does not run in UTC.
+      castSince: exists(
+        db
+          .select({ one: sql`1` })
+          .from(spellSlotUsageLog)
+          .where(
+            and(
+              eq(spellSlotUsageLog.characterId, characterId),
+              sql`${spellSlotUsageLog.timestamp} > ${restEvents.completedAt}`,
+            ),
+          ),
+      ),
+    })
+    .from(restEvents)
+    .where(eq(restEvents.characterId, characterId))
+    .orderBy(desc(restEvents.startedAt))
+    .limit(1);
+  return rest?.type === 'short' && !rest.castSince
+    ? null
+    : 'Take a short rest first, and choose your slots before you cast again.';
 }
 
 /** The recovery feature that a hero can use now, after a short rest, or null (#2261). */
@@ -85,30 +118,8 @@ export async function recoverSpellSlots(input: {
       const context = owned && (await limitedFeatureContext(characterId, userId, className));
       if (!context) return refuse('Feature not found for this character.');
 
-      const [rest] = await tx
-        .select({
-          type: restEvents.restType,
-          // Compared inside the database: the log's column has no time zone, so a date sent from
-          // here is read wrong when the database does not run in UTC.
-          castSince: exists(
-            tx
-              .select({ one: sql`1` })
-              .from(spellSlotUsageLog)
-              .where(
-                and(
-                  eq(spellSlotUsageLog.characterId, characterId),
-                  sql`${spellSlotUsageLog.timestamp} > ${restEvents.completedAt}`,
-                ),
-              ),
-          ),
-        })
-        .from(restEvents)
-        .where(eq(restEvents.characterId, characterId))
-        .orderBy(desc(restEvents.startedAt))
-        .limit(1);
-      if (rest?.type !== 'short' || rest.castSince) {
-        return refuse('Take a short rest first, and choose your slots before you cast again.');
-      }
+      const blocked = await slotRecoveryBlocked(characterId);
+      if (blocked) return refuse(blocked);
 
       const choices = slotRecoveryChoices(await spentSlots(characterId), context.classLevel);
       if (choices.length === 0) return refuse('You have no spent spell slot that can come back.');

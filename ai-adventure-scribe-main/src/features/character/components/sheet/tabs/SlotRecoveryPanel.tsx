@@ -11,6 +11,7 @@ import {
 import type { Character } from '@/types/character';
 
 import { Button } from '@/components/ui/button';
+import { useIsInCombatOptional } from '@/contexts/in-combat-flag';
 import { useToast } from '@/hooks/use-toast';
 import logger from '@/lib/logger';
 import { type CharacterFeatureRow, spendCharacterFeature } from '@/services/class-features-api';
@@ -18,6 +19,8 @@ import { type CharacterFeatureRow, spendCharacterFeature } from '@/services/clas
 interface SlotRecoveryPanelProps {
   character: Character;
   rows: CharacterFeatureRow[];
+  /** The server's reason why no slot can come back now, or null. */
+  blocked: string | null;
   /** Called after slots came back, so the sheet reloads the counts it shows. */
   onRecovered: () => void;
 }
@@ -29,10 +32,12 @@ interface SlotRecoveryPanelProps {
 export const SlotRecoveryPanel: React.FC<SlotRecoveryPanelProps> = ({
   character,
   rows,
+  blocked,
   onRecovered,
 }) => {
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const inFight = useIsInCombatOptional();
   const [pending, setPending] = useState(false);
 
   const row = rows.find((entry) =>
@@ -81,29 +86,38 @@ export const SlotRecoveryPanel: React.FC<SlotRecoveryPanelProps> = ({
     }
   };
 
-  let state = 'After a short rest, choose the spell slots that come back:';
+  let state = 'Choose the spell slots that come back:';
+  let offered = choices;
   if (row.usesRemaining === 0) state = 'Used. You can use it again after a long rest.';
   else if (choices.length === 0) state = 'You have no spent spell slots to bring back.';
+  else if (inFight) state = 'You cannot rest in a fight.';
+  else if (blocked) state = blocked;
+  if (row.usesRemaining === 0 || inFight || blocked) offered = [];
+  const [best, ...others] = offered;
+
+  const button = (levels: number[]): React.ReactElement => (
+    <Button
+      key={slotRecoveryOption(levels)}
+      size="sm"
+      variant={levels === best ? 'default' : 'outline'}
+      className="h-auto min-h-11 whitespace-normal text-left"
+      disabled={pending}
+      onClick={() => void recover(levels)}
+    >
+      <span className="inline-block first-letter:uppercase">{slotRecoveryWords(levels)}</span>
+    </Button>
+  );
 
   return (
     <div className="border-l-4 border-infinite-teal pl-4 space-y-2">
       <h4 className="font-semibold">{featureName}</h4>
       <p className="text-sm text-muted-foreground">{state}</p>
-      {row.usesRemaining !== 0 && choices.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {choices.map((levels) => (
-            <Button
-              key={slotRecoveryOption(levels)}
-              size="sm"
-              variant="outline"
-              className="h-auto min-h-9 whitespace-normal text-left"
-              disabled={pending}
-              onClick={() => void recover(levels)}
-            >
-              {slotRecoveryWords(levels)}
-            </Button>
-          ))}
-        </div>
+      {best && button(best)}
+      {others.length > 0 && (
+        <>
+          <p className="text-sm text-muted-foreground">Or one of these:</p>
+          <div className="flex flex-wrap gap-2">{others.map(button)}</div>
+        </>
       )}
     </div>
   );

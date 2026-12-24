@@ -28,6 +28,8 @@ export interface CharacterFeatureRow {
 export interface CharacterClassFeaturesResponse {
   features: CharacterFeatureRow[];
   usesRemaining: Record<string, number>;
+  /** #2261: why Arcane or Natural Recovery cannot be used now, or null. Only for its owners. */
+  slotRecoveryBlocked?: string | null;
 }
 
 export async function getCharacterClassFeatures(

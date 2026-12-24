@@ -12,6 +12,8 @@ import {
   characterSpellSlots,
   characters,
   classFeaturesLibrary,
+  combatEncounters,
+  combatParticipants,
   dialogueHistory,
   gameSessions,
   restEvents,
@@ -65,6 +67,38 @@ describeWithDb('Arcane Recovery and Natural Recovery (#2261)', () => {
       }),
     );
     return { status: response.status, body: (await response.json()) as Record<string, any> };
+  };
+
+  /** The server's reason why no slot can come back now, as the Features tab reads it. */
+  const blocked = async (characterId: string) => {
+    const response = await app.handle(
+      new Request(`http://localhost/v1/class-features/characters/${characterId}/features`, {
+        headers: { authorization: 'Bearer test' },
+      }),
+    );
+    return ((await response.json()) as { slotRecoveryBlocked?: string | null }).slotRecoveryBlocked;
+  };
+
+  /** Puts the Wizard in an active fight while `run` runs. */
+  const inFight = async (run: () => Promise<void>) => {
+    const [{ id: encounterId }] = await db
+      .insert(combatEncounters)
+      .values({ sessionId, status: 'active', currentRound: 1, currentTurnOrder: 0, version: 1 })
+      .returning({ id: combatEncounters.id });
+    try {
+      await db.insert(combatParticipants).values({
+        encounterId,
+        characterId: wizardId,
+        name: 'Odile',
+        participantType: 'player',
+        turnOrder: 0,
+        initiative: 10,
+        maxHp: 30,
+      });
+      await run();
+    } finally {
+      await db.delete(combatEncounters).where(eq(combatEncounters.id, encounterId));
+    }
   };
 
   const create = async (name: string, className: string, level: number, subclass?: string) => {
@@ -250,6 +284,76 @@ describeWithDb('Arcane Recovery and Natural Recovery (#2261)', () => {
     expect(refused.body.message).toContain('Arcane Recovery was not used.');
     expect(await used(wizardId)).toEqual(spent);
     expect((await featureRow(wizardId, 'Arcane Recovery')).uses).not.toBe(0);
+  });
+
+  test('in a fight, neither rest nor the recovery works, and nothing moves', async () => {
+    await cast(wizardId, [1, 2, 3]);
+    await rest(wizardId, 'short');
+    const spent = await used(wizardId);
+    const rests = async () =>
+      (await db.select().from(restEvents).where(eq(restEvents.characterId, wizardId))).length;
+    const before = await rests();
+    await inFight(async () => {
+      for (const type of ['short', 'long'] as const) {
+        const refused = await rest(wizardId, type);
+        expect(refused.status).toBe(422);
+        expect(JSON.stringify(refused.body)).toContain('You cannot rest in a fight.');
+      }
+      const refused = await recover(wizardId, arcaneRecoveryUseBody);
+      expect(refused.status).toBe(400);
+      expect(refused.body.message).toBe(
+        'You cannot rest in a fight. Arcane Recovery was not used.',
+      );
+      expect(await blocked(wizardId)).toBe('You cannot rest in a fight.');
+    });
+    expect(await used(wizardId)).toEqual(spent);
+    expect(await rests()).toBe(before);
+    // The fight is over: the short rest before it still counts.
+    expect(await blocked(wizardId)).toBeNull();
+    expect((await recover(wizardId, arcaneRecoveryUseBody)).status).toBe(200);
+  });
+
+  test('a rest that the story tells in a fight gives nothing, and the chat says so', async () => {
+    const { applyStoryRest } = await importWithRealDb(
+      () => import('../../../services/dm/story-rest.js'),
+    );
+    await cast(wizardId, [1]);
+    await db
+      .insert(dialogueHistory)
+      .values({ sessionId, speakerType: 'player', message: 'I take a long rest.' });
+    await inFight(async () => {
+      // A retry of the same message posts no second line.
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        expect(await applyStoryRest({ userId, sessionId, rest: undefined })).toBe('in_fight');
+      }
+    });
+    const lines = await db
+      .select({ message: dialogueHistory.message })
+      .from(dialogueHistory)
+      .where(
+        and(
+          eq(dialogueHistory.sessionId, sessionId),
+          like(dialogueHistory.message, '%rest in a fight%'),
+        ),
+      );
+    expect(lines).toEqual([
+      { message: '⚙️ Engine: You cannot rest in a fight. You did not get a rest.' },
+    ]);
+    expect(await used(wizardId)).toMatchObject({ 1: 1 });
+    // The same message after the fight still gets its rest.
+    expect(await applyStoryRest({ userId, sessionId, rest: undefined })).toBe('applied');
+    expect(await used(wizardId)).toMatchObject({ 1: 0 });
+  });
+
+  test('the sheet knows when the recovery is open: after a short rest, until the next cast', async () => {
+    await cast(wizardId, [2]);
+    expect(await blocked(wizardId)).toContain('Take a short rest first');
+    await rest(wizardId, 'short');
+    expect(await blocked(wizardId)).toBeNull();
+    await cast(wizardId, [1]);
+    expect(await blocked(wizardId)).toContain('Take a short rest first');
+    // A hero without the feature gets no such field.
+    expect(await blocked(plainDruidId)).toBeUndefined();
   });
 
   test('two requests at once bring slots back one time', async () => {

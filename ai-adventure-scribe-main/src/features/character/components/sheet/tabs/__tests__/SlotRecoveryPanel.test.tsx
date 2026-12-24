@@ -9,6 +9,7 @@ import { SlotRecoveryPanel } from '../SlotRecoveryPanel';
 import type { CharacterFeatureRow } from '@/services/class-features-api';
 import type { Character } from '@/types/character';
 
+import { InCombatFlagContext } from '@/contexts/in-combat-flag';
 import { spendCharacterFeature } from '@/services/class-features-api';
 
 vi.mock('@/services/class-features-api', () => ({ spendCharacterFeature: vi.fn() }));
@@ -25,10 +26,21 @@ const wizard = (spellSlots: Character['spellSlots'], extra: Partial<Character> =
 
 const SPENT = { 1: { max: 4, current: 0 }, 2: { max: 3, current: 1 }, 3: { max: 2, current: 1 } };
 
-const show = (character: Character, rows: CharacterFeatureRow[], onRecovered = vi.fn()) => {
+const show = (
+  character: Character,
+  rows: CharacterFeatureRow[],
+  { onRecovered = vi.fn(), blocked = null as string | null, inFight = false } = {},
+) => {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <SlotRecoveryPanel character={character} rows={rows} onRecovered={onRecovered} />
+      <InCombatFlagContext.Provider value={inFight}>
+        <SlotRecoveryPanel
+          character={character}
+          rows={rows}
+          blocked={blocked}
+          onRecovered={onRecovered}
+        />
+      </InCombatFlagContext.Provider>
     </QueryClientProvider>,
   );
   return onRecovered;
@@ -63,6 +75,27 @@ describe('SlotRecoveryPanel (#2261)', () => {
       arcaneRecoveryUseBody,
     );
     await waitFor(() => expect(onRecovered).toHaveBeenCalledTimes(1));
+  });
+
+  it('puts the best pick first and the others below it, each 44 px high', () => {
+    show(wizard(SPENT), [row('Wizard', 'Arcane Recovery', 1)]);
+    const [best, ...others] = screen.getAllByRole('button');
+    const divider = screen.getByText('Or one of these:');
+    expect(best.compareDocumentPosition(divider)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(others).toHaveLength(2);
+    for (const other of others) {
+      expect(divider.compareDocumentPosition(other)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
+    for (const each of [best, ...others]) expect(each).toHaveClass('min-h-11');
+  });
+
+  it('offers no button before a short rest or in a fight, and says why', () => {
+    const rows = [row('Wizard', 'Arcane Recovery', 1)];
+    show(wizard(SPENT), rows, { blocked: 'Take a short rest first.' });
+    expect(screen.getByText('Take a short rest first.')).toBeInTheDocument();
+    show(wizard(SPENT), rows, { inFight: true });
+    expect(screen.getByText('You cannot rest in a fight.')).toBeInTheDocument();
+    expect(choices()).toEqual([]);
   });
 
   it('does not reload the sheet when the server refuses', async () => {

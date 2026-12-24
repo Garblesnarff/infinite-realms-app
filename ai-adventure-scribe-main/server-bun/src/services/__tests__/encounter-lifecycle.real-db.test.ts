@@ -25,6 +25,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { and, eq } from 'drizzle-orm';
 
 import {
+  betweenFights,
   closeRealDb,
   describeWithDb,
   hasRealDb,
@@ -585,7 +586,7 @@ describeWithDb('fighter features resolve as combat intents (#975)', () => {
   });
 
   test('a short rest restores Second Wind, and the restored use resolves', async () => {
-    await RestService.takeShortRest(characterId, userId, 0);
+    await betweenFights(characterId, () => RestService.takeShortRest(characterId, userId, 0));
     expect(await usesOf('Second Wind')).toBe(1);
 
     await resetTurn();
@@ -604,7 +605,7 @@ describeWithDb('fighter features resolve as combat intents (#975)', () => {
   test('a long rest also restores both features (2014 PHB: short or long rest)', async () => {
     await setUses('Second Wind', 0);
     await setUses('Action Surge', 0);
-    await RestService.takeLongRest(characterId, userId);
+    await betweenFights(characterId, () => RestService.takeLongRest(characterId, userId));
     expect(await usesOf('Second Wind')).toBe(1);
     expect(await usesOf('Action Surge')).toBe(1);
   });

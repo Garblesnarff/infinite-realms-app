@@ -229,14 +229,7 @@ export default defineConfig({
       'src/utils/environmental-hazards/__tests__/common-hazards.test.ts',
       'src/utils/__tests__/character-proficiency-calculations.test.ts',
       'cli/src/**/*.{test,spec}.{ts,tsx}',
-      'shared/__tests__/spell-slot-tables.test.ts', // #617 single-source spell-slot table
-      'shared/__tests__/always-prepared-subclass-spells.test.ts', // #1555 oath and domain spells
-      'shared/__tests__/level-1-hit-points.test.ts', // #620 single-owner level-1 HP formula
-      'shared/__tests__/player-exit-wording.test.ts', // #749 free-text movement is not an exit
-      'shared/__tests__/lethal-action-detector.test.ts', // #468 clearly lethal detector
-      'shared/__tests__/story-map-zone.test.ts', // #1857 same-zone travel rule
-      'shared/__tests__/journal-fact-group.test.ts', // #1974 only named people go under People
-      'shared/level-up-choices.test.ts', // #2232 the choices a level gives
+      'shared/**/*.{test,spec}.ts',
       'src/**/*.{test,spec}.{ts,tsx}',
       'tests/**/*.{test,spec}.{ts,tsx}',
     ],
@@ -245,6 +238,9 @@ export default defineConfig({
       '**/._*',
       // Standard build/dependency output - never contains tests we want to run.
       'node_modules/**',
+      // bun:test suites; the "Guard, shared utility" step of ci.yml runs them.
+      'shared/auth/headless-auth.test.ts',
+      'shared/__tests__/bounded-integer.test.ts',
       'dist/**',
       // Legacy pre-server-bun backend implementation, superseded and unmaintained.
       'server/**',

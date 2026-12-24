@@ -23,6 +23,7 @@
 import { ownedSessionCharacter } from './dm-feature-gate.js';
 import { playerMessage } from './story-spell-slots.js';
 import { typedRestType } from './typed-rest.js';
+import { BusinessLogicError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { StoryRestAlreadyRecorded } from '../story-rest-already-recorded.js';
 
@@ -35,6 +36,7 @@ export type StoryRestOutcome =
   | 'no_character'
   | 'no_player_message'
   | 'roll_pending'
+  | 'in_fight'
   | 'rest_failed';
 
 /** Reads the reply's `rest` (or the player's typed rest) and applies it for the session's own character. */
@@ -158,6 +160,12 @@ export async function applyStoryRest(input: {
     } catch (error) {
       if (error instanceof StoryRestAlreadyRecorded) {
         outcome = 'already_applied';
+      } else if (
+        error instanceof BusinessLogicError &&
+        (error.details as { reason?: string } | undefined)?.reason === 'in_combat'
+      ) {
+        outcome = 'in_fight';
+        await postRestRefusedInFight({ sessionId, userId, since: message.createdAt });
       } else {
         logger.warn({ msg: 'DM_STORY_REST_FAILED', sessionId, characterId: character.id, error });
         outcome = 'rest_failed';
@@ -192,6 +200,34 @@ export async function applyStoryRest(input: {
     outcome,
   });
   return outcome;
+}
+
+/** #2261: the story told a rest, so the chat says that the hero did not get one. Never throws. */
+async function postRestRefusedInFight(input: {
+  sessionId: string;
+  userId: string;
+  since: Date;
+}): Promise<void> {
+  const { sessionId, userId, since } = input;
+  // Its own seed: the line of a rest that works on a later try must still post.
+  const idSeed = `story-rest-in-fight:${sessionId}:${since.getTime()}`;
+  try {
+    const { engineChatLineExists, postEngineChatLine } = await import('../engine-chat-line.js');
+    if (await engineChatLineExists(idSeed)) return;
+    await postEngineChatLine({
+      sessionId,
+      userId,
+      idSeed,
+      text: '⚙️ Engine: You cannot rest in a fight. You did not get a rest.',
+      context: { intent: 'story_rest' },
+    });
+  } catch (error) {
+    logger.warn({
+      msg: 'DM_STORY_REST_NOTICE_FAILED',
+      sessionId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 }
 
 function hitDiceRemainingText(rows: { totalDice: number; usedDice: number }[]): string {
