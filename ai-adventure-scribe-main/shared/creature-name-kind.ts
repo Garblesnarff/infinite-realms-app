@@ -207,3 +207,19 @@ export function nameReadsAsPerson(name: string, monsterId?: string | null): bool
   const last = tokens[tokens.length - 1];
   return !(last !== undefined && CREATURE_KIND_NOUNS.has(last));
 }
+
+/**
+ * #2179: whether a fight card prints this name with no article. The DM gives a person in the
+ * story an SRD stat block ("Aldous", `srd:commoner`), so here an srd: id marks a kind only when
+ * the name says that kind ("Owlbear", "Town Guard") or is a common noun ("old fisherman").
+ * Display only: encounter sizing keeps `nameReadsAsPerson`.
+ */
+export function nameTakesNoArticle(name: string, monsterId?: string | null): boolean {
+  if (!monsterId?.startsWith('srd:')) return nameReadsAsPerson(name, monsterId);
+  if (/^\p{Ll}/u.test(name)) return false;
+  const kind = new Set(tokenize(monsterId));
+  const saysKind = tokenize(baseKindName(name)).some(
+    (token) => kind.has(token) || kind.has(token.replace(/s$/, '')),
+  );
+  return !saysKind && nameReadsAsPerson(name);
+}

@@ -133,7 +133,15 @@ describeWithDb('#2100 the story map block reads visited places in visit order', 
           visitedAt: new Date(at),
         });
     }
-    const block = await loadStoryMapDirective({ sessionId, userId: owner });
+    const blocks: Buffer[] = [];
+    for (let i = 0; i < 6; i++) {
+      const result = await loadStoryMapDirective({ sessionId, userId: owner });
+      expect(result).not.toBeNull();
+      blocks.push(Buffer.from(result ?? '', 'utf8'));
+    }
+    expect(blocks).toHaveLength(6);
+    for (const bytes of blocks.slice(1)) expect(bytes.equals(blocks[0])).toBe(true);
+    const block = blocks[0].toString('utf8');
     expect(block).toContain('The hero is at the-boundary-stones (The Boundary Stones).');
     const sameZone = (block ?? '').split('\n').filter((line) => line.endsWith('(same zone)'));
     expect(sameZone).toEqual([

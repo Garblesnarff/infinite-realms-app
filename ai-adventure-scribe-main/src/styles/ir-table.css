@@ -345,6 +345,16 @@ body.ir-table-look .chat-composer button[aria-label*='Send'] {
   color: var(--ir-brass-ink);
 }
 
+/* #2160: the failed-turn line and its Retry read on parchment (they were pale red, and ink on navy). */
+body.ir-table-look .ir-app .chat-composer [role='alert'] {
+  color: var(--ir-wax-red-2);
+}
+body.ir-table-look .ir-app .chat-composer [role='alert'] button {
+  /* !important: .ir-app .bg-background paints it night-blue with !important (ir-overhaul.css). */
+  background: var(--ir-brass-2) !important;
+  color: var(--ir-brass-ink);
+}
+
 body.ir-table-look .ir-table-roll-host:has(> .ir-stable-roll-slot:empty) {
   display: none;
 }

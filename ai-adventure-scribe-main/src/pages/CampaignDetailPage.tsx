@@ -169,7 +169,7 @@ const HeroCard: React.FC<HeroCardProps> = ({
         <h3 className="text-base font-semibold text-foreground truncate">
           {heroEpithetName(nameCheck.ok ? nameCheck.name : template.name, template.name)}
         </h3>
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-[13px] text-muted-foreground max-[700px]:text-sm">
           {template.race} {template.class} · Level {template.level}
         </p>
         {template.tagline && (
@@ -736,7 +736,7 @@ const CampaignDetailPage: React.FC = () => {
               </svg>
               All campaigns
             </Link>
-            <p className="rounded-[10px] bg-[rgba(7,11,20,0.7)] px-3 py-1.5 text-[13px] text-[#d4dbef]">
+            <p className="rounded-[10px] bg-[rgba(7,11,20,0.7)] px-3 py-1.5 text-[13px] text-[#d4dbef] max-[700px]:text-sm">
               1 Campaign › <strong className="text-[#eaeefa]">2 Hero</strong> › 3 Play
             </p>
           </div>
@@ -748,7 +748,7 @@ const CampaignDetailPage: React.FC = () => {
                 {chips.map((chip) => (
                   <li
                     key={chip.label}
-                    className="rounded-full border bg-[#070b14] px-3 py-[5px] text-xs font-bold uppercase tracking-[0.06em]"
+                    className="rounded-full border bg-[#070b14] px-3 py-[5px] text-xs font-bold uppercase tracking-[0.06em] max-[700px]:text-sm"
                     style={{ borderColor: chip.color, color: chip.color }}
                   >
                     {chip.label}
@@ -807,7 +807,7 @@ const CampaignDetailPage: React.FC = () => {
         {/* Heroes */}
         <section id="heroes" className="mb-12">
           <h2 className="font-heading text-xl text-infinite-gold mb-1">Choose your hero</h2>
-          <p className="text-[13px] text-muted-foreground mb-4">
+          <p className="mb-4 text-[13px] text-muted-foreground max-[700px]:text-sm">
             You can view your hero’s full stats, abilities, and gear after you start.
           </p>
 

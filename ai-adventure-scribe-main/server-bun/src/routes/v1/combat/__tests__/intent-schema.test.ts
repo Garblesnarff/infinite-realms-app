@@ -108,13 +108,15 @@ describe("the popup's dropped die (#263 CB-028)", () => {
 
 describe('combat death save intent schema (#2518)', () => {
   it('accepts the exact body the client sends, with the die the player rolled', () => {
-    expect(combatIntentRequestValidator.Check(deathSaveIntentWire('player-1', 14))).toBe(true);
+    expect(combatIntentRequestValidator.Check(deathSaveIntentWire('player-1', 14, 'save-1'))).toBe(
+      true,
+    );
   });
 
   it('accepts the auto-rolled body: no die, the engine rolls it', () => {
-    expect(combatIntentRequestValidator.Check(deathSaveIntentWireAutoRolled('player-1'))).toBe(
-      true,
-    );
+    expect(
+      combatIntentRequestValidator.Check(deathSaveIntentWireAutoRolled('player-1', 'save-1')),
+    ).toBe(true);
   });
 
   it('needs no expectedVersion: the save is not an optimistic-concurrency action', () => {
@@ -128,7 +130,7 @@ describe('combat death save intent schema (#2518)', () => {
   });
 
   it.each([0, 21, 40])('refuses a die that is not a d20 face (%s)', (d20) => {
-    const body = deathSaveIntentWire('player-1', d20);
+    const body = deathSaveIntentWire('player-1', d20, 'save-1');
     expect(combatIntentRequestValidator.Check(body)).toBe(false);
     expect(describeIntentRejection(body).variant).toBe('death_save');
   });
