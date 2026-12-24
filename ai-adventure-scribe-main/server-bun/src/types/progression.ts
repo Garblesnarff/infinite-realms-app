@@ -61,14 +61,6 @@ export interface ProgressionStatus {
 }
 
 /**
- * Ability score improvement selection
- */
-export interface AbilityScoreImprovement {
-  ability: 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma';
-  increase: number; // +1 or +2
-}
-
-/**
  * Hit point increase on level-up
  */
 export interface HitPointIncrease {
@@ -87,41 +79,11 @@ export interface ClassFeature {
 }
 
 /**
- * Spell learning choice for spellcasters
- */
-export interface SpellChoice {
-  spellLevel: number;
-  spellsKnown: number;
-  cantripsKnown?: number;
-}
-
-/**
- * Options available when leveling up
- */
-export interface LevelUpOptions {
-  newLevel: number;
-  hpIncrease: {
-    dieType: string;
-    conModifier: number;
-    averageRoll: number;
-  };
-  hasAbilityScoreImprovement: boolean;
-  abilityScoreOptions?: {
-    maxIncrease: number; // Total +2 to distribute
-    canTakeFeat: boolean;
-  };
-  classFeatures: ClassFeature[];
-  spellChoices?: SpellChoice;
-  proficiencyBonus: number;
-}
-
-/**
  * Input for performing a level-up
  */
 export interface LevelUpInput {
   characterId: string;
   hpRoll?: number; // If not provided, uses average
-  abilityScoreImprovements?: AbilityScoreImprovement[];
   featSelected?: string;
   classFeatures?: string[];
   spellsLearned?: string[];
@@ -135,7 +97,6 @@ export interface LevelUpResult {
   oldLevel: number;
   newLevel: number;
   hpIncrease: HitPointIncrease;
-  abilityScoreImprovements?: AbilityScoreImprovement[];
   featSelected?: string;
   newClassFeatures: ClassFeature[];
   newSpells?: string[];
