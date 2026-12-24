@@ -388,6 +388,7 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
         ],
       },
       abilityScores: {
+        className: 'Fighter',
         scores: {
           strength: 16,
           dexterity: 12,
@@ -477,6 +478,14 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
       speed: 25,
     });
     expect((await choose(id)).status).toBe(422);
+    const inCombat = async () =>
+      ((await (await get(choicesPath(id))).json()) as LevelChoices).inCombat;
+    expect(await inCombat()).toBe(true);
+    await db
+      .update(combatEncounters)
+      .set({ status: 'completed' })
+      .where(eq(combatEncounters.id, encounter.id));
+    expect(await inCombat()).toBeUndefined();
 
     expect(await statsOf(id)).toEqual(before);
     expect(await owedBy(id)).toEqual(['subclass 3', 'ability-score 4']);

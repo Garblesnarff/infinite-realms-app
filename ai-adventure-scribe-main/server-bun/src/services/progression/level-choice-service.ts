@@ -8,7 +8,7 @@
  */
 import { and, eq, or, sql } from 'drizzle-orm';
 
-import { heroMaxHitPoints, lockHeroForLevelChange } from './level-change.js';
+import { heroInFight, heroMaxHitPoints, lockHeroForLevelChange } from './level-change.js';
 import { db } from '../../../../db/client';
 import {
   characterLevelChoices,
@@ -116,6 +116,7 @@ export class LevelChoiceService {
       owed.some((entry) => entry.kind === kind);
     return {
       owed,
+      ...(owed.length > 0 && (await heroInFight(characterId)) ? { inCombat: true } : {}),
       ...(owes('subclass') ? { subclass: await this.subclassOffer(character) } : {}),
       ...(owes('ability-score')
         ? { abilityScores: await this.abilityScoreNumbers(character) }
@@ -158,7 +159,11 @@ export class LevelChoiceService {
     const gain = (amount: number): number =>
       maxHitPointsAt(character.level, scores.constitution + amount) -
       maxHitPointsAt(character.level, scores.constitution);
-    return { scores, constitutionHitPoints: [gain(1), gain(2)] };
+    return {
+      className: findSrdClass(character.class)?.name ?? '',
+      scores,
+      constitutionHitPoints: [gain(1), gain(2)],
+    };
   }
 
   /**
