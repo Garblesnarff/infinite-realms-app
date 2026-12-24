@@ -11,9 +11,13 @@ import { findPlayerCombatSpellInText } from '../data/spellData.js';
  * declaring clauses only, so a refused creature, weapon or spell is never read.
  */
 
-/** Weapons a player names, shared with the narration reader. */
+/**
+ * Weapons a player names, shared with the narration reader. The names written as two words come
+ * first, so "light crossbow" is not read as "crossbow" (#2236).
+ */
 export const WEAPON_NOUN =
-  'blade|sword|longsword|shortsword|greatsword|rapier|scimitar|dagger|axe|greataxe|handaxe|mace|hammer|warhammer|maul|spear|glaive|halberd|pike|quarterstaff|staff|club|flail|whip|bow|longbow|shortbow|crossbow|sling|javelin|dart|bolt|arrow|fangs?|talons?|claws?|mandibles?|pincers?|stinger|weapon';
+  '(?:long|short|great)[ -]sword|(?:long|short)[ -]bow|(?:battle|great|hand)[ -]axe|war[ -]hammer|quarter[ -]staff|(?:light|heavy|hand)[ -]crossbow|war[ -]pick|morning[ -]star|great[ -]club|' +
+  'battleaxe|greatclub|morningstar|trident|sickle|blade|sword|longsword|shortsword|greatsword|rapier|scimitar|dagger|axe|greataxe|handaxe|mace|hammer|warhammer|maul|spear|glaive|halberd|pike|quarterstaff|staff|club|flail|whip|bow|longbow|shortbow|crossbow|sling|javelin|dart|bolt|arrow|fangs?|talons?|claws?|mandibles?|pincers?|stinger|weapon';
 
 /** Where one thing the player says ends and the next begins (a refusal's span ends here too). */
 const HARD_BREAK = String.raw`[,.;!?|]`;
@@ -146,6 +150,32 @@ export function playerAffirmedText(playerInput: string): string {
   const input = playerInput.replace(/[’‘]/g, "'");
   if (CONDITIONAL.test(input)) return '';
   return input.replace(REFUSED_SPAN, ' | ');
+}
+
+/** A weapon the player puts out of their hand is not the one they strike with. */
+const PUT_AWAY = new RegExp(
+  String.raw`\b(?:drop\w*|sheath\w*|stow\w*|holster\w*|discard\w*|lower\w*|put(?:s|ting)?\s+(?:away|down)|toss\w*\s+aside)\s+my\s+(?:\w+\s+)?(?:${WEAPON_NOUN})\b`,
+  'gi',
+);
+
+/**
+ * The player's own weapon in words that `readPlayerAttack` does not take for a declaration, as in
+ * "I draw my longsword and attack the goblin" (#2236). Only "my <weapon>" counts, so a creature's
+ * weapon is never read. Two different weapons give null, unless one of them is "with my <weapon>".
+ */
+export function playerOwnWeapon(playerInput: string): string | null {
+  const text = playerAffirmedText(playerInput).replace(PUT_AWAY, ' | ');
+  const named = (lead: string): string[] => [
+    ...new Set(
+      [...text.matchAll(new RegExp(`\\b${lead}my\\s+(?:\\w+\\s+)??(${WEAPON_NOUN})\\b`, 'gi'))]
+        .map((match) => match[1].toLowerCase())
+        .filter((noun) => noun !== 'weapon'),
+    ),
+  ];
+  const [struckWith, ...others] = named('with\\s+');
+  if (struckWith && !others.length) return struckWith;
+  const all = named('');
+  return all.length === 1 ? all[0] : null;
 }
 
 export function readPlayerAttack(playerInput: string, objects: AttackObjects): PlayerAttackRead {

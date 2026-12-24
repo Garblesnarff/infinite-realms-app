@@ -481,3 +481,52 @@ describe('#612 a declared longsword attack is rolled, not narrated as a miss', (
     expect(result.text).toBe('The attack waits on your roll.');
   });
 });
+
+describe('#2236 the weapon the player typed is the weapon of the attack', () => {
+  const swordless = (targetId: string) =>
+    JSON.stringify({
+      ...envelope(),
+      combat_actions: [
+        { ...envelope().combat_actions[0], target_ids: [targetId], weapon_id: null },
+      ],
+    });
+
+  it.each([
+    ['I hit it with my longsword', 'longsword'],
+    ['I drive my long sword into its chest', 'long sword'],
+    ['I draw my longsword and attack the knight', 'longsword'],
+    ['I drop my bow and stab the knight with my dagger', 'dagger'],
+    ['I fire a bolt from my light crossbow at the knight', 'light crossbow'],
+    ['I strike the knight with my battleaxe', 'battleaxe'],
+  ])('one creature: %s', async (words, weapon) => {
+    const result = await turn(words, knightMap, swordless('knight'));
+    expect(result.combat_actions).toEqual([
+      expect.objectContaining({
+        action_type: 'attack',
+        weapon_id: weapon,
+        target_ids: ['knight'],
+      }),
+    ]);
+  });
+
+  it('takes the nearest creature for "it" only when the reply aims there too', async () => {
+    const near = await turn('I hit it with my longsword', map, swordless('cultist-1'));
+    expect(near.combat_actions[0]).toMatchObject({
+      weapon_id: 'longsword',
+      target_ids: ['cultist-1'],
+    });
+    const far = await turn('I hit it with my longsword', map, swordless('cultist-3'));
+    expect(far.text).toBe('Who do you aim at?');
+    expect(far.combat_actions).toEqual([]);
+  });
+
+  it.each([
+    'I do not hit it with my longsword',
+    'I drop my longsword and attack',
+    'I dodge the longsword of the knight and strike back',
+    'I draw my longsword and my dagger and attack',
+  ])('leaves the weapon of the reply alone: %s', async (words) => {
+    const result = await turn(words, knightMap, swordless('knight'));
+    expect(result.combat_actions[0].weapon_id).toBeNull();
+  });
+});

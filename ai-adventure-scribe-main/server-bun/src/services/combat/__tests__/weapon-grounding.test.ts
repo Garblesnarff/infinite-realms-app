@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { groundRequestedWeapon } from '../weapon-grounding.js';
+import { groundRequestedWeapon, nameLooseWeapon } from '../weapon-grounding.js';
 
 import type { WeaponRuleProfile } from '../combat-rules.js';
 
@@ -202,5 +202,103 @@ describe('thrown-range grounding (#1642)', () => {
     expect(result.weapon.id).toBe('inv-longsword');
     expect(result.weapon.ranged).toBe(false);
     expect(result.notEquipped).toBe(true);
+  });
+});
+
+describe('a loose weapon word finds the equipped weapon of that sort (#2236)', () => {
+  const javelin = weapon({ id: 'inv-javelin', name: 'Javelin', normalRange: 30 });
+  const longsword = weapon({ id: 'inv-longsword', name: 'Longsword' });
+  const crossbow = weapon({ id: 'inv-crossbow', name: 'Crossbow, light', ranged: true });
+  const longbow = weapon({ id: 'inv-longbow', name: 'Longbow', ranged: true });
+
+  test.each([
+    ['sword', 'inv-longsword'],
+    ['blade', 'inv-longsword'],
+    ['long sword', 'inv-longsword'],
+    ['bow', 'inv-longbow'],
+    ['arrow', 'inv-longbow'],
+    ['light crossbow', 'inv-crossbow'],
+    ['bolt', 'inv-crossbow'],
+  ])('%s', (word, id) => {
+    const equipped = [javelin, crossbow, longbow, longsword];
+    expect(groundRequestedWeapon(nameLooseWeapon(word, equipped), equipped)).toMatchObject({
+      weaponId: id,
+      grounded: true,
+    });
+  });
+
+  test('a word with no equipped weapon of that sort, and no word, come back unchanged', () => {
+    expect(nameLooseWeapon('axe', [javelin, longsword])).toBe('axe');
+    expect(nameLooseWeapon('sword', [])).toBe('sword');
+    expect(nameLooseWeapon(undefined, [longsword])).toBeUndefined();
+  });
+});
+
+describe('the weapon of an attack that names none (#2236)', () => {
+  // As `candidateToProfile` builds them: a thrown weapon and a bow have a long range.
+  const longsword = weapon({ id: 'longsword', name: 'Longsword', normalRange: 5 });
+  const glaive = weapon({ id: 'glaive', name: 'Glaive', normalRange: 10, ranged: true });
+  const javelin = weapon({
+    id: 'javelin',
+    name: 'Javelin',
+    normalRange: 30,
+    longRange: 120,
+    ranged: true,
+    meleeWeapon: true,
+  });
+  const dagger = weapon({
+    id: 'dagger',
+    name: 'Dagger',
+    normalRange: 20,
+    longRange: 60,
+    ranged: true,
+    meleeWeapon: true,
+  });
+  const longbow = weapon({
+    id: 'longbow',
+    name: 'Longbow',
+    normalRange: 150,
+    longRange: 600,
+    ranged: true,
+    rangedWeapon: true,
+  });
+
+  test.each([
+    // In melee reach: a melee weapon that is not thrown.
+    [5, [javelin, longsword], 'longsword'],
+    [5, [longbow, longsword], 'longsword'],
+    [10, [javelin, glaive], 'glaive'],
+    // Not in reach: a weapon that can reach.
+    [30, [longsword, javelin], 'javelin'],
+    [10, [longsword, longbow], 'longbow'],
+    // Normal range goes before long range.
+    [60, [javelin, longbow], 'longbow'],
+    [60, [longsword, dagger], 'dagger'],
+    // Nothing fits the rule: the first equipped weapon, as before.
+    [5, [dagger, longbow], 'dagger'],
+    [200, [longsword, javelin], 'longsword'],
+    [30, [longsword], 'longsword'],
+    [undefined, [javelin, longsword], 'javelin'],
+  ] as const)('target at %p ft', (distance, equipped, expected) => {
+    expect(groundRequestedWeapon(undefined, [...equipped], [], distance)).toMatchObject({
+      weaponId: expected,
+      grounded: true,
+      requested: null,
+    });
+  });
+
+  test('a bow with no arrows is not chosen', () => {
+    const empty = { ...longbow, missingAmmunition: 'arrows' as const };
+    const result = groundRequestedWeapon(null, [longbow, longsword, javelin], [empty], 30);
+    expect(result.weaponId).toBe('javelin');
+  });
+
+  test('a named weapon is never changed by the distance', () => {
+    const result = groundRequestedWeapon('javelin', [javelin, longsword], [], 5);
+    expect(result.weaponId).toBe('javelin');
+  });
+
+  test('bare hands stay bare hands', () => {
+    expect(groundRequestedWeapon(undefined, [], [], 30).weapon.name).toBe('Unarmed Strike');
   });
 });

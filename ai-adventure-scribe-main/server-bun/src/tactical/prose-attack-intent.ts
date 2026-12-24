@@ -77,12 +77,12 @@ export function hasAttackLanguage(text: string): boolean {
 const UNARMED_INTENT =
   /\b(?:punch(?:es|ing|ed)?|kicks?|kicking|fists?|head-?butts?|unarmed(?:\s+strike)?)\b/i;
 
-function weaponIdFromProse(text: string): string | null {
+export function weaponIdFromProse(text: string): string | null {
   if (UNARMED_INTENT.test(text)) return 'unarmed-strike';
-  const match = ATTACK_NOUNS.exec(text);
-  if (!match) return null;
-  const noun = match[0].toLowerCase();
-  return noun === 'weapon' ? null : noun;
+  const nouns = [...text.matchAll(new RegExp(ATTACK_NOUNS, 'gi'))].map((m) => m[0].toLowerCase());
+  // "I fire a bolt from my light crossbow": the weapon, not what it shoots (#2236).
+  const noun = nouns.find((word) => word !== 'bolt' && word !== 'arrow') ?? nouns[0];
+  return !noun || noun === 'weapon' ? null : noun;
 }
 
 export type ProseAttackInference = {
@@ -155,7 +155,10 @@ function nearestOf(
 }
 
 /** The player named no creature ("I finish it off"): the nearest hostile on the board. */
-function nearestHostile(digest: TacticalDigest, actor: DigestEntity): DigestEntity | 'tie' | null {
+export function nearestHostile(
+  digest: TacticalDigest,
+  actor: DigestEntity,
+): DigestEntity | 'tie' | null {
   const hostiles = [...actor.relations.keys()]
     .map((id) => digest.entities.get(id))
     .filter((entity): entity is DigestEntity => !!entity);
