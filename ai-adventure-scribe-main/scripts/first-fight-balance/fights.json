@@ -1,0 +1,93 @@
+{
+  "abyssal-descent": {
+    "difficulty": "hard",
+    "fights": [["Cave Fishers"], ["The Chiropteran Hulk"], ["The Light-Eater"]]
+  },
+  "academy-of-arcane-gastronomy": {
+    "difficulty": "medium",
+    "fights": [
+      ["Flavor-Elemental (Corrupted)"],
+      ["Sugar-Golem"],
+      ["Sour Knight", "The Bitter End Mercenary"]
+    ]
+  },
+  "curse-of-the-jersey-devil": {
+    "difficulty": "medium",
+    "fights": [
+      ["Feral Bog Hound"],
+      ["Devil's Blood Hound"],
+      ["Young Jersey Devil"],
+      ["The Jersey Devil"]
+    ]
+  },
+  "happily-ever-after": {
+    "difficulty": "medium",
+    "fights": [["Static Knight"], ["Gladling"], ["Fine Print Swarm"]]
+  },
+  "noon-tithe": {
+    "difficulty": "medium",
+    "fights": [["Red Hand Rider"], ["Red Hand Bruiser"], ["Dust Wraith"], ["The Schoolmaster"]]
+  },
+  "tales-of-the-fine-print": {
+    "difficulty": "medium",
+    "fights": [["Gingerbread Guard"], ["Petty Consequence"], ["Sweet Tooth", "Receipt"]]
+  },
+  "the-counterpoise": { "difficulty": "medium", "fights": [["Cog-Guard"], ["Perfect Pupil"]] },
+  "the-eternal-feast": {
+    "difficulty": "medium",
+    "fights": [["Swarm of Rats"], ["Magmin"], ["Freezer Burn Elemental"], ["Dragon Goldscale"]]
+  },
+  "the-gardeners-heir": {
+    "difficulty": "medium",
+    "fights": [["Glass-Hide Ape"], ["Breaks-Branches"], ["Glass Prowler"]]
+  },
+  "the-held-rest": {
+    "difficulty": "medium",
+    "fights": [["Notation Constable"], ["Hush-Moth"], ["Folio Warden"]]
+  },
+  "the-last-bout": {
+    "difficulty": "medium",
+    "fights": [["Glory Hound"], ["Ledger Brute"], ["Sparring Dummy"]]
+  },
+  "the-last-toll": {
+    "difficulty": "medium",
+    "fights": [["Sorrow-Wisp"], ["Memory-Thief"], ["Wall-Servant"]]
+  },
+  "the-last-true-blue": {
+    "difficulty": "medium",
+    "fights": [["Pall-Walker"], ["Gilt Chorister"], ["Living Mural"]]
+  },
+  "the-long-lullaby": {
+    "difficulty": "medium",
+    "fights": [["Porcelain Nurse"], ["Lullaby Moth Swarm"], ["The Wax Mother", "Wax Effigy"]]
+  },
+  "the-low-dark": {
+    "difficulty": "medium",
+    "fights": [["Gilded Husk"], ["Harbor Marine"], ["Choir Wraith"]]
+  },
+  "the-singing-seal": { "difficulty": "medium", "fights": [["Echo-Bat"], ["Rift Hand"]] },
+  "the-sown-field": {
+    "difficulty": "medium",
+    "fights": [["Sown Sprout"], ["Spring Serpent"], ["Spear-Sworn"]]
+  },
+  "the-sown-sea": {
+    "difficulty": "medium",
+    "fights": [
+      ["Sown Oarsman"],
+      ["Sown Oarsman", "Furrow Deckhand"],
+      ["Thoas the Bosun", "Furrow Deckhand"]
+    ]
+  },
+  "the-thirteenth-note": {
+    "difficulty": "medium",
+    "fights": [["Static Leech"], ["Folio Warden"], ["Glass Sentinel"]]
+  },
+  "twelve-bells": {
+    "difficulty": "medium",
+    "fights": [["Hollow Warden"], ["Chrono-Hound"], ["Time-Tick Swarm"]]
+  },
+  "weeping-mortar": {
+    "difficulty": "medium",
+    "fights": [["Rubble Sentinel"], ["Dust Jackal"], ["Rust Mite Swarm"]]
+  }
+}

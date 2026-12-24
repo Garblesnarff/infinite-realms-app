@@ -101,6 +101,21 @@ describe('MessageList failed-send wiring (#88)', () => {
     expect(mockContext.sendMessage).not.toHaveBeenCalled();
   });
 
+  it('sends the text itself when the turn retry only asked for a telling (#2160)', async () => {
+    const onRetryTurn = vi.fn().mockResolvedValue(true);
+    const onSendFullMessage = vi.fn().mockResolvedValue(undefined);
+    render(<MessageList onRetryTurn={onRetryTurn} onSendFullMessage={onSendFullMessage} />);
+    const onRetryFailed = (captured as Record<string, unknown>).onRetryFailed as (
+      message: ChatMessage,
+    ) => Promise<void>;
+
+    await act(async () => {
+      await onRetryFailed(failedMessage);
+    });
+
+    expect(onSendFullMessage).toHaveBeenCalledWith('I retreat.');
+  });
+
   it('falls back to the full-message send, then to a plain send with the flag stripped', async () => {
     const onSendFullMessage = vi.fn().mockResolvedValue(undefined);
     render(<MessageList onSendFullMessage={onSendFullMessage} />);

@@ -29,6 +29,7 @@ import { useCombat } from '@/contexts/CombatContext';
 import { SILENT_PLAYER_TURN_NOTE } from '@/hooks/ai/silent-player-turn';
 import logger from '@/lib/logger';
 import { AIService } from '@/services/ai-service';
+import { ownsEngineLinesPreview } from '@/services/combat/engine-lines-preview';
 import { setPlayerRollHost } from '@/services/combat/player-roll-bridge';
 import { userDataApi } from '@/services/user-data-api';
 
@@ -452,9 +453,12 @@ describe('useAIResponse: ordinary in-combat turns show their engine lines (#2386
       } as any);
 
     const shown: LocalNotice[] = [];
+    const ownsPreview: boolean[] = [];
     const response = await play((notice) => {
       order.push(`line: ${notice.text}`);
       shown.push(notice);
+      // The key the step announced its preview with reaches the notice (#144).
+      ownsPreview.push(ownsEngineLinesPreview(notice.engineBlocks));
     });
 
     // Combat ended inside the engine call, so the check is a post-combat one: the popup opens.
@@ -465,8 +469,10 @@ describe('useAIResponse: ordinary in-combat turns show their engine lines (#2386
         text: KILL_LINE,
         persist: true,
         cards: [expect.objectContaining({ kind: 'attack', line: KILL_LINE })],
+        engineBlocks: [expect.objectContaining({ lines: [KILL_LINE] })],
       },
     ]);
+    expect(ownsPreview).toEqual([true]);
     expect(response.text).not.toContain(KILL_LINE);
     expect(response.context?.combatEngineBlocks).toBeUndefined();
     expect(response.context?.combatEnded).toBe(true);

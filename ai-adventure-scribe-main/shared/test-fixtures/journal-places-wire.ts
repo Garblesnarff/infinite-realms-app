@@ -18,6 +18,8 @@ export const JOURNAL_PLACES_WIRE = {
       type: 'location' as const,
       content: 'Old Leeds Manor, a collapsed shell of a house at the end of the lane.',
       createdAt: '2026-12-21T03:47:15.000Z',
+      // Filed under the map's name, "The" or not.
+      entry: { key: 'the-old-leeds-manor', name: 'The Old Leeds Manor' },
     },
   ],
   places: [
@@ -32,4 +34,5 @@ export const JOURNAL_PLACES_WIRE = {
       visitedAt: '2026-12-21T03:55:00.000Z',
     },
   ],
+  people: [] as Array<{ key: string; name: string }>,
 };

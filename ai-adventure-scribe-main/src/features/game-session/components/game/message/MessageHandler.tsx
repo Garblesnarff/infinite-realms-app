@@ -54,7 +54,7 @@ interface MessageHandlerProps {
     retryInFlight: boolean;
     /** #2048: the saved-reply reads for a failed turn are running; the UI hides Retry. */
     savedReplyReading: boolean;
-    onRetry: (input: string) => Promise<void>;
+    onRetry: (input: string) => Promise<boolean | void>;
     combatTurnUiState: CombatTurnUiState;
     onResumeTurn: () => Promise<void>;
     /** #2456: handled terminal death state; when set, the UI renders the death screen. */

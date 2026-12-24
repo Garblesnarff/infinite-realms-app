@@ -1342,6 +1342,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         let gateKeptPending = false;
         // #1595: set when the gate suppressed a fight the player declined.
         let declinedCombatants: string[] = [];
+        let declinedActorKey = '';
         result = await applyCombatEntryGate({
           result,
           userId,
@@ -1358,8 +1359,9 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           // refusal strips the handoff, and that turn must not occupy the slot.
           // The declared-attack hold confirms before this route runs; storing
           // there would drop the generate that follows.
-          onDeclinedSuppressed: (names) => {
+          onDeclinedSuppressed: (names, actorKey) => {
             declinedCombatants = names;
+            declinedActorKey = actorKey;
           },
           holdPending: async (pending) => {
             const holdSessionId = combatEntry?.sessionId;
@@ -2036,16 +2038,30 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           !storyEffectsClosed
         ) {
           try {
-            const { namesOtherListedPlace } =
+            const { namesOtherListedPlace, namesUnlistedPlace } =
               await import('../../services/story-map/story-map-missing-place.js');
+            const narration = typeof envelope.text === 'string' ? envelope.text : '';
+            // The extra map read has its own catch, so a failure there keeps the count.
+            let unlisted: boolean | null = false;
+            if (castSessionId) {
+              try {
+                const { loadMapPlaceNames } =
+                  await import('../../services/story-map/story-map-service.js');
+                unlisted = namesUnlistedPlace(
+                  storyMapDirective,
+                  narration,
+                  await loadMapPlaceNames(castSessionId, user!.userId),
+                );
+              } catch {
+                unlisted = null;
+              }
+            }
             logger.info({
               msg: 'DM_STORY_MAP_PLACE_MISSING',
               sessionId: castSessionId ?? null,
               rollRequested,
-              namesOtherPlace: namesOtherListedPlace(
-                storyMapDirective,
-                typeof envelope.text === 'string' ? envelope.text : '',
-              ),
+              namesOtherPlace: namesOtherListedPlace(storyMapDirective, narration),
+              namesUnlistedPlace: unlisted,
             });
           } catch (error) {
             logger.warn({
@@ -2571,7 +2587,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           await postDeclinedCombatLine({
             sessionId: dmSessionId,
             userId,
-            replyId: dmReply.messageId,
+            actorKey: declinedActorKey,
             combatantNames: declinedCombatants,
           });
         }

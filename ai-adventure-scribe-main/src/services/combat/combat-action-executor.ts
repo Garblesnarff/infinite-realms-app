@@ -106,6 +106,8 @@ export interface StructuredCombatAction {
   reckless?: boolean;
   /** #1233: a Metamagic option armed for this cast; the server checks it and spends the points. */
   metamagic?: string;
+  /** The id the server stores a death save under, so a repeat post cannot roll twice (#2178). */
+  action_id?: string;
   x?: number;
   y?: number;
 }
@@ -577,7 +579,12 @@ export async function executeStructuredCombatActionWithBoundary(
   } else if (action.action_type === 'death_save') {
     result = await executeAuthoritativeCombatIntent(
       encounterId,
-      { type: 'death_save', actorId: action.actor_id, d20: providedD20 },
+      {
+        type: 'death_save',
+        actorId: action.actor_id,
+        ...(action.action_id ? { actionId: action.action_id } : {}),
+        d20: providedD20,
+      },
       'dm',
       dmStartedAt,
       origin,
