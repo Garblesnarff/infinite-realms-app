@@ -91,7 +91,7 @@ import {
   isUnarmedWeaponClaim,
   UNARMED_STRIKE,
 } from './weapon-catalog.js';
-import { groundRequestedWeapon, type GroundedWeapon } from './weapon-grounding.js';
+import { groundRequestedWeapon, nameLooseWeapon, type GroundedWeapon } from './weapon-grounding.js';
 import {
   describeDamageAtZeroHp,
   describeInstantDeath,
@@ -1044,6 +1044,20 @@ export function refuseUngroundedPlayerWeapon(
   }
 }
 
+/** How far a character's target is, for the weapon of an attack that names none (#2236). */
+async function defaultWeaponDistance(
+  sessionId: string,
+  actor: { id: string; characterId?: string | null },
+  intent: { targetId: string; weaponId?: string; offHand?: boolean },
+): Promise<number | undefined> {
+  // A creature's attacks keep the order of its stat block; an off-hand swing has its own check.
+  if (intent.weaponId || intent.offHand || !actor.characterId) return undefined;
+  const map = await loadActiveTacticalMap(sessionId);
+  const attacker = map?.entities.find((entity) => entity.id === actor.id);
+  const target = map?.entities.find((entity) => entity.id === intent.targetId);
+  return attacker && target ? getDistance(attacker, target) : undefined;
+}
+
 function refuseMissingAmmunition(
   requested: string | null | undefined,
   carried: WeaponRuleProfile[],
@@ -1100,8 +1114,14 @@ export async function proposeCombatAttack(
   const targetLabel = await participantLabel(encounterId, resolvedAttack.targetId, userId);
   const equipped = await listEquippedWeaponProfiles(actor);
   const carried = await listCarriedWeaponProfiles(actor);
-  refuseMissingAmmunition(resolvedAttack.weaponId, carried);
-  const grounding = groundRequestedWeapon(resolvedAttack.weaponId, equipped, carried);
+  const claimedWeapon = nameLooseWeapon(resolvedAttack.weaponId, equipped);
+  refuseMissingAmmunition(claimedWeapon, carried);
+  const grounding = groundRequestedWeapon(
+    claimedWeapon,
+    equipped,
+    carried,
+    await defaultWeaponDistance(encounter.sessionId, actor, resolvedAttack),
+  );
   // #260 / RG-014: refuse a player-sourced intent that names a weapon the sheet does
   // not back (see refuseUngroundedPlayerWeapon). DM narration is never refused: a DM
   // naming an unowned weapon takes the ungrounded substitute path below, and a
@@ -1636,8 +1656,14 @@ export async function executeCombatIntent(
       // walked into melee to fire an arrow, or reach-refused for a sword she was holding.
       const equipped = await listEquippedWeaponProfiles(actor);
       const carried = await listCarriedWeaponProfiles(actor);
-      refuseMissingAmmunition(intent.weaponId, carried);
-      const grounding = groundRequestedWeapon(intent.weaponId, equipped, carried);
+      const claimedWeapon = nameLooseWeapon(intent.weaponId, equipped);
+      refuseMissingAmmunition(claimedWeapon, carried);
+      const grounding = groundRequestedWeapon(
+        claimedWeapon,
+        equipped,
+        carried,
+        await defaultWeaponDistance(encounter.sessionId, actor, intent),
+      );
       // #260 / RG-014: refuse a player-sourced intent that names a weapon the sheet
       // does not back (see refuseUngroundedPlayerWeapon); DM narration keeps the
       // ungrounded substitute path below so a fight is never stopped by a weapon name.

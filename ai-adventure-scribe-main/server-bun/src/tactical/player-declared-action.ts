@@ -1,13 +1,20 @@
 import { collectEntityMentions } from './attack-pair.js';
 import { parseTacticalDigest } from './digest-parse.js';
 import { narratedCastInsteadOfWeaponAttack } from './narrated-player-cast.js';
-import { readPlayerAttack, WEAPON_NOUN } from './player-attack-input.js';
+import {
+  playerOwnWeapon,
+  readPlayerAttack,
+  strikesOnlyAPronoun,
+  WEAPON_NOUN,
+} from './player-attack-input.js';
+import { nearestHostile, weaponIdFromProse } from './prose-attack-intent.js';
 import {
   contradictsEngineOutcome,
   spliceContradictingSentences,
 } from '../../../shared/narration-harm.js';
 import { findPlayerCombatSpellInText } from '../data/spellData.js';
 
+import type { DigestEntity, TacticalDigest } from './digest-parse.js';
 import type { DMCombatAction, DMResponse } from '../services/dm/dm-response-schema.js';
 
 /** An unrolled attack has not hit, missed, or dealt damage (#612). */
@@ -39,6 +46,60 @@ function withoutUnrolledAttackVerdict(text: string, description: string): string
     .filter((sentence) => sentence.length > 0 && !UNROLLED_HIT.test(sentence));
   const joined = kept.join(' ').trim();
   return joined.length > 0 ? joined : UNROLLED_ATTACK_FALLBACK;
+}
+
+/**
+ * The creature a pronoun means (#2236): the nearest hostile, when it is the only one or the reply
+ * aims its own attack at it too. The narration alone never picks a target for a player (#823), so
+ * anything less sure still asks: another creature in the player's words, or a reply that aims at one.
+ */
+function hostilePointedAt(
+  response: DMResponse,
+  digest: TacticalDigest,
+  actor: DigestEntity,
+  playerInput: string,
+): DigestEntity | null {
+  if (!strikesOnlyAPronoun(playerInput)) return null;
+  const nearest = nearestHostile(digest, actor);
+  if (!nearest || nearest === 'tie') return null;
+  const namesAnother = (text: string): boolean =>
+    collectEntityMentions(digest, text).some(
+      (mention) => !mention.ids.includes(nearest.id) && !mention.ids.includes(actor.id),
+    );
+  if (namesAnother(playerInput)) return null;
+  const aimedAt = response.combat_actions.flatMap((action) =>
+    action.actor_id === actor.id && 'target_ids' in action ? action.target_ids : [],
+  );
+  const aimsElsewhere =
+    aimedAt.some((id) => id !== nearest.id) ||
+    response.roll_requests.some(
+      (request) => request.type === 'attack' && namesAnother(request.purpose),
+    );
+  if (aimsElsewhere) return null;
+  return actor.relations.size === 1 || aimedAt.includes(nearest.id) ? nearest : null;
+}
+
+/** The reply's own attack, struck with the weapon the player named (#2236). Its target stays. */
+function withPlayerOwnWeapon(
+  response: DMResponse,
+  actor: DigestEntity,
+  playerInput: string,
+): { response: DMResponse; awaitingTarget: boolean } | null {
+  const weapon = playerOwnWeapon(playerInput);
+  const isPlayerAttack = (action: DMCombatAction): boolean =>
+    action.actor_id === actor.id && action.action_type === 'attack';
+  if (!weapon || !response.combat_actions.some(isPlayerAttack)) return null;
+  // An attack roll request beside it still needs the legacy translation.
+  if (response.roll_requests.some((request) => request.type === 'attack')) return null;
+  return {
+    response: {
+      ...response,
+      combat_actions: response.combat_actions.map((action) =>
+        isPlayerAttack(action) ? ({ ...action, weapon_id: weapon } as DMCombatAction) : action,
+      ),
+    },
+    awaitingTarget: false,
+  };
 }
 
 function requestPlayerAim(response: DMResponse): { response: DMResponse; awaitingTarget: boolean } {
@@ -74,7 +135,10 @@ export function groundPlayerDeclaredAction(
   // A cast the engine cannot resolve must not keep the model's weapon attack (#1171).
   // A swing declared beside it still owns the turn: `read.declared` is already true.
   if (!read.declared) {
-    return narratedCastInsteadOfWeaponAttack(response, digest, actor, playerInput);
+    return (
+      narratedCastInsteadOfWeaponAttack(response, digest, actor, playerInput) ??
+      withPlayerOwnWeapon(response, actor, playerInput)
+    );
   }
   const spell = findPlayerCombatSpellInText(read.source);
   const targets = [
@@ -84,30 +148,29 @@ export function groundPlayerDeclaredAction(
         .filter((id) => actor.relations.has(id)),
     ),
   ];
-  const target = targets.length === 1 ? digest.entities.get(targets[0]) : null;
+  const namedTarget = targets.length === 1 ? digest.entities.get(targets[0]) : null;
   const modelDeclaredAttack =
     response.combat_actions.some(
       (a) =>
         a.actor_id === actor.id && (a.action_type === 'attack' || a.action_type === 'cast_spell'),
     ) || response.roll_requests.some((r) => r.type === 'attack');
+  const target =
+    namedTarget ??
+    (!spell && targets.length === 0 && modelDeclaredAttack
+      ? hostilePointedAt(response, digest, actor, playerInput)
+      : null);
   if (!spell) {
-    const weapon = new RegExp(`\\b(?:${WEAPON_NOUN})\\b`, 'i').exec(read.source)?.[0];
     // No named target: keep today's split. A model attack asks who to aim at. A model
     // that declared nothing falls through to the prose floor, which may take the nearest hostile.
     if (!target) {
       if (!modelDeclaredAttack) return null;
       return requestPlayerAim(response);
     }
-    const unarmed = /\b(?:punch\w*|kick\w*|unarmed(?: strike)?|fists?)\b/i.test(read.source);
     const action: DMCombatAction = {
       actor_id: actor.id,
       action_type: 'attack',
       target_ids: [target.id],
-      weapon_id: unarmed
-        ? 'unarmed-strike'
-        : weapon?.toLowerCase() === 'weapon'
-          ? null
-          : (weapon?.toLowerCase() ?? null),
+      weapon_id: weaponIdFromProse(read.source),
       spell_id: null,
       slot_level: null,
       movement_feet: 0,
