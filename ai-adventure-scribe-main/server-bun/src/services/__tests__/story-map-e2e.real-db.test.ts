@@ -643,7 +643,24 @@ describeWithDb('#2018 a new Jersey Devil game shows its start place on turn 1', 
           and(eq(storyMapProgress.characterId, nextHero), eq(storyMapProgress.state, 'visited')),
         );
       expect(row?.placeKey).toBe('the-sawyer-inn');
+
+      // A game that already has a visited row keeps its place when the node names another one.
+      await database
+        .update(campaignChunks)
+        .set({ content: '**Barrens Blood**\n\nThe party meets at The Old Leeds Manor.' })
+        .where(eq(campaignChunks.campaignId, starterId));
+      await opening('nowhere-at-all');
+      expect(prompts.at(-1)).toContain("The hero is at the-sawyer-inn (The Sawyer's Inn).");
+      expect(prompts.at(-1)).not.toContain('The opening scene is set at');
+      const after = await database
+        .select({ placeKey: storyMapProgress.placeKey })
+        .from(storyMapProgress)
+        .where(
+          and(eq(storyMapProgress.characterId, nextHero), eq(storyMapProgress.state, 'visited')),
+        );
+      expect(after.map((entry) => entry.placeKey)).toEqual(['the-sawyer-inn']);
     } finally {
+      await database.delete(campaignChunks).where(eq(campaignChunks.campaignId, starterId));
       await database.delete(storyMapProgress).where(eq(storyMapProgress.characterId, nextHero));
       await database.delete(gameSessions).where(eq(gameSessions.characterId, nextHero));
       await database.delete(characters).where(eq(characters.id, nextHero));
