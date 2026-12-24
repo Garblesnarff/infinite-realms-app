@@ -8,6 +8,7 @@ import { useImageGeneration } from './message-list/useImageGeneration';
 import { useScrollBehavior } from './message-list/useScrollBehavior';
 
 import type { CampaignContext as ImageCampaignContext } from './message-list/buildSceneImageRequest';
+import type { UntoldTurn } from '@/services/combat/untold-turn';
 import type { ChatMessage } from '@/types/game';
 
 import { useCampaignAssetsContext } from '@/contexts/CampaignAssetsContext';
@@ -77,12 +78,22 @@ export interface CombatEndTurnContext {
   intent: 'combat_end_turn';
 }
 
+/**
+ * The DM's telling of a turn the engine resolved and the DM did not tell (#2160). The player's
+ * message and the engine's result are on screen already, so nothing is sent again but the request.
+ */
+export interface RetellCombatTurnContext {
+  intent: 'retell_combat_turn';
+  turn: UntoldTurn;
+}
+
 export type MessageSendContext =
   | DiceRollContext
   | SpellCastContext
   | ResumeUnansweredTurnContext
   | DeathSaveTurnContext
-  | CombatEndTurnContext;
+  | CombatEndTurnContext
+  | RetellCombatTurnContext;
 
 interface MessageListProps {
   retryInFlight?: boolean;
@@ -90,7 +101,7 @@ interface MessageListProps {
   timedOutWithPendingEntry?: boolean;
   onSendFullMessage?: (message: string, context?: MessageSendContext) => Promise<void>;
   /** #88: re-run a failed turn (the composer banner's retry action). */
-  onRetryTurn?: (input: string) => void | Promise<void>;
+  onRetryTurn?: (input: string) => void | Promise<boolean | void>;
   /** #88: the DM is composing; the container shows the writing row. */
   isDmWriting?: boolean;
   sessionId?: string;
@@ -169,7 +180,8 @@ export const MessageList: React.FC<MessageListProps> = React.memo(
       async (message: ChatMessage) => {
         clearFailedSend?.(message);
         if (onRetryTurn) {
-          await onRetryTurn(message.text);
+          const textNotSent = await onRetryTurn(message.text);
+          if (textNotSent) await onSendFullMessage?.(message.text);
         } else if (onSendFullMessage) {
           await onSendFullMessage(message.text);
         } else {
