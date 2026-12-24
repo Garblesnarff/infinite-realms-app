@@ -28,7 +28,12 @@ it('#2261: a typed "I quicken my fire bolt" sends the option to the intent route
         movement_feet: 0,
       },
     ],
-    { message: 'I quicken my fire bolt', known: ['quickened'], isPlayer: () => true },
+    {
+      message: 'I quicken my fire bolt',
+      known: ['quickened'],
+      heroCharacterId: 'char-1',
+      participants: [{ id: 'hero-1', characterId: 'char-1' }],
+    },
   );
   await executeStructuredCombatActionWithBoundary('encounter-1', action, 15, undefined, 'typed');
   const post = vi.mocked(fetchWithAuth).mock.calls.find(([url]) => url.endsWith('/intent'));

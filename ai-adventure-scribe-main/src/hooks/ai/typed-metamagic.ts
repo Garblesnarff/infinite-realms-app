@@ -1,118 +1,58 @@
 import { ENGINE_METAMAGIC_IDS, type EngineMetamagicId } from '../../../shared/metamagic-options';
 
-/**
- * The Metamagic option that a player typed for a spell (#2261): "I quicken my fire bolt", "I cast an
- * empowered burning hands", "I cast fire bolt with Quickened Spell". Point costs are real, so only
- * the hero's own cast counts: no question, no "not", no quoted speech, no other creature's spell.
- * The words are read one by one. No regular expression looks for a sentence here.
- */
 const VERBS = new Map<string, EngineMetamagicId>([
   ['quicken', 'quickened'],
   ['empower', 'empowered'],
   ['heighten', 'heightened'],
 ]);
-const NAMES = new Map<string, EngineMetamagicId>(ENGINE_METAMAGIC_IDS.map((id) => [id, id]));
-/** Words that may stand between the option and the spell, or between the verb and the option. */
-const FILLER = new Set([
-  'my',
-  'the',
-  'a',
-  'an',
-  'another',
-  'metamagic',
-  'spell',
-  'cantrip',
-  'version',
-  'of',
-]);
-const CAST = new Set('cast use throw hurl launch shoot fire unleash'.split(' '));
-/** Words that may stand between "I" and the verb, or before a command. */
-const LEAD = new Set(
-  ', and then now will want like to quickly try going gonna so ok okay yes'.split(' '),
-);
-const JOINS = new Set([',', 'and', 'then']);
-const SELF = new Set(['i', "i'll", "i'm", "i'd", 'im']);
-/** Before the option, these say that it does not happen, or only perhaps. */
-const DOUBT = new Set(
-  (
-    "not no never don't dont won't wont can't cant cannot without instead didn't " +
-    'if unless when can could would should may might maybe'
-  ).split(' '),
-);
+const VERB = `(?<option>${[...VERBS.keys()].join('|')})`;
+const NAME = `(?<option>${ENGINE_METAMAGIC_IDS.join('|')})`;
+const ARTICLE = '(?:my |the |an? )?';
+const TARGET = '(?: (?:at|on|against|towards?) (.+?))?';
+/** No declaration of one cast is longer. */
+const MAX_LENGTH = 160;
 
-const wordsOf = (text: string): string[] => text.toLowerCase().match(/[a-z']+|,/g) ?? [];
+const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
-/** Steps back over filler words, from the word before `index`. */
-const beforeFiller = (words: readonly string[], index: number): number => {
-  let at = index - 1;
-  while (at >= 0 && FILLER.has(words[at])) at -= 1;
-  return at;
-};
-
-/** Whether the verb at `index` is the hero's: "I <verb>", "I ..., and <verb>", or a command. */
-const isOwnVerb = (words: readonly string[], index: number): boolean => {
-  let at = index - 1;
-  let joined = false;
-  while (at >= 0 && LEAD.has(words[at])) {
-    joined ||= JOINS.has(words[at]);
-    at -= 1;
-  }
-  if (at < 0 || SELF.has(words[at])) return true;
-  const self = joined ? words.findIndex((word) => SELF.has(word)) : -1;
-  return self >= 0 && self < at;
-};
-
-/** The options that one sentence puts on the spell. */
-function optionsIn(words: readonly string[], spell: readonly string[]): EngineMetamagicId[] {
-  const found: Array<{ option: EngineMetamagicId; at: number }> = [];
-  const namesSpellAt = (index: number): boolean =>
-    words[index] === spell.join('') ||
-    spell.every((word, offset) => words[index + offset] === word);
-  words.forEach((_, start) => {
-    if (!namesSpellAt(start)) return;
-    const at = beforeFiller(words, start);
-    const word = words[at];
-    // "I quicken my fire bolt"
-    const verbOption = VERBS.get(word);
-    if (verbOption && isOwnVerb(words, at)) found.push({ option: verbOption, at });
-    // "I cast an empowered burning hands"
-    const nameOption = NAMES.get(word);
-    if (nameOption) {
-      const verb = beforeFiller(words, at);
-      if (CAST.has(words[verb]) && isOwnVerb(words, verb)) found.push({ option: nameOption, at });
-    }
+/** "the goblin", "Goblin Archer", "it": words that name a creature of the fight and say nothing else. */
+const isTarget = (phrase: string, creatures: readonly string[]): boolean => {
+  const words = wordsOf(phrase.replace(/^(?:the|that|this|an?) /, ''));
+  if (/^(?:him|her|it|them)$/.test(words.join(' '))) return true;
+  return creatures.some((creature) => {
+    const name = wordsOf(creature);
+    return words.every((word) => name.includes(word) || name.includes(word.replace(/s$/, '')));
   });
-  // "I cast fire bolt with Quickened Spell"
-  if (
-    words.some((_, index) => namesSpellAt(index)) &&
-    words.some((word, index) => CAST.has(word) && isOwnVerb(words, index))
-  ) {
-    words.forEach((word, at) => {
-      const option = NAMES.get(word);
-      if (!option || words[at + 1] !== 'spell') return;
-      if (['with', 'using', 'use', 'as'].includes(words[beforeFiller(words, at)])) {
-        found.push({ option, at });
-      }
-    });
-  }
-  const doubt = words.findIndex((word) => DOUBT.has(word));
-  return found.filter(({ at }) => doubt < 0 || at < doubt).map(({ option }) => option);
-}
+};
 
+/**
+ * The Metamagic option that a player typed for a spell (#2261). It spends sorcery points, so the
+ * whole message has to be one of three forms, with this spell in it and, if there is a target, a
+ * creature of the fight. Any other word means no option: the chip under More is the sure way.
+ */
 export function typedMetamagic(
-  message: string | null | undefined,
+  message: string | undefined,
   spellName: string,
+  creatures: readonly string[],
 ): EngineMetamagicId | null {
-  const spell = wordsOf(spellName);
-  if (!message || spell.length === 0) return null;
-  // Every second piece is quoted speech.
-  const pieces = message.replace(/[‘’]/g, "'").split(/["“”]/);
-  const own = pieces.filter((_, index) => index % 2 === 0).join(' . ');
-  const found = new Set<EngineMetamagicId>();
-  for (const [sentence] of own.matchAll(/[^.!?;\n]+[.!?;\n]?/g)) {
-    if (sentence.endsWith('?')) continue;
-    for (const option of optionsIn(wordsOf(sentence), spell)) found.add(option);
+  const spell = wordsOf(spellName).join('[ -]?');
+  if (!message || !spell || message.length > MAX_LENGTH) return null;
+  const text = message.toLowerCase().replace(/’/g, "'").replace(/\s+/g, ' ').trim();
+  const forms = [
+    // "I quicken my fire bolt"
+    `${VERB} ${ARTICLE}${spell}${TARGET}`,
+    // "I cast a quickened fire bolt"
+    `cast ${ARTICLE}${NAME} ${spell}${TARGET}`,
+    // "I cast fire bolt with Quickened Spell"
+    `cast ${ARTICLE}${spell}${TARGET} (?:with|using) (?:my )?${NAME} spell${TARGET}`,
+  ];
+  for (const form of forms) {
+    const match = new RegExp(`^i(?:'ll| will)? ${form}[.!]{0,3}$`).exec(text);
+    const option = match?.groups?.option;
+    if (!match || !option) continue;
+    const targets = match.slice(1).filter((group) => group && group !== option);
+    if (targets.some((target) => /[^\p{L}\p{N} '-]/u.test(target))) return null;
+    if (!targets.every((target) => isTarget(target, creatures))) return null;
+    return VERBS.get(option) ?? (option as EngineMetamagicId);
   }
-  // One cast takes one option here, so two named options carry none.
-  return found.size === 1 ? [...found][0] : null;
+  return null;
 }

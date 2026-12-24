@@ -40,19 +40,29 @@ vi.mock('@/services/user-data-api', () => ({
 
 const HERO = '1bc3932f-da2d-4525-84e5-77a31a4b3bef';
 const FOE = '779792b2-aef0-4288-be43-19aba2530eba';
+const MERCY = '2f0f6c1e-7c3a-4a53-9a0c-0d8f5b1c2e77';
 const ENCOUNTER = {
   id: 'encounter-1',
   phase: 'active',
   currentRound: 1,
   participants: [
-    { id: HERO, name: 'Vex', participantType: 'player', turnOrder: 1, position: { x: 2, y: 4 } },
+    {
+      id: HERO,
+      name: 'Vex',
+      characterId: 'char-1',
+      participantType: 'player',
+      turnOrder: 1,
+      position: { x: 2, y: 4 },
+    },
+    // A companion is a 'player' participant too, with another character.
+    { id: MERCY, name: 'Mercy', characterId: 'char-2', participantType: 'player', turnOrder: 3 },
     { id: FOE, name: 'Goblin', participantType: 'monster', turnOrder: 2, position: { x: 3, y: 4 } },
   ],
 };
 const cast = (spell_id: string, slot_level: number | null = null, actor_id = HERO) => ({
   actor_id,
   action_type: 'cast_spell',
-  target_ids: [actor_id === HERO ? FOE : HERO],
+  target_ids: [actor_id === FOE ? HERO : FOE],
   weapon_id: null,
   spell_id,
   slot_level,
@@ -148,24 +158,27 @@ describe('typed Metamagic (#2261)', () => {
     expect(sent()).toEqual([['fire-bolt', undefined]]);
   });
 
-  it('goes on the named spell only, and the second spell of the turn still runs', async () => {
-    await play('I quicken my fire bolt, then I cast ray of frost', [
+  it('two spells in one message: neither takes the option', async () => {
+    await play('I cast fire bolt, then cast ray of frost with Quickened Spell', [
       cast('fire-bolt'),
       cast('ray-of-frost'),
     ]);
-    expect(sent()).toEqual([
-      ['fire-bolt', 'quickened'],
-      ['ray-of-frost', undefined],
-    ]);
+    expect(sent().every(([, option]) => option === undefined)).toBe(true);
   });
 
-  it('goes on one cast, and never on the cast of a foe', () => {
-    const actions = [cast('fire-bolt', null, FOE), cast('fire-bolt'), cast('fire-bolt')];
-    const carried = carryTypedMetamagic(actions as StructuredCombatAction[], {
+  const carry = (actions: unknown[], heroCharacterId: unknown = 'char-1') =>
+    carryTypedMetamagic(actions as StructuredCombatAction[], {
       message: 'I quicken my fire bolt',
       known: ['quickened'],
-      isPlayer: (actorId) => actorId === HERO,
-    });
-    expect(carried.map((action) => action.metamagic)).toEqual([undefined, 'quickened', undefined]);
+      heroCharacterId,
+      participants: ENCOUNTER.participants,
+    }).map((action) => action.metamagic);
+
+  it('goes on one cast of the hero, never on a companion or a foe', () => {
+    const casts = [MERCY, 'mercy', FOE, HERO, HERO].map((actor) => cast('fire-bolt', null, actor));
+    expect(carry(casts)).toEqual([undefined, undefined, undefined, 'quickened', undefined]);
+    expect(carry([cast('fire-bolt', null, 'vex')])).toEqual(['quickened']);
+    // Nobody knows which participant is the hero.
+    expect(carry(casts, null).some(Boolean)).toBe(false);
   });
 });
