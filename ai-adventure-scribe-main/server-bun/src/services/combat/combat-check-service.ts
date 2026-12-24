@@ -40,12 +40,12 @@ import { CHECK_CONDITION_SOURCE, grappleOf, grappleSource } from './grapple-sour
 import { isProvoked, nonHostileDisposition } from './npc-turn-runner.js';
 import { recordParleyHold } from './parley-hold.js';
 import { showTargetNumbersForSession } from './session-target-numbers.js';
-import { recordDmTacticalFact } from './tactical-action-service.js';
+import { applyTacticalMapAction, recordDmTacticalFact } from './tactical-action-service.js';
 import { loadActiveTacticalMap } from './tactical-map-store.js';
 import { facingName, rosterEntryForParticipant } from '../../../../shared/engine-display-name';
 import { BusinessLogicError, NotFoundError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
-import { getDistance } from '../../tactical/engine.js';
+import { entityFootprint, getDistance } from '../../tactical/engine.js';
 import { tacticalSizeForParticipant } from '../../tactical/participant-size.js';
 import { ConditionsService } from '../conditions-service.js';
 
@@ -429,6 +429,32 @@ function nextTurnRound(state: CombatState, actorId: string, targetId: string): n
     : state.encounter.currentRound + 1;
 }
 
+/**
+ * A won push moves the token (#2236), so the board and the outcome line say the same. False when a
+ * wall, a creature or the edge of the board is behind the target. With no board, or a creature that
+ * is not on it, there is nothing to contradict and the push stands in words, as before.
+ */
+async function pushOnBoard(sessionId: string, actorId: string, targetId: string): Promise<boolean> {
+  const map = await loadActiveTacticalMap(sessionId);
+  const actor = map?.entities.find((entity) => entity.id === actorId);
+  const target = map?.entities.find((entity) => entity.id === targetId);
+  if (!actor || !target) return true;
+  const cells = entityFootprint(target);
+  // The forced move compares one corner with the origin. For a large target the origin is taken
+  // from its nearest side: a hero due east of an ogre pushes it due west, not to the north-west.
+  const from = (axis: 'x' | 'y'): number =>
+    cells.some((cell) => cell[axis] === actor[axis]) ? target[axis] : actor[axis];
+  const result = await applyTacticalMapAction(sessionId, {
+    action: 'forced_move',
+    target: targetId,
+    mode: 'shove',
+    origin: { x: from('x'), y: from('y') },
+    distance: SHOVE_PUSH_FEET,
+    destination: null,
+  });
+  return result.applied;
+}
+
 async function applyCheckOutcome(params: {
   resolution: ResolvedCombatCheck;
   request: CombatCheckIntentRequest;
@@ -456,8 +482,16 @@ async function applyCheckOutcome(params: {
   switch (resolution.kind) {
     case 'shove': {
       if (request.shoveOutcome === 'push') {
+        const target = labelOf(params.state, targetId);
+        const pushed = await pushOnBoard(
+          params.state.encounter.sessionId,
+          request.actorId,
+          targetId,
+        );
         return {
-          consequence: `${labelOf(params.state, targetId)} is pushed ${SHOVE_PUSH_FEET} feet away from ${labelOf(params.state, request.actorId)}`,
+          consequence: pushed
+            ? `${target} is pushed ${SHOVE_PUSH_FEET} feet away from ${labelOf(params.state, request.actorId)}`
+            : `but ${target} does not move: the space behind it is blocked`,
         };
       }
       return {
@@ -516,6 +550,9 @@ async function applyResolution(params: {
   const { resolution, request, state } = params;
   const { encounterId, actorId, targetId } = request;
 
+  // Read before the outcome is applied: a push moves the token, and a read that fails after it would
+  // hand the action back for a second push.
+  const showTargetNumbers = await showTargetNumbersForSession(state.encounter.sessionId);
   const { conditionApplied, conditionRemoved, consequence } = await applyCheckOutcome({
     resolution,
     request,
@@ -533,7 +570,7 @@ async function applyResolution(params: {
     actorLabel,
     targetLabel,
     ...(parleyDc !== null ? { parleyDc } : {}),
-    showTargetNumbers: await showTargetNumbersForSession(state.encounter.sessionId),
+    showTargetNumbers,
   });
 
   // The fact goes to the DM prompt through the same channel every other engine fact uses, so a
