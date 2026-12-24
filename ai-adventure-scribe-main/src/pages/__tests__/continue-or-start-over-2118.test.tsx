@@ -269,7 +269,7 @@ describe.each(entryPoints)('#2118 continue or start over: $entry', ({ open }) =>
       const backdrop = dialog.previousElementSibling;
       expect(backdrop).toHaveClass('fixed', 'inset-0', 'bg-[rgb(4,7,13)]');
       expect(backdrop).not.toHaveClass('bg-black/80');
-      expect(dialog).toHaveClass('max-h-dvh', 'overflow-y-auto');
+      expect(dialog).toHaveClass('max-h-dvh', 'overflow-y-auto', '[overflow-wrap:anywhere]');
       // A saved game's row wraps; on one line it was wider than the dialog, which cut it.
       for (const row of screen.queryAllByRole('button', { name: /^Bram · / }))
         expect(row).toHaveClass('h-auto', 'whitespace-normal');
