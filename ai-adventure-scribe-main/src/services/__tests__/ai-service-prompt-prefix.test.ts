@@ -94,6 +94,8 @@ interface WireTurn {
   /** `marked` plus the user message, in the order the provider reads them. */
   full: string;
   metrics: Record<string, number>;
+  /** The request's messages, as built. */
+  messages: any[];
 }
 
 const message = (id: string, speakerType: 'player' | 'dm', content: string): ChatMessage => ({
@@ -136,7 +138,7 @@ function toWireTurn(body: any, metrics: Record<string, number>): WireTurn {
     .join('\n');
   expect(system.length).toBeGreaterThan(0);
   const marked = `${JSON.stringify(body.tools)}\n${system}`;
-  return { marked, full: `${marked}\n${user}`, metrics };
+  return { marked, full: `${marked}\n${user}`, metrics, messages: body.messages };
 }
 
 let playCounter = 0;
