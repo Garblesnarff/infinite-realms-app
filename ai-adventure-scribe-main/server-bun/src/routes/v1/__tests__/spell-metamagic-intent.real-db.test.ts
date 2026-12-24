@@ -668,7 +668,7 @@ describeWithDb('Metamagic casts through the real intent route (#1233)', () => {
     expect(response.text).toContain('Heightened Spell needs a spell');
   });
 
-  const burningHands = async (option: string) => {
+  const areaCast = async (option?: string) => {
     const [row] = await realDb()
       .select()
       .from(tacticalMaps)
@@ -681,8 +681,12 @@ describeWithDb('Metamagic casts through the real intent route (#1233)', () => {
         body: JSON.stringify(burningHandsChipAoECast(heroId, { x: foe.x, y: foe.y }, option)),
       }),
     );
-    const text = await response.text();
-    expect(response.status, text).toBe(200);
+    return { status: response.status, text: await response.text() };
+  };
+
+  const burningHands = async (option: string) => {
+    const { status, text } = await areaCast(option);
+    expect(status, text).toBe(200);
     return JSON.parse(text).result.results as Array<Record<string, any>>;
   };
 
@@ -749,5 +753,33 @@ describeWithDb('Metamagic casts through the real intent route (#1233)', () => {
       await db.update(tacticalMaps).set({ state }).where(eq(tacticalMaps.id, row.id));
       await db.delete(combatParticipants).where(inArray(combatParticipants.id, ids));
     }
+  });
+
+  // #2271: the bonus-action spell rule through the area route.
+  test('Quickened Burning Hands, then Burning Hands: the second is refused and spends nothing', async () => {
+    await knows('quickened', 'careful');
+    await turn(3);
+    const first = await areaCast('quickened');
+    expect(first.status, first.text).toBe(200);
+    expect(await points()).toBe(1);
+    expect(await usedSlots(2)).toBe(1);
+    const second = await areaCast();
+    expect(second.status).toBe(422);
+    expect(second.text).toContain('your action can cast only a cantrip');
+    expect(await points()).toBe(1);
+    expect(await usedSlots(2)).toBe(1);
+    expect(await participantFlags()).toMatchObject({ actionUsed: false, bonusActionUsed: true });
+  });
+
+  test('Burning Hands, then a quickened one: the second is refused and spends no point', async () => {
+    await knows('quickened', 'careful');
+    await turn(3);
+    expect((await areaCast()).status).toBe(200);
+    const second = await areaCast('quickened');
+    expect(second.status).toBe(422);
+    expect(second.text).toContain('a bonus-action spell must wait for your next turn');
+    expect(await points()).toBe(3);
+    expect(await usedSlots(2)).toBe(1);
+    expect(await participantFlags()).toMatchObject({ actionUsed: true, bonusActionUsed: false });
   });
 });
