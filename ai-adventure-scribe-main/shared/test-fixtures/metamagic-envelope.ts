@@ -25,3 +25,8 @@ export const metamagicOverCapBody = {
 };
 /** An id that is not one of the eight options. */
 export const metamagicUnknownIdBody = { personality_notes: metamagicEnvelopeJson(['haste']) };
+/** #2261: Careful, which is not in the game, swapped for Empowered, as the sheet saves it. */
+export const metamagicSwappedOptions = ['empowered', 'quickened'];
+export const metamagicSwapBody = {
+  personality_notes: metamagicEnvelopeJson(metamagicSwappedOptions),
+};

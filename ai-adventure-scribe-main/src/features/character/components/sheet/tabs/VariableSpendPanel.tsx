@@ -7,6 +7,7 @@ import {
   METAMAGIC_OPTION_LABELS,
 } from '../../../../../../shared/limited-feature-counts';
 import {
+  ENGINE_METAMAGIC_IDS,
   ENGINE_METAMAGIC_LINES,
   isEngineMetamagic,
   METAMAGIC_OPTION_IDS,
@@ -228,6 +229,62 @@ export const VariableSpendPanel: React.FC<VariableSpendPanelProps> = ({
               </li>
             ))}
           </ul>
+          {onChooseMetamagic &&
+            knownMetamagic
+              .filter((option) => !isEngineMetamagic(option))
+              .map((option) => {
+                const name = METAMAGIC_OPTION_LABELS[option] ?? option;
+                const swap = choice[`swap-${option}`];
+                return (
+                  <div key={option} className="space-y-2">
+                    <p className="text-sm">
+                      You can swap {name} for an option that is in the game. A swap is final.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Select
+                        value={swap ?? ''}
+                        onValueChange={(value) =>
+                          setChoice((prev) => ({ ...prev, [`swap-${option}`]: value }))
+                        }
+                      >
+                        <SelectTrigger
+                          className="h-auto min-h-11 w-full max-w-lg text-left [&>span]:line-clamp-none"
+                          aria-label={`Swap ${name} for`}
+                        >
+                          <SelectValue placeholder="Choose" />
+                        </SelectTrigger>
+                        <SelectContent className="max-w-[calc(100vw-2rem)]">
+                          {ENGINE_METAMAGIC_IDS.filter((id) => !knownMetamagic.includes(id)).map(
+                            (id) => (
+                              <SelectItem
+                                key={id}
+                                value={id}
+                                className="min-h-11 whitespace-normal"
+                              >
+                                {METAMAGIC_OPTION_LABELS[id]}: {ENGINE_METAMAGIC_LINES[id]}
+                              </SelectItem>
+                            ),
+                          )}
+                        </SelectContent>
+                      </Select>
+                      <Button
+                        size="sm"
+                        className="min-h-11"
+                        disabled={!swap || knownMetamagic.includes(swap)}
+                        onClick={() =>
+                          onChooseMetamagic(
+                            METAMAGIC_OPTION_IDS.filter(
+                              (id) => id === swap || (id !== option && knownMetamagic.includes(id)),
+                            ),
+                          )
+                        }
+                      >
+                        Swap
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
           <p className="text-sm text-muted-foreground">
             {knownMetamagic.some(isEngineMetamagic)
               ? 'In a fight, choose an option under More, then cast. The cast pays the points.'

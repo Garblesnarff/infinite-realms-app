@@ -11,6 +11,7 @@ import { trackCombatEvent } from './combat-events.js';
 import { publishCombatState } from './combat-sync-service.js';
 import { sanitizeSceneSpec } from './scene-spec-sanitizer.js';
 import { createTacticalCombatMap } from './tactical-combat-lifecycle.js';
+import { COMBAT_SEATING_CONTEXT } from '../../../../shared/dialogue-order';
 import { combatLogger } from '../../lib/logger.js';
 import { verifySessionOwnership } from '../../routes/v1/combat/helpers.js';
 import { publishHeldReplyAtSeating } from '../dm/dm-reply-persistence.js';
@@ -43,7 +44,11 @@ export const combatEntryGateDeps: CombatEntryGateDeps = {
   trackCombatEvent: (event, properties) =>
     trackCombatEvent(event as Parameters<typeof trackCombatEvent>[0], properties),
   persistSessionMessage: ({ sessionId, userId, speakerType, message }) =>
-    SessionMessageService.addMessage({ sessionId, speakerType, message }, userId),
+    SessionMessageService.addMessage(
+      // The mark keeps the story that opened the fight above this line (#2234).
+      { sessionId, speakerType, message, context: { ...COMBAT_SEATING_CONTEXT } },
+      userId,
+    ),
   // #1416: seating no longer writes the held narration itself. The record
   // module moves it held → ready → persisted under its reserved id, applying
   // the harm gate on the way, and writes the row once.

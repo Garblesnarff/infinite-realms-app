@@ -9,6 +9,7 @@ import {
   flexibleCastingConvertUseBody,
   flexibleCastingCreateUseBody,
 } from '../../../../../../../shared/test-fixtures/feature-use-bodies';
+import { metamagicSwappedOptions } from '../../../../../../../shared/test-fixtures/metamagic-envelope';
 import { VariableSpendPanel } from '../VariableSpendPanel';
 
 import type { CharacterFeatureRow } from '@/services/class-features-api';
@@ -123,6 +124,25 @@ describe('VariableSpendPanel wire bodies (#1233)', () => {
     ]);
     expect(screen.getByText(/In a fight, choose an option under More/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Spend' })).toBeNull();
+  });
+
+  it('#2261: swaps an option that is not in the game for one that is', async () => {
+    const onChooseMetamagic = vi.fn();
+    renderPanel([row('meta-1', 'Sorcerer', 'Metamagic')], undefined, {
+      knownMetamagic: ['quickened', 'careful'],
+      onChooseMetamagic,
+    });
+    // Quickened is in the game, so only Careful has a swap.
+    expect(screen.getAllByRole('combobox')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Swap' })).toBeDisabled();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('combobox', { name: 'Swap Careful Spell for' }));
+    expect(
+      (await screen.findAllByRole('option')).map((option) => option.textContent?.split(':')[0]),
+    ).toEqual(['Distant Spell', 'Empowered Spell', 'Heightened Spell']);
+    await user.click(screen.getByRole('option', { name: /Empowered Spell/ }));
+    await user.click(screen.getByRole('button', { name: 'Swap' }));
+    expect(onChooseMetamagic).toHaveBeenCalledWith(metamagicSwappedOptions);
   });
 
   it('tells a hero with only unbuilt options the truth', () => {
