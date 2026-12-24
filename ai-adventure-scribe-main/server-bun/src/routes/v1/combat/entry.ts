@@ -6,6 +6,7 @@ import { authenticateRequest as defaultAuthenticateRequest } from '../../../lib/
 import { AppError } from '../../../lib/errors.js';
 import { logger } from '../../../lib/logger.js';
 import { loadSessionCampaignMonsterIndex as defaultLoadSessionCampaignMonsterIndex } from '../../../services/combat/combat-entry-campaign-index.js';
+import { postDeclinedCombatLine } from '../../../services/combat/combat-entry-declined-line.js';
 import { combatEntryGateDeps as defaultCombatEntryGateDeps } from '../../../services/combat/combat-entry-gate-deps.js';
 import {
   seatCombatEntry as defaultSeatCombatEntry,
@@ -403,6 +404,7 @@ export function createCombatEntryRoutes({
         // not a decline and records nothing.)
         const stored = await readPendingCombatEntry(params.sessionId);
         await clearPendingCombatEntry(params.sessionId);
+        let declinedLine = false;
         if (stored?.actorKey) {
           // The 409-cleanup DELETE fires after /enter seated the fight;
           // do not record a decline for a hostile the player is now
@@ -426,9 +428,16 @@ export function createCombatEntryRoutes({
               stored.actorKey,
               stored.heldReply?.messageId,
             );
+            declinedLine = await postDeclinedCombatLine({
+              sessionId: params.sessionId,
+              userId: user.userId,
+              actorKey: stored.actorKey,
+              combatantNames: stored.pending.combatants.map((combatant) => combatant.name),
+              atDecline: true,
+            });
           }
         }
-        return { cleared: true };
+        return declinedLine ? { cleared: true, declinedLine } : { cleared: true };
       },
       { params: sessionIdParams },
     );

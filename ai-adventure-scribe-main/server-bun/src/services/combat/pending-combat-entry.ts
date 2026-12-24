@@ -208,21 +208,40 @@ async function readDeclined(sessionId: string): Promise<StoredDeclined> {
   }
 }
 
-async function writeDeclined(sessionId: string, declined: StoredDeclined): Promise<void> {
-  declinedMemory.set(sessionId, declined);
+/**
+ * Change the declined record. The session row is locked from the read to the write, so two "no"s
+ * at one time keep both keys (#2179).
+ */
+async function updateDeclined(
+  sessionId: string,
+  change: (declined: StoredDeclined) => StoredDeclined,
+): Promise<void> {
   touchedSessions.add(sessionId);
-  if (!databaseReachable()) return;
+  const inMemory = (): void => {
+    declinedMemory.set(sessionId, change(declinedFromMemory(sessionId)));
+  };
+  if (!databaseReachable()) return inMemory();
   try {
     const db = await liveDb();
-    await db
-      .update(gameSessions)
-      .set({
-        sessionState: sql`jsonb_set(COALESCE(${gameSessions.sessionState}, '{}'::jsonb), '{combatEntryDeclined}', ${JSON.stringify(declined)}::jsonb, true)`,
-        updatedAt: new Date(),
-      })
-      .where(eq(gameSessions.id, sessionId));
+    await db.transaction(async (tx) => {
+      const [row] = await tx
+        .select({ state: gameSessions.sessionState })
+        .from(gameSessions)
+        .where(eq(gameSessions.id, sessionId))
+        .for('update');
+      const declined = change(parseDeclined(row?.state) ?? { actorKeys: [], declineIds: {} });
+      declinedMemory.set(sessionId, declined);
+      await tx
+        .update(gameSessions)
+        .set({
+          sessionState: sql`jsonb_set(COALESCE(${gameSessions.sessionState}, '{}'::jsonb), '{combatEntryDeclined}', ${JSON.stringify(declined)}::jsonb, true)`,
+          updatedAt: new Date(),
+        })
+        .where(eq(gameSessions.id, sessionId));
+    });
   } catch (error) {
     logger.warn({ msg: 'COMBAT_ENTRY_DECLINED_WRITE_FAILED', sessionId, error });
+    inMemory();
   }
 }
 
@@ -237,12 +256,14 @@ export async function recordCombatEntryDecline(
 ): Promise<void> {
   const key = actorKey.trim();
   if (!key) return;
-  const declined = await readDeclined(sessionId);
-  if (!declined.actorKeys.includes(key)) {
-    declined.actorKeys.push(key);
-    declined.declineIds = { ...declined.declineIds, [key]: randomUUID() };
-  }
-  await writeDeclined(sessionId, declined);
+  await updateDeclined(sessionId, (declined) =>
+    declined.actorKeys.includes(key)
+      ? declined
+      : {
+          actorKeys: [...declined.actorKeys, key],
+          declineIds: { ...declined.declineIds, [key]: randomUUID() },
+        },
+  );
   // #1416: a declined fight's held opening narration is cancelled, so the watchdog never publishes it.
   // A record already ready or persisted is refused by the table, which is the right outcome.
   if (heldMessageId) {
@@ -283,11 +304,10 @@ export async function readCombatEntryDeclineId(
 
 /** #1328: lift the suppression for one actor key (new hostile act, player attack). */
 export async function liftCombatEntryDecline(sessionId: string, actorKey: string): Promise<void> {
-  const declined = await readDeclined(sessionId);
-  await writeDeclined(sessionId, {
+  await updateDeclined(sessionId, (declined) => ({
     ...declined,
     actorKeys: declined.actorKeys.filter((key) => key !== actorKey),
-  });
+  }));
 }
 
 async function broadcastPending(sessionId: string, pending: CombatEntryPending): Promise<void> {

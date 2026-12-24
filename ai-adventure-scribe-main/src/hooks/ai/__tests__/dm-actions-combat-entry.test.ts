@@ -74,6 +74,7 @@ vi.mock('@/services/user-data-api', () => ({
     resolveAoECast: vi.fn().mockResolvedValue({ ok: true }),
     enterCombat: vi.fn(),
     setPendingCombatIntent: vi.fn(),
+    declinePendingCombatEntry: vi.fn(),
     clearPendingCombatIntent: vi.fn(),
     promotePendingCombatIntent: vi.fn(),
   },
@@ -1132,6 +1133,26 @@ describe('handleDmActionsAndTransitions — combat entry (#1907 PR2)', () => {
         persist: true,
       },
     ]);
+  });
+
+  it('says nothing of its own when the server posted the declined line (#2179)', async () => {
+    vi.mocked(requestCombatEntryConfirmation).mockResolvedValue('declined');
+    vi.mocked(userDataApi.declinePendingCombatEntry).mockResolvedValueOnce(
+      new Response(JSON.stringify({ cleared: true, declinedLine: true })),
+    );
+
+    const outcome = await invoke(
+      {
+        combat_transition: 'none',
+        combat_entry_pending: PENDING_ENTRY,
+        text: 'Vance catches your arm before the punch lands.',
+        combat_actions: [PLAYER_ACTION],
+      },
+      vi.fn(),
+    );
+
+    expect(userDataApi.declinePendingCombatEntry).toHaveBeenCalled();
+    expect(outcome.localNotices ?? []).toEqual([]);
   });
 
   // #2530: a roll request that never reaches the player is logged with its type, never its text.
