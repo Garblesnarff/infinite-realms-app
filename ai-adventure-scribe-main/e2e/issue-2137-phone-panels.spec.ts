@@ -187,13 +187,16 @@ for (const { width, height } of phones) {
           px: scale * parseFloat(getComputedStyle(text).fontSize),
         }));
     });
-    // Every name that the map shows at its usual size is still there.
+    // Every place that the hero knows has its name (#2136), and so has each of their zones.
     expect(names.map(({ name }) => name).sort()).toEqual([
+      'Barrow Gate',
       'Greywood',
       'Hollow Hills',
       'Old Toll Bridge',
       'Reedhaven',
+      'Sunken Chapel',
       'The Lowmarsh',
+      "Woodcutters' Camp",
     ]);
     // 12 px, but for the last decimals of the drawing's scale.
     for (const { px } of names) expect(px, JSON.stringify(names)).toBeCloseTo(12, 2);
