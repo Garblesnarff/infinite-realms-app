@@ -63,7 +63,8 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     const app = await importWithRealDb(async () => {
       const { createRequestPipelineApp } = await import('../../../http-pipeline.js');
       const { charactersRoutes } = await import('../characters.js');
-      return createRequestPipelineApp().use(charactersRoutes);
+      const { classFeaturesRoutes } = await import('../class-features.js');
+      return createRequestPipelineApp().use(charactersRoutes).use(classFeaturesRoutes);
     });
     get = (path) => app.handle(new Request(`http://localhost${path}`));
     request = (path, body) =>
@@ -423,6 +424,8 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
       origin?: 'starter' | 'import' | 'custom';
       noCreationFeatures?: boolean;
       storedClass?: string;
+      /** What the player did after the hero was a day old. */
+      later?: (id: string) => Promise<Response>;
       owes: number[];
     };
     const shapes: Shape[] = [
@@ -463,6 +466,31 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
         storedClass: 'rogue ',
         owes: [10],
       },
+      // Two later rows that carry level 4 and are no level-up: the pool that opening a paladin's
+      // sheet writes, and a late subclass pick.
+      {
+        name: 'old paladin at 4, sheet opened',
+        class: 'Paladin',
+        madeAt: 4,
+        origin: 'starter',
+        noCreationFeatures: true,
+        later: (id) => get(`/v1/characters/${id}?include=spell-slots`),
+        owes: [],
+      },
+      {
+        name: 'old fighter at 4, late subclass',
+        class: 'Fighter',
+        madeAt: 4,
+        origin: 'starter',
+        noCreationFeatures: true,
+        later: (id) =>
+          request(`/v1/class-features/characters/${id}/subclass`, {
+            className: 'Fighter',
+            subclassName: 'Champion',
+            level: 4,
+          }),
+        owes: [],
+      },
       // A wizard hero whose level was typed in on the Advancement tab.
       {
         name: 'typed level',
@@ -490,6 +518,15 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
         .update(characters)
         .set({ origin: shape.origin ?? 'custom' })
         .where(eq(characters.id, id));
+      if (shape.later) {
+        const done = await shape.later(id);
+        expect(done.ok, await done.clone().text()).toBe(true);
+        const [row] = await db
+          .select({ level: characterFeatures.acquiredAtLevel })
+          .from(characterFeatures)
+          .where(eq(characterFeatures.characterId, id));
+        expect(row?.level).toBe(shape.madeAt);
+      }
       if (shape.levelledTo) await levelTo(id, shape.levelledTo);
       if (shape.storedClass) {
         await db.update(characters).set({ class: shape.storedClass }).where(eq(characters.id, id));
