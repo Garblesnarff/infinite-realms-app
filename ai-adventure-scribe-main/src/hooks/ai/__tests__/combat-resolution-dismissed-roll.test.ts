@@ -160,7 +160,7 @@ describe('a dismissed engine attack prompt (#2234)', () => {
 
     expect(executeStructuredCombatActionWithBoundary).toHaveBeenCalledWith(
       'encounter-1',
-      UNARMED_STRIKE,
+      { ...UNARMED_STRIKE, action_id: expect.any(String) },
       undefined,
       undefined,
     );
@@ -173,7 +173,7 @@ describe('a dismissed engine attack prompt (#2234)', () => {
 
     expect(executeStructuredCombatActionWithBoundary).toHaveBeenCalledWith(
       'encounter-1',
-      UNARMED_STRIKE,
+      { ...UNARMED_STRIKE, action_id: expect.any(String) },
       15,
       undefined,
     );
@@ -186,7 +186,7 @@ describe('a dismissed engine attack prompt (#2234)', () => {
 
     expect(executeStructuredCombatActionWithBoundary).toHaveBeenCalledWith(
       'encounter-1',
-      UNARMED_STRIKE,
+      { ...UNARMED_STRIKE, action_id: expect.any(String) },
       8,
       [8, 14],
     );

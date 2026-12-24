@@ -42,6 +42,7 @@ import {
   isAoESpellAction,
   slotLevelOf,
 } from '@/services/combat/aoe-combat-action';
+import { isEngineRowReplay, withoutOwnEngineRow } from '@/services/combat/combat-action-boundary';
 import {
   ACTION_MISSING_DESTINATION_REASON,
   ACTION_MISSING_TARGET_REASON,
@@ -399,6 +400,30 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
   const resolvedActions: Array<Record<string, unknown>> = [];
   const engineBlocks: CombatEngineBlock[] = [];
   /**
+   * The result cards of this turn that are in saved rows and not in the reply's own blocks. The
+   * check for an invented strike counts both (#2160).
+   */
+  const savedRowCards: EngineResultCard[] = [];
+  const countedRowIds = new Set<unknown>();
+  const countSavedRows = (result: unknown): void => {
+    if (!result || typeof result !== 'object') return;
+    const { engineRows, npcTurns, results } = result as {
+      engineRows?: unknown;
+      npcTurns?: unknown;
+      results?: unknown;
+    };
+    for (const row of Array.isArray(engineRows) ? engineRows : []) {
+      if (!row || typeof row !== 'object' || countedRowIds.has(row.id ?? row)) continue;
+      countedRowIds.add(row.id ?? row);
+      const cards = (row.context as { engineCards?: unknown } | null)?.engineCards;
+      if (Array.isArray(cards)) savedRowCards.push(...(cards as EngineResultCard[]));
+    }
+    countSavedRows(npcTurns);
+    for (const turn of Array.isArray(results) ? results : []) {
+      countSavedRows((turn as { engineResult?: unknown } | null)?.engineResult);
+    }
+  };
+  /**
    * The actions the engine refused. They produced no roll, no damage, and no state change, so
    * they carry no outcome — and a narration pass that is never told about them writes one
    * anyway. On 2026-08-12 the player punched, the engine refused the action as out of turn, and
@@ -674,6 +699,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
   };
 
   const retainNpcResults = (advanced: AdvanceNpcTurnsResponse): BatchBoundary => {
+    countSavedRows(advanced);
     for (const { transcriptLines: _printedLines, ...result } of advanced.results) {
       resolvedActions.push({ ...result, actorIsPlayer: false });
     }
@@ -809,11 +835,19 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
         declaresKnockout(playerMessage));
     const playerInput =
       readsPlayerWords && isPlayerActor(action.actor_id, participants) ? playerMessage : undefined;
+    // #2160: the server saves the line of the player's own attack or spell with the result, under
+    // this id. A post that is repeated after a timeout then returns that result.
+    const actionId =
+      isPlayerActor(action.actor_id, participants) &&
+      (action.action_type === 'attack' || action.action_type === 'cast_spell')
+        ? crypto.randomUUID()
+        : undefined;
+    const submitted = actionId ? { ...action, action_id: actionId } : action;
     const execution =
       playerInput !== undefined
         ? await executeStructuredCombatActionWithBoundary(
             encounterId,
-            action,
+            submitted,
             playerDie?.d20,
             playerDie?.d20Rolls,
             origin,
@@ -823,7 +857,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
         : signal
           ? await executeStructuredCombatActionWithBoundary(
               encounterId,
-              action,
+              submitted,
               playerDie?.d20,
               playerDie?.d20Rolls,
               origin,
@@ -831,7 +865,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
             )
           : await executeStructuredCombatActionWithBoundary(
               encounterId,
-              action,
+              submitted,
               playerDie?.d20,
               playerDie?.d20Rolls,
               ...(origin ? [origin] : []),
@@ -848,7 +882,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
       encounterAlreadyConcluded = true;
       return 'combat_ended';
     }
-    return settleExecutedAction(action, execution, playerDie?.autoRolled === true);
+    return settleExecutedAction(action, execution, playerDie?.autoRolled === true, actionId);
   };
 
   /**
@@ -971,6 +1005,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
           'dm',
           signal,
         );
+    countSavedRows(turn);
     // The boundary's death saves, wake and ending are in the row the server wrote for it.
     if (combatBoundaryFromResult(turn)) return 'combat_ended';
     const turnState = turn as {
@@ -994,7 +1029,10 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     action: StructuredCombatAction,
     execution: Awaited<ReturnType<typeof executeStructuredCombatActionWithBoundary>>,
     autoRolled: boolean,
+    /** The id the action was sent with, when the server saves its row. */
+    actionId?: string,
   ): Promise<BatchBoundary | null> => {
+    countSavedRows(execution.result);
     if (!isPlayerActor(action.actor_id, participants)) {
       resolvedActions.push({
         action,
@@ -1042,7 +1080,10 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     // The 45 s timer is the stall guard for a dismissed death-save prompt: when it fires the
     // engine rolls the save, and the transcript says so first (strategist decision, #261).
     // The server's own row says it already when there is one.
-    const persistedOwnRow = resultCarriesPersistedPlayerRow(execution.result);
+    const replayed = isEngineRowReplay(execution.result, actionId);
+    const persistedOwnRow = replayed || resultCarriesPersistedPlayerRow(execution.result);
+    // A replay carries no row, so its cards are made from the stored result.
+    if (replayed) savedRowCards.push(...engineParts.map((part) => part.card));
     if (action.action_type === 'death_save' && autoRolled && !persistedOwnRow) {
       appendEngineBlock({
         source: 'player',
@@ -1053,7 +1094,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
         serverSequence: combatSequenceFrom(execution.result),
       });
     }
-    // #570: when the action ended the fight, the server persisted the actor's own
+    // #570, #2160: for an attack or a spell, the server persisted the actor's own
     // engine row (action lines, death-save lines, wake lines and the end line) so
     // the Victory notice could post behind it. Appending the same parts to this
     // reply would print the blow twice; the row is the transcript record.
@@ -1083,7 +1124,9 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     resolvedActions.push({
       action,
       outcomes: execution.outcomes,
-      ...(execution.result !== undefined ? { engineResult: execution.result } : {}),
+      ...(execution.result !== undefined
+        ? { engineResult: withoutOwnEngineRow(execution.result, actionId) }
+        : {}),
       // Carried into the resolution prompt so a die the player did not throw is narrated as
       // such rather than passed off as theirs.
       ...(autoRolled ? { autoRolled: true } : {}),
@@ -1639,11 +1682,11 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
         })
       ).narration;
       if (signal?.aborted) throw new DOMException('The request was aborted.', 'AbortError');
-    } else if (orderedEngineTranscriptLines.length > 0) {
+    } else if (orderedEngineTranscriptLines.length > 0 || resolvedActions.length > 0) {
       // The player's facing name, computed over the same roster the card producers used, so
       // the hit counter can tell the player's HP block from a companion's (#716).
       const engineHits = engineHitsOnPlayer(
-        orderedEngineBlocks.flatMap((b) => b.cards ?? []),
+        [...savedRowCards, ...orderedEngineBlocks.flatMap((b) => b.cards ?? [])],
         playerParticipant ? labelFor(playerParticipant.id) : undefined,
       );
       narration = await gateInventedExtraStrike({

@@ -9,10 +9,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { buildNpcEngineMessage } from '../../../../../../../shared/npc-engine-message';
 import {
   DYING_SCHOLAR_ENCOUNTER,
   DYING_SCHOLAR_PARTICIPANT,
 } from '../../../../../../../shared/test-fixtures/dying-participant-wire';
+import {
+  typedAttackIntentWire,
+  typedSpellIntentWire,
+} from '../../../../../../../shared/test-fixtures/typed-attack-intent';
 import { DyingComposerSlot } from '../../dying/DyingComposerSlot';
 import { DM_TURN_TIMEOUT_MS, useMessageHandlerLogic } from '../use-message-handler-logic';
 
@@ -61,6 +66,7 @@ const h = vi.hoisted(() => {
     generateText: vi.fn(),
     rows: { list: [] as any[] },
     memories: vi.fn(async () => []),
+    extractMemories: vi.fn(async (_text: string) => undefined),
   };
 });
 
@@ -120,7 +126,7 @@ vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'u' }, userPlan: 'pro' }),
 }));
 vi.mock('@/contexts/MemoryContext', () => ({
-  useMemoryContext: () => ({ extractMemories: vi.fn(async () => undefined) }),
+  useMemoryContext: () => ({ extractMemories: h.extractMemories }),
 }));
 vi.mock('@/contexts/GameContext', () => ({
   useGame: () => ({
@@ -221,6 +227,7 @@ let handler: ReturnType<typeof useMessageHandlerLogic>;
 let bar: ReturnType<typeof useCombatLegalActions>;
 let messages: any[] = [];
 let intents: any[] = [];
+let bodies: any[] = [];
 let onIntent: (intent: any) => any;
 let prompts: string[] = [];
 const update = vi.fn(async () => undefined);
@@ -253,11 +260,11 @@ const Harness = () => {
 };
 let mounts = 0;
 const realNow = Date.now.bind(Date);
-async function mount(encounter: any) {
+async function mount(encounter: any, savedRows?: any[]) {
   mounts += 1;
   vi.spyOn(Date, 'now').mockImplementation(() => realNow() + mounts * 10_000);
   h.store.set(encounter);
-  h.rows.list = [
+  h.rows.list = savedRows ?? [
     {
       id: 'dm-1',
       message: 'The ape roars.',
@@ -277,7 +284,7 @@ async function mount(encounter: any) {
     </QueryClientProvider>,
   );
   await waitFor(() => expect(messages.length).toBeGreaterThan(0));
-  await waitFor(() => expect(bar.actions.length).toBeGreaterThan(0));
+  if (encounter) await waitFor(() => expect(bar.actions.length).toBeGreaterThan(0));
 }
 const settle = (ms = 150) =>
   act(async () => {
@@ -290,6 +297,7 @@ beforeEach(() => {
   h.generateText.mockReset().mockImplementation(async () => say('The dust settles.'));
   h.memories.mockReset().mockResolvedValue([] as any);
   intents = [];
+  bodies = [];
   prompts = [];
   onIntent = () => ({});
   setPlayerRollHost({
@@ -331,6 +339,7 @@ beforeEach(() => {
           }),
         );
       intents.push(body.intent);
+      bodies.push(body);
       const out = await onIntent(body.intent);
       if (out?.status) return new Response(JSON.stringify(out.body), { status: out.status });
       return new Response(JSON.stringify({ accepted: true, result: out }));
@@ -550,5 +559,301 @@ describe('#2160 the narration fails after the engine resolved the attack', () =>
       .mockImplementationOnce(async () => say('The staff lands.'));
     await retry();
     expect(attacks()).toHaveLength(1);
+  });
+});
+
+/** What a creature's attack result adds to the player's row, as the server's drain returns it. */
+const APE_STRIKES = (id: string) => ({
+  id,
+  text: '⚙️ Engine: Ape hits The Scholar.',
+  kind: 'npc',
+  actionId: id,
+  sessionId: SESSION,
+  context: { engineCards: [{ kind: 'attack', side: 'enemy', hp: { name: 'The Scholar' } }] },
+});
+/** The server for a keyed player action: the row is saved with the result, by the real builder. */
+const savedByServer = (intent: any, result: any) => {
+  if (!intent.actionId) return result;
+  const message = buildNpcEngineMessage(
+    [HERO, ape].map((p) => ({ id: p.id, name: p.name, participantType: p.participantType })) as any,
+    3,
+    intent,
+    result,
+  );
+  const row = {
+    id: `row-${intent.actionId}`,
+    text: message.text,
+    kind: 'player',
+    actionId: intent.actionId,
+    sessionId: SESSION,
+    sequence: h.rows.list.length + 1,
+    timestamp: new Date().toISOString(),
+    context: { ...message.context, actionId: intent.actionId },
+  };
+  h.rows.list = [
+    ...h.rows.list,
+    {
+      id: row.id,
+      message: row.text,
+      speaker_type: 'system',
+      context: row.context,
+      session_id: SESSION,
+      sequence_number: row.sequence,
+      timestamp: row.timestamp,
+    },
+  ];
+  return { ...result, actionId: intent.actionId, engineRows: [row], sessionId: SESSION };
+};
+const savedRows = () => h.rows.list.filter((r) => /Ape/.test(r.message ?? r.text ?? ''));
+const CAST = {
+  ...HIT,
+  spellName: 'Fire Bolt',
+  weaponResolution: undefined,
+  damageType: 'fire',
+};
+
+describe('#2160 the server saves the line of a typed attack or spell', () => {
+  it('posts exactly the shared bodies', async () => {
+    await mount(board('hero'));
+    onIntent = (i) => (i.type === 'attack' ? savedByServer(i, HIT) : {});
+    h.generateText
+      .mockImplementationOnce(swing)
+      .mockImplementationOnce(async () => say('The staff lands.'));
+    await send();
+    const { dmStartedAt: _clock, ...attack } = bodies.find((b) => b.intent.type === 'attack');
+    expect(attack.intent.actionId).toEqual(expect.any(String));
+    expect(attack).toEqual(
+      typedAttackIntentWire({
+        actorId: HERO.id,
+        targetId: APE,
+        weaponId: 'quarterstaff',
+        d20: 15,
+        actionId: attack.intent.actionId,
+      }),
+    );
+
+    onIntent = (i) => (i.type === 'spell' ? savedByServer(i, { results: [CAST] }) : {});
+    h.generateText
+      .mockImplementationOnce(async () =>
+        say('You cast.', [act_('cast_spell', { target_ids: [APE], spell_id: 'fire-bolt' })]),
+      )
+      .mockImplementationOnce(async () => say('The bolt lands.'));
+    await send('I cast Fire Bolt at the ape.');
+    const { dmStartedAt: _later, ...spell } = bodies.find((b) => b.intent.type === 'spell');
+    expect(spell.intent.actionId).not.toBe(attack.intent.actionId);
+    expect(spell).toEqual(
+      typedSpellIntentWire({
+        actorId: HERO.id,
+        targetIds: [APE],
+        spellId: 'fire-bolt',
+        spellName: 'Fire Bolt',
+        d20: spell.intent.d20,
+        actionId: spell.intent.actionId,
+      }),
+    );
+  });
+
+  it('shows the line once, saved before the telling and alone after it', async () => {
+    await mount(board('hero'));
+    onIntent = (i) => (i.type === 'attack' ? savedByServer(i, HIT) : {});
+    let tell!: (reply: string) => void;
+    h.generateText
+      .mockImplementationOnce(swing)
+      .mockImplementationOnce(() => new Promise((resolve) => (tell = resolve)));
+    act(() => void handler.handleSendMessage(WORDS));
+    await waitFor(() => expect(requests()).toHaveLength(2));
+    await settle();
+    expect(savedRows()).toHaveLength(1);
+    expect(engineRows()).toHaveLength(1);
+    await act(async () => tell(say('The staff lands.')));
+    await settle(300);
+    expect(engineRows()).toHaveLength(1);
+    expect(savedRows()).toHaveLength(1);
+    expect(dmRow().text).toContain('The staff lands.');
+    expect(dmRow().text).not.toContain('Ape');
+    expect(combatEngineBlocksFromContext(dmRow().context)).toHaveLength(0);
+  });
+
+  it('a failed telling and Retry leave one row, with a lost connection too', async () => {
+    await mount(board('hero'));
+    onIntent = (i) => (i.type === 'attack' ? savedByServer(i, HIT) : {});
+    failTelling(new TypeError('Failed to fetch'));
+    await send();
+    expect(handler.sendError).toContain(STANDS);
+    expect(engineRows()).toHaveLength(1);
+    h.generateText.mockImplementationOnce(async () => say('The staff lands.'));
+    await retry();
+    expect(attacks()).toHaveLength(1);
+    expect(engineRows()).toHaveLength(1);
+    expect(savedRows()).toHaveLength(1);
+    expect(dmRow().text).not.toContain('Ape');
+  });
+
+  it('two clicks on Retry ask for one telling and send no words again', async () => {
+    await mount(board('hero'));
+    onIntent = (i) => (i.type === 'attack' ? savedByServer(i, HIT) : {});
+    failTelling();
+    await send();
+    h.generateText.mockImplementation(async () => say('The staff lands.'));
+    await act(async () => {
+      await Promise.all([handler.retrySendMessage(''), handler.retrySendMessage('')]);
+    });
+    await settle(300);
+    expect(requests()).toHaveLength(3);
+    expect(playerRows()).toHaveLength(1);
+    expect(attacks()).toHaveLength(1);
+  });
+
+  it('a retelling gives the attack words to the memory only once', async () => {
+    await mount(board('hero'));
+    onIntent = (i) => (i.type === 'attack' ? savedByServer(i, HIT) : {});
+    failTelling();
+    await send();
+    h.extractMemories.mockClear();
+    h.generateText.mockImplementationOnce(async () => say('The staff lands.'));
+    await retry();
+    const texts = h.extractMemories.mock.calls.map(([text]: any) => text);
+    expect(texts).not.toContain(WORDS);
+    expect(texts.join('\n')).toContain('The staff lands.');
+  });
+
+  it('a blank telling offers the story again, never the action', async () => {
+    await mount(board('hero'));
+    onIntent = (i) => (i.type === 'attack' ? savedByServer(i, HIT) : {});
+    h.generateText.mockImplementationOnce(swing).mockImplementationOnce(async () => say(''));
+    await send();
+    expect(handler.sendError).toBe(`${STANDS} Retry asks for the story only.`);
+    h.generateText.mockImplementationOnce(async () => say('The staff lands.'));
+    await retry();
+    expect(attacks()).toHaveLength(1);
+    expect(engineRows()).toHaveLength(1);
+    expect(dmRow().text).toContain('The staff lands.');
+  });
+
+  it('a blank first reply that carries the attack: Retry does not run it again', async () => {
+    await mount(board('hero'));
+    onIntent = (i) => (i.type === 'attack' ? savedByServer(i, HIT) : {});
+    h.generateText
+      .mockImplementationOnce(async () =>
+        say('', [act_('attack', { target_ids: [APE], weapon_id: 'quarterstaff' })]),
+      )
+      .mockImplementationOnce(async () => say(''));
+    await send();
+    expect(attacks()).toHaveLength(1);
+    expect(handler.sendError).toBe(`${STANDS} Retry asks for the story only.`);
+    h.generateText.mockImplementationOnce(async () => say('The staff lands.'));
+    await retry();
+    expect(attacks()).toHaveLength(1);
+    expect(playerRows()).toHaveLength(1);
+    expect(dmRow().text).toContain('The staff lands.');
+  });
+
+  it('a blank telling of a killing blow offers the story too', async () => {
+    await mount(board('hero'));
+    onIntent = (i) =>
+      i.type === 'attack'
+        ? (h.store.set(null),
+          savedByServer(i, { ...KILL, combatEnded: true, endedReason: 'last_hostile_defeated' }))
+        : {};
+    h.generateText.mockImplementationOnce(swing).mockImplementationOnce(async () => say(''));
+    await send();
+    expect(handler.sendError).toContain(STANDS);
+    h.generateText.mockImplementationOnce(async () => say('The ape falls.'));
+    await retry();
+    expect(attacks()).toHaveLength(1);
+    expect(dmRow().text).toContain('The ape falls.');
+    expect(combatMessageEndedCombat(dmRow())).toBe(true);
+  });
+
+  it('the first post timed out on the client but ran on the server: one id, one line', async () => {
+    await mount(board('hero'));
+    let stored: any;
+    onIntent = (i) => {
+      if (i.type !== 'attack') return {};
+      if (stored) {
+        const { engineRows: _saved, sessionId: _id, ...result } = stored;
+        return { ...result, engineRows: [] };
+      }
+      stored = savedByServer(i, HIT);
+      throw new DOMException('timed out', 'AbortError');
+    };
+    h.generateText
+      .mockImplementationOnce(swing)
+      .mockImplementationOnce(async () =>
+        say('The staff lands. A second strike lands across your ribs.'),
+      )
+      .mockImplementationOnce(async () => say('The staff lands.'));
+    await send();
+    expect(attacks()).toHaveLength(2);
+    expect(attacks()[0].actionId).toBe(attacks()[1].actionId);
+    expect(engineRows()).toHaveLength(1);
+    expect(savedRows()).toHaveLength(1);
+    expect(dmRow().text).toContain('The staff lands.');
+    expect(dmRow().text).not.toMatch(/Ape|second strike/);
+  });
+
+  it('a killing blow, a lost connection and a reload: the dead target is not attacked again', async () => {
+    await mount(board('hero'));
+    onIntent = (i) =>
+      i.type === 'attack'
+        ? (h.store.set(null),
+          savedByServer(i, {
+            ...KILL,
+            combatEnded: true,
+            endedReason: 'last_hostile_defeated',
+          }))
+        : {};
+    failTelling(new TypeError('Failed to fetch'));
+    await send();
+    expect(savedRows()).toHaveLength(1);
+    const saved = h.rows.list;
+    cleanup();
+    h.generateText.mockClear();
+    vi.mocked(userDataApi.detectDeclaredAttack).mockResolvedValue({
+      ok: true,
+      json: async () => ({ attackDeclared: true, needsConfirmation: true, targetName: 'Ape' }),
+    } as any);
+    await mount(null, saved);
+    await settle(400);
+    expect(engineRows()).toHaveLength(1);
+    expect(handler.sendError).toBeNull();
+    expect(userDataApi.detectDeclaredAttack).not.toHaveBeenCalled();
+    expect(h.generateText).not.toHaveBeenCalled();
+  });
+});
+
+describe('#2160 an invented strike is counted from every result of the turn', () => {
+  const SECOND = 'The staff lands. A second strike lands across your ribs.';
+  const tell = async (result: any) => {
+    await mount(board('hero'));
+    onIntent = (i) => (i.type === 'attack' ? { ...savedByServer(i, HIT), ...result(i) } : {});
+    h.generateText
+      .mockImplementationOnce(swing)
+      .mockImplementationOnce(async () => say(SECOND))
+      .mockImplementationOnce(async () => say('The staff lands.'));
+    await send();
+  };
+  const withApe = (ids: string[]) => (i: any) => {
+    const rows = ids.map(APE_STRIKES);
+    const own = savedByServer(i, HIT).engineRows ?? [];
+    // As the route answers: the batch's rows are in the batch and again in the result.
+    return { npcTurns: { results: [], engineRows: rows }, engineRows: [...own, ...rows] };
+  };
+
+  it('no engine block in the reply: a second strike is still refused', async () => {
+    await tell(() => ({}));
+    expect(dmRow().text).toContain('The staff lands.');
+    expect(dmRow().text).not.toContain('second strike');
+  });
+
+  it('one creature hit in the rows, listed twice, is one hit: refused', async () => {
+    await tell(withApe(['a']));
+    expect(dmRow().text).toContain('The staff lands.');
+    expect(dmRow().text).not.toContain('second strike');
+  });
+
+  it('two creature hits in the rows: the second strike is true and stays', async () => {
+    await tell(withApe(['a', 'b']));
+    expect(dmRow().text).toContain('second strike');
   });
 });
