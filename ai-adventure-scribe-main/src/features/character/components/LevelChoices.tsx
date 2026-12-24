@@ -130,6 +130,7 @@ export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId })
             kind={entry.kind}
             count={entry.count}
             offer={offer}
+            otherLists={entry.kind === 'spells' && choices?.otherLists}
           />
         )
       );

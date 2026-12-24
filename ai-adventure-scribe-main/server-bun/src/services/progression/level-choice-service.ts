@@ -23,6 +23,7 @@ import {
   abilityScoreIncreaseError,
   abilityScoreLevels,
   owedLevelChoices,
+  owesOtherListSpells,
   SRD_SUBCLASSES,
   type AbilityScoreIncreases,
   type LevelChoice,
@@ -127,6 +128,7 @@ export class LevelChoiceService {
         : {}),
       ...(owes('cantrips') ? { cantrips: await spellOffer(character, className, 'cantrips') } : {}),
       ...(owes('spells') ? { spells: await spellOffer(character, className, 'spells') } : {}),
+      ...(owesOtherListSpells(className, character.level, owed) ? { otherLists: true } : {}),
     };
   }
 

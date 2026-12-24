@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 
 import { LevelChoiceForm, type LevelPickerProps } from './LevelChoiceForm';
+import { spellLine } from '../../../../shared/spell-lines';
 
 import type { SpellOffer } from '../../../../shared/level-up-choices';
 
 import { Input } from '@/components/ui/input';
 import { getSpellById } from '@/utils/spell-lookup';
 
-const summary = (name: string): string => {
+const facts = (name: string): string => {
   const spell = getSpellById(name, false);
   if (!spell) return '';
   return [
@@ -38,12 +39,15 @@ const SpellRow: React.FC<{
       />
       <span className="min-w-0">
         <span className="block text-sm font-semibold text-foreground">{spell.name}</span>
-        <span className="block text-xs text-muted-foreground">{summary(spell.name)}</span>
+        <span className="block text-sm text-foreground/90">
+          {spellLine(spell.name, getSpellById(spell.name, false)?.description)}
+        </span>
+        <span className="block text-xs text-muted-foreground">{facts(spell.name)}</span>
       </span>
     </label>
     <details className="pl-8 text-foreground/90">
       <summary className="flex min-h-11 cursor-pointer items-center text-xs underline">
-        What {spell.name} does
+        Full rule: {spell.name}
       </summary>
       <p className="whitespace-pre-line pb-2 text-sm">{getSpellById(spell.name)?.description}</p>
     </details>
@@ -52,8 +56,13 @@ const SpellRow: React.FC<{
 
 /** #2232: the cantrips or spells a level gives. The player can take some now and the rest later. */
 export const SpellPicker: React.FC<
-  LevelPickerProps & { kind: 'cantrips' | 'spells'; count: number; offer: SpellOffer[] }
-> = ({ level, kind, count, offer, ...form }) => {
+  LevelPickerProps & {
+    kind: 'cantrips' | 'spells';
+    count: number;
+    offer: SpellOffer[];
+    otherLists?: boolean;
+  }
+> = ({ level, kind, count, offer, otherLists, ...form }) => {
   const [picked, setPicked] = useState<SpellOffer[]>([]);
   const [search, setSearch] = useState('');
   const full = picked.length >= count;
@@ -103,6 +112,12 @@ export const SpellPicker: React.FC<
           : 'These are the spells of your class that your hero is strong enough to cast.'}
         {count > 1 && ' You can take some now and the others later.'}
       </p>
+      {otherLists && (
+        <p className="mt-2 text-sm text-muted-foreground">
+          The rules also let a bard take some of these from the lists of other classes. This part is
+          not in the game yet.
+        </p>
+      )}
       <Input
         type="search"
         aria-label={`Find a ${noun} by name`}

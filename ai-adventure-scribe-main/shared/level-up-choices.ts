@@ -96,6 +96,25 @@ export function owedLevelChoices(hero: {
   return owed;
 }
 
+/** The levels where the class table of a bard counts two Magical Secrets as spells known. */
+const MAGICAL_SECRETS_LEVELS = [10, 14, 18];
+
+/** Whether the rules let some of these owed spells come from the list of another class. */
+export function owesOtherListSpells(
+  className: string,
+  heroLevel: number,
+  owed: readonly OwedLevelChoice[],
+): boolean {
+  return (
+    className === 'Bard' &&
+    owed.some(
+      (entry) =>
+        entry.kind === 'spells' &&
+        MAGICAL_SECRETS_LEVELS.some((level) => entry.level <= level && level <= heroLevel),
+    )
+  );
+}
+
 function owedSpells(
   kind: 'cantrips' | 'spells',
   heroLevel: number,
@@ -159,6 +178,8 @@ export interface LevelChoices {
   /** Present when cantrips or spells are owed: what the hero may learn, lowest level first. */
   cantrips?: SpellOffer[];
   spells?: SpellOffer[];
+  /** True when the rules let some of the owed spells come from other class lists. */
+  otherLists?: true;
 }
 
 /** What POST /v1/characters/:id/level-choices takes. */
