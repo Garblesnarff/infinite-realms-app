@@ -118,6 +118,8 @@ export interface CombatEngineResult {
   metamagicLine?: string;
   saveAbility?: string;
   saveRoll?: number;
+  /** The class features inside the save (#2261). */
+  saveFeatures?: string;
   saveDC?: number;
   saved?: boolean;
   autoHit?: boolean;

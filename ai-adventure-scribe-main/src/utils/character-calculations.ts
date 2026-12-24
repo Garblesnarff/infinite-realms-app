@@ -31,6 +31,7 @@ import {
 } from '@/utils/character/basic-math';
 import { getCharacterSheetArmorClass } from '@/utils/character/character-sheet-armor-class';
 import { getCharacterSheetHitPoints } from '@/utils/character/character-sheet-hit-points';
+import { jackOfAllTradesOf } from '@/utils/character/class-roll-bonuses';
 
 /**
  * Comprehensive D&D 5e character calculations utility
@@ -397,7 +398,7 @@ export const calculateAllCharacterStats = (character: Character): CharacterStats
     hitPoints: getCharacterSheetHitPoints(character).maximum,
     hitDie: `1d${character.class?.hitDie || 8}`,
     armorClass: getCharacterSheetArmorClass(character),
-    initiative: character.abilityScores?.dexterity?.modifier || 0,
+    initiative: (character.abilityScores?.dexterity?.modifier || 0) + jackOfAllTradesOf(character),
     speed: encumbrance.effectiveSpeed,
 
     spellSaveDC: calculateSpellSaveDC(character, pb, spellcastingAbility),

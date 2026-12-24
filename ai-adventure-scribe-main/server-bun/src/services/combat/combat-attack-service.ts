@@ -63,6 +63,7 @@ import {
   divineSmiteRefusalText,
 } from './divine-smite-rider.js';
 import { healthConditionForCombat } from './health-condition.js';
+import { heroSaveFeatures } from './hero-save-features.js';
 import { appliesHexRider, hexRiderDice } from './hex-rider.js';
 import { autoCritReason, checkHit, checkAutoCrit } from './hit-check.js';
 import {
@@ -381,6 +382,7 @@ export async function checkTargetConcentrationAfterHit(input: {
         concentration.total,
         concentration.dc,
         !input.sessionId || (await showTargetNumbersForSession(input.sessionId)),
+        concentration.auraBonus,
       ),
     );
   }
@@ -2474,10 +2476,13 @@ export class CombatAttackService {
           const proficient =
             targetProfile.savingThrowProficiencies.includes(ability) ||
             targetProfile.savingThrowProficiencies.includes(namedAbility);
+          const saveFeatures = targetParticipant.characterId
+            ? await heroSaveFeatures(encounterId, targetId, ability)
+            : { bonus: 0 };
           const saveBonus =
-            explicitBonus ??
-            this.abilityModifier(targetProfile.scores[ability]) +
-              (proficient ? proficiencyBonus(targetProfile.level) : 0);
+            (explicitBonus ??
+              this.abilityModifier(targetProfile.scores[ability]) +
+                (proficient ? proficiencyBonus(targetProfile.level) : 0)) + saveFeatures.bonus;
           // #902: the saving creature adds Bless's 1d4 when a live Bless covers it.
           const saveBlessDie = await this.blessDieFor(targetParticipant);
           const saveRoll =
@@ -2573,6 +2578,7 @@ export class CombatAttackService {
                 saveAbility: namedAbility,
                 saveRoll,
                 ...(saveBlessDie > 0 ? { blessDie: saveBlessDie } : {}),
+                ...(saveFeatures.words ? { saveFeatures: saveFeatures.words } : {}),
                 saveDC,
                 saved: savedSuccessfully,
               };

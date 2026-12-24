@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 
 import type { RollRequest } from '@/types/roll-request';
 
@@ -114,6 +114,13 @@ export function useDiceRollRequest({ request, onResult, onRollCommit }: UseDiceR
     () => resolveDialogRollFormula(request, character),
     [character, request],
   );
+
+  // #2261: Danger Sense starts the prompt with advantage on. The player can turn it off, for an
+  // effect his hero cannot see. With a disadvantage in the request the two cancel.
+  const featureAdvantage = takesAdvantage && rollCalculation.advantageBy !== undefined;
+  useEffect(() => {
+    if (featureAdvantage) setHasAdvantage(true);
+  }, [featureAdvantage]);
 
   // Derived: null when the formula is not safe to roll (symbolic, or the modifier is unknown).
   const resolvedFormula = useMemo(

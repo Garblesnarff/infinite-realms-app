@@ -1,4 +1,13 @@
 import { abilityModifier } from '../../../../shared/ability-modifier';
+import { classLevelOf } from '../../../../shared/class-level';
+import {
+  AURA_OF_PROTECTION,
+  DANGER_SENSE,
+  JACK_OF_ALL_TRADES,
+  auraOfProtectionBonus,
+  dangerSenseApplies,
+  jackOfAllTradesBonus,
+} from '../../../../shared/class-roll-features';
 import { proficiencyBonus } from '../../../../shared/proficiency-bonus';
 import { ValidationError } from '../../lib/errors.js';
 import {
@@ -70,6 +79,9 @@ export interface StoredRollStats {
 
 export interface StoredRollCharacter {
   level: number | null;
+  /** The class rows, for the class features inside the modifier (#2261). */
+  class?: string | null;
+  classLevels?: unknown;
   skillProficiencies: unknown;
   expertiseProficiencies: unknown;
   savingThrowProficiencies: unknown;
@@ -82,6 +94,8 @@ export interface RollModifierResult {
   modifier: number;
   isProficient: boolean;
   breakdown: string[];
+  /** Danger Sense: the d20 is rolled with advantage (#2261). */
+  advantage?: boolean;
 }
 
 const abilityShortName = (ability: AbilityName): string => ability.slice(0, 3).toUpperCase();
@@ -161,11 +175,33 @@ export function calculateCompanionRollModifier(
   }
 
   const scoreModifier = storedAbilityModifier(stats, ability);
-  const modifier = scoreModifier + effectiveProficiency;
+  const levelIn = (className: string): number =>
+    classLevelOf(
+      {
+        class: character.class ?? null,
+        level: character.level,
+        classLevels: character.classLevels,
+      },
+      className,
+    );
+  const jack =
+    kind !== 'save' && !proficient
+      ? jackOfAllTradesBonus(levelIn('Bard'), character.level ?? 1)
+      : 0;
+  const aura =
+    kind === 'save'
+      ? auraOfProtectionBonus(levelIn('Paladin'), abilityModifier(stats?.charisma ?? 10))
+      : 0;
+  const advantage =
+    kind === 'save' && ability === 'dexterity' && dangerSenseApplies(levelIn('Barbarian'));
+  const modifier = scoreModifier + effectiveProficiency + jack + aura;
   const breakdown = [
     '1d20',
     `${abilityShortName(ability)} ${signed(scoreModifier)}`,
     ...(effectiveProficiency > 0 ? [`Prof ${signed(effectiveProficiency)}`] : []),
+    ...(jack > 0 ? [`${JACK_OF_ALL_TRADES} ${signed(jack)}`] : []),
+    ...(aura > 0 ? [`${AURA_OF_PROTECTION} ${signed(aura)}`] : []),
+    ...(advantage ? [`${DANGER_SENSE}: advantage`] : []),
   ];
 
   return {
@@ -175,5 +211,6 @@ export function calculateCompanionRollModifier(
     modifier,
     isProficient: proficient,
     breakdown,
+    ...(advantage ? { advantage } : {}),
   };
 }
