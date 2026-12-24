@@ -97,4 +97,51 @@ describe('metamagic cap and reads (#1233)', () => {
       checkMetamagicRepick(stored, envelope(['quickened', 'careful', 'subtle', 'twinned']), 17).ok,
     ).toBe(true);
   });
+
+  // #2261: an option that is not in the game may go, one time, for one that is.
+  test.each<[string, string[], string[], number, boolean]>([
+    ['one out, one in', ['quickened', 'careful'], ['quickened', 'empowered'], 3, true],
+    ['two out, two in', ['subtle', 'careful'], ['distant', 'empowered'], 3, true],
+    [
+      'a second swap of the same place',
+      ['quickened', 'empowered'],
+      ['quickened', 'distant'],
+      3,
+      false,
+    ],
+    [
+      'for another option not in the game',
+      ['quickened', 'careful'],
+      ['quickened', 'subtle'],
+      3,
+      false,
+    ],
+    ['two out, one good and one bad in', ['subtle', 'careful'], ['distant', 'twinned'], 3, false],
+    [
+      'an option of the game given away',
+      ['quickened', 'careful'],
+      ['careful', 'distant'],
+      3,
+      false,
+    ],
+    ['out with nothing in', ['quickened', 'careful'], ['quickened'], 3, false],
+    [
+      'a swap and a new option at 10th level',
+      ['quickened', 'careful'],
+      ['quickened', 'distant', 'empowered'],
+      10,
+      true,
+    ],
+    [
+      'a swap and one too many at 3rd level',
+      ['quickened', 'careful'],
+      ['quickened', 'distant', 'empowered'],
+      3,
+      false,
+    ],
+    ['the same option two times', ['subtle', 'careful'], ['distant', 'distant'], 3, false],
+  ])('swap, %s', (_name, stored, next, level, ok) => {
+    const verdict = checkMetamagicRepick(envelope(stored), envelope(next), level);
+    expect(verdict.ok && checkEnvelopeMetamagic(envelope(next), level).ok).toBe(ok);
+  });
 });

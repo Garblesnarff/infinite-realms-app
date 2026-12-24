@@ -13,6 +13,7 @@ import type {
   TacticalMapActionPayload,
 } from '@/services/user-data-api';
 
+import { carryTypedMetamagic } from '@/hooks/ai/carry-typed-metamagic';
 import { confirmCombatEntry } from '@/hooks/ai/combat-entry-hold';
 import { resolveDeclaredCombatActions } from '@/hooks/ai/combat-resolution-step';
 import { isAbortError } from '@/hooks/ai/combat-turn-preflight';
@@ -256,6 +257,14 @@ export async function handleDmActionsAndTransitions(
     | { action: StructuredCombatAction; d20?: number; autoRolled: boolean; cancelled?: boolean }
     | undefined;
   let droppedNpcCombatActions = false;
+  const withTypedMetamagic = (actions: StructuredCombatAction[]): StructuredCombatAction[] =>
+    playerInputOrigin === 'typed'
+      ? carryTypedMetamagic(actions, {
+          message: playerMessage,
+          known: params.checkSheet?.metamagicOptions,
+          isPlayer: (actorId) => isPlayerActor(actorId, activeEncounter?.participants),
+        })
+      : actions;
 
   const appendLocalNotice = (notice: unknown, persist = true, immediate = false): void => {
     if (typeof notice !== 'string' || !notice.trim()) return;
@@ -430,6 +439,7 @@ export async function handleDmActionsAndTransitions(
           entryFirstActionPayload = (entryPayload as any)?.first_action;
           preflightNpcTurns = (entryPayload as any)?.npcTurns;
           entryFirstAction = asEntryAction(entryFirstActionPayload);
+          if (entryFirstAction) [entryFirstAction] = withTypedMetamagic([entryFirstAction]);
           // #2569: compute the status here, where the payload is read, so every
           // downstream notice path can name the reason without re-deriving it.
           const refusalReason = (entryPayload as any)?.first_action_refusal?.reason;
@@ -1015,7 +1025,7 @@ export async function handleDmActionsAndTransitions(
       sessionId,
       recordDeathSaveTally,
       ...(params.deathSave ? { deathSave: params.deathSave } : {}),
-      combatActions: result.combat_actions || [],
+      combatActions: withTypedMetamagic(result.combat_actions || []),
       // #1554: the engine line for a typed Lay on Hands the server resolved this turn.
       serverEngineLines: Array.isArray((result as { engine_lines?: unknown }).engine_lines)
         ? (result as { engine_lines: unknown[] }).engine_lines.filter(

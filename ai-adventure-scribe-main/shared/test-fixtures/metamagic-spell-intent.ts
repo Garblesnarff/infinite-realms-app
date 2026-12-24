@@ -22,3 +22,18 @@ export const metamagicMagicMissileBody = (
   },
   origin: 'action_bar' as const,
 });
+
+/** #2261: the body of a typed "I quicken my fire bolt", with the player's own die. */
+export const typedQuickenedFireBoltBody = (actorId: string, targetId: string) => ({
+  source: 'dm' as const,
+  intent: {
+    type: 'spell' as const,
+    actorId,
+    targetIds: [targetId],
+    spellId: 'fire-bolt',
+    spellName: 'Fire Bolt',
+    d20: 15,
+    metamagic: 'quickened',
+  },
+  origin: 'typed' as const,
+});
