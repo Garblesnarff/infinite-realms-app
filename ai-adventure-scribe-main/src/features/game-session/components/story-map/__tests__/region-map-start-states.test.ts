@@ -10,23 +10,25 @@ import states from './start-states.fixture.json';
  * word widths are the real ones; the names are random letters, because this repo is public.
  */
 /**
- * [map width in px, names that have a spot]. At 236 px three names of one 12-place map have no
- * spot by their pin; they stay in the place list and on the pin.
+ * [map width in px, place names that have a spot, zone names with no spot in the view]. At 236 px
+ * three names of one 12-place map have no spot by their pin; they stay in the place list and on
+ * the pin. 296 px is the map on a 360 px phone.
  */
-const WIDTHS: Array<[number, number]> = [
-  [236, 95],
-  [296, 98],
-  [328, 98],
-  [340, 98],
-  [560, 98],
+const WIDTHS: Array<[number, number, number]> = [
+  [236, 95, 5],
+  [296, 98, 0],
+  [328, 98, 0],
+  [340, 98, 0],
+  [560, 98, 0],
 ];
 
 const overlaps = (a: Box, b: Box): boolean =>
   a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2;
 
-describe.each(WIDTHS)('every start state at %i px', (width, expected) => {
+describe.each(WIDTHS)('every start state at %i px', (width, expected, unnamedZones) => {
   it('names the places inside the view, by its own pin, with no overlap or cut', () => {
     let named = 0;
+    let unnamed = 0;
     const faults: string[] = [];
     states.forEach((state, index) => {
       const view = deriveStoryMapView(state as unknown as StoryMapGraph);
@@ -56,6 +58,26 @@ describe.each(WIDTHS)('every start state at %i px', (width, expected) => {
         }
       }
       named += boxes.length;
+      // #2137: a zone with a known place in the view has its name inside the view.
+      for (const zone of view.zones) {
+        const shown = view.places.some(
+          (place) =>
+            place.zoneKey === zone.key &&
+            place.x * MAP_W >= home.x &&
+            place.x * MAP_W <= home.x + home.w &&
+            place.y * MAP_H >= home.y &&
+            place.y * MAP_H <= home.y + home.h,
+        );
+        const label = labels.zones.get(zone.key);
+        if (!shown || !label) continue;
+        const box = labelBox(label, ZONE_FONT * unit);
+        const out =
+          box.x1 < home.x ||
+          box.x2 > home.x + home.w ||
+          box.y1 < home.y ||
+          box.y2 > home.y + home.h;
+        if (label.hidden || out) unnamed += 1;
+      }
       for (const [key, label] of labels.zones) {
         if (!label.hidden) boxes.push([key, labelBox(label, ZONE_FONT * unit)]);
       }
@@ -79,5 +101,6 @@ describe.each(WIDTHS)('every start state at %i px', (width, expected) => {
     });
     expect(faults).toEqual([]);
     expect(named).toBe(expected);
+    expect(unnamed).toBe(unnamedZones);
   });
 });

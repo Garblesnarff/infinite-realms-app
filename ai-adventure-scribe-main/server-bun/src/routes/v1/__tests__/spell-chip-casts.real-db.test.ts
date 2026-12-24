@@ -296,6 +296,54 @@ describeWithDb('save, auto-hit and area spell chips through the real routes (#12
     );
   });
 
+  // #2262: the cone took in every square beyond its length, so one creature across the board
+  // refused the cast ("out of its 15-foot reach"), and one in the corner behind the wizard burned.
+  test.each([
+    { where: '40 ft away', x: 11, y: 3 },
+    { where: 'in the corner behind her', x: 0, y: 0 },
+  ])('Burning Hands leaves a creature $where alone (#2262)', async ({ x, y }) => {
+    const { characterId, sessionId, encounterId, wizardId, sentinelId } = await seedWizardFight();
+    const db = realDb();
+    const [{ id: otherId }] = await db
+      .insert(combatParticipants)
+      .values({
+        encounterId,
+        name: 'Quarry Rat',
+        participantType: 'monster',
+        turnOrder: 2,
+        initiative: 5,
+        armorClass: 10,
+        maxHp: 60,
+        speed: 30,
+      })
+      .returning({ id: combatParticipants.id });
+    await db
+      .insert(combatParticipantStatus)
+      .values({ participantId: otherId, currentHp: 60, maxHp: 60, isConscious: true });
+    const [{ state }] = await db
+      .select({ state: tacticalMaps.state })
+      .from(tacticalMaps)
+      .where(eq(tacticalMaps.sessionId, sessionId));
+    const map = state as TacticalMap;
+    map.entities.push({ ...map.entities[1], id: otherId, slug: 'quarry-rat', x, y });
+    await db.update(tacticalMaps).set({ state: map }).where(eq(tacticalMaps.sessionId, sessionId));
+
+    const cast = await call(
+      'POST',
+      `/v1/sessions/${sessionId}/tactical-map/aoe-cast`,
+      burningHandsChipAoECast(wizardId, { x: 5, y: 3 }),
+    );
+    expect(cast.status, JSON.stringify(cast.json)).toBe(200);
+    expect((cast.json.delta.targets as Json[]).map((target) => target.entityId)).toEqual([
+      sentinelId,
+    ]);
+    // The squares the board draws are the squares the engine burned.
+    expect(cast.json.delta.geometry.cells).toContainEqual({ x: 5, y: 3 });
+    expect(cast.json.delta.geometry.cells).not.toContainEqual({ x, y });
+    expect(await damageRowsFor(encounterId, otherId)).toEqual([]);
+    expect(await usedSlotsOf(characterId, 2)).toBe(1);
+  });
+
   test('Magic Missile from the chip at 1st level: an L1 slot spent, three darts resolved by the engine', async () => {
     const { characterId, encounterId, wizardId, sentinelId } = await seedWizardFight();
 
