@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -88,6 +88,40 @@ describe('genre chips drop to fit the measured row (#1672)', () => {
     render(<GenreChips genres={['Psychological Terror', 'Conspiracy', 'Horror']} />);
     expect(screen.getByText('Psychological Terror')).toBeInTheDocument();
     expect(screen.queryByText('Conspiracy')).not.toBeInTheDocument();
+    expect(screen.getByText('+2')).toBeInTheDocument();
+  });
+});
+
+describe('genre chips measure again when the web font has loaded (#2137)', () => {
+  afterEach(() => {
+    delete (document as unknown as Record<string, unknown>).fonts;
+    delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollWidth;
+    delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth;
+  });
+
+  it('drops a chip that fitted only in the fallback font', async () => {
+    let chipWidth = 60;
+    let loaded: () => void = () => undefined;
+    Object.defineProperty(document, 'fonts', {
+      configurable: true,
+      value: { ready: new Promise<void>((resolve) => (loaded = resolve)) },
+    });
+    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.children.length * chipWidth;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get: () => 200,
+    });
+    render(<GenreChips genres={['Social Intrigue', 'Survival Horror', 'Mystery']} />);
+    expect(screen.getByText('Survival Horror')).toBeInTheDocument();
+
+    chipWidth = 100;
+    await act(async () => loaded());
+    expect(screen.queryByText('Survival Horror')).not.toBeInTheDocument();
     expect(screen.getByText('+2')).toBeInTheDocument();
   });
 });

@@ -33,7 +33,7 @@ describe('Explore card chips on a phone (#2137)', () => {
     expect(screen.getByText(/dice roll targets start/)).toHaveClass('max-[700px]:text-sm');
   });
 
-  it('are 14 px and may take a second row on the signed-out card', () => {
+  it('are 14 px on the signed-out card, which may take a second row', () => {
     render(
       <MemoryRouter>
         <PublicExploreCard
@@ -53,6 +53,8 @@ describe('Explore card chips on a phone (#2137)', () => {
     for (const text of ['intrigue', 'mystery', '+1', 'Hard']) {
       expect(screen.getByText(text)).toHaveClass('max-[700px]:text-sm');
     }
-    expect(screen.getByText('intrigue').parentElement).toHaveClass('max-[700px]:flex-wrap');
+    expect(screen.getByText('intrigue').parentElement).toHaveClass('flex-wrap');
+    // In the card's flow, not floating: a second row cannot lie on the title.
+    expect(screen.getByText('intrigue').parentElement).not.toHaveClass('absolute');
   });
 });
