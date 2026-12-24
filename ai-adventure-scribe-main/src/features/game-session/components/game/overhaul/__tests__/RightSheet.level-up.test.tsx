@@ -81,4 +81,12 @@ describe('Level Up button on the table sheet (#2213)', () => {
     render(<RightSheet c={hero(4, 11100)} />);
     expect(button()).not.toBeInTheDocument();
   });
+
+  it('says the choices come later only at a level that owes one', () => {
+    const line = 'Ability score, feat, subclass and new spells are chosen later.';
+    render(<RightSheet c={hero(4, 11100)} />);
+    expect(screen.queryByText(line)).not.toBeInTheDocument();
+    render(<RightSheet c={hero(3, 2700)} />);
+    expect(screen.getByText(line)).toBeInTheDocument();
+  });
 });

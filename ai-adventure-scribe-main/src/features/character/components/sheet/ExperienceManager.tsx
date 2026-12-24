@@ -7,6 +7,7 @@ import { ExperienceOverview } from './experience/ExperienceOverview';
 import { ExperienceQuickLevelSet } from './experience/ExperienceQuickLevelSet';
 import { ExperienceTableReference } from './experience/ExperienceTableReference';
 import { useExperienceManager } from './experience/useExperienceManager';
+import { levelUpOwesChoice } from '../../../../../shared/level-up-choices';
 
 import type { Character, CharacterSheetUpdateFn } from '@/types/character';
 
@@ -77,8 +78,22 @@ const ExperienceManager: React.FC<ExperienceManagerProps> = ({ character, onUpda
               <div className="text-sm text-muted-foreground mt-1">
                 You have enough experience for level {calculatedLevel}.
               </div>
-              {character.id && (
-                <LevelUpButton characterId={character.id} newLevel={currentLevel + 1} />
+              {(character.classLevels?.length ?? 0) > 1 ? (
+                <p className="mt-1 text-sm text-muted-foreground">
+                  A hero with two classes levels up one class at a time, not with one button.
+                </p>
+              ) : (
+                character.id && (
+                  <LevelUpButton
+                    characterId={character.id}
+                    newLevel={currentLevel + 1}
+                    choicesLater={levelUpOwesChoice(
+                      character.class?.name ?? '',
+                      currentLevel + 1,
+                      character.subclassName,
+                    )}
+                  />
+                )
               )}
             </div>
           ) : null

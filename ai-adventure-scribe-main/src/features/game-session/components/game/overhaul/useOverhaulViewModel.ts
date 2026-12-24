@@ -7,6 +7,7 @@ import { buildSpellsViewModel } from './spell-view-model';
 import { abilityModifier } from '../../../../../../shared/ability-modifier';
 import { MAX_SESSION_COMPANIONS } from '../../../../../../shared/companion-constants';
 import { isCatalogWeaponName } from '../../../../../../shared/equipment-weapon-resolver';
+import { levelUpOwesChoice } from '../../../../../../shared/level-up-choices';
 import { levelUpReady, nextXpThreshold } from '../../../../../../shared/xp-tables';
 import { useCombatHP } from '../use-combat-hp';
 
@@ -459,7 +460,16 @@ export function buildCharacterSheet(
     level,
     xpCurrent,
     xpMax,
-    ...(levelUpCharacterId ? { levelUpCharacterId } : {}),
+    ...(levelUpCharacterId
+      ? {
+          levelUpCharacterId,
+          levelUpOwesChoice: levelUpOwesChoice(
+            character.class?.name ?? '',
+            level + 1,
+            character.subclassName,
+          ),
+        }
+      : {}),
     avatarUrl: character.avatar_url,
     hpCurrent,
     hpMax,

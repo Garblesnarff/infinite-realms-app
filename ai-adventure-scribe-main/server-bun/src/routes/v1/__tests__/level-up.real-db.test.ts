@@ -174,8 +174,11 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
   it('the end of a fight says the level-up is ready, and only then', async () => {
     const { awardCombatVictoryXp } = await import('../../../services/combat/combat-xp.js');
     const notices: string[] = [];
-    const win = async (xpValue: number) => {
+    const win = async (xpValue: number, classLevels?: unknown) => {
       const { id, campaignId } = await createHero('Fighter', 4);
+      if (classLevels) {
+        await db.update(characters).set({ classLevels }).where(eq(characters.id, id));
+      }
       const [session] = await db
         .insert(gameSessions)
         .values({ campaignId, characterId: id, sessionNumber: 1, status: 'active' })
@@ -211,8 +214,14 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
 
     await win(100);
     await win(8400);
+    await win(8400, [
+      { className: 'Fighter', level: 3 },
+      { className: 'Wizard', level: 1 },
+    ]);
     expect(notices[0]).not.toContain('can level up');
     expect(notices[1]).toContain('can level up: press Level Up on the character sheet.');
+    // The button refuses a hero with two classes, so the line does not offer it.
+    expect(notices[2]).not.toContain('can level up');
   });
 
   it('refuses during a fight and for another player’s hero', async () => {

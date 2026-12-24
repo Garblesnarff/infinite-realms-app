@@ -4,10 +4,12 @@ import { Button } from '@/components/ui/button';
 import { userDataApi } from '@/services/user-data-api';
 
 /** #2213: one press asks the server for one level, then every open sheet refetches. */
-export const LevelUpButton: React.FC<{ characterId: string; newLevel: number }> = ({
-  characterId,
-  newLevel,
-}) => {
+export const LevelUpButton: React.FC<{
+  characterId: string;
+  newLevel: number;
+  /** This level owes a choice the button does not make (levelUpOwesChoice). */
+  choicesLater: boolean;
+}> = ({ characterId, newLevel, choicesLater }) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -29,6 +31,11 @@ export const LevelUpButton: React.FC<{ characterId: string; newLevel: number }> 
       <Button type="button" className="min-h-11 w-full" disabled={busy} onClick={levelUp}>
         {busy ? 'Leveling up…' : `Level Up to ${newLevel}`}
       </Button>
+      {choicesLater && (
+        <p className="mt-1 text-sm text-muted-foreground">
+          Ability score, feat, subclass and new spells are chosen later.
+        </p>
+      )}
       {error && (
         <p role="alert" className="mt-1 text-sm text-destructive">
           {error}

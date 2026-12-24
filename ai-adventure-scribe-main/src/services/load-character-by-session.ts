@@ -10,7 +10,7 @@ import type { Character, CharacterClass, CharacterBackground } from '@/types/cha
 import logger from '@/lib/logger';
 import { issue1784Api } from '@/services/issue-1784-api';
 import { userDataApi } from '@/services/user-data-api';
-import { resolveRace, resolveSubrace } from '@/utils/character/data-transformers';
+import { parseClassLevels, resolveRace, resolveSubrace } from '@/utils/character/data-transformers';
 import {
   parseOptionalProficiencyList,
   parseSavingThrowProficiencies,
@@ -58,6 +58,8 @@ export async function loadCharacterBySession(
       subrace: characterSubrace,
       class: characterClass as CharacterClass | null,
       level: characterData.level,
+      // #2213: the table hides the Level Up button for a hero with two classes.
+      classLevels: parseClassLevels(characterData.class_levels),
       background: characterBackground as CharacterBackground | null,
       armorClass: characterData.character_stats?.[0]?.armor_class ?? undefined,
       character_stats: hydrateCharacterStats(characterData.character_stats?.[0]),

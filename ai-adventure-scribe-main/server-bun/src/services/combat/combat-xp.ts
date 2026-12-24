@@ -33,6 +33,7 @@ import {
   postEngineChatLine,
   type EngineChatLineWriter,
 } from '../engine-chat-line.js';
+import { parseClassLevels } from '../spell-slots/spell-slot-mechanics.js';
 
 export interface CombatXpAward {
   characterId: string;
@@ -262,6 +263,7 @@ async function readStoredVictoryAward(
       name: characters.name,
       level: characters.level,
       totalXp: characters.experiencePoints,
+      classLevels: characters.classLevels,
     })
     .from(experienceEvents)
     .innerJoin(characters, eq(experienceEvents.characterId, characters.id))
@@ -276,7 +278,12 @@ async function readStoredVictoryAward(
     total: encounter.awarded,
     entries: events.map((event) => ({ name: event.name ?? 'the party', xp: event.xp })),
     levelUpNames: events
-      .filter((event) => levelUpReady(event.level ?? 1, event.totalXp ?? 0))
+      .filter(
+        (event) =>
+          levelUpReady(event.level ?? 1, event.totalXp ?? 0) &&
+          // The button refuses a hero with two classes, so the line must not offer it.
+          parseClassLevels(event.classLevels).length <= 1,
+      )
       .map((event) => event.name ?? 'the party'),
   };
 }
