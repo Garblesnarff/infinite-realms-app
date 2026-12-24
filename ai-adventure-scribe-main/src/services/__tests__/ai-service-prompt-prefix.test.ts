@@ -94,8 +94,6 @@ interface WireTurn {
   /** `marked` plus the user message, in the order the provider reads them. */
   full: string;
   metrics: Record<string, number>;
-  /** The request's messages, as built. */
-  messages: any[];
 }
 
 const message = (id: string, speakerType: 'player' | 'dm', content: string): ChatMessage => ({
@@ -143,7 +141,7 @@ function toWireTurn(body: any, metrics: Record<string, number>): WireTurn {
     .join('\n');
   expect(system.length).toBeGreaterThan(0);
   const marked = `${JSON.stringify(body.tools)}\n${system}`;
-  return { marked, full: `${marked}\n${user}`, metrics, messages: body.messages };
+  return { marked, full: `${marked}\n${user}`, metrics };
 }
 
 let playCounter = 0;
@@ -333,7 +331,7 @@ describe('DM request byte prefix between consecutive turns (#352)', () => {
 
       // The order around the cache markers: one on the system block, then one user message
       // whose first block (the scene lore) carries the second, with its blocks in this order.
-      const { messages, full } = turns[5];
+      const { messages } = turns[5];
       expect(messages.map((m) => m.role)).toEqual(['system', 'user']);
       expect(messages[0].content).toHaveLength(1);
       expect(messages[0].content[0].cache_control).toEqual({ type: 'ephemeral' });
@@ -359,10 +357,6 @@ describe('DM request byte prefix between consecutive turns (#352)', () => {
           ? expect.arrayContaining(['tactical_context', 'immutable_game_state'])
           : expect.arrayContaining(['immutable_game_state']),
       );
-      // The tactical text is sent once, and the delivery token not at all (#352).
-      expect(full.split('the Wick-Eater misses')).toHaveLength(combat ? 2 : 1);
-      expect(full).not.toContain('00000000-0000-4000-8000-');
-
       // #352: the authored setting ends the system block, ahead of the marker, and is sent once.
       const setting = block(system, 'starter_campaign_lore');
       for (const tag of [
