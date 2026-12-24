@@ -538,15 +538,25 @@ export const useAIResponse = (): {
         deathSaveTurn?.save.then(
           ({ execution }) =>
             engineRowsOfTurn.note(
-              (execution.result as { engineRows?: Parameters<typeof engineRowsOfTurn.note>[0] })
-                .engineRows,
+              (
+                execution.result as
+                  | { engineRows?: Parameters<typeof engineRowsOfTurn.note>[0] }
+                  | undefined
+              )?.engineRows,
             ),
           () => undefined,
         );
-        // A saved message that is asked for again can have engine lines under it already.
+        // A saved message that is asked for again can have engine lines under it already. Only a
+        // system row counts: a late story has a high number and stands higher up.
         if (typeof latestMessage.sequenceNumber === 'number') {
           engineRowsOfTurn.note(
-            messages.map(({ id, sequenceNumber }) => ({ id, sessionId, sequence: sequenceNumber })),
+            messages
+              .filter(
+                (row) =>
+                  row.sender === 'system' &&
+                  (row.sequenceNumber ?? 0) > latestMessage.sequenceNumber!,
+              )
+              .map(({ id, sequenceNumber }) => ({ id, sessionId, sequence: sequenceNumber })),
           );
         }
 

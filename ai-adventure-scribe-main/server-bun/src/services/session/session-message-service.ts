@@ -184,17 +184,17 @@ const rowPlace = sql`COALESCE(
     WHERE earlier.session_id = ${dialogueHistory.sessionId}
       AND earlier.created_at <= ${dialogueHistory.createdAt}),
   0)`;
-const isStoryOfEarlierRow = sql`(jsonb_typeof(${dialogueHistory.context}->'tellsThroughSequence') IS NOT DISTINCT FROM 'number')`;
+const isPlacedStory = sql`(jsonb_typeof(${dialogueHistory.context}->'tellsThroughSequence') IS NOT DISTINCT FROM 'number')`;
 const OLDEST_FIRST = [
   sql`${rowPlace} ASC`,
-  sql`${isStoryOfEarlierRow} ASC`,
+  sql`${isPlacedStory} ASC`,
   sql`${dialogueHistory.sequenceNumber} ASC NULLS LAST`,
   asc(dialogueHistory.createdAt),
   asc(dialogueHistory.id),
 ];
 const NEWEST_FIRST = [
   sql`${rowPlace} DESC`,
-  sql`${isStoryOfEarlierRow} DESC`,
+  sql`${isPlacedStory} DESC`,
   sql`${dialogueHistory.sequenceNumber} DESC NULLS FIRST`,
   desc(dialogueHistory.createdAt),
   desc(dialogueHistory.id),

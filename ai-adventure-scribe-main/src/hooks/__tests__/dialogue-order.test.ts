@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { inDialogueOrder, type DialogueRow } from '../dialogue-order';
+import { inDialogueOrder, type DialogueRow } from '../../../shared/dialogue-order';
 
 const row = (id: string, sequenceNumber?: number, context?: DialogueRow['context']) => ({
   id,
@@ -83,6 +83,13 @@ describe('the order of a session (#2234)', () => {
       'e',
       'story',
     ]);
+  });
+
+  it('puts a whole older page above a newer page (#1678)', () => {
+    const page = (from: number) =>
+      Array.from({ length: 5 }, (_, index) => row(`m${from + index}`, from + index));
+    expect(order([...page(15), ...page(10)])).toEqual(order([...page(10), ...page(15)]));
+    expect(order([...page(15), ...page(10)])[0]).toBe('m10');
   });
 
   it('puts an older page above the rows on the screen', () => {

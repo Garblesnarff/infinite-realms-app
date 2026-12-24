@@ -517,6 +517,29 @@ describe('useAIResponse: the combat-entry popup comes before the DM (#2341)', ()
     expect(reply.context?.tellsThroughRowId).toBe(row);
   });
 
+  it('a saved message asked again names the engine line under it, not a late story (#2234)', async () => {
+    vi.mocked(userDataApi.detectDeclaredAttack).mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ pending: null }),
+    } as any);
+    const saved = { ...chillTouchMessages[0], id: 'player-row', text: 'I study the fold.' };
+    const history = [
+      { id: 'old-line', sender: 'system', text: 'old', sequenceNumber: 3 },
+      {
+        id: 'late-story',
+        sender: 'dm',
+        text: 'late',
+        sequenceNumber: 6,
+        context: { tellsThroughSequence: 3 },
+      },
+    ];
+    const again = { ...saved, sequenceNumber: 4 };
+    const line = { id: 'line', sender: 'system', text: 'line', sequenceNumber: 5 };
+    expect((await play([...history, line, again])).context?.tellsThroughRowId).toBe('line');
+    expect((await play([...history, again])).context?.tellsThroughRowId).toBeUndefined();
+  });
+
   it('skips the hold when the message was typed while the card was up (#400)', async () => {
     vi.mocked(consumeCombatEntryTypedAnswer).mockReturnValue(true);
 
