@@ -1,10 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 
 import FeaturesTab from '../FeaturesTab';
 
+import type { CharacterClassFeaturesResponse } from '@/services/class-features-api';
 import type { Character } from '@/types/character';
+
+import { getCharacterClassFeatures } from '@/services/class-features-api';
 
 vi.mock('@/services/class-features-api', () => ({
   getCharacterClassFeatures: vi.fn().mockResolvedValue({ features: [], usesRemaining: {} }),
@@ -72,5 +75,30 @@ describe('FeaturesTab racial traits (#389)', () => {
 
     expect(screen.getAllByText('Darkvision').length).toBeGreaterThan(0);
     expect(screen.queryByText('Dwarven Toughness')).not.toBeInTheDocument();
+  });
+});
+
+describe('FeaturesTab and Arcane Recovery (#2261)', () => {
+  it('opens the slot picks when a short rest in the chat reaches the sheet', async () => {
+    const answer = (slotRecoveryBlocked: string | null) =>
+      ({
+        features: [
+          {
+            featureId: 'recovery-1',
+            usesRemaining: 1,
+            feature: { className: 'Wizard', featureName: 'Arcane Recovery', levelAcquired: 1 },
+          },
+        ],
+        usesRemaining: {},
+        slotRecoveryBlocked,
+      }) as unknown as CharacterClassFeaturesResponse;
+    vi.mocked(getCharacterClassFeatures).mockResolvedValue(answer('Take a short rest first.'));
+    renderTab(buildCharacter({ spellSlots: { 1: { max: 2, current: 1 } } }));
+    expect(await screen.findByText('Take a short rest first.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /1st-level slot/i })).toBeNull();
+
+    vi.mocked(getCharacterClassFeatures).mockResolvedValue(answer(null));
+    act(() => void window.dispatchEvent(new CustomEvent('character-state-updated')));
+    expect(await screen.findByRole('button', { name: /one 1st-level slot/i })).toBeEnabled();
   });
 });
