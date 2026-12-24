@@ -118,8 +118,7 @@ export const LEGAL_ACTION_PLACEMENT = {
 >;
 
 /** Why a sheet spell is greyed in the Cast menu (#1171). */
-export const NARRATED_CAST_REASON =
-  'Describe this spell in chat. It cannot be cast from this menu yet.';
+export const NARRATED_CAST_REASON = 'Not in this menu yet. Describe it in chat.';
 export const ENGINE_ONLY_ACTION_REASON = 'Reload to use this';
 
 const isMoreAction = (action: LegalAction): boolean => {
