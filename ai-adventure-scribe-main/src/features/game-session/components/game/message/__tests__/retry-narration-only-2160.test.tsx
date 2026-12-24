@@ -674,6 +674,28 @@ describe('#2160 the server saves the line of a typed attack or spell', () => {
     expect(combatEngineBlocksFromContext(dmRow().context)).toHaveLength(0);
   });
 
+  it('the next turn reads the line as its own System entry, one time, before the telling', async () => {
+    await mount(board('hero'));
+    onIntent = (i) => (i.type === 'attack' ? savedByServer(i, HIT) : {});
+    h.generateText
+      .mockImplementationOnce(swing)
+      .mockImplementationOnce(async () => say('The staff lands.'));
+    await send();
+    await send('I look around.');
+    const { prompt } = h.generateText.mock.calls[2]![0] as { prompt: string };
+    const history = prompt
+      .split('<conversation_history>\n')[1]!
+      .split('\n</conversation_history>')[0]!;
+    // The form that bar attacks and creature turns already have. Without the saved row, the same
+    // words were the first line of the "DM:" entry.
+    expect(history.split('\n\n')).toEqual([
+      'DM: The ape roars.',
+      `Player: ${WORDS}`,
+      'System: ⚙️ Engine: The Scholar rolled 15 + 5 = 20 vs AC 12 against Ape with Quarterstaff — HIT. 5 bludgeoning damage. Ape is near death.',
+      'DM: The staff lands.',
+    ]);
+  });
+
   it('a failed telling and Retry leave one row, with a lost connection too', async () => {
     await mount(board('hero'));
     onIntent = (i) => (i.type === 'attack' ? savedByServer(i, HIT) : {});
