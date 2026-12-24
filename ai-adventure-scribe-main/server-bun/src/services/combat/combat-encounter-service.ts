@@ -291,7 +291,8 @@ export class CombatEncounterService {
         }
         const difficulty = normalizeEncounterDifficulty(difficultyRaw);
         const before = participantsToSeat.filter((input) => !input.characterId).length;
-        // Unknown difficulty still sizes: the solo cap (#2083) covers it.
+        // Unknown difficulty still sizes: the solo cap (#2083) covers it, and for a party of
+        // two or more, seats that share a name are numbered as they are on every difficulty.
         participantsToSeat = expandParticipantInputs(participantsToSeat, {
           difficulty,
           index: campaignIndex,

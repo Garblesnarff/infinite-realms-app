@@ -48,6 +48,9 @@ export interface JournalTabContentProps {
   journalFactsStatus?: 'loading' | 'error' | 'ready';
 }
 
+/** One empty list for every absent prop, so the memo below holds. */
+const NONE: never[] = [];
+
 /**
  * Journal tab body shared by the desktop panel and the mobile sheet (#1429,
  * Panels board): handouts, the objective, MY NOTES, and the "Story so far" link.
@@ -66,15 +69,34 @@ export const JournalTabContent: React.FC<JournalTabContentProps> = ({
   notesPlaceholder,
   journalEntries,
   journalLoading,
-  journalFacts = [],
-  journalPlaces = [],
-  journalPeople = [],
+  journalFacts = NONE,
+  journalPlaces = NONE,
+  journalPeople = NONE,
   journalFactsStatus = 'ready',
 }) => {
   const campaign = useOptionalCampaign()?.state.campaign;
   const objective =
     (campaign?.description && wholePremise(campaign.description)) || 'Your adventure awaits.';
   const objectiveId = React.useId();
+
+  // The joins read every name against every fact; typing in My Notes must not redo them.
+  const factGroups = React.useMemo(
+    () =>
+      FACT_GROUPS.map(({ type, label }) => {
+        // A row the server filed under a name keeps the group the server gave it.
+        const facts = journalFacts.filter(
+          (fact) => (fact.entry ? fact.type : journalFactGroup(fact.type, fact.content)) === type,
+        );
+        const entries =
+          type === 'npc'
+            ? joinJournalPeople(journalPeople, facts)
+            : type === 'location'
+              ? joinJournalPlaces(journalPlaces, facts)
+              : facts.map((fact) => ({ key: fact.id, name: null, facts: [fact] }));
+        return { type, label, entries };
+      }),
+    [journalFacts, journalPeople, journalPlaces],
+  );
 
   const seenHandouts = new Set<string>();
   const uniqueHandouts = journalEntries.filter((entry) => {
@@ -142,18 +164,7 @@ export const JournalTabContent: React.FC<JournalTabContentProps> = ({
               The journal could not load. Try again later.
             </p>
           )}
-          {FACT_GROUPS.map(({ type, label }) => {
-            // A row the server filed under a name keeps the group the server gave it.
-            const facts = journalFacts.filter(
-              (fact) =>
-                (fact.entry ? fact.type : journalFactGroup(fact.type, fact.content)) === type,
-            );
-            const entries =
-              type === 'npc'
-                ? joinJournalPeople(journalPeople, facts)
-                : type === 'location'
-                  ? joinJournalPlaces(journalPlaces, facts)
-                  : facts.map((fact) => ({ key: fact.id, name: null, facts: [fact] }));
+          {factGroups.map(({ type, label, entries }) => {
             if (entries.length === 0) return null;
             return (
               <div key={type} className="space-y-1">

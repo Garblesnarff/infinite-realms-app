@@ -1,0 +1,1732 @@
+[
+  {
+    "template": {
+      "name": "The Apprentice",
+      "race": "Human",
+      "class": "Wizard",
+      "level": 3,
+      "skills": ["Arcana", "History", "Investigation", "Insight"],
+      "spells": {
+        "cantrips": ["fire-bolt", "light", "mage-hand"],
+        "knownSpells": [
+          "magic-missile",
+          "shield",
+          "mage-armor",
+          "sleep",
+          "detect-magic",
+          "identify",
+          "find-familiar",
+          "comprehend-languages",
+          "misty-step",
+          "scorching-ray"
+        ],
+        "preparedSpells": [
+          "magic-missile",
+          "shield",
+          "mage-armor",
+          "sleep",
+          "misty-step",
+          "scorching-ray"
+        ]
+      },
+      "subrace": null,
+      "tagline": null,
+      "subclass": "School of Evocation",
+      "equipment": [
+        "quarterstaff",
+        "dagger",
+        "component pouch",
+        "scholar's pack",
+        "spellbook",
+        "bottle of black ink",
+        "quill"
+      ],
+      "languages": [],
+      "background": "Sage",
+      "personality": {},
+      "template_key": "the-apprentice",
+      "campaign_hook": null,
+      "display_order": 0,
+      "ability_scores": {
+        "CHA": 10,
+        "CON": 12,
+        "DEX": 12,
+        "INT": 16,
+        "STR": 8,
+        "WIS": 12
+      },
+      "portrait_prompt": null,
+      "adapted_backstory": null,
+      "starter_campaign_id": "academy-of-arcane-gastronomy"
+    },
+    "payload": {
+      "name": "The Apprentice",
+      "race": "Human",
+      "subrace": null,
+      "class": "Wizard",
+      "subclass": "School of Evocation",
+      "level": 3,
+      "background": "Sage",
+      "backstory_elements": null,
+      "description": null,
+      "campaign_id": "00000000-0000-4000-8000-000000002083",
+      "starter_template_id": "00000000-0000-4000-8000-000000005000",
+      "skill_proficiencies": "Arcana, History, Investigation, Insight",
+      "languages": [],
+      "image_url": null,
+      "avatar_url": null,
+      "background_image": null,
+      "cantrips": "fire-bolt, light, mage-hand",
+      "known_spells": "magic-missile, shield, mage-armor, sleep, detect-magic, identify, find-familiar, comprehend-languages, misty-step, scorching-ray",
+      "prepared_spells": "magic-missile, shield, mage-armor, sleep, misty-step, scorching-ray",
+      "total_level": 3,
+      "stats": {
+        "charisma": 10,
+        "constitution": 12,
+        "dexterity": 12,
+        "intelligence": 16,
+        "strength": 8,
+        "wisdom": 12
+      },
+      "equipment": [
+        {
+          "item_name": "Quarterstaff",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Dagger",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Component pouch",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Scholar's Pack",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Spellbook",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "bottle of black ink",
+          "item_type": "trinket",
+          "quantity": 1,
+          "equipped": false,
+          "description": "A campaign-specific item from the starter template: bottle of black ink.",
+          "weight": 0
+        },
+        {
+          "item_name": "quill",
+          "item_type": "trinket",
+          "quantity": 1,
+          "equipped": false,
+          "description": "A campaign-specific item from the starter template: quill.",
+          "weight": 0
+        }
+      ],
+      "gold_pieces": 10,
+      "inventory_items": [
+        {
+          "name": "bottle of black ink",
+          "item_type": "trinket",
+          "quantity": 1,
+          "weight": 0,
+          "description": "A campaign-specific item from the starter template: bottle of black ink.",
+          "is_equipped": false
+        },
+        {
+          "name": "quill",
+          "item_type": "trinket",
+          "quantity": 1,
+          "weight": 0,
+          "description": "A campaign-specific item from the starter template: quill.",
+          "is_equipped": false
+        }
+      ]
+    }
+  },
+  {
+    "template": {
+      "name": "The Gourmand",
+      "race": "Dwarf",
+      "class": "Fighter",
+      "level": 3,
+      "skills": ["Athletics", "Survival", "Intimidation", "Perception"],
+      "spells": null,
+      "subrace": "Hill Dwarf",
+      "tagline": null,
+      "subclass": "Champion",
+      "equipment": [
+        "handaxe",
+        "chain mail",
+        "longsword",
+        "shield",
+        "light crossbow",
+        "crossbow bolts (20)",
+        "dungeoneer's pack",
+        "artisan's tools",
+        "shovel",
+        "artisan's clothes",
+        "belt pouch"
+      ],
+      "languages": [],
+      "background": "Folk Hero",
+      "personality": {},
+      "template_key": "the-gourmand",
+      "campaign_hook": null,
+      "display_order": 0,
+      "ability_scores": {
+        "CHA": 10,
+        "CON": 16,
+        "DEX": 12,
+        "INT": 8,
+        "STR": 16,
+        "WIS": 11
+      },
+      "portrait_prompt": null,
+      "adapted_backstory": null,
+      "starter_campaign_id": "academy-of-arcane-gastronomy"
+    },
+    "payload": {
+      "name": "The Gourmand",
+      "race": "Dwarf",
+      "subrace": "Hill Dwarf",
+      "class": "Fighter",
+      "subclass": "Champion",
+      "level": 3,
+      "background": "Folk Hero",
+      "backstory_elements": null,
+      "description": null,
+      "campaign_id": "00000000-0000-4000-8000-000000002083",
+      "starter_template_id": "00000000-0000-4000-8000-000000005001",
+      "skill_proficiencies": "Athletics, Survival, Intimidation, Perception",
+      "languages": [],
+      "image_url": null,
+      "avatar_url": null,
+      "background_image": null,
+      "cantrips": "",
+      "known_spells": "",
+      "prepared_spells": "",
+      "total_level": 3,
+      "stats": {
+        "charisma": 10,
+        "constitution": 16,
+        "dexterity": 12,
+        "intelligence": 8,
+        "strength": 16,
+        "wisdom": 11
+      },
+      "equipment": [
+        {
+          "item_name": "Handaxe",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Chain Mail",
+          "item_type": "armor",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Longsword",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Shield",
+          "item_type": "shield",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Crossbow, light",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Crossbow Bolts (20)",
+          "item_type": "gear",
+          "quantity": 20,
+          "equipped": false
+        },
+        {
+          "item_name": "Dungeoneer's Pack",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "artisan's tools",
+          "item_type": "trinket",
+          "quantity": 1,
+          "equipped": false,
+          "description": "A campaign-specific item from the starter template: artisan's tools.",
+          "weight": 0
+        },
+        {
+          "item_name": "Shovel",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "artisan's clothes",
+          "item_type": "trinket",
+          "quantity": 1,
+          "equipped": false,
+          "description": "A campaign-specific item from the starter template: artisan's clothes.",
+          "weight": 0
+        },
+        {
+          "item_name": "belt pouch",
+          "item_type": "trinket",
+          "quantity": 1,
+          "equipped": false,
+          "description": "A campaign-specific item from the starter template: belt pouch.",
+          "weight": 0
+        }
+      ],
+      "gold_pieces": 10,
+      "inventory_items": [
+        {
+          "name": "artisan's tools",
+          "item_type": "trinket",
+          "quantity": 1,
+          "weight": 0,
+          "description": "A campaign-specific item from the starter template: artisan's tools.",
+          "is_equipped": false
+        },
+        {
+          "name": "artisan's clothes",
+          "item_type": "trinket",
+          "quantity": 1,
+          "weight": 0,
+          "description": "A campaign-specific item from the starter template: artisan's clothes.",
+          "is_equipped": false
+        },
+        {
+          "name": "belt pouch",
+          "item_type": "trinket",
+          "quantity": 1,
+          "weight": 0,
+          "description": "A campaign-specific item from the starter template: belt pouch.",
+          "is_equipped": false
+        }
+      ]
+    }
+  },
+  {
+    "template": {
+      "name": "The Herbalist",
+      "race": "Half-Elf",
+      "class": "Druid",
+      "level": 3,
+      "skills": ["Nature", "Medicine", "Survival", "Perception"],
+      "spells": {
+        "cantrips": ["produce-flame", "guidance", "druidcraft"],
+        "knownSpells": [],
+        "preparedSpells": [
+          "healing-word",
+          "entangle",
+          "faerie-fire",
+          "thunderwave",
+          "flaming-sphere",
+          "lesser-restoration"
+        ]
+      },
+      "subrace": null,
+      "tagline": null,
+      "subclass": "Circle of the Land",
+      "equipment": [
+        "leather armor",
+        "shield",
+        "scimitar",
+        "druidic focus",
+        "explorer's pack",
+        "herbalism kit",
+        "dagger",
+        "scroll case with spiritual writings",
+        "winter blanket",
+        "traveler's clothes"
+      ],
+      "languages": [],
+      "background": "Hermit",
+      "personality": {},
+      "template_key": "the-herbalist",
+      "campaign_hook": null,
+      "display_order": 0,
+      "ability_scores": {
+        "CHA": 12,
+        "CON": 12,
+        "DEX": 12,
+        "INT": 12,
+        "STR": 10,
+        "WIS": 16
+      },
+      "portrait_prompt": null,
+      "adapted_backstory": null,
+      "starter_campaign_id": "academy-of-arcane-gastronomy"
+    },
+    "payload": {
+      "name": "The Herbalist",
+      "race": "Half-Elf",
+      "subrace": null,
+      "class": "Druid",
+      "subclass": "Circle of the Land",
+      "level": 3,
+      "background": "Hermit",
+      "backstory_elements": null,
+      "description": null,
+      "campaign_id": "00000000-0000-4000-8000-000000002083",
+      "starter_template_id": "00000000-0000-4000-8000-000000005002",
+      "skill_proficiencies": "Nature, Medicine, Survival, Perception",
+      "languages": [],
+      "image_url": null,
+      "avatar_url": null,
+      "background_image": null,
+      "cantrips": "produce-flame, guidance, druidcraft",
+      "known_spells": "",
+      "prepared_spells": "healing-word, entangle, faerie-fire, thunderwave, flaming-sphere, lesser-restoration",
+      "total_level": 3,
+      "stats": {
+        "charisma": 12,
+        "constitution": 12,
+        "dexterity": 12,
+        "intelligence": 12,
+        "strength": 10,
+        "wisdom": 16
+      },
+      "equipment": [
+        {
+          "item_name": "Leather Armor",
+          "item_type": "armor",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Shield",
+          "item_type": "shield",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Scimitar",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "druidic focus",
+          "item_type": "trinket",
+          "quantity": 1,
+          "equipped": false,
+          "description": "A campaign-specific item from the starter template: druidic focus.",
+          "weight": 0
+        },
+        {
+          "item_name": "Explorer's Pack",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Herbalism Kit",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Dagger",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "scroll case with spiritual writings",
+          "item_type": "trinket",
+          "quantity": 1,
+          "equipped": false,
+          "description": "A campaign-specific item from the starter template: scroll case with spiritual writings.",
+          "weight": 0
+        },
+        {
+          "item_name": "winter blanket",
+          "item_type": "trinket",
+          "quantity": 1,
+          "equipped": false,
+          "description": "A campaign-specific item from the starter template: winter blanket.",
+          "weight": 0
+        },
+        {
+          "item_name": "traveler's clothes",
+          "item_type": "trinket",
+          "quantity": 1,
+          "equipped": false,
+          "description": "A campaign-specific item from the starter template: traveler's clothes.",
+          "weight": 0
+        }
+      ],
+      "gold_pieces": 5,
+      "inventory_items": [
+        {
+          "name": "druidic focus",
+          "item_type": "trinket",
+          "quantity": 1,
+          "weight": 0,
+          "description": "A campaign-specific item from the starter template: druidic focus.",
+          "is_equipped": false
+        },
+        {
+          "name": "scroll case with spiritual writings",
+          "item_type": "trinket",
+          "quantity": 1,
+          "weight": 0,
+          "description": "A campaign-specific item from the starter template: scroll case with spiritual writings.",
+          "is_equipped": false
+        },
+        {
+          "name": "winter blanket",
+          "item_type": "trinket",
+          "quantity": 1,
+          "weight": 0,
+          "description": "A campaign-specific item from the starter template: winter blanket.",
+          "is_equipped": false
+        },
+        {
+          "name": "traveler's clothes",
+          "item_type": "trinket",
+          "quantity": 1,
+          "weight": 0,
+          "description": "A campaign-specific item from the starter template: traveler's clothes.",
+          "is_equipped": false
+        }
+      ]
+    }
+  },
+  {
+    "template": {
+      "name": "The Kitchen Hand",
+      "race": "Halfling",
+      "class": "Rogue",
+      "level": 3,
+      "skills": ["Stealth", "Sleight of Hand", "Acrobatics", "Perception"],
+      "spells": null,
+      "subrace": null,
+      "tagline": null,
+      "subclass": "Thief",
+      "equipment": [
+        "leather armor",
+        "dagger",
+        "dagger",
+        "dagger",
+        "shortbow",
+        "quiver with 20 arrows",
+        "shortsword",
+        "thieves' tools",
+        "dungeoneer's pack",
+        "map of your home city",
+        "pet mouse",
+        "common clothes"
+      ],
+      "languages": [],
+      "background": "Urchin",
+      "personality": {},
+      "template_key": "the-kitchen-hand",
+      "campaign_hook": null,
+      "display_order": 0,
+      "ability_scores": {
+        "CHA": 14,
+        "CON": 12,
+        "DEX": 16,
+        "INT": 12,
+        "STR": 8,
+        "WIS": 10
+      },
+      "portrait_prompt": null,
+      "adapted_backstory": null,
+      "starter_campaign_id": "academy-of-arcane-gastronomy"
+    },
+    "payload": {
+      "name": "The Kitchen Hand",
+      "race": "Halfling",
+      "subrace": null,
+      "class": "Rogue",
+      "subclass": "Thief",
+      "level": 3,
+      "background": "Urchin",
+      "backstory_elements": null,
+      "description": null,
+      "campaign_id": "00000000-0000-4000-8000-000000002083",
+      "starter_template_id": "00000000-0000-4000-8000-000000005003",
+      "skill_proficiencies": "Stealth, Sleight of Hand, Acrobatics, Perception",
+      "languages": [],
+      "image_url": null,
+      "avatar_url": null,
+      "background_image": null,
+      "cantrips": "",
+      "known_spells": "",
+      "prepared_spells": "",
+      "total_level": 3,
+      "stats": {
+        "charisma": 14,
+        "constitution": 12,
+        "dexterity": 16,
+        "intelligence": 12,
+        "strength": 8,
+        "wisdom": 10
+      },
+      "equipment": [
+        {
+          "item_name": "Leather Armor",
+          "item_type": "armor",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Dagger",
+          "item_type": "weapon",
+          "quantity": 3,
+          "equipped": true
+        },
+        {
+          "item_name": "Shortbow",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Arrows (20)",
+          "item_type": "gear",
+          "quantity": 20,
+          "equipped": false
+        },
+        {
+          "item_name": "Quiver",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Shortsword",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Thieves' Tools",
+          "item_type": "tool",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Dungeoneer's Pack",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "map of your home city",
+          "item_type": "trinket",
+          "quantity": 1,
+          "equipped": false,
+          "description": "A campaign-specific item from the starter template: map of your home city.",
+          "weight": 0
+        },
+        {
+          "item_name": "pet mouse",
+          "item_type": "trinket",
+          "quantity": 1,
+          "equipped": false,
+          "description": "A campaign-specific item from the starter template: pet mouse.",
+          "weight": 0
+        },
+        {
+          "item_name": "common clothes",
+          "item_type": "trinket",
+          "quantity": 1,
+          "equipped": false,
+          "description": "A campaign-specific item from the starter template: common clothes.",
+          "weight": 0
+        }
+      ],
+      "gold_pieces": 10,
+      "inventory_items": [
+        {
+          "name": "map of your home city",
+          "item_type": "trinket",
+          "quantity": 1,
+          "weight": 0,
+          "description": "A campaign-specific item from the starter template: map of your home city.",
+          "is_equipped": false
+        },
+        {
+          "name": "pet mouse",
+          "item_type": "trinket",
+          "quantity": 1,
+          "weight": 0,
+          "description": "A campaign-specific item from the starter template: pet mouse.",
+          "is_equipped": false
+        },
+        {
+          "name": "common clothes",
+          "item_type": "trinket",
+          "quantity": 1,
+          "weight": 0,
+          "description": "A campaign-specific item from the starter template: common clothes.",
+          "is_equipped": false
+        }
+      ]
+    }
+  },
+  {
+    "template": {
+      "name": "The Oathbound",
+      "race": "Human",
+      "class": "Paladin",
+      "level": 3,
+      "skills": ["insight", "religion", "athletics", "persuasion"],
+      "spells": {
+        "cantrips": [],
+        "knownSpells": [],
+        "preparedSpells": ["bless", "cure-wounds", "divine-favor"]
+      },
+      "subrace": null,
+      "tagline": "Oath-sworn protector who believes no one should go hungry",
+      "subclass": "Oath of Devotion",
+      "equipment": ["chain mail", "longsword", "shield", "holy symbol", "priest's pack"],
+      "languages": ["Common", "Celestial", "Dwarvish", "Elvish"],
+      "background": "Acolyte",
+      "personality": {
+        "bonds": ["The hospice that raised me still writes; I send every spare coin home"],
+        "flaws": ["I cannot turn away from someone in need, even when the need is a trap"],
+        "ideals": ["Charity. A full belly and a safe hearth are the foundation of every good oath"],
+        "traits": [
+          "I bless every meal before it is served",
+          "I speak plainly; oaths leave no room for riddles"
+        ]
+      },
+      "template_key": "the-oathbound",
+      "campaign_hook": "The Academy kitchens feed hundreds of students and staff, and lately the pantries have been tampered with after dark. The headmistress asked for someone who can both work a kitchen and keep a night watch. I volunteered before she finished asking.",
+      "display_order": 6,
+      "ability_scores": {
+        "wisdom": 12,
+        "charisma": 14,
+        "strength": 16,
+        "dexterity": 10,
+        "constitution": 14,
+        "intelligence": 10
+      },
+      "portrait_prompt": "Noble human paladin in gleaming chain mail with a shield bearing a hearth-flame sigil, longsword at the hip, holy symbol on a leather cord, warm kind eyes, standing in a grand magical kitchen with copper pots and floating herbs, morning light through tall windows, cozy epic fantasy art style",
+      "adapted_backstory": "I was raised in the Hospice of the Gilded Ladle, where the sisters taught me that an oath sworn on an empty stomach is just noise. I took my vows before the altar of the Hearthkeeper: to shield the helpless and to feed the hungry, in that order, though I have never been good at keeping the order. When I heard of a school where cooking itself is a kind of magic, I knew the Hearthkeeper was pointing me there. A paladin who can cook for a hundred is worth ten who can only swing a sword.",
+      "starter_campaign_id": "academy-of-arcane-gastronomy"
+    },
+    "payload": {
+      "name": "The Oathbound",
+      "race": "Human",
+      "subrace": null,
+      "class": "Paladin",
+      "subclass": "Oath of Devotion",
+      "level": 3,
+      "background": "Acolyte",
+      "backstory_elements": "I was raised in the Hospice of the Gilded Ladle, where the sisters taught me that an oath sworn on an empty stomach is just noise. I took my vows before the altar of the Hearthkeeper: to shield the helpless and to feed the hungry, in that order, though I have never been good at keeping the order. When I heard of a school where cooking itself is a kind of magic, I knew the Hearthkeeper was pointing me there. A paladin who can cook for a hundred is worth ten who can only swing a sword.",
+      "description": "Oath-sworn protector who believes no one should go hungry",
+      "campaign_id": "00000000-0000-4000-8000-000000002083",
+      "starter_template_id": "00000000-0000-4000-8000-000000005004",
+      "skill_proficiencies": "insight, religion, athletics, persuasion",
+      "languages": ["Common", "Celestial", "Dwarvish", "Elvish"],
+      "image_url": null,
+      "avatar_url": null,
+      "background_image": null,
+      "cantrips": "",
+      "known_spells": "",
+      "prepared_spells": "bless, cure-wounds, divine-favor",
+      "total_level": 3,
+      "stats": {
+        "wisdom": 12,
+        "charisma": 14,
+        "strength": 16,
+        "dexterity": 10,
+        "constitution": 14,
+        "intelligence": 10
+      },
+      "equipment": [
+        {
+          "item_name": "Chain Mail",
+          "item_type": "armor",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Longsword",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Shield",
+          "item_type": "shield",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Amulet",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Priest's Pack",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        }
+      ],
+      "gold_pieces": 15
+    }
+  },
+  {
+    "template": {
+      "name": "The Sous Chef",
+      "race": "Tiefling",
+      "class": "Sorcerer",
+      "level": 3,
+      "skills": ["Arcana", "Persuasion", "Deception", "Performance"],
+      "spells": {
+        "cantrips": ["fire-bolt", "light", "mage-hand", "prestidigitation"],
+        "knownSpells": ["burning-hands", "magic-missile", "shield", "scorching-ray"],
+        "preparedSpells": []
+      },
+      "subrace": null,
+      "tagline": null,
+      "subclass": "Draconic Bloodline",
+      "equipment": [
+        "dagger",
+        "dagger",
+        "dagger",
+        "light crossbow",
+        "crossbow bolts (20)",
+        "arcane focus",
+        "explorer's pack",
+        "musical instrument",
+        "costume",
+        "disguise kit",
+        "traveler's clothes"
+      ],
+      "languages": [],
+      "background": "Entertainer",
+      "personality": {},
+      "template_key": "the-sous-chef",
+      "campaign_hook": null,
+      "display_order": 0,
+      "ability_scores": {
+        "CHA": 16,
+        "CON": 14,
+        "DEX": 12,
+        "INT": 10,
+        "STR": 8,
+        "WIS": 10
+      },
+      "portrait_prompt": null,
+      "adapted_backstory": null,
+      "starter_campaign_id": "academy-of-arcane-gastronomy"
+    },
+    "payload": {
+      "name": "The Sous Chef",
+      "race": "Tiefling",
+      "subrace": null,
+      "class": "Sorcerer",
+      "subclass": "Draconic Bloodline",
+      "level": 3,
+      "background": "Entertainer",
+      "backstory_elements": null,
+      "description": null,
+      "campaign_id": "00000000-0000-4000-8000-000000002083",
+      "starter_template_id": "00000000-0000-4000-8000-000000005005",
+      "skill_proficiencies": "Arcana, Persuasion, Deception, Performance",
+      "languages": [],
+      "image_url": null,
+      "avatar_url": null,
+      "background_image": null,
+      "cantrips": "fire-bolt, light, mage-hand, prestidigitation",
+      "known_spells": "burning-hands, magic-missile, shield, scorching-ray",
+      "prepared_spells": "",
+      "total_level": 3,
+      "stats": {
+        "charisma": 16,
+        "constitution": 14,
+        "dexterity": 12,
+        "intelligence": 10,
+        "strength": 8,
+        "wisdom": 10
+      },
+      "equipment": [
+        {
+          "item_name": "Dagger",
+          "item_type": "weapon",
+          "quantity": 3,
+          "equipped": true
+        },
+        {
+          "item_name": "Crossbow, light",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Crossbow Bolts (20)",
+          "item_type": "gear",
+          "quantity": 20,
+          "equipped": false
+        },
+        {
+          "item_name": "arcane focus",
+          "item_type": "trinket",
+          "quantity": 1,
+          "equipped": false,
+          "description": "A campaign-specific item from the starter template: arcane focus.",
+          "weight": 0
+        },
+        {
+          "item_name": "Explorer's Pack",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "musical instrument",
+          "item_type": "trinket",
+          "quantity": 1,
+          "equipped": false,
+          "description": "A campaign-specific item from the starter template: musical instrument.",
+          "weight": 0
+        },
+        {
+          "item_name": "costume",
+          "item_type": "trinket",
+          "quantity": 1,
+          "equipped": false,
+          "description": "A campaign-specific item from the starter template: costume.",
+          "weight": 0
+        },
+        {
+          "item_name": "Disguise Kit",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "traveler's clothes",
+          "item_type": "trinket",
+          "quantity": 1,
+          "equipped": false,
+          "description": "A campaign-specific item from the starter template: traveler's clothes.",
+          "weight": 0
+        }
+      ],
+      "gold_pieces": 15,
+      "inventory_items": [
+        {
+          "name": "arcane focus",
+          "item_type": "trinket",
+          "quantity": 1,
+          "weight": 0,
+          "description": "A campaign-specific item from the starter template: arcane focus.",
+          "is_equipped": false
+        },
+        {
+          "name": "musical instrument",
+          "item_type": "trinket",
+          "quantity": 1,
+          "weight": 0,
+          "description": "A campaign-specific item from the starter template: musical instrument.",
+          "is_equipped": false
+        },
+        {
+          "name": "costume",
+          "item_type": "trinket",
+          "quantity": 1,
+          "weight": 0,
+          "description": "A campaign-specific item from the starter template: costume.",
+          "is_equipped": false
+        },
+        {
+          "name": "traveler's clothes",
+          "item_type": "trinket",
+          "quantity": 1,
+          "weight": 0,
+          "description": "A campaign-specific item from the starter template: traveler's clothes.",
+          "is_equipped": false
+        }
+      ]
+    }
+  },
+  {
+    "template": {
+      "name": "The Almanac-Keeper",
+      "race": "Human",
+      "class": "Wizard",
+      "level": 5,
+      "skills": ["arcana", "history", "investigation", "religion"],
+      "spells": {
+        "cantrips": ["fire-bolt", "light", "mage-hand", "prestidigitation"],
+        "knownSpells": [
+          "magic-missile",
+          "shield",
+          "mage-armor",
+          "sleep",
+          "detect-magic",
+          "identify",
+          "find-familiar",
+          "comprehend-languages",
+          "misty-step",
+          "scorching-ray",
+          "invisibility",
+          "detect-thoughts",
+          "fireball",
+          "counterspell"
+        ],
+        "preparedSpells": [
+          "magic-missile",
+          "shield",
+          "mage-armor",
+          "sleep",
+          "misty-step",
+          "scorching-ray",
+          "invisibility",
+          "fireball",
+          "counterspell"
+        ]
+      },
+      "subrace": null,
+      "tagline": "Reads the stars, the tides and the family debts",
+      "subclass": "School of Evocation",
+      "equipment": [
+        "quarterstaff",
+        "component pouch",
+        "spellbook",
+        "scholar's pack",
+        "ink and quill",
+        "brass pocket telescope",
+        "potion of healing"
+      ],
+      "languages": ["Common", "Infernal", "Draconic", "Elvish"],
+      "background": "Sage",
+      "personality": {
+        "bonds": [
+          "My spellbook is my grandmother's almanac, and half its margins are in a hand I do not recognise"
+        ],
+        "flaws": ["I cannot leave a locked record room alone"],
+        "ideals": ["Knowledge. A debt you cannot read is a debt you cannot pay"],
+        "traits": [
+          "I note the moon's phase before I agree to anything",
+          "I correct other people's dates, out loud"
+        ]
+      },
+      "template_key": "the-almanac-keeper",
+      "campaign_hook": "The Antiquarian Society of Leeds Point wants a scholar to read the old land deeds before the killings drive the families away. I want to know why my grandmother tore my own name out of her book.",
+      "display_order": 3,
+      "ability_scores": {
+        "wisdom": 13,
+        "charisma": 11,
+        "strength": 8,
+        "dexterity": 14,
+        "constitution": 14,
+        "intelligence": 18
+      },
+      "portrait_prompt": "Slight human scholar in a worn wool waistcoat with ink-stained cuffs, round spectacles, a thick leather almanac held open in one hand, the other hand raised with a faint ember glow of a spell at the fingertips, star charts and printer's type on a shelf behind, candlelight from below",
+      "adapted_backstory": "I print a small almanac for the Barrens towns: planting days, tide tables, eclipses and a few spells hidden in the weather notes for those who can read them. My grandmother kept the same almanac before me. When she died I found her copy of the family tree, with one branch inked out so hard the pen tore the page. The surname under the ink is Leeds.",
+      "starter_campaign_id": "curse-of-the-jersey-devil"
+    },
+    "payload": {
+      "name": "The Almanac-Keeper",
+      "race": "Human",
+      "subrace": null,
+      "class": "Wizard",
+      "subclass": "School of Evocation",
+      "level": 5,
+      "background": "Sage",
+      "backstory_elements": "I print a small almanac for the Barrens towns: planting days, tide tables, eclipses and a few spells hidden in the weather notes for those who can read them. My grandmother kept the same almanac before me. When she died I found her copy of the family tree, with one branch inked out so hard the pen tore the page. The surname under the ink is Leeds.",
+      "description": "Reads the stars, the tides and the family debts",
+      "campaign_id": "00000000-0000-4000-8000-000000002083",
+      "starter_template_id": "00000000-0000-4000-8000-000000005006",
+      "skill_proficiencies": "arcana, history, investigation, religion",
+      "languages": ["Common", "Infernal", "Draconic", "Elvish"],
+      "image_url": null,
+      "avatar_url": null,
+      "background_image": null,
+      "cantrips": "fire-bolt, light, mage-hand, prestidigitation",
+      "known_spells": "magic-missile, shield, mage-armor, sleep, detect-magic, identify, find-familiar, comprehend-languages, misty-step, scorching-ray, invisibility, detect-thoughts, fireball, counterspell",
+      "prepared_spells": "magic-missile, shield, mage-armor, sleep, misty-step, scorching-ray, invisibility, fireball, counterspell",
+      "total_level": 5,
+      "stats": {
+        "wisdom": 13,
+        "charisma": 11,
+        "strength": 8,
+        "dexterity": 14,
+        "constitution": 14,
+        "intelligence": 18
+      },
+      "equipment": [
+        {
+          "item_name": "Quarterstaff",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Component pouch",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Spellbook",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Scholar's Pack",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "ink and quill",
+          "item_type": "trinket",
+          "quantity": 1,
+          "equipped": false,
+          "description": "A campaign-specific item from the starter template: ink and quill.",
+          "weight": 0
+        },
+        {
+          "item_name": "brass pocket telescope",
+          "item_type": "trinket",
+          "quantity": 1,
+          "equipped": false,
+          "description": "A campaign-specific item from the starter template: brass pocket telescope.",
+          "weight": 0
+        },
+        {
+          "item_name": "Potion of Healing",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        }
+      ],
+      "gold_pieces": 10,
+      "inventory_items": [
+        {
+          "name": "ink and quill",
+          "item_type": "trinket",
+          "quantity": 1,
+          "weight": 0,
+          "description": "A campaign-specific item from the starter template: ink and quill.",
+          "is_equipped": false
+        },
+        {
+          "name": "brass pocket telescope",
+          "item_type": "trinket",
+          "quantity": 1,
+          "weight": 0,
+          "description": "A campaign-specific item from the starter template: brass pocket telescope.",
+          "is_equipped": false
+        }
+      ]
+    }
+  },
+  {
+    "template": {
+      "name": "The Circuit Preacher",
+      "race": "Human",
+      "class": "Cleric",
+      "level": 5,
+      "skills": ["religion", "medicine", "insight", "persuasion"],
+      "spells": {
+        "cantrips": ["sacred-flame", "guidance", "spare-the-dying", "light"],
+        "knownSpells": [],
+        "preparedSpells": [
+          "guiding-bolt",
+          "healing-word",
+          "protection-from-evil-and-good",
+          "detect-magic",
+          "aid",
+          "hold-person",
+          "prayer-of-healing",
+          "zone-of-truth",
+          "spirit-guardians"
+        ]
+      },
+      "subrace": null,
+      "tagline": "Rides the lonely chapels; carries the bell they need",
+      "subclass": "Life Domain",
+      "equipment": [
+        "chain mail",
+        "mace",
+        "shield",
+        "holy symbol",
+        "priest's pack",
+        "hand bell",
+        "potion of healing"
+      ],
+      "languages": ["Common", "Celestial", "Infernal"],
+      "background": "Acolyte",
+      "personality": {
+        "bonds": ["Reverend Crane taught me to read from the chapel Bible at Saint Michael's"],
+        "flaws": ["I believe a sin confessed is a sin forgiven, even when it is not"],
+        "ideals": ["Faith. No soul is too far in the pines to be called home"],
+        "traits": [
+          "I bless every threshold I cross",
+          "I sing old hymns under my breath when I am afraid"
+        ]
+      },
+      "template_key": "the-circuit-preacher",
+      "campaign_hook": "Saint Michael's Watch sends me to Leeds Point to comfort the families losing livestock. The Reverend gives me one more task, and makes me swear to keep it quiet: keep watch over a young woman named Emma Leeds.",
+      "display_order": 2,
+      "ability_scores": {
+        "wisdom": 18,
+        "charisma": 12,
+        "strength": 14,
+        "dexterity": 10,
+        "constitution": 15,
+        "intelligence": 11
+      },
+      "portrait_prompt": "Broad-shouldered human preacher in a dusty black frock coat over scale mail, a heavy hand bell hanging from the belt, holy symbol on a leather cord, kind tired eyes under a flat-crowned hat, mace in one hand, a lantern glowing at his side, a small white clapboard chapel in the dark pines behind him",
+      "adapted_backstory": "I ride the circuit through the Barrens, preaching in chapels too small and too far out to keep a minister of their own. Reverend Josiah Crane took me in when I was a boy and never told me why his hands shake when the wind comes off the cedar swamps. Lately the chapels on my circuit have asked me to bless their barns, their cradles and their doors.",
+      "starter_campaign_id": "curse-of-the-jersey-devil"
+    },
+    "payload": {
+      "name": "The Circuit Preacher",
+      "race": "Human",
+      "subrace": null,
+      "class": "Cleric",
+      "subclass": "Life Domain",
+      "level": 5,
+      "background": "Acolyte",
+      "backstory_elements": "I ride the circuit through the Barrens, preaching in chapels too small and too far out to keep a minister of their own. Reverend Josiah Crane took me in when I was a boy and never told me why his hands shake when the wind comes off the cedar swamps. Lately the chapels on my circuit have asked me to bless their barns, their cradles and their doors.",
+      "description": "Rides the lonely chapels; carries the bell they need",
+      "campaign_id": "00000000-0000-4000-8000-000000002083",
+      "starter_template_id": "00000000-0000-4000-8000-000000005007",
+      "skill_proficiencies": "religion, medicine, insight, persuasion",
+      "languages": ["Common", "Celestial", "Infernal"],
+      "image_url": null,
+      "avatar_url": null,
+      "background_image": null,
+      "cantrips": "sacred-flame, guidance, spare-the-dying, light",
+      "known_spells": "",
+      "prepared_spells": "guiding-bolt, healing-word, protection-from-evil-and-good, detect-magic, aid, hold-person, prayer-of-healing, zone-of-truth, spirit-guardians",
+      "total_level": 5,
+      "stats": {
+        "wisdom": 18,
+        "charisma": 12,
+        "strength": 14,
+        "dexterity": 10,
+        "constitution": 15,
+        "intelligence": 11
+      },
+      "equipment": [
+        {
+          "item_name": "Chain Mail",
+          "item_type": "armor",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Mace",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Shield",
+          "item_type": "shield",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Amulet",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Priest's Pack",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "hand bell",
+          "item_type": "trinket",
+          "quantity": 1,
+          "equipped": false,
+          "description": "A campaign-specific item from the starter template: hand bell.",
+          "weight": 0
+        },
+        {
+          "item_name": "Potion of Healing",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        }
+      ],
+      "gold_pieces": 15,
+      "inventory_items": [
+        {
+          "name": "hand bell",
+          "item_type": "trinket",
+          "quantity": 1,
+          "weight": 0,
+          "description": "A campaign-specific item from the starter template: hand bell.",
+          "is_equipped": false
+        }
+      ]
+    }
+  },
+  {
+    "template": {
+      "name": "The Furnace-Born",
+      "race": "Half-Orc",
+      "class": "Fighter",
+      "level": 5,
+      "skills": ["athletics", "intimidation", "survival", "perception", "animal_handling"],
+      "spells": null,
+      "subrace": null,
+      "tagline": "Descended from the debtors the ironworks buried",
+      "subclass": "Champion",
+      "equipment": [
+        "chain mail",
+        "battleaxe",
+        "shield",
+        "light crossbow",
+        "case with 20 crossbow bolts",
+        "dungeoneer's pack",
+        "iron slag talisman",
+        "potion of healing"
+      ],
+      "languages": ["Common", "Orc"],
+      "background": "Folk Hero",
+      "personality": {
+        "bonds": [
+          "My great-grandmother's name is carved on a slag-heap marker at the old furnace town"
+        ],
+        "flaws": ["I blame the Leeds family for everything, even the ones who did nothing"],
+        "ideals": [
+          "Justice. The Leeds fortune was built on my ancestors' backs, and someone should answer for it"
+        ],
+        "traits": [
+          "I work with my hands when I need to think",
+          "I stand between the weak and whatever is coming"
+        ]
+      },
+      "template_key": "the-furnace-born",
+      "campaign_hook": "The killings are spreading from Leeds land to the old furnace country. The families there have no sheriff and no church. They asked me to find out what is hunting them, and I do not say no to my own.",
+      "display_order": 5,
+      "ability_scores": {
+        "wisdom": 12,
+        "charisma": 10,
+        "strength": 19,
+        "dexterity": 12,
+        "constitution": 16,
+        "intelligence": 9
+      },
+      "portrait_prompt": "Towering half-orc ironworker in scarred chain mail under a leather smith's apron, battleaxe resting on one shoulder, shield slung on the back, soot on the forehead, a lump of black slag hanging from a cord at the throat, steady determined eyes, the ember-red glow of a ruined furnace behind",
+      "adapted_backstory": "My people came to the Barrens as debt-bonded furnace workers. They dug the bog iron, fed the furnaces and were buried in the slag heaps without a name on the stone. I grew up among the ruins of the ironworks town, and I have heard the furnaces roar on nights when there is no fire in them. When a Leeds farmer's barn burned last spring, I carried his children out. He never thanked me.",
+      "starter_campaign_id": "curse-of-the-jersey-devil"
+    },
+    "payload": {
+      "name": "The Furnace-Born",
+      "race": "Half-Orc",
+      "subrace": null,
+      "class": "Fighter",
+      "subclass": "Champion",
+      "level": 5,
+      "background": "Folk Hero",
+      "backstory_elements": "My people came to the Barrens as debt-bonded furnace workers. They dug the bog iron, fed the furnaces and were buried in the slag heaps without a name on the stone. I grew up among the ruins of the ironworks town, and I have heard the furnaces roar on nights when there is no fire in them. When a Leeds farmer's barn burned last spring, I carried his children out. He never thanked me.",
+      "description": "Descended from the debtors the ironworks buried",
+      "campaign_id": "00000000-0000-4000-8000-000000002083",
+      "starter_template_id": "00000000-0000-4000-8000-000000005008",
+      "skill_proficiencies": "athletics, intimidation, survival, perception, animal_handling",
+      "languages": ["Common", "Orc"],
+      "image_url": null,
+      "avatar_url": null,
+      "background_image": null,
+      "cantrips": "",
+      "known_spells": "",
+      "prepared_spells": "",
+      "total_level": 5,
+      "stats": {
+        "wisdom": 12,
+        "charisma": 10,
+        "strength": 19,
+        "dexterity": 12,
+        "constitution": 16,
+        "intelligence": 9
+      },
+      "equipment": [
+        {
+          "item_name": "Chain Mail",
+          "item_type": "armor",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Battleaxe",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Shield",
+          "item_type": "shield",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Crossbow, light",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Crossbow Bolts (20)",
+          "item_type": "gear",
+          "quantity": 20,
+          "equipped": false
+        },
+        {
+          "item_name": "Case, crossbow bolt",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Dungeoneer's Pack",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "iron slag talisman",
+          "item_type": "trinket",
+          "quantity": 1,
+          "equipped": false,
+          "description": "A campaign-specific item from the starter template: iron slag talisman.",
+          "weight": 0
+        },
+        {
+          "item_name": "Potion of Healing",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        }
+      ],
+      "gold_pieces": 10,
+      "inventory_items": [
+        {
+          "name": "iron slag talisman",
+          "item_type": "trinket",
+          "quantity": 1,
+          "weight": 0,
+          "description": "A campaign-specific item from the starter template: iron slag talisman.",
+          "is_equipped": false
+        }
+      ]
+    }
+  },
+  {
+    "template": {
+      "name": "The Moonshiner",
+      "race": "Halfling",
+      "class": "Rogue",
+      "level": 5,
+      "skills": ["stealth", "sleight_of_hand", "deception", "perception"],
+      "spells": null,
+      "subrace": "Lightfoot Halfling",
+      "tagline": "Knows every bog trail the sheriff does not",
+      "subclass": "Thief",
+      "equipment": [
+        "studded leather",
+        "shortsword",
+        "hand crossbow",
+        "case with 20 crossbow bolts",
+        "thieves' tools",
+        "burglar's pack",
+        "copper still coil",
+        "potion of healing"
+      ],
+      "languages": ["Common", "Halfling"],
+      "background": "Criminal",
+      "personality": {
+        "bonds": ["The Barrens Folk hid my still from the law for ten years. I owe them"],
+        "flaws": ["I lie to officials on principle, even when the truth would help"],
+        "ideals": ["Freedom. The Barrens belong to those who can live in them"],
+        "traits": ["I always know two ways out of a swamp", "I pay my debts in jars, never in coin"]
+      },
+      "template_key": "the-moonshiner",
+      "campaign_hook": "Sheriff Corbin offers to forget my still if I help find the missing Leeds child. I say yes for the deal. I also say yes because I know which way that thing flew when it left my roof.",
+      "display_order": 4,
+      "ability_scores": {
+        "wisdom": 10,
+        "charisma": 13,
+        "strength": 10,
+        "dexterity": 19,
+        "constitution": 15,
+        "intelligence": 12
+      },
+      "portrait_prompt": "Stocky halfling bootlegger in a patched canvas jacket and battered felt hat, a clay jug on a cord over one shoulder, hand crossbow at the hip, sly grin and sharp eyes, standing on a mossy log in a dark cedar swamp, a small ember-red lantern glowing beside the boots",
+      "adapted_backstory": "I run a still on an island in the cedar swamp that no revenue man has ever found. I know the bog trails, the sunken causeways and the dry hummocks where a person can hide for a week. Three nights ago something landed on my still-house roof and stayed there until dawn, breathing. It did not touch me. It watched.",
+      "starter_campaign_id": "curse-of-the-jersey-devil"
+    },
+    "payload": {
+      "name": "The Moonshiner",
+      "race": "Halfling",
+      "subrace": "Lightfoot Halfling",
+      "class": "Rogue",
+      "subclass": "Thief",
+      "level": 5,
+      "background": "Criminal",
+      "backstory_elements": "I run a still on an island in the cedar swamp that no revenue man has ever found. I know the bog trails, the sunken causeways and the dry hummocks where a person can hide for a week. Three nights ago something landed on my still-house roof and stayed there until dawn, breathing. It did not touch me. It watched.",
+      "description": "Knows every bog trail the sheriff does not",
+      "campaign_id": "00000000-0000-4000-8000-000000002083",
+      "starter_template_id": "00000000-0000-4000-8000-000000005009",
+      "skill_proficiencies": "stealth, sleight_of_hand, deception, perception",
+      "languages": ["Common", "Halfling"],
+      "image_url": null,
+      "avatar_url": null,
+      "background_image": null,
+      "cantrips": "",
+      "known_spells": "",
+      "prepared_spells": "",
+      "total_level": 5,
+      "stats": {
+        "wisdom": 10,
+        "charisma": 13,
+        "strength": 10,
+        "dexterity": 19,
+        "constitution": 15,
+        "intelligence": 12
+      },
+      "equipment": [
+        {
+          "item_name": "Studded Leather",
+          "item_type": "armor",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Shortsword",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Crossbow, hand",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Crossbow Bolts (20)",
+          "item_type": "gear",
+          "quantity": 20,
+          "equipped": false
+        },
+        {
+          "item_name": "Case, crossbow bolt",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Thieves' Tools",
+          "item_type": "tool",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Burglar's Pack",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "copper still coil",
+          "item_type": "trinket",
+          "quantity": 1,
+          "equipped": false,
+          "description": "A campaign-specific item from the starter template: copper still coil.",
+          "weight": 0
+        },
+        {
+          "item_name": "Potion of Healing",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        }
+      ],
+      "gold_pieces": 15,
+      "inventory_items": [
+        {
+          "name": "copper still coil",
+          "item_type": "trinket",
+          "quantity": 1,
+          "weight": 0,
+          "description": "A campaign-specific item from the starter template: copper still coil.",
+          "is_equipped": false
+        }
+      ]
+    }
+  },
+  {
+    "template": {
+      "name": "The Tracker",
+      "race": "Human",
+      "class": "Ranger",
+      "level": 5,
+      "skills": ["survival", "perception", "stealth", "nature", "athletics"],
+      "spells": {
+        "cantrips": [],
+        "knownSpells": ["hunters-mark", "goodberry", "speak-with-animals", "pass-without-trace"],
+        "preparedSpells": []
+      },
+      "subrace": null,
+      "tagline": "Born in the pines; has seen the hoofprints before",
+      "subclass": "Hunter",
+      "equipment": [
+        "studded leather",
+        "longbow",
+        "quiver with 20 arrows",
+        "shortsword",
+        "shortsword",
+        "explorer's pack",
+        "hunting trap",
+        "potion of healing"
+      ],
+      "languages": ["Common", "Sylvan"],
+      "background": "Outlander",
+      "personality": {
+        "bonds": [
+          "My father followed a line of split hoofprints into the cedar swamp and never came out"
+        ],
+        "flaws": ["I do not trust anyone from town, and I let them know it"],
+        "ideals": ["Duty. The Barrens keep their dead; I bring back the living"],
+        "traits": [
+          "I read the ground before I read a face",
+          "I never whistle in the pines after dark"
+        ]
+      },
+      "template_key": "the-tracker",
+      "campaign_hook": "The livestock killings follow Leeds land, and the farmers need a guide who can read the tracks. I take the job for the pay. I stay because the prints are the same size my father's were.",
+      "display_order": 1,
+      "ability_scores": {
+        "wisdom": 15,
+        "charisma": 9,
+        "strength": 12,
+        "dexterity": 18,
+        "constitution": 14,
+        "intelligence": 10
+      },
+      "portrait_prompt": "Lean, weathered human woodsman in a patched oilcloth coat and wide-brimmed hat, longbow over one shoulder, a sprig of cedar tucked in the hatband, sharp wary eyes scanning the trees, crouched beside a split hoofprint in the sand, lantern light from below, twisted pitch pines behind",
+      "adapted_backstory": "I trap muskrat and guide hunters through the Barrens, and I know every sand road and cedar run for thirty miles. When I was twelve my father went after something that took our goats. He left a trail of split hoofprints that ended in the middle of a bog. Nobody believed me then. The farmers around Leeds Point are finding those prints again.",
+      "starter_campaign_id": "curse-of-the-jersey-devil"
+    },
+    "payload": {
+      "name": "The Tracker",
+      "race": "Human",
+      "subrace": null,
+      "class": "Ranger",
+      "subclass": "Hunter",
+      "level": 5,
+      "background": "Outlander",
+      "backstory_elements": "I trap muskrat and guide hunters through the Barrens, and I know every sand road and cedar run for thirty miles. When I was twelve my father went after something that took our goats. He left a trail of split hoofprints that ended in the middle of a bog. Nobody believed me then. The farmers around Leeds Point are finding those prints again.",
+      "description": "Born in the pines; has seen the hoofprints before",
+      "campaign_id": "00000000-0000-4000-8000-000000002083",
+      "starter_template_id": "00000000-0000-4000-8000-000000005010",
+      "skill_proficiencies": "survival, perception, stealth, nature, athletics",
+      "languages": ["Common", "Sylvan"],
+      "image_url": null,
+      "avatar_url": null,
+      "background_image": null,
+      "cantrips": "",
+      "known_spells": "hunters-mark, goodberry, speak-with-animals, pass-without-trace",
+      "prepared_spells": "",
+      "total_level": 5,
+      "stats": {
+        "wisdom": 15,
+        "charisma": 9,
+        "strength": 12,
+        "dexterity": 18,
+        "constitution": 14,
+        "intelligence": 10
+      },
+      "equipment": [
+        {
+          "item_name": "Studded Leather",
+          "item_type": "armor",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Longbow",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Arrows (20)",
+          "item_type": "gear",
+          "quantity": 20,
+          "equipped": false
+        },
+        {
+          "item_name": "Quiver",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Shortsword",
+          "item_type": "weapon",
+          "quantity": 2,
+          "equipped": true
+        },
+        {
+          "item_name": "Explorer's Pack",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Hunting trap",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Potion of Healing",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        }
+      ],
+      "gold_pieces": 10
+    }
+  }
+]

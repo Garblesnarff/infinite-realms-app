@@ -60,12 +60,30 @@ describe('placeOfRow', () => {
     ['The Pool chamber, where the water stands.', 'The Weeping Pool'],
     ['chamber of the Weeping Pool', 'The Weeping Pool'],
     ['The Sunken Temple is half drowned.', 'The Sunken Temple'],
-    ['Sweet-Mud banks, warm and soft.', null],
+    ['Sweet-Mud banks, warm and soft.', 'The Sweet Mud'],
     ['Heartwood Basin, the old nursery.', 'The Heartwood Basin'],
     ['The Heartwood stands over the river.', 'The Heartwood'],
     ['The Glass Scar path', null],
     ['Fig trees line the bank.', null],
+    // Rule 1: any word may follow a whole name.
+    ['The Sunken Temple floods at night.', 'The Sunken Temple'],
+    ['The Forest of Glass rings in the wind.', 'The Forest of Glass'],
+    ['The Hanging Archive drips.', 'The Hanging Archive'],
+    ['The Sunken Temple road', null],
+    ["The Sunken Temple's bridge", null],
+    ['The Sunken Temple of the Drowned King', null],
+    ['', null],
+    [`The Sunken Temple ${'floods '.repeat(2000)}`, 'The Sunken Temple'],
   ])('%s', (row, place) => expect(placed(row)).toBe(place));
+
+  test('The House of Porcelain takes its own rows; two rows of one place are one place', () => {
+    expect(placed('The House of Porcelain smells of lye.', TWELVE_PLACES)).toBe(
+      'The House of Porcelain',
+    );
+    expect(
+      ['The Hanging Archive', 'The Hanging Archive, above the pool.'].map((row) => placed(row)),
+    ).toEqual(['The Hanging Archive', 'The Hanging Archive']);
+  });
 
   test('the parts of Hodinov are Hodinov; the Bell Tower stays its own place', () => {
     expect(placed('Hodinov square', TWELVE_PLACES)).toBe('Hodinov');
@@ -131,6 +149,16 @@ describe('personOfRow', () => {
     expect(who(long, GARDENER_CAST, GARDENER_PLACES)).toBe('Ines Calado');
     expect(who('Ombu and Little Fig share a fruit.', GARDENER_CAST, GARDENER_PLACES)).toBe('Ombu');
     expect(who('(*+?[', ['(*+?[ Weird', ''], [])).toBeNull();
+  });
+});
+
+describe('a shared surname', () => {
+  const cast = ['Bram Ketteridge', 'Tilly Ketteridge'];
+
+  test('each is found by the given name; the surname alone is no one', () => {
+    expect(who('Bram waits by the door.', cast, [])).toBe('Bram Ketteridge');
+    expect(who('Tilly counts the coins.', cast, [])).toBe('Tilly Ketteridge');
+    expect(who('Ketteridge owes the ferryman.', cast, [])).toBeNull();
   });
 });
 

@@ -105,7 +105,7 @@ describe('countPromptSections', () => {
       { content: 'abcdefgh' },
       { content: 42 },
     ]);
-    expect(counts.history).toBe(3);
+    expect(counts.history).toBe(5); // 12 characters at 2.45 per token (#352)
     expect(counts.player_input).toBeGreaterThan(0);
   });
 

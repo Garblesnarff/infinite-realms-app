@@ -29,7 +29,8 @@ export type DeliverableCombatEntry = NonNullable<AIResponse['combat_entry_pendin
 };
 
 export type CombatEntryDeliveryResult =
-  | { kind: 'declined' }
+  /** `lineShown`: the server posted the declined line, so the tab says nothing more (#2179). */
+  | { kind: 'declined'; lineShown?: boolean }
   /** #1678: a newer entry card replaced this one. Not a decline; the newer card owns the entry. */
   | { kind: 'replaced' }
   | { kind: 'seated'; entryPayload: unknown; encounterId: string }
@@ -178,8 +179,9 @@ async function runDelivery(args: DeliveryArgs): Promise<CombatEntryDeliveryResul
   // entry, which is now the newer card's, and record a decline for its actor.
   if (outcome === 'replaced') return { kind: 'replaced' };
   if (outcome === 'declined') {
-    await userDataApi.declinePendingCombatEntry?.(args.sessionId);
-    return { kind: 'declined' };
+    const response = await userDataApi.declinePendingCombatEntry?.(args.sessionId);
+    const body = (await response?.json?.().catch(() => null)) as { declinedLine?: unknown } | null;
+    return { kind: 'declined', ...(body?.declinedLine === true ? { lineShown: true } : {}) };
   }
   const initiative = await (
     args.rollInitiative ??

@@ -318,20 +318,28 @@ describe('GameMainContent region map (#1754)', () => {
     expect(document.getElementById('story-map-sheet')).toHaveClass('absolute', 'top-0');
   });
 
-  it('Travel here fills the real composer, focuses it, and sends nothing', async () => {
+  const openPlaces = async (): Promise<HTMLElement> => {
     render(<GameMainContent {...baseProps} sessionData={STARTER} tableHeaderSlot={header} />);
     await user.click(
       await screen.findByRole('button', { name: 'Open map, you are at Old Toll Bridge' }),
     );
     await user.click(await screen.findByRole('tab', { name: 'Places' }));
-    await user.click(screen.getByRole('button', { name: 'Travel here: Barrow Gate' }));
-    const composer = screen.getByRole('textbox', {
+    return screen.getByRole('textbox', {
       name: 'Describe what your character would like to do',
     });
-    await waitFor(() => expect(composer).toHaveValue('I travel to Barrow Gate.'));
-    expect(composer).toHaveFocus();
-    expect(harness.handleSendMessage).not.toHaveBeenCalled();
-    expect(harness.contextSend).not.toHaveBeenCalled();
+  };
+
+  it('#2179: Travel here sends the turn once and closes the sheet over the story', async () => {
+    const composer = await openPlaces();
+    await user.type(composer, 'I check my boots.');
+    await user.click(screen.getByRole('button', { name: 'Travel here: Barrow Gate' }));
+    await waitFor(() =>
+      expect(harness.handleSendMessage).toHaveBeenCalledWith('I travel to Barrow Gate.'),
+    );
+    expect(harness.handleSendMessage).toHaveBeenCalledTimes(1);
+    // What the player had typed is still theirs to send.
+    expect(composer).toHaveValue('I check my boots.');
+    expect(screen.queryByTestId('story-map-sheet')).not.toBeInTheDocument();
   });
 
   it('#1877: a new DM reply loads the map again; a re-render without one does not', async () => {

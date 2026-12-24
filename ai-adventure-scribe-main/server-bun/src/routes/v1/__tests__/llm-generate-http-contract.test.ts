@@ -529,8 +529,10 @@ describe('POST /v1/llm/generate HTTP contract', () => {
       const line = loggedInfoLines.find((entry) => entry.startsWith('[PromptMetrics] '));
       expect(line).toBeDefined();
       const parsed = JSON.parse(line!.slice('[PromptMetrics] '.length));
-      expect(parsed.total).toBe(990);
-      expect(parsed.campaign_and_canon).toBe(500);
+      // #352: logged at 2.45 characters per token; the client counts at four.
+      expect(parsed.total).toBe(1616); // 990 * 4 / 2.45
+      expect(parsed.campaign_and_canon).toBe(816); // 500 * 4 / 2.45
+      expect(parsed.chars_per_token).toBe(2.45);
       expect(loggedWarnLines.find((entry) => entry.startsWith('[PromptMetrics] '))).toBeUndefined();
     });
 
@@ -576,13 +578,14 @@ describe('POST /v1/llm/generate HTTP contract', () => {
       expect(response.status).toBe(200);
       const line = loggedInfoLines.find((entry) => entry.startsWith('[PromptMetrics] '));
       expect(JSON.parse(line!.slice('[PromptMetrics] '.length))).toEqual({
-        campaign_and_canon: 500,
-        tactical: 40,
-        scene_state: 50,
-        system: 120,
-        history: 300,
-        player_input: 20,
-        total: 1030,
+        campaign_and_canon: 816,
+        tactical: 65,
+        scene_state: 82,
+        system: 196,
+        history: 490,
+        player_input: 33,
+        total: 1682,
+        chars_per_token: 2.45,
       });
     });
 
@@ -642,10 +645,10 @@ describe('POST /v1/llm/generate HTTP contract', () => {
       const infoLine = loggedInfoLines.find((entry) => entry.startsWith('[PromptMetrics] '));
       expect(infoLine).toBeDefined();
       const infoParsed = JSON.parse(infoLine!.slice('[PromptMetrics] '.length));
-      expect(infoParsed.total).toBe(17_493);
+      expect(infoParsed.total).toBe(28_560); // 17,493 * 4 / 2.45 (#352)
       // The filtered log includes the allowlisted #2450 keys.
       expect(infoParsed.canon_cut).toBe(1);
-      expect(infoParsed.scene).toBe(60);
+      expect(infoParsed.scene).toBe(98); // 60 * 4 / 2.45
     });
 
     it('#2450: warns when history fell below its floor', async () => {

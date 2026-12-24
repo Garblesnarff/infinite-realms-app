@@ -4,6 +4,7 @@ import { HelmetProvider } from 'react-helmet-async';
 import { MemoryRouter } from 'react-router-dom';
 
 import { CampaignTitleOverlay } from '../src/components/campaigns/CampaignTitleOverlay';
+import { Button } from '../src/components/ui/button';
 import { TooltipProvider } from '../src/components/ui/tooltip';
 import { AuthProvider } from '../src/contexts/AuthContext';
 import { HeroFan } from '../src/features/campaigns/table/HeroFan';
@@ -73,6 +74,7 @@ createRoot(document.getElementById('root')!).render(
                   signedIn
                   onPlay={() => undefined}
                 />
+                <Button variant="ir-gold">Sign in</Button>
               </main>
             </div>
           </TooltipProvider>

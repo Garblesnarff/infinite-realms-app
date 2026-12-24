@@ -2,19 +2,28 @@ import React from 'react';
 
 import { canTravelTo, PLACE_STATE_WORDS, type StoryMapPlaceView } from './useStoryMap';
 
+import { useOptionalCombat } from '@/contexts/CombatContext';
+
 export const TravelButton: React.FC<{
   place: StoryMapPlaceView;
   onTravel: (place: StoryMapPlaceView) => void;
-}> = ({ place, onTravel }) => (
-  <button
-    type="button"
-    aria-label={`Travel here: ${place.name}`}
-    className="min-h-11 shrink-0 rounded border border-[#d5b070] bg-[#d5b070] px-3 text-sm font-semibold text-[#0e1a36] hover:bg-[#f6e3b8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#f6e3b8]"
-    onClick={() => onTravel(place)}
-  >
-    Travel here
-  </button>
-);
+}> = ({ place, onTravel }) => {
+  // #2179: the party cannot leave a fight by the map. Optional: tests render the map alone.
+  const inFight = useOptionalCombat()?.state.isInCombat === true;
+  return (
+    <button
+      type="button"
+      aria-label={
+        inFight ? `No travel during a fight: ${place.name}` : `Travel here: ${place.name}`
+      }
+      disabled={inFight}
+      className="min-h-11 shrink-0 rounded border border-[#d5b070] bg-[#d5b070] px-3 text-sm font-semibold text-[#0e1a36] hover:bg-[#f6e3b8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#f6e3b8] disabled:cursor-not-allowed disabled:border-[#d5b070]/50 disabled:bg-transparent disabled:text-[#f6e3b8]"
+      onClick={() => onTravel(place)}
+    >
+      {inFight ? 'No travel in a fight' : 'Travel here'}
+    </button>
+  );
+};
 
 /** #1754: the card a pin or a list row opens (design §9). */
 export const PlaceCard: React.FC<{
