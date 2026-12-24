@@ -4,6 +4,7 @@ import React from 'react';
 
 import { FeatureCategoryCard } from './FeatureCategoryCard';
 import { FeaturesProficienciesCard } from './FeaturesProficienciesCard';
+import { SlotRecoveryPanel } from './SlotRecoveryPanel';
 import { VariableSpendPanel } from './VariableSpendPanel';
 import ClassFeatureTracker from '../sections/ClassFeatureTracker';
 import FightingStylesDisplay from '../sections/FightingStylesDisplay';
@@ -116,6 +117,14 @@ const FeaturesTab: React.FC<FeaturesTabProps> = ({ character, onUpdate, onServer
         character={character}
         onUpdate={onUpdate}
         onServerStateChanged={onServerStateChanged}
+      />
+
+      <SlotRecoveryPanel
+        character={character}
+        rows={classFeatures?.features ?? []}
+        onRecovered={() => {
+          void onUpdate(character);
+        }}
       />
 
       {/* #1233: Divine Smite, Metamagic and Flexible Casting spend through the use route */}

@@ -127,8 +127,7 @@ export async function applyStoryRest(input: {
           msg: 'DM_STORY_REST_BROADCAST_FAILED',
           sessionId,
           characterId: character.id,
-          error:
-            broadcastError instanceof Error ? broadcastError.message : String(broadcastError),
+          error: broadcastError instanceof Error ? broadcastError.message : String(broadcastError),
         });
       }
       // #751 follow-up: the sheet refresh above is silent in chat — the player
@@ -232,6 +231,11 @@ async function ensureStoryRestNotice(input: {
               .map((die) => `${die.dieType} rolled ${die.roll} (+${die.hpGained} HP)`)
               .join(', ')}. ${hpRestored} HP restored. ${remainingText}`
           : `⚙️ Engine: Short rest — no hit dice spent. ${remainingText}`;
+      const { readySlotRecovery } = await import('../progression/slot-recovery-service.js');
+      const ready = await readySlotRecovery(characterId, userId).catch(() => null);
+      if (ready) {
+        text += ` ${ready} is ready: choose the spell slots to bring back on your sheet, under Features.`;
+      }
     } else {
       const { db } = await import('../../../../db/client');
       const { and, eq, gte } = await import('drizzle-orm');

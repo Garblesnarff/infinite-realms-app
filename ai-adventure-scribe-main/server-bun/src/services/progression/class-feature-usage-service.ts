@@ -33,8 +33,10 @@ import {
   familyCountRule,
   limitedFeatureRule,
   variableSpendRoute,
+  type LimitedFeatureRule,
   type VariableSpendRoute,
 } from '../../../../shared/limited-feature-counts';
+import { isSlotRecoveryFamily } from '../../../../shared/slot-recovery';
 import {
   BusinessLogicError,
   InternalServerError,
@@ -274,6 +276,9 @@ export class ClassFeatureUsageService {
             : `${feature.featureName} used. ${spent.usesRemaining} ${rule.pool} remaining.`,
       };
     }
+    if (rule?.kind === 'count' && isSlotRecoveryFamily(rule.family)) {
+      return this.recoverSlots(input, feature, rule);
+    }
     if (rule?.kind === 'count') {
       const spent = await spendCountedFeatureUse({
         characterId,
@@ -385,6 +390,53 @@ export class ClassFeatureUsageService {
           ? `${feature.featureName} used. ${newUsesRemaining} HP remaining in the pool.`
           : `${feature.featureName} used. ${newUsesRemaining} uses remaining.`,
     };
+  }
+
+  /**
+   * #2261: Arcane Recovery and Natural Recovery. The use took one count and gave no slot back.
+   */
+  private static async recoverSlots(
+    input: UseFeatureInput & { userId: string },
+    feature: { className: string; featureName: string },
+    rule: Extract<LimitedFeatureRule, { kind: 'count' }>,
+  ): Promise<UseFeatureResult> {
+    const { characterId, userId, sessionId, context, option } = input;
+    const { className, featureName } = feature;
+    const { recoverSpellSlots } = await import('./slot-recovery-service.js');
+    const recovered = await recoverSpellSlots({
+      characterId,
+      userId,
+      className,
+      featureName,
+      rule,
+      option,
+    });
+    if (!recovered.ok) {
+      return { success: false, usesRemaining: 0, effect: '', message: recovered.reason };
+    }
+    const usage = await this.logFeatureUsage(
+      characterId,
+      recovered.featureId,
+      userId,
+      context,
+      sessionId,
+    );
+    const line = `${featureName}: ${recovered.words} came back.`;
+    if (sessionId) {
+      try {
+        const { postEngineChatLine } = await import('../engine-chat-line.js');
+        await postEngineChatLine({
+          sessionId,
+          userId,
+          idSeed: `slot-recovery:${sessionId}:${characterId}:${usage.id}`,
+          text: `⚙️ Engine: ${line}`,
+          context: { intent: 'slot_recovery' },
+        });
+      } catch (error) {
+        logger.warn({ msg: 'SLOT_RECOVERY_ENGINE_ROW_FAILED', characterId, error });
+      }
+    }
+    return { success: true, usesRemaining: recovered.usesRemaining, effect: line, message: line };
   }
 
   /**
