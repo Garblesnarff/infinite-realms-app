@@ -65,13 +65,23 @@ export type AbilityScoreIncreases = Partial<Record<SrdAbilityName, number>>;
 /** What GET /v1/characters/:id/level-choices answers. */
 export interface LevelChoices {
   owed: OwedLevelChoice[];
+  /** True while the hero is in a fight: the server takes no choice until it ends. */
+  inCombat?: true;
   /** Present when an ability score improvement is owed. */
   abilityScores?: {
+    className: string;
     scores: Record<SrdAbilityName, number>;
     /** Hit points that +1 and +2 Constitution give at the hero's level. */
     constitutionHitPoints: [number, number];
   };
 }
+
+/** What POST /v1/characters/:id/level-choices takes. */
+export type LevelChoice = {
+  kind: 'ability-score';
+  level: number;
+  increases: AbilityScoreIncreases;
+};
 
 /** What POST /v1/characters/:id/level-choices answers. */
 export interface LevelChoiceResult {

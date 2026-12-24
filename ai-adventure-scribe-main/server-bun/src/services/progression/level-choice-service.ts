@@ -8,7 +8,7 @@
  */
 import { and, eq, or, sql } from 'drizzle-orm';
 
-import { heroMaxHitPoints, lockHeroForLevelChange } from './level-change.js';
+import { heroInFight, heroMaxHitPoints, lockHeroForLevelChange } from './level-change.js';
 import { db } from '../../../../db/client';
 import {
   characterLevelChoices,
@@ -23,6 +23,7 @@ import {
   abilityScoreLevels,
   owedLevelChoices,
   type AbilityScoreIncreases,
+  type LevelChoice,
   type LevelChoiceResult,
   type LevelChoices,
   type OwedLevelChoice,
@@ -33,12 +34,6 @@ import { recomputeStoredArmorClass } from '../character/character-armor-class.js
 import { parseClassLevels } from '../spell-slots/spell-slot-mechanics.js';
 
 import type { Character } from '../../../../db/schema/index';
-
-export interface AbilityScoreChoice {
-  kind: 'ability-score';
-  level: number;
-  increases: AbilityScoreIncreases;
-}
 
 /**
  * A hero made above level 1 has the ability score improvements of those levels in its starting
@@ -113,7 +108,11 @@ export class LevelChoiceService {
       .limit(1);
     if (!character) throw new NotFoundError('Character', characterId);
     const owed = await owedChoicesOf(character);
-    if (!owed.some((entry) => entry.kind === 'ability-score')) return { owed };
+    const answer: LevelChoices = {
+      owed,
+      ...(owed.length > 0 && (await heroInFight(characterId)) ? { inCombat: true } : {}),
+    };
+    if (!owed.some((entry) => entry.kind === 'ability-score')) return answer;
 
     const [scores] = await db
       .select({
@@ -127,12 +126,19 @@ export class LevelChoiceService {
       .from(characterStats)
       .where(eq(characterStats.characterId, character.id))
       .limit(1);
-    if (!scores) return { owed };
+    if (!scores) return answer;
     const maxHitPointsAt = await heroMaxHitPoints(character);
     const gain = (amount: number): number =>
       maxHitPointsAt(character.level, scores.constitution + amount) -
       maxHitPointsAt(character.level, scores.constitution);
-    return { owed, abilityScores: { scores, constitutionHitPoints: [gain(1), gain(2)] } };
+    return {
+      ...answer,
+      abilityScores: {
+        className: findSrdClass(character.class)?.name ?? '',
+        scores,
+        constitutionHitPoints: [gain(1), gain(2)],
+      },
+    };
   }
 
   /**
@@ -142,7 +148,7 @@ export class LevelChoiceService {
   static async choose(
     characterId: string,
     userId: string,
-    choice: AbilityScoreChoice,
+    choice: LevelChoice,
   ): Promise<LevelChoiceResult> {
     const afterCommit: Array<() => void> = [];
     const result = await db.transaction(async (tx) =>
@@ -167,7 +173,7 @@ export class LevelChoiceService {
 
   private static async raiseAbilityScores(
     character: Character,
-    { level, increases }: AbilityScoreChoice,
+    { level, increases }: LevelChoice,
   ): Promise<Omit<LevelChoiceResult, 'owed'>> {
     const className = findSrdClass(character.class)?.name;
     const [stats] = await db
