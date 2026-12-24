@@ -368,15 +368,10 @@ export class AIService {
 
         // Execute chat via llmApiClient
         // Build combined prompt from context, history, and message
-        const envelopeState: Record<string, unknown> = {
+        const stateEnvelope = JSON.stringify({
           ...(params.context.gameState || { isInCombat: false }),
           ...(latestRollOutcome ? { lastRollOutcome: latestRollOutcome } : {}),
-        };
-        // #352: the tactical text is sent once, as <tactical_context> below, and the delivery
-        // token travels in the request body. Neither goes to the model a second time.
-        delete envelopeState.tacticalContext;
-        delete envelopeState.tacticalDeliveryToken;
-        const stateEnvelope = JSON.stringify(envelopeState);
+        });
         const playerInput =
           params.message || 'Begin the adventure. Generate the opening scene for this campaign.';
         // #2341: the player named an attack, was asked, and chose not to strike.
