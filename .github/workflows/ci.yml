@@ -505,14 +505,15 @@ jobs:
         run: |
           node --input-type=module <<'JS'
           import { build } from 'vite';
-          const names = 'death-end-layout game-panel-layout issue-1973-fight-layout issue-1973-layout table-game-layout table-game-panels-1429 table-live-roll table-results-1428 table-roll-seal'.split(' ');
+          const names = 'character-sheet-tabs death-end-layout game-panel-layout issue-1973-fight-layout issue-1973-layout issue-2137-phone-fields issue-2137-phone-text table-game-layout table-game-panels-1429 table-live-roll table-results-1428 table-roll-seal'.split(' ');
           await build({build:{outDir:'layout-dist',minify:false,rollupOptions:{input:Object.fromEntries(names.map(n=>[n,'e2e/'+n+'.html']))}}});
           JS
           cat >layout.static.ts <<'TS'
           import base from './playwright.config';
-          export default {...base,projects:undefined,workers:1,webServer:{...base.webServer[2],command:'bun x vite preview --outDir layout-dist --host 127.0.0.1 --port 4173 --strictPort'}};
+          import { layoutSpecs } from './e2e/layout-specs';
+          export default {...base,testMatch:layoutSpecs,projects:undefined,workers:1,webServer:{...base.webServer[2],command:'bun x vite preview --outDir layout-dist --host 127.0.0.1 --port 4173 --strictPort'}};
           TS
-          bun x playwright test -c layout.static.ts e2e/fight-board-full-1974.spec.ts e2e/issue-1973-*.spec.ts e2e/table-*.spec.ts
+          bun x playwright test -c layout.static.ts
 
   # Keep the check visible and truthfully skipped until its test harness is
   # self-contained. The old job was never green: it expected an unconfigured
