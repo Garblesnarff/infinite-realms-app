@@ -370,7 +370,7 @@ describe('StoryMapPanel (Done means 2, 3, 6, 7)', () => {
     );
   });
 
-  it('Travel here stages "I travel to <place>." in the composer and sends nothing', async () => {
+  it('Travel here stages "I travel to <place>." for the composer', async () => {
     const user = userEvent.setup();
     render(
       <ComposerDraftProvider>
