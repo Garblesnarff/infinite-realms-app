@@ -1,13 +1,20 @@
 /**
- * Memory rows against engine facts (#2177): which NPCs of a playthrough the ledger holds as
- * dead, and how a memory that says otherwise is marked and left out of every read.
+ * Memory rows against engine facts (#2177): the NPCs the ledger holds as dead and the purse the
+ * engine counts. A memory that says otherwise is marked and left out of every read.
  */
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 
-import { contradictsLedgerDeath, withoutRevivingSentences } from './narrative/ledger-death-rule.js';
+import { withoutRevivingSentences } from './narrative/ledger-death-rule.js';
+import { withoutPurseSentences } from './narrative/purse-rule.js';
 import { getOwnershipCondition } from './session/session-authorization.js';
 import { db } from '../../../db/client';
-import { gameSessions, narrativeFacts, npcs, type NewMemory } from '../../../db/schema/index';
+import {
+  characters,
+  gameSessions,
+  narrativeFacts,
+  npcs,
+  type NewMemory,
+} from '../../../db/schema/index';
 import { logger } from '../lib/logger.js';
 
 /** Metadata key on a row that was saved but contradicts the engine. No read returns it. */
@@ -90,27 +97,70 @@ export async function ledgerPeople(sessionId: string, userId: string): Promise<L
   }
 }
 
-/** Whether a stored memory row must not be shown or recalled. */
-export function isSupersededMemory(
-  row: { content?: string | null; metadata?: unknown },
-  people: LedgerPeople,
-): boolean {
-  if ((row.metadata as Record<string, unknown> | null | undefined)?.[SUPERSEDED_KEY]) return true;
-  return (
-    !isEngineRow(row.metadata) &&
-    contradictsLedgerDeath(row.content ?? '', people.dead, people.known)
+export interface EngineFacts {
+  deadNames: string[];
+  knownNames: string[];
+  heroNames: string[];
+}
+
+/** The engine facts a memory of this session is held against. Fails open like the ledger read. */
+export async function loadEngineFacts(sessionId: string, userId: string): Promise<EngineFacts> {
+  const { dead: deadNames, known: knownNames } = await ledgerPeople(sessionId, userId);
+  try {
+    const rows = await db
+      .select({ name: characters.name })
+      .from(gameSessions)
+      .innerJoin(characters, eq(characters.id, gameSessions.characterId))
+      .where(and(eq(gameSessions.id, sessionId), eq(characters.userId, userId)));
+    return { deadNames, knownNames, heroNames: rows.map((row) => row.name) };
+  } catch (error) {
+    logger.warn({
+      msg: 'MEMORY_HERO_NAME_FAILED',
+      sessionId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return { deadNames, knownNames, heroNames: [] };
+  }
+}
+
+/** The text with every sentence an engine fact overrules taken out. */
+const overruledRemoved = (content: string, facts: EngineFacts): string =>
+  withoutPurseSentences(
+    withoutRevivingSentences(content, facts.deadNames, facts.knownNames),
+    facts.heroNames,
   );
+
+type StoredMemory = { content?: string | null; metadata?: unknown; memoryType?: string | null };
+
+/** The similarity leg returns no memory_type, so the extractor's metadata is read as well. */
+const isSummary = (row: StoredMemory): boolean =>
+  row.memoryType === 'campaign_summary' ||
+  (row.metadata as { source?: unknown } | null | undefined)?.source === 'periodic_summary';
+
+/**
+ * The stored rows as they may be shown or recalled. A row an engine fact overrules is left
+ * out; a summary is returned without its overruled sentences, as a new one is written.
+ */
+export function readableMemories<T extends StoredMemory>(rows: T[], facts: EngineFacts): T[] {
+  return rows.flatMap((row) => {
+    if ((row.metadata as Record<string, unknown> | null | undefined)?.[SUPERSEDED_KEY]) return [];
+    if (isEngineRow(row.metadata)) return [row];
+    const content = row.content ?? '';
+    const kept = overruledRemoved(content, facts);
+    if (kept === content) return [row];
+    return isSummary(row) && kept ? [{ ...row, content: kept }] : [];
+  });
 }
 
 /**
- * The rows to insert, with any that contradicts an engine death marked as superseded. A
- * periodic summary is a paragraph about many things, so only its reviving sentences are cut.
+ * The rows to insert, with any an engine fact overrules marked as superseded. A periodic
+ * summary is a paragraph about many things, so only its overruled sentences are cut.
  */
 export async function markContradictingMemories(
   records: NewMemory[],
   userId: string,
 ): Promise<NewMemory[]> {
-  const peopleBySession = new Map<string, LedgerPeople>();
+  const factsBySession = new Map<string, EngineFacts>();
   const marked: NewMemory[] = [];
   for (const record of records) {
     const sessionId = record.sessionId;
@@ -118,26 +168,24 @@ export async function markContradictingMemories(
       marked.push(record);
       continue;
     }
-    if (!peopleBySession.has(sessionId)) {
-      peopleBySession.set(sessionId, await ledgerPeople(sessionId, userId));
+    if (!factsBySession.has(sessionId)) {
+      factsBySession.set(sessionId, await loadEngineFacts(sessionId, userId));
     }
-    const { dead, known } = peopleBySession.get(sessionId)!;
-    if (record.memoryType === 'campaign_summary') {
-      const content = withoutRevivingSentences(record.content, dead, known);
-      if (content) {
-        marked.push({ ...record, content });
-        continue;
-      }
-    } else if (!contradictsLedgerDeath(record.content, dead, known)) {
+    const content = overruledRemoved(record.content, factsBySession.get(sessionId)!);
+    if (content === record.content) {
       marked.push(record);
       continue;
     }
-    logger.info({ msg: 'MEMORY_SUPERSEDED_BY_LEDGER', sessionId, type: record.type });
+    if (record.memoryType === 'campaign_summary' && content) {
+      marked.push({ ...record, content });
+      continue;
+    }
+    logger.info({ msg: 'MEMORY_SUPERSEDED_BY_ENGINE', sessionId, type: record.type });
     marked.push({
       ...record,
       metadata: {
         ...((record.metadata as Record<string, unknown> | null | undefined) ?? {}),
-        [SUPERSEDED_KEY]: 'npc_dead',
+        [SUPERSEDED_KEY]: true,
       },
     });
   }

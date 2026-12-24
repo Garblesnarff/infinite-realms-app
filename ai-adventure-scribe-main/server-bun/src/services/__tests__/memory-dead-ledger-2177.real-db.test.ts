@@ -183,10 +183,43 @@ describeWithDb('memory against the dead ledger (#2177)', () => {
     expect(journal.facts.map((fact: { content: string }) => fact.content)).toContain(content);
   });
 
+  test('a stored summary comes back without its purse sentence', async () => {
+    const [{ id }] = await db
+      .insert(memories)
+      .values({
+        sessionId,
+        campaignId,
+        type: 'story_beat',
+        memoryType: 'campaign_summary',
+        importance: 10,
+        content: 'The party reached the inn. The party has 4 gp. Merrit keeps watch.',
+        metadata: { source: 'periodic_summary' },
+      })
+      .returning({ id: memories.id });
+    const rows = await get(`/v1/memories?session_id=${sessionId}&top=true`);
+    expect(rows.find((row: { id: string }) => row.id === id)?.content).toBe(
+      'The party reached the inn. Merrit keeps watch.',
+    );
+  });
+
   test('a reviving row already stored before this rule is not shown either', async () => {
     const content = 'Dutch Pellam grins at the crowd';
     await db.insert(memories).values({ sessionId, campaignId, type: 'npc', content });
     const journal = await get(`/v1/memories/journal?session_id=${sessionId}`);
     expect(journal.facts.map((fact: { content: string }) => fact.content)).not.toContain(content);
+  });
+
+  test('a remembered coin amount is not read back; a price is (#2176)', async () => {
+    await extract([
+      ['event', 'The player is short on coin'],
+      ['item', 'Brisa Tolland has only 4 gp'],
+      ['event', 'A bed at the inn costs 2 gp'],
+    ]);
+    const recalled: string[] = (await get(`/v1/memories?session_id=${sessionId}&top=true`)).map(
+      (row: { content: string }) => row.content,
+    );
+    expect(recalled).toContain('A bed at the inn costs 2 gp');
+    expect(recalled).not.toContain('The player is short on coin');
+    expect(recalled).not.toContain('Brisa Tolland has only 4 gp');
   });
 });

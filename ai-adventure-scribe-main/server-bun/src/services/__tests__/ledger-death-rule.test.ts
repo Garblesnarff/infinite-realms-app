@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 
-import {
-  contradictsLedgerDeath,
-  deadPersonSpellings,
-  withoutRevivingSentences,
-} from '../narrative/ledger-death-rule.js';
+import { deadPersonSpellings } from '../../../../shared/dead-person-spellings.js';
+import { withoutRevivingSentences } from '../narrative/ledger-death-rule.js';
 
 const DEAD = ['dutch pellam', 'aldous crane'];
+
+const contradictsLedgerDeath = (content: string, dead: string[], known?: string[]): boolean =>
+  withoutRevivingSentences(content, dead, known) !== content;
 
 describe('ledger death rule (#2177)', () => {
   test.each([
@@ -16,6 +16,10 @@ describe('ledger death rule (#2177)', () => {
     'Aldous Crane, present at the gate of the arena',
     'Aldous Crane dodges the greatsword with ease',
     'Dutch Pellam, bloodied and alive, lifts his head.',
+    'Dutch Pellam fell from the stands and grins at the crowd.',
+    'The lamp fell and Dutch Pellam grins at the crowd.',
+    'The lantern is gone and Dutch Pellam grins at the crowd.',
+    'Crane smiles and pours the wine',
   ])('contradicts: %s', (content) => {
     expect(contradictsLedgerDeath(content, DEAD)).toBe(true);
   });
@@ -36,6 +40,8 @@ describe('ledger death rule (#2177)', () => {
     'The dutch oven sits on the fire',
     'Dutch Pellam fell and the crowd says he is gone.',
     'Aldous Vane, present at the gate, offers a deal',
+    'Dutch Pellam is gone, his sword still stands in the hall.',
+    'Dutch Pellam fell at the gate that his son still watches.',
     `Brisa Tolland walks to the gate. ${'The crowd cheers. '.repeat(2000)}`,
   ])('agrees: %s', (content) => {
     expect(contradictsLedgerDeath(content, DEAD)).toBe(false);
@@ -44,7 +50,11 @@ describe('ledger death rule (#2177)', () => {
   test('a living namesake known to the game is left alone', () => {
     const known = ['Aldous Crane', 'Aldous Vane', 'Sir Aldous Crane', 'Dutch Pellam'];
     expect(deadPersonSpellings('Aldous Crane', known)).toEqual(['aldous crane', 'crane']);
-    expect(deadPersonSpellings('Dutch Pellam', known)).toEqual(['dutch pellam', 'dutch']);
+    expect(deadPersonSpellings('Dutch Pellam', known)).toEqual(['dutch pellam', 'dutch', 'pellam']);
+    expect(deadPersonSpellings('Brother Aldous of the Marsh')).toEqual([
+      'brother aldous of the marsh',
+      'aldous',
+    ]);
     for (const row of ['Aldous offers a deal at the gate', 'Aldous Vane offers a deal']) {
       expect(contradictsLedgerDeath(row, DEAD, known)).toBe(false);
     }

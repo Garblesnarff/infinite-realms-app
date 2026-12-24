@@ -7,9 +7,9 @@ import { eq } from 'drizzle-orm';
 
 import { db } from '../../../../db/client';
 import { gameSessions, type NewMemory } from '../../../../db/schema/index';
+import { deadPersonSpellings } from '../../../../shared/dead-person-spellings.js';
 import { logger } from '../../lib/logger.js';
 import { MemoryService } from '../memory-service.js';
-import { deadPersonSpellings } from '../narrative/ledger-death-rule.js';
 
 import type { CombatEndReason } from '../../types/combat.js';
 
