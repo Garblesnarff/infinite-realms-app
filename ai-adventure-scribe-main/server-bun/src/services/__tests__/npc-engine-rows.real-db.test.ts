@@ -28,6 +28,7 @@ import {
   inventoryItems,
   tacticalMaps,
 } from '../../../../db/schema/index';
+import { deathSaveIntentWire } from '../../../../shared/test-fixtures/death-save-intent';
 import { ENEMY_HITS_PLAYER, REEVES } from '../../../../shared/test-fixtures/engine-results';
 import { upcastAcidArrowIntent } from '../../../../shared/test-fixtures/upcast-spell-intent';
 import { setRngSeed } from '../../lib/rng.js';
@@ -532,6 +533,51 @@ describeWithDb('the server runs NPC turns on End turn (#2658 step 3)', () => {
       .from(combatParticipantStatus)
       .where(eq(combatParticipantStatus.participantId, playerId!));
     expect(hp.currentHp).toBe(494);
+    await finish(encounterId);
+  });
+
+  test('a death save writes its own player row at once, and replaying it rolls nothing (#2178)', async () => {
+    const { sessionId, encounterId, playerId } = await seedFight();
+    await database
+      .update(combatParticipantStatus)
+      .set({ currentHp: 0, isConscious: false })
+      .where(eq(combatParticipantStatus.participantId, playerId!));
+    const actionId = testId('death-save');
+    const save = deathSaveIntentWire(playerId!, 14, actionId);
+
+    const saved = await post(`${encounterId}/intent`, save);
+
+    const own = (await rowsOf(sessionId)).filter((row) =>
+      row.message.includes('Death saving throw: 14 — success (1/3)'),
+    );
+    expect(own).toHaveLength(1);
+    expect(saved.engineRows[0]).toMatchObject({ id: own[0].id, kind: 'player', actionId });
+    const rows = await rowsOf(sessionId);
+
+    const replayed = await post(`${encounterId}/intent`, save);
+
+    expect(replayed.engineRows).toEqual([]);
+    expect(await rowsOf(sessionId)).toEqual(rows);
+    await finish(encounterId);
+  });
+
+  test('a third success that ends the fight carries the end line on the save row (#2178)', async () => {
+    const { sessionId, encounterId, playerId } = await seedFight();
+    await database
+      .update(combatParticipantStatus)
+      .set({ currentHp: 0, isConscious: false, deathSavesSuccesses: 2 })
+      .where(eq(combatParticipantStatus.participantId, playerId!));
+
+    const saved = await post(
+      `${encounterId}/intent`,
+      deathSaveIntentWire(playerId!, 14, testId('death-save')),
+    );
+
+    expect(saved.result.endedReason).toBe('player_down_stable');
+    const ending = (await rowsOf(sessionId)).filter((row) => row.message.includes('Combat ended'));
+    expect(ending).toHaveLength(1);
+    expect(ending[0].message).toContain('the third success');
+    expect(ending[0].context).toMatchObject({ combatEnded: true });
     await finish(encounterId);
   });
 

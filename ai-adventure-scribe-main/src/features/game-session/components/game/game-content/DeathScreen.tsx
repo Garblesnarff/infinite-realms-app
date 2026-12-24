@@ -1,6 +1,7 @@
 import React from 'react';
 
 import { CampaignEndState } from './CampaignEndState';
+import { DEATH_SAVE_ENGINE_ROLLED_LINE } from '../../../../../../shared/combat-outcome-transcript';
 import { useShowTargetNumbers } from '../../../hooks/use-show-target-numbers';
 import { formatNarrative } from '../../chat/message-list/formatNarrative';
 import { prepareChatDisplayText } from '../../chat/message-list/prepare-chat-display-text';
@@ -91,7 +92,11 @@ function stripEnginePrefix(value: string): string {
  * reload, where the restored cards are the only source.
  */
 export function cardsMatchingLines(cards: EngineResultCard[], lines: string[]): EngineResultCard[] {
-  const cleanedLines = (lines ?? []).map(stripEnginePrefix).filter(Boolean);
+  // The notice that no die came is not a result, so no card stands for it (#2178).
+  const cleanedLines = (lines ?? [])
+    .filter((line) => line !== DEATH_SAVE_ENGINE_ROLLED_LINE)
+    .map(stripEnginePrefix)
+    .filter(Boolean);
   if (cleanedLines.length === 0) return cards;
   const cleanedCards = (cards ?? []).map((card) => ({
     line: stripEnginePrefix(card.line),

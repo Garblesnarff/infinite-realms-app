@@ -17,7 +17,7 @@
  * Requires TEST_DATABASE_URL or DATABASE_URL — see fixtures/real-db.ts. Refuses every target
  * except the dedicated CI Postgres at 127.0.0.1:55432 because it deletes stale fixtures first.
  */
-import { afterAll, beforeAll, describe, expect, mock, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from 'bun:test';
 import { eq, like } from 'drizzle-orm';
 
 import {
@@ -106,6 +106,9 @@ const { CombatEncounterService } = await importWithRealDb(
 );
 const { buildCombatSeatingTranscript, buildEntryParticipants, detectCombatEntry } =
   await importWithRealDb(() => import('../combat/combat-entry-gate.js'));
+const { loadSessionEncounterContext } = await importWithRealDb(
+  () => import('../combat/combat-entry-campaign-index.js'),
+);
 const { clearCampaignMonsterCache } = await importWithRealDb(
   () => import('../combat/campaign-monster-resolution.js'),
 );
@@ -257,6 +260,38 @@ describeWithDb('a seated enemy never takes the player character name (#2438)', (
     ).toEqual(['Unknown creature']);
   });
 
+  // #2083: the live seating path reads the difficulty and the party from the database.
+  describe('the solo cap at startCombat (#2083)', () => {
+    const three = () =>
+      buildEntryParticipants(player(), [{ name: 'Sewer Lurker', count: 3 }], {
+        sceneDescription: 'Sewer lurkers close in.',
+        source: 'combat_transition',
+      });
+    const difficulty = (level: string | null) =>
+      db.update(campaigns).set({ difficultyLevel: level }).where(eq(campaigns.id, campaignId));
+    const seatedEnemies = async (sessionNumber: number) => {
+      const state = await startAndRecord(await newSession(sessionNumber), three() as never);
+      return state.participants.filter((participant) => !participant.characterId).length;
+    };
+    afterEach(() => difficulty(null));
+
+    test('a solo hero on Medium fights one of the three the DM declared', async () => {
+      await difficulty('Medium');
+      expect(await seatedEnemies(20)).toBe(1);
+      const context = await loadSessionEncounterContext(sessionIds.at(-1)!, userId);
+      expect(context).toMatchObject({ difficulty: 'medium', partySize: 1 });
+    });
+
+    test('a solo hero with no difficulty set fights one', async () => {
+      expect(await seatedEnemies(21)).toBe(1);
+    });
+
+    test('a solo hero on Hard still fights all three', async () => {
+      await difficulty('Hard');
+      expect(await seatedEnemies(22)).toBe(3);
+    });
+  });
+
   describe('the collided seat takes a name of its own (#2444)', () => {
     const hostileNames = (state: Awaited<ReturnType<typeof startAndRecord>>): string[] =>
       state.participants
@@ -267,6 +302,19 @@ describeWithDb('a seated enemy never takes the player character name (#2438)', (
         sceneDescription: prose,
         source: 'combat_transition',
       });
+    // #2083: a solo hero on easy, medium or unset difficulty fights one of a kind. The two-seat
+    // cases are about names, so they run on Hard, which keeps both seats.
+    const difficultyIs = async (difficulty: 'hard' | 'medium') => {
+      await db
+        .update(campaigns)
+        .set({ difficultyLevel: difficulty === 'hard' ? 'Hard' : null })
+        .where(eq(campaigns.id, campaignId));
+      await db
+        .update(starterCampaigns)
+        .set({ difficulty })
+        .where(eq(starterCampaigns.id, starterCampaignId));
+    };
+    afterEach(() => difficultyIs('medium'));
 
     beforeAll(async () => {
       await db.insert(starterCampaigns).values({
@@ -324,6 +372,7 @@ describeWithDb('a seated enemy never takes the player character name (#2438)', (
     });
 
     test('two collided seats never share a name, whoever the prose names', async () => {
+      await difficultyIs('hard');
       const id = await newSession(5, true);
       const state = await startAndRecord(
         id,
@@ -334,6 +383,7 @@ describeWithDb('a seated enemy never takes the player character name (#2438)', (
     });
 
     test('two collided seats with only a generic name in the prose are numbered', async () => {
+      await difficultyIs('hard');
       const id = await newSession(6);
       const state = await startAndRecord(id, staleSeats(2, NARRATION) as never);
 
@@ -344,6 +394,7 @@ describeWithDb('a seated enemy never takes the player character name (#2438)', (
     });
 
     test('two collided seats with nothing in the prose are numbered, never the player', async () => {
+      await difficultyIs('hard');
       const id = await newSession(7);
       const state = await startAndRecord(
         id,
