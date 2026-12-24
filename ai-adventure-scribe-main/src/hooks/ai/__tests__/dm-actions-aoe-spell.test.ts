@@ -568,6 +568,7 @@ describe('#1009 sheet attack spell without a DM action', () => {
       weapon_id: null,
       slot_level: null,
       movement_feet: 0,
+      action_id: expect.any(String),
     });
     expect(outcome.responseText).not.toContain('DM did not declare');
   });
