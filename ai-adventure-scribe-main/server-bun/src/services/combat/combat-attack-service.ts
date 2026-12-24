@@ -63,7 +63,6 @@ import {
   divineSmiteRefusalText,
 } from './divine-smite-rider.js';
 import { healthConditionForCombat } from './health-condition.js';
-import { heroSaveFeatures } from './hero-save-features.js';
 import { appliesHexRider, hexRiderDice } from './hex-rider.js';
 import { autoCritReason, checkHit, checkAutoCrit } from './hit-check.js';
 import {
@@ -2477,7 +2476,10 @@ export class CombatAttackService {
             targetProfile.savingThrowProficiencies.includes(ability) ||
             targetProfile.savingThrowProficiencies.includes(namedAbility);
           const saveFeatures = targetParticipant.characterId
-            ? await heroSaveFeatures(encounterId, targetId, ability)
+            ? // Lazy, as in prepareAttack: unit tests that mock the database never load it.
+              await import('./hero-save-features.js').then(({ heroSaveFeatures }) =>
+                heroSaveFeatures(encounterId, targetId, ability),
+              )
             : { bonus: 0, advantage: false };
           const saveBonus =
             (explicitBonus ??
