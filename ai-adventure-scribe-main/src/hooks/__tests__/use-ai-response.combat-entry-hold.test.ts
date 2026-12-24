@@ -491,6 +491,32 @@ describe('useAIResponse: the combat-entry popup comes before the DM (#2341)', ()
     );
   });
 
+  it.each([
+    ['begins the fight', true, false, 'player-row'],
+    ['stays a story', false, false, undefined],
+    // The engine ran and the DM told it: no row was seen, so the story names none.
+    ['begins the fight and is told again after the engine', true, true, undefined],
+  ])('a reply that %s names the row it stands after (#2234)', async (_n, fight, toldAgain, row) => {
+    vi.mocked(userDataApi.detectDeclaredAttack).mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ pending: null }),
+    } as any);
+    vi.mocked(handleDmActionsAndTransitions).mockImplementation((async (params: any) => {
+      if (toldAgain) params.onTelling();
+      return {
+        result: params.result,
+        responseText: params.result.text,
+        isInCombat: fight,
+        activeEncounter: null,
+      };
+    }) as any);
+    const reply = await play([
+      { ...chillTouchMessages[0], id: 'player-row', text: 'I study the fold.' },
+    ]);
+    expect(reply.context?.tellsThroughRowId).toBe(row);
+  });
+
   it('skips the hold when the message was typed while the card was up (#400)', async () => {
     vi.mocked(consumeCombatEntryTypedAnswer).mockReturnValue(true);
 

@@ -74,6 +74,48 @@ export const persistableStoryTrackers = (
   return trackers.length > 0 ? { storyTrackers: trackers } : {};
 };
 
+/**
+ * The part of a message's context that is saved. One list for both save paths (the mutation and the
+ * flush of queued messages), so a key cannot be in only one of them.
+ */
+const persistableContext = (message: ChatMessage): Record<string, unknown> => {
+  const narrationSegments = persistableNarrationSegments(message);
+  const rollRequests = message.rollRequests ?? message.context?.rollRequests;
+  const rolls = Array.isArray(rollRequests) ? { rollRequests } : {};
+  const { context } = message;
+  if (!context) {
+    return { ...(narrationSegments ? { narration_segments: narrationSegments } : {}), ...rolls };
+  }
+  return {
+    location: context.location || null,
+    emotion: context.emotion || null,
+    intent: context.intent || null,
+    ...(context.rollRequestId ? { rollRequestId: context.rollRequestId } : {}),
+    // #2234: the last row that this story tells. The server adds its number.
+    ...(context.tellsThroughRowId ? { tellsThroughRowId: context.tellsThroughRowId } : {}),
+    handouts: context.handouts || null,
+    ...(Array.isArray(context.actionOptions)
+      ? {
+          actionOptions: context.actionOptions.filter(
+            (option): option is string => typeof option === 'string',
+          ),
+        }
+      : {}),
+    combat_transition: context.combat_transition || null,
+    scene_spec: Boolean(context.scene_spec),
+    combat_engine_blocks: context.combatEngineBlocks ?? context.combat_engine_blocks ?? null,
+    combat_ended: Boolean(context.combatEnded ?? context.combat_ended),
+    narration_segments: narrationSegments,
+    ...rolls,
+    ...(context.initialGreeting === true ? { initial_greeting: true } : {}),
+    ...(context.previouslyOn === true ? { previously_on: true } : {}),
+    ...(Array.isArray(context.engineCards) ? { engineCards: context.engineCards } : {}),
+    // #570: the Combat Summary card; without it the summary vanishes on the next read.
+    ...(context.combatData ? { combatData: context.combatData } : {}),
+    ...persistableStoryTrackers(context),
+  };
+};
+
 export const useMessageQueue = (sessionId: string | null) => {
   const [queueStatus, setQueueStatus] = useState<QueueStatus>('idle');
   const [messageQueue, setMessageQueue] = useState<ChatMessage[]>([]);
@@ -164,13 +206,6 @@ export const useMessageQueue = (sessionId: string | null) => {
    * Handles message persistence with enhanced retry logic and backoff
    * Generates message IDs on the frontend to avoid race conditions with database replication
    */
-  /**
-   * #570: the Combat Summary card lives in context.combatData; stripping it
-   * makes the summary render optimistically then vanish on refetch.
-   */
-  const persistableCombatData = (context: ChatMessage['context']) =>
-    context?.combatData ? { combatData: context.combatData } : {};
-
   const messageMutation = useMutation({
     onMutate: async (newMessage: ChatMessage) => {
       if (!sessionId) return;
@@ -227,50 +262,7 @@ export const useMessageQueue = (sessionId: string | null) => {
         try {
           setQueueStatus(retries > 0 ? 'retrying' : 'processing');
 
-          // Format the context to ensure it's compatible with Supabase's Json type
-          const narrationSegments = persistableNarrationSegments(message);
-          const rollRequests = message.rollRequests ?? message.context?.rollRequests;
-          const contextData = message.context
-            ? {
-                location: message.context.location || null,
-                emotion: message.context.emotion || null,
-                intent: message.context.intent || null,
-                ...(message.context.rollRequestId
-                  ? { rollRequestId: message.context.rollRequestId }
-                  : {}),
-                handouts: message.context.handouts || null,
-                ...(Array.isArray(message.context.actionOptions)
-                  ? {
-                      actionOptions: message.context.actionOptions.filter(
-                        (option): option is string => typeof option === 'string',
-                      ),
-                    }
-                  : {}),
-                combat_transition: message.context.combat_transition || null,
-                scene_spec: Boolean(message.context.scene_spec),
-                combat_engine_blocks:
-                  message.context.combatEngineBlocks ??
-                  message.context.combat_engine_blocks ??
-                  null,
-                combat_ended: Boolean(message.context.combatEnded ?? message.context.combat_ended),
-                narration_segments: narrationSegments,
-                ...(Array.isArray(rollRequests) ? { rollRequests } : {}),
-                ...(message.context.initialGreeting === true ? { initial_greeting: true } : {}),
-                ...(message.context.previouslyOn === true ? { previously_on: true } : {}),
-                ...(Array.isArray(message.context.engineCards)
-                  ? { engineCards: message.context.engineCards }
-                  : {}),
-                ...persistableCombatData(message.context),
-                ...persistableStoryTrackers(message.context),
-              }
-            : narrationSegments
-              ? {
-                  narration_segments: narrationSegments,
-                  ...(Array.isArray(rollRequests) ? { rollRequests } : {}),
-                }
-              : Array.isArray(rollRequests)
-                ? { rollRequests }
-                : {};
+          const contextData = persistableContext(message);
 
           const messagePayload = {
             id: messageId,
@@ -411,46 +403,11 @@ export const useMessageQueue = (sessionId: string | null) => {
       if (!sessionId) throw new Error('Session ID is required to save messages');
       const now = new Date().toISOString();
       const formattedBatch = batch.map((message) => {
-        const narrationSegments = persistableNarrationSegments(message);
-        const rollRequests = message.rollRequests ?? message.context?.rollRequests;
         return {
           id: message.id || uuidv4(),
           message: message.text,
           speaker_type: message.sender,
-          context: message.context
-            ? {
-                location: message.context.location || null,
-                emotion: message.context.emotion || null,
-                intent: message.context.intent || null,
-                ...(message.context.rollRequestId
-                  ? { rollRequestId: message.context.rollRequestId }
-                  : {}),
-                handouts: message.context.handouts || null,
-                combat_transition: message.context.combat_transition || null,
-                scene_spec: Boolean(message.context.scene_spec),
-                combat_engine_blocks:
-                  message.context.combatEngineBlocks ??
-                  message.context.combat_engine_blocks ??
-                  null,
-                combat_ended: Boolean(message.context.combatEnded ?? message.context.combat_ended),
-                narration_segments: narrationSegments,
-                ...(Array.isArray(rollRequests) ? { rollRequests } : {}),
-                ...(message.context.initialGreeting === true ? { initial_greeting: true } : {}),
-                ...(message.context.previouslyOn === true ? { previously_on: true } : {}),
-                ...(Array.isArray(message.context.engineCards)
-                  ? { engineCards: message.context.engineCards }
-                  : {}),
-                ...persistableCombatData(message.context),
-                ...persistableStoryTrackers(message.context),
-              }
-            : narrationSegments
-              ? {
-                  narration_segments: narrationSegments,
-                  ...(Array.isArray(rollRequests) ? { rollRequests } : {}),
-                }
-              : Array.isArray(rollRequests)
-                ? { rollRequests }
-                : {},
+          context: persistableContext(message),
           timestamp: message.timestamp || now,
         };
       });

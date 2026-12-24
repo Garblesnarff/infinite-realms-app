@@ -696,6 +696,117 @@ describe('#2160 the server saves the line of a typed attack or spell', () => {
     ]);
   });
 
+  describe('#2234 a story that comes late stands with its own turn', () => {
+    const STRIKE = '⚙️ Engine: Ape hits The Scholar.';
+    /** The server's numbers: by save order, and a story's place from the row that it names. */
+    const numberSavedRows = () =>
+      vi.mocked(userDataApi.saveSessionMessages).mockImplementation(async (_s, saved: any) => {
+        const old = h.rows.list.find((r) => r.id === saved.id);
+        const told = h.rows.list.find((r) => r.id === saved.context?.tellsThroughRowId);
+        const row = {
+          ...saved,
+          sequence_number: old?.sequence_number ?? h.rows.list.length + 1,
+          context: {
+            ...saved.context,
+            ...(told ? { tellsThroughSequence: told.sequence_number } : {}),
+          },
+        };
+        h.rows.list = [...h.rows.list.filter((r) => r.id !== saved.id), row];
+        return {};
+      });
+    /** The ape acts while the DM still writes: a new row, as the server's broadcast brings it. */
+    const apeStrikes = (id: string) => {
+      const row = {
+        ...APE_STRIKES(id),
+        sequence: h.rows.list.length + 1,
+        timestamp: new Date().toISOString(),
+      };
+      h.rows.list = [
+        ...h.rows.list,
+        {
+          id,
+          message: row.text,
+          speaker_type: 'system',
+          context: row.context,
+          sequence_number: row.sequence,
+          timestamp: row.timestamp,
+        },
+      ];
+      act(() => {
+        window.dispatchEvent(new CustomEvent('session-engine-rows', { detail: [row] }));
+      });
+    };
+    const ofTheFight = () => messages.map((m) => m.text).slice(1);
+    const HIT_LINE = expect.stringContaining('The Scholar rolled 15 + 5 = 20 vs AC 12');
+
+    it('on the screen, in the next request, and after a reload', async () => {
+      numberSavedRows();
+      await mount(board('hero'));
+      onIntent = (i) => (i.type === 'attack' ? savedByServer(i, HIT) : {});
+      let tell!: (reply: string) => void;
+      h.generateText
+        .mockImplementationOnce(swing)
+        .mockImplementationOnce(() => new Promise((resolve) => (tell = resolve)));
+      act(() => void handler.handleSendMessage(WORDS));
+      await waitFor(() => expect(requests()).toHaveLength(2));
+      await settle();
+      apeStrikes('late-strike');
+      await act(async () => tell(say('The staff lands.')));
+      await settle(300);
+      const right = [WORDS, HIT_LINE, 'The staff lands.', STRIKE];
+      expect(ofTheFight()).toEqual(right);
+
+      await send('I look around.');
+      const { prompt } = h.generateText.mock.calls[2]![0] as { prompt: string };
+      const history = prompt
+        .split('<conversation_history>\n')[1]!
+        .split('\n</conversation_history>')[0]!;
+      expect(history.split('\n\n').slice(1)).toEqual([
+        `Player: ${WORDS}`,
+        expect.stringMatching(/^System: .*The Scholar rolled 15/),
+        'DM: The staff lands.',
+        `System: ${STRIKE}`,
+      ]);
+
+      const live = ofTheFight();
+      cleanup();
+      messages = [];
+      await mount(board('hero'), h.rows.list);
+      expect(ofTheFight()).toEqual(live);
+    });
+
+    it('a Retry after a newer line names the same row as the first try', async () => {
+      numberSavedRows();
+      await mount(board('hero'));
+      onIntent = (i) => (i.type === 'attack' ? savedByServer(i, HIT) : {});
+      failTelling();
+      await send();
+      apeStrikes('strike-before-retry');
+      h.generateText.mockImplementationOnce(async () => say('The staff lands.'));
+      await retry();
+      expect(ofTheFight()).toEqual([WORDS, HIT_LINE, 'The staff lands.', STRIKE]);
+    });
+
+    it('a turn without an engine row names the player row', async () => {
+      numberSavedRows();
+      await mount(board('hero'));
+      let tell!: (reply: string) => void;
+      h.generateText
+        .mockImplementationOnce(async () => say('You look.'))
+        .mockImplementationOnce(() => new Promise((resolve) => (tell = resolve)));
+      act(() => void handler.handleSendMessage('I look around.'));
+      await waitFor(() => expect(requests()).toHaveLength(2));
+      apeStrikes('strike-over-a-look');
+      await act(async () => tell(say('You see an ape.')));
+      await settle(300);
+      expect(ofTheFight()).toEqual([
+        'I look around.',
+        expect.stringContaining('You see an ape.'),
+        STRIKE,
+      ]);
+    });
+  });
+
   it('a failed telling and Retry leave one row, with a lost connection too', async () => {
     await mount(board('hero'));
     onIntent = (i) => (i.type === 'attack' ? savedByServer(i, HIT) : {});

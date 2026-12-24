@@ -137,6 +137,8 @@ const SERVER_ONLY_CONTEXT_KEYS = [
   'cachedTurnResponseInput',
   'rollTurnResult',
   'npcResult',
+  // #2234: the number that a story stands after. The server reads it from the row that is named.
+  'tellsThroughSequence',
 ] as const;
 
 function stripServerOnlyContextKeys(

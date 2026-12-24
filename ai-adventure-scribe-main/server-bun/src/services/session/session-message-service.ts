@@ -173,6 +173,78 @@ async function cacheTurnResponseAndReplay(
 }
 
 /**
+ * Where a row stands (#2234): the key of `shared/dialogue-order.ts` in SQL. Pages are cut and sorted
+ * by it. A row without a number stands after the numbered rows that existed when it was made.
+ */
+const rowPlace = sql`COALESCE(
+  CASE WHEN jsonb_typeof(${dialogueHistory.context}->'tellsThroughSequence') = 'number'
+    THEN (${dialogueHistory.context}->>'tellsThroughSequence')::int END,
+  ${dialogueHistory.sequenceNumber},
+  (SELECT MAX(earlier.sequence_number) FROM dialogue_history earlier
+    WHERE earlier.session_id = ${dialogueHistory.sessionId}
+      AND earlier.created_at <= ${dialogueHistory.createdAt}),
+  0)`;
+const isStoryOfEarlierRow = sql`(jsonb_typeof(${dialogueHistory.context}->'tellsThroughSequence') IS NOT DISTINCT FROM 'number')`;
+const OLDEST_FIRST = [
+  sql`${rowPlace} ASC`,
+  sql`${isStoryOfEarlierRow} ASC`,
+  sql`${dialogueHistory.sequenceNumber} ASC NULLS LAST`,
+  asc(dialogueHistory.createdAt),
+  asc(dialogueHistory.id),
+];
+const NEWEST_FIRST = [
+  sql`${rowPlace} DESC`,
+  sql`${isStoryOfEarlierRow} DESC`,
+  sql`${dialogueHistory.sequenceNumber} DESC NULLS FIRST`,
+  desc(dialogueHistory.createdAt),
+  desc(dialogueHistory.id),
+];
+
+/** The transaction of `db.transaction`. */
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * #2234: a story names the last row that it tells (`tellsThroughRowId`). Its number is written here
+ * from that row in the same session, and never taken from the caller. A row that is not in the
+ * session is dropped from the context, so the story keeps its own place.
+ */
+async function withTellsThroughSequence<T extends { context?: Record<string, unknown> }>(
+  tx: Transaction,
+  sessionId: string,
+  messages: T[],
+): Promise<T[]> {
+  const named = messages.flatMap(({ context }) =>
+    typeof context?.tellsThroughRowId === 'string' ? [context.tellsThroughRowId] : [],
+  );
+  const rows = named.length
+    ? await tx
+        .select({ id: dialogueHistory.id, place: sql<number>`${rowPlace}` })
+        .from(dialogueHistory)
+        .where(
+          and(
+            eq(dialogueHistory.sessionId, sessionId),
+            // As text: a value that is not a uuid is an unknown row, not an error.
+            inArray(sql`${dialogueHistory.id}::text`, named),
+          ),
+        )
+    : [];
+  const placeOf = new Map(rows.map((row) => [row.id, row.place]));
+  return messages.map((message) => {
+    const { context } = message;
+    if (!context || !('tellsThroughRowId' in context || 'tellsThroughSequence' in context)) {
+      return message;
+    }
+    const { tellsThroughRowId, tellsThroughSequence: _callers, ...rest } = context;
+    const place = placeOf.get(tellsThroughRowId as string);
+    return {
+      ...message,
+      context:
+        place === undefined ? rest : { ...rest, tellsThroughRowId, tellsThroughSequence: place },
+    };
+  });
+}
+
+/**
  * Session Message Service
  * Handles message history and dialogue management for game sessions.
  */
@@ -227,7 +299,7 @@ export class SessionMessageService {
             ),
           ),
         )
-        .orderBy(asc(dialogueHistory.timestamp))
+        .orderBy(...OLDEST_FIRST)
         .limit(limit)
         .offset(offset),
     ]);
@@ -429,7 +501,7 @@ export class SessionMessageService {
       // commit and then sees it, and keep the message already stored instead of writing another.
       // NO KEY UPDATE rather than UPDATE: two saves still queue behind each other, but the
       // foreign-key check of an unrelated insert into a child table of the session does not.
-      let batch = messages;
+      let batch = await withTellsThroughSequence(tx, sessionId, messages);
       const existingOnce: DialogueHistory[] = [];
       if (messages.some((message) => oncePerSessionMark(message))) {
         await tx
@@ -457,7 +529,7 @@ export class SessionMessageService {
             storedMarks.add(mark);
           }
         }
-        batch = messages.filter((message) => {
+        batch = batch.filter((message) => {
           const mark = oncePerSessionMark(message);
           return !mark || !storedMarks.has(mark);
         });
@@ -529,11 +601,16 @@ export class SessionMessageService {
           .update(dialogueHistory)
           .set({
             message: data.message,
-            context: data.context || null,
+            // A row that the server wrote for the fight's start keeps its place in the story when
+            // the client's own save does not name one (#2234).
+            context: sql`(CASE WHEN jsonb_typeof(${dialogueHistory.context}->'tellsThroughSequence') = 'number'
+              THEN jsonb_build_object(
+                'tellsThroughRowId', ${dialogueHistory.context}->'tellsThroughRowId',
+                'tellsThroughSequence', ${dialogueHistory.context}->'tellsThroughSequence')
+              ELSE '{}'::jsonb END) || ${JSON.stringify(data.context ?? {})}::text::jsonb`,
             images: data.images || null,
-            // History is read in timestamp order and the player's row carries the client's
-            // clock, so the client's timestamp replaces the server's too: a live tab orders
-            // exactly as it did when the client was the only writer.
+            // The player's row carries the client's clock, so the client's timestamp replaces
+            // the server's too. It is display data: the order comes from the key above (#2234).
             ...(data.timestamp ? { timestamp: data.timestamp } : {}),
             updatedAt: new Date(),
           })
@@ -844,7 +921,7 @@ export class SessionMessageService {
             ),
           ),
         )
-        .orderBy(desc(dialogueHistory.timestamp))
+        .orderBy(...NEWEST_FIRST)
         .limit(limit)
         .offset(offset),
     ]);

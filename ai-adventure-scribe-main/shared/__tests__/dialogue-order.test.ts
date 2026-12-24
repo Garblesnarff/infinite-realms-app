@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+
+import { inDialogueOrder, type DialogueRow } from '../dialogue-order';
+
+const row = (id: string, sequenceNumber?: number, context?: DialogueRow['context']) => ({
+  id,
+  sequenceNumber,
+  context,
+});
+const order = (rows: DialogueRow[]) => inDialogueOrder(rows).map(({ id }) => id);
+
+describe('the order of a session (#2234)', () => {
+  it('is the save order when no story is late', () => {
+    expect(order([row('c', 3), row('a', 1), row('b', 2)])).toEqual(['a', 'b', 'c']);
+  });
+
+  it('puts a story after the last row that it tells', () => {
+    const story = row('story', 5, { tellsThroughSequence: 3 });
+    expect(order([row('p', 1), row('e1', 2), row('n1', 3), row('e2', 4), story])).toEqual([
+      'p',
+      'e1',
+      'n1',
+      'story',
+      'e2',
+    ]);
+  });
+
+  it('gives the same order before and after the server numbered the rows of this tab', () => {
+    const live = [
+      row('p1', 1),
+      row('e1', 2),
+      row('e2', 3),
+      row('s1', undefined, { tellsThroughRowId: 'e1' }),
+      row('p2'),
+      row('e3', 6),
+      row('s2', undefined, { tellsThroughRowId: 'p2' }),
+      row('p3'),
+    ];
+    const saved = [
+      row('p1', 1),
+      row('e1', 2),
+      row('s1', 4, { tellsThroughRowId: 'e1', tellsThroughSequence: 2 }),
+      row('e2', 3),
+      row('p2', 5),
+      row('s2', 7, { tellsThroughRowId: 'p2', tellsThroughSequence: 5 }),
+      row('e3', 6),
+      row('p3', 8),
+    ];
+    expect(order(live)).toEqual(['p1', 'e1', 's1', 'e2', 'p2', 's2', 'e3', 'p3']);
+    expect(order(saved)).toEqual(order(live));
+  });
+
+  it('keeps the order in which this tab added rows without a number, whatever their clock says', () => {
+    expect(order([row('greeting'), row('player'), row('reply')])).toEqual([
+      'greeting',
+      'player',
+      'reply',
+    ]);
+    expect(order([])).toEqual([]);
+  });
+
+  it('a row added under a story that moved up stands under all numbered rows', () => {
+    const story = row('story', 9, { tellsThroughSequence: 1 });
+    expect(order([row('p', 1), story, row('e', 2), row('new')])).toEqual([
+      'p',
+      'story',
+      'e',
+      'new',
+    ]);
+    expect(order([row('p', 1), row('e', 2), story, row('new')])).toEqual([
+      'p',
+      'story',
+      'e',
+      'new',
+    ]);
+  });
+
+  it('a story that names a row this tab does not have stays where it was added', () => {
+    const story = row('story', undefined, { tellsThroughRowId: 'on an older page' });
+    expect(order([row('p', 7), row('e', 8), story])).toEqual(['p', 'e', 'story']);
+    expect(order([row('e', 8), row('story', 9, { tellsThroughRowId: 7 }), row('p', 7)])).toEqual([
+      'p',
+      'e',
+      'story',
+    ]);
+  });
+
+  it('puts an older page above the rows on the screen', () => {
+    expect(order([row('c', 3), row('mine'), row('a', 1), row('b', 2)])).toEqual([
+      'a',
+      'b',
+      'c',
+      'mine',
+    ]);
+  });
+});
