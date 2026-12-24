@@ -31,6 +31,8 @@ import {
 import { combatEndPhrase } from './player-combat-wording';
 import { criticalHitWords } from './weapon-critical';
 
+import type { HealingOutcome } from './healing-line';
+
 export type { DamagePart };
 
 export { formatRefusedSpellOutcome, formatRefusedSpellPart } from './combat-spell-transcript';
@@ -114,6 +116,8 @@ export interface CombatEngineResult {
   targetNewHp?: number;
   autoRolled?: boolean;
   spellName?: string;
+  /** #2271: what a healing spell gave this creature. */
+  healing?: HealingOutcome;
   /** What the armed Metamagic option did to this cast, and its price (#2261). */
   metamagicLine?: string;
   saveAbility?: string;

@@ -6,6 +6,7 @@
 
 import type { PendingCombatIntent } from '../../../db/schema/index';
 import type { DamageRoll } from '../../../shared/damage-parts';
+import type { HealingOutcome } from '../../../shared/healing-line';
 import type { ConcentrationCheckResult } from '../services/combat/concentration-service.js';
 import type { ConfirmedSmiteHit } from '../services/combat/smite-choice.js';
 import type { EntitySize } from '../tactical/types.js';
@@ -735,6 +736,8 @@ export interface AttackResult {
   metamagicLine?: string;
   /** Spell-resolution facts used to build the authoritative DM engine line. */
   spellName?: string;
+  /** #2271: what a healing spell gave this creature. */
+  healing?: HealingOutcome;
   saveAbility?: string;
   saveRoll?: number;
   /** The class features inside the save: "+3 Aura of Protection; advantage: Danger Sense" (#2261). */

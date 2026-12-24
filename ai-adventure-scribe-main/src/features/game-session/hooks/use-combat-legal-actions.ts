@@ -39,7 +39,10 @@ import { endTurnUnlessAlreadyMoved as sendEndTurn } from '@/services/combat/end-
 import { clearEngineLinesPreview } from '@/services/combat/engine-lines-preview';
 import { askPlayerForAttackDie } from '@/services/combat/player-attack-roll';
 import { actorHasUsableBonusAction } from '@/services/combat/player-bonus-action-remaining';
-import { resolvePlayerCombatSpell } from '@/services/combat/player-combat-spell';
+import {
+  castsWithBonusAction,
+  resolvePlayerCombatSpell,
+} from '@/services/combat/player-combat-spell';
 import {
   actorMovementRemaining,
   participantBoardCell,
@@ -126,6 +129,8 @@ export type LegalAction = {
    */
   pointsCost?: number | null;
   targetIds?: string[];
+  /** #2271: a healing spell for a group: one cast on every party member listed. */
+  groupTargetIds?: string[];
   x?: number;
   y?: number;
   /** #1059: an 'Equip and attack' choice — equip the weapon before declaring the attack. */
@@ -905,7 +910,10 @@ export function useCombatLegalActions(input: {
             }
           }
           await refreshCombatState();
-        } else if (action.type === 'spell' && action.targetIds?.[0]) {
+        } else if (
+          action.type === 'spell' &&
+          (action.targetIds?.[0] || action.groupTargetIds?.length)
+        ) {
           // #2581: an attack-roll spell chip runs the same declare → dialog → commit
           // pipeline as a weapon attack. It used to send "Cast Fire Bolt" as chat text
           // for the DM to declare, so a spell attack could be narrated as a hit before
@@ -925,11 +933,12 @@ export function useCombatLegalActions(input: {
             const slotLevel = chooseSpellSlotLevel(catalogSpell?.level, {
               chosen: action.slotLevel,
             });
-            const targetId = action.targetIds[0];
+            const castTargetIds = action.groupTargetIds ?? action.targetIds!.slice(0, 1);
+            const targetId = castTargetIds[0];
             const structuredAction: StructuredCombatAction = {
               actor_id: actorId,
               action_type: 'cast_spell',
-              target_ids: [targetId],
+              target_ids: castTargetIds,
               weapon_id: null,
               spell_id: action.spellId ?? null,
               slot_level: slotLevel,
@@ -1051,7 +1060,11 @@ export function useCombatLegalActions(input: {
             // (#263 CB-011). With movement remaining the turn stays open and the refreshed
             // menu offers Move / End turn. A movement-only resolution spent no Action,
             // so the turn stays open. #1185: a usable bonus action also keeps it open.
-            if (!movementOnly && execution.boundary === null) {
+            if (
+              !movementOnly &&
+              execution.boundary === null &&
+              !castsWithBonusAction(committedAction)
+            ) {
               const movementLeft = await actorMovementRemaining(encounter.sessionId, actorId);
               if (
                 (movementLeft === null || movementLeft <= 0) &&

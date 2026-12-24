@@ -40,8 +40,11 @@ export function acceptWhateverWasEmitted(
   prompt: string,
   combatActive: boolean,
   playerInput?: string,
+  heldHealingSpells: readonly string[] = [],
 ): AcceptedResponse {
-  const grounded = combatActive ? groundPlayerDeclaredAction(parsed, prompt, playerInput) : null;
+  const grounded = combatActive
+    ? groundPlayerDeclaredAction(parsed, prompt, playerInput, heldHealingSpells)
+    : null;
   if (grounded)
     return {
       response: grounded.response,

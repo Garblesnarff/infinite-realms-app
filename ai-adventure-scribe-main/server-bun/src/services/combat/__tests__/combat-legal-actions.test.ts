@@ -10,6 +10,11 @@ process.env.DATABASE_URL ??= 'postgres://test.invalid/unused';
 // database, so the read is answered here (no mark), and every other export stays the real one.
 const realTurnFlags = await import('../combat-turn-flags.js');
 let isHiddenAttackerResult = false;
+mock.module('../spell-turn-store.js', () => ({
+  SPELL_TURN_KEY: 'spellsThisTurn',
+  readSpellsThisTurn: async () => ({ bonusAction: false, action: false }),
+  markSpellThisTurn: async () => {},
+}));
 mock.module('../combat-turn-flags.js', () => ({
   ...realTurnFlags,
   readLightAttackMark: async () => null,
@@ -709,7 +714,10 @@ describe('getLegalCombatActions', () => {
     equippedWeapons = melee;
 
     expect(far.actions).toContainEqual({ type: 'flee', label: 'Flee' });
-    expect(adjacent.actions).toContainEqual({ type: 'flee', label: 'Flee (Chiropteran Hulk attacks)' });
+    expect(adjacent.actions).toContainEqual({
+      type: 'flee',
+      label: 'Flee (Chiropteran Hulk attacks)',
+    });
   });
 
   test('offers them to a player whose Action is already spent', async () => {
