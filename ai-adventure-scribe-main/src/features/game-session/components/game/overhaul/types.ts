@@ -118,6 +118,8 @@ export interface CharacterSheetVM {
   level: number;
   xpCurrent: number;
   xpMax: number;
+  /** #2213: set when one level-up is waiting; the sheet then offers the button. */
+  levelUpCharacterId?: string;
   avatarUrl?: string;
   hpCurrent: number | null;
   hpMax: number | null;

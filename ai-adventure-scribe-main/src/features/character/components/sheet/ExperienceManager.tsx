@@ -11,6 +11,7 @@ import { useExperienceManager } from './experience/useExperienceManager';
 import type { Character, CharacterSheetUpdateFn } from '@/types/character';
 
 import { HexagonalBadge } from '@/components/ui/hexagonal-badge';
+import { LevelUpButton } from '@/features/character/components/LevelUpButton';
 
 interface ExperienceManagerProps {
   character: Character;
@@ -74,9 +75,11 @@ const ExperienceManager: React.FC<ExperienceManagerProps> = ({ character, onUpda
                 </HexagonalBadge>
               </div>
               <div className="text-sm text-muted-foreground mt-1">
-                You have enough experience for level {calculatedLevel}. Visit the Character
-                Advancement section to level up.
+                You have enough experience for level {calculatedLevel}.
               </div>
+              {character.id && (
+                <LevelUpButton characterId={character.id} newLevel={currentLevel + 1} />
+              )}
             </div>
           ) : null
         }

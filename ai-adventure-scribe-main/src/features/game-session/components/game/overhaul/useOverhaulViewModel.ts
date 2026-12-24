@@ -7,6 +7,7 @@ import { buildSpellsViewModel } from './spell-view-model';
 import { abilityModifier } from '../../../../../../shared/ability-modifier';
 import { MAX_SESSION_COMPANIONS } from '../../../../../../shared/companion-constants';
 import { isCatalogWeaponName } from '../../../../../../shared/equipment-weapon-resolver';
+import { levelUpReady, nextXpThreshold } from '../../../../../../shared/xp-tables';
 import { useCombatHP } from '../use-combat-hp';
 
 import type {
@@ -313,7 +314,12 @@ export function buildCharacterSheet(
   const level = character.level ?? 1;
   const resources = sheetClassResources(character, level);
   const xpCurrent = character.experience ?? getExperienceForLevel(level);
-  const xpMax = getExperienceForLevel(Math.min(20, level + 1)) || xpCurrent;
+  const xpMax = nextXpThreshold(xpCurrent);
+  // A multiclass hero levels each class on the Advancement tab.
+  const levelUpCharacterId =
+    levelUpReady(level, xpCurrent) && (character.classLevels?.length ?? 0) <= 1
+      ? character.id
+      : undefined;
   const { current: hpCurrent, maximum: hpMax } = encounter
     ? resolvePlayerHitPoints(encounter, character)
     : getCharacterSheetHitPoints(character);
@@ -453,6 +459,7 @@ export function buildCharacterSheet(
     level,
     xpCurrent,
     xpMax,
+    ...(levelUpCharacterId ? { levelUpCharacterId } : {}),
     avatarUrl: character.avatar_url,
     hpCurrent,
     hpMax,

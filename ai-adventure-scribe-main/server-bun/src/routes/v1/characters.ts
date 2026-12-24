@@ -1090,6 +1090,30 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
   )
 
   /**
+   * POST /v1/characters/:id/level-up
+   *
+   * #2213: the Level Up button. One level when the XP has reached it, out of combat. The rule
+   * and the refusals live in LevelUpService.levelUpWhenReady.
+   */
+  .post(
+    '/:id/level-up',
+    async ({ params, user, set }) => {
+      const { LevelUpService } = await import('../../services/progression/level-up-service.js');
+      try {
+        const result = await LevelUpService.levelUpWhenReady(params.id, user!.userId);
+        return { newLevel: result.newLevel, hpGained: result.hpIncrease.totalGained };
+      } catch (error) {
+        if (error instanceof BusinessLogicError) {
+          set.status = 422;
+          return { error: error.message, code: 'BUSINESS_LOGIC_ERROR', details: error.details };
+        }
+        throw error;
+      }
+    },
+    { body: t.Object({}) },
+  )
+
+  /**
    * POST /v1/characters/:id/lay-on-hands
    *
    * #1554: Lay on Hands out of combat, on the sheet's resource row. The engine draws the pool
