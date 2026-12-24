@@ -42,7 +42,7 @@ mock.module('../../lib/auth.js', () => ({
 
 const { createRequestPipelineApp } = await importWithRealDb(() => import('../../http-pipeline.js'));
 const { intentRoutes } = await importWithRealDb(() => import('../../routes/v1/combat/intents.js'));
-const { markHiddenAttacker } = await importWithRealDb(
+const { clearFightFlags, markHiddenAttacker } = await importWithRealDb(
   () => import('../combat/combat-turn-flags.js'),
 );
 
@@ -302,6 +302,20 @@ describeWithDb('Colossus Slayer (#2261)', () => {
     expect(rider(await swing(15))).toBeUndefined();
     await nextTurn();
     expect(rider(await swing(15))).toBeDefined();
+  });
+
+  test('the end of the fight drops the mark of the turn', async () => {
+    await swing(15);
+    const marks = async () => {
+      const [{ state }] = await db
+        .select({ state: gameSessions.sessionState })
+        .from(gameSessions)
+        .where(eq(gameSessions.id, sessionId));
+      return (state as Record<string, unknown>).colossusSlayerSpent;
+    };
+    expect(await marks()).toHaveProperty(heroId);
+    await clearFightFlags(db as never, encounterId);
+    expect(await marks()).toEqual({});
   });
 
   test('a critical hit doubles the die', async () => {

@@ -570,17 +570,17 @@ export async function clearFightFlags(
   await executor
     .update(gameSessions)
     .set({
-      sessionState: sql`jsonb_set(jsonb_set(jsonb_set(
+      sessionState: sql`jsonb_set(jsonb_set(
         jsonb_set(
         jsonb_set(
           jsonb_set(
-            jsonb_set(COALESCE(${gameSessions.sessionState}, '{}'::jsonb), ${`{${HIDDEN_KEY}}`}::text[], ${keep(HIDDEN_KEY)}, true),
+            jsonb_set(jsonb_set(COALESCE(${gameSessions.sessionState}, '{}'::jsonb), ${`{${HIDDEN_KEY}}`}::text[], ${keep(HIDDEN_KEY)}, true),
+              ${`{${COLOSSUS_KEY}}`}::text[], ${keep(COLOSSUS_KEY)}, true),
             ${`{${SNEAK_KEY}}`}::text[], ${keep(SNEAK_KEY)}, true),
           ${`{${RAGE_KEY}}`}::text[], ${keep(RAGE_KEY)}, true),
         ${`{${LIGHT_ATTACK_KEY}}`}::text[], ${keep(LIGHT_ATTACK_KEY)}, true),
         ${`{${RECKLESS_KEY}}`}::text[], ${keep(RECKLESS_KEY)}, true),
-        ${`{${ATTACK_TURN_KEY}}`}::text[], ${keep(ATTACK_TURN_KEY)}, true),
-        ${`{${COLOSSUS_KEY}}`}::text[], ${keep(COLOSSUS_KEY)}, true) - ${MOOK_ATTACK_KEY}`,
+        ${`{${ATTACK_TURN_KEY}}`}::text[], ${keep(ATTACK_TURN_KEY)}, true) - ${MOOK_ATTACK_KEY}`,
       updatedAt: new Date(),
     })
     .where(eq(gameSessions.id, sessionOfEncounter(encounterId)));
