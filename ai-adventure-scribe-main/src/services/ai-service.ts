@@ -408,6 +408,8 @@ export class AIService {
         // The opening turn keeps the legacy single-prompt assembly (no system
         // message): it has no scene yet and must see the whole campaign to
         // stage it. Every later turn splits stable -> volatile for caching.
+        // #352: how many characters at the start of the user message are the scene lore.
+        let scenePrefixChars: number | undefined;
         let systemPrompt = isFirstMessage
           ? undefined
           : buildSystemPrompt({
@@ -711,6 +713,9 @@ export class AIService {
             sceneState: sceneStateSection,
             playerInput,
           });
+          if (loreSceneSection && fullPrompt.startsWith(loreSceneSection)) {
+            scenePrefixChars = loreSceneSection.length;
+          }
         }
 
         // Phase 0.6 (#1688): per-section prompt token telemetry, log-only. Computation is
@@ -803,6 +808,8 @@ export class AIService {
           // the provider can cache on the prompt prefix. The opening turn has
           // no system message (legacy single-prompt assembly).
           systemPrompt,
+          // #352: the server puts a second cache marker after this many characters.
+          ...(scenePrefixChars ? { promptCachePrefixChars: scenePrefixChars } : {}),
           // #2050 C: always send the session, not only via combatEntry (which is
           // absent once combat is active -- the very turns being diagnosed).
           sessionId: params.context?.sessionId,

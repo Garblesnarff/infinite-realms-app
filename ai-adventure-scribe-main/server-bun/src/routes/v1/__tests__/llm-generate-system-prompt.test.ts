@@ -7,6 +7,11 @@
 import { describe, expect, it, mock, beforeEach } from 'bun:test';
 import { Elysia } from 'elysia';
 
+import {
+  DM_SCENE_CACHE_BODY,
+  DM_SCENE_PREFIX,
+} from '../../../../../shared/test-fixtures/dm-scene-cache-body';
+
 let generatedInput: Record<string, unknown> | undefined;
 let generatedInputs: Record<string, unknown>[] = [];
 let generatedQueue: Record<string, unknown>[] = [];
@@ -202,6 +207,13 @@ describe('#352 systemPrompt on POST /v1/llm/generate', () => {
     for (const input of generatedInputs) {
       expect(input.systemPrompt).toBe('<persona>stable system block</persona>');
     }
+  });
+
+  it('passes the scene cache prefix to the provider service (#352)', async () => {
+    const response = await postGenerate(JSON.stringify(DM_SCENE_CACHE_BODY));
+    expect(response.status).toBe(200);
+    expect(generatedInput?.cachePrefixChars).toBe(DM_SCENE_PREFIX.length);
+    expect(String(generatedInput?.prompt).startsWith(DM_SCENE_PREFIX)).toBe(true);
   });
 
   it('does not log LLM_CACHE_TOKENS for generations without a systemPrompt', async () => {

@@ -107,12 +107,17 @@ const message = (id: string, speakerType: 'player' | 'dm', content: string): Cha
 });
 
 /** The body `LLMProviderService` would POST to OpenRouter for this client call. */
-async function wireBody(call: { systemPrompt?: string; prompt: string }): Promise<any> {
+async function wireBody(call: {
+  systemPrompt?: string;
+  prompt: string;
+  promptCachePrefixChars?: number;
+}): Promise<any> {
   const fetchStub = vi.fn().mockImplementation(async () => new Response('{}', { status: 400 }));
   vi.stubGlobal('fetch', fetchStub);
   const result = await LLMProviderService.generate({
     prompt: call.prompt,
     systemPrompt: call.systemPrompt,
+    cachePrefixChars: call.promptCachePrefixChars,
     maxTokens: 8192,
     temperature: 0.9,
     responseSchema: dmResponseSchema,
@@ -325,15 +330,25 @@ describe('DM request byte prefix between consecutive turns (#352)', () => {
       expect(turns).toHaveLength(TURN_COUNT);
       expect(new Set(turns.map((turn) => turn.marked)).size).toBe(1);
 
-      // The order around the cache marker: one marker, on the system block, then one user
-      // message with its blocks in this order.
+      // The order around the cache markers: one on the system block, then one user message
+      // whose first block (the scene lore) carries the second, with its blocks in this order.
       const { messages, full } = turns[5];
       expect(messages.map((m) => m.role)).toEqual(['system', 'user']);
       expect(messages[0].content).toHaveLength(1);
       expect(messages[0].content[0].cache_control).toEqual({ type: 'ephemeral' });
-      expect(JSON.stringify(messages[1])).not.toContain('cache_control');
+      expect(messages[1].content).toHaveLength(2);
+      const [sceneBlock, restBlock] = messages[1].content;
+      expect(sceneBlock.cache_control).toEqual({ type: 'ephemeral' });
+      expect(restBlock.cache_control).toBeUndefined();
+      // The first block is the scene lore alone: nothing that changes each turn.
+      expect(sceneBlock.text).toContain('<starter_campaign_lore>');
+      for (const tag of ['game_context', 'conversation_history', 'immutable_game_state']) {
+        expect(sceneBlock.text).not.toContain(`<${tag}>\n`);
+        expect(restBlock.text).toContain(`<${tag}>`);
+      }
+      expect(sceneBlock.text).not.toContain('<player_input>');
       const system = messages[0].content[0].text as string;
-      const user = messages[1].content as string;
+      const user = `${sceneBlock.text}${restBlock.text}`;
       const sent = USER_BLOCKS.filter((tag) => block(user, tag) !== '');
       const positions = sent.map((tag) => user.lastIndexOf(block(user, tag)));
       expect(positions).toEqual([...positions].sort((a, b) => a - b));

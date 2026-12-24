@@ -40,11 +40,12 @@ export type ChatMessage = { role: 'user' | 'assistant' | 'system'; content: stri
 
 /**
  * #633 PR3: an explicit text content block for the OpenRouter chat-completions
- * wire. Only the stable system message uses this shape, so it can carry the
+ * wire. The stable system message and the scene-stable start of the user
+ * message (#352) use this shape, so they can carry the
  * Anthropic `cache_control` breakpoint: OpenRouter forwards the marker verbatim
  * to Anthropic and translates it for Google/OpenAI-routed models (OpenRouter
  * prompt-caching docs), so it is safe on every candidate model. Anthropic
- * allows at most 4 breakpoints per request; this file sets exactly one.
+ * allows at most 4 breakpoints per request; this file sets at most two.
  */
 export type OpenRouterTextBlock = {
   type: 'text';
@@ -65,6 +66,8 @@ export interface LLMGenerateOptions {
    * can cache on the prompt prefix.
    */
   systemPrompt?: string;
+  /** #352: leading characters of `prompt` to cache with a second marker (OpenRouter only). */
+  cachePrefixChars?: number;
   model?: string;
   maxTokens?: number;
   temperature?: number;
@@ -969,6 +972,7 @@ export class LLMProviderService {
       responseSchemaPhase,
       onToken,
       onAttemptStart,
+      cachePrefixChars,
     } = options;
 
     try {
@@ -984,6 +988,7 @@ export class LLMProviderService {
           onToken,
           onAttemptStart,
           responseSchemaPhase,
+          cachePrefixChars,
         );
       }
 
@@ -1067,6 +1072,7 @@ export class LLMProviderService {
     onToken?: (deltaText: string) => void,
     onAttemptStart?: () => void,
     responseSchemaPhase?: string,
+    cachePrefixChars?: number,
   ): Promise<LLMResponse> {
     const breaker = getCircuitBreaker('llm:openrouter');
     breaker.allowOrThrow();
@@ -1091,13 +1097,12 @@ export class LLMProviderService {
     });
     // #352: the stable system block goes first so the provider caches on the
     // prompt prefix; history and the volatile user prompt follow.
-    // #633 PR3: the `cache_control` breakpoint below is the request's ONLY
-    // cache marker. It sits on the system block because that block is
-    // byte-identical across turns in the same combat state (see
-    // buildSystemPrompt in src/services/ai/prompt-assembly.ts) — the ~8k
-    // stable prefix the provider caches. History and the user message stay
-    // plain strings with no marker: they change every turn and must never be
-    // part of the cached prefix.
+    // #633 PR3: the first `cache_control` breakpoint sits on the system block,
+    // which is byte-identical across turns in the same combat state (see
+    // buildSystemPrompt in src/services/ai/prompt-assembly.ts).
+    // #352: the second sits after the scene lore at the start of the user
+    // message, which stays the same while the scene does. Everything after it
+    // changes every turn and must never be part of a cached prefix.
     const buildMessages = (systemText: string | undefined): OpenRouterChatMessage[] => {
       const built: OpenRouterChatMessage[] = [];
       if (typeof systemText === 'string' && systemText.length > 0) {
@@ -1113,7 +1118,21 @@ export class LLMProviderService {
           }
         }
       }
-      built.push({ role: 'user', content: prompt });
+      const splitAt = cachePrefixChars ?? 0;
+      built.push({
+        role: 'user',
+        content:
+          Number.isInteger(splitAt) && splitAt > 0 && splitAt < prompt.length
+            ? [
+                {
+                  type: 'text',
+                  text: prompt.slice(0, splitAt),
+                  cache_control: { type: 'ephemeral' },
+                },
+                { type: 'text', text: prompt.slice(splitAt) },
+              ]
+            : prompt,
+      });
       return built;
     };
     const messages = buildMessages(systemPrompt);
