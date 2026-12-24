@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DEGRADED_KEY_LIMIT,
   DEGRADED_UNAVAILABLE,
+  DEGRADED_UNAVAILABLE_COUNTED,
 } from '../../../../../../../shared/test-fixtures/dm-degraded-envelope';
 import {
   DYING_SCHOLAR_ENCOUNTER,
@@ -380,19 +381,25 @@ const retry = async () => {
   await settle(300);
 };
 
+const SILENT = 'The storyteller did not answer. Your message is still here.';
+
 describe('#46 a degraded envelope is a failed turn', () => {
-  it.each([DEGRADED_UNAVAILABLE, DEGRADED_KEY_LIMIT])('a story turn: $reason', async (envelope) => {
+  it.each([
+    [DEGRADED_UNAVAILABLE, SILENT],
+    [DEGRADED_UNAVAILABLE_COUNTED, `${SILENT} This try counted as one of today's messages.`],
+    [DEGRADED_KEY_LIMIT, DM_KEY_LIMIT_MESSAGE],
+  ])('a story turn: $reason', async (envelope, words) => {
     await mount(null);
     replies = [{ deltas: ['The hall is '], done: envelope }];
     await send(LOOK);
 
     expect(requests[0].stream).toBe(true);
-    expect(handler.sendError).toBe(DM_KEY_LIMIT_MESSAGE);
+    expect(handler.sendError).toBe(words);
     expect(handler.savedReplyReading).toBe(false);
     expect(rowsOf('player').map((m) => m.text)).toEqual([LOOK]);
     expect(rowsOf('dm').map((m) => m.text)).toEqual(['The ape roars.']);
     expect(savedRows('dm')).toHaveLength(1);
-    expect(rowsOf('system').map((m) => m.text)).toEqual([DM_KEY_LIMIT_MESSAGE]);
+    expect(rowsOf('system').map((m) => m.text)).toEqual([words]);
     expect(h.extractMemories).not.toHaveBeenCalled();
     expect(logger.error).toHaveBeenCalledWith(
       'LLM_GENERATE_DEGRADED',
@@ -413,7 +420,7 @@ describe('#46 a degraded envelope is a failed turn', () => {
     replies = [DEGRADED_UNAVAILABLE];
     const roll = 'I rolled 17 for Perception.';
     await send(roll, { intent: 'dice_roll', rollRequestId: 'roll-1' });
-    expect(handler.sendError).toBe(DM_KEY_LIMIT_MESSAGE);
+    expect(handler.sendError).toBe(SILENT);
     expect(savedRows('dm')).toHaveLength(1);
 
     replies = [{ text: say('You see the trap.') }];
@@ -429,7 +436,7 @@ describe('#46 a degraded envelope is a failed turn', () => {
     replies = [SWING, DEGRADED_UNAVAILABLE];
     await send(WORDS);
 
-    expect(handler.sendError).toBe(`${UNTOLD_TURN_MESSAGE} ${DM_KEY_LIMIT_MESSAGE}`);
+    expect(handler.sendError).toBe(`${UNTOLD_TURN_MESSAGE} ${SILENT}`);
     expect(attacks()).toHaveLength(1);
     expect(savedRows('dm')).toHaveLength(1);
     expect(rowsOf('system').filter((m) => /Ape/.test(m.text))).toHaveLength(1);
@@ -447,7 +454,7 @@ describe('#46 a degraded envelope is a failed turn', () => {
     await mount(board('hero'));
     replies = [DEGRADED_UNAVAILABLE];
     await send(WORDS);
-    expect(handler.sendError).toBe(DM_KEY_LIMIT_MESSAGE);
+    expect(handler.sendError).toBe(SILENT);
     expect(attacks()).toHaveLength(0);
     expect(rowsOf('player').map((m) => m.text)).toEqual([WORDS]);
     expect(savedRows('dm')).toHaveLength(1);

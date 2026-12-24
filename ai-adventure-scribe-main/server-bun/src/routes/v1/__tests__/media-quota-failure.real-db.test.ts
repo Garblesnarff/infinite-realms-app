@@ -11,7 +11,16 @@
  * test) and the provider `fetch` (no real provider is contacted). The provider API keys are stub
  * values set here, never read from the environment.
  */
-import { afterAll, beforeAll, beforeEach, expect, mock, setSystemTime, test } from 'bun:test';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  setSystemTime,
+  test,
+} from 'bun:test';
 import { sql } from 'drizzle-orm';
 import { Elysia } from 'elysia';
 
@@ -943,9 +952,8 @@ describeWithDb(
       expect(await usageRowCount(user)).toBe(0);
     });
 
-    test('a failed storyteller costs a free player nothing, and the next reply costs one (#46)', async () => {
-      const user = userFor('free');
-      const used = async (): Promise<number> =>
+    describe('a storyteller failure and the daily messages (#46)', () => {
+      const used = async (user: string): Promise<number> =>
         Number(
           (
             (await realDb().execute(
@@ -953,22 +961,71 @@ describeWithDb(
             )) as unknown as Array<{ total: unknown }>
           )[0]?.total,
         );
-      const down = async (): Promise<Response> => new Response('bad request', { status: 400 });
-
-      globalThis.fetch = down as unknown as typeof fetch;
-      try {
-        for (let turn = 0; turn < 2; turn += 1) {
-          const body = (await (await postGenerate(user)).json()) as Record<string, unknown>;
-          expect(body.degraded).toBe(true);
-          expect(await used()).toBe(0);
+      /** One turn whose provider answers with `status`; returns the reason the route sent. */
+      const failedTurn = async (user: string, status: number): Promise<unknown> => {
+        resetCircuitBreakersForTests();
+        globalThis.fetch = (async () =>
+          new Response(status === 403 ? 'Key limit exceeded' : 'bad request', {
+            status,
+          })) as unknown as typeof fetch;
+        try {
+          return ((await (await postGenerate(user)).json()) as { reason?: unknown }).reason;
+        } finally {
+          globalThis.fetch = stubbedFetch as unknown as typeof fetch;
         }
-      } finally {
-        globalThis.fetch = stubbedFetch as unknown as typeof fetch;
-      }
+      };
+      const refund = (userId: string, type: 'llm' | 'llm_system' = 'llm', periodStart?: string) =>
+        AIUsageService.refundOutage({
+          userId,
+          plan: 'free',
+          type,
+          periodStart: periodStart ?? utcToday(),
+        });
 
-      const body = (await (await postGenerate(user)).json()) as Record<string, unknown>;
-      expect(body.parsed).toBe(true);
-      expect(await used()).toBe(1);
+      test('five failures cost nothing, the sixth counts and says so, a reply costs one', async () => {
+        const user = userFor('free');
+        for (let turn = 0; turn < 5; turn += 1) {
+          expect(await failedTurn(user, 400)).toBe('llm_generate_unavailable');
+          expect(await used(user)).toBe(0);
+        }
+        expect(await failedTurn(user, 400)).toBe('llm_generate_unavailable_counted');
+        expect(await used(user)).toBe(1);
+        // The key limit costs us nothing: no cap, also after the five.
+        expect(await failedTurn(user, 403)).toBe('llm_provider_key_limit');
+        expect(await used(user)).toBe(1);
+
+        resetCircuitBreakersForTests();
+        resetProviderKeyLimitForTests();
+        const reply = (await (await postGenerate(user)).json()) as Record<string, unknown>;
+        expect(reply.parsed).toBe(true);
+        expect(await used(user)).toBe(2);
+      });
+
+      test('key-limit refunds have no cap and do not use up the five', async () => {
+        const user = userFor('free');
+        for (let turn = 0; turn < 7; turn += 1) {
+          expect(await failedTurn(user, 403)).toBe('llm_provider_key_limit');
+        }
+        expect(await used(user)).toBe(0);
+        expect(await failedTurn(user, 400)).toBe('llm_generate_unavailable');
+        expect(await used(user)).toBe(0);
+      });
+
+      test('parallel requests cannot pass the cap', async () => {
+        const user = userFor('free');
+        const results = await Promise.all(Array.from({ length: 12 }, () => refund(user)));
+        expect(results.filter(Boolean)).toHaveLength(5);
+        expect(await used(user)).toBe(-5);
+      });
+
+      test('the cap is for each player and day, over both message types', async () => {
+        const [a, b] = [userFor('free'), userFor('free')];
+        for (let n = 0; n < 5; n += 1)
+          expect(await refund(a, n % 2 ? 'llm_system' : 'llm')).toBe(true);
+        expect(await refund(a, 'llm_system')).toBe(false);
+        expect(await refund(a, 'llm', '2026-01-01')).toBe(true);
+        expect(await refund(b)).toBe(true);
+      });
     });
 
     test('deleting usage rows without the cleanup secret is refused (403)', async () => {

@@ -59,6 +59,7 @@ mock.module('../../../middleware/rate-limit.js', () => ({
 }));
 mock.module('../../../services/ai-usage-service.js', () => ({
   AIUsageService: {
+    refundOutage: async () => true,
     checkQuotaAndConsume: async () => ({
       allowed: quotaAllowed,
       remaining: quotaAllowed ? 99 : 0,
@@ -142,10 +143,14 @@ describe('#2158 client model and maxTokens guard', () => {
     expect(generatedInput?.maxTokens).toBe(8192);
 
     await postLlm('generate', clientBody({ maxTokens: -5 }));
-    expect(generatedInput?.maxTokens).toBe(1);
+    expect(generatedInput?.maxTokens).toBe(2048);
+
+    // #46: a small limit only cuts the reply into an invalid one, so it is raised.
+    await postLlm('generate', clientBody({ maxTokens: 1 }));
+    expect(generatedInput?.maxTokens).toBe(2048);
 
     await postLlm('generate', clientBody({ maxTokens: undefined }));
-    expect(generatedInput?.maxTokens).toBe(1000);
+    expect(generatedInput?.maxTokens).toBe(2048);
   });
 
   it('passes a model the server already configures', async () => {

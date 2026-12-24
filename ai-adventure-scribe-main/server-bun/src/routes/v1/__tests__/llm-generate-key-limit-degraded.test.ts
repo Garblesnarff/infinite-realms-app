@@ -11,12 +11,17 @@
 import { describe, expect, it, mock } from 'bun:test';
 import { Elysia } from 'elysia';
 
-import { DEGRADED_KEY_LIMIT } from '../../../../../shared/test-fixtures/dm-degraded-envelope.js';
+import {
+  DEGRADED_KEY_LIMIT,
+  DEGRADED_UNAVAILABLE_COUNTED,
+} from '../../../../../shared/test-fixtures/dm-degraded-envelope.js';
 
 const PLAYER_MESSAGE = DEGRADED_KEY_LIMIT.text;
 
 let quotaConsumeCalls: Array<Record<string, unknown>> = [];
 let refundCalls: Array<Record<string, unknown>> = [];
+let outageRefundCalls: Array<Record<string, unknown>> = [];
+let outageRefundAllowed = true;
 let providerGenerateCalls = 0;
 // The stubbed provider's answer for the next generate call.
 let stubbedProviderResult: Record<string, unknown> = {};
@@ -62,6 +67,10 @@ mock.module('../../../services/ai-usage-service.js', () => ({
     },
     refundQuota: async (input: Record<string, unknown>) => {
       refundCalls.push(input);
+    },
+    refundOutage: async (input: Record<string, unknown>) => {
+      outageRefundCalls.push(input);
+      return outageRefundAllowed;
     },
     recordProviderUsage: async () => 102,
     deleteUsageRows: async () => ({ deleted: 0 }),
@@ -204,22 +213,22 @@ describe('POST /v1/llm/generate degraded by a provider key limit (#350)', () => 
     ['stream', { stream: true }],
   ])('gives the unit back once for any other provider failure: %s', async (_path, extra) => {
     quotaConsumeCalls = [];
-    refundCalls = [];
+    outageRefundCalls = [];
     stubbedProviderResult = chainExhaustedClientError;
 
     const response = await postGenerateWith(extra);
 
     expect(response.status).toBe(200);
-    expect(await response.text()).toContain('try your action again');
+    expect(await response.text()).toContain('"reason":"llm_generate_unavailable"');
     expect(quotaConsumeCalls).toHaveLength(1);
-    expect(refundCalls).toEqual([
-      { userId: 'key-limit-user', plan: 'free', type: 'llm', units: 1, periodStart: '2026-01-01' },
+    expect(outageRefundCalls).toEqual([
+      { userId: 'key-limit-user', plan: 'free', type: 'llm', periodStart: '2026-01-01' },
     ]);
   });
 
   it('gives one unit back when the storyteller was asked twice for one request', async () => {
     quotaConsumeCalls = [];
-    refundCalls = [];
+    outageRefundCalls = [];
     providerGenerateCalls = 0;
     stubbedProviderResult = { ...chainExhaustedClientError, retryable: true, retryAfter: 0 };
 
@@ -227,12 +236,12 @@ describe('POST /v1/llm/generate degraded by a provider key limit (#350)', () => 
 
     expect(providerGenerateCalls).toBe(2);
     expect(quotaConsumeCalls).toHaveLength(1);
-    expect(refundCalls).toHaveLength(1);
+    expect(outageRefundCalls).toHaveLength(1);
   });
 
   it('gives back exactly what it took when the client sends the same failed turn again', async () => {
     quotaConsumeCalls = [];
-    refundCalls = [];
+    outageRefundCalls = [];
     stubbedProviderResult = chainExhaustedClientError;
     const dmReply = { messageId: '123e4567-e89b-12d3-a456-426614174000', inCombat: false };
 
@@ -240,20 +249,20 @@ describe('POST /v1/llm/generate degraded by a provider key limit (#350)', () => 
     await postGenerateWith({ dmReply });
 
     expect(quotaConsumeCalls).toHaveLength(2);
-    expect(refundCalls).toHaveLength(2);
+    expect(outageRefundCalls).toHaveLength(2);
   });
 
   it('keeps the unit when prose of the failed reply was already streamed', async () => {
     quotaConsumeCalls = [];
-    refundCalls = [];
+    outageRefundCalls = [];
     stubbedProviderResult = chainExhaustedClientError;
     beforeProviderAnswers = ({ onToken }) => onToken?.('{"text": "You see a long banquet hall');
     try {
       const body = await (await postGenerateWith({ stream: true })).text();
       expect(body).toContain('You see a long banquet hall');
-      expect(body).toContain('"degraded":true');
+      expect(body).toContain('"reason":"llm_generate_unavailable_counted"');
       expect(quotaConsumeCalls).toHaveLength(1);
-      expect(refundCalls).toHaveLength(0);
+      expect(outageRefundCalls).toHaveLength(0);
     } finally {
       beforeProviderAnswers = () => {};
     }
@@ -261,7 +270,7 @@ describe('POST /v1/llm/generate degraded by a provider key limit (#350)', () => 
 
   it('keeps the unit when the client aborted the request', async () => {
     quotaConsumeCalls = [];
-    refundCalls = [];
+    outageRefundCalls = [];
     stubbedProviderResult = chainExhaustedClientError;
     const controller = new AbortController();
     beforeProviderAnswers = () => controller.abort();
@@ -277,9 +286,21 @@ describe('POST /v1/llm/generate degraded by a provider key limit (#350)', () => 
         )
         .catch(() => {});
       expect(quotaConsumeCalls).toHaveLength(1);
-      expect(refundCalls).toHaveLength(0);
+      expect(outageRefundCalls).toHaveLength(0);
     } finally {
       beforeProviderAnswers = () => {};
+    }
+  });
+
+  it('says that the try counted when the daily refunds are used up', async () => {
+    outageRefundCalls = [];
+    stubbedProviderResult = chainExhaustedClientError;
+    outageRefundAllowed = false;
+    try {
+      expect(await (await postGenerate()).json()).toEqual(DEGRADED_UNAVAILABLE_COUNTED);
+      expect(outageRefundCalls).toHaveLength(1);
+    } finally {
+      outageRefundAllowed = true;
     }
   });
 
@@ -307,6 +328,7 @@ describe('POST /v1/llm/generate degraded by a provider key limit (#350)', () => 
   it.each([{}, { stream: true }])('never refunds a delivered reply: %j', async (extra) => {
     quotaConsumeCalls = [];
     refundCalls = [];
+    outageRefundCalls = [];
     stubbedProviderResult = {
       text: '{"text": "You see a long banquet hall.", "options": [], "narration_segments": [], "roll_requests": [], "combat_transition": "none", "scene_spec": null, "map_actions": [], "handout_actions": [], "combatants": [], "combat_actions": []}',
       provider: 'openrouter',
@@ -316,6 +338,7 @@ describe('POST /v1/llm/generate degraded by a provider key limit (#350)', () => 
     expect(await (await postGenerateWith(extra)).text()).toContain('banquet hall');
     expect(quotaConsumeCalls).toHaveLength(1);
     expect(refundCalls).toHaveLength(0);
+    expect(outageRefundCalls).toHaveLength(0);
   });
 
   it('carries the ai_usage row ids back so the deploy smoke can delete them (#350 FIX round 2)', async () => {

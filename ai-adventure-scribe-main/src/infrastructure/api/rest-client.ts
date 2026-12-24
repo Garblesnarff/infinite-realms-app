@@ -511,8 +511,9 @@ export class PartyDefeatedError extends Error {
 /**
  * #350, #46: the server answered HTTP 200 with a degraded envelope: every storyteller candidate
  * failed, so its `text` is an outage notice and not a DM reply. The caller shows the outage message
- * and the composer's Retry control. `reason` is the server's stable code (routes/v1/llm.ts):
- * `llm_provider_key_limit`, where the quota unit was given back, or `llm_generate_unavailable`.
+ * and the composer's Retry control. `reason` is the server's stable code (routes/v1/llm.ts). The
+ * quota unit was given back for `llm_provider_key_limit` and `llm_generate_unavailable`, and was
+ * spent for `llm_generate_unavailable_counted`.
  * The name is from #350, when only the key limit was raised.
  */
 export class DmProviderKeyLimitError extends Error {
