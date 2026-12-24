@@ -871,11 +871,15 @@ describeWithDb(
 /** #350 FIX round 2: a successful turn carries its ai_usage row ids back, and
  * DELETE /v1/llm/usage removes exactly those rows (the deploy smoke's cleanup).
  * Real routes, real ai_usage table; the provider fetch is stubbed. */
-async function postGenerate(token: string): Promise<Response> {
+async function postGenerate(token: string, ip?: string): Promise<Response> {
   return (llmApp as unknown as Handler).handle(
     new Request('http://localhost/v1/llm/generate', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${token}`,
+        ...(ip ? { 'x-forwarded-for': ip } : {}),
+      },
       body: JSON.stringify({
         prompt: 'Reply with exactly these three words: smoke test ok',
         player_input: 'smoke test',
@@ -961,6 +965,21 @@ describeWithDb(
             )) as unknown as Array<{ total: unknown }>
           )[0]?.total,
         );
+      // Each player sends from an own address, so these turns do not use up the per-IP rate
+      // limit that the other tests in this file share.
+      const oldTrustProxy = process.env.TRUST_PROXY_HEADERS;
+      beforeAll(() => {
+        process.env.TRUST_PROXY_HEADERS = 'true';
+      });
+      afterAll(() => {
+        if (oldTrustProxy === undefined) delete process.env.TRUST_PROXY_HEADERS;
+        else process.env.TRUST_PROXY_HEADERS = oldTrustProxy;
+      });
+      const ips = new Map<string, string>();
+      const ipOf = (user: string): string => {
+        if (!ips.has(user)) ips.set(user, `10.46.0.${ips.size + 1}`);
+        return ips.get(user)!;
+      };
       /** One turn whose provider answers with `status`; returns the reason the route sent. */
       const failedTurn = async (user: string, status: number): Promise<unknown> => {
         resetCircuitBreakersForTests();
@@ -969,7 +988,8 @@ describeWithDb(
             status,
           })) as unknown as typeof fetch;
         try {
-          return ((await (await postGenerate(user)).json()) as { reason?: unknown }).reason;
+          return ((await (await postGenerate(user, ipOf(user))).json()) as { reason?: unknown })
+            .reason;
         } finally {
           globalThis.fetch = stubbedFetch as unknown as typeof fetch;
         }
@@ -996,7 +1016,10 @@ describeWithDb(
 
         resetCircuitBreakersForTests();
         resetProviderKeyLimitForTests();
-        const reply = (await (await postGenerate(user)).json()) as Record<string, unknown>;
+        const reply = (await (await postGenerate(user, ipOf(user))).json()) as Record<
+          string,
+          unknown
+        >;
         expect(reply.parsed).toBe(true);
         expect(await used(user)).toBe(2);
       });
