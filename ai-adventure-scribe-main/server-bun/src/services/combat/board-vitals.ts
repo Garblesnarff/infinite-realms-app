@@ -1,5 +1,4 @@
 import { vitalStateOf } from './vital-state.js';
-import { db } from '../../../../db/client.js';
 import {
   combatEncounters,
   combatParticipants,
@@ -7,6 +6,7 @@ import {
 } from '../../../../db/schema/index.js';
 import { eq } from '../../../../node_modules/drizzle-orm/index.js';
 
+import type { db as Database } from '../../../../db/client.js';
 import type { TacticalMap } from '../../tactical/types.js';
 
 /**
@@ -20,8 +20,10 @@ import type { TacticalMap } from '../../tactical/types.js';
  */
 export async function markDeadOnBoard(
   map: TacticalMap,
-  reader: Pick<typeof db, 'select'> = db,
+  transaction?: Pick<typeof Database, 'select'>,
 ): Promise<void> {
+  // Loaded here, as `consumeTacticalMapContext` does: the client throws at import with no database.
+  const reader = transaction ?? (await import('../../../../db/client.js')).db;
   const rows = await reader
     .select({
       id: combatParticipants.id,
