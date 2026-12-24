@@ -94,6 +94,8 @@ interface WireTurn {
   /** `marked` plus the user message, in the order the provider reads them. */
   full: string;
   metrics: Record<string, number>;
+  /** The request's messages, as built. */
+  messages: any[];
 }
 
 const message = (id: string, speakerType: 'player' | 'dm', content: string): ChatMessage => ({
@@ -105,12 +107,17 @@ const message = (id: string, speakerType: 'player' | 'dm', content: string): Cha
 });
 
 /** The body `LLMProviderService` would POST to OpenRouter for this client call. */
-async function wireBody(call: { systemPrompt?: string; prompt: string }): Promise<any> {
+async function wireBody(call: {
+  systemPrompt?: string;
+  prompt: string;
+  promptCachePrefixChars?: number;
+}): Promise<any> {
   const fetchStub = vi.fn().mockImplementation(async () => new Response('{}', { status: 400 }));
   vi.stubGlobal('fetch', fetchStub);
   const result = await LLMProviderService.generate({
     prompt: call.prompt,
     systemPrompt: call.systemPrompt,
+    cachePrefixChars: call.promptCachePrefixChars,
     maxTokens: 8192,
     temperature: 0.9,
     responseSchema: dmResponseSchema,
@@ -136,7 +143,7 @@ function toWireTurn(body: any, metrics: Record<string, number>): WireTurn {
     .join('\n');
   expect(system.length).toBeGreaterThan(0);
   const marked = `${JSON.stringify(body.tools)}\n${system}`;
-  return { marked, full: `${marked}\n${user}`, metrics };
+  return { marked, full: `${marked}\n${user}`, metrics, messages: body.messages };
 }
 
 let playCounter = 0;
@@ -288,6 +295,7 @@ describe('DM request byte prefix between consecutive turns (#352)', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     vi.stubEnv('OPENROUTER_API_KEY', 'test-key-not-real');
+    vi.stubEnv('LLM_SCENE_CACHE_ENABLED', 'true');
     // Production picks the model from this env var; the client sends none.
     vi.stubEnv('OPENROUTER_TEXT_MODEL', MODEL);
     vi.stubEnv('LLM_FIXTURE_DIR', '');
@@ -322,6 +330,34 @@ describe('DM request byte prefix between consecutive turns (#352)', () => {
       if (process.env.PROMPT_PREFIX_TABLE) process.stdout.write(`${table(label, turns)}\n`);
       expect(turns).toHaveLength(TURN_COUNT);
       expect(new Set(turns.map((turn) => turn.marked)).size).toBe(1);
+
+      // The order around the cache markers: one on the system block, then one user message
+      // whose first block (the scene lore) carries the second, with its blocks in this order.
+      const { messages } = turns[5];
+      expect(messages.map((m) => m.role)).toEqual(['system', 'user']);
+      expect(messages[0].content).toHaveLength(1);
+      expect(messages[0].content[0].cache_control).toEqual({ type: 'ephemeral' });
+      expect(messages[1].content).toHaveLength(2);
+      const [sceneBlock, restBlock] = messages[1].content;
+      expect(sceneBlock.cache_control).toEqual({ type: 'ephemeral' });
+      expect(restBlock.cache_control).toBeUndefined();
+      // The first block is the scene lore alone: nothing that changes each turn.
+      expect(sceneBlock.text).toContain('<starter_campaign_lore>');
+      for (const tag of ['game_context', 'conversation_history', 'immutable_game_state']) {
+        expect(sceneBlock.text).not.toContain(`<${tag}>\n`);
+        expect(restBlock.text).toContain(`<${tag}>`);
+      }
+      expect(sceneBlock.text).not.toContain('<player_input>');
+      const user = `${sceneBlock.text}${restBlock.text}`;
+      const sent = USER_BLOCKS.filter((tag) => block(user, tag) !== '');
+      const positions = sent.map((tag) => user.lastIndexOf(block(user, tag)));
+      expect(positions).toEqual([...positions].sort((a, b) => a - b));
+      expect(sent).toContain('starter_campaign_lore');
+      expect(sent).toEqual(
+        combat
+          ? expect.arrayContaining(['tactical_context', 'immutable_game_state'])
+          : expect.arrayContaining(['immutable_game_state']),
+      );
     },
     60_000,
   );

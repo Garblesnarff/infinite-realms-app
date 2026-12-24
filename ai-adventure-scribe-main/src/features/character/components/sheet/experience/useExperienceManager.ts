@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { Character, CharacterSheetUpdateFn } from '@/types/character';
 
 import { getLevelFromExperience, getExperienceForLevel } from '@/data/levelProgression';
+import { useHeroChanged } from '@/features/character/hooks/use-hero-changed';
 import { useToast } from '@/hooks/use-toast';
 import { userDataApi } from '@/services/user-data-api';
 
@@ -25,6 +26,7 @@ export const useExperienceManager = ({ character, onUpdate }: UseExperienceManag
   const [experienceSource, setExperienceSource] = useState<string>('');
   const [showHistory, setShowHistory] = useState(false);
   const [settingLevel, setSettingLevel] = useState(false);
+  const heroChanged = useHeroChanged(character.id ?? '');
 
   const currentExperience = character?.experience || 0;
   const currentLevel = character?.level || 1;
@@ -154,7 +156,7 @@ export const useExperienceManager = ({ character, onUpdate }: UseExperienceManag
     setSettingLevel(true);
     try {
       const { newLevel, hitPointsGained } = await userDataApi.setLevel(character.id, targetLevel);
-      window.dispatchEvent(new CustomEvent('character-state-updated'));
+      heroChanged();
       const hitPoints = hitPointsGained < 0 ? `${hitPointsGained}` : `+${hitPointsGained}`;
       toast({
         title: 'Level Set',

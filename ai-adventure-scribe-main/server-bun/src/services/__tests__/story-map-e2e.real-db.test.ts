@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { afterAll, beforeAll, expect, spyOn, test } from 'bun:test';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import postgres from 'postgres';
 
 import {
@@ -33,6 +33,7 @@ import {
   testId,
 } from './fixtures/real-db.js';
 import {
+  campaignChunks,
   campaigns,
   characters,
   dialogueHistory,
@@ -76,6 +77,9 @@ const BIBLE = `## 4. LOCATIONS
 ### Zone 2: The Deep
 1. **The Sunken Gate**: A collapsed gate under black water.
 2. **The Crypt**: Cramped tombs in a cave.
+
+### Zone 3: The Far Shore
+1. **The Lighthouse**: A dark tower that no route reaches.
 
 ## Routes
 
@@ -270,11 +274,11 @@ describeWithDb('#1756 the story map end to end', () => {
     );
 
   test('ingest, travel, read, a second session, and a fight at the place', async () => {
-    // 1. Ingest: two zones, four places, one two-way route.
+    // 1. Ingest: three zones, five places, one two-way route.
     const { chunks, routes } = chunkCampaignFiles(starterId, { campaignBible: BIBLE });
     const map = buildStoryMap(starterId, chunks, routes, null);
     const written = await replaceStoryMap(postgresSupabase(raw), map);
-    expect(written).toMatchObject({ placesWritten: 4, edgesWritten: 2 });
+    expect(written).toMatchObject({ placesWritten: 5, edgesWritten: 2 });
     const places = await database
       .select({ key: storyMapPlaces.placeKey, zone: storyMapPlaces.zoneKey })
       .from(storyMapPlaces)
@@ -284,6 +288,7 @@ describeWithDb('#1756 the story map end to end', () => {
       'the-archive': 'the-upper-reach',
       'the-sunken-gate': 'the-deep',
       'the-crypt': 'the-deep',
+      'the-lighthouse': 'the-far-shore',
     });
     const edges = await database
       .select({ from: storyMapEdges.fromKey, to: storyMapEdges.toKey })
@@ -321,10 +326,24 @@ describeWithDb('#1756 the story map end to end', () => {
     expect(prompts.at(-1)).toContain('-> the-archive (The Archive) (same zone)');
 
     const otherZone = await turn(firstSession, {
-      text: 'You think of the crypt.',
-      place: 'the-crypt',
+      text: 'You think of the lighthouse.',
+      place: 'the-lighthouse',
     });
     expect(otherZone.place).toBeNull();
+
+    // #2100: the crypt is two open steps from the archive (the stair, then the same zone).
+    const twoSteps = await turn(firstSession, {
+      text: 'You wade on to the tombs.',
+      place: 'the-crypt',
+    });
+    expect(twoSteps.place).toBe('the-crypt');
+    expect(prompts.at(-1)).toContain(
+      '- the-crypt (The Crypt) by way of the-sunken-gate (The Sunken Gate)',
+    );
+    expect(await progress()).toMatchObject({
+      'the-crypt': 'visited',
+      'the-sunken-gate': 'known',
+    });
 
     const byRoute = await turn(firstSession, {
       text: 'You wade down the stair.',
@@ -335,7 +354,7 @@ describeWithDb('#1756 the story map end to end', () => {
       'the-rope-ledge': 'visited',
       'the-archive': 'visited',
       'the-sunken-gate': 'visited',
-      'the-crypt': 'known',
+      'the-crypt': 'visited',
     });
 
     // 3. GET /v1/story-map: the owner sees it, another user gets a 404.
@@ -350,7 +369,7 @@ describeWithDb('#1756 the story map end to end', () => {
     expect(payload.currentPlaceKey).toBe('the-sunken-gate');
     expect(payload.places.map((p) => `${p.key}:${p.state}`).sort()).toEqual([
       'the-archive:visited',
-      'the-crypt:known',
+      'the-crypt:visited',
       'the-rope-ledge:visited',
       'the-sunken-gate:visited',
     ]);
@@ -605,5 +624,64 @@ describeWithDb('#2018 a new Jersey Devil game shows its start place on turn 1', 
       'the-boundary-stones (the sand road out of Leeds Point)',
       'town-hall-archive (village square)',
     ]);
+  });
+
+  test('#2100: a new game starts at the place the bible opening node names', async () => {
+    await database.insert(campaignChunks).values({
+      campaignId: starterId,
+      chunkType: 'quest_main',
+      entityName: 'Barrens Blood',
+      sequenceOrder: 1,
+      content: "**Barrens Blood**\n\nThe party meets the drover at the *Sawyer's Inn* at dusk.",
+    });
+    const [{ id: nextHero }] = await database
+      .insert(characters)
+      .values({ userId: ownerId, campaignId, name: 'Second hero' })
+      .returning({ id: characters.id });
+    [{ id: sessionId }] = await database
+      .insert(gameSessions)
+      .values({
+        campaignId,
+        characterId: nextHero,
+        starterCampaignId: starterId,
+        sessionNumber: 2,
+        status: 'active',
+      })
+      .returning({ id: gameSessions.id });
+    try {
+      // A zone name is no place: the hero goes to the start place.
+      await opening('nowhere-at-all');
+      expect(prompts.at(-1)).toContain(
+        "The opening scene is set at the-sawyer-inn (The Sawyer's Inn)",
+      );
+      const [row] = await database
+        .select({ placeKey: storyMapProgress.placeKey })
+        .from(storyMapProgress)
+        .where(
+          and(eq(storyMapProgress.characterId, nextHero), eq(storyMapProgress.state, 'visited')),
+        );
+      expect(row?.placeKey).toBe('the-sawyer-inn');
+
+      // A game that already has a visited row keeps its place when the node names another one.
+      await database
+        .update(campaignChunks)
+        .set({ content: '**Barrens Blood**\n\nThe party meets at The Old Leeds Manor.' })
+        .where(eq(campaignChunks.campaignId, starterId));
+      await opening('nowhere-at-all');
+      expect(prompts.at(-1)).toContain("The hero is at the-sawyer-inn (The Sawyer's Inn).");
+      expect(prompts.at(-1)).not.toContain('The opening scene is set at');
+      const after = await database
+        .select({ placeKey: storyMapProgress.placeKey })
+        .from(storyMapProgress)
+        .where(
+          and(eq(storyMapProgress.characterId, nextHero), eq(storyMapProgress.state, 'visited')),
+        );
+      expect(after.map((entry) => entry.placeKey)).toEqual(['the-sawyer-inn']);
+    } finally {
+      await database.delete(campaignChunks).where(eq(campaignChunks.campaignId, starterId));
+      await database.delete(storyMapProgress).where(eq(storyMapProgress.characterId, nextHero));
+      await database.delete(gameSessions).where(eq(gameSessions.characterId, nextHero));
+      await database.delete(characters).where(eq(characters.id, nextHero));
+    }
   });
 });

@@ -10,7 +10,7 @@ import { describe, expect, it } from 'bun:test';
 
 import { chunkCampaignFiles } from '../../../../../tools/lore-keeper-ingest/src/chunker.js';
 import { buildStoryMap } from '../../../../../tools/lore-keeper-ingest/src/story-map.js';
-import { authoredStartPlace, type MapPlace } from '../story-map-rules.js';
+import { authoredStartPlace, openingNodePlace, type MapPlace } from '../story-map-rules.js';
 
 const bible = readFileSync(
   join(
@@ -66,5 +66,45 @@ describe('#2018 authoredStartPlace', () => {
 
   it('an empty map has no start place', () => {
     expect(authoredStartPlace([], 'Leeds Point')).toBeNull();
+  });
+});
+
+/** #2100 step 2. The node texts are the openings of the published bibles. */
+describe('#2100 openingNodePlace', () => {
+  const at = (...names: string[]): MapPlace[] =>
+    names.map((name, i) => ({ placeKey: name, name, zoneKey: 'z', x: i / 10, y: 0.5 }));
+  const GARDENER = at('The Heartwood Basin', 'The Sweet Mud', 'The Heartwood');
+  const named = (map: MapPlace[], node: string | null): string | null =>
+    openingNodePlace(map, node)?.name ?? null;
+
+  it.each([
+    ['one place, italic, no "The"', 'Node 0, aboard the *Sweet Mud*.', 'The Sweet Mud'],
+    ['a longer name is not also the shorter', 'At the Heartwood Basin.', 'The Heartwood Basin'],
+    ['two places', 'From the Sweet Mud to the Heartwood.', null],
+    ['none', 'The jungle falls silent.', null],
+    ['part of a word', 'Heartwoods and mudflats.', null],
+    ['empty', '', null],
+    ['very long', `${'Silence. '.repeat(5000)}The Sweet Mud.`, 'The Sweet Mud'],
+  ])('%s', (_label, node, expected) => {
+    expect(named(GARDENER, node)).toBe(expected);
+  });
+
+  it('a name in lower case, as Twelve Bells writes it', () => {
+    const map = at('Hodinov', 'The Market Square');
+    expect(named(map, 'Node 0, about 25 minutes, in the market square.')).toBe('The Market Square');
+  });
+
+  it('a one-word name needs a capital, and in lower case still counts as a second place', () => {
+    const map = at('The Forge', 'The Threshing Floor', 'The Agora');
+    expect(named(map, 'You forge ahead to the ridge.')).toBeNull();
+    expect(named(map, 'The night shift starts at the Forge.')).toBe('The Forge');
+    expect(named(map, 'In the agora. Later, the Threshing Floor.')).toBeNull();
+  });
+
+  it('no node, and a name with pattern characters', () => {
+    expect(named(GARDENER, null)).toBeNull();
+    expect(named(at('The Weeping Pool (Lower)'), 'the weeping pool (lower)')).toBe(
+      'The Weeping Pool (Lower)',
+    );
   });
 });

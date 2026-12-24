@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -156,6 +157,59 @@ describe('LevelChoices (#2232)', () => {
     pick(/^Learn /);
     expect(await screen.findByText('You learned Shield, Magic Missile.')).toBeInTheDocument();
     expect(JSON.parse(posts()[0][1].body as string)).toEqual(SPELL_CHOICE_BODY);
+  });
+
+  const subclassReply = (name: string, features: { name: string; level: number }[]) =>
+    fetchSpy.mockImplementation(async (_url: string, init?: RequestInit) =>
+      init?.method === 'POST'
+        ? reply({ raised: {}, hitPointsGained: 0, owed: [] })
+        : reply({
+            owed: posts().length > 0 ? [] : [{ kind: 'subclass', level: 3 }],
+            subclass: {
+              name,
+              features: features.map((feature) => ({ ...feature, description: 'The whole rule.' })),
+            },
+          }),
+    );
+
+  it('leads with a plain line, keeps the full rule below, and names a pick the game lacks', async () => {
+    subclassReply('Champion', [
+      { name: 'Remarkable Athlete', level: 7 },
+      { name: 'Additional Fighting Style', level: 10 },
+    ]);
+    render(<LevelChoices characterId="char-1" />);
+    await open();
+    expect(screen.getByText(/^You are better at Strength, Dexterity/)).toBeInTheDocument();
+    const fullRule = screen.getByText('Full rule: Remarkable Athlete').closest('details');
+    expect(fullRule).toHaveTextContent('The whole rule.');
+    expect(fullRule).not.toHaveAttribute('open');
+    // One of the two asks for a pick that no screen offers.
+    expect(screen.getAllByText('This part is not in the game yet.')).toHaveLength(1);
+  });
+
+  it('says that the land type is not in the game', async () => {
+    subclassReply('Circle of the Land', [{ name: 'Natural Recovery', level: 2 }]);
+    render(<LevelChoices characterId="char-1" />);
+    await open();
+    expect(screen.getByText(/type of land.*not in the game yet/)).toBeInTheDocument();
+  });
+
+  it('the Features tab reads its cached rows again after a choice', async () => {
+    subclassReply('Champion', []);
+    const client = new QueryClient();
+    client.setQueryData(['class-features', 'char-1'], { features: [] });
+    client.setQueryData(['class-features', 'char-2'], { features: [] });
+    render(
+      <QueryClientProvider client={client}>
+        <LevelChoices characterId="char-1" />
+      </QueryClientProvider>,
+    );
+    await open();
+    expect(client.getQueryState(['class-features', 'char-1'])?.isInvalidated).toBe(false);
+    pick(/^Choose Champion$/);
+    await screen.findByText('Your subclass is now Champion.');
+    expect(client.getQueryState(['class-features', 'char-1'])?.isInvalidated).toBe(true);
+    expect(client.getQueryState(['class-features', 'char-2'])?.isInvalidated).toBe(false);
   });
 
   it('+1 to two scores: a third pick replaces the first, and 20 is the limit', async () => {

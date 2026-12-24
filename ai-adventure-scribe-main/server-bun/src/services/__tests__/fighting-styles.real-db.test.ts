@@ -26,6 +26,7 @@ import {
 } from './fixtures/real-db.js';
 import {
   campaigns,
+  characterEquipment,
   characterStats,
   characters,
   combatEncounters,
@@ -33,8 +34,11 @@ import {
   combatParticipants,
   gameSessions,
   inventoryItems,
+  tacticalMaps,
 } from '../../../../db/schema/index';
 import { setRngSeed } from '../../lib/rng.js';
+
+import type { MapEntity, TacticalMap } from '../../tactical/types.js';
 
 const USER_PREFIX = 'fighting-style-user-';
 const userId = `${USER_PREFIX}${process.pid}`;
@@ -245,6 +249,129 @@ describeWithDb('fighting styles on the live attack route (#824)', () => {
     expect(proposed.proposal).toMatchObject({ legal: true, attackBonus: 6 });
     expect(committed.result.attackBonus).toBe(6);
     expect(JSON.stringify(committed.engineRows)).toContain('+ 6');
+  });
+
+  test.each(['longsword', 'long sword', 'sword'])(
+    '#2236 a typed "%s" swings the longsword, and the engine line names it',
+    async (word) => {
+      await equip([], ['Javelin']);
+      await db.insert(inventoryItems).values({
+        characterId,
+        name: 'Longsword',
+        itemType: 'weapon',
+        isEquipped: true,
+        quantity: 1,
+        createdAt: new Date(Date.now() + 60_000),
+      });
+      const intent = { type: 'attack', actorId: heroId, targetId, weaponId: word };
+      const { proposal } = await post({
+        phase: 'propose',
+        source: 'dm',
+        origin: 'typed',
+        intent: { ...intent, expectedVersion: await version() },
+      });
+      expect(proposal.legal).toBe(true);
+      const { result, engineRows } = await post({
+        source: 'dm',
+        origin: 'typed',
+        intent: {
+          ...intent,
+          expectedVersion: await version(),
+          d20: 15,
+          actionId: testId('attack'),
+        },
+      });
+      expect(result.weaponResolution).toMatchObject({ resolved: 'Longsword', substituted: false });
+      expect(result.damageType).toBe('slashing');
+      const line = (engineRows as Array<{ text: string }>).map((row) => row.text).join('\n');
+      expect(line).toContain('with Longsword');
+      expect(line).not.toContain('Javelin');
+    },
+  );
+
+  test.each([
+    [5, 'Longsword'],
+    [30, 'Javelin'],
+  ])(
+    '#2236 an attack that names no weapon, target at %d ft: the engine line says %s',
+    async (feet, expected) => {
+      // The sheet list is in order of name, so the Javelin is the first equipped weapon.
+      await equip([], []);
+      await db.insert(characterEquipment).values(
+        ['Longsword', 'Javelin'].map((itemName) => ({
+          characterId,
+          itemName,
+          itemType: 'weapon',
+          equipped: true,
+        })),
+      );
+      const mapId = crypto.randomUUID();
+      const seat = (id: string, name: string, type: 'pc' | 'monster', x: number): MapEntity => ({
+        id,
+        name,
+        type,
+        x,
+        y: 0,
+        size: 'medium',
+        speedFeet: 30,
+        movementRemaining: 30,
+      });
+      const state: TacticalMap = {
+        id: mapId,
+        sessionId,
+        width: 12,
+        height: 1,
+        round: 1,
+        sceneDescription: 'A yard.',
+        cells: [
+          Array.from({ length: 12 }, () => ({
+            terrain: 'floor' as const,
+            blocksMovement: false,
+            blocksSight: false,
+            cover: 0 as const,
+            elevation: 0,
+          })),
+        ],
+        entities: [
+          seat(heroId, 'Bram', 'pc', 0),
+          seat(targetId, 'Practice Dummy', 'monster', feet / 5),
+        ],
+      };
+      await db.insert(tacticalMaps).values({ id: mapId, sessionId, active: true, state });
+      try {
+        const { proposed, committed } = await attack(15);
+        expect(proposed.proposal.weaponName).toBe(expected);
+        const lines = committed.engineRows as Array<{ text: string }>;
+        expect(lines.map((row) => row.text).join('\n')).toContain(`with ${expected}`);
+      } finally {
+        await db.delete(tacticalMaps).where(eq(tacticalMaps.id, mapId));
+        await db.delete(characterEquipment).where(eq(characterEquipment.characterId, characterId));
+      }
+    },
+  );
+
+  test('#2236 "bow" with no arrows is refused, as the bow itself is', async () => {
+    await equip([], ['Longbow']);
+    const response = await app!.handle(
+      new Request(`http://localhost/v1/combat/${encounterId}/intent`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${userId}` },
+        body: JSON.stringify({
+          phase: 'propose',
+          source: 'dm',
+          origin: 'typed',
+          intent: {
+            type: 'attack',
+            actorId: heroId,
+            targetId,
+            weaponId: 'bow',
+            expectedVersion: await version(),
+          },
+        }),
+      }),
+    );
+    expect(response.status).toBe(422);
+    expect(((await response.json()) as { error: string }).error).toContain('no arrows');
   });
 
   test('Archery does not add to a thrown javelin', async () => {
