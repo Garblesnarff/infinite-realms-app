@@ -30,6 +30,8 @@ export interface CharacterClassFeaturesResponse {
   usesRemaining: Record<string, number>;
   /** #2261: why Arcane or Natural Recovery cannot be used now, or null. Only for its owners. */
   slotRecoveryBlocked?: string | null;
+  /** #2261: what the player picked inside a feature, by feature name: Hunter's Prey, Colossus Slayer. */
+  picks?: Record<string, string[]>;
 }
 
 export async function getCharacterClassFeatures(

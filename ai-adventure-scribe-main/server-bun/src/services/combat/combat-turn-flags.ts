@@ -22,6 +22,8 @@
  *   off-hand attack reads it. It is written after the Attack action is claimed, so a refused attack
  *   writes nothing.
  *
+ * - `colossusSlayerSpent` (#2261): the same record as `sneakAttackSpent`, for a Hunter's Colossus Slayer.
+ *
  * Every entry records its encounter, so a flag from an earlier fight never grants anything.
  */
 import { and, eq, ne, sql, type SQL } from 'drizzle-orm';
@@ -40,6 +42,7 @@ import type { VitalsTx } from '../character-vitals-service.js';
 
 const HIDDEN_KEY = 'hiddenParticipants';
 const SNEAK_KEY = 'sneakAttackSpent';
+const COLOSSUS_KEY = 'colossusSlayerSpent';
 const RAGE_KEY = 'raging';
 const LIGHT_ATTACK_KEY = 'lightAttack';
 const RECKLESS_KEY = 'recklessAttack';
@@ -281,23 +284,24 @@ export async function clearHiddenAttacker(
 }
 
 /**
- * Claim this Rogue's Sneak Attack for the current turn, in one guarded UPDATE made before damage is
- * applied. The statement writes only when the stored claim is absent or belongs to another turn or
+ * Claim a once-per-turn rider (Sneak Attack, Colossus Slayer) for the current turn, in one guarded
+ * UPDATE made before damage is applied. The statement writes only when the stored claim is absent or belongs to another turn or
  * encounter, and reports whether it wrote. A second claim in the same turn writes nothing.
  */
-export async function claimSneakAttack(
+async function claimForTurn(
+  key: string,
   encounterId: string,
   participantId: string,
 ): Promise<boolean> {
   const db = await database();
   const turn = turnOfEncounter(encounterId);
-  const storedEntry = sql`(${gameSessions.sessionState} -> ${SNEAK_KEY} -> ${participantId})`;
+  const storedEntry = sql`(${gameSessions.sessionState} -> ${key} -> ${participantId})`;
   const claimed = await db
     .update(gameSessions)
     .set({
       sessionState: sql`jsonb_set(
-        COALESCE(${gameSessions.sessionState}, '{}'::jsonb), ${`{${SNEAK_KEY}}`}::text[],
-        COALESCE(${gameSessions.sessionState} -> ${SNEAK_KEY}, '{}'::jsonb) || jsonb_build_object(
+        COALESCE(${gameSessions.sessionState}, '{}'::jsonb), ${`{${key}}`}::text[],
+        COALESCE(${gameSessions.sessionState} -> ${key}, '{}'::jsonb) || jsonb_build_object(
           ${participantId}::text,
           jsonb_build_object('encounterId', ${encounterId}::text, 'turn', ${turn})),
         true)`,
@@ -314,8 +318,15 @@ export async function claimSneakAttack(
   return claimed.length > 0;
 }
 
-/** Drop one participant's Sneak Attack claim: the turn reset, or an attack that did not land its damage. */
-export async function clearSneakAttackSpent(
+export const claimSneakAttack = (encounterId: string, participantId: string): Promise<boolean> =>
+  claimForTurn(SNEAK_KEY, encounterId, participantId);
+
+export const claimColossusSlayer = (encounterId: string, participantId: string): Promise<boolean> =>
+  claimForTurn(COLOSSUS_KEY, encounterId, participantId);
+
+/** Drop one participant's once-per-turn claim: the turn reset, or an attack that did not land its damage. */
+async function clearTurnClaim(
+  key: string,
   encounterId: string,
   participantId: string,
 ): Promise<void> {
@@ -323,11 +334,19 @@ export async function clearSneakAttackSpent(
   await db
     .update(gameSessions)
     .set({
-      sessionState: sql`COALESCE(${gameSessions.sessionState}, '{}'::jsonb) #- ARRAY[${SNEAK_KEY}, ${participantId}]::text[]`,
+      sessionState: sql`COALESCE(${gameSessions.sessionState}, '{}'::jsonb) #- ARRAY[${key}, ${participantId}]::text[]`,
       updatedAt: new Date(),
     })
     .where(eq(gameSessions.id, sessionOfEncounter(encounterId)));
 }
+
+export const clearSneakAttackSpent = (encounterId: string, participantId: string): Promise<void> =>
+  clearTurnClaim(SNEAK_KEY, encounterId, participantId);
+
+export const clearColossusSlayerSpent = (
+  encounterId: string,
+  participantId: string,
+): Promise<void> => clearTurnClaim(COLOSSUS_KEY, encounterId, participantId);
 
 /**
  * Claim Rage for this participant in this encounter, in one guarded UPDATE. The statement writes
@@ -551,7 +570,7 @@ export async function clearFightFlags(
   await executor
     .update(gameSessions)
     .set({
-      sessionState: sql`jsonb_set(jsonb_set(
+      sessionState: sql`jsonb_set(jsonb_set(jsonb_set(
         jsonb_set(
         jsonb_set(
           jsonb_set(
@@ -560,7 +579,8 @@ export async function clearFightFlags(
           ${`{${RAGE_KEY}}`}::text[], ${keep(RAGE_KEY)}, true),
         ${`{${LIGHT_ATTACK_KEY}}`}::text[], ${keep(LIGHT_ATTACK_KEY)}, true),
         ${`{${RECKLESS_KEY}}`}::text[], ${keep(RECKLESS_KEY)}, true),
-        ${`{${ATTACK_TURN_KEY}}`}::text[], ${keep(ATTACK_TURN_KEY)}, true) - ${MOOK_ATTACK_KEY}`,
+        ${`{${ATTACK_TURN_KEY}}`}::text[], ${keep(ATTACK_TURN_KEY)}, true),
+        ${`{${COLOSSUS_KEY}}`}::text[], ${keep(COLOSSUS_KEY)}, true) - ${MOOK_ATTACK_KEY}`,
       updatedAt: new Date(),
     })
     .where(eq(gameSessions.id, sessionOfEncounter(encounterId)));
@@ -578,6 +598,7 @@ export function combatTurnFlagsPreservingState(incoming: SQL): SQL {
   const keys = [
     HIDDEN_KEY,
     SNEAK_KEY,
+    COLOSSUS_KEY,
     RAGE_KEY,
     LIGHT_ATTACK_KEY,
     RECKLESS_KEY,

@@ -26,6 +26,7 @@ import {
   classFeaturesLibrary,
   type FeatureUsageLog,
 } from '../../../../db/schema/index';
+import { HUNTERS_PREY, huntersPreyOption } from '../../../../shared/hunters-prey';
 import {
   divineSmiteDice,
   divineSmiteLine,
@@ -872,6 +873,15 @@ export class ClassFeatureUsageService {
       ),
     );
 
+    if (features.some((row) => row.feature?.featureName === HUNTERS_PREY)) {
+      const { huntersPreyOf } = await import('../character/hunters-prey.js');
+      const picked = huntersPreyOption((await huntersPreyOf(characterId)).held);
+      return {
+        features,
+        usesRemaining,
+        ...(picked ? { picks: { [HUNTERS_PREY]: [picked.name] } } : {}),
+      };
+    }
     if (!recovers) return { features, usesRemaining };
     const { slotRecoveryBlocked } = await import('./slot-recovery-service.js');
     return {

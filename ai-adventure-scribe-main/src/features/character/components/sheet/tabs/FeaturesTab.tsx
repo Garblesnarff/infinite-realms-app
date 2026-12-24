@@ -62,9 +62,10 @@ const FeaturesTab: React.FC<FeaturesTabProps> = ({ character, onUpdate, onServer
     const feature = row.feature;
     if (!feature?.subclassName) return [];
     if (feature.levelAcquired > (character.level ?? 1)) return [];
+    const picks = classFeatures?.picks?.[feature.featureName];
     return [
       {
-        name: feature.featureName,
+        name: picks ? `${feature.featureName}: ${picks.join(', ')}` : feature.featureName,
         source: 'class' as const,
         level: feature.levelAcquired,
         description: feature.description,

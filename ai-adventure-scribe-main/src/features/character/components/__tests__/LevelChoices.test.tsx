@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   ABILITY_SCORE_CHOICE_BODY,
+  HUNTERS_PREY_CHOICE_BODY,
   SPELL_CHOICE_BODY,
   SUBCLASS_CHOICE_BODY,
 } from '../../../../../shared/test-fixtures/level-choice';
@@ -126,6 +127,38 @@ describe('LevelChoices (#2232)', () => {
     await waitFor(() =>
       expect(screen.queryByText('Level 3 choice: choose your subclass')).not.toBeInTheDocument(),
     );
+  });
+
+  it("offers Hunter's Prey, locks what the game lacks, and sends the exact body", async () => {
+    let answer: LevelChoicesData = { owed: [{ kind: 'hunters-prey', level: 3 }] };
+    fetchSpy.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method !== 'POST') return reply(answer);
+      answer = { owed: [] };
+      return reply({ raised: {}, hitPointsGained: 0, owed: [] });
+    });
+    render(<LevelChoices characterId="char-1" />);
+    expect(await screen.findByText("Level 3 choice: choose your Hunter's Prey")).toBeVisible();
+    await open();
+    expect(screen.getByRole('button', { name: 'Pick one first' })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: /Giant Killer.*Not in the game yet/ })).toBeDisabled();
+    expect(
+      screen.getByRole('radio', { name: /Horde Breaker.*Not in the game yet/ }),
+    ).toBeDisabled();
+    fireEvent.click(screen.getByRole('radio', { name: /Colossus Slayer/ }));
+    pick(/^Choose Colossus Slayer$/);
+    expect(await screen.findByText("Your Hunter's Prey is now Colossus Slayer.")).toBeVisible();
+    expect(JSON.parse(posts()[0][1].body as string)).toEqual(HUNTERS_PREY_CHOICE_BODY);
+  });
+
+  it('tells a hero with an unbuilt pick that it can change one time', async () => {
+    fetchSpy.mockImplementation(async () =>
+      reply({ owed: [{ kind: 'hunters-prey', level: 3, held: 'giant-killer' }] }),
+    );
+    render(<LevelChoices characterId="char-1" />);
+    await open();
+    expect(
+      screen.getByText('Giant Killer is not in the game yet, so you can change it one time.'),
+    ).toBeVisible();
   });
 
   it('offers the spells by level, stops at the count, and sends the exact body', async () => {

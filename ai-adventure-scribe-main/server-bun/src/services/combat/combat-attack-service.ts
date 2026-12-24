@@ -1331,8 +1331,31 @@ export class CombatAttackService {
         isCritical: isCrit,
         weaponCalc: damageCalc,
       });
+      // #2261: a Hunter's Colossus Slayer, once per turn. Lazy, like the subclass level above.
+      const targetHitPoints = targetParticipant.status?.currentHp ?? targetParticipant.maxHp;
+      const colossus =
+        characterId && targetHitPoints < targetParticipant.maxHp
+          ? await import('./colossus-slayer.js').then(({ colossusSlayerOnHit }) =>
+              colossusSlayerOnHit({
+                encounterId,
+                attackerId,
+                characterId,
+                targetHitPoints,
+                targetMaxHitPoints: targetParticipant.maxHp,
+                damageType: weapon.damageType,
+                defenses,
+                isCritical: isCrit,
+                weaponCalc: damageCalc,
+                sneakRoll: sneak?.roll,
+              }),
+            )
+          : null;
       const totalDamage =
-        damageCalc.finalDamage + hexDamage + (smiteApplied?.damage ?? 0) + (sneak?.damage ?? 0);
+        damageCalc.finalDamage +
+        hexDamage +
+        (smiteApplied?.damage ?? 0) +
+        (sneak?.damage ?? 0) +
+        (colossus?.damage ?? 0);
 
       // Apply damage to target HP
       // #1651: set once the HP write has landed. A failure after it is not a reason to give the
@@ -1415,6 +1438,11 @@ export class CombatAttackService {
             `Sneak Attack: ${sneak.dice} ${weapon.damageType}, ${sneak.damage} damage.`,
           );
         }
+        if (colossus) {
+          transcriptLines.push(
+            `Colossus Slayer: ${colossus.dice} ${weapon.damageType}, ${colossus.damage} damage.`,
+          );
+        }
 
         const attackResult: HexAttackResult = {
           hit: true,
@@ -1433,10 +1461,11 @@ export class CombatAttackService {
               damageCalc.roll && {
                 ...damageCalc.roll,
                 ...(unarmed ? { source: weapon.name } : {}),
-                // Sneak Attack's entry says what was done to the sum of the two.
-                ...(sneak?.roll ? { changes: undefined } : {}),
+                // The last rider's entry says what was done to the sum of them.
+                ...(sneak?.roll || colossus?.roll ? { changes: undefined } : {}),
               },
-              sneak?.roll,
+              sneak?.roll && { ...sneak.roll, ...(colossus?.roll ? { changes: undefined } : {}) },
+              colossus?.roll,
               hex?.roll,
               smiteApplied?.roll,
             ],
@@ -1453,7 +1482,7 @@ export class CombatAttackService {
           ...(sneak ? { sneakAttackDamage: sneak.damage, sneakAttackDice: sneak.dice } : {}),
           // #1522: the weapon part and the radiant part, each resisted on its own type. The
           // rolled parts are reported as rolled; the per-hit cap can lower finalDamage below them.
-          ...(smiteApplied || sneak || ragePart > 0
+          ...(smiteApplied || sneak || colossus || ragePart > 0
             ? {
                 damageParts: [
                   { damageType: weapon.damageType, amount: damageCalc.finalDamage - ragePart },
@@ -1470,6 +1499,16 @@ export class CombatAttackService {
                           amount: sneak.damage,
                           source: 'Sneak Attack',
                           dice: sneak.dice,
+                        },
+                      ]
+                    : []),
+                  ...(colossus
+                    ? [
+                        {
+                          damageType: weapon.damageType,
+                          amount: colossus.damage,
+                          source: 'Colossus Slayer',
+                          dice: colossus.dice,
                         },
                       ]
                     : []),
@@ -1530,6 +1569,12 @@ export class CombatAttackService {
         if (sneak && !damageApplied) {
           await clearSneakAttackSpent(encounterId, attackerId).catch((releaseError) =>
             logger.error({ msg: 'COMBAT_SNEAK_CLAIM_RELEASE_FAILED', releaseError }),
+          );
+        }
+        if (colossus && !damageApplied) {
+          const { clearColossusSlayerSpent } = await import('./combat-turn-flags.js');
+          await clearColossusSlayerSpent(encounterId, attackerId).catch((releaseError) =>
+            logger.error({ msg: 'COMBAT_COLOSSUS_CLAIM_RELEASE_FAILED', releaseError }),
           );
         }
         throw new InternalServerError('Attack succeeded but damage application failed', { error });

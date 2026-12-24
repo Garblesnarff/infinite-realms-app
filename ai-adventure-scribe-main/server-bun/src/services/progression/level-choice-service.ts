@@ -24,6 +24,7 @@ import {
 } from '../../../../db/schema/index';
 import { transactionContext } from '../../../../db/transaction-context';
 import { hasSubclassFeatureChoice } from '../../../../shared/class-feature-choices';
+import { huntersPreyOption } from '../../../../shared/hunters-prey';
 import {
   abilityScoreIncreaseError,
   abilityScoreLevels,
@@ -39,6 +40,7 @@ import {
 import { findSrdClass } from '../../../../shared/srd-class-data';
 import { BusinessLogicError, NotFoundError } from '../../lib/errors.js';
 import { recomputeStoredArmorClass } from '../character/character-armor-class.js';
+import { huntersPreyOf } from '../character/hunters-prey.js';
 import { parseClassLevels } from '../spell-slots/spell-slot-mechanics.js';
 import { SubclassService } from '../subclass-service.js';
 
@@ -98,6 +100,7 @@ async function owedChoicesOf(character: Character): Promise<OwedLevelChoice[]> {
     hasSubclass: Boolean(subclass) || hasSubclassFeatureChoice(character.classFeatures),
     abilityScoreLevelsDone: done.map((row) => row.level),
     subclassName: subclass?.name,
+    ...(className === 'Ranger' ? { hunter: await huntersPreyOf(character.id) } : {}),
     spellsHeld: await countClassSpells(character, className),
   });
 }
@@ -210,6 +213,8 @@ export class LevelChoiceService {
           result = await this.takeSubclass(character, userId, choice.subclassName);
         } else if (choice.kind === 'ability-score') {
           result = await this.raiseAbilityScores(character, choice);
+        } else if (choice.kind === 'hunters-prey') {
+          await this.takeHuntersPrey(character.id, choice);
         } else {
           const className = findSrdClass(character.class)?.name ?? '';
           const count = 'count' in entry ? entry.count : 0;
@@ -246,6 +251,32 @@ export class LevelChoiceService {
       userId,
     });
     return { raised: {}, hitPointsGained };
+  }
+
+  private static async takeHuntersPrey(
+    characterId: string,
+    { level, option }: Extract<LevelChoice, { kind: 'hunters-prey' }>,
+  ): Promise<void> {
+    const picked = huntersPreyOption(option);
+    if (!picked?.inGame) {
+      throw new BusinessLogicError(`${picked?.name ?? 'That option'} is not in the game yet`, {
+        reason: 'not_allowed',
+      });
+    }
+    const row = { choice: { option: picked.id } };
+    // A row can be there: a pick that the game did not have.
+    await db
+      .insert(characterLevelChoices)
+      .values({ characterId, className: 'Ranger', classLevel: level, kind: 'hunters-prey', ...row })
+      .onConflictDoUpdate({
+        target: [
+          characterLevelChoices.characterId,
+          characterLevelChoices.className,
+          characterLevelChoices.classLevel,
+          characterLevelChoices.kind,
+        ],
+        set: row,
+      });
   }
 
   private static async raiseAbilityScores(

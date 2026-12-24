@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { AbilityScorePicker } from './AbilityScorePicker';
+import { HuntersPreyPicker } from './HuntersPreyPicker';
 import { SpellPicker } from './SpellPicker';
 import { SubclassPicker } from './SubclassPicker';
 import { useHeroChanged } from '../hooks/use-hero-changed';
@@ -17,6 +18,7 @@ import { userDataApi } from '@/services/user-data-api';
 const headline = (entry: OwedLevelChoice): string => {
   if (entry.kind === 'subclass') return 'choose your subclass';
   if (entry.kind === 'ability-score') return 'raise your ability scores';
+  if (entry.kind === 'hunters-prey') return "choose your Hunter's Prey";
   const noun = entry.kind === 'cantrips' ? 'cantrip' : 'spell';
   return entry.count === 1 ? `learn a new ${noun}` : `learn ${entry.count} new ${noun}s`;
 };
@@ -126,6 +128,9 @@ export const LevelChoices: React.FC<{
       return (
         choices?.subclass && <SubclassPicker key={key} {...form} subclass={choices.subclass} />
       );
+    }
+    if (entry.kind === 'hunters-prey') {
+      return <HuntersPreyPicker key={key} {...form} held={entry.held} />;
     }
     if (entry.kind !== 'ability-score') {
       const offer = choices?.[entry.kind];

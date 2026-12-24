@@ -17,3 +17,10 @@ export const SPELL_CHOICE_BODY = {
   level: 2,
   spellIds: ['b69a1665-196d-53fb-bb22-254e9cfe47a1', 'cdc94dd7-2c88-43b0-bf9f-6dbd8b928a9b'],
 } as const;
+
+/** #2261: a Hunter picks the one option of Hunter's Prey that the game has. */
+export const HUNTERS_PREY_CHOICE_BODY = {
+  kind: 'hunters-prey',
+  level: 3,
+  option: 'colossus-slayer',
+} as const;

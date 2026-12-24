@@ -37,6 +37,7 @@ import {
 } from '../../../../../shared/subclass-feature-lines';
 import {
   ABILITY_SCORE_CHOICE_BODY,
+  HUNTERS_PREY_CHOICE_BODY,
   SPELL_CHOICE_BODY,
   SUBCLASS_CHOICE_BODY,
 } from '../../../../../shared/test-fixtures/level-choice';
@@ -100,7 +101,7 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     await closeRealDb();
   });
 
-  const createHero = async (className: string, level: number) => {
+  const createHero = async (className: string, level: number, subclass?: string) => {
     const [campaign] = await db
       .insert(campaigns)
       .values({ userId, name: testId('camp') })
@@ -110,6 +111,7 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
       race: 'Dwarf',
       subrace: 'Hill Dwarf',
       class: className,
+      ...(subclass ? { subclass } : {}),
       level,
       campaign_id: campaign.id,
       stats: {
@@ -754,7 +756,6 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
       'Bonus Proficiencies',
       'Defensive Tactics',
       'Dragon Ancestor',
-      "Hunter's Prey",
       'Multiattack',
       "Superior Hunter's Defense",
     ]);
@@ -925,6 +926,87 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     );
   const WIZARD_CANTRIPS = ['Fire Bolt', 'Mage Hand', 'Light'];
   const WIZARD_BOOK = ['Sleep', 'Alarm', 'Mage Armor', 'Detect Magic', 'Grease', 'Identify'];
+
+  const preyRows = (id: string) =>
+    db.select().from(characterLevelChoices).where(eq(characterLevelChoices.characterId, id));
+  const sheetPicks = async (id: string) =>
+    (
+      (await (await get(`/v1/class-features/characters/${id}/features`)).json()) as {
+        picks?: Record<string, string[]>;
+      }
+    ).picks;
+
+  it("Hunter's Prey is owed right after the subclass, once, and the sheet names the pick", async () => {
+    const { id } = await createHero('Ranger', 1);
+    await levelTo(id, 2);
+    expect(await owedBy(id)).not.toContain('hunters-prey 3');
+    await levelTo(id, 3);
+    expect((await choose(id, HUNTERS_PREY_CHOICE_BODY)).status).toBe(422);
+    const taken = await choose(id, { ...SUBCLASS_CHOICE_BODY, subclassName: 'Hunter' });
+    expect(taken.status, await taken.clone().text()).toBe(200);
+    expect((await owedBy(id))[0]).toBe('hunters-prey 3');
+    expect(await sheetPicks(id)).toBeUndefined();
+
+    const replies = await Promise.all([
+      choose(id, HUNTERS_PREY_CHOICE_BODY),
+      choose(id, HUNTERS_PREY_CHOICE_BODY),
+    ]);
+    expect(replies.map((reply) => reply.status).sort()).toEqual([200, 422]);
+    expect(await owedBy(id)).not.toContain('hunters-prey 3');
+    expect((await preyRows(id)).map((row) => [row.classLevel, row.kind, row.choice])).toEqual([
+      [3, 'hunters-prey', { option: 'colossus-slayer' }],
+    ]);
+    expect(await sheetPicks(id)).toEqual({ "Hunter's Prey": ['Colossus Slayer'] });
+  });
+
+  it("a hero made as a Hunter of level 5 or 7 owes Hunter's Prey, and others never do", async () => {
+    for (const level of [5, 7]) {
+      const { id } = await createHero('Ranger', level, 'Hunter');
+      expect((await owedBy(id))[0]).toBe('hunters-prey 3');
+      expect((await choose(id, HUNTERS_PREY_CHOICE_BODY)).status).toBe(200);
+      expect(await owedBy(id)).not.toContain('hunters-prey 3');
+    }
+    const { id: fighter } = await createHero('Fighter', 5, 'Champion');
+    expect(await owedBy(fighter)).toEqual([]);
+    expect((await choose(fighter, HUNTERS_PREY_CHOICE_BODY)).status).toBe(422);
+    const { id: noSubclass } = await createHero('Ranger', 5);
+    expect(await owedBy(noSubclass)).not.toContain('hunters-prey 3');
+  });
+
+  it("refuses a Hunter's Prey option that is not built, and a hero who has one changes it once", async () => {
+    const { id } = await createHero('Ranger', 5, 'Hunter');
+    const body = HUNTERS_PREY_CHOICE_BODY;
+    for (const bad of [
+      { ...body, option: 'giant-killer' },
+      { ...body, option: 'horde-breaker' },
+      { ...body, option: 'Colossus Slayer' },
+      { ...body, option: ['colossus-slayer'] },
+      { ...body, level: 7 },
+      { kind: 'hunters-prey', level: 3 },
+    ]) {
+      expect((await choose(id, bad)).status, JSON.stringify(bad)).toBe(422);
+    }
+    const owner = userId;
+    userId = testId('someone-else');
+    expect((await choose(id, body)).status).toBe(404);
+    userId = owner;
+    const picks = async () =>
+      (await preyRows(id)).filter((row) => row.kind === 'hunters-prey').map((row) => row.choice);
+    expect(await picks()).toEqual([]);
+
+    await db.insert(characterLevelChoices).values({
+      characterId: id,
+      className: 'Ranger',
+      classLevel: 3,
+      kind: 'hunters-prey',
+      choice: { option: 'giant-killer' },
+    });
+    const { owed } = (await (await get(choicesPath(id))).json()) as LevelChoices;
+    expect(owed[0]).toEqual({ kind: 'hunters-prey', level: 3, held: 'giant-killer' });
+    expect((await choose(id, body)).status).toBe(200);
+    expect(await picks()).toEqual([{ option: 'colossus-slayer' }]);
+    expect((await choose(id, body)).status).toBe(422);
+  });
 
   it('a wizard writes two spells in the book at level 2, one at a time or both', async () => {
     const id = await createCaster('Wizard', 1, [...WIZARD_CANTRIPS, ...WIZARD_BOOK]);

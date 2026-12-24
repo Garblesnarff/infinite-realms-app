@@ -73,8 +73,8 @@ export const levelProgression = pgTable(
 
 /**
  * Character Level Choices Table (#2232)
- * One row for each level choice that is done and that leaves no other trace on the sheet: today the
- * ability score improvement. A level the class owes with no row here is still owed
+ * One row for each level choice that is done and that leaves no other trace on the sheet: the ability
+ * score improvement, and the Hunter's Prey pick (#2261, `choice` is `{ option }`). A level the class owes with no row here is still owed
  * (shared/level-up-choices.ts). `choice` is null when the starting scores already include it.
  */
 export const characterLevelChoices = pgTable(
@@ -86,7 +86,7 @@ export const characterLevelChoices = pgTable(
       .references(() => characters.id, { onDelete: 'cascade' }),
     className: text('class_name').notNull(),
     classLevel: integer('class_level').notNull(),
-    kind: text('kind').notNull().$type<'ability-score'>(),
+    kind: text('kind').notNull().$type<'ability-score' | 'hunters-prey'>(),
     choice: jsonb('choice'),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },

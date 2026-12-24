@@ -181,6 +181,8 @@ export interface CharacterFeaturesWithUsage {
   usesRemaining: Record<string, number>;
   /** #2261: why Arcane or Natural Recovery cannot be used now, or null. Only for its owners. */
   slotRecoveryBlocked?: string | null;
+  /** #2261: what the player picked inside a feature, by feature name. Absent without a pick. */
+  picks?: Record<string, string[]>;
 }
 
 /**
