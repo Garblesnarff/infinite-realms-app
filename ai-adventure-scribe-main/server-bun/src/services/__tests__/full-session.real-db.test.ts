@@ -380,5 +380,6 @@ describeWithDb('full 30-turn session (#660 item 5)', () => {
       'long:',
       'short:story rest',
     ]);
-  });
+    // 30 real-route turns: one slow save and one slow rest request passed Bun's 5 s default in CI.
+  }, 15_000);
 });
