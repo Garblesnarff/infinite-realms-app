@@ -27,7 +27,7 @@ const CLAIM_END = '(?=\\s*(?:$|[.!?,;]|in (?:the |your |her |his |their )?(?:pur
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 function patternsFor(heroNames: readonly string[]): RegExp[] {
-  const names = heroNames.flatMap(deadPersonSpellings).map(escapeRegExp);
+  const names = heroNames.flatMap((name) => deadPersonSpellings(name)).map(escapeRegExp);
   const hero = `\\b(?:${['the player', 'player', 'the party', 'party', 'the hero', 'you', ...names].join('|')})`;
   const owner = `\\b(?:${['the player', 'the party', 'the hero', ...names].join('|')})['’]s|\\b(?:your|the party['’])`;
   return [

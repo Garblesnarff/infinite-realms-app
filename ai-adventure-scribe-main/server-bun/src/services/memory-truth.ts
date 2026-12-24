@@ -8,7 +8,13 @@ import { withoutRevivingSentences } from './narrative/ledger-death-rule.js';
 import { withoutPurseSentences } from './narrative/purse-rule.js';
 import { getOwnershipCondition } from './session/session-authorization.js';
 import { db } from '../../../db/client';
-import { characters, gameSessions, narrativeFacts, type NewMemory } from '../../../db/schema/index';
+import {
+  characters,
+  gameSessions,
+  narrativeFacts,
+  npcs,
+  type NewMemory,
+} from '../../../db/schema/index';
 import { logger } from '../lib/logger.js';
 
 /** Metadata key on a row that was saved but contradicts the engine. No read returns it. */
@@ -18,17 +24,25 @@ export const SUPERSEDED_KEY = 'superseded_by_engine';
 const isEngineRow = (metadata: unknown): boolean =>
   (metadata as { source?: unknown } | null | undefined)?.source === 'engine';
 
+export interface LedgerPeople {
+  dead: string[];
+  /** Cast and ledger names of the campaign: a shared first name is not enough to hide a row. */
+  known: string[];
+}
+
+const NOBODY: LedgerPeople = { dead: [], known: [] };
+
 /**
  * Names the engine killed anywhere in this session's playthrough (one character in one
  * campaign, the scope memories are read over). Fails open: a ledger read error hides nothing.
  */
-export async function ledgerDeadNames(sessionId: string, userId: string): Promise<string[]> {
+export async function ledgerPeople(sessionId: string, userId: string): Promise<LedgerPeople> {
   try {
     const [session] = await db
       .select({ campaignId: gameSessions.campaignId, characterId: gameSessions.characterId })
       .from(gameSessions)
       .where(and(eq(gameSessions.id, sessionId), getOwnershipCondition(userId)));
-    if (!session) return [];
+    if (!session) return NOBODY;
     const sameStory =
       session.campaignId && session.characterId
         ? inArray(
@@ -58,45 +72,63 @@ export async function ledgerDeadNames(sessionId: string, userId: string): Promis
           sql`${narrativeFacts.value}->>'state' = 'dead'`,
         ),
       );
-    return rows.map((row) => row.name);
+    if (rows.length === 0) return NOBODY;
+    const inLedger = await db
+      .selectDistinct({ name: narrativeFacts.subjectName })
+      .from(narrativeFacts)
+      .where(and(sameStory, eq(narrativeFacts.subjectType, 'npc')));
+    const cast = session.campaignId
+      ? await db
+          .select({ name: npcs.name })
+          .from(npcs)
+          .where(eq(npcs.campaignId, session.campaignId))
+      : [];
+    return {
+      dead: rows.map((row) => row.name),
+      known: [...inLedger, ...cast].map((row) => row.name),
+    };
   } catch (error) {
     logger.warn({
       msg: 'MEMORY_LEDGER_CHECK_FAILED',
       sessionId,
       error: error instanceof Error ? error.message : String(error),
     });
-    return [];
+    return NOBODY;
   }
 }
 
 export interface EngineFacts {
   deadNames: string[];
+  knownNames: string[];
   heroNames: string[];
 }
 
 /** The engine facts a memory of this session is held against. Fails open like the ledger read. */
 export async function loadEngineFacts(sessionId: string, userId: string): Promise<EngineFacts> {
-  const deadNames = await ledgerDeadNames(sessionId, userId);
+  const { dead: deadNames, known: knownNames } = await ledgerPeople(sessionId, userId);
   try {
     const rows = await db
       .select({ name: characters.name })
       .from(gameSessions)
       .innerJoin(characters, eq(characters.id, gameSessions.characterId))
       .where(and(eq(gameSessions.id, sessionId), eq(characters.userId, userId)));
-    return { deadNames, heroNames: rows.map((row) => row.name) };
+    return { deadNames, knownNames, heroNames: rows.map((row) => row.name) };
   } catch (error) {
     logger.warn({
       msg: 'MEMORY_HERO_NAME_FAILED',
       sessionId,
       error: error instanceof Error ? error.message : String(error),
     });
-    return { deadNames, heroNames: [] };
+    return { deadNames, knownNames, heroNames: [] };
   }
 }
 
 /** The text with every sentence an engine fact overrules taken out. */
 const overruledRemoved = (content: string, facts: EngineFacts): string =>
-  withoutPurseSentences(withoutRevivingSentences(content, facts.deadNames), facts.heroNames);
+  withoutPurseSentences(
+    withoutRevivingSentences(content, facts.deadNames, facts.knownNames),
+    facts.heroNames,
+  );
 
 /** Whether a stored memory row must not be shown or recalled. */
 export function isSupersededMemory(

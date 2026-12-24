@@ -5,8 +5,8 @@ import { withoutRevivingSentences } from '../narrative/ledger-death-rule.js';
 
 const DEAD = ['dutch pellam', 'aldous crane'];
 
-const contradictsLedgerDeath = (content: string, dead: string[]): boolean =>
-  withoutRevivingSentences(content, dead) !== content;
+const contradictsLedgerDeath = (content: string, dead: string[], known?: string[]): boolean =>
+  withoutRevivingSentences(content, dead, known) !== content;
 
 describe('ledger death rule (#2177)', () => {
   test.each([
@@ -15,6 +15,7 @@ describe('ledger death rule (#2177)', () => {
     'The victor is Dutch Pellam.',
     'Aldous Crane, present at the gate of the arena',
     'Aldous Crane dodges the greatsword with ease',
+    'Dutch Pellam, bloodied and alive, lifts his head.',
   ])('contradicts: %s', (content) => {
     expect(contradictsLedgerDeath(content, DEAD)).toBe(true);
   });
@@ -33,9 +34,21 @@ describe('ledger death rule (#2177)', () => {
     'Merrit mourns Dutch Pellam and Aldous Crane, who stood here',
     'I lower my greatsword, check Dutch, and look to Merrit',
     'The dutch oven sits on the fire',
+    'Dutch Pellam fell and the crowd says he is gone.',
+    'Aldous Vane, present at the gate, offers a deal',
     `Brisa Tolland walks to the gate. ${'The crowd cheers. '.repeat(2000)}`,
   ])('agrees: %s', (content) => {
     expect(contradictsLedgerDeath(content, DEAD)).toBe(false);
+  });
+
+  test('a living namesake known to the game is left alone', () => {
+    const known = ['Aldous Crane', 'Aldous Vane', 'Sir Aldous Crane', 'Dutch Pellam'];
+    expect(deadPersonSpellings('Aldous Crane', known)).toEqual(['aldous crane', 'crane']);
+    expect(deadPersonSpellings('Dutch Pellam', known)).toEqual(['dutch pellam', 'dutch']);
+    for (const row of ['Aldous offers a deal at the gate', 'Aldous Vane offers a deal']) {
+      expect(contradictsLedgerDeath(row, DEAD, known)).toBe(false);
+    }
+    expect(contradictsLedgerDeath('Crane waits at the gate', DEAD, known)).toBe(true);
   });
 
   test('a creature or a job is not one person', () => {
