@@ -99,7 +99,10 @@ export interface VendorCapabilityProfile {
   requiresAllProperties: boolean;
   /** OpenRouter `stream: true` token deltas. Used for every candidate today. */
   streaming: boolean;
-  /** The `cache_control` prompt-cache breakpoint. Set for every candidate today. */
+  /**
+   * #352: takes the second `cache_control` breakpoint, on the scene lore in the
+   * user message. The system block's breakpoint is sent to every candidate.
+   */
   promptCache: boolean;
   /**
    * The vendor accepts a `temperature` field on OpenRouter. False means the
@@ -125,7 +128,7 @@ const DEFAULT_VENDOR_CAPABILITIES: Record<string, VendorCapabilityProfile> = {
     ...EPIC_SCHEMA_BUDGET,
     requiresAllProperties: false,
     streaming: true,
-    promptCache: true,
+    promptCache: false,
     supportsTemperature: true,
   },
   'anthropic/': {
@@ -143,7 +146,7 @@ const DEFAULT_VENDOR_CAPABILITIES: Record<string, VendorCapabilityProfile> = {
     ...EPIC_SCHEMA_BUDGET,
     requiresAllProperties: false,
     streaming: true,
-    promptCache: true,
+    promptCache: false,
     supportsTemperature: true,
   },
   'mistralai/': {
@@ -152,7 +155,7 @@ const DEFAULT_VENDOR_CAPABILITIES: Record<string, VendorCapabilityProfile> = {
     ...EPIC_SCHEMA_BUDGET,
     requiresAllProperties: false,
     streaming: true,
-    promptCache: true,
+    promptCache: false,
     supportsTemperature: true,
   },
   'meta-llama/': {
@@ -161,7 +164,7 @@ const DEFAULT_VENDOR_CAPABILITIES: Record<string, VendorCapabilityProfile> = {
     ...EPIC_SCHEMA_BUDGET,
     requiresAllProperties: false,
     streaming: true,
-    promptCache: true,
+    promptCache: false,
     supportsTemperature: true,
   },
 };
@@ -177,7 +180,7 @@ const CONSERVATIVE_CAPABILITIES: VendorCapabilityProfile = {
   ...EPIC_SCHEMA_BUDGET,
   requiresAllProperties: false,
   streaming: true,
-  promptCache: true,
+  promptCache: false,
   supportsTemperature: true,
 };
 

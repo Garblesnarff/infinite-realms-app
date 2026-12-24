@@ -78,6 +78,8 @@ describe('CampaignCard artwork fallback', () => {
     expect(img).toHaveAttribute('src', CAMPAIGN_ARTWORK_PLACEHOLDER);
     expect(img?.getAttribute('src')).not.toContain('card-background.jpeg');
     expect(screen.getByRole('status')).toHaveTextContent('Artwork coming soon');
+    // #2137: the label is 14 px on a phone.
+    expect(screen.getByRole('status')).toHaveClass('max-[700px]:text-sm');
   });
 
   it('shows an honest "Artwork unavailable" state when the image fails to load', () => {

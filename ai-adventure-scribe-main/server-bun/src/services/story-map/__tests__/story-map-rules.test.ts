@@ -204,3 +204,57 @@ describe('storyMapPromptBlock', () => {
     expect(block.endsWith('</story_map>')).toBe(true);
   });
 });
+
+/** #2100 reach rule B (Rob, 12-24): two open steps from the current place. */
+describe('#2100 two steps from the current place', () => {
+  // Each place is its own zone: hall - stair - vault - well, and hall -(hidden)- cell - pit.
+  const map = ['hall', 'stair', 'vault', 'well', 'cell', 'pit'].map((key) => place(key, key));
+  const routes = [
+    ...both('hall', 'stair'),
+    ...both('stair', 'vault'),
+    ...both('vault', 'well'),
+    ...both('hall', 'cell', true),
+    ...both('cell', 'pit'),
+  ];
+  const inHall = at([
+    ['hall', 'visited', 1],
+    ['stair', 'known'],
+  ]);
+
+  it('accepts two steps, not three, and never through a hidden route', () => {
+    expect(decidePlace('vault', map, routes, inHall)).toMatchObject({ via: 'two_steps' });
+    expect(decidePlace('well', map, routes, inHall)).toMatchObject({ reason: 'not_reachable' });
+    expect(decidePlace('pit', map, routes, inHall)).toMatchObject({ reason: 'not_reachable' });
+  });
+
+  it('a hidden route that is found counts as open', () => {
+    const found = at([['hall', 'visited', 1]], [{ fromKey: 'hall', toKey: 'cell' }]);
+    expect(decidePlace('pit', map, routes, found)).toMatchObject({ via: 'two_steps' });
+  });
+
+  it('counts from the current place only', () => {
+    const backInHall = at([
+      ['hall', 'visited', 2],
+      ['stair', 'visited', 1],
+    ]);
+    // Two steps from the stair, which is visited, but three from the hall where the hero is.
+    expect(decidePlace('well', map, routes, backInHall)).toMatchObject({ accepted: false });
+  });
+
+  it('makes the place between known, not visited, and reveals nothing', () => {
+    const move = planMove('vault', routes, at([['hall', 'visited', 1]]), map);
+    expect(move.visit).toBe('vault');
+    expect(move.know).toEqual(expect.arrayContaining(['stair', 'well']));
+    expect(move.reveal).toEqual([]);
+  });
+
+  it('lists the further places with the place between, and none when there are none', () => {
+    const block = storyMapPromptBlock(map, routes, inHall);
+    expect(block).toContain(
+      'not on the way and not with it close ahead:\n- vault (Vault) by way of stair (Stair)\n',
+    );
+    expect(block).not.toContain('well (Well)');
+    expect(block).not.toContain('pit (Pit)');
+    expect(storyMapPromptBlock(map.slice(0, 2), routes, inHall)).not.toContain('Two steps');
+  });
+});

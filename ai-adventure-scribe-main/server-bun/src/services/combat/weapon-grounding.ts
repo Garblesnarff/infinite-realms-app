@@ -19,6 +19,7 @@ import {
   catalogWeaponIsRanged,
   findCatalogWeapon,
   isUnarmedWeaponClaim,
+  looseWeaponNounMatches,
   normalizeWeaponName,
   UNARMED_STRIKE,
   weaponProfileMatches,
@@ -53,6 +54,53 @@ export type GroundedWeapon = {
 };
 
 /**
+ * "sword" is the equipped Longsword: gives that weapon's own name for a loose word (#2236). Any
+ * other claim, and a loose word with no equipped weapon of that sort, comes back unchanged.
+ */
+export function nameLooseWeapon(
+  claim: string | null | undefined,
+  equipped: WeaponRuleProfile[],
+): string | undefined {
+  if (!claim || equipped.some((profile) => weaponProfileMatches(profile, claim))) {
+    return claim ?? undefined;
+  }
+  return equipped.find((profile) => looseWeaponNounMatches(profile, claim))?.name ?? claim;
+}
+
+/**
+ * The weapon of an attack that names none (#2236). With the target in melee reach, a melee weapon
+ * that is not a thrown one goes first. With the target farther away, a ranged or thrown weapon that
+ * can reach it goes first, at normal range before long range. Then the first equipped weapon. One
+ * without ammunition is taken only when there is no other. With no known distance, the first one.
+ */
+export function defaultWeapon(
+  equipped: WeaponRuleProfile[],
+  carried: WeaponRuleProfile[],
+  targetDistanceFeet: number | undefined,
+): WeaponRuleProfile | undefined {
+  if (targetDistanceFeet === undefined) return equipped[0];
+  const loaded = equipped.filter(
+    (weapon) => !carried.some((row) => row.id === weapon.id && row.missingAmmunition),
+  );
+  const fallback = loaded[0] ?? equipped[0];
+  // A thrown weapon has a long range; a reach weapon (glaive, 10 ft) does not.
+  const melee = loaded.find(
+    (weapon) =>
+      !weapon.rangedWeapon &&
+      weapon.longRange === undefined &&
+      targetDistanceFeet <= Math.max(5, weapon.normalRange),
+  );
+  if (melee) return melee;
+  if (targetDistanceFeet <= 5) return fallback;
+  const missiles = loaded.filter((weapon) => weapon.rangedWeapon || weapon.longRange !== undefined);
+  return (
+    missiles.find((weapon) => targetDistanceFeet <= weapon.normalRange) ??
+    missiles.find((weapon) => targetDistanceFeet <= (weapon.longRange ?? 0)) ??
+    fallback
+  );
+}
+
+/**
  * Picks the weapon a narrated name was reaching for.
  *
  * On a miss the substitute matches the *attack type* of the claim, not just position in the
@@ -60,11 +108,14 @@ export type GroundedWeapon = {
  * shortbow, so the reach check still says ranged and approach does not walk her into melee.
  * When the claimed name is not in the SRD catalog at all there is no type to match, so the
  * default equipped weapon stands in.
+ *
+ * `targetDistanceFeet` serves only an attack that names no weapon: see `defaultWeapon`.
  */
 export function groundRequestedWeapon(
   requestedWeaponId: string | null | undefined,
   equipped: WeaponRuleProfile[],
   carried: WeaponRuleProfile[] = [],
+  targetDistanceFeet?: number,
 ): GroundedWeapon {
   const fallback = equipped[0];
   const asProfile = (weapon: WeaponRuleProfile | undefined): WeaponRuleProfile =>
@@ -73,9 +124,10 @@ export function groundRequestedWeapon(
 
   // Nothing was claimed, so nothing can be ungrounded. The default weapon is the answer.
   if (!requestedWeaponId || !normalizeWeaponName(requestedWeaponId)) {
+    const weapon = defaultWeapon(equipped, carried, targetDistanceFeet);
     return {
-      weapon: asProfile(fallback),
-      weaponId: idFor(fallback),
+      weapon: asProfile(weapon),
+      weaponId: idFor(weapon),
       grounded: true,
       requested: null,
       notEquipped: false,

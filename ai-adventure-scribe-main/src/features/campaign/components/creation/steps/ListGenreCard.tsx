@@ -3,6 +3,7 @@ import React from 'react';
 
 import type { GenreMeta } from '@/features/campaign/data/genres';
 
+import { CAMPAIGN_ARTWORK_PLACEHOLDER } from '@/components/campaigns/campaign-artwork';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -32,7 +33,7 @@ export const ListGenreCard: React.FC<GenreCardProps> = ({ genre, isSelected, onG
     style={
       genre.backgroundImage
         ? {
-            backgroundImage: `url(${genre.backgroundImage}), url('/campaign-background-placeholder.png')`,
+            backgroundImage: `url(${genre.backgroundImage}), url('${CAMPAIGN_ARTWORK_PLACEHOLDER}')`,
             backgroundSize: 'cover',
             backgroundPosition: 'center',
           }

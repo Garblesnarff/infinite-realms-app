@@ -31,6 +31,19 @@ export const GenreChips: React.FC<{ genres: string[] }> = ({ genres }) => {
     if (el && count > 1 && el.scrollWidth > el.clientWidth) setCount(count - 1);
   });
 
+  // The web font is wider than the one in use before it loads: measure again when it has loaded.
+  // The row's size does not change then, so the resize observer does not see it.
+  const [, setFontsReady] = useState(false);
+  useLayoutEffect(() => {
+    let live = true;
+    void document.fonts?.ready.then(() => {
+      if (live) setFontsReady(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
   // The row's width is set by its position, not its content, so a resize can re-measure it.
   useLayoutEffect(() => {
     const el = row.current;
@@ -54,13 +67,13 @@ export const GenreChips: React.FC<{ genres: string[] }> = ({ genres }) => {
       {shown.map((genre) => (
         <span
           key={genre}
-          className={`${single ? 'min-w-0 truncate' : 'shrink-0 whitespace-nowrap'} rounded-[5px] border border-[rgba(234,238,250,0.35)] bg-[#070b14] px-2 py-[3px] font-heading text-[12px] capitalize tracking-[0.08em] text-[#eaeefa]`}
+          className={`${single ? 'min-w-0 truncate' : 'shrink-0 whitespace-nowrap'} rounded-[5px] border border-[rgba(234,238,250,0.35)] bg-[#070b14] px-2 py-[3px] font-heading text-[12px] max-[700px]:text-sm capitalize tracking-[0.08em] text-[#eaeefa]`}
         >
           {genre}
         </span>
       ))}
       {hidden > 0 && (
-        <span className="shrink-0 whitespace-nowrap rounded-[5px] border border-[rgba(234,238,250,0.35)] bg-[#070b14] px-2 py-[3px] font-heading text-[12px] tracking-[0.08em] text-[#eaeefa]">
+        <span className="shrink-0 whitespace-nowrap rounded-[5px] border border-[rgba(234,238,250,0.35)] bg-[#070b14] px-2 py-[3px] font-heading text-[12px] max-[700px]:text-sm tracking-[0.08em] text-[#eaeefa]">
           +{hidden}
         </span>
       )}

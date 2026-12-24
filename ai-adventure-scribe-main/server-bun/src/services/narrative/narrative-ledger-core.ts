@@ -124,6 +124,20 @@ function compareFacts(a: FactLike, b: FactLike): number {
 }
 
 /**
+ * #2177: a status line alone did not stop the prose from reviving a killed creature. Added only
+ * when the engine holds someone dead, so every other request is byte-identical.
+ */
+const DEAD_STAY_DEAD_LINE =
+  '<authority>An entity with status state "dead" is dead now. Do not narrate it alive, acting, speaking or returning, unless the fight state or an engine line in this turn shows it alive. Its body, its belongings and memories of it may appear.</authority>';
+
+const isEngineDeath = (fact: FactLike): boolean =>
+  fact.subjectType === 'npc' &&
+  fact.predicate === 'status' &&
+  fact.source === 'engine' &&
+  !fact.isBelief &&
+  (fact.value as { state?: unknown } | null)?.state === 'dead';
+
+/**
  * Render the `<scene_state>` ground-truth block (target architecture:
  * memory-system-design-v2.md §3.3, which places it at the true end of the prompt beside
  * player_input) from already-current
@@ -140,6 +154,7 @@ export function renderSceneStateFromFacts(facts: FactLike[], audience: string[] 
     '<scene_state>',
     '<authority>These facts are TRUE. Never contradict them. They override memories and history.</authority>',
   ];
+  if (visible.some(isEngineDeath)) lines.push(DEAD_STAY_DEAD_LINE);
 
   let openKey: string | null = null;
   for (const fact of visible) {

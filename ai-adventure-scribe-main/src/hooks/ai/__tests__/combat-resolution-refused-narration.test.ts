@@ -436,7 +436,7 @@ describe('a turn the engine accepted in full', () => {
     );
     expect(executeStructuredCombatActionWithBoundary).toHaveBeenCalledWith(
       '10444307-0000-4000-8000-000000000003',
-      sluggedAttack,
+      { ...sluggedAttack, action_id: expect.any(String) },
       17,
       undefined,
     );

@@ -686,6 +686,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
       const {
         // #352: the stable system block; prepended as the `system` message so
         // the provider caches on the prompt prefix.
+        promptCachePrefixChars,
         systemPrompt,
         model,
         maxTokens = 1000,
@@ -1295,11 +1296,19 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
             ? `${llmPromptBase}\n\n${engineDirectives.join('\n\n')}`
             : llmPromptBase;
 
+        // #352: the client's scene-stable prefix, only while this prompt still starts with it.
+        const cachePrefixChars =
+          typeof promptCachePrefixChars === 'number' &&
+          llmPrompt.startsWith(prompt.slice(0, promptCachePrefixChars))
+            ? promptCachePrefixChars
+            : undefined;
+
         const generateOnce = (): Promise<LLMResponse> =>
           LLMProviderService.generate({
             prompt: llmPrompt,
             // #352: the stable system block, as the `system` message.
             systemPrompt: typeof systemPrompt === 'string' ? systemPrompt : undefined,
+            cachePrefixChars,
             model: safeModel,
             maxTokens: safeMaxTokens,
             temperature,
@@ -2793,6 +2802,8 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         // #352: the stable system block for provider prompt caching. Optional
         // so older clients keep working; absent means the previous behavior.
         systemPrompt: t.Optional(t.String()),
+        // #352: where the second cache marker goes in `prompt`. Optional.
+        promptCachePrefixChars: t.Optional(t.Number()),
         // #2050 C: correlate the envelope log line to a session on every
         // generate, not only on the combat-entry path.
         sessionId: t.Optional(t.String({ maxLength: 255 })),

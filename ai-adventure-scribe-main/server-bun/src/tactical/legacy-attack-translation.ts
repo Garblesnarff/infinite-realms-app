@@ -16,6 +16,7 @@
  */
 import { resolvePairFromText } from './attack-pair.js';
 import { parseTacticalDigest } from './digest-parse.js';
+import { UNARMED_INTENT } from './player-attack-input.js';
 import { describesSpellcasting, findPlayerCombatSpellInText } from '../data/spellData.js';
 import { combatLogger } from '../lib/logger.js';
 
@@ -31,9 +32,6 @@ type RollRequest = DMResponse['roll_requests'][number];
  */
 const WEAPON_PHRASE = /\b(?:with|using)\s+(?:my|his|her|their|its|the|a|an)?\s*([a-z][a-z' -]*)/i;
 const WEAPON_STOP = /\s+(?:against|at|on|toward|towards|targeting|vs\.?)\b/i;
-
-const UNARMED_INTENT =
-  /\b(?:punch(?:es|ing|ed)?|kicks?|kicking|fists?|head-?butts?|unarmed(?:\s+strike)?)\b/i;
 
 export function weaponIdFromPurpose(purpose: string): string | null {
   if (UNARMED_INTENT.test(purpose)) return 'unarmed-strike';

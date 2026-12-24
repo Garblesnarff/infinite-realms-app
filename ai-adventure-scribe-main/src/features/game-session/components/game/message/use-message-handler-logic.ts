@@ -660,6 +660,18 @@ export const useMessageHandlerLogic = ({
     });
   };
 
+  /** #2160: the engine's result stands and has no story: Retry asks for the telling only. */
+  const offerRetelling = (turn: UntoldTurn, savedText: string, message: string): void => {
+    retryInputRef.current = savedText;
+    retryContextRef.current = { intent: 'retell_combat_turn', turn };
+    setSendError(message);
+    userDataApi.reportClientFailure('client_turn_failure', sessionId, message, {
+      message,
+      lastEventType: lastSseEventRef.current ?? undefined,
+      provisionalFetched: false,
+    });
+  };
+
   // The actual message sending logic (extracted from handleSendMessage)
   /** The engine's lines and notices of a turn the DM did not tell, as rows of their own (#2160). */
   const saveUntoldTurnRows = async (turn: UntoldTurn): Promise<void> => {
@@ -1181,7 +1193,7 @@ export const useMessageHandlerLogic = ({
               setComposerBlocked(combatGatePending);
               updateMessage(earlyMessage);
 
-              if (providedContext?.intent !== 'dice_roll' && !isCombatEndTurn) {
+              if (providedContext?.intent !== 'dice_roll' && !isCombatEndTurn && !retoldTurn) {
                 runDeferredTask(
                   'player memory extraction',
                   () => extractMemories(playerInput),
@@ -1260,18 +1272,25 @@ export const useMessageHandlerLogic = ({
         text: processedText,
       };
 
-      if (isUnansweredReply(sanitizedAiResponseMessage) && !engineNoticeShown && !isCombatEndTurn) {
+      const untoldTurn = untoldTurnFor(sessionId);
+      if (
+        isUnansweredReply(sanitizedAiResponseMessage, untoldTurn !== null) &&
+        !engineNoticeShown &&
+        !isCombatEndTurn
+      ) {
         withdrawPreview();
         // Frees the duplicate-turn guard, which would skip the retry of a turn it holds as done.
         abortController.abort();
         setComposerBlocked(false);
-        offerRetryForNoReply(playerMessage.text);
+        // #2160: the engine resolved this turn, so sending it again would act a second time.
+        if (untoldTurn) offerRetelling(untoldTurn, playerInput, UNTOLD_TURN_RETRY_MESSAGE);
+        else offerRetryForNoReply(playerMessage.text);
         return;
       }
 
       // Check for auto-triggered safety commands in AI response
       const autoSafetyResult = await rejectWhenAborted(
-        handleSafetyCommand(playerInput, sanitizedAiResponseMessage.text),
+        handleSafetyCommand(sentInput, sanitizedAiResponseMessage.text),
         turnSignal,
       );
       throwIfAborted(abortController.signal);
@@ -1453,7 +1472,7 @@ export const useMessageHandlerLogic = ({
           // The parsed response callback already scheduled scene persistence and narrative
           // extraction. Keep the fallback for callers/tests that do not provide onTextReady.
           if (!textShown) {
-            if (providedContext?.intent !== 'dice_roll' && !isCombatEndTurn) {
+            if (providedContext?.intent !== 'dice_roll' && !isCombatEndTurn && !retoldTurn) {
               runDeferredTask(
                 'player memory extraction',
                 () => extractMemories(playerInput),
@@ -1560,14 +1579,7 @@ export const useMessageHandlerLogic = ({
             : quotaExceeded
               ? `${UNTOLD_TURN_MESSAGE} ${quotaExceededMessage(error.resetAt)}`
               : UNTOLD_TURN_RETRY_MESSAGE;
-        retryInputRef.current = playerInput;
-        retryContextRef.current = { intent: 'retell_combat_turn', turn: untoldTurn };
-        setSendError(untoldMessage);
-        userDataApi.reportClientFailure('client_turn_failure', sessionId, untoldMessage, {
-          message: untoldMessage,
-          lastEventType: lastSseEventRef.current ?? undefined,
-          provisionalFetched: false,
-        });
+        offerRetelling(untoldTurn, playerInput, untoldMessage);
         // With no connection or session the save fails too, and its toast offers a resend.
         if (!networkError && !sessionExpired) await saveUntoldTurnRows(untoldTurn);
         return;
@@ -1766,11 +1778,19 @@ export const useMessageHandlerLogic = ({
 
   // Retry of a saved-but-unanswered row: intent 'resume_unanswered' makes actualSendMessage
   // skip the player save and the turn-count increment, re-sending the last saved player row once.
+  // #2160: a second click while the retelling runs would send the player's words as a new turn.
+  const retellingRef = React.useRef(false);
   const retrySendMessage = React.useCallback(
     async (editedInput: string): Promise<boolean | void> => {
+      if (retellingRef.current) return editedInput.trim() !== '';
       if (retryContextRef.current?.intent === 'retell_combat_turn') {
         setSendError(null);
-        await handleSendMessage(retryInputRef.current ?? '', retryContextRef.current);
+        retellingRef.current = true;
+        try {
+          await handleSendMessage(retryInputRef.current ?? '', retryContextRef.current);
+        } finally {
+          retellingRef.current = false;
+        }
         return editedInput.trim() !== '';
       }
       const retryInput = editedInput.trim() || retryInputRef.current;

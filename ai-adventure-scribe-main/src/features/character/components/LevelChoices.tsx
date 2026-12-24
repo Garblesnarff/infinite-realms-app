@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AbilityScorePicker } from './AbilityScorePicker';
 import { SpellPicker } from './SpellPicker';
 import { SubclassPicker } from './SubclassPicker';
+import { useHeroChanged } from '../hooks/use-hero-changed';
 
 import type {
   LevelChoices as LevelChoicesData,
@@ -85,9 +86,7 @@ export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId })
   const lostRefusal = refused && !(isOpen && refused.key === openKey) ? refused.reason : undefined;
 
   /** The sheet and this section both read the hero again. */
-  const refreshHero = (): void => {
-    window.dispatchEvent(new CustomEvent('character-state-updated'));
-  };
+  const refreshHero = useHeroChanged(characterId);
 
   const finish = (line: string): void => {
     setDone(line);
