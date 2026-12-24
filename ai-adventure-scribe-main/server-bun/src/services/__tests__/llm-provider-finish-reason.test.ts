@@ -198,3 +198,68 @@ describe('#750 step 2: LLM_REPLY_TRUNCATED', () => {
     warn.mockRestore();
   });
 });
+
+describe('#46: a reply cut by its own token limit does not open the breaker', () => {
+  const schema = {
+    type: 'object',
+    properties: { text: { type: 'string' } },
+    required: ['text'],
+    additionalProperties: false,
+  };
+  const cut = '{"text":"unfinished';
+  /** Runs two failing turns with a threshold of one; true when the second reached the provider. */
+  const secondTurnIsAsked = async (
+    provider: 'openrouter' | 'gemini',
+    answer: () => Response,
+    stream = false,
+  ): Promise<boolean> => {
+    process.env.OPENROUTER_API_KEY = 'test-key';
+    process.env.OPENROUTER_TEXT_MODEL = 'test/model';
+    process.env.OPENROUTER_FALLBACK_MODELS = '';
+    process.env.GOOGLE_GEMINI_API_KEY = 'test-key';
+    process.env.CB_FAILURE_THRESHOLD = '1';
+    resetCircuitBreakersForTests();
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      return answer();
+    }) as unknown as typeof fetch;
+    const turn = (): Promise<{ error?: string }> =>
+      LLMProviderService.generate({
+        prompt: 'hello',
+        provider,
+        responseSchema: schema,
+        ...(stream ? { onToken: () => {} } : {}),
+      });
+    expect((await turn()).error).toBeTruthy();
+    const afterFirst = calls;
+    expect((await turn()).error).toBeTruthy();
+    return calls > afterFirst;
+  };
+  const openRouter = (finish_reason: string) => (): Response =>
+    Response.json({ choices: [{ message: { content: cut }, finish_reason }] });
+  const gemini = (finishReason: string) => (): Response =>
+    Response.json({ candidates: [{ content: { parts: [{ text: cut }] }, finishReason }] });
+  const streamed = (finish_reason: string) => (): Response =>
+    new Response(sse([{ choices: [{ delta: { content: cut }, finish_reason }] }]), {
+      headers: { 'content-type': 'text/event-stream' },
+    });
+
+  it('OpenRouter, JSON and stream', async () => {
+    expect(await secondTurnIsAsked('openrouter', openRouter('length'))).toBe(true);
+    expect(await secondTurnIsAsked('openrouter', streamed('length'), true)).toBe(true);
+  });
+
+  it('Gemini', async () => {
+    expect(await secondTurnIsAsked('gemini', gemini('MAX_TOKENS'))).toBe(true);
+  });
+
+  it('still opens for an invalid reply that was not cut, and when one attempt really failed', async () => {
+    expect(await secondTurnIsAsked('openrouter', openRouter('stop'))).toBe(false);
+    expect(await secondTurnIsAsked('gemini', gemini('STOP'))).toBe(false);
+    let n = 0;
+    const mixed = (): Response =>
+      (n += 1) === 1 ? openRouter('length')() : new Response('down', { status: 503 });
+    expect(await secondTurnIsAsked('openrouter', mixed)).toBe(false);
+  });
+});
