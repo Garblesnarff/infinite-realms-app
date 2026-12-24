@@ -521,7 +521,8 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
       origin: { x: position.x, y: position.y },
       direction: null,
       slot_level: targeted.slot_level ?? null,
-    } satisfies DMAoESpellAction;
+      ...(targeted.metamagic ? { metamagic: targeted.metamagic } : {}),
+    } satisfies DMAoESpellAction & { metamagic?: string };
   };
   const targetedActions = combatActions.map(areaActionFromTargeted).filter(isDeclaredCombatAction);
   /** The dying player's turn: the declared action is their death save (#2518). */
@@ -894,7 +895,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
    * the targeted action it actually cast, and from there it is settled like any other.
    */
   const runAoEAction = async (
-    action: DMAoESpellAction,
+    action: DMAoESpellAction & { metamagic?: string },
     origin: CombatActionOrigin | undefined,
   ): Promise<BatchBoundary | null> => {
     if (!sessionId) {
@@ -969,6 +970,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
         spell_id: action.spell_id,
         slot_level: slotLevelOf(action.slot_level),
         movement_feet: 0,
+        ...(action.metamagic ? { metamagic: action.metamagic } : {}),
       };
       if (origin) actionOrigins.set(targeted, origin);
       return runAction(targeted);
@@ -1203,6 +1205,8 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
       (action.action_type === 'attack' || action.action_type === 'cast_spell') &&
       isPlayerActor(action.actor_id, participants)
     ) {
+      // #2261: a quickened cast spent the bonus action, and the points bought the Action.
+      if (action.metamagic === 'quickened') return null;
       // #1185: the DM names the player by digest slug; the board and the legal-action menu
       // key the player by participant id, so a slug read was always "unknown".
       const playerId =
