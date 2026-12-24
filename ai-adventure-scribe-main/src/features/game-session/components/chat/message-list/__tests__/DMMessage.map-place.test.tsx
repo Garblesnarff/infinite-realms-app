@@ -293,6 +293,30 @@ describe('#1953 item 4: the newest scene band follows the hero on the story map'
     expect(screen.queryByText('Base Camp Alpha')).not.toBeInTheDocument();
   });
 
+  it('#2135: while the map is still loading, the reply shows nothing and clears nothing', async () => {
+    let answer: (response: Response) => void = () => {};
+    vi.mocked(fetchWithAuth).mockImplementation(
+      () => new Promise<Response>((resolve) => (answer = resolve)),
+    );
+    act(() => setSessionStoryMapCampaign(CAMPAIGN, HERO));
+    setSceneBackground.mockClear();
+    render(scene(dm('dm-loading', `${lookAround} [ASSET:location:the-wind-tunnels]`, true)));
+    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalled());
+    await settle();
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(setSceneBackground).not.toHaveBeenCalled();
+
+    await act(async () => {
+      answer(new Response(JSON.stringify(mapAt('base-camp-alpha')), { status: 200 }));
+    });
+    await waitFor(() =>
+      expect(screen.getByRole('img', { name: 'Base Camp Alpha' })).toHaveAttribute(
+        'src',
+        'camp.png',
+      ),
+    );
+  });
+
   it('#2135: an older reply that was never the newest shows no picture and sets none', async () => {
     act(() => setSessionStoryMapCampaign(CAMPAIGN, HERO));
     setSceneBackground.mockClear();
