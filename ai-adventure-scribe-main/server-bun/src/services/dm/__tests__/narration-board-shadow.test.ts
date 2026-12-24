@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import {
+  MAX_CHECKED_REPLY_CHARS,
   boardDistanceShadowPatterns,
   engineWordShadowPatterns,
 } from '../../../../../shared/narration-board-shadow.js';
@@ -141,6 +142,48 @@ describe('a distance that the board denies (#2236)', () => {
     const started = performance.now();
     boardDistanceShadowPatterns(long, BOTH);
     expect(performance.now() - started).toBeLessThan(2_000);
+  });
+});
+
+/** #2246: this runs on the server's only thread, so its time may not grow faster than the text. */
+describe('the time of the check (#2246)', () => {
+  const NORMAL =
+    'The ogre snarls, ten feet away, and lifts its club. You are within its reach. ' +
+    'Rain runs down the wall as you wait; the engine of the mill turns slowly. ';
+  test.each([
+    ['adverbs after the creature, 14', `The ogre snarls ${'only, still '.repeat(14)}x.`],
+    ['adverbs after the creature, 500', `The ogre snarls ${'only, still '.repeat(500)}x.`],
+    ['the same, with a claim word', `The ogre snarls ${'only, still '.repeat(14)}x feet.`],
+    ['adverbs after "you are"', `You are ${'only '.repeat(35)}x feet.`],
+    ['2,000 adverbs', `The ogre is ${'only '.repeat(2_000)}x feet.`],
+    ['clauses just under the limit', `The ogre is ${'only '.repeat(34)}x feet. `.repeat(60)],
+    ['"you are" just under the limit', `You are ${'only '.repeat(35)}x feet. `.repeat(60)],
+    ['adjectives just under the limit', `The ${'big '.repeat(45)}x feet. `.repeat(60)],
+    ['5,000 spaces', `The ogre is${' '.repeat(5_000)}x feet.`],
+    ['2,000 adjectives', `The ${'big '.repeat(2_000)}ogre is ten feet away.`],
+    ['open quotes', '“'.repeat(11_000)],
+    ['2,000 short sentences', 'A foot. '.repeat(1_400)],
+    ['a claim in each sentence', 'The ogre is 9 feet away. '.repeat(450)],
+    ['claims in one sentence', `The ogre is ${'ten feet or '.repeat(80)}away.`],
+    ['"by the engine" again and again', 'by the engine, '.repeat(700)],
+    ['a normal reply of 6,000 characters', NORMAL.repeat(40).slice(0, 6_000)],
+  ])('%s: under 50 ms, with one and with two creatures', (_name, text) => {
+    for (const creatures of [[OGRE], BOTH]) {
+      const started = performance.now();
+      boardDistanceShadowPatterns(text, creatures, ['Reeves']);
+      engineWordShadowPatterns(text);
+      expect(performance.now() - started).toBeLessThan(50);
+    }
+  });
+
+  test('a reply over the limit is not read, one at the limit is', () => {
+    const claim = ' The ogre is ten feet away.';
+    const cut = (length: number): string => `${'\n'.repeat(length - claim.length)}${claim}`;
+    expect(boardDistanceShadowPatterns(cut(MAX_CHECKED_REPLY_CHARS), [OGRE])).toEqual([
+      'stated_feet',
+    ]);
+    expect(boardDistanceShadowPatterns(cut(MAX_CHECKED_REPLY_CHARS + 1), [OGRE])).toEqual([]);
+    expect(engineWordShadowPatterns(`The engine says no.${' '.repeat(12_000)}`)).toEqual([]);
   });
 });
 

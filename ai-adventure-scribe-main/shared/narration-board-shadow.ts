@@ -62,15 +62,16 @@ const CLAIMS: Array<{ kind: 'feet' | 'out' | 'in' | 'far'; pattern: string }> = 
   },
 ];
 
-const ADVERB = String.raw`(?:still|now|only|just|already|also|yet|there|here|again|some|about|around|roughly|barely|a\s+mere|\w+ly)`;
-const STANDS = String.raw`(?:is|are|stands?|remains?|stays?|waits?|looms?|lurks?|crouches|hovers?|towers?|sits?|halts?|stops?|lands?|keeps?)`;
 /**
- * What may stand between the creature and the claim: verbs of place and adverbs, or one other verb
- * ("snarls"). A noun there is another subject, so "The ogre guards a chest ten feet away" is out.
+ * The words between the creature and the claim are walked one at a time (`onlyPlaceWords`), never
+ * matched by one pattern: a repeated group in which a word fits twice doubles its time per word.
  */
-const BETWEEN = String.raw`(?:\s+(?:${STANDS}|${ADVERB})|,)*(?:\s+(?<verb>(?!${STANDS}\b)[a-z]+s)(?:\s+${ADVERB}|,)*)?\s+`;
+const ADVERB =
+  /^(?:still|now|only|just|already|also|yet|there|here|again|some|about|around|roughly|barely|\w+ly)$/i;
+const STANDS =
+  /^(?:is|are|stands?|remains?|stays?|waits?|looms?|lurks?|crouches|hovers?|towers?|sits?|halts?|stops?|lands?|keeps?)$/i;
 /** "the closest", "the big ugly", and never a word that starts another noun phrase. */
-const ADJECTIVES = String.raw`(?:(?!(?:in|at|on|by|near|of|beside|behind|with|from|to|the|an?|and|or|is|are|than|its|his|her|your)\b)[a-z-]+\s+){0,3}?`;
+const ADJECTIVES = String.raw`(?:(?!(?:in|at|on|by|near|of|beside|behind|with|from|to|the|an?|and|or|is|are|than|its|his|her|your)\b)[a-z-]+\s+){0,3}`;
 const PLACE = String.raw`(?:\s+(?:in|at|on)\s+the\s+(?:(?:front|back|rear|left|right|far|near)\s+)?(?:rank|line|front|back|rear|left|right|side))?`;
 
 /** The verb says how far something went, or where somebody looks, not where the creature is. */
@@ -79,33 +80,39 @@ const NOT_A_PLACE =
 /** A plan, a wish, the past, or "nearly": not where things are now. */
 const NOT_NOW =
   /\b(?:if|would|could|might|until|unless|before|once|when|try|tries|trying|was|were|had|been|ago|earlier|almost|nearly|practically)\b/i;
-/** "not far away", "not ten feet away" are no claim of that distance. */
-const NEGATED_CLAIM = new RegExp(String.raw`\b${NOT}\s+(?:\w+\s+)?$`, 'i');
+/** Any claim has one of these words, so most clauses need no more than this one test. */
+const CLAIM_WORD = /\d\s?['’′]|(?:\b|\d)(?:feet|foot|ft)\b|\b(?:reach|far|length|short)\b/i;
+
+/** This runs on the server's only thread: longer text is not read (#2246). */
+export const MAX_CHECKED_REPLY_CHARS = 12_000;
+const MAX_SENTENCE_CHARS = 1_000;
+const MAX_CLAUSE_CHARS = 200;
 
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const isNamed = (sentence: string, name: string): boolean =>
-  name.trim() !== '' &&
-  new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(name.trim())}(?![\\p{L}\\p{N}])`, 'iu').test(
-    sentence,
-  );
+const namePattern = (name: string): RegExp =>
+  new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(name.trim())}(?![\\p{L}\\p{N}])`, 'iu');
+const namePatterns = (names: readonly string[]): Map<string, RegExp> =>
+  new Map(names.filter((name) => name.trim()).map((name) => [name, namePattern(name)]));
 
 /** The names the sentence uses. "Goblin 1" is that goblin, not each goblin on the board. */
-function namesIn(sentence: string, creatures: readonly BoardCreature[]): string[] {
-  const names = [...new Set(creatures.flatMap((creature) => creature.names))].filter((name) =>
-    isNamed(sentence, name),
+function namesIn(sentence: string, patterns: ReadonlyMap<string, RegExp>): string[] {
+  const names = [...patterns.keys()].filter((name) => patterns.get(name)!.test(sentence));
+  return names.filter(
+    (name) => !names.some((other) => other !== name && patterns.get(name)!.test(other)),
   );
-  return names.filter((name) => !names.some((other) => other !== name && isNamed(other, name)));
 }
 
 const narrationSentences = (text: string | null | undefined): string[] =>
-  (text ?? '')
+  (text && text.length <= MAX_CHECKED_REPLY_CHARS ? text : '')
     .split('\n')
     .filter((line) => !line.trimStart().startsWith('⚙'))
     .join('\n')
-    .replace(/"[^"]*"|“[^”]*”/g, ' ')
+    .replace(/"[^"]*"|“[^“”]*”/g, ' ')
     // "25 ft. away" is one sentence.
     .replace(/\bft\./gi, 'ft')
-    .split(/(?<=[.!?])\s+|\n+/);
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((sentence) => sentence.replace(/\s+/g, ' '))
+    .filter((sentence) => sentence.length <= MAX_SENTENCE_CHARS);
 
 /** Each clause has its own subject. A comma does not end one: "The goblin snarls, ten feet away". */
 const clausesOf = (sentence: string): string[] =>
@@ -117,38 +124,88 @@ interface Claim {
   feet?: string;
 }
 
-/** The claims of one clause about the creature that `who` matches. */
-function claimsOf(clause: string, who: string, soleCreature: boolean): Claim[] {
-  const claims: Claim[] = [];
-  const read = (kind: Claim['kind'], pattern: string): void => {
-    const match = new RegExp(pattern, 'i').exec(clause);
-    if (!match) return;
-    const { limit, feet, verb, lead } = match.groups ?? {};
-    if (verb && NOT_A_PLACE.test(verb)) return;
-    if (lead !== undefined && NEGATED_CLAIM.test(lead)) return;
-    claims.push({ kind, limit, feet });
-  };
-  const creature = String.raw`(?:(?:the|an?|your)\s+)?${ADJECTIVES}(?:${who})(?!['’\w-])`;
-  const start = String.raw`^\W*(?:(?:now|then|still|here|there|ahead),?\s+)?`;
-  for (const { kind, pattern } of CLAIMS) {
-    const before = claims.length;
-    read(kind, `${start}${creature}${PLACE}${BETWEEN}${pattern}`);
-    if (claims.length > before && (kind === 'in' || kind === 'out')) break;
+/**
+ * True when only verbs of place and adverbs stand between the subject and the claim, or one other
+ * verb ("snarls") and adverbs after it. A noun there is another subject, so "The ogre guards a
+ * chest ten feet away" is out. After "you are" only adverbs may stand.
+ */
+function onlyPlaceWords(between: string, subject: 'creature' | 'you'): boolean {
+  if (!/\s$/.test(between)) return false;
+  let otherVerb = false;
+  const words = between.split(/[\s,]+/).filter(Boolean);
+  for (let index = 0; index < words.length; index++) {
+    const word = words[index];
+    if (/^a$/i.test(word) && /^mere$/i.test(words[index + 1] ?? '')) index++;
+    else if (ADVERB.test(word)) continue;
+    else if (subject === 'you' || otherVerb) return false;
+    else if (STANDS.test(word)) continue;
+    else if (/^[a-z]+s$/i.test(word) && !NOT_A_PLACE.test(word)) otherVerb = true;
+    else return false;
   }
-  const you = String.raw`^\W*(?:(?:now|then|still),?\s+)?you(?:\s+are|\s+stand|\s+remain|['’]re)(?:\s+${ADVERB})*\s+`;
-  read('feet', `${you}${FEET}(?:\\s+away)?\\s+from\\s+${creature}`);
+  return true;
+}
+
+const CLAIM_PATTERNS = CLAIMS.map(({ kind, pattern }) => ({
+  kind,
+  pattern: new RegExp(pattern, 'gi'),
+}));
+const YOU = /^\W*(?:(?:now|then|still),?\s+)?you(?:\s+are|\s+stand|\s+remain|['’]re)(?=\s)/i;
+
+/** The patterns that hold the creature's name, made one time for each name. */
+function patternsFor(who: string, soleCreature: boolean) {
+  const creature = String.raw`(?:(?:the|an?|your)\s+)?${ADJECTIVES}(?:${who})(?!['’\w-])`;
   const owner = String.raw`(?:(?:the\s+)?${ADJECTIVES}(?:${who})['’]s${soleCreature ? '|its|his|her|their' : ''})\s+(?:\w+\s+)?reach\b`;
-  read('out', `${you}(?:${NOT}\\s+(?:with)?in|out\\s+of|beyond|outside)\\s+${owner}`);
-  read('in', `${you}(?:with)?in\\s+${owner}`);
-  // "Far to the north, the ogre's greatclub crashes down a stride short of you."
-  read(
-    'far',
-    String.raw`^\W*far\s+(?:off|away|to\s+the\s+(?:north|south|east|west|left|right)),\s+the\s+${ADJECTIVES}(?:${who})\b`,
-  );
-  read(
-    'short',
-    String.raw`\bthe\s+${ADJECTIVES}(?:${who})(?:['’]s\s+\w+)?(?:\s+\w+){1,3}\s+a\s+(?:stride|step|pace)\s+short\s+of\s+you\b`,
-  );
+  return {
+    subject: new RegExp(
+      String.raw`^\W*(?:(?:now|then|still|here|there|ahead),?\s+)?${creature}${PLACE}`,
+      'i',
+    ),
+    fromCreature: new RegExp(String.raw`${FEET}(?:\s+away)?\s+from\s+${creature}`, 'gi'),
+    outOfReach: new RegExp(
+      String.raw`(?:${NOT}\s+(?:with)?in|out\s+of|beyond|outside)\s+${owner}`,
+      'gi',
+    ),
+    inReach: new RegExp(String.raw`(?:with)?in\s+${owner}`, 'gi'),
+    // "Far to the north, the ogre's greatclub crashes down a stride short of you."
+    farFirst: new RegExp(
+      String.raw`^\W*far\s+(?:off|away|to\s+the\s+(?:north|south|east|west|left|right)),\s+the\s+${ADJECTIVES}(?:${who})\b`,
+      'i',
+    ),
+    short: new RegExp(
+      String.raw`\bthe\s+${ADJECTIVES}(?:${who})(?:['’]s\s+\w+)?(?:\s+\w+){1,3}\s+a\s+(?:stride|step|pace)\s+short\s+of\s+you\b`,
+      'i',
+    ),
+  };
+}
+
+/** The claims of one clause about the creature that the patterns name. */
+function claimsOf(clause: string, patterns: ReturnType<typeof patternsFor>): Claim[] {
+  const claims: Claim[] = [];
+  const read = (
+    kind: Claim['kind'],
+    pattern: RegExp,
+    head: RegExpExecArray | null,
+    subject: 'creature' | 'you',
+  ): boolean => {
+    if (!head) return false;
+    const rest = clause.slice(head[0].length);
+    for (const match of rest.matchAll(pattern)) {
+      if (!onlyPlaceWords(rest.slice(0, match.index), subject)) continue;
+      claims.push({ kind, limit: match.groups?.limit, feet: match.groups?.feet });
+      return true;
+    }
+    return false;
+  };
+  const creature = patterns.subject.exec(clause);
+  for (const { kind, pattern } of CLAIM_PATTERNS) {
+    if (read(kind, pattern, creature, 'creature') && (kind === 'in' || kind === 'out')) break;
+  }
+  const you = YOU.exec(clause);
+  read('feet', patterns.fromCreature, you, 'you');
+  read('out', patterns.outOfReach, you, 'you');
+  read('in', patterns.inReach, you, 'you');
+  if (patterns.farFirst.test(clause)) claims.push({ kind: 'far' });
+  if (patterns.short.test(clause)) claims.push({ kind: 'short' });
   return claims;
 }
 
@@ -190,18 +247,25 @@ export function boardDistanceShadowPatterns(
 ): string[] {
   const found = new Set<string>();
   if (!creatures.length) return [];
+  const sole = creatures.length === 1;
+  const creatureNames = namePatterns(creatures.flatMap((creature) => creature.names));
+  const allies = [...namePatterns(allyNames).values()];
+  const made = new Map<string, ReturnType<typeof patternsFor>>();
   for (const sentence of narrationSentences(text)) {
-    if (NOT_NOW.test(sentence) || allyNames.some((name) => isNamed(sentence, name))) continue;
-    const names = namesIn(sentence, creatures);
-    if (names.length > 1) continue;
-    const sole = creatures.length === 1;
-    if (!names.length && !sole) continue;
+    if (!CLAIM_WORD.test(sentence) || NOT_NOW.test(sentence)) continue;
+    if (allies.some((ally) => ally.test(sentence))) continue;
+    const names = namesIn(sentence, creatureNames);
+    if (names.length > 1 || (!names.length && !sole)) continue;
     const meant = names.length
       ? creatures.filter((creature) => creature.names.includes(names[0]))
       : creatures;
     const who = [...names.map((name) => escapeRegExp(name.trim())), ...(sole ? [GENERIC] : [])];
+    const key = who.join('|');
+    const patterns = made.get(key) ?? patternsFor(key, sole);
+    made.set(key, patterns);
     for (const clause of clausesOf(sentence)) {
-      for (const claim of claimsOf(clause, who.join('|'), sole)) {
+      if (clause.length > MAX_CLAUSE_CHARS || !CLAIM_WORD.test(clause)) continue;
+      for (const claim of claimsOf(clause, patterns)) {
         const pattern = deniedPattern(claim, meant);
         if (pattern) found.add(pattern);
       }
