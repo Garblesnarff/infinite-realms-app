@@ -76,11 +76,9 @@ import { endTurnUnlessAlreadyMoved } from '@/services/combat/end-turn-already-mo
 import { showEngineLinesPreview } from '@/services/combat/engine-lines-preview';
 import { chatWithDMLoggingPayloadSize } from '@/services/combat/narration-payload-size';
 import { askPlayerForAttackDie, isPlayerActor } from '@/services/combat/player-attack-roll';
+import { actorHasUsableBonusAction } from '@/services/combat/player-bonus-action-remaining';
 import {
-  actorHasUsableBonusAction,
   castsWithBonusAction,
-} from '@/services/combat/player-bonus-action-remaining';
-import {
   playerCombatSpellLabel,
   resolvePlayerCombatSpell,
 } from '@/services/combat/player-combat-spell';
