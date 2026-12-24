@@ -52,6 +52,21 @@ describe('the own-campaign story (#2083)', () => {
     expect(shown(text)).toBe(FIRST);
   });
 
+  const HEADER = '**Difficulty:** Very Hard\n**Player Level Range:** 1-5';
+
+  it.each([
+    ['a title', `# The Eternal Feast\n\n${HEADER}\n---\n\n${FIRST}`],
+    ['no title', `${HEADER}\n---\n\n${FIRST}`],
+    ['no title and no blank line after the rule', `${HEADER}\n---\n${FIRST}`],
+  ])('drops a header closed by a rule line, with %s', (_name, text) => {
+    expect(shown(text)).toBe(FIRST);
+  });
+
+  it('shows a paragraph one time when its copy differs only in spaces', () => {
+    const again = FIRST.replace(/ /g, '  ').replace('  that  ', '\nthat ');
+    expect(shown(`# Feast\n\n${FIRST}\n\n${again}\n\n${SECOND}`)).toBe(`${FIRST}\n\n${SECOND}`);
+  });
+
   it.each([
     ['a plain premise', FIRST],
     ['a typed story with a bold label of its own', `**Warning:** the doors bite.\n\n${FIRST}`],
