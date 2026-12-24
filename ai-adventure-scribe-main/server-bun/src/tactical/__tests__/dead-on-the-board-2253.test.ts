@@ -150,24 +150,45 @@ describe('the player names a dead creature', () => {
       'target_ids' in action ? action.target_ids : null,
     );
 
-  test('nobody else is struck in his place', () => {
-    expect(targets(accept('I attack Dutch Pellam with my sword'))).toEqual([]);
-    // The model declared the attack itself: the player is asked, as for any name with no target.
-    const declared = accept('I attack Dutch Pellam with my sword', {
-      combat_actions: [
-        {
-          actor_id: 'esme',
-          action_type: 'attack',
-          target_ids: ['dutch-pellam'],
-          weapon_id: 'sword',
-          spell_id: null,
-          slot_level: null,
-          movement_feet: 0,
-        },
-      ],
-    });
-    expect(declared.awaitingTarget).toBe(true);
-    expect(targets(declared)).toEqual([]);
+  const aimed = {
+    actor_id: 'esme',
+    action_type: 'attack' as const,
+    target_ids: ['dutch-pellam'],
+    weapon_id: 'sword',
+    spell_id: null,
+    slot_level: null,
+    movement_feet: 0,
+  };
+
+  test.each([
+    ['the model declared nothing', {}],
+    ['the model declared the attack on him', { combat_actions: [aimed] }],
+    [
+      'the model aimed at the living one',
+      { combat_actions: [{ ...aimed, target_ids: ['aldous-crane'] }] },
+    ],
+  ])('nobody is struck in his place, and the player hears that he is dead: %s', (_case, reply) => {
+    const accepted = accept('I attack Dutch Pellam with my sword', reply);
+    expect(accepted.response.text).toBe('Dutch Pellam is already dead. Who do you aim at?');
+    expect(accepted.awaitingTarget).toBe(true);
+    expect(targets(accepted)).toEqual([]);
+  });
+
+  test.each([
+    'Dutch Pellam is dead. I swing my sword.',
+    'Dutch Pellam is dead. I attack!',
+    'I step over Dutch Pellam. I swing my sword.',
+  ])('an attack beside words about the dead is still made: %s', (words) => {
+    expect(targets(accept(words))).toEqual([['aldous-crane']]);
+  });
+
+  test('words about him that are no attack get no such answer', () => {
+    for (const words of [
+      'I search Dutch Pellam',
+      'I cast Revivify on Dutch Pellam',
+      'I do not attack Dutch Pellam',
+    ])
+      expect(accept(words).awaitingTarget).toBeFalsy();
   });
 
   test('a living foe named beside him, or no name at all, still gets the attack', () => {

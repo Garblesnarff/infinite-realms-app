@@ -150,7 +150,7 @@ describeWithDb('the board knows who is dead (#2253)', () => {
   };
 
   const headers = { authorization: `Bearer ${userId}`, 'content-type': 'application/json' };
-  const intent = async (body: Record<string, unknown>) => {
+  const intent = async (body: Record<string, unknown>, phase?: 'propose') => {
     const [encounter] = await db
       .select({ version: combatEncounters.version })
       .from(combatEncounters)
@@ -163,6 +163,7 @@ describeWithDb('the board knows who is dead (#2253)', () => {
           intent: { ...body, expectedVersion: encounter!.version },
           source: 'player',
           origin: 'action_bar',
+          ...(phase ? { phase } : {}),
         }),
       }),
     );
@@ -210,7 +211,7 @@ describeWithDb('the board knows who is dead (#2253)', () => {
         name: 'Esme',
         level: 3,
         class: 'Wizard',
-        preparedSpells: 'Burning Hands',
+        preparedSpells: 'Burning Hands, Magic Missile',
       })
       .returning({ id: characters.id });
     await db.insert(characterStats).values({
@@ -287,7 +288,7 @@ describeWithDb('the board knows who is dead (#2253)', () => {
     expect(lineWith(request, 'goblin-1')).toContain('0/20 HP | action:available DEAD');
     // The reader of the request still knows his name, from the turn order the route wrote.
     const digest = parseTacticalDigest(`<tactical_context>${request}</tactical_context>`)!;
-    expect([...digest.deadIds]).toEqual(['goblin-1']);
+    expect([...digest.dead]).toEqual([['goblin-1', 'Goblin']]);
     expect([...digest.entities.keys()]).toEqual(['esme', 'goblin-2']);
   });
 
@@ -331,6 +332,51 @@ describeWithDb('the board knows who is dead (#2253)', () => {
     const moved = await intent({ type: 'move', actorId: ids[0], x: 8, y: 4 });
     expect(moved.status).toBe(200);
     expect(await token(0)).toMatchObject({ x: 8, y: 4 });
+  });
+
+  test('an attack or a spell on a body is refused, and costs nothing', async () => {
+    await seat([
+      { name: 'Goblin', x: 6, y: 4, hp: 1 },
+      { name: 'Orc', x: 7, y: 4 },
+    ]);
+    await poison(1);
+    const spent = async () => {
+      const [row] = await db
+        .select({ action: combatParticipants.actionUsed })
+        .from(combatParticipants)
+        .where(eq(combatParticipants.id, ids[0]!));
+      const [slots] = await db
+        .select({ used: characterSpellSlots.usedSlots })
+        .from(characterSpellSlots)
+        .where(eq(characterSpellSlots.characterId, characterId));
+      return { ...row, ...slots };
+    };
+    const before = await spent();
+    const missile = {
+      type: 'spell',
+      actorId: ids[0],
+      targetIds: [ids[1]],
+      spellId: 'magic-missile',
+      spellName: 'Magic Missile',
+      slotLevel: 1,
+    };
+    for (const response of [
+      await strike(1),
+      await intent(missile),
+      await intent({ type: 'attack', actorId: ids[0], targetId: ids[1] }, 'propose'),
+      await intent(missile, 'propose'),
+    ]) {
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({
+        error: 'Goblin is already dead. Choose another target.',
+        details: { reason: 'target_dead' },
+      });
+    }
+    expect(await spent()).toEqual(before);
+    expect(before.action).toBe(false);
+    // The living one beside him can still be struck with the same action.
+    await intent({ type: 'move', actorId: ids[0], x: 6, y: 4 });
+    expect((await strike(2)).status).toBe(200);
   });
 
   test('healing makes him living again with no extra step, and he can leave a shared square', async () => {

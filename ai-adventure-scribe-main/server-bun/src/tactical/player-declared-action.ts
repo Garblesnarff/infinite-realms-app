@@ -102,11 +102,14 @@ function withPlayerOwnWeapon(
   };
 }
 
-function requestPlayerAim(response: DMResponse): { response: DMResponse; awaitingTarget: boolean } {
+export function requestPlayerAim(
+  response: DMResponse,
+  text = 'Who do you aim at?',
+): { response: DMResponse; awaitingTarget: boolean } {
   return {
     response: {
       ...response,
-      text: 'Who do you aim at?',
+      text,
       combat_transition: 'none',
       narration_segments: [],
       roll_requests: [],

@@ -19,7 +19,8 @@
 import { collectEntityMentions } from './attack-pair.js';
 import { parseTacticalDigest } from './digest-parse.js';
 import { translateLegacyAttackRolls } from './legacy-attack-translation.js';
-import { groundPlayerDeclaredAction } from './player-declared-action.js';
+import { readPlayerAttack, WEAPON_NOUN } from './player-attack-input.js';
+import { groundPlayerDeclaredAction, requestPlayerAim } from './player-declared-action.js';
 import { applyProseAttackIntent, inferProseAttackIntent } from './prose-attack-intent.js';
 
 import type { LegacyAttackTranslationResult } from './legacy-attack-translation.js';
@@ -38,16 +39,22 @@ export type AcceptedResponse = {
 };
 
 /**
- * The player named a dead creature and no living one (#2253). The floor below reads words that
- * name nobody as "the nearest hostile", and here that would strike a creature they did not name.
+ * The dead creature the player means to strike, when the declaring words name no living one
+ * (#2253). Only those words count: "Dutch is dead. I swing my sword." is an attack on whoever is
+ * nearest. Without this, a strike at a dead creature would fall to the nearest living one.
  */
-function playerNamesOnlyTheDead(prompt: string, playerInput: string | undefined): boolean {
+function deadTargetOf(prompt: string, playerInput: string | undefined): string | null {
   const digest = playerInput ? parseTacticalDigest(prompt) : null;
-  if (!digest?.deadIds.size) return false;
-  const named = collectEntityMentions(digest, playerInput!)
+  if (!digest?.dead.size) return null;
+  const { source } = readPlayerAttack(playerInput!, {
+    namesHostile: (text) => collectEntityMentions(digest, text).length > 0,
+    namesWeapon: (text) => new RegExp(`\\b(?:${WEAPON_NOUN})\\b`, 'i').test(text),
+  });
+  const named = collectEntityMentions(digest, source)
     .flatMap((mention) => mention.ids)
     .filter((id) => id !== digest.activeId);
-  return named.length > 0 && named.every((id) => digest.deadIds.has(id));
+  if (!named.length || !named.every((id) => digest.dead.has(id))) return null;
+  return digest.dead.get(named[0]!)!;
 }
 
 export function acceptWhateverWasEmitted(
@@ -56,6 +63,16 @@ export function acceptWhateverWasEmitted(
   combatActive: boolean,
   playerInput?: string,
 ): AcceptedResponse {
+  const deadTarget = combatActive ? deadTargetOf(prompt, playerInput) : null;
+  if (deadTarget)
+    return {
+      response: requestPlayerAim(parsed, `${deadTarget} is already dead. Who do you aim at?`)
+        .response,
+      translation: null,
+      inference: null,
+      rewritten: true,
+      awaitingTarget: true,
+    };
   const grounded = combatActive ? groundPlayerDeclaredAction(parsed, prompt, playerInput) : null;
   if (grounded)
     return {
@@ -67,9 +84,7 @@ export function acceptWhateverWasEmitted(
     };
   const translation = translateLegacyAttackRolls(parsed, prompt, combatActive);
   const translated = translation?.response ?? parsed;
-  const inference = playerNamesOnlyTheDead(prompt, playerInput)
-    ? null
-    : inferProseAttackIntent(translated, prompt, combatActive, playerInput);
+  const inference = inferProseAttackIntent(translated, prompt, combatActive, playerInput);
   return {
     response: inference ? applyProseAttackIntent(translated, inference) : translated,
     translation,

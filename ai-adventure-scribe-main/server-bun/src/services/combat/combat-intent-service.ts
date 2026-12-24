@@ -114,7 +114,12 @@ import {
   playerTextDeclaresLeaving,
 } from '../../../../shared/player-exit-wording';
 import { declaresKnockout } from '../../../../shared/player-knockout-wording';
-import { isPlayerCombatSpell, resolveCatalogSpell, twinnedAllowed } from '../../data/spellData.js';
+import {
+  assessPlayerCombatSpell,
+  isPlayerCombatSpell,
+  resolveCatalogSpell,
+  twinnedAllowed,
+} from '../../data/spellData.js';
 import { BusinessLogicError, NotFoundError, ValidationError } from '../../lib/errors.js';
 import { planApproach } from '../../tactical/approach.js';
 import { entitySlug, resolveEntityRef, slugify } from '../../tactical/identity.js';
@@ -1110,6 +1115,7 @@ export async function proposeCombatAttack(
     resolvedAttack.type,
     source,
   );
+  refuseDeadTarget(state, resolvedAttack);
   const actorLabel = facingName(actor.name, resolvedAttack.actorId, rosterFrom(state.participants));
   const targetLabel = await participantLabel(encounterId, resolvedAttack.targetId, userId);
   const equipped = await listEquippedWeaponProfiles(actor);
@@ -1216,6 +1222,33 @@ export async function proposeCombatAttack(
  * resolution will use — and a spell the caster does not have is refused here, before any dialog
  * can offer it.
  */
+/**
+ * A dead creature is no target (#2253). Asked before the action or a slot is claimed. A spell the
+ * engine cannot cast keeps its own refusal: Revivify is meant for the dead.
+ */
+function refuseDeadTarget(
+  state: CombatState,
+  intent: Extract<CombatIntent, { type: 'attack' | 'spell' }>,
+): void {
+  if (
+    intent.type === 'spell' &&
+    !assessPlayerCombatSpell(intent.spellId, intent.spellName, intent.slotLevel).castable
+  )
+    return;
+  const targetIds = intent.type === 'attack' ? [intent.targetId] : intent.targetIds;
+  const dead = state.participants.find(
+    (participant) =>
+      targetIds.includes(participant.id) &&
+      vitalStateOf(participant as unknown as VitalsInput) === 'dead',
+  );
+  if (!dead) return;
+  const name = facingName(dead.name, dead.id, rosterFrom(state.participants));
+  throw new BusinessLogicError(`${name} is already dead. Choose another target.`, {
+    reason: 'target_dead',
+    targetId: dead.id,
+  });
+}
+
 async function proposeCombatSpell(
   encounterId: string,
   submitted: Extract<SubmittedCombatIntent, { type: 'spell' }>,
@@ -1246,6 +1279,7 @@ async function proposeCombatSpell(
     resolved.type,
     source,
   );
+  refuseDeadTarget(state, resolved);
   const attackService = await createCombatAttackService();
   const proposal = await attackService.proposeSpellAttack(
     encounterId,
@@ -1540,6 +1574,7 @@ export async function executeCombatIntent(
       });
     }
     const intent = resolveExpectedVersion(resolved, source, encounter.version);
+    if (intent.type === 'attack' || intent.type === 'spell') refuseDeadTarget(state, intent);
     let result: unknown;
     // #262: a recorded yield ends the fight right here. The DM never reliably ends the scene
     // after the exit (NT-036/NT-113), so waiting for its `dm_ended_scene` leaves the turn
