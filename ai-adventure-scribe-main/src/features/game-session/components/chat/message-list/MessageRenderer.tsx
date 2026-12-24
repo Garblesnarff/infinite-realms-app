@@ -60,6 +60,8 @@ interface MessageRendererProps {
    * forwards it to DMMessage.
    */
   isLatestDmMessage?: boolean;
+  /** Payments the server refused in this DM reply's turn; forwarded to DMMessage (#2136). */
+  refusedPayments?: ChatMessage[];
   /**
    * A later message in the transcript ended a fight after this one (#864): its saved options
    * belong to the pre-fight world and no longer render.
@@ -97,6 +99,7 @@ export const MessageRenderer: React.FC<MessageRendererProps> = React.memo(
     encounterActive = false,
     isLatestMessage = true,
     isLatestDmMessage = false,
+    refusedPayments,
     optionsSuperseded = false,
     rollTrayOpen = false,
   }) => {
@@ -227,6 +230,7 @@ export const MessageRenderer: React.FC<MessageRendererProps> = React.memo(
               onGenerateImage={() => onGenerateScene(message)}
               previousEngineKey={previousEngineKey}
               isLatestDmMessage={isLatestDmMessage}
+              refusedPayments={refusedPayments}
             />
           </NarrationSegmentsProvider>
         ) : isCompanion ? (
@@ -284,6 +288,7 @@ export const MessageRenderer: React.FC<MessageRendererProps> = React.memo(
       prev.isCompanion === next.isCompanion &&
       prev.characterName === next.characterName &&
       prev.previousEngineKey === next.previousEngineKey &&
+      prev.refusedPayments === next.refusedPayments &&
       prev.onGenerateScene === next.onGenerateScene &&
       prev.onOptionSelect === next.onOptionSelect;
 

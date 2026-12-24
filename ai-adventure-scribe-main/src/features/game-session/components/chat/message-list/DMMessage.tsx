@@ -34,6 +34,8 @@ import { isEngineResultCard } from '@/services/combat/engine-result-card';
 import { combatEngineBlocksFromContext, engineBlockDividerKey } from '@/utils/combat-engine-blocks';
 import { resolveNarrationSegments } from '@/utils/narration-segments';
 
+const NO_REFUSED_PAYMENTS: ChatMessage[] = [];
+
 interface DMMessageProps {
   message: ChatMessage;
   messageId: string;
@@ -55,6 +57,8 @@ interface DMMessageProps {
    * reply is the sole message of its group, so isLastInGroup cannot gate it.
    */
   isLatestDmMessage?: boolean;
+  /** Payments the server refused in this reply's turn, shown above the prose (#2136). */
+  refusedPayments?: ChatMessage[];
 }
 
 /**
@@ -95,6 +99,7 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
     onGenerateImage,
     previousEngineKey,
     isLatestDmMessage = false,
+    refusedPayments = NO_REFUSED_PAYMENTS,
   }) => {
     const { showTargetNumbers } = useShowTargetNumbers();
     const showNPCRolls = useShowNPCRolls();
@@ -284,6 +289,20 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
       mapPending,
     ]);
 
+    // The refusal takes the scroll mark from the prose, so the newest reply opens on it.
+    const refusals =
+      refusedPayments.length > 0 ? (
+        <div
+          data-latest-reply={isLatestDmMessage || undefined}
+          data-testid="refused-payment"
+          className="mb-2"
+        >
+          {refusedPayments.map((refusal) => (
+            <EngineLine key={refusal.id ?? refusal.text} model={parseEngineLine(refusal.text)} />
+          ))}
+        </div>
+      ) : null;
+
     // Don't render if content is empty after removing roll requests — unless the
     // engine still has a fact to show as a chip.
     if (
@@ -291,7 +310,7 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
       engineLines.length === 0 &&
       combatEngineBlocks.length === 0
     ) {
-      return null;
+      return refusals;
     }
     const exceedsClampThreshold = charCount > 800 || paragraphCount > 4;
     // #2132: the newest reply is never folded; it folds once a newer one arrives.
@@ -391,9 +410,10 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
             onFailed={() => setBrokenImageUrl(sceneArt.url)}
           />
         )}
+        {refusals}
         <article
           aria-label="Dungeon Master message"
-          data-latest-reply={isLatestDmMessage || undefined}
+          data-latest-reply={(isLatestDmMessage && !refusals) || undefined}
           className={cn(
             'ir-parchment message-bubble dm-bubble relative overflow-hidden rounded-2xl rounded-tl-[4px] border border-white/10 bg-infinite-dark-lighter',
             'px-[18px] py-3.5 max-w-[72ch] transition-all duration-300',

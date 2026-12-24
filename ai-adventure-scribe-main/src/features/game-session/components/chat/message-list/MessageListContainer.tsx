@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { DmLineAutoplay } from './DmLineAutoplay';
 import { MessageRenderer } from './MessageRenderer';
+import { refusedPaymentsByReply } from './refused-payments';
 import { RollAutoCountdown } from './RollAutoCountdown';
 import { useLiveDmFallbackPush } from './use-live-dm-fallback-push';
 import { useMessageDiceRolls } from './use-message-dice-rolls';
@@ -249,12 +250,20 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
       setShowNewMessagePill(false);
     };
 
+    const refusedPayments = useMemo(() => {
+      const withheld = withheldDmRollReplies(messages);
+      return refusedPaymentsByReply(messages.filter((message) => !withheld.has(message)));
+    }, [messages]);
+
     // Group consecutive messages from the same sender
     const groupedMessages = useMemo(() => {
       // A DM reply waiting on its narrative roll keeps its prose off screen until the roll is
       // answered (#2280); the roll tray is what the player sees for that turn.
       const withheld = withheldDmRollReplies(messages);
-      const transcriptMessages = messages.filter((message) => !withheld.has(message));
+      const shownWithReply = new Set([...refusedPayments.values()].flat());
+      const transcriptMessages = messages.filter(
+        (message) => !withheld.has(message) && !shownWithReply.has(message),
+      );
       // #88: failed sends render after the real transcript. They join grouping
       // only — the dice, recovery, and engine hooks above still see real
       // messages, so a failed row can't disturb them.
@@ -295,7 +304,7 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
       }
       groups.push(currentGroup);
       return groups;
-    }, [messages, failedMessages]);
+    }, [messages, failedMessages, refusedPayments]);
 
     // The scene band's fallback shows the current place above the latest DM
     // reply (#1026). That is the last DM message actually rendered — not the
@@ -420,6 +429,7 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
                       encounterActive={combatState.isInCombat}
                       isLatestMessage={isLastMessage || message === latestDmMessage}
                       isLatestDmMessage={message === latestDmMessageForBand}
+                      refusedPayments={refusedPayments.get(message)}
                       rollTrayOpen={Boolean(currentRoll && rollRequest)}
                       optionsSuperseded={supersededByCombatEnd.has(message)}
                       characterName={group.messages[0].characterName}
