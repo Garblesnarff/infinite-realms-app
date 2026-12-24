@@ -8,7 +8,7 @@
  * Requires TEST_DATABASE_URL or DATABASE_URL — see fixtures/real-db.ts.
  */
 import { afterAll, beforeAll, expect, it, mock } from 'bun:test';
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 
 import {
   campaigns,
@@ -16,6 +16,7 @@ import {
   characterFeatures,
   characterLevelChoices,
   characters,
+  characterSpells,
   characterSpellSlots,
   characterStats,
   characterSubclasses,
@@ -24,9 +25,11 @@ import {
   combatParticipants,
   gameSessions,
   levelProgression,
+  spells,
 } from '../../../../../db/schema/index';
 import {
   ABILITY_SCORE_CHOICE_BODY,
+  SPELL_CHOICE_BODY,
   SUBCLASS_CHOICE_BODY,
 } from '../../../../../shared/test-fixtures/level-choice';
 import { LEVEL_UP_BODY } from '../../../../../shared/test-fixtures/level-up';
@@ -614,7 +617,7 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     }
     expect(await subclassFeatures(id, 'Champion')).toEqual([]);
     expect(await owedBy(veteran)).toEqual([]);
-    expect(await owedBy(cleric)).toEqual([]);
+    expect(await owedBy(cleric)).toEqual(['cantrips 4']);
 
     // The older subclass route no longer believes the level it is sent.
     const early = await request(`/v1/class-features/characters/${novice}/subclass`, {
@@ -624,6 +627,159 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     });
     expect(early.ok).toBe(false);
     expect(await subclassFeatures(novice, 'Champion')).toEqual([]);
+  });
+
+  /** A hero that holds these spells, saved through the route the creation wizard uses. */
+  const createCaster = async (
+    className: string,
+    level: number,
+    names: string[],
+    race: { race: string; subrace?: string } = { race: 'Human' },
+  ) => {
+    const { id } = await createHero(className, level);
+    await db
+      .update(characters)
+      .set({ race: race.race, subrace: race.subrace ?? null })
+      .where(eq(characters.id, id));
+    const rows = await db.select().from(spells).where(inArray(spells.name, names));
+    expect(rows).toHaveLength(names.length);
+    const saved = await request(`/v1/characters/${id}/spells`, {
+      spells: rows.map((row) => row.id),
+      className,
+    });
+    expect(saved.status, await saved.clone().text()).toBe(200);
+    return id;
+  };
+  const spellColumns = async (id: string) => {
+    const [row] = await db.select().from(characters).where(eq(characters.id, id));
+    return {
+      cantrips: (row.cantrips ?? '').split(',').filter(Boolean).sort(),
+      known: (row.knownSpells ?? '').split(',').filter(Boolean).sort(),
+    };
+  };
+  const spellsOwed = async (id: string) =>
+    ((await (await get(choicesPath(id))).json()) as LevelChoices).owed.filter(
+      (entry) => entry.kind === 'cantrips' || entry.kind === 'spells',
+    );
+  const WIZARD_CANTRIPS = ['Fire Bolt', 'Mage Hand', 'Light'];
+  const WIZARD_BOOK = ['Sleep', 'Alarm', 'Mage Armor', 'Detect Magic', 'Grease', 'Identify'];
+
+  it('a wizard writes two spells in the book at level 2, one at a time or both', async () => {
+    const id = await createCaster('Wizard', 1, [...WIZARD_CANTRIPS, ...WIZARD_BOOK]);
+    expect(await spellsOwed(id)).toEqual([]);
+    await levelTo(id, 2);
+    const answer = (await (await get(choicesPath(id))).json()) as LevelChoices;
+    expect(answer.owed).toContainEqual({ kind: 'spells', level: 2, count: 2 });
+    expect(answer.spells?.every((spell) => spell.level === 1)).toBe(true);
+    expect(answer.spells?.some((spell) => WIZARD_BOOK.includes(spell.name))).toBe(false);
+
+    const [first, second] = SPELL_CHOICE_BODY.spellIds;
+    expect((await choose(id, { ...SPELL_CHOICE_BODY, spellIds: [first] })).status).toBe(200);
+    expect(await spellsOwed(id)).toEqual([{ kind: 'spells', level: 2, count: 1 }]);
+    // The same picks again: one is held now, and two is more than is owed.
+    expect((await choose(id, { ...SPELL_CHOICE_BODY, spellIds: [first] })).status).toBe(422);
+    expect((await choose(id, SPELL_CHOICE_BODY)).status).toBe(422);
+    expect((await choose(id, { ...SPELL_CHOICE_BODY, spellIds: [second] })).status).toBe(200);
+    expect(await spellsOwed(id)).toEqual([]);
+
+    expect((await spellColumns(id)).known).toEqual(
+      [...WIZARD_BOOK, 'Magic Missile', 'Shield'].sort(),
+    );
+    const rows = await db
+      .select()
+      .from(characterSpells)
+      .where(
+        sql`${characterSpells.characterId} = ${id} and ${inArray(characterSpells.spellId, [first, second])}`,
+      );
+    // In the book, not prepared.
+    expect(rows.map((row) => row.isPrepared)).toEqual([false, false]);
+  });
+
+  it('two Confirms at the same moment learn the spells once, and the DM engine can cast them', async () => {
+    const id = await createCaster('Sorcerer', 1, [
+      'Fire Bolt',
+      'Light',
+      'Mage Hand',
+      'Prestidigitation',
+      'Sleep',
+      'Shield',
+    ]);
+    await levelTo(id, 3);
+    const { owed, spells: offer = [] } = (await (
+      await get(choicesPath(id))
+    ).json()) as LevelChoices;
+    expect(owed).toContainEqual({ kind: 'spells', level: 2, count: 2 });
+    expect(Math.max(...offer.map((spell) => spell.level))).toBe(2);
+    const web = offer.find((spell) => spell.name === 'Web');
+    const missile = offer.find((spell) => spell.name === 'Magic Missile');
+    const body = { kind: 'spells', level: 2, spellIds: [web?.id, missile?.id] };
+    const replies = await Promise.all([choose(id, body), choose(id, body)]);
+    expect(replies.map((reply) => reply.status).sort()).toEqual([200, 422]);
+    expect((await spellColumns(id)).known).toEqual(['Magic Missile', 'Shield', 'Sleep', 'Web']);
+    const { castableSpells } = await import('../../../services/dm/castable-spells.js');
+    const [hero] = await db.select().from(characters).where(eq(characters.id, id));
+    expect(await castableSpells(hero)).toContain('Web');
+  });
+
+  it('cantrips: racial ones do not fill the class table, and old heroes with only lists count', async () => {
+    const cleric = ['Sacred Flame', 'Light', 'Guidance'];
+    const tiefling = await createCaster('Cleric', 4, [...cleric, 'Thaumaturgy'], {
+      race: 'Tiefling',
+    });
+    expect(await spellsOwed(tiefling)).toEqual([{ kind: 'cantrips', level: 4, count: 1 }]);
+
+    // The High Elf's extra wizard cantrip is the fourth of these.
+    const highElf = await createCaster('Wizard', 4, [...WIZARD_CANTRIPS, 'Ray of Frost'], {
+      race: 'Elf',
+      subrace: 'High Elf',
+    });
+    expect(await spellsOwed(highElf)).toContainEqual({ kind: 'cantrips', level: 4, count: 1 });
+
+    // Only the comma lists, by slug, as a legacy hero has them.
+    const { id: legacy } = await createHero('Cleric', 4);
+    await db
+      .update(characters)
+      .set({ race: 'Human', cantrips: 'sacred-flame, light,guidance,Homebrew Spark' })
+      .where(eq(characters.id, legacy));
+    expect(await spellsOwed(legacy)).toEqual([]);
+
+    // Only the rows: the first pick must not leave a list with one name.
+    await db.update(characters).set({ cantrips: '' }).where(eq(characters.id, tiefling));
+    const { cantrips: offer = [] } = (await (
+      await get(choicesPath(tiefling))
+    ).json()) as LevelChoices;
+    const mending = offer.find((spell) => spell.name === 'Mending');
+    const reply = await choose(tiefling, { kind: 'cantrips', level: 4, spellIds: [mending?.id] });
+    expect(reply.status, await reply.clone().text()).toBe(200);
+    expect((await spellColumns(tiefling)).cantrips).toEqual(
+      [...cleric, 'Thaumaturgy', 'Mending'].sort(),
+    );
+  });
+
+  it('refuses a spell the hero may not learn', async () => {
+    const id = await createCaster('Wizard', 1, [...WIZARD_CANTRIPS, ...WIZARD_BOOK]);
+    await levelTo(id, 2);
+    const idsOf = async (...names: string[]) =>
+      (await db.select({ id: spells.id }).from(spells).where(inArray(spells.name, names))).map(
+        (row) => row.id,
+      );
+    const before = await spellColumns(id);
+    const [shield] = SPELL_CHOICE_BODY.spellIds;
+    for (const [change, why] of [
+      [{ spellIds: await idsOf('Fireball') }, 'too high a level'],
+      [{ spellIds: await idsOf('Cure Wounds') }, 'another class'],
+      [{ spellIds: await idsOf('Sleep') }, 'in the book'],
+      [{ spellIds: await idsOf('Ray of Frost') }, 'a cantrip'],
+      [{ spellIds: [shield, shield] }, 'the same two times'],
+      [{ spellIds: ["'; drop table spells; --"] }, 'not an id'],
+      [{ spellIds: [] }, 'empty'],
+      [{ kind: 'cantrips' }, 'no cantrip owed'],
+      [{ level: 3 }, 'a later level'],
+    ] as const) {
+      const reply = await choose(id, { ...SPELL_CHOICE_BODY, ...change });
+      expect(reply.status, why).toBe(422);
+    }
+    expect(await spellColumns(id)).toEqual(before);
   });
 
   // The backfill of migration 0051 on heroes made a day before it ran.

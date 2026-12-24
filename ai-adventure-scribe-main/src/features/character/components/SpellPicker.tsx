@@ -1,0 +1,136 @@
+import React, { useState } from 'react';
+
+import { LevelChoiceForm, type LevelPickerProps } from './LevelChoiceForm';
+
+import type { SpellOffer } from '../../../../shared/level-up-choices';
+
+import { Input } from '@/components/ui/input';
+import { getSpellById } from '@/utils/spell-lookup';
+
+const summary = (name: string): string => {
+  const spell = getSpellById(name, false);
+  if (!spell) return '';
+  return [
+    spell.school,
+    spell.casting_time,
+    spell.range_text,
+    spell.concentration && 'concentration',
+    spell.ritual && 'ritual',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+};
+
+const SpellRow: React.FC<{
+  spell: SpellOffer;
+  picked: boolean;
+  full: boolean;
+  onToggle: () => void;
+}> = ({ spell, picked, full, onToggle }) => (
+  <li className="border-t border-border/40 py-1 first:border-t-0">
+    <label className="flex min-h-11 cursor-pointer items-center gap-3">
+      <input
+        type="checkbox"
+        className="h-5 w-5 shrink-0 accent-infinite-gold"
+        checked={picked}
+        disabled={full && !picked}
+        onChange={onToggle}
+      />
+      <span className="min-w-0">
+        <span className="block text-sm font-semibold text-foreground">{spell.name}</span>
+        <span className="block text-xs text-muted-foreground">{summary(spell.name)}</span>
+      </span>
+    </label>
+    <details className="pl-8 text-foreground/90">
+      <summary className="flex min-h-11 cursor-pointer items-center text-xs underline">
+        What {spell.name} does
+      </summary>
+      <p className="whitespace-pre-line pb-2 text-sm">{getSpellById(spell.name)?.description}</p>
+    </details>
+  </li>
+);
+
+/** #2232: the cantrips or spells a level gives. The player can take some now and the rest later. */
+export const SpellPicker: React.FC<
+  LevelPickerProps & { kind: 'cantrips' | 'spells'; count: number; offer: SpellOffer[] }
+> = ({ level, kind, count, offer, ...form }) => {
+  const [picked, setPicked] = useState<SpellOffer[]>([]);
+  const [search, setSearch] = useState('');
+  const full = picked.length >= count;
+  const noun = kind === 'cantrips' ? 'cantrip' : 'spell';
+  const wanted = search.trim().toLowerCase();
+  const found = offer.filter((spell) => spell.name.toLowerCase().includes(wanted));
+  const levels = [...new Set(found.map((spell) => spell.level))];
+
+  const toggle = (spell: SpellOffer): void =>
+    setPicked((now) =>
+      now.some(({ id }) => id === spell.id)
+        ? now.filter(({ id }) => id !== spell.id)
+        : [...now, spell],
+    );
+  const names = picked.map((spell) => spell.name).join(', ');
+
+  const rows = (spells: SpellOffer[]): React.ReactNode => (
+    <ul>
+      {spells.map((spell) => (
+        <SpellRow
+          key={spell.id}
+          spell={spell}
+          picked={picked.some(({ id }) => id === spell.id)}
+          full={full}
+          onToggle={() => toggle(spell)}
+        />
+      ))}
+    </ul>
+  );
+
+  return (
+    <LevelChoiceForm
+      {...form}
+      choice={picked.length > 0 ? { kind, level, spellIds: picked.map(({ id }) => id) } : null}
+      resultLine={() => `You learned ${names}.`}
+    >
+      <p className="text-sm text-foreground/90">
+        {kind === 'cantrips'
+          ? 'A cantrip is a small spell that your hero can cast at any time, as often as you want.'
+          : 'These are the spells of your class that your hero is strong enough to cast.'}
+        {count > 1 && ' You can take some now and the others later.'}
+      </p>
+      <Input
+        type="search"
+        aria-label={`Find a ${noun} by name`}
+        placeholder={`Find a ${noun} by name`}
+        className="mt-2 min-h-11"
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+      />
+      {found.length === 0 && (
+        <p className="mt-2 text-sm text-muted-foreground">No {noun} has that name.</p>
+      )}
+      {kind === 'cantrips'
+        ? rows(found)
+        : levels.map((spellLevel) => {
+            const spells = found.filter((spell) => spell.level === spellLevel);
+            return (
+              <details
+                key={`${spellLevel}-${wanted === '' ? 'all' : 'found'}`}
+                open={wanted !== '' || levels.length === 1}
+                className="mt-2 rounded-lg border border-border/60 px-3"
+              >
+                <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">
+                  Level {spellLevel} spells ({spells.length})
+                </summary>
+                {rows(spells)}
+              </details>
+            );
+          })}
+      <p role="status" className="mt-2 text-sm font-semibold text-foreground">
+        Picked {picked.length} of {count}
+        {names && `: ${names}`}
+      </p>
+      {full && (
+        <p className="text-sm text-muted-foreground">To change a pick, clear its box first.</p>
+      )}
+    </LevelChoiceForm>
+  );
+};

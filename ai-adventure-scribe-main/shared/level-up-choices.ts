@@ -1,4 +1,10 @@
-import { findSrdClass, getSrdSpellQuotas, type SrdAbilityName } from './srd-class-data';
+import { racialSpellsOf } from './racial-spells';
+import {
+  findSrdClass,
+  getSrdCantripsKnown,
+  getSrdSpellQuotas,
+  type SrdAbilityName,
+} from './srd-class-data';
 
 /**
  * Subclass choice level mapping
@@ -48,18 +54,24 @@ export function abilityScoreLevels(className: string | null | undefined): number
 /** One choice that a hero's levels give and that the player has not made (#2232). */
 export type OwedLevelChoice =
   | { kind: 'subclass'; level: number }
-  | { kind: 'ability-score'; level: number };
+  | { kind: 'ability-score'; level: number }
+  /** `count` more to learn at the hero's level; `level` is the first level that gave one of them. */
+  | { kind: 'cantrips' | 'spells'; level: number; count: number };
 
 /**
  * #2232: what a hero of one class owes at its level, lowest level first. The subclass is read from
  * the sheet, so a hero that levelled before the choices existed owes it too. An ability score
- * improvement leaves no trace on the sheet, so the caller passes the levels already done.
+ * improvement leaves no trace on the sheet, so the caller passes the levels already done. Cantrips
+ * and spells (for a wizard, spells in the book) are the class table less what the sheet holds.
  */
 export function owedLevelChoices(hero: {
   className: string | null | undefined;
   level: number;
   hasSubclass: boolean;
   abilityScoreLevelsDone: readonly number[];
+  subclassName?: string | null;
+  /** Class spells the hero has. Absent for a hero whose spells this cannot count. */
+  spellsHeld?: { cantrips: number; spells: number };
 }): OwedLevelChoice[] {
   const name = findSrdClass(hero.className)?.name;
   if (!name) return [];
@@ -73,10 +85,62 @@ export function owedLevelChoices(hero: {
       owed.push({ kind: 'ability-score', level });
     }
   }
+  if (hero.spellsHeld) {
+    const { cantrips, spells } = hero.spellsHeld;
+    const cantripsAt = (level: number): number =>
+      getSrdCantripsKnown(name, level, hero.subclassName);
+    const spellsAt = (level: number): number => getSrdSpellQuotas(name, level, 0).known;
+    owed.push(...owedSpells('cantrips', hero.level, cantrips, cantripsAt));
+    owed.push(...owedSpells('spells', hero.level, spells, spellsAt));
+  }
   return owed;
 }
 
+function owedSpells(
+  kind: 'cantrips' | 'spells',
+  heroLevel: number,
+  held: number,
+  quotaAt: (level: number) => number,
+): OwedLevelChoice[] {
+  // What level 1 gives belongs to the creation of the hero, so a gap there is not a level's choice.
+  const counted = Math.max(held, quotaAt(1));
+  const count = quotaAt(heroLevel) - counted;
+  if (count <= 0) return [];
+  let level = 2;
+  while (quotaAt(level) <= counted) level += 1;
+  return [{ kind, level, count }];
+}
+
+/**
+ * How many of a hero's spells fill the class table. Racial spells do not. The one cantrip that a
+ * High Elf picks from the wizard list does not either; creation does not finish without it.
+ */
+export function classSpellsHeld(
+  hero: { race?: string | null; subrace?: string | null },
+  held: readonly { slug: string; level: number }[],
+): { cantrips: number; spells: number } {
+  const racial = racialSpellsOf(hero.race, hero.subrace);
+  const racialSlugs = new Set(
+    [racial, ...(racial?.levelUnlocks ?? [])].flatMap((entry) => [
+      ...(entry?.cantrips ?? []),
+      ...(entry?.spells ?? []),
+    ]),
+  );
+  const own = held.filter((spell) => !racialSlugs.has(spell.slug));
+  const cantrips = own.filter((spell) => spell.level === 0).length;
+  return {
+    cantrips: Math.max(0, cantrips - (racial?.bonusCantrips ?? 0)),
+    spells: own.length - cantrips,
+  };
+}
+
 export type AbilityScoreIncreases = Partial<Record<SrdAbilityName, number>>;
+
+export interface SpellOffer {
+  id: string;
+  name: string;
+  level: number;
+}
 
 /** What GET /v1/characters/:id/level-choices answers. */
 export interface LevelChoices {
@@ -92,12 +156,17 @@ export interface LevelChoices {
     name: string;
     features: { name: string; level: number; description: string }[];
   };
+  /** Present when cantrips or spells are owed: what the hero may learn, lowest level first. */
+  cantrips?: SpellOffer[];
+  spells?: SpellOffer[];
 }
 
 /** What POST /v1/characters/:id/level-choices takes. */
 export type LevelChoice =
   | { kind: 'subclass'; level: number; subclassName: string }
-  | { kind: 'ability-score'; level: number; increases: AbilityScoreIncreases };
+  | { kind: 'ability-score'; level: number; increases: AbilityScoreIncreases }
+  /** Some or all of the owed ones. The rest stay owed. */
+  | { kind: 'cantrips' | 'spells'; level: number; spellIds: string[] };
 
 /** What POST /v1/characters/:id/level-choices answers. */
 export interface LevelChoiceResult {

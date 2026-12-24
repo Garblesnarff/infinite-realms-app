@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   ABILITY_SCORE_CHOICE_BODY,
+  SPELL_CHOICE_BODY,
   SUBCLASS_CHOICE_BODY,
 } from '../../../../../shared/test-fixtures/level-choice';
 import { LevelChoices } from '../LevelChoices';
@@ -121,6 +122,37 @@ describe('LevelChoices (#2232)', () => {
     await waitFor(() =>
       expect(screen.queryByText('From level 3: choose your subclass')).not.toBeInTheDocument(),
     );
+  });
+
+  it('offers the spells by level, stops at the count, and sends the exact body', async () => {
+    const [shield, missile] = SPELL_CHOICE_BODY.spellIds;
+    const answer: LevelChoicesData = {
+      owed: [{ kind: 'spells', level: 2, count: 2 }],
+      spells: [
+        { id: 'a', name: 'Alarm', level: 1 },
+        { id: missile, name: 'Magic Missile', level: 1 },
+        { id: shield, name: 'Shield', level: 1 },
+      ],
+    };
+    fetchSpy.mockImplementation(async (_url: string, init?: RequestInit) =>
+      init?.method === 'POST'
+        ? reply({ raised: {}, hitPointsGained: 0, owed: [] })
+        : reply(posts().length > 0 ? { owed: [] } : answer),
+    );
+    render(<LevelChoices characterId="char-1" />);
+    expect(await screen.findByText('From level 2: learn 2 new spells')).toBeInTheDocument();
+    await open();
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Shield/ }));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'missile' } });
+    expect(screen.queryByRole('checkbox', { name: /Alarm/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Magic Missile/ }));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } });
+    expect(screen.getByRole('checkbox', { name: /Alarm/ })).toBeDisabled();
+    expect(screen.getByText('Picked 2 of 2: Shield, Magic Missile')).toBeInTheDocument();
+    pick(/Confirm/);
+    expect(await screen.findByText('You learned Shield, Magic Missile.')).toBeInTheDocument();
+    expect(JSON.parse(posts()[0][1].body as string)).toEqual(SPELL_CHOICE_BODY);
   });
 
   it('+1 to two scores: a third pick replaces the first, and 20 is the limit', async () => {

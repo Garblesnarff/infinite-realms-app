@@ -9,6 +9,7 @@
 import { and, eq, or, sql } from 'drizzle-orm';
 
 import { heroMaxHitPoints, lockHeroForLevelChange } from './level-change.js';
+import { countClassSpells, learnSpells, lockHeroSpells, spellOffer } from './spell-choice.js';
 import { db } from '../../../../db/client';
 import {
   characterLevelChoices,
@@ -71,7 +72,7 @@ async function owedChoicesOf(character: Character): Promise<OwedLevelChoice[]> {
   const className = findSrdClass(character.class)?.name;
   if (!className) return [];
   const [subclass] = await db
-    .select({ id: characterSubclasses.id })
+    .select({ name: characterSubclasses.subclassName })
     .from(characterSubclasses)
     .where(eq(characterSubclasses.characterId, character.id))
     .limit(1);
@@ -90,6 +91,8 @@ async function owedChoicesOf(character: Character): Promise<OwedLevelChoice[]> {
     level: character.level,
     hasSubclass: Boolean(subclass) || hasSubclassFeatureChoice(character.classFeatures),
     abilityScoreLevelsDone: done.map((row) => row.level),
+    subclassName: subclass?.name,
+    spellsHeld: await countClassSpells(character, className),
   });
 }
 
@@ -112,6 +115,7 @@ export class LevelChoiceService {
       .limit(1);
     if (!character) throw new NotFoundError('Character', characterId);
     const owed = await owedChoicesOf(character);
+    const className = findSrdClass(character.class)?.name ?? '';
     const owes = (kind: OwedLevelChoice['kind']): boolean =>
       owed.some((entry) => entry.kind === kind);
     return {
@@ -120,6 +124,8 @@ export class LevelChoiceService {
       ...(owes('ability-score')
         ? { abilityScores: await this.abilityScoreNumbers(character) }
         : {}),
+      ...(owes('cantrips') ? { cantrips: await spellOffer(character, className, 'cantrips') } : {}),
+      ...(owes('spells') ? { spells: await spellOffer(character, className, 'spells') } : {}),
     };
   }
 
@@ -173,21 +179,37 @@ export class LevelChoiceService {
     const afterCommit: Array<() => void> = [];
     const result = await db.transaction(async (tx) =>
       transactionContext.run({ database: tx, afterCommit }, async () => {
+        await lockHeroSpells(characterId);
         const character = await lockHeroForLevelChange(characterId, userId, {
           inCombat: 'Make this choice after the fight ends',
           multiclass: 'A hero with two classes cannot make this choice here yet',
         });
         const owed = await owedChoicesOf(character);
-        if (!owed.some((entry) => entry.kind === choice.kind && entry.level === choice.level)) {
+        const entry = owed.find(
+          ({ kind, level }) => kind === choice.kind && level === choice.level,
+        );
+        if (!entry) {
           throw new BusinessLogicError('This hero does not owe that choice', {
             reason: 'not_owed',
           });
         }
-        const result =
-          choice.kind === 'subclass'
-            ? await this.takeSubclass(character, userId, choice.subclassName)
-            : await this.raiseAbilityScores(character, choice);
-        return { ...result, owed: await owedChoicesOf(character) };
+        let result: Omit<LevelChoiceResult, 'owed'> = { raised: {}, hitPointsGained: 0 };
+        if (choice.kind === 'subclass') {
+          result = await this.takeSubclass(character, userId, choice.subclassName);
+        } else if (choice.kind === 'ability-score') {
+          result = await this.raiseAbilityScores(character, choice);
+        } else {
+          const className = findSrdClass(character.class)?.name ?? '';
+          const count = 'count' in entry ? entry.count : 0;
+          await learnSpells(character, className, choice.kind, choice.spellIds, count);
+        }
+        // Read again: the subclass spells and the picks are on the hero row now.
+        const [changed] = await db
+          .select()
+          .from(characters)
+          .where(eq(characters.id, characterId))
+          .limit(1);
+        return { ...result, owed: await owedChoicesOf(changed) };
       }),
     );
     for (const publish of afterCommit) publish();

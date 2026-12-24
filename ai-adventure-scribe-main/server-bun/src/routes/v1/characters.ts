@@ -1147,6 +1147,11 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
     {
       body: t.Union([
         t.Object({
+          kind: t.Union([t.Literal('cantrips'), t.Literal('spells')]),
+          level: t.Integer(),
+          spellIds: t.Array(t.String({ maxLength: 64 }), { minItems: 1, maxItems: 50 }),
+        }),
+        t.Object({
           kind: t.Literal('subclass'),
           level: t.Integer(),
           subclassName: t.String({ minLength: 1, maxLength: 100 }),

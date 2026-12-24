@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { AbilityScorePicker } from './AbilityScorePicker';
+import { SpellPicker } from './SpellPicker';
 import { SubclassPicker } from './SubclassPicker';
 
 import type {
@@ -12,9 +13,11 @@ import { Button } from '@/components/ui/button';
 import logger from '@/lib/logger';
 import { userDataApi } from '@/services/user-data-api';
 
-const HEADLINES: Record<OwedLevelChoice['kind'], string> = {
-  subclass: 'choose your subclass',
-  'ability-score': 'raise your ability scores',
+const headline = (entry: OwedLevelChoice): string => {
+  if (entry.kind === 'subclass') return 'choose your subclass';
+  if (entry.kind === 'ability-score') return 'raise your ability scores';
+  const noun = entry.kind === 'cantrips' ? 'cantrip' : 'spell';
+  return entry.count === 1 ? `learn a new ${noun}` : `learn ${entry.count} new ${noun}s`;
 };
 
 /**
@@ -76,6 +79,21 @@ export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId })
         choices?.subclass && <SubclassPicker key={key} {...form} subclass={choices.subclass} />
       );
     }
+    if (entry.kind !== 'ability-score') {
+      const offer = choices?.[entry.kind];
+      // The count in the key: after a part of the picks, the picker starts empty again.
+      return (
+        offer && (
+          <SpellPicker
+            key={`${key}-${entry.count}`}
+            {...form}
+            kind={entry.kind}
+            count={entry.count}
+            offer={offer}
+          />
+        )
+      );
+    }
     return (
       choices?.abilityScores && (
         <AbilityScorePicker key={key} {...form} abilityScores={choices.abilityScores} />
@@ -96,7 +114,7 @@ export const LevelChoices: React.FC<{ characterId: string }> = ({ characterId })
           className="mt-2 rounded-lg border border-infinite-gold/40 p-3"
         >
           <p className="text-sm font-semibold text-foreground">
-            From level {next.level}: {HEADLINES[next.kind]}
+            From level {next.level}: {headline(next)}
           </p>
           {waiting > 0 && (
             <p className="text-sm text-muted-foreground">
