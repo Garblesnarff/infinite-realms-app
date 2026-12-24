@@ -76,6 +76,15 @@ describe('FeaturesTab subclass features (#479)', () => {
     expect(vi.mocked(getCharacterClassFeatures)).toHaveBeenCalledWith('char-1');
   });
 
+  it('names the pick inside a feature (#2261)', async () => {
+    vi.mocked(getCharacterClassFeatures).mockResolvedValue({
+      ...subclassResponse,
+      picks: { 'Improved Critical': ['Colossus Slayer'] },
+    });
+    renderTab(buildCharacter());
+    expect(await screen.findByText('Improved Critical: Colossus Slayer')).toBeInTheDocument();
+  });
+
   it('still renders the other features when the subclass call fails', async () => {
     vi.mocked(getCharacterClassFeatures).mockRejectedValue(new Error('API 500'));
 
