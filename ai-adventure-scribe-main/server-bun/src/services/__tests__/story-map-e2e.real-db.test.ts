@@ -77,6 +77,9 @@ const BIBLE = `## 4. LOCATIONS
 1. **The Sunken Gate**: A collapsed gate under black water.
 2. **The Crypt**: Cramped tombs in a cave.
 
+### Zone 3: The Far Shore
+1. **The Lighthouse**: A dark tower that no route reaches.
+
 ## Routes
 
 - The Archive <-> The Sunken Gate (a flooded stair)
@@ -270,11 +273,11 @@ describeWithDb('#1756 the story map end to end', () => {
     );
 
   test('ingest, travel, read, a second session, and a fight at the place', async () => {
-    // 1. Ingest: two zones, four places, one two-way route.
+    // 1. Ingest: three zones, five places, one two-way route.
     const { chunks, routes } = chunkCampaignFiles(starterId, { campaignBible: BIBLE });
     const map = buildStoryMap(starterId, chunks, routes, null);
     const written = await replaceStoryMap(postgresSupabase(raw), map);
-    expect(written).toMatchObject({ placesWritten: 4, edgesWritten: 2 });
+    expect(written).toMatchObject({ placesWritten: 5, edgesWritten: 2 });
     const places = await database
       .select({ key: storyMapPlaces.placeKey, zone: storyMapPlaces.zoneKey })
       .from(storyMapPlaces)
@@ -284,6 +287,7 @@ describeWithDb('#1756 the story map end to end', () => {
       'the-archive': 'the-upper-reach',
       'the-sunken-gate': 'the-deep',
       'the-crypt': 'the-deep',
+      'the-lighthouse': 'the-far-shore',
     });
     const edges = await database
       .select({ from: storyMapEdges.fromKey, to: storyMapEdges.toKey })
@@ -321,10 +325,24 @@ describeWithDb('#1756 the story map end to end', () => {
     expect(prompts.at(-1)).toContain('-> the-archive (The Archive) (same zone)');
 
     const otherZone = await turn(firstSession, {
-      text: 'You think of the crypt.',
-      place: 'the-crypt',
+      text: 'You think of the lighthouse.',
+      place: 'the-lighthouse',
     });
     expect(otherZone.place).toBeNull();
+
+    // #2100: the crypt is two open steps from the archive (the stair, then the same zone).
+    const twoSteps = await turn(firstSession, {
+      text: 'You wade on to the tombs.',
+      place: 'the-crypt',
+    });
+    expect(twoSteps.place).toBe('the-crypt');
+    expect(prompts.at(-1)).toContain(
+      '- the-crypt (The Crypt) by way of the-sunken-gate (The Sunken Gate)',
+    );
+    expect(await progress()).toMatchObject({
+      'the-crypt': 'visited',
+      'the-sunken-gate': 'known',
+    });
 
     const byRoute = await turn(firstSession, {
       text: 'You wade down the stair.',
@@ -335,7 +353,7 @@ describeWithDb('#1756 the story map end to end', () => {
       'the-rope-ledge': 'visited',
       'the-archive': 'visited',
       'the-sunken-gate': 'visited',
-      'the-crypt': 'known',
+      'the-crypt': 'visited',
     });
 
     // 3. GET /v1/story-map: the owner sees it, another user gets a 404.
@@ -350,7 +368,7 @@ describeWithDb('#1756 the story map end to end', () => {
     expect(payload.currentPlaceKey).toBe('the-sunken-gate');
     expect(payload.places.map((p) => `${p.key}:${p.state}`).sort()).toEqual([
       'the-archive:visited',
-      'the-crypt:known',
+      'the-crypt:visited',
       'the-rope-ledge:visited',
       'the-sunken-gate:visited',
     ]);
