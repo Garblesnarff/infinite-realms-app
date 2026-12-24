@@ -515,6 +515,8 @@ describe('useAIResponse: the combat-entry popup comes before the DM (#2341)', ()
       { ...chillTouchMessages[0], id: 'player-row', text: 'I study the fold.' },
     ]);
     expect(reply.context?.tellsThroughRowId).toBe(row);
+    // A notice came after the fight was seated, so it keeps its own place, as on main.
+    expect(reply.noticesTellThroughRowId).toBeUndefined();
   });
 
   it('a saved message asked again names the engine line under it, not a late story (#2234)', async () => {

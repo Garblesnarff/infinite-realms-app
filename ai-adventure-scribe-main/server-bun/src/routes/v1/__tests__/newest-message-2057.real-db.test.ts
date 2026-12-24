@@ -179,8 +179,17 @@ describeWithDb(
         return ((await response.json()) as { messages: Row[] }).messages;
       };
       const idsOf = (rows: Row[]) => rows.map((row) => row.id);
+      /** A system row here is a row of the fight, with the two ids that `storeEngineRow` puts on it. */
       const line = (id: string, speaker: string, timestamp = '2026-12-24T19:00:00.000Z') =>
-        save({ id, speaker_type: speaker, message: `row ${id}`, timestamp });
+        save({
+          id,
+          speaker_type: speaker,
+          message: `row ${id}`,
+          timestamp,
+          ...(speaker === 'system'
+            ? { context: { combatEncounterId: session, actionId: `action-${id}` } }
+            : {}),
+        });
       const saveTwoTurns = async (): Promise<Row> => {
         await line(player1, 'player');
         await line(engine1, 'system', '2026-12-24T19:00:01.000Z');
@@ -216,6 +225,7 @@ describeWithDb(
 
       it('the number comes from the row in this session, never from the caller', async () => {
         await line(player1, 'player');
+        await line(engine1, 'system');
         const inOtherSession = rows[0].id;
         for (const [index, tellsThroughRowId] of [
           inOtherSession,

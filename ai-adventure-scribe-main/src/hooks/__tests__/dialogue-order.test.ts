@@ -1,13 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
-import { inDialogueOrder, type DialogueRow } from '../../../shared/dialogue-order';
+import {
+  COMBAT_SEATING_CONTEXT,
+  inDialogueOrder,
+  type DialogueRow,
+} from '../../../shared/dialogue-order';
 
 import { refusedPaymentsByReply } from '@/features/game-session/components/chat/message-list/refused-payments';
 
+/** What `storeEngineRow` puts on each row of a fight. */
+const FIGHT = { combatEncounterId: 'fight', actionId: 'action' };
+/** `p1` is a player's row and `e1` a row of the fight; every other row is what its context says. */
 const row = (id: string, sequenceNumber?: number, context?: DialogueRow['context']) => ({
   id,
   sequenceNumber,
-  context,
+  sender: /^p\d?$/.test(id) ? 'player' : /^s(\d|tory)$/.test(id) ? 'dm' : 'system',
+  context: /^e\d$/.test(id) ? { ...FIGHT, ...context } : context,
 });
 const order = (rows: DialogueRow[]) => inDialogueOrder(rows).map(({ id }) => id);
 
@@ -152,5 +160,46 @@ describe('the order of a session (#2234)', () => {
       'c',
       'mine',
     ]);
+  });
+
+  // Every line that the server or this tab writes for the turn that runs, with its real context.
+  const LINES: Array<[string, DialogueRow['context']]> = [
+    ['an equip', { kind: 'weapon_equip' }],
+    ['a price', { storyReplyId: 's1' }],
+    ['story XP, damage, rest, slot, inspiration, Lay on Hands', {}],
+    ['Divine Smite', { kind: 'divine_smite' }],
+    ['the XP or the arrows of a won fight', { combatEncounterId: 'fight' }],
+    ['a proposal that ran out', { kind: 'combat_entry_expired' }],
+    ['a notice or a death save of this tab', { engineCards: [{ kind: 'death_save' }] }],
+    ['a row without a context', null],
+  ];
+  it.each(LINES)('%s before the story stays there when no newer turn began', (_name, context) => {
+    const rows = [row('p1', 1), row('line', 2, context)];
+    const names = { tellsThroughRowId: 'p1' };
+    expect(order([...rows, row('s1', undefined, names)])).toEqual(['p1', 'line', 's1']);
+    // The newer turn stops the story, and what was written after it stays below.
+    const late = [...rows, row('e2', 3), row('after', 4, {}), row('s1', undefined, names)];
+    expect(order(late)).toEqual(['p1', 'line', 's1', 'e2', 'after']);
+  });
+
+  it.each([
+    ['the player speaks', row('p2', 2)],
+    ['a creature or the hero acts', row('e2', 2)],
+    ['the fight is seated', row('seats', 2, { ...COMBAT_SEATING_CONTEXT })],
+    ['this tab shows the seating card', row('seats', 2, { engineCards: [{ kind: 'initiative' }] })],
+  ])('a newer turn begins when %s', (_name, begins) => {
+    const story = row('s1', undefined, { tellsThroughRowId: 'p1' });
+    expect(order([row('p1', 1), begins, story])).toEqual(['p1', 's1', begins.id]);
+  });
+
+  it('a line that is written after the story stands below it', () => {
+    const story = row('s1', undefined, { tellsThroughRowId: 'p1' });
+    expect(order([row('p1', 1), story, row('line', 3, {})])).toEqual(['p1', 's1', 'line']);
+  });
+
+  it('a price above the engine row of its turn stays above it', () => {
+    const rows = [row('p1', 1), row('gold', 2, { storyReplyId: 's1' }), row('e1', 3)];
+    const live = [...rows, row('s1', undefined, { tellsThroughRowId: 'e1' })];
+    expect(order(live)).toEqual(['p1', 'gold', 'e1', 's1']);
   });
 });

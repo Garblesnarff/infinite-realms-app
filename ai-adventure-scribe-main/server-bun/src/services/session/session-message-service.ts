@@ -10,6 +10,7 @@ import {
   type DialogueHistory,
 } from '../../../../db/schema/index';
 import { transactionContext } from '../../../../db/transaction-context';
+import { placeOfStory } from '../../../../shared/dialogue-order';
 import { ConflictError, InternalServerError, NotFoundError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 
@@ -204,16 +205,55 @@ const NEWEST_FIRST = [
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /**
+ * The normal rows after the place `anchor` that were saved before the row `id`. That is all of them
+ * when the row is not saved yet; a provisional row keeps the number that it has.
+ */
+async function rowsUntilStory(
+  tx: Transaction,
+  sessionId: string,
+  anchor: number,
+  id: string | undefined,
+): Promise<Parameters<typeof placeOfStory>[1]> {
+  const { context, sequenceNumber, speakerType } = dialogueHistory;
+  const rows = await tx
+    .select({
+      place: sequenceNumber,
+      sender: speakerType,
+      combatEncounterId: sql`${context}->'combatEncounterId'`,
+      actionId: sql`${context}->'actionId'`,
+      kind: sql`${context}->'kind'`,
+    })
+    .from(dialogueHistory)
+    .where(
+      and(
+        eq(dialogueHistory.sessionId, sessionId),
+        sql`${sequenceNumber} > ${anchor}`,
+        sql`NOT ${isPlacedStory}`,
+        id
+          ? sql`${sequenceNumber} < COALESCE((SELECT own.sequence_number FROM dialogue_history own
+              WHERE own.session_id = ${sessionId} AND own.id::text = ${id}), 2147483647)`
+          : undefined,
+      ),
+    )
+    .orderBy(asc(sequenceNumber))
+    // The next turn is a few rows away. A caller can name a row at the top of a long session.
+    .limit(100);
+  return rows.map(({ place, sender, ...marks }) => ({
+    row: { sender, context: marks },
+    place: place as number,
+  }));
+}
+
+/**
  * #2234: a story names the last row that it tells (`tellsThroughRowId`). Its number is written here
- * from that row in the same session, and never taken from the caller. A row that is not in the
+ * from that row in the same session, and never taken from the caller. The lines that were written
+ * for the same turn after that row stay above the story too (`placeOfStory`). A row that is not in the
  * session is dropped from the context, so the story keeps its own place. An engine line that belongs
  * to a reply (`storyReplyId`) takes the place of that reply when it is saved already.
  */
-async function withTellsThroughSequence<T extends { context?: Record<string, unknown> }>(
-  tx: Transaction,
-  sessionId: string,
-  messages: T[],
-): Promise<T[]> {
+async function withTellsThroughSequence<
+  T extends { id?: string; context?: Record<string, unknown> },
+>(tx: Transaction, sessionId: string, messages: T[]): Promise<T[]> {
   const named = messages.flatMap(({ context }) =>
     typeof context?.tellsThroughRowId === 'string' ? [context.tellsThroughRowId] : [],
   );
@@ -229,7 +269,7 @@ async function withTellsThroughSequence<T extends { context?: Record<string, unk
           ),
         )
     : [];
-  const placeOf = new Map(rows.map((row) => [row.id, row.place]));
+  const anchorOf = new Map(rows.map((row) => [row.id, row.place]));
   const replyIds = messages.flatMap(({ context }) =>
     typeof context?.storyReplyId === 'string' ? [context.storyReplyId] : [],
   );
@@ -251,7 +291,11 @@ async function withTellsThroughSequence<T extends { context?: Record<string, unk
       return [id, { tellsThroughRowId, tellsThroughSequence }];
     }),
   );
-  return messages.map((message) => {
+  const placed: T[] = [];
+  for (const message of messages) placed.push(await withPlace(message));
+  return placed;
+
+  async function withPlace(message: T): Promise<T> {
     const { context } = message;
     const ofReply = placeOfReply.get(context?.storyReplyId as string);
     if (ofReply) return { ...message, context: { ...context, ...ofReply } };
@@ -259,18 +303,17 @@ async function withTellsThroughSequence<T extends { context?: Record<string, unk
       return message;
     }
     const { tellsThroughRowId, tellsThroughSequence: _callers, ...rest } = context;
-    const place = placeOf.get(tellsThroughRowId as string);
-    return {
-      ...message,
-      context:
-        place === undefined ? rest : { ...rest, tellsThroughRowId, tellsThroughSequence: place },
-    };
-  });
+    const anchor = anchorOf.get(tellsThroughRowId as string);
+    if (anchor === undefined) return { ...message, context: rest };
+    const between = await rowsUntilStory(tx, sessionId, anchor, message.id);
+    const tellsThroughSequence = placeOfStory(anchor, between);
+    return { ...message, context: { ...rest, tellsThroughRowId, tellsThroughSequence } };
+  }
 }
 
 /**
  * #2234: the engine lines of a reply (a paid or a refused price) are written before the reply is
- * saved. When the reply names its place, they move there with it.
+ * saved. When the reply names its place, the lines below that place move there with it.
  */
 async function placeLinesWithTheirReply(
   tx: Transaction,
@@ -289,6 +332,7 @@ async function placeLinesWithTheirReply(
           eq(dialogueHistory.sessionId, sessionId),
           eq(dialogueHistory.speakerType, 'system'),
           sql`${dialogueHistory.context}->>'storyReplyId' = ${id}`,
+          sql`${dialogueHistory.sequenceNumber} > ${tellsThroughSequence}`,
         ),
       );
   }

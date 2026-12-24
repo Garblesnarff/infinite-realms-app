@@ -1344,7 +1344,7 @@ export const useMessageHandlerLogic = ({
           ? [{ text: aiResponseMessage.localNotice, persist: true }]
           : []);
       // They stand with this turn's story, above it (#2234).
-      const { tellsThroughRowId } = aiResponseMessage.context ?? {};
+      const tellsThroughRowId = aiResponseMessage.noticesTellThroughRowId;
       for (const notice of localNotices) showEngineNotice({ ...notice, tellsThroughRowId });
 
       // #2178: a typed End turn asks the DM nothing. When a creature's turn then ended the fight,

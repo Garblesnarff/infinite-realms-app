@@ -152,6 +152,8 @@ export interface EnhancedChatMessage extends ChatMessage {
   localNotice?: string;
   /** Engine-authored notices with per-message persistence ownership. */
   localNotices?: LocalNotice[];
+  /** The row that the notices stand after. Not set when they came after the seating of a fight. */
+  noticesTellThroughRowId?: string;
   sceneSpec?: SceneSpec | null;
   /** The model was asked and sent no text (#2134). Other empty replies are empty on purpose. */
   dmSentNothing?: boolean;
@@ -1489,6 +1491,8 @@ export const useAIResponse = (): {
         const deliveredHandouts = dmActionsResult.deliveredHandouts;
         isInCombat = dmActionsResult.isInCombat;
         activeEncounter = dmActionsResult.activeEncounter;
+        // The notices of the turn stand with it. The fight's own rows come before them.
+        const noticesTellThroughRowId = tellsThroughRowId;
         // The story that began the fight was made before the fight's own rows.
         if (isInCombat && !combatWasActiveAtRequestStart && !askedToTellTheEngine) {
           tellsThroughRowId ??= latestMessage.id;
@@ -1677,7 +1681,7 @@ export const useAIResponse = (): {
               text: engineText,
               persist: true,
               engineBlocks: combatEngineBlocks,
-              ...(tellsThroughRowId ? { tellsThroughRowId } : {}),
+              ...(noticesTellThroughRowId ? { tellsThroughRowId: noticesTellThroughRowId } : {}),
               ...(cards.length ? { cards } : {}),
             });
             finalResponseText = finalResponseText.slice(engineText.length).trimStart();
@@ -1812,6 +1816,7 @@ export const useAIResponse = (): {
           rollRequests: processedRolls.playerRollRequests,
           localNotice,
           localNotices,
+          ...(noticesTellThroughRowId ? { noticesTellThroughRowId } : {}),
           sceneSpec: (result.scene_spec as SceneSpec | null | undefined) ?? null,
           dmSentNothing,
           combatDetection: {

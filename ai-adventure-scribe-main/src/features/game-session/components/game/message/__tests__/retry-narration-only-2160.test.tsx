@@ -9,6 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { placeOfStory } from '../../../../../../../shared/dialogue-order';
 import { buildNpcEngineMessage } from '../../../../../../../shared/npc-engine-message';
 import {
   DYING_SCHOLAR_ENCOUNTER,
@@ -615,7 +616,11 @@ const APE_STRIKES = (id: string) => ({
   kind: 'npc',
   actionId: id,
   sessionId: SESSION,
-  context: { engineCards: [{ kind: 'attack', side: 'enemy', hp: { name: 'The Scholar' } }] },
+  context: {
+    engineCards: [{ kind: 'attack', side: 'enemy', hp: { name: 'The Scholar' } }],
+    combatEncounterId: DYING_SCHOLAR_ENCOUNTER.id,
+    actionId: id,
+  },
 });
 /** The server for a keyed player action: the row is saved with the result, by the real builder. */
 const savedByServer = (intent: any, result: any) => {
@@ -634,7 +639,11 @@ const savedByServer = (intent: any, result: any) => {
     sessionId: SESSION,
     sequence: h.rows.list.length + 1,
     timestamp: new Date().toISOString(),
-    context: { ...message.context, actionId: intent.actionId },
+    context: {
+      ...message.context,
+      combatEncounterId: DYING_SCHOLAR_ENCOUNTER.id,
+      actionId: intent.actionId,
+    },
   };
   h.rows.list = [
     ...h.rows.list,
@@ -749,21 +758,29 @@ describe('#2160 the server saves the line of a typed attack or spell', () => {
       vi.mocked(userDataApi.saveSessionMessages).mockImplementation(async (_s, saved: any) => {
         const old = h.rows.list.find((r) => r.id === saved.id);
         const told = h.rows.list.find((r) => r.id === saved.context?.tellsThroughRowId);
+        const sequence_number = old?.sequence_number ?? h.rows.list.length + 1;
+        const anchor = told?.context?.tellsThroughSequence ?? told?.sequence_number;
+        const between = h.rows.list
+          .filter((r) => r.sequence_number > anchor && r.sequence_number < sequence_number)
+          .filter((r) => r.context?.tellsThroughSequence === undefined)
+          .map((r) => ({ row: { ...r, sender: r.speaker_type }, place: r.sequence_number }));
         const row = {
           ...saved,
-          sequence_number: old?.sequence_number ?? h.rows.list.length + 1,
+          sequence_number,
           context: {
             ...saved.context,
-            ...(told ? { tellsThroughSequence: told.sequence_number } : {}),
+            ...(told ? { tellsThroughSequence: placeOfStory(anchor, between) } : {}),
           },
         };
         h.rows.list = [...h.rows.list.filter((r) => r.id !== saved.id), row];
         return { messages: [row] };
       });
-    /** The ape acts while the DM still writes: a new row, as the server's broadcast brings it. */
-    const apeStrikes = (id: string) => {
+    /** A row that the server writes while the DM still writes, as its broadcast brings it. */
+    const serverWrites = (id: string, line: { text: string; context: any }) => {
       const row = {
-        ...APE_STRIKES(id),
+        id,
+        sessionId: SESSION,
+        ...line,
         sequence: h.rows.list.length + 1,
         timestamp: new Date().toISOString(),
       };
@@ -781,6 +798,12 @@ describe('#2160 the server saves the line of a typed attack or spell', () => {
       act(() => {
         window.dispatchEvent(new CustomEvent('session-engine-rows', { detail: [row] }));
       });
+    };
+    const apeStrikes = (id: string) => serverWrites(id, APE_STRIKES(id));
+    const historyOf = (call: number): string[] => {
+      const { prompt } = h.generateText.mock.calls[call]![0] as { prompt: string };
+      const text = prompt.split('<conversation_history>\n')[1]!;
+      return text.split('\n</conversation_history>')[0]!.split('\n\n');
     };
     const ofTheFight = () => messages.map((m) => m.text).slice(1);
     const HIT_LINE = expect.stringContaining('The Scholar rolled 15 + 5 = 20 vs AC 12');
@@ -819,6 +842,72 @@ describe('#2160 the server saves the line of a typed attack or spell', () => {
       messages = [];
       await mount(board('hero'), h.rows.list);
       expect(ofTheFight()).toEqual(live);
+    });
+
+    const EQUIP = {
+      text: '⚙️ Engine: The Scholar equips the Dagger.',
+      context: { kind: 'weapon_equip', weaponName: 'Dagger' },
+    };
+    const DRAW = 'I draw my dagger and strike at the ape.';
+    it.each([
+      ['an equip', EQUIP],
+      [
+        'the XP of a won fight',
+        {
+          text: '⚙️ Engine: Victory — +50 XP.',
+          context: { intent: 'combat_victory_xp', combatEncounterId: DYING_SCHOLAR_ENCOUNTER.id },
+        },
+      ],
+      ['a line without a mark', { text: '⚙️ Engine: a line.', context: {} }],
+    ])('%s in the request of an on-time turn stands above the story', async (_name, line) => {
+      numberSavedRows();
+      await mount(board('hero'));
+      // The story is the second answer here, and its row was named before it was asked for.
+      h.generateText
+        .mockImplementationOnce(async () => say('You strike.'))
+        .mockImplementationOnce(async () => {
+          serverWrites('line', line);
+          return say('You strike.');
+        });
+      await send(DRAW);
+      const right = [DRAW, line.text, expect.stringContaining('You strike.')];
+      expect(ofTheFight()).toEqual(right);
+      const calls = requests().length;
+      await send('I look around.');
+      const story = messages.filter((m) => m.sender === 'dm')[1].text;
+      expect(historyOf(calls)).toEqual([
+        'DM: The ape roars.',
+        `Player: ${DRAW}`,
+        `System: ${line.text}`,
+        ...`DM: ${story}`.split('\n\n'),
+      ]);
+      const live = ofTheFight();
+      cleanup();
+      messages = [];
+      await mount(board('hero'), h.rows.list);
+      expect(ofTheFight()).toEqual(live);
+      expect(ofTheFight().slice(0, 3)).toEqual(right);
+    });
+
+    it('an equip stays above a late story, and the strike of the ape goes below it', async () => {
+      numberSavedRows();
+      await mount(board('hero'));
+      h.generateText
+        .mockImplementationOnce(async () => {
+          serverWrites('line', EQUIP);
+          return say('You strike.');
+        })
+        .mockImplementationOnce(async () => {
+          apeStrikes('strike-after-equip');
+          return say('You strike.');
+        });
+      await send(DRAW);
+      const right = [DRAW, EQUIP.text, expect.stringContaining('You strike.'), STRIKE];
+      expect(ofTheFight()).toEqual(right);
+      cleanup();
+      messages = [];
+      await mount(board('hero'), h.rows.list);
+      expect(ofTheFight()).toEqual(right);
     });
 
     it('a Retry after a newer line names the same row as the first try', async () => {
