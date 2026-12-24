@@ -85,6 +85,33 @@ describe('the order of a session (#2234)', () => {
     ]);
   });
 
+  it('a paid or a refused price moves with its reply, before and after a reload', () => {
+    const price = { storyReplyId: 's1' };
+    const live = [
+      row('p1', 1),
+      row('e1', 2),
+      row('p2', 3),
+      row('gold', 4, price),
+      row('s2', 5),
+      row('s1', undefined, { tellsThroughRowId: 'e1' }),
+    ];
+    const right = ['p1', 'e1', 'gold', 's1', 'p2', 's2'];
+    expect(order(live)).toEqual(right);
+    const place = { tellsThroughRowId: 'e1', tellsThroughSequence: 2 };
+    const saved = [...live.slice(0, 3), row('gold', 4, { ...price, ...place }), row('s2', 5)];
+    expect(order([...saved, row('s1', 6, place)])).toEqual(right);
+    // A reply that is on time, or not here yet, does not move it.
+    expect(order([...live.slice(0, 5), row('s1', 6)])).toEqual([
+      'p1',
+      'e1',
+      'p2',
+      'gold',
+      's2',
+      's1',
+    ]);
+    expect(order(live.slice(0, 5))).toEqual(['p1', 'e1', 'p2', 'gold', 's2']);
+  });
+
   it('puts a whole older page above a newer page (#1678)', () => {
     const page = (from: number) =>
       Array.from({ length: 5 }, (_, index) => row(`m${from + index}`, from + index));

@@ -26,6 +26,8 @@ export interface MessageContext {
   combatEnded?: boolean;
   /** #2234: the last row that this story tells; it stands directly after it. */
   tellsThroughRowId?: string;
+  /** The reply that an engine line belongs to, such as a paid price (#2234). Set by the server. */
+  storyReplyId?: string;
   /** That row's number. Only the server writes it. */
   tellsThroughSequence?: number;
   /** Structured DM roll requests retained so a pending popup can be restored after reload. */

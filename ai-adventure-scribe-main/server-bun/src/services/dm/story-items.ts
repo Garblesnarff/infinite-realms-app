@@ -400,6 +400,7 @@ export async function applyStoryItems(input: {
         userId,
         characterId: character.id,
         playerMessageAt: message.createdAt,
+        storyReplyId: input.dialogueId,
         purse,
       });
     }

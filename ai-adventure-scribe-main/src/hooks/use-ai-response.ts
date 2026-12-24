@@ -499,7 +499,10 @@ export const useAIResponse = (): {
     ): Promise<EnhancedChatMessage> => {
       // #2133: this request took the fight's ending facts. If it fails, the next one must take them.
       let tookCombatEndFacts = false;
-      const engineRowsOfTurn = followEngineRows(sessionId);
+      const engineRowsOfTurn = followEngineRows(
+        sessionId,
+        messages[messages.length - 1]?.sequenceNumber,
+      );
       try {
         let timingCheckpoint = performance.now();
         logger.info('Getting AI response for session:', sessionId);
@@ -556,7 +559,12 @@ export const useAIResponse = (): {
                   row.sender === 'system' &&
                   (row.sequenceNumber ?? 0) > latestMessage.sequenceNumber!,
               )
-              .map(({ id, sequenceNumber }) => ({ id, sessionId, sequence: sequenceNumber })),
+              .map(({ id, sequenceNumber, context }) => ({
+                id,
+                sessionId,
+                sequence: sequenceNumber,
+                context,
+              })),
           );
         }
 
@@ -616,6 +624,7 @@ export const useAIResponse = (): {
           onEngineNotice?.({
             text: `Your ${label ?? 'combat'} roll was rolled for you because you took another action.`,
             persist: true,
+            tellsThroughRowId: engineRowsOfTurn.lastRowId(latestMessage.id),
           });
         }
         // A narrative roll the DM asked for (a skill check, a save) that is still unanswered
@@ -639,6 +648,7 @@ export const useAIResponse = (): {
             onEngineNotice?.({
               text: `Your ${roll.description} roll was set aside because you took another action.`,
               persist: true,
+              tellsThroughRowId: engineRowsOfTurn.lastRowId(latestMessage.id),
             });
           }
         }

@@ -65,6 +65,7 @@ const h = vi.hoisted(() => {
     store,
     generateText: vi.fn(),
     rows: { list: [] as any[] },
+    pendingRolls: { list: [] as any[] },
     memories: vi.fn(async () => []),
     extractMemories: vi.fn(async (_text: string) => undefined),
   };
@@ -133,7 +134,7 @@ vi.mock('@/contexts/GameContext', () => ({
     processAiResponse: vi.fn(),
     setGamePhase: vi.fn(),
     cancelDiceRoll: vi.fn(),
-    state: { currentPhase: 'combat', diceRollQueue: { pendingRolls: [] } },
+    state: { currentPhase: 'combat', diceRollQueue: { pendingRolls: h.pendingRolls.list } },
   }),
 }));
 vi.mock('@/contexts/CharacterContext', () => ({
@@ -294,6 +295,7 @@ const settle = (ms = 150) =>
 beforeEach(() => {
   vi.clearAllMocks();
   window.sessionStorage.clear();
+  h.pendingRolls.list = [];
   h.generateText.mockReset().mockImplementation(async () => say('The dust settles.'));
   h.memories.mockReset().mockResolvedValue([] as any);
   intents = [];
@@ -712,7 +714,7 @@ describe('#2160 the server saves the line of a typed attack or spell', () => {
           },
         };
         h.rows.list = [...h.rows.list.filter((r) => r.id !== saved.id), row];
-        return {};
+        return { messages: [row] };
       });
     /** The ape acts while the DM still writes: a new row, as the server's broadcast brings it. */
     const apeStrikes = (id: string) => {
@@ -786,6 +788,53 @@ describe('#2160 the server saves the line of a typed attack or spell', () => {
       await retry();
       expect(ofTheFight()).toEqual([WORDS, HIT_LINE, 'The staff lands.', STRIKE]);
     });
+
+    it('a roll that is set aside stands above the story of its turn, as on time', async () => {
+      numberSavedRows();
+      h.pendingRolls.list = [
+        {
+          id: 'queued-1',
+          requestType: 'skill_check',
+          description: 'Perception check',
+          status: 'pending',
+          rollConfig: { dieType: 20, count: 1, modifier: 3 },
+        },
+      ];
+      await mount(board('hero'));
+      h.generateText.mockImplementation(async () => say('You see an ape.'));
+      await send('I look around.');
+      const right = [
+        'I look around.',
+        'Your Perception check roll was set aside because you took another action.',
+        expect.stringContaining('You see an ape.'),
+      ];
+      expect(ofTheFight()).toEqual(right);
+      cleanup();
+      messages = [];
+      await mount(board('hero'), h.rows.list);
+      expect(ofTheFight()).toEqual(right);
+    });
+
+    it.each([
+      ['an older line', 2, {}],
+      ['the price of another reply', 9, { storyReplyId: 'another-reply' }],
+    ])(
+      '%s that comes during the turn is not told by its story',
+      async (_name, sequence, context) => {
+        numberSavedRows();
+        await mount(board('hero'));
+        h.rows.list.push({ ...h.rows.list[0], id: 'dm-2', sequence_number: 2 });
+        const late = { id: 'late-row', sessionId: SESSION, text: 'A line.', sequence, context };
+        h.generateText.mockImplementation(async () => {
+          window.dispatchEvent(new CustomEvent('session-engine-rows', { detail: [late] }));
+          return say('You see an ape.');
+        });
+        await send('I look around.');
+        expect(requests()).toHaveLength(2);
+        const saved = (speaker: string) => h.rows.list.filter((r) => r.speaker_type === speaker);
+        expect(saved('dm').at(-1).context.tellsThroughRowId).toBe(saved('player')[0].id);
+      },
+    );
 
     it('a turn without an engine row names the player row', async () => {
       numberSavedRows();

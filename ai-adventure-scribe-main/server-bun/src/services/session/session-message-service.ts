@@ -206,7 +206,8 @@ type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 /**
  * #2234: a story names the last row that it tells (`tellsThroughRowId`). Its number is written here
  * from that row in the same session, and never taken from the caller. A row that is not in the
- * session is dropped from the context, so the story keeps its own place.
+ * session is dropped from the context, so the story keeps its own place. An engine line that belongs
+ * to a reply (`storyReplyId`) takes the place of that reply when it is saved already.
  */
 async function withTellsThroughSequence<T extends { context?: Record<string, unknown> }>(
   tx: Transaction,
@@ -229,8 +230,31 @@ async function withTellsThroughSequence<T extends { context?: Record<string, unk
         )
     : [];
   const placeOf = new Map(rows.map((row) => [row.id, row.place]));
+  const replyIds = messages.flatMap(({ context }) =>
+    typeof context?.storyReplyId === 'string' ? [context.storyReplyId] : [],
+  );
+  const replies = replyIds.length
+    ? await tx
+        .select({ id: dialogueHistory.id, context: dialogueHistory.context })
+        .from(dialogueHistory)
+        .where(
+          and(
+            eq(dialogueHistory.sessionId, sessionId),
+            inArray(sql`${dialogueHistory.id}::text`, replyIds),
+            isPlacedStory,
+          ),
+        )
+    : [];
+  const placeOfReply = new Map(
+    replies.map(({ id, context }) => {
+      const { tellsThroughRowId, tellsThroughSequence } = context as Record<string, unknown>;
+      return [id, { tellsThroughRowId, tellsThroughSequence }];
+    }),
+  );
   return messages.map((message) => {
     const { context } = message;
+    const ofReply = placeOfReply.get(context?.storyReplyId as string);
+    if (ofReply) return { ...message, context: { ...context, ...ofReply } };
     if (!context || !('tellsThroughRowId' in context || 'tellsThroughSequence' in context)) {
       return message;
     }
@@ -242,6 +266,32 @@ async function withTellsThroughSequence<T extends { context?: Record<string, unk
         place === undefined ? rest : { ...rest, tellsThroughRowId, tellsThroughSequence: place },
     };
   });
+}
+
+/**
+ * #2234: the engine lines of a reply (a paid or a refused price) are written before the reply is
+ * saved. When the reply names its place, they move there with it.
+ */
+async function placeLinesWithTheirReply(
+  tx: Transaction,
+  sessionId: string,
+  replies: Array<{ id: string; context?: Record<string, unknown> }>,
+): Promise<void> {
+  for (const { id, context } of replies) {
+    if (typeof context?.tellsThroughSequence !== 'number') continue;
+    const { tellsThroughRowId, tellsThroughSequence } = context;
+    const place = JSON.stringify({ tellsThroughRowId, tellsThroughSequence });
+    await tx
+      .update(dialogueHistory)
+      .set({ context: sql`${dialogueHistory.context} || ${place}::text::jsonb` })
+      .where(
+        and(
+          eq(dialogueHistory.sessionId, sessionId),
+          eq(dialogueHistory.speakerType, 'system'),
+          sql`${dialogueHistory.context}->>'storyReplyId' = ${id}`,
+        ),
+      );
+  }
 }
 
 /**
@@ -624,6 +674,7 @@ export class SessionMessageService {
           .returning();
         return row;
       };
+      await placeLinesWithTheirReply(tx, sessionId, dmMessages);
       const reconciled: DialogueHistory[] = [];
       for (const data of dmMessages) {
         const row = await replaceProvisional(data);

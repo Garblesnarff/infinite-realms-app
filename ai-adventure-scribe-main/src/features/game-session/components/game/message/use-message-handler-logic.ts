@@ -989,7 +989,13 @@ export const useMessageHandlerLogic = ({
       ) as ChatMessage;
       // The player said nothing at a fight's end: no player row, no turn counted (#2133).
       if (!resumingSavedMessage && !isCombatEndTurn && !retoldTurn) {
-        await rejectWhenAborted(sendMessage(playerMessage), turnSignal); // This adds to UI and saves to dialogue_history
+        // This adds to UI and saves to dialogue_history
+        const saved: ChatMessage | undefined = await rejectWhenAborted(
+          sendMessage(playerMessage),
+          turnSignal,
+        );
+        // An engine row with a lower number belongs to an earlier turn (#2234).
+        if (saved?.sequenceNumber) playerMessage.sequenceNumber = saved.sequenceNumber;
         playerMessagePersisted = true;
         // #354: the server accepted the turn — drop the pending-input snapshot
         // now, not when the DM turn completes. A reload from here on must not

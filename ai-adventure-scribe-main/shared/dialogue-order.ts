@@ -7,7 +7,11 @@
 export interface DialogueRow {
   id?: string;
   sequenceNumber?: number;
-  context?: { tellsThroughRowId?: unknown; tellsThroughSequence?: unknown } | null;
+  context?: {
+    tellsThroughRowId?: unknown;
+    tellsThroughSequence?: unknown;
+    storyReplyId?: unknown;
+  } | null;
 }
 
 /**
@@ -30,11 +34,15 @@ export function inDialogueOrder<T extends DialogueRow>(rows: readonly T[]): T[] 
   const placeOfId = new Map<unknown, unknown>(
     rows.map(({ id, context }, index) => [id, context?.tellsThroughSequence ?? ownPlaces[index]]),
   );
+  const toldPlace = ({ context }: DialogueRow): unknown =>
+    context?.tellsThroughSequence ??
+    (context?.tellsThroughRowId ? placeOfId.get(context.tellsThroughRowId) : undefined);
+  const byId = new Map<unknown, DialogueRow>(rows.map((row) => [row.id, row]));
   return rows
     .map((row, index) => {
-      const { tellsThroughRowId, tellsThroughSequence } = row.context ?? {};
-      const told =
-        tellsThroughSequence ?? (tellsThroughRowId ? placeOfId.get(tellsThroughRowId) : undefined);
+      // An engine line of a reply (a paid or a refused price) stands where the reply stands.
+      const reply = row.context?.storyReplyId ? byId.get(row.context.storyReplyId) : undefined;
+      const told = toldPlace(row) ?? (reply && toldPlace(reply));
       const own = ownPlaces[index];
       return typeof told === 'number'
         ? { row, index, place: told, story: 1, own }

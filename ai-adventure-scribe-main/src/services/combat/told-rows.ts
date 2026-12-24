@@ -3,13 +3,18 @@ interface EngineRowEvent {
   id?: string;
   sessionId?: string;
   sequence?: number | null;
+  context?: { storyReplyId?: unknown } | null;
 }
 
 /**
  * Follows the engine rows that reach this tab while a turn runs, so the story of the turn can name
- * the last row that it tells (#2234).
+ * the last row that it tells (#2234). A row that is older than the player's message, or that belongs
+ * to one reply (a paid price), can come late from the turn before and is not told here.
  */
-export function followEngineRows(sessionId: string): {
+export function followEngineRows(
+  sessionId: string,
+  playerSequence = 0,
+): {
   /** Rows that this turn has and that no event brought. */
   note: (rows: readonly EngineRowEvent[] | undefined) => void;
   /** The newest row until now, or `fallbackRowId` when the engine wrote none. */
@@ -22,6 +27,7 @@ export function followEngineRows(sessionId: string): {
   const note = (rows: readonly EngineRowEvent[] | undefined): void => {
     for (const row of rows ?? []) {
       if (row.sessionId !== sessionId || !row.id || typeof row.sequence !== 'number') continue;
+      if (row.sequence <= playerSequence || row.context?.storyReplyId) continue;
       if (!last || row.sequence > last.sequence) last = { id: row.id, sequence: row.sequence };
     }
   };

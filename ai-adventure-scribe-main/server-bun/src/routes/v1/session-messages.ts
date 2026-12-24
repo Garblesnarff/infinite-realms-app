@@ -139,6 +139,8 @@ const SERVER_ONLY_CONTEXT_KEYS = [
   'npcResult',
   // #2234: the number that a story stands after. The server reads it from the row that is named.
   'tellsThroughSequence',
+  // #2234: the reply that an engine line belongs to.
+  'storyReplyId',
 ] as const;
 
 function stripServerOnlyContextKeys(

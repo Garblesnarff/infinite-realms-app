@@ -291,6 +291,10 @@ export const useMessageQueue = (sessionId: string | null) => {
             id: existingAnswer?.id ?? messageId,
             text: existingAnswer?.message ?? message.text,
             timestamp: existingAnswer?.timestamp ?? now,
+            sequenceNumber: (
+              existingAnswer ??
+              saved?.messages?.find((row: { id?: string }) => row.id === messageId)
+            )?.sequence_number,
             ...(Array.isArray(serverEngineCards)
               ? { context: { ...message.context, engineCards: serverEngineCards } }
               : {}),

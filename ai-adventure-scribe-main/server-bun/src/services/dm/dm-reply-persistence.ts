@@ -625,9 +625,30 @@ export const postgresDmReplyRecordStore: DmReplyRecordStore = {
   },
 };
 
-/** Writes the provisional row for a published reply; the same id replaces in place. */
-async function writeReplyRow(record: DmReplyRecord, tellsThroughRowId?: string): Promise<void> {
-  const { SessionMessageService } = await import('../session/session-message-service.js');
+/**
+ * Writes the provisional row for a published reply; the same id replaces in place. The reply waited
+ * (#2234): other rows, such as the fight's seating rows, can be in the session since. It stands
+ * after the last row that was there when the reply was made.
+ */
+async function writeReplyRow(record: DmReplyRecord): Promise<void> {
+  const [{ db }, { dialogueHistory }, { and, desc, eq, lte }, { SessionMessageService }] =
+    await Promise.all([
+      import('../../../../db/client.js'),
+      import('../../../../db/schema/index.js'),
+      import('drizzle-orm'),
+      import('../session/session-message-service.js'),
+    ]);
+  const [last] = await db
+    .select({ id: dialogueHistory.id })
+    .from(dialogueHistory)
+    .where(
+      and(
+        eq(dialogueHistory.sessionId, record.sessionId),
+        lte(dialogueHistory.createdAt, record.createdAt),
+      ),
+    )
+    .orderBy(desc(dialogueHistory.createdAt), desc(dialogueHistory.sequenceNumber))
+    .limit(1);
   await SessionMessageService.addMessage(
     {
       id: record.id,
@@ -640,35 +661,11 @@ async function writeReplyRow(record: DmReplyRecord, tellsThroughRowId?: string):
         intent: 'response',
         combat_transition: 'none',
         [PROVISIONAL_DM_CONTEXT_KEY]: true,
-        ...(tellsThroughRowId ? { tellsThroughRowId } : {}),
+        ...(last ? { tellsThroughRowId: last.id } : {}),
       },
     },
     record.userId,
   );
-}
-
-/**
- * The write of a reply that waited (#2234): other rows, such as the fight's seating rows, can be in
- * the session since. It stands after the last row that was there when the reply was made.
- */
-async function writeLateReplyRow(record: DmReplyRecord): Promise<void> {
-  const [{ db }, { dialogueHistory }, { and, desc, eq, lte }] = await Promise.all([
-    import('../../../../db/client.js'),
-    import('../../../../db/schema/index.js'),
-    import('drizzle-orm'),
-  ]);
-  const [last] = await db
-    .select({ id: dialogueHistory.id })
-    .from(dialogueHistory)
-    .where(
-      and(
-        eq(dialogueHistory.sessionId, record.sessionId),
-        lte(dialogueHistory.createdAt, record.createdAt),
-      ),
-    )
-    .orderBy(desc(dialogueHistory.createdAt), desc(dialogueHistory.sequenceNumber))
-    .limit(1);
-  await writeReplyRow(record, last?.id);
 }
 
 /**
@@ -716,7 +713,7 @@ export async function publishReadyDmReply(
 export async function publishHeldReplyAtSeating(
   params: { sessionId: string; userId: string; messageId: string; text: string },
   store: DmReplyRecordStore = postgresDmReplyRecordStore,
-  writeRow: (record: DmReplyRecord) => Promise<void> = writeLateReplyRow,
+  writeRow: (record: DmReplyRecord) => Promise<void> = writeReplyRow,
 ): Promise<'persisted' | 'cancelled' | 'retry' | 'refused'> {
   let record = await store.read(params.messageId);
   if (!record) {
@@ -1022,7 +1019,7 @@ export interface StaleHeldReplyDeps {
  */
 async function writeRetriedReplyRow(record: DmReplyRecord): Promise<void> {
   if (await dmReplyRowExists(record.id)) return;
-  await writeLateReplyRow(record);
+  await writeReplyRow(record);
 }
 
 /**
@@ -1101,7 +1098,7 @@ export async function expireStaleHeldReplies(
         await publishReadyDmReply(
           { ...record, state: 'ready' },
           store,
-          deps.writeRow ?? writeLateReplyRow,
+          deps.writeRow ?? writeReplyRow,
         );
         continue;
       }
