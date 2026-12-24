@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { detectCombatCheck } from '../../../shared/combat-check-intent';
+import { NO_ENCOUNTER_SEATED_NOTICE } from '../../../shared/combat-entry-declined-line';
 
 import type { LocalNotice } from '@/hooks/ai/types';
 import type { StructuredCombatAction } from '@/services/combat/combat-action-executor';
@@ -339,7 +340,8 @@ export async function handleDmActionsAndTransitions(
           // narrate the hostile away). The notice names the mechanical state: no encounter was
           // seated and the hostile is still in the scene.
           narrationSegments = undefined;
-          appendLocalNotice('No encounter was seated; the hostile is still in the scene.');
+          // #2179: one line for the player. The server's declined line, when it posted one.
+          if (!delivered.lineShown) appendLocalNotice(NO_ENCOUNTER_SEATED_NOTICE);
           logger.warn('[CombatEntry] entry_declined: player declined the pending entry');
           logClearedRollRequests('entry_declined');
           result = {

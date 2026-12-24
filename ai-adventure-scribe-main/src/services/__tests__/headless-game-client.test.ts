@@ -157,6 +157,12 @@ describe('HeadlessGameClient loaded history', () => {
           message: combatEntryDeclinedLine('Dutch Pellam'),
           context: { ...COMBAT_ENTRY_DECLINED_CONTEXT },
         },
+        {
+          id: 's2',
+          speaker_type: 'system',
+          message: combatEntryDeclinedLine('Ilka'),
+          context: { ...COMBAT_ENTRY_DECLINED_CONTEXT, atDecline: true },
+        },
       ],
     })) as never;
     globalThis.fetch = vi.fn(
@@ -170,5 +176,7 @@ describe('HeadlessGameClient loaded history', () => {
     const sent = JSON.stringify(vi.mocked(AIService.chatWithDM).mock.calls);
     expect(sent).toContain('Pellam raises his fists.');
     expect(sent).not.toContain('You declined this fight');
+    // #2179: the line posted at the "no" reaches the DM as the fact the tab used to save.
+    expect(sent).toContain('No encounter was seated; the hostile is still in the scene.');
   });
 });

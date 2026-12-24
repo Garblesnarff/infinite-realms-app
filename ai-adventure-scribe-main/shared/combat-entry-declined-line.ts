@@ -16,3 +16,14 @@ export function isCombatEntryDeclinedLine(context: unknown): boolean {
     COMBAT_ENTRY_DECLINED_CONTEXT.intent
   );
 }
+
+/** #2179: the line posted at the "no" itself. The DM's history keeps that fact one time. */
+export function isDeclineAtNoLine(context: unknown): boolean {
+  return (
+    isCombatEntryDeclinedLine(context) && (context as { atDecline?: unknown }).atDecline === true
+  );
+}
+
+/** What a tab says at a "no" when the server posts no line, and what the DM's history reads. */
+export const NO_ENCOUNTER_SEATED_NOTICE =
+  'No encounter was seated; the hostile is still in the scene.';
