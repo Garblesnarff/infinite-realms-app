@@ -339,7 +339,7 @@
       "level": 3,
       "skills": ["Nature", "Medicine", "Survival", "Perception"],
       "spells": {
-        "cantrips": ["produce-flame", "guidance"],
+        "cantrips": ["produce-flame", "guidance", "druidcraft"],
         "knownSpells": [],
         "preparedSpells": [
           "healing-word",
@@ -400,7 +400,7 @@
       "image_url": null,
       "avatar_url": null,
       "background_image": null,
-      "cantrips": "produce-flame, guidance",
+      "cantrips": "produce-flame, guidance, druidcraft",
       "known_spells": "",
       "prepared_spells": "healing-word, entangle, faerie-fire, thunderwave, flaming-sphere, lesser-restoration",
       "total_level": 3,

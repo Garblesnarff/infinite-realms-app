@@ -29,7 +29,7 @@ BEGIN
   UPDATE public.starter_character_templates
   SET level = 3,
       subclass = 'Circle of the Land',
-      spells = '{"cantrips": ["produce-flame", "guidance"], "knownSpells": [], "preparedSpells": ["healing-word", "entangle", "faerie-fire", "thunderwave", "flaming-sphere", "lesser-restoration"]}'::jsonb
+      spells = '{"cantrips": ["produce-flame", "guidance", "druidcraft"], "knownSpells": [], "preparedSpells": ["healing-word", "entangle", "faerie-fire", "thunderwave", "flaming-sphere", "lesser-restoration"]}'::jsonb
   WHERE starter_campaign_id = 'academy-of-arcane-gastronomy'
     AND template_key = 'the-herbalist'
     AND class = 'Druid';

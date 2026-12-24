@@ -19,7 +19,7 @@ const CAMPAIGN = '00000000-0000-4000-8000-000000002083';
 const RULES: Record<string, { cantrips: number; known: number; prepared: number; top: number }> = {
   'the-apprentice': { cantrips: 3, known: 10, prepared: 6, top: 2 },
   'the-gourmand': { cantrips: 0, known: 0, prepared: 0, top: 0 },
-  'the-herbalist': { cantrips: 2, known: 0, prepared: 6, top: 2 },
+  'the-herbalist': { cantrips: 3, known: 0, prepared: 6, top: 2 },
   'the-kitchen-hand': { cantrips: 0, known: 0, prepared: 0, top: 0 },
   'the-oathbound': { cantrips: 0, known: 0, prepared: 3, top: 1 },
   'the-sous-chef': { cantrips: 4, known: 4, prepared: 0, top: 2 },
