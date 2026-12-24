@@ -864,7 +864,7 @@ const CampaignDetailPage: React.FC = () => {
               </p>
               <p className="text-sm text-muted-foreground mt-1">Try one of the other campaigns.</p>
               <Link to="/explore">
-                <Button variant="ir-gold" className="mt-3 min-h-11">
+                <Button variant="ir-gold" className="mt-3 min-h-11 max-[700px]:text-sm">
                   All campaigns
                 </Button>
               </Link>

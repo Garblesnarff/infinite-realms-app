@@ -1305,6 +1305,10 @@ describe('CampaignDetailPage heroes (#89)', () => {
     expect(screen.getByText('Heroes for this campaign are not ready yet.')).toBeInTheDocument();
     expect(state.seed).not.toHaveBeenCalled();
     expect(window.sessionStorage.getItem('ir-pending-starter-hero')).toBeNull();
+    // #2137: the button's words are 14 px on a phone.
+    expect(screen.getByRole('button', { name: 'All campaigns' })).toHaveClass(
+      'max-[700px]:text-sm',
+    );
   });
 
   it('does not start from a stale pending hero, and removes it', async () => {
