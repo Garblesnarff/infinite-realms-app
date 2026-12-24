@@ -4,17 +4,33 @@
  *
  * @module server/services/progression/level-change
  */
-import { and, eq, or } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, or, sql } from 'drizzle-orm';
 
 import { db } from '../../../../db/client';
-import { characters, combatEncounters, combatParticipants } from '../../../../db/schema/index';
+import {
+  campaigns,
+  characters,
+  combatEncounters,
+  combatParticipants,
+  gameSessions,
+} from '../../../../db/schema/index';
 import { isDraconicBloodline } from '../../../../shared/class-feature-choices';
 import { computeMaxHitPointsForLevel, hasToughFeat } from '../../../../shared/level-1-hit-points';
+import { isMilestoneCampaign } from '../../../../shared/leveling-mode';
 import { BusinessLogicError, NotFoundError } from '../../lib/errors.js';
 import { hasDraconicBloodlineSubclass } from '../character/character-armor-class.js';
 import { parseClassLevels } from '../spell-slots/spell-slot-mechanics.js';
 
 import type { Character } from '../../../../db/schema/index';
+
+/**
+ * The lock of a hero's spells, which every writer of them takes (CharacterSpellService). It comes
+ * before the hero row: the spell writers take the two in that order, and the other order is a
+ * deadlock.
+ */
+export async function lockHeroSpells(characterId: string): Promise<void> {
+  await db.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${characterId}::text, 0))`);
+}
 
 /**
  * Lock the owner's hero row until the transaction ends. Refuses a hero in an active fight (the
@@ -26,6 +42,8 @@ export async function lockHeroForLevelChange(
   userId: string,
   messages: { inCombat: string; multiclass: string },
 ): Promise<Character> {
+  // A new level and a level choice can both write spells.
+  await lockHeroSpells(characterId);
   const [character] = await db
     .select()
     .from(characters)
@@ -61,6 +79,29 @@ export async function heroInFight(characterId: string): Promise<boolean> {
     )
     .limit(1);
   return row !== undefined;
+}
+
+/**
+ * Whether the hero plays in a campaign that gives levels at milestones: the campaign of its newest
+ * session, or its own when it has no session yet.
+ */
+export async function inMilestoneCampaign(
+  character: Pick<Character, 'id' | 'campaignId'>,
+): Promise<boolean> {
+  const [session] = await db
+    .select({ campaignId: gameSessions.campaignId })
+    .from(gameSessions)
+    .where(and(eq(gameSessions.characterId, character.id), isNotNull(gameSessions.campaignId)))
+    .orderBy(desc(gameSessions.createdAt))
+    .limit(1);
+  const campaignId = session?.campaignId ?? character.campaignId;
+  if (!campaignId) return false;
+  const [campaign] = await db
+    .select({ rulesConfig: campaigns.rulesConfig })
+    .from(campaigns)
+    .where(eq(campaigns.id, campaignId))
+    .limit(1);
+  return isMilestoneCampaign(campaign?.rulesConfig);
 }
 
 /** The hero's formula maximum hit points at a level and a Constitution score. */

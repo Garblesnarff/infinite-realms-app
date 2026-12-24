@@ -3,7 +3,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { db } from '../../../../db/client';
 import { NotFoundError } from '../../lib/errors.js';
+import { ClassFeaturesService } from '../class-features-service.js';
 import { ProgressionService } from '../progression-service.js';
+import { SpellSlotDataAccess } from '../spell-slots/spell-slot-data-access.js';
 
 // Helper to create a chainable mock
 const createMockChain = (initialValue: any = []) => {
@@ -13,6 +15,7 @@ const createMockChain = (initialValue: any = []) => {
     leftJoin: vi.fn(() => mock),
     where: vi.fn(() => mock),
     limit: vi.fn(() => mock),
+    for: vi.fn(() => mock),
     orderBy: vi.fn(() => mock),
     groupBy: vi.fn(() => mock),
     returning: vi.fn(() => Promise.resolve(initialValue)),
@@ -30,7 +33,7 @@ const createMockChain = (initialValue: any = []) => {
 
 // Mock the db client
 vi.mock('../../../../db/client', () => {
-  const mockDb = {
+  const mockDb: any = {
     query: {
       characters: {
         findFirst: vi.fn(),
@@ -44,6 +47,7 @@ vi.mock('../../../../db/client', () => {
     update: vi.fn(),
     delete: vi.fn(),
     execute: vi.fn(),
+    transaction: vi.fn((work: (tx: unknown) => unknown) => work(mockDb)),
   };
   return { db: mockDb };
 });
@@ -52,7 +56,7 @@ vi.mock('../../../../db/client', () => {
 vi.mock('drizzle-orm', async () => {
   const actual = await vi.importActual('drizzle-orm');
   return {
-    ...actual as any,
+    ...(actual as any),
   };
 });
 
@@ -81,8 +85,9 @@ describe('ProgressionService Security', () => {
         return mock;
       });
 
-      await expect(ProgressionService.initializeProgression(mockCharacterId, mockUserId))
-        .rejects.toThrow(NotFoundError);
+      await expect(
+        ProgressionService.initializeProgression(mockCharacterId, mockUserId),
+      ).rejects.toThrow(NotFoundError);
     });
 
     it('should succeed if character is owned by user', async () => {
@@ -107,25 +112,28 @@ describe('ProgressionService Security', () => {
     it('should throw Error if progression update fails (e.g. unauthorized)', async () => {
       // Mock progression lookup
       (db.select as any).mockImplementation(() =>
-        createMockChain([{ progression: { currentLevel: 1, totalXp: 0, currentXp: 0 } }])
+        createMockChain([{ progression: { currentLevel: 1, totalXp: 0, currentXp: 0 } }]),
       );
 
       // Mock update returning empty array (unauthorized or not found)
       (db.update as any).mockImplementation(() => createMockChain([]));
 
-      await expect(ProgressionService.awardXP(mockCharacterId, 100, 'combat', mockUserId))
-        .rejects.toThrow();
+      await expect(
+        ProgressionService.awardXP(mockCharacterId, 100, 'combat', mockUserId),
+      ).rejects.toThrow();
     });
 
     it('should succeed if character is owned and progression exists', async () => {
       // Mock progression lookup
       (db.select as any).mockImplementation(() =>
-        createMockChain([{ progression: { currentLevel: 1, totalXp: 0, currentXp: 0 } }])
+        createMockChain([{ progression: { currentLevel: 1, totalXp: 0, currentXp: 0 } }]),
       );
 
       // Mock update returning updated row
       (db.update as any).mockImplementationOnce(() =>
-        createMockChain([{ characterId: mockCharacterId, currentLevel: 1, totalXp: 100, currentXp: 100 }])
+        createMockChain([
+          { characterId: mockCharacterId, currentLevel: 1, totalXp: 100, currentXp: 100 },
+        ]),
       );
 
       const result = await ProgressionService.awardXP(mockCharacterId, 100, 'combat', mockUserId);
@@ -136,26 +144,33 @@ describe('ProgressionService Security', () => {
 
   describe('setLevel', () => {
     it('should throw NotFoundError if user does not own character', async () => {
-      // Mock current progression lookup
-      (db.select as any).mockImplementation(() =>
-        createMockChain([{ progression: { currentLevel: 1, totalXp: 0 } }])
+      // The locked, owner-filtered read finds no hero.
+      (db.select as any).mockImplementation(() => createMockChain([]));
+
+      await expect(ProgressionService.setLevel(mockCharacterId, 5, mockUserId)).rejects.toThrow(
+        NotFoundError,
       );
-
-      // Mock updates returning 0 rows (unauthorized)
-      (db.update as any).mockImplementation(() => createMockChain([]));
-
-      await expect(ProgressionService.setLevel(mockCharacterId, 5, mockUserId))
-        .rejects.toThrow(NotFoundError);
+      expect(db.update).not.toHaveBeenCalled();
     });
 
     it('should succeed if character is owned', async () => {
-      // Mock current progression lookup
-      (db.select as any).mockImplementation(() =>
-        createMockChain([{ progression: { currentLevel: 1, totalXp: 0 } }])
-      );
+      // The reads in order: the locked hero, no active fight, the stats. The rest find nothing.
+      (db.select as any)
+        .mockImplementationOnce(() =>
+          createMockChain([
+            { id: mockCharacterId, class: 'Fighter', level: 1, experiencePoints: 0 },
+          ]),
+        )
+        .mockImplementationOnce(() => createMockChain([]))
+        .mockImplementationOnce(() => createMockChain([{ constitution: 14 }]));
+      (db.query.levelProgression.findFirst as any).mockResolvedValue({ currentLevel: 1 });
+      vi.spyOn(SpellSlotDataAccess, 'syncSpellSlotTotals').mockResolvedValue(undefined as any);
+      vi.spyOn(ClassFeaturesService, 'grantFeaturesForLevel').mockResolvedValue([]);
 
       // Mock updates returning 1 row
-      (db.update as any).mockImplementation(() => createMockChain([{ characterId: mockCharacterId }]));
+      (db.update as any).mockImplementation(() =>
+        createMockChain([{ characterId: mockCharacterId }]),
+      );
 
       const result = await ProgressionService.setLevel(mockCharacterId, 5, mockUserId);
       expect(result.newLevel).toBe(5);

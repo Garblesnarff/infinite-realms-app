@@ -13,7 +13,7 @@ import { eq, and, asc, exists, lte, or, sql } from 'drizzle-orm';
 import { grantAlwaysPreparedSubclassSpells } from './character/always-prepared-spell-grant.js';
 import { recomputeStoredArmorClass } from './character/character-armor-class.js';
 import { ClassFeaturesService } from './class-features-service.js';
-import { heroMaxHitPoints } from './progression/level-change.js';
+import { heroMaxHitPoints, lockHeroSpells } from './progression/level-change.js';
 import { classLevelOf } from './progression/limited-feature-uses.js';
 import { SpellSlotDataAccess } from './spell-slots/spell-slot-data-access.js';
 import { parseClassLevels } from './spell-slots/spell-slot-mechanics.js';
@@ -72,6 +72,7 @@ export class SubclassService {
     input: SetSubclassInput & { userId: string },
   ): Promise<SetSubclassResult> {
     const { characterId, className, subclassName, userId } = input;
+    await lockHeroSpells(characterId);
     const [character] = await db
       .select()
       .from(characters)

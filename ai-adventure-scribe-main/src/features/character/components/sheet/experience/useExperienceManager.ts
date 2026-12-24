@@ -3,7 +3,9 @@ import { useState } from 'react';
 import type { Character, CharacterSheetUpdateFn } from '@/types/character';
 
 import { getLevelFromExperience, getExperienceForLevel } from '@/data/levelProgression';
+import { useHeroChanged } from '@/features/character/hooks/use-hero-changed';
 import { useToast } from '@/hooks/use-toast';
+import { userDataApi } from '@/services/user-data-api';
 
 interface UseExperienceManagerProps {
   character: Character;
@@ -23,6 +25,8 @@ export const useExperienceManager = ({ character, onUpdate }: UseExperienceManag
   const [experienceAmount, setExperienceAmount] = useState<number>(0);
   const [experienceSource, setExperienceSource] = useState<string>('');
   const [showHistory, setShowHistory] = useState(false);
+  const [settingLevel, setSettingLevel] = useState(false);
+  const heroChanged = useHeroChanged(character.id ?? '');
 
   const currentExperience = character?.experience || 0;
   const currentLevel = character?.level || 1;
@@ -86,26 +90,18 @@ export const useExperienceManager = ({ character, onUpdate }: UseExperienceManag
     }
 
     const newExperience = currentExperience + experienceAmount;
-    // #2701: awards never reduce the level — a character stored above its
-    // XP-derived level (manual set, migration) keeps it.
-    const newLevel = Math.max(currentLevel, getLevelFromExperience(newExperience));
-
-    // #2701: persist the level together with XP — the toast announces the
-    // level-up, so the DB must reflect it.
-    const saved = await onUpdate({
-      ...character,
-      experience: newExperience,
-      level: newLevel,
-    });
+    // #2232: XP only. The Level Up button gives the level, with its hit points and features.
+    const reachedLevel = getLevelFromExperience(newExperience);
+    const saved = await onUpdate({ ...character, experience: newExperience });
     if (!saved) {
       // The persistence layer already toasted the failure.
       return;
     }
 
-    if (newLevel > currentLevel) {
+    if (reachedLevel > currentLevel) {
       toast({
         title: 'Level Up Available!',
-        description: `You have enough experience for level ${newLevel}. Visit the advancement section to level up.`,
+        description: `You have enough experience for level ${reachedLevel}. Visit the advancement section to level up.`,
       });
     } else {
       toast({
@@ -139,14 +135,7 @@ export const useExperienceManager = ({ character, onUpdate }: UseExperienceManag
     const newExperience = Math.max(0, currentExperience - experienceAmount);
     // #2701: XP removal never demotes — 5e has no level loss on XP drain.
     // Level changes only via explicit setToLevel.
-    const newLevel = Math.max(currentLevel, getLevelFromExperience(newExperience));
-
-    // #2701: keep level in sync when XP drops across a threshold too.
-    const saved = await onUpdate({
-      ...character,
-      experience: newExperience,
-      level: newLevel,
-    });
+    const saved = await onUpdate({ ...character, experience: newExperience });
     if (!saved) {
       // The persistence layer already toasted the failure.
       return;
@@ -161,24 +150,27 @@ export const useExperienceManager = ({ character, onUpdate }: UseExperienceManag
     setExperienceSource('');
   };
 
+  /** #2232: the server gives everything the level gives, or takes it back for a lower one. */
   const setToLevel = async (targetLevel: number) => {
-    const requiredXP = getExperienceForLevel(targetLevel);
-
-    // #2701: the level is part of the update, not just implied by the XP.
-    const saved = await onUpdate({
-      ...character,
-      experience: requiredXP,
-      level: targetLevel,
-    });
-    if (!saved) {
-      // The persistence layer already toasted the failure.
-      return;
+    if (!character.id || settingLevel) return;
+    setSettingLevel(true);
+    try {
+      const { newLevel, hitPointsGained } = await userDataApi.setLevel(character.id, targetLevel);
+      heroChanged();
+      const hitPoints = hitPointsGained < 0 ? `${hitPointsGained}` : `+${hitPointsGained}`;
+      toast({
+        title: 'Level Set',
+        description: `Your hero is now Level ${newLevel}. Hit points: ${hitPoints}.`,
+      });
+    } catch (failure) {
+      toast({
+        title: 'The level did not change',
+        description: failure instanceof Error ? failure.message : 'Try again.',
+        variant: 'destructive',
+      });
+    } finally {
+      setSettingLevel(false);
     }
-
-    toast({
-      title: 'Experience Set',
-      description: `Set experience to ${requiredXP.toLocaleString()} XP (Level ${targetLevel}).`,
-    });
   };
 
   return {
@@ -200,5 +192,6 @@ export const useExperienceManager = ({ character, onUpdate }: UseExperienceManag
     awardExperience,
     removeExperience,
     setToLevel,
+    settingLevel,
   };
 };

@@ -826,6 +826,15 @@ export const userDataApi = {
       method: 'POST',
       body: JSON.stringify({}),
     }),
+  /** #2232: put the hero at a level, with everything the level gives (SET_LEVEL_BODY). */
+  setLevel: (
+    characterId: string,
+    level: number,
+  ): Promise<{ oldLevel: number; newLevel: number; hitPointsGained: number }> =>
+    request(`/v1/characters/${encodeURIComponent(characterId)}/level`, {
+      method: 'POST',
+      body: JSON.stringify({ level }),
+    }),
   /** #2232: the choices the hero's levels give and that are not made yet. */
   levelChoices: (characterId: string): Promise<LevelChoices> =>
     request(`/v1/characters/${encodeURIComponent(characterId)}/level-choices`),
