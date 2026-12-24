@@ -21,6 +21,7 @@ import { useCharacter } from '@/contexts/CharacterContext';
 import { useGame } from '@/contexts/GameContext';
 import { useMemoryContext } from '@/contexts/MemoryContext';
 import { useMessageContext } from '@/contexts/MessageContext';
+import { useDecidedTurn } from '@/features/game-session/hooks/use-engine-deciding';
 import {
   INITIAL_COMBAT_TURN_UI_STATE,
   logCombatTurnUiState,
@@ -62,6 +63,7 @@ import {
 import { settlePendingSpellTargetSave } from '@/services/combat/spell-target-save-bridge';
 import { buildCombatEntryPlayer } from '@/services/combat/structured-combat-payload';
 import {
+  heldUntoldTurn,
   holdUntoldTurn,
   untoldTurnFor,
   untoldTurnLines,
@@ -300,6 +302,7 @@ export const useMessageHandlerLogic = ({
   const [isReconnecting, setIsReconnecting] = React.useState(false);
   const [isStillThinking, setIsStillThinking] = React.useState(false);
   const [attackWaitLabel, setAttackWaitLabel] = React.useState<string | null>(null);
+  const decidedTurn = useDecidedTurn();
   React.useEffect(() => {
     const onSeated = (): void => setAttackWaitLabel(null);
     window.addEventListener('combat-entry-seated', onSeated);
@@ -737,7 +740,9 @@ export const useMessageHandlerLogic = ({
       settlePendingCombatEntryConfirmation(false);
       settlePendingSpellTargetSave('cancel');
       // #2178: a dying hero's save is not this turn's to settle; it opened beside it.
-      if (!keepsOpenRoll && !hasPendingDeathSaveRoll()) settlePendingPlayerRoll({ d20: null });
+      // Nor is a roll that is open once the engine is done with this turn: the bar opened it.
+      if (!keepsOpenRoll && !hasPendingDeathSaveRoll() && !heldUntoldTurn())
+        settlePendingPlayerRoll({ d20: null });
     };
     const clearTurnTimers = (): void => {
       if (stillThinkingTimer) clearTimeout(stillThinkingTimer);
@@ -1835,7 +1840,8 @@ export const useMessageHandlerLogic = ({
     isProcessing,
     isReconnecting: isProcessing && isReconnecting,
     isStillThinking,
-    attackWaitLabel,
+    // #2178: "Resolving your attack…" is not true any more once the engine has decided it.
+    attackWaitLabel: decidedTurn ? null : attackWaitLabel,
     sendError,
     timedOutWithPendingEntry,
     retrySendMessage,

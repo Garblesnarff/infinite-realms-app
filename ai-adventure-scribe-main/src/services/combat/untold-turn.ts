@@ -27,10 +27,21 @@ export interface UntoldTurn {
 }
 
 let held: UntoldTurn | null = null;
+const listeners = new Set<() => void>();
 
 /** Held from the moment the engine is done, because a timed-out turn never sees the failure. */
 export function holdUntoldTurn(turn: UntoldTurn | null): void {
   held = turn;
+  listeners.forEach((listener) => listener());
+}
+
+export const heldUntoldTurn = (): UntoldTurn | null => held;
+
+export function subscribeUntoldTurn(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 export function untoldTurnFor(sessionId: string): UntoldTurn | null {
