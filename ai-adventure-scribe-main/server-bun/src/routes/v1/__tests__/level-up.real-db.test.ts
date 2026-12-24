@@ -38,6 +38,7 @@ import {
 import {
   ABILITY_SCORE_CHOICE_BODY,
   HUNTERS_PREY_CHOICE_BODY,
+  INVOCATION_CHOICE_BODY,
   SPELL_CHOICE_BODY,
   SUBCLASS_CHOICE_BODY,
 } from '../../../../../shared/test-fixtures/level-choice';
@@ -1006,6 +1007,76 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     expect((await choose(id, body)).status).toBe(200);
     expect(await picks()).toEqual([{ option: 'colossus-slayer' }]);
     expect((await choose(id, body)).status).toBe(422);
+  });
+
+  const setCantrips = (id: string, cantrips: string) =>
+    db.update(characters).set({ cantrips }).where(eq(characters.id, id));
+  const invocationsOwed = async (id: string) =>
+    ((await (await get(choicesPath(id))).json()) as LevelChoices).owed.find(
+      ({ kind }) => kind === 'invocations',
+    );
+
+  it('a Warlock owes the invocations that the game has, from level 2, and learns one once', async () => {
+    const { id } = await createHero('Warlock', 1);
+    await setCantrips(id, 'eldritch-blast,chill-touch');
+    expect(await invocationsOwed(id)).toBeUndefined();
+    expect((await choose(id, INVOCATION_CHOICE_BODY)).status).toBe(422);
+    await levelTo(id, 2);
+    expect(await invocationsOwed(id)).toEqual({
+      kind: 'invocations',
+      level: 2,
+      count: 1,
+      waiting: 1,
+    });
+    const replies = await Promise.all([
+      choose(id, INVOCATION_CHOICE_BODY),
+      choose(id, INVOCATION_CHOICE_BODY),
+    ]);
+    expect(replies.map((reply) => reply.status).sort()).toEqual([200, 422]);
+    expect(await invocationsOwed(id)).toBeUndefined();
+    expect((await preyRows(id)).map((row) => [row.classLevel, row.kind, row.choice])).toEqual([
+      [2, 'invocations', { options: ['agonizing-blast'] }],
+    ]);
+    expect(await sheetPicks(id)).toEqual({ 'Eldritch Invocations': ['Agonizing Blast'] });
+    await levelTo(id, 5);
+    expect(await invocationsOwed(id)).toBeUndefined();
+  });
+
+  it('a Fiend of level 7 has four open picks, and one without Eldritch Blast is not asked', async () => {
+    const { id } = await createHero('Warlock', 7, 'The Fiend');
+    await setCantrips(id, 'chill-touch');
+    expect(await invocationsOwed(id)).toBeUndefined();
+    expect((await choose(id, INVOCATION_CHOICE_BODY)).status).toBe(422);
+    await setCantrips(id, 'Eldritch Blast');
+    expect(await invocationsOwed(id)).toMatchObject({ level: 2, count: 1, waiting: 3 });
+    const { id: fighter } = await createHero('Fighter', 5, 'Champion');
+    await setCantrips(fighter, 'eldritch-blast');
+    expect(await invocationsOwed(fighter)).toBeUndefined();
+    expect((await choose(fighter, INVOCATION_CHOICE_BODY)).status).toBe(422);
+  });
+
+  it('refuses an invocation that is not built, two of one, and another player', async () => {
+    const { id } = await createHero('Warlock', 5);
+    await setCantrips(id, 'eldritch-blast');
+    const body = INVOCATION_CHOICE_BODY;
+    for (const bad of [
+      { ...body, options: ['devils-sight'] },
+      { ...body, options: ['agonizing-blast', 'agonizing-blast'] },
+      { ...body, options: ['agonizing-blast', 'repelling-blast'] },
+      { ...body, options: ['Agonizing Blast'] },
+      { ...body, options: ['x'.repeat(5000)] },
+      { ...body, options: [] },
+      { ...body, options: 'agonizing-blast' },
+      { ...body, level: 5 },
+    ]) {
+      expect((await choose(id, bad)).status, JSON.stringify(bad).slice(0, 80)).toBe(422);
+    }
+    const owner = userId;
+    userId = testId('someone-else');
+    expect((await choose(id, body)).status).toBe(404);
+    userId = owner;
+    expect((await preyRows(id)).filter((row) => row.kind === 'invocations')).toEqual([]);
+    expect((await choose(id, body)).status).toBe(200);
   });
 
   it('a wizard writes two spells in the book at level 2, one at a time or both', async () => {

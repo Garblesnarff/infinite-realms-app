@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ABILITY_SCORE_CHOICE_BODY,
   HUNTERS_PREY_CHOICE_BODY,
+  INVOCATION_CHOICE_BODY,
   SPELL_CHOICE_BODY,
   SUBCLASS_CHOICE_BODY,
 } from '../../../../../shared/test-fixtures/level-choice';
@@ -148,6 +149,31 @@ describe('LevelChoices (#2232)', () => {
     pick(/^Choose Colossus Slayer$/);
     expect(await screen.findByText("Your Hunter's Prey is now Colossus Slayer.")).toBeVisible();
     expect(JSON.parse(posts()[0][1].body as string)).toEqual(HUNTERS_PREY_CHOICE_BODY);
+  });
+
+  it('offers the invocation that the game has, names the others, and sends the exact body', async () => {
+    let answer: LevelChoicesData = {
+      owed: [{ kind: 'invocations', level: 2, count: 1, waiting: 1 }],
+    };
+    fetchSpy.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method !== 'POST') return reply(answer);
+      answer = { owed: [] };
+      return reply({ raised: {}, hitPointsGained: 0, owed: [] });
+    });
+    render(<LevelChoices characterId="char-1" />);
+    expect(await screen.findByText('Level 2 choice: learn an Eldritch Invocation')).toBeVisible();
+    await open();
+    expect(screen.getByText(/The rules give you 2 picks now.*Your other pick waits/)).toBeVisible();
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+    expect(screen.getByText('31 invocations are not in the game yet')).toBeVisible();
+    expect(
+      screen.getByText('Lifedrinker (needs Warlock level 12 and Pact of the Blade)'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pick an invocation first' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Agonizing Blast/ }));
+    pick(/^Learn Agonizing Blast$/);
+    expect(await screen.findByText('You learned Agonizing Blast.')).toBeVisible();
+    expect(JSON.parse(posts()[0][1].body as string)).toEqual(INVOCATION_CHOICE_BODY);
   });
 
   it('tells a hero with an unbuilt pick that it can change one time', async () => {

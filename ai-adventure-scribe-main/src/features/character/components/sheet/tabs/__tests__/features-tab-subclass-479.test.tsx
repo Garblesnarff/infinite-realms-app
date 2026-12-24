@@ -79,10 +79,15 @@ describe('FeaturesTab subclass features (#479)', () => {
   it('names the pick inside a feature (#2261)', async () => {
     vi.mocked(getCharacterClassFeatures).mockResolvedValue({
       ...subclassResponse,
-      picks: { 'Improved Critical': ['Colossus Slayer'] },
+      picks: {
+        'Improved Critical': ['Colossus Slayer'],
+        'Eldritch Invocations': ['Agonizing Blast'],
+      },
     });
     renderTab(buildCharacter());
     expect(await screen.findByText('Improved Critical: Colossus Slayer')).toBeInTheDocument();
+    expect(screen.getByText('Agonizing Blast')).toBeInTheDocument();
+    expect(screen.queryByText('Armor of Shadows')).not.toBeInTheDocument();
   });
 
   it('still renders the other features when the subclass call fails', async () => {

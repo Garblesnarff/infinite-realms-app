@@ -24,3 +24,10 @@ export const HUNTERS_PREY_CHOICE_BODY = {
   level: 3,
   option: 'colossus-slayer',
 } as const;
+
+/** #2261: a Warlock who knows Eldritch Blast learns the one invocation that the game has. */
+export const INVOCATION_CHOICE_BODY = {
+  kind: 'invocations',
+  level: 2,
+  options: ['agonizing-blast'],
+} as const;

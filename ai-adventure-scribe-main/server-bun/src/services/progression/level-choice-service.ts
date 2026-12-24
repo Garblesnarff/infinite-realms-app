@@ -14,7 +14,7 @@ import {
   inMilestoneCampaign,
   lockHeroForLevelChange,
 } from './level-change.js';
-import { countClassSpells, learnSpells, spellOffer } from './spell-choice.js';
+import { countClassSpells, knowsEldritchBlast, learnSpells, spellOffer } from './spell-choice.js';
 import { db } from '../../../../db/client';
 import {
   characterLevelChoices,
@@ -24,6 +24,7 @@ import {
 } from '../../../../db/schema/index';
 import { transactionContext } from '../../../../db/transaction-context';
 import { hasSubclassFeatureChoice } from '../../../../shared/class-feature-choices';
+import { invocationRefusal, type InvocationHero } from '../../../../shared/eldritch-invocations';
 import { huntersPreyOption } from '../../../../shared/hunters-prey';
 import {
   abilityScoreIncreaseError,
@@ -40,6 +41,7 @@ import {
 import { findSrdClass } from '../../../../shared/srd-class-data';
 import { BusinessLogicError, NotFoundError } from '../../lib/errors.js';
 import { recomputeStoredArmorClass } from '../character/character-armor-class.js';
+import { invocationsOf } from '../character/eldritch-invocations.js';
 import { huntersPreyOf } from '../character/hunters-prey.js';
 import { parseClassLevels } from '../spell-slots/spell-slot-mechanics.js';
 import { SubclassService } from '../subclass-service.js';
@@ -74,6 +76,11 @@ export async function recordStartingAbilityScoreLevels(
   if (rows.length > 0) await tx.insert(characterLevelChoices).values(rows).onConflictDoNothing();
 }
 
+const invocationHero = async (character: Character): Promise<InvocationHero> => ({
+  ...(await invocationsOf(character.id)),
+  knowsEldritchBlast: await knowsEldritchBlast(character),
+});
+
 async function owedChoicesOf(character: Character): Promise<OwedLevelChoice[]> {
   // A hero with two classes levels on the Advancement tab, which has no choices yet.
   if (parseClassLevels(character.classLevels).length > 1) return [];
@@ -101,6 +108,7 @@ async function owedChoicesOf(character: Character): Promise<OwedLevelChoice[]> {
     abilityScoreLevelsDone: done.map((row) => row.level),
     subclassName: subclass?.name,
     ...(className === 'Ranger' ? { hunter: await huntersPreyOf(character.id) } : {}),
+    ...(className === 'Warlock' ? { warlock: await invocationHero(character) } : {}),
     spellsHeld: await countClassSpells(character, className),
   });
 }
@@ -215,6 +223,12 @@ export class LevelChoiceService {
           result = await this.raiseAbilityScores(character, choice);
         } else if (choice.kind === 'hunters-prey') {
           await this.takeHuntersPrey(character.id, choice);
+        } else if (choice.kind === 'invocations') {
+          await this.learnInvocations(
+            character,
+            choice.options,
+            'count' in entry ? entry.count : 0,
+          );
         } else {
           const className = findSrdClass(character.class)?.name ?? '';
           const count = 'count' in entry ? entry.count : 0;
@@ -263,11 +277,41 @@ export class LevelChoiceService {
         reason: 'not_allowed',
       });
     }
-    const row = { choice: { option: picked.id } };
     // A row can be there: a pick that the game did not have.
+    await this.storePick({
+      characterId,
+      className: 'Ranger',
+      classLevel: level,
+      kind: 'hunters-prey',
+      choice: { option: picked.id },
+    });
+  }
+
+  private static async learnInvocations(
+    character: Character,
+    options: readonly string[],
+    owedCount: number,
+  ): Promise<void> {
+    const hero = await invocationHero(character);
+    const refusal =
+      (new Set(options).size !== options.length && 'The same invocation is there two times') ||
+      (options.length > owedCount && `This hero can learn only ${owedCount} more`) ||
+      options.map((id) => invocationRefusal(id, hero)).find((reason) => reason !== null);
+    if (refusal) throw new BusinessLogicError(refusal, { reason: 'not_allowed' });
+    await this.storePick({
+      characterId: character.id,
+      className: 'Warlock',
+      // One row holds them all, at the level that gives the first ones.
+      classLevel: 2,
+      kind: 'invocations',
+      choice: { options: [...hero.held, ...options] },
+    });
+  }
+
+  private static async storePick(row: typeof characterLevelChoices.$inferInsert): Promise<void> {
     await db
       .insert(characterLevelChoices)
-      .values({ characterId, className: 'Ranger', classLevel: level, kind: 'hunters-prey', ...row })
+      .values(row)
       .onConflictDoUpdate({
         target: [
           characterLevelChoices.characterId,
@@ -275,7 +319,7 @@ export class LevelChoiceService {
           characterLevelChoices.classLevel,
           characterLevelChoices.kind,
         ],
-        set: row,
+        set: { choice: row.choice },
       });
   }
 

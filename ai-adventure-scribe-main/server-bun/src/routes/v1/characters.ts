@@ -1188,6 +1188,11 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
           ]),
         }),
         t.Object({
+          kind: t.Literal('invocations'),
+          level: t.Integer(),
+          options: t.Array(t.String({ maxLength: 64 }), { minItems: 1, maxItems: 8 }),
+        }),
+        t.Object({
           kind: t.Literal('ability-score'),
           level: t.Integer(),
           increases: t.Partial(

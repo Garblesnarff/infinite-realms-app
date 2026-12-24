@@ -1,3 +1,4 @@
+import { owedInvocations, type InvocationHero } from './eldritch-invocations';
 import { HUNTERS_PREY_LEVEL, owesHuntersPrey, type HuntersPreyId } from './hunters-prey';
 import { racialSpellsOf } from './racial-spells';
 import {
@@ -58,6 +59,8 @@ export type OwedLevelChoice =
   | { kind: 'ability-score'; level: number }
   /** #2261. `held` is a pick that the game does not have, which the hero can change one time. */
   | { kind: 'hunters-prey'; level: number; held?: HuntersPreyId }
+  /** #2261. `waiting` more picks stay open until the game has more invocations. */
+  | { kind: 'invocations'; level: number; count: number; waiting: number }
   /** `count` more to learn at the hero's level; `level` is the first level that gave one of them. */
   | { kind: 'cantrips' | 'spells'; level: number; count: number };
 
@@ -75,6 +78,8 @@ export function owedLevelChoices(hero: {
   subclassName?: string | null;
   /** The hero's level as a Hunter and the pick it made. Absent for a class that has none. */
   hunter?: { hunterLevel: number; held: HuntersPreyId | null };
+  /** What the invocations need. Absent for a class that has none. */
+  warlock?: InvocationHero;
   /** Class spells the hero has. Absent for a hero whose spells this cannot count. */
   spellsHeld?: { cantrips: number; spells: number };
 }): OwedLevelChoice[] {
@@ -89,6 +94,8 @@ export function owedLevelChoices(hero: {
     const { held } = hero.hunter;
     owed.push({ kind: 'hunters-prey', level: HUNTERS_PREY_LEVEL, ...(held ? { held } : {}) });
   }
+  const invocations = hero.warlock && owedInvocations(hero.warlock);
+  if (invocations) owed.push({ kind: 'invocations', ...invocations });
   for (const level of abilityScoreLevels(name)) {
     if (level <= hero.level && !hero.abilityScoreLevelsDone.includes(level)) {
       owed.push({ kind: 'ability-score', level });
@@ -198,6 +205,7 @@ export type LevelChoice =
   | { kind: 'subclass'; level: number; subclassName: string }
   | { kind: 'ability-score'; level: number; increases: AbilityScoreIncreases }
   | { kind: 'hunters-prey'; level: number; option: HuntersPreyId }
+  | { kind: 'invocations'; level: number; options: string[] }
   /** Some or all of the owed ones. The rest stay owed. */
   | { kind: 'cantrips' | 'spells'; level: number; spellIds: string[] };
 

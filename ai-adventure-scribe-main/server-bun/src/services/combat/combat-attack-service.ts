@@ -2048,6 +2048,16 @@ export class CombatAttackService {
       const damageType = spell.damageType as DamageType | undefined;
       const effectiveSlotLevel = Math.max(spell.level, slotLevel || spell.level);
       const damageProfile = spellDamageProfile(spell.id, rawDamageDice, effectiveSlotLevel);
+      // #2261: Agonizing Blast, added to each hit below. Lazy, like the subclass level.
+      const blasterId = spell.id === 'eldritch-blast' ? casterData.participant.characterId : null;
+      const agonizing = blasterId ? await import('./agonizing-blast.js') : null;
+      const agonizingBonus =
+        agonizing && blasterId
+          ? await agonizing.agonizingBlastFor(
+              blasterId,
+              this.abilityModifier(casterProfile.scores.cha),
+            )
+          : 0;
       const healing = this.healingDice(spell.id, effectiveSlotLevel);
 
       const results: AttackResult[] = [];
@@ -2386,6 +2396,7 @@ export class CombatAttackService {
 
             const damageCalc = calculateDamage({
               ...damageProfile,
+              damageBonus: damageProfile.damageBonus + agonizingBonus,
               ...empowered,
               damageType,
               isCritical: spellIsCrit,
@@ -2403,6 +2414,11 @@ export class CombatAttackService {
             );
             const hexDamage = hex?.damage ?? 0;
             const totalDamage = damageCalc.finalDamage + hexDamage;
+            const damageParts = agonizing?.agonizingBlastParts(
+              damageCalc,
+              agonizingBonus,
+              hexDamage,
+            );
 
             // Apply damage to target HP
             try {
@@ -2443,6 +2459,7 @@ export class CombatAttackService {
                   totalDamage,
                   hpResult.damageDealt,
                 ),
+                ...(damageParts ? { damageParts } : {}),
                 damageBeforeResistances: damageCalc.damageBeforeResistances,
                 effectiveResistance: damageCalc.effectiveResistance,
                 effectiveVulnerability: damageCalc.effectiveVulnerability,

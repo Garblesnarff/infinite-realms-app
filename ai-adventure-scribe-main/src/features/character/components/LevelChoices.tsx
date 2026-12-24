@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { AbilityScorePicker } from './AbilityScorePicker';
 import { HuntersPreyPicker } from './HuntersPreyPicker';
+import { InvocationPicker } from './InvocationPicker';
 import { SpellPicker } from './SpellPicker';
 import { SubclassPicker } from './SubclassPicker';
 import { useHeroChanged } from '../hooks/use-hero-changed';
@@ -19,6 +20,11 @@ const headline = (entry: OwedLevelChoice): string => {
   if (entry.kind === 'subclass') return 'choose your subclass';
   if (entry.kind === 'ability-score') return 'raise your ability scores';
   if (entry.kind === 'hunters-prey') return "choose your Hunter's Prey";
+  if (entry.kind === 'invocations') {
+    return entry.count === 1
+      ? 'learn an Eldritch Invocation'
+      : `learn ${entry.count} Eldritch Invocations`;
+  }
   const noun = entry.kind === 'cantrips' ? 'cantrip' : 'spell';
   return entry.count === 1 ? `learn a new ${noun}` : `learn ${entry.count} new ${noun}s`;
 };
@@ -131,6 +137,10 @@ export const LevelChoices: React.FC<{
     }
     if (entry.kind === 'hunters-prey') {
       return <HuntersPreyPicker key={key} {...form} held={entry.held} />;
+    }
+    if (entry.kind === 'invocations') {
+      const { count, waiting } = entry;
+      return <InvocationPicker key={`${key}-${count}`} {...form} count={count} waiting={waiting} />;
     }
     if (entry.kind !== 'ability-score') {
       const offer = choices?.[entry.kind];

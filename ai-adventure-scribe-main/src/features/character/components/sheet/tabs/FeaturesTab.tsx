@@ -6,6 +6,7 @@ import { FeatureCategoryCard } from './FeatureCategoryCard';
 import { FeaturesProficienciesCard } from './FeaturesProficienciesCard';
 import { SlotRecoveryPanel } from './SlotRecoveryPanel';
 import { VariableSpendPanel } from './VariableSpendPanel';
+import { ELDRITCH_INVOCATIONS, INVOCATIONS } from '../../../../../../shared/eldritch-invocations';
 import ClassFeatureTracker from '../sections/ClassFeatureTracker';
 import FightingStylesDisplay from '../sections/FightingStylesDisplay';
 
@@ -72,6 +73,9 @@ const FeaturesTab: React.FC<FeaturesTabProps> = ({ character, onUpdate, onServer
       },
     ];
   });
+  const invocations = INVOCATIONS.filter(({ name }) =>
+    classFeatures?.picks?.[ELDRITCH_INVOCATIONS]?.includes(name),
+  ).map(({ name, line }) => ({ name, description: line ?? 'Not in the game yet.' }));
   const features: Feature[] = [
     ...racialTraits.map((trait) => ({
       name: trait,
@@ -166,6 +170,15 @@ const FeaturesTab: React.FC<FeaturesTabProps> = ({ character, onUpdate, onServer
         badgeColorClass={getSourceColor('class')}
         features={subclassFeatures}
         badgeLabel={() => character.class?.name ?? 'Subclass'}
+      />
+
+      <FeatureCategoryCard
+        title={ELDRITCH_INVOCATIONS}
+        icon={<Zap className="w-5 h-5 text-infinite-teal" />}
+        borderColorClass="border-infinite-teal"
+        badgeColorClass={getSourceColor('class')}
+        features={invocations}
+        badgeLabel={() => 'Warlock'}
       />
 
       {/* Racial Traits */}
