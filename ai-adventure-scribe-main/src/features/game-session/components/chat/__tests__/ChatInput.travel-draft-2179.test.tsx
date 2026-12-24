@@ -50,6 +50,20 @@ describe('a travel draft (#2179)', () => {
     expect(onSendMessage).not.toHaveBeenCalled();
   });
 
+  it('does not send a draft that waited, when the composer is mounted again', async () => {
+    const onSendMessage = vi.fn().mockResolvedValue(undefined);
+    const tree = (mount: number, disabled: boolean): ReactElement => (
+      <ComposerDraftProvider>
+        <Travel />
+        <ChatInput key={mount} onSendMessage={onSendMessage} isDisabled={disabled} />
+      </ComposerDraftProvider>
+    );
+    const view = render(tree(1, true));
+    await userEvent.click(screen.getByRole('button', { name: 'Travel' }));
+    view.rerender(tree(2, false));
+    expect(onSendMessage).not.toHaveBeenCalled();
+  });
+
   it('goes under what the player typed while a reply is coming', async () => {
     const { setDisabled } = renderComposer(false);
     await userEvent.type(box(), 'I wave first.');

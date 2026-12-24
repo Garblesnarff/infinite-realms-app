@@ -94,8 +94,9 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
         if (!typed.trim()) return draft.text;
         return typed.endsWith(draft.text) ? typed : `${typed}\n${draft.text}`;
       });
+    // A send request is used one time: a remount must not send a draft that waited in the box.
+    if (draft.send) clearDraft?.();
     if (draft.send && !isDisabled && draft.text.length <= PLAYER_INPUT_MAX_CHARS) {
-      clearDraft?.();
       if (travelInFlightRef.current) return;
       travelInFlightRef.current = true;
       savePendingInput(draft.text);
