@@ -236,7 +236,8 @@ export const useCampaignImageHotLoading = (campaignId: string, createdAt?: strin
     tableName: 'campaigns',
     recordId: campaignId,
     imageField: 'background_image',
-    fallbackImage: '/campaign-background-placeholder.png',
+    // #2137: not campaign-background-placeholder.png. Its art says "LOADING CAMPAIGN..." for ever.
+    fallbackImage: '/card-placeholder.svg',
     createdAt,
   });
 };
