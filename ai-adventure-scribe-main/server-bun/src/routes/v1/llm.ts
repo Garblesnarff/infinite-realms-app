@@ -71,6 +71,7 @@ import {
   type DmResponsePhase,
 } from '../../services/dm/dm-response-schema.js';
 import { recordDmTurnActions } from '../../services/dm/dm-turn-action-registry.js';
+import { logFightProseShadow } from '../../services/dm/fight-prose-shadow.js';
 import { logPlayerVoiceShadow } from '../../services/dm/player-voice-check.js';
 import {
   carryServerEngineLines,
@@ -2625,6 +2626,15 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
             persistedReplyId: dmReplyPersisted ? dmReply?.messageId : undefined,
             narrationGated: dmReply?.narrationGated,
           });
+          if (dmReply?.inCombat === true) {
+            // Awaited: after the response the client resolves its action, and the board has moved on.
+            await logFightProseShadow({
+              envelope,
+              sessionId: dmSessionId,
+              userId,
+              model: result.model,
+            });
+          }
         }
 
         return {
