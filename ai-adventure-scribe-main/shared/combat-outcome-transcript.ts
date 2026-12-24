@@ -114,6 +114,8 @@ export interface CombatEngineResult {
   targetNewHp?: number;
   autoRolled?: boolean;
   spellName?: string;
+  /** What the armed Metamagic option did to this cast, and its price (#2261). */
+  metamagicLine?: string;
   saveAbility?: string;
   saveRoll?: number;
   saveDC?: number;

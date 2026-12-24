@@ -37,6 +37,7 @@ export function calculateDamage(input: DamageCalculationInput): DamageCalculatio
     immunities = [],
     damageRoll,
     adjustDamageDie,
+    adjustDamageDice,
   } = input;
 
   // Check for immunity first
@@ -66,6 +67,7 @@ export function calculateDamage(input: DamageCalculationInput): DamageCalculatio
   } else {
     // Parse dice notation and roll
     faces = rollDamageFaces(damageDice, isCritical, adjustDamageDie);
+    if (adjustDamageDice) faces = adjustDamageDice(faces, Number(damageDice.split(/d/i)[1]));
     baseDamage = sum(faces) + damageBonus;
   }
 

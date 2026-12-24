@@ -47,7 +47,7 @@ const { withoutOwnEngineRow } = (await import(boundaryModule)) as {
 const userId = testId('npc-engine-rows-user');
 const bossUserId = testId('boss-move-user');
 const engineD20Pair = (await import('../../lib/dice.js')).rollD20Pair;
-const rollBossSave = mock((_advantage?: boolean) => 14);
+const rollBossSave = mock((_advantage?: boolean, _disadvantage?: boolean) => 14);
 mock.module('../../lib/dice.js', () => ({
   rollD20: rollBossSave,
   rollD20Pair: () => ({ kept: 14 }),
@@ -1174,15 +1174,15 @@ describeWithDb('Boss Move window through the real database (#728)', () => {
       expect(await claimRage(encounterId, heroId)).not.toBeNull();
       let diceCount = 0;
       rollBossSave.mockClear();
-      rollBossSave.mockImplementationOnce((rollWithAdvantage) => {
-        const dice = engineD20Pair(rollWithAdvantage);
+      rollBossSave.mockImplementationOnce((rollWithAdvantage, disadvantage) => {
+        const dice = engineD20Pair(rollWithAdvantage, disadvantage);
         diceCount = dice.other === undefined ? 1 : 2;
         return dice.kept;
       });
       try {
         setRngSeed(1);
         expect((await windowNow()).lines[0]).toStartWith('Boss Move: Test Burst (Opener)');
-        expect(rollBossSave.mock.calls).toEqual([[advantage]]);
+        expect(rollBossSave.mock.calls).toEqual([[advantage, false]]);
         expect(diceCount).toBe(advantage ? 2 : 1);
       } finally {
         setRngSeed(undefined);

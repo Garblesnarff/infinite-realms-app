@@ -7,6 +7,8 @@ import {
   METAMAGIC_OPTION_LABELS,
 } from '../../../../../../shared/limited-feature-counts';
 import {
+  ENGINE_METAMAGIC_LINES,
+  isEngineMetamagic,
   METAMAGIC_OPTION_IDS,
   metamagicOptionCap,
   type MetamagicOptionId,
@@ -65,14 +67,13 @@ const slotLevels = (spellSlots: Character['spellSlots'], minLevel: number, maxLe
 
 /**
  * The picker options for one variable-cost feature row, or null when the row is not one
- * of the three features (#1233). Divine Smite offers only slot levels the character has
- * slots for; a Metamagic option and a Flexible Casting direction carry their option name
- * or slot level as the use route's `option`.
+ * of these features (#1233). Divine Smite offers only slot levels the character has
+ * slots for; a Flexible Casting direction carries its slot level as the use route's `option`.
+ * Metamagic is not here: the cast pays for it (#2261).
  */
 export const variableSpendOptions = (
   row: CharacterFeatureRow,
   spellSlots: Character['spellSlots'],
-  knownMetamagic?: string[] | null,
 ): SpendOption[] | null => {
   const feature = row.feature;
   if (!feature) return null;
@@ -83,18 +84,6 @@ export const variableSpendOptions = (
       value: String(level),
       label: `${slotOrdinal(level)}-level slot`,
       body: { slotLevel: level },
-    }));
-  }
-
-  if (feature.className.toLowerCase() === 'sorcerer' && name === 'metamagic') {
-    // #1233: only the options the Sorcerer knows. None stored means no list here at all.
-    return (knownMetamagic ?? []).map((option) => ({
-      value: option,
-      label:
-        option === 'twinned'
-          ? `${METAMAGIC_OPTION_LABELS[option]} (spell level SP)`
-          : `${METAMAGIC_OPTION_LABELS[option]} (${METAMAGIC_COSTS[option]} SP)`,
-      body: { option },
     }));
   }
 
@@ -124,7 +113,7 @@ export const variableSpendOptions = (
 };
 
 /**
- * Spend a variable-cost class feature (Divine Smite, Metamagic, Flexible Casting) through
+ * Spend a variable-cost class feature (Divine Smite, Flexible Casting) through
  * the use route, sending the slot level or option the player picked (#1233). The use route
  * is the authority for the spend; this panel only chooses the body.
  */
@@ -154,11 +143,10 @@ export const VariableSpendPanel: React.FC<VariableSpendPanelProps> = ({
   const cap = metamagicOptionCap(sorcererLevel);
 
   const panels = rows.flatMap((row) => {
-    if (isMetamagicRow(row) && noneStored) return [];
-    const options = variableSpendOptions(row, spellSlots, knownMetamagic);
+    const options = variableSpendOptions(row, spellSlots);
     return options ? [{ row, options }] : [];
   });
-  if (panels.length === 0 && !showPicker) return null;
+  if (panels.length === 0 && !metamagicPickerRow) return null;
 
   const togglePick = (option: MetamagicOptionId) =>
     setPicked((current) =>
@@ -199,15 +187,19 @@ export const VariableSpendPanel: React.FC<VariableSpendPanelProps> = ({
           <p className="text-sm text-muted-foreground">
             Pick up to {cap} option{cap === 1 ? '' : 's'}. You can use only the options you know.
           </p>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {METAMAGIC_OPTION_IDS.map((option) => (
               <label key={option} className="flex items-center gap-2 text-sm">
                 <Checkbox
                   checked={picked.includes(option)}
+                  disabled={!isEngineMetamagic(option)}
                   onCheckedChange={() => togglePick(option)}
                   aria-label={`Know ${METAMAGIC_OPTION_LABELS[option]}`}
                 />
                 {METAMAGIC_OPTION_LABELS[option]}
+                {isEngineMetamagic(option)
+                  ? `: ${ENGINE_METAMAGIC_LINES[option]}`
+                  : ' (not in the game yet)'}
               </label>
             ))}
           </div>
@@ -221,6 +213,26 @@ export const VariableSpendPanel: React.FC<VariableSpendPanelProps> = ({
           >
             Save Metamagic
           </Button>
+        </div>
+      )}
+      {metamagicPickerRow && !noneStored && (
+        <div className="border-l-4 border-infinite-teal pl-4 space-y-2">
+          <h4 className="font-semibold">Metamagic</h4>
+          <ul className="text-sm" aria-label="Metamagic you know">
+            {knownMetamagic.map((option) => (
+              <li key={option}>
+                {METAMAGIC_OPTION_LABELS[option] ?? option}
+                {isEngineMetamagic(option)
+                  ? ` (${METAMAGIC_COSTS[option]} sorcery point${METAMAGIC_COSTS[option] === 1 ? '' : 's'}): ${ENGINE_METAMAGIC_LINES[option]}`
+                  : ': not in the game yet'}
+              </li>
+            ))}
+          </ul>
+          <p className="text-sm text-muted-foreground">
+            {knownMetamagic.some(isEngineMetamagic)
+              ? 'In a fight, choose an option under More, then cast. The cast pays the points.'
+              : 'The options that you know are not in the game yet. They take no sorcery points.'}
+          </p>
         </div>
       )}
       {panels.map(({ row, options }) => (

@@ -553,8 +553,8 @@ export class ClassFeatureUsageService {
       };
     }
 
-    // Metamagic ('points') and Flexible Casting creating a slot ('createSlot'): both draw
-    // sorcery points from the Font of Magic family; creating then grants the slot.
+    // Flexible Casting creating a slot ('createSlot') draws sorcery points from the Font of Magic
+    // family, then grants the slot.
     const poolRule = familyCountRule(variable.family);
     if (!poolRule) {
       return refused(
@@ -570,26 +570,13 @@ export class ClassFeatureUsageService {
       spentBy: { featureName: feature.featureName, cost: variable.cost },
     });
     if (!spent.ok) return refused(spent.reason);
-    if (variable.kind === 'createSlot') {
-      const granted = await SpellSlotsService.grantSpellSlot(
-        characterId,
-        variable.slotLevel,
-        userId,
-      );
-      await this.logFeatureUsage(characterId, featureId, userId, context, sessionId);
-      return {
-        success: true,
-        usesRemaining: spent.usesRemaining,
-        effect: feature.mechanicalEffects || feature.description,
-        message: `${feature.featureName} used. A level ${variable.slotLevel} spell slot was created (${granted.totalSlots} total). ${spent.usesRemaining} sorcery points remaining.`,
-      };
-    }
+    const granted = await SpellSlotsService.grantSpellSlot(characterId, variable.slotLevel, userId);
     await this.logFeatureUsage(characterId, featureId, userId, context, sessionId);
     return {
       success: true,
       usesRemaining: spent.usesRemaining,
       effect: feature.mechanicalEffects || feature.description,
-      message: `${feature.featureName} used (${variable.label}). ${spent.usesRemaining} ${pool} remaining.`,
+      message: `${feature.featureName} used. A level ${variable.slotLevel} spell slot was created (${granted.totalSlots} total). ${spent.usesRemaining} sorcery points remaining.`,
     };
   }
 

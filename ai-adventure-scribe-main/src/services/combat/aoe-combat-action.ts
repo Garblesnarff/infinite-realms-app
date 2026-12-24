@@ -53,7 +53,7 @@ export const slotLevelOf = (slotLevel: number | null | undefined): number | null
  */
 export async function executeAoECombatAction(
   sessionId: string,
-  action: DMAoESpellAction,
+  action: DMAoESpellAction & { metamagic?: string },
   /** Who produced the action; the server refuses a player action no player input made (#2305). */
   origin?: CombatActionOrigin,
   signal?: AbortSignal,
@@ -67,6 +67,7 @@ export async function executeAoECombatAction(
     origin: action.origin,
     direction: action.direction,
     slotLevel: slotLevelOf(action.slot_level),
+    ...(action.metamagic ? { metamagic: action.metamagic } : {}),
     ...(origin ? { actionOrigin: origin } : {}),
   };
   const response = signal
@@ -109,6 +110,7 @@ export async function executeAoECombatAction(
     spell_id: action.spell_id,
     slot_level: slotLevelOf(action.slot_level),
     movement_feet: 0,
+    ...(action.metamagic ? { metamagic: action.metamagic } : {}),
   };
   const result = answer.result;
   const boundary = combatBoundaryFromResult(result);
