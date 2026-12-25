@@ -15,43 +15,11 @@
  */
 
 import { ownedSessionCharacter } from './dm-feature-gate.js';
+import { layOnHandsTarget } from './lay-on-hands-target.js';
 import { logger } from '../../lib/logger.js';
 import { detectDeclaredLayOnHands } from '../combat/combat-intent-gate.js';
 
 import type { LayOnHandsResult } from '../progression/paladin-features-service.js';
-
-const normalizeName = (value: string): string => value.toLowerCase().trim();
-
-const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-
-/** The words about the target end here: "on Bram and run to the orc". */
-const TARGET_WORDS = String.raw`(?:the\s+)?(?:dead\s+)?([^.!?;,]{1,60}?)(?=\s+(?:and|then|with|using|for)\b|[.!?;,]|$)`;
-const AFTER_PHRASE = new RegExp(
-  String.raw`\blay\s+on\s+hands\s+(?:on|upon|to(?:\s+heal)?)\s+(?!(?:heal|cure|neutrali[sz]e)\b)${TARGET_WORDS}`,
-  'i',
-);
-const HEAL_WITH = new RegExp(
-  String.raw`\bheal\s+${TARGET_WORDS}\s+(?:with|using)\s+(?:my\s+)?lay\s+on\s+hands\b`,
-  'i',
-);
-
-/** The words directly after "Lay on Hands on", or in "heal X with Lay on Hands" (#2306). */
-const targetWords = (playerInput: string): string | null =>
-  (AFTER_PHRASE.exec(playerInput) ?? HEAL_WITH.exec(playerInput))?.[1] ?? null;
-
-/**
- * The participants whose full name these words start with, and of those the longest: "the dire wolf"
- * is not the Wolf, and "Goblin 1" is not Goblin 10. Two with one name are both returned.
- */
-function named<P extends { name?: string | null }>(said: string, participants: readonly P[]): P[] {
-  const words = wordsOf(said);
-  const lengthOf = ({ name }: P): number => {
-    const own = wordsOf((name ?? '').replace(/^the\s+/i, ''));
-    return own.every((word, index) => word === words[index]) ? own.length : 0;
-  };
-  const longest = Math.max(0, ...participants.map(lengthOf));
-  return longest ? participants.filter((participant) => lengthOf(participant) === longest) : [];
-}
 
 /**
  * Detect a typed Lay on Hands in an active combat encounter and resolve it.
@@ -106,32 +74,14 @@ export async function resolveCombatLayOnHands(input: {
       return null;
     }
 
-    let targetParticipant = playerParticipant;
-    const said = targetWords(playerInput);
-    const byName = said ? named(said, state.participants) : [];
-    // "I touch Bram and use Lay on Hands" names him before. A name later on is no target: the hero.
-    const isNamedBefore = playerInput
-      .slice(0, playerInput.search(/\blay\s+on\s+hands\b/i))
-      .toLowerCase()
-      .includes(declared.target.toLowerCase());
-    if (byName.length === 1) {
-      targetParticipant = byName[0]!;
-    } else if (!declared.targetIsSelf && (said ? !/^(?:myself|me)$/i.test(said) : isNamedBefore)) {
-      const want = normalizeName(said ?? declared.target);
-      const matches = state.participants.filter((participant) => {
-        const name = normalizeName(participant.name ?? '');
-        return name === want || name.includes(want) || want.includes(name);
+    const targetParticipant = layOnHandsTarget(playerInput, state.participants, playerParticipant);
+    if (!targetParticipant) {
+      logger.warn({
+        msg: 'COMBAT_LAY_ON_HANDS_TARGET_UNRESOLVED',
+        sessionId,
+        target: declared.target,
       });
-      if (matches.length !== 1 || !matches[0]) {
-        logger.warn({
-          msg: 'COMBAT_LAY_ON_HANDS_TARGET_UNRESOLVED',
-          sessionId,
-          target: declared.target,
-          matches: matches.length,
-        });
-        return null;
-      }
-      targetParticipant = matches[0];
+      return null;
     }
 
     const result = await resolveLayOnHands({

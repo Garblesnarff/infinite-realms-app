@@ -393,6 +393,17 @@ describeWithDb('Lay on Hands and the dead (#2306)', () => {
     ['I use Lay on Hands to heal the orc and run to Cole', 'Orc'],
     ['I heal the orc with Lay on Hands', 'Orc'],
     ['I lay my hand on Orc and use Lay on Hands', 'Orc'],
+    // Words between the feature and the name: the living one is healed, the dead one refused.
+    ['I use Lay on Hands for 5 on Orc', 'Orc'],
+    ['I use Lay on Hands (5 points) on Orc', 'Orc'],
+    ['I use my Lay on Hands ability on Orc', 'Orc'],
+    ['I use Lay on Hands again on Orc', 'Orc'],
+    ['I use Lay on Hands, run to Orc', 'Vera'],
+    ['I use Lay on Hands for 5 on Goblin', null],
+    ['I use Lay on Hands (5 points) on Goblin', null],
+    ['I use my Lay on Hands ability on Goblin', null],
+    ['I use Lay on Hands again on Goblin', null],
+    ['I use Lay on Hands to cure the poison on Goblin', null],
     ['I use Lay on Hands on the dead goblin', null],
     ['I heal the goblin with Lay on Hands and run to the orc', null],
   ])('typed in a fight: "%s" heals %s', async (words, healed) => {
