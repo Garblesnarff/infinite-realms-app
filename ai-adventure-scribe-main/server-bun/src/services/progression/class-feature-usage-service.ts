@@ -29,8 +29,6 @@ import {
 import { ELDRITCH_INVOCATIONS, invocationById } from '../../../../shared/eldritch-invocations';
 import { HUNTERS_PREY, huntersPreyOption } from '../../../../shared/hunters-prey';
 import {
-  divineSmiteDice,
-  divineSmiteLine,
   familyCountRule,
   limitedFeatureRule,
   variableSpendRoute,
@@ -217,9 +215,9 @@ export class ClassFeatureUsageService {
     // counted family (Turn Undead from Channel Divinity, Flurry of Blows from ki), or, when the
     // cost cannot be routed, is refused with that reason. A limited feature the engine cannot
     // count is refused below (fail closed). #1233: a route-less spend whose cost varies with
-    // the use (Divine Smite's slot level, a Metamagic option, a Flexible Casting direction)
-    // resolves from the request's slotLevel / option; a missing or invalid input refuses
-    // with the reason, and the bare refusal below stays for any other route-less spend.
+    // the use (a Flexible Casting direction) resolves from the request's option; a missing or
+    // invalid input refuses with the reason, and the bare refusal below stays for any other
+    // route-less spend.
     const rule = limitedFeatureRule(feature.className, feature.featureName);
     const limited = feature.usesPerRest === 'short_rest' || feature.usesPerRest === 'long_rest';
     if (rule?.kind === 'spends') {
@@ -445,9 +443,7 @@ export class ClassFeatureUsageService {
    * #1233: spend a variable-cost feature from the route the use request resolved to.
    * Spend-first ordering: the cost lands before any grant, so a refusal (no slots, no
    * points) has no side effects. The convert path previews the grant before spending
-   * the slot, so a refusal never follows an irreversible spend. A Smite posts its
-   * engine line only after the spend, best-effort: a session that cannot take the
-   * line must not lose the spend.
+   * the slot, so a refusal never follows an irreversible spend.
    */
   private static async spendVariableCost(input: {
     characterId: string;
@@ -474,62 +470,6 @@ export class ClassFeatureUsageService {
     if (variable.kind === 'refuse') return refused(variable.reason);
 
     const { SpellSlotsService } = await import('../spell-slots-service.js');
-    if (variable.kind === 'slot') {
-      // Divine Smite: spend the named slot through the slots service (the single source
-      // of slot state), and name its refusal instead of a generic one.
-      let spent;
-      try {
-        // eslint-disable-next-line react-hooks/rules-of-hooks -- server-side class method, not a React hook
-        spent = await SpellSlotsService.useSpellSlot(
-          {
-            characterId,
-            spellName: feature.featureName,
-            spellLevel: 1,
-            slotLevelUsed: variable.slotLevel,
-            sessionId,
-          },
-          userId,
-        );
-      } catch (error) {
-        if (error instanceof BusinessLogicError || error instanceof ValidationError) {
-          return refused(error.message);
-        }
-        throw error;
-      }
-      await this.logFeatureUsage(characterId, featureId, userId, context, sessionId);
-      const line = divineSmiteLine(variable.slotLevel);
-      if (sessionId) {
-        try {
-          // Dynamic import: the engine-chat line module is loaded only on the Smite path.
-          const { postEngineChatLine } = await import('../engine-chat-line.js');
-          await postEngineChatLine({
-            sessionId,
-            userId,
-            idSeed: `divine-smite:${sessionId}:${characterId}:${spent.logEntry.id}`,
-            text: line,
-            context: {
-              kind: 'divine_smite',
-              slotLevel: variable.slotLevel,
-              damageDice: `${divineSmiteDice(variable.slotLevel)}d8`,
-            },
-          });
-        } catch (lineError) {
-          logger.warn({
-            msg: 'DIVINE_SMITE_ENGINE_ROW_FAILED',
-            characterId,
-            featureId,
-            error: lineError,
-          });
-        }
-      }
-      return {
-        success: true,
-        usesRemaining: spent.slot.remainingSlots,
-        effect: line,
-        message: `${feature.featureName} used a level ${variable.slotLevel} spell slot. ${line}`,
-      };
-    }
-
     if (variable.kind === 'convertSlot') {
       // Flexible Casting, converting: establish that the grant can land BEFORE the
       // irreversible slot spend, so a refusal never follows a spent slot. The grant
