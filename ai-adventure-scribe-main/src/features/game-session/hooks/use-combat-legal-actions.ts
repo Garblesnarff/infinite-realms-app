@@ -311,7 +311,11 @@ export function useCombatLegalActions(input: {
       setLegalState({
         actorId: payload.actorId,
         actions: (payload.actions ?? []).filter(
-          (action) => action.type !== 'death_save' && action.type !== 'divine_smite',
+          (action) =>
+            action.type !== 'death_save' &&
+            action.type !== 'divine_smite' &&
+            // #2261: a fight has no disease, so this cure would take 5 points for nothing.
+            action.cure !== 'disease',
         ),
       });
     } catch (loadError) {

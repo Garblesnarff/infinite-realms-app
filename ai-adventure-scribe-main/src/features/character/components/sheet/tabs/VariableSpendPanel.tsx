@@ -68,9 +68,8 @@ const slotLevels = (spellSlots: Character['spellSlots'], minLevel: number, maxLe
 
 /**
  * The picker options for one variable-cost feature row, or null when the row is not one
- * of these features (#1233). Divine Smite offers only slot levels the character has
- * slots for; a Flexible Casting direction carries its slot level as the use route's `option`.
- * Metamagic is not here: the cast pays for it (#2261).
+ * of these features (#1233). A Flexible Casting direction carries its slot level as the use route's
+ * `option`. Metamagic and Divine Smite are not here: the cast and the hit pay for them (#2261).
  */
 export const variableSpendOptions = (
   row: CharacterFeatureRow,
@@ -79,14 +78,6 @@ export const variableSpendOptions = (
   const feature = row.feature;
   if (!feature) return null;
   const name = feature.featureName.toLowerCase();
-
-  if (feature.className.toLowerCase() === 'paladin' && name === 'divine smite') {
-    return slotLevels(spellSlots, 1, 9).map((level) => ({
-      value: String(level),
-      label: `${slotOrdinal(level)}-level slot`,
-      body: { slotLevel: level },
-    }));
-  }
 
   if (
     feature.className.toLowerCase() === 'sorcerer' &&
@@ -114,9 +105,9 @@ export const variableSpendOptions = (
 };
 
 /**
- * Spend a variable-cost class feature (Divine Smite, Flexible Casting) through
- * the use route, sending the slot level or option the player picked (#1233). The use route
- * is the authority for the spend; this panel only chooses the body.
+ * Spend a variable-cost class feature (Flexible Casting) through the use route, sending the
+ * option the player picked (#1233). The use route is the authority for the spend; this panel only
+ * chooses the body.
  */
 export const VariableSpendPanel: React.FC<VariableSpendPanelProps> = ({
   characterId,
