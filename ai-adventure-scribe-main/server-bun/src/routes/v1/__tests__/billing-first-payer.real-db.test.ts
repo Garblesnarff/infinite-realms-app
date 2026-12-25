@@ -570,4 +570,16 @@ describeWithDb('billing before the first stranger pays (#2312)', () => {
 
     expect(await row(id)).toEqual({ plan: 'free', cus, sub: null, status: 'canceled' });
   });
+
+  test('two first clicks at once make one Stripe customer', async () => {
+    const { id } = await addUser({ cus: null });
+
+    const replies = await Promise.all([upgrade(id), upgrade(id)]);
+
+    expect(replies.map((reply) => reply.status)).toEqual([200, 200]);
+    expect(stripeAccount.customers).toHaveLength(1);
+    expect(stripeAccount.sessions.map((session) => session.customer)).toContain(
+      (await row(id)).cus ?? '',
+    );
+  });
 });

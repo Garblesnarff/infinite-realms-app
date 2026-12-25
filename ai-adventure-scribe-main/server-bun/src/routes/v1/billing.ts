@@ -234,33 +234,37 @@ async function syncSubscription(
  * Get or create Stripe customer for user
  */
 async function getOrCreateStripeCustomer(stripeClient: Stripe, userId: string): Promise<string> {
-  // Check if user already has a Stripe customer ID
-  const rows = await sql`
-    SELECT stripe_customer_id, email FROM users WHERE id = ${userId} LIMIT 1
-  `;
+  return sql.begin(async (tx) => {
+    // Two first clicks in two tabs: the second waits here and then reads the customer of the first.
+    await lockBilling(tx, userId);
+    // Check if user already has a Stripe customer ID
+    const rows = await tx`
+      SELECT stripe_customer_id, email FROM users WHERE id = ${userId} LIMIT 1
+    `;
 
-  if (rows?.[0]?.stripe_customer_id) {
-    return rows[0].stripe_customer_id;
-  }
+    if (rows?.[0]?.stripe_customer_id) {
+      return rows[0].stripe_customer_id;
+    }
 
-  // Create new Stripe customer. The access token carries no email (see `me` in trpc/routers/auth.ts),
-  // so it comes from the users row. With none the field is left out: never send ''. #2312
-  const email = rows?.[0]?.email;
-  const customer = await stripeClient.customers.create({
-    ...(email ? { email: String(email) } : {}),
-    metadata: {
-      userId,
-    },
+    // Create new Stripe customer. The access token carries no email (see `me` in trpc/routers/auth.ts),
+    // so it comes from the users row. With none the field is left out: never send ''. #2312
+    const email = rows?.[0]?.email;
+    const customer = await stripeClient.customers.create({
+      ...(email ? { email: String(email) } : {}),
+      metadata: {
+        userId,
+      },
+    });
+
+    // Save customer ID to database
+    await tx`
+      UPDATE users
+      SET stripe_customer_id = ${customer.id}, updated_at = NOW()
+      WHERE id = ${userId}
+    `;
+
+    return customer.id;
   });
-
-  // Save customer ID to database
-  await sql`
-    UPDATE users
-    SET stripe_customer_id = ${customer.id}, updated_at = NOW()
-    WHERE id = ${userId}
-  `;
-
-  return customer.id;
 }
 
 /** An unpaid Checkout from the last half hour is handed back instead of starting another (#1836). */
