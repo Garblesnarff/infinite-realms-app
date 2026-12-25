@@ -77,6 +77,38 @@ export class CharacterSpellService {
   }
 
   /**
+   * Write the `character_spells` rows of the leveled spells that only the text columns list: a
+   * premade has no rows (#2291). The columns say what is prepared; with nothing there, the sheet
+   * shows every known spell as prepared, so the rows say the same. The caller has checked ownership.
+   */
+  static async addRowsForListedSpells(
+    character: Pick<Character, 'id' | 'class' | 'knownSpells' | 'preparedSpells'>,
+  ): Promise<void> {
+    const resolve = await spellRefResolver();
+    const idsOf = (column: string | null): string[] =>
+      this.parseSpells(column).flatMap((ref) => resolve(ref) ?? []);
+    const prepared = new Set(idsOf(character.preparedSpells));
+    const listed = [...new Set([...idsOf(character.knownSpells), ...prepared])].sort();
+    const [classRow] = await db
+      .select({ id: classes.id })
+      .from(classes)
+      .where(eq(sql`lower(${classes.name})`, (character.class ?? '').trim().toLowerCase()))
+      .limit(1);
+    if (!classRow || !listed.length) return;
+    await db
+      .insert(characterSpells)
+      .values(
+        listed.map((spellId) => ({
+          characterId: character.id,
+          spellId,
+          sourceClassId: classRow.id,
+          isPrepared: prepared.size === 0 || prepared.has(spellId),
+        })),
+      )
+      .onConflictDoNothing();
+  }
+
+  /**
    * Prepare or unprepare one spell the character holds (#2136). The two stores change together:
    * `character_spells.is_prepared`, and the `characters.prepared_spells` column that every
    * reload reads. Entries for other spells stay as they are; an empty column is first filled

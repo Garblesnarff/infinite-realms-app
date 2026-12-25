@@ -24,6 +24,12 @@ mock.module('../spell-turn-store.js', () => ({
   readSpellsThisTurn: async () => ({ bonusAction: false, action: false }),
   markSpellThisTurn: async () => {},
 }));
+mock.module('../next-attack-store.js', () => ({
+  NEXT_ATTACK_KEY: 'nextAttackMarks',
+  readNextAttackMarks: async () => ({ advantage: null, disadvantage: null }),
+  markNextAttack: async () => {},
+  clearNextAttackMarks: async () => {},
+}));
 mock.module('../combat-turn-flags.js', () => ({
   markHiddenAttacker: async () => {},
   isHiddenAttacker: async () => false,

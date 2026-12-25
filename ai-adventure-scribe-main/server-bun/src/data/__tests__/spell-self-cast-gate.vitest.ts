@@ -10,9 +10,10 @@
  * silently growing — the same discipline PLAYER_COMBAT_SPELL_IDS documents for the
  * damaging surface.
  *
- * Admitted: concentration senses and utility the DM narrates (Detect Magic and its kin),
- * plus concentration defenses whose effects no engine state tracks today (Blur) — for all of them the cast's mechanical content is the slot, the
- * action, and the concentration row that tracks the spell's life.
+ * Admitted: concentration senses and utility the DM narrates (Detect Magic and its kin), and
+ * Blur, whose disadvantage the attack rules read from the concentration row. For all of them the
+ * cast's mechanical content is the slot, the action, and the concentration row that tracks the
+ * spell's life.
  * Refused: every non-concentration Self spell, whose effect is instant or lives in
  * state the acknowledgment does not write (False Life's and Armor of Agathys' temporary
  * hit points, Misty Step's movement, Shield's reaction) — those keep the honest refusal
@@ -37,8 +38,6 @@ const ADMITTED = [
   'expeditious-retreat',
   'find-the-path',
   'friends',
-  'globe-of-invulnerability',
-  'holy-aura',
   'locate-creature',
   'locate-object',
   'mislead',
@@ -61,6 +60,8 @@ const REFUSED = [
   'etherealness',
   'false-life',
   'glibness',
+  'globe-of-invulnerability', // #2271: refused until its rule exists
+  'holy-aura', // #2271: the same
   'legend-lore',
   'locate-animals-or-plants',
   'mirror-image',
@@ -96,7 +97,7 @@ describe('self-cast gate evidence matrix (#902)', () => {
     expect(admitted).toEqual([...ADMITTED].sort());
   });
 
-  it('refuses exactly the pinned non-concentration set', () => {
+  it('refuses exactly the pinned set', () => {
     const refused = candidates()
       .filter((spell) => !isSelfCastSpell(spell))
       .map((spell) => spell.id)
@@ -132,8 +133,6 @@ describe('self-cast gate evidence matrix (#902)', () => {
   it('the reported case and the two named exclusions sit on their decided sides', () => {
     expect(isSelfCastSpell(allSpells.find((spell) => spell.id === 'detect-magic'))).toBe(true);
     expect(isSelfCastSpell(allSpells.find((spell) => spell.id === 'false-life'))).toBe(false);
-    expect(isSelfCastSpell(allSpells.find((spell) => spell.id === 'armor-of-agathys'))).toBe(
-      false,
-    );
+    expect(isSelfCastSpell(allSpells.find((spell) => spell.id === 'armor-of-agathys'))).toBe(false);
   });
 });

@@ -57,6 +57,8 @@
       "11": "3d6",
       "17": "4d6"
     },
+    "max_targets": 2,
+    "targets_within_feet": 5,
     "classes": ["sorcerer", "wizard"]
   },
   {
@@ -635,6 +637,8 @@
       "8": "12d8",
       "9": "13d8"
     },
+    "no_effect_on": ["undead", "construct"],
+    "weak_types": ["plant"],
     "classes": ["druid", "sorcerer", "warlock", "wizard"]
   },
   {
@@ -3213,6 +3217,7 @@
       "8": "11d6",
       "9": "12d6"
     },
+    "rider": "next-attack-against-advantage",
     "classes": ["cleric"]
   },
   {
@@ -5056,6 +5061,7 @@
       "11": "3d8",
       "17": "4d8"
     },
+    "attack_range_feet": 30,
     "classes": ["druid"]
   },
   {
@@ -5476,10 +5482,22 @@
     "damage": "2d6",
     "ritual": false,
     "concentration": false,
+    "attack_type": "ranged",
     "damage_type": "fire",
     "damage_by_level": {
       "2": "2d6"
     },
+    "strikes_by_level": {
+      "2": 3,
+      "3": 4,
+      "4": 5,
+      "5": 6,
+      "6": 7,
+      "7": 8,
+      "8": 9,
+      "9": 10
+    },
+    "strike_name": "ray",
     "classes": ["sorcerer", "wizard"]
   },
   {
@@ -5733,6 +5751,7 @@
       "11": "3d8",
       "17": "4d8"
     },
+    "rider": "no-reactions",
     "classes": ["sorcerer", "wizard"]
   },
   {
@@ -6572,6 +6591,7 @@
       "8": "8d6",
       "9": "9d6"
     },
+    "rider": "drain-half",
     "classes": ["warlock", "wizard"]
   },
   {
@@ -6599,6 +6619,7 @@
       "11": "3d4",
       "17": "4d4"
     },
+    "rider": "next-attack-by-disadvantage",
     "classes": ["bard"]
   },
   {

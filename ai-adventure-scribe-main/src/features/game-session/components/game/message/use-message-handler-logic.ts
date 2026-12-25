@@ -103,6 +103,9 @@ export const DM_PROCESSING_ERROR_MESSAGE =
 /** #2160: the engine resolved the turn and only the DM's telling of it is missing. */
 export const UNTOLD_TURN_MESSAGE = "The result stands. The DM's story for it did not arrive.";
 export const UNTOLD_TURN_RETRY_MESSAGE = `${UNTOLD_TURN_MESSAGE} Retry asks for the story only.`;
+/** #2236: a Retry of a message that has an answer, or that a newer turn follows. */
+export const RETRY_REFUSED_MESSAGE =
+  'The story has moved on since this message. Write your next action. If you see no answer to it, reload the page.';
 // #350: a provider key/credit limit. Same words as the server's degraded text.
 export const DM_KEY_LIMIT_MESSAGE =
   'The Dungeon Master is unavailable right now. Your turn was not lost; try again in a few minutes.';
@@ -314,6 +317,8 @@ export const useMessageHandlerLogic = ({
   const [timedOutWithPendingEntry, setTimedOutWithPendingEntry] = React.useState(false);
   const retryInputRef = React.useRef<string | null>(null);
   const retryContextRef = React.useRef<MessageSendContext | undefined>(undefined);
+  /** #2236: the last Retry was refused, so nothing was sent. */
+  const retryRefusedRef = React.useRef(false);
   // #783: turn-failure beacon tracking. Records when the turn started and the
   // last SSE event type seen, so the beacon sent when the error chip shows can
   // be correlated with the server log.
@@ -958,6 +963,21 @@ export const useMessageHandlerLogic = ({
           logger.debug(
             `[MessageHandler] resume skipped: saved message ${savedMessage.id} is no longer the newest`,
           );
+          // The recovery after a reload resumes by itself (no `retryInput`): nobody pressed Retry.
+          const pressedRetry =
+            answeredRollIndex >= 0 ||
+            (providedContext?.intent === 'resume_unanswered' &&
+              providedContext.retryInput !== undefined);
+          if (pressedRetry) {
+            retryRefusedRef.current = true;
+            toast({
+              title: 'Not sent again',
+              description: RETRY_REFUSED_MESSAGE,
+              // The default place covers the composer on a phone.
+              position: 'top-center',
+              duration: 10_000,
+            });
+          }
           setComposerBlocked(false);
           return;
         }
@@ -1820,7 +1840,10 @@ export const useMessageHandlerLogic = ({
           : retryContextRef.current;
       retryContextRef.current = retryContext;
       setSendError(null);
+      retryRefusedRef.current = false;
       await handleSendMessage(retryInput, retryContext);
+      // Nothing was sent, so the words in the composer stay there.
+      if (retryRefusedRef.current) return editedInput.trim() !== '';
     },
     [handleSendMessage],
   );
