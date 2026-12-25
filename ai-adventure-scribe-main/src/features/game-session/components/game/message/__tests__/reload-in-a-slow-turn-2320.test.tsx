@@ -26,6 +26,7 @@ vi.mock('@/services/user-data-api', () => ({
       return { messages: server.rows, total: server.rows.length };
     },
     fetchSessionCompletionState: async () => null,
+    fetchSessionFallenState: async () => null,
   },
 }));
 vi.mock('@/contexts/combat/use-authoritative-combat-sync', () => ({

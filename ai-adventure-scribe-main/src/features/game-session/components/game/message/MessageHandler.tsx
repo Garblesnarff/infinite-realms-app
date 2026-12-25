@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { STORY_ENDED_EVENT } from './use-held-entry-recovery';
 import { useMessageHandlerLogic } from './use-message-handler-logic';
 
+import type { StoryEndedDetail } from './use-held-entry-recovery';
 import type { MessageSendContext } from '../../chat/MessageList';
 import type { SpellCastHandlerRef } from '../spell-cast-handler';
 import type { CombatTurnUiState } from '@/hooks/ai/combat-turn-preflight';
@@ -85,23 +86,40 @@ export const MessageHandler: React.FC<MessageHandlerProps> = (props) => {
     savedReplyReading,
     combatTurnUiState,
     resumeCombatTurn,
-    terminalDeathState,
+    terminalDeathState: fallInOwnTurn,
     campaignCompletedState: endingOfOwnTurn,
   } = useMessageHandlerLogic(props);
 
-  // #2320: a page that was loaded during the ending turn did not send it, and hears of it here.
-  const [endingAfterReload, setEndingAfterReload] = useState<typeof endingOfOwnTurn>(null);
+  // #2320: a page that was loaded during the last turn did not send it, and hears of its end here.
+  const [endAfterReload, setEndAfterReload] = useState<
+    (StoryEndedDetail & { receivedAt: number }) | null
+  >(null);
   useEffect(() => {
-    const hear = (event: Event): void => {
-      const { sessionId, summary } = (event as CustomEvent<{ sessionId: string; summary: string }>)
-        .detail;
-      setEndingAfterReload({ sessionId, summary, receivedAt: Date.now() });
-    };
+    const hear = (event: Event): void =>
+      setEndAfterReload({
+        ...(event as CustomEvent<StoryEndedDetail>).detail,
+        receivedAt: Date.now(),
+      });
     window.addEventListener(STORY_ENDED_EVENT, hear);
     return () => window.removeEventListener(STORY_ENDED_EVENT, hear);
   }, []);
-  const campaignCompletedState =
-    endingAfterReload?.sessionId === props.sessionId ? endingAfterReload : endingOfOwnTurn;
+  const { campaignCompletedState, terminalDeathState } = useMemo(() => {
+    const end = endAfterReload?.sessionId === props.sessionId ? endAfterReload : null;
+    const fell = end?.summary === null;
+    return {
+      campaignCompletedState:
+        end && end.summary !== null ? { ...end, summary: end.summary } : endingOfOwnTurn,
+      terminalDeathState:
+        fallInOwnTurn ??
+        (fell
+          ? {
+              state: 'party_defeated' as const,
+              encounterId: null,
+              receivedAt: end.receivedAt,
+            }
+          : null),
+    };
+  }, [endAfterReload, props.sessionId, endingOfOwnTurn, fallInOwnTurn]);
 
   // #2320: the last page stays on the screen with the sheet beside it, so a cast or an option can
   // still be pressed. The session is closed on the server: nothing more is sent.

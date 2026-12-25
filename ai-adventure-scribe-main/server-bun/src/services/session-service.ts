@@ -415,8 +415,8 @@ export class SessionService {
             buildSessionInsertValues(
               { ...data, starterCampaignId },
               {
-              campaignId: data.campaignId,
-              characterId: data.characterId,
+                campaignId: data.campaignId,
+                characterId: data.characterId,
               },
             ),
           )
