@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 
 import CampaignCard from './campaign-card';
 import { isAnotherAdventure } from '../../../../../shared/hero-adventure-rule';
+import { HERO_FALLEN } from '../../../../../shared/hero-fallen';
 
 import { KeepHeroLegendNotice } from '@/components/character-creation/KeepHeroLegendNotice';
 import {
@@ -28,7 +29,7 @@ import {
 import { starterSlugByTitle } from '@/hooks/use-starter-campaigns';
 import { useToast } from '@/hooks/use-toast';
 import logger from '@/lib/logger';
-import { isLegendRequiredError } from '@/services/legend-gate';
+import { isHeroFallenError, isLegendRequiredError } from '@/services/legend-gate';
 import { userDataApi } from '@/services/user-data-api';
 
 interface CampaignSelectionModalProps {
@@ -158,7 +159,7 @@ const CampaignSelectionModal: React.FC<CampaignSelectionModalProps> = ({
       }
       toast({
         title: 'Error',
-        description: 'Failed to start game session',
+        description: isHeroFallenError(error) ? HERO_FALLEN.error : 'Failed to start game session',
         variant: 'destructive',
       });
     }

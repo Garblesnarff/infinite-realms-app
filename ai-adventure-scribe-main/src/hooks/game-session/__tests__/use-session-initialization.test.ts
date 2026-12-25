@@ -104,6 +104,28 @@ describe('useSessionInitialization', () => {
     },
   );
 
+  it('a dead hero: the reason, no error and no second try (#2326)', async () => {
+    mockCreateGameSession.mockRejectedValue(
+      Object.assign(new Error('no'), { status: 409, payload: { code: 'HERO_FALLEN' } }),
+    );
+    renderHook(() => useSessionInitialization(defaultProps));
+
+    await waitFor(() => expect(mockSetSessionState).toHaveBeenLastCalledWith('hero_fallen'));
+    expect(mockToast).not.toHaveBeenCalled();
+    expect(mockCreateGameSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the running session that was played last (#2326)', async () => {
+    const rows = [
+      sessionListRow({ id: 'made-last', status: 'active', updated_at: '2026-01-01T00:00:00Z' }),
+      sessionListRow({ id: 'played-last', status: 'active', updated_at: '2026-06-01T00:00:00Z' }),
+    ];
+    vi.mocked(userDataApi.listSessions).mockResolvedValue(rows);
+    renderHook(() => useSessionInitialization(defaultProps));
+
+    await waitFor(() => expect(mockSetSessionData).toHaveBeenCalledWith(rows[1]));
+  });
+
   it('should set state to idle if campaignId or characterId is missing', () => {
     renderHook(() =>
       useSessionInitialization({

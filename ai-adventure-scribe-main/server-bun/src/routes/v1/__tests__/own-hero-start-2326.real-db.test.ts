@@ -93,11 +93,15 @@ describeWithDb('a hero starts in a shipped adventure (#2326)', () => {
     return { status: response.status, json: (text ? JSON.parse(text) : {}) as Json };
   };
 
-  /** The player's copy, as `resolveOrCreateStarterCampaign` makes it: the title of the adventure. */
-  const copy = async (name = title, who: Who = 'legend'): Promise<string> => {
+  /** The player's copy, as `resolveOrCreateStarterCampaign` makes it: title and premise. */
+  const copy = async (
+    name = title,
+    who: Who = 'legend',
+    description = 'A fixture.',
+  ): Promise<string> => {
     const [row] = await db
       .insert(campaigns)
-      .values({ userId: owned[who], name })
+      .values({ userId: owned[who], name, description })
       .returning({ id: campaigns.id });
     return row!.id;
   };
@@ -208,6 +212,8 @@ describeWithDb('a hero starts in a shipped adventure (#2326)', () => {
       tone: ['grim'],
       difficulty: 'hard',
       premise: 'A fixture.',
+      isPublished: true,
+      isComplete: true,
     });
     await db.insert(storyMapPlaces).values({
       campaignId: starterId,
@@ -307,7 +313,27 @@ describeWithDb('a hero starts in a shipped adventure (#2326)', () => {
     const own = await copy(testId('My own world'));
     expect((await start(own, await hero())).json.starter_campaign_id).toBeNull();
 
-    // One title, two adventures: only here the client decides, and only between the two.
+    // His own campaign with the name of an adventure: the title alone is not enough.
+    const sameName = (): Promise<string> => copy(title, 'legend', 'My own mill.');
+    const noLink = { starter_campaign_id: null };
+    expect((await start(await sameName(), await hero(), noLink)).json.starter_campaign_id).toBe(
+      null,
+    );
+    // The page of the adventure sent its id, and the title agrees (the premise was rewritten since).
+    expect((await start(await sameName(), await hero())).json.starter_campaign_id).toBe(starterId);
+
+    // An adventure that is not published lends nothing, whatever is sent.
+    await db
+      .update(starterCampaigns)
+      .set({ isPublished: false })
+      .where(eq(starterCampaigns.id, starterId));
+    expect((await start(await copy(), await hero())).json.starter_campaign_id).toBeNull();
+    await db
+      .update(starterCampaigns)
+      .set({ isPublished: true })
+      .where(eq(starterCampaigns.id, starterId));
+
+    // One title and one premise, two adventures: only the client can say which one.
     const twin = testId('2326-twin');
     await db.insert(starterCampaigns).values({
       id: twin,
@@ -316,7 +342,9 @@ describeWithDb('a hero starts in a shipped adventure (#2326)', () => {
       genre: ['fantasy'],
       tone: ['grim'],
       difficulty: 'easy',
-      premise: 'A twin.',
+      premise: 'A fixture.',
+      isPublished: true,
+      isComplete: true,
     });
     try {
       const other = { starter_campaign_id: 'something-else' };
@@ -363,6 +391,28 @@ describeWithDb('a hero starts in a shipped adventure (#2326)', () => {
       expect(rows).toHaveLength(1);
     },
   );
+
+  it('of two running stories the one that was played last is opened', async () => {
+    const campaignId = await copy();
+    const characterId = await hero();
+    const running = async (played: number, created: number): Promise<string> => {
+      const [row] = await db
+        .insert(gameSessions)
+        .values({
+          campaignId,
+          characterId,
+          status: 'active',
+          updatedAt: new Date(Date.now() - played * DAY),
+          createdAt: new Date(Date.now() - created * DAY),
+        })
+        .returning({ id: gameSessions.id });
+      return row!.id;
+    };
+    await running(40, 1);
+    const last = await running(2, 50);
+    await running(30, 3);
+    expect((await start(campaignId, characterId)).json.id).toBe(last);
+  });
 
   it('ends conditions and concentration at a new adventure, and only there', async () => {
     const own = await hero();

@@ -40,7 +40,9 @@ export type SessionState =
   // #1669: the hero has sessions that can be resumed; the player chooses (see EndedSessionChoice).
   | 'choosing'
   // #2314: a Free player opened a game of this hero in another campaign; the server refused it.
-  | 'legend_required';
+  | 'legend_required'
+  // #2326: the server starts no session for a dead hero.
+  | 'hero_fallen';
 
 /**
  * ⚡ Bolt: Core columns for session discovery to avoid over-fetching heavy JSONB/TEXT fields.
@@ -126,6 +128,17 @@ export function lastSessionActivity(session: {
     .map((value) => (value ? new Date(value).getTime() : Number.NaN))
     .filter((time) => Number.isFinite(time));
   return times.length ? Math.max(...times) : null;
+}
+
+/** The running session that was played last, or undefined. Two can run: no index forbids it (#2326). */
+export function runningSession<
+  T extends { status?: unknown; start_time?: unknown; updated_at?: unknown },
+>(sessions: readonly T[]): T | undefined {
+  const played = (session: T): number =>
+    lastSessionActivity(session as Parameters<typeof lastSessionActivity>[0]) ?? 0;
+  return sessions
+    .filter((session) => session.status === 'active')
+    .sort((a, b) => played(b) - played(a))[0];
 }
 
 /**

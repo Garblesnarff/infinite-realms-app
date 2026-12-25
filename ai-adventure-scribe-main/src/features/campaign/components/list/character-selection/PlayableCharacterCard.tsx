@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Z_INDEX } from '@/constants/z-index';
 import { cn } from '@/lib/utils';
+import { isFallenCharacter } from '@/utils/character/vital-state';
 
 interface PlayableCharacterCardProps {
   character: Character;
@@ -38,16 +39,23 @@ export const PlayableCharacterCard: React.FC<PlayableCharacterCardProps> = ({
   const stats = Array.isArray(cs) ? cs[0] : cs;
   const backgroundImage = resolveCampaignArtwork(character.background_image);
   const summary = `${character.name}, Level ${character.level} ${character.race} ${character.class}`;
-  const cardTitle = locked ? `${summary}, needs Legend` : `Select character: ${summary}`;
+  const fallen = isFallenCharacter(character);
+  const reason = fallen ? 'Fallen' : locked ? 'Needs Legend' : null;
+  const off = reason !== null;
+  const cardTitle = fallen
+    ? `${summary}, fallen`
+    : locked
+      ? `${summary}, needs Legend`
+      : `Select character: ${summary}`;
 
   return (
     <Card
       role="button"
-      tabIndex={locked ? -1 : 0}
-      aria-disabled={locked || undefined}
-      onClick={() => !locked && onSelect(character)}
+      tabIndex={off ? -1 : 0}
+      aria-disabled={off || undefined}
+      onClick={() => !off && onSelect(character)}
       onKeyDown={(e) => {
-        if (!locked && (e.key === 'Enter' || e.key === ' ')) {
+        if (!off && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault();
           onSelect(character);
         }
@@ -56,7 +64,7 @@ export const PlayableCharacterCard: React.FC<PlayableCharacterCardProps> = ({
       title={cardTitle}
       className={cn(
         'group transition-all duration-500 overflow-hidden border-2 border-border/60 relative focus-visible:ring-2 focus-visible:ring-infinite-purple focus-visible:outline-none',
-        locked
+        off
           ? 'cursor-not-allowed opacity-60'
           : 'cursor-pointer hover:shadow-2xl hover:shadow-infinite-purple/40 hover:border-infinite-gold/90 hover:scale-[1.02]',
       )}
@@ -196,10 +204,10 @@ export const PlayableCharacterCard: React.FC<PlayableCharacterCardProps> = ({
             className="w-full bg-infinite-gold text-infinite-dark hover:bg-infinite-purple"
             tabIndex={-1}
             aria-hidden="true"
-            disabled={locked}
+            disabled={off}
           >
             <Play className="h-4 w-4 mr-2" />
-            {locked ? 'Needs Legend' : actionLabel}
+            {reason ?? actionLabel}
           </Button>
         </div>
       </CardContent>

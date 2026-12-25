@@ -16,8 +16,12 @@ import {
   starterCampaigns,
   type GameSession,
 } from '../../../../db/schema/index';
+import { isStoryOfAdventure } from '../../../../shared/adventure-copy.js';
 
-/** The hero's running story in this campaign. It is opened, never replaced, however old it is. */
+/**
+ * The hero's running story in this campaign. It is opened, never replaced, however old it is. No index
+ * forbids two of them, so the one that was played last is taken.
+ */
 export async function activeSessionOfPair(
   campaignId: string,
   characterId: string,
@@ -34,6 +38,7 @@ export async function activeSessionOfPair(
         getOwnershipCondition(userId),
       ),
     )
+    .orderBy(sql`${gameSessions.updatedAt} DESC NULLS LAST`, desc(gameSessions.createdAt))
     .limit(1);
   return active ?? null;
 }
@@ -58,10 +63,10 @@ export async function heroIsDead(characterId: string, userId: string): Promise<b
  * The shipped adventure that a campaign is a copy of. Map, lore, creatures, clocks and handouts are
  * read through this link, so it does not depend on who the hero is or on what the client sent.
  *
- * Any session of the campaign says it, newest first. A new copy has no session yet: it carries the
- * title of its adventure, the same rule by which `resolveOrCreateStarterCampaign` finds it again. A
- * copy with another name is known by a premade that was made for it. What the client sent only decides
- * between two adventures with one title.
+ * Any session of the campaign says it, newest first. A new copy has no session yet. It has the title
+ * of a published adventure, and either that adventure's own premise (`resolveOrCreateStarterCampaign`
+ * copies both) or the id that the client sent. The title alone is not enough: a player can give his own
+ * campaign any name. Last, a premade that was made for this campaign says it. In doubt there is no link.
  */
 export async function starterLinkOfCampaign(
   campaignId: string,
@@ -83,13 +88,25 @@ export async function starterLinkOfCampaign(
   if (linked?.id) return linked.id;
 
   const titled = await db
-    .select({ id: starterCampaigns.id })
+    .select({
+      id: starterCampaigns.id,
+      premise: starterCampaigns.premise,
+      story: campaigns.description,
+    })
     .from(campaigns)
     .innerJoin(starterCampaigns, eq(starterCampaigns.title, campaigns.name))
-    .where(and(eq(campaigns.id, campaignId), eq(campaigns.userId, userId)));
-  if (titled.length === 1) return titled[0].id;
-  const chosen = titled.find((starter) => starter.id === sent);
-  if (chosen) return chosen.id;
+    .where(
+      and(
+        eq(campaigns.id, campaignId),
+        eq(campaigns.userId, userId),
+        eq(starterCampaigns.isPublished, true),
+        eq(starterCampaigns.isComplete, true),
+      ),
+    );
+  const asked = titled.find((starter) => starter.id === sent);
+  if (asked) return asked.id;
+  const copied = titled.filter(({ story, premise }) => isStoryOfAdventure(story, premise));
+  if (copied.length === 1) return copied[0].id;
 
   const [premade] = await db.execute<{ id: string }>(sql`
     SELECT t.starter_campaign_id AS id FROM characters c

@@ -47,6 +47,7 @@ export interface Character {
     charisma?: number;
     armor_class?: number;
     max_hit_points?: number;
+    vital_state?: string | null;
   };
 }
 
