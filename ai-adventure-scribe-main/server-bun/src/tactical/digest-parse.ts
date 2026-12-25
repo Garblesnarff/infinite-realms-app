@@ -145,5 +145,7 @@ export function parseTacticalDigest(prompt: string): TacticalDigest | null {
  * resolver as map actions: the DM's hyphen/underscore/case drift resolves identically here.
  */
 export function resolveDigestEntity(digest: TacticalDigest, token: string): DigestEntity | null {
+  // "Goblin 1" is dead: the resolver must not drop the number and take the living Goblin 2 (#2253).
+  if (digest.dead.has(digest.aliases.get(normalizeEntityToken(token)) ?? '')) return null;
   return resolveEntityRef([...digest.entities.values()], token);
 }

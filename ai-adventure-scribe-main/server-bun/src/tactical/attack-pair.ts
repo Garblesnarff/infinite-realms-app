@@ -7,7 +7,7 @@
  * contract never fired. What follows is deliberately read-side pragmatism — infer the missing
  * side, prefer the nearest candidate — while writes elsewhere still refuse ambiguity outright.
  */
-import { normalizeEntityToken } from './identity.js';
+import { normalizeEntityToken, numberedName } from './identity.js';
 
 import type { DigestEntity, TacticalDigest } from './digest-parse.js';
 
@@ -117,7 +117,15 @@ export function deadNamedIn(digest: TacticalDigest, text: string, every: boolean
   // A name that a dead and a living creature share means the living one.
   const dead = named.filter(({ ids }) => ids.every((id) => digest.dead.has(id)));
   if (!dead.length || (every && dead.length < named.length)) return null;
-  return digest.dead.get(dead[0]!.ids[0]!)!;
+  const [id] = dead[0]!.ids as [string];
+  const name = digest.dead.get(id)!;
+  const others = [
+    ...digest.dead,
+    ...[...digest.entities].map(([slug, e]) => [slug, e.name] as const),
+  ];
+  return others.some(([slug, other]) => slug !== id && other === name)
+    ? numberedName(name, id)
+    : name;
 }
 
 /**

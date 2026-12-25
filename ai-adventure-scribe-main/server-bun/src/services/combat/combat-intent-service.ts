@@ -130,7 +130,7 @@ import {
 } from '../../data/spellData.js';
 import { BusinessLogicError, NotFoundError, ValidationError } from '../../lib/errors.js';
 import { planApproach } from '../../tactical/approach.js';
-import { entitySlug, resolveEntityRef, slugify } from '../../tactical/identity.js';
+import { entitySlug, numberedName, resolveEntityRef, slugify } from '../../tactical/identity.js';
 import { classLevelOf } from '../progression/limited-feature-uses.js';
 import { paladinLevelOf } from '../progression/paladin-features-service.js';
 
@@ -1126,7 +1126,7 @@ export async function proposeCombatAttack(
     resolvedAttack.type,
     source,
   );
-  refuseDeadTarget(state, resolvedAttack);
+  await refuseDeadTarget(state, resolvedAttack);
   const actorLabel = facingName(actor.name, resolvedAttack.actorId, rosterFrom(state.participants));
   const targetLabel = await participantLabel(encounterId, resolvedAttack.targetId, userId);
   const equipped = await listEquippedWeaponProfiles(actor);
@@ -1230,10 +1230,10 @@ export async function proposeCombatAttack(
  * engine cannot cast keeps its own refusal: Revivify is meant for the dead. A healing spell has its
  * own rule for them: a group one passes over the dead and heals the others.
  */
-function refuseDeadTarget(
+async function refuseDeadTarget(
   state: CombatState,
   intent: Extract<CombatIntent, { type: 'attack' | 'spell' | 'check' }>,
-): void {
+): Promise<void> {
   if (intent.type === 'spell') {
     const verdict = assessPlayerCombatSpell(intent.spellId, intent.spellName, intent.slotLevel);
     if (!verdict.castable || isPlayerCombatHealingSpell(verdict.spell)) return;
@@ -1247,7 +1247,22 @@ function refuseDeadTarget(
       vitalStateOf(participant as unknown as VitalsInput) === 'dead',
   );
   if (!dead) return;
-  const name = facingName(dead.name, dead.id, rosterFrom(state.participants));
+  const roster = rosterFrom(state.participants);
+  const label = facingName(dead.name, dead.id, roster);
+  // Of two Goblins, say which one.
+  const isShared = state.participants.some(
+    (other) => other.id !== dead.id && facingName(other.name, other.id, roster) === label,
+  );
+  const name = isShared
+    ? numberedName(
+        label,
+        engineSlugForParticipant(
+          await loadActiveTacticalMap(state.encounter.sessionId),
+          dead.id,
+          label,
+        ),
+      )
+    : label;
   throw new BusinessLogicError(`${name} is already dead. Choose another target.`, {
     reason: 'target_dead',
     targetId: dead.id,
@@ -1292,7 +1307,7 @@ async function proposeCombatSpell(
     resolved.type,
     source,
   );
-  refuseDeadTarget(state, resolved);
+  await refuseDeadTarget(state, resolved);
   const attackService = await createCombatAttackService();
   const proposal = await attackService.proposeSpellAttack(
     encounterId,
@@ -1589,7 +1604,7 @@ export async function executeCombatIntent(
     }
     const intent = resolveExpectedVersion(resolved, source, encounter.version);
     if (intent.type === 'attack' || intent.type === 'spell' || intent.type === 'check') {
-      refuseDeadTarget(state, intent);
+      await refuseDeadTarget(state, intent);
     }
     let result: unknown;
     // #262: a recorded yield ends the fight right here. The DM never reliably ends the scene

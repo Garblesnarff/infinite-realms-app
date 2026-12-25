@@ -201,7 +201,7 @@ export function readPlayerAttack(playerInput: string, objects: AttackObjects): P
   return declaring.length ? { declared: true, source: declaring.join(', ') } : NOT_DECLARED;
 }
 
-const BODY_PART =
+export const BODY_PART =
   '(?:head|face|eyes?|nose|jaw|mouth|teeth|ears?|skull|neck|throat|shoulders?|arms?|elbows?|hands?|wrists?|fingers?|chest|heart|ribs?|side|flank|back|spine|belly|stomach|gut|guts|groin|hips?|legs?|thighs?|knees?|shins?|ankles?|foot|feet|paws?|wings?|tail|horns?|hide|scales|body|torso|armou?r|helm|helmet|shield)';
 const MY_WEAPON = new RegExp(String.raw`\b(?:my|the|an?)\s+(?:\w+\s+)??(?:${WEAPON_NOUN})\b`, 'gi');
 const ITS_BODY = new RegExp(

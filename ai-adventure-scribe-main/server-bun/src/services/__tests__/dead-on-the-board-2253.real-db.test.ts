@@ -21,6 +21,7 @@ import {
   testId,
 } from './fixtures/real-db.js';
 import {
+  aiUsage,
   campaigns,
   characterSpellSlots,
   characterStats,
@@ -37,6 +38,12 @@ import { parseTacticalDigest } from '../../tactical/digest-parse.js';
 
 import type { MapEntity, TacticalMap } from '../../tactical/types.js';
 
+process.env.PORT ??= '8895';
+process.env.CORS_ORIGIN ??= 'http://localhost:8895';
+process.env.WORKOS_API_KEY ??= 'test-workos-key';
+process.env.WORKOS_CLIENT_ID ??= 'test-workos-client';
+process.env.NODE_ENV ??= 'test';
+
 const userId = testId('dead-board-user');
 mock.module('../../lib/auth.js', () => ({
   authenticateRequest: async () => ({
@@ -49,14 +56,17 @@ const { intentRoutes } = await importWithRealDb(() => import('../../routes/v1/co
 const { createTacticalMapRoutes } = await importWithRealDb(
   () => import('../../routes/v1/tactical-maps.js'),
 );
+const { llmRoutes } = await importWithRealDb(() => import('../../routes/v1/llm.js'));
 const app = hasRealDb
   ? createRequestPipelineApp()
       .group('/v1/combat', (group) => group.use(intentRoutes))
       .use(createTacticalMapRoutes())
+      .use(llmRoutes)
   : null;
 const { loadActiveTacticalMap, saveTacticalMap } = await importWithRealDb(
   () => import('../combat/tactical-map-store.js'),
 );
+const { LLMProviderService } = await importWithRealDb(() => import('../llm-provider-service.js'));
 const { CombatHPService } = await importWithRealDb(() => import('../combat-hp-service.js'));
 
 type Foe = {
@@ -259,6 +269,7 @@ describeWithDb('the board knows who is dead (#2253)', () => {
   });
 
   afterAll(async () => {
+    await db.delete(aiUsage).where(eq(aiUsage.userId, userId));
     if (createdSessionIds.length) {
       await db.delete(narrativeFacts).where(inArray(narrativeFacts.sessionId, createdSessionIds));
       await db.delete(tacticalMaps).where(inArray(tacticalMaps.sessionId, createdSessionIds));
@@ -399,6 +410,79 @@ describeWithDb('the board knows who is dead (#2253)', () => {
     // The living one beside him can still be struck with the same action.
     await intent({ type: 'move', actorId: ids[0], x: 6, y: 4 });
     expect((await strike(2)).status).toBe(200);
+  });
+
+  // Only the model is a stub: the board is the real context route's, the reply goes through the
+  // real generate route.
+  const typed = async (playerInput: string) => {
+    const gameState = {
+      isInCombat: true,
+      encounterId,
+      currentTurnPlayerId: ids[0],
+      participants: [{ id: ids[0], name: 'Esme', type: 'player' }],
+    };
+    const request = await context();
+    const model = spyOn(LLMProviderService, 'generate').mockImplementation((async () => ({
+      text: JSON.stringify({
+        text: 'Esme raises her blade.',
+        options: [],
+        map_actions: [],
+        combat_transition: 'none',
+        roll_requests: [],
+        combat_actions: [],
+      }),
+      provider: 'openrouter',
+      model: 't/m',
+    })) as never);
+    try {
+      const response = await app!.handle(
+        new Request('http://localhost/v1/llm/generate', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            prompt:
+              `<tactical_context>\n${request}\n</tactical_context>\n` +
+              `<immutable_game_state>${JSON.stringify(gameState)}</immutable_game_state>\n\n` +
+              `<player_input>\n${playerInput}\n</player_input>`,
+            sessionId,
+            provider: 'openrouter',
+            requestType: 'user',
+            dmReply: { messageId: crypto.randomUUID(), inCombat: true, narrationGated: true },
+          }),
+        }),
+      );
+      expect(response.status).toBe(200);
+      const { text } = (await response.json()) as { text: string };
+      return JSON.parse(text) as { text: string; combat_actions: Array<{ target_ids: string[] }> };
+    } finally {
+      model.mockRestore();
+    }
+  };
+
+  test('typed words for a dead foe ask the player, and never go to a living one', async () => {
+    await seat([
+      { name: 'Dutch Pellam', x: 6, y: 4, hp: 1 },
+      { name: 'Orc', x: 9, y: 4 },
+    ]);
+    await poison(1);
+    expect(await typed('I attack Dutch')).toMatchObject({
+      text: 'Dutch Pellam is already dead. Who do you aim at?',
+      combat_actions: [],
+    });
+    await seat([
+      { name: 'Goblin', x: 6, y: 4, hp: 1 },
+      { name: 'Goblin', x: 7, y: 4 },
+    ]);
+    await poison(1);
+    expect(await typed('I attack the dead goblin')).toMatchObject({
+      text: 'Goblin 1 is already dead. Who do you aim at?',
+      combat_actions: [],
+    });
+    expect((await typed('I attack the goblin')).combat_actions[0]!.target_ids).toEqual([
+      'goblin-2',
+    ]);
+    const clicked = await strike(1);
+    expect((await clicked.json()).error).toBe('Goblin 1 is already dead. Choose another target.');
   });
 
   test('the DM cannot walk a body across the board, and is told that he is dead', async () => {

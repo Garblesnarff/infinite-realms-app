@@ -123,13 +123,14 @@ describe('the player names a dead creature', () => {
     overrides: Partial<DMResponse> = {},
     second = 'Aldous Crane',
     heldSpells: string[] = [],
+    deadName = 'Dutch Pellam',
   ) => {
-    const map = board([hero(), entity('a', 'Dutch Pellam', 6, 4, dead), entity('b', second, 7, 4)]);
+    const map = board([hero(), entity('a', deadName, 6, 4, dead), entity('b', second, 7, 4)]);
     const [, first, other] = map.entities;
     const prompt =
       `<tactical_context>\n${buildTacticalPrompt(map, 'esme')}\n\n<turn_order round="1">\n` +
       '→ 1. esme | Esme | 30/30 HP | action:available | CURRENT TURN | role:player\n' +
-      `  2. ${first!.slug} | Dutch Pellam | 0/20 HP | action:available DEAD | role:hostile\n` +
+      `  2. ${first!.slug} | ${deadName} | 0/20 HP | action:available DEAD | role:hostile\n` +
       `  3. ${other!.slug} | ${second} | 20/20 HP | action:available | role:hostile\n` +
       '</turn_order>\n</tactical_context>';
     const response = {
@@ -146,6 +147,8 @@ describe('the player names a dead creature', () => {
     } as DMResponse;
     return acceptWhateverWasEmitted(response, prompt, true, playerInput, heldSpells);
   };
+  const acceptTwo = (deadOne: string, living: string, words: string, spells: string[] = []) =>
+    accept(words, {}, living, spells, deadOne);
   const targets = (accepted: ReturnType<typeof accept>) =>
     accepted.response.combat_actions.map((action) =>
       'target_ids' in action ? action.target_ids : null,
@@ -271,5 +274,83 @@ describe('the player names a dead creature', () => {
     };
     const aimedBurst = accept(words, { combat_actions: [burst] }, undefined, ['fireball']);
     expect(aimedBurst.response.combat_actions).toEqual([burst]);
+  });
+
+  const asks = (accepted: ReturnType<typeof accept>, name = 'Dutch Pellam') => {
+    expect(accepted.response.text).toBe(`${name} is already dead. Who do you aim at?`);
+    expect(targets(accepted)).toEqual([]);
+  };
+  const atAldous = { combat_actions: [{ ...aimed, target_ids: ['aldous-crane'] }] };
+
+  test.each([
+    'I attack Dutch',
+    'I attack Pellam!',
+    'I stab poor old Dutch with my sword',
+    'I swing my sword at dutch again',
+    "I stab Dutch's heart",
+    'I drive my sword into the heart of Dutch',
+    'I draw my sword and attack Dutch',
+    'I draw my sword and attack Dutch Pellam',
+    'I attack the dead Dutch',
+    'I attack the body of Dutch',
+    "I hack at Dutch Pellam's corpse",
+    'I stab the lifeless body of Dutch Pellam',
+  ])('a part of his name, or his body, is still him: %s', (words) => {
+    asks(accept(words, atAldous));
+    // With no attack from the model, words that no reader takes for one stay no attack.
+    if (words.includes('draw')) expect(targets(accept(words))).toEqual([]);
+    else asks(accept(words));
+  });
+
+  test.each([
+    'I attack the dead goblin',
+    'I attack the body of the goblin',
+    "I stab the goblin's corpse",
+    'I attack goblin 1',
+  ])('with a living one of the same name the player hears which one is dead: %s', (words) => {
+    asks(acceptTwo('Goblin', 'Goblin', words), 'Goblin 1');
+  });
+
+  test.each([
+    ['I attack the goblin', 'Goblin', 'Goblin', 'goblin-2'],
+    ['I attack goblin 2', 'Goblin', 'Goblin', 'goblin-2'],
+    ['I attack the dead goblin 2', 'Goblin', 'Goblin', 'goblin-2'],
+    ['I attack Dutch', 'Dutch Pellam', 'Dutch Orlan', 'dutch-orlan'],
+    ['I attack the captain', 'Bandit Captain', 'Guard Captain', 'guard-captain'],
+    ['I attack the dead knight', 'Knight', 'Dead Knight', 'dead-knight'],
+    ['I attack the orc beside the dead goblin', 'Goblin', 'Orc', 'orc'],
+    ['I attack over the body of the goblin', 'Goblin', 'Orc', 'orc'],
+    ['I loot the dead goblin. I attack!', 'Goblin', 'Orc', 'orc'],
+    // A word of his name that is an ordinary word here.
+    ['I swing my sword', 'Keeper of the Sword', 'Orc', 'orc'],
+    ['I attack from the tower', 'Tower Guard', 'Orc', 'orc'],
+    ['I attack from the old bridge', 'Old Tom', 'Orc', 'orc'],
+    ['I attack in the name of Tom', 'Old Tom', 'Orc', 'orc'],
+    ['I attack with my guard up', 'Tower Guard', 'Orc', 'orc'],
+    ['I attack the beast', 'Shadow Beast', 'Wolf', 'wolf'],
+  ])('the living one is struck: "%s" (dead %s, living %s)', (words, deadOne, living, slug) => {
+    expect(targets(acceptTwo(deadOne, living, words))).toEqual([[slug]]);
+  });
+
+  test('areas and split darts at a dead one that shares its name', () => {
+    const two = (words: string, spell: string) => acceptTwo('Goblin', 'Goblin', words, [spell]);
+    asks(two('I cast Burning Hands at the dead goblin', 'burning-hands'), 'Goblin 1');
+    expect(
+      two('I cast Burning Hands east over the dead goblin', 'burning-hands').response
+        .combat_actions,
+    ).toEqual([expect.objectContaining({ direction: { x: 1, y: 0 } })]);
+    // The number must not be dropped: goblin 1 is not the living goblin 2.
+    asks(two('I cast Magic Missile at goblin 1 and goblin 2', 'magic-missile'), 'Goblin 1');
+    // The name of the spell is not the Burning Man.
+    expect(
+      acceptTwo('Burning Man', 'Orc', 'I cast Burning Hands', ['burning-hands']).response.text,
+    ).toBe('Who do you aim at?');
+  });
+
+  test('a very long message is read at once', () => {
+    const started = performance.now();
+    accept('I attack the dead old '.repeat(500));
+    accept('the body of the dead '.repeat(500) + 'I attack Dutch');
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 });
