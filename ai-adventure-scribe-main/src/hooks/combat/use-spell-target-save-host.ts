@@ -42,7 +42,7 @@ export function useSpellTargetSaveHost(): PendingSpellTargetSave | null {
   if (!pendingSpec) return null;
   return {
     spec: pendingSpec,
-    continue: () => settlePendingSpellTargetSave(),
+    continue: () => settlePendingSpellTargetSave('continue'),
     // A sheet cast is cancelled as a whole (its DM call stops too); any other cast only loses its card.
     cancel: () => {
       if (getSheetCastSnapshot().cast?.phase === 'save') cancelSheetCast();

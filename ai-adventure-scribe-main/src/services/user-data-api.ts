@@ -135,7 +135,7 @@ export type TacticalMapActionPayload = {
 };
 
 export type AoECastPayload = {
-  phase: 'propose' | 'resolve';
+  phase: 'propose' | 'resolve' | 'cancel';
   actorId: string;
   spellId: string;
   origin: { x: number; y: number };

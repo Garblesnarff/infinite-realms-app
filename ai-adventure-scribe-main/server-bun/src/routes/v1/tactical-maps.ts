@@ -9,6 +9,7 @@ import { logger } from '../../lib/logger.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { planRateLimit } from '../../middleware/rate-limit.js';
 import {
+  cancelAoECast,
   proposeAoECast,
   resolveAoECast,
   type AoECastDelta,
@@ -254,6 +255,10 @@ export function createTacticalMapRoutes({
             return { delta, result: engineResult };
           };
           try {
+            if (body.phase === 'cancel') {
+              cancelAoECast(params.id);
+              return { cancelled: true };
+            }
             if (body.phase === 'resolve') return await resolved();
             const proposal = await proposeAoECast(params.id, request, user.userId);
             if (proposal.autoConfirm) return await resolved();
@@ -293,7 +298,7 @@ export function createTacticalMapRoutes({
         },
         {
           body: t.Object({
-            phase: t.Union([t.Literal('propose'), t.Literal('resolve')]),
+            phase: t.Union([t.Literal('propose'), t.Literal('resolve'), t.Literal('cancel')]),
             actorId: t.String(),
             spellId: t.String(),
             origin: t.Object({ x: t.Number(), y: t.Number() }),

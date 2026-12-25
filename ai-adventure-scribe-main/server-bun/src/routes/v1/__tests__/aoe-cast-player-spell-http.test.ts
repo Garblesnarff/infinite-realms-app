@@ -461,7 +461,8 @@ describe('run M7 round 4: the sheet-Cast Burning Hands at level 1', () => {
 
     const line = engineLine(payload, 'burning-hands');
     expect(line).toContain('DEX save 11 vs DC 13 — FAIL. 12 fire damage.');
-    expect(line).toContain('— PASS. 6 fire damage.');
+    // The imp stands behind Goldwhisk: a creature gives half cover (SRD 5.1), to a Dexterity save too.
+    expect(line).toContain('— PASS (half cover +2). 6 fire damage.');
     expect(line?.match(/Burning Hands/g)).toHaveLength(2);
   });
 
@@ -657,9 +658,14 @@ describe('every area spell in the player combat scope resolves through the route
       const slotLevel = spell.level > 0 ? spell.level : null;
       if (slotLevel) slots.set(slotLevel, 2);
       const response = await castArea({
+        // Confirmed: a burst at a distance waits for the player's yes, a spell from Self does not.
+        phase: 'resolve',
         actorId: 'the-apprentice',
         spellId,
-        origin: { x: 3, y: 4 },
+        // The edge of a burst is on the imp (x 4), so the Apprentice stands outside it.
+        origin: /^self/i.test(spell.range)
+          ? { x: 3, y: 4 }
+          : { x: 4 + spell.areaOfEffect!.sizeFeet / 5, y: 4 },
         slotLevel,
       });
       const payload = (await response.json()) as CastResponse;

@@ -323,7 +323,13 @@ describe('CombatActionBar', () => {
             narrated: true,
           },
           { type: 'spell', label: 'Bane', spellId: 'bane', narrated: true },
-          { type: 'spell', label: 'Charm Person', spellId: 'charm-person', narrated: true },
+          {
+            type: 'spell',
+            label: 'Charm Person',
+            spellId: 'charm-person',
+            narrated: true,
+            refusal: 'It has no rule in a fight yet.',
+          },
         ]}
         onAction={onAction}
       />,
@@ -337,7 +343,8 @@ describe('CombatActionBar', () => {
     expect(items.map((item) => item.textContent)).toEqual([
       `Blindness/Deafness${NARRATED_CAST_REASON}`,
       `Bane${NARRATED_CAST_REASON}`,
-      `Charm Person${NARRATED_CAST_REASON}`,
+      // The chat refuses this one too (#2271).
+      'Charm PersonIt has no rule in a fight yet.',
     ]);
     items.forEach((item) => expect(item).toHaveAttribute('aria-disabled', 'true'));
     expect(onAction).not.toHaveBeenCalled();

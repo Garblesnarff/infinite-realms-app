@@ -34,6 +34,7 @@ export const COMBAT_INTENT_VERBS = [
   'swing at',
   'throw',
   'hurl',
+  'fling',
   'launch',
   'loose',
   'blast',
