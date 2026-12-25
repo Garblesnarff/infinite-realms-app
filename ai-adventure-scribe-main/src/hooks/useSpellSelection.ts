@@ -5,14 +5,12 @@ import type { Spell, Character } from '@/types/character';
 import type { SpellValidationResult } from '@/utils/spell-validation';
 
 import { useCharacter } from '@/contexts/CharacterContext';
+import { getClassSpells, getSpellById } from '@/data/spellOptions';
 import { useAvailableSpells } from '@/hooks/useAvailableSpells';
 import { useSpellSelectionValidation } from '@/hooks/useSpellSelectionValidation';
 import logger from '@/lib/logger';
 import { characterSpellService } from '@/services/characterSpellApi';
-import {
-  getSpellcastingInfo,
-  getRacialSpells,
-} from '@/utils/spell-validation';
+import { getSpellcastingInfo, getRacialSpells } from '@/utils/spell-validation';
 
 interface UseSpellSelectionReturn {
   // Character and class info
@@ -61,6 +59,14 @@ interface UseSpellSelectionReturn {
 
   // Retry functionality
   refetchSpells: () => Promise<void>;
+}
+
+/** Whether the catalog has the spell, but not on the list of this class. */
+function isOffClassList(className: string | undefined, spellId: string): boolean {
+  const id = getSpellById(spellId)?.id;
+  if (!id) return false;
+  const list = getClassSpells(className ?? '');
+  return ![...list.cantrips, ...list.spells].some((spell) => spell.id === id);
 }
 
 /**
@@ -145,9 +151,22 @@ export function useSpellSelection(): UseSpellSelectionReturn {
       const autoRacial = new Set(racialSpells.cantrips);
       const selectable = savedCantrips.filter((id) => !autoRacial.has(id));
       const classLimit = spellcastingInfo?.cantripsKnown ?? 0;
-      setSelectedCantrips(selectable.slice(0, classLimit));
-      setSelectedBonusCantrips(selectable.slice(classLimit));
-      setSelectedSpells(character.knownSpells || []);
+      // #2327: a pick that this class does not have stays from another class, or it is the bonus
+      // pick of a High Elf. In the class pool it would take a place that no list shows.
+      const ofClass = selectable.filter((id) => !isOffClassList(currentClass?.name, id));
+      const ofOther = selectable.filter((id) => isOffClassList(currentClass?.name, id));
+      const bonusSource = racialSpells.bonusCantripSource;
+      setSelectedCantrips(ofClass.slice(0, classLimit));
+      setSelectedBonusCantrips(
+        [...ofOther, ...ofClass.slice(classLimit)]
+          .filter((id) => !isOffClassList(bonusSource, id))
+          .slice(0, racialSpells.bonusCantrips),
+      );
+      setSelectedSpells(
+        (character.knownSpells || [])
+          .filter((id) => !isOffClassList(currentClass?.name, id))
+          .slice(0, spellcastingInfo?.spellsKnown ?? 0),
+      );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [character?.id]); // Only reset when character changes
@@ -156,67 +175,76 @@ export function useSpellSelection(): UseSpellSelectionReturn {
   // ⚡ Bolt: Wrapped toggleCantrip in useCallback to ensure reference stability and prevent redundant child re-renders
   // #212 QA-042: class cantrips use only the class limit now; the racial
   // bonus pool is separate (toggleBonusCantrip).
-  const toggleCantrip = useCallback((cantripId: string): void => {
-    setSelectedCantrips((prev) => {
-      if (prev.includes(cantripId)) {
-        return prev.filter((id) => id !== cantripId);
-      } else {
-        // Check if we've reached the class limit
-        const maxCantrips = spellcastingInfo?.cantripsKnown || 0;
-        if (prev.length >= maxCantrips) {
-          return prev; // Don't add if at limit
+  const toggleCantrip = useCallback(
+    (cantripId: string): void => {
+      setSelectedCantrips((prev) => {
+        if (prev.includes(cantripId)) {
+          return prev.filter((id) => id !== cantripId);
+        } else {
+          // Check if we've reached the class limit
+          const maxCantrips = spellcastingInfo?.cantripsKnown || 0;
+          if (prev.length >= maxCantrips) {
+            return prev; // Don't add if at limit
+          }
+          return [...prev, cantripId];
         }
-        return [...prev, cantripId];
-      }
-    });
-  }, [spellcastingInfo]);
+      });
+    },
+    [spellcastingInfo],
+  );
 
   // #212 QA-042: racial bonus cantrips are their own pick, on top of the
   // class cantrips. Separate pool, separate limit.
-  const toggleBonusCantrip = useCallback((cantripId: string): void => {
-    setSelectedBonusCantrips((prev) => {
-      if (prev.includes(cantripId)) {
-        return prev.filter((id) => id !== cantripId);
-      } else {
-        const maxBonus = racialSpells.bonusCantrips;
-        if (prev.length >= maxBonus) {
-          return prev; // Don't add if at limit
+  const toggleBonusCantrip = useCallback(
+    (cantripId: string): void => {
+      setSelectedBonusCantrips((prev) => {
+        if (prev.includes(cantripId)) {
+          return prev.filter((id) => id !== cantripId);
+        } else {
+          const maxBonus = racialSpells.bonusCantrips;
+          if (prev.length >= maxBonus) {
+            return prev; // Don't add if at limit
+          }
+          return [...prev, cantripId];
         }
-        return [...prev, cantripId];
-      }
-    });
-  }, [racialSpells.bonusCantrips]);
+      });
+    },
+    [racialSpells.bonusCantrips],
+  );
 
   // ⚡ Bolt: Wrapped toggleSpell in useCallback to ensure reference stability and prevent redundant child re-renders
-  const toggleSpell = useCallback((spellId: string): void => {
-    logger.debug('🪄 [useSpellSelection] toggleSpell called:', spellId);
-    setSelectedSpells((prev) => {
-      const isRemoving = prev.includes(spellId);
-      const maxSpells = spellcastingInfo?.spellsKnown || 0;
+  const toggleSpell = useCallback(
+    (spellId: string): void => {
+      logger.debug('🪄 [useSpellSelection] toggleSpell called:', spellId);
+      setSelectedSpells((prev) => {
+        const isRemoving = prev.includes(spellId);
+        const maxSpells = spellcastingInfo?.spellsKnown || 0;
 
-      let newSelection: string[];
-      if (isRemoving) {
-        newSelection = prev.filter((id) => id !== spellId);
-      } else {
-        // Check if we've reached the limit
-        if (prev.length >= maxSpells) {
-          logger.warn('🚫 [useSpellSelection] Spell limit reached, cannot add more spells');
-          return prev; // Don't add if at limit
+        let newSelection: string[];
+        if (isRemoving) {
+          newSelection = prev.filter((id) => id !== spellId);
+        } else {
+          // Check if we've reached the limit
+          if (prev.length >= maxSpells) {
+            logger.warn('🚫 [useSpellSelection] Spell limit reached, cannot add more spells');
+            return prev; // Don't add if at limit
+          }
+          newSelection = [...prev, spellId];
         }
-        newSelection = [...prev, spellId];
-      }
 
-      logger.debug('🪄 [useSpellSelection] selectedSpells updated:', {
-        action: isRemoving ? 'removed' : 'added',
-        spellId,
-        previousCount: prev.length,
-        newCount: newSelection.length,
-        newSelection,
+        logger.debug('🪄 [useSpellSelection] selectedSpells updated:', {
+          action: isRemoving ? 'removed' : 'added',
+          spellId,
+          previousCount: prev.length,
+          newCount: newSelection.length,
+          newSelection,
+        });
+
+        return newSelection;
       });
-
-      return newSelection;
-    });
-  }, [spellcastingInfo]);
+    },
+    [spellcastingInfo],
+  );
 
   // ⚡ Bolt: Wrapped clearSelections in useCallback to ensure reference stability and prevent redundant child re-renders
   const clearSelections = useCallback((): void => {
@@ -290,7 +318,16 @@ export function useSpellSelection(): UseSpellSelectionReturn {
     } finally {
       setIsSavingSpells(false);
     }
-  }, [character, validation.valid, selectedCantrips, selectedBonusCantrips, selectedSpells, racialSpells.cantrips, dispatch, setSpellsError]);
+  }, [
+    character,
+    validation.valid,
+    selectedCantrips,
+    selectedBonusCantrips,
+    selectedSpells,
+    racialSpells.cantrips,
+    dispatch,
+    setSpellsError,
+  ]);
 
   // Auto-save selections to character immediately when they change
   useEffect(() => {
@@ -328,15 +365,27 @@ export function useSpellSelection(): UseSpellSelectionReturn {
         });
       }
     }
-  }, [selectedCantrips, selectedBonusCantrips, selectedSpells, racialSpells.cantrips, character, dispatch]);
+  }, [
+    selectedCantrips,
+    selectedBonusCantrips,
+    selectedSpells,
+    racialSpells.cantrips,
+    character,
+    dispatch,
+  ]);
 
   // #320 CR-012/item 3: a High Elf Wizard's bonus list IS the class list, so
   // the same cantrip could be picked in both pools; the save dedupes and the
   // count validation then mismatches. Each pool's options exclude the other
   // pool's picks. A pick never disappears from its own list.
+  // #2327: nor one that the race gives, or the pick would be lost.
   const exclusiveFilteredCantrips = useMemo(
-    () => filteredCantrips.filter((spell) => !selectedBonusCantrips.includes(spell.id)),
-    [filteredCantrips, selectedBonusCantrips],
+    () =>
+      filteredCantrips.filter(
+        (spell) =>
+          !selectedBonusCantrips.includes(spell.id) && !racialSpells.cantrips.includes(spell.id),
+      ),
+    [filteredCantrips, selectedBonusCantrips, racialSpells.cantrips],
   );
   const exclusiveBonusCantripOptions = useMemo(
     () => filteredBonusCantrips.filter((spell) => !selectedCantrips.includes(spell.id)),

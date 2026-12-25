@@ -160,12 +160,11 @@ function owedSpells(
   held: number,
   quotaAt: (level: number) => number,
 ): OwedLevelChoice[] {
-  // What level 1 gives belongs to the creation of the hero, so a gap there is not a level's choice.
-  const counted = Math.max(held, quotaAt(1));
-  const count = quotaAt(heroLevel) - counted;
+  // #2327: a gap at level 1 counts too. The wizard once saved heroes without their first spells.
+  const count = quotaAt(heroLevel) - held;
   if (count <= 0) return [];
-  let level = 2;
-  while (quotaAt(level) <= counted) level += 1;
+  let level = 1;
+  while (quotaAt(level) <= held) level += 1;
   return [{ kind, level, count }];
 }
 

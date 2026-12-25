@@ -249,23 +249,12 @@ const WizardContent: React.FC = () => {
         logger.debug('Step validation result:', validation);
 
         if (!validation.isValid) {
-          // Show a gentler warning for spell-related validation
-          const isSpellStep = filteredSteps[currentStep]?.label === 'Spells';
-          if (isSpellStep) {
-            toast({
-              title: 'Spell Selection Incomplete',
-              description: validation.message + ' You can continue and complete this later.',
-              variant: 'default',
-            });
-            // Allow proceeding despite incomplete spells
-          } else {
-            toast({
-              title: 'Please Complete This Step',
-              description: validation.message,
-              variant: 'destructive',
-            });
-            return; // Don't proceed if validation fails for non-spell steps
-          }
+          toast({
+            title: 'Please Complete This Step',
+            description: validation.message,
+            variant: 'destructive',
+          });
+          return;
         }
 
         // Find the next valid step (accounting for filtered steps)
@@ -308,6 +297,22 @@ const WizardContent: React.FC = () => {
           return;
         }
 
+        // #2327: an old draft or the browser's Forward can pass the spell steps. A hero saved
+        // without his spells is hard to repair, so the player goes back to the step.
+        for (const label of ['Spells', 'Advanced Spellcasting']) {
+          const step = filteredSteps.findIndex((entry) => entry.label === label);
+          const validation = validateStep(label, state.character);
+          if (step >= 0 && !validation.isValid) {
+            toast({
+              title: 'Your spells are not complete',
+              description: validation.message,
+              variant: 'destructive',
+            });
+            goToStep(step);
+            return;
+          }
+        }
+
         // Enhanced validation with detailed feedback
         logger.debug('Character data for save:', state.character);
         const isValid = validateCharacterForSave(state.character);
@@ -338,7 +343,7 @@ const WizardContent: React.FC = () => {
             toast({
               title: 'Character Validation Issues',
               description:
-                'Some optional fields are incomplete. You can still save and edit later, or complete the missing sections.',
+                'Some parts of your hero are not complete. The hero is saved without them.',
               variant: 'default',
             });
           }

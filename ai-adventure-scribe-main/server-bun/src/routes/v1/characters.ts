@@ -17,7 +17,7 @@
 
 /* eslint-disable max-lines */
 import { TRPCError } from '@trpc/server';
-import { and, count, eq, gt, inArray, or } from 'drizzle-orm';
+import { and, eq, inArray, or } from 'drizzle-orm';
 import { Elysia, t } from 'elysia';
 
 import {
@@ -29,14 +29,12 @@ import {
 import { db } from '../../../../db/client';
 import {
   characterEquipment,
-  characterSpells,
   characters,
   combatEncounters,
   combatParticipants,
   inventoryItems,
   spells,
 } from '../../../../db/schema/index';
-import { abilityModifier } from '../../../../shared/ability-modifier';
 import { checkHeroName } from '../../../../shared/hero-name';
 import { sql } from '../../lib/db.js';
 import { BusinessLogicError, NotFoundError, ValidationError } from '../../lib/errors.js';
@@ -1525,116 +1523,34 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
   )
 
   /**
-   * Toggle preparation of one known spell.
    * PATCH /v1/characters/:id/spells/:spellId/preparation
-   * #248: the preparation sheet calls this; without it the toggle 404s and prepared casters
-   * can never re-prepare. Ownership is already verified by the character resolve above (404
-   * on unauthorized, masking existence). The 2014 5e preparation rules are enforced here:
-   * only preparing classes may toggle, cantrips and always-prepared (domain/oath) spells are
-   * rejected, and preparing past the class limit is refused.
+   *
+   * Prepare a spell, or take it off the list (#248, #2327). The rule and the refusals live in
+   * prepareSpell.
    */
   .patch(
     '/:id/spells/:spellId/preparation',
-    async ({ params, character, set, body }) => {
-      if (!character) {
-        set.status = 404;
-        return { error: 'Character not found' };
-      }
-      const spellId = await CharacterSpellService.resolveSpellId(params.spellId);
-      if (!spellId) {
-        set.status = 404;
-        return { error: 'Spell not found on character' };
-      }
-      const heldSpell = () =>
-        db
-          .select({
-            id: characterSpells.id,
-            isPrepared: characterSpells.isPrepared,
-            isAlwaysPrepared: characterSpells.isAlwaysPrepared,
-            level: spells.level,
-          })
-          .from(characterSpells)
-          .innerJoin(spells, eq(characterSpells.spellId, spells.id))
-          .where(
-            and(
-              eq(characterSpells.characterId, character.id),
-              eq(characterSpells.spellId, spellId),
-            ),
-          );
-      let [row] = await heldSpell();
-      if (!row) {
-        // #2291: a premade's spells are only in its text columns until the first toggle.
-        await CharacterSpellService.addRowsForListedSpells(character);
-        [row] = await heldSpell();
-      }
-      if (!row) {
-        set.status = 404;
-        return { error: 'Spell not found on character' };
-      }
-
-      // 2014 5e: clerics and druids prepare WIS mod + level spells, wizards INT mod +
-      // level, paladins CHA mod + half level (min 1). Sorcerers, bards, warlocks and
-      // rangers know their spells and never prepare.
-      const cls = (character.class ?? '').trim().toLowerCase();
-      const stats = (character as Character & { stats?: CharacterStats | null }).stats;
-      const mod = (score: number | null | undefined): number => abilityModifier(score ?? 10);
-      let limit: number | null = null;
-      if (cls === 'cleric' || cls === 'druid') limit = mod(stats?.wisdom) + character.level;
-      else if (cls === 'wizard') limit = mod(stats?.intelligence) + character.level;
-      else if (cls === 'paladin') limit = mod(stats?.charisma) + Math.floor(character.level / 2);
-      if (limit === null) {
-        set.status = 422;
-        return { error: `${character.class ?? 'This class'} does not prepare spells` };
-      }
-      limit = Math.max(1, limit);
-
-      // Cantrips are never prepared or unprepared.
-      if (row.level === 0) {
-        set.status = 422;
-        return { error: 'Cantrips cannot have preparation toggled' };
-      }
-      // Domain/oath spells are always prepared; they cannot come off the list.
-      if (row.isAlwaysPrepared && !body.is_prepared) {
-        set.status = 422;
-        return { error: 'Always-prepared spells cannot be unprepared' };
-      }
-
-      if (body.is_prepared && !row.isPrepared) {
-        // Only spells the character prepared themselves count against the limit:
-        // always-prepared spells and cantrips don't.
-        const [{ count: preparedCount }] = await db
-          .select({ count: count() })
-          .from(characterSpells)
-          .innerJoin(spells, eq(characterSpells.spellId, spells.id))
-          .where(
-            and(
-              eq(characterSpells.characterId, character.id),
-              eq(characterSpells.isPrepared, true),
-              eq(characterSpells.isAlwaysPrepared, false),
-              gt(spells.level, 0),
-            ),
-          );
-        if (preparedCount >= limit) {
-          set.status = 409;
-          return { error: `Prepared spell limit reached (${limit})` };
+    async ({ params, user, set, body }) => {
+      const { prepareSpell } = await import('../../services/progression/spell-preparation.js');
+      try {
+        return await prepareSpell(params.id, user!.userId, params.spellId, body.is_prepared);
+      } catch (error) {
+        if (error instanceof BusinessLogicError) {
+          const reason = (error.details as { reason?: string } | undefined)?.reason;
+          set.status = reason === 'limit' ? 409 : reason === 'not_held' ? 404 : 422;
+          return { error: error.message };
         }
+        if (error instanceof NotFoundError) {
+          set.status = 404;
+          return { error: 'Character not found' };
+        }
+        throw error;
       }
-
-      const updated = await CharacterSpellService.setSpellPrepared(
-        character.id,
-        spellId,
-        body.is_prepared,
-      );
-      if (!updated) {
-        set.status = 404;
-        return { error: 'Spell not found on character' };
-      }
-      return { id: updated.id, prepared: updated.isPrepared };
     },
     {
       params: t.Object({
         id: t.String(),
-        spellId: t.String(),
+        spellId: t.String({ maxLength: 100 }),
       }),
       body: t.Object({
         is_prepared: t.Boolean(),

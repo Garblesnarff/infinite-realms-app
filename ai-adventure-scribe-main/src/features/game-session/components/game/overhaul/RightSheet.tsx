@@ -15,6 +15,7 @@ import {
   IRThumb,
 } from '@/components/ui/ir-primitives';
 import { useCampaign } from '@/contexts/CampaignContext';
+import { ClassSpellLists } from '@/features/character/components/ClassSpellLists';
 import { LevelChoices } from '@/features/character/components/LevelChoices';
 import { LevelUpButton } from '@/features/character/components/LevelUpButton';
 import { ResourceSection } from '@/features/character/components/sheet/sections/class-feature-tracker/ResourceSection';
@@ -294,21 +295,43 @@ const SpellsSection: React.FC<{
         onCastSpell={c.spellcasting ? onCastSpell : undefined}
         onTogglePrepared={onTogglePrepared}
       />
-      <SpellGroup
-        title={
-          c.spellcasting?.canPrepare
-            ? c.spellcasting?.hasSpellbook
-              ? 'Spellbook'
-              : 'Available Spells'
-            : 'Known Spells'
-        }
-        spells={c.spells.known}
-        isInCombat={isInCombat}
-        pendingSpellId={pendingSpellId}
-        castingSpellId={castingSpellId}
-        onCastSpell={c.spellcasting ? onCastSpell : undefined}
-        onTogglePrepared={onTogglePrepared}
-      />
+      {c.spells.classList ? (
+        <ClassSpellLists
+          {...c.spells.classList}
+          spells={[...c.spells.known, ...c.spells.classList.spells]}
+          renderSpell={(spell) => (
+            <SpellEntry
+              spell={spell}
+              isInCombat={isInCombat}
+              showActions
+              pendingSpellId={pendingSpellId}
+              castingSpellId={castingSpellId}
+              onCastSpell={
+                c.spellcasting && (spell.isPrepared || spell.alwaysPrepared)
+                  ? onCastSpell
+                  : undefined
+              }
+              onTogglePrepared={onTogglePrepared}
+            />
+          )}
+        />
+      ) : (
+        <SpellGroup
+          title={
+            c.spellcasting?.canPrepare
+              ? c.spellcasting?.hasSpellbook
+                ? 'Spellbook'
+                : 'Available Spells'
+              : 'Known Spells'
+          }
+          spells={c.spells.known}
+          isInCombat={isInCombat}
+          pendingSpellId={pendingSpellId}
+          castingSpellId={castingSpellId}
+          onCastSpell={c.spellcasting ? onCastSpell : undefined}
+          onTogglePrepared={onTogglePrepared}
+        />
+      )}
       {c.spellcasting?.canPrepare && c.spellcasting?.hasSpellbook && (
         <SpellGroup
           title="Prepared"

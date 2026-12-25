@@ -262,7 +262,6 @@ const SpellSelection: React.FC = () => {
         filteredCantrips={filteredCantrips}
         filteredSpells={filteredSpells}
         bonusCantripOptions={bonusCantripOptions}
-        availableCantrips={availableCantrips}
         racialSpells={racialSpells}
         hasRacialSpells={hasRacialSpells}
         toggleCantrip={toggleCantrip}

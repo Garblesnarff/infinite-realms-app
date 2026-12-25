@@ -5,6 +5,7 @@ import type { SpellVM, SpellSlotVM, SpellcastingVM, SpellsVM } from './types';
 import type { Character } from '@/types/character';
 import type { CharacterStats } from '@/utils/character-calculations';
 
+import { classSpellListOf } from '@/utils/character/class-spell-list';
 import { getAlwaysPreparedSpells } from '@/utils/character/subclass-grants';
 import { getSpellById } from '@/utils/spell-lookup';
 
@@ -129,12 +130,23 @@ export function buildSpellsViewModel(
     getAlwaysPreparedSpells(character).map((name) => canonicalSpellId(name)),
   );
 
+  const classList = classSpellListOf(character);
+  const heldIds = new Set(knownIds.map(canonicalSpellId));
+
   const spells: SpellsVM = {
     cantrips: cantripIds.map((id) => toSpell(id, true, false, alwaysPreparedIds)),
     known: knownIds.map((id) =>
       toSpell(id, preparedIds.has(canonicalSpellId(id)), canPrepare, alwaysPreparedIds),
     ),
     prepared: preparedSpellIds.map((id) => toSpell(id, true, canPrepare, alwaysPreparedIds)),
+    ...(classList && {
+      classList: {
+        ...classList,
+        spells: classList.spells
+          .filter((spell) => !heldIds.has(spell.id))
+          .map((spell) => toSpell(spell.id, false, canPrepare, alwaysPreparedIds)),
+      },
+    }),
   };
 
   return {
