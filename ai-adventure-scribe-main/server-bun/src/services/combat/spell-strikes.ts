@@ -77,6 +77,9 @@ export function strikeTargetsRefusal(
 export const isDown = (result: AttackResult | undefined): boolean =>
   result?.targetIsDead === true || result?.targetIsConscious === false;
 
+/** The fields that the attack service adds to an attack roll's result. */
+type RolledStrike = AttackResult & { blessDie?: number; damageParts?: unknown };
+
 /**
  * One target's result from its strikes, in order. The totals and the target's last state are on the
  * result itself, so a reader that knows nothing of strikes is still right about hit points. The die
@@ -93,9 +96,9 @@ export function joinStrikes(strikes: AttackResult[]): AttackResult {
     strikeIndex: _index,
     strikeNote: _note,
     ...last
-  } = Object.assign({}, ...strikes) as AttackResult;
+  } = Object.assign({}, ...strikes) as RolledStrike;
   const { d20, d20Rolls, advantage, disadvantage, blessDie, totalAttackRoll } =
-    strikes[0] as AttackResult & { blessDie?: number };
+    strikes[0] as RolledStrike;
   return {
     ...last,
     ...{ d20, d20Rolls, advantage, disadvantage, blessDie, totalAttackRoll },
