@@ -6,6 +6,7 @@
  */
 import React from 'react';
 
+import { splitVoiceText } from '../../../shared/voice-request';
 import { logger } from '../../lib/logger';
 
 import type { ProgressiveVoiceState } from '../use-progressive-voice';
@@ -112,6 +113,25 @@ async function generateWithCache(
     rememberSegment(segmentCacheKey(segment, generated.provider ?? expectedProvider), generated);
   }
   return generated;
+}
+
+/**
+ * #1941: a line too long for one premium request becomes one clip for each request. When a
+ * later part fails, the parts already paid for still play and the rest falls back on its own.
+ * The parts are asked for one after the other, so a player who stops pays for no part ahead.
+ */
+function splitLongPremiumLines(segments: VoiceSegment[]): VoiceSegment[] {
+  if (isStandardVoiceActive()) return segments;
+  return segments.flatMap((segment) => {
+    const parts = splitVoiceText(segment.text);
+    if (parts.length === 1) return [segment];
+    return parts.map((text, part) => ({
+      ...segment,
+      id: `${segment.id}_${part}`,
+      text,
+      continuesLine: part > 0,
+    }));
+  });
 }
 
 /** Thrown inside prepareSegment when the prepare outlives VOICE_PREPARE_TIMEOUT_MS. */
@@ -263,6 +283,15 @@ export const useVoiceProcessing = ({
         while (true) {
           const i = nextIndex++;
           if (i >= segments.length) return;
+          if (i > 0 && segments[i].continuesLine) {
+            // The part before this one must have come. If it is missing, the line ends there.
+            const { error } = await slots[i - 1].promise;
+            if (error) {
+              readyFlags[i] = true;
+              slots[i].resolve({ ...segments[i], error });
+              continue;
+            }
+          }
           if (signal?.aborted) {
             readyFlags[i] = true;
             slots[i].resolve({ ...segments[i], error: 'aborted' });
@@ -496,7 +525,7 @@ export const useVoiceProcessing = ({
         if (controller.signal.aborted || abortController.current !== controller) return;
         if (request) request.cast = castSegments;
         if (sessionId && campaignId) rememberVoiceCast(campaignId, castSegments);
-        const voiceSegments = VoiceDirector.processAISegments(castSegments);
+        const voiceSegments = splitLongPremiumLines(VoiceDirector.processAISegments(castSegments));
         if (request?.standardFallback) {
           for (const segment of voiceSegments) segment.premiumFallback = true;
         }
