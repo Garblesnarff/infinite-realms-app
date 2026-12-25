@@ -18,6 +18,9 @@ vi.mock('@/config/featureFlags', () => ({
   isCustomCampaignsEnabled: () => getFlag(),
 }));
 
+vi.mock('@/features/campaign/components/list/ContinueStoryCard', () => ({
+  ContinueStoryCard: () => null,
+}));
 vi.mock('@/features/campaign/components', () => ({
   CampaignList: () => <div data-testid="campaign-list" />,
 }));

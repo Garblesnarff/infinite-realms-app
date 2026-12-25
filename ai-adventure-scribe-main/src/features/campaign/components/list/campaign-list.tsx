@@ -45,7 +45,7 @@ import { FantasyLoader } from '@/components/ui/fantasy-loader';
  */
 interface CampaignListProps {
   searchTerm?: string;
-  sortBy?: 'name' | 'created_at';
+  sortBy?: 'name' | 'last_played_at';
 }
 
 /**
@@ -56,7 +56,7 @@ interface CampaignListProps {
  *
  * @returns {JSX.Element} List of campaign cards or appropriate feedback state
  */
-const CampaignList = ({ searchTerm = '', sortBy = 'created_at' }: CampaignListProps) => {
+const CampaignList = ({ searchTerm = '', sortBy = 'last_played_at' }: CampaignListProps) => {
   // map known campaign names to public cover images
   const getCoverFor = useMemo(
     () => (name: string | null) => {
@@ -84,7 +84,12 @@ const CampaignList = ({ searchTerm = '', sortBy = 'created_at' }: CampaignListPr
           campaign.name?.toLowerCase().includes(needle) ||
           campaign.genre?.toLowerCase().includes(needle),
       )
-      .sort((a, b) => String(b[sortBy] || '').localeCompare(String(a[sortBy] || '')));
+      .sort(
+        (a, b) =>
+          String(b[sortBy] || '').localeCompare(String(a[sortBy] || '')) ||
+          // #2336: campaigns that were never played come after the played ones, newest first.
+          String(b.created_at || '').localeCompare(String(a.created_at || '')),
+      );
   }, [data, searchTerm, sortBy]);
 
   // Show loading state with FantasyLoader

@@ -9,6 +9,7 @@ import { IRPanel } from '@/components/ui/ir-primitives';
 import { isCustomCampaignsEnabled } from '@/config/featureFlags';
 import { Z_INDEX } from '@/constants/z-index';
 import { CampaignList } from '@/features/campaign/components';
+import { ContinueStoryCard } from '@/features/campaign/components/list/ContinueStoryCard';
 
 /**
  * Index page component serving as the landing page
@@ -18,7 +19,7 @@ import { CampaignList } from '@/features/campaign/components';
 const Index = () => {
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = React.useState('');
-  const [sortBy, setSortBy] = React.useState<'name' | 'created_at'>('created_at');
+  const [sortBy, setSortBy] = React.useState<'name' | 'last_played_at'>('last_played_at');
 
   return (
     <div className="min-h-screen bg-[image:var(--gradient-cosmic)]">
@@ -68,6 +69,8 @@ const Index = () => {
         className="container mx-auto px-4 py-12 -mt-12 relative"
         style={{ zIndex: Z_INDEX.DROPDOWN }}
       >
+        <ContinueStoryCard />
+
         {/* Search and Sort Controls */}
         <IRPanel className="flex flex-col lg:flex-row gap-4 justify-between items-start lg:items-center mb-8 p-6">
           {/* #228 MB-005: w-full so the field fills the panel on narrow screens;
@@ -96,10 +99,10 @@ const Index = () => {
           <div className="flex gap-2">
             <select
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as 'name' | 'created_at')}
+              onChange={(e) => setSortBy(e.target.value as 'name' | 'last_played_at')}
               className="px-4 py-3 rounded-xl border border-border bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-infinite-gold focus:border-transparent transition-all duration-200"
             >
-              <option value="created_at">Sort by: Recent</option>
+              <option value="last_played_at">Sort by: Last played</option>
               <option value="name">Sort by: Name</option>
             </select>
           </div>

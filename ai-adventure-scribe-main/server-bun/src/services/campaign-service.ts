@@ -7,11 +7,11 @@
  * @module server/services/campaign-service
  */
 
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 
 import { starterPremises } from './starter-copy.js';
 import { db } from '../../../db/client';
-import { campaigns, type Campaign, type NewCampaign } from '../../../db/schema/index';
+import { campaigns, gameSessions, type Campaign, type NewCampaign } from '../../../db/schema/index';
 import { InternalServerError, NotFoundError } from '../lib/errors.js';
 
 export type CampaignListRow = Omit<
@@ -99,6 +99,30 @@ export class CampaignService {
         thumbnailUrl: true,
       },
     });
+  }
+
+  /**
+   * #2336: when each campaign was last played, by the rule of `lastSessionActivity` in the client:
+   * the newest activity or start of any of its sessions. A campaign with no session has no entry.
+   * Callers pass only campaigns the user owns.
+   */
+  static async lastPlayedAt(campaignIds: string[]): Promise<Map<string, Date>> {
+    if (campaignIds.length === 0) return new Map();
+    const rows = await db
+      .select({
+        campaignId: gameSessions.campaignId,
+        playedAt: sql`max(greatest(${gameSessions.updatedAt}, ${gameSessions.startTime}))`.mapWith(
+          gameSessions.updatedAt,
+        ),
+      })
+      .from(gameSessions)
+      .where(inArray(gameSessions.campaignId, campaignIds))
+      .groupBy(gameSessions.campaignId);
+    return new Map(
+      rows.flatMap((row): [string, Date][] =>
+        row.campaignId && row.playedAt ? [[row.campaignId, row.playedAt]] : [],
+      ),
+    );
   }
 
   /**
