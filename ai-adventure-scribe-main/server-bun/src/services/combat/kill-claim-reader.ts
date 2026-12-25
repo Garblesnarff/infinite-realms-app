@@ -242,6 +242,11 @@ const NO_BODY_CUT =
 /** The name after a word of place is not the object of "finish" or "kill". */
 const ASIDE =
   /\b(?:at|beside|near|over|above|from|by|behind|against|towards?|before|around|past|next\s+to)\s+(?:the\s+)?$/i;
+/** A determiner directly before an adjective. */
+const ATTRIBUTE_BEFORE =
+  /(?:\b(?:the|an?|my|our|your|his|her|its|their|this|that|some)|'s)\s+(?:\w+\s+)?$/i;
+/** "No goblin dies in this exchange." */
+const NOBODY = /\b(?:no|neither|nor|none\s+of\s+(?:the|these|those))\s+(?:of\s+the\s+|the\s+)?$/i;
 /** Between a name and "falls dead": another thing is the subject ("watches the torch fall"). */
 const OWN_SUBJECT =
   /\b(?:(?:the|an?|my|our|your|his|her|its|their)\s+(?:\w+\s+){1,2}|(?:you|i|we)\s+)(?:\w+ly\s+|now\s+)?$/i;
@@ -373,7 +378,11 @@ export function victimsOf(
     // "The slain Goblin 1", "slain by": an adjective, or a passive with its victim before it.
     const isAdjective =
       /^(?:slain|killed)$/.test(text) && /^\s*$/.test(sentence.slice(word.end, after[0]?.start));
-    if (word.kind === 'act' && !(/^(?:slain|killed)$/.test(text) && /^\s*(?:by\b|$)/i.test(tail))) {
+    // "Goblin 2, slain at last, slides down": a passive too.
+    const isPassive =
+      /^(?:slain|killed)$/.test(text) &&
+      (/^\s*(?:by\b|$)/i.test(tail) || (SUBJECTLESS.test(head) && !after.length));
+    if (word.kind === 'act' && !isPassive) {
       const cleaves = /^cle/.test(text);
       if (cleaves && NO_BODY_CUT.test(tail) && !/\b(?:in\s+(?:two|half)|apart|dead)\b/i.test(tail))
         continue;
@@ -404,17 +413,19 @@ export function victimsOf(
 
     // A state: who is it that "is dead"?
     if (/^lifeless$/.test(text)) {
-      const attribute =
-        /^\s+(?!and\b|at\b|on\b|upon\b|in\b|to\b|before\b|beside\b|by\b|from\b|into\b|under\b|now\b)(\w+)/i.exec(
-          tail,
-        );
-      if (attribute && !BODY.test(` ${attribute[1]}`)) continue;
+      // "The lifeless stone", "its lifeless eyes": a word before a noun. "Collapses lifeless against
+      // the wall" is about whoever collapses, and any word may follow it.
+      const noun = ATTRIBUTE_BEFORE.test(head) ? /^\s+(\w+)/.exec(tail) : null;
       const owner = after[0];
-      if (
-        attribute &&
-        owner &&
-        /\bof\s+(?:the\s+)?$/i.test(sentence.slice(word.end, owner.start))
-      ) {
+      const gapToOwner = owner ? sentence.slice(word.end, owner.start) : '';
+      if (noun && owner && /^\s*$/.test(gapToOwner)) {
+        // "The lifeless ogre", and not "the lifeless ogre's club".
+        const isThing = owner.possessive && !BODY.test(sentence.slice(owner.end));
+        if (!owner.isPlayer && !isThing) victims.add(owner);
+        continue;
+      }
+      if (noun && !BODY.test(` ${noun[1]}`)) continue;
+      if (noun && owner && /\bof\s+(?:the\s+)?$/i.test(gapToOwner)) {
         if (!owner.isPlayer) victims.add(owner);
         continue;
       }
@@ -436,6 +447,11 @@ export function victimsOf(
       (isPlural.test(text) ? listEndingAt(subject) : [subject]).forEach((name) =>
         victims.add(name),
       );
+      continue;
+    }
+    // "Goblin 2 falls beside Goblin 1, both dead."
+    if (/^both\b/i.test(text)) {
+      foes.filter((name) => name.end <= word.start).forEach((name) => victims.add(name));
       continue;
     }
     if (SUBJECTLESS.test(head) && /^(?:and|then|but|before)$/.test(clause.opener)) {
@@ -463,6 +479,9 @@ export function victimsOf(
     if (SUBJECTLESS.test(head) || ownSubject.test(head)) pointBack(word.start);
   }
 
+  for (const name of [...victims]) {
+    if (NOBODY.test(sentence.slice(0, name.start))) victims.delete(name);
+  }
   if (victims.size || fromEarlier.size) {
     for (const name of foes) {
       const isNext =
