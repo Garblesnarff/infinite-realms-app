@@ -367,7 +367,7 @@ export function assessPlayerCombatSpell(
       castable: false,
       spell,
       reason: 'unsupported_spell',
-      message: `Spell refused: ${spell.name} has no rule in a fight yet, so nothing is spent — choose another action`,
+      message: `Spell refused: ${spell.name} has no rule in a fight yet, so nothing is spent — cast another spell or take another action`,
     };
   }
   if (spell.level >= 1 && (slotLevel === undefined || slotLevel === null)) {
