@@ -1908,6 +1908,14 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           !envelope.combat_entry_pending &&
           !storyEffectsClosed
         ) {
+          // #2336: a condition whose time ran out, also while the player was away, is said once.
+          try {
+            const { sayConditionsThatRanOut } =
+              await import('../../services/dm/timed-conditions.js');
+            await sayConditionsThatRanOut({ sessionId: castSessionId, userId });
+          } catch (error) {
+            logger.warn({ msg: 'DM_CONDITIONS_RAN_OUT_FAILED', sessionId: castSessionId, error });
+          }
           try {
             const { applyStoryRest } = await import('../../services/dm/story-rest.js');
             await applyStoryRest({
@@ -1918,6 +1926,26 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
             });
           } catch (error) {
             logger.warn({ msg: 'DM_STORY_REST_APPLY_FAILED', sessionId: castSessionId, error });
+          }
+        }
+        // #2336: a typed rest that this reply cannot give says so in one line.
+        if (
+          envelope &&
+          dmReply &&
+          castSessionId &&
+          playerInput &&
+          (dmReply.inCombat === true || envelope.combat_entry_pending)
+        ) {
+          try {
+            const { sayTypedRestStopped } = await import('../../services/dm/story-rest.js');
+            await sayTypedRestStopped({
+              sessionId: castSessionId,
+              userId,
+              playerInput,
+              why: dmReply.inCombat === true ? 'in-fight' : 'fight-starts',
+            });
+          } catch (error) {
+            logger.warn({ msg: 'DM_STORY_REST_LINE_FAILED', sessionId: castSessionId, error });
           }
         }
         // #1537: the DM grants Inspiration for good roleplay. The engine validates the named

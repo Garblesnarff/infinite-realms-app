@@ -68,6 +68,8 @@ export interface LongRestResult {
   hpRestored: number;
   hitDiceRestored: number;
   hitDiceRemaining: HitDice[];
+  /** #2336: the timed conditions that the rest ended, by name. */
+  conditionsEnded: string[];
   resourcesRestored: RestorableResource[];
   spellSlots: Record<string, { max?: number; current?: number }> | null;
   pactSlots: Record<string, unknown> | null;
@@ -157,4 +159,3 @@ export const HIT_DICE_BY_CLASS: Record<string, HitDieType> = {
   Sorcerer: 'd6',
   Wizard: 'd6',
 };
-
