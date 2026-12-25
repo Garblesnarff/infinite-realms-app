@@ -264,6 +264,8 @@ export async function enforceCombatTransitionContract(params: {
   responseSchemaPhase?: string;
   /** What the player typed this turn; the prose attack floor only reads an attack the player declared. */
   playerInput?: string;
+  /** The healing spells on the hero's sheet, for "I heal Bram", which names no spell (#2271). */
+  heldHealingSpells?: readonly string[];
   /**
    * Records an engine fact for the DM's next read (#2563). A deferred scene end must
    * tell the DM the fight is not over, or it keeps narrating the fight as finished
@@ -295,7 +297,13 @@ export async function enforceCombatTransitionContract(params: {
   // Acceptance before judgement: the response is rewritten into the engine's dialect first,
   // and everything downstream — validation, correction, the text handed back to the client —
   // sees the rewritten form. An attack can no longer fail to resolve because of its envelope.
-  const acceptance = acceptWhateverWasEmitted(parsed, prompt, combatActive, params.playerInput);
+  const acceptance = acceptWhateverWasEmitted(
+    parsed,
+    prompt,
+    combatActive,
+    params.playerInput,
+    params.heldHealingSpells,
+  );
   let accepted = withAcceptance(result, acceptance);
   if (acceptance.awaitingTarget) return accepted;
   const { translation, inference } = acceptance;
@@ -424,7 +432,13 @@ export async function enforceCombatTransitionContract(params: {
     ? fillForPhase(rawRetryParsed, params.responseSchemaPhase)
     : null;
   const retryAcceptance = retryParsed
-    ? acceptWhateverWasEmitted(retryParsed, prompt, combatActive, params.playerInput)
+    ? acceptWhateverWasEmitted(
+        retryParsed,
+        prompt,
+        combatActive,
+        params.playerInput,
+        params.heldHealingSpells,
+      )
     : null;
   let retryAccepted = retryAcceptance ? withAcceptance(retry, retryAcceptance) : retry;
   if (

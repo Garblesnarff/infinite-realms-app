@@ -8,6 +8,7 @@
  */
 import { damagePartsSentence, type DamagePart } from '../../../../shared/damage-parts';
 import { formatVersusArmorClass } from '../../../../shared/engine-display-name';
+import { healingSentence, type HealingOutcome } from '../../../../shared/healing-line';
 import { criticalHitWords } from '../../../../shared/weapon-critical';
 /**
  * The sentence the DM reads after an attack the engine actually rolled.
@@ -88,6 +89,8 @@ export type ResolvedSpellOutcome = {
   saveDC?: number;
   saved?: boolean;
   autoHit?: boolean;
+  /** #2271: what a healing spell gave this creature. */
+  healing?: HealingOutcome;
   /** What the armed Metamagic option did to this cast (#2261). */
   metamagicLine?: string;
   /** True for the Hex cast itself: a no-damage curse, narrated as such (#754). */
@@ -163,6 +166,16 @@ export function describeResolvedSpell(
   // #754: the Hex cast is a no-damage curse, not a spell attack. One engine line, exactly.
   if (outcome.hexCurse) {
     return `${actorLabel} curses ${targetLabel} with ${spellName}.`;
+  }
+  if (outcome.healing) {
+    return (
+      ('passedOver' in outcome.healing
+        ? `${spellName}: `
+        : `${actorLabel} cast ${spellName} at ${targetLabel} — HEALS. `) +
+      `${healingSentence(targetLabel, outcome.healing, outcome.targetNewHp ?? undefined)} ` +
+      (outcome.metamagicLine ? `${outcome.metamagicLine} ` : '') +
+      'Narrate this outcome; it already happened.'
+    );
   }
   if (outcome.utilityCast) {
     return (

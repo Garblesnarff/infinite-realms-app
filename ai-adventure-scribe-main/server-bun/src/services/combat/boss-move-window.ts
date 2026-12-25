@@ -21,6 +21,7 @@ import {
 } from './boss-moves.js';
 import { rollCombatSavingThrow } from './combat-saving-throw.js';
 import { getActiveConditionNames, getParticipantAbilityProfile } from './data-access.js';
+import { heroSaveFeatures } from './hero-save-features.js';
 import { writeEngineLineRow, type NpcEngineRow } from './npc-engine-row.js';
 import { db } from '../../../../db/client';
 import {
@@ -107,11 +108,19 @@ async function fireMove(params: {
   // Save effects: the DC is 8 + the boss's attack bonus (house rule for Boss Moves).
   const dc = 8 + (attack?.attackBonus ?? 0);
   const profile = await getParticipantAbilityProfile(hero.participant);
-  const bonus = profile.saveBonuses?.[effect.ability] ?? 0;
-  const first = await rollCombatSavingThrow(encounterId, hero.participant.id, effect.ability);
-  const roll = defyArmed
-    ? await rollCombatSavingThrow(encounterId, hero.participant.id, effect.ability)
-    : first;
+  const features = await heroSaveFeatures(encounterId, hero.participant.id, effect.ability);
+  const bonus = (profile.saveBonuses?.[effect.ability] ?? 0) + features.bonus;
+  const why = features.words ? ` (${features.words})` : '';
+  const rollSave = (): Promise<number> =>
+    rollCombatSavingThrow(
+      encounterId,
+      hero.participant.id,
+      effect.ability,
+      false,
+      features.advantage,
+    );
+  const first = await rollSave();
+  const roll = defyArmed ? await rollSave() : first;
   const saved = roll + bonus >= dc;
 
   if (effect.kind === 'burst') {
@@ -137,7 +146,7 @@ async function fireMove(params: {
     }
     const outcome = saved ? `saves, takes ${amount}` : `fails, takes ${amount}`;
     return {
-      line: `${header} — ${hero.participant.name} ${outcome} ${attackDamage.damageType}`,
+      line: `${header} — ${hero.participant.name} ${outcome} ${attackDamage.damageType}${why}`,
       defySpent: defyArmed,
     };
   }
@@ -165,7 +174,7 @@ async function fireMove(params: {
     }
   }
   return {
-    line: `${header} — ${hero.participant.name} ${saved ? 'resists' : 'is frightened'}`,
+    line: `${header} — ${hero.participant.name} ${saved ? 'resists' : 'is frightened'}${why}`,
     defySpent: defyArmed,
   };
 }

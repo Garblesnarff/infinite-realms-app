@@ -74,6 +74,10 @@ const STRONG = lead(STRONG_VERB);
 const MELEE = lead(MELEE_CONTEXTUAL);
 const RANGED = lead(RANGED_CONTEXTUAL);
 
+/** Whether a clause starts with the player's strike: "attack the wolf", "I shoot it" (#2271). */
+export const startsStrike = (clause: string): boolean =>
+  [STRONG, MELEE, RANGED].some((verb) => verb.test(clause));
+
 /** Dodging, blocking or bracing against an attack is not making one. */
 const DEFENSIVE =
   /\b(?:dodg\w*|block\w*|parr\w*|avoid\w*|evad\w*|deflect\w*|brac\w*|duck\w*|flinch\w*|withstand|endure)\b/i;

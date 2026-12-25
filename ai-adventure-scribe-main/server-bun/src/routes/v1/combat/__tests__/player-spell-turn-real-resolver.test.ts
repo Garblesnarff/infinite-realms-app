@@ -115,6 +115,11 @@ const serverLog = (level: string) => (data: unknown, msg?: unknown) => {
 // The Hide and Rage marks live in the session row, which this harness does not model: nothing is hidden
 // or raging. The stub keeps every export the engine imports, so the module graph still links. (A spread
 // of the real module would load the database client, which needs DATABASE_URL.)
+mock.module('../../../../services/combat/spell-turn-store.js', () => ({
+  SPELL_TURN_KEY: 'spellsThisTurn',
+  readSpellsThisTurn: async () => ({ bonusAction: false, action: false }),
+  markSpellThisTurn: async () => {},
+}));
 mock.module('../../../../services/combat/combat-turn-flags.js', () => ({
   markHiddenAttacker: async () => {},
   isHiddenAttacker: async () => false,
@@ -331,6 +336,11 @@ mock.module('../../../../services/combat/data-access.js', () => ({
 mock.module('../../../../services/combat/tactical-action-service.js', () => ({
   recordDmTacticalFact: async () => {},
   applyTacticalMapAction: async () => ({ applied: true }),
+}));
+// #2261: reads class levels from the database. This suite's heroes have no such feature.
+mock.module('../../../../services/combat/hero-save-features.js', () => ({
+  heroSaveFeatures: async () => ({ bonus: 0, advantage: false }),
+  auraOfProtectionForCharacter: async () => 0,
 }));
 mock.module('../../../../services/combat/tactical-combat-lifecycle.js', () => ({
   destroyTacticalCombatMap: async () => {},

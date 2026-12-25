@@ -77,7 +77,7 @@ export async function askPlayerForSpellCast(
   const targetId = action.target_ids[0];
   let targetLabel = targetId ? labelFor(targetId, participants) : 'the target';
 
-  if (!spell || spell.kind === 'auto-hit') {
+  if (!spell || spell.kind === 'auto-hit' || spell.kind === 'heal') {
     return { autoRolled: true, movementOnly: false };
   }
 
