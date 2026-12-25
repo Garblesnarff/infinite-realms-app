@@ -9,10 +9,11 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { REFRESH_UNAVAILABLE_REPLY } from '../../../../../shared/test-fixtures/auth-refresh-replies';
+import { finishSignIn } from '../finish-sign-in';
 import ProtectedRoute from '../ProtectedRoute';
 import SignInPage from '../SignInPage';
 
-import { AuthProvider } from '@/contexts/AuthContext';
+import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { ChatInput } from '@/features/game-session/components/chat/ChatInput';
 import { fetchWithAuth } from '@/infrastructure/api/rest-client';
 import {
@@ -31,8 +32,8 @@ vi.mock('@/hooks/auth/use-user-plan', () => ({ useUserPlan: () => ({}) }));
 
 const GAME = '/app/game/g1?tab=story';
 const LOGIN = '/v1/auth/login?returnTo=';
-const tokenThatExpiresIn = (seconds: number): string =>
-  `h.${btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + seconds }))}.s`;
+const tokenThatExpiresIn = (seconds: number, sub = 'u1'): string =>
+  `h.${btoa(JSON.stringify({ sub, exp: Math.floor(Date.now() / 1000) + seconds }))}.s`;
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status });
 
@@ -49,6 +50,7 @@ describe('a sign-in that cannot be renewed (#2313)', () => {
   const originalLocation = window.location;
   let refreshReply: { status: number; body: unknown };
   let refreshes: number;
+  let beforeCheckReply: (sub: string) => Promise<void>;
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -59,6 +61,7 @@ describe('a sign-in that cannot be renewed (#2313)', () => {
     window.sessionStorage.clear();
     refreshReply = REFRESH_UNAVAILABLE_REPLY;
     refreshes = 0;
+    beforeCheckReply = async () => undefined;
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string, init?: RequestInit) => {
@@ -67,9 +70,10 @@ describe('a sign-in that cannot be renewed (#2313)', () => {
           return json(refreshReply.status, refreshReply.body);
         }
         const token = new Headers(init?.headers).get('Authorization')!;
-        const { exp } = JSON.parse(atob(token.split('.')[1])) as { exp: number };
+        const { exp, sub } = JSON.parse(atob(token.split('.')[1])) as { exp: number; sub: string };
+        if (String(url).endsWith('/auth.me')) await beforeCheckReply(sub);
         return exp * 1000 > Date.now()
-          ? json(200, { result: { data: { id: 'u1', email: 'player@example.test' } } })
+          ? json(200, { result: { data: { id: sub, email: `${sub}@example.test` } } })
           : json(401, {});
       }),
     );
@@ -97,11 +101,12 @@ describe('a sign-in that cannot be renewed (#2313)', () => {
       </HelmetProvider>,
     );
   };
-  const game = (
+  const gameOf = (sessionId: string): React.ReactElement => (
     <ProtectedRoute>
-      <ChatInput onSendMessage={vi.fn()} isDisabled={false} />
+      <ChatInput sessionId={sessionId} onSendMessage={vi.fn()} isDisabled={false} />
     </ProtectedRoute>
   );
+  const game = gameOf('g1');
 
   it.each([
     ['the full page', game, GAME, GAME],
@@ -131,6 +136,31 @@ describe('a sign-in that cannot be renewed (#2313)', () => {
     // A sign-in that is not finished loses nothing.
     expect(loadCachedSession()).toEqual(pair);
     expect(isSessionEnded()).toBe(false);
+  });
+
+  it('a check of the old session that ends after the new sign-in does not bring it back', async () => {
+    const Person = (): React.ReactElement => <output>{useAuth().user?.id ?? 'nobody'}</output>;
+    persistSession({ access_token: tokenThatExpiresIn(300), refresh_token: 'old-person' });
+    let answerOldCheck = (): void => undefined;
+    beforeCheckReply = (sub) =>
+      sub === 'u1' ? new Promise((resolve) => (answerOldCheck = resolve)) : Promise.resolve();
+    open(<Person />);
+    await advance(100);
+
+    const newPair = { access_token: tokenThatExpiresIn(300, 'u2'), refresh_token: 'new-person' };
+    await act(async () => {
+      void finishSignIn({
+        accessToken: newPair.access_token,
+        refreshToken: newPair.refresh_token,
+      });
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('u2');
+
+    answerOldCheck();
+    await advance(100);
+    expect(screen.getByRole('status')).toHaveTextContent('u2');
+    expect(loadCachedSession()).toEqual(newPair);
   });
 
   it('Retry on the full page goes out at once while a wait is running', async () => {
@@ -196,6 +226,33 @@ describe('a sign-in that cannot be renewed (#2313)', () => {
       await advance(500);
       expect(box()).toHaveValue('I open the iron door ');
       expect(screen.queryByRole('status')).toBeNull();
+    });
+
+    it.each([
+      ['another person in the same game', 'u2', 'g1'],
+      ['another game of the same person', 'u1', 'g2'],
+    ])('the typed text does not reach %s', async (_name, person, sessionId) => {
+      await playUntilTheTokenEnds();
+      fireEvent.click(signInAgain()!);
+      cleanup();
+
+      // The sign-in was finished in another tab; this tab loads anew.
+      vi.resetModules();
+      const otherTab = await import('@/services/auth/TokenService');
+      otherTab.persistSession({
+        access_token: tokenThatExpiresIn(300, person),
+        refresh_token: `${person}-new`,
+      });
+      open(gameOf(sessionId));
+      await advance(500);
+      expect(box()).toHaveValue('');
+
+      // It is deleted, so its owner does not get it back later on this computer.
+      cleanup();
+      persistSession({ access_token: tokenThatExpiresIn(300), refresh_token: 'u1-later' });
+      open(game);
+      await advance(500);
+      expect(box()).toHaveValue('');
     });
 
     it('a fault that ends signs nobody out, and the offer goes away', async () => {

@@ -34,6 +34,7 @@ const reply = ({ status, body }: { status: number; body: unknown }): Response =>
 describe('refresh replies in play (#2313)', () => {
   let refreshReply: { status: number; body: unknown };
   let refreshTimes: number[];
+  let beforeRefreshReply: () => void | Promise<void>;
   let sentTokens: string[];
 
   beforeEach(() => {
@@ -44,12 +45,14 @@ describe('refresh replies in play (#2313)', () => {
     window.sessionStorage.clear();
     refreshReply = REFRESH_UNAVAILABLE_REPLY;
     refreshTimes = [];
+    beforeRefreshReply = () => undefined;
     sentTokens = [];
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string, init?: RequestInit) => {
         if (String(url).endsWith('/v1/auth/refresh')) {
           refreshTimes.push(Date.now());
+          await beforeRefreshReply();
           return reply(refreshReply);
         }
         const token = new Headers(init?.headers).get('Authorization')!.replace('Bearer ', '');
@@ -184,6 +187,57 @@ describe('refresh replies in play (#2313)', () => {
       );
       for (let i = 0; i < 3; i += 1) await request();
       expect(isSignInAgainOffered()).toBe(true);
+    });
+  });
+
+  describe('a new sign-in while the old session is being renewed', () => {
+    const oldPair = (): { access_token: string; refresh_token: string } => ({
+      access_token: tokenThatExpiresIn(-60),
+      refresh_token: 'old-person',
+    });
+    const renewed = (): { status: number; body: unknown } => ({
+      status: 200,
+      body: { accessToken: tokenThatExpiresIn(301), refreshToken: 'old-person-2' },
+    });
+
+    it.each([
+      ['in this tab', async () => persistSession],
+      [
+        'in another tab',
+        async () => {
+          // A second copy of the module on the same storage is another tab.
+          vi.resetModules();
+          return (await import('@/services/auth/TokenService')).persistSession;
+        },
+      ],
+    ])('stays, and the old result is dropped: %s', async (_name, tab) => {
+      const signIn = await tab();
+      persistSession(oldPair());
+      refreshReply = renewed();
+      const newPair = { access_token: tokenThatExpiresIn(300), refresh_token: 'new-person' };
+      beforeRefreshReply = () => signIn(newPair);
+
+      expect(await request()).toBe(200);
+
+      expect(loadCachedSession()).toEqual(newPair);
+      expect(sentTokens).toEqual([newPair.access_token]);
+    });
+
+    it.each([
+      ['renewed', renewed],
+      ['over', () => REFRESH_SESSION_OVER_REPLY],
+    ])('stays when it has no refresh token and the old one is %s', async (_name, answer) => {
+      persistSession(oldPair());
+      refreshReply = answer();
+      const access = tokenThatExpiresIn(300);
+      beforeRefreshReply = () => persistSession({ access_token: access });
+
+      // This one request fails and can be tried again; the new person stays signed in.
+      expect(await request()).toBe('TokenRefreshTransportError');
+      expect(isSessionEnded()).toBe(false);
+      expect(loadCachedSession()?.access_token).toBe(access);
+      expect(loadCachedSession()?.refresh_token).toBeUndefined();
+      expect(await request()).toBe(200);
     });
   });
 

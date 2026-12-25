@@ -883,6 +883,9 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                             </div>
                           )}
                           <ChatInput
+                            // Text that is typed in one game does not go to the next one (#2313).
+                            key={sessionId}
+                            sessionId={sessionId}
                             onSendMessage={handleSendMessage}
                             isReconnecting={isReconnecting}
                             isStillThinking={isStillThinking}

@@ -169,6 +169,20 @@ const getSharedRefreshResult = (
   return createRefreshResult(sharedSession);
 };
 
+/**
+ * #2313: true when a new sign-in without a refresh token took the place of the pair this refresh was
+ * started for. There is no pair to give back, and the result of the old session must not touch it.
+ */
+const isReplacedByAccessOnlySession = (currentAccessToken?: string): boolean => {
+  const shared = readSharedSession();
+  return (
+    shared !== null &&
+    !shared.refresh_token &&
+    currentAccessToken !== undefined &&
+    shared.access_token !== currentAccessToken
+  );
+};
+
 const getLockManager = (): {
   request: <T>(
     name: string,
@@ -649,6 +663,13 @@ const refreshWithCoordination = async (
         return pendingWork.current;
       });
       if (isSignedOut()) return null;
+      // #2313: a new sign-in, here or in another tab, replaced the pair that was sent. The result
+      // belongs to the old session, perhaps of another person: drop it and give back the stored pair.
+      const replacedBy = getSharedRefreshResult(refreshToken, currentAccessToken);
+      if (replacedBy) return replacedBy;
+      if (isReplacedByAccessOnlySession(currentAccessToken)) {
+        throw new TokenRefreshTransportError('A new sign-in replaced the session of this refresh');
+      }
       if (tokens) {
         // Publish before releasing the cross-tab lock so the next tab adopts
         // these tokens instead of making a second exchange.
@@ -704,6 +725,11 @@ const refreshWithCoordination = async (
             refresh_token: lateSharedTokens.refreshToken,
           });
           return lateSharedTokens;
+        }
+        if (isReplacedByAccessOnlySession(currentAccessToken)) {
+          throw new TokenRefreshTransportError(
+            'A new sign-in replaced the session of this refresh',
+          );
         }
       }
       throw error;
@@ -816,19 +842,47 @@ export const loadCachedSession = (): WorkOSSession | null => {
   return cachedSession;
 };
 
-export const loadPendingInput = (): string => {
+/** Whose unsent text it is, and in which game. Text without both is not kept (#2313). */
+export interface PendingInputOwner {
+  userId?: string;
+  sessionId?: string;
+}
+
+/** The unsent text of this person in this game. Text of anyone else, or of another game, is deleted. */
+export const loadPendingInput = ({ userId, sessionId }: PendingInputOwner): string => {
   if (typeof window === 'undefined') return '';
   try {
-    return window.sessionStorage.getItem(PENDING_INPUT_STORAGE_KEY) || '';
+    const raw = window.sessionStorage.getItem(PENDING_INPUT_STORAGE_KEY);
+    if (!raw) return '';
+    let saved: (PendingInputOwner & { text?: unknown }) | null = null;
+    try {
+      saved = JSON.parse(raw) as typeof saved;
+    } catch {
+      // Text from before #2313 has no owner.
+    }
+    if (
+      userId &&
+      sessionId &&
+      saved?.userId === userId &&
+      saved.sessionId === sessionId &&
+      typeof saved.text === 'string'
+    ) {
+      return saved.text;
+    }
+    window.sessionStorage.removeItem(PENDING_INPUT_STORAGE_KEY);
+    return '';
   } catch {
     return '';
   }
 };
 
-export const savePendingInput = (input: string): void => {
-  if (typeof window === 'undefined') return;
+export const savePendingInput = (text: string, { userId, sessionId }: PendingInputOwner): void => {
+  if (typeof window === 'undefined' || !userId || !sessionId) return;
   try {
-    window.sessionStorage.setItem(PENDING_INPUT_STORAGE_KEY, input);
+    window.sessionStorage.setItem(
+      PENDING_INPUT_STORAGE_KEY,
+      JSON.stringify({ text, userId, sessionId }),
+    );
   } catch {
     // A blocked sessionStorage should not prevent the player from sending.
   }

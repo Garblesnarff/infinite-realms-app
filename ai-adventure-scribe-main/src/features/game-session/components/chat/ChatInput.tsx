@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Z_INDEX } from '@/constants/z-index';
+import { useOptionalAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
 import {
   clearPendingInput,
@@ -24,6 +25,8 @@ import {
 } from '@/utils/diceCommandParser';
 
 interface ChatInputProps {
+  /** The game this composer is in. Unsent text is kept only with it (#2313). */
+  sessionId?: string;
   retryInFlight?: boolean;
   onSendMessage: (message: string) => void | Promise<void>;
   isDisabled: boolean;
@@ -58,6 +61,7 @@ interface ChatInputProps {
  */
 export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
   const {
+    sessionId,
     onSendMessage,
     isDisabled,
     isReconnecting = false,
@@ -69,7 +73,8 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
     disabledReason,
     placeholder,
   } = props;
-  const [input, setInput] = useState(loadPendingInput);
+  const userId = useOptionalAuth()?.user?.id;
+  const [input, setInput] = useState(() => loadPendingInput({ userId, sessionId }));
   const [isExpanded, setIsExpanded] = useState(false);
   /** The dice button offers the player's last roll again (#2134). */
   const [quickRoll, setQuickRoll] = useState('/roll 1d20');
@@ -114,7 +119,7 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
     if (draft.send && !isDisabled && draft.text.length <= PLAYER_INPUT_MAX_CHARS) {
       if (travelInFlightRef.current) return;
       travelInFlightRef.current = true;
-      savePendingInput(draft.text);
+      savePendingInput(draft.text, { userId, sessionId });
       void (async (): Promise<void> => {
         try {
           await onSendMessage(draft.text);
@@ -145,11 +150,11 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
   // "Sign in again" leaves the page: the text that is typed but not sent comes back after it (#2313).
   useEffect(() => {
     const keepText = (): void => {
-      if (input.trim()) savePendingInput(input);
+      if (input.trim()) savePendingInput(input, { userId, sessionId });
     };
     window.addEventListener(SIGN_IN_AGAIN_EVENT, keepText);
     return () => window.removeEventListener(SIGN_IN_AGAIN_EVENT, keepText);
-  }, [input]);
+  }, [input, userId, sessionId]);
 
   /**
    * Auto-resize textarea based on content and handle dice command suggestions
@@ -192,7 +197,7 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
     // Keep the exact text in this tab until the request completes. If the
     // refresh terminal state unmounts the game, the composer can restore it
     // after the player signs in again.
-    savePendingInput(submittedInput);
+    savePendingInput(submittedInput, { userId, sessionId });
     setIsExpanded(false);
     setShowDiceSuggestions(false);
 

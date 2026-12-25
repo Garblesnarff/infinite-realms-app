@@ -563,13 +563,15 @@ describe('useMessageHandlerLogic pending-input lifecycle (#354)', () => {
     sessionStorage.clear();
   });
 
+  const owner = { userId: 'user-1', sessionId: 'session-1' };
+
   it('clears the pending composer input when the server accepts the turn, even mid-turn', async () => {
     const { savePendingInput, loadPendingInput } = await import('@/services/auth/TokenService');
     // Hang the DM reply: the turn stays in flight after the player row persists.
     vi.mocked(AIService.chatWithDM).mockReturnValue(new Promise(() => {}) as any);
 
-    savePendingInput('already sent');
-    expect(loadPendingInput()).toBe('already sent');
+    savePendingInput('already sent', owner);
+    expect(loadPendingInput(owner)).toBe('already sent');
 
     const { result } = renderHandler();
     await act(async () => {
@@ -586,14 +588,14 @@ describe('useMessageHandlerLogic pending-input lifecycle (#354)', () => {
     // …so a reload now must NOT refill the composer, even though the DM turn
     // is still in flight. (Before #354 the snapshot survived until turn end:
     // one tap on Send after such a reload duplicated the turn.)
-    expect(loadPendingInput()).toBe('');
+    expect(loadPendingInput(owner)).toBe('');
   });
 
   it('keeps the pending composer input when the player row is never accepted', async () => {
     const { savePendingInput, loadPendingInput } = await import('@/services/auth/TokenService');
     sendMessageMock.mockRejectedValueOnce(new Error('network down'));
 
-    savePendingInput('never accepted');
+    savePendingInput('never accepted', owner);
     const { result } = renderHandler();
     await act(async () => {
       await expect(result.current.handleSendMessage('never accepted')).rejects.toThrow(
@@ -602,7 +604,7 @@ describe('useMessageHandlerLogic pending-input lifecycle (#354)', () => {
     });
 
     // The server never saw the turn: the snapshot stays for the retry path.
-    expect(loadPendingInput()).toBe('never accepted');
+    expect(loadPendingInput(owner)).toBe('never accepted');
     expect(result.current.sendError).not.toBeNull();
   });
 });

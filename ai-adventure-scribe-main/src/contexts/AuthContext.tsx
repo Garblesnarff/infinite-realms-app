@@ -153,6 +153,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
   }, []);
 
+  // #2313: counts session checks. Only the newest may set the state: a check of the old session that
+  // ends after a new sign-in would show the old person again.
+  const authCheckRef = React.useRef(0);
+
   // Verify session and load user data
   const refreshAuth = useCallback(async () => {
     // Block all API calls until auth verification completes
@@ -161,6 +165,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     endRefreshPause();
     setLoading(true);
     setConnectionError(false);
+
+    authCheckRef.current += 1;
+    const thisCheck = authCheckRef.current;
+    const isReplaced = (): boolean => authCheckRef.current !== thisCheck;
 
     // Only a sign-out counts here. Empty storage alone does not: the mount
     // effect can empty it while this check is in flight (see below).
@@ -173,6 +181,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Re-persist: the mount effect writes persistSession(null) while this
     // verification is in flight, so restore the cached pair here.
     const handleTransientFailure = (): void => {
+      if (isReplaced()) return;
       if (isSignedOut()) {
         markAuthReady();
         return;
@@ -225,6 +234,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       let activeSession = cachedSession;
       let result = await verifyToken();
+      if (isReplaced()) return;
       if (isSignedOut()) {
         markAuthReady();
         return;
@@ -266,6 +276,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
           throw error;
         }
+        if (isReplaced()) return;
       }
 
       if (!result.ok) {
@@ -318,6 +329,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     } catch (error) {
       logger.error('Error verifying session:', { error });
+      if (isReplaced()) return;
       if (isSessionEnded()) {
         endSession();
       } else {
@@ -328,7 +340,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         handleTransientFailure();
       }
     } finally {
-      setLoading(false);
+      if (!isReplaced()) setLoading(false);
     }
   }, [endSession]);
 
