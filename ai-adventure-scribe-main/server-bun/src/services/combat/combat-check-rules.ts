@@ -53,6 +53,7 @@ export interface CheckActorProfile {
   /** The sheet's `expertise_proficiencies`, and the hero's Bard level (#2261). */
   expertiseProficiencies?: readonly string[];
   bardLevel?: number;
+  passWithoutTrace?: boolean;
 }
 
 export interface CheckDefinition {
