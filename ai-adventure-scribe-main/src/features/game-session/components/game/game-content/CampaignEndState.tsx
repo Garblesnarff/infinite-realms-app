@@ -11,7 +11,7 @@ import type { EngineResultCard } from '@/services/combat/engine-result-card';
 
 import { Button } from '@/components/ui/button';
 import { useOptionalAuth } from '@/contexts/AuthContext';
-import CampaignSelectionModal from '@/features/character/components/list/campaign-selection-modal';
+import { chooseAdventureHref } from '@/features/own-hero/own-hero-links';
 
 export type CampaignEndMode = 'fallen' | 'complete';
 
@@ -43,7 +43,7 @@ export interface CampaignEndStateProps {
   experience?: number | null;
   /**
    * #1239: character the "take into a new adventure" offer carries. Legend
-   * opens the campaign picker only when this is set.
+   * opens the list of adventures only when this is set (#2326).
    */
   characterId?: string | null;
   /**
@@ -71,29 +71,25 @@ const LEGEND_GATE_SENTENCE =
 function TakeHeroOffer({
   name,
   characterId,
-  testIdPrefix,
 }: {
   name: string;
   characterId?: string | null;
-  testIdPrefix: 'death' | 'completion';
 }): React.ReactElement {
   const auth = useOptionalAuth();
-  const [pickerOpen, setPickerOpen] = React.useState(false);
+  const navigate = useNavigate();
   const [gateOpen, setGateOpen] = React.useState(false);
   const paid = planHasPaidFeatures(auth?.userPlan);
   const planLoading = auth?.userPlanLoading === true;
   const planFailed = auth?.userPlanError === true;
   const onTake = (): void => {
     if (paid && characterId) {
-      setGateOpen(false);
-      setPickerOpen(true);
+      navigate(chooseAdventureHref(characterId));
       return;
     }
-    setPickerOpen(false);
     // No provider (the end state can render outside auth in tests) and a
     // known free plan show the gate. A plan that is still loading, or a
     // failed plan fetch, must not be painted as Free (#351) and must not
-    // open the picker.
+    // open the list.
     if (auth == null || (!planLoading && !planFailed && !paid)) {
       setGateOpen(true);
     }
@@ -102,7 +98,7 @@ function TakeHeroOffer({
     <div className="space-y-2">
       <Button
         type="button"
-        data-testid={`${testIdPrefix}-screen-take-hero`}
+        data-testid="completion-screen-take-hero"
         variant="outline"
         className="min-h-11 w-full border-white/20 bg-transparent text-foreground hover:border-infinite-gold/60 hover:bg-infinite-gold/10 hover:text-infinite-gold-light"
         onClick={onTake}
@@ -117,13 +113,6 @@ function TakeHeroOffer({
         >
           {LEGEND_GATE_SENTENCE}
         </p>
-      ) : null}
-      {pickerOpen && characterId ? (
-        <CampaignSelectionModal
-          isOpen
-          onClose={() => setPickerOpen(false)}
-          characterId={characterId}
-        />
       ) : null}
     </div>
   );
@@ -455,13 +444,10 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
             </a>
           </div>
 
-          {offerTakeHero(props.premade, props.premadeKept) && (
+          {/* #2326: a fallen hero starts no new adventure (the server refuses it). */}
+          {!isFallen && offerTakeHero(props.premade, props.premadeKept) && (
             <div className="mt-4">
-              <TakeHeroOffer
-                name={name}
-                characterId={props.characterId}
-                testIdPrefix={isFallen ? 'death' : 'completion'}
-              />
+              <TakeHeroOffer name={name} characterId={props.characterId} />
             </div>
           )}
         </div>

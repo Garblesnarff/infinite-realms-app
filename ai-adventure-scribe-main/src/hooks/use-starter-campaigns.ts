@@ -163,6 +163,21 @@ export function useStarterCampaigns(
   );
 }
 
+/** The page of the shipped adventure with this title, or null: none, or not read (#2326). */
+export async function starterSlugByTitle(title: string): Promise<string | null> {
+  try {
+    const { data } = await supabase
+      .from('starter_campaigns')
+      .select('slug')
+      .eq('title', title)
+      .eq('is_published', true)
+      .eq('is_complete', true);
+    return (data as Array<{ slug: string }> | null)?.[0]?.slug ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Fetch a single starter campaign by slug
  */

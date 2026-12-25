@@ -28,8 +28,13 @@ vi.mock('@/services/user-data-api', () => ({
   },
 }));
 
+const mockSlugByTitle = vi.fn();
+vi.mock('@/hooks/use-starter-campaigns', () => ({
+  starterSlugByTitle: (title: string) => mockSlugByTitle(title),
+}));
+
 /** Mirror of the modal's own select: only active campaigns are offered. */
-const mockAllCampaigns = [
+let mockAllCampaigns = [
   { id: 'camp-1', name: 'The Eternal Feast', description: 'A feast', status: 'active' },
   { id: 'camp-2', name: 'Archived Depths', description: 'Old', status: 'archived' },
 ];
@@ -57,6 +62,39 @@ describe('CampaignSelectionModal.handleStartSession', () => {
     vi.clearAllMocks();
     mockCreateSession.mockResolvedValue({ id: 'session-9' });
     mockListSessions.mockResolvedValue([]);
+    mockSlugByTitle.mockResolvedValue(null);
+  });
+
+  // #2326: "No Campaigns Available" had no next step.
+  it('goes to the list of adventures, with this hero, when there is none to choose', () => {
+    const all = mockAllCampaigns;
+    mockAllCampaigns = all.filter((campaign) => campaign.status !== 'active');
+    try {
+      renderModal('char-1');
+      expect(mockNavigate.mock.calls).toEqual([['/explore?hero=char-1']]);
+      expect(screen.queryByText(/No Campaigns Available/)).not.toBeInTheDocument();
+    } finally {
+      mockAllCampaigns = all;
+    }
+  });
+
+  it('starts a shipped adventure from its own page, where the level is said (#2326)', async () => {
+    mockSlugByTitle.mockResolvedValue('the-eternal-feast');
+    renderModal('char-1');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select campaign The Eternal Feast' }));
+
+    await waitFor(() =>
+      expect(mockNavigate).toHaveBeenCalledWith('/explore/the-eternal-feast?hero=char-1#heroes'),
+    );
+    expect(mockSlugByTitle).toHaveBeenCalledWith('The Eternal Feast');
+    expect(mockCreateSession).not.toHaveBeenCalled();
+  });
+
+  it('also leads on to another adventure (#2326)', () => {
+    renderModal('char-1');
+    fireEvent.click(screen.getByRole('button', { name: 'Find another adventure' }));
+    expect(mockNavigate).toHaveBeenCalledWith('/explore?hero=char-1');
   });
 
   it('lists only active campaigns', () => {

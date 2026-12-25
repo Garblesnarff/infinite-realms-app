@@ -100,11 +100,10 @@ describe('CharacterSheet fallen (#2517)', () => {
     expect(screen.getByText(/Abyssal Descent goes on/)).toBeInTheDocument();
     fireEvent.click(chooseHero);
     expect(navigate).toHaveBeenCalledWith('/explore/abyssal-descent?campaignId=camp-1#heroes');
-    // #1239: the roster already holds this copy, so the take-hero offer
-    // stays even though the dead run was a starter premade.
+    // #2326: a fallen hero starts no new adventure, so it is not offered.
     expect(
-      screen.getByRole('button', { name: 'Take The Scholar into a new adventure' }),
-    ).toBeInTheDocument();
+      screen.queryByRole('button', { name: 'Take The Scholar into a new adventure' }),
+    ).not.toBeInTheDocument();
   });
 
   it('#1215: hides the hero pick (never a disabled offer) when the session lookup keeps failing', async () => {

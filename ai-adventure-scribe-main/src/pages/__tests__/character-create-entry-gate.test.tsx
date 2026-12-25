@@ -61,6 +61,7 @@ const renderEntry = (initialEntry = '/app/characters/create') =>
           <Route path="/app/characters" element={<div>Roster page</div>} />
           <Route path="/app/campaigns/:id" element={<div>Campaign page</div>} />
           <Route path="/explore" element={<div>Explore page</div>} />
+          <Route path="/explore/:slug" element={<div>Adventure page</div>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -223,6 +224,7 @@ describe('CharacterCreateEntry Legend gate (#1239 item 4)', () => {
             <Route path="/app/characters" element={<div>Roster page</div>} />
             <Route path="/app/campaigns/:id" element={<div>Campaign page</div>} />
             <Route path="/explore" element={<div>Explore page</div>} />
+            <Route path="/explore/:slug" element={<div>Adventure page</div>} />
           </Routes>
         </MemoryRouter>
       </QueryClientProvider>,
@@ -261,5 +263,19 @@ describe('CharacterCreateEntry Legend gate (#1239 item 4)', () => {
 
     expect(screen.getByText('Wizard stub')).toBeInTheDocument();
     expect(screen.queryByText(GATE_HEADING)).not.toBeInTheDocument();
+  });
+
+  it('from an adventure: a paid player gets the wizard, a free one goes back there (#2326)', () => {
+    flagOn = true;
+    authState.userPlan = 'pro';
+    const paid = renderEntry('/app/characters/create?adventure=the-mill-road');
+    expect(screen.getByText('Wizard stub')).toBeInTheDocument();
+    paid.unmount();
+
+    authState.userPlan = 'free';
+    renderEntry('/app/characters/create?adventure=the-mill-road');
+    expect(screen.getByText(GATE_HEADING)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the adventure' }));
+    expect(screen.getByText('Adventure page')).toBeInTheDocument();
   });
 });

@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { HelmetProvider } from 'react-helmet-async';
 import { MemoryRouter } from 'react-router-dom';
@@ -6,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ExploreGalleryPage from '../ExploreGalleryPage';
 
 import type { StarterCampaign } from '@/hooks/use-starter-campaigns';
+
+import { userDataApi } from '@/services/user-data-api';
 
 /**
  * #1610 sign-in branch on /explore. Logged out renders the PublicExplore board card; signed in
@@ -42,13 +45,15 @@ const campaign = (id: string, title: string): StarterCampaign => ({
   bannerImageUrl: null,
 });
 
-const renderPage = (): ReturnType<typeof render> =>
+const renderPage = (entry = '/explore'): ReturnType<typeof render> =>
   render(
-    <HelmetProvider>
-      <MemoryRouter>
-        <ExploreGalleryPage />
-      </MemoryRouter>
-    </HelmetProvider>,
+    <QueryClientProvider client={new QueryClient()}>
+      <HelmetProvider>
+        <MemoryRouter initialEntries={[entry]}>
+          <ExploreGalleryPage />
+        </MemoryRouter>
+      </HelmetProvider>
+    </QueryClientProvider>,
   );
 
 describe('ExploreGalleryPage sign-in branch (#1610)', () => {
@@ -70,6 +75,19 @@ describe('ExploreGalleryPage sign-in branch (#1610)', () => {
     expect(screen.getAllByText('Explore adventure')).toHaveLength(2);
     expect(screen.queryByText(/dice roll targets start/)).not.toBeInTheDocument();
     expect(screen.getByText('More adventures are on the way.')).toBeVisible();
+  });
+
+  it('says for whom the player chooses, and each card keeps this hero (#2326)', async () => {
+    auth.user = { id: 'u1' };
+    vi.spyOn(userDataApi, 'getCharacter').mockResolvedValue({ id: 'h1', name: 'Torven' });
+    renderPage('/explore?hero=h1');
+
+    expect(await screen.findByText('Choose an adventure for Torven.')).toBeVisible();
+    expect(screen.queryByText(/Pick a hero and play tonight/)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Explore Alpha campaign' })).toHaveAttribute(
+      'href',
+      '/explore/a?hero=h1#heroes',
+    );
   });
 
   it('signed in: renders the boxed card (BoxedCampaign), not the public card', () => {

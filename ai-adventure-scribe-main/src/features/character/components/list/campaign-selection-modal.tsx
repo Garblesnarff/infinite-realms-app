@@ -12,10 +12,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import CampaignsLoadError from '@/features/campaign/components/list/campaigns-load-error';
 import { useCampaignsList } from '@/features/campaign/hooks/use-campaigns-list';
+import { adventureWithHeroHref, chooseAdventureHref } from '@/features/own-hero/own-hero-links';
 import {
   loadPairSessionStart,
   sessionStartGameTarget,
@@ -25,6 +25,7 @@ import {
   useIsFreePlan,
   useSessionsForFreeRule,
 } from '@/features/session-start/use-free-hero-adventures';
+import { starterSlugByTitle } from '@/hooks/use-starter-campaigns';
 import { useToast } from '@/hooks/use-toast';
 import logger from '@/lib/logger';
 import { isLegendRequiredError } from '@/services/legend-gate';
@@ -84,6 +85,15 @@ const CampaignSelectionModal: React.FC<CampaignSelectionModalProps> = ({
   const open = campaigns?.filter((campaign) => !isLocked(campaign.id)) ?? [];
   const locked = campaigns?.filter((campaign) => isLocked(campaign.id)) ?? [];
 
+  // #2326: no adventure to choose from here. The list of adventures is the next step.
+  const nothingToChoose = isOpen && !error && campaigns?.length === 0;
+  React.useEffect(() => {
+    if (!nothingToChoose) return;
+    onClose();
+    navigate(chooseAdventureHref(characterId));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the list is known to be empty
+  }, [nothingToChoose]);
+
   /**
    * Handles starting a game session.
    *
@@ -111,6 +121,15 @@ const CampaignSelectionModal: React.FC<CampaignSelectionModalProps> = ({
     const target = sessionStartGameTarget({ campaignId, characterId, decision });
     if (target) {
       navigate(target);
+      return;
+    }
+
+    // #2326: a shipped adventure starts from its own page, with this hero chosen: it says his level
+    // and opens the first scene. On Free a hero starts his own adventure from here, as before.
+    const title = campaigns?.find((campaign) => campaign.id === campaignId)?.name;
+    const slug = title && !isFree ? await starterSlugByTitle(title) : null;
+    if (slug) {
+      navigate(adventureWithHeroHref(slug, characterId));
       return;
     }
 
@@ -161,7 +180,7 @@ const CampaignSelectionModal: React.FC<CampaignSelectionModalProps> = ({
             </div>
           ) : error ? (
             <CampaignsLoadError onRetry={() => void refetch()} isRetrying={isFetching} />
-          ) : campaigns?.length ? (
+          ) : (
             <div className="flex flex-col gap-3 max-h-[60vh] overflow-y-auto">
               {refused && <KeepHeroLegendNotice />}
               {open.map((campaign) => (
@@ -176,15 +195,16 @@ const CampaignSelectionModal: React.FC<CampaignSelectionModalProps> = ({
                   locked
                 />
               ))}
+              {!isFree && (
+                <button
+                  type="button"
+                  onClick={() => navigate(chooseAdventureHref(characterId))}
+                  className="inline-flex min-h-11 items-center self-start font-semibold text-infinite-gold underline"
+                >
+                  Find another adventure
+                </button>
+              )}
             </div>
-          ) : (
-            <EmptyState
-              illustration="no-campaigns"
-              title="No Campaigns Available"
-              description="There are no active campaigns available for your character at the moment."
-              variant="minimal"
-              className="py-12"
-            />
           )}
         </div>
       </DialogContent>
