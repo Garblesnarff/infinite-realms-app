@@ -32,6 +32,8 @@ export interface VoiceSegment {
   id: string;
   type: 'dm' | 'character';
   text: string;
+  /** #1941: a later part of a long line; it plays only after the part before it. */
+  continuesLine?: boolean;
   character?: string;
   voiceId: string;
   voiceName: string;
