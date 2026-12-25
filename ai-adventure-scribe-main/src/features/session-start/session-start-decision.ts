@@ -1,3 +1,4 @@
+import { runningSession } from '@/hooks/game-session/session-utils';
 import { userDataApi } from '@/services/user-data-api';
 
 /**
@@ -46,7 +47,7 @@ export function decidePairSessionStart(
         (typeof b.session_number === 'number' ? b.session_number : 0) -
         (typeof a.session_number === 'number' ? a.session_number : 0),
     );
-  const active = rows.find((row) => row.status === 'active');
+  const active = runningSession(rows);
   if (active && typeof active.id === 'string') {
     return { kind: 'resume', sessionId: active.id };
   }

@@ -1,6 +1,6 @@
 /**
  * #1856: a finished one-shot's card offers "View the ending" and opens that session's end screen.
- * Other campaigns keep "Continue Session", which creates a continuation session.
+ * Other campaigns keep "Start new session", which creates a continuation session.
  */
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -29,28 +29,26 @@ describe('SessionCard: a finished one-shot shows its ending (#1856)', () => {
       <SessionCard
         session={finished}
         displaySessionNumber={1}
-        expired={false}
         onContinue={onContinue}
         isOneShot
         onViewEnding={onViewEnding}
       />,
     );
 
-    expect(screen.queryByRole('button', { name: 'Continue Session' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start new session' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'View the ending' }));
     expect(onViewEnding).toHaveBeenCalledTimes(1);
     expect(onViewEnding).toHaveBeenCalledWith(finished);
     expect(onContinue).not.toHaveBeenCalled();
   });
 
-  it('keeps Continue Session for a completed session of a campaign that is not a one-shot', () => {
+  it('keeps Start new session for a completed session of a campaign that is not a one-shot', () => {
     const onContinue = vi.fn();
     const onViewEnding = vi.fn();
     render(
       <SessionCard
         session={finished}
         displaySessionNumber={1}
-        expired={false}
         onContinue={onContinue}
         isOneShot={false}
         onViewEnding={onViewEnding}
@@ -58,7 +56,7 @@ describe('SessionCard: a finished one-shot shows its ending (#1856)', () => {
     );
 
     expect(screen.queryByRole('button', { name: 'View the ending' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Continue Session' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start new session' }));
     expect(onContinue).toHaveBeenCalledTimes(1);
     expect(onViewEnding).not.toHaveBeenCalled();
   });

@@ -27,6 +27,7 @@ import {
 import { ContinueOrStartOverDialog } from '@/pages/ContinueOrStartOverDialog';
 import { SAVED_GAME_DIALOG } from '@/pages/saved-game-dialog';
 import { SavedPlaythroughList } from '@/pages/SavedPlaythroughList';
+import { isFallenCharacter } from '@/utils/character/vital-state';
 
 interface CharacterSelectionModalProps {
   isOpen: boolean;
@@ -144,15 +145,26 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
               </div>
             ) : !isStarterCampaign && characters && characters.length > 0 ? (
               // Show user's characters
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {characters.map((character) => (
-                  <PlayableCharacterCard
-                    key={character.id}
-                    character={character}
-                    onSelect={startGameWithCharacter}
-                    getModifier={getModifier}
-                  />
-                ))}
+              <div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {characters.map((character) => (
+                    <PlayableCharacterCard
+                      key={character.id}
+                      character={character}
+                      onSelect={startGameWithCharacter}
+                      getModifier={getModifier}
+                    />
+                  ))}
+                </div>
+                {/* #2326: a dead hero starts nothing, so there must be a way to a new one. */}
+                {characters.every(isFallenCharacter) && (
+                  <div className="text-center mt-6">
+                    <Button onClick={handleCreateCharacter}>
+                      <Plus className="h-4 w-4 mr-2" />
+                      Create a New Character
+                    </Button>
+                  </div>
+                )}
               </div>
             ) : !isStarterCampaign && accountCharacters && accountCharacters.length > 0 ? (
               // Nothing is bound to this campaign yet: offer the account roster (#2142).

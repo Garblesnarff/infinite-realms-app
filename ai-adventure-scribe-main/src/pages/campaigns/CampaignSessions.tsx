@@ -8,7 +8,6 @@ import {
   resumeEndedSession,
   viewSessionEnding,
 } from './continue-or-resume-session';
-import { planHasPaidFeatures } from '../../../shared/plan-features';
 
 import type { SessionListItem } from './SessionCard';
 
@@ -21,11 +20,6 @@ import logger from '@/lib/logger';
 import { userDataApi } from '@/services/user-data-api';
 
 const PAGE_SIZE = 10;
-// Session expiry times
-// Free tier: 7 days
-// Paid tier: 6 months (182 days)
-const FREE_SESSION_EXPIRY_MS = 1000 * 60 * 60 * 24 * 7;
-const PAID_SESSION_EXPIRY_MS = 1000 * 60 * 60 * 24 * 182;
 
 const CampaignSessions: React.FC = () => {
   const { id: campaignId } = useParams();
@@ -34,20 +28,6 @@ const CampaignSessions: React.FC = () => {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const { userPlan, user } = useAuth();
-
-  const sessionExpiryMs = planHasPaidFeatures(userPlan)
-    ? PAID_SESSION_EXPIRY_MS
-    : FREE_SESSION_EXPIRY_MS;
-
-  const isSessionExpired = React.useCallback(
-    (session: SessionListItem) => {
-      const start = session.start_time || session.created_at;
-      if (!start) return false;
-      const startTime = new Date(start).getTime();
-      return Number.isFinite(startTime) ? Date.now() - startTime > sessionExpiryMs : false;
-    },
-    [sessionExpiryMs],
-  );
   const [continuingId, setContinuingId] = React.useState<string | null>(null);
   const [resumingId, setResumingId] = React.useState<string | null>(null);
   const [chronicleSessionId, setChronicleSessionId] = React.useState<string | null>(null);
@@ -134,19 +114,16 @@ const CampaignSessions: React.FC = () => {
     async (session: SessionListItem) => {
       if (!campaignId) return;
 
-      const isExpired = isSessionExpired(session) || session.status === 'expired';
-
       await continueOrResumeSession({
         session,
         campaignId,
-        isExpired,
         navigate,
         queryClient,
         toast,
         setContinuingId,
       });
     },
-    [campaignId, navigate, queryClient, toast, isSessionExpired],
+    [campaignId, navigate, queryClient, toast],
   );
 
   /** #1856: a finished one-shot opens its ending. No session is created. */
@@ -197,7 +174,6 @@ const CampaignSessions: React.FC = () => {
         error={error}
         sessions={sessions}
         openStartSession={openStartSession}
-        isSessionExpired={isSessionExpired}
         handleContinue={handleContinue}
         continuingId={continuingId}
         resumableIds={resumableIds}

@@ -1,12 +1,13 @@
 /**
- * #210 QA-011: an active session past its expiry must read Expired, so the
- * Sessions tab agrees with the Overview, which hides Resume for it.
+ * #210 QA-011: the Sessions tab and the Overview agree about an old active session. Since #2326 both
+ * open it: a story has no expiry, so the card never says Expired.
  */
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import SessionCard, { type SessionListItem } from '../SessionCard';
 
+const DAY = 24 * 60 * 60 * 1000;
 const session: SessionListItem = {
   id: 's1',
   session_number: 1,
@@ -21,21 +22,23 @@ const session: SessionListItem = {
 };
 
 describe('SessionCard status badge (#210 QA-011)', () => {
-  it('shows Expired, not Active, for an expired active session', () => {
-    render(<SessionCard session={session} displaySessionNumber={1} expired onContinue={vi.fn()} />);
-    expect(screen.getByText('Expired')).toBeInTheDocument();
-    expect(screen.queryByText('Active')).not.toBeInTheDocument();
-  });
-
-  it('still shows Active for a live active session', () => {
+  it('an old active session reads Active, resumes, and says when it was played last', () => {
+    const played = new Date(Date.now() - 12 * DAY).toISOString();
     render(
       <SessionCard
-        session={session}
+        session={{ ...session, updated_at: played }}
         displaySessionNumber={1}
-        expired={false}
         onContinue={vi.fn()}
       />,
     );
+    expect(screen.getByText('Active')).toBeInTheDocument();
+    expect(screen.queryByText(/expired/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Resume Session' })).toBeInTheDocument();
+    expect(screen.getByText(/Last played 12 days ago/)).toBeInTheDocument();
+  });
+
+  it('still shows Active for a live active session', () => {
+    render(<SessionCard session={session} displaySessionNumber={1} onContinue={vi.fn()} />);
     expect(screen.getByText('Active')).toBeInTheDocument();
   });
 });

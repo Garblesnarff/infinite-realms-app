@@ -178,7 +178,8 @@ describeWithDb('a premade hero and the plan (#2314)', () => {
   it('his own campaign is free, again and again, also while the plan lookup is down', async () => {
     planLookup.fails = true;
     expect((await play(ownCampaign)).status).toBe(201);
-    expect((await play(ownCampaign)).status).toBe(201);
+    // #2326: his story runs, so the second press opens it.
+    expect((await play(ownCampaign)).status).toBe(200);
     expect(planLookup.count).toBe(0);
   });
 
@@ -230,7 +231,7 @@ describeWithDb('a premade hero and the plan (#2314)', () => {
 
     const again = await newCampaign('own again');
     expect((await play(again)).status).toBe(201);
-    expect((await play(again)).status).toBe(201);
+    expect((await play(again)).status).toBe(200);
     // Now this one is his adventure.
     expect(await play(otherCampaign)).toMatchObject(LEGEND_REQUIRED);
   });

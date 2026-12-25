@@ -134,19 +134,22 @@ describeWithDb('a later session keeps the starter campaign (#2320)', () => {
     expect(body.starter_campaign_id).toBe('the-gardeners-heir');
   });
 
-  it('keeps the link that the caller sends', async () => {
+  // #2326: the campaign says which adventure it is, not the caller.
+  it('keeps the link of the campaign when the caller sends another one', async () => {
     const { campaignId, characterId } = await adventure(['old-starter']);
     const { body } = await create(campaignId, characterId, { starter_campaign_id: 'new-starter' });
-    expect(body.starter_campaign_id).toBe('new-starter');
+    expect(body.starter_campaign_id).toBe('old-starter');
   });
 
-  it('gives no link to a campaign that never had one, or to another hero', async () => {
+  it('gives no link to a campaign that never had one, and gives it to another hero (#2326)', async () => {
     const own = await adventure([null]);
     expect((await create(own.campaignId, own.characterId)).body.starter_campaign_id).toBeNull();
 
     const starter = await adventure(['the-gardeners-heir']);
     const second = await hero(starter.campaignId);
-    expect((await create(starter.campaignId, second)).body.starter_campaign_id).toBeNull();
+    expect((await create(starter.campaignId, second)).body.starter_campaign_id).toBe(
+      'the-gardeners-heir',
+    );
   });
 
   it('a stranger gets 404 and no session', async () => {

@@ -13,6 +13,7 @@ import { useSessionVitalGate } from './game-content/use-session-vital-gate';
 import GameProviders from './GameProviders';
 import { MissingGameTargetPanel } from './MissingGameTargetPanel';
 import { useGameData } from './useGameData';
+import { HERO_FALLEN } from '../../../../../shared/hero-fallen';
 
 import type { SpellCastHandlerRef } from './spell-cast-handler';
 import type { ExtendedGameSession, SessionStateUpdater } from '@/hooks/game-session/session-utils';
@@ -202,6 +203,26 @@ const GameContent: React.FC = () => {
       <div className="flex min-h-screen items-center justify-center bg-background p-6">
         <div className="max-w-lg">
           <KeepHeroLegendNotice />
+        </div>
+      </div>
+    );
+  }
+
+  if (sessionState === 'hero_fallen') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background p-6">
+        <div className="max-w-md text-center" role="alert">
+          <p className="mb-6 text-lg text-foreground">{HERO_FALLEN.error}</p>
+          <div className="flex flex-wrap justify-center gap-3">
+            <Button asChild className="min-h-11">
+              <Link to={`/app/campaigns/${campaignIdFromParams}?startSession=true`}>
+                Choose another hero
+              </Link>
+            </Button>
+            <Button asChild variant="outline" className="min-h-11">
+              <Link to="/app">Back to your adventures</Link>
+            </Button>
+          </div>
         </div>
       </div>
     );

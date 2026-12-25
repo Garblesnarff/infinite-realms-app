@@ -15,6 +15,7 @@
 import { Elysia, t } from 'elysia';
 import { and, eq } from 'drizzle-orm';
 
+import { HERO_FALLEN } from '../../../../shared/hero-fallen.js';
 import { planHasPaidFeatures } from '../../../../shared/plan-features.js';
 import { logger } from '../../lib/logger.js';
 import { resolveUserPlanStrict } from '../../lib/user-plan.js';
@@ -25,6 +26,7 @@ import { planRateLimit } from '../../middleware/rate-limit.js';
 import { loadStoredStoryTrackers } from '../../services/dm/story-tracker.js';
 import { SessionService, type ResumeRefusal } from '../../services/session-service.js';
 import { getOwnershipCondition } from '../../services/session/session-authorization.js';
+import { activeSessionOfPair, heroIsDead } from '../../services/session/session-start.js';
 import { db } from '../../../../db/client';
 import { combatEncounters, gameSessions, sessionChronicles } from '../../../../db/schema/index';
 import { chronicleGenerator, persistChronicleFailure } from '../../services/chronicle-generator.js';
@@ -222,17 +224,26 @@ export const sessionsRoutes = new Elysia({ prefix: '/v1/sessions' })
     '/',
     async ({ body, set, user }) => {
       const { campaign_id, character_id, session_number, status } = body;
+      const userId = (user as { userId: string }).userId;
 
       try {
-        // #2314: before the create, which ends the pair's open session.
         if (campaign_id && character_id) {
-          const userId = (user as { userId: string }).userId;
+          // #2326: a running story is opened, never replaced: the create below would end it.
+          if (!status || status === 'active') {
+            const active = await activeSessionOfPair(campaign_id, character_id, userId);
+            if (active) return mapSessionToApi(active);
+          }
+          // #2314: before the create, which writes.
           const refusal = await otherAdventureRefusal(userId, campaign_id, () =>
             SessionService.heroAdventures(character_id, userId),
           );
           if (refusal) {
             set.status = refusal.status;
             return refusal.body;
+          }
+          if (await heroIsDead(character_id, userId)) {
+            set.status = 409;
+            return HERO_FALLEN;
           }
         }
         const session = await SessionService.createSession(
@@ -248,17 +259,13 @@ export const sessionsRoutes = new Elysia({ prefix: '/v1/sessions' })
             starterCampaignId: body.starter_campaign_id,
             campaignVersion: body.campaign_version,
           },
-          (user as { userId: string }).userId,
+          userId,
         );
         // #1885: "Start new session" is where an open fight of this hero ends as abandoned. It runs
         // after createSession, which checks that the caller owns the campaign and the hero, so a
         // failed create leaves the fight open for Resume.
         if (campaign_id && character_id && session.status === 'active') {
-          await abandonOpenEncountersForNewSession(
-            campaign_id,
-            character_id,
-            (user as { userId: string }).userId,
-          );
+          await abandonOpenEncountersForNewSession(campaign_id, character_id, userId);
         }
 
         set.status = 201;
@@ -378,7 +385,7 @@ export const sessionsRoutes = new Elysia({ prefix: '/v1/sessions' })
             sessionNotes: body.session_notes,
             turnCount: body.turn_count,
             sessionState: body.session_state,
-            starterCampaignId: body.starter_campaign_id,
+            // #2326: the link is the server's. An old copy in a tab must not erase or change it.
             campaignVersion: body.campaign_version,
             endTime:
               typeof body.end_time === 'string'

@@ -2,7 +2,6 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import * as sessionUtils from '../session-utils';
 import { useSessionInitialization } from '../use-session-initialization';
 
 import type { SessionListApiRow } from '../../../../shared/session-list-contract';
@@ -39,15 +38,6 @@ vi.mock('@/lib/logger', () => ({
   },
 }));
 
-// Mock Session Utils
-vi.mock('../session-utils', async () => {
-  const actual = await vi.importActual<any>('../session-utils');
-  return {
-    ...actual,
-    isSessionExpired: vi.fn(),
-  };
-});
-
 const sessionListRow = (overrides: Partial<SessionListApiRow> = {}): SessionListApiRow => ({
   id: 'sess-1',
   campaign_id: 'camp-123',
@@ -75,7 +65,6 @@ describe('useSessionInitialization', () => {
   const mockSetSessionData = vi.fn();
   const mockSetSessionState = vi.fn();
   const mockCreateGameSession = vi.fn();
-  const mockCleanupSession = vi.fn();
   const mockToast = vi.fn();
   const mockMountedRef = { current: true };
 
@@ -85,7 +74,6 @@ describe('useSessionInitialization', () => {
     setSessionData: mockSetSessionData,
     setSessionState: mockSetSessionState,
     createGameSession: mockCreateGameSession,
-    cleanupSession: mockCleanupSession,
     toast: mockToast,
     mountedRef: mockMountedRef,
   };
@@ -93,7 +81,6 @@ describe('useSessionInitialization', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockMountedRef.current = true;
-    vi.mocked(sessionUtils.isSessionExpired).mockReturnValue(false);
 
     // Default userDataApi mock behavior: no existing sessions found.
     vi.mocked(userDataApi.listSessions).mockResolvedValue([]);
@@ -116,6 +103,30 @@ describe('useSessionInitialization', () => {
       expect(mockCreateGameSession).toHaveBeenCalledTimes(1);
     },
   );
+
+  it('a dead hero: the reason, no error and no second try (#2326)', async () => {
+    mockCreateGameSession.mockRejectedValue(
+      Object.assign(new Error('no'), { status: 409, payload: { code: 'HERO_FALLEN' } }),
+    );
+    renderHook(() => useSessionInitialization(defaultProps));
+
+    await waitFor(() => expect(mockSetSessionState).toHaveBeenLastCalledWith('hero_fallen'));
+    expect(mockToast).not.toHaveBeenCalled();
+    expect(mockCreateGameSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the running session that was played last (#2326)', async () => {
+    // The default start is "now", which would decide the order by the millisecond.
+    const running = { status: 'active', start_time: '2025-12-01T00:00:00Z' };
+    const rows = [
+      sessionListRow({ ...running, id: 'made-last', updated_at: '2026-01-01T00:00:00Z' }),
+      sessionListRow({ ...running, id: 'played-last', updated_at: '2026-06-01T00:00:00Z' }),
+    ];
+    vi.mocked(userDataApi.listSessions).mockResolvedValue(rows);
+    renderHook(() => useSessionInitialization(defaultProps));
+
+    await waitFor(() => expect(mockSetSessionData).toHaveBeenCalledWith(rows[1]));
+  });
 
   it('should set state to idle if campaignId or characterId is missing', () => {
     renderHook(() =>
@@ -252,7 +263,7 @@ describe('useSessionInitialization', () => {
     expect(userDataApi.listSessions).not.toHaveBeenCalled();
   });
 
-  it('should resume an active, non-expired session', async () => {
+  it('should resume an active session', async () => {
     const mockSessions = [
       sessionListRow({ id: 'sess-1', status: 'active', start_time: new Date().toISOString() }),
     ];
@@ -266,30 +277,20 @@ describe('useSessionInitialization', () => {
     });
   });
 
-  it('should cleanup an expired session and continue from it', async () => {
+  it('should open an old active session and never replace it (#2326)', async () => {
     const mockSessions = [
-      sessionListRow({ id: 'sess-expired', status: 'active', start_time: '2020-01-01' }),
+      sessionListRow({ id: 'sess-old', status: 'active', start_time: '2020-01-01' }),
+      sessionListRow({ id: 'sess-done', status: 'completed', start_time: '2026-01-01' }),
     ];
     vi.mocked(userDataApi.listSessions).mockResolvedValue(mockSessions);
-    vi.mocked(sessionUtils.isSessionExpired).mockReturnValue(true);
-    // The cleanup completes the expired session, making it the
-    // continuation source — the stale in-memory row must not be missed.
-    const continuation = { id: 'sess-next', status: 'active', session_number: 2 };
-    vi.mocked(userDataApi.createSession).mockResolvedValue(continuation);
 
     renderHook(() => useSessionInitialization(defaultProps));
 
     await waitFor(() => {
-      expect(mockCleanupSession).toHaveBeenCalledWith('sess-expired');
-      expect(mockSetSessionData).toHaveBeenCalledWith(continuation);
+      expect(mockSetSessionData).toHaveBeenCalledWith(mockSessions[0]);
       expect(mockSetSessionState).toHaveBeenCalledWith('active');
     });
-    // The fallen check ran against the just-cleaned-up session (the
-    // in-memory row still says active, so a stale scan would miss it).
-    expect(vi.mocked(userDataApi.fetchSessionFallenState)).toHaveBeenCalledWith('sess-expired');
-    expect(vi.mocked(userDataApi.createSession)).toHaveBeenCalledWith(
-      expect.objectContaining({ session_number: 2, campaign_id: 'camp-123' }),
-    );
+    expect(vi.mocked(userDataApi.createSession)).not.toHaveBeenCalled();
     expect(mockCreateGameSession).not.toHaveBeenCalled();
   });
 
