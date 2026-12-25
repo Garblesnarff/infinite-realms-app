@@ -11,7 +11,7 @@ import {
 import { healingSentence } from './healing-line';
 import { healthConditionForCombat } from './health-condition';
 import { renderPlayerCombatWording } from './player-combat-wording';
-import { strikesOf } from './spell-strikes';
+import { castCost, strikesOf } from './spell-strikes';
 
 import type {
   CombatEngineResult,
@@ -142,7 +142,7 @@ function formatSpellPart(
 
   if (result.utilityCast === true) {
     return card(
-      `⚙️ Engine: ${actor} casts ${spell}. The action is spent. No roll, no damage, no wound.`,
+      `⚙️ Engine: ${actor} casts ${spell}. ${castCost(result)} No roll, no damage, no wound.`,
       { badge: engineBadge('cast', side) },
     );
   }

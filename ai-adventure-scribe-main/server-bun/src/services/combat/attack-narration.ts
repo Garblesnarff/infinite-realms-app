@@ -9,7 +9,7 @@
 import { damagePartsSentence, type DamagePart } from '../../../../shared/damage-parts';
 import { formatVersusArmorClass } from '../../../../shared/engine-display-name';
 import { healingSentence, type HealingOutcome } from '../../../../shared/healing-line';
-import { strikesOf } from '../../../../shared/spell-strikes';
+import { castCost, strikesOf } from '../../../../shared/spell-strikes';
 import { criticalHitWords } from '../../../../shared/weapon-critical';
 /**
  * The sentence the DM reads after an attack the engine actually rolled.
@@ -98,6 +98,8 @@ export type ResolvedSpellOutcome = {
   hexCurse?: boolean;
   /** A utility cast: the action is spent and nothing is rolled or wounded (#715). */
   utilityCast?: boolean;
+  /** The cast took the bonus action, not the action. */
+  bonusActionCast?: boolean;
   /** Extra necrotic from Hex on a spell-attack hit against its cursed target (#754). */
   hexDamage?: number;
   finalDamage?: number;
@@ -193,7 +195,9 @@ export function describeResolvedSpell(
   }
   if (outcome.utilityCast) {
     return (
-      `${actorLabel} casts ${spellName}. The action is spent. No roll, no damage, no wound. ` +
+      `${actorLabel} casts ${spellName}. ${castCost(outcome)} No roll, no damage, no wound. ` +
+      (outcome.metamagicLine ? `${outcome.metamagicLine} ` : '') +
+      (outcome.spellNote ? `${outcome.spellNote} ` : '') +
       'Narrate the spell; the engine does not resolve an attack.'
     );
   }

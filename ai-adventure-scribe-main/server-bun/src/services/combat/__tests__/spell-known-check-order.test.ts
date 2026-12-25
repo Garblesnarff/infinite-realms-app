@@ -74,8 +74,8 @@ mock.module('../concentration-service.js', () => ({
 
 const CASTER_ID = 'caster-scholar-1';
 const TARGET_ID = 'target-spider-1';
-// The L1 Wizard's sheet: Fire Bolt (combat) and Light (utility). No Fireball.
-const KNOWN_SPELL_IDS = ['fire-bolt', 'light'];
+// The L1 Wizard's sheet: Fire Bolt (combat) and Mage Hand (utility). No Fireball.
+const KNOWN_SPELL_IDS = ['fire-bolt', 'mage-hand'];
 
 // #603: the propose success path reads the same geometry and conditions the commit would, so
 // these are per-test inputs rather than constants baked into the module mocks below.
@@ -217,8 +217,8 @@ describe('#313 GP-061 sheet check order through the real proposeSpellAttack', ()
     expect(err.details?.reason).toBe('spell_not_known');
   });
 
-  it('still refuses a known-but-unresolved spell (Light) as a spell with no rule', async () => {
-    const error = await propose('Light', 'light').catch((e: unknown) => e);
+  it('still refuses a known-but-unresolved spell (Mage Hand) as a spell with no rule', async () => {
+    const error = await propose('Mage Hand', 'mage-hand').catch((e: unknown) => e);
     expect(error).toBeInstanceOf(Error);
     const err = error as Error & { details?: { reason?: string } };
     expect(err.details?.reason).toBe('unsupported_spell');

@@ -6,6 +6,7 @@
 import {
   PLAYER_COMBAT_DAMAGE_SPELLS,
   PLAYER_COMBAT_HEALING_SPELLS,
+  PLAYER_COMBAT_SELF_SPELLS,
   type PlayerCombatDamageSpell,
   type PlayerCombatSpellKind,
 } from '../../../shared/player-combat-spells';
@@ -28,6 +29,8 @@ const PLAYER_COMBAT_SPELLS: readonly PlayerCombatSpell[] = [
   ),
   // #2271: a healing spell goes to a party member. No die is asked for: the engine rolls it.
   ...PLAYER_COMBAT_HEALING_SPELLS.map(({ id, name }) => ({ id, name, kind: 'heal' as const })),
+  // A self spell names no target and rolls nothing.
+  ...PLAYER_COMBAT_SELF_SPELLS.map(({ id, name }) => ({ id, name, kind: 'self' as const })),
 ];
 
 const byId = new Map(PLAYER_COMBAT_SPELLS.map((spell) => [spell.id, spell]));
