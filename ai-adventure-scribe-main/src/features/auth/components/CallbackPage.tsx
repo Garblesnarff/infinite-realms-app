@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { finishSignIn } from './finish-sign-in';
+import { safeReturnTo } from './safe-return-to';
 
 import { fetchWithTimeout } from '@/infrastructure/api/fetch-with-timeout';
 import logger from '@/lib/logger';
@@ -23,7 +24,7 @@ const MISSING_TOKEN_MESSAGE = 'We could not complete your sign-in. Please try ag
 
 /** Our exchange limiter answers 429 with `{ error: { code: 'RATE_LIMIT_EXCEEDED' } }`
  *  (`server-bun/src/middleware/rate-limit.ts`). A provider `too_many_requests` never
- *  reaches this page: the callback redirect is `/?error=auth_failed` with no code. */
+ *  reaches this page: a failed callback goes to the sign-in page (`SignInPage`). */
 async function exchangeIsRateLimited(response: Response): Promise<boolean> {
   if (response.status === 429) return true;
   const body = await response.json().catch(() => null);
@@ -34,18 +35,6 @@ async function exchangeIsRateLimited(response: Response): Promise<boolean> {
     error !== null &&
     (error as { code?: unknown }).code === 'RATE_LIMIT_EXCEEDED'
   );
-}
-
-function safeReturnTo(value: string | null): string | null {
-  if (!value || !value.startsWith('/') || value.startsWith('//')) return null;
-
-  try {
-    const parsed = new URL(value, window.location.origin);
-    if (parsed.origin !== window.location.origin) return null;
-    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
-  } catch {
-    return null;
-  }
 }
 
 export default function CallbackPage() {

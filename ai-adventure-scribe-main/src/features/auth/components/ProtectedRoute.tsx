@@ -9,9 +9,11 @@ import { SESSION_ENDED_MESSAGE } from '@/services/auth/TokenService';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
+  /** Shown to a signed-out person in place of the plain sign-in page. It brings its own notice. */
+  signIn?: React.ReactNode;
 }
 
-const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
+const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, signIn }) => {
   const {
     user,
     loading,
@@ -50,6 +52,7 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
   }
 
   if (!user) {
+    if (signIn) return <>{signIn}</>;
     return (
       <>
         {sessionEnded && (

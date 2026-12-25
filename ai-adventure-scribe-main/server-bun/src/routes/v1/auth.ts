@@ -17,6 +17,7 @@ import { Elysia, t } from 'elysia';
 
 import { authTokenExchangeRoutes } from './auth-token-exchange.js';
 import { users } from '../../../../db/schema/index';
+import { SIGN_IN_PATH, type SignInErrorCode } from '../../../../shared/auth/sign-in-errors.js';
 import { db } from '../../lib/drizzle';
 import { logger } from '../../lib/logger';
 import {
@@ -35,7 +36,32 @@ import { workos, authConfig } from '../../services/workos';
 import type { WorkOS } from '@workos-inc/node';
 
 const OAUTH_STATE_COOKIE = 'ir_oauth_state';
-const OAUTH_STATE_MAX_AGE_SECONDS = 60 * 10; // 10 minutes
+/** Long enough to wait for an email code (#2313). The state is safe by its random nonce, not by a short life. */
+const OAUTH_STATE_MAX_AGE_SECONDS = 60 * 30;
+
+/**
+ * WorkOS answers to a refresh that no retry can change: the person must sign in again (#2313).
+ * `invalid_grant` is from https://workos.com/docs/authkit/session-resilience, the others are from
+ * https://workos.com/docs/reference/authkit/authentication-errors. Every other failure is a fault
+ * of WorkOS, of the network or of our own configuration, and the session may still be good.
+ */
+const SESSION_OVER_CODES = new Set<unknown>([
+  'invalid_grant',
+  'email_verification_required',
+  'mfa_challenge',
+  'mfa_enrollment',
+  'organization_authentication_methods_required',
+  'organization_selection_required',
+  'radar_email_challenge',
+  'radar_sms_challenge',
+  'sso_required',
+]);
+
+/** The SDK keeps an OAuth `error` on the exception, and most `code` values only in `rawData`. */
+function isSessionOver(error: unknown): boolean {
+  const e = error as { error?: unknown; rawData?: { code?: unknown } } | null;
+  return SESSION_OVER_CODES.has(e?.error) || SESSION_OVER_CODES.has(e?.rawData?.code);
+}
 
 if (process.env.NODE_ENV === 'production' && process.env.ENABLE_TEST_AUTH !== undefined) {
   logger.warn({
@@ -107,6 +133,14 @@ function createFrontendTokenExchangeRedirect(
   const params = new URLSearchParams({ code: exchangeCode });
   if (returnTo) params.set('returnTo', returnTo);
   return `${frontendUrl}/auth/callback?${params.toString()}`;
+}
+
+/** A failed sign-in ends on our own sign-in page, never on JSON at the API address (#2313). */
+function createSignInErrorRedirect(error: SignInErrorCode, returnTo: string | null): string {
+  const frontendUrl = process.env.CORS_ORIGIN?.split(',')[0] || 'https://infiniterealms.app';
+  const params = new URLSearchParams({ error });
+  if (returnTo) params.set('returnTo', returnTo);
+  return `${frontendUrl}${SIGN_IN_PATH}?${params.toString()}`;
 }
 
 function getPendingAuthenticationToken(error: unknown): string | null {
@@ -288,25 +322,26 @@ export const authRoutes = new Elysia({ prefix: '/v1/auth' })
     const returnTo = state ? returnToFromOAuthState(state) : null;
 
     const cookieState = getCookieValue(request.headers.get('cookie'), OAUTH_STATE_COOKIE);
-    set.headers['Set-Cookie'] = buildOAuthStateCookie('', 0);
+    const stateMatches = Boolean(state) && state === cookieState;
+    // A state works once. A cookie that does not match belongs to a newer tab, which still needs it.
+    if (stateMatches) set.headers['Set-Cookie'] = buildOAuthStateCookie('', 0);
 
     if (!code) {
-      set.status = 400;
-      return { error: 'Missing authorization code' };
+      return redirect(createSignInErrorRedirect('sign_in_not_finished', returnTo));
     }
 
-    if (!state || !cookieState || state !== cookieState) {
+    if (!stateMatches) {
       logger.warn({
         msg: 'OAuth state validation failed',
         hasState: Boolean(state),
         hasCookieState: Boolean(cookieState),
-        // TEMPORARY DEBUG (remove after diagnosing hasCookieState:false root cause):
-        rawCookieHeader: request.headers.get('cookie'),
-        userAgent: request.headers.get('user-agent'),
-        referer: request.headers.get('referer'),
       });
-      set.status = 400;
-      return { error: 'Invalid OAuth state' };
+      return redirect(
+        createSignInErrorRedirect(
+          state && cookieState ? 'sign_in_replaced' : 'sign_in_expired',
+          returnTo,
+        ),
+      );
     }
 
     try {
@@ -386,8 +421,7 @@ export const authRoutes = new Elysia({ prefix: '/v1/auth' })
       return redirect(createFrontendTokenExchangeRedirect(accessToken, refreshToken, returnTo));
     } catch (error) {
       logger.error({ msg: 'OAuth callback error', error });
-      const frontendUrl = process.env.CORS_ORIGIN?.split(',')[0] || 'https://infiniterealms.app';
-      return redirect(`${frontendUrl}/?error=auth_failed`);
+      return redirect(createSignInErrorRedirect('auth_failed', returnTo));
     }
   })
 
@@ -434,8 +468,13 @@ export const authRoutes = new Elysia({ prefix: '/v1/auth' })
       };
     } catch (error) {
       logger.error({ msg: 'Token refresh error', error });
-      set.status = 401;
-      return { error: 'Failed to refresh token - please log in again' };
+      // The client ends the session in every tab on a 401, so only WorkOS's own verdict sends one.
+      if (isSessionOver(error)) {
+        set.status = 401;
+        return { error: 'Failed to refresh token - please log in again' };
+      }
+      set.status = 503;
+      return { error: 'We could not renew your sign-in right now. You are still signed in.' };
     }
   })
 

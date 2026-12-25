@@ -284,6 +284,8 @@ export const isSessionEnded = (): boolean => {
 
 export const clearSessionEnded = (): void => {
   sessionEnded = false;
+  // #2313: a session that is stored or checked anew may ask for a refresh at once.
+  endRefreshPause();
   if (typeof window !== 'undefined') {
     window.localStorage.removeItem(SESSION_ENDED_STORAGE_KEY);
   }
@@ -488,6 +490,35 @@ const requestTokenRefresh = async (
   }
 };
 
+/**
+ * #2313: every poll of an open game asks for a refresh while the token is due, so a sign-in service
+ * that answers 503 would be asked again every few seconds. From the third refusal in a row the next
+ * exchange waits, 2 s doubling to 15 s, and every caller waits on the same one. The first two cost
+ * nothing: a failed send makes two (the send and its error report), and Retry must go out at once.
+ */
+const REFRESH_PAUSE_AFTER_REFUSALS = 3;
+const REFRESH_PAUSE_INITIAL_MS = 2_000;
+const REFRESH_PAUSE_MAX_MS = 15_000;
+let refusedRefreshes = 0;
+let refreshPausedUntil = 0;
+
+const pauseAfterRefusedRefresh = (): void => {
+  refusedRefreshes += 1;
+  const doublings = refusedRefreshes - REFRESH_PAUSE_AFTER_REFUSALS;
+  if (doublings < 0) return;
+  refreshPausedUntil =
+    Date.now() + Math.min(REFRESH_PAUSE_MAX_MS, REFRESH_PAUSE_INITIAL_MS * 2 ** doublings);
+};
+
+/** Lets the next refresh go out at once: a new token pair, or a person who asks for it. */
+export const endRefreshPause = (): void => {
+  refusedRefreshes = 0;
+  refreshPausedUntil = 0;
+};
+
+/** Whether the next refresh waits for a server that keeps answering "not now". */
+export const isRefreshPaused = (): boolean => Date.now() < refreshPausedUntil;
+
 /** Bound for waiting on late refresh work before ending a session (#1263). */
 const LATE_REFRESH_WAIT_MS = 10_000;
 
@@ -540,6 +571,10 @@ const refreshWithCoordination = async (
   // for is then signed out: do not spend it, and do not store a new one.
   const hadStoredSession = loadCachedSession() !== null;
   const isSignedOut = (): boolean => hadStoredSession && loadCachedSession() === null;
+
+  if (isRefreshPaused()) {
+    await new Promise((resolve) => setTimeout(resolve, refreshPausedUntil - Date.now()));
+  }
 
   return withRefreshLock(async () => {
     if (isSessionEnded() || isSignedOut()) return null;
@@ -652,14 +687,20 @@ export const refreshAccessToken = (
         // here, so this is the one place that records a completed refresh. A
         // pair adopted from another tab counts too: this tab's stored pair
         // just changed, so an in-flight 401 here can be retried with it.
-        if (result) lastRefreshCompletedAt = Date.now();
+        if (result) {
+          lastRefreshCompletedAt = Date.now();
+          endRefreshPause();
+        }
         return result;
       })
       .catch((error: unknown) => {
         // Transport failures propagate: they are not auth verdicts, so the
         // caller's stored session must stay intact (#565).
         if (error instanceof TokenRefreshTransportError) throw error;
-        if (error instanceof TokenRefreshTransientError) throw error;
+        if (error instanceof TokenRefreshTransientError) {
+          pauseAfterRefusedRefresh();
+          throw error;
+        }
         if (error instanceof TokenRefreshError && isTerminalRefreshFailure(error)) {
           markSessionEnded(error);
           return null;

@@ -7,6 +7,7 @@ import { resetAuthGate, markAuthReady } from '@/lib/auth-gate';
 import logger from '@/lib/logger';
 import {
   clearSessionEnded,
+  endRefreshPause,
   getTokenExpiry,
   isRefreshInFlight,
   isSessionEnded,
@@ -421,6 +422,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         transientPaused = false;
         transientFailureCount = 0;
         setTransientRefreshPaused(false);
+        endRefreshPause();
       }
       const activeSession = sessionRef.current;
       if (!activeSession?.access_token || isSessionEnded()) return;

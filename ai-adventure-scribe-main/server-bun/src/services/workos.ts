@@ -10,8 +10,9 @@ import { jwtVerify, createRemoteJWKSet } from 'jose';
 
 import { logger } from '../lib/logger.js';
 
-// Initialize WorkOS client with API key
-export const workos = new WorkOS(process.env.WORKOS_API_KEY!);
+// Initialize WorkOS client with API key. The browser gives a refresh 15 s, so the SDK's own 60 s
+// would never let it hear that WorkOS timed out (#2313).
+export const workos = new WorkOS(process.env.WORKOS_API_KEY!, { timeout: 10_000 });
 
 // Auth configuration
 export const authConfig = {

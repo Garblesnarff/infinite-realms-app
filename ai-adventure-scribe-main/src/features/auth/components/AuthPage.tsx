@@ -11,12 +11,20 @@ import { Link, useLocation } from 'react-router-dom';
 
 import { authLoginUrl } from './auth-login-url';
 
-const AuthPage: React.FC = () => {
+interface AuthPageProps {
+  /** Why the last sign-in did not work. A fixed sentence, never text from the address bar. */
+  notice?: string | null;
+  /** Where the sign-in goes back to. Without it: the page that is open now. */
+  returnTo?: string;
+}
+
+const AuthPage: React.FC<AuthPageProps> = ({ notice, returnTo: returnToProp }) => {
   const location = useLocation();
 
   const handleSignIn = (): void => {
     const apiUrl = import.meta.env.VITE_API_URL || '';
-    const returnTo = `${location.pathname}${location.search}${location.hash}` || '/app';
+    const returnTo =
+      returnToProp ?? (`${location.pathname}${location.search}${location.hash}` || '/app');
     window.location.href = authLoginUrl(apiUrl, returnTo);
   };
 
@@ -107,6 +115,15 @@ const AuthPage: React.FC = () => {
                   Sign in to continue your adventures, or create a free account to begin.
                 </p>
               </div>
+
+              {notice && (
+                <p
+                  role="alert"
+                  className="mb-5 rounded-lg border border-amber-400/40 bg-amber-950 px-4 py-3 text-sm font-medium leading-relaxed text-amber-100"
+                >
+                  {notice}
+                </p>
+              )}
 
               <button
                 type="button"
