@@ -106,6 +106,11 @@ export interface SpellsVM {
   cantrips: SpellVM[];
   known: SpellVM[];
   prepared: SpellVM[];
+  /**
+   * #2327: for a class that prepares from the whole class list, the rest of that list and how many
+   * spells the hero can prepare. Not in `known`: the action bar offers what is there.
+   */
+  classList?: { className: string; limit: number; spells: SpellVM[] };
 }
 
 export interface CharacterSheetVM {

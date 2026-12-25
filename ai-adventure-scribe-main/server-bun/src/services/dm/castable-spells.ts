@@ -6,6 +6,7 @@
  * slot. A cleric, druid or paladin casts only what is prepared or always prepared.
  */
 
+import { preparesFromClassList } from '../../../../shared/prepared-spells';
 import { allSpells, getSpellByName, resolveCatalogSpell } from '../../data/spellData.js';
 
 import type { characters } from '../../../../db/schema/index';
@@ -148,12 +149,10 @@ const listedSpells = (value: string | null | undefined): string[] =>
     .map((ref) => ref.trim())
     .filter(Boolean);
 
-const PREPARED_CASTERS = new Set(['cleric', 'druid', 'paladin']);
-
 /** What the sheet records: the text columns, and the `character_spells` rows. */
 async function recordedSpells(
   character: CharacterRow,
-): Promise<Record<'cantrips' | 'prepared' | 'known', string[]>> {
+): Promise<Record<'cantrips' | 'chosen' | 'always' | 'known', string[]>> {
   const { db } = await import('../../../../db/client');
   const { eq } = await import('drizzle-orm');
   const { characterSpells, spells } = await import('../../../../db/schema/index');
@@ -172,14 +171,36 @@ async function recordedSpells(
     ...listedSpells(character.cantrips),
     ...rows.filter((row) => row.level === 0).map((row) => row.name),
   ];
-  const prepared = [
+  const leveled = rows.filter((row) => row.level > 0);
+  // What the player prepared; a domain or an oath keeps its own spells ready beside it.
+  const chosen = [
     ...listedSpells(character.preparedSpells),
-    ...rows
-      .filter((row) => row.isPrepared !== false || row.isAlwaysPrepared)
+    ...leveled
+      .filter((row) => row.isPrepared !== false && !row.isAlwaysPrepared)
       .map((row) => row.name),
   ];
-  const known = [...listedSpells(character.knownSpells), ...rows.map((row) => row.name)];
-  return { cantrips, prepared, known };
+  const always = leveled.filter((row) => row.isAlwaysPrepared).map((row) => row.name);
+  const known = [...listedSpells(character.knownSpells), ...leveled.map((row) => row.name)];
+  return { cantrips, chosen, always, known };
+}
+
+/**
+ * #2327: what a cleric, druid or paladin has prepared today, one name for each spell. It is the one
+ * answer for the sheet, for the first change of the list, and for a cast (`castableSpells`). With
+ * nothing recorded as prepared, everything recorded stands. The spells of a domain or an oath with
+ * a row of their own are not in it.
+ */
+export async function preparedToday(character: CharacterRow): Promise<string[]> {
+  const { chosen, always, known } = await recordedSpells(character);
+  const seen = new Set(always.map(spellKey));
+  const listed = chosen.length
+    ? chosen
+    : // A name that the catalog does not have cannot be prepared or taken off.
+      known.filter((ref) => (resolveCatalogSpell(ref, ref)?.level ?? 0) > 0);
+  return listed.filter((ref) => {
+    const key = spellKey(ref);
+    return seen.has(key) ? false : seen.add(key);
+  });
 }
 
 /**
@@ -193,13 +214,15 @@ export async function castsOnlyAsRitual(
 ): Promise<boolean> {
   if ((character.class ?? '').toLowerCase() !== 'wizard') return false;
   if (!resolveCatalogSpell(spellName, spellName)?.ritual) return false;
-  const { prepared } = await recordedSpells(character);
+  const { chosen, always } = await recordedSpells(character);
+  const prepared = [...chosen, ...always];
   return prepared.length > 0 && !prepared.map(spellKey).includes(spellKey(spellName));
 }
 
 /** What the character can cast now: cantrips at will, and their prepared or known spells. */
 export async function castableSpells(character: CharacterRow): Promise<string[]> {
-  const { cantrips, prepared, known } = await recordedSpells(character);
+  const { cantrips, chosen, always, known } = await recordedSpells(character);
+  const prepared = [...chosen, ...always];
   const className = (character.class ?? '').toLowerCase();
   // A wizard's known spells are the spellbook: from it they cast what they prepared, and a ritual
   // with no slot (RP-13). With nothing recorded as prepared, nothing says what that is, so the
@@ -214,7 +237,10 @@ export async function castableSpells(character: CharacterRow): Promise<string[]>
   }
   // A cleric, druid or paladin draws on their whole class list, but casts only what they prepared
   // today, and the spells their domain, circle or oath keeps always prepared (#217 step d2). The
-  // same fail-open: with nothing recorded as prepared, everything recorded stands.
-  if (PREPARED_CASTERS.has(className) && prepared.length) return [...cantrips, ...prepared];
+  // same fail-open: with nothing that they prepared, everything recorded stands (`preparedToday`).
+  // A name that the catalog does not have stands too: no list can say that it is prepared.
+  if (preparesFromClassList(character.class) && chosen.length) {
+    return [...cantrips, ...prepared, ...known.filter((ref) => !resolveCatalogSpell(ref, ref))];
+  }
   return [...cantrips, ...prepared, ...known];
 }

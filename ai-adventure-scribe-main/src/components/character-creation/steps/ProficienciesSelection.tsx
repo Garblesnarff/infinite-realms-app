@@ -9,6 +9,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { useCharacter } from '@/contexts/CharacterContext';
 import { SKILLS_MAP } from '@/utils/character/basic-math';
 import { uniqueToolProficiencies } from '@/utils/character/parse-proficiency-list';
+import { raceLanguages } from '@/utils/character/race-languages';
 // import { races } from '@/data/raceOptions'; // Not needed, using state
 
 // Standard D&D 5e languages for choices
@@ -63,7 +64,7 @@ const ProficienciesSelection: React.FC<ProficienciesSelectionProps> = ({ effecti
   const [selectedLanguages, setSelectedLanguages] = useState<string[]>(() =>
     (character?.languages ?? []).filter(
       (language) =>
-        !character?.race?.languages.includes(language) &&
+        !raceLanguages(character).fixed.includes(language) &&
         !character?.class?.languages?.includes(language) &&
         !/choice/i.test(language),
     ),
@@ -90,7 +91,7 @@ const ProficienciesSelection: React.FC<ProficienciesSelectionProps> = ({ effecti
   );
   const fixedLanguages = [
     ...new Set([
-      ...(currentRace?.languages || []).filter((language) => !/choice/i.test(language)),
+      ...raceLanguages(character).fixed,
       // Class-granted languages (e.g. Druidic for druids) come with the class.
       ...(currentClass?.languages || []),
     ]),
@@ -122,10 +123,7 @@ const ProficienciesSelection: React.FC<ProficienciesSelectionProps> = ({ effecti
 
   // Language choices from background
   const numRacialSkillChoices = currentRace?.id === 'half-elf' ? 2 : 0;
-  const numRacialLanguageChoices = (currentRace?.languages ?? []).filter((language) =>
-    /choice/i.test(language),
-  ).length;
-  const numLanguageChoices = (currentBackground?.languages || 0) + numRacialLanguageChoices;
+  const numLanguageChoices = (currentBackground?.languages || 0) + raceLanguages(character).choices;
   const hasLanguageChoices = numLanguageChoices > 0;
 
   // Handle 'Any' for bard skills - use all possible skills

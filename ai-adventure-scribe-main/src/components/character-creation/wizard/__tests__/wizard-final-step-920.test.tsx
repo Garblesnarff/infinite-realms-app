@@ -219,7 +219,7 @@ describe('wizard final step with a missing name (#920)', () => {
 
     // Blurring surfaces the shared name rule inline.
     fireEvent.blur(input);
-    expect(await screen.findByRole('alert')).toHaveTextContent('can only contain letters');
+    expect(await screen.findByRole('alert')).toHaveTextContent('use only letters');
 
     // The save gate still refuses the invalid name.
     fireEvent.click(screen.getByText('Complete Character'));

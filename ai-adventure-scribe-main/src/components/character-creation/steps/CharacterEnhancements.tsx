@@ -8,6 +8,7 @@
 import { Sparkles, Info, CheckCircle } from 'lucide-react';
 import React from 'react';
 
+import type { Character } from '@/types/character';
 import type { OptionSelection } from '@/types/enhancement-options';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -15,70 +16,48 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { EnhancementPanel } from '@/components/ui/enhancement-panel';
 import { useCharacter } from '@/contexts/CharacterContext';
-import {
-  CHARACTER_ENHANCEMENTS,
-} from '@/types/enhancement-options';
+import { CHARACTER_ENHANCEMENTS } from '@/types/enhancement-options';
 
 interface CharacterEnhancementsProps {
   isOptional?: boolean;
 }
 
+/** What the picks give together. */
+function effectsOf(selections: OptionSelection[]): NonNullable<Character['enhancementEffects']> {
+  const effects = {
+    traits: [] as string[],
+    skillBonus: [] as string[],
+    abilityBonus: {} as Record<string, number>,
+    languages: [] as string[],
+    equipment: [] as string[],
+  };
+  selections.forEach((selection) => {
+    const mech = CHARACTER_ENHANCEMENTS.find(
+      (option) => option.id === selection.optionId,
+    )?.mechanicalEffects;
+    if (mech?.traits) effects.traits.push(...mech.traits);
+    if (mech?.skillBonus) effects.skillBonus.push(...mech.skillBonus);
+    if (mech?.languages) effects.languages.push(...mech.languages);
+    if (mech?.equipment) effects.equipment.push(...mech.equipment);
+    Object.entries(mech?.abilityBonus ?? {}).forEach(([ability, bonus]) => {
+      effects.abilityBonus[ability] = (effects.abilityBonus[ability] || 0) + bonus;
+    });
+  });
+  return effects;
+}
+
 export default function CharacterEnhancements({ isOptional = true }: CharacterEnhancementsProps) {
   const { state, dispatch } = useCharacter();
-  const [selections, setSelections] = React.useState<OptionSelection[]>([]);
   const [_isGenerating, setIsGenerating] = React.useState(false);
 
-  // Load existing selections from character data
-  React.useEffect(() => {
-    if (state.character?.enhancementSelections) {
-      setSelections(state.character.enhancementSelections);
-    }
-  }, [state.character?.enhancementSelections]);
-
-  // Update character data when selections change
-  React.useEffect(() => {
+  // #2327: the hero holds the picks, and this step keeps no copy. A copy and the hero wrote to each
+  // other without end on the second visit.
+  const selections = state.character?.enhancementSelections ?? [];
+  const setSelections = (next: OptionSelection[]): void =>
     dispatch({
       type: 'UPDATE_CHARACTER',
-      payload: { enhancementSelections: selections },
+      payload: { enhancementSelections: next, enhancementEffects: effectsOf(next) },
     });
-  }, [selections, dispatch]);
-
-  // Calculate enhancement effects and apply them to character
-  React.useEffect(() => {
-    if (selections.length === 0) return;
-
-    const effects = {
-      traits: [] as string[],
-      skillBonus: [] as string[],
-      abilityBonus: {} as Record<string, number>,
-      languages: [] as string[],
-      equipment: [] as string[],
-    };
-
-    selections.forEach((selection) => {
-      const option = CHARACTER_ENHANCEMENTS.find((o) => o.id === selection.optionId);
-      if (option?.mechanicalEffects) {
-        const mech = option.mechanicalEffects;
-
-        if (mech.traits) effects.traits.push(...mech.traits);
-        if (mech.skillBonus) effects.skillBonus.push(...mech.skillBonus);
-        if (mech.languages) effects.languages.push(...mech.languages);
-        if (mech.equipment) effects.equipment.push(...mech.equipment);
-
-        if (mech.abilityBonus) {
-          Object.entries(mech.abilityBonus).forEach(([ability, bonus]) => {
-            effects.abilityBonus[ability] = (effects.abilityBonus[ability] || 0) + bonus;
-          });
-        }
-      }
-    });
-
-    // Apply effects to character (this would integrate with your existing character system)
-    dispatch({
-      type: 'UPDATE_CHARACTER',
-      payload: { enhancementEffects: effects },
-    });
-  }, [selections, dispatch]);
 
   // Mock AI generation function (replace with actual AI integration)
   const handleAIGenerate = async (optionId: string): Promise<string> => {

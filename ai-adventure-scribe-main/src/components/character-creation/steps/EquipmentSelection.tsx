@@ -1,6 +1,8 @@
 import { Check } from 'lucide-react';
 import React from 'react';
 
+import { isRangedWeaponName } from '../../../../shared/equipment-weapon-resolver';
+
 import type { Equipment } from '@/data/equipmentOptions';
 
 import { resolveBackgroundEquipment } from '@/components/character-creation/steps/equipment-selection/starting-equipment';
@@ -39,6 +41,18 @@ const EquipmentSelection: React.FC = () => {
     const weapon = martialWeapons.find((entry) => entry.name === name);
     return weapon ? [weapon] : [];
   });
+  // #2327: a bow as the first pick stands at the end of the package, behind the sword in hand
+  // (`fighterPackage`). The two lists still show the picks in the player's order.
+  const carried = state.character?.equipment ?? [];
+  const [inHand, second] = selectedMartial;
+  if (
+    second &&
+    isRangedWeaponName(second.name) &&
+    !isRangedWeaponName(inHand.name) &&
+    carried[carried.indexOf(inHand.name) + 1] !== second.name
+  ) {
+    selectedMartial.reverse();
+  }
   const firstWeapon =
     selectedMartial[0] ?? martialWeapons.find((weapon) => weapon.id === 'longsword')!;
   const secondWeapon =
@@ -48,12 +62,21 @@ const EquipmentSelection: React.FC = () => {
       ? 'two'
       : 'shield';
   const fighterPackage = (mode: string, first: string, second: string): Equipment[] => {
+    const picked = [first, ...(mode === 'two' ? [second] : [])].map(
+      (id) => martialWeapons.find((weapon) => weapon.id === id)!,
+    );
+    const others = classEquipment.filter(
+      (item) => item.id !== 'shield' && item.weaponType !== 'martial',
+    );
+    const isBow = (weapon: Equipment): boolean => isRangedWeaponName(weapon.name);
+    const melee = picked.filter((weapon) => !isBow(weapon));
     const items: Equipment[] = [
-      ...classEquipment.filter((item) => item.id !== 'shield' && item.weaponType !== 'martial'),
-      martialWeapons.find((weapon) => weapon.id === first)!,
-      ...(mode === 'two'
-        ? [martialWeapons.find((weapon) => weapon.id === second)!]
-        : classEquipment.filter((item) => item.id === 'shield')),
+      // #2327: the first weapon of the package is the one in hand. That is the martial weapon that
+      // the player picked, not a handaxe. A bow stays carried.
+      ...(isBow(picked[0])
+        ? [...melee, ...others, ...picked.filter(isBow)]
+        : [...picked, ...others]),
+      ...(mode === 'two' ? [] : classEquipment.filter((item) => item.id === 'shield')),
     ];
     const hasLongbow = first === 'longbow' || (mode === 'two' && second === 'longbow');
     if (hasLongbow && !items.some((item) => item.id === 'arrows-20')) {

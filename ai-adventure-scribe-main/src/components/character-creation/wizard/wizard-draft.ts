@@ -1,5 +1,6 @@
 import type { Character } from '@/types/character';
 
+import { races } from '@/data/raceOptions';
 import logger from '@/lib/logger';
 
 /**
@@ -21,6 +22,33 @@ export interface WizardDraft {
    * written without it reads as on (the default).
    */
   generateBackgroundImage?: boolean;
+}
+
+/**
+ * #2327: a draft holds a copy of its race. An older copy lacks what the race gives now (the
+ * Perception of an elf, the extra language of a High Elf), so these come from the race data.
+ */
+export function withRaceOfToday(hero: Character): Character {
+  const race = races.find((entry) => entry.id === hero.race?.id);
+  if (!race || !hero.race) return hero;
+  const { languages, skillProficiencies } = race;
+  const subrace = race.subraces?.find((entry) => entry.id === hero.subrace?.id);
+  return {
+    ...hero,
+    race: { ...hero.race, languages, ...(skillProficiencies && { skillProficiencies }) },
+    ...(hero.subrace && subrace
+      ? {
+          subrace: {
+            ...hero.subrace,
+            ...(subrace.languages && { languages: subrace.languages }),
+          },
+        }
+      : {}),
+    // Before the proficiencies step there is no list yet; that step then adds these.
+    ...(skillProficiencies && hero.skillProficiencies?.length
+      ? { skillProficiencies: [...new Set([...hero.skillProficiencies, ...skillProficiencies])] }
+      : {}),
+  };
 }
 
 /**

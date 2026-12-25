@@ -1,6 +1,8 @@
 import { BookOpen, Check, Sparkles, Users, Scroll } from 'lucide-react';
 import React from 'react';
 
+import { backgroundChange } from '../wizard/changed-choice';
+
 import type { CharacterBackground } from '@/types/character';
 
 import { Badge } from '@/components/ui/badge';
@@ -31,7 +33,7 @@ const BackgroundSelection: React.FC = () => {
     dispatch({
       type: 'UPDATE_CHARACTER',
       payload: {
-        background,
+        ...backgroundChange(state.character, background),
         toolProficiencies: uniqueToolProficiencies(
           state.character?.class?.toolProficiencies,
           background.toolProficiencies,
