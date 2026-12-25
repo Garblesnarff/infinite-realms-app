@@ -55,11 +55,11 @@ describe('FeatureSection Lay on Hands row (#1618)', () => {
     ['Fighter', 'action_surge', 'In a fight, choose Action Surge under More.'],
     ['Paladin', 'divine_sense', /type "I use Divine Sense" in the chat/],
     ['Paladin', 'divine_smite', /the game asks you after a hit/],
-    ['Paladin', 'channel_divinity', /Tell the story in the chat.*It takes no use\./],
-    ['Cleric', 'channel_divinity', /Tell the story in the chat.*It takes no use\./],
-    ['Druid', 'wild_shape', /Tell the story in the chat.*It takes no use\./],
-    ['Bard', 'bardic_inspiration', /Tell the story in the chat.*It takes no use\./],
-    ['Monk', 'ki', /Tell the story in the chat.*It takes no ki\./],
+    ['Paladin', 'channel_divinity', /Say in the chat how you use it.*It takes no use\./],
+    ['Cleric', 'channel_divinity', /Say in the chat how you use it.*It takes no use\./],
+    ['Druid', 'wild_shape', /Say in the chat how you use it.*It takes no use\./],
+    ['Bard', 'bardic_inspiration', /Say in the chat how you use it.*It takes no use\./],
+    ['Monk', 'ki', /Say in the chat how you use it.*It takes no ki\./],
   ])('%s %s has no button, and one line says how to use it', (className, name, line) => {
     const defined = getClassFeatures(className, 5).find((feature) => feature.name === name)!;
     render(

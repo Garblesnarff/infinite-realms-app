@@ -18,7 +18,7 @@ interface FeatureSectionProps {
 }
 
 const STORY_ONLY =
-  'Tell the story in the chat how you use it. It has no rule in a fight yet. It takes no use.';
+  'Say in the chat how you use it, and the story answers. A fight has no rule for it yet. It takes no use.';
 
 /**
  * #2261: only Second Wind works from a button here. For the others the button took a use and gave
@@ -33,7 +33,7 @@ const HOW_TO_USE: Record<string, string> = {
   channel_divinity: STORY_ONLY,
   wild_shape: STORY_ONLY,
   bardic_inspiration: STORY_ONLY,
-  ki: 'Tell the story in the chat how you use it. It has no rule in a fight yet. It takes no ki.',
+  ki: 'Say in the chat how you use it, and the story answers. A fight has no rule for it yet. It takes no ki.',
 };
 
 /**
