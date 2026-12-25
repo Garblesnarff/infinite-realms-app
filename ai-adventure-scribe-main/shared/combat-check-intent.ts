@@ -74,6 +74,8 @@ export interface CombatCheckIntent {
    * targets no one — it is measured against the room's highest passive Perception.
    */
   targetName?: string;
+  /** For a shove, `push` when the words move the creature. Absent: the engine knocks it prone. */
+  shoveOutcome?: 'push';
 }
 
 /**
@@ -172,6 +174,24 @@ function matchTarget(clause: string, actors: readonly CheckActor[]): string | un
 const parleySkillFor = (clause: string): 'persuade' | 'intimidate' =>
   PARLEY_SKILL_HINT.find(([pattern]) => pattern.test(clause))?.[1] ?? 'persuade';
 
+/** "Knock it down", "push it over", "off its feet": the player wants the creature on the ground. */
+const TO_THE_GROUND =
+  /\b(?:prone|down(?!\s+(?:the|an?|into|toward)\b)|over(?!\s+(?:the|an?|there|to)\b)|off\s+(?:its|his|her|their)\s+feet|(?:to|on|onto|into)\s+(?:the\s+(?:ground|floor|dirt|mud)|(?:its|his|her|their)\s+(?:back|knees|rear)))\b/i;
+/** "Back", "away", "off the ledge", "into the wall": the player wants the creature to move. */
+const TO_ANOTHER_PLACE =
+  /\b(?:(?<!\b(?:my|your|the|its|his|her|their)\s)back(?:wards?)?|away|aside|off|out|into|towards?|through|across|against|forwards?|from|down|over|(?:5|five)\s*(?:-\s*)?(?:feet|foot|ft))\b/i;
+
+/**
+ * SRD 5.1: a shove knocks the target prone or pushes it 5 feet, and the player chooses (#2236).
+ * The words are the choice. "I shove the goblin" chooses nothing and stays with the engine's prone.
+ */
+function pushesAway(clause: string, verb: string): boolean {
+  // "Shove the goblin and step back": the back step is the hero's.
+  const shove = clause.split(/\b(?:and|then|but|so|while|as)\b/i)[0];
+  if (TO_THE_GROUND.test(shove)) return false;
+  return verb === 'push' || TO_ANOTHER_PLACE.test(shove);
+}
+
 /** "shove IT", "talk IT down" — the pronoun the issue's own examples use. */
 const PRONOUN_TARGETS = new Set(['it', 'him', 'her', 'them', 'that', 'this']);
 
@@ -238,6 +258,7 @@ export function detectCombatCheck(
           verb,
           ...(kind === 'parley' ? { parleySkill: parleySkillFor(clause) } : {}),
           ...(targetName ? { targetName } : {}),
+          ...(kind === 'shove' && pushesAway(clause, verb) ? { shoveOutcome: 'push' } : {}),
         },
         clause: rawClause,
       };

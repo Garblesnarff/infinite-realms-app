@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { combatCheckMenuIntentBody } from '../../../../shared/test-fixtures/combat-check-menu-intent';
 import { runDeclaredCombatCheck, skillCheckModifierFor } from '../combat-check-client';
 
 import logger from '@/lib/logger';
@@ -59,6 +60,40 @@ describe('which creature a check sentence names (#2420)', () => {
       'dm',
       undefined,
       'typed',
+    );
+  });
+
+  it.each<[string, 'push' | undefined]>([
+    ['I shove the goblin back', 'push'],
+    ['I shove the goblin away from me', 'push'],
+    ['shove it off the ledge', 'push'],
+    ['I push the goblin', 'push'],
+    ['I ram the goblin into the wall', 'push'],
+    ['I push the goblin down the stairs', 'push'],
+    ['I shove the goblin over the edge', 'push'],
+    ['I push the goblin 5 feet', 'push'],
+    // Prone is the engine's own answer, so the wire stays as it was.
+    ['I shove the goblin', undefined],
+    ['I shove the goblin prone', undefined],
+    ['I push the goblin over', undefined],
+    ['I push the goblin down', undefined],
+    ['I shove the goblin off its feet', undefined],
+    ['I push the goblin to the ground', undefined],
+    ['I shove the goblin onto its back', undefined],
+    ['I shove the goblin and step back', undefined],
+    ['I shove the goblin with my back', undefined],
+  ])('#2236 the words choose the shove: "%s"', async (words, shoveOutcome) => {
+    await run(words, [PLAYER, GOBLIN]);
+    const [, intent, source, , origin] = vi.mocked(executeAuthoritativeCombatIntent).mock.calls[0];
+    // The server's test posts this same body through the real route.
+    expect({ intent, source, origin }).toEqual(
+      combatCheckMenuIntentBody('shove', {
+        actorId: PLAYER.id,
+        targetId: GOBLIN.id,
+        d20: 12,
+        origin: 'typed',
+        ...(shoveOutcome ? { shoveOutcome } : {}),
+      }),
     );
   });
 
