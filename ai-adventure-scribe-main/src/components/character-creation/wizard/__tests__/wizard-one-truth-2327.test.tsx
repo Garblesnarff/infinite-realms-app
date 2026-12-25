@@ -13,6 +13,12 @@ import type { Character } from '@/types/character';
 import type { NavigateFunction } from 'react-router-dom';
 
 import { wizardSteps } from '@/components/character-creation/wizard/constants';
+import {
+  getWizardDraftKey,
+  WIZARD_DRAFT_VERSION,
+  withRaceOfToday,
+  writeWizardDraft,
+} from '@/components/character-creation/wizard/wizard-draft';
 import { validateStep } from '@/components/character-creation/wizard/wizard-validators';
 import WizardContent from '@/components/character-creation/wizard/WizardContent';
 import { CharacterProvider, useCharacter } from '@/contexts/CharacterContext';
@@ -82,7 +88,7 @@ const backgroundOf = (id: string): Partial<Character> => ({
 });
 const score = (value: number) => ({ score: value, modifier: 0, savingThrow: false });
 
-const wizardAt = async (label: string, picks: Partial<Character>): Promise<void> => {
+const renderWizard = (): void => {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter initialEntries={['/app/characters/new?step=0']}>
@@ -93,6 +99,9 @@ const wizardAt = async (label: string, picks: Partial<Character>): Promise<void>
       </MemoryRouter>
     </QueryClientProvider>,
   );
+};
+const wizardAt = async (label: string, picks: Partial<Character>): Promise<void> => {
+  renderWizard();
   act(() =>
     update({
       name: NEW_HERO_BODY.name,
@@ -319,20 +328,54 @@ describe('#2327 the save', () => {
     await waitFor(() => expect(net.toasts.map((toast) => toast.title)).toContain('Success!'));
     expect(saves().map((body) => body.hero_id)).toEqual([id, id]);
     expect(saves().map(wire)).toEqual([NEW_HERO_BODY, NEW_HERO_BODY]);
-    expect(net.toasts.map((toast) => toast.title)).not.toContain('Your hero was saved before');
+    expect(net.toasts.map((toast) => toast.title)).not.toContain('An earlier try was saved');
   });
 
-  it('a change after the lost answer is told, and not hidden', async () => {
-    await wizardAt('Finalization', READY);
-    await press(/Complete Character/);
-    await waitFor(() => expect(saves()).toHaveLength(1));
-    net.answer = { ...saves()[0], id: saves()[0].hero_id, already_saved: true };
-    act(() => update({ name: 'Mira' }));
-    await press(/Complete Character/);
-    await waitFor(() =>
-      expect(net.toasts.map((toast) => toast.title)).toContain('Your hero was saved before'),
-    );
-  });
+  const titles = (): string[] => net.toasts.map((toast) => toast.title);
+  it.each<[string, () => Partial<Character>]>([
+    ['name', () => ({ name: 'Mira' })],
+    [
+      'Strength',
+      () => ({ abilityScores: { ...hero.abilityScores!, strength: score(15) } }), // eslint-disable-line @typescript-eslint/no-non-null-assertion
+    ],
+    ['gear', () => ({ equipment: ['Greatsword'] })],
+    ['known spells', () => ({ knownSpells: ['sleep'] })],
+    ['prepared spells', () => ({ preparedSpellIds: ['sleep'] })],
+    ['languages', () => ({ languages: ['Common', 'Orc', 'Giant', 'Dwarvish'] })],
+    ['gender', () => ({ gender: 'male' })],
+  ])(
+    'a changed %s after the lost answer is told, and can still be saved',
+    async (_what, change) => {
+      await wizardAt('Finalization', READY);
+      await press(/Complete Character/);
+      await waitFor(() => expect(titles()).toContain('Save Error'));
+      const id = saves()[0].hero_id;
+      // Each try can lose its answer; the note of the first change stays.
+      act(() => update(change()));
+      await press(/Complete Character/);
+      await waitFor(() => expect(saves()).toHaveLength(2));
+      await waitFor(() =>
+        expect(titles().filter((title) => title === 'Save Error')).toHaveLength(2),
+      );
+      net.answer = { ...saves()[0], id, already_saved: true };
+      await press(/Complete Character/);
+      await waitFor(() => expect(titles()).toContain('An earlier try was saved'));
+      expect(titles()).not.toContain('Success!');
+      expect(net.sent.filter((entry) => entry.path !== '/v1/characters')).toEqual([]);
+      expect(saves().map((body) => body.hero_id)).toEqual([id, id, id]);
+
+      // The player is still in the wizard, and the next press saves the hero on the screen.
+      net.answer = { id: 'second' };
+      await press(/Complete Character/);
+      await waitFor(() => expect(titles()).toContain('Success!'));
+      expect(saves()[3].hero_id).not.toBe(id);
+      expect({ ...saves()[3], hero_id: 0, updated_at: 0 }).toEqual({
+        ...saves()[1],
+        hero_id: 0,
+        updated_at: 0,
+      });
+    },
+  );
 
   it('the draft keeps the id, so a reload before the second press does not lose it', async () => {
     await wizardAt('Finalization', READY);
@@ -342,6 +385,39 @@ describe('#2327 the save', () => {
       () => expect(Object.values({ ...localStorage }).join()).toContain(String(saves()[0].hero_id)),
       { timeout: 3000 },
     );
+  });
+
+  it('an old Elf draft past the step gets Perception, and picks the new language', async () => {
+    const elf = raceOf('elf', 'high-elf');
+    const character = {
+      ...hero,
+      name: 'Old Elf',
+      gender: 'female',
+      ...elf,
+      // The copy of the race from before.
+      race: { ...elf.race, skillProficiencies: undefined },
+      subrace: { ...elf.subrace, languages: undefined },
+      ...classOf('fighter'),
+      ...backgroundOf('acolyte'),
+      skillProficiencies: ['Insight', 'Religion', 'Athletics', 'Survival'],
+      languages: ['Common', 'Elvish', 'Orc', 'Giant'],
+    } as unknown as Character;
+    const now = withRaceOfToday(character);
+    writeWizardDraft(getWizardDraftKey('user-1'), {
+      version: WIZARD_DRAFT_VERSION,
+      character,
+      step: 14,
+      campaignId: null,
+      updatedAt: new Date().toISOString(),
+    });
+    renderWizard();
+    await press(/Resume/);
+    expect(await screen.findByText(/Languages? \(2\/3\)/)).toBeInTheDocument();
+    expect(net.toasts.at(-1)?.description).toBe('Please complete your language selections');
+    expect(hero.skillProficiencies).toEqual(expect.arrayContaining(['Perception', 'Athletics']));
+    // A hero with no race yet, or with nothing new, stays as he was.
+    expect(withRaceOfToday({ name: 'x' } as Character)).toEqual({ name: 'x' });
+    expect(withRaceOfToday(now)).toEqual(now);
   });
 
   it('the sheet reads the gender back', () => {

@@ -233,6 +233,8 @@ export interface Character {
    * Complete Character again, so a lost answer does not make a second hero.
    */
   newHeroId?: string;
+  /** #2327: the hero as each try to save him sent him, or 'changed' when two tries differ. */
+  newHeroSent?: string;
   user_id?: string;
   campaign_id?: string | null;
   name?: string;

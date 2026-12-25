@@ -74,4 +74,27 @@ describe('#921 Fighter package choices', () => {
         expect(screen.getByLabelText('Second martial weapon')).toHaveValue(fixture.second);
     });
   }
+
+  it.each([
+    ['longbow', 'greatsword', 'Greatsword'],
+    ['greatsword', 'longbow', 'Greatsword'],
+    ['longbow', 'longbow', 'Handaxe'],
+  ])(
+    '#2327 %s and %s: the first weapon, which is the one in hand, is %s',
+    (first, second, hand) => {
+      render(<Harness />);
+      for (const [label, value] of [
+        ['Fighter weapon option', 'two'],
+        ['First martial weapon', first],
+        ['Second martial weapon', second],
+      ]) {
+        fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      }
+      const weapons = ['Greatsword', 'Longbow', 'Handaxe'];
+      expect(character.equipment?.find((name) => weapons.includes(name))).toBe(hand);
+      // The lists keep the picks where the player made them.
+      expect(screen.getByLabelText('First martial weapon')).toHaveValue(first);
+      expect(screen.getByLabelText('Second martial weapon')).toHaveValue(second);
+    },
+  );
 });

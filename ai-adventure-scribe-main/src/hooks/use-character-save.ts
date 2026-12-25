@@ -37,17 +37,15 @@ import { convertSpellIdsToDatabase } from '@/utils/spell-id-mapping';
  */
 const LOCAL_USER_ID = '00000000-0000-0000-0000-000000000000';
 
-/** What tells a hero from the one that an earlier try saved. The server stores each as it came. */
-const SHOWN_ON_THE_HERO = [
-  'name',
-  'race',
-  'subrace',
-  'class',
-  'background',
-  'alignment',
-  'cantrips',
-  'skill_proficiencies',
-] as const;
+interface SaveOptions {
+  /** #210 QA-026: when false, a new hero is saved without the automatic background image. */
+  generateBackgroundImage?: boolean;
+  /**
+   * #2327: set it when an earlier try to save this new hero sent something else. It is called when
+   * that try worked, so that its hero is the one on the server.
+   */
+  onOtherHeroSaved?: () => void;
+}
 
 /**
  * #2710: Maps the wizard's equipment (string[]) to inventory form.
@@ -93,10 +91,7 @@ export const mapWizardEquipmentToInventory = (
  * Provides methods and state for saving character data through the authenticated API
  */
 export const useCharacterSave = (): {
-  saveCharacter: (
-    character: Character,
-    options?: { generateBackgroundImage?: boolean },
-  ) => Promise<Character | null>;
+  saveCharacter: (character: Character, options?: SaveOptions) => Promise<Character | null>;
   isSaving: boolean;
 } => {
   const [isSaving, setIsSaving] = useState(false);
@@ -178,10 +173,7 @@ export const useCharacterSave = (): {
    * @returns Promise<Character | null> The saved character data or null if save failed
    */
   const saveCharacter = useCallback(
-    async (
-      character: Character,
-      options?: { generateBackgroundImage?: boolean },
-    ): Promise<Character | null> => {
+    async (character: Character, options?: SaveOptions): Promise<Character | null> => {
       if (!character) return null;
 
       try {
@@ -306,24 +298,22 @@ export const useCharacterSave = (): {
             abilityScores: finalAbilityScores,
           };
 
-          // #2327: an earlier try made this hero, and only its answer was lost. The hero is as he
-          // was then, so a change after that is not in him.
-          const changed =
-            createdCharacter.already_saved === true &&
-            SHOWN_ON_THE_HERO.some(
-              (field) => (createdCharacter[field] ?? '') !== (characterData[field] ?? ''),
-            );
-          if (changed) {
+          // #2327: an earlier try made this hero, and only its answer was lost. The server keeps the
+          // hero of that try. If the player changed something since, it is not the one on the screen.
+          if (createdCharacter.already_saved === true && options?.onOtherHeroSaved) {
             toast({
-              title: 'Your hero was saved before',
+              title: 'An earlier try was saved',
               description:
-                'The first try worked, but the answer did not come back. The changes after that are not in your hero.',
+                'That hero may not have your last changes. To save the hero on this screen too, press the button again. Then delete the one that you do not want.',
               variant: 'destructive',
             });
-          } else {
-            // Save spells after creation (needs the new ID)
-            await saveSpells(newCharacterId);
+            queryClient.invalidateQueries({ queryKey: ['characters'] });
+            options.onOtherHeroSaved();
+            return null;
           }
+
+          // Save spells after creation (needs the new ID)
+          await saveSpells(newCharacterId);
         } else {
           // Check authentication for updates
           if (!user) {
