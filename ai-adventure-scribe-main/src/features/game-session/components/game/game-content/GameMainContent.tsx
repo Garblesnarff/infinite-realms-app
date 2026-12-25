@@ -51,6 +51,7 @@ import { useCharacter, useOptionalCharacter } from '@/contexts/CharacterContext'
 import { useGame } from '@/contexts/GameContext';
 import { useMessageContext } from '@/contexts/MessageContext';
 import { useApplyReduceMotion } from '@/features/settings/useApplyReduceMotion';
+import { useOpeningFailure } from '@/hooks/opening-failure';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useStarterCampaigns } from '@/hooks/use-starter-campaigns';
 import { stripAssetTags } from '@/lib/utils';
@@ -62,7 +63,6 @@ function composerTurnStatus(input: {
   rollPillLabel: string | null;
   isCombatDetected: boolean;
   preflight: CombatTurnPreflightStatus;
-  error?: string;
   dmWaiting: boolean;
   queueProcessing: boolean;
   onResumeTurn: () => void | Promise<void>;
@@ -81,8 +81,8 @@ function composerTurnStatus(input: {
   if (input.isCombatDetected && (input.preflight === 'unknown' || input.preflight === 'failed')) {
     const text =
       input.preflight === 'failed'
-        ? `Combat turn refresh failed: ${input.error ?? 'Unknown error.'}`
-        : 'Combat turn state needs to be refreshed.';
+        ? 'We could not load whose turn it is.'
+        : 'We do not know whose turn it is.';
     return {
       text,
       actionLabel: 'Resume turn',
@@ -100,7 +100,6 @@ function TurnStatusLine(props: {
   rollPillLabel: string | null;
   isCombatDetected: boolean;
   preflight: CombatTurnPreflightStatus;
-  error?: string;
   dmWaiting: boolean;
   queueProcessing: boolean;
   onResumeTurn: () => void | Promise<void>;
@@ -468,6 +467,8 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
     const greetingCampaignName = useOptionalCampaign()?.state?.campaign?.name ?? null;
     // Presses on the action bar. The story follows each one as it does a sent line (#2132).
     const [barActions, setBarActions] = React.useState(0);
+    // #2320: why the opening scene did not come; the start screen shows it with "Try again".
+    const openingFailure = useOpeningFailure();
     const castPhase = useSheetCastProgress().cast?.phase;
     React.useEffect(() => {
       const feed = chatScrollRef.current;
@@ -758,16 +759,31 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                               spinner is gone; the stalled branch below stays (#865). */}
                             <div className="space-y-3">
                               <h3 className="font-heading text-xl text-infinite-gold">
-                                Your story is starting
+                                {openingFailure
+                                  ? 'Your story has not started yet'
+                                  : 'Your story is starting'}
                               </h3>
-                              <p className="text-sm text-muted-foreground leading-relaxed">
-                                The Dungeon Master is writing the opening scene for{' '}
-                                {greetingCharacterName ?? 'your character'} in{' '}
-                                {greetingCampaignName ?? 'this campaign'}. This takes about ten
-                                seconds.
-                              </p>
+                              {openingFailure ? (
+                                <p
+                                  role="alert"
+                                  className="text-sm text-muted-foreground leading-relaxed"
+                                >
+                                  {openingFailure}
+                                </p>
+                              ) : (
+                                <p className="text-sm text-muted-foreground leading-relaxed">
+                                  The Dungeon Master is writing the opening scene for{' '}
+                                  {greetingCharacterName ?? 'your character'} in{' '}
+                                  {greetingCampaignName ?? 'this campaign'}. This takes about ten
+                                  seconds.
+                                </p>
+                              )}
                             </div>
-                            {greetingTimedOut ? (
+                            {openingFailure ? (
+                              onRetryGreeting && (
+                                <Button onClick={onRetryGreeting}>Try again</Button>
+                              )
+                            ) : greetingTimedOut ? (
                               <div className="space-y-3" role="status">
                                 <p className="text-sm text-muted-foreground leading-relaxed">
                                   This is taking longer than usual — the opening scene may have
@@ -864,7 +880,6 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                             rollPillLabel={rollPillLabel}
                             isCombatDetected={isCombatDetected}
                             preflight={combatTurnUiState.preflight}
-                            error={combatTurnUiState.error}
                             dmWaiting={dmWaiting}
                             queueProcessing={queueStatus === 'processing'}
                             onResumeTurn={onResumeTurn}
