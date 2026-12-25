@@ -120,6 +120,7 @@ import {
   type EngineMetamagicId,
 } from '../../../../shared/metamagic-options';
 import { proficiencyBonus } from '../../../../shared/proficiency-bonus';
+import { saveBonusOf } from '../../../../shared/save-bonus';
 import { chooseSpellSlotLevel } from '../../../../shared/spell-slot-choice';
 import { weaponCriticalFrom } from '../../../../shared/weapon-critical';
 import {
@@ -2559,7 +2560,6 @@ export class CombatAttackService {
           }
         } else if (spell.saveAbility) {
           // Saving throw spell
-          const targetProfile = await getParticipantAbilityProfile(targetParticipant);
           const ability = spell.saveAbility.toLowerCase();
           const namedAbility = (
             {
@@ -2571,21 +2571,16 @@ export class CombatAttackService {
               cha: 'charisma',
             } as Record<string, string>
           )[ability];
-          const explicitBonus =
-            targetProfile.saveBonuses[ability] ?? targetProfile.saveBonuses[namedAbility];
-          const proficient =
-            targetProfile.savingThrowProficiencies.includes(ability) ||
-            targetProfile.savingThrowProficiencies.includes(namedAbility);
-          const saveFeatures = targetParticipant.characterId
+          const targetCharacterId = targetParticipant.characterId;
+          const save: { bonus: number; advantage: boolean; words?: string } = targetCharacterId
             ? // Lazy, as in prepareAttack: unit tests that mock the database never load it.
-              await import('./hero-save-features.js').then(({ heroSaveFeatures }) =>
-                heroSaveFeatures(encounterId, targetId, ability),
+              await import('./hero-save.js').then(({ heroSave }) =>
+                heroSave(targetCharacterId, ability, { encounterId, participantId: targetId }),
               )
-            : { bonus: 0, advantage: false };
-          const saveBonus =
-            (explicitBonus ??
-              this.abilityModifier(targetProfile.scores[ability]) +
-                (proficient ? proficiencyBonus(targetProfile.level) : 0)) + saveFeatures.bonus;
+            : {
+                bonus: saveBonusOf(await getParticipantAbilityProfile(targetParticipant), ability),
+                advantage: false,
+              };
           // #902: the saving creature adds Bless's 1d4 when a live Bless covers it.
           const saveBlessDie = await this.blessDieFor(targetParticipant);
           const saveRoll =
@@ -2594,9 +2589,9 @@ export class CombatAttackService {
               targetId,
               ability,
               targetId === heightenedTargetId,
-              saveFeatures.advantage,
+              save.advantage,
             )) +
-            saveBonus +
+            save.bonus +
             saveBlessDie;
           const savedSuccessfully = saveRoll >= saveDC;
 
@@ -2682,7 +2677,7 @@ export class CombatAttackService {
                 saveAbility: namedAbility,
                 saveRoll,
                 ...(saveBlessDie > 0 ? { blessDie: saveBlessDie } : {}),
-                ...(saveFeatures.words ? { saveFeatures: saveFeatures.words } : {}),
+                ...(save.words ? { saveFeatures: save.words } : {}),
                 saveDC,
                 saved: savedSuccessfully,
               };

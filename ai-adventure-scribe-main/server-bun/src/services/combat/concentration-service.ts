@@ -9,14 +9,13 @@
  *
  * @module server/services/combat/concentration-service
  */
-import { and, desc, eq, or, sql } from 'drizzle-orm';
+import { and, eq, or, sql } from 'drizzle-orm';
 
 import { BLESS_SPELL_ID, BLESS_SPELL_NAME } from './bless-rider.js';
-import { auraOfProtectionForCharacter } from './hero-save-features.js';
+import { heroSave } from './hero-save.js';
 import { HEX_SPELL_NAME } from './hex-rider.js';
 import { db } from '../../../../db/client';
-import { characterConcentration, characterStats } from '../../../../db/schema/index';
-import { abilityModifier } from '../../../../shared/ability-modifier.js';
+import { characterConcentration } from '../../../../db/schema/index';
 import { auraOfProtectionWords } from '../../../../shared/class-roll-features.js';
 import { hideCheckTargetNumbers } from '../../../../shared/show-target-numbers.js';
 import { rollD20 } from '../../lib/dice.js';
@@ -148,19 +147,6 @@ export async function dropConcentration(
   return current.spellName;
 }
 
-async function constitutionModifier(characterId: string): Promise<number> {
-  // character_stats has no unique constraint on character_id; order by
-  // creation so the read is deterministic if duplicates ever exist.
-  const [row] = await db
-    .select({ constitution: characterStats.constitution })
-    .from(characterStats)
-    .where(eq(characterStats.characterId, characterId))
-    .orderBy(desc(characterStats.createdAt))
-    .limit(1);
-  // One owner for the modifier rule (#616): shared/ability-modifier.ts.
-  return abilityModifier(row?.constitution ?? 10);
-}
-
 /** Player-facing line for a broken concentration, in the engine-lines style. */
 export function describeConcentrationBroken(name: string, spellName: string): string {
   return `${name} loses concentration on ${spellName}.`;
@@ -187,7 +173,7 @@ export interface ConcentrationCheckResult {
   saveTriggered: boolean;
   dc?: number;
   roll?: number;
-  /** d20 + CON modifier + Aura of Protection. */
+  /** d20 + the hero's whole Constitution save bonus (`heroSave`). */
   total?: number;
   /** What Aura of Protection added, when it did (#2261). */
   auraBonus?: number;
@@ -233,8 +219,8 @@ export async function checkConcentrationOnDamage(
 
   const dc = concentrationSaveDc(damage);
   const roll = (opts.rollD20Fn ?? rollD20)();
-  const auraBonus = await auraOfProtectionForCharacter(characterId);
-  const total = roll + (await constitutionModifier(characterId)) + auraBonus;
+  const { bonus, auraBonus } = await heroSave(characterId, 'con');
+  const total = roll + bonus;
   const success = total >= dc;
   let droppedSpell: string | undefined;
   if (!success) {

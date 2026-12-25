@@ -9,6 +9,7 @@
  */
 
 import { abilityModifier } from '../../../shared/ability-modifier';
+import { isSaveProficient as isStoredSaveProficient } from '../../../shared/save-bonus';
 
 import type { Character } from '@/types/character';
 
@@ -136,12 +137,11 @@ export function isSkillProficient(character: Character, skillName: string): bool
  * Check if character is proficient in a saving throw
  */
 export function isSaveProficient(character: Character, ability: AbilityName): boolean {
-  if (character.savingThrowProficiencies) {
-    return character.savingThrowProficiencies.includes(ability);
-  }
+  const stored = character.savingThrowProficiencies;
+  if (isStoredSaveProficient(stored, character.class?.name, ability)) return true;
 
   // Fallback: check abilityScores savingThrow flag
-  return character.abilityScores?.[ability]?.savingThrow || false;
+  return !stored?.length && (character.abilityScores?.[ability]?.savingThrow ?? false);
 }
 
 export function isToolProficient(character: Character, toolName: string): boolean {
