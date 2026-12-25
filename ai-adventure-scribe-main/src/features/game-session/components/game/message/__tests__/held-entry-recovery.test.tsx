@@ -739,6 +739,42 @@ describe('offering Retry for a plain player message orphaned by a dropped turn (
     expect(mockGetAIResponse).not.toHaveBeenCalled();
   });
 
+  describe.each<[string, Record<string, unknown>]>([
+    [
+      'the XP of a won fight',
+      {
+        text: '⚙️ Engine: Victory! The party gains 50 XP.',
+        context: { intent: 'combat_victory_xp', combatEncounterId: 'e', combatEngineBlocks: [] },
+      },
+    ],
+    [
+      'the arrows found again',
+      {
+        text: 'Recovered 2 arrows after combat.',
+        context: { intent: 'ammunition_recovery', combatEncounterId: 'e' },
+      },
+    ],
+    [
+      'the summary of the fight',
+      { text: 'Combat has ended.', context: { combatData: { type: 'summary', summary: {} } } },
+    ],
+  ])('#2236 %s stands behind the message', (_name, line) => {
+    it.each([
+      ['a plain message', null, [line]],
+      ['a declared attack', { kind: 'pending', pending }, [line]],
+      ['a declared attack, and the telling failed', { kind: 'pending', pending }, [line, FAILED]],
+    ])('no offer and no second turn for %s', async (_kind, declared, lines) => {
+      savedRows(...lines);
+      mockCheckDeclaredAttack.mockResolvedValue(declared);
+      renderHandler();
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      });
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+      expect(mockGetAIResponse).not.toHaveBeenCalled();
+    });
+  });
+
   it('#2236 a held attack with an equip line behind it opens again', async () => {
     savedRows(EQUIP);
     mockCheckDeclaredAttack.mockResolvedValue({ kind: 'pending', pending });

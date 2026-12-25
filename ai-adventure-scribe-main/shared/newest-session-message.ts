@@ -52,6 +52,16 @@ function isEngineAnswer(context: Record<string, unknown> | null | undefined): bo
   );
 }
 
+/**
+ * A line that a fight left behind: the XP of a won fight, the arrows found again, the "Combat has
+ * ended" summary. The engine did act on the message, so a second try could open the fight again,
+ * also when the telling failed after it.
+ */
+function isFightResult(context: Record<string, unknown> | null | undefined): boolean {
+  const summary = context?.combatData as { type?: unknown } | null | undefined;
+  return Boolean(context?.combatEncounterId) || summary?.type === 'summary';
+}
+
 /** One row, as the tab holds it or as the server sends it. */
 export interface TurnRow {
   id?: unknown;
@@ -62,7 +72,8 @@ export interface TurnRow {
 /**
  * The newest turn row of a newest-first list, and whether the rows behind it leave it unanswered
  * (#2236). The one rule for the tab and the server:
- * - a DM answer, a player's message and a newer turn (`beginsNewerTurn`) are turns;
+ * - a DM answer, a player's message, a newer turn (`beginsNewerTurn`) and what a fight left behind
+ *   (`isFightResult`) are turns;
  * - an engine line can be the whole answer (`isEngineAnswer`), but not when the turn failed after
  *   it: then it was only a notice on the way;
  * - each other line belongs to the turn that ran ("The Scholar equips the Dagger"). The server does
@@ -81,10 +92,9 @@ export function newestTurnRow<Row extends TurnRow>(
       failed = true;
       continue;
     }
-    const isTurn = beginsNewerTurn({
-      sender: 'system',
-      context: context as DialogueRow['context'],
-    });
+    const isTurn =
+      isFightResult(context) ||
+      beginsNewerTurn({ sender: 'system', context: context as DialogueRow['context'] });
     if (isTurn || (!failed && isEngineAnswer(context))) return { row, turnFailed: failed };
   }
   return { row: null, turnFailed: failed };
