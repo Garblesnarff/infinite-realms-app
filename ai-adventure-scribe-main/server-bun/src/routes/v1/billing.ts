@@ -268,13 +268,94 @@ const OPEN_CHECKOUT_REUSE_SECONDS = 30 * 60;
 
 /**
  * A Stripe subscription that is still on the books must not start a second Checkout.
- * canceled and refunded may buy again. A pending Checkout has no subscription id;
- * that case is the open-session reuse below.
+ * canceled, refunded, and a first payment that never came (incomplete_expired) may buy again.
+ * A pending Checkout has no subscription id; that case is the open-session reuse below.
  */
 function subscriptionBlocksAnotherCheckout(subscriptionId: unknown, status: unknown): boolean {
   if (typeof subscriptionId !== 'string' || subscriptionId.length === 0) return false;
   const normalized = typeof status === 'string' ? status.toLowerCase() : '';
-  return normalized !== 'canceled' && normalized !== 'refunded';
+  return !['canceled', 'refunded', 'incomplete_expired'].includes(normalized);
+}
+
+/** What the person reads when a subscription is already there. Checkout would bill them twice. */
+function secondCheckoutRefusal(status: string): { error: string; code: string } {
+  if (status === 'past_due' || status === 'unpaid') {
+    // The portal is where the card gets updated.
+    return {
+      error: 'Your last payment did not go through. Update it in the billing portal.',
+      code: 'PAYMENT_PAST_DUE',
+    };
+  }
+  if (status === 'incomplete') {
+    return {
+      error: 'Your payment is still on its way. Legend starts when it arrives.',
+      code: 'PAYMENT_PROCESSING',
+    };
+  }
+  return { error: 'You are already on Legend', code: 'ALREADY_LEGEND' };
+}
+
+/**
+ * An incomplete subscription blocks a new Checkout only while its first payment is on the way. When
+ * it waits for the person (a declined card, an open 3-D Secure step) Stripe does not charge it by
+ * itself and drops it after 23 hours; blocking on it would lock out somebody who wants to pay.
+ */
+function firstPaymentIsOnItsWay(subscription: Stripe.Subscription): boolean {
+  const invoice = subscription.latest_invoice;
+  const payment = invoice && typeof invoice !== 'string' ? invoice.payment_intent : null;
+  return (
+    subscription.status === 'incomplete' &&
+    payment !== null &&
+    typeof payment !== 'string' &&
+    (payment.status === 'processing' || payment.status === 'succeeded')
+  );
+}
+
+/**
+ * Asks Stripe, not our row, if this customer already has a subscription: the webhook of a payment
+ * can be late. One that is on the books is written to the row, because the person has paid.
+ * Returns its status, or null when a new Checkout may start. #2312
+ */
+async function adoptLiveSubscription(
+  stripeClient: Stripe,
+  userId: string,
+  customerId: string,
+): Promise<string | null> {
+  const { status, updated } = await sql.begin(async (tx) => {
+    await lockBilling(tx, customerId);
+    const { data } = await stripeClient.subscriptions.list({
+      customer: customerId,
+      limit: 100,
+      expand: ['data.latest_invoice.payment_intent'],
+    });
+    const live =
+      data.find((subscription) => planOf(subscription).plan !== 'free') ??
+      data.find((subscription) => ON_THE_BOOKS.has(subscription.status));
+    if (!live) {
+      return { status: data.some(firstPaymentIsOnItsWay) ? 'incomplete' : null, updated: [] };
+    }
+    const { plan } = planOf(live);
+    const rows = await tx`
+      UPDATE users
+      SET
+        plan = ${plan},
+        stripe_subscription_id = ${live.id},
+        subscription_status = ${live.status},
+        updated_at = NOW()
+      WHERE id = ${userId}
+      RETURNING id
+    `;
+    logger.warn({
+      msg: 'BILLING_ROW_REPAIRED_FROM_STRIPE',
+      userId,
+      subscriptionId: live.id,
+      status: live.status,
+      plan,
+    });
+    return { status: live.status, updated: [...rows] };
+  });
+  invalidatePlanCache(updated);
+  return status;
 }
 
 async function findReusableCheckout(
@@ -358,15 +439,7 @@ const billingUserRoutes = new Elysia()
         }
         if (subscriptionBlocksAnotherCheckout(subscriptionId, subscriptionStatus)) {
           set.status = 409;
-          // past_due still has a subscription. Sending them to Checkout again
-          // would bill them twice. The portal is where the card gets updated.
-          if (String(subscriptionStatus ?? '').toLowerCase() === 'past_due') {
-            return {
-              error: 'Your last payment did not go through. Update it in the billing portal.',
-              code: 'PAYMENT_PAST_DUE',
-            };
-          }
-          return { error: 'You are already on Legend', code: 'ALREADY_LEGEND' };
+          return secondCheckoutRefusal(String(subscriptionStatus ?? '').toLowerCase());
         }
 
         const stripeClient = getStripe();
@@ -395,6 +468,12 @@ const billingUserRoutes = new Elysia()
 
         // Get or create Stripe customer
         const customerId = await getOrCreateStripeCustomer(stripeClient, user.userId);
+
+        const liveStatus = await adoptLiveSubscription(stripeClient, user.userId, customerId);
+        if (liveStatus) {
+          set.status = 409;
+          return secondCheckoutRefusal(liveStatus);
+        }
 
         const reused = await findReusableCheckout(stripeClient, customerId);
         if (reused) {
@@ -697,7 +776,8 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
             const subscription = event.data.object as Stripe.Subscription;
             const customerId = subscription.customer as string;
 
-            // Downgrade user to free
+            // Downgrade user to free, but not when the row holds another subscription (#2312).
+            await lockBilling(tx, customerId);
             const updated = await tx`
               UPDATE users
               SET
@@ -710,6 +790,7 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
                 END,
                 updated_at = NOW()
               WHERE stripe_customer_id = ${customerId}
+                AND (stripe_subscription_id = ${subscription.id} OR stripe_subscription_id IS NULL)
                 AND (plan IS DISTINCT FROM 'tester' OR stripe_subscription_id IS NOT NULL)
               RETURNING id
             `;

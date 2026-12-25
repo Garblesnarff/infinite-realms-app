@@ -34,6 +34,7 @@ class StripeMock {
       return { id: 'cus_new' };
     },
   };
+  subscriptions = { list: async () => ({ data: [] }) };
   checkout = {
     sessions: {
       // Ignores Stripe's status filter on purpose, so a complete session in the

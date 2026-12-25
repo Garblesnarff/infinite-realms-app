@@ -28,7 +28,10 @@ class StripeMock {
   webhooks = {
     constructEventAsync: async () => ({ id: 'evt_unused', type: 'noop', data: { object: {} } }),
   };
-  subscriptions = { retrieve: async () => ({ items: { data: [{ price: { id: PRICE_ID } }] } }) };
+  subscriptions = {
+    retrieve: async () => ({ items: { data: [{ price: { id: PRICE_ID } }] } }),
+    list: async () => ({ data: [] }),
+  };
   customers = {
     create: async () => {
       calls.customer += 1;

@@ -466,4 +466,108 @@ describeWithDb('billing before the first stranger pays (#2312)', () => {
 
     expect(await row(id)).toEqual({ plan: 'pro', cus, sub: sub.id, status: 'active' });
   });
+
+  test('item 3: paid, webhook late, Upgrade again: no second Checkout, and the row gets Legend', async () => {
+    const { id } = await addUser({ cus: null });
+    await upgrade(id);
+    const customer = stripeAccount.sessions[0].customer;
+    stripeAccount.sessions[0].status = 'complete';
+    subscribe(customer, 'past_due');
+    const sub = subscribe(customer, 'active');
+
+    const second = await upgrade(id);
+
+    expect(second).toEqual({
+      status: 409,
+      body: { error: 'You are already on Legend', code: 'ALREADY_LEGEND' },
+    });
+    expect(stripeAccount.sessions).toHaveLength(1);
+    const legend = { plan: 'pro', cus: customer, sub: sub.id, status: 'active' };
+    expect(await row(id)).toEqual(legend);
+
+    await deliver('checkout.session.completed', paidSession(id, sub));
+    expect(await row(id)).toEqual(legend);
+  });
+
+  test('item 3: what Stripe holds decides if a new Checkout may start', async () => {
+    const payment = (status: string): Partial<Sub> => ({
+      latest_invoice: { payment_intent: { status } },
+    });
+    const cases: [string, Partial<Sub>, number, string | undefined, string | null][] = [
+      ['trialing', {}, 409, 'ALREADY_LEGEND', 'trialing'],
+      ['past_due', {}, 409, 'PAYMENT_PAST_DUE', 'past_due'],
+      ['unpaid', {}, 409, 'PAYMENT_PAST_DUE', 'unpaid'],
+      ['incomplete', payment('processing'), 409, 'PAYMENT_PROCESSING', null],
+      ['incomplete', payment('requires_action'), 200, undefined, null],
+      ['incomplete', payment('requires_payment_method'), 200, undefined, null],
+      ['incomplete', { latest_invoice: null }, 200, undefined, null],
+      ['incomplete_expired', {}, 200, undefined, null],
+      ['canceled', {}, 200, undefined, null],
+    ];
+    for (const [status, extra, http, code, stored] of cases) {
+      const { id, cus } = await addUser();
+      const sub = subscribe(cus, status, extra);
+
+      const reply = await upgrade(id);
+
+      expect([status, extra, reply.status, reply.body.code]).toEqual([status, extra, http, code]);
+      // Only an active subscription gives Legend.
+      expect(await row(id)).toEqual({ plan: 'free', cus, sub: stored && sub.id, status: stored });
+    }
+  });
+
+  test('item 3: Stripe is not reachable: no Checkout, and the row stays as it is', async () => {
+    const { id, cus } = await addUser({ status: 'canceled' });
+    subscribe(cus, 'active');
+    stripeAccount.down = true;
+
+    expect((await upgrade(id)).status).toBe(500);
+
+    expect(stripeAccount.sessions).toEqual([]);
+    expect(await row(id)).toEqual({ plan: 'free', cus, sub: null, status: 'canceled' });
+  });
+
+  test('item 3: a first payment that expired does not block a new Checkout', async () => {
+    const { id } = await addUser({ sub: 'sub_expired', status: 'incomplete_expired' });
+
+    expect((await upgrade(id)).status).toBe(200);
+  });
+
+  test('item 3: with two subscriptions, the end of the other one leaves Legend on', async () => {
+    const { id, cus } = await addUser();
+    const extra = subscribe(cus, 'active');
+    const kept = subscribe(cus, 'active');
+    await deliver('checkout.session.completed', paidSession(id, extra));
+    await deliver('checkout.session.completed', paidSession(id, kept));
+    const legend = { plan: 'pro', cus, sub: kept.id, status: 'active' };
+    expect(await row(id)).toEqual(legend);
+
+    await deliver('customer.subscription.updated', subscribe(cus, 'past_due', { id: extra.id }));
+    expect(await row(id)).toEqual(legend);
+    await deliver('customer.subscription.deleted', subscribe(cus, 'canceled', { id: extra.id }));
+    expect(await row(id)).toEqual(legend);
+
+    await deliver('customer.subscription.deleted', subscribe(cus, 'canceled', { id: kept.id }));
+    expect(await row(id)).toEqual({ plan: 'free', cus, sub: null, status: 'canceled' });
+  });
+
+  test('item 3: an "active" that was read before the end does not land after it', async () => {
+    const { id, cus } = await addUser();
+    const sub = subscribe(cus, 'active');
+    await deliver('checkout.session.completed', paidSession(id, sub));
+    // The slow read holds the old answer; the end of the subscription arrives in the meantime.
+    let ended: Promise<Reply> | undefined;
+    stripeAccount.onSubscriptionRead = async () => {
+      ended ??= deliver(
+        'customer.subscription.deleted',
+        subscribe(cus, 'canceled', { id: sub.id }),
+      );
+      await Bun.sleep(100);
+    };
+
+    await deliver('customer.subscription.updated', sub);
+    await ended;
+
+    expect(await row(id)).toEqual({ plan: 'free', cus, sub: null, status: 'canceled' });
+  });
 });
