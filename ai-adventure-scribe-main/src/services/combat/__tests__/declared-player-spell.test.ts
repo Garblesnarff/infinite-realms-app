@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { STORED_NAME_CAST } from '../../../../shared/test-fixtures/story-cast-2291';
 import { declaredSheetSpell, isSameSpell, spellIdentity } from '../declared-player-spell';
 
 import { buildSpellCastMessage } from '@/features/game-session/components/game/overhaul/spell-view-model';
@@ -11,6 +12,14 @@ describe('the spell a sheet-Cast message declares (#2304)', () => {
         buildSpellCastMessage({ name: 'Burning Hands', id: 'burning-hands', level: 1 }),
       ),
     ).toEqual({ spellId: 'burning-hands', spellName: 'Burning Hands', slotLevel: 1 });
+  });
+
+  it('reads an id that is a stored name with spaces (#2291)', () => {
+    expect(declaredSheetSpell(STORED_NAME_CAST.playerInput)).toEqual({
+      spellId: STORED_NAME_CAST.spellName,
+      spellName: STORED_NAME_CAST.spellName,
+      slotLevel: 1,
+    });
   });
 
   it('reads a cantrip tag as spending no slot (#1058)', () => {

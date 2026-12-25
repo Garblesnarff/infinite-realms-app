@@ -20,7 +20,11 @@ import {
   typedSpellIntentWire,
 } from '../../../../../../../shared/test-fixtures/typed-attack-intent';
 import { DyingComposerSlot } from '../../dying/DyingComposerSlot';
-import { DM_TURN_TIMEOUT_MS, useMessageHandlerLogic } from '../use-message-handler-logic';
+import {
+  DM_TURN_TIMEOUT_MS,
+  RETRY_REFUSED_MESSAGE,
+  useMessageHandlerLogic,
+} from '../use-message-handler-logic';
 
 import { mapAuthoritativeCombat } from '@/contexts/combat/authoritative-combat-state';
 import { MessageProvider, useMessageContext } from '@/contexts/MessageContext';
@@ -66,6 +70,7 @@ const h = vi.hoisted(() => {
   return {
     store,
     generateText: vi.fn(),
+    toast: vi.fn(),
     rows: { list: [] as any[] },
     pendingRolls: { list: [] as any[] },
     memories: vi.fn(async () => []),
@@ -156,7 +161,7 @@ vi.mock('@/features/game-session/contexts/inspiration-armed-context', () => ({
 vi.mock('@/services/combat/player-movement-remaining', () => ({
   actorMovementRemaining: vi.fn(async () => 30),
 }));
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }), toast: vi.fn() }));
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }), toast: h.toast }));
 vi.mock('@/lib/logger', () => ({
   default: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
@@ -912,6 +917,65 @@ describe('#2160 the server saves the line of a typed attack or spell', () => {
       await mount(board('hero'), h.rows.list);
       expect(ofTheFight()).toEqual(right);
     });
+
+    /** The first try: the server writes `line`, then the DM fails. */
+    const failAfter = async (line: { text: string; context: any }) => {
+      numberSavedRows();
+      await mount(board('hero'));
+      h.generateText.mockImplementationOnce(async () => {
+        serverWrites('line', line);
+        throw new Error('provider down');
+      });
+      await send(DRAW);
+      expect(handler.sendError).toContain('Retry to continue');
+      return requests().length;
+    };
+
+    it.each([
+      ['an equip', EQUIP],
+      ['a line without a mark', { text: '⚙️ Engine: a line.', context: {} }],
+    ])('#2236 Retry asks the DM again when %s stands behind the message', async (_name, line) => {
+      const before = await failAfter(line);
+      h.generateText.mockImplementation(async () => say('You strike.'));
+      expect(await retry()).toBeUndefined();
+      expect(requests().length).toBeGreaterThan(before);
+      expect(dmRow().text).toContain('You strike.');
+      expect(playerRows()).toHaveLength(1);
+      expect(handler.sendError).toBeNull();
+      expect(h.toast).not.toHaveBeenCalledWith(
+        expect.objectContaining({ description: RETRY_REFUSED_MESSAGE }),
+      );
+    });
+
+    it.each([
+      ['a combatant acted', () => apeStrikes('strike-after-failure')],
+      ['the DM answered', () => answer('dm')],
+      ['the player spoke in another tab', () => answer('player')],
+    ])('#2236 Retry is refused in plain words when %s', async (_name, newerTurn) => {
+      const before = await failAfter(EQUIP);
+      newerTurn();
+      expect(await retry('I strike the ape')).toBe(true);
+      expect(requests()).toHaveLength(before);
+      expect(h.toast).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Not sent again', description: RETRY_REFUSED_MESSAGE }),
+      );
+      expect(handler.isProcessing).toBe(false);
+    });
+
+    /** A saved row that this tab did not get. */
+    const answer = (speaker_type: 'dm' | 'player') => {
+      h.rows.list = [
+        ...h.rows.list,
+        {
+          id: `other-${speaker_type}`,
+          message: 'Another row.',
+          speaker_type,
+          context: {},
+          sequence_number: h.rows.list.length + 1,
+          timestamp: new Date().toISOString(),
+        },
+      ];
+    };
 
     /** Rolls with these answers in order; `null` is the Dismiss button. */
     const playerRolls = (...answers: Array<number | null>) =>

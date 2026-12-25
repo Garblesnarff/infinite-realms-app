@@ -1535,16 +1535,26 @@ ${playerInput}
 
   test.each([false, true])('#1930: story Mage Armor with armor equipped=%s', async (armored) => {
     const character = await wizardWithSlots(0, 2);
-    await database.update(characters).set({
-      knownSpells: 'Mage Armor',
-      preparedSpells: 'Mage Armor',
-    }).where(eq(characters.id, character.id));
+    await database
+      .update(characters)
+      .set({
+        knownSpells: 'Mage Armor',
+        preparedSpells: 'Mage Armor',
+      })
+      .where(eq(characters.id, character.id));
     await database.insert(characterStats).values({
-      characterId: character.id, dexterity: 14, armorClass: 12, currentHitPoints: 8, maxHitPoints: 8,
+      characterId: character.id,
+      dexterity: 14,
+      armorClass: 12,
+      currentHitPoints: 8,
+      maxHitPoints: 8,
     });
     if (armored) {
       await database.insert(inventoryItems).values({
-        characterId: character.id, itemType: 'armor', name: 'Leather Armor', isEquipped: true,
+        characterId: character.id,
+        itemType: 'armor',
+        name: 'Leather Armor',
+        isEquipped: true,
       });
     }
     const turn = await dmTurn({
@@ -1563,13 +1573,17 @@ ${playerInput}
       );
       return;
     }
-    const [stats] = await database.select({ ac: characterStats.armorClass })
-      .from(characterStats).where(eq(characterStats.characterId, character.id));
+    const [stats] = await database
+      .select({ ac: characterStats.armorClass })
+      .from(characterStats)
+      .where(eq(characterStats.characterId, character.id));
     expect(stats?.ac).toBe(15);
     const { RestService } = await import('../rest-service.js');
     await RestService.takeLongRest(character.id, userId);
-    const [rested] = await database.select({ ac: characterStats.armorClass })
-      .from(characterStats).where(eq(characterStats.characterId, character.id));
+    const [rested] = await database
+      .select({ ac: characterStats.armorClass })
+      .from(characterStats)
+      .where(eq(characterStats.characterId, character.id));
     expect(rested?.ac).toBe(12);
   });
 
@@ -3055,7 +3069,10 @@ ${playerInput}
         spells: [{ spellName: 'Burning Hands', spellLevel: 1 }],
       });
     // A Retry sent while the first turn is still in flight: both ask at once for one message.
-    const outcomes = (await Promise.all([spend(), spend()])).flat().sort();
+    const outcomes = (await Promise.all([spend(), spend()]))
+      .flat()
+      .map(({ outcome }) => outcome)
+      .sort();
     expect(outcomes).toEqual(['already_spent', 'spent']);
     expect(await levelOneSlots(character.id)).toEqual([{ total: 2, used: 2 }]);
     expect(await slotSpends(character.id)).toHaveLength(2);
@@ -3088,8 +3105,12 @@ ${playerInput}
             since,
             spells: [{ spellName: 'Burning Hands', spellLevel: 1 }],
           };
-          expect(await SpellSlotsService.spendStoryCastSlots(input)).toEqual(['spent']);
-          expect(await SpellSlotsService.spendStoryCastSlots(input)).toEqual(['already_spent']);
+          expect(await SpellSlotsService.spendStoryCastSlots(input)).toEqual([
+            { outcome: 'spent', slotLevel: 1 },
+          ]);
+          expect(await SpellSlotsService.spendStoryCastSlots(input)).toEqual([
+            { outcome: 'already_spent' },
+          ]);
         });
       });
       expect(await levelOneSlots(character.id)).toEqual([{ total: 2, used: 2 }]);
@@ -3108,7 +3129,10 @@ ${playerInput}
         since: null,
         spells: [{ spellName: 'Burning Hands', spellLevel: 1 }],
       });
-    const outcomes = (await Promise.all([spend(), spend()])).flat().sort();
+    const outcomes = (await Promise.all([spend(), spend()]))
+      .flat()
+      .map(({ outcome }) => outcome)
+      .sort();
     expect(outcomes).toEqual(['no_slot', 'spent']);
     expect(await levelOneSlots(character.id)).toEqual([{ total: 2, used: 2 }]);
     expect(await sheetSpellSlots(character.id)).toEqual({ '1': { max: 2, current: 0 } });

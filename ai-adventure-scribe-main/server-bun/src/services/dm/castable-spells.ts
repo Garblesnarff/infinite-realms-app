@@ -150,8 +150,10 @@ const listedSpells = (value: string | null | undefined): string[] =>
 
 const PREPARED_CASTERS = new Set(['cleric', 'druid', 'paladin']);
 
-/** What the character can cast now: cantrips at will, and their prepared or known spells. */
-export async function castableSpells(character: CharacterRow): Promise<string[]> {
+/** What the sheet records: the text columns, and the `character_spells` rows. */
+async function recordedSpells(
+  character: CharacterRow,
+): Promise<Record<'cantrips' | 'prepared' | 'known', string[]>> {
   const { db } = await import('../../../../db/client');
   const { eq } = await import('drizzle-orm');
   const { characterSpells, spells } = await import('../../../../db/schema/index');
@@ -177,6 +179,27 @@ export async function castableSpells(character: CharacterRow): Promise<string[]>
       .map((row) => row.name),
   ];
   const known = [...listedSpells(character.knownSpells), ...rows.map((row) => row.name)];
+  return { cantrips, prepared, known };
+}
+
+/**
+ * Whether the only legal cast is a ritual, with no slot: a ritual in a wizard's book that is not
+ * prepared (#2291). With nothing recorded as prepared, the whole book stands, as in
+ * `castableSpells`.
+ */
+export async function castsOnlyAsRitual(
+  character: CharacterRow,
+  spellName: string,
+): Promise<boolean> {
+  if ((character.class ?? '').toLowerCase() !== 'wizard') return false;
+  if (!resolveCatalogSpell(spellName, spellName)?.ritual) return false;
+  const { prepared } = await recordedSpells(character);
+  return prepared.length > 0 && !prepared.map(spellKey).includes(spellKey(spellName));
+}
+
+/** What the character can cast now: cantrips at will, and their prepared or known spells. */
+export async function castableSpells(character: CharacterRow): Promise<string[]> {
+  const { cantrips, prepared, known } = await recordedSpells(character);
   const className = (character.class ?? '').toLowerCase();
   // A wizard's known spells are the spellbook: from it they cast what they prepared, and a ritual
   // with no slot (RP-13). With nothing recorded as prepared, nothing says what that is, so the
