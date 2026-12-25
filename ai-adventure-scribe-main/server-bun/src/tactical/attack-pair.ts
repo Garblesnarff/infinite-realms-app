@@ -12,9 +12,9 @@ import { normalizeEntityToken, numberedName } from './identity.js';
 import type { DigestEntity, TacticalDigest } from './digest-parse.js';
 
 /** Substring match constrained to slug-token boundaries, so "ram" cannot match "program". */
-function indexOfToken(haystack: string, needle: string): number {
+function indexOfToken(haystack: string, needle: string, start = 0): number {
   if (!needle) return -1;
-  for (let from = 0; from <= haystack.length; ) {
+  for (let from = start; from <= haystack.length; ) {
     const index = haystack.indexOf(needle, from);
     if (index < 0) return -1;
     const before = index === 0 || haystack[index - 1] === '-';
@@ -83,18 +83,25 @@ export function collectEntityMentions(digest: TacticalDigest, text: string): Men
   const matches: Mention[] = [];
   const consider = (alias: string, ids: string[]): void => {
     const normalized = normalizeEntityToken(alias);
-    const index = indexOfToken(haystack, normalized);
-    if (index >= 0) matches.push({ ids, index, length: normalized.length });
+    for (
+      let index = indexOfToken(haystack, normalized);
+      index >= 0;
+      index = indexOfToken(haystack, normalized, index + normalized.length)
+    ) {
+      matches.push({ ids, index, length: normalized.length });
+    }
   };
   for (const [alias, id] of digest.aliases) consider(alias, [id]);
   for (const [alias, ids] of digest.ambiguousAliases) consider(alias, ids);
   const firstMention = new Map<string, Mention>();
   for (const match of matches) {
-    // Two roaches share the name "Shadow Roach", so at a given position only the longest
-    // alias counts: "shadow-roach-1" must not lose its mention to the shared name.
+    // Two roaches share the name "Shadow Roach", so of the names that fit the same words only the
+    // longest counts: "shadow-roach-1" must not lose its mention to the shared name, and "the dire
+    // wolf" is not the Wolf (#2253).
     const shadowed = matches.some(
       (other) =>
-        other.index === match.index &&
+        other.index <= match.index &&
+        other.index + other.length >= match.index + match.length &&
         other.length > match.length &&
         other.ids.join() !== match.ids.join(),
     );

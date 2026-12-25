@@ -307,6 +307,10 @@ describe('the player names a dead creature', () => {
     'I attack the body of the goblin',
     "I stab the goblin's corpse",
     'I attack goblin 1',
+    'I attack goblin one',
+    'I attack the first goblin',
+    // He is not dead, but the words say so: ask.
+    'I attack the dead goblin 2',
   ])('with a living one of the same name the player hears which one is dead: %s', (words) => {
     asks(acceptTwo('Goblin', 'Goblin', words), 'Goblin 1');
   });
@@ -314,7 +318,6 @@ describe('the player names a dead creature', () => {
   test.each([
     ['I attack the goblin', 'Goblin', 'Goblin', 'goblin-2'],
     ['I attack goblin 2', 'Goblin', 'Goblin', 'goblin-2'],
-    ['I attack the dead goblin 2', 'Goblin', 'Goblin', 'goblin-2'],
     ['I attack Dutch', 'Dutch Pellam', 'Dutch Orlan', 'dutch-orlan'],
     ['I attack the captain', 'Bandit Captain', 'Guard Captain', 'guard-captain'],
     ['I attack the dead knight', 'Knight', 'Dead Knight', 'dead-knight'],

@@ -8,7 +8,7 @@
  */
 import { collectEntityMentions } from './attack-pair.js';
 import { parseTacticalDigest, resolveDigestEntity } from './digest-parse.js';
-import { readPlayerAttack, WEAPON_NOUN } from './player-attack-input.js';
+import { MAX_TYPED_ACTION_LENGTH, readPlayerAttack, WEAPON_NOUN } from './player-attack-input.js';
 
 import type { DigestEntity, TacticalDigest } from './digest-parse.js';
 import type { DMCombatAction, DMResponse } from '../services/dm/dm-response-schema.js';
@@ -76,6 +76,7 @@ export function doubledAttacks(
   playerInput: string | undefined,
 ): DMCombatAction[] {
   if (!playerInput?.trim() || !PLAYER_HOLDS_TURN.test(prompt)) return [];
+  if (playerInput.length > MAX_TYPED_ACTION_LENGTH) return [];
   const turn = turnHolder(prompt);
   if (!turn) return [];
   const { digest, hero, slugFor } = turn;

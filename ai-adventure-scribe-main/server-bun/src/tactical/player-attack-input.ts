@@ -26,6 +26,12 @@ export const WEAPON_NOUN =
 export const UNARMED_INTENT =
   /\b(?:punch(?:es|ing|ed)?|kick(?:s|ing|ed)?|fists?|head-?butt(?:s|ing|ed)?|elbow(?:ing|ed)|knee(?:ing|d)|i\s+(?:\w+ly\s+)?(?:elbow|knee)|unarmed(?:\s+strike)?)\b/i;
 
+/**
+ * A longer message is a story, and no typed action is read from it: the readers go through the text
+ * many times, and at the cap of the route (20,000 characters) that held the server for seconds.
+ */
+export const MAX_TYPED_ACTION_LENGTH = 2000;
+
 /** Where one thing the player says ends and the next begins (a refusal's span ends here too). */
 const HARD_BREAK = String.raw`[,.;!?|]`;
 const SPAN_END = String.raw`(?=${HARD_BREAK}|\s+(?:but|then|and)\b|$)`;

@@ -140,12 +140,20 @@ export function parseTacticalDigest(prompt: string): TacticalDigest | null {
   };
 }
 
+/** Whether these words are the whole name of a dead creature, and of nobody else. */
+export const isDeadName = (digest: TacticalDigest, name: string): boolean =>
+  digest.dead.has(
+    digest.aliases.get(normalizeEntityToken(name)) ??
+      digest.aliases.get(name.trim().toLowerCase()) ??
+      '',
+  );
+
 /**
  * The digest's leading token is the entity's slug, so digest lookups go through the same
  * resolver as map actions: the DM's hyphen/underscore/case drift resolves identically here.
  */
 export function resolveDigestEntity(digest: TacticalDigest, token: string): DigestEntity | null {
   // "Goblin 1" is dead: the resolver must not drop the number and take the living Goblin 2 (#2253).
-  if (digest.dead.has(digest.aliases.get(normalizeEntityToken(token)) ?? '')) return null;
+  if (isDeadName(digest, token)) return null;
   return resolveEntityRef([...digest.entities.values()], token);
 }
