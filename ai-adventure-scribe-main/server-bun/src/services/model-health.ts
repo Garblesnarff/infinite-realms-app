@@ -43,7 +43,7 @@ let modelHealth: ModelHealthStatus = {
 type OpenRouterModel = {
   id?: unknown;
   supported_parameters?: unknown;
-  pricing?: { prompt?: unknown; completion?: unknown; image_output?: unknown };
+  pricing?: Parameters<typeof perMillionRatesFromOpenRouterPricing>[0];
 };
 
 const parseOpenRouterModels = (

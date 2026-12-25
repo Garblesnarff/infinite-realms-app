@@ -69,6 +69,8 @@ export interface CorrectiveCallAllowed {
     model?: string;
     inputTokens?: number;
     outputTokens?: number;
+    cachedInputTokens?: number;
+    cacheWriteTokens?: number;
   }) => Promise<void>;
 }
 
@@ -108,7 +110,11 @@ export async function prepareCorrectiveCall(
     logger.warn({ ...logBase, reason: 'usage_store_unavailable' });
     return { ok: false, reason: 'usage_store_unavailable' };
   }
-  const quota = await usageService.getQuotaStatus({ userId: params.userId, plan, type: 'llm_system' });
+  const quota = await usageService.getQuotaStatus({
+    userId: params.userId,
+    plan,
+    type: 'llm_system',
+  });
   if (quota.remaining < 1) {
     logger.info({ ...logBase, reason: 'quota_exceeded' });
     return { ok: false, reason: 'quota_exceeded' };
@@ -119,6 +125,8 @@ export async function prepareCorrectiveCall(
     model?: string;
     inputTokens?: number;
     outputTokens?: number;
+    cachedInputTokens?: number;
+    cacheWriteTokens?: number;
   }): Promise<void> => {
     try {
       // Charge only now that a usable correction exists (#196). A racing call
@@ -152,6 +160,8 @@ export async function prepareCorrectiveCall(
         model: result.model,
         inputTokens: result.inputTokens ?? 0,
         outputTokens: result.outputTokens ?? 0,
+        cachedInputTokens: result.cachedInputTokens,
+        cacheWriteTokens: result.cacheWriteTokens,
         sessionId: params.sessionId,
       });
     } catch (error) {

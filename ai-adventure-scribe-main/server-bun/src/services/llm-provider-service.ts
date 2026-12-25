@@ -1970,7 +1970,7 @@ export class LLMProviderService {
 
         type ORChatResp = {
           choices?: { message?: { content?: string } }[];
-          usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+          usage?: OpenRouterStreamUsage;
         };
         const data = (await response.json()) as ORChatResp;
         const text: string = data.choices?.[0]?.message?.content ?? '';
@@ -1991,6 +1991,8 @@ export class LLMProviderService {
             inputTokens,
             outputTokens,
             totalTokens: data.usage?.total_tokens ?? inputTokens + outputTokens,
+            cachedInputTokens: data.usage?.prompt_tokens_details?.cached_tokens ?? 0,
+            cacheWriteTokens: data.usage?.prompt_tokens_details?.cache_write_tokens ?? 0,
           },
         };
       } catch (err) {

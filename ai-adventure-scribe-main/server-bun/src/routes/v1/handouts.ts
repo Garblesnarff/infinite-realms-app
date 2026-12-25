@@ -194,7 +194,12 @@ export function createHandoutRoutes({
                     })
                     .returning();
                   if (!created) throw new Error('Failed to persist handout delivery');
-                  return entryFromRow(created, session.sessionNumber, recipientName, imageAvailable);
+                  return entryFromRow(
+                    created,
+                    session.sessionNumber,
+                    recipientName,
+                    imageAvailable,
+                  );
                 };
                 if (entry.mode !== 'authored' || !entry.key) return save(db);
                 const key = entry.key;
@@ -202,22 +207,29 @@ export function createHandoutRoutes({
                   // Serialize by the journal's playthrough scope, including deliveries in
                   // different sessions. Existing historical duplicates remain untouched.
                   const lockKey = JSON.stringify([
-                    'authored-handout', session.campaignId, session.characterId ?? session.id, key,
+                    'authored-handout',
+                    session.campaignId,
+                    session.characterId ?? session.id,
+                    key,
                   ]);
-                  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
+                  await tx.execute(
+                    sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`,
+                  );
                   const [existing] = await tx
                     .select({ id: campaignJournalEntries.id })
                     .from(campaignJournalEntries)
                     .innerJoin(gameSessions, eq(campaignJournalEntries.sessionId, gameSessions.id))
-                    .where(and(
-                      eq(campaignJournalEntries.campaignId, session.campaignId!),
-                      session.characterId
-                        ? eq(gameSessions.characterId, session.characterId)
-                        : eq(campaignJournalEntries.sessionId, session.id),
-                      eq(campaignJournalEntries.entryType, 'handout'),
-                      eq(campaignJournalEntries.handoutMode, 'authored'),
-                      eq(campaignJournalEntries.handoutKey, key),
-                    ))
+                    .where(
+                      and(
+                        eq(campaignJournalEntries.campaignId, session.campaignId!),
+                        session.characterId
+                          ? eq(gameSessions.characterId, session.characterId)
+                          : eq(campaignJournalEntries.sessionId, session.id),
+                        eq(campaignJournalEntries.entryType, 'handout'),
+                        eq(campaignJournalEntries.handoutMode, 'authored'),
+                        eq(campaignJournalEntries.handoutKey, key),
+                      ),
+                    )
                     .limit(1);
                   return existing ? null : save(tx);
                 });
@@ -281,6 +293,8 @@ export function createHandoutRoutes({
                   model: response.model,
                   inputTokens: response.usage?.inputTokens,
                   outputTokens: response.usage?.outputTokens,
+                  cachedInputTokens: response.usage?.cachedInputTokens,
+                  cacheWriteTokens: response.usage?.cacheWriteTokens,
                 });
                 return action;
               } catch {

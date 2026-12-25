@@ -52,6 +52,10 @@ export const OUTAGE_REFUNDS_PER_DAY = 5;
 /** `ai_usage.provider` of those refund rows. */
 const OUTAGE_REFUND_MARK = 'outage-refund';
 
+/** A provider's token count as a whole number; missing or unreadable is 0. */
+const tokenCount = (value: number | undefined): number =>
+  value != null && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+
 export class AIUsageService {
   static async recordProviderUsage(opts: {
     userId: string;
@@ -64,6 +68,13 @@ export class AIUsageService {
     model?: string;
     inputTokens: number;
     outputTokens: number;
+    /**
+     * The parts of `inputTokens` that the provider read from, and wrote to, its prompt
+     * cache (#2267). Both are inside `inputTokens`, not beside it. Each is priced at the
+     * model's own cache rate, or at the input rate when that rate is not known.
+     */
+    cachedInputTokens?: number;
+    cacheWriteTokens?: number;
     /**
      * The part of `outputTokens` that is image output, when the provider reports
      * it (OpenRouter: usage.completion_tokens_details.image_tokens). Priced at the
@@ -94,6 +105,22 @@ export class AIUsageService {
     }
     const inputTokens = Math.max(0, Math.floor(opts.inputTokens));
     const outputTokens = Math.max(0, Math.floor(opts.outputTokens));
+    let cacheReadTokens = tokenCount(opts.cachedInputTokens);
+    let cacheWriteTokens = tokenCount(opts.cacheWriteTokens);
+    if (cacheReadTokens + cacheWriteTokens > inputTokens) {
+      // The parts are more than the whole: the breakdown is not usable, so full price.
+      logger.warn({
+        msg: 'AI_USAGE_CACHE_TOKENS_MISMATCH',
+        provider: opts.provider,
+        model,
+        inputTokens,
+        cacheReadTokens,
+        cacheWriteTokens,
+      });
+      cacheReadTokens = 0;
+      cacheWriteTokens = 0;
+    }
+    const inputRate = pricing?.input ?? 0;
     const reportedImageOutputTokens =
       opts.imageOutputTokens == null || !Number.isFinite(opts.imageOutputTokens)
         ? null
@@ -104,7 +131,9 @@ export class AIUsageService {
     const textOutputTokens = outputTokens - pricedImageOutputTokens;
     const costUsd =
       explicitCost ??
-      (inputTokens * (pricing?.input ?? 0) +
+      ((inputTokens - cacheReadTokens - cacheWriteTokens) * inputRate +
+        cacheReadTokens * (pricing?.cacheRead ?? inputRate) +
+        cacheWriteTokens * (pricing?.cacheWrite ?? inputRate) +
         textOutputTokens * (pricing?.output ?? 0) +
         pricedImageOutputTokens * (pricing?.imageOutput ?? pricing?.output ?? 0)) /
         1_000_000;

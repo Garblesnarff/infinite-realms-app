@@ -230,6 +230,8 @@ export const imageRoutes = new Elysia({ prefix: '/v1/images' })
       let inputTokens = 0;
       let outputTokens = 0;
       let imageOutputTokens: number | undefined;
+      let cachedInputTokens: number | undefined;
+      let cacheWriteTokens: number | undefined;
       try {
         const breaker = getCircuitBreaker('images:openrouter');
         try {
@@ -299,6 +301,7 @@ export const imageRoutes = new Elysia({ prefix: '/v1/images' })
           usage?: {
             prompt_tokens?: number;
             completion_tokens?: number;
+            prompt_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number };
             completion_tokens_details?: { image_tokens?: number };
           };
           [k: string]: any;
@@ -308,6 +311,8 @@ export const imageRoutes = new Elysia({ prefix: '/v1/images' })
         inputTokens = data.usage?.prompt_tokens ?? 0;
         outputTokens = data.usage?.completion_tokens ?? 0;
         imageOutputTokens = data.usage?.completion_tokens_details?.image_tokens;
+        cachedInputTokens = data.usage?.prompt_tokens_details?.cached_tokens;
+        cacheWriteTokens = data.usage?.prompt_tokens_details?.cache_write_tokens;
 
         const choice = data.choices?.[0];
         const imageRef = extractFromMessage(choice?.message) || extractFromMessage(data);
@@ -382,6 +387,8 @@ export const imageRoutes = new Elysia({ prefix: '/v1/images' })
           inputTokens,
           outputTokens,
           imageOutputTokens,
+          cachedInputTokens,
+          cacheWriteTokens,
           sessionId,
         });
       } catch (error) {

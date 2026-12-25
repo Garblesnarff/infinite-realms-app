@@ -31,7 +31,13 @@ describe('OpenRouter image output pricing', () => {
           data: configured.map((id) => ({
             id,
             supported_parameters: ['response_format', 'structured_outputs'],
-            pricing: { prompt: '0.0000005', completion: '0.000003', image_output: '0.00006' },
+            pricing: {
+              prompt: '0.0000005',
+              completion: '0.000003',
+              image_output: '0.00006',
+              input_cache_read: '0.00000005',
+              input_cache_write: '0.000000625',
+            },
           })),
         }),
         { status: 200 },
@@ -42,5 +48,8 @@ describe('OpenRouter image output pricing', () => {
     expect(getModelPricing(configured[0])?.input).toBeCloseTo(0.5);
     expect(getModelPricing(configured[0])?.output).toBeCloseTo(3);
     expect(getModelPricing(configured[0])?.imageOutput).toBeCloseTo(60);
+    // #2267: the prompt-cache rates of the same listing.
+    expect(getModelPricing(configured[0])?.cacheRead).toBeCloseTo(0.05);
+    expect(getModelPricing(configured[0])?.cacheWrite).toBeCloseTo(0.625);
   });
 });
