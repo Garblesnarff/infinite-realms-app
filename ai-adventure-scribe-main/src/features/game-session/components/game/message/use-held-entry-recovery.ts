@@ -10,6 +10,7 @@ import type { ChatMessage } from '@/types/game';
 import { readAuthoritativeCombat } from '@/contexts/combat/use-authoritative-combat-sync';
 import { checkDeclaredAttack, recentNarrationFrom } from '@/hooks/ai/combat-entry-hold';
 import logger from '@/lib/logger';
+import { trackDmWait } from '@/services/ai/dm-wait';
 import { userDataApi } from '@/services/user-data-api';
 import { latestUnansweredDmRollRequest } from '@/utils/dm-roll-recovery';
 
@@ -67,6 +68,38 @@ export async function playerMessageIsStillNewest(
   );
 }
 
+/**
+ * #2320: how long after the player's message the server may still be writing its reply. A page that
+ * is loaded in that time shows the DM at work, not a failed turn: a Retry then would write a second
+ * reply and pay for it.
+ */
+export const REPLY_MAY_STILL_COME_MS = 120_000;
+const REPLY_READ_INTERVAL_MS = 5_000;
+
+/** What is left of that time. A clock that runs ahead cannot make it longer than the whole. */
+function replyTimeLeft(sentAt: string | undefined): number {
+  const age = Date.now() - Date.parse(sentAt ?? '');
+  return Number.isNaN(age) ? 0 : REPLY_MAY_STILL_COME_MS - Math.max(0, age);
+}
+
+/** Reads until the message has an answer (true), or the time is over or the game is left (false). */
+async function replyComes(
+  sessionId: string,
+  messageId: string,
+  timeLeft: number,
+  isOpen: () => boolean,
+): Promise<boolean> {
+  const deadline = Date.now() + timeLeft;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, REPLY_READ_INTERVAL_MS));
+    if (!isOpen()) return false;
+    // A read that fails says nothing: the next one asks again.
+    const unanswered = await playerMessageIsStillNewest(sessionId, messageId).catch(() => true);
+    if (!unanswered) return true;
+  }
+  return false;
+}
+
 export function useHeldEntryRecovery({
   sessionId,
   messages,
@@ -77,6 +110,13 @@ export function useHeldEntryRecovery({
   onOrphanedMessage,
 }: UseHeldEntryRecoveryProps): void {
   const checkedSessionId = useRef<string | null>(null);
+  const openSessionId = useRef<string | null>(null);
+  useEffect(() => {
+    openSessionId.current = sessionId ?? null;
+    return () => {
+      openSessionId.current = null;
+    };
+  }, [sessionId]);
 
   useEffect(() => {
     if (!sessionId || !messagesReady || !characterRecord) return;
@@ -85,7 +125,7 @@ export function useHeldEntryRecovery({
     checkedSessionId.current = sessionId;
 
     // #2236: the same rule as the server's check, so an equip line does not hide the message.
-    const last = newestTurnRow([...messages].reverse()).row;
+    const { row: last, turnFailed } = newestTurnRow([...messages].reverse());
     if (!last || last.sender !== 'player' || !last.text) {
       return;
     }
@@ -95,10 +135,27 @@ export function useHeldEntryRecovery({
     const skip = (reason: string): void =>
       logger.info('COMBAT_ENTRY_HOLD_RESUME_SKIPPED', { sessionId, reason });
 
+    const isOpen = (): boolean => openSessionId.current === sessionId;
+    /** False when nothing is to be offered: the reply came, or the player left the game. */
+    const noReplyComes = async (): Promise<boolean> => {
+      const timeLeft = turnFailed || !last.id ? 0 : replyTimeLeft(last.timestamp);
+      if (timeLeft <= 0) return true;
+      logger.info('PLAYER_MESSAGE_REPLY_AWAITED', { sessionId, timeLeft });
+      // The stream's writing row shows while this runs.
+      const came = await trackDmWait(replyComes(sessionId, last.id!, timeLeft, isOpen));
+      // The server saves a reply without a push to the tab, so the story is read again.
+      if (came) window.dispatchEvent(new CustomEvent('session-engine-rows-saved'));
+      return !came && isOpen();
+    };
+
     void (async () => {
       const combat = await readAuthoritativeCombat(sessionId);
       if (combat.state !== 'none') {
-        if (combat.state === 'unknown' && last.context?.intent === 'dice_roll') {
+        if (
+          combat.state === 'unknown' &&
+          last.context?.intent === 'dice_roll' &&
+          (await noReplyComes())
+        ) {
           onUnansweredRoll?.(last);
         }
         return skip(combat.state === 'combat' ? 'encounter_active' : 'encounter_unknown');
@@ -117,7 +174,11 @@ export function useHeldEntryRecovery({
         // newest check below only guards the offer decision; the send-time guard in
         // actualSendMessage re-verifies before the retry fires, so a reply that
         // lands in between can never be answered a second time.
-        if (last.id && (await playerMessageIsStillNewest(sessionId, last.id))) {
+        if (
+          last.id &&
+          (await noReplyComes()) &&
+          (await playerMessageIsStillNewest(sessionId, last.id))
+        ) {
           logger.info('ORPHANED_PLAYER_MESSAGE_OFFERED', { sessionId });
           onOrphanedMessage?.(last);
         } else {
@@ -127,6 +188,9 @@ export function useHeldEntryRecovery({
           });
         }
         return;
+      }
+      if (last.context?.intent === 'dice_roll' && !(await noReplyComes())) {
+        return skip('answered_or_superseded');
       }
       if (!last.id || !(await playerMessageIsStillNewest(sessionId, last.id))) {
         return skip('answered_or_superseded');

@@ -346,6 +346,19 @@ describeWithDb('One-shot ended by hand offers the two choices (#1703)', () => {
     expect(await sessionCount(seeded.campaignId, seeded.characterId)).toBe(2);
   });
 
+  it('End session on the last page of a finished one-shot keeps its ending (#2320)', async () => {
+    const seeded = await seedActiveOneShot();
+    const summary = 'The Midnight Toll struck six — the adventure ends.';
+    await post(`/v1/sessions/${seeded.sessionId}/complete`, { summary });
+
+    const pressed = await post(`/v1/sessions/${seeded.sessionId}/complete`, {});
+
+    expect(((await pressed.json()) as { summary: string | null }).summary).toBe(summary);
+    expect((await openGameUrl(seeded.campaignId, seeded.characterId)).state).toBe(
+      'completed_one_shot',
+    );
+  });
+
   it('a one-shot finished with a completion summary stays non-resumable (409 one_shot) and excluded from /resumable', async () => {
     const seeded = await seedActiveOneShot();
 

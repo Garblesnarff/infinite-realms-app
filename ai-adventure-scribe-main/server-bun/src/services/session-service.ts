@@ -877,7 +877,11 @@ export class SessionService {
       .set({
         endTime: new Date(),
         status: 'completed',
-        summary: summary || null,
+        // #2320: "End session" can be pressed while the last page of a finished one-shot is on the
+        // screen. The stored ending is what marks it as finished, so it stays.
+        summary:
+          summary ||
+          sql`CASE WHEN ${gameSessions.status} = 'completed' THEN ${gameSessions.summary} END`,
         updatedAt: new Date(),
       })
       .where(and(eq(gameSessions.id, sessionId), getOwnershipCondition(userId)))

@@ -197,10 +197,13 @@ function CampaignCompleteEndStateWithCharacter({
   summary,
   sessionData,
   campaignIdForHandler,
+  sheetIsCurrent,
 }: {
   summary: string;
   sessionData: ExtendedGameSession;
   campaignIdForHandler: string | null;
+  /** The sheet was read again after the ending turn, so its XP has the ending's award (#1161). */
+  sheetIsCurrent: boolean;
 }) {
   const { state: characterState } = useCharacter();
   const { state: campaignState } = useCampaign();
@@ -213,6 +216,7 @@ function CampaignCompleteEndStateWithCharacter({
       characterName={characterState.character?.name ?? null}
       campaignName={campaignState.campaign?.name ?? null}
       summary={summary}
+      experience={sheetIsCurrent ? (characterState.character?.experience ?? null) : undefined}
       chooseHeroHref={buildChooseHeroHref({
         starterSlug,
         campaignId: sessionData.campaign_id ?? campaignIdForHandler,
@@ -225,6 +229,24 @@ function CampaignCompleteEndStateWithCharacter({
       premade={false}
       premadeKept={false}
     />
+  );
+}
+
+/** #2320: takes the place of the chat box when the story has ended. The last page stays above it. */
+function StoryEndBar({ onOpen }: { onOpen: () => void }): React.ReactElement {
+  // The button does not take the focus: a space bar pressed to scroll would take the page away.
+  return (
+    <div
+      className="flex flex-col items-center gap-2 px-3 py-4 text-center"
+      data-testid="story-end-bar"
+    >
+      <p role="status" className="ir-narr text-lg text-infinite-gold-light">
+        The adventure is complete.
+      </p>
+      <Button type="button" variant="ir-gold" className="min-h-11 w-full max-w-sm" onClick={onOpen}>
+        See how it ended
+      </Button>
+    </div>
   );
 }
 
@@ -487,8 +509,8 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
       [],
     );
     // #1020: the campaign's ending landed — the completion state arrives from
-    // the message handler once the ending turn has settled — and this column
-    // is replaced by the completion end state, like the fallen one. The
+    // the message handler once the ending turn has settled — and, when the player
+    // asks for it (#2320), this column is replaced by the completion end state. The
     // layout is told through the same onFallenChange signal: it only needs
     // "an end state replaced this column", so the panels and controls leave
     // the page for a completion exactly as they do for a fall.
@@ -502,9 +524,15 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
       },
       [],
     );
-    const isFallenState =
-      terminalUiState !== null ||
-      (completionUiState !== null && completionUiState.sessionId === sessionId);
+    // #2320: the last page stays until the player asks for the end screen. A reload shows that
+    // screen at once (GameContent).
+    const storyEnded = completionUiState !== null && completionUiState.sessionId === sessionId;
+    const [endScreenOpen, setEndScreenOpen] = React.useState(false);
+    React.useEffect(() => setEndScreenOpen(false), [sessionId]);
+    // The sheet as it was when the story ended: its refresh after the ending turn makes a new one.
+    const heroAtEnding = React.useRef<unknown>(undefined);
+    if (!storyEnded) heroAtEnding.current = optionalCharacter?.state?.character;
+    const isFallenState = terminalUiState !== null || (storyEnded && endScreenOpen);
     React.useEffect(() => {
       onFallenChange?.(isFallenState);
     }, [onFallenChange, isFallenState]);
@@ -549,13 +577,14 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
       );
     }
 
-    if (completionUiState && completionUiState.sessionId === sessionId) {
+    if (completionUiState && storyEnded && endScreenOpen) {
       return (
         <div className="flex-1 min-w-0 min-h-0 order-2 layout-main flex flex-col h-full">
           <CampaignCompleteEndStateWithCharacter
             summary={completionUiState.summary}
             sessionData={sessionData}
             campaignIdForHandler={campaignIdForHandler}
+            sheetIsCurrent={optionalCharacter?.state?.character !== heroAtEnding.current}
           />
         </div>
       );
@@ -742,6 +771,7 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                         containerRef={chatScrollRef}
                         barActions={barActions}
                         suppressEmptyState={isGeneratingGreeting}
+                        storyEnded={storyEnded}
                       />
                       <TimelineRail rootRef={chatScrollRef} />
                     </div>
@@ -841,88 +871,92 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                         className="relative border-0 bg-transparent backdrop-blur-sm pb-4 md:pb-[env(safe-area-inset-bottom)]"
                         style={{ zIndex: Z_INDEX.STICKY }}
                       >
-                        <DyingComposerSlot
-                          onSendMessage={handleSendMessage}
-                          isProcessing={isProcessing}
-                          promptOpen={rollBlocksInput}
-                        >
-                          {/* #90: the one place to act in combat. A pending roll owns the turn
-                            (the tray shows it), so the bar waits for it. */}
-                          {!rollBlocksInput && (
-                            <CombatActionBarLive
-                              turnInFlight={isProcessing}
-                              onSendMessage={sendMessage}
-                              onSendText={(text) => handleSendMessage(text)}
-                              onFightEnded={(endLine) =>
-                                void handleSendMessage(endLine, { intent: 'combat_end_turn' })
-                              }
-                              onAct={() => setBarActions((count) => count + 1)}
-                              onMove={openMapInMoveMode}
-                            />
-                          )}
-                          <TurnStatusLine
-                            rollPillLabel={rollPillLabel}
-                            isCombatDetected={isCombatDetected}
-                            preflight={combatTurnUiState.preflight}
-                            error={combatTurnUiState.error}
-                            dmWaiting={dmWaiting}
-                            queueProcessing={queueStatus === 'processing'}
-                            onResumeTurn={onResumeTurn}
-                          />
-                          {isDyingOutsideFight && (
-                            <div
-                              data-testid="dying-status"
-                              className="px-3 py-1 text-sm font-semibold text-red-400"
-                            >
-                              You are dying
-                            </div>
-                          )}
-                          {savedReplyReading && (
-                            <div role="status" className="px-3 py-1 text-sm">
-                              Checking if the reply was saved…
-                            </div>
-                          )}
-                          <ChatInput
-                            // Text that is typed in one game does not go to the next one (#2313).
-                            key={sessionId}
-                            sessionId={sessionId}
+                        {storyEnded ? (
+                          <StoryEndBar onOpen={() => setEndScreenOpen(true)} />
+                        ) : (
+                          <DyingComposerSlot
                             onSendMessage={handleSendMessage}
-                            isReconnecting={isReconnecting}
-                            isStillThinking={isStillThinking}
-                            attackWaitLabel={rollBlocksInput ? null : attackWaitLabel}
-                            sendError={sendError ?? undefined}
-                            // #2048: no Retry while the saved-reply reads run; the server may have
-                            // applied the turn, and a second send would write a second DM reply.
-                            onRetry={savedReplyReading ? undefined : onRetry}
-                            retryInFlight={retryInFlight}
-                            placeholder={
-                              isDyingOutsideFight
-                                ? 'You are dying'
-                                : !isCombatDetected
-                                  ? 'Speak to the table… “I feint high and cut at its legs”'
-                                  : combatChatPlaceholder
-                            }
-                            disabledReason={
-                              isGeneratingGreeting
-                                ? 'You can type once the scene appears'
-                                : rollBlocksInput && !isProcessing
-                                  ? `Tap the ${rollButtonName} ${rollWhere} to continue`
-                                  : undefined
-                            }
-                            isDisabled={
-                              isGeneratingGreeting ||
-                              isProcessing ||
-                              rollBlocksInput ||
-                              // 'running' is the turn lock, in and out of combat. 'unknown'/'failed'
-                              // are combat-turn recovery states: out of combat they must not wedge
-                              // the composer with no banner and no Resume button (#219).
-                              combatTurnUiState.preflight === 'running' ||
-                              (isCombatDetected &&
-                                (combatTurnUiState.preflight === 'unknown' ||
-                                  combatTurnUiState.preflight === 'failed'))
-                            }
-                          />
-                        </DyingComposerSlot>
+                            isProcessing={isProcessing}
+                            promptOpen={rollBlocksInput}
+                          >
+                            {/* #90: the one place to act in combat. A pending roll owns the turn
+                            (the tray shows it), so the bar waits for it. */}
+                            {!rollBlocksInput && (
+                              <CombatActionBarLive
+                                turnInFlight={isProcessing}
+                                onSendMessage={sendMessage}
+                                onSendText={(text) => handleSendMessage(text)}
+                                onFightEnded={(endLine) =>
+                                  void handleSendMessage(endLine, { intent: 'combat_end_turn' })
+                                }
+                                onAct={() => setBarActions((count) => count + 1)}
+                                onMove={openMapInMoveMode}
+                              />
+                            )}
+                            <TurnStatusLine
+                              rollPillLabel={rollPillLabel}
+                              isCombatDetected={isCombatDetected}
+                              preflight={combatTurnUiState.preflight}
+                              error={combatTurnUiState.error}
+                              dmWaiting={dmWaiting}
+                              queueProcessing={queueStatus === 'processing'}
+                              onResumeTurn={onResumeTurn}
+                            />
+                            {isDyingOutsideFight && (
+                              <div
+                                data-testid="dying-status"
+                                className="px-3 py-1 text-sm font-semibold text-red-400"
+                              >
+                                You are dying
+                              </div>
+                            )}
+                            {savedReplyReading && (
+                              <div role="status" className="px-3 py-1 text-sm">
+                                Checking if the reply was saved…
+                              </div>
+                            )}
+                            <ChatInput
+                              // Text that is typed in one game does not go to the next one (#2313).
+                              key={sessionId}
+                              sessionId={sessionId}
+                              onSendMessage={handleSendMessage}
+                              isReconnecting={isReconnecting}
+                              isStillThinking={isStillThinking}
+                              attackWaitLabel={rollBlocksInput ? null : attackWaitLabel}
+                              sendError={sendError ?? undefined}
+                              // #2048: no Retry while the saved-reply reads run; the server may have
+                              // applied the turn, and a second send would write a second DM reply.
+                              onRetry={savedReplyReading ? undefined : onRetry}
+                              retryInFlight={retryInFlight}
+                              placeholder={
+                                isDyingOutsideFight
+                                  ? 'You are dying'
+                                  : !isCombatDetected
+                                    ? 'Speak to the table… “I feint high and cut at its legs”'
+                                    : combatChatPlaceholder
+                              }
+                              disabledReason={
+                                isGeneratingGreeting
+                                  ? 'You can type once the scene appears'
+                                  : rollBlocksInput && !isProcessing
+                                    ? `Tap the ${rollButtonName} ${rollWhere} to continue`
+                                    : undefined
+                              }
+                              isDisabled={
+                                isGeneratingGreeting ||
+                                isProcessing ||
+                                rollBlocksInput ||
+                                // 'running' is the turn lock, in and out of combat. 'unknown'/'failed'
+                                // are combat-turn recovery states: out of combat they must not wedge
+                                // the composer with no banner and no Resume button (#219).
+                                combatTurnUiState.preflight === 'running' ||
+                                (isCombatDetected &&
+                                  (combatTurnUiState.preflight === 'unknown' ||
+                                    combatTurnUiState.preflight === 'failed'))
+                              }
+                            />
+                          </DyingComposerSlot>
+                        )}
                       </div>
                     </div>
                   </ComposerDraftProvider>

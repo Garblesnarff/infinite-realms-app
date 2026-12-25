@@ -71,8 +71,10 @@ const PENDING_HERO_KEY = 'ir-pending-starter-hero';
  * never lands leaves the entry for the rest of the tab, and a later visit
  * to the same campaign while signed in would silently start a campaign and
  * a character with no click.
+ * It lives as long as the sign-in that it waits for (`OAUTH_STATE_MAX_AGE_SECONDS` on the server):
+ * a new player who waits for the code by email lost the chosen hero after ten minutes (#2320).
  */
-const PENDING_HERO_TTL_MS = 10 * 60 * 1000;
+const PENDING_HERO_TTL_MS = 30 * 60 * 1000;
 
 /** A request error carrying an HTTP status (user-data-api errors do). */
 function isUnauthorizedError(err: unknown): boolean {

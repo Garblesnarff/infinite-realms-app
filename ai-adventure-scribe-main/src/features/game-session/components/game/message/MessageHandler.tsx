@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 
 import { useMessageHandlerLogic } from './use-message-handler-logic';
 
@@ -7,6 +7,8 @@ import type { SpellCastHandlerRef } from '../spell-cast-handler';
 import type { CombatTurnUiState } from '@/hooks/ai/combat-turn-preflight';
 import type { ChatMessage } from '@/types/game';
 import type React from 'react';
+
+import { useToast } from '@/hooks/use-toast';
 
 interface MessageHandlerProps {
   sessionId: string; // Should be non-null if we reach here
@@ -68,8 +70,9 @@ interface MessageHandlerProps {
 }
 
 export const MessageHandler: React.FC<MessageHandlerProps> = (props) => {
+  const { toast } = useToast();
   const {
-    handleSendMessage,
+    handleSendMessage: sendToTheDm,
     isProcessing,
     isReconnecting,
     isStillThinking,
@@ -84,6 +87,20 @@ export const MessageHandler: React.FC<MessageHandlerProps> = (props) => {
     terminalDeathState,
     campaignCompletedState,
   } = useMessageHandlerLogic(props);
+
+  // #2320: the last page stays on the screen with the sheet beside it, so a cast or an option can
+  // still be pressed. The session is closed on the server: nothing more is sent.
+  const storyEnded = campaignCompletedState?.sessionId === props.sessionId && !isProcessing;
+  const handleSendMessage = useCallback<typeof sendToTheDm>(
+    async (message, context) => {
+      if (!storyEnded) return sendToTheDm(message, context);
+      toast({
+        title: 'The adventure is complete',
+        description: 'Nothing more can be added to it.',
+      });
+    },
+    [sendToTheDm, storyEnded, toast],
+  );
 
   useEffect(() => {
     if (!props.spellCastHandlerRef) return;

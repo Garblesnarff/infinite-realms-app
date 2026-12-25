@@ -1325,6 +1325,24 @@ describe('CampaignDetailPage heroes (#89)', () => {
     expect(window.sessionStorage.getItem('ir-pending-starter-hero')).toBeNull();
   });
 
+  it('starts the chosen hero after a sign-up that took 29 minutes (#2320)', async () => {
+    state.campaign = campaign({});
+    state.user = { id: 'u1' };
+    state.templates = [template()];
+    window.sessionStorage.setItem(
+      'ir-pending-starter-hero',
+      JSON.stringify({
+        slug: 'the-eternal-feast',
+        templateId: 't1',
+        at: Date.now() - 29 * 60 * 1000,
+      }),
+    );
+    renderPage(AUTH_RETURN_ENTRY);
+
+    expect(await screen.findByText('game page')).toBeInTheDocument();
+    expect(state.seed).toHaveBeenCalledTimes(1);
+  });
+
   it('does not start from a stale pending hero, and removes it', async () => {
     state.campaign = campaign({});
     state.user = { id: 'u1' };
@@ -1334,7 +1352,7 @@ describe('CampaignDetailPage heroes (#89)', () => {
       JSON.stringify({
         slug: 'the-eternal-feast',
         templateId: 't1',
-        at: Date.now() - 11 * 60 * 1000,
+        at: Date.now() - 31 * 60 * 1000,
       }),
     );
     renderPage(AUTH_RETURN_ENTRY);

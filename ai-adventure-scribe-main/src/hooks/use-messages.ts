@@ -11,6 +11,13 @@ import { narrationSegmentsFromPersistedContext } from '@/utils/narration-segment
 
 const PAGE_SIZE = 50;
 
+interface HistoryPage {
+  sessionId: string | null;
+  page: number;
+  messages: ChatMessage[];
+  hasMore: boolean;
+}
+
 /**
  * One stored session row as the chat renders it. The history query and the
  * failed-turn saved-reply read (#2048) both use it, so a recovered reply
@@ -71,6 +78,19 @@ const withReceivedRows = (previous: ChatMessage[], received: ChatMessage[]): Cha
 };
 
 /**
+ * The newest page over the rows that are on screen (#2320). Older history that the player loaded
+ * stays above it, and so do rows that slid out of the page when new ones came. From the page's
+ * first row on, the page is the truth: a reply that grows is replaced, a withdrawn preview goes.
+ */
+const withNewestPage = (previous: ChatMessage[], newest: ChatMessage[]): ChatMessage[] => {
+  const ids = new Set(newest.map((row) => row.id));
+  const start = previous.findIndex((row) => row.id !== undefined && ids.has(row.id));
+  // No row in common: a long time passed, so everything on screen is older than the page.
+  const older = start < 0 ? previous : previous.slice(0, start);
+  return [...older, ...newest];
+};
+
+/**
  * Hook return type definition
  */
 export interface UseMessagesReturn {
@@ -106,48 +126,39 @@ export const useMessages = (
   const [messagesSessionId, setMessagesSessionId] = useState<string | null>(null);
   const [loadedPage, setLoadedPage] = useState<number | null>(null);
 
-  const query = useQuery<{
-    sessionId: string | null;
-    page: number;
-    messages: ChatMessage[];
-    hasMore: boolean;
-  }>({
-    queryKey: ['messages', sessionId, page],
-    queryFn: async () => {
-      if (!sessionId) return { sessionId: null, page, messages: [], hasMore: false };
+  const fetchPage = async (pageToRead: number): Promise<HistoryPage> => {
+    if (!sessionId) return { sessionId: null, page: pageToRead, messages: [], hasMore: false };
 
-      // Calculate range for pagination
-      // For chat interfaces, we want newest messages first when paginating history
-      // But we display oldest to newest, so we reverse the query
-      const start = page * PAGE_SIZE;
-      const end = start + PAGE_SIZE - 1;
+    const start = pageToRead * PAGE_SIZE;
+    logger.info(`[useMessages] Fetching messages page ${pageToRead} from offset ${start}`);
 
-      logger.info(`[useMessages] Fetching messages page ${page}, range ${start}-${end}`);
+    // The server cuts and sorts pages by the key of `shared/dialogue-order.ts` (#2234)
+    const { messages: data, total: count } = await userDataApi.listSessionMessages(
+      sessionId,
+      start,
+      PAGE_SIZE,
+    );
+    const messages = (data || []).map(sessionRowToChatMessage);
+    const hasMoreRows = (pageToRead + 1) * PAGE_SIZE < (count || 0);
+    logger.info(`[useMessages] Loaded ${messages.length} messages, hasMore: ${hasMoreRows}`);
+    return { sessionId, page: pageToRead, messages, hasMore: hasMoreRows };
+  };
 
-      // Single JOIN query to get messages with character data
-      // The server cuts and sorts pages by the key of `shared/dialogue-order.ts` (#2234)
-      // ⚡ Bolt: Use explicit column list to avoid over-fetching and improve performance.
-      const { messages: data, total: count } = await userDataApi.listSessionMessages(
-        sessionId,
-        start,
-        PAGE_SIZE,
-      );
-
-      const messages = (data || []).map(sessionRowToChatMessage);
-
-      // Check if there are more messages
-      const totalMessages = count || 0;
-      const loadedCount = (page + 1) * PAGE_SIZE;
-      const moreAvailable = loadedCount < totalMessages;
-
-      logger.info(
-        `[useMessages] Loaded ${messages.length} messages, total: ${totalMessages}, hasMore: ${moreAvailable}`,
-      );
-
-      return { sessionId, page, messages, hasMore: moreAvailable };
-    },
+  // The newest page is always read, also while the player looks at older history: the message queue
+  // writes its rows and the growing reply into this cache (#2320).
+  const query = useQuery<HistoryPage>({
+    queryKey: ['messages', sessionId, 0],
+    queryFn: () => fetchPage(0),
     enabled: !!sessionId,
     refetchInterval: options.pollForCompanions ? 5_000 : false,
+  });
+
+  // Older history does not change, so it has a key of its own that the queue does not touch.
+  const olderQuery = useQuery<HistoryPage>({
+    queryKey: ['older-messages', sessionId, page],
+    queryFn: () => fetchPage(page),
+    enabled: !!sessionId && page > 0,
+    staleTime: Infinity,
   });
 
   // Reset pagination when session changes. Keep the old array tagged to its session until the
@@ -212,78 +223,81 @@ export const useMessages = (
     };
   }, [queryClient, sessionId]);
 
-  // Update allMessages whenever query data changes
-  useEffect(() => {
-    if (query.data?.messages && query.data.sessionId === sessionId && query.data.page === page) {
-      setAllMessages((prev) => {
-        // Initial page load - use messages directly
-        if (page === 0) {
-          return query.data.messages;
-        }
-        // Merge the newly loaded page with existing messages, avoiding duplicates.
-        // The newly loaded page may be OLDER or NEWER than what's already in state
-        // depending on pagination direction (the server returns newest-first pages,
-        // so loadMore() fetches progressively older history). Re-sort the combined
-        // array so it stays strictly chronological instead of just appending the new
-        // page at the end - appending unconditionally caused an older page to be
-        // treated as the newest conversation by the prompt's history selector, which
-        // walks the array from the end (#1678).
-        const existingIds = new Set(prev.map((m) => m.id));
-        const newMessages = query.data.messages.filter((m) => !existingIds.has(m.id));
-        return inDialogueOrder([...prev, ...newMessages]);
-      });
-      setMessagesSessionId(sessionId);
-      setLoadedPage(page);
-      setHasMore(query.data.hasMore);
-    }
-  }, [query.data, page, sessionId]);
+  // The rows of this session that are on screen; a reset empties it (`messagesSessionId`).
+  const showsSession = messagesSessionId === sessionId;
 
-  const { isFetching, error, refetch } = query;
+  useEffect(() => {
+    const newest = query.data;
+    if (!newest || newest.sessionId !== sessionId) return;
+    setAllMessages((previous) =>
+      showsSession && page > 0 ? withNewestPage(previous, newest.messages) : newest.messages,
+    );
+    setMessagesSessionId(sessionId);
+    if (page === 0) {
+      setLoadedPage(0);
+      setHasMore(newest.hasMore);
+    }
+    // A change of `page` alone is not a new read: the rows on screen stay as they are.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query.data, sessionId]);
+
+  useEffect(() => {
+    const older = olderQuery.data;
+    if (!older || older.sessionId !== sessionId || older.page !== page) return;
+    // Sorted, not appended: an older page added behind the newest rows was read as the newest
+    // conversation by the prompt's history selector, which walks from the end (#1678).
+    setAllMessages((previous) => {
+      const known = new Set(previous.map((row) => row.id));
+      return inDialogueOrder([...previous, ...older.messages.filter((row) => !known.has(row.id))]);
+    });
+    setLoadedPage(page);
+    setHasMore(older.hasMore);
+  }, [olderQuery.data, page, sessionId]);
+
+  const isFetching = query.isFetching || olderQuery.isFetching;
+  const error = query.error ?? olderQuery.error;
+  const { refetch } = query;
+  const { refetch: refetchOlder } = olderQuery;
   // Load more messages (next page)
   const loadMore = useCallback(() => {
     if (hasMore && !isFetching) {
       if (error) {
-        void refetch();
+        void (query.error ? refetch() : refetchOlder());
         return;
       }
       logger.info('[useMessages] Loading more messages, current page:', page);
       setPage((prev) => prev + 1);
     }
-  }, [hasMore, isFetching, error, refetch, page]);
+  }, [hasMore, isFetching, error, query.error, refetch, refetchOlder, page]);
 
   const messagesReady =
-    !!sessionId &&
-    page === 0 &&
-    !query.isLoading &&
-    query.data?.sessionId === sessionId &&
-    query.data.page === 0 &&
-    messagesSessionId === sessionId;
+    !!sessionId && !query.isLoading && query.data?.sessionId === sessionId && showsSession;
 
   // One place for the order: a row that this tab adds (a reply, an engine line) is only appended.
   const orderedMessages = useMemo(() => inDialogueOrder(allMessages), [allMessages]);
 
   return useMemo(
     () => ({
-      data: sessionId && messagesSessionId === sessionId ? orderedMessages : [],
+      data: sessionId && showsSession ? orderedMessages : [],
       messagesReady,
-      historyReady: !!sessionId && messagesSessionId === sessionId && loadedPage === page,
+      historyReady: !!sessionId && showsSession && loadedPage === page,
       isLoading: query.isLoading,
-      isFetching: query.isFetching,
-      error: query.error,
+      isFetching,
+      error,
       hasMore,
       loadMore,
       resetPagination,
     }),
     [
       orderedMessages,
-      messagesSessionId,
+      showsSession,
       sessionId,
       messagesReady,
       loadedPage,
       page,
       query.isLoading,
-      query.isFetching,
-      query.error,
+      isFetching,
+      error,
       hasMore,
       loadMore,
       resetPagination,
