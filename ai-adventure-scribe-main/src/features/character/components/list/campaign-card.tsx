@@ -22,6 +22,7 @@ import { wholePremise } from '@/pages/campaign-story-preview';
  * @param campaign - The campaign object to display
  * @param onSelect - Callback when the card is clicked
  * @param className - Optional additional class names
+ * @param locked - Shown, but it cannot be chosen on this plan (#2314)
  */
 interface CampaignCardProps {
   campaign: {
@@ -31,6 +32,7 @@ interface CampaignCardProps {
   };
   onSelect: (campaignId: string) => void;
   className?: string;
+  locked?: boolean;
 }
 
 /**
@@ -38,21 +40,29 @@ interface CampaignCardProps {
  * @param {CampaignCardProps} props
  * @returns {JSX.Element}
  */
-const CampaignCard: React.FC<CampaignCardProps> = ({ campaign, onSelect, className }) => (
+const CampaignCard: React.FC<CampaignCardProps> = ({
+  campaign,
+  onSelect,
+  className,
+  locked = false,
+}) => (
   <Card
     className={cn(
-      'w-full p-4 mb-3 cursor-pointer hover:shadow-lg transition whitespace-normal',
+      'w-full p-4 mb-3 transition whitespace-normal',
+      locked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:shadow-lg',
       className,
     )}
-    tabIndex={0}
+    tabIndex={locked ? -1 : 0}
     role="button"
-    aria-label={`Select campaign ${campaign.name}`}
-    onClick={() => onSelect(campaign.id)}
+    aria-disabled={locked || undefined}
+    aria-label={locked ? `${campaign.name}, needs Legend` : `Select campaign ${campaign.name}`}
+    onClick={() => !locked && onSelect(campaign.id)}
     onKeyDown={(e) => {
-      if (e.key === 'Enter' || e.key === ' ') onSelect(campaign.id);
+      if (!locked && (e.key === 'Enter' || e.key === ' ')) onSelect(campaign.id);
     }}
   >
     <h3 className="font-semibold text-lg mb-1 break-words">{campaign.name}</h3>
+    {locked && <p className="mb-1 text-sm font-medium text-infinite-gold">Needs Legend</p>}
     {campaign.description && (
       <p className="text-sm text-muted-foreground whitespace-pre-line break-words">
         {wholePremise(campaign.description)}

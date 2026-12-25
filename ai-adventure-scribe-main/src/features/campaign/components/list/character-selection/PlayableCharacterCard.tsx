@@ -7,6 +7,7 @@ import { resolveCampaignArtwork } from '@/components/campaigns/campaign-artwork'
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Z_INDEX } from '@/constants/z-index';
+import { cn } from '@/lib/utils';
 
 interface PlayableCharacterCardProps {
   character: Character;
@@ -14,6 +15,8 @@ interface PlayableCharacterCardProps {
   getModifier: (score?: number) => string;
   /** Label on the card's button; the account-roster fallback uses "Use here". */
   actionLabel?: string;
+  /** Shown, but the hero cannot come here on this plan (#2314). */
+  locked?: boolean;
 }
 
 /**
@@ -25,6 +28,7 @@ export const PlayableCharacterCard: React.FC<PlayableCharacterCardProps> = ({
   onSelect,
   getModifier,
   actionLabel = 'Start Adventure',
+  locked = false,
 }) => {
   // normalizeCharacter wraps stats in an array; older payloads still send an object.
   const cs = character.character_stats as
@@ -33,22 +37,29 @@ export const PlayableCharacterCard: React.FC<PlayableCharacterCardProps> = ({
     | undefined;
   const stats = Array.isArray(cs) ? cs[0] : cs;
   const backgroundImage = resolveCampaignArtwork(character.background_image);
-  const cardTitle = `Select character: ${character.name}, Level ${character.level} ${character.race} ${character.class}`;
+  const summary = `${character.name}, Level ${character.level} ${character.race} ${character.class}`;
+  const cardTitle = locked ? `${summary}, needs Legend` : `Select character: ${summary}`;
 
   return (
     <Card
       role="button"
-      tabIndex={0}
-      onClick={() => onSelect(character)}
+      tabIndex={locked ? -1 : 0}
+      aria-disabled={locked || undefined}
+      onClick={() => !locked && onSelect(character)}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
+        if (!locked && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault();
           onSelect(character);
         }
       }}
       aria-label={cardTitle}
       title={cardTitle}
-      className="group cursor-pointer hover:shadow-2xl hover:shadow-infinite-purple/40 transition-all duration-500 overflow-hidden border-2 border-border/60 hover:border-infinite-gold/90 hover:scale-[1.02] relative focus-visible:ring-2 focus-visible:ring-infinite-purple focus-visible:outline-none"
+      className={cn(
+        'group transition-all duration-500 overflow-hidden border-2 border-border/60 relative focus-visible:ring-2 focus-visible:ring-infinite-purple focus-visible:outline-none',
+        locked
+          ? 'cursor-not-allowed opacity-60'
+          : 'cursor-pointer hover:shadow-2xl hover:shadow-infinite-purple/40 hover:border-infinite-gold/90 hover:scale-[1.02]',
+      )}
     >
       {/* Glow effect on hover */}
       <div
@@ -185,9 +196,10 @@ export const PlayableCharacterCard: React.FC<PlayableCharacterCardProps> = ({
             className="w-full bg-infinite-gold text-infinite-dark hover:bg-infinite-purple"
             tabIndex={-1}
             aria-hidden="true"
+            disabled={locked}
           >
             <Play className="h-4 w-4 mr-2" />
-            {actionLabel}
+            {locked ? 'Needs Legend' : actionLabel}
           </Button>
         </div>
       </CardContent>

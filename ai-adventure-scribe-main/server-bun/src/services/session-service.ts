@@ -33,6 +33,7 @@ import {
   type GameSession,
   type DialogueHistory,
 } from '../../../db/schema/index';
+import { type HeroAdventures } from '../../../shared/hero-adventure-rule.js';
 import { isFinishedOneShotSession } from '../../../shared/one-shot-completion.js';
 import { mapSessionListApiRow } from '../../../shared/session-list-contract.js';
 import { resolveCatalogSpell } from '../data/spellData.js';
@@ -334,6 +335,28 @@ export class SessionService {
         featureNames,
       },
     };
+  }
+
+  /** Where this person's hero belongs and has played (#2314). Null when he is not theirs. */
+  static async heroAdventures(characterId: string, userId: string): Promise<HeroAdventures | null> {
+    const [hero] = await db
+      // characters.campaign_id has no foreign key: a deleted campaign leaves its id. That is no home.
+      .select({ homeCampaignId: campaigns.id })
+      .from(characters)
+      .leftJoin(campaigns, eq(campaigns.id, characters.campaignId))
+      .where(
+        and(
+          eq(characters.id, characterId),
+          or(eq(characters.userId, userId), eq(characters.ownerId, userId)),
+        ),
+      )
+      .limit(1);
+    if (!hero) return null;
+    const played = await db
+      .selectDistinct({ campaignId: gameSessions.campaignId })
+      .from(gameSessions)
+      .where(eq(gameSessions.characterId, characterId));
+    return { ...hero, playedCampaignIds: played.map((row) => row.campaignId) };
   }
 
   /**

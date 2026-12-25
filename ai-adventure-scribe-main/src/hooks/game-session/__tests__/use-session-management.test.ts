@@ -91,6 +91,18 @@ describe('useSessionManagement', () => {
       expect(mockSetSessionData).toHaveBeenCalledWith(mockSession);
     });
 
+    it('hands a plan refusal to the session init, without an error toast (#2314)', async () => {
+      const refusal = Object.assign(new Error('no'), { payload: { code: 'LEGEND_REQUIRED' } });
+      vi.mocked(userDataApi.createSession).mockRejectedValue(refusal);
+      const { result } = setupHook();
+
+      await act(async () => {
+        await expect(result.current.createGameSession('camp-1', 'char-1')).rejects.toBe(refusal);
+      });
+      expect(mockToastRef.current).not.toHaveBeenCalled();
+      expect(mockSetSessionState).not.toHaveBeenCalledWith('error');
+    });
+
     it('should return null and toast if campaignId or characterId is missing', async () => {
       const { result } = setupHook();
       let sessionId;

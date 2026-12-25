@@ -222,6 +222,7 @@ export const CharacterSheetHeader: React.FC<CharacterSheetHeaderProps> = ({ char
           isOpen={showPlayModal}
           onClose={() => setShowPlayModal(false)}
           characterId={character.id}
+          homeCampaignId={character.campaign_id}
         />
       )}
     </IRPanel>

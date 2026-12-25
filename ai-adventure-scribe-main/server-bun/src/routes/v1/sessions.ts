@@ -18,6 +18,7 @@ import { and, eq } from 'drizzle-orm';
 import { planHasPaidFeatures } from '../../../../shared/plan-features.js';
 import { logger } from '../../lib/logger.js';
 import { resolveUserPlanStrict } from '../../lib/user-plan.js';
+import { otherAdventureRefusal } from '../../lib/legend-gate.js';
 import { NotFoundError } from '../../lib/errors.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { planRateLimit } from '../../middleware/rate-limit.js';
@@ -223,6 +224,17 @@ export const sessionsRoutes = new Elysia({ prefix: '/v1/sessions' })
       const { campaign_id, character_id, session_number, status } = body;
 
       try {
+        // #2314: before the create, which ends the pair's open session.
+        if (campaign_id && character_id) {
+          const userId = (user as { userId: string }).userId;
+          const refusal = await otherAdventureRefusal(userId, campaign_id, () =>
+            SessionService.heroAdventures(character_id, userId),
+          );
+          if (refusal) {
+            set.status = refusal.status;
+            return refusal.body;
+          }
+        }
         const session = await SessionService.createSession(
           {
             campaignId: campaign_id,

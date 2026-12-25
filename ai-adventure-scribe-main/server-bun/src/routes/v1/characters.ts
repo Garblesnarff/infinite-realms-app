@@ -38,11 +38,14 @@ import {
 } from '../../../../db/schema/index';
 import { abilityModifier } from '../../../../shared/ability-modifier';
 import { checkHeroName } from '../../../../shared/hero-name';
-import { planHasPaidFeatures } from '../../../../shared/plan-features';
 import { sql } from '../../lib/db.js';
 import { BusinessLogicError, NotFoundError, ValidationError } from '../../lib/errors.js';
+import {
+  legendPlanRefusal,
+  premadeIdentityRefusal,
+  type LegendRefusal,
+} from '../../lib/legend-gate.js';
 import { logger } from '../../lib/logger.js';
-import { resolveUserPlanStrict } from '../../lib/user-plan.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { CampaignService } from '../../services/campaign-service.js';
 import { CharacterSpellService } from '../../services/character/character-spell-service.js';
@@ -288,36 +291,16 @@ function heroNameRefusal(name: string, title: string): string | null {
   return check.name === name ? null : 'Use a name without spaces at either end.';
 }
 
-interface CreateRefusal {
-  status: 403 | 503;
-  body: { error: string; code: 'LEGEND_REQUIRED' | 'PLAN_UNAVAILABLE' };
-}
-
 /**
  * The Legend gate for hero creation (#1239, #1344). A starter hero is free. A custom or
- * imported hero needs a paid plan. The plan comes from the strict resolver: a lookup
- * error is a 503, never a silent Free.
+ * imported hero needs a paid plan.
  */
 async function legendGateRefusal(
   userId: string,
   origin: CharacterOrigin,
-): Promise<CreateRefusal | null> {
+): Promise<LegendRefusal | null> {
   if (origin === 'starter') return null;
-  let plan: string;
-  try {
-    plan = await resolveUserPlanStrict(userId);
-  } catch (error) {
-    logger.error({ msg: 'CHARACTER_CREATE plan lookup failed', error });
-    return {
-      status: 503,
-      body: { error: 'Plan unavailable. Try again.', code: 'PLAN_UNAVAILABLE' },
-    };
-  }
-  if (planHasPaidFeatures(plan)) return null;
-  return {
-    status: 403,
-    body: { error: 'Creating your own hero is a Legend feature', code: 'LEGEND_REQUIRED' },
-  };
+  return legendPlanRefusal(userId, 'Creating your own hero is a Legend feature');
 }
 
 /**
@@ -796,8 +779,22 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
    */
   .put(
     '/:id',
-    async ({ params, body, user, set }) => {
+    async ({ params, body, user, set, character }) => {
       try {
+        // #2314: on the Free plan a premade stays who he is.
+        const refusal = await premadeIdentityRefusal(user!.userId, character!, {
+          name: body.name,
+          race: body.race,
+          class: body.class,
+          level: body.level,
+          classLevels: body.class_levels,
+          totalLevel: body.total_level,
+        });
+        if (refusal) {
+          set.status = refusal.status;
+          return refusal.body;
+        }
+
         const updated = await CharacterService.update(
           params.id,
           user!.userId,
@@ -1324,7 +1321,12 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
 
   .put(
     '/:id/stats',
-    async ({ params, body, user }) => {
+    async ({ params, body, user, set, character }) => {
+      const refusal = await premadeIdentityRefusal(user!.userId, character!, {}, body);
+      if (refusal) {
+        set.status = refusal.status;
+        return refusal.body;
+      }
       const stats = omitUndefined({
         strength: body.strength,
         dexterity: body.dexterity,

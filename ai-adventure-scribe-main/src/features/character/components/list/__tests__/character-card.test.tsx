@@ -7,6 +7,7 @@ import CharacterCardComponent from '../character-card';
 
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'user-1' } }),
+  useOptionalAuth: () => ({ user: { id: 'user-1' } }),
 }));
 
 vi.mock('@/hooks/use-toast', () => ({

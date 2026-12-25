@@ -103,6 +103,20 @@ describe('useSessionInitialization', () => {
     vi.mocked(userDataApi.fetchSessionCompletionState).mockResolvedValue(null);
   });
 
+  it.each([true, false])(
+    'a hero who may not enter this campaign on Free: the plan text, no error (#2314), new=%s',
+    async (forceNew) => {
+      mockCreateGameSession.mockRejectedValue(
+        Object.assign(new Error('no'), { status: 403, payload: { code: 'LEGEND_REQUIRED' } }),
+      );
+      renderHook(() => useSessionInitialization({ ...defaultProps, forceNew }));
+
+      await waitFor(() => expect(mockSetSessionState).toHaveBeenLastCalledWith('legend_required'));
+      expect(mockToast).not.toHaveBeenCalled();
+      expect(mockCreateGameSession).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it('should set state to idle if campaignId or characterId is missing', () => {
     renderHook(() =>
       useSessionInitialization({

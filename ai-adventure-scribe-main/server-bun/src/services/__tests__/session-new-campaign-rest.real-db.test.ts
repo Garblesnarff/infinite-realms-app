@@ -23,6 +23,7 @@ import { Elysia } from 'elysia';
 
 import {
   closeRealDb,
+  grantLegendPlan,
   describeWithDb,
   hasRealDb,
   importWithRealDb,
@@ -103,6 +104,8 @@ describeWithDb('session new-campaign join rest (#1239 item 2)', () => {
     if (!hasRealDb) return;
     const db = realDb();
     userId = testId('new-camp-rest-user');
+    // #2314: a hero goes to another campaign only with Legend.
+    await grantLegendPlan(userId);
 
     [{ id: campaignA }] = await db
       .insert(campaigns)
