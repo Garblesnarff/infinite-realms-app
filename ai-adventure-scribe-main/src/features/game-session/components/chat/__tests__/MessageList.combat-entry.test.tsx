@@ -20,10 +20,12 @@ vi.mock('@/contexts/MessageContext', () => ({
 
 vi.mock('@/contexts/CharacterContext', () => ({
   useCharacter: () => ({ state: { character: null } }),
+  useOptionalCharacter: () => undefined,
 }));
 
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({ state: { campaign: null } }),
+  useOptionalCampaign: () => undefined,
 }));
 
 vi.mock('@/contexts/CampaignAssetsContext', () => ({

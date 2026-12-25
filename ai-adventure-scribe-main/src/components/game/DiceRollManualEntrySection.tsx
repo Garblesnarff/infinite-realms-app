@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -29,6 +29,13 @@ export const DiceRollManualEntrySection: React.FC<DiceRollManualEntrySectionProp
   }) => {
     const manualInputId = useId();
     const errorId = useId();
+    const inputRef = useRef<HTMLInputElement>(null);
+
+    // The button that opened this is gone and had the focus. In the box, the player can type at
+    // once and Escape reaches the prompt (#160).
+    useEffect(() => {
+      if (manualMode) inputRef.current?.focus();
+    }, [manualMode]);
 
     return (
       <div className="space-y-3">
@@ -44,6 +51,7 @@ export const DiceRollManualEntrySection: React.FC<DiceRollManualEntrySectionProp
                 : 'Enter your roll result:'}
           </label>
           <Input
+            ref={inputRef}
             id={manualInputId}
             type="number"
             value={manualResult}

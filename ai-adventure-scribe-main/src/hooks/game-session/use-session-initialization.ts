@@ -149,6 +149,12 @@ export const useSessionInitialization = ({
           sessionInitializedRef.current = false;
         };
 
+        /** The screen says "We could not load your game session" and offers Retry (GameContent). */
+        const stopOnFailedRead = (): void => {
+          if (!abortSignal.aborted && mountedRef.current) setSessionState('error');
+          sessionInitializedRef.current = false;
+        };
+
         // If forceNew=true, skip checking for existing sessions and create a new one
         if (forceNew) {
           logger.info('[Session Init] forceNew=true, creating new session');
@@ -232,13 +238,10 @@ export const useSessionInitialization = ({
         }
 
         if (existingSessionError) {
+          // #2320: a failed read is not an empty list. A session created here would close the running
+          // story and its open fight, so nothing is created: the player gets the Retry screen.
           logger.error('[Session Init] Error fetching existing sessions:', existingSessionError);
-          const newSessionId = await createGameSession(campaignId, characterId);
-          if (newSessionId && mountedRef.current) {
-            sessionInitializedRef.current = true;
-          } else {
-            handleSessionCreationFailure('fallback after existing session fetch error');
-          }
+          stopOnFailedRead();
           return;
         }
 
@@ -292,7 +295,10 @@ export const useSessionInitialization = ({
           try {
             fallenState = await userDataApi.fetchSessionFallenState(lastCompletedSession.id);
           } catch (error) {
-            logger.warn('[Session Init] Fallen-state check failed, continuing normally:', error);
+            // #2320: unknown is not alive. A continuation would give a dead hero a new session.
+            logger.warn('[Session Init] Fallen-state check failed:', error);
+            stopOnFailedRead();
+            return;
           }
           if (abortSignal.aborted || !mountedRef.current) {
             logger.info('[Session Init] Aborted after fallen-state check');
@@ -325,10 +331,10 @@ export const useSessionInitialization = ({
               lastCompletedSession.id,
             );
           } catch (error) {
-            logger.warn(
-              '[Session Init] Completion-state check failed, continuing normally:',
-              error,
-            );
+            // #2320: the same rule. A finished one-shot has no next session.
+            logger.warn('[Session Init] Completion-state check failed:', error);
+            stopOnFailedRead();
+            return;
           }
           if (abortSignal.aborted || !mountedRef.current) {
             logger.info('[Session Init] Aborted after completion-state check');

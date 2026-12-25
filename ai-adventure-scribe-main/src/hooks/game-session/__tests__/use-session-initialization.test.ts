@@ -25,6 +25,7 @@ vi.mock('@/services/user-data-api', () => ({
     listSessions: vi.fn(),
     createSession: vi.fn(),
     fetchSessionFallenState: vi.fn(),
+    fetchSessionCompletionState: vi.fn(),
   },
 }));
 
@@ -98,6 +99,8 @@ describe('useSessionInitialization', () => {
     vi.mocked(userDataApi.listSessions).mockResolvedValue([]);
     // #2517: nobody has fallen unless a test says so.
     vi.mocked(userDataApi.fetchSessionFallenState).mockResolvedValue(null);
+    // #2320: a read that fails now stops, so the mock answers as the route does: not completed.
+    vi.mocked(userDataApi.fetchSessionCompletionState).mockResolvedValue(null);
   });
 
   it.each([true, false])(
@@ -385,15 +388,18 @@ describe('useSessionInitialization', () => {
     expect(mockCreateGameSession).not.toHaveBeenCalled();
   });
 
-  it('should handle error when fetching existing sessions', async () => {
+  // #2320: this asserted the fault: a session created here closes the running story.
+  it('stops, and creates nothing, when the existing sessions cannot be read (#2320)', async () => {
     vi.mocked(userDataApi.listSessions).mockRejectedValue(new Error('DB error'));
     mockCreateGameSession.mockResolvedValue('new-id');
 
     renderHook(() => useSessionInitialization(defaultProps));
 
     await waitFor(() => {
-      expect(mockCreateGameSession).toHaveBeenCalled();
+      expect(mockSetSessionState).toHaveBeenCalledWith('error');
     });
+    expect(mockCreateGameSession).not.toHaveBeenCalled();
+    expect(userDataApi.createSession).not.toHaveBeenCalled();
   });
 
   it('should handle error during continuation creation', async () => {

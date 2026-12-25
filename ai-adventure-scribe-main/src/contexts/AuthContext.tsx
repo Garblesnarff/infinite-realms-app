@@ -9,6 +9,7 @@ import {
   clearSessionEnded,
   endRefreshPause,
   getTokenExpiry,
+  getTokenUserId,
   isRefreshInFlight,
   isSessionEnded,
   isRefreshLeaseHeld,
@@ -20,6 +21,7 @@ import {
   SESSION_ENDED_EVENT,
   SESSION_ENDED_STORAGE_KEY,
   SESSION_STORAGE_KEY,
+  SIGN_IN_AGAIN_EVENT,
   TokenRefreshTransientError,
   TokenRefreshTransportError,
   type WorkOSSession,
@@ -38,6 +40,8 @@ const TOKEN_REFRESH_RETRY_JITTER_MS = 500;
 /** Transient failures stop here. The next user action starts the sequence again (#33). */
 const TOKEN_REFRESH_RETRY_MAX_ATTEMPTS = 5;
 const TOKEN_OPAQUE_REFRESH_CADENCE_MS = 4 * 60 * 1000;
+/** For whom this tab loaded again (#2313). It stops a second reload when the first did not help. */
+const RELOADED_FOR_KEY = 'aas_reloaded_for_user';
 const REFRESH_SKIP_REPORT_INTERVAL_MS = 10 * 60 * 1000;
 
 type RefreshSkipReason = 'no_refresh_token' | 'no_expiry' | 'not_due' | 'lease_held';
@@ -416,6 +420,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       window.removeEventListener('storage', handleStorageChange);
     };
   }, [clearSignedOutSession, endSession, refreshAuth]);
+
+  // #2313: another person signed in, in another tab. This page has the name, the game and the caches
+  // of the old person, but its requests go out as the new one: load it again. A tab that was frozen
+  // gets no storage event, so look also when it comes back.
+  useEffect(() => {
+    if (loading || !user) return;
+    const loadAgainForAnotherPerson = (): void => {
+      const stored = loadCachedSession();
+      const storedUserId = stored && getTokenUserId(stored.access_token);
+      if (!storedUserId) return;
+      if (storedUserId === user.id) {
+        window.sessionStorage.removeItem(RELOADED_FOR_KEY);
+        return;
+      }
+      if (window.sessionStorage.getItem(RELOADED_FOR_KEY) === storedUserId) return;
+      window.sessionStorage.setItem(RELOADED_FOR_KEY, storedUserId);
+      window.dispatchEvent(new CustomEvent(SIGN_IN_AGAIN_EVENT));
+      window.location.reload();
+    };
+
+    loadAgainForAnotherPerson();
+    window.addEventListener('focus', loadAgainForAnotherPerson);
+    window.addEventListener('pageshow', loadAgainForAnotherPerson);
+    document.addEventListener('visibilitychange', loadAgainForAnotherPerson);
+    return () => {
+      window.removeEventListener('focus', loadAgainForAnotherPerson);
+      window.removeEventListener('pageshow', loadAgainForAnotherPerson);
+      document.removeEventListener('visibilitychange', loadAgainForAnotherPerson);
+    };
+  }, [loading, user, session?.access_token]);
 
   // Auto-refresh token before it expires (WorkOS tokens expire every ~5 minutes).
   // A recursive deadline timer is used instead of relying only on a fixed

@@ -1,5 +1,5 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { nameReadsAsPerson } from '../../../../shared/creature-name-kind';
 import { CombatEntryConfirmation } from '../CombatEntryConfirmation';
@@ -15,6 +15,12 @@ function Host(): JSX.Element {
   const confirmation = useCombatEntryConfirmationHost('session-567-article');
   return <CombatEntryConfirmation confirmation={confirmation} />;
 }
+
+// The roll prompt on the card reads the hero; these cards need none.
+vi.mock('@/contexts/CharacterContext', () => ({
+  useCharacter: () => ({ state: { character: null }, dispatch: vi.fn() }),
+  useOptionalCharacter: () => undefined,
+}));
 
 const player = { name: 'Tester', initiativeModifier: 0 };
 

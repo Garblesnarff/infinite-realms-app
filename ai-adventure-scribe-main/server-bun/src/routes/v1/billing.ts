@@ -116,14 +116,21 @@ async function listSubscriptions(
   return data;
 }
 
-type ChargeOwner = { row: BillingRow; customerId: string; subscriptionId: string };
+type ChargeOwner = {
+  row: BillingRow;
+  customerId: string;
+  subscriptionId: string;
+  /** The person has this one next to the subscription that the row holds. */
+  isExtra: boolean;
+};
 
 /**
  * Find the user whose CURRENT subscription the charge paid for (charge.invoice -> invoice.subscription
  * must equal users.stripe_subscription_id). The webhook of the payment can still be on its way: then
  * the row holds no subscription, or one that is over, and the subscription of the charge takes that
- * place (#2312). Anything else is logged and ignored. The charge is re-read with the pinned client
- * before calling this: webhook payload shape follows the endpoint's API version.
+ * place (#2312). An extra one next to the subscription of the row is marked so. Anything else is
+ * logged and ignored. The charge is re-read with the pinned client before calling this: webhook
+ * payload shape follows the endpoint's API version.
  */
 async function resolveChargeOwner(
   stripeClient: Stripe,
@@ -159,33 +166,37 @@ async function resolveChargeOwner(
     }
     return null;
   }
-  if (
-    chargeSubscriptionId !== user.stripe_subscription_id &&
-    !(await takesThePlace(stripeClient, chargeSubscriptionId, user))
-  ) {
+  const place = await placeOf(stripeClient, chargeSubscriptionId, user);
+  if (place !== 'current') {
     logger.info({
       msg: 'STRIPE_CHARGE_NOT_CURRENT_SUBSCRIPTION',
       eventId,
       chargeId,
       userId: String(user.id),
     });
-    return null;
+    if (place === 'none') return null;
   }
-  return { row: user, customerId, subscriptionId: chargeSubscriptionId };
+  return {
+    row: user,
+    customerId,
+    subscriptionId: chargeSubscriptionId,
+    isExtra: place === 'extra',
+  };
 }
 
-/** The subscription is on the books, and the row holds none or one that is over. */
-async function takesThePlace(
+/** Where the subscription of a charge stands next to the one that the row holds. */
+async function placeOf(
   stripeClient: Stripe,
   subscriptionId: string,
   row: BillingRow,
-): Promise<boolean> {
+): Promise<'current' | 'extra' | 'none'> {
   const held = row.stripe_subscription_id;
-  if (row.plan === 'tester' && !held) return false;
+  if (held === subscriptionId) return 'current';
+  if (row.plan === 'tester' && !held) return 'none';
   const isOnTheBooks = async (id: string): Promise<boolean> =>
     ON_THE_BOOKS.has((await stripeClient.subscriptions.retrieve(id)).status);
-  if (held && (await isOnTheBooks(held))) return false;
-  return isOnTheBooks(subscriptionId);
+  if (!(await isOnTheBooks(subscriptionId))) return 'none';
+  return held && (await isOnTheBooks(held)) ? 'extra' : 'current';
 }
 
 // Cancel now (no period-end renewal). An already-canceled subscription is not an error.
@@ -229,6 +240,19 @@ const releaseDispute =
     WHERE id = ${userId} AND stripe_subscription_id = ${subscriptionId} AND subscription_status = 'disputed'
     RETURNING id
   `;
+
+/** A new version of the row with the same values: a write that was decided before it starts again. */
+const touchRow =
+  (row: BillingRow): BillingWrite =>
+  async (tx) => {
+    const updated = await tx`
+      UPDATE users SET updated_at = NOW()
+      WHERE id = ${row.id} AND xmin::text = ${row.version}
+      RETURNING id
+    `;
+    if (updated.length === 0) throw new RowMovedError();
+    return [];
+  };
 
 /** In these states a subscription charges now, or can charge again with no new Checkout. */
 const ON_THE_BOOKS: ReadonlySet<string> = new Set([
@@ -393,6 +417,8 @@ async function getOrCreateStripeCustomer(stripeClient: Stripe, row: BillingRow):
 
 /** An unpaid Checkout from the last half hour is handed back instead of starting another (#1836). */
 const OPEN_CHECKOUT_REUSE_SECONDS = 30 * 60;
+/** Then Stripe closes the page. 30 minutes is the shortest life Stripe allows; the default is a day. */
+const CHECKOUT_PAGE_SECONDS = 31 * 60;
 
 /**
  * A Stripe subscription that is still on the books must not start a second Checkout.
@@ -452,6 +478,8 @@ async function adoptLiveSubscription(
   return againWhenRowMoved(async () => {
     const row = await readRowOfUser(userId);
     if (!row) throw new Error('The users row is gone');
+    // An open dispute stays as it is until charge.dispute.closed.
+    if (row.subscription_status === 'disputed' && row.stripe_subscription_id) return 'disputed';
     const listed = await listSubscriptions(stripeClient, customerId);
     const live = chooseSubscription(row.stripe_subscription_id, listed);
     if (!live) return listed.some(firstPaymentIsOnItsWay) ? 'incomplete' : null;
@@ -468,27 +496,63 @@ async function adoptLiveSubscription(
   });
 }
 
-async function findReusableCheckout(
-  stripeClient: Stripe,
-  customerId: string,
-): Promise<{ id: string; url: string } | null> {
-  const listed = await stripeClient.checkout.sessions.list({
+type CheckoutPage = { id: string; url: string | null; created: number };
+
+async function listOpenPages(stripeClient: Stripe, customerId: string): Promise<CheckoutPage[]> {
+  const { data } = await stripeClient.checkout.sessions.list({
     customer: customerId,
     status: 'open',
-    limit: 10,
+    limit: 100,
   });
-  const cutoff = Math.floor(Date.now() / 1000) - OPEN_CHECKOUT_REUSE_SECONDS;
-  const reusable = listed.data
-    .filter(
-      (session) =>
-        session.status === 'open' &&
-        session.created >= cutoff &&
-        typeof session.url === 'string' &&
-        session.url.length > 0,
-    )
-    .sort((a, b) => b.created - a.created)[0];
-  if (!reusable?.url) return null;
-  return { id: reusable.id, url: reusable.url };
+  return data.filter((page) => page.status === 'open');
+}
+
+/** After this nobody can pay the page. Fails when somebody just did. */
+async function closePage(stripeClient: Stripe, pageId: string): Promise<void> {
+  try {
+    await stripeClient.checkout.sessions.expire(pageId);
+  } catch (err) {
+    // Another click can have closed it first.
+    if ((await stripeClient.checkout.sessions.retrieve(pageId)).status !== 'expired') throw err;
+  }
+}
+
+/**
+ * Hands out one Checkout page and closes every other one, so two pages cannot both be paid (#2312).
+ *
+ * The pages are listed before the subscriptions are: a page that is paid in between is either still
+ * in the list, and then it cannot be closed and this fails, or its subscription is found. Two clicks
+ * at the same moment can each make a page. Each one lists the pages again before it answers, so the
+ * later one sees both, and all clicks keep the same one: the oldest.
+ */
+async function openOnePage(
+  stripeClient: Stripe,
+  userId: string,
+  customerId: string,
+  makePage: () => Promise<CheckoutPage>,
+): Promise<{ page: CheckoutPage } | { liveStatus: string }> {
+  let made: CheckoutPage | undefined;
+  for (;;) {
+    const listed = await listOpenPages(stripeClient, customerId);
+    const open = made && !listed.some((page) => page.id === made?.id) ? [...listed, made] : listed;
+    const liveStatus = await adoptLiveSubscription(stripeClient, userId, customerId);
+    // The payment that is on its way can belong to an open page: leave the pages alone.
+    if (liveStatus === 'incomplete') return { liveStatus };
+
+    const cutoff = Math.floor(Date.now() / 1000) - OPEN_CHECKOUT_REUSE_SECONDS;
+    const page = liveStatus
+      ? undefined
+      : open
+          .filter(({ url, created }) => url && created >= cutoff)
+          .sort((a, b) => a.created - b.created || (a.id < b.id ? -1 : 1))[0];
+    for (const other of open) {
+      if (other.id !== page?.id) await closePage(stripeClient, other.id);
+    }
+    if (liveStatus) return { liveStatus };
+    if (page) return { page };
+    if (made) throw new Error('Stripe made a Checkout page that cannot be handed out');
+    made = await makePage();
+  }
 }
 
 /**
@@ -598,42 +662,35 @@ const billingUserRoutes = new Elysia()
         // Get or create Stripe customer
         const customerId = await getOrCreateStripeCustomer(stripeClient, row);
 
-        const liveStatus = await adoptLiveSubscription(stripeClient, user.userId, customerId);
-        if (liveStatus) {
-          set.status = 409;
-          return secondCheckoutRefusal(liveStatus);
-        }
-
-        const reused = await findReusableCheckout(stripeClient, customerId);
-        if (reused) {
-          logger.info({
-            msg: 'BILLING_CHECKOUT_REUSED',
-            userId: user.userId,
-            sessionId: reused.id,
+        let madeId: string | undefined;
+        const opened = await openOnePage(stripeClient, user.userId, customerId, async () => {
+          const session = await stripeClient.checkout.sessions.create({
+            mode: 'subscription',
+            customer: customerId,
+            line_items: [{ price: allowedPrice.priceId, quantity: 1 }],
+            success_url: validatedSuccessUrl,
+            cancel_url: validatedCancelUrl,
+            expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_PAGE_SECONDS,
+            allow_promotion_codes: true,
+            metadata: {
+              userId: user.userId,
+            },
           });
-          return reused;
+          madeId = session.id;
+          return session;
+        });
+        if ('liveStatus' in opened) {
+          set.status = 409;
+          return secondCheckoutRefusal(opened.liveStatus);
         }
 
-        // Create checkout session
-        const session = await stripeClient.checkout.sessions.create({
-          mode: 'subscription',
-          customer: customerId,
-          line_items: [{ price: allowedPrice.priceId, quantity: 1 }],
-          success_url: validatedSuccessUrl,
-          cancel_url: validatedCancelUrl,
-          allow_promotion_codes: true,
-          metadata: {
-            userId: user.userId,
-          },
-        });
-
+        const { id, url } = opened.page;
         logger.info({
-          msg: 'BILLING_CHECKOUT_CREATED',
+          msg: id === madeId ? 'BILLING_CHECKOUT_CREATED' : 'BILLING_CHECKOUT_REUSED',
           userId: user.userId,
-          sessionId: session.id,
+          sessionId: id,
         });
-
-        return { id: session.id, url: session.url };
+        return { id, url };
       } catch (err) {
         logger.error({ msg: 'BILLING_CHECKOUT_ERROR', error: err });
         set.status = 500;
@@ -975,6 +1032,8 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
             if (!owner) break;
 
             await cancelSubscription(stripeClient, owner.subscriptionId);
+            // The row holds another subscription, and that one goes on.
+            if (owner.isExtra) break;
             write = endPaidPlan(owner, 'refunded');
             logger.info({
               msg: 'CHARGE_REFUNDED_DOWNGRADE',
@@ -986,7 +1045,13 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
 
           case 'charge.dispute.created': {
             const dispute = event.data.object as Stripe.Dispute;
+            const charge = await stripeClient.charges.retrieve(idOf(dispute.charge) as string);
+            const owner = await resolveChargeOwner(stripeClient, charge, event.id);
+            if (!owner || owner.isExtra) break;
+
             // Re-read: events can arrive out of order, and an inquiry (warning_*) is not a chargeback.
+            // This read comes after the read of the row: a dispute that is closed later than this
+            // changes the row, and then the write below fails and all is read again (#2312).
             const current = await stripeClient.disputes.retrieve(dispute.id);
             if (current.status !== 'needs_response' && current.status !== 'under_review') {
               logger.info({
@@ -996,9 +1061,6 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
               });
               break;
             }
-            const charge = await stripeClient.charges.retrieve(idOf(dispute.charge) as string);
-            const owner = await resolveChargeOwner(stripeClient, charge, event.id);
-            if (!owner) break;
 
             // Subscription stays on file so a won dispute can restore the plan.
             write = async (tx) => {
@@ -1006,8 +1068,7 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
                 UPDATE users
                 SET plan = 'free', stripe_subscription_id = ${owner.subscriptionId},
                   subscription_status = 'disputed', updated_at = NOW()
-                WHERE id = ${owner.row.id}
-                  AND stripe_subscription_id IS NOT DISTINCT FROM ${owner.row.stripe_subscription_id}
+                WHERE id = ${owner.row.id} AND xmin::text = ${owner.row.version}
                 RETURNING id
               `;
               if (updated.length === 0) throw new RowMovedError();
@@ -1038,12 +1099,22 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
 
             if (!won) {
               await cancelSubscription(stripeClient, owner.subscriptionId);
+              // The row holds another subscription, and that one goes on.
+              if (owner.isExtra) break;
               write = endPaidPlan(owner, 'disputed');
               logger.warn({
                 msg: 'DISPUTE_LOST_DOWNGRADE',
                 userId: owner.row.id,
                 disputeId: dispute.id,
               });
+              break;
+            }
+
+            if (owner.isExtra) break;
+
+            // The first event of this dispute can still be on its way to the row.
+            if (owner.row.subscription_status !== 'disputed') {
+              write = touchRow(owner.row);
               break;
             }
 
@@ -1063,10 +1134,7 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
                 priceId,
               });
               // Another subscription that is paid takes over from the one that is not.
-              const other =
-                owner.row.subscription_status === 'disputed'
-                  ? (await listSubscriptions(stripeClient, owner.customerId)).find(isPaid)
-                  : undefined;
+              const other = (await listSubscriptions(stripeClient, owner.customerId)).find(isPaid);
               write = other
                 ? writeSubscription(owner.row, owner.customerId, other)
                 : releaseDispute(owner.row.id, owner.subscriptionId, 'free', subscription.status);

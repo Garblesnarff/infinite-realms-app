@@ -101,9 +101,7 @@ describe('useInitialGreeting stall watchdog (#865)', () => {
   });
 
   it('retry re-requests the scene and the retried generation lands', async () => {
-    generateOpeningMessage
-      .mockImplementationOnce(neverSettles)
-      .mockResolvedValue(OPENING_TEXT);
+    generateOpeningMessage.mockImplementationOnce(neverSettles).mockResolvedValue(OPENING_TEXT);
 
     const { result } = renderHook(() => useInitialGreeting(props));
     await act(async () => {});
@@ -193,7 +191,7 @@ describe('useInitialGreeting stall watchdog (#865)', () => {
     expect(result.current.hasGenerated).toBe(true);
   });
 
-  it('a superseded attempt that fails late posts no fallback greeting after the retry scene', async () => {
+  it('a superseded attempt that fails late changes nothing after the retry scene', async () => {
     let rejectFirst!: (error: Error) => void;
     const firstAttempt = new Promise<string>((_resolve, reject) => {
       rejectFirst = reject;
@@ -215,7 +213,6 @@ describe('useInitialGreeting stall watchdog (#865)', () => {
     expect(onGreetingGenerated).toHaveBeenCalledTimes(1);
 
     // The original attempt now fails (e.g. its transport timeout fires).
-    // Its fallback greeting must not land after the retry's real scene.
     await act(async () => {
       rejectFirst(new Error('transport timeout'));
     });
