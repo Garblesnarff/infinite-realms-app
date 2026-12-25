@@ -283,6 +283,13 @@ describe('run D5 round 2: the narrated kill and the end arrive together (#2563)'
       ...overrides,
     });
 
+  test('#2236: a true sentence about the dead twin stays and costs no second model call', async () => {
+    const text = 'Light-Eater Swarm 2 is dead, and Light-Eater Swarm 1 is still on its feet.';
+    const result = await d5Enforce(dmResponse({ text }), 'enc-2236-twin');
+    expect(generate).not.toHaveBeenCalled();
+    expect((JSON.parse(result.text) as DMResponse).text).toBe(text);
+  });
+
   test('the D5 envelope defers the end and the kill narration spends the corrective reprompt', async () => {
     generate.mockImplementation(async () => ({
       text: dmResponse({
@@ -330,9 +337,7 @@ describe('run D5 round 2: the narrated kill and the end arrive together (#2563)'
       text: 'The obsidian walls echo with the swarm\u2019s shrieking.',
       combat_transition: 'none',
       combat_actions: [],
-      narration_segments: [
-        { type: 'dm', text: D5_KILL, character: null, voice_category: null },
-      ],
+      narration_segments: [{ type: 'dm', text: D5_KILL, character: null, voice_category: null }],
     });
     const result = await d5Enforce(envelope, 'enc-d5-segments');
     const parsed = JSON.parse(result.text) as DMResponse;

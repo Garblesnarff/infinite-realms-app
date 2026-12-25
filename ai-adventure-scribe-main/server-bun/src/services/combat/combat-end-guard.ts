@@ -166,7 +166,20 @@ export function describeCombatExit(name: string, exit: CombatExitKind): string {
 }
 
 const KILL_PHRASE =
-  /\b(?:killed|kill|slain|slays?|lifeless|collapses?\s+(?:dead|lifeless)|collapsed\s+(?:dead|lifeless)|finishing\s+blow|final\s+blow|death\s+blow|cleav(?:e|es|ed|ing)(?:\s+through)?|finish(?:es|ed|ing)?|lies?\s+dead|falls?\s+dead|drops?\s+dead|now\s+dead|is\s+dead|dead\s+at\s+(?:your|his|her|their)\s+feet|dissipat\w*|disintegrat\w*)\b/i;
+  /\b(?:killed|kill|slain|slays?|lifeless|collapses?\s+(?:dead|lifeless)|collapsed\s+(?:dead|lifeless)|finishing\s+blow|final\s+blow|death\s+blow|cleav(?:e|es|ed|ing)(?:\s+through)?|lies?\s+dead|falls?\s+dead|drops?\s+dead|now\s+dead|is\s+dead|dead\s+at\s+(?:your|his|her|their)\s+feet|dissipat\w*|disintegrat\w*)\b/i;
+
+/** "Finish" is a kill with a creature or "the job" for its object, not with a turn or a swing (#2236). */
+const FINISH_PHRASE =
+  /\bfinish(?:es|ed|ing)?\s+(?:off\b|(?:it|him|them)\b|her(?:\s+(?:off|with|in|there|before|for)\b|\s*[.!?]?$)|the\s+(?:job|deed)\b)/i;
+
+/** What stands before a kill phrase that says it did not happen: "is not yet", "fails to". */
+const DENIED_BEFORE =
+  /(?:\b(?:not|never|cannot|hardly|barely|nearly|almost)|n't|\bfar\s+from|\bfail(?:s|ed|ing)?\s+to)(?!\s+(?:only|just|merely)\b)(?:\s+(?:yet|quite|be|been|even|fall|falls|lie|the|a|your))*\s*$/i;
+const NO_BLOW_BEFORE = /\bno\s*$/i;
+
+/** The creature is up, so a hard blow in the same sentence is not a kill. */
+const STILL_UP =
+  /\bstill\s+(?:(?:up\s+)?on\s+(?:its|his|her|their)\s+feet|stand(?:s|ing)|alive|lives|breath(?:es|ing)|fight(?:s|ing))\b/i;
 
 const sentencesOf = (text: string): string[] =>
   text
@@ -193,9 +206,26 @@ const ORDINAL_WORDS = [
   'tenth',
 ];
 
+/** The parts of a sentence that each have their own subject. "Goblins 1 and 2" is one part. */
+const clausesOf = (sentence: string): string[] =>
+  sentence
+    .split(/[,;:—–]|\b(?:and(?!\s+\d)|but|while|as|before|when|then)\b/i)
+    .map((clause) => clause.trim())
+    .filter(Boolean);
+
 /** A kill sentence that opens by pointing back at the last-named creature (#2563). */
 const ANAPHORIC_OPENER =
   /^\s*(?:the\s+(?:creature|monster|beast|thing|fiend|horror|entity)\b|it\b)/i;
+
+/** The numbers that stand after a shared name: "goblin 1", "goblin-2", "goblins 1 and 2". */
+const numbersNamed = (lower: string, stem: string): string[] => {
+  const numbers: string[] = [];
+  for (let at = lower.indexOf(stem); at >= 0; at = lower.indexOf(stem, at + stem.length)) {
+    const list = /^s?[\s#-]*(\d+(?:(?:,\s*|\s+and\s+)\d+)*)/.exec(lower.slice(at + stem.length));
+    if (list) numbers.push(...list[1].split(/\D+/));
+  }
+  return numbers;
+};
 
 /**
  * Whether a sentence names this participant: the whole name or its slug, or a single
@@ -211,7 +241,12 @@ const nameMentioned = (
   const names = [participant.name, participant.id].filter(
     (value): value is string => typeof value === 'string' && value.trim().length > 1,
   );
-  if (names.some((name) => lower.includes(name.toLowerCase()))) return true;
+  // "Goblin 1" is not named by "Goblin 12".
+  const wholeName = (name: string): boolean => {
+    const at = lower.indexOf(name.toLowerCase());
+    return at >= 0 && !/\d/.test(lower[at + name.length] ?? '');
+  };
+  if (names.some(wholeName)) return true;
   const own = new Set(names.flatMap(nameTokens));
   if (!own.size) return false;
   const shared = new Set(
@@ -228,8 +263,50 @@ const nameMentioned = (
   if (!family) return false;
   const stemTokens = nameTokens(family[1]);
   if (!stemTokens.length || !stemTokens.some((token) => lower.includes(token))) return false;
+  // "Goblin 1 is dead" names that one and not its twin (#2236). "The goblin 5 feet away" has no
+  // creature with that number, so the number is not a name.
+  const numbers = numbersNamed(lower, family[1]).filter((number) =>
+    roster.some((other) => (other.name ?? '').toLowerCase().trim() === `${family[1]} ${number}`),
+  );
+  if (numbers.length) return numbers.includes(family[2]);
   const ordinal = ORDINAL_WORDS.findIndex((word) => new RegExp(`\\b${word}\\b`).test(lower));
   return ordinal < 0 || ordinal + 1 === Number(family[2]);
+};
+
+/** Whether this clause tells a kill that happened, of one of the creatures it is about. */
+const tellsKill = (clause: string, about: readonly SceneEndParticipant[]): boolean => {
+  const text = clause.replace(/[’‘]/g, "'");
+  const phrase =
+    KILL_PHRASE.exec(text) ?? FINISH_PHRASE.exec(text) ?? finishedCreature(text, about);
+  if (!phrase) return false;
+  const before = text.slice(0, phrase.index);
+  // "cannot dodge the finishing blow" is a kill: a blow is denied only by the word next to it.
+  if (/blow$/i.test(phrase[0])) {
+    return !NO_BLOW_BEFORE.test(before) && !/\bnot\s+(?:yet\s+)?(?:the|a|your)?\s*$/i.test(before);
+  }
+  return !DENIED_BEFORE.test(before);
+};
+
+/** "The goblin is finished" and "you finish the goblin", and not "Marta's turn is finished". */
+const finishedCreature = (
+  text: string,
+  about: readonly SceneEndParticipant[],
+): RegExpExecArray | null => {
+  const phrase = /\bfinish(?:es|ed|ing)?\b/i.exec(text);
+  if (!phrase) return null;
+  const named = (part: string): boolean =>
+    about.some((participant) => nameMentioned(part, participant, about));
+  const object = /^\s+(?:the|this|that)?\s*(?:\S+\s*){1,3}/i.exec(
+    text.slice(phrase.index + phrase[0].length),
+  );
+  if (object && named(object[0])) return phrase;
+  const subject = /(\S+(?:\s+\d+)?)\s+(?:is|are|was|were)\s+(?:\w+\s+){0,2}$/i.exec(
+    text.slice(0, phrase.index),
+  );
+  if (!subject) return null;
+  return named(subject[1]) || /^(?:it|he|she|they|creature|monster|beast)$/i.test(subject[1])
+    ? phrase
+    : null;
 };
 
 export type KillClaim = {
@@ -270,12 +347,23 @@ export function findKillClaims(
       nameMentioned(sentence, participant, participants),
     );
     if (mentioned.length) lastMentioned = mentioned;
-    if (!KILL_PHRASE.test(sentence)) continue;
-    let targets = mentioned.filter((participant) => aliveIds.has(participant.id));
-    if (!mentioned.length && ANAPHORIC_OPENER.test(sentence)) {
-      targets = lastMentioned.filter((participant) => aliveIds.has(participant.id));
+    const about = mentioned.length || !ANAPHORIC_OPENER.test(sentence) ? mentioned : lastMentioned;
+    const targets = new Set<SceneEndParticipant>();
+    // The creature of a kill is the one in its own clause, or in the nearest one before it: "Goblin
+    // 1 is dead, and Goblin 2 snarls" says nothing about the death of Goblin 2 (#2236).
+    let latest: SceneEndParticipant[] = [];
+    for (const clause of clausesOf(sentence)) {
+      const inClause = about.filter(
+        (participant) =>
+          participant.participantType !== 'player' &&
+          nameMentioned(clause, participant, participants),
+      );
+      if (inClause.length) latest = inClause;
+      if (tellsKill(clause, about)) (latest.length ? latest : about).forEach((p) => targets.add(p));
+      if (STILL_UP.test(clause)) (latest.length ? latest : about).forEach((p) => targets.delete(p));
     }
     for (const participant of targets) {
+      if (!aliveIds.has(participant.id)) continue;
       claims.push({
         participantId: participant.id,
         participantName: participant.name || participant.id,
