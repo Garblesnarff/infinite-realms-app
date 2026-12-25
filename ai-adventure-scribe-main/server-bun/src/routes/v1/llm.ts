@@ -71,6 +71,7 @@ import {
   type DmResponsePhase,
 } from '../../services/dm/dm-response-schema.js';
 import { recordDmTurnActions } from '../../services/dm/dm-turn-action-registry.js';
+import { removeRulesEngine } from '../../services/dm/engine-word-filter.js';
 import { logFightProseShadow } from '../../services/dm/fight-prose-shadow.js';
 import { logPlayerVoiceShadow } from '../../services/dm/player-voice-check.js';
 import {
@@ -1692,6 +1693,10 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           } catch (error) {
             logger.warn({ msg: 'DM_NARRATION_PREMATURE_HOOK_FAILED', error });
           }
+        }
+        // #2236: "The engine decides you hit" is the request showing, not the story.
+        if (envelope && removeRulesEngine(envelope, prompt, sessionId ?? combatEntry?.sessionId)) {
+          result = { ...result, text: JSON.stringify(envelope) };
         }
         // #218 step 1: a cast the gate allowed spends its slot, server-side, once per player
         // message. Not when combat is opening: the engine spends for the opening cast. Not when the
