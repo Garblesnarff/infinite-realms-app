@@ -19,6 +19,8 @@ export interface SubscriptionStatus {
   stripeCustomerId: string | null;
   subscriptionId: string | null;
   status: string;
+  /** The day a canceled subscription ends; null or absent when it renews. */
+  cancelAt?: string | null;
 }
 
 export interface QuotaEntry {

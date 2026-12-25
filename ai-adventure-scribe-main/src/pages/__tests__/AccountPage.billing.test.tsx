@@ -1,5 +1,6 @@
 /**
- * #2312: what the account page offers after a failed card and during the return from Stripe. The real page and the real billing hook; only the replies of the API are canned.
+ * #2312: what the account page offers after a failed card, during the return from Stripe, and
+ * after a cancel. The real page and the real billing hook; only the replies of the API are canned.
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -108,5 +109,22 @@ describe('AccountPage billing (#2312)', () => {
 
     expect(await screen.findByRole('button', { name: 'Update your card' })).toBeInTheDocument();
     expect(auth.refreshUserPlan).toHaveBeenCalled();
+  });
+
+  it('says until when Legend stays after a cancel', async () => {
+    auth.userPlan = 'pro';
+    api.subscription = {
+      plan: 'pro',
+      stripeCustomerId: 'cus_1',
+      subscriptionId: 'sub_1',
+      status: 'active',
+      cancelAt: '2027-01-25T12:00:00.000Z',
+    };
+    open();
+
+    expect(await screen.findByText(/Your subscription is canceled/)).toHaveTextContent(
+      /You keep Legend until .*2027/,
+    );
+    expect(button(/Manage Subscription/)).toBeInTheDocument();
   });
 });

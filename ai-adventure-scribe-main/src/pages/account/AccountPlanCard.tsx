@@ -26,6 +26,9 @@ const ACTION_BUTTON_CLASS =
 /** With one of these the server starts a new Checkout; any other subscription blocks it (#2312). */
 const ENDED_STATUSES = ['canceled', 'refunded', 'incomplete_expired'];
 
+const longDate = (iso: string): string =>
+  new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+
 /** The one action of an account without Legend: pay, wait for the payment, or repair it. */
 const FreePlanAction: React.FC<
   Pick<
@@ -179,6 +182,12 @@ export const AccountPlanCard: React.FC<AccountPlanCardProps> = ({
           <p className="text-muted-foreground">
             Thank you for being a Legend! You have full access to all features.
           </p>
+          {subscription?.cancelAt && (
+            <p>
+              Your subscription is canceled. You keep Legend until {longDate(subscription.cancelAt)}
+              .
+            </p>
+          )}
           <Button
             onClick={onManageSubscription}
             disabled={loading}

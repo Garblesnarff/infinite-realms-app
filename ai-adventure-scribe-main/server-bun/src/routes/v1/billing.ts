@@ -385,6 +385,27 @@ async function findReusableCheckout(
   return { id: reusable.id, url: reusable.url };
 }
 
+/**
+ * The day a canceled subscription ends, read from Stripe because no column holds it. The account page
+ * works without it, so a slow or failed read only leaves the date out.
+ */
+async function readCancelDate(subscriptionId: string): Promise<string | null> {
+  try {
+    const subscription = await getStripe().subscriptions.retrieve(
+      subscriptionId,
+      {},
+      { timeout: 3000, maxNetworkRetries: 0 },
+    );
+    const end =
+      subscription.cancel_at ??
+      (subscription.cancel_at_period_end ? subscription.current_period_end : null);
+    return end ? new Date(end * 1000).toISOString() : null;
+  } catch (err) {
+    logger.warn({ msg: 'BILLING_CANCEL_DATE_UNAVAILABLE', subscriptionId, error: err });
+    return null;
+  }
+}
+
 // The parent billingRoutes already prefixes /v1/billing. A prefix here is
 // concatenated again, so the client path 404s (#1832).
 const billingUserRoutes = new Elysia()
@@ -545,6 +566,10 @@ const billingUserRoutes = new Elysia()
         stripeCustomerId: userData?.stripe_customer_id || null,
         subscriptionId: userData?.stripe_subscription_id || null,
         status: userData?.subscription_status || (userData?.plan === 'free' ? 'none' : 'active'),
+        cancelAt:
+          userData?.stripe_subscription_id && planHasPaidFeatures(userData.plan)
+            ? await readCancelDate(userData.stripe_subscription_id)
+            : null,
       };
     } catch (err) {
       logger.error({ msg: 'BILLING_SUBSCRIPTION_ERROR', error: err });

@@ -582,4 +582,22 @@ describeWithDb('billing before the first stranger pays (#2312)', () => {
       (await row(id)).cus ?? '',
     );
   });
+
+  test('item 10: after a cancel the account page gets the end date from Stripe', async () => {
+    const ends = Date.UTC(2027, 0, 25) / 1000;
+    const booked = subscribe('', 'active', { cancel_at: ends });
+    const renews = subscribe('', 'active', { cancel_at: null });
+    const leaving = await addUser({ plan: 'pro', sub: booked.id, status: 'active' });
+    const staying = await addUser({ plan: 'pro', sub: renews.id, status: 'active' });
+
+    expect((await asUser(leaving.id, 'subscription')).body.cancelAt).toBe(
+      '2027-01-25T00:00:00.000Z',
+    );
+    expect((await asUser(staying.id, 'subscription')).body.cancelAt).toBeNull();
+
+    stripeAccount.down = true;
+    const reply = await asUser(leaving.id, 'subscription');
+    expect(reply.status).toBe(200);
+    expect(reply.body).toMatchObject({ plan: 'pro', status: 'active', cancelAt: null });
+  });
 });
