@@ -813,6 +813,59 @@ describe('GameMainContent overhaul behavior contract', () => {
     expect(state.resumeCombatTurn).toHaveBeenCalledTimes(1);
   });
 
+  it('shows the reconciliation error when combat turn recovery fails', () => {
+    state.combatTurnUiState = {
+      holder: 'npc-1',
+      pendingIntent: null,
+      preflight: 'failed',
+      error: 'NPC turn runner unavailable',
+    };
+
+    render(<GameMainContent {...baseProps} isCombatDetected />);
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Combat turn refresh failed: NPC turn runner unavailable',
+    );
+    expect(screen.getByTestId('chat-input')).toBeDisabled();
+  });
+
+  it('never shows an engine line in the scene subtitle (#2256)', () => {
+    render(
+      <GameMainContent
+        {...baseProps}
+        sessionData={
+          {
+            ...(baseProps.sessionData as unknown as Record<string, unknown>),
+            current_scene_description:
+              '⚙️ Engine: The Veteran rolled 14 + 5 = 19 vs AC 12 — HIT. The goblin reels back.',
+          } as never
+        }
+      />,
+    );
+
+    const header = screen.getByTestId('scene-header');
+    expect(header).not.toHaveTextContent('Engine:');
+    expect(header).not.toHaveTextContent('⚙');
+    expect(header).not.toHaveTextContent('rolled 14');
+  });
+
+  it('does not treat session turn_count as a campaign chapter number', () => {
+    render(
+      <GameMainContent
+        {...baseProps}
+        sessionData={
+          {
+            ...(baseProps.sessionData as unknown as Record<string, unknown>),
+            turn_count: 15,
+          } as never
+        }
+        showSceneBlurb={false}
+      />,
+    );
+
+    expect(state.lastChapterLabel).toBe('Chapter 1');
+    expect(screen.getByTestId('scene-header')).not.toHaveTextContent('Chapter 15');
+  });
   describe('the last page of a finished one-shot (#2320)', () => {
     const ending = { summary: 'The garden is safe.', sessionId: 'session-1', receivedAt: 1 };
     afterEach(() => {
@@ -875,59 +928,6 @@ describe('GameMainContent overhaul behavior contract', () => {
     });
   });
 
-  it('shows the reconciliation error when combat turn recovery fails', () => {
-    state.combatTurnUiState = {
-      holder: 'npc-1',
-      pendingIntent: null,
-      preflight: 'failed',
-      error: 'NPC turn runner unavailable',
-    };
-
-    render(<GameMainContent {...baseProps} isCombatDetected />);
-
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Combat turn refresh failed: NPC turn runner unavailable',
-    );
-    expect(screen.getByTestId('chat-input')).toBeDisabled();
-  });
-
-  it('never shows an engine line in the scene subtitle (#2256)', () => {
-    render(
-      <GameMainContent
-        {...baseProps}
-        sessionData={
-          {
-            ...(baseProps.sessionData as unknown as Record<string, unknown>),
-            current_scene_description:
-              '⚙️ Engine: The Veteran rolled 14 + 5 = 19 vs AC 12 — HIT. The goblin reels back.',
-          } as never
-        }
-      />,
-    );
-
-    const header = screen.getByTestId('scene-header');
-    expect(header).not.toHaveTextContent('Engine:');
-    expect(header).not.toHaveTextContent('⚙');
-    expect(header).not.toHaveTextContent('rolled 14');
-  });
-
-  it('does not treat session turn_count as a campaign chapter number', () => {
-    render(
-      <GameMainContent
-        {...baseProps}
-        sessionData={
-          {
-            ...(baseProps.sessionData as unknown as Record<string, unknown>),
-            turn_count: 15,
-          } as never
-        }
-        showSceneBlurb={false}
-      />,
-    );
-
-    expect(state.lastChapterLabel).toBe('Chapter 1');
-    expect(screen.getByTestId('scene-header')).not.toHaveTextContent('Chapter 15');
-  });
   describe('roll tray and tactical map placement (#2252)', () => {
     it('portals the roll into the table roll slot, not into the stream or the composer', () => {
       state.currentRoll = {
