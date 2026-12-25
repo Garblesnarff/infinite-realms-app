@@ -21,12 +21,9 @@ export const authConfig = {
 
 // Create JWKS for WorkOS token verification
 // This is cached and will be reused across requests
-const JWKS = createRemoteJWKSet(
-  new URL(`https://api.workos.com/sso/jwks/${authConfig.clientId}`),
-  {
-    cooldownDuration: 1000 * 60 * 5, // 5 minutes cooldown for JWKS refresh
-  }
-);
+const JWKS = createRemoteJWKSet(new URL(`https://api.workos.com/sso/jwks/${authConfig.clientId}`), {
+  cooldownDuration: 1000 * 60 * 5, // 5 minutes cooldown for JWKS refresh
+});
 
 /**
  * Verify WorkOS JWT access token with signature verification
@@ -73,7 +70,10 @@ export async function verifyWorkOSToken(accessToken: string) {
             },
           });
         } else {
-          logger.error({ msg: 'WorkOS token verification failed: Invalid format', error: error.message });
+          logger.error({
+            msg: 'WorkOS token verification failed: Invalid format',
+            error: error.message,
+          });
         }
       } catch (decodeError) {
         logger.error({

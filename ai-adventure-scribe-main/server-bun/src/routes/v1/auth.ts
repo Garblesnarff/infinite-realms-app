@@ -193,53 +193,46 @@ export function createPasswordLoginRoutes({
   getTesterEmails = () => process.env.TESTER_LOGIN_EMAILS,
   rateLimit = DEFAULT_PASSWORD_LOGIN_RATE_LIMIT,
 }: PasswordLoginRouteOptions = {}) {
-  return new Elysia({ name: 'auth-password-login' })
-    .use(createSimpleRateLimit(rateLimit))
-    .post(
-      '/password-login',
-      async ({ body, set }) => {
-        const rawTesterEmails = getTesterEmails() ?? '';
-        const allowedEmails = rawTesterEmails
-          .split(',')
-          .map((e) => e.trim().toLowerCase())
-          .filter(Boolean);
+  return new Elysia({ name: 'auth-password-login' }).use(createSimpleRateLimit(rateLimit)).post(
+    '/password-login',
+    async ({ body, set }) => {
+      const rawTesterEmails = getTesterEmails() ?? '';
+      const allowedEmails = rawTesterEmails
+        .split(',')
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean);
 
-        const requestEmail = body.email.trim().toLowerCase();
+      const requestEmail = body.email.trim().toLowerCase();
 
-        if (allowedEmails.length === 0 || !allowedEmails.includes(requestEmail)) {
-          set.status = 404;
-          return { error: 'Not found' };
+      if (allowedEmails.length === 0 || !allowedEmails.includes(requestEmail)) {
+        set.status = 404;
+        return { error: 'Not found' };
+      }
+
+      try {
+        return await authenticatePassword(requestEmail, body.password, clientId, workosClient);
+      } catch (error) {
+        logger.warn({
+          msg: 'Password login failed',
+          error: error instanceof Error ? error.message : String(error),
+        });
+
+        set.status = 401;
+
+        if (getPendingAuthenticationToken(error)) {
+          return { error: getPendingAuthReasonCode(error) };
         }
 
-        try {
-          return await authenticatePassword(
-            requestEmail,
-            body.password,
-            clientId,
-            workosClient,
-          );
-        } catch (error) {
-          logger.warn({
-            msg: 'Password login failed',
-            error: error instanceof Error ? error.message : String(error),
-          });
-
-          set.status = 401;
-
-          if (getPendingAuthenticationToken(error)) {
-            return { error: getPendingAuthReasonCode(error) };
-          }
-
-          return { error: 'Invalid email or password' };
-        }
-      },
-      {
-        body: t.Object({
-          email: t.String({ format: 'email', maxLength: 320 }),
-          password: t.String({ minLength: 1, maxLength: 1024 }),
-        }),
-      },
-    );
+        return { error: 'Invalid email or password' };
+      }
+    },
+    {
+      body: t.Object({
+        email: t.String({ format: 'email', maxLength: 320 }),
+        password: t.String({ minLength: 1, maxLength: 1024 }),
+      }),
+    },
+  );
 }
 
 export const passwordLoginRoutes = createPasswordLoginRoutes();
