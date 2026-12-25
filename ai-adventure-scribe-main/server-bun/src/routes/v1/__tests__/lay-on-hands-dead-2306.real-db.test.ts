@@ -1,12 +1,13 @@
 /**
  * #2306: Lay on Hands on a dead ally cost the Action and 5 points for nothing, and typed words
  * raised a monster that a blow had killed. Through the real routes on real PostgreSQL; only the
- * sign-in and the model are stubs.
+ * sign-in, the rate limit and the model are stubs.
  *
  * Requires TEST_DATABASE_URL or DATABASE_URL — see services/__tests__/fixtures/real-db.ts.
  */
 import { afterAll, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { and, eq } from 'drizzle-orm';
+import { Elysia } from 'elysia';
 
 import {
   aiUsage,
@@ -44,6 +45,11 @@ mock.module('../../../lib/auth.js', () => ({
     user: { userId, email: 'player@example.test', plan: 'free' },
     error: null,
   }),
+}));
+
+// More typed turns than a free player has in one minute.
+mock.module('../../../middleware/rate-limit.js', () => ({
+  planRateLimit: () => new Elysia({ name: 'test-plan-rate-limit' }),
 }));
 
 const app = await importWithRealDb(async () => {
