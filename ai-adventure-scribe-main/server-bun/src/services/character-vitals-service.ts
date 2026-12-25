@@ -308,13 +308,14 @@ export class CharacterVitalsService {
     characterId: string,
     userId: string,
     amount: number,
+    tx?: VitalsTx,
   ): Promise<CharacterVitals> {
-    return db.transaction(async (tx) => {
-      const current = await loadVitals(tx, characterId, { userId, forUpdate: true });
+    const run = async (t: VitalsTx): Promise<CharacterVitals> => {
+      const current = await loadVitals(t, characterId, { userId, forUpdate: true });
       if (!current) throw notFound();
 
       return writeVitals(
-        tx,
+        t,
         characterId,
         current.maxHitPoints,
         {
@@ -327,7 +328,9 @@ export class CharacterVitalsService {
         },
         userId,
       );
-    });
+    };
+    if (tx) return run(tx);
+    return db.transaction(run);
   }
 
   /**

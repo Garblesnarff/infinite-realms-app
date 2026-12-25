@@ -786,6 +786,11 @@ export class RestService {
         // currentHitPoints update that left the sheet saying "dying" at full HP.
         // Dead characters are left alone by heal.
         await CharacterVitalsService.heal(characterId, userId, hpRestored);
+        // #2261: temporary hit points last until a long rest (2014 SRD 5.1).
+        await db
+          .update(characterStats)
+          .set({ temporaryHitPoints: 0 })
+          .where(eq(characterStats.characterId, characterId));
       }
 
       // Restore hit dice (half total, minimum 1)

@@ -6,7 +6,7 @@
  *
  * Requires TEST_DATABASE_URL or DATABASE_URL — see services/__tests__/fixtures/real-db.ts.
  */
-import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { and, eq } from 'drizzle-orm';
 
 import {
@@ -60,6 +60,10 @@ const { tacticalMapRoutes } = await importWithRealDb(() => import('../tactical-m
 const { combatRoutes } = await importWithRealDb(() => import('../combat/index.js'));
 const { markHiddenAttacker } = await importWithRealDb(
   () => import('../../../services/combat/combat-turn-flags.js'),
+);
+
+const { CombatHPService } = await importWithRealDb(
+  () => import('../../../services/combat-hp-service.js'),
 );
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -404,6 +408,84 @@ describeWithDb('beams, darts and one damage roll through the real routes (#2271)
       'beam 2 of 3',
       'beam 3 of 3',
     ]);
+  });
+
+  test('the beam of a dead creature goes back to a target that was named before it', async () => {
+    const fight = await seedFight(warlock(17), [{}, { hp: 1 }]);
+    setRngSeed(11);
+    const results = resultsOf(await blast(fight, fight.wolfIds, { d20: 12 }));
+    expect(results[0].strikes.map((strike: Json) => strike.strikeLabel)).toEqual([
+      'beam 1 of 4',
+      'beam 2 of 4',
+      'beam 4 of 4',
+    ]);
+    expect(results[1]).toMatchObject({ strikeLabel: 'beam 3 of 4', targetIsDead: true });
+    expect(await hpOf(fight.wolfIds[0])).toBe(200 - results[0].finalDamage);
+  });
+
+  test('when every named creature is down, the line says how many beams were not used', async () => {
+    const fight = await seedFight(warlock(17), [{ hp: 1 }, { hp: 1 }, {}]);
+    setRngSeed(11);
+    const targets = fight.wolfIds.slice(0, 2);
+    const results = resultsOf(await blast(fight, targets, { d20: 12 }));
+    const lines = linesOf(fight, targets, results);
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain('2 beams not used: no named target is left.');
+    expect(await dmFacts(fight)).toContain('2 beams not used: no named target is left.');
+  });
+
+  test('the result shows the first beam as the die, not the last one (the roll tray reads it)', async () => {
+    const fight = await seedFight(warlock(5), [{ ac: 13 }]);
+    setRngSeed(11);
+    const [result] = resultsOf(await blast(fight, fight.wolfIds, { d20: 2 }));
+    expect(result).toMatchObject({ d20: 2, totalAttackRoll: 2 + result.attackBonus });
+    expect(result.strikes[0]).toMatchObject({ d20: 2, hit: false });
+  });
+
+  test('a failure in the second beam leaves nothing behind, with an id and without one', async () => {
+    const fight = await seedFight(warlock(5), [{}]);
+    const applyDamage = CombatHPService.applyDamage.bind(CombatHPService);
+    for (const extra of [{}, { actionId: crypto.randomUUID() }]) {
+      let hits = 0;
+      const spy = spyOn(CombatHPService, 'applyDamage').mockImplementation((...args) => {
+        hits += 1;
+        if (hits === 2) throw new Error('the database went away');
+        return applyDamage(...args);
+      });
+      setRngSeed(11);
+      const answer = await blast(fight, fight.wolfIds, { d20: 12, ...extra });
+      spy.mockRestore();
+      expect(hits).toBe(2);
+      expect(answer.status).toBe(500);
+      expect(await hpOf(fight.wolfIds[0])).toBe(200);
+      const [row] = await realDb()
+        .select({ actionUsed: combatParticipants.actionUsed })
+        .from(combatParticipants)
+        .where(eq(combatParticipants.id, fight.heroId));
+      expect(row.actionUsed).toBe(false);
+    }
+    // The same cast can be made after it.
+    expect(resultsOf(await blast(fight, fight.wolfIds, { d20: 12 }))).toHaveLength(1);
+  });
+
+  test('two posts of one cast with the same id are one cast', async () => {
+    const fight = await seedFight(warlock(5), [{}]);
+    const actionId = crypto.randomUUID();
+    const answers = await Promise.all(
+      [1, 2].map(() => blast(fight, fight.wolfIds, { d20: 12, actionId })),
+    );
+    const [first, second] = answers.map((answer) => resultsOf(answer)[0]);
+    expect(second).toEqual(first);
+    expect(await hpOf(fight.wolfIds[0])).toBe(200 - first.finalDamage);
+  });
+
+  test('the caster is not a target of the beams', async () => {
+    const fight = await seedFight(warlock(5), [{}]);
+    await expectRefusal(
+      fight,
+      await blast(fight, [fight.wolfIds[0], fight.heroId]),
+      'it does not aim at its caster',
+    );
   });
 
   test('only the first beam has the advantage of a hidden caster', async () => {

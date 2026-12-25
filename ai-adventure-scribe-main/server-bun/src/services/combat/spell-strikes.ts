@@ -26,6 +26,12 @@ export const strikeShares = (count: number, targets: number): number[] =>
     (_, index) => Math.floor(count / targets) + (index < count % targets ? 1 : 0),
   );
 
+/** The target of each beam, in order: "goblin, goblin, wolf" for three beams at two creatures. */
+export const plannedStrikeTargets = (count: number, targetIds: readonly string[]): string[] =>
+  strikeShares(count, targetIds.length).flatMap((share, index) =>
+    Array.from({ length: share }, () => targetIds[index]),
+  );
+
 const counted = (count: number, name: string): string =>
   `${count} ${name}${count === 1 ? '' : 's'}`;
 
@@ -33,13 +39,26 @@ const counted = (count: number, name: string): string =>
 export const strikeShareLabel = (spell: Spell, count: number): string =>
   counted(count, spell.strikeName ?? 'strike');
 
+export const strikeLabel = (spell: Spell, number: number, count: number): string =>
+  `${spell.strikeName ?? 'strike'} ${number} of ${count}`;
+
+export const unusedStrikesNote = (spell: Spell, count: number): string =>
+  `${counted(count, spell.strikeName ?? 'strike')} not used: no named target is left.`;
+
 /** Why this cast cannot have these targets, or null. Asked before anything is spent. */
 export function strikeTargetsRefusal(
   spell: Spell,
   count: number,
   targetIds: readonly string[],
+  casterId: string,
 ): { reason: string; why: string } | null {
   if (!spell.attackType && !spell.strikesByLevel) return null;
+  if (targetIds.includes(casterId)) {
+    return {
+      reason: 'spell_targets_caster',
+      why: 'it does not aim at its caster, so name a target',
+    };
+  }
   const targets = new Set(targetIds).size;
   if (targets > count) {
     return {
@@ -60,18 +79,25 @@ export const isDown = (result: AttackResult | undefined): boolean =>
 
 /**
  * One target's result from its strikes, in order. The totals and the target's last state are on the
- * result itself, so a reader that knows nothing of strikes is still right about hit points.
+ * result itself, so a reader that knows nothing of strikes is still right about hit points. The die
+ * on it is the first strike's, which is the player's own (the roll tray shows it).
  */
 export function joinStrikes(strikes: AttackResult[]): AttackResult {
   if (strikes.length === 1) return strikes[0];
-  // The card shows each strike's own dice.
+  // The card shows each strike's own dice and label.
   const {
     damageRolls: _dice,
-    damageRollsNote: _note,
+    damageRollsNote: _diceNote,
+    strikeLabel: _label,
+    strikeIndex: _index,
+    strikeNote: _note,
     ...last
   } = Object.assign({}, ...strikes) as AttackResult;
+  const { d20, d20Rolls, advantage, disadvantage, blessDie, totalAttackRoll } =
+    strikes[0] as AttackResult & { blessDie?: number };
   return {
     ...last,
+    ...{ d20, d20Rolls, advantage, disadvantage, blessDie, totalAttackRoll },
     hit: strikes.some((strike) => strike.hit),
     isCritical: strikes.some((strike) => strike.isCritical),
     damage: strikes.reduce((total, strike) => total + (strike.damage ?? 0), 0),

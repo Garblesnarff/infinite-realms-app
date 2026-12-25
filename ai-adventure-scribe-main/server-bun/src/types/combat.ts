@@ -726,6 +726,8 @@ export interface AttackResult {
   round?: number;
   /** Engine-only transcript facts produced during this resolution. */
   transcriptLines?: string[];
+  /** What a class feature did on this hit or save, in one sentence each (#2261). */
+  featureLine?: string;
   /**
    * #709: the concentration check this hit forced on a concentrating target
    * (2014: CON save, DC max(10, half damage)). Present only when the target
@@ -740,6 +742,8 @@ export interface AttackResult {
   healing?: HealingOutcome;
   saveAbility?: string;
   saveRoll?: number;
+  /** The class features inside the save: "+3 Aura of Protection; advantage: Danger Sense" (#2261). */
+  saveFeatures?: string;
   saveDC?: number;
   saved?: boolean;
   autoHit?: boolean;
@@ -747,6 +751,10 @@ export interface AttackResult {
   strikes?: AttackResult[];
   /** Which strike this is: "beam 2 of 3", or "2 darts" when several creatures share them. */
   strikeLabel?: string;
+  /** The strike's place in the cast, from 1. A result that holds several has none. */
+  strikeIndex?: number;
+  /** Beams that had no target left: "1 beam not used: no named target is left." */
+  strikeNote?: string;
 }
 
 /**
@@ -1148,6 +1156,8 @@ export interface DamageResult {
   rageEnded?: boolean;
   /** #1635: present when Relentless Endurance dropped the target to 1 HP instead of 0. */
   relentlessEnduranceLine?: string;
+  /** #2261: what Dark One's Blessing gave the source, when this damage brought the target to 0. */
+  darkOnesBlessingLine?: string;
   /** The target's hit point maximum when the hit landed (the number `overflow` is judged against). */
   hpMaximum?: number;
   deathSaveFailuresAdded: number;

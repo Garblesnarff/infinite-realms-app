@@ -12,10 +12,12 @@
 import { and, desc, eq, or, sql } from 'drizzle-orm';
 
 import { BLESS_SPELL_ID, BLESS_SPELL_NAME } from './bless-rider.js';
+import { auraOfProtectionForCharacter } from './hero-save-features.js';
 import { HEX_SPELL_NAME } from './hex-rider.js';
 import { db } from '../../../../db/client';
 import { characterConcentration, characterStats } from '../../../../db/schema/index';
 import { abilityModifier } from '../../../../shared/ability-modifier.js';
+import { auraOfProtectionWords } from '../../../../shared/class-roll-features.js';
 import { hideCheckTargetNumbers } from '../../../../shared/show-target-numbers.js';
 import { rollD20 } from '../../lib/dice.js';
 
@@ -171,8 +173,10 @@ export function describeConcentrationMaintained(
   total: number,
   dc: number,
   showTargetNumbers = true,
+  auraBonus = 0,
 ): string {
-  const line = `${name} maintains concentration on ${spellName} (CON save ${total} vs DC ${dc}).`;
+  const aura = auraBonus > 0 ? ` with ${auraOfProtectionWords(auraBonus)}` : '';
+  const line = `${name} maintains concentration on ${spellName} (CON save ${total}${aura} vs DC ${dc}).`;
   return showTargetNumbers ? line : hideCheckTargetNumbers(line);
 }
 
@@ -183,8 +187,10 @@ export interface ConcentrationCheckResult {
   saveTriggered: boolean;
   dc?: number;
   roll?: number;
-  /** d20 + CON modifier. */
+  /** d20 + CON modifier + Aura of Protection. */
   total?: number;
+  /** What Aura of Protection added, when it did (#2261). */
+  auraBonus?: number;
   success?: boolean;
   dropped?: boolean;
   droppedSpell?: string;
@@ -227,7 +233,8 @@ export async function checkConcentrationOnDamage(
 
   const dc = concentrationSaveDc(damage);
   const roll = (opts.rollD20Fn ?? rollD20)();
-  const total = roll + (await constitutionModifier(characterId));
+  const auraBonus = await auraOfProtectionForCharacter(characterId);
+  const total = roll + (await constitutionModifier(characterId)) + auraBonus;
   const success = total >= dc;
   let droppedSpell: string | undefined;
   if (!success) {
@@ -239,6 +246,7 @@ export async function checkConcentrationOnDamage(
     dc,
     roll,
     total,
+    ...(auraBonus > 0 ? { auraBonus } : {}),
     success,
     dropped: !success,
     droppedSpell,

@@ -77,7 +77,10 @@ mock.module('../../../services/combat/combat-turn-flags.js', () => ({
   markLightAttack: async () => {},
   readLightAttackMark: async () => null,
 }));
-mock.module('../../../../../db/client', () => ({ db: {} }));
+mock.module('../../../../../db/client', () => ({
+  db: {},
+  withNpcActionTransaction: async (_id: string, work: () => Promise<unknown>) => work(),
+}));
 mock.module('../../../lib/env.js', () => ({
   env: { WORKOS_CLIENT_ID: 'test-client', NODE_ENV: 'test' },
 }));

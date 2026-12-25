@@ -51,8 +51,10 @@ export function publishEngineRollOutcome(rollId: string | undefined, result: unk
     };
   } else {
     const candidates = Array.isArray(value.results) ? value.results : [value];
-    if (candidates.length !== 1) return;
-    const match = candidates[0];
+    const first = candidates[0] as { strikes?: unknown[]; strikeLabel?: string } | null | undefined;
+    // The player's die is the first beam at the first target; the engine rolled the others (#2271).
+    if (candidates.length !== 1 && !first?.strikes && !first?.strikeLabel) return;
+    const match = first?.strikes?.[0] ?? first;
     if (!match || typeof match !== 'object') return;
     const attack = match as Record<string, unknown>;
     if (

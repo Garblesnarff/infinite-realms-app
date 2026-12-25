@@ -6,7 +6,11 @@ export async function rollCombatSavingThrow(
   participantId: string,
   ability: string,
   disadvantage = false,
+  advantage = false,
 ): Promise<number> {
   const strength = ability === 'str' || ability === 'strength';
-  return rollD20(strength && (await isRaging(encounterId, participantId)), disadvantage);
+  return rollD20(
+    advantage || (strength && (await isRaging(encounterId, participantId))),
+    disadvantage,
+  );
 }

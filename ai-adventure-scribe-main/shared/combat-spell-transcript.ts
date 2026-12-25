@@ -102,7 +102,10 @@ function formatSpellPart(
     engineLine: string,
     parts: Pick<EngineResultCard, 'badge' | 'math' | 'effect'> & { title?: string },
   ): EngineTranscriptPart => {
-    const line = result.metamagicLine ? `${engineLine} ${result.metamagicLine}` : engineLine;
+    const extra = [result.metamagicLine, result.featureLine, result.strikeNote]
+      .filter(Boolean)
+      .join(' ');
+    const line = extra ? `${engineLine} ${extra}` : engineLine;
     const status = hp ? terminalStatus(result) : trailer.trim() || undefined;
     const { title, ...rest } = parts;
     // A self-targeted cast does not name the same character twice in the title
@@ -115,7 +118,7 @@ function formatSpellPart(
       line,
       card: {
         kind: 'spell',
-        ...(result.metamagicLine ? { detail: result.metamagicLine } : {}),
+        ...(extra ? { detail: extra } : {}),
         side,
         line,
         title: title ?? defaultTitle,
@@ -148,9 +151,10 @@ function formatSpellPart(
   }
   if (result.saveAbility && isFiniteNumber(result.saveRoll) && isFiniteNumber(result.saveDC)) {
     const outcome = result.saved ? 'PASS' : 'FAIL';
-    return card(
+    const why = result.saveFeatures ? ` (${result.saveFeatures})` : '';
+    const part = card(
       `⚙️ Engine: ${castClause} — ${displaySaveAbility(result.saveAbility)} ` +
-        `save ${result.saveRoll} vs DC ${result.saveDC} — ${outcome}.${damage ? ` ${damage}` : ''}${trailer}`,
+        `save ${result.saveRoll} vs DC ${result.saveDC} — ${outcome}${why}.${damage ? ` ${damage}` : ''}${trailer}`,
       {
         badge: engineBadge(result.saved ? 'target-saved' : 'target-failed', side),
         math: {
@@ -162,6 +166,9 @@ function formatSpellPart(
         effect,
       },
     );
+    return result.saveFeatures
+      ? { ...part, card: { ...part.card, detail: result.saveFeatures } }
+      : part;
   }
   if (
     isFiniteNumber(result.d20) &&

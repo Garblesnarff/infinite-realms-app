@@ -82,6 +82,10 @@ const LEVEL = [
   at(`(?:(?:at|as|with|using) )?${A}${NTH_LEVEL}(?: spell)?(?: slot)?`),
   at(`(?:at )?level ${N}`),
 ];
+const SLOT_AT_END = new RegExp(
+  `,? (?:(?:at|as|with|using) ${A}${NTH_LEVEL}(?: spell)?(?: slot)?|(?:at )?level ${N})$`,
+  'i',
+);
 const NAME = "([^,]{1,60}?)(?= (?:as|at|with|for|using|level)(?![\\w'-])|$) ?";
 const HEALED = new RegExp(`^${NAME}`, 'i');
 const ON = new RegExp(`^on ${NAME}`, 'i');
@@ -127,6 +131,20 @@ function named(name: string, { digest }: Board): DigestEntity | null {
 
 const isKnownMove = (move: RegExpExecArray | null, board: Board): boolean =>
   !!move && (!move[1] || !!named(move[1], board));
+
+/** "step back", "I run to Bram": the hero moves, and nothing else is said. */
+export const isPlainMove = (words: string): boolean => {
+  const move = MOVE.exec(words);
+  return !!move && !move[1];
+};
+
+/** "... with a 2nd-level slot" at the end of a cast: the level, and the words before it. */
+export function readSlotAtEnd(words: string): { rest: string; slotLevel: number | null } {
+  const slot = SLOT_AT_END.exec(words);
+  return slot
+    ? { rest: words.slice(0, slot.index), slotLevel: levelOf(slot[1] ?? slot[2]) }
+    : { rest: words, slotLevel: null };
+}
 
 /** The healing spell a clause declares, when the form explains every word of it. */
 function readHeal(clause: string, board: Board, mayOmitSubject: boolean): DeclaredHeal | null {

@@ -337,6 +337,11 @@ mock.module('../../../../services/combat/tactical-action-service.js', () => ({
   recordDmTacticalFact: async () => {},
   applyTacticalMapAction: async () => ({ applied: true }),
 }));
+// #2261: reads class levels from the database. This suite's heroes have no such feature.
+mock.module('../../../../services/combat/hero-save-features.js', () => ({
+  heroSaveFeatures: async () => ({ bonus: 0, advantage: false }),
+  auraOfProtectionForCharacter: async () => 0,
+}));
 mock.module('../../../../services/combat/tactical-combat-lifecycle.js', () => ({
   destroyTacticalCombatMap: async () => {},
   grantTacticalDash: async () => ({ applied: true }),

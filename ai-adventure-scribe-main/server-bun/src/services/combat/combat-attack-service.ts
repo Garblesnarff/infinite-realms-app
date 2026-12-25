@@ -108,16 +108,20 @@ import {
 import {
   isDown,
   joinStrikes,
+  plannedStrikeTargets,
   spellStrikeCount,
+  strikeLabel,
   strikeShareLabel,
   strikeShares,
   strikeTargetsRefusal,
+  unusedStrikesNote,
 } from './spell-strikes.js';
 import { spellTurnRefusal } from './spell-turn-rule.js';
 import { markSpellThisTurn, readSpellsThisTurn } from './spell-turn-store.js';
 import { loadActiveTacticalMap } from './tactical-map-store.js';
 import { UNARMED_STRIKE } from './weapon-catalog.js';
 import { abilityModifier } from '../../../../shared/ability-modifier';
+import { POTENT_CANTRIP, hasPotentCantrip } from '../../../../shared/class-damage-features';
 import {
   greatWeaponFightingApplies,
   rerollGreatWeaponFace,
@@ -406,6 +410,7 @@ export async function checkTargetConcentrationAfterHit(input: {
         concentration.total,
         concentration.dc,
         !input.sessionId || (await showTargetNumbersForSession(input.sessionId)),
+        concentration.auraBonus,
       ),
     );
   }
@@ -1521,6 +1526,7 @@ export class CombatAttackService {
           round: attackRound,
           ...(concentration ? { concentration } : {}),
           ...(transcriptLines.length ? { transcriptLines } : {}),
+          ...(hpResult.darkOnesBlessingLine ? { featureLine: hpResult.darkOnesBlessingLine } : {}),
         };
         await markResolvedBarbarianAttack();
         await markLightAttackAction();
@@ -1806,7 +1812,7 @@ export class CombatAttackService {
     const spellModifier = this.abilityModifier(casterProfile.scores[spellAbility]);
     const spellAttackBonus = spellModifier + proficiencyBonus(casterProfile.level);
     const strikeCount = spellStrikeCount(spell, slotLevel, casterProfile.level);
-    const wrongTargets = strikeTargetsRefusal(spell, strikeCount, targetIds);
+    const wrongTargets = strikeTargetsRefusal(spell, strikeCount, targetIds, casterId);
     if (wrongTargets) {
       throw new BusinessLogicError(`Spell refused: ${spell.name}: ${wrongTargets.why}`, {
         reason: wrongTargets.reason,
@@ -2101,6 +2107,16 @@ export class CombatAttackService {
         slotLevel ?? undefined,
         casterProfile.level,
       );
+      // Lazy, as in prepareAttack: unit tests that mock the database never load it.
+      const cantripCasterId =
+        spell.level === 0 && spell.saveAbility ? casterData.participant.characterId : null;
+      const potentCantrip =
+        !!cantripCasterId &&
+        hasPotentCantrip(
+          await import('../character/subclass-level.js').then(({ subclassLevelOf }) =>
+            subclassLevelOf(cantripCasterId, 'Wizard', 'School of Evocation'),
+          ),
+        );
       const damageType = spell.damageType as DamageType | undefined;
       const effectiveSlotLevel = Math.max(spell.level, slotLevel || spell.level);
       const damageProfile = rawDamageDice ? parseSpellDamageNotation(rawDamageDice) : null;
@@ -2404,6 +2420,9 @@ export class CombatAttackService {
               ...attackResult,
               ...(concentration ? { concentration } : {}),
               ...(transcriptLines.length ? { transcriptLines } : {}),
+              ...(hpResult.darkOnesBlessingLine
+                ? { featureLine: hpResult.darkOnesBlessingLine }
+                : {}),
             };
           } catch (error) {
             logger.error({ msg: 'Failed to apply Magic Missile damage to HP', error });
@@ -2588,6 +2607,9 @@ export class CombatAttackService {
                 ...attackResult,
                 ...(concentration ? { concentration } : {}),
                 ...(transcriptLines.length ? { transcriptLines } : {}),
+                ...(hpResult.darkOnesBlessingLine
+                  ? { featureLine: hpResult.darkOnesBlessingLine }
+                  : {}),
               };
             } catch (error) {
               logger.error({ msg: 'Failed to apply spell attack damage to HP', error });
@@ -2618,10 +2640,16 @@ export class CombatAttackService {
           const proficient =
             targetProfile.savingThrowProficiencies.includes(ability) ||
             targetProfile.savingThrowProficiencies.includes(namedAbility);
+          const saveFeatures = targetParticipant.characterId
+            ? // Lazy, as in prepareAttack: unit tests that mock the database never load it.
+              await import('./hero-save-features.js').then(({ heroSaveFeatures }) =>
+                heroSaveFeatures(encounterId, targetId, ability),
+              )
+            : { bonus: 0, advantage: false };
           const saveBonus =
-            explicitBonus ??
-            this.abilityModifier(targetProfile.scores[ability]) +
-              (proficient ? proficiencyBonus(targetProfile.level) : 0);
+            (explicitBonus ??
+              this.abilityModifier(targetProfile.scores[ability]) +
+                (proficient ? proficiencyBonus(targetProfile.level) : 0)) + saveFeatures.bonus;
           // #902: the saving creature adds Bless's 1d4 when a live Bless covers it.
           const saveBlessDie = await this.blessDieFor(targetParticipant);
           const saveRoll =
@@ -2630,16 +2658,19 @@ export class CombatAttackService {
               targetId,
               ability,
               targetId === heightenedTargetId,
+              saveFeatures.advantage,
             )) +
             saveBonus +
             saveBlessDie;
           const savedSuccessfully = saveRoll >= saveDC;
 
+          const halfOnSave = spell.saveSuccess === 'half' || potentCantrip;
+
           if (damageProfile && damageType) {
             const damageCalc = calculateDamage({
               ...damageProfile,
               // A save that leaves no damage leaves nothing to roll again, and no point to pay.
-              ...(savedSuccessfully && spell.saveSuccess !== 'half' ? {} : oneDamageRoll),
+              ...(savedSuccessfully && !halfOnSave ? {} : oneDamageRoll),
               damageType,
               isCritical: false, // Spells with saves don't crit
               resistances: defenses.resistances,
@@ -2649,7 +2680,7 @@ export class CombatAttackService {
 
             // Half damage on successful save
             const finalDamage = savedSuccessfully
-              ? spell.saveSuccess === 'half'
+              ? halfOnSave
                 ? Math.floor(damageCalc.finalDamage / 2)
                 : 0
               : damageCalc.finalDamage;
@@ -2717,6 +2748,7 @@ export class CombatAttackService {
                 saveAbility: namedAbility,
                 saveRoll,
                 ...(saveBlessDie > 0 ? { blessDie: saveBlessDie } : {}),
+                ...(saveFeatures.words ? { saveFeatures: saveFeatures.words } : {}),
                 saveDC,
                 saved: savedSuccessfully,
               };
@@ -2739,10 +2771,17 @@ export class CombatAttackService {
               if (hpResult.relentlessEnduranceLine)
                 transcriptLines.push(hpResult.relentlessEnduranceLine);
               transcriptLines.push(...concentrationLines);
+              const featureLine = [
+                ...(potentCantrip && savedSuccessfully && finalDamage > 0
+                  ? [`Half damage on a save (${POTENT_CANTRIP}).`]
+                  : []),
+                ...(hpResult.darkOnesBlessingLine ? [hpResult.darkOnesBlessingLine] : []),
+              ].join(' ');
               return {
                 ...saveResult,
                 ...(concentration ? { concentration } : {}),
                 ...(transcriptLines.length ? { transcriptLines } : {}),
+                ...(featureLine ? { featureLine } : {}),
               };
             } catch (error) {
               logger.error({ msg: 'Failed to apply spell save damage to HP', error });
@@ -2758,45 +2797,53 @@ export class CombatAttackService {
         });
       };
 
-      /** Beams and darts, one after the other: each beam sees what the one before it did. */
-      const resolveStrikes = async (): Promise<AttackResult[]> => {
-        const strikeTargetIds = [...new Set(targetIds)];
-        const shares = strikeShares(strikeCount, strikeTargetIds.length);
+      /** Magic Missile: the darts strike together, so each target takes its share in one roll. */
+      const resolveDarts = async (): Promise<AttackResult[]> => {
+        const dartTargetIds = [...new Set(targetIds)];
+        const shares = strikeShares(strikeCount, dartTargetIds.length);
         const joined: AttackResult[] = [];
-        let fired = 0;
-        let spare = 0;
-        for (const [index, targetId] of strikeTargetIds.entries()) {
-          if (!spell.attackType) {
-            const result = await resolveOnTarget(targetId, { isFirst: true, darts: shares[index] });
-            if (!result) continue;
-            const isShared = strikeTargetIds.length > 1;
-            joined.push({
-              ...result,
-              ...(isShared ? { strikeLabel: strikeShareLabel(spell, shares[index]) } : {}),
-            });
-            continue;
-          }
-          // A beam is not spent on a creature that is down. It goes to the next target.
-          const strikes: AttackResult[] = [];
-          for (let left = shares[index] + spare; left > 0; left -= 1) {
-            if (strikes.length) await refreshTarget(targetId);
-            const result = await resolveOnTarget(targetId, { isFirst: fired === 0, darts: 1 });
-            fired += 1;
-            spare = left - 1;
-            if (!result) break;
-            strikes.push(
-              strikeCount > 1
-                ? {
-                    ...result,
-                    strikeLabel: `${spell.strikeName ?? 'strike'} ${fired} of ${strikeCount}`,
-                  }
-                : result,
-            );
-            if (isDown(result)) break;
-          }
-          if (strikes.length) joined.push(joinStrikes(strikes));
+        for (const [index, targetId] of dartTargetIds.entries()) {
+          const result = await resolveOnTarget(targetId, { isFirst: true, darts: shares[index] });
+          if (!result) continue;
+          joined.push(
+            dartTargetIds.length > 1
+              ? { ...result, strikeLabel: strikeShareLabel(spell, shares[index]) }
+              : result,
+          );
         }
         return joined;
+      };
+
+      /**
+       * One attack roll, or the beams of Eldritch Blast one after the other: each beam sees what the
+       * one before it did. A beam whose target is down goes to another named target that is not.
+       */
+      const resolveAttackRolls = async (): Promise<AttackResult[]> => {
+        const strikes = new Map([...new Set(targetIds)].map((id) => [id, [] as AttackResult[]]));
+        const planned = plannedStrikeTargets(strikeCount, [...strikes.keys()]);
+        const stands = (id: string): boolean => !isDown(strikes.get(id)?.at(-1));
+        for (const [index, plannedId] of planned.entries()) {
+          const targetId = [plannedId, ...planned.slice(index), ...planned].find(stands);
+          if (!targetId) {
+            const last = [...strikes.values()].flat().find((each) => each.strikeIndex === index);
+            if (last) last.strikeNote = unusedStrikesNote(spell, strikeCount - index);
+            break;
+          }
+          const own = strikes.get(targetId)!;
+          if (own.length) await refreshTarget(targetId);
+          const result = await resolveOnTarget(targetId, { isFirst: index === 0, darts: 1 });
+          if (!result) continue;
+          own.push(
+            strikeCount > 1
+              ? {
+                  ...result,
+                  strikeIndex: index + 1,
+                  strikeLabel: strikeLabel(spell, index + 1, strikeCount),
+                }
+              : result,
+          );
+        }
+        return [...strikes.values()].filter((own) => own.length).map(joinStrikes);
       };
       const refreshTarget = async (targetId: string): Promise<void> => {
         const fresh = (await getParticipantsWithStatsBatch([targetId], encounterId, userId)).get(
@@ -2805,9 +2852,10 @@ export class CombatAttackService {
         if (fresh) allParticipantDataMap.set(targetId, fresh);
       };
 
-      const resolutionResults =
-        spell.attackType || spell.strikesByLevel
-          ? await resolveStrikes()
+      const resolutionResults = spell.attackType
+        ? await resolveAttackRolls()
+        : spell.strikesByLevel
+          ? await resolveDarts()
           : await Promise.all(targetIds.map((targetId) => resolveOnTarget(targetId)));
       resolutionResults.forEach((res) => {
         if (res) results.push(res);
