@@ -8,7 +8,6 @@ import { describe, expect, it } from 'bun:test';
 
 import {
   divineSmiteDice,
-  divineSmiteLine,
   familyCountRule,
   fixedFeatureUses,
   limitedFeatureRule,
@@ -141,22 +140,13 @@ describe('limited feature counts (#1225)', () => {
 });
 
 describe('variable-cost features (#1233)', () => {
-  it('resolves Divine Smite from the slot level, and refuses without a valid one', () => {
-    expect(variableSpendRoute('Paladin', 'Divine Smite', { slotLevel: 1 })).toEqual({
-      kind: 'slot',
-      slotLevel: 1,
-    });
-    expect(variableSpendRoute('Paladin', 'Divine Smite', { slotLevel: 5 })).toEqual({
-      kind: 'slot',
-      slotLevel: 5,
-    });
-    expect(variableSpendRoute('Paladin', 'Divine Smite', {})).toEqual({
-      kind: 'refuse',
-      reason: 'Divine Smite spends a spell slot: send the slot level to spend (slotLevel 1-9).',
-    });
-    for (const slotLevel of [0, 10, 1.5, Number.NaN]) {
-      expect(variableSpendRoute('Paladin', 'Divine Smite', { slotLevel })).toMatchObject({
+  // #2261: this took a spell slot and added no damage. The hit pays for a Smite.
+  it('refuses Divine Smite on the sheet at every slot level', () => {
+    for (const slotLevel of [1, 5, 0, undefined]) {
+      expect(variableSpendRoute('Paladin', 'Divine Smite', { slotLevel })).toEqual({
         kind: 'refuse',
+        reason:
+          'Divine Smite is paid when you hit: in a fight, the game asks you after the hit. No spell slot was spent.',
       });
     }
   });
@@ -209,8 +199,5 @@ describe('variable-cost features (#1233)', () => {
     expect(divineSmiteDice(4)).toBe(5);
     expect(divineSmiteDice(5)).toBe(5);
     expect(divineSmiteDice(9)).toBe(5);
-    expect(divineSmiteLine(1)).toBe(
-      'Divine Smite: +2d8 radiant damage (3d8 against undead or fiends).',
-    );
   });
 });

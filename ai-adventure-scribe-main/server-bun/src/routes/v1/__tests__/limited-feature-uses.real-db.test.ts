@@ -19,7 +19,6 @@ import {
   characterSpellSlots,
   characters,
   classFeaturesLibrary,
-  dialogueHistory,
   featureUsageLog,
   gameSessions,
 } from '../../../../../db/schema/index';
@@ -112,7 +111,6 @@ describeWithDb('limited class features are counted, never unlimited (#1225)', ()
   let paladinId = '';
   // #1233: fresh characters per variable-cost test, so no test reads another's spent state.
   let paladin3Id = '';
-  let paladinDrainId = '';
   let sorcererQuickId = '';
   let sorcererConvertId = '';
   let sorcererCreateId = '';
@@ -262,13 +260,10 @@ describeWithDb('limited class features are counted, never unlimited (#1225)', ()
     paladinId = await create(
       body(campaignId, { name: 'Sir Hale', className: 'Paladin', level: 2, stats: STATS }),
     );
-    // #1233: a level-3 Paladin can Smite (#1229's refusal left the one-shot premade unable
-    // to), and each variable-cost test gets a fresh Sorcerer / Paladin of its own.
+    // #1233: a level-3 Paladin has a spell slot, and each variable-cost test gets a fresh
+    // Sorcerer of its own.
     paladin3Id = await create(
       body(campaignId, { name: 'Dame Brigid', className: 'Paladin', level: 3, stats: STATS }),
-    );
-    paladinDrainId = await create(
-      body(campaignId, { name: 'Ser Odo', className: 'Paladin', level: 3, stats: STATS }),
     );
     sorcererQuickId = await create(
       body(campaignId, { name: 'Fenn', className: 'Sorcerer', level: 3, stats: STATS }),
@@ -438,51 +433,24 @@ describeWithDb('limited class features are counted, never unlimited (#1225)', ()
     );
   });
 
-  test('a level-3 Paladin smites with a 1st-level slot: the slot is spent and the engine row carries +2d8', async () => {
+  // #2261: this took a spell slot and added no damage. The hit pays for a Smite.
+  test('the sheet refuses Divine Smite and takes no spell slot', async () => {
     const smite = await granted(paladin3Id, 'Divine Smite');
-    const spent = await postUse(paladin3Id, smite.featureId, { ...divineSmiteUseBody, sessionId });
-    expect(spent.status).toBe(200);
-    expect(spent.body.effect).toBe(
-      'Divine Smite: +2d8 radiant damage (3d8 against undead or fiends).',
+    const before = (await slotRow(paladin3Id, 1))?.usedSlots ?? 0;
+    const refused = await postUse(paladin3Id, smite.featureId, {
+      ...divineSmiteUseBody,
+      sessionId,
+    });
+    expect(refused.status).toBe(400);
+    expect(refused.body.message).toBe(
+      'Divine Smite is paid when you hit: in a fight, the game asks you after the hit. No spell slot was spent.',
     );
-    expect(spent.body.usesRemaining).toBe(2);
-    expect(await slotRow(paladin3Id, 1)).toMatchObject({ totalSlots: 3, usedSlots: 1 });
-    // The engine row is a persisted `system` line in the session's history.
-    const lines = await db
-      .select()
-      .from(dialogueHistory)
-      .where(
-        and(eq(dialogueHistory.sessionId, sessionId), eq(dialogueHistory.speakerType, 'system')),
-      );
-    expect(lines.some((line) => line.message.includes('+2d8 radiant damage'))).toBe(true);
-    // The spend is logged against the Smite row.
+    expect((await slotRow(paladin3Id, 1))?.usedSlots ?? 0).toBe(before);
     const logs = await db
       .select()
       .from(featureUsageLog)
-      .where(
-        and(
-          eq(featureUsageLog.characterId, paladin3Id),
-          eq(featureUsageLog.featureId, smite.featureId),
-        ),
-      );
-    expect(logs.length).toBe(1);
-  });
-
-  test('a Smite with no slots left is refused, naming the slot', async () => {
-    const smite = await granted(paladinDrainId, 'Divine Smite');
-    const first = await postUse(paladinDrainId, smite.featureId, divineSmiteUseBody);
-    expect(first.status).toBe(200);
-    // A level-3 Paladin holds 3 first-level slots; drain whatever the table grants.
-    const row = await slotRow(paladinDrainId, 1);
-    expect(row?.totalSlots).toBeGreaterThan(0);
-    const total = row?.totalSlots ?? 0;
-    for (let i = 1; i < total; i++) {
-      expect((await postUse(paladinDrainId, smite.featureId, divineSmiteUseBody)).status).toBe(200);
-    }
-    expect(await slotRow(paladinDrainId, 1)).toMatchObject({ totalSlots: total, usedSlots: total });
-    const refused = await postUse(paladinDrainId, smite.featureId, divineSmiteUseBody);
-    expect(refused.status).toBe(400);
-    expect(refused.body.message).toBe('No available level 1 spell slots');
+      .where(eq(featureUsageLog.characterId, paladin3Id));
+    expect(logs).toHaveLength(0);
   });
 
   // #2261: this spend took 2 points and changed no cast. The cast pays for Metamagic.
@@ -605,12 +573,6 @@ describeWithDb('limited class features are counted, never unlimited (#1225)', ()
     expect(unknown.status).toBe(400);
     expect(unknown.body.message).toBe(
       'Flexible Casting: Creating Spell Slots needs the slot level to create, as option "1" to "5".',
-    );
-    const smite = await granted(paladinDrainId, 'Divine Smite');
-    const noSlot = await postUse(paladinDrainId, smite.featureId, { option: 'quickened' });
-    expect(noSlot.status).toBe(400);
-    expect(noSlot.body.message).toBe(
-      'Divine Smite spends a spell slot: send the slot level to spend (slotLevel 1-9).',
     );
   });
 
