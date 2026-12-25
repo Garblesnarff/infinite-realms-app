@@ -1,0 +1,300 @@
+/**
+ * The choices a hero's levels give (#2232): which ones are owed, and taking one.
+ *
+ * The rules are in shared/level-up-choices.ts. This module reads the hero, asks them, and writes
+ * the result. The client's word is never enough: every choice is checked against the locked row.
+ *
+ * @module server/services/progression/level-choice-service
+ */
+import { and, eq, or, sql } from 'drizzle-orm';
+
+import {
+  heroInFight,
+  heroMaxHitPoints,
+  inMilestoneCampaign,
+  lockHeroForLevelChange,
+} from './level-change.js';
+import { countClassSpells, learnSpells, spellOffer } from './spell-choice.js';
+import { db } from '../../../../db/client';
+import {
+  characterLevelChoices,
+  characters,
+  characterStats,
+  characterSubclasses,
+} from '../../../../db/schema/index';
+import { transactionContext } from '../../../../db/transaction-context';
+import { hasSubclassFeatureChoice } from '../../../../shared/class-feature-choices';
+import {
+  abilityScoreIncreaseError,
+  abilityScoreLevels,
+  owedLevelChoices,
+  owesOtherListSpells,
+  SRD_SUBCLASSES,
+  type AbilityScoreIncreases,
+  type LevelChoice,
+  type LevelChoiceResult,
+  type LevelChoices,
+  type OwedLevelChoice,
+} from '../../../../shared/level-up-choices';
+import { findSrdClass } from '../../../../shared/srd-class-data';
+import { BusinessLogicError, NotFoundError } from '../../lib/errors.js';
+import { recomputeStoredArmorClass } from '../character/character-armor-class.js';
+import { parseClassLevels } from '../spell-slots/spell-slot-mechanics.js';
+import { SubclassService } from '../subclass-service.js';
+
+import type { Character } from '../../../../db/schema/index';
+
+type AbilityScoreChoice = Extract<LevelChoice, { kind: 'ability-score' }>;
+
+/**
+ * A hero made above level 1 has the ability score improvements of those levels in its starting
+ * scores (#2125), so they are recorded as done. Runs with the insert of the hero.
+ */
+export async function recordStartingAbilityScoreLevels(
+  tx: Pick<typeof db, 'insert'>,
+  character: Pick<Character, 'id' | 'class' | 'level' | 'classLevels'>,
+): Promise<void> {
+  const entries = parseClassLevels(character.classLevels);
+  const classLevels =
+    entries.length > 1 ? entries : [{ className: character.class, level: character.level }];
+  const rows = classLevels.flatMap((entry) => {
+    const className = findSrdClass(entry.className)?.name;
+    if (!className) return [];
+    return abilityScoreLevels(className)
+      .filter((level) => level <= entry.level)
+      .map((classLevel) => ({
+        characterId: character.id,
+        className,
+        classLevel,
+        kind: 'ability-score' as const,
+      }));
+  });
+  if (rows.length > 0) await tx.insert(characterLevelChoices).values(rows).onConflictDoNothing();
+}
+
+async function owedChoicesOf(character: Character): Promise<OwedLevelChoice[]> {
+  // A hero with two classes levels on the Advancement tab, which has no choices yet.
+  if (parseClassLevels(character.classLevels).length > 1) return [];
+  const className = findSrdClass(character.class)?.name;
+  if (!className) return [];
+  const [subclass] = await db
+    .select({ name: characterSubclasses.subclassName })
+    .from(characterSubclasses)
+    .where(eq(characterSubclasses.characterId, character.id))
+    .limit(1);
+  const done = await db
+    .select({ level: characterLevelChoices.classLevel })
+    .from(characterLevelChoices)
+    .where(
+      and(
+        eq(characterLevelChoices.characterId, character.id),
+        eq(characterLevelChoices.className, className),
+        eq(characterLevelChoices.kind, 'ability-score'),
+      ),
+    );
+  return owedLevelChoices({
+    className,
+    level: character.level,
+    hasSubclass: Boolean(subclass) || hasSubclassFeatureChoice(character.classFeatures),
+    abilityScoreLevelsDone: done.map((row) => row.level),
+    subclassName: subclass?.name,
+    spellsHeld: await countClassSpells(character, className),
+  });
+}
+
+export class LevelChoiceService {
+  /**
+   * What the owner's hero owes, lowest level first. With an ability score improvement owed, also
+   * the numbers the picker shows before the player confirms: the scores, and the hit points that
+   * +1 and +2 Constitution give.
+   */
+  static async listOwed(characterId: string, userId: string): Promise<LevelChoices> {
+    const [character] = await db
+      .select()
+      .from(characters)
+      .where(
+        and(
+          eq(characters.id, characterId),
+          or(eq(characters.userId, userId), eq(characters.ownerId, userId)),
+        ),
+      )
+      .limit(1);
+    if (!character) throw new NotFoundError('Character', characterId);
+    const owed = await owedChoicesOf(character);
+    const className = findSrdClass(character.class)?.name ?? '';
+    const owes = (kind: OwedLevelChoice['kind']): boolean =>
+      owed.some((entry) => entry.kind === kind);
+    return {
+      owed,
+      ...((await inMilestoneCampaign(character)) ? { milestone: true } : {}),
+      ...(owed.length > 0 && (await heroInFight(characterId)) ? { inCombat: true } : {}),
+      ...(owes('subclass') ? { subclass: await this.subclassOffer(character) } : {}),
+      ...(owes('ability-score')
+        ? { abilityScores: await this.abilityScoreNumbers(character) }
+        : {}),
+      ...(owes('cantrips') ? { cantrips: await spellOffer(character, className, 'cantrips') } : {}),
+      ...(owes('spells') ? { spells: await spellOffer(character, className, 'spells') } : {}),
+      ...(owesOtherListSpells(className, character.level, owed) ? { otherLists: true } : {}),
+    };
+  }
+
+  private static async subclassOffer(character: Character): Promise<LevelChoices['subclass']> {
+    const className = findSrdClass(character.class)?.name;
+    if (!className) return undefined;
+    const name = SRD_SUBCLASSES[className];
+    const features = await SubclassService.subclassFeaturesUpTo(className, name, character.level);
+    return {
+      name,
+      features: features.map((feature) => ({
+        name: feature.featureName,
+        level: feature.levelAcquired,
+        description: feature.description,
+      })),
+    };
+  }
+
+  private static async abilityScoreNumbers(
+    character: Character,
+  ): Promise<LevelChoices['abilityScores']> {
+    const [scores] = await db
+      .select({
+        strength: characterStats.strength,
+        dexterity: characterStats.dexterity,
+        constitution: characterStats.constitution,
+        intelligence: characterStats.intelligence,
+        wisdom: characterStats.wisdom,
+        charisma: characterStats.charisma,
+      })
+      .from(characterStats)
+      .where(eq(characterStats.characterId, character.id))
+      .limit(1);
+    if (!scores) return undefined;
+    const maxHitPointsAt = await heroMaxHitPoints(character);
+    const gain = (amount: number): number =>
+      maxHitPointsAt(character.level, scores.constitution + amount) -
+      maxHitPointsAt(character.level, scores.constitution);
+    return {
+      className: findSrdClass(character.class)?.name ?? '',
+      scores,
+      constitutionHitPoints: [gain(1), gain(2)],
+    };
+  }
+
+  /**
+   * Take one owed choice. One transaction with the hero row locked: a second press waits, then
+   * finds the choice no longer owed.
+   */
+  static async choose(
+    characterId: string,
+    userId: string,
+    choice: LevelChoice,
+  ): Promise<LevelChoiceResult> {
+    const afterCommit: Array<() => void> = [];
+    const result = await db.transaction(async (tx) =>
+      transactionContext.run({ database: tx, afterCommit }, async () => {
+        const character = await lockHeroForLevelChange(characterId, userId, {
+          inCombat: 'Make this choice after the fight ends',
+          multiclass: 'A hero with two classes cannot make this choice here yet',
+        });
+        const owed = await owedChoicesOf(character);
+        const entry = owed.find(
+          ({ kind, level }) => kind === choice.kind && level === choice.level,
+        );
+        if (!entry) {
+          throw new BusinessLogicError('This hero does not owe that choice', {
+            reason: 'not_owed',
+          });
+        }
+        let result: Omit<LevelChoiceResult, 'owed'> = { raised: {}, hitPointsGained: 0 };
+        if (choice.kind === 'subclass') {
+          result = await this.takeSubclass(character, userId, choice.subclassName);
+        } else if (choice.kind === 'ability-score') {
+          result = await this.raiseAbilityScores(character, choice);
+        } else {
+          const className = findSrdClass(character.class)?.name ?? '';
+          const count = 'count' in entry ? entry.count : 0;
+          await learnSpells(character, className, choice.kind, choice.spellIds, count);
+        }
+        // Read again: the subclass spells and the picks are on the hero row now.
+        const [changed] = await db
+          .select()
+          .from(characters)
+          .where(eq(characters.id, characterId))
+          .limit(1);
+        return { ...result, owed: await owedChoicesOf(changed) };
+      }),
+    );
+    for (const publish of afterCommit) publish();
+    return result;
+  }
+
+  private static async takeSubclass(
+    character: Character,
+    userId: string,
+    subclassName: string,
+  ): Promise<Omit<LevelChoiceResult, 'owed'>> {
+    const className = findSrdClass(character.class)?.name;
+    if (!className || SRD_SUBCLASSES[className] !== subclassName) {
+      throw new BusinessLogicError('This class cannot take that subclass here', {
+        reason: 'not_allowed',
+      });
+    }
+    const { hitPointsGained } = await SubclassService.setSubclass({
+      characterId: character.id,
+      className,
+      subclassName,
+      userId,
+    });
+    return { raised: {}, hitPointsGained };
+  }
+
+  private static async raiseAbilityScores(
+    character: Character,
+    { level, increases }: AbilityScoreChoice,
+  ): Promise<Omit<LevelChoiceResult, 'owed'>> {
+    const className = findSrdClass(character.class)?.name;
+    const [stats] = await db
+      .select()
+      .from(characterStats)
+      .where(eq(characterStats.characterId, character.id))
+      .limit(1)
+      .for('update');
+    if (!stats || !className) {
+      throw new BusinessLogicError('Character has no stats', { reason: 'no_stats' });
+    }
+    const refusal = abilityScoreIncreaseError(stats, increases);
+    if (refusal) throw new BusinessLogicError(refusal, { reason: 'not_allowed' });
+
+    const raised = Object.fromEntries(
+      Object.entries(increases).map(([ability, amount]) => [
+        ability,
+        stats[ability as keyof AbilityScoreIncreases] + amount,
+      ]),
+    ) as AbilityScoreIncreases;
+    // A higher Constitution modifier counts for every level the hero has. The difference is added
+    // to the stored maximum, so rolled hit points are kept.
+    const maxHitPointsAt = await heroMaxHitPoints(character);
+    const gained =
+      maxHitPointsAt(character.level, raised.constitution ?? stats.constitution) -
+      maxHitPointsAt(character.level, stats.constitution);
+
+    await db
+      .update(characterStats)
+      .set({
+        ...raised,
+        maxHitPoints: sql`${characterStats.maxHitPoints} + ${gained}`,
+        currentHitPoints: sql`case when ${characterStats.currentHitPoints} > 0 then ${characterStats.currentHitPoints} + ${gained} else ${characterStats.currentHitPoints} end`,
+        updatedAt: new Date(),
+      })
+      .where(eq(characterStats.characterId, character.id));
+    await db.insert(characterLevelChoices).values({
+      characterId: character.id,
+      className,
+      classLevel: level,
+      kind: 'ability-score',
+      choice: increases,
+    });
+    await recomputeStoredArmorClass(character.id, { heroChanged: true });
+    return { raised, hitPointsGained: gained };
+  }
+}

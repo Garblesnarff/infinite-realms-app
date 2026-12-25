@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import {
   burningHandsChipAoECast,
+  healingChipIntent,
   magicMissileChipIntent,
 } from '../../../../../shared/test-fixtures/spell-chip-casts';
 import {
@@ -148,6 +149,51 @@ describe('save, auto-hit and area spell chips commit to the engine (#1227)', () 
       magicMissileChipIntent(TACTICAL_MAP_WIZARD_ID, TARGET_ID),
     );
     expect(commits[0].body.origin).toBe('action_bar');
+  });
+
+  it('commits Cure Wounds on the party member of the chip, with no die and no card (#2271)', async () => {
+    const chip = {
+      type: 'spell',
+      label: 'Cast Cure Wounds',
+      spellId: 'cure-wounds',
+      targetIds: [TACTICAL_MAP_WIZARD_ID],
+      slotLevel: 1,
+    };
+    const calls = routeFetch(chip);
+
+    const { onSendText } = await press(chip);
+
+    expect(onSendText).not.toHaveBeenCalled();
+    expect(requestSpellTargetSave).not.toHaveBeenCalled();
+    const commits = calls.filter((call) => call.url.includes('/intent'));
+    expect(commits[0].body.intent).toEqual(
+      healingChipIntent(TACTICAL_MAP_WIZARD_ID, [TACTICAL_MAP_WIZARD_ID]),
+    );
+  });
+
+  it('commits Mass Healing Word once for the whole group, and the turn stays open (#2271)', async () => {
+    const chip = {
+      type: 'spell',
+      label: 'Cast Mass Healing Word: Bram, Adda',
+      spellId: 'mass-healing-word',
+      groupTargetIds: ['bram-1', TACTICAL_MAP_WIZARD_ID],
+      slotLevel: 3,
+    };
+    // No movement left: a cast that spent the Action would end the turn here.
+    const calls = routeFetch(chip, { map: null });
+
+    await press(chip);
+
+    const commits = calls.filter((call) => call.url.includes('/intent'));
+    expect(commits).toHaveLength(1);
+    expect(commits[0].body.intent).toEqual(
+      healingChipIntent(
+        TACTICAL_MAP_WIZARD_ID,
+        ['bram-1', TACTICAL_MAP_WIZARD_ID],
+        { id: 'mass-healing-word', name: 'Mass Healing Word' },
+        3,
+      ),
+    );
   });
 
   it("casts an upcast Burning Hands through the area route, aimed at the chip target's cell", async () => {

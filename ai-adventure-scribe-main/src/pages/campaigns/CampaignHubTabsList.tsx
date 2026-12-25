@@ -42,9 +42,14 @@ export const CAMPAIGN_HUB_TABS = new Set<string>(
 
 export const CampaignHubTabsList: React.FC = () => {
   return (
-    <TabsList className="grid w-full grid-cols-5 bg-muted backdrop-blur-sm border border-white/20 rounded-2xl p-1 mb-4">
+    // #2083: five labels do not fit one phone row (they lay on each other), so two rows there.
+    <TabsList className="grid h-auto w-full grid-cols-3 sm:grid-cols-5 bg-muted backdrop-blur-sm border border-white/20 rounded-2xl p-1 mb-4">
       {CAMPAIGN_HUB_TAB_ITEMS.map((tab) => (
-        <TabsTrigger key={tab.value} value={tab.value} className={tab.className}>
+        <TabsTrigger
+          key={tab.value}
+          value={tab.value}
+          className={`min-h-11 sm:min-h-0 ${tab.className}`}
+        >
           {tab.label}
         </TabsTrigger>
       ))}

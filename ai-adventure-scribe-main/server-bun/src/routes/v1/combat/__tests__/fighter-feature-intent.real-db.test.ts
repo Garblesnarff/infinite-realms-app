@@ -30,6 +30,7 @@ import {
   fighterFeatureChipIntentBody,
 } from '../../../../../../shared/test-fixtures/fighter-feature-intent';
 import {
+  betweenFights,
   closeRealDb,
   describeWithDb,
   hasRealDb,
@@ -707,7 +708,7 @@ describeWithDb('Fighter feature More-menu bodies resolve through the real route 
   test('a short rest restores both More-menu features', async () => {
     await setFeatureUses(secondWindId, 0);
     await setFeatureUses(actionSurgeId, 0);
-    await RestService.takeShortRest(characterId, userId, 0);
+    await betweenFights(characterId, () => RestService.takeShortRest(characterId, userId, 0));
     const rows = await db
       .select({ id: characterFeatures.featureId, uses: characterFeatures.usesRemaining })
       .from(characterFeatures)
@@ -1010,7 +1011,9 @@ describeWithDb('Fighter feature More-menu bodies resolve through the real route 
   });
 
   test('#1187: a level-17 sheet with only the level-2 row rests to two uses and spends one', async () => {
-    await RestService.takeShortRest(oneRowL17Hero.characterId, userId, 0);
+    await betweenFights(oneRowL17Hero.characterId, () =>
+      RestService.takeShortRest(oneRowL17Hero.characterId, userId, 0),
+    );
     const [refilled] = await db
       .select({ usesRemaining: characterFeatures.usesRemaining })
       .from(characterFeatures)

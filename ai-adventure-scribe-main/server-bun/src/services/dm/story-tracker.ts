@@ -458,6 +458,8 @@ export function trackerDirectiveText(input: {
   pacing?: { turns: number; budget: number; clockName: string | null } | null;
   /** #1091: an encounter is active; the climax and pacing lines wait. */
   inCombat?: boolean;
+  /** #2179: clocks that have not moved for some player turns. Quiet in combat and climax. */
+  stalled?: Array<{ name: string; turns: number }>;
 }): string | null {
   const lines: string[] = [];
   const phase = input.phase;
@@ -570,6 +572,15 @@ export function trackerDirectiveText(input: {
         `toward the climax: advance ${clockRef} and bring in the final beat.`,
     );
   }
+  if (!phase && input.inCombat !== true) {
+    for (const clock of input.stalled ?? []) {
+      lines.push(
+        `The ${clock.name} Clock has not moved for ${clock.turns} player turns. If a tick event ` +
+          'the campaign names has happened since it last moved, send it in tracker_changes now. ' +
+          'Move it at most one step in one reply, and only for a tick event the campaign names.',
+      );
+    }
+  }
   if (lines.length === 0) return null;
   return (
     '<story_clock>\n' +
@@ -622,6 +633,8 @@ export function mergeStoredTrackers(
 interface TrackerState {
   definitions: ClockDefinition[];
   trackers: Array<{ name: string; value: number; limit: number }>;
+  /** #2179: when each stored clock last moved; not part of `trackers`, which the player sees. */
+  movedAt: Array<{ name: string; updatedAt: Date }>;
   phase: TrackerPhaseState | null;
   campaignLength: string | null;
   starterCampaignId: string | null;
@@ -640,6 +653,44 @@ interface TrackerState {
    * envelope read does not, and non-one-shots never pay for the COUNT.
    */
   playerTurns: number;
+}
+
+/**
+ * #2179: player turns a clock may stand still before the directive says so.
+ * A clock moves only by the DM's tracker_changes; Twelve Bells stayed at 0/6
+ * for 20 turns.
+ */
+const STALLED_CLOCK_TURNS = 4;
+
+/** #2179: typed player turns since each defined clock last moved, on the server clock. */
+async function loadStalledClocks(
+  sessionId: string,
+  definitions: ClockDefinition[],
+  trackers: TrackerState['trackers'],
+  movedAt: TrackerState['movedAt'],
+): Promise<Array<{ name: string; turns: number }>> {
+  if (definitions.length === 0) return [];
+  const { db } = await import('../../../../db/client');
+  const { and, eq } = await import('drizzle-orm');
+  const { dialogueHistory } = await import('../../../../db/schema/index');
+  const rows = await db
+    .select({ createdAt: dialogueHistory.createdAt })
+    .from(dialogueHistory)
+    .where(
+      and(
+        eq(dialogueHistory.sessionId, sessionId),
+        eq(dialogueHistory.speakerType, 'player'),
+        sql`coalesce(${dialogueHistory.context}->>'intent', '') <> 'dice_roll'`,
+      ),
+    );
+  return definitions.flatMap((definition) => {
+    const sameClock = (row: { name: string }): boolean =>
+      normalizeClockName(row.name) === normalizeClockName(definition.name);
+    if ((trackers.find(sameClock)?.value ?? 0) >= definition.limit) return [];
+    const moved = movedAt.find(sameClock);
+    const turns = rows.filter((turn) => !moved || turn.createdAt! > moved.updatedAt).length;
+    return turns >= STALLED_CLOCK_TURNS ? [{ name: definition.name, turns }] : [];
+  });
 }
 
 /** The session's clock definitions, stored trackers and phase — owner-scoped. */
@@ -682,11 +733,12 @@ async function loadTrackerState(
       );
     definitions = parseClockDefinitions(rows);
   }
-  const trackers = await db
+  const trackerRows = await db
     .select({
       name: sessionTrackers.name,
       value: sessionTrackers.value,
       limit: sessionTrackers.limit,
+      updatedAt: sessionTrackers.updatedAt,
     })
     .from(sessionTrackers)
     .where(eq(sessionTrackers.sessionId, sessionId));
@@ -713,7 +765,8 @@ async function loadTrackerState(
   }
   return {
     definitions,
-    trackers,
+    trackers: trackerRows.map(({ name, value, limit }) => ({ name, value, limit })),
+    movedAt: trackerRows,
     phase: stored?.phase === 'climax' ? stored : null,
     campaignLength: session.campaignLength,
     starterCampaignId: session.starterCampaignId,
@@ -770,8 +823,16 @@ export async function loadStoryTrackerDirective(input: {
     });
     const budget = pacingBudgetFor(state.campaignLength);
     const pacing = budget !== null ? { turns: state.playerTurns, budget } : null;
+    let stalled = state.phase
+      ? []
+      : await loadStalledClocks(
+          input.sessionId,
+          state.definitions,
+          state.trackers,
+          state.movedAt,
+        ).catch(() => []);
     let inCombat = false;
-    if (state.campaignLength === 'one-shot') {
+    if (state.campaignLength === 'one-shot' || stalled.length > 0) {
       try {
         const { CombatEncounterService } = await import('../combat/combat-encounter-service.js');
         const encounter = await CombatEncounterService.getActiveEncounter(
@@ -781,6 +842,8 @@ export async function loadStoryTrackerDirective(input: {
         inCombat = !!encounter;
       } catch {
         inCombat = false;
+        // #2179: a fight that cannot be ruled out gets no "move the clock" line.
+        stalled = [];
       }
     }
     const text = trackerDirectiveText({
@@ -789,6 +852,7 @@ export async function loadStoryTrackerDirective(input: {
       campaignLength: state.campaignLength,
       pacing: pacing ? { ...pacing, clockName: state.definitions[0]?.name ?? null } : null,
       inCombat,
+      stalled,
     });
     // #1170: one grep-able line per pacing event, with the typed-turn
     // number, so the budget's course can be counted from prod logs. The
@@ -1138,12 +1202,21 @@ export async function applyStoryTrackers(input: {
       // and the crossing math.
       const rawValue = change.set !== undefined ? change.set : current + (change.delta ?? 0);
       const value = Math.min(Math.max(rawValue, 0), definition.limit);
+      // #2179: `updatedAt` is when the clock last moved. A change that moves
+      // nothing keeps it; a first row that moved nothing reads as never moved.
+      const moved = value !== current;
       await tx
         .insert(sessionTrackers)
-        .values({ sessionId, name: definition.name, value, limit: definition.limit })
+        .values({
+          sessionId,
+          name: definition.name,
+          value,
+          limit: definition.limit,
+          updatedAt: moved ? new Date() : new Date(0),
+        })
         .onConflictDoUpdate({
           target: [sessionTrackers.sessionId, sessionTrackers.name],
-          set: { value, limit: definition.limit, updatedAt: new Date() },
+          set: { value, limit: definition.limit, ...(moved ? { updatedAt: new Date() } : {}) },
         });
       appliedChanges += 1;
       const crossed = value >= definition.limit && current < definition.limit;

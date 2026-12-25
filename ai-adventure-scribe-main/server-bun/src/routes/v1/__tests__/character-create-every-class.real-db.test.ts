@@ -528,6 +528,176 @@ describeWithDb('character create every class (#388)', () => {
         ]);
       }
     });
+
+    /**
+     * Migration 0050: Academy premades at level 3, Jersey Devil premades at level 5. The rows
+     * here are the ones the tests above left (seeds, then 0049). The Oathbound comes from its
+     * own seed. The other five Academy rows were seeded outside this repository, so they are
+     * written from the fixture with the level-1 values they had before.
+     */
+    describe('migration 0050', () => {
+      const ACADEMY = 'academy-of-arcane-gastronomy';
+      const stepTwo = JSON.parse(
+        readFileSync(
+          new URL(
+            '../../../../../shared/test-fixtures/premade-levels-2083-step2.json',
+            import.meta.url,
+          ),
+          'utf8',
+        ),
+      ) as Array<{ template: Record<string, any>; payload: Record<string, any> }>;
+      const migration0050 = (): string =>
+        sqlFile('db/migrations/0050_premade_levels_academy_jersey_2083.sql');
+      const BEFORE: Record<string, { level: number; subclass: string | null }> = {
+        'the-sous-chef': { level: 1, subclass: 'Draconic Bloodline' },
+      };
+
+      // Hand-worked 2014 values: HP = die + CON, then (die/2 + 1 + CON) per further level.
+      // Hill Dwarf and Draconic Bloodline add 1 HP per level.
+      const AFTER: Record<string, { hp: number; ac: number; slots: Record<number, number> }> = {
+        'the-apprentice': { hp: 17, ac: 11, slots: { 1: 4, 2: 2 } },
+        'the-gourmand': { hp: 34, ac: 18, slots: {} },
+        'the-herbalist': { hp: 21, ac: 14, slots: { 1: 4, 2: 2 } },
+        'the-kitchen-hand': { hp: 21, ac: 14, slots: {} },
+        'the-oathbound': { hp: 28, ac: 18, slots: { 1: 3 } },
+        'the-sous-chef': { hp: 23, ac: 14, slots: { 1: 4, 2: 2 } },
+        'the-tracker': { hp: 44, ac: 16, slots: { 1: 4, 2: 2 } },
+        'the-circuit-preacher': { hp: 38, ac: 18, slots: { 1: 4, 2: 3, 3: 2 } },
+        'the-almanac-keeper': { hp: 32, ac: 12, slots: { 1: 4, 2: 3, 3: 2 } },
+        'the-moonshiner': { hp: 38, ac: 16, slots: {} },
+        'the-furnace-born': { hp: 49, ac: 18, slots: {} },
+      };
+
+      const readStepTwoRows = async (): Promise<Record<string, any>[]> =>
+        (
+          await client.query(
+            'SELECT * FROM starter_character_templates WHERE starter_campaign_id = ANY($1)',
+            [[ACADEMY, 'curse-of-the-jersey-devil']],
+          )
+        ).rows;
+      const levels = async (): Promise<number[]> =>
+        (await readStepTwoRows()).map((row) => row.level).sort();
+      const untouched = [1, 1, 1, 1, 1, 1, 4, 4, 4, 4, 4];
+
+      beforeAll(async () => {
+        const inserted = await client.query(
+          `INSERT INTO starter_campaigns
+             (id, slug, title, genre, tone, difficulty, premise, is_complete, is_published)
+           VALUES ($1, $1, $1, ARRAY['test'], ARRAY['test'], 'medium', 'test', false, false)
+           ON CONFLICT (id) DO NOTHING`,
+          [ACADEMY],
+        );
+        if (inserted.rowCount) createdCampaigns.push(ACADEMY);
+        await client.query(
+          'DELETE FROM starter_character_templates WHERE starter_campaign_id = $1',
+          [ACADEMY],
+        );
+        await client.query(
+          sqlFile('supabase/migrations/20261011_seed_paladin_character_templates.sql'),
+        );
+        for (const { template } of stepTwo) {
+          if (template.starter_campaign_id !== ACADEMY) continue;
+          if (template.template_key === 'the-oathbound') continue;
+          const row = {
+            ...template,
+            ...(BEFORE[template.template_key] ?? { level: 1, subclass: null }),
+            spells: null,
+          };
+          const columns = Object.keys(row).join(', ');
+          await client.query(
+            `INSERT INTO starter_character_templates (${columns})
+             SELECT ${columns}
+             FROM jsonb_populate_record(NULL::starter_character_templates, $1::jsonb)`,
+            [JSON.stringify(row)],
+          );
+        }
+      });
+
+      afterAll(async () => {
+        await client.query(
+          'DELETE FROM starter_character_templates WHERE starter_campaign_id = $1',
+          [ACADEMY],
+        );
+      });
+
+      it('stops without a partial write when a row is missing under its key', async () => {
+        const rename =
+          'UPDATE starter_character_templates SET template_key = $2 WHERE template_key = $1';
+        await client.query(rename, ['the-herbalist', 'herbalist-renamed']);
+        await expect(client.query(migration0050())).rejects.toThrow('#2083');
+        expect(await levels()).toEqual(untouched);
+        await client.query(rename, ['herbalist-renamed', 'the-herbalist']);
+      });
+
+      it('writes the fixture rows, the same on a second run', async () => {
+        for (let run = 0; run < 2; run += 1) {
+          await client.query(migration0050());
+          const rows = await readStepTwoRows();
+          expect(rows).toHaveLength(11);
+          for (const hero of stepTwo) {
+            const row = rows.find(
+              (entry) =>
+                entry.starter_campaign_id === hero.template.starter_campaign_id &&
+                entry.template_key === hero.template.template_key,
+            )!;
+            expect(withoutServerColumns(row)).toEqual(hero.template);
+          }
+        }
+      });
+
+      it('creates each of the eleven at its level through the real route', async () => {
+        const rows = await readStepTwoRows();
+        for (const { template, payload } of stepTwo) {
+          const key = template.template_key as string;
+          const expected = AFTER[key]!;
+          const level = template.starter_campaign_id === ACADEMY ? 3 : 5;
+          const [campaign] = await db
+            .insert(campaigns)
+            .values({ name: `2083 step 2 ${key}`, userId })
+            .returning({ id: campaigns.id });
+          const created = await request('/v1/characters', 'POST', {
+            ...payload,
+            campaign_id: campaign.id,
+            starter_template_id: rows.find(
+              (row) =>
+                row.template_key === key &&
+                row.starter_campaign_id === template.starter_campaign_id,
+            )!.id,
+          });
+          expect(created.status, `${key} ${await created.clone().text()}`).toBe(201);
+          const { id } = (await created.json()) as { id: string };
+          createdIds.push(id);
+
+          const [character] = await db.select().from(characters).where(eq(characters.id, id));
+          expect([key, character.level, character.origin]).toEqual([key, level, 'starter']);
+          expect([key, character.experiencePoints]).toEqual([key, level === 3 ? 900 : 6500]);
+          const [stats] = await db
+            .select()
+            .from(characterStats)
+            .where(eq(characterStats.characterId, id));
+          expect([key, stats.maxHitPoints, stats.armorClass]).toEqual([
+            key,
+            expected.hp,
+            expected.ac,
+          ]);
+          const slots = await db
+            .select()
+            .from(characterSpellSlots)
+            .where(eq(characterSpellSlots.characterId, id));
+          expect([
+            key,
+            Object.fromEntries(slots.map((slot: any) => [slot.spellLevel, slot.totalSlots])),
+          ]).toEqual([key, expected.slots]);
+          const [subclass] = await db
+            .select()
+            .from(characterSubclasses)
+            .where(eq(characterSubclasses.characterId, id));
+          expect([key, subclass?.subclassName]).toEqual([key, template.subclass]);
+          const extraAttack = level === 5 && ['Fighter', 'Ranger'].includes(template.class);
+          expect([key, attackActionSwings(character)]).toEqual([key, extraAttack ? 2 : 1]);
+        }
+      });
+    });
   });
 
   it('persists the actual Mobile writer body through create and reload (#1317)', async () => {

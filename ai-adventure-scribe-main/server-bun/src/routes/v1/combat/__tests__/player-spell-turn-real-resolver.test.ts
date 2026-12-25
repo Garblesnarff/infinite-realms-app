@@ -10,6 +10,7 @@ import { beforeAll, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { Elysia } from 'elysia';
 
 import { describeAttackRoll } from '../../../../../../shared/describe-attack-roll';
+import { buildNpcEngineMessage } from '../../../../../../shared/npc-engine-message';
 import {
   ACTION_BAR_CAST_INTENT,
   ACTION_BAR_ACTOR_ID,
@@ -114,6 +115,11 @@ const serverLog = (level: string) => (data: unknown, msg?: unknown) => {
 // The Hide and Rage marks live in the session row, which this harness does not model: nothing is hidden
 // or raging. The stub keeps every export the engine imports, so the module graph still links. (A spread
 // of the real module would load the database client, which needs DATABASE_URL.)
+mock.module('../../../../services/combat/spell-turn-store.js', () => ({
+  SPELL_TURN_KEY: 'spellsThisTurn',
+  readSpellsThisTurn: async () => ({ bonusAction: false, action: false }),
+  markSpellThisTurn: async () => {},
+}));
 mock.module('../../../../services/combat/combat-turn-flags.js', () => ({
   markHiddenAttacker: async () => {},
   isHiddenAttacker: async () => false,
@@ -145,9 +151,31 @@ mock.module('../../../../../../db/client', () => ({
   db: {},
 }));
 mock.module('../../../../services/combat/npc-engine-row.js', () => ({
-  writeNpcEngineRow: async () => [],
+  // #2160: the row's words come from the real builder; only the insert is stubbed.
+  writeNpcEngineRow: async (
+    state: { participants: never; encounter: { currentRound: number } },
+    intent: { type: string; actorId: string },
+    actionId: string,
+    result: unknown,
+  ) => {
+    const { text, context } = buildNpcEngineMessage(
+      state.participants,
+      state.encounter.currentRound,
+      intent,
+      result,
+    );
+    const kind = context.combatEngineBlocks[0].source;
+    return [{ id: `row-${actionId}`, text, kind, actionId, context }];
+  },
   writeNpcCapRow: async () => [],
   readNpcEngineResult: async () => undefined,
+}));
+// #2261: the proposal checks the option like the cast does, so Merlin knows Quickened Spell and can pay.
+const ledger = await import('../../../../services/combat/resource-ledger.js');
+mock.module('../../../../services/combat/resource-ledger.js', () => ({
+  ...ledger,
+  metamagicOptionsLedger: async () => ['quickened'],
+  sorceryPointsLedger: async () => ({ max: 3, remaining: 3 }),
 }));
 const order: string[] = [];
 let drainDropsMerlin = false;
@@ -308,6 +336,11 @@ mock.module('../../../../services/combat/data-access.js', () => ({
 mock.module('../../../../services/combat/tactical-action-service.js', () => ({
   recordDmTacticalFact: async () => {},
   applyTacticalMapAction: async () => ({ applied: true }),
+}));
+// #2261: reads class levels from the database. This suite's heroes have no such feature.
+mock.module('../../../../services/combat/hero-save-features.js', () => ({
+  heroSaveFeatures: async () => ({ bonus: 0, advantage: false }),
+  auraOfProtectionForCharacter: async () => 0,
 }));
 mock.module('../../../../services/combat/tactical-combat-lifecycle.js', () => ({
   destroyTacticalCombatMap: async () => {},
@@ -565,6 +598,16 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     body: init?.body ? JSON.parse(String(init.body)) : {},
     status: response.status,
   });
+  if (String(input).endsWith('/intent') && response.ok) {
+    const payload = (await response.clone().json()) as {
+      result?: { engineRows?: Array<{ kind: string; text: string }> };
+    };
+    savedLines.push(
+      ...(payload.result?.engineRows ?? []).flatMap((row) =>
+        row.kind === 'player' ? row.text : [],
+      ),
+    );
+  }
   return response;
 }) as typeof globalThis.fetch;
 
@@ -606,6 +649,8 @@ const resolveTurn = () =>
   });
 
 const intentExchanges = () => exchanges.filter((exchange) => exchange.url.endsWith('/intent'));
+/** #2160: the engine lines that the route saved and returned, which the player reads as rows. */
+const savedLines: string[] = [];
 
 const postIntent = (body: unknown) =>
   app.handle(
@@ -653,6 +698,7 @@ beforeEach(() => {
   clientWarnings.length = 0;
   narrationCalls.length = 0;
   exchanges.length = 0;
+  savedLines.length = 0;
   prompts.length = 0;
   setPlayerRollHost(null);
 });
@@ -676,7 +722,10 @@ describe('#918 D2-012: a tray-rolled Fire Bolt through the real resolver', () =>
     expect(intentExchanges().every((exchange) => exchange.status < 400)).toBe(true);
     expect(prompts).toHaveLength(1);
     expect(prompts[0]).toMatchObject({ kind: 'spell-attack', weaponName: 'Fire Bolt' });
-    expect(result.text).toMatch(
+    expect(result.text).not.toContain('cast Fire Bolt');
+    const castLines = savedLines.filter((line) => line.includes('cast Fire Bolt'));
+    expect(castLines).toHaveLength(1);
+    expect(castLines[0]).toMatch(
       /Merlin Swift cast Fire Bolt at Head Chef Balthazar — spell attack 14 \+ 5 = 19 vs AC 15 — HIT\. \d+ fire damage\./,
     );
     expect(damageCalls).toHaveLength(1);
@@ -688,7 +737,10 @@ describe('#918 D2-012: a tray-rolled Fire Bolt through the real resolver', () =>
     const result = await resolveTurn();
 
     expect(intentExchanges().every((exchange) => exchange.status < 400)).toBe(true);
-    expect(result.text).toContain(
+    expect(result.text).not.toContain('cast Fire Bolt');
+    const castLines = savedLines.filter((line) => line.includes('cast Fire Bolt'));
+    expect(castLines).toHaveLength(1);
+    expect(castLines[0]).toContain(
       'Merlin Swift cast Fire Bolt at Head Chef Balthazar — spell attack 4 + 5 = 9 vs AC 15 — MISS.',
     );
     expect(damageCalls).toHaveLength(0);
@@ -707,7 +759,10 @@ describe('#918 D2-012: a tray-rolled Fire Bolt through the real resolver', () =>
     const result = await resolveTurn();
 
     expect(intentExchanges().every((exchange) => exchange.status < 400)).toBe(true);
-    expect(result.text).toMatch(
+    expect(result.text).not.toContain('cast Fire Bolt');
+    const castLines = savedLines.filter((line) => line.includes('cast Fire Bolt'));
+    expect(castLines).toHaveLength(1);
+    expect(castLines[0]).toMatch(
       /Merlin Swift cast Fire Bolt at Head Chef Balthazar — spell attack \d+ \+ 5 = \d+ vs AC 15 — (HIT|MISS)\./,
     );
   }, 30_000);
@@ -822,7 +877,8 @@ describe('#918 D2-012: Fire Bolt as the combat-entry first action (full handler)
       entryConfirmed: true,
     });
 
-    const allText = JSON.stringify(returned);
+    const allText = savedLines.join('\n');
+    expect(JSON.stringify(returned)).not.toContain('cast Fire Bolt');
     expect(intentExchanges().every((exchange) => exchange.status < 400)).toBe(true);
     expect(allText).toMatch(/cast Fire Bolt at Head Chef Balthazar/);
     expect(allText).toMatch(/spell attack 14 \+ 5 = 19 vs AC 15 — HIT/);

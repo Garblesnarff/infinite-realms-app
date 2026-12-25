@@ -22,6 +22,7 @@ import {
 } from './fixtures/real-db.js';
 import {
   campaigns,
+  characterConcentration,
   characterStats,
   characters,
   combatEncounters,
@@ -31,6 +32,8 @@ import {
   inventoryItems,
   tacticalMaps,
 } from '../../../../db/schema/index';
+import { formatCombatEngineParts } from '../../../../shared/combat-outcome-transcript';
+import { engineCardDamageText } from '../../../../shared/engine-result-card';
 import { setRngSeed } from '../../lib/rng.js';
 import { describeResolvedAttack } from '../combat/attack-narration.js';
 // The engine modules reach the database client when they load, so they load only with a database.
@@ -306,6 +309,15 @@ describeWithDb('Sneak Attack and the hidden attacker (#1637)', () => {
       userId,
     );
 
+  /** The dice line the player reads on the card. */
+  const cardDice = (outcome: Awaited<ReturnType<typeof attack>>): string | null =>
+    engineCardDamageText(
+      formatCombatEngineParts(
+        { action_type: 'attack', actor_id: rogueId, target_ids: [orcId] },
+        outcome,
+      )[0].card,
+    );
+
   /**
    * Attacks until one hits. With `hidden`, the Hide mark is set before every try, because the
    * attack spends it. With `newRoundEachTry`, each try is its own round so the once-per-round
@@ -352,6 +364,15 @@ describeWithDb('Sneak Attack and the hidden attacker (#1637)', () => {
       dice: outcome.sneakAttackDice,
     });
     expect(parts.reduce((sum, part) => sum + (part.amount as number), 0)).toBe(outcome.finalDamage);
+    // #2134: the card's dice add up to the same total, and the rider's dice carry its name.
+    const rolls = outcome.damageRolls!;
+    expect(rolls.map((roll) => roll.source)).toEqual([undefined, 'Sneak Attack']);
+    expect(rolls[1].faces.reduce((sum, face) => sum + face, 0)).toBe(rider);
+    expect(
+      rolls
+        .flatMap((roll) => [...roll.faces, roll.modifier])
+        .reduce((sum, value) => sum + value, 0),
+    ).toBe(outcome.finalDamage);
     expect(outcome.transcriptLines?.join('\n')).toContain(
       `Sneak Attack: ${outcome.sneakAttackDice} piercing`,
     );
@@ -719,6 +740,114 @@ describeWithDb('Sneak Attack and the hidden attacker (#1637)', () => {
     }
   });
 
+  it('a resistant target shows the sum of weapon and rider halved one time (#2134)', async () => {
+    await db
+      .update(combatParticipants)
+      .set({ damageResistances: ['piercing'] })
+      .where(eq(combatParticipants.id, orcId));
+    try {
+      await markHiddenAttacker(encounterId, rogueId);
+      const outcome = await attack(await giveTurnToRogue(), { providedD20: 15 });
+      const [weapon, rider] = outcome.damageRolls!;
+      const raw = [...weapon.faces, weapon.modifier, ...rider.faces].reduce((a, b) => a + b, 0);
+      expect(outcome.finalDamage).toBe(Math.floor(raw / 2));
+      expect(weapon.changes).toBeUndefined();
+      expect(rider.changes).toEqual([`together ${raw}`, `halved to ${outcome.finalDamage}`]);
+    } finally {
+      await db
+        .update(combatParticipants)
+        .set({ damageResistances: [] })
+        .where(eq(combatParticipants.id, orcId));
+    }
+  });
+
+  /** Runs `body` while the Rogue concentrates on a Hex on the orc. */
+  const withHex = async (body: () => Promise<void>): Promise<void> => {
+    await db
+      .insert(characterConcentration)
+      .values({ characterId, spellName: 'Hex', targetParticipantId: orcId });
+    try {
+      await body();
+    } finally {
+      await db
+        .delete(characterConcentration)
+        .where(eq(characterConcentration.characterId, characterId));
+    }
+  };
+  const setRapierEquipped = (isEquipped: boolean) =>
+    db
+      .update(inventoryItems)
+      .set({ isEquipped })
+      .where(eq(inventoryItems.characterId, characterId));
+
+  it('shows the flat damage of an unarmed strike beside the Hex die (#2134)', async () => {
+    await setRapierEquipped(false);
+    try {
+      await withHex(async () => {
+        const outcome = await attack(await giveTurnToRogue(), { providedD20: 15 });
+        const [strike, hex] = outcome.damageRolls!;
+        expect(strike).toMatchObject({ source: 'Unarmed Strike', faces: [], modifier: 1 });
+        expect(hex).toMatchObject({ source: 'Hex', dice: '1d6' });
+        expect(strike.modifier + hex.faces[0]).toBe(outcome.finalDamage!);
+        expect(cardDice(outcome)).toBe(`Damage dice: Unarmed Strike 1 · Hex d6 ${hex.faces[0]}`);
+      });
+      const alone = await attack(await giveTurnToRogue(), { providedD20: 15 });
+      expect(alone.finalDamage).toBe(1);
+      expect(alone.damageRolls).toBeUndefined();
+    } finally {
+      await setRapierEquipped(true);
+    }
+  });
+
+  it('puts the limit of the whole hit apart from the last rider (#2134)', async () => {
+    // Only a hit on a player has the limit.
+    const setTarget = async (participantType: string, maxHp: number): Promise<void> => {
+      await db
+        .update(combatParticipants)
+        .set({ participantType, maxHp })
+        .where(eq(combatParticipants.id, orcId));
+      await db
+        .update(combatParticipantStatus)
+        .set({ maxHp, currentHp: maxHp })
+        .where(eq(combatParticipantStatus.participantId, orcId));
+    };
+    await setTarget('player', 5);
+    try {
+      await withHex(async () => {
+        await markHiddenAttacker(encounterId, rogueId);
+        const outcome = await attack(await giveTurnToRogue(), { providedD20: 15 });
+        const [weapon, sneak, hex] = outcome.damageRolls!;
+        const [w, s, h] = [weapon, sneak, hex].map((roll) => roll.faces[0]);
+        expect(outcome.finalDamage).toBeLessThan(w + 3 + s + h);
+        expect(cardDice(outcome)).toBe(
+          `Damage dice: d8 ${w} + 3 = ${w + 3} · Sneak Attack d6 ${s} · Hex d6 ${h} · Whole hit limited to ${outcome.finalDamage}`,
+        );
+      });
+    } finally {
+      await setTarget('monster', ORC_START_HP);
+    }
+  });
+
+  it('an immune target shows no damage dice, the rider included (#2134)', async () => {
+    await db
+      .update(combatParticipants)
+      .set({ damageImmunities: ['piercing'] })
+      .where(eq(combatParticipants.id, orcId));
+    try {
+      await markHiddenAttacker(encounterId, rogueId);
+      const outcome = await attack(await giveTurnToRogue(), { providedD20: 15 });
+      expect(outcome.hit).toBe(true);
+      expect(outcome.sneakAttackDice).toBe('1d6');
+      expect(outcome.finalDamage).toBe(0);
+      expect(outcome.damageRolls).toBeUndefined();
+    } finally {
+      await db
+        .update(combatParticipants)
+        .set({ damageImmunities: [] })
+        .where(eq(combatParticipants.id, orcId));
+    }
+  });
+
   it('a miss leaves no Sneak Attack claim and still clears the Hide mark', async () => {
     await db
       .update(combatParticipantStatus)
@@ -780,7 +909,9 @@ describeWithDb('Sneak Attack and the hidden attacker (#1637)', () => {
       expect(outcome.sneakAttackDamage).toBeUndefined();
       expect(claim).toHaveBeenCalled();
       expect(
-        warn.mock.calls.some((call) => JSON.stringify(call).includes('COMBAT_SNEAK_ATTACK_CLAIM_FAILED')),
+        warn.mock.calls.some((call) =>
+          JSON.stringify(call).includes('COMBAT_SNEAK_ATTACK_CLAIM_FAILED'),
+        ),
       ).toBe(true);
     } finally {
       warn.mockRestore();

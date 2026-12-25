@@ -11,6 +11,7 @@ import {
   stripToolParameterBlocks,
   type NarrationNormalization,
 } from './dm/narration-text.js';
+import { repairReply } from './dm/reply-repair.js';
 import { isRetryableUpstreamStatus, LLMUpstreamError } from './llm-errors.js';
 import { llmFetch } from './llm-fixture-fetch.js';
 import { alertProviderKeyLimit, isProviderKeyLimitError } from './llm-key-limit.js';
@@ -40,11 +41,12 @@ export type ChatMessage = { role: 'user' | 'assistant' | 'system'; content: stri
 
 /**
  * #633 PR3: an explicit text content block for the OpenRouter chat-completions
- * wire. Only the stable system message uses this shape, so it can carry the
+ * wire. The stable system message and the scene-stable start of the user
+ * message (#352) use this shape, so they can carry the
  * Anthropic `cache_control` breakpoint: OpenRouter forwards the marker verbatim
  * to Anthropic and translates it for Google/OpenAI-routed models (OpenRouter
  * prompt-caching docs), so it is safe on every candidate model. Anthropic
- * allows at most 4 breakpoints per request; this file sets exactly one.
+ * allows at most 4 breakpoints per request; this file sets at most two.
  */
 export type OpenRouterTextBlock = {
   type: 'text';
@@ -65,6 +67,8 @@ export interface LLMGenerateOptions {
    * can cache on the prompt prefix.
    */
   systemPrompt?: string;
+  /** #352: leading characters of `prompt` to cache with a second marker (OpenRouter only). */
+  cachePrefixChars?: number;
   model?: string;
   maxTokens?: number;
   temperature?: number;
@@ -668,16 +672,21 @@ export const validateToolReplyText = (
   responseSchema: Record<string, unknown>,
   phase?: string,
 ): string => {
-  const parsed = stripOptionalNulls(
+  const repair = repairReply(
     parseStringifiedNested(validateStructuredResponseText(text, responseSchema), responseSchema),
     responseSchema,
   );
+  const parsed = stripOptionalNulls(repair.value, responseSchema);
   const validate = compiledStrippingValidator(responseSchema);
   if (!validate(parsed)) {
     logToolSchemaFailure(parsed, validate.errors, phase);
     throw new Error(
       `Structured response does not match schema: ${strippingSchemaAjv.errorsText(validate.errors)}`,
     );
+  }
+  repair.finish(parsed);
+  if (Object.keys(repair.repaired).length > 0) {
+    logger.info({ msg: 'LLM_REPLY_REPAIRED', fields: repair.repaired });
   }
   // validateStructuredResponseText has already guaranteed a string `text`
   // before stripOptionalNulls/parseStringifiedNested ran, so normalization
@@ -969,6 +978,7 @@ export class LLMProviderService {
       responseSchemaPhase,
       onToken,
       onAttemptStart,
+      cachePrefixChars,
     } = options;
 
     try {
@@ -984,6 +994,7 @@ export class LLMProviderService {
           onToken,
           onAttemptStart,
           responseSchemaPhase,
+          cachePrefixChars,
         );
       }
 
@@ -1067,6 +1078,7 @@ export class LLMProviderService {
     onToken?: (deltaText: string) => void,
     onAttemptStart?: () => void,
     responseSchemaPhase?: string,
+    cachePrefixChars?: number,
   ): Promise<LLMResponse> {
     const breaker = getCircuitBreaker('llm:openrouter');
     breaker.allowOrThrow();
@@ -1091,14 +1103,16 @@ export class LLMProviderService {
     });
     // #352: the stable system block goes first so the provider caches on the
     // prompt prefix; history and the volatile user prompt follow.
-    // #633 PR3: the `cache_control` breakpoint below is the request's ONLY
-    // cache marker. It sits on the system block because that block is
-    // byte-identical across turns in the same combat state (see
-    // buildSystemPrompt in src/services/ai/prompt-assembly.ts) — the ~8k
-    // stable prefix the provider caches. History and the user message stay
-    // plain strings with no marker: they change every turn and must never be
-    // part of the cached prefix.
-    const buildMessages = (systemText: string | undefined): OpenRouterChatMessage[] => {
+    // #633 PR3: the first `cache_control` breakpoint sits on the system block,
+    // which is byte-identical across turns in the same combat state (see
+    // buildSystemPrompt in src/services/ai/prompt-assembly.ts).
+    // #352: the second sits after the scene lore at the start of the user
+    // message, which stays the same while the scene does. Everything after it
+    // changes every turn and must never be part of a cached prefix.
+    const buildMessages = (
+      systemText: string | undefined,
+      cacheScene = false,
+    ): OpenRouterChatMessage[] => {
       const built: OpenRouterChatMessage[] = [];
       if (typeof systemText === 'string' && systemText.length > 0) {
         built.push({
@@ -1113,10 +1127,30 @@ export class LLMProviderService {
           }
         }
       }
-      built.push({ role: 'user', content: prompt });
+      const splitAt = cacheScene ? (cachePrefixChars ?? 0) : 0;
+      built.push({
+        role: 'user',
+        content:
+          Number.isInteger(splitAt) &&
+          splitAt > 0 &&
+          splitAt < prompt.length &&
+          // Never between the two halves of one character (a UTF-16 surrogate pair).
+          (prompt.charCodeAt(splitAt - 1) & 0xfc00) !== 0xd800
+            ? [
+                {
+                  type: 'text',
+                  text: prompt.slice(0, splitAt),
+                  cache_control: { type: 'ephemeral' },
+                },
+                { type: 'text', text: prompt.slice(splitAt) },
+              ]
+            : prompt,
+      });
       return built;
     };
-    const messages = buildMessages(systemPrompt);
+    // #352: off unless the host turns it on. A cache write costs more than plain
+    // input, so the second breakpoint pays only when the scene text repeats.
+    const sceneCacheEnabled = process.env.LLM_SCENE_CACHE_ENABLED === 'true';
     // #633: Anthropic candidates cannot take strict json_schema, so the schema
     // rides in the stable system text instead (same cache block, so it is
     // byte-identical across turns). Built once; candidates pick, never mutate.
@@ -1135,7 +1169,7 @@ export class LLMProviderService {
           };
           return built;
         })()
-      : messages;
+      : [];
 
     type ORChatResp = {
       choices?: {
@@ -1158,6 +1192,9 @@ export class LLMProviderService {
     let keyLimitSeen = false;
     // LLM_STRICT_BRANCH_VALIDATION=shadow: count of accepted replies that failed the full schema.
     let schemaShadowInvalid = 0;
+    // #46: attempts that failed because the reply hit its own token limit. That says nothing
+    // about the provider, so a chain of only such failures does not count for the breaker.
+    let truncatedFailures = 0;
 
     for (let index = 0; index < candidateModels.length; index += 1) {
       const candidate = candidateModels[index];
@@ -1173,6 +1210,7 @@ export class LLMProviderService {
       // constrained. The instructed-schema, tool and schema-less paths send no
       // `provider` field.
       const strictRequest = Boolean(responseSchema && strictSchema);
+      const cacheScene = sceneCacheEnabled && profile.promptCache;
       const reqBody = {
         model: candidate,
         messages: instructedSchema
@@ -1180,8 +1218,9 @@ export class LLMProviderService {
           : toolSchema
             ? buildMessages(
                 `${systemPrompt ?? ''}\nThe options belong only in the options field; never append an options block to text.`,
+                cacheScene,
               )
-            : messages,
+            : buildMessages(systemPrompt, cacheScene),
         max_tokens: maxTokens,
         // #783: omitted for vendors whose OpenRouter endpoints reject
         // `temperature` alongside require_parameters (anthropic/).
@@ -1350,10 +1389,13 @@ export class LLMProviderService {
                   } | null = null;
                   try {
                     const preStrip = stripOptionalNulls(
-                      parseStringifiedNested(
-                        validateStructuredResponseText(text, responseSchema),
+                      repairReply(
+                        parseStringifiedNested(
+                          validateStructuredResponseText(text, responseSchema),
+                          responseSchema,
+                        ),
                         responseSchema,
-                      ),
+                      ).value,
                       responseSchema,
                     );
                     const comparisonInput = JSON.parse(JSON.stringify(preStrip)) as unknown;
@@ -1449,6 +1491,7 @@ export class LLMProviderService {
                   }
                 }
               } catch (validationError) {
+                if (isTruncatedFinishReason(finishReason)) truncatedFailures += 1;
                 lastFailure = {
                   status: 502,
                   details:
@@ -1530,7 +1573,7 @@ export class LLMProviderService {
       if (nextCandidate) logFailover(candidate, nextCandidate, lastFailure?.status);
     }
 
-    breaker.onFailure();
+    if (attempts.length === 0 || truncatedFailures < attempts.length) breaker.onFailure();
     const upstreamStatus = lastFailure?.status ?? 503;
     const retryable = isRetryableUpstreamStatus(upstreamStatus);
     // #350 B2: compute the key-limit verdict once — OR'd across every model
@@ -1635,6 +1678,9 @@ export class LLMProviderService {
     let availableModels: Set<string> | null = null;
     // LLM_STRICT_BRANCH_VALIDATION=shadow: count of accepted replies that failed the full schema.
     let schemaShadowInvalid = 0;
+    // #46: attempts that failed because the reply hit its own token limit. That says nothing
+    // about the provider, so a chain of only such failures does not count for the breaker.
+    let truncatedFailures = 0;
 
     for (let index = 0; index < candidateModels.length; index += 1) {
       const candidate = candidateModels[index];
@@ -1705,6 +1751,9 @@ export class LLMProviderService {
                 );
               }
             } catch (validationError) {
+              if (isTruncatedFinishReason(payload?.candidates?.[0]?.finishReason)) {
+                truncatedFailures += 1;
+              }
               lastFailure = {
                 status: 502,
                 details:
@@ -1774,7 +1823,7 @@ export class LLMProviderService {
     }
 
     if (!successPayload || !successModel) {
-      breaker.onFailure();
+      if (attempts.length === 0 || truncatedFailures < attempts.length) breaker.onFailure();
       const status = lastFailure?.status ?? 400;
       const details =
         lastFailure?.details || `All Gemini model attempts failed. Tried: ${attempts.join(', ')}`;

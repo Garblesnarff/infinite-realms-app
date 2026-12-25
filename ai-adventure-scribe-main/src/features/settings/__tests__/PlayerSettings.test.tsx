@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GameSettingsButton } from '@/features/game-session/components/game/game-content/GameSettingsButton';
@@ -15,6 +15,7 @@ const campaign = vi.hoisted(() => ({
   rules: { levelingMode: 'xp' } as Record<string, unknown>,
 }));
 const updateCampaign = vi.hoisted(() => vi.fn(async () => ({})));
+const dispatch = vi.hoisted(() => vi.fn());
 
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: mockUser.id ? { id: mockUser.id } : null }),
@@ -30,7 +31,7 @@ vi.mock('@/contexts/CampaignContext', () => ({
         rules_config: campaign.rules,
       },
     },
-    dispatch: vi.fn(),
+    dispatch,
   }),
 }));
 
@@ -176,6 +177,23 @@ describe('PlayerSettings (#1347)', () => {
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-checked', 'false');
     expect(readStored()).toMatchObject({ showNPCRolls: false });
+  });
+
+  it('#2232: the saved mode reaches the open campaign, and a failed save goes back', async () => {
+    render(<PlayerSettings />);
+    const select = screen.getByLabelText('Level Advancement');
+    fireEvent.change(select, { target: { value: 'milestone' } });
+    await waitFor(() =>
+      expect(dispatch).toHaveBeenCalledWith({
+        type: 'UPDATE_CAMPAIGN',
+        payload: { rules_config: { levelingMode: 'milestone' } },
+      }),
+    );
+    dispatch.mockClear();
+    updateCampaign.mockRejectedValueOnce(new Error('offline'));
+    fireEvent.change(select, { target: { value: 'xp' } });
+    await waitFor(() => expect(select).toHaveValue('milestone'));
+    expect(dispatch).not.toHaveBeenCalled();
   });
 
   it('saves Level Advancement to the open campaign', () => {

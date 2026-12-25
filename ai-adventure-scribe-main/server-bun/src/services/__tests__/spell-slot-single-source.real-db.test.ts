@@ -534,7 +534,6 @@ describeWithDb('creation seeds slot rows from the single slot source (#270)', ()
       characterId: id,
       className: cls,
       subclassName: subclass,
-      level,
       userId: creationUserId,
     });
     return id;

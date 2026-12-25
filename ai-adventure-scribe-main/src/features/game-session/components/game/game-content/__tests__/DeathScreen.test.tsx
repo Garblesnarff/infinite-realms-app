@@ -44,6 +44,26 @@ const renderEndState = (props: {
     </MemoryRouter>,
   );
 
+describe('end screen text on a phone (#2137)', () => {
+  it('writes the headings and labels at 14 px', () => {
+    render(
+      <MemoryRouter>
+        <CampaignEndState
+          mode="fallen"
+          characterName="The Scholar"
+          campaignName="Abyssal Descent"
+          chooseHeroHref={null}
+          finalLines={['The Scholar is dead.']}
+          runSummary={{ turns: 12, fights: 1, monstersDefeated: 0, rounds: 3, fatalRoll: '2' }}
+        />
+      </MemoryRouter>,
+    );
+
+    const texts = ['Abyssal Descent', 'HOW THEY FELL', 'ADVENTURE SUMMARY', 'Turns', 'Last roll'];
+    for (const text of texts) expect(screen.getByText(text)).toHaveClass('max-[700px]:text-sm');
+  });
+});
+
 describe('FallenEndState (#2456, #2517)', () => {
   it('renders the end state with the fallen character name', () => {
     renderEndState({ characterName: 'The Scholar' });

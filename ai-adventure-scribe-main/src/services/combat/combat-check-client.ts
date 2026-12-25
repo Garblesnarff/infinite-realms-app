@@ -22,6 +22,7 @@ import type { ClientCombatIntent } from './combat-action-executor';
 import type { CombatCheckIntentKind } from '../../../shared/combat-check-intent';
 
 import logger from '@/lib/logger';
+import { heroClassLevel } from '@/utils/character/class-roll-bonuses';
 
 /** The popup label for each check, and the ability whose modifier the sheet adds. */
 const CHECK_LABELS: Record<CombatCheckIntentKind, string> = {
@@ -74,10 +75,15 @@ function isIdentifiedSheet(
   return typeof source?.id === 'string' && source.id.length > 0;
 }
 
-function skillsFrom(source: Record<string, unknown> | null | undefined): string[] | undefined {
+function skillsFrom(
+  source: Record<string, unknown> | null | undefined,
+  key: 'skillProficiencies' | 'expertiseProficiencies' = 'skillProficiencies',
+  column = 'skill_proficiencies',
+): string[] | undefined {
   if (!isIdentifiedSheet(source)) return undefined;
-  if (Array.isArray(source?.skillProficiencies)) return source.skillProficiencies.map(String);
-  const raw = source.skill_proficiencies;
+  const parsed = source[key];
+  if (Array.isArray(parsed)) return parsed.map(String);
+  const raw = source[column];
   if (Array.isArray(raw)) return raw.map(String);
   if (typeof raw === 'string' && raw.trim()) {
     return raw
@@ -127,21 +133,36 @@ export function combatCheckProfile(
 ): {
   abilityScores?: Record<string, unknown>;
   skillProficiencies?: string[];
+  expertiseProficiencies?: string[];
+  bardLevel?: number;
   level?: number;
 } {
   const abilityScores =
     sources.map(scoresFrom).find(hasAbilityScores) ??
     (hasAbilityScores(participant?.abilityScores) ? participant?.abilityScores : undefined);
   const skillProficiencies =
-    sources.map(skillsFrom).find((skills) => skills !== undefined) ??
+    sources.map((source) => skillsFrom(source)).find((skills) => skills !== undefined) ??
     participant?.skillProficiencies;
   const level = sources.map(levelFrom).find((level) => level !== undefined) ?? participant?.level;
-  return { abilityScores, skillProficiencies, level };
+  const expertiseProficiencies = sources
+    .map((source) => skillsFrom(source, 'expertiseProficiencies', 'expertise_proficiencies'))
+    .find((skills) => skills !== undefined);
+  const bardLevel = sources
+    .filter(isIdentifiedSheet)
+    .map((source) => heroClassLevel(source, 'Bard'))
+    .find((levels) => levels > 0);
+  return { abilityScores, skillProficiencies, expertiseProficiencies, bardLevel, level };
 }
 
 export function skillCheckModifierFor(
   participant:
-    | { abilityScores?: Record<string, unknown>; skillProficiencies?: string[]; level?: number }
+    | {
+        abilityScores?: Record<string, unknown>;
+        skillProficiencies?: string[];
+        expertiseProficiencies?: string[];
+        bardLevel?: number;
+        level?: number;
+      }
     | null
     | undefined,
   kind: CombatCheckIntentKind,
@@ -161,7 +182,13 @@ export function skillCheckModifierFor(
     cha: scoreOf('cha', 'charisma'),
   };
   return combatCheckModifierFor(
-    { scores, level: participant?.level ?? 1, skillProficiencies: participant?.skillProficiencies },
+    {
+      scores,
+      level: participant?.level ?? 1,
+      skillProficiencies: participant?.skillProficiencies,
+      expertiseProficiencies: participant?.expertiseProficiencies,
+      bardLevel: participant?.bardLevel,
+    },
     kind === 'parley' ? (parleySkill ?? 'persuade') : kind,
   );
 }

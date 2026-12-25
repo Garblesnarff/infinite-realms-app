@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/dialog';
 import { useCharacterSelection } from '@/features/campaign/hooks/use-character-selection';
 import { ContinueOrStartOverDialog } from '@/pages/ContinueOrStartOverDialog';
+import { SAVED_GAME_DIALOG } from '@/pages/saved-game-dialog';
 import { SavedPlaythroughList } from '@/pages/SavedPlaythroughList';
 
 interface CharacterSelectionModalProps {
@@ -184,8 +185,8 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
           if (!open) clearPlaythroughChoices();
         }}
       >
-        <DialogContent>
-          <DialogHeader>
+        <DialogContent {...SAVED_GAME_DIALOG}>
+          <DialogHeader className="px-10 sm:pl-0">
             <DialogTitle>Choose a saved playthrough</DialogTitle>
             <DialogDescription>
               You have more than one saved game with this hero. Choose which one to continue.
@@ -194,7 +195,12 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
           {playthroughChoices ? (
             <>
               <SavedPlaythroughList rows={playthroughChoices} onChoose={choosePlaythrough} />
-              <Button type="button" variant="ghost" className="min-h-11" onClick={startOver}>
+              <Button
+                type="button"
+                variant="ghost"
+                className="min-h-11 shrink-0"
+                onClick={startOver}
+              >
                 Start over
               </Button>
             </>

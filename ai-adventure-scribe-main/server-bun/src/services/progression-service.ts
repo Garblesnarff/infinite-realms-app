@@ -20,9 +20,9 @@ import type {
   XPSource,
   AwardXPResult,
   ProgressionStatus,
-  LevelUpOptions,
   LevelUpInput,
   LevelUpResult,
+  SetLevelResult,
 } from '../types/progression.js';
 
 /**
@@ -56,13 +56,6 @@ export class ProgressionService {
    */
   static calculateXPToNextLevel(currentLevel: number, currentXp: number): number {
     return ProgressionMechanics.calculateXPToNextLevel(currentLevel, currentXp);
-  }
-
-  /**
-   * Check if a level grants ASI
-   */
-  static grantsAbilityScoreImprovement(level: number): boolean {
-    return ProgressionMechanics.grantsAbilityScoreImprovement(level);
   }
 
   /**
@@ -373,17 +366,6 @@ export class ProgressionService {
   }
 
   /**
-   * Get level-up options for a character at a new level
-   */
-  static async getLevelUpOptions(
-    characterId: string,
-    newLevel: number,
-    userId: string,
-  ): Promise<LevelUpOptions> {
-    return LevelUpService.getLevelUpOptions(characterId, newLevel, userId);
-  }
-
-  /**
    * Perform a level-up for a character
    */
   static async levelUp(input: LevelUpInput, userId: string): Promise<LevelUpResult> {
@@ -391,14 +373,14 @@ export class ProgressionService {
   }
 
   /**
-   * Set character level directly (milestone leveling)
+   * Put the hero at any level
    */
   static async setLevel(
     characterId: string,
     level: number,
     userId: string,
     reason?: string,
-  ): Promise<{ oldLevel: number; newLevel: number }> {
+  ): Promise<SetLevelResult> {
     return LevelUpService.setLevel(characterId, level, userId, reason);
   }
 

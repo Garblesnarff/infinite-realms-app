@@ -14,8 +14,10 @@ import { CharacterVitalsService } from './character-vitals-service.js';
 import { ClassFeaturesService } from './class-features-service.js';
 import { CombatHPService } from './combat-hp-service.js';
 import { ExhaustionService } from './exhaustion-service.js';
+import { restBlockedByFight } from './rest/rest-fight-guard.js';
 import { RestHitDiceService } from './rest/rest-hit-dice-service.js';
 import { SpellSlotMechanics } from './spell-slots/spell-slot-mechanics.js';
+import { SpellSlotsService } from './spell-slots-service.js';
 import { db } from '../../../db/client';
 import {
   characterConditions,
@@ -35,7 +37,6 @@ import {
 import { BusinessLogicError, NotFoundError } from '../lib/errors.js';
 import { RestMechanics } from './rest/rest-mechanics.js';
 import { SpellSlotDataAccess } from './spell-slots/spell-slot-data-access.js';
-import { SpellSlotsService } from './spell-slots-service.js';
 import { StoryRestAlreadyRecorded } from './story-rest-already-recorded.js';
 
 import type {
@@ -95,6 +96,12 @@ export class RestService {
         'A long rest requires at least 1 hit point to grant its benefits.',
       );
     }
+  }
+
+  /** #2261: a hero in an active fight takes no rest. */
+  private static async assertNotInFight(characterId: string, sessionId?: string): Promise<void> {
+    const blocked = await restBlockedByFight(characterId, sessionId);
+    if (blocked) throw new BusinessLogicError(blocked, { reason: 'in_combat' });
   }
 
   /**
@@ -523,6 +530,7 @@ export class RestService {
 
     // #180: refuse before anything is spent or written. A refused rest is not a claim.
     this.assertRestAllowed(character.stats, 'short');
+    await this.assertNotInFight(characterId, sessionId);
     const claimedEventId =
       since && sessionId
         ? await this.claimStoryRest({
@@ -740,6 +748,7 @@ export class RestService {
 
     // #180: refuse before anything is healed, restored, or recorded.
     this.assertRestAllowed(character.stats, 'long');
+    await this.assertNotInFight(characterId, sessionId);
     const claimedEventId =
       since && sessionId
         ? await this.claimStoryRest({
@@ -777,6 +786,11 @@ export class RestService {
         // currentHitPoints update that left the sheet saying "dying" at full HP.
         // Dead characters are left alone by heal.
         await CharacterVitalsService.heal(characterId, userId, hpRestored);
+        // #2261: temporary hit points last until a long rest (2014 SRD 5.1).
+        await db
+          .update(characterStats)
+          .set({ temporaryHitPoints: 0 })
+          .where(eq(characterStats.characterId, characterId));
       }
 
       // Restore hit dice (half total, minimum 1)

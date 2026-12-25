@@ -1,7 +1,11 @@
 import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from 'drizzle-orm';
 
 import { CampaignService } from './campaign-service.js';
-import { EmbeddingError, generateEmbedding, generateEmbeddingDetailed } from './embedding-service.js';
+import {
+  EmbeddingError,
+  generateEmbedding,
+  generateEmbeddingDetailed,
+} from './embedding-service.js';
 import {
   RECALL_BUDGET_MS,
   recallWithBudget,
@@ -10,6 +14,7 @@ import {
   shouldRunMatch,
   takeRecallSlot,
 } from './memory-recall.js';
+import { loadEngineFacts, markContradictingMemories, readableMemories } from './memory-truth.js';
 import { getOwnershipCondition } from './session/session-authorization.js';
 import { SessionService } from './session-service.js';
 import { db } from '../../../db/client';
@@ -71,7 +76,8 @@ export async function attachEmbedding(
   options?: AttachEmbeddingOptions,
 ): Promise<void> {
   const maxAttempts = resolveAttachAttempts(options?.maxAttempts);
-  const sleepFn = options?.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const sleepFn =
+    options?.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
   const signal = options?.signal;
 
   let attempt = 0;
@@ -195,7 +201,7 @@ export class MemoryService {
     if (options.minNarrativeWeight) {
       conditions.push(gte(memories.narrativeWeight, options.minNarrativeWeight));
     }
-    return db.query.memories.findMany({
+    const rows = await db.query.memories.findMany({
       where: and(...conditions),
       // ⚡ Bolt: Explicitly exclude the heavy embedding column to prevent over-fetching (~3KB per row)
       // and reduce memory/network overhead for simple lists where similarity is not needed.
@@ -207,6 +213,9 @@ export class MemoryService {
         : [options.minNarrativeWeight ? asc(memories.createdAt) : desc(memories.createdAt)],
       limit: options.limit ?? 50,
     });
+    // #2177: a row that an engine fact overrules is not shown to the player or the DM.
+    const facts = await loadEngineFacts(sessionId, userId);
+    return readableMemories(rows, facts);
   }
 
   /**
@@ -258,13 +267,15 @@ export class MemoryService {
       }),
     ]);
 
-    const { rows, fresh }: { rows: Array<Memory | StoredMemory>; fresh: Memory[] } = records.some(
+    // #2177: prose that an engine fact overrules is saved as superseded.
+    const checked = await markContradictingMemories(records, userId);
+    const { rows, fresh }: { rows: Array<Memory | StoredMemory>; fresh: Memory[] } = checked.some(
       isInitialMemory,
     )
-      ? await MemoryService.insertInitialOnce(records)
+      ? await MemoryService.insertInitialOnce(checked)
       : await db
           .insert(memories)
-          .values(records)
+          .values(checked)
           .returning()
           .then((inserted) => ({ rows: inserted, fresh: inserted }));
 
@@ -421,9 +432,13 @@ export class MemoryService {
         const vector = `[${embedded.values.join(',')}]`;
         const left = RECALL_BUDGET_MS - (Date.now() - started);
         const matched = await this.matchWithin(sessionId, userId, vector, limit, 0.7, left);
-        const rows = matched.map((row) => matchRow(row as Record<string, unknown>)) as Awaited<
-          ReturnType<typeof MemoryService.list>
-        >;
+        const facts = await loadEngineFacts(sessionId, userId);
+        const rows = readableMemories(
+          matched.map((row) => matchRow(row as Record<string, unknown>)) as Awaited<
+            ReturnType<typeof MemoryService.list>
+          >,
+          facts,
+        );
         similarIds = new Set(rows.map((row) => row.id));
         return rows;
       },
@@ -447,7 +462,14 @@ export class MemoryService {
     // cap never enters the set, and no re-rank of the set can recover it.
     // Swap in a wider-pool row that shares topical words with the query,
     // displacing a merged row that shares none.
-    const rescued = await this.rescueCrowdedSet(result.rows, sessionId, userId, query, limit, similarIds);
+    const rescued = await this.rescueCrowdedSet(
+      result.rows,
+      sessionId,
+      userId,
+      query,
+      limit,
+      similarIds,
+    );
     // #353: re-rank by entity overlap so a question naming a fact surfaces the
     // memory that contains it, even when the store is crowded.
     if (!result.fellBack) {
@@ -466,7 +488,14 @@ export class MemoryService {
    * merged rows are already a good answer, so a failed pool read (transient
    * DB error, session deleted mid-turn) degrades to the un-rescued set.
    */
-  private static async rescueCrowdedSet<T extends { id: string; content?: string | null; importance?: number | null; createdAt?: string | number | Date | null }>(
+  private static async rescueCrowdedSet<
+    T extends {
+      id: string;
+      content?: string | null;
+      importance?: number | null;
+      createdAt?: string | number | Date | null;
+    },
+  >(
     rows: T[],
     sessionId: string,
     userId: string,
@@ -477,7 +506,10 @@ export class MemoryService {
     if (rows.length < limit) return rows;
     try {
       const poolLimit = Math.max(RESCUE_POOL_LIMIT, limit * 2);
-      const pool = (await this.list(sessionId, userId, { limit: poolLimit, top: true })) as unknown as T[];
+      const pool = (await this.list(sessionId, userId, {
+        limit: poolLimit,
+        top: true,
+      })) as unknown as T[];
       if (pool.length <= rows.length) return rows;
       return rescueOverlapCandidates(rows, pool, query, limit, protectedIds);
     } catch (error) {

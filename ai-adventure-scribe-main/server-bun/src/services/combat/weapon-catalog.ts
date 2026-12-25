@@ -122,6 +122,26 @@ export function weaponProfileMatches(
   return profileId !== undefined && profileId === requestedId;
 }
 
+/** The SRD weapons a player means by a word that is not itself a weapon's name. */
+const LOOSE_WEAPON_NOUNS: Record<string, string[]> = {
+  sword: ['longsword', 'shortsword', 'greatsword', 'rapier', 'scimitar'],
+  blade: ['longsword', 'shortsword', 'greatsword', 'rapier', 'scimitar', 'dagger'],
+  axe: ['battleaxe', 'greataxe', 'handaxe'],
+  hammer: ['warhammer', 'light-hammer', 'maul'],
+  bow: ['longbow', 'shortbow'],
+  arrow: ['longbow', 'shortbow'],
+  crossbow: ['crossbow-light', 'crossbow-heavy', 'crossbow-hand'],
+  bolt: ['crossbow-light', 'crossbow-heavy', 'crossbow-hand'],
+  staff: ['quarterstaff'],
+};
+
+/** True when `claim` is a loose word ("sword") and `profile` is a weapon of that sort (#2236). */
+export function looseWeaponNounMatches(profile: { name: string }, claim: string): boolean {
+  const ids = LOOSE_WEAPON_NOUNS[normalizeWeaponName(claim)];
+  const base = findCatalogWeapon(profile.name) ?? findMagicBaseWeapon(profile.name);
+  return Boolean(ids && base && ids.includes(base.id));
+}
+
 /**
  * Unarmed strike is a real rules fallback, not a fabricated weapon record. It is shared so the
  * "no weapon equipped" answer is the same object wherever the question is asked.

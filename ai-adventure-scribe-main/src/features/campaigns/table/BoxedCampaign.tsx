@@ -93,7 +93,7 @@ export const BoxedCampaign: React.FC<{
             />
             <GenreChips genres={campaign.genre} />
             <span
-              className="normal-case absolute right-3 top-3 rounded-[5px] border bg-[#070b14] px-2 py-[3px] font-heading text-[11px] font-bold tracking-[0.08em]"
+              className="normal-case absolute right-3 top-3 rounded-[5px] border bg-[#070b14] px-2 py-[3px] font-heading text-[11px] font-bold max-[700px]:text-sm tracking-[0.08em]"
               style={{
                 borderColor: hard ? BOX_COLOURS.hard : BOX_COLOURS.gold,
                 color: hard ? BOX_COLOURS.hard : BOX_COLOURS.gold,
@@ -116,7 +116,7 @@ export const BoxedCampaign: React.FC<{
             <span className="ir-brass-btn mt-1 flex min-h-11 items-center justify-center rounded px-4 font-semibold">
               Explore adventure
             </span>
-            <p className="text-xs text-[#3d2c18]">
+            <p className="text-xs max-[700px]:text-sm text-[#3d2c18]">
               {difficultyLabel} difficulty: dice roll targets start {shown ? 'visible' : 'hidden'}{' '}
               (adjustable in Settings → Table).
             </p>

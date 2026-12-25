@@ -1,9 +1,8 @@
 import { metamagicOptionsFromEnvelope } from '../character-metamagic.js';
 import { remainingSpellSlots } from './data-access.js';
 import { familyCountRule } from '../../../../shared/limited-feature-counts';
+import { isEngineMetamagic, type MetamagicOptionId } from '../../../../shared/metamagic-options';
 import { SpellSlotMechanics } from '../spell-slots/spell-slot-mechanics.js';
-
-import type { MetamagicOptionId } from '../../../../shared/metamagic-options';
 
 /**
  * The spell slots a character can spend, keyed by slot level. Stored rows win. A level with no
@@ -76,7 +75,8 @@ export async function spendMetamagicPoints(input: {
 /**
  * The Metamagic options a Sorcerer knows, read from the stored personality envelope and checked
  * against the 2014 cap for the level in the row (#1233). Fail closed: no list, an invalid list, or
- * a non-Sorcerer reads as no options. Reads only.
+ * a non-Sorcerer reads as no options. An option that the engine does not apply is left out (#2261):
+ * it is not offered and it takes no points. Reads only.
  */
 export async function metamagicOptionsLedger(characterId: string): Promise<MetamagicOptionId[]> {
   // Loaded when the read runs, not when this module loads: the database client throws without
@@ -97,5 +97,7 @@ export async function metamagicOptionsLedger(characterId: string): Promise<Metam
     .limit(1);
   if (!row) return [];
   const sorcererLevel = classLevelOf(row, 'Sorcerer');
-  return metamagicOptionsFromEnvelope(row.personalityNotes, sorcererLevel);
+  return metamagicOptionsFromEnvelope(row.personalityNotes, sorcererLevel).filter(
+    isEngineMetamagic,
+  );
 }

@@ -16,7 +16,8 @@ import {
 } from './combat-notice';
 import { enforceNarrationGate, gateInventedExtraStrike } from './narration-gate';
 import { SILENT_PLAYER_TURN_SETUP, silentPlayerTurnPayload } from './silent-player-turn';
-import { describeDeathSaveRollLine, ownDeathSaveTally } from '../../../shared/death-save-lines';
+import { withBoardAfterTurn } from './telling-board';
+import { ownDeathSaveTally } from '../../../shared/death-save-lines';
 import {
   facingName,
   playerFacingWeaponName,
@@ -31,6 +32,7 @@ import type {
 } from '../../../shared/combat-outcome-transcript';
 import type { DMAoESpellAction } from '@/services/ai/dm-response-schema';
 import type { StructuredCombatAction } from '@/services/combat/combat-action-executor';
+import type { SettledDeathSave } from '@/services/combat/death-save-turn';
 import type { EngineResultCard } from '@/services/combat/engine-result-card';
 import type { AdvanceNpcTurnsResponse } from '@/services/user-data-api';
 
@@ -41,6 +43,7 @@ import {
   isAoESpellAction,
   slotLevelOf,
 } from '@/services/combat/aoe-combat-action';
+import { isEngineRowReplay, withoutOwnEngineRow } from '@/services/combat/combat-action-boundary';
 import {
   ACTION_MISSING_DESTINATION_REASON,
   ACTION_MISSING_TARGET_REASON,
@@ -60,23 +63,22 @@ import {
   engineRosterOf,
   formatCombatEngineParts,
   formatDeathSaveParts,
+  formatOwnDeathSaveParts,
   formatWakeParts,
   formatRefusedSpellPart,
   prependCombatEngineTranscript,
 } from '@/services/combat/combat-outcome-transcript';
 import { repairRefusedCombatAction } from '@/services/combat/combat-repair';
+import { requestDeathSave } from '@/services/combat/death-save-turn';
 import { isSameSpell } from '@/services/combat/declared-player-spell';
 import { dmFacingResolvedActions, ENGINE_FACT_NOTE } from '@/services/combat/dm-resolved-action';
 import { endTurnUnlessAlreadyMoved } from '@/services/combat/end-turn-already-moved';
 import { showEngineLinesPreview } from '@/services/combat/engine-lines-preview';
 import { chatWithDMLoggingPayloadSize } from '@/services/combat/narration-payload-size';
-import {
-  askPlayerForAttackDie,
-  askPlayerForDeathSaveDie,
-  isPlayerActor,
-} from '@/services/combat/player-attack-roll';
+import { askPlayerForAttackDie, isPlayerActor } from '@/services/combat/player-attack-roll';
 import { actorHasUsableBonusAction } from '@/services/combat/player-bonus-action-remaining';
 import {
+  castsWithBonusAction,
   playerCombatSpellLabel,
   resolvePlayerCombatSpell,
 } from '@/services/combat/player-combat-spell';
@@ -91,6 +93,11 @@ import {
   reportSheetCastResult,
 } from '@/services/combat/sheet-cast-progress';
 import { standingHostiles } from '@/services/combat/sheet-cast-save-hold';
+import {
+  holdUntoldTurn,
+  type UntoldTurn,
+  type UntoldTurnRemainder,
+} from '@/services/combat/untold-turn';
 import {
   combatRoundFrom,
   combatSequenceFrom,
@@ -139,6 +146,8 @@ export interface CombatResolutionParams {
     participantId: string,
     tally: { successes: number; failures: number },
   ) => void;
+  /** The dying hero's save the panel already started (#2178); without one, the step asks for it. */
+  deathSave?: Promise<SettledDeathSave>;
   combatActions: unknown[];
   /** #1554: engine lines the server attached to this turn (a typed Lay on Hands it resolved). */
   serverEngineLines?: string[];
@@ -213,6 +222,10 @@ export interface CombatResolutionParams {
    * and the narration is told the engine line rather than the DM's first-pass prose.
    */
   resolvedPlayerCheck?: { actorId: string; engineLine: string; dmFact: string };
+  /** What the caller still does after the telling, kept for a retry of the telling (#2160). */
+  untoldRemainder?: UntoldTurnRemainder;
+  /** Names the last row that the telling tells, at the moment it is asked for (#2234). */
+  onTelling?: () => string | undefined;
   signal?: AbortSignal;
   onPlayerWaitChange?: (waiting: boolean) => void;
 }
@@ -339,6 +352,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     encounterId,
     sessionId,
     recordDeathSaveTally,
+    deathSave,
     combatActions,
     declarationText,
     aiContext,
@@ -389,6 +403,30 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
   let playerRound = combatRound;
   const resolvedActions: Array<Record<string, unknown>> = [];
   const engineBlocks: CombatEngineBlock[] = [];
+  /**
+   * The result cards of this turn that are in saved rows and not in the reply's own blocks. The
+   * check for an invented strike counts both (#2160).
+   */
+  const savedRowCards: EngineResultCard[] = [];
+  const countedRowIds = new Set<unknown>();
+  const countSavedRows = (result: unknown): void => {
+    if (!result || typeof result !== 'object') return;
+    const { engineRows, npcTurns, results } = result as {
+      engineRows?: unknown;
+      npcTurns?: unknown;
+      results?: unknown;
+    };
+    for (const row of Array.isArray(engineRows) ? engineRows : []) {
+      if (!row || typeof row !== 'object' || countedRowIds.has(row.id ?? row)) continue;
+      countedRowIds.add(row.id ?? row);
+      const cards = (row.context as { engineCards?: unknown } | null)?.engineCards;
+      if (Array.isArray(cards)) savedRowCards.push(...(cards as EngineResultCard[]));
+    }
+    countSavedRows(npcTurns);
+    for (const turn of Array.isArray(results) ? results : []) {
+      countSavedRows((turn as { engineResult?: unknown } | null)?.engineResult);
+    }
+  };
   /**
    * The actions the engine refused. They produced no roll, no damage, and no state change, so
    * they carry no outcome — and a narration pass that is never told about them writes one
@@ -484,7 +522,8 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
       origin: { x: position.x, y: position.y },
       direction: null,
       slot_level: targeted.slot_level ?? null,
-    } satisfies DMAoESpellAction;
+      ...(targeted.metamagic ? { metamagic: targeted.metamagic } : {}),
+    } satisfies DMAoESpellAction & { metamagic?: string };
   };
   const targetedActions = combatActions.map(areaActionFromTargeted).filter(isDeclaredCombatAction);
   /** The dying player's turn: the declared action is their death save (#2518). */
@@ -665,6 +704,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
   };
 
   const retainNpcResults = (advanced: AdvanceNpcTurnsResponse): BatchBoundary => {
+    countSavedRows(advanced);
     for (const { transcriptLines: _printedLines, ...result } of advanced.results) {
       resolvedActions.push({ ...result, actorIsPlayer: false });
     }
@@ -717,6 +757,22 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
       return runAoEAction(declared, origin);
     }
     const action = declared;
+    if (action.action_type === 'death_save' && isPlayerActor(action.actor_id, participants)) {
+      // The dying player's whole turn is this one die. Never withdrawn by dismissal: a
+      // dismissed prompt closes without rolling (RG-019) and the bridge's bounded timer
+      // rolls it on timeout; the line says which happened.
+      const actorLabel =
+        participants?.find((participant) => participant.id === action.actor_id)?.name ??
+        action.actor_id;
+      const { execution, autoRolled } = await awaitPlayerInput(
+        deathSave ?? requestDeathSave({ encounterId, actorId: action.actor_id, actorLabel }),
+      );
+      if (execution.boundary === 'encounter_already_concluded') {
+        encounterAlreadyConcluded = true;
+        return 'combat_ended';
+      }
+      return settleExecutedAction(action, execution, autoRolled);
+    }
     // The player throws their own attack die; monsters keep rolling behind the screen. The
     // detour is scoped to attacks with a target, since that is the roll the popup can describe.
     let playerDie: PlayerAttackRoll;
@@ -735,14 +791,6 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
         (action.action_type === 'attack' || action.action_type === 'cast_spell');
       if (entryRoll) {
         playerDie = entryRoll;
-      } else if (
-        action.action_type === 'death_save' &&
-        isPlayerActor(action.actor_id, participants)
-      ) {
-        // The dying player's whole turn is this one die. Never withdrawn by dismissal: a
-        // dismissed prompt closes without rolling (RG-019) and the bridge's bounded timer
-        // rolls it on timeout; the line says which happened.
-        playerDie = await awaitPlayerInput(askPlayerForDeathSaveDie({ actorLabel }));
       } else if (asksPlayer) {
         const asked = await awaitPlayerInput(
           trackPlayerRollDismissal(() =>
@@ -792,11 +840,19 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
         declaresKnockout(playerMessage));
     const playerInput =
       readsPlayerWords && isPlayerActor(action.actor_id, participants) ? playerMessage : undefined;
+    // #2160: the server saves the line of the player's own attack or spell with the result, under
+    // this id. A post that is repeated after a timeout then returns that result.
+    const actionId =
+      isPlayerActor(action.actor_id, participants) &&
+      (action.action_type === 'attack' || action.action_type === 'cast_spell')
+        ? crypto.randomUUID()
+        : undefined;
+    const submitted = actionId ? { ...action, action_id: actionId } : action;
     const execution =
       playerInput !== undefined
         ? await executeStructuredCombatActionWithBoundary(
             encounterId,
-            action,
+            submitted,
             playerDie?.d20,
             playerDie?.d20Rolls,
             origin,
@@ -806,7 +862,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
         : signal
           ? await executeStructuredCombatActionWithBoundary(
               encounterId,
-              action,
+              submitted,
               playerDie?.d20,
               playerDie?.d20Rolls,
               origin,
@@ -814,7 +870,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
             )
           : await executeStructuredCombatActionWithBoundary(
               encounterId,
-              action,
+              submitted,
               playerDie?.d20,
               playerDie?.d20Rolls,
               ...(origin ? [origin] : []),
@@ -831,7 +887,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
       encounterAlreadyConcluded = true;
       return 'combat_ended';
     }
-    return settleExecutedAction(action, execution, playerDie?.autoRolled === true);
+    return settleExecutedAction(action, execution, playerDie?.autoRolled === true, actionId);
   };
 
   /**
@@ -840,7 +896,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
    * the targeted action it actually cast, and from there it is settled like any other.
    */
   const runAoEAction = async (
-    action: DMAoESpellAction,
+    action: DMAoESpellAction & { metamagic?: string },
     origin: CombatActionOrigin | undefined,
   ): Promise<BatchBoundary | null> => {
     if (!sessionId) {
@@ -863,7 +919,9 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
       const playerCastOfKnownSpell =
         (origin === 'sheet_cast' || origin === 'typed') &&
         isPlayerActor(action.actor_id, participants) &&
-        resolvePlayerCombatSpell(action.spell_id, action.spell_id) !== null;
+        !['heal', undefined].includes(
+          resolvePlayerCombatSpell(action.spell_id, action.spell_id)?.kind,
+        );
       if (
         !(error instanceof CombatIntentRefusedError) ||
         error.details?.reason !== 'no_area_of_effect' ||
@@ -915,6 +973,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
         spell_id: action.spell_id,
         slot_level: slotLevelOf(action.slot_level),
         movement_feet: 0,
+        ...(action.metamagic ? { metamagic: action.metamagic } : {}),
       };
       if (origin) actionOrigins.set(targeted, origin);
       return runAction(targeted);
@@ -954,6 +1013,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
           'dm',
           signal,
         );
+    countSavedRows(turn);
     // The boundary's death saves, wake and ending are in the row the server wrote for it.
     if (combatBoundaryFromResult(turn)) return 'combat_ended';
     const turnState = turn as {
@@ -977,7 +1037,10 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     action: StructuredCombatAction,
     execution: Awaited<ReturnType<typeof executeStructuredCombatActionWithBoundary>>,
     autoRolled: boolean,
+    /** The id the action was sent with, when the server saves its row. */
+    actionId?: string,
   ): Promise<BatchBoundary | null> => {
+    countSavedRows(execution.result);
     if (!isPlayerActor(action.actor_id, participants)) {
       resolvedActions.push({
         action,
@@ -1000,34 +1063,21 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     }
     // Death saves on a single executed action get their own engine lines and cards (#2457).
     const actionParts = formatCombatEngineParts(action, execution.result, roster);
-    let saveParts = formatDeathSaveParts(execution.result, roster);
-    if (action.action_type === 'death_save') {
-      // #874: the player's own save prints as the compact chat line — the roll,
-      // the outcome word, the running count — not the DM's narrative sentence.
-      // (The DM still receives that sentence as its fact: dmFacingResolvedAction
-      // formats the same result separately.) Saves settled for other creatures
-      // at a turn boundary keep the named sentence; only this action's own
-      // rolled saves are re-lined, in the order formatDeathSaveParts emitted them.
-      const rolledSaves = (
-        (execution.result as { deathSaves?: EngineDeathSave[] } | null)?.deathSaves ?? []
-      ).filter(
-        (save): save is EngineDeathSave =>
-          Boolean(save) && typeof save.roll === 'number' && Number.isFinite(save.roll),
-      );
+    // #874: the player's own save prints as the compact chat line. Saves settled for other
+    // creatures at a turn boundary keep the named sentence.
+    const saveParts =
+      action.action_type === 'death_save'
+        ? formatOwnDeathSaveParts(execution.result, roster)
+        : formatDeathSaveParts(execution.result, roster);
+    // A save handed over by the dying panel was recorded there; the board can be ahead by now.
+    if (action.action_type === 'death_save' && !deathSave) {
       // #906: the dying tray shows the tally this save printed, in the same render as its card.
       // Only the actor's own saves count: a dying teammate's boundary save can sit in the same result.
-      const ownTally = ownDeathSaveTally(rolledSaves, action.actor_id);
+      const ownTally = ownDeathSaveTally(
+        (execution.result as { deathSaves?: EngineDeathSave[] } | null)?.deathSaves ?? [],
+        action.actor_id,
+      );
       if (ownTally && recordDeathSaveTally) recordDeathSaveTally(action.actor_id, ownTally);
-      saveParts = saveParts.map((part, index) => {
-        const save = rolledSaves[index];
-        if (!save) return part;
-        const rollLine = describeDeathSaveRollLine(save);
-        // Terminal states (revived, stabilized, dead) keep the full sentence
-        // formatDeathSaveParts already printed for them.
-        if (!rollLine) return part;
-        const line = `⚙️ Engine: ${rollLine}`;
-        return { ...part, line, card: { ...part.card, line } };
-      });
     }
     const engineParts = [...actionParts, ...saveParts];
     if (isPlayerActor(action.actor_id, participants)) {
@@ -1037,7 +1087,12 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     }
     // The 45 s timer is the stall guard for a dismissed death-save prompt: when it fires the
     // engine rolls the save, and the transcript says so first (strategist decision, #261).
-    if (action.action_type === 'death_save' && autoRolled) {
+    // The server's own row says it already when there is one.
+    const replayed = isEngineRowReplay(execution.result, actionId);
+    const persistedOwnRow = replayed || resultCarriesPersistedPlayerRow(execution.result);
+    // A replay carries no row, so its cards are made from the stored result.
+    if (replayed) savedRowCards.push(...engineParts.map((part) => part.card));
+    if (action.action_type === 'death_save' && autoRolled && !persistedOwnRow) {
       appendEngineBlock({
         source: 'player',
         actorId: action.actor_id,
@@ -1047,11 +1102,10 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
         serverSequence: combatSequenceFrom(execution.result),
       });
     }
-    // #570: when the action ended the fight, the server persisted the actor's own
+    // #570, #2160: for an attack or a spell, the server persisted the actor's own
     // engine row (action lines, death-save lines, wake lines and the end line) so
     // the Victory notice could post behind it. Appending the same parts to this
     // reply would print the blow twice; the row is the transcript record.
-    const persistedOwnRow = resultCarriesPersistedPlayerRow(execution.result);
     if (!persistedOwnRow) {
       appendEngineBlock({
         source: isPlayerActor(action.actor_id, participants) ? 'player' : 'npc',
@@ -1078,7 +1132,9 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     resolvedActions.push({
       action,
       outcomes: execution.outcomes,
-      ...(execution.result !== undefined ? { engineResult: execution.result } : {}),
+      ...(execution.result !== undefined
+        ? { engineResult: withoutOwnEngineRow(execution.result, actionId) }
+        : {}),
       // Carried into the resolution prompt so a die the player did not throw is narrated as
       // such rather than passed off as theirs.
       ...(autoRolled ? { autoRolled: true } : {}),
@@ -1145,6 +1201,13 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
       moved.exit === undefined
     )
       return null;
+    // #2271: a bonus-action cast (Healing Word) leaves the Action for this turn.
+    if (
+      action.action_type === 'cast_spell' &&
+      isPlayerActor(action.actor_id, participants) &&
+      castsWithBonusAction(action)
+    )
+      return null;
     // One attack or attack-roll spell does not end the turn when the player still has
     // movement: keep the player on the same turn and let the refreshed legal-action menu
     // offer Move / End turn (#263 CB-011). Unknown movement keeps the old settlement.
@@ -1152,6 +1215,8 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
       (action.action_type === 'attack' || action.action_type === 'cast_spell') &&
       isPlayerActor(action.actor_id, participants)
     ) {
+      // #2261: a quickened cast spent the bonus action, and the points bought the Action.
+      if (action.metamagic === 'quickened') return null;
       // #1185: the DM names the player by digest slug; the board and the legal-action menu
       // key the player by participant id, so a slug read was always "unknown".
       const playerId =
@@ -1526,7 +1591,8 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     orderedEngineTranscriptLines.length > 0 ||
     resolvedActions.some((entry) => !entry.actorIsPlayer);
   const narrationGated = silentTurn && !hadEngineLines;
-  const narrate = (violation?: string): Promise<any> =>
+  let tellingState = aiContext.gameState;
+  const narrate = (signal?: AbortSignal, violation?: string): Promise<any> =>
     chatWithDMLoggingPayloadSize({
       message: JSON.stringify({
         authoritativeCombatResults: dmFacingResolvedActions(
@@ -1590,7 +1656,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
             }
           : {}),
       }),
-      context: { ...aiContext, gameState: { ...aiContext.gameState, resolutionOnly: true } },
+      context: { ...aiContext, gameState: { ...tellingState, resolutionOnly: true } },
       conversationHistory: [
         ...conversationHistory,
         {
@@ -1608,194 +1674,223 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
       // `message`, so it reaches the prompt rules and never the memory-extraction input.
       ...(violation ? { narrationViolation: violation } : {}),
     });
-  // #144: the engine has decided. Put its lines on screen now; the narration is still to come.
-  if (orderedEngineTranscriptLines.length > 0 && !signal?.aborted) {
-    showEngineLinesPreview(sessionId, orderedEngineBlocks);
-  }
-  let narration = await narrate();
-  if (signal?.aborted) throw new DOMException('The request was aborted.', 'AbortError');
-  // #261 CB-027: the DM envelope can carry the handled terminal state directly (the server
-  // answers 200 with terminalState). Short-circuit before the gate and repair passes: they
-  // would rewrite the empty-text terminal envelope into a "Processing Error". The caller
-  // takes the terminal path from the flag.
-  if (narration?.terminalState === 'party_defeated') {
-    return { ...narration, combatEngineBlocks: orderedEngineBlocks };
-  }
-  if (narrationGated) {
-    narration = (
-      await enforceNarrationGate({
-        narration,
-        sessionId,
-        branch: 'combat',
-        encounterId,
-        regenerate: narrate,
-      })
-    ).narration;
-    if (signal?.aborted) throw new DOMException('The request was aborted.', 'AbortError');
-  } else if (orderedEngineTranscriptLines.length > 0) {
-    // The player's facing name, computed over the same roster the card producers used, so
-    // the hit counter can tell the player's HP block from a companion's (#716).
-    const engineHits = engineHitsOnPlayer(
-      orderedEngineBlocks.flatMap((b) => b.cards ?? []),
-      playerParticipant ? labelFor(playerParticipant.id) : undefined,
-    );
-    narration = await gateInventedExtraStrike({
-      narration,
-      engineHits,
+  /** Everything after the engine: the DM's telling and what the reply says around it. */
+  const tellTurn = async (signal?: AbortSignal): Promise<any> => {
+    // #144: the engine has decided. Put its lines on screen now; the narration is still to come.
+    if (orderedEngineTranscriptLines.length > 0 && !untoldTurn?.linesSaved && !signal?.aborted) {
+      showEngineLinesPreview(sessionId, orderedEngineBlocks);
+    }
+    tellingState = await withBoardAfterTurn(
+      aiContext.gameState,
       sessionId,
-      encounterId,
-      regenerate: narrate,
-    });
+      turnHolder?.id ?? playerParticipant?.id,
+      signal,
+    );
     if (signal?.aborted) throw new DOMException('The request was aborted.', 'AbortError');
-  }
+    let narration = await narrate(signal);
+    if (signal?.aborted) throw new DOMException('The request was aborted.', 'AbortError');
+    // #261 CB-027: the DM envelope can carry the handled terminal state directly (the server
+    // answers 200 with terminalState). Short-circuit before the gate and repair passes: they
+    // would rewrite the empty-text terminal envelope into a "Processing Error". The caller
+    // takes the terminal path from the flag.
+    if (narration?.terminalState === 'party_defeated') {
+      return { ...narration, combatEngineBlocks: orderedEngineBlocks };
+    }
+    if (narrationGated) {
+      narration = (
+        await enforceNarrationGate({
+          narration,
+          sessionId,
+          branch: 'combat',
+          encounterId,
+          regenerate: (violation) => narrate(signal, violation),
+        })
+      ).narration;
+      if (signal?.aborted) throw new DOMException('The request was aborted.', 'AbortError');
+    } else if (orderedEngineTranscriptLines.length > 0 || resolvedActions.length > 0) {
+      // The player's facing name, computed over the same roster the card producers used, so
+      // the hit counter can tell the player's HP block from a companion's (#716).
+      const engineHits = engineHitsOnPlayer(
+        [...savedRowCards, ...orderedEngineBlocks.flatMap((b) => b.cards ?? [])],
+        playerParticipant ? labelFor(playerParticipant.id) : undefined,
+      );
+      narration = await gateInventedExtraStrike({
+        narration,
+        engineHits,
+        sessionId,
+        encounterId,
+        regenerate: (violation) => narrate(signal, violation),
+      });
+      if (signal?.aborted) throw new DOMException('The request was aborted.', 'AbortError');
+    }
 
-  const narratedText = prependCombatEngineTranscript(
-    narration?.text ?? '',
-    orderedEngineTranscriptLines,
-  );
-  const handedOffText =
-    playerTurn && !encounterAlreadyConcluded
-      ? ensurePlayerTurnHandoff(narratedText, playerName)
-      : narratedText;
-  if (silentTurn) {
-    // #614: the notice is an engine line, not story prose. A rest request gets its own line.
-    const notice = isRestRequest(silentPlayerTurn?.playerMessage)
-      ? REST_IN_COMBAT_NOTICE
-      : noMechanicalActionNotice(hadEngineLines);
-    const noticeBlock: CombatEngineBlock = {
-      sequence: (orderedEngineBlocks.at(-1)?.sequence ?? -1) + 1,
-      round: combatRound ?? 1,
-      source: 'player',
-      actor: playerName,
-      lines: [notice],
-    };
-    return {
-      ...narration,
-      combatEngineBlocks: [...orderedEngineBlocks, noticeBlock],
-      text: ensurePlayerTurnHandoff(withoutPlayerTurnHandoff(narratedText, playerName), playerName),
-    };
-  }
-  if (!refusedPlayerActions.length) {
-    // After a successful repair the refusal is stale only if the turn came back to the player —
-    // the handoff line then says so. If a creature still holds the turn, the player is told who
-    // deterministically; a prompt instruction alone is the #1744 lockout.
-    const repairNotice =
-      playerRefusalRepaired && !playerTurn && !encounterAlreadyConcluded
-        ? repairedTurnNotice(turnHolder)
-        : null;
-    if (repairNotice) {
-      return {
-        ...narration,
-        combatEngineBlocks: orderedEngineBlocks,
-        text: `${narratedText}\n\n${repairNotice}`.trim(),
-      };
-    }
-    // The engine paused with a creature up and the DM said nothing: the reply must still say whose
-    // turn it is, or it goes out empty and the player has nothing to act on (#2641).
-    if (
-      !narratedText.trim() &&
-      turnHolder &&
-      !isPlayerActor(turnHolder.id ?? '', participants) &&
-      !combatOver
-    ) {
-      return {
-        ...narration,
-        text: repairedTurnNotice(turnHolder),
-        combatEngineBlocks: orderedEngineBlocks,
-      };
-    }
-    return orderedEngineTranscriptLines.length || handedOffText !== narratedText
-      ? { ...narration, text: handedOffText, combatEngineBlocks: orderedEngineBlocks }
-      : narration;
-  }
-  // Whose turn it is, stated by the engine rather than hoped for from the model. The prompt above
-  // asks for it; this is the half that does not depend on compliance, and #1702 is the standing
-  // argument for not leaving a rule the model follows half the time as the only guarantee.
-  logger.warn(
-    `[CombatRepair] player_action_refused actor=${refusedPlayerActions[0].actor} ` +
-      `turn=${String(refusedPlayerActions[0].currentTurn ?? 'unknown')}`,
-  );
-  // #1640: a Help, Ready or Use an Object declaration is an engine line, not story text. The
-  // turn is not used, so no prose notice is needed and the engine block says what to do.
-  const unsupportedRefusal =
-    !refusedPlayerActions.some(
-      (refusal) => refusal.refusalReason === COMBAT_INTENT_UNRESOLVED_TARGET,
-    ) && unrepairablePlayerRefusal?.refusalReason === ACTION_NOT_SUPPORTED_REASON
-      ? unrepairablePlayerRefusal
-      : undefined;
-  // Said whoever holds the turn: after NPC pre-flight `turnHolder` is already the player, which
-  // would otherwise read as "declared out of turn" for a target that simply is not here.
-  const notice: string | null = unsupportedRefusal
-    ? null
-    : refusedPlayerActions.some(
-          (refusal) => refusal.refusalReason === COMBAT_INTENT_UNRESOLVED_TARGET,
-        )
-      ? unresolvedTargetNotice(
-          // List the names the player has actually seen — the ones on the result cards —
-          // not the seating labels only the engine knows (#876).
-          standingHostiles(participants ?? []).flatMap((participant) => {
-            const label = participant.displayName ?? participant.name;
-            return label ? [label] : [];
-          }),
-          { holder: turnHolder, holderIsPlayer: playerTurn },
-          resolvedActions.length > 0,
-        )
-      : unrepairablePlayerRefusal
-        ? // Named in every case: an unrepairable declaration was never "declared out of
-          // turn", and when another action in the batch settled the turn it must not claim
-          // the turn is still the player's either.
-          playerKeepsTurn
-          ? stillYourTurnNotice(String(unrepairablePlayerRefusal.playerFacingReason ?? ''))
-          : `*(That action was not resolved: ${String(
-              unrepairablePlayerRefusal.playerFacingReason ?? 'the game could not resolve it',
-            )})*`
-        : playerKeepsTurn
-          ? stillYourTurnNotice(
-              String(
-                refusedPlayerActions[0].playerFacingReason ??
-                  refusedPlayerActions[0].engineRefusal ??
-                  '',
-              ),
-            )
-          : turnNotice(
-              turnHolder,
-              isPlayerActor(turnHolder?.id ?? '', participants),
-              String(refusedPlayerActions[0].refusalReason ?? ''),
-            );
-  const refusedText = notice === null ? narratedText : `${narratedText}\n\n${notice}`.trim();
-  // #1640: the unsupported-action line travels as an engine block, plain text, saved with the
-  // message (#614). It names the refused action and the choices the player still has.
-  const unsupportedBlock: CombatEngineBlock | null = unsupportedRefusal
-    ? {
+    const narratedText = prependCombatEngineTranscript(
+      narration?.text ?? '',
+      orderedEngineTranscriptLines,
+    );
+    const handedOffText =
+      playerTurn && !encounterAlreadyConcluded
+        ? ensurePlayerTurnHandoff(narratedText, playerName)
+        : narratedText;
+    if (silentTurn) {
+      // #614: the notice is an engine line, not story prose. A rest request gets its own line.
+      const notice = isRestRequest(silentPlayerTurn?.playerMessage)
+        ? REST_IN_COMBAT_NOTICE
+        : noMechanicalActionNotice(hadEngineLines);
+      const noticeBlock: CombatEngineBlock = {
         sequence: (orderedEngineBlocks.at(-1)?.sequence ?? -1) + 1,
         round: combatRound ?? 1,
         source: 'player',
         actor: playerName,
-        lines: [unsupportedActionNotice(String(unsupportedRefusal.action))],
+        lines: [notice],
+      };
+      return {
+        ...narration,
+        combatEngineBlocks: [...orderedEngineBlocks, noticeBlock],
+        text: ensurePlayerTurnHandoff(
+          withoutPlayerTurnHandoff(narratedText, playerName),
+          playerName,
+        ),
+      };
+    }
+    if (!refusedPlayerActions.length) {
+      // After a successful repair the refusal is stale only if the turn came back to the player —
+      // the handoff line then says so. If a creature still holds the turn, the player is told who
+      // deterministically; a prompt instruction alone is the #1744 lockout.
+      const repairNotice =
+        playerRefusalRepaired && !playerTurn && !encounterAlreadyConcluded
+          ? repairedTurnNotice(turnHolder)
+          : null;
+      if (repairNotice) {
+        return {
+          ...narration,
+          combatEngineBlocks: orderedEngineBlocks,
+          text: `${narratedText}\n\n${repairNotice}`.trim(),
+        };
       }
-    : null;
-  // #975 (strategist check): a refused fighter feature otherwise exists only
-  // inside this reply text, and the in-combat reply is not persisted — a
-  // player who reloads sees nothing, and nothing on screen says the feature
-  // was refused until engine lines for something else arrive. The handler
-  // turns these into a persisted system line of their own.
-  const refusedFighterFeatures = refusedPlayerActions
-    .filter((refusal) => refusal.action === 'second_wind' || refusal.action === 'action_surge')
-    .map((refusal) => ({
-      actionType: String(refusal.action),
-      reason: String(refusal.playerFacingReason ?? refusal.engineRefusal ?? ''),
-    }));
-  return {
-    ...narration,
-    combatEngineBlocks: unsupportedBlock
-      ? [...orderedEngineBlocks, unsupportedBlock]
-      : orderedEngineBlocks,
-    ...(refusedFighterFeatures.length ? { refusedFighterFeatures } : {}),
-    text:
-      playerTurn && !encounterAlreadyConcluded
-        ? ensurePlayerTurnHandoff(refusedText, playerName)
-        : refusedText,
+      // The engine paused with a creature up and the DM said nothing: the reply must still say whose
+      // turn it is, or it goes out empty and the player has nothing to act on (#2641).
+      if (
+        !narratedText.trim() &&
+        turnHolder &&
+        !isPlayerActor(turnHolder.id ?? '', participants) &&
+        !combatOver
+      ) {
+        return {
+          ...narration,
+          text: repairedTurnNotice(turnHolder),
+          combatEngineBlocks: orderedEngineBlocks,
+        };
+      }
+      return orderedEngineTranscriptLines.length || handedOffText !== narratedText
+        ? { ...narration, text: handedOffText, combatEngineBlocks: orderedEngineBlocks }
+        : narration;
+    }
+    // Whose turn it is, stated by the engine rather than hoped for from the model. The prompt above
+    // asks for it; this is the half that does not depend on compliance, and #1702 is the standing
+    // argument for not leaving a rule the model follows half the time as the only guarantee.
+    logger.warn(
+      `[CombatRepair] player_action_refused actor=${refusedPlayerActions[0].actor} ` +
+        `turn=${String(refusedPlayerActions[0].currentTurn ?? 'unknown')}`,
+    );
+    // #1640: a Help, Ready or Use an Object declaration is an engine line, not story text. The
+    // turn is not used, so no prose notice is needed and the engine block says what to do.
+    const unsupportedRefusal =
+      !refusedPlayerActions.some(
+        (refusal) => refusal.refusalReason === COMBAT_INTENT_UNRESOLVED_TARGET,
+      ) && unrepairablePlayerRefusal?.refusalReason === ACTION_NOT_SUPPORTED_REASON
+        ? unrepairablePlayerRefusal
+        : undefined;
+    // Said whoever holds the turn: after NPC pre-flight `turnHolder` is already the player, which
+    // would otherwise read as "declared out of turn" for a target that simply is not here.
+    const notice: string | null = unsupportedRefusal
+      ? null
+      : refusedPlayerActions.some(
+            (refusal) => refusal.refusalReason === COMBAT_INTENT_UNRESOLVED_TARGET,
+          )
+        ? unresolvedTargetNotice(
+            // List the names the player has actually seen — the ones on the result cards —
+            // not the seating labels only the engine knows (#876).
+            standingHostiles(participants ?? []).flatMap((participant) => {
+              const label = participant.displayName ?? participant.name;
+              return label ? [label] : [];
+            }),
+            { holder: turnHolder, holderIsPlayer: playerTurn },
+            resolvedActions.length > 0,
+          )
+        : unrepairablePlayerRefusal
+          ? // Named in every case: an unrepairable declaration was never "declared out of
+            // turn", and when another action in the batch settled the turn it must not claim
+            // the turn is still the player's either.
+            playerKeepsTurn
+            ? stillYourTurnNotice(String(unrepairablePlayerRefusal.playerFacingReason ?? ''))
+            : `*(That action was not resolved: ${String(
+                unrepairablePlayerRefusal.playerFacingReason ?? 'the game could not resolve it',
+              )})*`
+          : playerKeepsTurn
+            ? stillYourTurnNotice(
+                String(
+                  refusedPlayerActions[0].playerFacingReason ??
+                    refusedPlayerActions[0].engineRefusal ??
+                    '',
+                ),
+              )
+            : turnNotice(
+                turnHolder,
+                isPlayerActor(turnHolder?.id ?? '', participants),
+                String(refusedPlayerActions[0].refusalReason ?? ''),
+              );
+    const refusedText = notice === null ? narratedText : `${narratedText}\n\n${notice}`.trim();
+    // #1640: the unsupported-action line travels as an engine block, plain text, saved with the
+    // message (#614). It names the refused action and the choices the player still has.
+    const unsupportedBlock: CombatEngineBlock | null = unsupportedRefusal
+      ? {
+          sequence: (orderedEngineBlocks.at(-1)?.sequence ?? -1) + 1,
+          round: combatRound ?? 1,
+          source: 'player',
+          actor: playerName,
+          lines: [unsupportedActionNotice(String(unsupportedRefusal.action))],
+        }
+      : null;
+    // #975 (strategist check): a refused fighter feature otherwise exists only
+    // inside this reply text, and the in-combat reply is not persisted — a
+    // player who reloads sees nothing, and nothing on screen says the feature
+    // was refused until engine lines for something else arrive. The handler
+    // turns these into a persisted system line of their own.
+    const refusedFighterFeatures = refusedPlayerActions
+      .filter((refusal) => refusal.action === 'second_wind' || refusal.action === 'action_surge')
+      .map((refusal) => ({
+        actionType: String(refusal.action),
+        reason: String(refusal.playerFacingReason ?? refusal.engineRefusal ?? ''),
+      }));
+    return {
+      ...narration,
+      combatEngineBlocks: unsupportedBlock
+        ? [...orderedEngineBlocks, unsupportedBlock]
+        : orderedEngineBlocks,
+      ...(refusedFighterFeatures.length ? { refusedFighterFeatures } : {}),
+      text:
+        playerTurn && !encounterAlreadyConcluded
+          ? ensurePlayerTurnHandoff(refusedText, playerName)
+          : refusedText,
+    };
   };
+  // #2160: the engine is done here, so a failure from now on is the telling's alone.
+  const tellsThroughRowId = params.onTelling?.();
+  const untoldTurn: UntoldTurn | null =
+    sessionId &&
+    (resolvedActions.length || resolvedPlayerCheck || orderedEngineTranscriptLines.length)
+      ? {
+          sessionId,
+          blocks: orderedEngineBlocks,
+          remainder: params.untoldRemainder,
+          linesSaved: false,
+          tellsThroughRowId,
+          retell: tellTurn,
+        }
+      : null;
+  if (untoldTurn) holdUntoldTurn(untoldTurn);
+  return tellTurn(signal);
 }
 
 /** What the player sees after dismissing an attack or spell prompt. */

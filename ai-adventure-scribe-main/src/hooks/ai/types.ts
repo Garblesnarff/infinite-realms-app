@@ -8,6 +8,7 @@
 import type { EngineResultCard } from '@/services/combat/engine-result-card';
 import type { AutoRollResult } from '@/services/combat/npc-auto-roller';
 import type { RollRequest } from '@/types/roll-request';
+import type { CombatEngineBlock } from '@/utils/combat-engine-blocks';
 
 export interface ImageRequest {
   prompt: string;
@@ -27,6 +28,10 @@ export interface LocalNotice {
   persist: boolean;
   /** Cards that stand for `text` on screen (the seating card); `text` stays the screen reader line. */
   cards?: EngineResultCard[];
+  /** The turn's own engine blocks, when `text` is their lines (#144). Never saved. */
+  engineBlocks?: CombatEngineBlock[];
+  /** The last row of the turn that the notice belongs to, as on its story (#2234). */
+  tellsThroughRowId?: string;
 }
 
 /**

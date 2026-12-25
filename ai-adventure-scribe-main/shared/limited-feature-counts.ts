@@ -526,7 +526,6 @@ export const FLEXIBLE_CASTING_CREATE_COSTS: Record<number, number> = {
 /** A variable-cost spend the use request resolves to, or a refusal naming what is missing. */
 export type VariableSpendRoute =
   | { kind: 'slot'; slotLevel: number }
-  | { kind: 'points'; family: string; cost: number; label: string }
   | { kind: 'createSlot'; family: string; slotLevel: number; cost: number }
   | { kind: 'convertSlot'; slotLevel: number }
   | { kind: 'refuse'; reason: string };
@@ -538,8 +537,6 @@ export interface VariableSpendInput {
 }
 
 const SLOT_LEVEL_HINT = 'slotLevel 1-9';
-const METAMAGIC_OPTION_HINT =
-  'an option: careful, distant, empowered, extended, heightened, quickened, subtle, or twinned:<spell level>';
 
 function invalidSlotLevel(featureName: string): VariableSpendRoute {
   return {
@@ -584,25 +581,12 @@ export function variableSpendRoute(
     }
     return { kind: 'slot', slotLevel };
   }
+  // #2261: Metamagic changes a cast, so the cast pays for it. Points taken here bought nothing.
   if (key === 'sorcerer|metamagic') {
-    const option = input.option?.trim().toLowerCase();
-    if (!option) return invalidOption(featureName, METAMAGIC_OPTION_HINT);
-    const twinned = /^twinned:([1-9])$/.exec(option);
-    if (twinned) {
-      return {
-        kind: 'points',
-        family: 'sorcerer-sorcery-points',
-        cost: Number(twinned[1]),
-        label: 'Twinned Spell',
-      };
-    }
-    const cost = METAMAGIC_COSTS[option];
-    if (cost === undefined) return invalidOption(featureName, METAMAGIC_OPTION_HINT);
     return {
-      kind: 'points',
-      family: 'sorcerer-sorcery-points',
-      cost,
-      label: METAMAGIC_OPTION_LABELS[option],
+      kind: 'refuse',
+      reason:
+        'Metamagic is paid when you cast the spell: in a fight, choose the option under More, then cast. No sorcery points were spent.',
     };
   }
   if (key === 'sorcerer|flexible casting: creating spell slots') {

@@ -21,6 +21,8 @@ export type AoECastRequest = {
   origin: Point;
   direction: Point | null;
   slotLevel: number | null;
+  /** #2261: a known Metamagic option on this cast; the engine checks it and spends its points. */
+  metamagic?: string;
   /**
    * Who produced the cast (#2305), forwarded to the intent gateway: the chat batch sends the
    * turn's player-input origin (`sheet_cast` for the sheet's Cast button), the repair loop sends
@@ -197,15 +199,12 @@ async function prepare(sessionId: string, request: AoECastRequest, userId: strin
             cells: [{ x: actor.x, y: actor.y }],
           } satisfies AoECastGeometry,
           targets: [actor],
+          shielded: [],
         },
   };
 }
 
-export async function proposeAoECast(
-  sessionId: string,
-  request: AoECastRequest,
-  userId: string,
-) {
+export async function proposeAoECast(sessionId: string, request: AoECastRequest, userId: string) {
   const { spell, actor, cast } = await prepare(sessionId, request, userId);
   const playerCast = actor.type === 'pc';
   const autoConfirm = playerCast && isSelfRange(spell);
@@ -246,6 +245,11 @@ export async function resolveAoECast(
   if (!targetIds.length) {
     // Only an area cast can land here — a self cast always targets its caster.
     const size = `${area?.sizeFeet ?? 0}-foot ${area?.shape ?? 'area'}`;
+    if (cast.shielded.length)
+      throw new AoECastRefusedError(
+        `a wall stops the ${size} before it reaches a creature — move to where nothing stands between you and cast it again; no slot was spent`,
+        'aoe_no_targets',
+      );
     throw new AoECastRefusedError(
       `the ${size} catches no creature from where it was aimed — move within ${area?.sizeFeet ?? 0} feet of a target and cast it again; no slot was spent`,
       'aoe_no_targets',
@@ -261,6 +265,7 @@ export async function resolveAoECast(
       spellId: request.spellId,
       spellName: spell.name,
       slotLevel: request.slotLevel ?? undefined,
+      ...(request.metamagic ? { metamagic: request.metamagic } : {}),
       expectedVersion: combatState.encounter.version,
     },
     userId,

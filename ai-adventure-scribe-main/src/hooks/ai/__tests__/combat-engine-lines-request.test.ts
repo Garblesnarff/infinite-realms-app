@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import mainRequest from './fixtures/combat-narration-request-144.json';
+import { buildNpcEngineMessage } from '../../../../shared/npc-engine-message';
 
 /**
  * #144: showing the engine's lines early must not change what the DM is asked. The fixture was
@@ -97,5 +98,73 @@ describe('the narration request with the early engine lines (#144)', () => {
 
     expect(chatWithDM).toHaveBeenCalledTimes(1);
     expect(requestOf(chatWithDM.mock.calls[0][0])).toEqual(mainRequest);
+  });
+
+  /**
+   * #2160: the server's answer to the player's keyed attack also has the action id, the session id
+   * and the action's saved row. The request must be the same text as for the answer without them.
+   */
+  const answered = async (result: any, creatureRows: any[] = []) => {
+    const requests: string[] = [];
+    for (const keyed of [false, true]) {
+      chatWithDM.mockReset().mockResolvedValue({ text: NARRATION });
+      execute.mockImplementation(async (_encounter: string, action: any) => {
+        const message = buildNpcEngineMessage(
+          [HERO, WOLF],
+          1,
+          { type: 'attack', actorId: HERO.id, targetId: WOLF.id },
+          result,
+        );
+        const id = action.action_id;
+        const own = { id: 'own-row', kind: 'player', actionId: id, ...message };
+        const drained = creatureRows.length
+          ? { npcTurns: { results: [], round: 1, engineRows: creatureRows } }
+          : {};
+        const plain = {
+          ...result,
+          ...drained,
+          ...(creatureRows.length ? { engineRows: creatureRows } : {}),
+        };
+        const withKey = {
+          ...result,
+          actionId: id,
+          engineRows: [own, ...creatureRows],
+          sessionId: 'session-1',
+          ...drained,
+        };
+        return { boundary: null, outcomes: [], result: keyed ? withKey : plain };
+      });
+      await resolve();
+      requests.push(JSON.stringify(requestOf(chatWithDM.mock.calls[0][0])));
+    }
+    return requests;
+  };
+  const HIT_RESULT = {
+    hit: true,
+    d20: 15,
+    attackBonus: 5,
+    totalAttackRoll: 20,
+    targetAC: 13,
+    actorName: 'The Hero',
+    targetName: 'Wolf',
+    weaponResolution: { resolved: 'Greataxe' },
+    finalDamage: 9,
+    damageType: 'slashing',
+    targetNewHp: 2,
+    targetIsConscious: true,
+  };
+
+  it('is the same text when the server saved the row of the blow (#2160)', async () => {
+    const [plain, keyed] = await answered(HIT_RESULT);
+    expect(keyed).toBe(plain);
+    expect(JSON.parse(keyed)).toEqual(mainRequest);
+  });
+
+  it('keeps the lines of the creatures the server ran before the blow (#2160)', async () => {
+    const [plain, keyed] = await answered(HIT_RESULT, [
+      { id: 'wolf-row', kind: 'npc', actionId: 'wolf-1', text: 'The wolf circles.' },
+    ]);
+    expect(keyed).toBe(plain);
+    expect(keyed).toContain('The wolf circles.');
   });
 });

@@ -620,6 +620,8 @@ export class CompanionService {
       request.name,
       {
         level: character.level,
+        class: character.class,
+        classLevels: character.classLevels,
         skillProficiencies: character.skillProficiencies,
         expertiseProficiencies: character.expertiseProficiencies,
         savingThrowProficiencies: character.savingThrowProficiencies,
@@ -635,7 +637,7 @@ export class CompanionService {
           }
         : (null satisfies StoredRollStats | null),
     );
-    const d20 = rollD20();
+    const d20 = rollD20(modifierResult.advantage);
     const result = {
       d20,
       modifier: modifierResult.modifier,

@@ -30,6 +30,22 @@ interface MessageAssetDisplayProps {
 
 const CARD_TYPES = new Set(['character', 'npc', 'monster', 'item', 'faction']);
 
+/** One creature can be in a campaign's art under two of these: a portrait and a fight token. */
+const CREATURE_TYPES: ReadonlySet<string> = new Set(['character', 'npc', 'monster']);
+
+/** #2178: one card for each creature, the first tag's, unless only a later tag has art. */
+function oneCardPerCreature(assets: CampaignAsset[]): CampaignAsset[] {
+  const cards: CampaignAsset[] = [];
+  for (const asset of assets) {
+    const shown = CREATURE_TYPES.has(asset.type)
+      ? cards.findIndex((card) => CREATURE_TYPES.has(card.type) && card.key === asset.key)
+      : -1;
+    if (shown === -1) cards.push(asset);
+    else if (!cards[shown]?.imageUrl && asset.imageUrl) cards[shown] = asset;
+  }
+  return cards;
+}
+
 /**
  * MessageAssetDisplay Component
  */
@@ -59,7 +75,7 @@ export const MessageAssetDisplay: React.FC<MessageAssetDisplayProps> = ({
       }
     }
 
-    return assets;
+    return oneCardPerCreature(assets);
   }, [assetTags, getAsset]);
 
   // Nothing to show: nothing was tagged.

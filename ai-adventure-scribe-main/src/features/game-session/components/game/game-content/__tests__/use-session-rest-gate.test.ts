@@ -108,7 +108,7 @@ describe('useSessionRestGate (#1239)', () => {
     await waitFor(() => {
       expect(result.current.showPrompt).toBe(false);
     });
-    expect(restApi.longRest).toHaveBeenCalledWith('char-1');
+    expect(restApi.longRest).toHaveBeenCalledWith('char-1', 'session-1');
     expect(characterLoaderService.loadCharacterWithSpells).toHaveBeenCalledWith('char-1');
     expect(dispatch).toHaveBeenCalledWith({ type: 'SET_CHARACTER', payload: refreshed });
     expect(window.sessionStorage.getItem('ir:rest-first-resolved:session-1')).toBe('1');

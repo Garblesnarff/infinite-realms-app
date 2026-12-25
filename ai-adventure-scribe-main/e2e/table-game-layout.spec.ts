@@ -668,6 +668,82 @@ for (const size of [
       expect([...seen].sort()).toEqual([0, 1, 2]);
     });
 
+    // #2132, Hark's retest of 12-24: a reply that comes with another row.
+    const row = (id: string, speaker_type: string, message: string, context = {}) => ({
+      id,
+      speaker_type,
+      message,
+      timestamp: '2026-11-05T01:00:00.000Z',
+      sequence_number: 0,
+      context,
+    });
+    let sequence = 100;
+    const arriveRow = async (page: Page, next: ReturnType<typeof row>): Promise<void> => {
+      sequence += 1;
+      await page.evaluate(
+        (rows) =>
+          (window as unknown as { arriveRows: (rows: unknown[]) => Promise<void> }).arriveRows(
+            rows,
+          ),
+        [{ ...next, sequence_number: sequence }],
+      );
+      await page.waitForTimeout(400);
+    };
+    const LONG =
+      `\n\n${'The lantern throws a long yellow light across the flooded hall, and every step sends slow rings over the black water. '.repeat(4)}`.repeat(
+        7,
+      ) +
+      '\n\n' +
+      'A. **Open the door**, and keep the lantern high.\nB. **Listen first**, with an ear to the wood.';
+
+    test('a roll reveals its reply on the first line after the player read down', async ({
+      page,
+    }) => {
+      const rollRequests = [{ type: 'check', formula: '1d20+2', purpose: 'Perception', dc: 10 }];
+      await open(page);
+      await page.getByRole('log').hover();
+      await page.mouse.wheel(0, -200);
+      await page.waitForTimeout(400);
+      await arriveRow(page, row('roll-1', 'dm', `FIRSTLINE-ROLL a key. ${LONG}`, { rollRequests }));
+      await arriveRow(
+        page,
+        row('roll-2', 'player', 'Perception: 16 success', { intent: 'dice_roll' }),
+      );
+      await expect(replies(page).last()).toContainText('FIRSTLINE-ROLL');
+      await expectFirstLineInView(page);
+      await expect(page.getByText('New message ↓')).toHaveCount(0);
+    });
+
+    test('an engine line saved as a DM row leaves the reply as the newest', async ({ page }) => {
+      await open(page);
+      await arriveRow(page, row('exam-1', 'dm', `FIRSTLINE-EXAMINE dust. ${LONG}`));
+      await arriveRow(
+        page,
+        row('exam-2', 'dm', '⚙️ Engine: You rolled 14 + 2 = 16 vs DC 12 — SUCCESS.'),
+      );
+      await expectFirstLineInView(page);
+      await expect(replies(page).last().getByRole('button', { name: 'Read more' })).toHaveCount(0);
+    });
+
+    test('the drop cap stands clear of the first line', async ({ page }) => {
+      await open(page);
+      const gap = await replies(page)
+        .last()
+        .locator('.dm-narrative')
+        .evaluate((node) => {
+          const text = document.createTreeWalker(node, NodeFilter.SHOW_TEXT).nextNode()!;
+          const range = document.createRange();
+          range.setStart(text, 1);
+          range.setEnd(text, 2);
+          const style = getComputedStyle(node, '::first-letter');
+          const context = document.createElement('canvas').getContext('2d')!;
+          context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+          const ink = context.measureText(text.textContent![0]).actualBoundingBoxRight;
+          return range.getBoundingClientRect().left - node.getBoundingClientRect().left - ink;
+        });
+      expect(gap).toBeGreaterThan(2);
+    });
+
     test('an engine line after the reply leaves its first line in view', async ({ page }) => {
       await open(page);
       await arrive(page);

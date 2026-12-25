@@ -1,13 +1,27 @@
 import { collectEntityMentions } from './attack-pair.js';
-import { parseTacticalDigest } from './digest-parse.js';
+import { chooseHealingSpell, readDeclaredHeals } from './declared-heal.js';
+import { parseTacticalDigest, resolveDigestEntity } from './digest-parse.js';
 import { narratedCastInsteadOfWeaponAttack } from './narrated-player-cast.js';
-import { readPlayerAttack, WEAPON_NOUN } from './player-attack-input.js';
+import {
+  playerOwnWeapon,
+  readPlayerAttack,
+  strikesOnlyAPronoun,
+  WEAPON_NOUN,
+} from './player-attack-input.js';
+import { nearestHostile, weaponIdFromProse } from './prose-attack-intent.js';
 import {
   contradictsEngineOutcome,
   spliceContradictingSentences,
 } from '../../../shared/narration-harm.js';
-import { findPlayerCombatSpellInText } from '../data/spellData.js';
+import { isPlayerCombatHealingSpellId } from '../../../shared/player-combat-spells.js';
+import {
+  findPlayerCombatSpellInText,
+  getSpellById,
+  resolveCatalogSpell,
+} from '../data/spellData.js';
 
+import type { DigestEntity, TacticalDigest } from './digest-parse.js';
+import type { PlayerAttackRead } from './player-attack-input.js';
 import type { DMCombatAction, DMResponse } from '../services/dm/dm-response-schema.js';
 
 /** An unrolled attack has not hit, missed, or dealt damage (#612). */
@@ -41,11 +55,68 @@ function withoutUnrolledAttackVerdict(text: string, description: string): string
   return joined.length > 0 ? joined : UNROLLED_ATTACK_FALLBACK;
 }
 
-function requestPlayerAim(response: DMResponse): { response: DMResponse; awaitingTarget: boolean } {
+/**
+ * The creature a pronoun means (#2236): the nearest hostile, when it is the only one or the reply
+ * aims its own attack at it too. The narration alone never picks a target for a player (#823), so
+ * anything less sure still asks: another creature in the player's words, or a reply that aims at one.
+ */
+function hostilePointedAt(
+  response: DMResponse,
+  digest: TacticalDigest,
+  actor: DigestEntity,
+  playerInput: string,
+): DigestEntity | null {
+  if (!strikesOnlyAPronoun(playerInput)) return null;
+  const nearest = nearestHostile(digest, actor);
+  if (!nearest || nearest === 'tie') return null;
+  const namesAnother = (text: string): boolean =>
+    collectEntityMentions(digest, text).some(
+      (mention) => !mention.ids.includes(nearest.id) && !mention.ids.includes(actor.id),
+    );
+  if (namesAnother(playerInput)) return null;
+  const aimedAt = response.combat_actions.flatMap((action) =>
+    action.actor_id === actor.id && 'target_ids' in action ? action.target_ids : [],
+  );
+  const aimsElsewhere =
+    aimedAt.some((id) => id !== nearest.id) ||
+    response.roll_requests.some(
+      (request) => request.type === 'attack' && namesAnother(request.purpose),
+    );
+  if (aimsElsewhere) return null;
+  return actor.relations.size === 1 || aimedAt.includes(nearest.id) ? nearest : null;
+}
+
+/** The reply's own attack, struck with the weapon the player named (#2236). Its target stays. */
+function withPlayerOwnWeapon(
+  response: DMResponse,
+  actor: DigestEntity,
+  playerInput: string,
+): { response: DMResponse; awaitingTarget: boolean } | null {
+  const weapon = playerOwnWeapon(playerInput);
+  const isPlayerAttack = (action: DMCombatAction): boolean =>
+    action.actor_id === actor.id && action.action_type === 'attack';
+  if (!weapon || !response.combat_actions.some(isPlayerAttack)) return null;
+  // An attack roll request beside it still needs the legacy translation.
+  if (response.roll_requests.some((request) => request.type === 'attack')) return null;
   return {
     response: {
       ...response,
-      text: 'Who do you aim at?',
+      combat_actions: response.combat_actions.map((action) =>
+        isPlayerAttack(action) ? ({ ...action, weapon_id: weapon } as DMCombatAction) : action,
+      ),
+    },
+    awaitingTarget: false,
+  };
+}
+
+function requestPlayerAim(
+  response: DMResponse,
+  text = 'Who do you aim at?',
+): { response: DMResponse; awaitingTarget: boolean } {
+  return {
+    response: {
+      ...response,
+      text,
       combat_transition: 'none',
       narration_segments: [],
       roll_requests: [],
@@ -57,24 +128,134 @@ function requestPlayerAim(response: DMResponse): { response: DMResponse; awaitin
   };
 }
 
-/** Ground the player's cast/weapon before accepting a model-selected target or weapon (#823). */
+const attackIn = (text: string, digest: TacticalDigest): PlayerAttackRead =>
+  readPlayerAttack(text, {
+    namesHostile: (clause) => collectEntityMentions(digest, clause).length > 0,
+    namesWeapon: (clause) => new RegExp(`\\b(?:${WEAPON_NOUN})\\b`, 'i').test(clause),
+  });
+
+/** The words that `readDeclaredHeals` reads, with the hero's own spell and a companion's name. */
+function askHowToHeal(heldSpells: readonly string[], ally: DigestEntity | undefined): string {
+  const spell = getSpellById(heldSpells[0] ?? '')?.name ?? 'Cure Wounds';
+  return `Which healing spell do you cast, and on whom? For example: "I cast ${spell} on ${ally ? (ally.name ?? ally.id) : 'myself'}."`;
+}
+
+/**
+ * A typed healing spell is the player's own action with the player's own target (#2271). The model
+ * never casts one for the hero: a healing cast that the player's words do not declare is asked about.
+ */
 export function groundPlayerDeclaredAction(
   response: DMResponse,
   prompt: string,
   playerInput: string | undefined,
+  heldHealingSpells: readonly string[] = [],
+): { response: DMResponse; awaitingTarget: boolean } | null {
+  // The sheet's Cast button names its spell in a tag, and the client picks the target.
+  const digest =
+    playerInput && !/\[spell_id=/i.test(playerInput) ? parseTacticalDigest(prompt) : null;
+  const actor = digest?.activeId ? digest.entities.get(digest.activeId) : null;
+  if (!playerInput || !digest || !actor) {
+    return groundPlayerDeclaredStrike(response, prompt, playerInput);
+  }
+  // The model writes the hero and the spell in several spellings ("Adda", "cure_wounds").
+  const isHeroes = (action: DMCombatAction): boolean =>
+    (resolveDigestEntity(digest, action.actor_id)?.id ?? actor.id) === actor.id;
+  const isModelHeal = (action: DMCombatAction): boolean =>
+    isHeroes(action) &&
+    action.action_type === 'cast_spell' &&
+    isPlayerCombatHealingSpellId(resolveCatalogSpell(action.spell_id)?.id);
+  const hasModelHeal = response.combat_actions.some(isModelHeal);
+  const withoutHeals: DMResponse = hasModelHeal
+    ? { ...response, combat_actions: response.combat_actions.filter((a) => !isModelHeal(a)) }
+    : response;
+
+  const ally = [...digest.entities.values()].find(
+    (entity) => entity.id !== actor.id && !actor.relations.has(entity.id),
+  );
+  const askHow = (): { response: DMResponse; awaitingTarget: boolean } =>
+    requestPlayerAim(response, askHowToHeal(heldHealingSpells, ally));
+
+  const declared = readDeclaredHeals(playerInput, digest, actor);
+  // "I heal Bram" from a hero with no healing spell is the storyteller's (a potion, Lay on Hands).
+  if (!declared || (!declared.heal?.spellId && !heldHealingSpells.length)) {
+    const strike = groundPlayerDeclaredStrike(withoutHeals, prompt, playerInput);
+    return strike || !hasModelHeal ? strike : askHow();
+  }
+  const { heal, rest } = declared;
+  if (!heal) return askHow();
+  if (!heal.targetIds.length) return requestPlayerAim(response, 'Who do you heal?');
+  const strike = groundPlayerDeclaredStrike(withoutHeals, prompt, rest, true);
+  if (strike?.awaitingTarget) return strike;
+  const declaresStrike = attackIn(rest, digest).declared;
+  if (!strike && declaresStrike) return requestPlayerAim(response);
+  // Words that nobody read may be the attack that the model wrote down: ask, do not drop it.
+  const isHeroesAttack = (action: DMCombatAction): boolean =>
+    isHeroes(action) && action.action_type === 'attack';
+  if (!strike && declared.hasUnread && withoutHeals.combat_actions.some(isHeroesAttack)) {
+    return askHow();
+  }
+  const spellId = chooseHealingSpell(heldHealingSpells, heal, { digest, actor }, declaresStrike);
+  if (!spellId) return askHow();
+  const cast: DMCombatAction = {
+    actor_id: actor.id,
+    action_type: 'cast_spell',
+    spell_id: spellId,
+    // No level named: the engine takes the lowest slot, never one that the model picked.
+    slot_level: heal.slotLevel,
+    target_ids: heal.targetIds,
+    weapon_id: null,
+    movement_feet: 0,
+  };
+  // No attack in the player's words: an attack that the model added is not the player's. Another
+  // spell that the player named (Bless) stays.
+  const kept: DMResponse = strike?.response ?? {
+    ...withoutHeals,
+    combat_actions: withoutHeals.combat_actions.filter(
+      (existing) =>
+        !isHeroes(existing) ||
+        (existing.action_type !== 'attack' &&
+          (existing.action_type !== 'cast_spell' ||
+            rest
+              .toLowerCase()
+              .includes(getSpellById(existing.spell_id ?? '')?.name.toLowerCase() ?? '\n'))),
+    ),
+    roll_requests: withoutHeals.roll_requests.filter((request) => request.type !== 'attack'),
+  };
+  // A bonus-action spell goes before the attack, which can end the turn. A spell that needs the
+  // Action keeps the player's order: the first of the two gets it.
+  const needsAction = !getSpellById(spellId)?.castingTime.toLowerCase().includes('bonus action');
+  return {
+    response: {
+      ...kept,
+      combat_actions:
+        needsAction && declared.strikeFirst
+          ? [...kept.combat_actions, cast]
+          : [cast, ...kept.combat_actions],
+    },
+    awaitingTarget: false,
+  };
+}
+
+/** Ground the player's cast/weapon before accepting a model-selected target or weapon (#823). */
+function groundPlayerDeclaredStrike(
+  response: DMResponse,
+  prompt: string,
+  playerInput: string | undefined,
+  /** A healing spell stands beside it, so no later reader looks for a cast the model left out. */
+  besideHeal = false,
 ): { response: DMResponse; awaitingTarget: boolean } | null {
   if (!playerInput) return null;
   const digest = parseTacticalDigest(prompt);
   const actor = digest?.activeId ? digest.entities.get(digest.activeId) : null;
   if (!digest || !actor) return null;
-  const read = readPlayerAttack(playerInput, {
-    namesHostile: (text) => collectEntityMentions(digest, text).length > 0,
-    namesWeapon: (text) => new RegExp(`\\b(?:${WEAPON_NOUN})\\b`, 'i').test(text),
-  });
+  const read = attackIn(playerInput, digest);
   // A cast the engine cannot resolve must not keep the model's weapon attack (#1171).
   // A swing declared beside it still owns the turn: `read.declared` is already true.
   if (!read.declared) {
-    return narratedCastInsteadOfWeaponAttack(response, digest, actor, playerInput);
+    return (
+      narratedCastInsteadOfWeaponAttack(response, digest, actor, playerInput) ??
+      withPlayerOwnWeapon(response, actor, playerInput)
+    );
   }
   const spell = findPlayerCombatSpellInText(read.source);
   const targets = [
@@ -84,30 +265,29 @@ export function groundPlayerDeclaredAction(
         .filter((id) => actor.relations.has(id)),
     ),
   ];
-  const target = targets.length === 1 ? digest.entities.get(targets[0]) : null;
+  const namedTarget = targets.length === 1 ? digest.entities.get(targets[0]) : null;
   const modelDeclaredAttack =
     response.combat_actions.some(
       (a) =>
         a.actor_id === actor.id && (a.action_type === 'attack' || a.action_type === 'cast_spell'),
     ) || response.roll_requests.some((r) => r.type === 'attack');
+  const target =
+    namedTarget ??
+    (!spell && targets.length === 0 && modelDeclaredAttack
+      ? hostilePointedAt(response, digest, actor, playerInput)
+      : null);
   if (!spell) {
-    const weapon = new RegExp(`\\b(?:${WEAPON_NOUN})\\b`, 'i').exec(read.source)?.[0];
     // No named target: keep today's split. A model attack asks who to aim at. A model
     // that declared nothing falls through to the prose floor, which may take the nearest hostile.
     if (!target) {
       if (!modelDeclaredAttack) return null;
       return requestPlayerAim(response);
     }
-    const unarmed = /\b(?:punch\w*|kick\w*|unarmed(?: strike)?|fists?)\b/i.test(read.source);
     const action: DMCombatAction = {
       actor_id: actor.id,
       action_type: 'attack',
       target_ids: [target.id],
-      weapon_id: unarmed
-        ? 'unarmed-strike'
-        : weapon?.toLowerCase() === 'weapon'
-          ? null
-          : (weapon?.toLowerCase() ?? null),
+      weapon_id: weaponIdFromProse(read.source),
       spell_id: null,
       slot_level: null,
       movement_feet: 0,
@@ -156,7 +336,7 @@ export function groundPlayerDeclaredAction(
   if ((!cone && !target) || (cone && (!direction || (!direction.x && !direction.y)))) {
     return requestPlayerAim(response);
   }
-  if (!cone && !modelDeclaredAttack) return null;
+  if (!cone && !modelDeclaredAttack && !besideHeal) return null;
   const action: DMCombatAction = cone
     ? {
         actor_id: actor.id,

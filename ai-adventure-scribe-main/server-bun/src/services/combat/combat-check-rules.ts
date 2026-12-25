@@ -20,7 +20,10 @@
  *    disposition sets, defaulting to 15.
  */
 import { abilityModifier } from './combat-rules.js';
-import { combatCheckModifierFor } from '../../../../shared/combat-check-modifier.js';
+import {
+  combatCheckModifierDetail,
+  type CombatCheckModifier,
+} from '../../../../shared/combat-check-modifier.js';
 
 /** The four checks the engine now owns, plus the two Charisma flavours of the fourth. */
 export type CombatCheckKind =
@@ -44,6 +47,9 @@ export interface CheckActorProfile {
    * empty for an NPC, whose stat block prints no skill proficiencies.
    */
   skillProficiencies?: readonly string[];
+  /** The sheet's `expertise_proficiencies`, and the hero's Bard level (#2261). */
+  expertiseProficiencies?: readonly string[];
+  bardLevel?: number;
 }
 
 export interface CheckDefinition {
@@ -110,20 +116,31 @@ const scoreOf = (profile: CheckActorProfile, ability: CheckAbilityKey): number =
   return typeof score === 'number' && Number.isFinite(score) ? score : 10;
 };
 
+function checkModifierDetail(
+  profile: CheckActorProfile,
+  definition: CheckDefinition,
+  skillProficient = false,
+): CombatCheckModifier {
+  return combatCheckModifierDetail(
+    { ...profile, skillProficiencies: skillProficient ? [definition.skill] : [] },
+    definition.kind,
+  );
+}
+
 /** d20 plus the ability modifier, plus proficiency when the character has the skill. */
 export function checkModifier(
   profile: CheckActorProfile,
   definition: CheckDefinition,
   skillProficient = false,
 ): number {
-  return combatCheckModifierFor(
-    {
-      scores: profile.scores,
-      level: profile.level,
-      skillProficiencies: skillProficient ? [definition.skill] : [],
-    },
-    definition.kind,
-  );
+  return checkModifierDetail(profile, definition, skillProficient).modifier;
+}
+
+/** "Hide: 17 (nat 8+9) with Expertise": the roll, and the feature inside its modifier (#2261). */
+function rollWords(label: string, roll: CheckRoll, feature?: string): string {
+  const sign = roll.modifier >= 0 ? '+' : '';
+  const why = feature ? ` with ${feature}` : '';
+  return `${label}: ${roll.total} (nat ${roll.d20}${sign}${roll.modifier})${why}`;
 }
 
 /** A d20 face. Passed in so a caller (or a test) can supply a fixed die. */
@@ -217,7 +234,11 @@ export function resolveContestedCheck(params: {
   roll: DieRoller;
 }): ResolvedCombatCheck {
   const definition = CHECK_DEFINITIONS[params.kind];
-  const actorModifier = checkModifier(params.actorProfile, definition, params.actorSkillProficient);
+  const { modifier: actorModifier, feature } = checkModifierDetail(
+    params.actorProfile,
+    definition,
+    params.actorSkillProficient,
+  );
   const actorFirstDie = params.actorD20 ?? params.roll();
   const actorD20 = params.actorProfile.strengthAdvantage
     ? Math.max(actorFirstDie, params.roll())
@@ -252,7 +273,7 @@ export function resolveContestedCheck(params: {
     target,
     opposedBy: target.total,
     success,
-    line: `${definition.label}: ${actor.total} (nat ${actorD20}${actorModifier >= 0 ? '+' : ''}${actorModifier}) vs ${contestLabel(targetProfile, targetD20, targetModifier)} — ${success ? 'success' : 'failure'}`,
+    line: `${rollWords(definition.label, actor, feature)} vs ${contestLabel(targetProfile, targetD20, targetModifier)} — ${success ? 'success' : 'failure'}`,
   };
 }
 
@@ -271,10 +292,9 @@ export function resolveEscapeCheck(params: {
   roll: DieRoller;
 }): ResolvedCombatCheck {
   const definition = CHECK_DEFINITIONS.escape;
-  const actorModifier = combatCheckModifierFor(
+  const { modifier: actorModifier, feature } = combatCheckModifierDetail(
     {
-      scores: params.actorProfile.scores,
-      level: params.actorProfile.level,
+      ...params.actorProfile,
       skillProficiencies: [
         ...(params.athleticsProficient ? ['Athletics'] : []),
         ...(params.acrobaticsProficient ? ['Acrobatics'] : []),
@@ -315,7 +335,7 @@ export function resolveEscapeCheck(params: {
     target,
     opposedBy: target.total,
     success,
-    line: `${definition.label}: ${actor.total} (nat ${actorD20}${actorModifier >= 0 ? '+' : ''}${actorModifier}) vs Athletics ${target.total} — ${success ? 'success' : 'failure'}`,
+    line: `${rollWords(definition.label, actor, feature)} vs Athletics ${target.total} — ${success ? 'success' : 'failure'}`,
   };
 }
 
@@ -337,7 +357,11 @@ export function resolveDcCheck(params: {
   roll: DieRoller;
 }): ResolvedCombatCheck {
   const definition = CHECK_DEFINITIONS[params.kind];
-  const actorModifier = checkModifier(params.actorProfile, definition, params.actorSkillProficient);
+  const { modifier: actorModifier, feature } = checkModifierDetail(
+    params.actorProfile,
+    definition,
+    params.actorSkillProficient,
+  );
   const actorD20 = params.actorD20 ?? params.roll();
   const actor: CheckRoll = {
     d20: actorD20,
@@ -345,7 +369,7 @@ export function resolveDcCheck(params: {
     total: actorD20 + actorModifier,
   };
   const success = params.dc === null || actor.total >= params.dc;
-  const rollLine = `${definition.label}: ${actor.total} (nat ${actorD20}${actorModifier >= 0 ? '+' : ''}${actorModifier})`;
+  const rollLine = rollWords(definition.label, actor, feature);
   return {
     kind: params.kind,
     definition,

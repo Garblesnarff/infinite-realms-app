@@ -314,17 +314,24 @@ describe('the engine result shows before the narration returns (#144)', () => {
     expectOneLineThroughout();
   });
 
-  it('keeps the line after a failed narration until the next send', async () => {
+  // #2160: the result stands, so the line is a saved row and a later send does not remove it. The
+  // send settles: a rejected one leaves the action in the composer, ready to be sent again.
+  it('keeps the line after a failed narration, also after the next send', async () => {
     await mount();
     const { narration, turn } = await sendAndWaitForLine();
 
     await act(async () => {
       narration.fail(new Error('timeout'));
-      await expect(turn).rejects.toThrow('timeout');
+      await expect(turn).resolves.toBeUndefined();
     });
     await waitFor(() => expect(server.rows).toHaveLength(2));
-    expect(engineRows(shown.messages)).toEqual([expect.objectContaining({ sender: 'system' })]);
-    // Above the error row of the same turn.
+    await waitFor(() =>
+      expect(engineRows(shown.messages)).toEqual([expect.objectContaining({ sender: 'system' })]),
+    );
+    // Below the player's message, and saved.
+    expect(
+      engineRows(server.rows.map((r) => ({ ...r, sender: r.speaker_type, text: r.message }))),
+    ).toHaveLength(1);
     expect(shown.messages.map((m) => m.text).findIndex((t) => t.includes('Engine:'))).toBe(1);
 
     getAIResponse.mockResolvedValue({ text: 'The inn is quiet.', sender: 'dm', context: {} });
@@ -332,7 +339,7 @@ describe('the engine result shows before the narration returns (#144)', () => {
       await send('I look around.');
     });
     await waitFor(() => expect(shown.messages.map((m) => m.text)).toContain('The inn is quiet.'));
-    expect(engineRows(shown.messages)).toHaveLength(0);
+    expect(engineRows(shown.messages)).toHaveLength(1);
     expect(shown.messages.every((m) => !String(m.id).startsWith('engine-lines-preview'))).toBe(
       true,
     );
@@ -342,8 +349,14 @@ describe('the engine result shows before the narration returns (#144)', () => {
     getAIResponse.mockImplementation(async (...args: any[]) => {
       const onEngineNotice = args[6];
       const reply = await fightTurn()(...args);
-      const [block] = reply.context.combatEngineBlocks as any[];
-      onEngineNotice({ text: block.lines.join(), persist: true, cards: [...block.cards] });
+      const engineBlocks = reply.context.combatEngineBlocks as any[];
+      const [block] = engineBlocks;
+      onEngineNotice({
+        text: block.lines.join(),
+        persist: true,
+        cards: [...block.cards],
+        engineBlocks,
+      });
       const roll = { type: 'check', formula: '1d20', purpose: 'Arcana check' };
       return { text: NARRATION, sender: 'dm', context: {}, rollRequests: [roll] };
     });
@@ -368,11 +381,10 @@ describe('the engine result shows before the narration returns (#144)', () => {
   it('keeps one line when the lines have no card and the reply waits on a roll', async () => {
     const line = '⚙️ Engine: the spell is placed on the map and waits for you.';
     getAIResponse.mockImplementation(async (...args: any[]) => {
-      showEngineLinesPreview('session-1', [
-        { sequence: 0, round: 1, source: 'player', lines: [line] },
-      ]);
+      const engineBlocks = [{ sequence: 0, round: 1, source: 'player' as const, lines: [line] }];
+      showEngineLinesPreview('session-1', engineBlocks);
       await chatWithDM();
-      args[6]({ text: line, persist: true });
+      args[6]({ text: line, persist: true, engineBlocks });
       const roll = { type: 'check', formula: '1d20', purpose: 'Arcana check' };
       return { text: NARRATION, sender: 'dm', context: {}, rollRequests: [roll] };
     });
@@ -391,6 +403,32 @@ describe('the engine result shows before the narration returns (#144)', () => {
       true,
     );
     expectOneLineThroughout();
+  });
+
+  it('keeps the lines up when another notice of the turn starts with the same words', async () => {
+    const line = '⚙️ Engine: the spell waits for you.';
+    const other = `${line} Pick a target first.`;
+    getAIResponse.mockImplementation(async (...args: any[]) => {
+      showEngineLinesPreview('session-1', [
+        { sequence: 0, round: 1, source: 'player', lines: [line] },
+      ]);
+      args[6]({ text: other, persist: true });
+      await chatWithDM();
+      return { text: NARRATION, sender: 'dm', context: {} };
+    });
+    await mount();
+    const narration = deferred();
+    chatWithDM.mockReturnValueOnce(narration.promise);
+    let turn!: Promise<void>;
+    act(() => {
+      turn = send('I cast it.');
+    });
+    await waitFor(() => expect(server.rows.map((row) => row.message)).toContain(other));
+    await waitFor(() => expect(shown.messages.map((m) => m.text)).toContain(other));
+    expect(shown.messages.map((m) => m.text)).toContain(line);
+
+    act(() => narration.ok({}));
+    await turn;
   });
 
   it('keeps a local notice above the reply, as before', async () => {

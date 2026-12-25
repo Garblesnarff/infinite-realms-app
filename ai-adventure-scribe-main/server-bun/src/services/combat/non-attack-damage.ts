@@ -176,6 +176,7 @@ export async function applyNonAttackDamage(
           options.sessionId
             ? await showTargetNumbersForSession(options.sessionId)
             : await showTargetNumbersForCharacter(characterId, userId),
+          concentration.auraBonus,
         ),
       );
     }
@@ -231,6 +232,7 @@ export async function applyNonAttackDamage(
       concentration.total,
       concentration.dc,
       await showTargetNumbersForSession(live.sessionId),
+      concentration.auraBonus,
     );
     engineLines.push(line);
     await recordDmTacticalFact(live.sessionId, line);

@@ -557,7 +557,7 @@ export interface DmReplyRecord {
   state: DmReplyRecordState;
   text: string;
   envelope: Record<string, unknown> | null;
-  /** Server clock at generation. Published rows carry it as their timestamp, so they sort before the fight's seating rows. */
+  /** Server clock at generation. Published rows carry it as their timestamp, the time of the story. */
   createdAt: Date;
 }
 
@@ -625,23 +625,43 @@ export const postgresDmReplyRecordStore: DmReplyRecordStore = {
   },
 };
 
-/** Writes the provisional row for a published reply; the same id replaces in place. */
+/**
+ * Writes the provisional row for a published reply; the same id replaces in place. The reply waited
+ * (#2234): other rows, such as the fight's seating rows, can be in the session since. It stands
+ * after the last row that was there when the reply was made.
+ */
 async function writeReplyRow(record: DmReplyRecord): Promise<void> {
-  const { SessionMessageService } = await import('../session/session-message-service.js');
+  const [{ db }, { dialogueHistory }, { and, desc, eq, lte }, { SessionMessageService }] =
+    await Promise.all([
+      import('../../../../db/client.js'),
+      import('../../../../db/schema/index.js'),
+      import('drizzle-orm'),
+      import('../session/session-message-service.js'),
+    ]);
+  const [last] = await db
+    .select({ id: dialogueHistory.id })
+    .from(dialogueHistory)
+    .where(
+      and(
+        eq(dialogueHistory.sessionId, record.sessionId),
+        lte(dialogueHistory.createdAt, record.createdAt),
+      ),
+    )
+    .orderBy(desc(dialogueHistory.createdAt), desc(dialogueHistory.sequenceNumber))
+    .limit(1);
   await SessionMessageService.addMessage(
     {
       id: record.id,
       sessionId: record.sessionId,
       speakerType: 'dm',
       message: record.text,
-      // Dialogue order is by timestamp: the reply sorts at its generation time, before the seating
-      // rows the fight wrote after it.
       timestamp: record.createdAt,
       context: {
         emotion: 'neutral',
         intent: 'response',
         combat_transition: 'none',
         [PROVISIONAL_DM_CONTEXT_KEY]: true,
+        ...(last ? { tellsThroughRowId: last.id } : {}),
       },
     },
     record.userId,
@@ -1075,7 +1095,11 @@ export async function expireStaleHeldReplies(
       if (verdict.action === 'publish') {
         if (!(await moveHeld(record.id, 'ready', scope))) continue;
         moved += 1;
-        await publishReadyDmReply({ ...record, state: 'ready' }, store, deps.writeRow);
+        await publishReadyDmReply(
+          { ...record, state: 'ready' },
+          store,
+          deps.writeRow ?? writeReplyRow,
+        );
         continue;
       }
       if (!(await moveHeld(record.id, 'cancelled', scope))) continue;

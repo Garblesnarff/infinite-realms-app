@@ -15,6 +15,7 @@ import type { HitCheckInput, HitCheckResult } from '../../types/combat.js';
  * Rules:
  * - Natural 1 always misses (even if total would hit)
  * - Natural 20 always hits and is a critical
+ * - A hit from `criticalFrom` up is a critical too (the Champion's 19); a miss stays a miss
  * - Advantage = roll 2d20, take higher
  * - Disadvantage = roll 2d20, take lower
  * - Advantage + Disadvantage = cancel out (straight roll)
@@ -27,6 +28,7 @@ export function checkHit(input: HitCheckInput): HitCheckResult {
     advantage: _advantage,
     disadvantage: _disadvantage,
     blessDie = 0,
+    criticalFrom = 20,
   } = input;
 
   // Determine if this is a natural 1 or natural 20
@@ -69,7 +71,7 @@ export function checkHit(input: HitCheckInput): HitCheckResult {
     targetAC,
     isNaturalOne: false,
     isNaturalTwenty: false,
-    isCritical: false,
+    isCritical: hit && attackRoll >= criticalFrom,
   };
 }
 

@@ -11,6 +11,7 @@ import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
 import {
   currentPlaceKey,
   authoredStartPlace,
+  openingNodePlace,
   decidePlace,
   planMove,
   storyMapPromptBlock,
@@ -225,6 +226,29 @@ export async function loadVisitedPlaces(
   }
 }
 
+/** Every place name on this session's map, listed to the DM or not. */
+export async function loadMapPlaceNames(sessionId: string, userId: string): Promise<string[]> {
+  const scope = await loadSessionMapScope(sessionId, userId);
+  if (!scope) return [];
+  return (await loadMap(scope.starterCampaignId)).places.map((place) => place.name);
+}
+
+/** Where a new game starts: the opening node's place (#2100), else the map's first place. */
+async function startPlace(starterCampaignId: string, places: MapPlace[]): Promise<MapPlace | null> {
+  const [node] = await db
+    .select({ content: campaignChunks.content })
+    .from(campaignChunks)
+    .where(
+      and(
+        eq(campaignChunks.campaignId, starterCampaignId),
+        eq(campaignChunks.chunkType, 'quest_main'),
+      ),
+    )
+    .orderBy(campaignChunks.sequenceOrder)
+    .limit(1);
+  return openingNodePlace(places, node?.content ?? null) ?? authoredStartPlace(places, null);
+}
+
 /** The DM's <story_map> block for this session, or null when it has no map. */
 export async function loadStoryMapDirective(input: {
   sessionId: string;
@@ -236,7 +260,9 @@ export async function loadStoryMapDirective(input: {
   if (!scope) return null;
   const { places, edges } = await loadMap(scope.starterCampaignId);
   if (places.length === 0) return null;
-  const openingPlaceKey = input.opening ? authoredStartPlace(places, null)?.placeKey : undefined;
+  const openingPlaceKey = input.opening
+    ? (await startPlace(scope.starterCampaignId, places))?.placeKey
+    : undefined;
   return storyMapPromptBlock(places, edges, await loadProgress(scope), { openingPlaceKey });
 }
 
@@ -289,7 +315,7 @@ export async function applyOpeningPlace(input: {
   }
   // A place's name counts as its key in decidePlace (#2100).
   const decision = decidePlace(input.place, places, edges, progress);
-  const start = decision.accepted ? null : authoredStartPlace(places, null);
+  const start = decision.accepted ? null : await startPlace(scope.starterCampaignId, places);
   const placeKey = decision.accepted ? decision.placeKey : start?.placeKey;
   if (!placeKey) return { accepted: false, reason: 'no_map' };
   const written = await writeMove(scope, input.sessionId, placeKey, edges, progress, places, {

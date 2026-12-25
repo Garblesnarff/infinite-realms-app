@@ -88,7 +88,7 @@ export function useSessionStoryMapCampaign(): string | null {
   );
 }
 
-/** Puts "I travel to <place>." in the composer. It never sends. */
+/** Asks the composer to send "I travel to <place>." (#2179). */
 export function requestTravel(placeName: string): void {
   set({ travel: { id: (state.travel?.id ?? 0) + 1, text: `I travel to ${placeName}.` } });
 }
@@ -119,16 +119,18 @@ function useTravelRequest(): StoryMapState['travel'] {
 
 /**
  * Rendered inside the ComposerDraftProvider: hands a travel request to the composer, which
- * fills and focuses itself (ChatInput, #760).
+ * sends it (ChatInput, #2179). `closeMap` is set where the map covers the story (the phone
+ * sheet), so the player sees the turn.
  */
-export function StoryMapTravelBridge(): null {
+export function StoryMapTravelBridge({ closeMap = false }: { closeMap?: boolean }): null {
   const travel = useTravelRequest();
   const stage = useStageComposerDraft();
   useEffect(() => {
     if (!travel || !stage) return;
-    stage(travel.text);
+    stage(travel.text, true);
     set({ travel: null });
-  }, [travel, stage]);
+    if (closeMap) closeStoryMap();
+  }, [travel, stage, closeMap]);
   return null;
 }
 

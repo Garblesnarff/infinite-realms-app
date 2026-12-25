@@ -22,7 +22,7 @@ import {
   UNARMED_STRIKE,
   weaponProfileMatches,
 } from './weapon-catalog.js';
-import { groundRequestedWeapon } from './weapon-grounding.js';
+import { groundRequestedWeapon, nameLooseWeapon } from './weapon-grounding.js';
 import { displayNameOf } from '../../../../shared/engine-display-name';
 import { chooseSpellSlotLevel } from '../../../../shared/spell-slot-choice';
 import {
@@ -431,10 +431,25 @@ export async function deriveCombatEntryFirstAction(
   const requestedAttackSource = requestedSource;
   profile ??= await deps.getParticipantAbilityProfile(playerParticipant);
   const equipped = await deps.listEquippedWeaponProfiles(playerParticipant);
+  const map = await deps.loadActiveTacticalMap(params.sessionId);
+  const mapActor = map?.entities.find((entity) => entity.id === playerParticipant.id);
+  const mapTarget = map?.entities.find((entity) => entity.id === targetParticipant.id);
+  // No weapon named: the distance and the ammunition choose among the equipped ones (#2236).
+  const targetDistanceFeet =
+    !params.declaredAttack.weaponName && equipped.length > 1 && mapActor && mapTarget
+      ? getDistance(mapActor, mapTarget)
+      : undefined;
   let grounded =
     requestedAttackSource === 'unarmed'
       ? { weapon: { ...UNARMED_STRIKE }, weaponId: undefined, grounded: true, requested: null }
-      : groundRequestedWeapon(params.declaredAttack.weaponName, equipped);
+      : groundRequestedWeapon(
+          nameLooseWeapon(params.declaredAttack.weaponName, equipped),
+          equipped,
+          targetDistanceFeet === undefined
+            ? []
+            : await deps.listCarriedWeaponProfiles(playerParticipant),
+          targetDistanceFeet,
+        );
   const weaponStated =
     params.declaredAttack.weaponStated ?? Boolean(params.declaredAttack.weaponName?.trim());
   // Choosing Start the fight also readies a weapon the player explicitly named, using
@@ -494,12 +509,10 @@ export async function deriveCombatEntryFirstAction(
     requestedAttackSource === 'weapon' && grounded.weaponId === undefined
       ? 'unarmed'
       : requestedAttackSource;
-  const map = await deps.loadActiveTacticalMap(params.sessionId);
   const approach =
     !grounded.weapon.ranged && map
       ? planApproach(map, playerParticipant.id, targetParticipant.id, grounded.weapon.normalRange)
       : null;
-  const mapActor = map?.entities.find((entity) => entity.id === playerParticipant.id);
   const refusalReason =
     approach && !approach.inReach
       ? !mapActor ||

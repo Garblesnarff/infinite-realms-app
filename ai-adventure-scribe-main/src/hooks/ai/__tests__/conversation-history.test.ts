@@ -143,3 +143,16 @@ it('keeps the declined-fight line out of DM history (#1595)', () => {
     reply.text,
   ]);
 });
+
+it('gives DM history the same fact for the line posted at the "no" (#2179)', () => {
+  const line: ChatMessage = {
+    id: 's1',
+    sender: 'system',
+    text: combatEntryDeclinedLine('Dutch Pellam'),
+    context: { ...COMBAT_ENTRY_DECLINED_CONTEXT, atDecline: true },
+  };
+
+  expect(conversationHistoryFrom([line]).map((entry) => entry.content)).toEqual([
+    'No encounter was seated; the hostile is still in the scene.',
+  ]);
+});

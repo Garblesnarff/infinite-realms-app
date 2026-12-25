@@ -71,6 +71,7 @@ import {
   type DmResponsePhase,
 } from '../../services/dm/dm-response-schema.js';
 import { recordDmTurnActions } from '../../services/dm/dm-turn-action-registry.js';
+import { logFightProseShadow } from '../../services/dm/fight-prose-shadow.js';
 import { logPlayerVoiceShadow } from '../../services/dm/player-voice-check.js';
 import {
   carryServerEngineLines,
@@ -84,7 +85,11 @@ import {
   getConfiguredOpenRouterModels,
 } from '../../services/llm-model-config.js';
 import { LLMProviderService, type LLMResponse } from '../../services/llm-provider-service.js';
-import { countPromptSections } from '../../services/prompt-section-counter.js';
+import {
+  CHARS_PER_TOKEN,
+  countPromptSections,
+  toLoggedTokens,
+} from '../../services/prompt-section-counter.js';
 import { normalizeDmPlace } from '../../services/story-map/story-map-rules.js';
 
 import type { CombatEntryPending } from '../../services/combat/combat-entry-gate.js';
@@ -187,7 +192,14 @@ const LLM_GENERATE_DEGRADED_REASON = 'llm_generate_unavailable';
 const LLM_GENERATE_DEGRADED_TEXT =
   'The Dungeon Master pauses. The storyteller service did not answer; try your action again.';
 
-const degradedGenerateEnvelope = (): {
+// #46: the same failure when the unit was not given back. The text must say so.
+const LLM_GENERATE_DEGRADED_COUNTED_REASON = 'llm_generate_unavailable_counted';
+const LLM_GENERATE_DEGRADED_COUNTED_TEXT =
+  "The storyteller did not answer. Your message is still here. This try counted as one of today's messages.";
+
+const degradedGenerateEnvelope = (
+  refunded: boolean,
+): {
   parsed: false;
   degraded: true;
   reason: string;
@@ -195,13 +207,13 @@ const degradedGenerateEnvelope = (): {
 } => ({
   parsed: false as const,
   degraded: true as const,
-  reason: LLM_GENERATE_DEGRADED_REASON,
-  text: LLM_GENERATE_DEGRADED_TEXT,
+  reason: refunded ? LLM_GENERATE_DEGRADED_REASON : LLM_GENERATE_DEGRADED_COUNTED_REASON,
+  text: refunded ? LLM_GENERATE_DEGRADED_TEXT : LLM_GENERATE_DEGRADED_COUNTED_TEXT,
 });
 
 // #350: a turn degraded by a provider key/credit limit is not the player's
-// fault. The message says so plainly, and the route gives the consumed quota
-// unit back (see the degraded branch below) — "Your turn was not lost."
+// fault. The message says so plainly — "Your turn was not lost." Other degraded
+// turns give the consumed quota unit back up to a daily limit (see the degraded branch below).
 const LLM_GENERATE_KEY_LIMIT_REASON = 'llm_provider_key_limit';
 const LLM_GENERATE_KEY_LIMIT_TEXT =
   'The Dungeon Master is unavailable right now. Your turn was not lost; try again in a few minutes.';
@@ -261,7 +273,12 @@ function logPromptSections(
   try {
     const sections = countPromptSections(prompt, history);
     logger.info(
-      `[PromptSections] ${JSON.stringify({ sessionId: sessionId ?? null, dm, ...sections })}`,
+      `[PromptSections] ${JSON.stringify({
+        sessionId: sessionId ?? null,
+        dm,
+        ...sections,
+        chars_per_token: CHARS_PER_TOKEN,
+      })}`,
     );
   } catch (sectionsError) {
     logger.warn({ msg: 'PROMPT_SECTIONS_LOG_FAILED', error: sectionsError });
@@ -272,9 +289,13 @@ function logPromptSections(
 // (src/services/ai-service.ts), so that is the generate ceiling.
 const MAX_GENERATE_TOKENS = 8192;
 
-const clampMaxTokens = (value: unknown, fallback: number, max: number): number => {
-  const n = typeof value === 'number' && Number.isFinite(value) ? Math.floor(value) : fallback;
-  return Math.min(Math.max(1, n), max);
+// #46: every generate reply is the DM's JSON envelope, so a small limit only cuts it into an
+// invalid one. 2048 is what the client asks for when it wants one narration again.
+const MIN_GENERATE_TOKENS = 2048;
+
+const clampMaxTokens = (value: unknown): number => {
+  const n = typeof value === 'number' && Number.isFinite(value) ? Math.floor(value) : 0;
+  return Math.min(Math.max(MIN_GENERATE_TOKENS, n), MAX_GENERATE_TOKENS);
 };
 
 // #2427: the section names measurePromptSections (src/services/ai/shared/prompt-metrics.ts) emits.
@@ -308,7 +329,8 @@ const warnIfClientInputReplaced = (
   used: { model?: string; maxTokens: number },
 ): void => {
   const modelDropped = sent.model !== undefined && sent.model !== null && used.model === undefined;
-  const clamped = sent.maxTokens !== undefined && sent.maxTokens !== used.maxTokens;
+  // Raised to the floor is normal: some callers want a short text. Only a cut request is news.
+  const clamped = typeof sent.maxTokens === 'number' && sent.maxTokens > used.maxTokens;
   if (!modelDropped && !clamped) return;
   logger.warn({ msg: 'LLM_CLIENT_INPUT_REPLACED', route, userId, modelDropped, clamped });
 };
@@ -677,6 +699,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
       const {
         // #352: the stable system block; prepended as the `system` message so
         // the provider caches on the prompt prefix.
+        promptCachePrefixChars,
         systemPrompt,
         model,
         maxTokens = 1000,
@@ -737,7 +760,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
       }
       let dmReply = requestedDmReply;
       const safeModel = allowlistedModel(model);
-      const safeMaxTokens = clampMaxTokens(maxTokens, 1000, MAX_GENERATE_TOKENS);
+      const safeMaxTokens = clampMaxTokens(maxTokens);
       warnIfClientInputReplaced(
         'generate',
         user.userId,
@@ -792,6 +815,8 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         })();
       };
 
+      // #46: story prose of this request has reached the client as a stream delta.
+      let proseStreamed = false;
       const generateTurn = async (
         canonicalMessageId?: string,
         onToken?: (text: string) => void,
@@ -821,7 +846,22 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
                 : (Object.entries(loggedMetrics) as [string, number][])
                     .filter(([key]) => key !== 'canon_cut' && key !== 'history_below_floor')
                     .reduce<number>((sum, [, value]) => sum + value, 0);
-            const line = `[PromptMetrics] ${JSON.stringify({ ...loggedMetrics, total })}`;
+            // #352: the client counts four characters per token, which read about 40% low.
+            // Log-only: the client's own budget numbers are not touched.
+            const restated = Object.fromEntries(
+              Object.entries(loggedMetrics).map(([key, value]) => [
+                key,
+                key === 'canon_cut' || key === 'history_below_floor'
+                  ? value
+                  : toLoggedTokens(value),
+              ]),
+            );
+            const line = `[PromptMetrics] ${JSON.stringify({
+              ...restated,
+              total: toLoggedTokens(total),
+              chars_per_token: CHARS_PER_TOKEN,
+            })}`;
+            // The same turns warn as before: the threshold is 30,000 of the client's counts.
             if (total > 30_000) {
               logger.warn(line);
             } else {
@@ -1271,11 +1311,19 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
             ? `${llmPromptBase}\n\n${engineDirectives.join('\n\n')}`
             : llmPromptBase;
 
+        // #352: the client's scene-stable prefix, only while this prompt still starts with it.
+        const cachePrefixChars =
+          typeof promptCachePrefixChars === 'number' &&
+          llmPrompt.startsWith(prompt.slice(0, promptCachePrefixChars))
+            ? promptCachePrefixChars
+            : undefined;
+
         const generateOnce = (): Promise<LLMResponse> =>
           LLMProviderService.generate({
             prompt: llmPrompt,
             // #352: the stable system block, as the `system` message.
             systemPrompt: typeof systemPrompt === 'string' ? systemPrompt : undefined,
+            cachePrefixChars,
             model: safeModel,
             maxTokens: safeMaxTokens,
             temperature,
@@ -1310,6 +1358,17 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         }
         result = stripUntargetedInitiativeRollRequests(result, declaredAttack);
         const factSessionId = sessionId ?? combatEntry?.sessionId;
+        // #2271: "I heal Bram" names no spell, so the hero's own healing spells are read for it.
+        let heldHealingSpells: string[] = [];
+        if (dmReply?.inCombat && factSessionId && /\bheal/i.test(playerInput ?? '')) {
+          try {
+            const { heldHealingSpells: load } =
+              await import('../../services/dm/held-healing-spells.js');
+            heldHealingSpells = await load(factSessionId, userId);
+          } catch (error) {
+            logger.warn({ msg: 'DM_HELD_HEALING_SPELLS_FAILED', sessionId: factSessionId, error });
+          }
+        }
         result = await enforceCombatTransitionContract({
           result,
           prompt: llmPrompt,
@@ -1321,6 +1380,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           responseSchema,
           responseSchemaPhase,
           playerInput,
+          heldHealingSpells,
           // #2563: a scene end deferred at generation time writes the refusal fact the
           // end route writes on a 409, so the DM's next read knows the fight is not over.
           // Loaded lazily: the tactical-action graph reaches the db client, and this
@@ -1342,6 +1402,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         let gateKeptPending = false;
         // #1595: set when the gate suppressed a fight the player declined.
         let declinedCombatants: string[] = [];
+        let declinedActorKey = '';
         result = await applyCombatEntryGate({
           result,
           userId,
@@ -1358,8 +1419,9 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           // refusal strips the handoff, and that turn must not occupy the slot.
           // The declared-attack hold confirms before this route runs; storing
           // there would drop the generate that follows.
-          onDeclinedSuppressed: (names) => {
+          onDeclinedSuppressed: (names, actorKey) => {
             declinedCombatants = names;
+            declinedActorKey = actorKey;
           },
           holdPending: async (pending) => {
             const holdSessionId = combatEntry?.sessionId;
@@ -1424,23 +1486,14 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         }
 
         if (result.error) {
-          // #350: a provider key/credit limit is not the player's fault. Say so
-          // plainly, and give back the quota unit this turn consumed — the turn
-          // never reached a model, so the player must not pay for the outage.
+          // #46: a turn our providers failed to answer gives its unit back, up to a daily
+          // limit (refundOutage). Two cases never do, because the caller controls them:
+          // prose that was already streamed, and a request the client aborted. #350: a
+          // key/credit limit is always refunded; it costs us nothing.
           const keyLimit = isKeyLimitResult(result);
-          logger.error({
-            msg: 'LLM_GENERATE_DEGRADED',
-            error: result.error,
-            status: result.status,
-            provider: result.provider,
-            model: result.model,
-            ...(keyLimit ? { keyLimit: true } : {}),
-          });
-          const degradedEnvelope = keyLimit
-            ? keyLimitDegradedEnvelope()
-            : degradedGenerateEnvelope();
-          if (keyLimit) {
-            try {
+          let refunded = false;
+          try {
+            if (keyLimit) {
               await AIUsageService.refundQuota({
                 userId,
                 plan,
@@ -1448,10 +1501,30 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
                 units: 1,
                 periodStart: quotaPeriodStart,
               });
-            } catch (refundError) {
-              logger.error({ msg: 'LLM_GENERATE_KEY_LIMIT_REFUND_FAILED', error: refundError });
+              refunded = true;
+            } else if (!proseStreamed && !request.signal.aborted) {
+              refunded = await AIUsageService.refundOutage({
+                userId,
+                plan,
+                type: quotaType,
+                periodStart: quotaPeriodStart,
+              });
             }
+          } catch (refundError) {
+            logger.error({ msg: 'LLM_GENERATE_REFUND_FAILED', error: refundError });
           }
+          logger.error({
+            msg: 'LLM_GENERATE_DEGRADED',
+            error: result.error,
+            status: result.status,
+            provider: result.provider,
+            model: result.model,
+            refunded,
+            ...(keyLimit ? { keyLimit: true } : {}),
+          });
+          const degradedEnvelope = keyLimit
+            ? keyLimitDegradedEnvelope()
+            : degradedGenerateEnvelope(refunded);
           logEnvelopeShape(null, degradedEnvelope.text, sessionId ?? combatEntry?.sessionId, true);
           set.status = 200;
           return degradedEnvelope;
@@ -2036,16 +2109,30 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           !storyEffectsClosed
         ) {
           try {
-            const { namesOtherListedPlace } =
+            const { namesOtherListedPlace, namesUnlistedPlace } =
               await import('../../services/story-map/story-map-missing-place.js');
+            const narration = typeof envelope.text === 'string' ? envelope.text : '';
+            // The extra map read has its own catch, so a failure there keeps the count.
+            let unlisted: boolean | null = false;
+            if (castSessionId) {
+              try {
+                const { loadMapPlaceNames } =
+                  await import('../../services/story-map/story-map-service.js');
+                unlisted = namesUnlistedPlace(
+                  storyMapDirective,
+                  narration,
+                  await loadMapPlaceNames(castSessionId, user!.userId),
+                );
+              } catch {
+                unlisted = null;
+              }
+            }
             logger.info({
               msg: 'DM_STORY_MAP_PLACE_MISSING',
               sessionId: castSessionId ?? null,
               rollRequested,
-              namesOtherPlace: namesOtherListedPlace(
-                storyMapDirective,
-                typeof envelope.text === 'string' ? envelope.text : '',
-              ),
+              namesOtherPlace: namesOtherListedPlace(storyMapDirective, narration),
+              namesUnlistedPlace: unlisted,
             });
           } catch (error) {
             logger.warn({
@@ -2571,7 +2658,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           await postDeclinedCombatLine({
             sessionId: dmSessionId,
             userId,
-            replyId: dmReply.messageId,
+            actorKey: declinedActorKey,
             combatantNames: declinedCombatants,
           });
         }
@@ -2585,6 +2672,15 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
             persistedReplyId: dmReplyPersisted ? dmReply?.messageId : undefined,
             narrationGated: dmReply?.narrationGated,
           });
+          if (dmReply?.inCombat === true) {
+            // Awaited: after the response the client resolves its action, and the board has moved on.
+            await logFightProseShadow({
+              envelope,
+              sessionId: dmSessionId,
+              userId,
+              model: result.model,
+            });
+          }
         }
 
         return {
@@ -2701,6 +2797,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           ) {
             const fresh = narration.slice(emittedNarration.length);
             emittedNarration = narration;
+            proseStreamed = true;
             sendEvent({ type: 'delta', text: fresh });
           }
         };
@@ -2753,6 +2850,8 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         // #352: the stable system block for provider prompt caching. Optional
         // so older clients keep working; absent means the previous behavior.
         systemPrompt: t.Optional(t.String()),
+        // #352: where the second cache marker goes in `prompt`. Optional.
+        promptCachePrefixChars: t.Optional(t.Number()),
         // #2050 C: correlate the envelope log line to a session on every
         // generate, not only on the combat-entry path.
         sessionId: t.Optional(t.String({ maxLength: 255 })),

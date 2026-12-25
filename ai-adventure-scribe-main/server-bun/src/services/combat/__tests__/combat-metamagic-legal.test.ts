@@ -144,6 +144,11 @@ const equippedWeapons: WeaponRuleProfile[] = [
   },
 ];
 
+mock.module('../spell-turn-store.js', () => ({
+  SPELL_TURN_KEY: 'spellsThisTurn',
+  readSpellsThisTurn: async () => ({ bonusAction: false, action: false }),
+  markSpellThisTurn: async () => {},
+}));
 mock.module('../data-access.js', () => ({
   claimEncounterVersion: async () => 1,
   createWeaponAttack: async () => null,

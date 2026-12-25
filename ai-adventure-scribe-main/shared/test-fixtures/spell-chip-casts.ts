@@ -20,12 +20,36 @@ export const magicMissileChipIntent = (actorId: string, targetId: string) => ({
  * body `executeAoECombatAction` posts (phase 'propose'; the route resolves a Self-range player
  * cast at once).
  */
-export const burningHandsChipAoECast = (actorId: string, aim: { x: number; y: number }) => ({
+export const burningHandsChipAoECast = (
+  actorId: string,
+  aim: { x: number; y: number },
+  /** #2261: the Metamagic option armed for this cast. */
+  metamagic?: string,
+) => ({
   phase: 'propose' as const,
   actorId,
   spellId: 'burning-hands',
   origin: aim,
   direction: null,
   slotLevel: 2,
+  ...(metamagic ? { metamagic } : {}),
   actionOrigin: 'action_bar' as const,
+});
+
+/**
+ * #2271: a healing chip on one party member, or on the group of a Mass Healing Word: the intent
+ * route commit. No player die, and the chip's slot.
+ */
+export const healingChipIntent = (
+  actorId: string,
+  targetIds: string[],
+  spell: { id: string; name: string } = { id: 'cure-wounds', name: 'Cure Wounds' },
+  slotLevel = 1,
+) => ({
+  type: 'spell' as const,
+  actorId,
+  targetIds,
+  spellId: spell.id,
+  spellName: spell.name,
+  slotLevel,
 });

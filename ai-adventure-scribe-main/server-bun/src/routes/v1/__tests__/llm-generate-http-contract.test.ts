@@ -2,6 +2,8 @@
 import { describe, expect, it, mock } from 'bun:test';
 import { Elysia } from 'elysia';
 
+import { DEGRADED_UNAVAILABLE } from '../../../../../shared/test-fixtures/dm-degraded-envelope.js';
+
 let generatedInput: Record<string, unknown> | undefined;
 let generatedInputs: Record<string, unknown>[] = [];
 let generatedQueue: Record<string, unknown>[] = [];
@@ -57,6 +59,7 @@ mock.module('../../../middleware/rate-limit.js', () => ({
 }));
 mock.module('../../../services/ai-usage-service.js', () => ({
   AIUsageService: {
+    refundOutage: async () => true,
     checkQuotaAndConsume: async () => ({
       allowed: quotaAllowed,
       remaining: quotaAllowed ? 99 : 0,
@@ -140,10 +143,14 @@ describe('#2158 client model and maxTokens guard', () => {
     expect(generatedInput?.maxTokens).toBe(8192);
 
     await postLlm('generate', clientBody({ maxTokens: -5 }));
-    expect(generatedInput?.maxTokens).toBe(1);
+    expect(generatedInput?.maxTokens).toBe(2048);
+
+    // #46: a small limit only cuts the reply into an invalid one, so it is raised.
+    await postLlm('generate', clientBody({ maxTokens: 1 }));
+    expect(generatedInput?.maxTokens).toBe(2048);
 
     await postLlm('generate', clientBody({ maxTokens: undefined }));
-    expect(generatedInput?.maxTokens).toBe(1000);
+    expect(generatedInput?.maxTokens).toBe(2048);
   });
 
   it('passes a model the server already configures', async () => {
@@ -240,12 +247,7 @@ describe('POST /v1/llm/generate HTTP contract', () => {
 
       expect(response.status).toBe(200);
       expect(response.headers.get('retry-after')).toBeNull();
-      expect(body).toEqual({
-        parsed: false,
-        degraded: true,
-        reason: 'llm_generate_unavailable',
-        text: 'The Dungeon Master pauses. The storyteller service did not answer; try your action again.',
-      });
+      expect(body).toEqual(DEGRADED_UNAVAILABLE);
       expect(
         loggedInfoEntries.find((entry) => entry.msg === 'LLM_GENERATE_ENVELOPE_SHAPE'),
       ).toMatchObject({
@@ -316,12 +318,7 @@ describe('POST /v1/llm/generate HTTP contract', () => {
 
       expect(response.status).toBe(200);
       expect(generatedInputs).toHaveLength(2);
-      expect(body).toEqual({
-        parsed: false,
-        degraded: true,
-        reason: 'llm_generate_unavailable',
-        text: 'The Dungeon Master pauses. The storyteller service did not answer; try your action again.',
-      });
+      expect(body).toEqual(DEGRADED_UNAVAILABLE);
     } finally {
       generatedQueue = [];
     }
@@ -343,6 +340,23 @@ describe('POST /v1/llm/generate HTTP contract', () => {
       expect(response.status).toBe(200);
       expect(generatedInputs).toHaveLength(1);
       expect(body.degraded).toBe(true);
+    } finally {
+      generatedQueue = [];
+    }
+  });
+
+  it('#46: a stream sends the degraded envelope as its done payload', async () => {
+    generatedQueue = [{ text: '', error: 'LLM request failed', status: 400 }];
+    try {
+      const response = await postLlm('generate', clientBody({ stream: true }));
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toContain('text/event-stream');
+      const events = (await response.text())
+        .split('\n\n')
+        .filter(Boolean)
+        .map((block) => JSON.parse(block.replace(/^data: /, '')));
+      expect(events.at(-1)).toEqual({ type: 'done', payload: DEGRADED_UNAVAILABLE });
     } finally {
       generatedQueue = [];
     }
@@ -529,8 +543,10 @@ describe('POST /v1/llm/generate HTTP contract', () => {
       const line = loggedInfoLines.find((entry) => entry.startsWith('[PromptMetrics] '));
       expect(line).toBeDefined();
       const parsed = JSON.parse(line!.slice('[PromptMetrics] '.length));
-      expect(parsed.total).toBe(990);
-      expect(parsed.campaign_and_canon).toBe(500);
+      // #352: logged at 2.45 characters per token; the client counts at four.
+      expect(parsed.total).toBe(1616); // 990 * 4 / 2.45
+      expect(parsed.campaign_and_canon).toBe(816); // 500 * 4 / 2.45
+      expect(parsed.chars_per_token).toBe(2.45);
       expect(loggedWarnLines.find((entry) => entry.startsWith('[PromptMetrics] '))).toBeUndefined();
     });
 
@@ -576,13 +592,14 @@ describe('POST /v1/llm/generate HTTP contract', () => {
       expect(response.status).toBe(200);
       const line = loggedInfoLines.find((entry) => entry.startsWith('[PromptMetrics] '));
       expect(JSON.parse(line!.slice('[PromptMetrics] '.length))).toEqual({
-        campaign_and_canon: 500,
-        tactical: 40,
-        scene_state: 50,
-        system: 120,
-        history: 300,
-        player_input: 20,
-        total: 1030,
+        campaign_and_canon: 816,
+        tactical: 65,
+        scene_state: 82,
+        system: 196,
+        history: 490,
+        player_input: 33,
+        total: 1682,
+        chars_per_token: 2.45,
       });
     });
 
@@ -642,10 +659,10 @@ describe('POST /v1/llm/generate HTTP contract', () => {
       const infoLine = loggedInfoLines.find((entry) => entry.startsWith('[PromptMetrics] '));
       expect(infoLine).toBeDefined();
       const infoParsed = JSON.parse(infoLine!.slice('[PromptMetrics] '.length));
-      expect(infoParsed.total).toBe(17_493);
+      expect(infoParsed.total).toBe(28_560); // 17,493 * 4 / 2.45 (#352)
       // The filtered log includes the allowlisted #2450 keys.
       expect(infoParsed.canon_cut).toBe(1);
-      expect(infoParsed.scene).toBe(60);
+      expect(infoParsed.scene).toBe(98); // 60 * 4 / 2.45
     });
 
     it('#2450: warns when history fell below its floor', async () => {

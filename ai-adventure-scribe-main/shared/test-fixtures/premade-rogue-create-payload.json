@@ -17,6 +17,7 @@
   "cantrips": "",
   "known_spells": "",
   "prepared_spells": "",
+  "gold_pieces": 15,
   "total_level": 3,
   "stats": {
     "strength": 10,

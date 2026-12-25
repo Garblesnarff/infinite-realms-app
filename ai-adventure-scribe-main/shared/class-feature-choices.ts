@@ -18,10 +18,7 @@ export interface ClassFeatureChoiceEntry {
 }
 
 /** The option string chosen for one class feature, or null when none was stored. */
-export function getClassFeatureChoice(
-  classFeatures: unknown,
-  featureId: string,
-): string | null {
+export function getClassFeatureChoice(classFeatures: unknown, featureId: string): string | null {
   if (!classFeatures || typeof classFeatures !== 'object') return null;
   const entry = (classFeatures as Record<string, ClassFeatureChoiceEntry>)[featureId];
   if (!entry || typeof entry !== 'object') return null;
@@ -55,4 +52,15 @@ export function subclassFromClassFeatureChoices(
     if (match) return match;
   }
   return null;
+}
+
+/** The class features whose stored choice IS the subclass, for the classes that pick at level 1. */
+const SUBCLASS_FEATURE_IDS = ['divine-domain', 'sorcerous-origin', 'otherworldly-patron'];
+
+/**
+ * True when the creation wizard stored a subclass pick. The wizard offers names the subclass table
+ * does not know (a Storm Domain cleric); such a hero has chosen too, so it does not owe a subclass.
+ */
+export function hasSubclassFeatureChoice(classFeatures: unknown): boolean {
+  return SUBCLASS_FEATURE_IDS.some((id) => getClassFeatureChoice(classFeatures, id) !== null);
 }

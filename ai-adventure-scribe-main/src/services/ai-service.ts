@@ -43,6 +43,7 @@ import type { PersistedRollOutcome } from '@/types/session-state';
 
 import { llmApiClient } from '@/infrastructure/api';
 import {
+  DmProviderKeyLimitError,
   PartyDefeatedError,
   QuotaExceededError,
   SessionExpiredError,
@@ -403,6 +404,8 @@ export class AIService {
         // The opening turn keeps the legacy single-prompt assembly (no system
         // message): it has no scene yet and must see the whole campaign to
         // stage it. Every later turn splits stable -> volatile for caching.
+        // #352: how many characters at the start of the user message are the scene lore.
+        let scenePrefixChars: number | undefined;
         const systemPrompt = isFirstMessage
           ? undefined
           : buildSystemPrompt({
@@ -698,6 +701,9 @@ export class AIService {
             sceneState: sceneStateSection,
             playerInput,
           });
+          if (loreSceneSection && fullPrompt.startsWith(loreSceneSection)) {
+            scenePrefixChars = loreSceneSection.length;
+          }
         }
 
         // Phase 0.6 (#1688): per-section prompt token telemetry, log-only. Computation is
@@ -790,6 +796,8 @@ export class AIService {
           // the provider can cache on the prompt prefix. The opening turn has
           // no system message (legacy single-prompt assembly).
           systemPrompt,
+          // #352: the server puts a second cache marker after this many characters.
+          ...(scenePrefixChars ? { promptCachePrefixChars: scenePrefixChars } : {}),
           // #2050 C: always send the session, not only via combatEntry (which is
           // absent once combat is active -- the very turns being diagnosed).
           sessionId: params.context?.sessionId,
@@ -871,6 +879,8 @@ export class AIService {
         logger.error('LLM API failed:', providerError);
         // The daily quota is the player's to read, with its reset time; wrapping it hides both.
         if (providerError instanceof QuotaExceededError) throw providerError;
+        // #46: the turn's error row and its Retry are chosen by this type.
+        if (providerError instanceof DmProviderKeyLimitError) throw providerError;
         // #2456: the party was defeated. Return the handled terminal state so
         // the UI renders the death screen; this is not a provider failure.
         if (providerError instanceof PartyDefeatedError) {
@@ -979,6 +989,11 @@ export class AIService {
     inFlight.set(key, { ts: now, promise: p });
     // A cancelled call must not answer a retry of the same message inside the dedupe window.
     if (params.signal) p.catch(() => inFlight.delete(key));
+    // Nor may a blank answer: the player's Retry would get the same blank back (#2134).
+    p.then(
+      (reply) => !reply.text?.trim() && inFlight.delete(key),
+      () => undefined,
+    );
     return trackDmWait(p);
   }
 

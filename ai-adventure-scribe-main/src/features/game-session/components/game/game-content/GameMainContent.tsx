@@ -466,6 +466,8 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
       dyingCharacterStats?.vital_state === 'dying' &&
       (dyingCharacterStats?.current_hit_points ?? 0) === 0;
     const greetingCampaignName = useOptionalCampaign()?.state?.campaign?.name ?? null;
+    // Presses on the action bar. The story follows each one as it does a sent line (#2132).
+    const [barActions, setBarActions] = React.useState(0);
     const castPhase = useSheetCastProgress().cast?.phase;
     React.useEffect(() => {
       const feed = chatScrollRef.current;
@@ -710,7 +712,7 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
               }) => (
                 <RollTraySlotProvider value={rollTraySlot}>
                   <ComposerDraftProvider>
-                    <StoryMapTravelBridge />
+                    <StoryMapTravelBridge closeMap={showStoryMapSheet} />
                     {/* min-h-24: the newest story line keeps a place above the tray. contain:size keeps the
                       story's length out of this column's minimum height. */}
                     <div
@@ -738,6 +740,7 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                         timedOutWithPendingEntry={timedOutWithPendingEntry}
                         sessionId={sessionId}
                         containerRef={chatScrollRef}
+                        barActions={barActions}
                         suppressEmptyState={isGeneratingGreeting}
                       />
                       <TimelineRail rootRef={chatScrollRef} />
@@ -853,6 +856,7 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                               onFightEnded={(endLine) =>
                                 void handleSendMessage(endLine, { intent: 'combat_end_turn' })
                               }
+                              onAct={() => setBarActions((count) => count + 1)}
                               onMove={openMapInMoveMode}
                             />
                           )}

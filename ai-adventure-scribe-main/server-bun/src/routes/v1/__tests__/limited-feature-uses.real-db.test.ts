@@ -173,6 +173,9 @@ describeWithDb('limited class features are counted, never unlimited (#1225)', ()
   const longRest = (characterId: string) =>
     api(`/v1/rest/characters/${characterId}/long`, 'POST', {});
 
+  const shortRest = (characterId: string) =>
+    api(`/v1/rest/characters/${characterId}/short`, 'POST', {});
+
   /** The spell-slot row for a level, or null when no row has been derived yet. */
   const slotRow = async (characterId: string, spellLevel: number) => {
     const [row] = await db
@@ -482,26 +485,27 @@ describeWithDb('limited class features are counted, never unlimited (#1225)', ()
     expect(refused.body.message).toBe('No available level 1 spell slots');
   });
 
-  test('a Sorcerer spends 2 sorcery points on Quickened Spell, and a second one is refused', async () => {
+  // #2261: this spend took 2 points and changed no cast. The cast pays for Metamagic.
+  test('the sheet refuses Quickened Spell and takes no sorcery point', async () => {
     const metamagic = await granted(sorcererQuickId, 'Metamagic');
-    const spent = await postUse(sorcererQuickId, metamagic.featureId, quickenedMetamagicUseBody);
-    expect(spent.status).toBe(200);
-    expect(spent.body.message).toBe(
-      'Metamagic used (Quickened Spell). 1 sorcery points (Font of Magic) remaining.',
-    );
-    expect(spent.body.usesRemaining).toBe(1);
     const refused = await postUse(sorcererQuickId, metamagic.featureId, quickenedMetamagicUseBody);
     expect(refused.status).toBe(400);
-    expect(refused.body.message).toBe('Not enough Font of Magic left for Metamagic (it costs 2)');
+    expect(refused.body.message).toBe(
+      'Metamagic is paid when you cast the spell: in a fight, choose the option under More, then cast. No sorcery points were spent.',
+    );
+    // All 3 points are left: a level 2 slot costs exactly 3.
+    const creating = await granted(sorcererQuickId, 'Flexible Casting: Creating Spell Slots');
+    const created = await postUse(sorcererQuickId, creating.featureId, { option: '2' });
+    expect(created.status).toBe(200);
+    expect(created.body.usesRemaining).toBe(0);
   });
 
   test('Flexible Casting converts a 1st-level slot into a sorcery point, capped at the full count', async () => {
     const converting = await granted(sorcererConvertId, 'Flexible Casting: Converting Spell Slot');
-    const metamagic = await granted(sorcererConvertId, 'Metamagic');
+    const creating = await granted(sorcererConvertId, 'Flexible Casting: Creating Spell Slots');
     // Spend down to 1 point first, so the grant is visible.
     expect(
-      (await postUse(sorcererConvertId, metamagic.featureId, quickenedMetamagicUseBody)).body
-        .usesRemaining,
+      (await postUse(sorcererConvertId, creating.featureId, { option: '1' })).body.usesRemaining,
     ).toBe(1);
     const converted = await postUse(
       sorcererConvertId,
@@ -596,11 +600,11 @@ describeWithDb('limited class features are counted, never unlimited (#1225)', ()
   });
 
   test('a variable-cost use with a missing or unknown input refuses with what to send', async () => {
-    const metamagic = await granted(sorcererQuickId, 'Metamagic');
-    const unknown = await postUse(sorcererQuickId, metamagic.featureId, { option: 'silent' });
+    const creating = await granted(sorcererQuickId, 'Flexible Casting: Creating Spell Slots');
+    const unknown = await postUse(sorcererQuickId, creating.featureId, { option: 'silent' });
     expect(unknown.status).toBe(400);
     expect(unknown.body.message).toBe(
-      'Metamagic needs an option: careful, distant, empowered, extended, heightened, quickened, subtle, or twinned:<spell level>.',
+      'Flexible Casting: Creating Spell Slots needs the slot level to create, as option "1" to "5".',
     );
     const smite = await granted(paladinDrainId, 'Divine Smite');
     const noSlot = await postUse(paladinDrainId, smite.featureId, { option: 'quickened' });
@@ -679,8 +683,18 @@ describeWithDb('limited class features are counted, never unlimited (#1225)', ()
       acquiredAtLevel: 1,
     });
 
+    // #2261: a use now brings a slot back, so it needs a spent slot and a short rest.
+    const spendSlotAndRest = async () => {
+      await db
+        .update(characterSpellSlots)
+        .set({ usedSlots: 1 })
+        .where(eq(characterSpellSlots.characterId, wizardId));
+      expect((await shortRest(wizardId)).status).toBe(200);
+    };
+    await spendSlotAndRest();
     expect((await use(wizardId, row.id)).body.usesRemaining).toBe(0);
     expect((await rest(wizardId, 'short')).status).toBe(200);
+    await spendSlotAndRest();
     const afterShort = await use(wizardId, row.id);
     expect(afterShort.status).toBe(400);
     expect(afterShort.body.message).toBe('No uses remaining for Arcane Recovery');
