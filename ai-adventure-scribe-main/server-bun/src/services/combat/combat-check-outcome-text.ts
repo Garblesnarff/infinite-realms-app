@@ -30,7 +30,7 @@ export function describeOutcome(params: {
       ? `${resolution.line}, ${consequence}`
       : resolution.line
     : resolution.kind === 'shove' && targetLabel
-      ? `${resolution.line}, nothing changes: ${targetLabel} stays where it is`
+      ? `${resolution.line}, nothing changes: ${targetLabel} does not move`
       : `${resolution.line}, nothing changes`;
   const isParley = resolution.kind === 'persuade' || resolution.kind === 'intimidate';
   // The DM repeats the numbers it is told, so its copy of the line loses the DC or passive

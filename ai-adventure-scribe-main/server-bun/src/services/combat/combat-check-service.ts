@@ -509,7 +509,7 @@ async function applyCheckOutcome(params: {
           CHECK_CONDITION_SOURCE,
         ),
         // The DM told a won shove as a step back (#2236): only a push moves the creature.
-        consequence: `${labelOf(params.state, targetId)} is prone and stays where it is`,
+        consequence: `${labelOf(params.state, targetId)} is prone and does not move`,
       };
     }
     case 'grapple':
