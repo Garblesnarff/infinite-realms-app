@@ -70,34 +70,30 @@ export interface TurnRow {
 }
 
 /**
- * The newest turn row of a newest-first list, and whether the rows behind it leave it unanswered
- * (#2236). The one rule for the tab and the server:
+ * The newest turn row of a newest-first list (#2236). The one rule for the tab and the server:
  * - a DM answer, a player's message, a newer turn (`beginsNewerTurn`) and what a fight left behind
  *   (`isFightResult`) are turns;
- * - an engine line can be the whole answer (`isEngineAnswer`), but not when the turn failed after
- *   it: then it was only a notice on the way;
+ * - an engine line can be the whole answer (`isEngineAnswer`). A Retry button that shows because the
+ *   turn failed in this tab sets `turnFailed`: there it was only a notice on the way;
  * - each other line belongs to the turn that ran ("The Scholar equips the Dagger"). The server does
  *   such a thing once for one player message, so a second try is safe.
- * `turnFailed` starts true for a Retry, which only a failed turn or a checked offer shows.
  */
 export function newestTurnRow<Row extends TurnRow>(
   newestFirst: Iterable<Row>,
   turnFailed = false,
-): { row: Row | null; turnFailed: boolean } {
-  let failed = turnFailed;
+): Row | null {
   for (const row of newestFirst) {
-    if (row.sender !== 'system') return { row, turnFailed: failed };
     const context = row.context as Record<string, unknown> | null | undefined;
-    if (context?.intent === 'error_recovery') {
-      failed = true;
-      continue;
-    }
-    const isTurn =
+    if (
+      row.sender !== 'system' ||
       isFightResult(context) ||
-      beginsNewerTurn({ sender: 'system', context: context as DialogueRow['context'] });
-    if (isTurn || (!failed && isEngineAnswer(context))) return { row, turnFailed: failed };
+      beginsNewerTurn({ sender: 'system', context: context as DialogueRow['context'] }) ||
+      (!turnFailed && isEngineAnswer(context))
+    ) {
+      return row;
+    }
   }
-  return { row: null, turnFailed: failed };
+  return null;
 }
 
 /** Whether `messageId` is the player's newest message and nothing answers it. */
@@ -106,15 +102,13 @@ export async function isPlayerMessageNewest(
   messageId: string,
   { turnFailed = false }: { turnFailed?: boolean } = {},
 ): Promise<boolean> {
-  let failed = turnFailed;
   for (let offset = 0; ; offset += NEWEST_CHECK_PAGE_SIZE) {
     const { messages, total } = await listPage(offset, NEWEST_CHECK_PAGE_SIZE);
     const rows = [...messages]
       .reverse()
       .map(({ id, speaker_type, context }) => ({ id, sender: speaker_type, context }));
-    const newest = newestTurnRow(rows, failed);
-    if (newest.row) return newest.row.id === messageId && newest.row.sender === 'player';
-    failed = newest.turnFailed;
+    const newest = newestTurnRow(rows, turnFailed);
+    if (newest) return newest.id === messageId && newest.sender === 'player';
     if (messages.length === 0 || offset + NEWEST_CHECK_PAGE_SIZE >= total) return false;
   }
 }

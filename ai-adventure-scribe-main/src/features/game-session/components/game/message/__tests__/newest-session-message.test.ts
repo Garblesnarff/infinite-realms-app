@@ -127,7 +127,7 @@ describe('isPlayerMessageNewest page edge (#2057)', () => {
     expect((await run(answered, 'player-1')).answer).toBe(false);
   });
 
-  it('#2236 an engine answer counts, and not when the turn failed after it', async () => {
+  it('#2236 an engine answer counts, also when an error row stands behind it', async () => {
     const notice = {
       id: 'notice',
       speaker_type: 'system',
@@ -140,13 +140,12 @@ describe('isPlayerMessageNewest page edge (#2057)', () => {
         turnFailed === undefined ? undefined : { turnFailed },
       );
     expect(await check([dm(0), player(1), notice])).toBe(false);
-    expect(await check([dm(0), player(1), notice, errorRow(2)])).toBe(true);
-    // A Retry in the tab where the turn failed, with no saved error row (a lost connection).
-    expect(await check([dm(0), player(1), notice], true)).toBe(true);
-    // The error row is on the first page, the notice on the second.
+    expect(await check([dm(0), player(1), notice, errorRow(2)])).toBe(false);
+    // The error rows are on the first page, the notice on the second.
     const long = [player(1), notice, ...Array.from({ length: 50 }, (_, n) => errorRow(n))];
-    expect(await check(long)).toBe(true);
-    // An error of an earlier turn says nothing about this one.
-    expect(await check([player(0), errorRow(0), player(1), notice])).toBe(false);
+    expect(await check(long)).toBe(false);
+    // The live Retry button, in the tab where the turn failed: the notice was only on the way.
+    expect(await check([dm(0), player(1), notice], true)).toBe(true);
+    expect(await check(long, true)).toBe(true);
   });
 });

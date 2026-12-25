@@ -703,7 +703,6 @@ describe('offering Retry for a plain player message orphaned by a dropped turn (
     ['an equip line', [EQUIP]],
     ['an equip line and the notice of the failed turn', [EQUIP, FAILED]],
     ['a price', [{ text: '⚙️ Engine: Gold — 5 gp paid.', context: { intent: 'story_gold' } }]],
-    ['a notice on the way, and then the turn failed', [NOTICE, FAILED]],
   ])('#2236 offers Retry when %s stands behind the message', async (_name, lines) => {
     savedRows(...lines);
     renderHandler();
@@ -718,6 +717,7 @@ describe('offering Retry for a plain player message orphaned by a dropped turn (
   it.each<[string, Array<Record<string, unknown>>]>([
     ['a refusal of the engine', [{ text: 'You cannot rest in a fight.', context: NOTICE.context }]],
     ['a refusal behind an equip line', [EQUIP, { text: 'No.', context: NOTICE.context }]],
+    ['a notice of the engine, and then the turn failed', [NOTICE, FAILED]],
     ['a safety command', [{ text: 'GAME PAUSED', context: { intent: 'safety_pause' } }]],
     ['a wrong dice command', [{ text: 'Invalid', context: { intent: 'dice_command_error' } }]],
     [

@@ -188,12 +188,18 @@ const parleySkillFor = (clause: string): 'persuade' | 'intimidate' =>
 
 /** "Knock it down", "push it over", "off its feet": the player wants the creature on the ground. */
 const TO_THE_GROUND =
-  /\b(?:prone|down(?!\s+(?:the|an?|into|towards?|off|from|through|over)\b)|over(?!\s+(?:the|an?|there|to)\b)|falls?\s*$|off\s+(?:of\s+)?(?:its|his|her|their)\s+feet|(?:to|on|onto|into)\s+(?:the\s+(?:ground|floor|dirt|mud)|(?:its|his|her|their)\s+(?:back|knees|rear)))\b/i;
+  /\b(?:prone|trip(?:ping)?\s+\w+|down(?!\s+(?:the|an?|into|towards?|off|from|through|over)\b)|over(?!\s+(?:the|an?|there|to)\b)|falls?\s*$|off\s+(?:of\s+)?(?:its|his|her|their)\s+feet|(?:to|on|onto|into)\s+(?:the\s+(?:ground|floor|dirt|mud)|(?:its|his|her|their)\s+(?:back|knees|rear)))\b/i;
 /** "Back", "away", "off the ledge", "into the wall": the player wants the creature to move. */
 const TO_ANOTHER_PLACE =
-  /\b(?:(?<!\b(?:my|your|the|its|his|her|their)\s)back(?:wards?)?|away|aside|off|out|into|towards?|through|across|against|forwards?|from|down|over|(?:5|five)\s*(?:-\s*)?(?:feet|foot|ft))\b/i;
+  /\b(?:(?<!\b(?:my|your|the|its|his|their)\s)back(?:wards?)?|away|aside|off|out|into|towards?|through|across|against|forwards?|from|down|over|(?:5|five)\s*(?:-\s*)?(?:feet|foot|ft))\b/i;
 /** Verbs that are a shove only with the creature as their object. */
 const OBJECT_VERBS = /^(?:knock|trip|bull[ -]?rush)$/i;
+/** "Knock her sword away": the object is a thing of hers. "Knock her down" is not. */
+const HER_THING =
+  /^\s*her\s+(?!(?:down|over|back(?:wards?)?|away|aside|out|up|off|prone|flat|hard|into|onto|on|to|towards?|through|against|across|from|with|by|using|and|then|before|while|as)\b)\w/i;
+/** A strike in the words before: "I stab the goblin, knock it down" is one attack. */
+const STRIKES =
+  /^(?:attack|hit|strike|stab|slash|slice|cut|chop|hack|swing|smash|bash|smite|shoot|punch|kick|slap|elbow|headbutt)\b/i;
 /** "Knock it out", "knock it off!", "knock it down with my sword": other things than a shove. */
 const OTHER_KNOCK =
   /\b(?:out|unconscious|senseless|cold)\s*$|\boff\s*$|\bwith\s+(?:my|the|an?)\s+(?!(?:\w+\s+)?(?:shield|shoulder|body|weight|elbow|hands?|foot|feet|leg|legs|hip|boot|staff|charge)\b)/i;
@@ -227,7 +233,10 @@ function sentenceFrom(playerInput: string, clause: string): string {
  * engine's prone.
  */
 function pushesAway(sentence: string, verb: string, targetName: string): boolean {
-  const [shove, ...rest] = sentence.split(/,|\b(?:and|then|but|so(?:\s+that)?|while|as|until)\b/i);
+  const [first, ...rest] = sentence.split(/,|\b(?:and|then|but|so(?:\s+that)?|while|as|until)\b/i);
+  // "Knock down the goblin" is "knock it down", and "barge into the goblin" names no place.
+  if (new RegExp(`\\b${verb}\\s+(?:down|over)\\b`, 'i').test(first)) return false;
+  const shove = first.replace(new RegExp(`\\b(${verb})\\s+into\\b`, 'i'), '$1');
   const told = [
     shove,
     ...rest
@@ -283,11 +292,13 @@ export function detectCombatCheck(
   }
 
   let unowned: string | null = null;
+  let struck = false;
   for (const rawClause of splitClauses(playerInput)) {
     if (isQuoted(rawClause)) continue;
     if (HYPOTHETICAL_CHECK.test(rawClause)) continue;
 
     const clause = stripLeadingPlayerIntent(rawClause);
+    struck ||= STRIKES.test(clause);
     const verbMatch = checkVerbPattern.exec(clause);
     if (verbMatch) {
       const verb = verbMatch[0].toLowerCase();
@@ -296,12 +307,15 @@ export function detectCombatCheck(
       );
       if (!kind) continue;
       if (OBJECT_VERBS.test(verb)) {
-        const object = clause.slice(verb.length);
+        const words = clause.slice(verb.length);
+        // "Knock down the goblin" is read as "knock the goblin down".
+        const object = words.replace(/^\s*(down|over|back|away|aside)\s+(.+)$/i, '$2 $1');
         const named = matchCheckTarget(clause, actors);
         const isKnock = /^knock$/i.test(verb);
         const placed = TO_THE_GROUND.test(object) || TO_ANOTHER_PLACE.test(object);
         // "I knock on the door", "I trip over the root", "I knock the goblin's sword away".
         if (/^\s*(?:the\s+)?[\w -]{1,60}['’]s\b/i.test(object)) continue;
+        if (struck || HER_THING.test(object)) continue;
         if (!startsWithTarget(object, named ?? '')) continue;
         if (isKnock && (!placed || OTHER_KNOCK.test(object))) continue;
       }
