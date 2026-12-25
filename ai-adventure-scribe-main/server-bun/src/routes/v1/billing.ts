@@ -256,6 +256,15 @@ const billingUserRoutes = new Elysia()
             WHERE id = ${user.userId}
             LIMIT 1
           `;
+          // A payment with no users row has nowhere to land. The next verified sign-in makes the row.
+          if (!rows?.[0]) {
+            set.status = 409;
+            return {
+              error:
+                'Your account is not ready for payment yet. Sign out, sign in again, and try once more. If that does not help, contact us.',
+              code: 'ACCOUNT_NOT_READY',
+            };
+          }
           subscriptionId = rows?.[0]?.stripe_subscription_id;
           subscriptionStatus = rows?.[0]?.subscription_status;
         } catch (err) {
@@ -518,6 +527,20 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
               WHERE id = ${userId}
               RETURNING id
             `;
+            if (updated.length === 0) {
+              // Paid through our own Checkout, but no row took the plan. The throw frees the event,
+              // so Stripe sends it again and the row can be there by then.
+              logger.error({
+                msg: 'STRIPE_PAID_CUSTOMER_UNRESOLVED',
+                alert: true,
+                severity: 'critical',
+                eventId: event.id,
+                userId,
+                customerId,
+                subscriptionId,
+              });
+              throw new Error('Paid checkout matched no users row');
+            }
             invalidatePlanCache(updated);
 
             logger.info({

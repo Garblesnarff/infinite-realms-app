@@ -115,6 +115,9 @@ const log = (): Log => {
     child: () => log(),
   };
 };
+const alarms = (): (string | undefined)[] =>
+  logs.filter((entry) => entry.level === 'error' && entry.alert).map((entry) => entry.msg);
+
 mock.module('stripe', () => ({ default: StripeMock }));
 mock.module('../../../lib/auth.js', () => ({
   // WorkOS access tokens carry no email claim, so the token user has none.
@@ -168,10 +171,54 @@ async function addUser(stored: Stored = {}): Promise<{ id: string; cus: string }
   `;
   return { id, cus: cus ?? '' };
 }
+async function row(id: string): Promise<Stored> {
+  const rows = await sql<Stored[]>`
+    SELECT plan, stripe_customer_id AS cus, stripe_subscription_id AS sub, subscription_status AS status
+    FROM users WHERE id = ${id}
+  `;
+  return { ...rows[0] };
+}
+
+/** Puts a subscription in the Stripe account and returns the object an event would carry. */
+function subscribe(customer: string, status: string, extra: Partial<Sub> = {}): Sub {
+  const sub: Sub = {
+    id: `sub_${testId('s')}`,
+    customer,
+    status,
+    items: { data: [{ price: { id: PRICE_ID } }] },
+    ...extra,
+  };
+  stripeAccount.subscriptions.set(sub.id, sub);
+  return structuredClone(sub);
+}
+const paidSession = (userId: string, sub: Sub): object => ({
+  id: `cs_${testId('paid')}`,
+  metadata: { userId },
+  customer: sub.customer,
+  subscription: sub.id,
+  payment_status: 'paid',
+});
+
 type Reply = { status: number; body: Record<string, unknown> };
 async function send(request: Request): Promise<Reply> {
   const response = await pipeline.handle(request);
   return { status: response.status, body: await response.json() };
+}
+/** Delivers one event with a signature the real Stripe library made. */
+async function deliver(type: string, object: object, id = `evt_${testId('e')}`): Promise<Reply> {
+  eventIds.push(id);
+  const payload = JSON.stringify({ id, object: 'event', type, data: { object } });
+  const signature = await realStripe.webhooks.generateTestHeaderStringAsync({
+    payload,
+    secret: WEBHOOK_SECRET,
+  });
+  return send(
+    new Request('http://localhost/v1/billing/webhook', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'stripe-signature': signature },
+      body: payload,
+    }),
+  );
 }
 const asUser = (userId: string, path: string, body?: object): Promise<Reply> =>
   send(
@@ -216,5 +263,35 @@ describeWithDb('billing before the first stranger pays (#2312)', () => {
     expect((await upgrade(id)).status).toBe(200);
 
     expect(stripeAccount.customers).toEqual([{ metadata: { userId: id } }]);
+  });
+
+  test('item 6: an account with no users row cannot start a Checkout', async () => {
+    const reply = await upgrade(testId('ghost'));
+
+    expect(reply.status).toBe(409);
+    expect(reply.body.code).toBe('ACCOUNT_NOT_READY');
+    expect(stripeAccount.customers).toEqual([]);
+    expect(stripeAccount.sessions).toEqual([]);
+  });
+
+  test('item 6: a payment with no users row raises the alarm, and the retry gives Legend', async () => {
+    const id = testId('ghost');
+    const sub = subscribe(`cus_${id}`, 'active');
+    const session = paidSession(id, sub);
+    const eventId = `evt_${testId('ghost')}`;
+
+    expect((await deliver('checkout.session.completed', session, eventId)).status).toBe(500);
+    expect(alarms()).toEqual(['STRIPE_PAID_CUSTOMER_UNRESOLVED']);
+    expect(logs.some((entry) => entry.msg === 'SUBSCRIPTION_ACTIVATED')).toBe(false);
+
+    userIds.push(id);
+    await sql`INSERT INTO users (id, email, plan) VALUES (${id}, ${`${id}@fixture.test`}, 'free')`;
+    expect((await deliver('checkout.session.completed', session, eventId)).status).toBe(200);
+    expect(await row(id)).toEqual({
+      plan: 'pro',
+      cus: sub.customer,
+      sub: sub.id,
+      status: 'active',
+    });
   });
 });
