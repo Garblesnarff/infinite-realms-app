@@ -129,6 +129,8 @@ export interface CombatEngineResult {
   autoHit?: boolean;
   /** A utility cast spends the action and wounds nothing (#715). */
   utilityCast?: boolean;
+  /** The cast took the bonus action, not the action. */
+  bonusActionCast?: boolean;
   results?: CombatEngineResult[];
   /** Each beam at one target, when there was more than one (#2271). */
   strikes?: CombatEngineResult[];

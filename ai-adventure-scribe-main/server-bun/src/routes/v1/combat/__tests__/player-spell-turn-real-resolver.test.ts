@@ -321,7 +321,7 @@ mock.module('../../../../services/combat/data-access.js', () => ({
             'magic-missile',
             'bless',
             'dancing-lights',
-            'light',
+            'mage-hand',
           ],
         }
       : {
@@ -992,8 +992,8 @@ describe('#715 a utility spell casts in combat and spends the action', () => {
       origin: 'typed',
     });
 
-  it('refuses Light, which the engine still does not resolve, and spends nothing', async () => {
-    const response = await cast('light', 'Light');
+  it('refuses Mage Hand, which the engine still does not resolve, and spends nothing', async () => {
+    const response = await cast('mage-hand', 'Mage Hand');
     const body = await response.json();
     expect(response.status).toBeGreaterThanOrEqual(400);
     expect(JSON.stringify(body)).toContain('has no rule in a fight yet, so nothing is spent');
