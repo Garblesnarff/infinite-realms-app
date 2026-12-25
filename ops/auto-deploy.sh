@@ -474,6 +474,9 @@ fi
 incoming_paths_clear() {
   local top path parent collision paths others
   local -A blocked=()
+  # Names are bytes. In a UTF-8 locale, `read -d ''` joins a name that ends in
+  # a cut character to the next one, and that next path is lost.
+  local LC_ALL=C
   top=$(git rev-parse --show-toplevel) || return 1
   paths=$(mktemp) || return 1
   others=$(mktemp) || { rm -f "$paths"; return 1; }

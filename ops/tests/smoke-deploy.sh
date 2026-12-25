@@ -202,6 +202,18 @@ for name in 'two words' $'new\nline' -dash 'café' '*' @ 'x]y' '$(id)'; do
   expect "$q: untracked parent file refused" test "$RC" = 1
 done
 
+# A name that ends in a cut UTF-8 character must not hide the path after it.
+D="$TMP/cut-character"; setup "$D" moved
+mkdir "$D/pusher/in" "$D/repo/in"
+echo incoming > "$D/pusher/in/b"
+incoming "$D"
+echo local > "$D/repo/in/a"$'\xC3'
+OUT=$(LC_ALL=C.UTF-8 guard "$D") && RC=0 || RC=$?
+expect "cut character, C.UTF-8: another name in the same directory is clear" test "$RC" = 0
+echo local > "$D/repo/in/b"
+OUT=$(LC_ALL=C.UTF-8 guard "$D") && RC=0 || RC=$?
+expect "cut character, C.UTF-8: the path after it is refused" test "$RC" = 1
+
 # reset --hard overwrites an ignored file too, so the guard counts it.
 D="$TMP/ignored"; setup "$D" moved
 echo incoming > "$D/pusher/app/local.log"
