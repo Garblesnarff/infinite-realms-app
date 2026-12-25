@@ -19,6 +19,13 @@ const VOICE_TIMEOUT_MS = 120_000;
 // Give an overlapping synthesis a chance to finish within the client's 10s deadline.
 const CONFLICT_WAIT_MS = 250;
 
+/**
+ * #1941: how long the provider may stay silent before a client that leaves counts as the
+ * provider's fault. The client gives up on its own 10 s after the click; most of that is
+ * spent here. The provider answers a healthy call much sooner.
+ */
+const PROVIDER_STALL_MS = 8_000;
+
 async function upstreamExcerpt(
   response: Response,
   secrets: (string | undefined)[],
@@ -113,7 +120,7 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
       .use(rateLimit)
       .post(
         '/voice/:voiceId',
-        async ({ params, body, set, user }) => {
+        async ({ params, body, set, user, request }) => {
           const characters = body.text.length;
           const { sessionId, model_id: _clientModelId, ...providerBody } = body;
           // Fail-fast read before the provider call. The atomic reserve below
@@ -213,15 +220,51 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
             }
           };
 
+          // Recording is not part of the provider try. A thrown insert must not
+          // turn a successful ElevenLabs response into a 503. The charge
+          // detail carries the reservation's pinned period key (#1804) so the
+          // cost lands in the period the units were charged in.
+          const recordUsage = async (): Promise<void> => {
+            try {
+              await usageService.recordProviderUsage({
+                userId: user.userId,
+                plan,
+                type: 'voice',
+                provider: provider.id,
+                model: modelId,
+                inputTokens: characters,
+                outputTokens: 0,
+                costUsd: provider.costUsd(characters),
+                sessionId,
+                periodStart: reservation.periodStart,
+              });
+            } catch (error) {
+              logger.warn({
+                msg: 'TTS_USAGE_RECORD_FAILED',
+                error: error instanceof Error ? error.message : error,
+                userId: user.userId,
+              });
+            }
+          };
+
           let retriedConflict = false;
+          /** When the call now waiting for an answer was sent; null when none is waiting. */
+          let waitingSince: number | null = null;
           const synthesize = async (voiceId: string): Promise<Response> => {
             for (;;) {
-              const response = await (options.fetchImpl ?? globalThis.fetch)(provider.requestUrl(voiceId), {
-                method: 'POST',
-                headers: provider.headers(apiKey),
-                signal: AbortSignal.timeout(VOICE_TIMEOUT_MS),
-                body: JSON.stringify({ ...providerBody, model_id: modelId }),
-              });
+              request.signal.throwIfAborted();
+              waitingSince = Date.now();
+              const response = await (options.fetchImpl ?? globalThis.fetch)(
+                provider.requestUrl(voiceId),
+                {
+                  method: 'POST',
+                  headers: provider.headers(apiKey),
+                  // #1941: a client that leaves ends the provider call too.
+                  signal: AbortSignal.any([request.signal, AbortSignal.timeout(VOICE_TIMEOUT_MS)]),
+                  body: JSON.stringify({ ...providerBody, model_id: modelId }),
+                },
+              );
+              waitingSince = null;
               if (response.ok) return response;
               logger.warn({
                 msg: 'TTS_UPSTREAM_RESPONSE',
@@ -233,10 +276,31 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
               await new Promise((resolve) => setTimeout(resolve, CONFLICT_WAIT_MS));
             }
           };
+          // #1941: the client left before the provider answered. No call sent, or a provider
+          // that was silent for PROVIDER_STALL_MS: the units go back. A call cut off sooner
+          // stays charged, as before: the provider may bill it, and a refund would let a
+          // caller send and cancel calls without end.
+          const clientLeft = async (voiceId: string): Promise<{ error: string }> => {
+            const waitedMs = waitingSince === null ? null : Date.now() - waitingSince;
+            const charged = waitedMs !== null && waitedMs < PROVIDER_STALL_MS;
+            if (charged) await recordUsage();
+            else await releaseReservation();
+            logger.warn({
+              msg: 'TTS_CLIENT_LEFT',
+              userId: user.userId,
+              voiceId,
+              characters,
+              waitedMs,
+              charged,
+            });
+            set.status = 499;
+            return { error: 'Client closed the request' };
+          };
           const fetchFailed = async (
             error: unknown,
             voiceId: string,
           ): Promise<{ error: string }> => {
+            if (request.signal.aborted) return clientLeft(voiceId);
             // #1789: the provider call never ran, so the reservation goes back.
             await releaseReservation();
             // #1348: the proxy never logged provider failures, so a run of
@@ -310,30 +374,7 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
           // The clip is usable: the reservation made before the provider call
           // stands as the charge (#1789). Nothing more to consume here.
 
-          // Recording is not part of the provider try. A thrown insert must not
-          // turn a successful ElevenLabs response into a 503. The charge
-          // detail carries the reservation's pinned period key (#1804) so the
-          // cost lands in the period the units were charged in.
-          try {
-            await usageService.recordProviderUsage({
-              userId: user.userId,
-              plan,
-              type: 'voice',
-              provider: provider.id,
-              model: modelId,
-              inputTokens: characters,
-              outputTokens: 0,
-              costUsd: provider.costUsd(characters),
-              sessionId,
-              periodStart: reservation.periodStart,
-            });
-          } catch (error) {
-            logger.warn({
-              msg: 'TTS_USAGE_RECORD_FAILED',
-              error: error instanceof Error ? error.message : error,
-              userId: user.userId,
-            });
-          }
+          await recordUsage();
 
           return new Response(upstream.body, {
             status: 200,
