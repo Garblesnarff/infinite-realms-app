@@ -4,6 +4,7 @@
  * The dice, the number of creatures and the creatures it does not work on stand in the spell data.
  */
 import { vitalStateOf } from './vital-state.js';
+import { discipleOfLifeBonus, hasSupremeHealing } from '../../../../shared/class-healing-features';
 import { rollDie } from '../../lib/rng.js';
 import { checkLineOfSight, getDistance } from '../../tactical/engine.js';
 
@@ -16,7 +17,18 @@ export interface HealingRoll {
   dice: string;
   rolls: number[];
   modifier: number;
+  /** Disciple of Life, in `total`. */
+  disciple: number;
+  /** Supreme Healing: the dice are at their highest. */
+  supreme: boolean;
   total: number;
+}
+
+/** The caster's level in Cleric when the caster is a Life cleric, else 0. */
+export async function lifeClericLevel(characterId: string | null | undefined): Promise<number> {
+  if (!characterId) return 0;
+  const { subclassLevelOf } = await import('../character/subclass-level.js');
+  return subclassLevelOf(characterId, 'Cleric', 'Life Domain');
 }
 
 /**
@@ -27,18 +39,25 @@ export function rollHealingSpell(
   spell: Spell,
   slotLevel: number,
   spellcastingModifier: number,
+  lifeLevel: number,
 ): HealingRoll {
   const match = /^(\d+)d(\d+) \+ MOD$/.exec(spell.healingByLevel?.[String(slotLevel)] ?? '');
   if (!match) throw new Error(`${spell.id} has no healing dice for a level ${slotLevel} slot`);
-  const rolls = Array.from({ length: Number(match[1]) }, () => rollDie(Number(match[2])));
+  const sides = Number(match[2]);
+  const supreme = hasSupremeHealing(lifeLevel);
+  const disciple = discipleOfLifeBonus(lifeLevel, slotLevel);
+  const rolls = Array.from({ length: Number(match[1]) }, () => (supreme ? sides : rollDie(sides)));
   return {
     dice: `${match[1]}d${match[2]}`,
     rolls,
     modifier: spellcastingModifier,
-    total: Math.max(
-      0,
-      rolls.reduce((sum, roll) => sum + roll, spellcastingModifier),
-    ),
+    disciple,
+    supreme,
+    total:
+      Math.max(
+        0,
+        rolls.reduce((sum, roll) => sum + roll, spellcastingModifier),
+      ) + disciple,
   };
 }
 
