@@ -5,6 +5,7 @@
 
 import { inSameZone } from '../../../../shared/story-map-zone';
 import { generateAssetKey } from '../../../../src/utils/asset-key';
+import { isNullText } from '../dm/reply-repair.js';
 
 export interface MapPlace {
   placeKey: string;
@@ -63,8 +64,33 @@ export function sameZone(a: MapPlace | undefined, b: MapPlace | undefined): bool
   );
 }
 
+/**
+ * #2100 reach rule B: the place between `from` and `to` when two open steps join them, else null.
+ * A step is a usable route or a same-zone walk, so a hidden route that is not found never counts.
+ * The first such place in `places` order, so the prompt and the move name the same one.
+ */
+export function placeBetween(
+  from: string,
+  to: string,
+  places: MapPlace[],
+  edges: MapEdge[],
+  progress: MapProgress,
+): string | null {
+  if (from === to) return null;
+  const byKey = new Map(places.map((place) => [place.placeKey, place]));
+  const open = usableEdges(edges, progress);
+  const step = (a: string, b: string): boolean =>
+    open.some((edge) => edge.fromKey === a && edge.toKey === b) ||
+    sameZone(byKey.get(a), byKey.get(b));
+  const between = places.find(
+    ({ placeKey }) =>
+      placeKey !== from && placeKey !== to && step(from, placeKey) && step(placeKey, to),
+  );
+  return between?.placeKey ?? null;
+}
+
 export type PlaceDecision =
-  | { accepted: true; placeKey: string; via: 'current' | 'neighbour' | 'opening' }
+  | { accepted: true; placeKey: string; via: 'current' | 'neighbour' | 'two_steps' | 'opening' }
   | {
       accepted: false;
       reason: 'not_a_string' | 'unknown_key' | 'not_reachable';
@@ -72,9 +98,10 @@ export type PlaceDecision =
 
 /**
  * Accept a DM `place` only when it is a key of this campaign's map AND it is the current place,
- * a neighbour of the current place, or a neighbour of any visited place. Hidden routes count
- * here: the DM names the place, and that is how a secret route is found. When the player has
- * visited nothing yet, any key is accepted: that is the opening scene.
+ * a neighbour of the current place, a neighbour of any visited place, or two open steps from the
+ * current place (#2100). Hidden routes count for a neighbour: the DM names the place, and that is
+ * how a secret route is found. They never count for two steps. When the player has visited
+ * nothing yet, any key is accepted: that is the opening scene.
  *
  * #2100 (b): a place given by its exact name ("The Sawyer's Inn") counts as its key when
  * `generateAssetKey` of the name is exactly that key. No substring or partial match.
@@ -104,8 +131,9 @@ export function decidePlace(
   const reachable =
     edges.some((edge) => visited.has(edge.fromKey) && edge.toKey === key) ||
     [...visited].some((from) => sameZone(byKey.get(from), byKey.get(key)));
-  return reachable
-    ? { accepted: true, placeKey: key, via: 'neighbour' }
+  if (reachable) return { accepted: true, placeKey: key, via: 'neighbour' };
+  return current && placeBetween(current, key, places, edges, progress)
+    ? { accepted: true, placeKey: key, via: 'two_steps' }
     : { accepted: false, reason: 'not_reachable' };
 }
 
@@ -113,7 +141,9 @@ export function decidePlace(
  * What one accepted move writes: the place becomes visited; its neighbours by a usable route
  * become known. When no usable route leads to the place from a visited place but a hidden one
  * does, that hidden route is revealed (both directions, where both exist): the hero found it.
- * The route from the current place is preferred over one from another visited place.
+ * The route from the current place is preferred over one from another visited place. On a move
+ * of two steps (#2100) the place between becomes known, not visited: nothing shows the hero
+ * stopped there.
  */
 export function planMove(
   placeKey: string,
@@ -145,7 +175,12 @@ export function planMove(
     }
   }
   const after: MapProgress = { rows: progress.rows, revealed: [...progress.revealed, ...reveal] };
+  const between =
+    !zoneReach && into.length === 0 && current
+      ? placeBetween(current, placeKey, places, edges, progress)
+      : null;
   const know = [
+    ...(between ? [between] : []),
     ...usableEdges(edges, after)
       .filter((edge) => edge.fromKey === placeKey && edge.toKey !== placeKey)
       .map((edge) => edge.toKey),
@@ -190,8 +225,8 @@ export function visibleMap(
 /**
  * The <story_map> block for the DM prompt (starter campaigns only). Before the first visit it
  * lists every place so the opening scene can be placed; after it, the current place, the known
- * places, and the places one route away from any visited place (hidden routes included, marked,
- * so the DM can let the hero find them).
+ * places, the places one route away from any visited place (hidden routes included, marked,
+ * so the DM can let the hero find them), and the places two open steps from the current one.
  *
  * #2082: on the opening scene (`openingPlaceKey`, the campaign's authored start place) it names
  * that one place as where the scene is set, so the narration and the map start in the same place.
@@ -250,6 +285,20 @@ export function storyMapPromptBlock(
         lines.push(`- ${label(from)} -> ${label(place.placeKey)} (same zone)`);
       }
     }
+    // #2100: further places in reach. Those one step from a visited place are listed above.
+    const near = new Set([...next.map((edge) => edge.toKey), ...zoneSeen]);
+    const further = places.flatMap((place) => {
+      if (place.placeKey === current || near.has(place.placeKey)) return [];
+      if ([...visited].some((from) => sameZone(byKey.get(from), place))) return [];
+      const between = placeBetween(current, place.placeKey, places, edges, progress);
+      return between ? [`- ${label(place.placeKey)} by way of ${label(between)}`] : [];
+    });
+    if (further.length) {
+      lines.push(
+        'Two steps away. Set `place` to one of these only when this turn ends with the hero there, not on the way and not with it close ahead:',
+        ...further,
+      );
+    }
   }
   lines.push(
     'When this turn ends with the hero at one of these places, set `place` to its key. ' +
@@ -267,7 +316,38 @@ export function storyMapPromptBlock(
 export function normalizeDmPlace(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
-  return trimmed === '' || trimmed.toLowerCase() === 'null' ? null : trimmed;
+  return trimmed === '' || isNullText(trimmed) ? null : trimmed;
+}
+
+/**
+ * #2100 step 2: the place the bible's opening node names, when it names exactly one map place
+ * ("aboard the *Sweet Mud*"). A leading "The" is optional, a space and a hyphen are equal, and a
+ * longer name is read before a shorter one inside it. None or two: null.
+ */
+export function openingNodePlace(places: MapPlace[], openingNode: string | null): MapPlace | null {
+  if (!openingNode) return null;
+  let text = openingNode.replace(/[*_]/g, '');
+  const named: MapPlace[] = [];
+  const weak = new Set<MapPlace>();
+  for (const place of [...places].sort((a, b) => b.name.length - a.name.length)) {
+    const pattern = place.name
+      .replace(/^the\s+/i, '')
+      .split(/[\s-]+/)
+      .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/['’]/g, "['’]"))
+      .join('[\\s-]+');
+    if (!pattern) continue;
+    const name = new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, 'giu');
+    const found = text.match(name);
+    if (!found) continue;
+    named.push(place);
+    // A one-word name can be an ordinary word ("you forge ahead"): it needs a capital to be the
+    // start. In lower case it still makes a second place ambiguous ("the plaza").
+    if (!/[\s-]/.test(place.name.replace(/^the\s+/i, ''))) {
+      if (found.every((match) => match === match.toLowerCase())) weak.add(place);
+    }
+    text = text.replace(name, '|');
+  }
+  return named.length === 1 && !weak.has(named[0]) ? named[0] : null;
 }
 
 /**

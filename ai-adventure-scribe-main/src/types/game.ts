@@ -24,6 +24,12 @@ export interface MessageContext {
   /** Cards that stand for a system row's text, e.g. the seating card (#2417). */
   engineCards?: EngineResultCard[];
   combatEnded?: boolean;
+  /** #2234: the last row that this story tells; it stands directly after it. */
+  tellsThroughRowId?: string;
+  /** The reply that an engine line belongs to, such as a paid price (#2234). Set by the server. */
+  storyReplyId?: string;
+  /** That row's number. Only the server writes it. */
+  tellsThroughSequence?: number;
   /** Structured DM roll requests retained so a pending popup can be restored after reload. */
   rollRequests?: RollRequest[];
   /** Choices are separate from narration so reload does not depend on inline formatting. */

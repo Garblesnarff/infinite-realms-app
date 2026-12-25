@@ -1,8 +1,10 @@
 import React from 'react';
 
+import { outageMessage } from './outage-message';
 import { readSavedDmReply, waitForSavedDmReply } from './saved-dm-reply';
 import { toHeaderExcerpt } from './scene-blurb';
 import { ATTACK_WAIT_RESOLVING, TURN_WAIT_WORKING } from './turn-wait-copy';
+import { isUnansweredReply, NO_DM_REPLY_MESSAGE } from './unanswered-reply';
 import { useHeldEntryRecovery, playerMessageIsStillNewest } from './use-held-entry-recovery';
 import { useMessageCommandHandler } from './use-message-command-handler';
 import { useMessageSendQueue } from './use-message-send-queue';
@@ -20,6 +22,7 @@ import { useCharacter } from '@/contexts/CharacterContext';
 import { useGame } from '@/contexts/GameContext';
 import { useMemoryContext } from '@/contexts/MemoryContext';
 import { useMessageContext } from '@/contexts/MessageContext';
+import { useDecidedTurn } from '@/features/game-session/hooks/use-engine-deciding';
 import {
   INITIAL_COMBAT_TURN_UI_STATE,
   logCombatTurnUiState,
@@ -48,17 +51,24 @@ import {
 import { registerCombatEntryPlayerSource } from '@/services/combat/combat-entry-delivery';
 import { submitDeathSave, DeathSaveRejectedError } from '@/services/combat/death-save-api';
 import {
-  carriesPreviewCards,
   clearEngineLinesPreview,
+  ownsEngineLinesPreview,
   replacingEngineLinesPreview,
 } from '@/services/combat/engine-lines-preview';
 import { decideLethalFreeTextSend } from '@/services/combat/lethal-free-text-send';
 import {
+  hasPendingDeathSaveRoll,
   hasPendingPlayerRoll,
   settlePendingPlayerRoll,
 } from '@/services/combat/player-roll-bridge';
 import { settlePendingSpellTargetSave } from '@/services/combat/spell-target-save-bridge';
 import { buildCombatEntryPlayer } from '@/services/combat/structured-combat-payload';
+import {
+  holdUntoldTurn,
+  untoldTurnFor,
+  untoldTurnLines,
+  type UntoldTurn,
+} from '@/services/combat/untold-turn';
 import { isTerminalDefeatError, userDataApi } from '@/services/user-data-api';
 import { sanitizeDMText } from '@/utils/chatSanitizer';
 import { identifyDmRollRequests } from '@/utils/dm-roll-recovery';
@@ -90,6 +100,9 @@ export const DM_TIMEOUT_MESSAGE = 'The DM did not respond in time. Your message 
 export const DM_NETWORK_ERROR_MESSAGE = 'The connection was lost. Your message is still here.';
 export const DM_PROCESSING_ERROR_MESSAGE =
   'The DM could not finish this turn. Your message is still here. Retry to continue.';
+/** #2160: the engine resolved the turn and only the DM's telling of it is missing. */
+export const UNTOLD_TURN_MESSAGE = "The result stands. The DM's story for it did not arrive.";
+export const UNTOLD_TURN_RETRY_MESSAGE = `${UNTOLD_TURN_MESSAGE} Retry asks for the story only.`;
 // #350: a provider key/credit limit. Same words as the server's degraded text.
 export const DM_KEY_LIMIT_MESSAGE =
   'The Dungeon Master is unavailable right now. Your turn was not lost; try again in a few minutes.';
@@ -214,7 +227,8 @@ export const useMessageHandlerLogic = ({
   sendError: string | null;
   /** #1315: the last turn timed out after a pending combat entry arrived. */
   timedOutWithPendingEntry: boolean;
-  retrySendMessage: (editedInput: string) => Promise<void>;
+  /** Resolves true when the text was not sent, because the retry only asked for a telling (#2160). */
+  retrySendMessage: (editedInput: string) => Promise<boolean | void>;
   retryInFlight: boolean;
   /**
    * #2048: the saved-reply reads for a failed turn are running. The server may already have
@@ -288,6 +302,7 @@ export const useMessageHandlerLogic = ({
   const [isReconnecting, setIsReconnecting] = React.useState(false);
   const [isStillThinking, setIsStillThinking] = React.useState(false);
   const [attackWaitLabel, setAttackWaitLabel] = React.useState<string | null>(null);
+  const decidedTurn = useDecidedTurn(sessionId);
   React.useEffect(() => {
     const onSeated = (): void => setAttackWaitLabel(null);
     window.addEventListener('combat-entry-seated', onSeated);
@@ -323,6 +338,8 @@ export const useMessageHandlerLogic = ({
     async (input: string, context?: MessageSendContext): Promise<void> => {
       // #144: some sends never reach the turn queue. A send queued behind a turn waits.
       if (!isSending) clearEngineLinesPreview();
+      // #2160: not an action, so no check on what the player may do applies to it.
+      if (context?.intent === 'retell_combat_turn') return queuedHandleSendMessage(input, context);
       const saved = [...messagesRef.current]
         .reverse()
         .find((message) => message.sender === 'player');
@@ -632,7 +649,75 @@ export const useMessageHandlerLogic = ({
     }
   };
 
+  /** #2134: the player's message is saved and the DM answered it with nothing: say so, once. */
+  const offerRetryForNoReply = (savedText: string): void => {
+    logger.warn('DM_REPLY_EMPTY', { sessionId });
+    retryInputRef.current = savedText;
+    retryContextRef.current = { intent: 'resume_unanswered' };
+    setSendError(NO_DM_REPLY_MESSAGE);
+    userDataApi.reportClientFailure('client_turn_failure', sessionId, NO_DM_REPLY_MESSAGE, {
+      message: NO_DM_REPLY_MESSAGE,
+      provisionalFetched: false,
+    });
+  };
+
+  /** #2160: the engine's result stands and has no story: Retry asks for the telling only. */
+  const offerRetelling = (turn: UntoldTurn, savedText: string, message: string): void => {
+    retryInputRef.current = savedText;
+    retryContextRef.current = { intent: 'retell_combat_turn', turn };
+    setSendError(message);
+    userDataApi.reportClientFailure('client_turn_failure', sessionId, message, {
+      message,
+      lastEventType: lastSseEventRef.current ?? undefined,
+      provisionalFetched: false,
+    });
+  };
+
   // The actual message sending logic (extracted from handleSendMessage)
+  /** The engine's lines and notices of a turn the DM did not tell, as rows of their own (#2160). */
+  const saveUntoldTurnRows = async (turn: UntoldTurn): Promise<void> => {
+    const { tellsThroughRowId } = turn;
+    const ofTheTurn = tellsThroughRowId ? { tellsThroughRowId } : {};
+    try {
+      const lines = untoldTurnLines(turn).join('\n\n');
+      if (lines && !turn.linesSaved) {
+        const cards = turn.blocks.flatMap((block) => block.cards ?? []);
+        const row = replacingEngineLinesPreview({
+          text: lines,
+          sender: 'system',
+          timestamp: new Date().toISOString(),
+          persist: true,
+          context: {
+            intent: 'combat_pending_intent',
+            ...(cards.length ? { engineCards: cards } : {}),
+            ...ofTheTurn,
+          },
+        });
+        await sendMessage(row);
+        // As for a DM row: a refetch can take the mark away before the list has read it.
+        const previewKey = row.context?.replacesEnginePreview as string | undefined;
+        if (previewKey) setTimeout(() => clearEngineLinesPreview(previewKey), 0);
+        turn.linesSaved = true;
+      }
+      for (const notice of turn.remainder?.notices.splice(0) ?? []) {
+        await sendMessage({
+          text: notice.text,
+          sender: 'system',
+          timestamp: new Date().toISOString(),
+          persist: notice.persist,
+          context: {
+            intent: 'combat_pending_intent',
+            ...(notice.cards ? { engineCards: notice.cards } : {}),
+            ...ofTheTurn,
+          },
+        });
+      }
+    } catch (error) {
+      // Not saved: the lines stay in the preview, and the telling carries them.
+      logger.warn('UNTOLD_TURN_ROWS_NOT_SAVED', { sessionId, error });
+    }
+  };
+
   const actualSendMessage = async (
     playerInput: string,
     providedContext?: MessageSendContext,
@@ -641,6 +726,15 @@ export const useMessageHandlerLogic = ({
     // already carried the ending facts, so there is nothing left to tell.
     const isCombatEndTurn = providedContext?.intent === 'combat_end_turn';
     if (isCombatEndTurn && !combatEndFactsPending(sessionId)) return;
+    // #2160: the DM's telling of a turn that is already saved, counted and resolved.
+    const retoldTurn =
+      providedContext?.intent === 'retell_combat_turn' ? providedContext.turn : null;
+    holdUntoldTurn(retoldTurn);
+    // Any new turn ends the offer; a retelling that fails makes it again.
+    if (retryContextRef.current?.intent === 'retell_combat_turn')
+      retryContextRef.current = undefined;
+    /** What the player says with this send; a retelling says nothing new. */
+    const sentInput = retoldTurn ? '' : playerInput;
     const abortController = new AbortController();
     const turnSignal = abortController.signal as TurnAbortSignal;
     let timedOut = false;
@@ -657,11 +751,14 @@ export const useMessageHandlerLogic = ({
     let turnTimeoutTimer: ReturnType<typeof setTimeout> | undefined;
     // #2133: a roll that waited on the player before the DM's end-of-fight turn is not that turn's
     // to settle when it fails.
-    const keepsOpenRoll = isCombatEndTurn && hasPendingPlayerRoll();
+    const keepsOpenRoll = (isCombatEndTurn || retoldTurn !== null) && hasPendingPlayerRoll();
     const settlePendingPlayerInput = (): void => {
       settlePendingCombatEntryConfirmation(false);
       settlePendingSpellTargetSave('cancel');
-      if (!keepsOpenRoll) settlePendingPlayerRoll({ d20: null });
+      // #2178: a dying hero's save is not this turn's to settle; it opened beside it.
+      // Nor is a roll that is open once the engine is done with this turn: the bar opened it.
+      if (!keepsOpenRoll && !hasPendingDeathSaveRoll() && !untoldTurnFor(sessionId))
+        settlePendingPlayerRoll({ d20: null });
     };
     const clearTurnTimers = (): void => {
       if (stillThinkingTimer) clearTimeout(stillThinkingTimer);
@@ -775,7 +872,7 @@ export const useMessageHandlerLogic = ({
 
       // Check if this is a manual safety command
       const manualSafetyResult = await rejectWhenAborted(
-        handleSafetyCommand(playerInput),
+        handleSafetyCommand(sentInput),
         turnSignal,
       );
       if (manualSafetyResult.isSafetyCommand) {
@@ -786,7 +883,7 @@ export const useMessageHandlerLogic = ({
       let diceRollPending = false;
       let combatPreflightPending = false;
       const diceCommandResult = await rejectWhenAborted(
-        handleDiceCommand(playerInput, async (earlyResponse) => {
+        handleDiceCommand(sentInput, async (earlyResponse) => {
           if (abortController.signal.aborted) return;
           diceRollPending = Boolean(earlyResponse.rollRequests?.length);
           combatPreflightPending = Boolean(
@@ -795,20 +892,25 @@ export const useMessageHandlerLogic = ({
             earlyResponse.context?.combat_transition === 'start',
           );
           turnPhase('text shown');
-          runDeferredTask(
-            'dice DM message persistence',
-            async () => {
-              await sendMessage(earlyResponse);
-              turnPhase('persist');
-            },
-            turnSignal,
-          );
+          // The save route refuses an empty message (#2134).
+          if (earlyResponse.text.trim()) {
+            runDeferredTask(
+              'dice DM message persistence',
+              async () => {
+                await sendMessage(earlyResponse);
+                turnPhase('persist');
+              },
+              turnSignal,
+            );
+          }
           setComposerBlocked(combatPreflightPending);
           if (!combatPreflightPending) setComposerBlocked(false);
         }),
         turnSignal,
       );
       if (diceCommandResult.isDiceCommand) {
+        if (diceCommandResult.unansweredRoll)
+          offerRetryForNoReply(diceCommandResult.unansweredRoll.text);
         if (!combatPreflightPending) setComposerBlocked(false);
         return;
       }
@@ -871,20 +973,30 @@ export const useMessageHandlerLogic = ({
             providedContext.retryInput !== undefined
             ? { ...savedMessage, text: providedContext.retryInput }
             : savedMessage
-          : {
-              text: playerInput,
-              sender: 'player',
-              characterName: character?.name,
-              characterAvatar: character?.avatar_url,
-              context: providedContext ?? {
-                intent: isFirstMessage ? 'first_action' : 'query',
-                isFirstMessage,
-              },
-            }
+          : retoldTurn
+            ? { text: sentInput, sender: 'system', context: providedContext }
+            : {
+                // The turn's story can name this row as the last one it tells (#2234).
+                id: crypto.randomUUID(),
+                text: playerInput,
+                sender: 'player',
+                characterName: character?.name,
+                characterAvatar: character?.avatar_url,
+                context: providedContext ?? {
+                  intent: isFirstMessage ? 'first_action' : 'query',
+                  isFirstMessage,
+                },
+              }
       ) as ChatMessage;
       // The player said nothing at a fight's end: no player row, no turn counted (#2133).
-      if (!resumingSavedMessage && !isCombatEndTurn) {
-        await rejectWhenAborted(sendMessage(playerMessage), turnSignal); // This adds to UI and saves to dialogue_history
+      if (!resumingSavedMessage && !isCombatEndTurn && !retoldTurn) {
+        // This adds to UI and saves to dialogue_history
+        const saved: ChatMessage | undefined = await rejectWhenAborted(
+          sendMessage(playerMessage),
+          turnSignal,
+        );
+        // An engine row with a lower number belongs to an earlier turn (#2234).
+        if (saved?.sequenceNumber) playerMessage.sequenceNumber = saved.sequenceNumber;
         playerMessagePersisted = true;
         // #354: the server accepted the turn — drop the pending-input snapshot
         // now, not when the DM turn completes. A reload from here on must not
@@ -919,7 +1031,9 @@ export const useMessageHandlerLogic = ({
       // so the turn is one row whichever side writes it and a dead tab cannot lose the reply.
       let dmMessageId: string = crypto.randomUUID();
       reservedDmRowId = dmMessageId;
+      let engineNoticeShown = false;
       const showEngineNotice = (notice: LocalNotice): void => {
+        engineNoticeShown = true;
         if (attackNoticesReplaceStatus && attackPhase) {
           setAttackPhase(null);
         }
@@ -934,13 +1048,14 @@ export const useMessageHandlerLogic = ({
               context: {
                 intent: 'combat_pending_intent',
                 ...(notice.cards ? { engineCards: notice.cards } : {}),
+                ...(notice.tellsThroughRowId
+                  ? { tellsThroughRowId: notice.tellsThroughRowId }
+                  : {}),
               },
             };
             // A reply that waits on a roll saves its engine lines here instead (#2386).
             return sendMessage(
-              carriesPreviewCards(notice.cards, notice.text)
-                ? replacingEngineLinesPreview(row)
-                : row,
+              ownsEngineLinesPreview(notice.engineBlocks) ? replacingEngineLinesPreview(row) : row,
             );
           },
           abortController.signal,
@@ -1094,7 +1209,7 @@ export const useMessageHandlerLogic = ({
               setComposerBlocked(combatGatePending);
               updateMessage(earlyMessage);
 
-              if (providedContext?.intent !== 'dice_roll' && !isCombatEndTurn) {
+              if (providedContext?.intent !== 'dice_roll' && !isCombatEndTurn && !retoldTurn) {
                 runDeferredTask(
                   'player memory extraction',
                   () => extractMemories(playerInput),
@@ -1173,9 +1288,25 @@ export const useMessageHandlerLogic = ({
         text: processedText,
       };
 
+      const untoldTurn = untoldTurnFor(sessionId);
+      if (
+        isUnansweredReply(sanitizedAiResponseMessage, untoldTurn !== null) &&
+        !engineNoticeShown &&
+        !isCombatEndTurn
+      ) {
+        withdrawPreview();
+        // Frees the duplicate-turn guard, which would skip the retry of a turn it holds as done.
+        abortController.abort();
+        setComposerBlocked(false);
+        // #2160: the engine resolved this turn, so sending it again would act a second time.
+        if (untoldTurn) offerRetelling(untoldTurn, playerInput, UNTOLD_TURN_RETRY_MESSAGE);
+        else offerRetryForNoReply(playerMessage.text);
+        return;
+      }
+
       // Check for auto-triggered safety commands in AI response
       const autoSafetyResult = await rejectWhenAborted(
-        handleSafetyCommand(playerInput, sanitizedAiResponseMessage.text),
+        handleSafetyCommand(sentInput, sanitizedAiResponseMessage.text),
         turnSignal,
       );
       throwIfAborted(abortController.signal);
@@ -1213,7 +1344,16 @@ export const useMessageHandlerLogic = ({
         (aiResponseMessage.localNotice
           ? [{ text: aiResponseMessage.localNotice, persist: true }]
           : []);
-      for (const notice of localNotices) showEngineNotice(notice);
+      // They stand with this turn's story, above it (#2234).
+      const tellsThroughRowId = aiResponseMessage.noticesTellThroughRowId;
+      for (const notice of localNotices) showEngineNotice({ ...notice, tellsThroughRowId });
+
+      // #2178: a typed End turn asks the DM nothing. When a creature's turn then ended the fight,
+      // the end is told by the same turn the action bar sends (#2133), queued behind this one.
+      const fightEndLine = aiResponseMessage.context?.fightEndLine;
+      if (typeof fightEndLine === 'string') {
+        void queuedHandleSendMessage(fightEndLine, { intent: 'combat_end_turn' });
+      }
 
       // A roll is still pending: the player has not rolled, so no narration may be shown or
       // saved for this turn. Everything else renders — including a turn whose early render was
@@ -1350,7 +1490,7 @@ export const useMessageHandlerLogic = ({
           // The parsed response callback already scheduled scene persistence and narrative
           // extraction. Keep the fallback for callers/tests that do not provide onTextReady.
           if (!textShown) {
-            if (providedContext?.intent !== 'dice_roll' && !isCombatEndTurn) {
+            if (providedContext?.intent !== 'dice_roll' && !isCombatEndTurn && !retoldTurn) {
               runDeferredTask(
                 'player memory extraction',
                 () => extractMemories(playerInput),
@@ -1407,8 +1547,10 @@ export const useMessageHandlerLogic = ({
       // refusal (expired session, quota, key limit, combat action) produced no reply to find.
       // The first read is made at once. A hit returns normally instead of rethrowing on purpose:
       // the turn has its reply, so the send queue clears and the composer unlocks with no error.
+      const untoldTurn = untoldTurnFor(sessionId);
       const savedReplyRowId =
         reservedDmRowId &&
+        !untoldTurn &&
         !sessionExpired &&
         !quotaExceeded &&
         !keyLimitOutage &&
@@ -1443,6 +1585,23 @@ export const useMessageHandlerLogic = ({
         setComposerBlocked(false);
         return;
       }
+      // #2160: the engine's result stands, so the turn is over. Nothing here may invite the player
+      // to send the action again: the row is the result, and Retry asks for the telling only.
+      if (untoldTurn) {
+        logger.warn('COMBAT_TURN_UNTOLD', { sessionId, timedOut, networkError });
+        setComposerBlocked(false);
+        const untoldMessage = sessionExpired
+          ? `${UNTOLD_TURN_MESSAGE} ${SESSION_EXPIRED_MESSAGE}`
+          : keyLimitOutage
+            ? `${UNTOLD_TURN_MESSAGE} ${outageMessage(error) ?? DM_KEY_LIMIT_MESSAGE}`
+            : quotaExceeded
+              ? `${UNTOLD_TURN_MESSAGE} ${quotaExceededMessage(error.resetAt)}`
+              : UNTOLD_TURN_RETRY_MESSAGE;
+        offerRetelling(untoldTurn, playerInput, untoldMessage);
+        // With no connection or session the save fails too, and its toast offers a resend.
+        if (!networkError && !sessionExpired) await saveUntoldTurnRows(untoldTurn);
+        return;
+      }
       handleAsyncError(error, {
         userMessage: sessionExpired ? SESSION_EXPIRED_MESSAGE : 'Failed to process your message',
         showToast: false,
@@ -1457,7 +1616,7 @@ export const useMessageHandlerLogic = ({
       const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
       const combatIntentFailure = error instanceof CombatIntentRefusedError && !error.isRepairable;
       const recoveryMessage = keyLimitOutage
-        ? DM_KEY_LIMIT_MESSAGE
+        ? (outageMessage(error) ?? DM_KEY_LIMIT_MESSAGE)
         : quotaExceeded
           ? quotaExceededMessage(error.resetAt)
           : combatIntentFailure
@@ -1522,7 +1681,7 @@ export const useMessageHandlerLogic = ({
           : sessionExpired
             ? SESSION_EXPIRED_MESSAGE
             : keyLimitOutage
-              ? DM_KEY_LIMIT_MESSAGE
+              ? (outageMessage(error) ?? DM_KEY_LIMIT_MESSAGE)
               : quotaExceeded
                 ? recoveryMessage
                 : combatIntentFailure
@@ -1571,7 +1730,7 @@ export const useMessageHandlerLogic = ({
         description: sessionExpired
           ? SESSION_EXPIRED_MESSAGE
           : keyLimitOutage
-            ? DM_KEY_LIMIT_MESSAGE
+            ? (outageMessage(error) ?? DM_KEY_LIMIT_MESSAGE)
             : quotaExceeded || combatIntentFailure
               ? recoveryMessage
               : 'Something went wrong while processing your turn. Please try again.',
@@ -1637,8 +1796,21 @@ export const useMessageHandlerLogic = ({
 
   // Retry of a saved-but-unanswered row: intent 'resume_unanswered' makes actualSendMessage
   // skip the player save and the turn-count increment, re-sending the last saved player row once.
+  // #2160: a second click while the retelling runs would send the player's words as a new turn.
+  const retellingRef = React.useRef(false);
   const retrySendMessage = React.useCallback(
-    async (editedInput: string): Promise<void> => {
+    async (editedInput: string): Promise<boolean | void> => {
+      if (retellingRef.current) return editedInput.trim() !== '';
+      if (retryContextRef.current?.intent === 'retell_combat_turn') {
+        setSendError(null);
+        retellingRef.current = true;
+        try {
+          await handleSendMessage(retryInputRef.current ?? '', retryContextRef.current);
+        } finally {
+          retellingRef.current = false;
+        }
+        return editedInput.trim() !== '';
+      }
       const retryInput = editedInput.trim() || retryInputRef.current;
       if (!retryInput) return;
       retryInputRef.current = retryInput;
@@ -1705,7 +1877,8 @@ export const useMessageHandlerLogic = ({
     isProcessing,
     isReconnecting: isProcessing && isReconnecting,
     isStillThinking,
-    attackWaitLabel,
+    // #2178: "Resolving your attack…" is not true any more once the engine has decided it.
+    attackWaitLabel: decidedTurn ? null : attackWaitLabel,
     sendError,
     timedOutWithPendingEntry,
     retrySendMessage,

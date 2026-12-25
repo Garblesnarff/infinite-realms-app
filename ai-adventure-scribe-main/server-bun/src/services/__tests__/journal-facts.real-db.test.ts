@@ -22,6 +22,11 @@ import {
   realDb,
   testId,
 } from './fixtures/real-db.js';
+import {
+  JOURNAL_PEOPLE_CAST,
+  JOURNAL_PEOPLE_DM_REPLY,
+  JOURNAL_PEOPLE_WIRE,
+} from '../../../../shared/test-fixtures/journal-people-wire.js';
 import { JOURNAL_PLACES_WIRE } from '../../../../shared/test-fixtures/journal-places-wire.js';
 import {
   RETEST_Z_BROWSER_POST_BODY,
@@ -61,8 +66,10 @@ const { applyStoryMapPlace, loadVisitedPlaces } = await importWithRealDb(
 );
 const schema = await importWithRealDb(() => import('../../../../db/schema/index.js'));
 const {
+  campaignChunks,
   campaigns,
   characters,
+  dialogueHistory,
   gameSessions,
   memories,
   starterCampaigns,
@@ -517,6 +524,133 @@ describeWithDb('journal facts route (#318)', () => {
     expect(body).not.toContain('facts');
   });
 
+  test('#2079: one name for each person and place, from the cast, the map and the DM', async () => {
+    const starterId = testId('jf-people');
+    const [gwen] = await database
+      .insert(characters)
+      .values({ userId: USER_ID, campaignId, name: 'Gwen', class: 'Druid', level: 1 })
+      .returning({ id: characters.id });
+    await database.insert(starterCampaigns).values({
+      id: starterId,
+      slug: starterId,
+      title: 'Journal people fixture',
+      genre: ['fantasy'],
+      tone: ['wonder'],
+      difficulty: 'medium',
+      premise: 'A fixture.',
+    });
+    try {
+      // The pool shares the archive's zone, so visiting the archive makes it known only.
+      await database.insert(storyMapPlaces).values(
+        [
+          ['the-hanging-archive', 'The Hanging Archive'],
+          ['the-weeping-pool', 'The Weeping Pool'],
+        ].map(([placeKey, name], index) => ({
+          campaignId: starterId,
+          placeKey,
+          name,
+          zoneKey: 'the-rim',
+          x: 0.1 + index * 0.1,
+          y: 0.5,
+          fightEnv: 'dungeon_room',
+          fightSize: 'medium',
+          fightSeed: index + 1,
+        })),
+      );
+      await database.insert(campaignChunks).values(
+        JOURNAL_PEOPLE_CAST.map((entityName) => ({
+          campaignId: starterId,
+          chunkType: 'npc_tier2' as const,
+          entityName,
+          content: `## ${entityName}`,
+        })),
+      );
+      const [{ id: mine }] = await database
+        .insert(gameSessions)
+        .values({
+          campaignId,
+          characterId: gwen.id,
+          sessionNumber: 1,
+          status: 'active',
+          starterCampaignId: starterId,
+        })
+        .returning({ id: gameSessions.id });
+      const moved = await applyStoryMapPlace({
+        sessionId: mine,
+        userId: USER_ID,
+        place: 'the-hanging-archive',
+      });
+      expect(moved.accepted).toBe(true);
+      await database.insert(dialogueHistory).values({
+        sessionId: mine,
+        speakerType: 'dm',
+        message: JOURNAL_PEOPLE_DM_REPLY.message,
+        context: JOURNAL_PEOPLE_DM_REPLY.context,
+        createdAt: new Date(JOURNAL_PEOPLE_DM_REPLY.createdAt),
+      });
+
+      const reply = JSON.stringify({
+        memories: JOURNAL_PEOPLE_WIRE.facts.map(({ type, content }) => ({
+          type,
+          content,
+          importance: 5,
+          quote: content,
+        })),
+      });
+      const rows = parseExtractionText(
+        reply,
+        {
+          sessionId: mine,
+          campaignId,
+          characterId: gwen.id,
+          kind: 'memories',
+          prompt: `CONVERSATION:\nPlayer: I look around.\nDM: ${JOURNAL_PEOPLE_WIRE.facts
+            .map((fact) => fact.content)
+            .join('\n')}`,
+        },
+        'job-journal-people',
+      );
+      expect(rows).toHaveLength(JOURNAL_PEOPLE_WIRE.facts.length);
+      await MemoryService.insert(rows, USER_ID);
+      // Ids and clocks are the database's; pin them so the whole body can be compared.
+      for (const fact of JOURNAL_PEOPLE_WIRE.facts) {
+        await database
+          .update(memories)
+          .set({ id: fact.id, createdAt: new Date(fact.createdAt) })
+          .where(and(eq(memories.sessionId, mine), eq(memories.content, fact.content)));
+      }
+      await database
+        .update(storyMapProgress)
+        .set({ visitedAt: new Date(JOURNAL_PEOPLE_WIRE.places[0].visitedAt) })
+        .where(
+          and(eq(storyMapProgress.characterId, gwen.id), eq(storyMapProgress.state, 'visited')),
+        );
+
+      const answer = await journalRequest(mine, USER_ID);
+      expect(await answer.json()).toEqual(JOURNAL_PEOPLE_WIRE);
+
+      // Another hero of the same campaign has heard no one.
+      const [{ id: bobs }] = await database
+        .insert(gameSessions)
+        .values({
+          campaignId,
+          characterId: bobId,
+          sessionNumber: 11,
+          status: 'active',
+          starterCampaignId: starterId,
+        })
+        .returning({ id: gameSessions.id });
+      expect(((await (await journalRequest(bobs, USER_ID)).json()) as Json).people).toEqual([]);
+
+      const denied = await journalRequest(mine, STRANGER_ID);
+      expect(denied.status).toBe(404);
+      expect(await denied.text()).not.toContain('Ines');
+    } finally {
+      await database.delete(storyMapProgress).where(eq(storyMapProgress.campaignId, campaignId));
+      await database.delete(starterCampaigns).where(eq(starterCampaigns.id, starterId));
+    }
+  });
+
   test('#2079: Places lists what the story map says this hero visited, for the owner only', async () => {
     const starterId = testId('jf-starter');
     const [fay] = await database
@@ -633,7 +767,12 @@ describeWithDb('journal facts route (#318)', () => {
       try {
         const answer = await journalRequest(mine, USER_ID);
         expect(answer.status).toBe(200);
-        expect(await answer.json()).toEqual({ facts: JOURNAL_PLACES_WIRE.facts, places: [] });
+        // The names read uses the same table, so it files no row either.
+        expect(await answer.json()).toEqual({
+          facts: JOURNAL_PLACES_WIRE.facts.map(({ entry: _entry, ...fact }) => fact),
+          places: [],
+          people: [],
+        });
       } finally {
         await database.execute(sql`ALTER TABLE story_map_places_hidden RENAME TO story_map_places`);
       }

@@ -18,6 +18,12 @@ interface FeatureSectionProps {
 }
 
 /**
+ * Features that this button would spend for nothing. Lay on Hands has its own control (#1618). A
+ * slot recovery is chosen in the panel below, and sorcery points are paid there or by a cast (#2261).
+ */
+const SPENT_ELSEWHERE = ['lay_on_hands', 'arcane_recovery', 'natural_recovery', 'font_of_magic'];
+
+/**
  * FeatureSection displays character class features with usage tracking
  */
 export const FeatureSection: React.FC<FeatureSectionProps> = ({
@@ -79,8 +85,7 @@ export const FeatureSection: React.FC<FeatureSectionProps> = ({
                 />
               </div>
             )}
-            {/* #1618: Lay on Hands spends through its own control (LayOnHandsControl), not the generic button. */}
-            {feature.name !== 'lay_on_hands' &&
+            {!SPENT_ELSEWHERE.includes(feature.name) &&
               feature.currentUses !== undefined &&
               feature.currentUses > 0 && (
                 <Button

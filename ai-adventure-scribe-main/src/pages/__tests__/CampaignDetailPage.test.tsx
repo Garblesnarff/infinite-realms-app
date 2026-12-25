@@ -473,6 +473,24 @@ describe('CampaignDetailPage one title, one difficulty, one level range (#2083)'
   });
 });
 
+describe('CampaignDetailPage premise taken from the overview (#2083)', () => {
+  // The Eternal Feast has no Core Premise line, so the ingest's premise is its first paragraph.
+  const FIRST = 'The Eternal Feast is a legendary restaurant. The party are the new staff.';
+  const overview = `# The Eternal Feast\n## "A Restaurant"\n\n### Campaign Overview\n\n${FIRST}\n\nThe old owner vanished.`;
+
+  it.each([
+    ['the whole first paragraph', FIRST],
+    ['a premise the ingest cut at a sentence', 'The Eternal Feast is a legendary restaurant.'],
+    ['a premise the ingest cut at a word', 'The Eternal Feast is a legendary…'],
+    ['a premise with a space before the dots', 'The Eternal Feast is a legendary ...'],
+  ])('shows the story one time when the premise is %s', (_name, premise) => {
+    state.campaign = campaign({ premise, overview });
+    const { container } = renderPage();
+    expect(container.textContent?.split('The Eternal Feast is a legendary')).toHaveLength(2);
+    expect(container.textContent).toContain('The old owner vanished.');
+  });
+});
+
 describe('CampaignDetailPage difficulty chip and hard-campaign note (#1432 item 2)', () => {
   // Fixtures follow the real producer: mapCampaignRow in
   // use-starter-campaigns maps `difficulty` straight off the DB row, so the
@@ -569,6 +587,20 @@ describe('CampaignDetailPage banner (PublicCampaign board)', () => {
     state.campaign = campaign({ difficulty: ' ' });
     renderPage();
     expect(screen.queryByRole('list', { name: 'About this campaign' })).toBeNull();
+  });
+
+  it('writes the text a player must read at 14 px on a phone (#2137)', () => {
+    state.campaign = campaign({ difficulty: 'hard' });
+    state.templates = [template()];
+    renderPage();
+
+    const read = [
+      within(screen.getByRole('list', { name: 'About this campaign' })).getByText('Hard'),
+      screen.getByText(/1 Campaign ›/),
+      screen.getByText(/You can view your hero’s full stats/),
+      screen.getByText(/· Level \d+$/),
+    ];
+    for (const line of read) expect(line).toHaveClass('max-[700px]:text-sm');
   });
 
   it('ends on the board footer line with the year', () => {

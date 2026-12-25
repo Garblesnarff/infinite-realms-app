@@ -64,6 +64,7 @@ import {
   type SecondWindResult,
 } from './fighter-features-service.js';
 import { resolveFlexibleCasting, type FlexibleCastingResult } from './flexible-casting-resolver.js';
+import { healingChipTargets } from './healing-spell.js';
 import { assertOffHandAttackAllowed, isOffHandCandidate } from './off-hand-attack-service.js';
 import { resolveParticipantArmorClass } from './participant-armor-class.js';
 import {
@@ -79,6 +80,8 @@ import { metamagicOptionsLedger, spellSlotLedger, sorceryPointsLedger } from './
 import { loadSessionEntityIndex, type SessionEntityIndex } from './session-entity-index.js';
 import { showTargetNumbersForSession } from './session-target-numbers.js';
 import { SmiteChoiceRequired, type ConfirmedSmiteHit } from './smite-choice.js';
+import { spellTurnRefusal } from './spell-turn-rule.js';
+import { readSpellsThisTurn } from './spell-turn-store.js';
 import { applyTacticalMapAction, recordDmTacticalFact } from './tactical-action-service.js';
 import { grantTacticalDash, resetTacticalMovementForTurn } from './tactical-combat-lifecycle.js';
 import { loadActiveTacticalMap } from './tactical-map-store.js';
@@ -91,7 +94,7 @@ import {
   isUnarmedWeaponClaim,
   UNARMED_STRIKE,
 } from './weapon-catalog.js';
-import { groundRequestedWeapon, type GroundedWeapon } from './weapon-grounding.js';
+import { groundRequestedWeapon, nameLooseWeapon, type GroundedWeapon } from './weapon-grounding.js';
 import {
   describeDamageAtZeroHp,
   describeInstantDeath,
@@ -109,12 +112,18 @@ import {
   METAMAGIC_COSTS,
   METAMAGIC_OPTION_LABELS,
 } from '../../../../shared/limited-feature-counts';
+import { ENGINE_METAMAGIC_LINES, isEngineMetamagic } from '../../../../shared/metamagic-options';
 import {
   playerTextDeclares,
   playerTextDeclaresLeaving,
 } from '../../../../shared/player-exit-wording';
 import { declaresKnockout } from '../../../../shared/player-knockout-wording';
-import { isPlayerCombatSpell, resolveCatalogSpell, twinnedAllowed } from '../../data/spellData.js';
+import {
+  isPlayerCombatHealingSpell,
+  isPlayerCombatSpell,
+  resolveCatalogSpell,
+  twinnedAllowed,
+} from '../../data/spellData.js';
 import { BusinessLogicError, NotFoundError, ValidationError } from '../../lib/errors.js';
 import { planApproach } from '../../tactical/approach.js';
 import { entitySlug, resolveEntityRef, slugify } from '../../tactical/identity.js';
@@ -1044,6 +1053,20 @@ export function refuseUngroundedPlayerWeapon(
   }
 }
 
+/** How far a character's target is, for the weapon of an attack that names none (#2236). */
+async function defaultWeaponDistance(
+  sessionId: string,
+  actor: { id: string; characterId?: string | null },
+  intent: { targetId: string; weaponId?: string; offHand?: boolean },
+): Promise<number | undefined> {
+  // A creature's attacks keep the order of its stat block; an off-hand swing has its own check.
+  if (intent.weaponId || intent.offHand || !actor.characterId) return undefined;
+  const map = await loadActiveTacticalMap(sessionId);
+  const attacker = map?.entities.find((entity) => entity.id === actor.id);
+  const target = map?.entities.find((entity) => entity.id === intent.targetId);
+  return attacker && target ? getDistance(attacker, target) : undefined;
+}
+
 function refuseMissingAmmunition(
   requested: string | null | undefined,
   carried: WeaponRuleProfile[],
@@ -1100,8 +1123,14 @@ export async function proposeCombatAttack(
   const targetLabel = await participantLabel(encounterId, resolvedAttack.targetId, userId);
   const equipped = await listEquippedWeaponProfiles(actor);
   const carried = await listCarriedWeaponProfiles(actor);
-  refuseMissingAmmunition(resolvedAttack.weaponId, carried);
-  const grounding = groundRequestedWeapon(resolvedAttack.weaponId, equipped, carried);
+  const claimedWeapon = nameLooseWeapon(resolvedAttack.weaponId, equipped);
+  refuseMissingAmmunition(claimedWeapon, carried);
+  const grounding = groundRequestedWeapon(
+    claimedWeapon,
+    equipped,
+    carried,
+    await defaultWeaponDistance(encounter.sessionId, actor, resolvedAttack),
+  );
   // #260 / RG-014: refuse a player-sourced intent that names a weapon the sheet does
   // not back (see refuseUngroundedPlayerWeapon). DM narration is never refused: a DM
   // naming an unowned weapon takes the ungrounded substitute path below, and a
@@ -1475,7 +1504,10 @@ export async function executeCombatIntent(
     const writesEngineRow =
       actor.participantType !== 'player' ||
       (submitted.actionId !== undefined &&
-        (resolved.type === 'end_turn' || resolved.type === 'attack' || resolved.type === 'spell'));
+        (resolved.type === 'end_turn' ||
+          resolved.type === 'attack' ||
+          resolved.type === 'spell' ||
+          resolved.type === 'death_save'));
     // After the turn gate, not before: an absorbed advance that then refuses must stand (#2666).
     if (
       !inNpcTransaction &&
@@ -1523,8 +1555,11 @@ export async function executeCombatIntent(
     // stalled with the player out of the order and nothing left to act.
     let yieldEndedCombat = false;
     let fleeEndedCombat = false;
-    if (intent.type === 'attack' && intent.confirmedSmiteHit &&
-        intent.confirmedSmiteHit.version !== encounter.version) {
+    if (
+      intent.type === 'attack' &&
+      intent.confirmedSmiteHit &&
+      intent.confirmedSmiteHit.version !== encounter.version
+    ) {
       throw new BusinessLogicError('The turn changed. Roll the attack again.', {
         reason: 'stale_smite_choice',
       });
@@ -1630,8 +1665,14 @@ export async function executeCombatIntent(
       // walked into melee to fire an arrow, or reach-refused for a sword she was holding.
       const equipped = await listEquippedWeaponProfiles(actor);
       const carried = await listCarriedWeaponProfiles(actor);
-      refuseMissingAmmunition(intent.weaponId, carried);
-      const grounding = groundRequestedWeapon(intent.weaponId, equipped, carried);
+      const claimedWeapon = nameLooseWeapon(intent.weaponId, equipped);
+      refuseMissingAmmunition(claimedWeapon, carried);
+      const grounding = groundRequestedWeapon(
+        claimedWeapon,
+        equipped,
+        carried,
+        await defaultWeaponDistance(encounter.sessionId, actor, intent),
+      );
       // #260 / RG-014: refuse a player-sourced intent that names a weapon the sheet
       // does not back (see refuseUngroundedPlayerWeapon); DM narration keeps the
       // ungrounded substitute path below so a fight is never stopped by a weapon name.
@@ -1737,9 +1778,13 @@ export async function executeCombatIntent(
               providedD20: intent.d20,
               providedD20Rolls: intent.d20Rolls,
               divineSmiteSlotLevel: intent.divineSmiteSlotLevel,
-              offerSmite: actorIsPlayer && origin === 'action_bar' && intent.offerSmite
-                ? { classLevels: (actor as { characterClassLevels?: unknown }).characterClassLevels }
-                : undefined,
+              offerSmite:
+                actorIsPlayer && origin === 'action_bar' && intent.offerSmite
+                  ? {
+                      classLevels: (actor as { characterClassLevels?: unknown })
+                        .characterClassLevels,
+                    }
+                  : undefined,
               confirmedSmiteHit: intent.confirmedSmiteHit,
               knockout: actorIsPlayer && origin === 'typed' && declaresKnockout(playerInput),
             } satisfies AttackRollInput,
@@ -2974,6 +3019,8 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
         scores: profile.scores,
         level: profile.level,
         skillProficiencies: profile.skillProficiencies,
+        expertiseProficiencies: profile.expertiseProficiencies,
+        bardLevel: profile.bardLevel,
       };
       const opposing = state.participants.filter(
         (participant) =>
@@ -3110,7 +3157,7 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
       actions.push({
         type: 'metamagic',
         option,
-        label: `${METAMAGIC_OPTION_LABELS[option]}${option === 'twinned' ? '' : ` (${pointsCost} sorcery point${pointsCost === 1 ? '' : 's'})`}`,
+        label: `${METAMAGIC_OPTION_LABELS[option]}${option === 'twinned' ? '' : ` (${pointsCost} sorcery point${pointsCost === 1 ? '' : 's'})`}${isEngineMetamagic(option) ? `: ${ENGINE_METAMAGIC_LINES[option]}` : ''}`,
         pointsCost: option === 'twinned' ? null : pointsCost,
         castingTime: option === 'quickened' ? 'bonus action' : 'as the spell',
       });
@@ -3324,7 +3371,7 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
     .filter(
       (spell, index, all) =>
         spell &&
-        isPlayerCombatSpell(spell) &&
+        (isPlayerCombatSpell(spell) || isPlayerCombatHealingSpell(spell)) &&
         all.findIndex((candidate) => candidate?.id === spell.id) === index,
     );
   // #1185: a leveled spell is offered only while a usable slot remains (#1206, below). The
@@ -3341,6 +3388,11 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
   // use). With no ledger (null) the chip names none.
   const lowestSlotFor = (spellLevel: number): number | null =>
     slotRemaining ? chooseSpellSlotLevel(spellLevel, { remaining: slotRemaining }) : null;
+  // #2271: the bonus-action spell rule. A spell this turn's casts forbid is not offered.
+  const spellsThisTurn =
+    spells.length && actor.characterId
+      ? await readSpellsThisTurn(encounterId, actor.id)
+      : { bonusAction: false, action: false };
   // One suggestion per spell on the character's own list. A single "Cast a prepared spell" chip
   // went to the DM as text, and the DM picked Fire Bolt for a wizard who does not have it (#2343 A3).
   for (const spell of spells) {
@@ -3348,6 +3400,7 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
     const slotLevel = spell!.level >= 1 ? lowestSlotFor(spell!.level) : null;
     if (spell!.level >= 1 && slotRemaining && slotLevel === null) continue;
     if (usesBonusAction ? actor.bonusActionUsed : actor.actionUsed) continue;
+    if (spellTurnRefusal(spell!, usesBonusAction, spellsThisTurn)) continue;
     const action: { type: LegalActionType } & Record<string, unknown> = {
       type: 'spell',
       // An upcast names its slot in the label too, so the player reads the slot it spends.
@@ -3358,6 +3411,23 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
       spellId: spell!.id,
       ...(slotLevel !== null ? { slotLevel } : {}),
     };
+    // #2271: a healing chip lists the hurt party members it can reach, the lowest first. A spell
+    // for a group is one chip with all of them: every one regains hit points from one cast.
+    if (spell && isPlayerCombatHealingSpell(spell)) {
+      const hurt = healingChipTargets(spell, actor.id, state.participants, map ?? null);
+      if (!hurt.length) continue;
+      if ((spell.healingTargets ?? 1) === 1) {
+        actions.push({ ...action, targetIds: hurt.map((target) => target.id) });
+      } else {
+        const group = hurt.slice(0, spell.healingTargets);
+        actions.push({
+          ...action,
+          label: `${action.label as string}: ${group.map((target) => target.name).join(', ')}`,
+          groupTargetIds: group.map((target) => target.id),
+        });
+      }
+      continue;
+    }
     // #2581: attack-roll spell chips are attack-shaped — they carry their targets so the
     // client can run the declare → dialog → commit pipeline itself instead of sending chat
     // text for the DM to declare (a Chill Touch narrated as a hit before any roll, run M2).
@@ -3393,7 +3463,7 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
   const narratedSpellIds = new Set<string>();
   for (const id of profile.spellIds) {
     const spell = resolveCatalogSpell(id);
-    if (!spell || isPlayerCombatSpell(spell)) continue;
+    if (!spell || isPlayerCombatSpell(spell) || isPlayerCombatHealingSpell(spell)) continue;
     if (offeredSpellIds.has(spell.id) || narratedSpellIds.has(spell.id)) continue;
     narratedSpellIds.add(spell.id);
     const usesBonusAction = spell.castingTime.toLowerCase().includes('bonus action');

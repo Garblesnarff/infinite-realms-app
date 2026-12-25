@@ -632,8 +632,20 @@ export interface JournalPlace {
   visitedAt: string;
 }
 
-export interface JournalPlacesListEntry<T> extends JournalPlaceEntry<T> {
-  /** The visited map place, or null for an entry made of memory rows only. */
+/** A person or place the server filed a row under (#2079). */
+export interface JournalName {
+  key: string;
+  name: string;
+}
+
+export interface JournalNamedEntry<T> extends JournalPlaceEntry<T> {
+  key: string;
+  /** The one name this entry goes by, or null for an entry made of memory rows only. */
+  name: string | null;
+}
+
+export interface JournalPlacesListEntry<T> extends JournalNamedEntry<T> {
+  /** The visited map place, or null for a place only known of, or for memory rows only. */
   place: JournalPlace | null;
 }
 
@@ -650,7 +662,7 @@ const NAME_PUNCTUATION = /^\s*(?:$|[,.;:!?(\u2013\u2014]|-\s)/u;
  * a copula or a verb of a place follows. Another noun names something else ("Boundary Stones
  * path"), and so does "of" ("The Gate of Basalt" is not "The Gate").
  */
-function endsLeadingName(rest: string): boolean {
+export function endsLeadingName(rest: string): boolean {
   if (NAME_PUNCTUATION.test(rest)) return true;
   const next = rest.match(/^\s+([\p{L}'\u2019]+)/u)?.[1].toLowerCase();
   return (
@@ -668,27 +680,82 @@ function leadsWithPlace(content: string, name: string): boolean {
   });
 }
 
+/** A row that is only the entry's name, in any spelling, adds nothing to it. */
+function addNote<T extends { content: string }>(entry: JournalNamedEntry<T>, fact: T): void {
+  if (
+    entry.name === null ||
+    placeMatchKey(fact.content.replace(/[.,;:!?\s]+$/u, '')) !== placeMatchKey(entry.name)
+  ) {
+    entry.facts.push(fact);
+  }
+}
+
+/**
+ * The Journal's People list (#2079): one entry per named person, in the order given (most
+ * recently named first), holding the rows filed under it. Rows filed under no one follow,
+ * grouped as {@link groupJournalPeople} groups them.
+ */
+export function joinJournalPeople<T extends { id: string; content: string; entry?: JournalName }>(
+  people: JournalName[],
+  facts: T[],
+): JournalNamedEntry<T>[] {
+  const named = new Map(
+    people.map(({ key, name }) => [key, { key, name, facts: [] as T[] } as JournalNamedEntry<T>]),
+  );
+  const rest: T[] = [];
+  for (const fact of facts) {
+    const entry = fact.entry && named.get(fact.entry.key);
+    if (entry) addNote(entry, fact);
+    else rest.push(fact);
+  }
+  return [
+    ...named.values(),
+    ...groupJournalPeople(rest).map((group) => ({
+      key: group.facts[0].id,
+      name: null,
+      facts: group.facts,
+    })),
+  ];
+}
+
 /**
  * The Journal's Places list (#2079): one entry per visited place, in the order given (newest
- * visit first), holding the rows that lead with its name. Rows that name no visited place
- * follow, grouped as {@link groupJournalPlaces} groups them. A row that is only the place's name,
- * in any spelling, adds nothing to its entry and is dropped.
+ * visit first), holding the rows the server filed under it, or that lead with its name. A place
+ * the player only knows of follows, under its one name. Rows that name no place come last,
+ * grouped as {@link groupJournalPlaces} groups them.
  */
-export function joinJournalPlaces<T extends { content: string }>(
+export function joinJournalPlaces<T extends { content: string; id?: string; entry?: JournalName }>(
   places: JournalPlace[],
   facts: T[],
 ): JournalPlacesListEntry<T>[] {
-  const visited = places.map((place) => ({ place, facts: [] as T[] }));
+  const named = new Map(
+    places.map((place) => [
+      place.key,
+      { key: place.key, name: place.name, place, facts: [] as T[] } as JournalPlacesListEntry<T>,
+    ]),
+  );
   const rest: T[] = [];
   for (const fact of facts) {
-    const entry = visited.find(({ place }) => leadsWithPlace(fact.content, place.name));
-    if (!entry) {
-      rest.push(fact);
-    } else if (
-      placeMatchKey(fact.content.replace(/[.,;:!?\s]+$/u, '')) !== placeMatchKey(entry.place.name)
-    ) {
-      entry.facts.push(fact);
+    let entry = fact.entry && named.get(fact.entry.key);
+    if (!entry && fact.entry) {
+      entry = { ...fact.entry, place: null, facts: [] };
+      named.set(entry.key, entry);
     }
+    // A server older than the client files nothing: match the visited names here.
+    const led = entry
+      ? undefined
+      : places.find((place) => leadsWithPlace(fact.content, place.name));
+    entry ??= led && named.get(led.key);
+    if (entry) addNote(entry, fact);
+    else rest.push(fact);
   }
-  return [...visited, ...groupJournalPlaces(rest).map((entry) => ({ ...entry, place: null }))];
+  return [
+    ...named.values(),
+    ...groupJournalPlaces(rest).map((group) => ({
+      key: group.facts[0].id ?? group.facts[0].content,
+      name: null,
+      place: null,
+      facts: group.facts,
+    })),
+  ];
 }

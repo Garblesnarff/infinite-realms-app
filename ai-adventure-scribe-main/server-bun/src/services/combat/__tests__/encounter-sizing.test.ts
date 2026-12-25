@@ -67,14 +67,12 @@ const indexWith = (note: string): CampaignMonsterIndex =>
     {
       entityName: 'Gravity Golem',
       chunkType: 'monster',
-      content:
-        '**Gravity Golem**\n\n**HP:** 40 **AC:** 15 **Speed:** 20ft\n\n**Encounters:** solo',
+      content: '**Gravity Golem**\n\n**HP:** 40 **AC:** 15 **Speed:** 20ft\n\n**Encounters:** solo',
     },
     {
       entityName: 'Shadow Roach',
       chunkType: 'monster',
-      content:
-        '**Shadow Roach**\n\n**HP:** 7 **AC:** 13 **Speed:** 30ft\n\n**Encounters:** pack',
+      content: '**Shadow Roach**\n\n**HP:** 7 **AC:** 13 **Speed:** 30ft\n\n**Encounters:** pack',
     },
     {
       entityName: 'Vitruvian Spider',
@@ -89,10 +87,7 @@ const indexWith = (note: string): CampaignMonsterIndex =>
     },
   ]);
 
-const context = (
-  difficulty: EncounterContext['difficulty'],
-  note = '',
-): EncounterContext => ({
+const context = (difficulty: EncounterContext['difficulty'], note = ''): EncounterContext => ({
   difficulty,
   difficultyRaw: difficulty,
   index: indexWith(note),
@@ -123,18 +118,27 @@ describe('expandDerivedCombatants — the encounter builder rule', () => {
   });
 
   it('Easy keeps 1; Deadly places 3', () => {
-    expect(expandDerivedCombatants<SizedCombatant>([{ name: 'Faceless Stalker', count: 1 }], context('easy'))).toEqual(
-      [{ name: 'Faceless Stalker', count: 1 }],
-    );
     expect(
-      expandDerivedCombatants<SizedCombatant>([{ name: 'Faceless Stalker', count: 1 }], context('deadly')),
+      expandDerivedCombatants<SizedCombatant>(
+        [{ name: 'Faceless Stalker', count: 1 }],
+        context('easy'),
+      ),
+    ).toEqual([{ name: 'Faceless Stalker', count: 1 }]);
+    expect(
+      expandDerivedCombatants<SizedCombatant>(
+        [{ name: 'Faceless Stalker', count: 1 }],
+        context('deadly'),
+      ),
     ).toEqual([{ name: 'Faceless Stalker', monsterId: 'Faceless Stalker', count: 3 }]);
   });
 
   it('a bible "solo" note overrides even Deadly to 1', () => {
-    expect(expandDerivedCombatants<SizedCombatant>([{ name: 'Gravity Golem', count: 1 }], context('deadly'))).toEqual(
-      [{ name: 'Gravity Golem', count: 1 }],
-    );
+    expect(
+      expandDerivedCombatants<SizedCombatant>(
+        [{ name: 'Gravity Golem', count: 1 }],
+        context('deadly'),
+      ),
+    ).toEqual([{ name: 'Gravity Golem', count: 1 }]);
   });
 
   it('ability text about "a single target" is not a solo note', () => {
@@ -155,9 +159,12 @@ describe('expandDerivedCombatants — the encounter builder rule', () => {
   });
 
   it('a pack note lifts Hard from 2 to 3', () => {
-    expect(expandDerivedCombatants<SizedCombatant>([{ name: 'Shadow Roach', count: 1 }], context('hard'))).toEqual(
-      [{ name: 'Shadow Roach', monsterId: 'Shadow Roach', count: 3 }],
-    );
+    expect(
+      expandDerivedCombatants<SizedCombatant>(
+        [{ name: 'Shadow Roach', count: 1 }],
+        context('hard'),
+      ),
+    ).toEqual([{ name: 'Shadow Roach', monsterId: 'Shadow Roach', count: 3 }]);
   });
 
   it("the bible's stated group fills extra seats before clones do", () => {
@@ -306,7 +313,10 @@ describe('expandDerivedCombatants — the encounter builder rule', () => {
 
   it('unknown difficulty changes nothing (pre-#2514 behaviour)', () => {
     expect(
-      expandDerivedCombatants<SizedCombatant>([{ name: 'Faceless Stalker', count: 1 }], context(null)),
+      expandDerivedCombatants<SizedCombatant>(
+        [{ name: 'Faceless Stalker', count: 1 }],
+        context(null),
+      ),
     ).toEqual([{ name: 'Faceless Stalker', count: 1 }]);
   });
 });
@@ -391,10 +401,13 @@ describe('round 3 — the bible typing decides, not the name shape (strategist F
       },
     ]);
     expect(
-      expandDerivedCombatants<SizedCombatant>([{ name: 'Flavor-Elemental (Corrupted)', count: 1 }], {
-        difficulty: 'hard',
-        index,
-      }),
+      expandDerivedCombatants<SizedCombatant>(
+        [{ name: 'Flavor-Elemental (Corrupted)', count: 1 }],
+        {
+          difficulty: 'hard',
+          index,
+        },
+      ),
     ).toEqual([
       { name: 'Flavor-Elemental (Corrupted)', monsterId: 'Flavor-Elemental (Corrupted)', count: 2 },
     ]);
@@ -413,10 +426,7 @@ describe('round 3 — the bible typing decides, not the name shape (strategist F
   it('a DM-invented person with an epithet stays 1 ("Kaelen the Warlock")', () => {
     const index = buildCampaignMonsterIndex('campaign-2514', []);
     const sized = expandParticipantInputs(
-      [
-        { name: 'Ser Aldous Vane', characterId: 'character-1' },
-        { name: 'Kaelen the Warlock' },
-      ],
+      [{ name: 'Ser Aldous Vane', characterId: 'character-1' }, { name: 'Kaelen the Warlock' }],
       { difficulty: 'deadly', index },
     );
     expect(sized.map((seat) => seat.name)).toEqual(['Ser Aldous Vane', 'Kaelen the Warlock']);
@@ -510,10 +520,13 @@ describe('round 4 — the index entry outranks the blockless-NPC bio (strategist
 describe('round 3 — sized seats keep the primary\u2019s bible stat block (strategist FIX at 6ee2c524)', () => {
   it('numbered seats of a name-only bible creature resolve campaign stats, not the generic rung', () => {
     const { index } = context('hard');
-    const sized = expandDerivedCombatants<SizedCombatant>([{ name: 'Faceless Stalker', count: 1 }], {
-      difficulty: 'hard',
-      index,
-    });
+    const sized = expandDerivedCombatants<SizedCombatant>(
+      [{ name: 'Faceless Stalker', count: 1 }],
+      {
+        difficulty: 'hard',
+        index,
+      },
+    );
     const participants = buildEntryParticipants(PLAYER, sized);
     const hostiles = participants.filter((seat) => !seat.characterId);
     expect(hostiles.map((seat) => seat.name)).toEqual(['Faceless Stalker 1', 'Faceless Stalker 2']);
@@ -595,10 +608,7 @@ describe('expandParticipantInputs — the startCombat backstop', () => {
   it('stamps the bible heading as monsterId so numbered seats resolve campaign stats (Sheet Strike path, strategist FIX at 5988385742)', () => {
     const { index } = context('hard');
     const sized = expandParticipantInputs<SizedParticipantInput>(
-      [
-        { name: 'Ser Aldous Vane', characterId: 'character-1' },
-        { name: 'Faceless Stalker' },
-      ],
+      [{ name: 'Ser Aldous Vane', characterId: 'character-1' }, { name: 'Faceless Stalker' }],
       { difficulty: 'hard', index },
     );
     const hostiles = sized.filter((seat) => !seat.characterId);
@@ -776,10 +786,8 @@ describe('tactical placement — 2-3 tokens, not stacked (scope 4)', () => {
           },
         ],
       });
-    const chebyshev = (
-      a: { x: number; y: number },
-      b: { x: number; y: number },
-    ): number => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+    const chebyshev = (a: { x: number; y: number }, b: { x: number; y: number }): number =>
+      Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 
     for (const enemyPlacement of ['guarding', 'formation', 'ambush'] as const) {
       const single = place(enemyPlacement, 1);
@@ -807,5 +815,129 @@ describe('tactical placement — 2-3 tokens, not stacked (scope 4)', () => {
         expect(validation.connected).toBe(true);
       }
     }
+  });
+});
+
+describe('the solo cap on easy and medium (#2083)', () => {
+  const index = indexWith('');
+  const difficulties = ['easy', 'medium', null, 'hard', 'deadly'] as const;
+  const capped = new Set<unknown>(['easy', 'medium', null]);
+
+  const declared = (count: number): SizedParticipantInput[] => [
+    { name: 'Ser Aldous Vane', characterId: 'character-1' },
+    ...Array.from({ length: count }, (_, i) => ({
+      name: count === 1 ? 'Faceless Stalker' : `Faceless Stalker ${i + 1}`,
+    })),
+  ];
+  const hostileNames = (seats: readonly SizedParticipantInput[]): string[] =>
+    seats.filter((seat) => !seat.characterId).map((seat) => seat.name);
+  const directiveCount = (combatants: readonly SizedCombatant[]): number =>
+    combatants.reduce((total, c) => total + c.count, 0);
+
+  /** #2514's floor, unchanged: what a party of two or a Hard fight seats for one Stalker kind. */
+  const uncapped = (difficulty: (typeof difficulties)[number], count: number): number =>
+    Math.max(count, difficulty === 'deadly' ? 3 : difficulty === 'hard' ? 2 : 1);
+
+  for (const difficulty of difficulties) {
+    for (const partySize of [1, 2]) {
+      for (const count of [1, 3, 6]) {
+        const expected =
+          partySize === 1 && capped.has(difficulty) ? 1 : uncapped(difficulty, count);
+        it(`${difficulty ?? 'unknown'}, party of ${partySize}, DM says ${count}: ${expected}`, () => {
+          const context = { difficulty, index, partySize };
+          const seats = expandParticipantInputs(declared(count), context);
+          const combatants = expandDerivedCombatants(
+            [{ name: 'Faceless Stalker', count }],
+            context,
+          );
+          expect(hostileNames(seats)).toHaveLength(expected);
+          expect(directiveCount(combatants)).toBe(expected);
+          expect(seats.filter((seat) => seat.characterId)).toHaveLength(1);
+          if (expected === 1) expect(hostileNames(seats)).toEqual(['Faceless Stalker']);
+        });
+      }
+    }
+  }
+
+  const solo = { difficulty: 'medium' as const, index, partySize: 1 };
+
+  it('does not apply when the party size is not known', () => {
+    expect(
+      hostileNames(expandParticipantInputs(declared(3), { difficulty: 'medium', index })),
+    ).toHaveLength(3);
+  });
+
+  it('seats two differently named creatures, one of each', () => {
+    const inputs = [...declared(3), { name: 'Shadow Roach 1' }, { name: 'Shadow Roach 2' }];
+    expect(hostileNames(expandParticipantInputs(inputs, solo))).toEqual([
+      'Faceless Stalker',
+      'Shadow Roach',
+    ]);
+  });
+
+  // Hostile inputs (AGENTS.md section 14).
+  it('keeps both a boss and its one minion', () => {
+    const inputs = [...declared(1), { name: 'Shadow Roach' }];
+    const context = { ...solo, index: indexWith('**Encounters:** boss') };
+    expect(hostileNames(expandParticipantInputs(inputs, context))).toEqual([
+      'Faceless Stalker',
+      'Shadow Roach',
+    ]);
+  });
+
+  it('leaves an empty list and a fight with no hostile as they are', () => {
+    expect(expandParticipantInputs([], solo)).toEqual([]);
+    expect(expandDerivedCombatants([], solo)).toEqual([]);
+    expect(expandParticipantInputs(declared(0), solo)).toEqual(declared(0));
+  });
+
+  it('trims a very long name the same way', () => {
+    const name = `The ${'Unending '.repeat(200)}Stalker`;
+    const seats = expandParticipantInputs([{ name: `${name} 1` }, { name: `${name} 2` }], solo);
+    expect(hostileNames(seats)).toEqual([name]);
+  });
+
+  it('reads case, the bare name and the numbered name as one kind', () => {
+    const combatants = expandDerivedCombatants(
+      [
+        { name: 'faceless stalker', count: 2 },
+        { name: 'Faceless Stalker', count: 1, monsterId: 'Faceless Stalker' },
+        { name: 'Faceless Stalker 3', count: 1 },
+      ],
+      solo,
+    );
+    expect(combatants).toEqual([
+      { name: 'faceless stalker', count: 1, monsterId: 'Faceless Stalker' },
+    ]);
+  });
+
+  it('keeps two people who share a name, and trims a repeat of one person', () => {
+    const seats = expandParticipantInputs(
+      [
+        { name: 'Guard Captain 1', npcId: 'npc-a' },
+        { name: 'Guard Captain 2', npcId: 'npc-b' },
+        { name: 'Guard Captain 3', npcId: 'npc-a' },
+        { name: 'Guard Captain 4' },
+      ],
+      solo,
+    );
+    expect(seats.map((seat) => seat.npcId)).toEqual(['npc-a', 'npc-b']);
+    expect(hostileNames(seats)).toEqual(['Guard Captain 1', 'Guard Captain 2']);
+  });
+
+  it('keeps a hero-named hostile apart from the hero', () => {
+    const seats = expandParticipantInputs(
+      [{ name: 'Will', characterId: 'character-1' }, { name: 'Will' }],
+      solo,
+    );
+    expect(seats).toHaveLength(2);
+  });
+
+  it('keeps a number that is part of a lone name, and keeps different numbered names apart', () => {
+    const seats = expandParticipantInputs(
+      [{ name: 'Experiment 12' }, { name: 'Golem Mark 2 Sentry' }],
+      solo,
+    );
+    expect(hostileNames(seats)).toEqual(['Experiment 12', 'Golem Mark 2 Sentry']);
   });
 });

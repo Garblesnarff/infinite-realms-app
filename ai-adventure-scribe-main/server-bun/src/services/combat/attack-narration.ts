@@ -8,6 +8,8 @@
  */
 import { damagePartsSentence, type DamagePart } from '../../../../shared/damage-parts';
 import { formatVersusArmorClass } from '../../../../shared/engine-display-name';
+import { healingSentence, type HealingOutcome } from '../../../../shared/healing-line';
+import { criticalHitWords } from '../../../../shared/weapon-critical';
 /**
  * The sentence the DM reads after an attack the engine actually rolled.
  *
@@ -26,6 +28,9 @@ export function describeResolvedAttack(
     isCritical?: boolean;
     /** Set when the crit is the unconscious / paralyzed rule rather than a natural 20 (#2640). */
     autoCritReason?: 'unconscious' | 'paralyzed';
+    /** The kept d20, and the feature that made it critical below 20 (#2261). */
+    d20?: number;
+    criticalBy?: 'Champion';
     targetIsDead?: boolean;
     targetIsConscious?: boolean;
     autoRolled?: boolean;
@@ -36,7 +41,9 @@ export function describeResolvedAttack(
   },
   weaponName?: string,
 ): string {
-  const weapon = weaponName ? ` with ${weaponName.charAt(0).toUpperCase()}${weaponName.slice(1)}` : '';
+  const weapon = weaponName
+    ? ` with ${weaponName.charAt(0).toUpperCase()}${weaponName.slice(1)}`
+    : '';
   // Said out loud, never inferred. The player's own attack die is theirs to throw; when they
   // left the popup and the engine threw it for them, the record has to admit that rather than
   // present an engine die as the player's. A player who cannot tell the difference has to
@@ -44,11 +51,7 @@ export function describeResolvedAttack(
   const auto = outcome.autoRolled ? ' (auto-rolled)' : '';
   if (!outcome.hit)
     return `${actorLabel} attacked ${targetLabel}${weapon} and MISSED${auto}. No damage.`;
-  const crit = outcome.isCritical
-    ? outcome.autoCritReason
-      ? `CRITICAL HIT (the target is ${outcome.autoCritReason})`
-      : 'CRITICAL HIT'
-    : 'HIT';
+  const crit = outcome.isCritical ? criticalHitWords(outcome) : 'HIT';
   const damage = Number(outcome.finalDamage ?? 0);
   // #1522: a split hit names each part (weapon, Hex, Divine Smite) with the same words the engine
   // line uses, so the DM can narrate the smite and not a single unexplained total.
@@ -86,6 +89,10 @@ export type ResolvedSpellOutcome = {
   saveDC?: number;
   saved?: boolean;
   autoHit?: boolean;
+  /** #2271: what a healing spell gave this creature. */
+  healing?: HealingOutcome;
+  /** What the armed Metamagic option did to this cast (#2261). */
+  metamagicLine?: string;
   /** True for the Hex cast itself: a no-damage curse, narrated as such (#754). */
   hexCurse?: boolean;
   /** A utility cast: the action is spent and nothing is rolled or wounded (#715). */
@@ -139,7 +146,14 @@ const resolvedSpellLine = (
   outcome: ResolvedSpellOutcome,
   resolution: string,
 ): string =>
-  `${resolution} ${damageLine(outcome)} ${authoritativeSpellTrailer(targetLabel, outcome)}`;
+  [
+    resolution,
+    damageLine(outcome),
+    outcome.metamagicLine,
+    authoritativeSpellTrailer(targetLabel, outcome),
+  ]
+    .filter(Boolean)
+    .join(' ');
 
 /** The engine line the DM receives for one of the bounded player spell actions. */
 export function describeResolvedSpell(
@@ -152,6 +166,16 @@ export function describeResolvedSpell(
   // #754: the Hex cast is a no-damage curse, not a spell attack. One engine line, exactly.
   if (outcome.hexCurse) {
     return `${actorLabel} curses ${targetLabel} with ${spellName}.`;
+  }
+  if (outcome.healing) {
+    return (
+      ('passedOver' in outcome.healing
+        ? `${spellName}: `
+        : `${actorLabel} cast ${spellName} at ${targetLabel} — HEALS. `) +
+      `${healingSentence(targetLabel, outcome.healing, outcome.targetNewHp ?? undefined)} ` +
+      (outcome.metamagicLine ? `${outcome.metamagicLine} ` : '') +
+      'Narrate this outcome; it already happened.'
+    );
   }
   if (outcome.utilityCast) {
     return (

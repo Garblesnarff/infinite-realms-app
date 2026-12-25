@@ -6,8 +6,13 @@
  * instead, except for a hit on the player, whose own HP is theirs to see (`targetHp`, #2378).
  */
 import { formatSpellEngineParts } from './combat-spell-transcript';
-import { damagePartsSentence, type DamagePart } from './damage-parts';
-import { describeDeathSave, describeWake } from './death-save-lines';
+import {
+  damagePartsSentence,
+  damageRollCardFields,
+  type DamagePart,
+  type DamageRoll,
+} from './damage-parts';
+import { describeDeathSave, describeDeathSaveRollLine, describeWake } from './death-save-lines';
 import {
   facingName,
   formatVersusArmorClass,
@@ -24,6 +29,9 @@ import {
   type EngineResultCard,
 } from './engine-result-card';
 import { combatEndPhrase } from './player-combat-wording';
+import { criticalHitWords } from './weapon-critical';
+
+import type { HealingOutcome } from './healing-line';
 
 export type { DamagePart };
 
@@ -97,6 +105,10 @@ export interface CombatEngineResult {
   damageType?: string;
   /** #1522: a hit split by damage type when a rider (Divine Smite) added its own damage. */
   damageParts?: DamagePart[];
+  /** The damage dice as they fell (#2134). On the card only; the line keeps the total. */
+  damageRolls?: DamageRoll[];
+  /** What was done to the whole hit when a rider added dice (#2134). */
+  damageRollsNote?: string;
   isCritical?: boolean;
   targetCondition?: 'unharmed' | 'wounded' | 'bloodied' | 'near death';
   targetIsConscious?: boolean;
@@ -104,8 +116,14 @@ export interface CombatEngineResult {
   targetNewHp?: number;
   autoRolled?: boolean;
   spellName?: string;
+  /** #2271: what a healing spell gave this creature. */
+  healing?: HealingOutcome;
+  /** What the armed Metamagic option did to this cast, and its price (#2261). */
+  metamagicLine?: string;
   saveAbility?: string;
   saveRoll?: number;
+  /** The class features inside the save (#2261). */
+  saveFeatures?: string;
   saveDC?: number;
   saved?: boolean;
   autoHit?: boolean;
@@ -132,8 +150,12 @@ export interface CombatEngineResult {
   hpMaximum?: number;
   /** A melee blow within 5 ft on an unconscious target: an automatic critical hit (#2518). */
   autoCritOnDowned?: boolean;
+  /** What a class feature did on this hit or save (#2261). */
+  featureLine?: string;
   /** Why a non-natural-20 hit is critical: the target's condition (#2640). */
   autoCritReason?: 'unconscious' | 'paralyzed';
+  /** The feature that made a hit critical on a die below 20 (#2261). */
+  criticalBy?: 'Champion';
 }
 
 export interface EngineDeathSave {
@@ -316,11 +338,8 @@ export function formatCombatEngineParts(
   const roll = hasRoll
     ? `${formatD20Roll(result)} ${formatModifier(result.attackBonus as number)} = ${result.totalAttackRoll} ${formatVersusArmorClass(result)}`
     : `resolved an attack against ${target}`;
-  const critical =
-    result.autoCritReason !== undefined
-      ? `CRITICAL HIT (the target is ${result.autoCritReason})`
-      : 'CRITICAL HIT';
-  const outcome = result.isCritical && result.hit ? critical : result.hit ? 'HIT' : 'MISS';
+  const outcome =
+    result.isCritical && result.hit ? criticalHitWords(result) : result.hit ? 'HIT' : 'MISS';
   const auto = result.autoRolled === true ? ' (auto-rolled)' : '';
   let line = `⚙️ Engine: ${actor} ${roll}${roll.startsWith('rolled ') ? ` against ${target}` : ''}${weapon} — ${outcome}${auto}.`;
   if (result.hit) {
@@ -341,6 +360,7 @@ export function formatCombatEngineParts(
   } else if (state) {
     line += ` ${target} is ${state}.`;
   }
+  if (result.featureLine) line += ` ${result.featureLine}`;
   const terminal = state === 'dead' || state === 'unconscious' ? state : null;
   // With HP on the card, the HP line already names the target, so the status line
   // under it does not name them again: "The Scholar · HP 0 of 7" then "Unconscious.",
@@ -352,6 +372,10 @@ export function formatCombatEngineParts(
     : state
       ? `${target} is ${state}.`
       : undefined;
+  const detail = [
+    ...(result.criticalBy ? [`Critical on ${result.d20}: ${result.criticalBy}`] : []),
+    ...(result.featureLine ? [result.featureLine] : []),
+  ].join('. ');
   const attackCard: EngineResultCard = {
     kind: 'attack',
     side,
@@ -378,7 +402,9 @@ export function formatCombatEngineParts(
           },
         }
       : {}),
+    ...damageRollCardFields(result),
     effect: damageEffectText(result),
+    ...(detail ? { detail } : {}),
     ...(hp ? { hp } : {}),
     ...(status ? { status } : {}),
   };
@@ -394,6 +420,7 @@ export function formatCombatEngineParts(
         ...damageAtZero.card,
         line: combinedLine,
         math: attackCard.math,
+        ...damageRollCardFields(attackCard),
         effect: attackCard.effect,
         ...(attackCard.hp ? { hp: attackCard.hp } : {}),
         ...(attackCard.status ? { status: attackCard.status } : {}),
@@ -779,6 +806,31 @@ export function formatDeathSaveParts(
     // The Engine: prefix marks this as engine fact, not DM fiction (#2457).
     const line = `⚙️ Engine: ${describeDeathSave(name, save)}`;
     return [{ line, card: deathSaveCard(name, save, line) }];
+  });
+}
+
+/** The server's row for a save that came with no die: the server cannot know why none came. */
+export const DEATH_SAVE_ENGINE_ROLLED_LINE =
+  '⚙️ Engine: No die was rolled, so the engine rolled this save.';
+
+/**
+ * The parts for a death saving throw the actor made on their own turn (#874): the compact chat
+ * line, with the roll, the outcome word and the running count. The terminal states (revived,
+ * stable, dead) keep the full sentence. Used by the server's row and the client's reply.
+ */
+export function formatOwnDeathSaveParts(
+  value: unknown,
+  roster: readonly EngineRosterEntry[] = [],
+): EngineTranscriptPart[] {
+  const saves = (
+    isRecord(value) && Array.isArray(value.deathSaves) ? value.deathSaves : []
+  ) as EngineDeathSave[];
+  const rolled = saves.filter((save) => save && isFiniteNumber(save.roll));
+  return formatDeathSaveParts(value, roster).map((part, index) => {
+    const rollLine = describeDeathSaveRollLine(rolled[index]);
+    if (!rollLine) return part;
+    const line = `⚙️ Engine: ${rollLine}`;
+    return { ...part, line, card: { ...part.card, line } };
   });
 }
 

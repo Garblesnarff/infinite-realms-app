@@ -1,5 +1,5 @@
 import { Star } from 'lucide-react';
-import React, { useId } from 'react';
+import React, { useId, useState } from 'react';
 
 import { ExperienceActions } from './experience/ExperienceActions';
 import { ExperienceHistory } from './experience/ExperienceHistory';
@@ -7,10 +7,15 @@ import { ExperienceOverview } from './experience/ExperienceOverview';
 import { ExperienceQuickLevelSet } from './experience/ExperienceQuickLevelSet';
 import { ExperienceTableReference } from './experience/ExperienceTableReference';
 import { useExperienceManager } from './experience/useExperienceManager';
+import { levelUpOwesChoice } from '../../../../../shared/level-up-choices';
 
 import type { Character, CharacterSheetUpdateFn } from '@/types/character';
 
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
 import { HexagonalBadge } from '@/components/ui/hexagonal-badge';
+import { LevelChoices } from '@/features/character/components/LevelChoices';
+import { LevelUpButton } from '@/features/character/components/LevelUpButton';
 
 interface ExperienceManagerProps {
   character: Character;
@@ -42,10 +47,35 @@ const ExperienceManager: React.FC<ExperienceManagerProps> = ({ character, onUpda
     awardExperience,
     removeExperience,
     setToLevel,
+    settingLevel,
   } = useExperienceManager({ character, onUpdate });
+  const [milestone, setMilestone] = useState(false);
 
   return (
     <div className="space-y-6">
+      {milestone && currentLevel < 20 && (
+        <Card>
+          <CardContent className="p-6">
+            <p>
+              This campaign gives levels at milestones, not for XP. When the story gives you a
+              level, take it here.
+            </p>
+            <Button
+              type="button"
+              className="mt-3 min-h-11 w-full"
+              disabled={settingLevel}
+              onClick={() => setToLevel(currentLevel + 1)}
+            >
+              Take Level {currentLevel + 1}
+            </Button>
+            <p className="mt-2 text-sm text-muted-foreground">
+              You get its hit points, spell slots and features at once. If the level gives you a
+              choice, you make it here after that.
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Current Status */}
       <ExperienceOverview
         currentLevel={currentLevel}
@@ -54,7 +84,8 @@ const ExperienceManager: React.FC<ExperienceManagerProps> = ({ character, onUpda
         previousLevelXP={previousLevelXP}
         nextLevelXP={nextLevelXP}
         progressToNextLevel={progressToNextLevel}
-        calculatedLevel={calculatedLevel}
+        // The server refuses the Level Up button in a milestone campaign.
+        calculatedLevel={milestone ? currentLevel : calculatedLevel}
         levelUpNode={
           calculatedLevel > currentLevel ? (
             <div
@@ -74,13 +105,37 @@ const ExperienceManager: React.FC<ExperienceManagerProps> = ({ character, onUpda
                 </HexagonalBadge>
               </div>
               <div className="text-sm text-muted-foreground mt-1">
-                You have enough experience for level {calculatedLevel}. Visit the Character
-                Advancement section to level up.
+                You have enough experience for level {calculatedLevel}.
               </div>
+              {(character.classLevels?.length ?? 0) > 1 ? (
+                <p className="mt-1 text-sm text-muted-foreground">
+                  A hero with two classes levels up one class at a time, not with one button.
+                </p>
+              ) : (
+                character.id && (
+                  <LevelUpButton
+                    characterId={character.id}
+                    newLevel={currentLevel + 1}
+                    choicesLater={levelUpOwesChoice(
+                      character.class?.name ?? '',
+                      currentLevel + 1,
+                      character.subclassName,
+                    )}
+                  />
+                )
+              )}
             </div>
           ) : null
         }
       />
+
+      {character.id && (
+        <LevelChoices
+          key={character.id}
+          characterId={character.id}
+          onLoad={(choices) => setMilestone(choices.milestone === true)}
+        />
+      )}
 
       {/* Experience Management */}
       <ExperienceActions
@@ -93,7 +148,11 @@ const ExperienceManager: React.FC<ExperienceManagerProps> = ({ character, onUpda
       />
 
       {/* Level Shortcuts */}
-      <ExperienceQuickLevelSet currentLevel={currentLevel} setToLevel={setToLevel} />
+      <ExperienceQuickLevelSet
+        currentLevel={currentLevel}
+        setToLevel={setToLevel}
+        busy={settingLevel}
+      />
 
       {/* Experience Table Reference */}
       <ExperienceTableReference currentLevel={currentLevel} />

@@ -46,7 +46,7 @@ export function mapRetiredSpellIdsToCanonical(spellIds: readonly string[]): stri
 const SPELL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Maps a spell uuid, slug or display name to its `spells` row id; undefined when no row matches. */
-async function spellRefResolver(): Promise<(ref: string) => string | undefined> {
+export async function spellRefResolver(): Promise<(ref: string) => string | undefined> {
   const catalog = await db.select({ id: spells.id, name: spells.name }).from(spells);
   const bySlug = new Map(catalog.map((row) => [slugForLookup(row.name ?? ''), row.id]));
   return (ref) => (SPELL_UUID.test(ref) ? ref : bySlug.get(slugForLookup(canonicalSpellId(ref))));

@@ -33,6 +33,7 @@ import {
   partyHasLeftTheFight,
   type CombatExitDeclaration,
 } from './combat-end-guard.js';
+import { recordCombatEndMemories } from './combat-end-memories.js';
 import { trackCombatEvent } from './combat-events.js';
 import { publishCombatState } from './combat-sync-service.js';
 import { awardCombatVictoryXp, ensureCombatVictoryXpNotice } from './combat-xp.js';
@@ -472,6 +473,7 @@ export async function concludeEncounter(
   }
 
   const deadNames = await recordCombatNarrativeFacts(encounterId, sessionId, userId, reason);
+  await recordCombatEndMemories({ sessionId, userId, encounterId, reason, deadNames });
   // The encounter row is already claimed as completed, but the tactical board remains active
   // until after this write. This is the only ordering in which the reason the fight ended can
   // reach the DM at all.

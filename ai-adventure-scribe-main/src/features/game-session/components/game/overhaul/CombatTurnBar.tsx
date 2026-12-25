@@ -21,6 +21,7 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import { useCharacter } from '@/contexts/CharacterContext';
 import { useCombat } from '@/contexts/CombatContext';
 import { useMessageContext } from '@/contexts/MessageContext';
+import { useDecidedTurn } from '@/features/game-session/hooks/use-engine-deciding';
 import { cn } from '@/lib/utils';
 import { isHostileParticipantType } from '@/services/combat/engine-result-card';
 import { resolvePlayerHitPoints } from '@/utils/character/player-hit-points';
@@ -317,7 +318,7 @@ export const CombatTurnBarExploring: React.FC<{
 
 /**
  * The bar wired to the live encounter. `turnInFlight` is the message handler's `isProcessing`:
- * the player's turn is being answered, engine and DM included. Then it says "Casting…" when the
+ * the player's turn is being answered, engine and DM included. While the engine decides, it says "Casting…" when the
  * message is a sheet cast, and "<name> is acting…" while an enemy holds the turn.
  */
 export const CombatTurnBarLive: React.FC<{
@@ -325,6 +326,7 @@ export const CombatTurnBarLive: React.FC<{
   onOpenMap?: () => void;
 }> = ({ turnInFlight, onOpenMap }) => {
   const { state } = useCombat();
+  const engineDeciding = useDecidedTurn(state.activeEncounter?.sessionId) === null && turnInFlight;
   const { messages } = useMessageContext();
   const { state: campaignState } = useCampaign();
   const { state: characterState } = useCharacter();
@@ -339,7 +341,7 @@ export const CombatTurnBarLive: React.FC<{
     const lastPlayerMessage = [...messages]
       .reverse()
       .find((message) => message.sender === 'player');
-    const busy: CombatTurnBusy = !turnInFlight
+    const busy: CombatTurnBusy = !engineDeciding
       ? null
       : lastPlayerMessage?.context?.intent === 'spell_cast'
         ? 'casting'

@@ -15,11 +15,6 @@ import { levelFromXp, XP_TO_REACH_LEVEL } from '../../../../shared/xp-tables';
 export { XP_TO_REACH_LEVEL as XP_THRESHOLDS };
 
 /**
- * Levels that grant Ability Score Improvement (PHB pg. 12)
- */
-export const ASI_LEVEL_LIST = [4, 8, 12, 16, 19];
-
-/**
  * Hit dice by class
  */
 export const HIT_DICE_BY_CLASS: Record<string, string> = {
@@ -75,13 +70,6 @@ export class ProgressionMechanics {
     }
     const nextLevelXP = this.getXPForLevel(currentLevel + 1);
     return nextLevelXP - currentXp;
-  }
-
-  /**
-   * Check if a level grants ASI
-   */
-  static grantsAbilityScoreImprovement(level: number): boolean {
-    return ASI_LEVEL_LIST.includes(level);
   }
 
   /**

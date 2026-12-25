@@ -37,6 +37,7 @@ export function calculateDamage(input: DamageCalculationInput): DamageCalculatio
     immunities = [],
     damageRoll,
     adjustDamageDie,
+    adjustDamageDice,
   } = input;
 
   // Check for immunity first
@@ -55,6 +56,7 @@ export function calculateDamage(input: DamageCalculationInput): DamageCalculatio
 
   // Calculate base damage from dice
   let baseDamage: number;
+  let faces: number[] | undefined;
   if (damageRoll !== undefined) {
     // Use provided damage roll
     baseDamage = damageRoll;
@@ -64,7 +66,9 @@ export function calculateDamage(input: DamageCalculationInput): DamageCalculatio
     }
   } else {
     // Parse dice notation and roll
-    baseDamage = rollDamageDice(damageDice, isCritical, adjustDamageDie) + damageBonus;
+    faces = rollDamageFaces(damageDice, isCritical, adjustDamageDie);
+    if (adjustDamageDice) faces = adjustDamageDice(faces, Number(damageDice.split(/d/i)[1]));
+    baseDamage = sum(faces) + damageBonus;
   }
 
   const damageBeforeResistances = baseDamage;
@@ -97,6 +101,17 @@ export function calculateDamage(input: DamageCalculationInput): DamageCalculatio
     effectiveImmunity: false,
     finalDamage,
     damageType,
+    ...(faces
+      ? {
+          roll: {
+            dice: `${faces.length}${damageDice.trim().replace(/^\d+/, '')}`,
+            faces,
+            modifier: damageBonus,
+            ...(effectiveResistance ? { changes: ['halved'] } : {}),
+            ...(effectiveVulnerability ? { changes: ['doubled'] } : {}),
+          },
+        }
+      : {}),
   };
 }
 
@@ -120,6 +135,8 @@ export function resolveCriticalHit(
   return criticalDamage;
 }
 
+const sum = (faces: number[]): number => faces.reduce((total, face) => total + face, 0);
+
 /**
  * Helper: Roll damage dice
  * Parses dice notation like "1d8", "2d6", etc.
@@ -129,6 +146,15 @@ export function rollDamageDice(
   isCritical: boolean,
   adjustDie?: (face: number, sides: number) => number,
 ): number {
+  return sum(rollDamageFaces(damageDice, isCritical, adjustDie));
+}
+
+/** The face of each damage die, in the order they fell. */
+export function rollDamageFaces(
+  damageDice: string,
+  isCritical: boolean,
+  adjustDie?: (face: number, sides: number) => number,
+): number[] {
   const match = /^(\d+)d(\d+)$/i.exec(damageDice.trim());
   if (!match || !match[1] || !match[2]) {
     throw new ValidationError(`Invalid dice notation: ${damageDice}`, { damageDice });
@@ -140,11 +166,11 @@ export function rollDamageDice(
   // For critical, double the number of dice
   const diceToRoll = isCritical ? count * 2 : count;
 
-  let total = 0;
+  const faces: number[] = [];
   for (let i = 0; i < diceToRoll; i++) {
     const face = rollDie(sides);
-    total += adjustDie ? adjustDie(face, sides) : face;
+    faces.push(adjustDie ? adjustDie(face, sides) : face);
   }
 
-  return total;
+  return faces;
 }

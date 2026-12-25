@@ -127,6 +127,15 @@ describe('fabricatedOutcomeClaims — player death (#468)', () => {
 
 describe('unprovenOutcomeShadowPatterns (#1595)', () => {
   test.each([
+    ['Your greatsword bites into his shoulder.', 'your_blow_resolves'],
+    ['Your longsword strikes him.', 'your_blow_resolves'],
+    ['Your greataxe cleaves through his guard.', 'your_blow_resolves'],
+    ['The warhammer sinks into his side.', 'weapon_bites'],
+  ])('counts a compound weapon name: %s', (text, name) => {
+    expect(unprovenOutcomeShadowPatterns(text)).toContain(name);
+  });
+
+  test.each([
     ['Dutch Pellam lunges. Your javelin strikes his shoulder and he reels.', 'your_blow_resolves'],
     ['You punch Brannoc. He staggers.', 'you_hit_someone'],
     ['You strike the goblin.', 'you_hit_the_target'],

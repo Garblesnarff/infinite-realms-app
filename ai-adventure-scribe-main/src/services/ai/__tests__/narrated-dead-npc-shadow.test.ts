@@ -117,6 +117,28 @@ describe('narratedDeadNpcActingPatterns', () => {
     expect(narratedDeadNpcActingPatterns('Dutch Pellam does not attack.', dead)).toEqual([]);
   });
 
+  // #2177: the first name alone, the present tense, and "not" after the claim.
+  it.each([
+    ['Dutch Pellam is alive, grinning, not a killing blow.', ['alive']],
+    ['Dutch Pellam grins at you.', ['presence']],
+    ['Dutch steps into the ring.', ['return_or_entry']],
+    ['Aldous Crane, the marshal, is still standing.', ['alive']],
+  ])('reports %s', (reply, patterns) => {
+    expect(narratedDeadNpcActingPatterns(reply, ['dutch pellam', 'aldous crane'])).toEqual(
+      patterns,
+    );
+  });
+
+  it.each([
+    'Dutch Pellam is not alive.',
+    'The dutch oven sits on the fire.',
+    'Merrit waits beside the grave.',
+    'Merrit kneels beside Dutch Pellam and smiles sadly.',
+    "Dutch Pellam's challenge waits for an answer.",
+  ])('does not report %s', (reply) => {
+    expect(narratedDeadNpcActingPatterns(reply, dead)).toEqual([]);
+  });
+
   it('does not report an act by a living NPC', () => {
     expect(narratedDeadNpcActingPatterns('Professor Darkwater swings a staff.', dead)).toEqual([]);
   });

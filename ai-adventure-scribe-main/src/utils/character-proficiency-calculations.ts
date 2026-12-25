@@ -14,6 +14,7 @@ import { abilityModifier } from '../../shared/ability-modifier';
 import type { Character, CharacterClass, CharacterRace, Subrace } from '@/types/character';
 
 import { SKILLS_MAP, calculateProficiencyBonus } from '@/utils/character/basic-math';
+import { jackOfAllTradesOf, ownAuraOfProtection } from '@/utils/character/class-roll-bonuses';
 import {
   buildProficiencyKeySet,
   canonicalProficiencyKey,
@@ -70,16 +71,18 @@ export const calculateSkillModifiers = (
     combinedProficiencySetCache.set(cacheKey, profSet);
   }
 
+  const jackOfAllTrades = jackOfAllTradesOf(character);
   const skillMods: SkillModifiers = {};
 
   Object.entries(SKILLS_MAP).forEach(([skill, ability]) => {
     const skillKey = canonicalProficiencyKey(skill);
-    const abilityMod = character.abilityScores?.[ability]?.modifier || 0;
+    const abilityData = character.abilityScores?.[ability];
+    const abilityMod = abilityData?.modifier ?? abilityModifier(abilityData?.score ?? 10);
     const proficient = profSet?.has(skillKey) ?? false;
     const expertise = proficient && expertiseSet.has(skillKey);
 
     skillMods[skill] = {
-      modifier: abilityMod + (proficient ? pb : 0) + (expertise ? pb : 0),
+      modifier: abilityMod + (proficient ? pb : jackOfAllTrades) + (expertise ? pb : 0),
       proficient,
       expertise,
     };
@@ -87,6 +90,15 @@ export const calculateSkillModifiers = (
 
   return skillMods;
 };
+
+/**
+ * A passive score: 10 plus everything a roll of the skill adds. The sheet and the DM's prompt both
+ * read it here, so they show one number (#2261).
+ */
+export const passiveSkillScore = (
+  skillMods: SkillModifiers,
+  skill: 'Perception' | 'Insight' | 'Investigation',
+): number => 10 + skillMods[skill].modifier;
 
 /**
  * Get skill proficiencies for a class (simplified)
@@ -170,6 +182,7 @@ export const calculateSavingThrowModifiers = (
     savingThrowSetCache.set(cacheKey, profSet);
   }
 
+  const aura = ownAuraOfProtection(character);
   const savingThrows: SavingThrowModifiers = {};
 
   if (character.abilityScores) {
@@ -179,7 +192,7 @@ export const calculateSavingThrowModifiers = (
       // score instead of yielding NaN from `undefined + pb` (#2343 C7).
       const baseMod = data.modifier ?? abilityModifier(data.score ?? 10);
       savingThrows[ability] = {
-        modifier: baseMod + (proficient ? pb : 0),
+        modifier: baseMod + (proficient ? pb : 0) + aura,
         proficient,
       };
     });

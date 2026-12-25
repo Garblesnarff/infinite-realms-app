@@ -1,6 +1,7 @@
 /* eslint-disable max-lines -- one client seam owns authoritative intents and their DM adapter. */
 import {
   combatBoundaryFromResult,
+  isEngineRowReplay,
   type StructuredCombatActionExecution,
 } from './combat-action-boundary';
 import { reportCombatIntentFailure } from './combat-intent-failure';
@@ -106,6 +107,11 @@ export interface StructuredCombatAction {
   reckless?: boolean;
   /** #1233: a Metamagic option armed for this cast; the server checks it and spends the points. */
   metamagic?: string;
+  /**
+   * The id the server stores the row of a death save (#2178) or of the player's attack or spell
+   * (#2160) under, so a repeat post cannot resolve it twice.
+   */
+  action_id?: string;
   x?: number;
   y?: number;
 }
@@ -467,6 +473,11 @@ export async function executeAuthoritativeCombatIntent(
         }),
       );
     }
+    // A replay by action id carries no rows, because they are saved already: read them again.
+    const { actionId } = intent as { actionId?: string };
+    if (typeof window !== 'undefined' && isEngineRowReplay(payload.result, actionId)) {
+      window.dispatchEvent(new CustomEvent('session-engine-rows-saved'));
+    }
     return payload.result;
   } catch (error) {
     // Repairable DM refusals are handled by the structured combat loop. Surface player-owned
@@ -529,6 +540,7 @@ export async function executeStructuredCombatActionWithBoundary(
     const attackIntent = {
       type: 'attack' as const,
       actorId: action.actor_id,
+      ...(action.action_id ? { actionId: action.action_id } : {}),
       targetId: action.target_ids[0],
       weaponId: action.weapon_id || undefined,
       d20: providedD20,
@@ -558,6 +570,7 @@ export async function executeStructuredCombatActionWithBoundary(
       {
         type: 'spell',
         actorId: action.actor_id,
+        ...(action.action_id ? { actionId: action.action_id } : {}),
         targetIds: action.target_ids,
         ...(action.spell_id ? { spellId: action.spell_id } : {}),
         spellName,
@@ -577,7 +590,12 @@ export async function executeStructuredCombatActionWithBoundary(
   } else if (action.action_type === 'death_save') {
     result = await executeAuthoritativeCombatIntent(
       encounterId,
-      { type: 'death_save', actorId: action.actor_id, d20: providedD20 },
+      {
+        type: 'death_save',
+        actorId: action.actor_id,
+        ...(action.action_id ? { actionId: action.action_id } : {}),
+        d20: providedD20,
+      },
       'dm',
       dmStartedAt,
       origin,

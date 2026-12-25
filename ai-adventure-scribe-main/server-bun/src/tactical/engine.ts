@@ -141,9 +141,14 @@ export function isAoECell(cell: Point, shape: AoEShape, origin: Point, params: A
     vy = c.y - o.y,
     mag = Math.hypot(vx, vy),
     dm = Math.hypot(d.x, d.y);
-  if (mag > length + 0.0001 || mag === 0) return shape === 'cone';
-  const dot = (vx * d.x + vy * d.y) / (mag * dm);
-  if (shape === 'cone') return dot >= Math.cos((53 * Math.PI) / 180 / 2); // cell centre in a 53° cone
+  if (shape === 'cone') {
+    // SRD 5.1: as wide as it is far from the origin, so half of that on each side of the middle.
+    // The length counts diagonals as 5 ft like every distance here (#2262). The origin is outside.
+    const along = vx * d.x + vy * d.y;
+    const across = Math.abs(vx * d.y - vy * d.x);
+    return chebyshev(cell, origin) <= length && along > 0 && 2 * across <= along + 1e-9;
+  }
+  if (mag > length + 0.0001 || mag === 0) return false;
   const projection = (vx * d.x + vy * d.y) / dm;
   const perpendicular = Math.abs(vx * d.y - vy * d.x) / dm;
   return (

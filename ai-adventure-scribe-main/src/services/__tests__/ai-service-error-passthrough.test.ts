@@ -6,11 +6,11 @@ import { AIService } from '../ai-service';
 import { fetchSceneState } from '../narrative/scene-state-client';
 import { SessionStateService } from '../session-state-service';
 
-
 import { llmApiClient } from '@/infrastructure/api';
 import {
   ApiClientError,
   PartyDefeatedError,
+  DmProviderKeyLimitError,
   QuotaExceededError,
   SessionExpiredError,
 } from '@/infrastructure/api/rest-client';
@@ -113,6 +113,13 @@ describe('chatWithDM typed error passthrough (#2601)', () => {
     vi.mocked(llmApiClient.generateText).mockRejectedValue(quotaError);
 
     await expect(AIService.chatWithDM(mockParams('Hello DM quota'))).rejects.toThrow(quotaError);
+  });
+
+  it('keeps the outage type of a degraded turn, so the turn shows its message (#46)', async () => {
+    const outage = new DmProviderKeyLimitError('llm_generate_unavailable');
+    vi.mocked(llmApiClient.generateText).mockRejectedValue(outage);
+
+    await expect(AIService.chatWithDM(mockParams('Hello DM outage'))).rejects.toBe(outage);
   });
 
   it('still returns terminal state for PartyDefeatedError (regression)', async () => {

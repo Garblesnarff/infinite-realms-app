@@ -45,6 +45,7 @@ import {
   inventoryItems,
   characterEquipment,
 } from '../../../../db/schema/index';
+import { classLevelOf } from '../../../../shared/class-level';
 import { isWeaponProficientWithAny } from '../../../../shared/weapon-proficiency';
 import { BusinessLogicError, NotFoundError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
@@ -495,6 +496,9 @@ export interface AbilityProfile {
    * value as "no proficiencies", which is the truth for every creature anyway.
    */
   skillProficiencies?: string[];
+  /** `characters.expertise_proficiencies`, and the Bard levels. Absent for a creature (#2261). */
+  expertiseProficiencies?: string[];
+  bardLevel?: number;
   /** `characters.fighting_styles`. Absent for an NPC or a monster. */
   fightingStyles?: unknown;
 }
@@ -570,6 +574,8 @@ export async function getParticipantAbilityProfile(participant: any): Promise<Ab
       className: result.character.class,
       savingThrowProficiencies: proficiencies,
       skillProficiencies: parseCsvColumn(result.character.skillProficiencies),
+      expertiseProficiencies: parseCsvColumn(result.character.expertiseProficiencies),
+      bardLevel: classLevelOf(result.character, 'Bard'),
       fightingStyles: result.character.fightingStyles,
       scores: {
         str: result.stats?.strength ?? 10,

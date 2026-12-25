@@ -1,4 +1,5 @@
 import { abilityModifier } from './ability-modifier';
+import { JACK_OF_ALL_TRADES, jackOfAllTradesBonus } from './class-roll-features';
 import { proficiencyBonus } from './proficiency-bonus';
 
 export type CombatCheckModifierKind =
@@ -14,13 +15,16 @@ export interface CombatCheckModifierProfile {
   scores: Partial<Record<'str' | 'dex' | 'wis' | 'cha', number>>;
   level: number;
   skillProficiencies?: readonly string[];
+  /** Doubles the proficiency bonus of a skill the hero is proficient in. */
+  expertiseProficiencies?: readonly string[];
+  bardLevel?: number;
 }
 
 const skillName = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-const hasSkill = (profile: CombatCheckModifierProfile, skill: string): boolean => {
+const hasSkill = (skills: readonly string[] | undefined, skill: string): boolean => {
   const target = skillName(skill);
-  return (profile.skillProficiencies ?? []).some((entry) => skillName(entry) === target);
+  return (skills ?? []).some((entry) => skillName(entry) === target);
 };
 
 const scoreOf = (
@@ -31,28 +35,42 @@ const scoreOf = (
   return typeof score === 'number' && Number.isFinite(score) ? score : 10;
 };
 
+/** One skill's modifier, and the class feature that is part of it. */
+export interface CombatCheckModifier {
+  modifier: number;
+  feature?: 'Expertise' | typeof JACK_OF_ALL_TRADES;
+}
+
 const skillModifier = (
   profile: CombatCheckModifierProfile,
   ability: 'str' | 'dex' | 'wis' | 'cha',
   skill: string,
-): number =>
-  abilityModifier(scoreOf(profile, ability)) +
-  (hasSkill(profile, skill) ? proficiencyBonus(profile.level) : 0);
+): CombatCheckModifier => {
+  const base = abilityModifier(scoreOf(profile, ability));
+  if (hasSkill(profile.skillProficiencies, skill)) {
+    const bonus = proficiencyBonus(profile.level);
+    return hasSkill(profile.expertiseProficiencies, skill)
+      ? { modifier: base + bonus * 2, feature: 'Expertise' }
+      : { modifier: base + bonus };
+  }
+  const jack = jackOfAllTradesBonus(profile.bardLevel ?? 0, profile.level);
+  return jack > 0 ? { modifier: base + jack, feature: JACK_OF_ALL_TRADES } : { modifier: base };
+};
 
 /** The single modifier owner shared by the client trays and server check resolver. */
-export function combatCheckModifierFor(
+export function combatCheckModifierDetail(
   profile: CombatCheckModifierProfile,
   kind: CombatCheckModifierKind,
-): number {
+): CombatCheckModifier {
   switch (kind) {
     case 'shove':
     case 'grapple':
       return skillModifier(profile, 'str', 'Athletics');
-    case 'escape':
-      return Math.max(
-        skillModifier(profile, 'str', 'Athletics'),
-        skillModifier(profile, 'dex', 'Acrobatics'),
-      );
+    case 'escape': {
+      const athletics = skillModifier(profile, 'str', 'Athletics');
+      const acrobatics = skillModifier(profile, 'dex', 'Acrobatics');
+      return acrobatics.modifier > athletics.modifier ? acrobatics : athletics;
+    }
     case 'hide':
       return skillModifier(profile, 'dex', 'Stealth');
     case 'search':
@@ -62,4 +80,11 @@ export function combatCheckModifierFor(
     case 'intimidate':
       return skillModifier(profile, 'cha', 'Intimidation');
   }
+}
+
+export function combatCheckModifierFor(
+  profile: CombatCheckModifierProfile,
+  kind: CombatCheckModifierKind,
+): number {
+  return combatCheckModifierDetail(profile, kind).modifier;
 }

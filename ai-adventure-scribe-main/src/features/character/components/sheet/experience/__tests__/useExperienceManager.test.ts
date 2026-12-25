@@ -2,9 +2,25 @@
 import { renderHook, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+import { SET_LEVEL_BODY } from '../../../../../../../shared/test-fixtures/level-up';
 import { useExperienceManager } from '../useExperienceManager';
 
 import { useToast } from '@/hooks/use-toast';
+
+const fetchSpy = vi.hoisted(() => vi.fn());
+vi.mock('@/infrastructure/api/rest-client', () => ({
+  fetchWithAuth: fetchSpy,
+  SessionExpiredError: class extends Error {},
+}));
+vi.mock('@/infrastructure/api/request-id-log', () => ({ logServerRequestId: vi.fn() }));
+vi.mock('@/lib/auth-gate', () => ({ waitForAuth: vi.fn(async () => undefined) }));
+const reply = (body: unknown, status = 200) => ({
+  ok: status < 400,
+  status,
+  headers: new Headers(),
+  json: async () => body,
+  text: async () => JSON.stringify(body),
+});
 
 vi.mock('@/hooks/use-toast', () => ({
   useToast: vi.fn(),
@@ -119,6 +135,8 @@ describe('useExperienceManager', () => {
         title: 'Level Up Available!',
       }),
     );
+    // #2232: the award writes XP only. The Level Up button gives the level and its hit points.
+    expect(mockOnUpdate).toHaveBeenCalledWith({ ...mockCharacter, experience: 400 });
   });
 
   // #214 (QA-037): the old "Invalid Input" catch-all is gone — each bad input
@@ -219,23 +237,44 @@ describe('useExperienceManager', () => {
       useExperienceManager({ character: mockCharacter, onUpdate: mockOnUpdate }),
     );
 
+    fetchSpy.mockResolvedValue(reply({ oldLevel: 1, newLevel: 5, hitPointsGained: 32 }));
+    const refreshed = vi.fn();
+    window.addEventListener('character-state-updated', refreshed);
     await act(async () => {
       await result.current.setToLevel(5);
     });
+    window.removeEventListener('character-state-updated', refreshed);
 
-    // Level 5 requires 6500 XP
-    expect(mockOnUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        experience: 6500,
-      }),
+    // #2232: the server writes the XP with everything else the level gives.
+    expect(mockOnUpdate).not.toHaveBeenCalled();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain('/v1/characters/char-123/level');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body as string)).toEqual(SET_LEVEL_BODY);
+    expect(refreshed).toHaveBeenCalled();
+    expect(mockToast).toHaveBeenCalledWith({
+      title: 'Level Set',
+      description: 'Your hero is now Level 5. Hit points: +32.',
+    });
+  });
+
+  it('says why when the server refuses a level', async () => {
+    const { result } = renderHook(() =>
+      useExperienceManager({ character: mockCharacter, onUpdate: mockOnUpdate }),
     );
-
+    const error = 'Change the level after the fight ends';
+    fetchSpy.mockResolvedValue(reply({ error, code: 'BUSINESS_LOGIC_ERROR' }, 422));
+    await act(async () => {
+      await result.current.setToLevel(5);
+    });
     expect(mockToast).toHaveBeenCalledWith(
       expect.objectContaining({
-        title: 'Experience Set',
-        description: expect.stringContaining('Level 5'),
+        description: expect.stringContaining(error),
+        variant: 'destructive',
       }),
     );
+    expect(result.current.settingLevel).toBe(false);
   });
 
   it('#2701: toasts nothing of its own when the save fails', async () => {

@@ -196,6 +196,39 @@ describeWithDb('story gold moves the purse (#2136)', () => {
     ]);
   });
 
+  it('a paid line moves up with its reply when that is saved after the next turn (#2234)', async () => {
+    const { sessionId } = await hero(50);
+    const { SessionMessageService } = await importWithRealDb(
+      () => import('../session/session-message-service.js'),
+    );
+    const { messages: before } = await SessionMessageService.getRecentMessages(sessionId, userId);
+    const replyId = crypto.randomUUID();
+    await playerSays(sessionId);
+    await applyStoryItems({
+      userId,
+      sessionId,
+      dialogueId: replyId,
+      items: [lose('gold pieces', 10)],
+    });
+    await SessionMessageService.addMessage(
+      {
+        id: replyId,
+        sessionId,
+        speakerType: 'dm',
+        message: 'The late story.',
+        context: { tellsThroughRowId: before[0].id },
+      },
+      userId,
+    );
+    const { messages } = await SessionMessageService.getRecentMessages(sessionId, userId);
+    expect(messages.map((row) => row.message)).toEqual([
+      'I pay.',
+      '⚙️ Engine: Gold — −10 gp. 40 gp left.',
+      'The late story.',
+      'I pay.',
+    ]);
+  });
+
   it('a deal the hero cannot pay for moves no item in or out, also on Retry (#2166 probe)', async () => {
     const { characterId, sessionId } = await hero(4);
     await applyStoryItems({ userId, sessionId, items: [gain('Dagger')] });

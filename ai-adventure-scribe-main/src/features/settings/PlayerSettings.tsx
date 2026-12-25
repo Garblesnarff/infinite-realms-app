@@ -1,18 +1,19 @@
 import { Scroll, Trophy, Volume2 } from 'lucide-react';
-import React from 'react';
+import React, { useState } from 'react';
 
 import { SettingSwitch } from './SettingSwitch';
 import { NARRATION_SPEEDS } from './table-settings';
 import { useApplyReduceMotion } from './useApplyReduceMotion';
 import { useTableSettings } from './useTableSettings';
 import { VOICE_VOLUME_KEY, writeVoiceNumber } from './voice-preferences';
+import { isMilestoneCampaign } from '../../../shared/leveling-mode';
 import { showTargetNumbersByDefault } from '../../../shared/show-target-numbers';
 
 import { Card } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useShowTargetNumbers } from '@/features/game-session/hooks/use-show-target-numbers';
-import { useLocalStorage } from '@/hooks/use-local-storage';
+import { useToast } from '@/hooks/use-toast';
 import { userDataApi } from '@/services/user-data-api';
 
 interface PlayerSettingsProps {
@@ -201,15 +202,28 @@ const LevelAdvancementCard: React.FC<{
   campaignId: string;
   rulesConfig: Record<string, unknown>;
 }> = ({ campaignId, rulesConfig }) => {
-  const [levelingMode, setLevelingMode] = useLocalStorage<'xp' | 'milestone'>(
-    `game:levelingMode:${campaignId}`,
-    rulesConfig.levelingMode === 'milestone' ? 'milestone' : 'xp',
+  // #2232: the campaign row is the one record of the mode, because the server refuses Level Up by it.
+  const campaignState = useOptionalCampaign();
+  const { toast } = useToast();
+  const [levelingMode, setLevelingMode] = useState<'xp' | 'milestone'>(
+    isMilestoneCampaign(rulesConfig) ? 'milestone' : 'xp',
   );
   const changeLevelingMode = async (mode: 'xp' | 'milestone'): Promise<void> => {
+    const rules = { ...rulesConfig, levelingMode: mode };
     setLevelingMode(mode);
-    await userDataApi.updateCampaign(campaignId, {
-      rules_config: { ...rulesConfig, levelingMode: mode },
-    });
+    try {
+      await userDataApi.updateCampaign(campaignId, { rules_config: rules });
+      if (campaignState?.state.campaign?.id === campaignId) {
+        campaignState.dispatch({ type: 'UPDATE_CAMPAIGN', payload: { rules_config: rules } });
+      }
+    } catch {
+      setLevelingMode(levelingMode);
+      toast({
+        title: 'Level Advancement was not saved',
+        description: 'Try again.',
+        variant: 'destructive',
+      });
+    }
   };
 
   return (
@@ -227,8 +241,8 @@ const LevelAdvancementCard: React.FC<{
             Level Advancement
           </Label>
           <p className="text-sm text-muted-foreground">
-            This campaign only. XP tracks earned experience. Milestone hides XP and lets the DM
-            trigger level-ups.
+            This campaign only. XP tracks earned experience. Milestone hides XP: you take each new
+            level on the hero's Advancement tab.
           </p>
         </div>
         <select

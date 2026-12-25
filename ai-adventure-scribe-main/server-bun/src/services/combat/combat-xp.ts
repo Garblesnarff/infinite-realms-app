@@ -24,7 +24,9 @@ import { CombatEncounterService } from './combat-encounter-service.js';
 import { combatVictoryXp } from './combat-xp-mechanics.js';
 import { db } from '../../../../db/client';
 import { combatEncounters } from '../../../../db/schema/combat';
-import { characters, experienceEvents } from '../../../../db/schema/index';
+import { campaigns, characters, experienceEvents, gameSessions } from '../../../../db/schema/index';
+import { isMilestoneCampaign } from '../../../../shared/leveling-mode';
+import { levelUpReady } from '../../../../shared/xp-tables';
 import { alert } from '../../lib/alerting.js';
 import { logger } from '../../lib/logger.js';
 import {
@@ -32,6 +34,7 @@ import {
   postEngineChatLine,
   type EngineChatLineWriter,
 } from '../engine-chat-line.js';
+import { parseClassLevels } from '../spell-slots/spell-slot-mechanics.js';
 
 export interface CombatXpAward {
   characterId: string;
@@ -219,7 +222,10 @@ export async function ensureCombatVictoryXpNotice(
       text:
         `⚙️ Engine: Victory! The party gains ${award.total} XP` +
         (breakdown ? ` — ${breakdown}` : '') +
-        '. Already on your character sheets.',
+        '. Already on your character sheets.' +
+        (award.levelUpNames.length
+          ? ` ${award.levelUpNames.join(', ')} can level up: press Level Up on the character sheet.`
+          : ''),
       context: {
         intent: 'combat_victory_xp',
         combatEncounterId: encounterId,
@@ -242,16 +248,29 @@ export async function ensureCombatVictoryXpNotice(
 async function readStoredVictoryAward(
   encounterId: string,
   sessionId: string,
-): Promise<{ total: number; entries: { name: string; xp: number }[] } | null> {
+): Promise<{
+  total: number;
+  entries: { name: string; xp: number }[];
+  levelUpNames: string[];
+} | null> {
   const [encounter] = await db
     .select({ awarded: combatEncounters.experienceAwarded })
     .from(combatEncounters)
     .where(eq(combatEncounters.id, encounterId));
   if (encounter?.awarded == null) return null;
   const events = await db
-    .select({ xp: experienceEvents.xpGained, name: characters.name })
+    .select({
+      xp: experienceEvents.xpGained,
+      name: characters.name,
+      level: characters.level,
+      totalXp: characters.experiencePoints,
+      classLevels: characters.classLevels,
+      rulesConfig: campaigns.rulesConfig,
+    })
     .from(experienceEvents)
     .innerJoin(characters, eq(experienceEvents.characterId, characters.id))
+    .leftJoin(gameSessions, eq(experienceEvents.sessionId, gameSessions.id))
+    .leftJoin(campaigns, eq(gameSessions.campaignId, campaigns.id))
     .where(
       and(
         eq(experienceEvents.sessionId, sessionId),
@@ -262,5 +281,15 @@ async function readStoredVictoryAward(
   return {
     total: encounter.awarded,
     entries: events.map((event) => ({ name: event.name ?? 'the party', xp: event.xp })),
+    levelUpNames: events
+      .filter(
+        (event) =>
+          levelUpReady(event.level ?? 1, event.totalXp ?? 0) &&
+          // The button refuses a hero with two classes and a milestone campaign, so the line must
+          // not offer it.
+          parseClassLevels(event.classLevels).length <= 1 &&
+          !isMilestoneCampaign(event.rulesConfig),
+      )
+      .map((event) => event.name ?? 'the party'),
   };
 }

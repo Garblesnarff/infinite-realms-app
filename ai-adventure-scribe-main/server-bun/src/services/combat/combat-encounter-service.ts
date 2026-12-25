@@ -50,6 +50,8 @@ import {
   type CombatEncounter,
   type CombatParticipant,
 } from '../../../../db/schema/index';
+import { classLevelOf } from '../../../../shared/class-level';
+import { jackOfAllTradesBonus } from '../../../../shared/class-roll-features';
 import {
   applyMovementSpeedModifiers,
   isExplicitStoredSpeed,
@@ -290,22 +292,23 @@ export class CombatEncounterService {
           difficultyRaw = row?.difficultyLevel ?? null;
         }
         const difficulty = normalizeEncounterDifficulty(difficultyRaw);
-        if (difficulty) {
-          const before = participantsToSeat.filter((input) => !input.characterId).length;
-          participantsToSeat = expandParticipantInputs(participantsToSeat, {
+        const before = participantsToSeat.filter((input) => !input.characterId).length;
+        // Unknown difficulty still sizes: the solo cap (#2083) covers it, and for a party of
+        // two or more, seats that share a name are numbered as they are on every difficulty.
+        participantsToSeat = expandParticipantInputs(participantsToSeat, {
+          difficulty,
+          index: campaignIndex,
+          partySize: participantsToSeat.filter((input) => Boolean(input.characterId)).length,
+        });
+        const after = participantsToSeat.filter((input) => !input.characterId).length;
+        if (after !== before) {
+          logger.info({
+            msg: 'COMBAT_ENCOUNTER_SIZED',
+            sessionId,
+            encounterId: encounter.id,
             difficulty,
-            index: campaignIndex,
+            hostileCount: after,
           });
-          const after = participantsToSeat.filter((input) => !input.characterId).length;
-          if (after !== before) {
-            logger.info({
-              msg: 'COMBAT_ENCOUNTER_SIZED',
-              sessionId,
-              encounterId: encounter.id,
-              difficulty,
-              hostileCount: after,
-            });
-          }
         }
       } catch (sizingError) {
         logger.warn({
@@ -423,7 +426,14 @@ export class CombatEncounterService {
             ? // Player initiative is server-authoritative: derive it from the same joined
               // character_stats row that supplies AC and HP. The client field is intentionally
               // not a fallback because a caller can otherwise alter turn order.
-              dexterityInitiativeModifier
+              // Initiative is a Dexterity check, so Jack of All Trades counts (#2261).
+              dexterityInitiativeModifier +
+                (character
+                  ? jackOfAllTradesBonus(
+                      classLevelOf(character.character, 'Bard'),
+                      character.character.level ?? 1,
+                    )
+                  : 0)
             : (npcStats.initiativeModifier ??
                 monster?.initiativeModifier ??
                 (Number.isFinite(input.initiativeModifier)
@@ -776,6 +786,10 @@ export class CombatEncounterService {
               participant.characterId ?? participant.npcId ?? participant.name,
             ) ?? participant.maxHp,
           maxHp: participant.maxHp,
+          // Temporary hit points last until a long rest, so they come into the fight (#2261).
+          tempHp:
+            characterRows.find((row) => row.character.id === participant.characterId)?.stats
+              ?.temporaryHitPoints ?? 0,
         })),
       );
       // Ensure participants are sorted by turnOrder to match getCombatState behavior

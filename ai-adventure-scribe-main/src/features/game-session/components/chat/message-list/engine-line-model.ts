@@ -172,6 +172,15 @@ export function isEngineLine(text: string | null | undefined): boolean {
   return Boolean(trimmed) && !/\n/.test(trimmed) && ENGINE_PREFIX.test(trimmed);
 }
 
+/** A row that is one bare engine line (no cards, no combat block) is an engine row (#87). */
+export function isEngineRow(message: ChatMessage): boolean {
+  return (
+    isEngineLine(message.text) &&
+    !(Array.isArray(message.context?.engineCards) && message.context.engineCards.length > 0) &&
+    !message.context?.combatEngineBlocks
+  );
+}
+
 const PILL: Record<EngineLineOutcome, string> = {
   hit: 'Hit',
   critical: 'Critical',
@@ -188,6 +197,13 @@ const PILL: Record<EngineLineOutcome, string> = {
 };
 
 const signed = (mod: number): string => (mod < 0 ? `− ${Math.abs(mod)}` : `+ ${mod}`);
+
+const REFUSED_PAYMENT = /^Gold — Not enough gold: /;
+
+/** The engine line for a payment that the server refused (#2136). */
+export function isRefusedPaymentLine(text: string | null | undefined): boolean {
+  return isEngineLine(text) && REFUSED_PAYMENT.test((text ?? '').trim().replace(ENGINE_PREFIX, ''));
+}
 
 /** Strip the sentence down to what follows the math, joined with " · ". */
 function afterMath(rest: string): string | null {
@@ -224,6 +240,21 @@ export function parseEngineLine(line: string, options: EngineLineOptions = {}): 
       pill: PILL.refused,
       // The engine line says "was refused" in sentence case, so the verdict
       // regex never sees it. The seal still needs the word.
+      sealWord: 'REFUSED',
+    };
+  }
+
+  // #2136: the server refused a payment (`ensureGoldNotices` in story-gold.ts).
+  if (REFUSED_PAYMENT.test(sentence)) {
+    return {
+      ...base,
+      badge: '·',
+      kicker: 'no sale',
+      math: null,
+      // The prose under this line can say that the hero got the item.
+      detail: sentence.replace('Gold — ', '').replace(/\.$/, ', whatever the story says.'),
+      outcome: 'refused',
+      pill: PILL.refused,
       sealWord: 'REFUSED',
     };
   }

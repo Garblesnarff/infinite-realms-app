@@ -16,6 +16,25 @@ export const METAMAGIC_OPTION_IDS = [
 
 export type MetamagicOptionId = (typeof METAMAGIC_OPTION_IDS)[number];
 
+/**
+ * The options that the engine applies to a cast (#2261). Only these are offered in a fight, and only
+ * these cost sorcery points. The others stay on the sheet of a hero who chose them before.
+ */
+export const ENGINE_METAMAGIC_IDS = ['distant', 'empowered', 'heightened', 'quickened'] as const;
+
+export type EngineMetamagicId = (typeof ENGINE_METAMAGIC_IDS)[number];
+
+/** What each built option does, in one line, where the player chooses it. */
+export const ENGINE_METAMAGIC_LINES: Record<EngineMetamagicId, string> = {
+  distant: 'doubles the range of a spell when the target is too far',
+  empowered: 'rolls your lowest damage dice again',
+  heightened: 'one target rolls its save with disadvantage',
+  quickened: 'casts a 1-action spell as a bonus action',
+};
+
+export const isEngineMetamagic = (option: string): option is EngineMetamagicId =>
+  (ENGINE_METAMAGIC_IDS as readonly string[]).includes(option);
+
 export const isMetamagicOptionId = (value: unknown): value is MetamagicOptionId =>
   typeof value === 'string' && (METAMAGIC_OPTION_IDS as readonly string[]).includes(value);
 

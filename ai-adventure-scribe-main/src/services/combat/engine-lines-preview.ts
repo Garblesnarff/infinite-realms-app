@@ -55,20 +55,10 @@ export function replacingEngineLinesPreview(message: ChatMessage): ChatMessage {
 }
 
 /**
- * True when this notice carries the pending preview's lines: the row it becomes takes the
- * preview's place. Cards are matched as the same objects the step announced.
- *
- * TODO(#144): lines with no card are matched by text, because `use-ai-response.ts` is held by
- * open PR #2156. Replace this with an explicit turn key after #2156 merges.
+ * True when these are the pending preview's own lines: the row they become takes its place. The
+ * key is the block object the resolution step made for the turn. Text and cards are not compared,
+ * because two turns, or a turn and a notice, can say the same words.
  */
-export function carriesPreviewCards(cards: readonly unknown[] | undefined, text: string): boolean {
-  if (!current) return false;
-  const previewCards = current.blocks.flatMap((block) => block.cards ?? []);
-  if (previewCards.length) return previewCards.some((card) => cards?.includes(card));
-  // Built the same way as the notice in `use-ai-response.ts`.
-  const lines = current.blocks
-    .flatMap((block) => block.lines)
-    .filter(Boolean)
-    .join('\n\n');
-  return Boolean(lines) && text.startsWith(lines);
+export function ownsEngineLinesPreview(blocks: readonly CombatEngineBlock[] | undefined): boolean {
+  return Boolean(current && blocks && current.blocks.some((block) => blocks.includes(block)));
 }

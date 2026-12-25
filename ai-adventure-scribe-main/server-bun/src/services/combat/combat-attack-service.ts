@@ -42,7 +42,7 @@ import {
   claimTurnBonusActionAndResolve,
   claimTurnReactionAndResolve,
 } from './combat-turn-resources.js';
-import { calculateDamage, resolveCriticalHit, rollDamageDice } from './damage-calculator.js';
+import { calculateDamage, resolveCriticalHit, rollDamageFaces } from './damage-calculator.js';
 import {
   getParticipantWithStats,
   getParticipantsWithStatsBatch,
@@ -62,9 +62,21 @@ import {
   divineSmiteRefusal,
   divineSmiteRefusalText,
 } from './divine-smite-rider.js';
+import {
+  healingObstacle,
+  healingRefusal,
+  missingHitPoints,
+  rollHealingSpell,
+} from './healing-spell.js';
 import { healthConditionForCombat } from './health-condition.js';
 import { appliesHexRider, hexRiderDice } from './hex-rider.js';
 import { autoCritReason, checkHit, checkAutoCrit } from './hit-check.js';
+import {
+  distantReachFeet,
+  empoweredReroll,
+  metamagicLine,
+  metamagicRefusal,
+} from './metamagic-cast.js';
 import { markPlayerDamageProvocation } from './npc-provocation.js';
 import { resolveParticipantArmorClass } from './participant-armor-class.js';
 import { recklessAttackRefusal } from './reckless-attack-rules.js';
@@ -88,9 +100,12 @@ import {
   sneakAttackWeaponQualifies,
   splitResistedSneakTotal,
 } from './sneak-attack-rider.js';
+import { spellTurnRefusal } from './spell-turn-rule.js';
+import { markSpellThisTurn, readSpellsThisTurn } from './spell-turn-store.js';
 import { loadActiveTacticalMap } from './tactical-map-store.js';
 import { UNARMED_STRIKE } from './weapon-catalog.js';
 import { abilityModifier } from '../../../../shared/ability-modifier';
+import { POTENT_CANTRIP, hasPotentCantrip } from '../../../../shared/class-damage-features';
 import {
   greatWeaponFightingApplies,
   rerollGreatWeaponFace,
@@ -100,15 +115,21 @@ import {
   METAMAGIC_COSTS,
   METAMAGIC_OPTION_LABELS,
 } from '../../../../shared/limited-feature-counts';
-import { isMetamagicOptionId } from '../../../../shared/metamagic-options';
+import {
+  isEngineMetamagic,
+  isMetamagicOptionId,
+  type EngineMetamagicId,
+} from '../../../../shared/metamagic-options';
 import { proficiencyBonus } from '../../../../shared/proficiency-bonus';
+import { chooseSpellSlotLevel } from '../../../../shared/spell-slot-choice';
+import { weaponCriticalFrom } from '../../../../shared/weapon-critical';
 import {
   assessPlayerCombatSpell,
   isPlayerCombatBuffSpell,
+  isPlayerCombatHealingSpell,
   isPlayerCombatUtilitySpell,
   isSelfCastSpell,
   resolveCatalogSpell,
-  twinnedAllowed,
 } from '../../data/spellData.js';
 import { rollD20Pair } from '../../lib/dice.js';
 import { NotFoundError, InternalServerError, BusinessLogicError } from '../../lib/errors.js';
@@ -122,6 +143,8 @@ import { SpellSlotsService } from '../spell-slots-service.js';
 
 import type { ConcentrationCheckResult } from './concentration-service.js';
 import type { WeaponAttack, CreatureStats } from '../../../../db/schema/index';
+import type { DamageRoll } from '../../../../shared/damage-parts';
+import type { Spell } from '../../data/spellData.js';
 import type {
   AttackRollInput,
   AttackResult,
@@ -149,6 +172,35 @@ type HexAttackResult = AttackResult & {
   /** #1522: the hit split by damage type when Divine Smite added its radiant part. */
   damageParts?: Array<{ damageType: string; amount: number; source?: string; dice?: string }>;
 };
+
+/**
+ * The dice behind a hit's damage, for the player's card (#2134). The HP layer can take less than the
+ * dice said, or no less than 0. With one set of dice that note stands beside its sum. With riders it
+ * is about the whole hit, so it stands apart from each of them.
+ */
+function damageRollFields(
+  rolls: Array<DamageRoll | undefined>,
+  total: number,
+  applied = total,
+): { damageRolls?: DamageRoll[]; damageRollsNote?: string } {
+  const damageRolls = rolls.filter((roll): roll is DamageRoll => roll !== undefined);
+  // Flat damage alone (an unarmed strike) is the total itself.
+  if (!damageRolls.some((roll) => roll.faces.length > 0)) return {};
+  if (damageRolls.length > 1) {
+    const note =
+      applied < total
+        ? `Whole hit limited to ${applied}`
+        : total < 0
+          ? 'Whole hit counts as 0'
+          : undefined;
+    return { damageRolls, ...(note ? { damageRollsNote: note } : {}) };
+  }
+  if (applied >= total) return { damageRolls };
+  const [roll] = damageRolls;
+  return {
+    damageRolls: [{ ...roll, changes: [...(roll.changes ?? []), `limited to ${applied}`] }],
+  };
+}
 
 /**
  * Whether the caller supplied a real d20 face. Guards the whole player-rolled path against a
@@ -246,6 +298,9 @@ function spellDamageProfile(
   };
 }
 
+const castsAsBonusAction = (spell: Spell, metamagic?: string | null): boolean =>
+  spell.castingTime.toLowerCase().includes('bonus action') || metamagic === 'quickened';
+
 /**
  * How far a spell reaches a target, in feet. A "Self" area spell reaches as far as its area —
  * Burning Hands' 15-foot cone — because the tactical engine already chose who is inside it. Read
@@ -341,6 +396,7 @@ export async function checkTargetConcentrationAfterHit(input: {
         concentration.total,
         concentration.dc,
         !input.sessionId || (await showTargetNumbersForSession(input.sessionId)),
+        concentration.auraBonus,
       ),
     );
   }
@@ -412,19 +468,6 @@ export class CombatAttackService {
     return selected === undefined ? undefined : damageByLevel[String(selected)];
   }
 
-  private healingDice(
-    spellId: string,
-    slotLevel: number,
-  ): { die: number; count: number; fixed?: number } | null {
-    if (spellId === 'healing-word') return { die: 4, count: slotLevel };
-    if (spellId === 'cure-wounds') return { die: 8, count: slotLevel };
-    if (spellId === 'mass-healing-word') return { die: 4, count: Math.max(1, slotLevel - 2) };
-    if (spellId === 'mass-cure-wounds') return { die: 8, count: Math.max(3, slotLevel - 2) };
-    if (spellId === 'heal')
-      return { die: 1, count: 0, fixed: 70 + Math.max(0, slotLevel - 6) * 10 };
-    return null;
-  }
-
   /**
    * Check if an attack hits the target
    * Delegates to hit-check module.
@@ -463,12 +506,12 @@ export class CombatAttackService {
     targetParticipantId: string | null | undefined,
     defenses: ReturnType<typeof aggregateResistances>,
     isCritical = false,
-  ): Promise<number> {
-    if (!attackerCharacterId || !targetParticipantId) return 0;
+  ): Promise<{ damage: number; roll?: DamageRoll } | null> {
+    if (!attackerCharacterId || !targetParticipantId) return null;
     const { getConcentration } = await import('./concentration-service.js');
     const concentration = await getConcentration(attackerCharacterId);
-    if (!appliesHexRider(concentration, targetParticipantId)) return 0;
-    return calculateDamage({
+    if (!appliesHexRider(concentration, targetParticipantId)) return null;
+    const { finalDamage, roll } = calculateDamage({
       // A critical hit doubles every damage die of the hit, Hex's included (2014 crit rule).
       damageDice: hexRiderDice(isCritical),
       damageBonus: 0,
@@ -477,7 +520,8 @@ export class CombatAttackService {
       resistances: defenses.resistances,
       vulnerabilities: defenses.vulnerabilities,
       immunities: defenses.immunities,
-    }).finalDamage;
+    });
+    return { damage: finalDamage, ...(roll ? { roll: { ...roll, source: 'Hex' } } : {}) };
   }
 
   /**
@@ -501,8 +545,8 @@ export class CombatAttackService {
     tacticalMap: Awaited<ReturnType<typeof loadActiveTacticalMap>>;
     defenses: ReturnType<typeof aggregateResistances>;
     isCritical: boolean;
-    weaponCalc: { damageBeforeResistances: number };
-  }): Promise<{ damage: number; dice: string } | null> {
+    weaponCalc: { damageBeforeResistances: number; roll?: DamageRoll };
+  }): Promise<{ damage: number; dice: string; roll?: DamageRoll } | null> {
     if (!input.characterId || !sneakAttackWeaponQualifies(input.weapon)) return null;
     const dice = sneakAttackDice(await rogueLevelOf(input.characterId), input.isCritical);
     if (!dice) return null;
@@ -547,15 +591,33 @@ export class CombatAttackService {
 
     // Weapon and rider share the weapon's damage type, so resistance applies once to the total. The
     // weapon's own part was resisted alone in damageCalc; the rider's part is what the total adds.
+    const faces = rollDamageFaces(dice, false);
+    const weaponRaw = input.weaponCalc.damageBeforeResistances;
+    const riderRaw = faces.reduce((total, face) => total + face, 0);
     const split = splitResistedSneakTotal({
-      weaponRaw: input.weaponCalc.damageBeforeResistances,
-      riderRaw: rollDamageDice(dice, false),
+      weaponRaw,
+      riderRaw,
       damageType: input.weapon.damageType,
       resistances: input.defenses.resistances,
       vulnerabilities: input.defenses.vulnerabilities,
       immunities: input.defenses.immunities,
     });
-    return { damage: split.rider, dice };
+    // The card shows the halving where it happened: one time, on the sum of the two.
+    const change = input.weaponCalc.roll?.changes?.[0];
+    const changes = change && [
+      `together ${weaponRaw + riderRaw}`,
+      `${change} to ${split.weapon + split.rider}`,
+    ];
+    return {
+      damage: split.rider,
+      dice,
+      // An immune target takes none of it, so there is no sum to show.
+      ...(input.weaponCalc.roll
+        ? {
+            roll: { source: 'Sneak Attack', dice, faces, modifier: 0, ...(changes && { changes }) },
+          }
+        : {}),
+    };
   }
 
   /**
@@ -574,7 +636,13 @@ export class CombatAttackService {
     creatureType?: string | null;
     defenses: ReturnType<typeof aggregateResistances>;
   }): Promise<
-    | { applied: true; spent: UseSpellSlotResult; damage: number; diceCount: number }
+    | {
+        applied: true;
+        spent: UseSpellSlotResult;
+        damage: number;
+        diceCount: number;
+        roll?: DamageRoll;
+      }
     | { applied: false; slotLevel: number }
   > {
     let spent: UseSpellSlotResult;
@@ -605,7 +673,7 @@ export class CombatAttackService {
       throw error;
     }
     const diceCount = divineSmiteDieCount(input.slotLevel, input.creatureType, input.isCritical);
-    const damage = calculateDamage({
+    const { finalDamage: damage, roll } = calculateDamage({
       damageDice: `${diceCount}d8`,
       damageBonus: 0,
       damageType: 'radiant',
@@ -613,8 +681,14 @@ export class CombatAttackService {
       resistances: input.defenses.resistances,
       vulnerabilities: input.defenses.vulnerabilities,
       immunities: input.defenses.immunities,
-    }).finalDamage;
-    return { applied: true, spent, damage, diceCount };
+    });
+    return {
+      applied: true,
+      spent,
+      damage,
+      diceCount,
+      ...(roll ? { roll: { ...roll, source: 'Divine Smite' } } : {}),
+    };
   }
 
   /**
@@ -692,6 +766,7 @@ export class CombatAttackService {
       targetRaging,
       attackerReckless,
       targetReckless,
+      championLevel,
     ] = await Promise.all([
       getEquippedWeaponProfile(attackerData.participant, weaponId),
       getParticipantAbilityProfile(attackerData.participant),
@@ -704,6 +779,12 @@ export class CombatAttackService {
       targetData.participant.characterId ? isRaging(encounterId, targetId) : false,
       attackerCharacterId ? isRecklessOnCurrentTurn(encounterId, attackerId) : false,
       targetData.participant.characterId ? isReckless(encounterId, targetId) : false,
+      // Lazy, like the concentration service: unit tests that mock the database never load it.
+      attackerCharacterId
+        ? import('../character/subclass-level.js').then(({ subclassLevelOf }) =>
+            subclassLevelOf(attackerCharacterId, 'Fighter', 'Champion'),
+          )
+        : 0,
     ]);
     // #1638: Rage's damage follows the attacker's Barbarian level (+2, +3 at 9, +4 at 16; #1654).
     const ragingDamageBonus =
@@ -793,6 +874,7 @@ export class CombatAttackService {
       fightingStyles: attackerProfile.fightingStyles,
       targetRaging,
       attackerRaging,
+      criticalFrom: weaponCriticalFrom(championLevel),
     };
   }
 
@@ -843,7 +925,11 @@ export class CombatAttackService {
     {
       rules,
       attackerData,
-    }: Pick<Awaited<ReturnType<CombatAttackService['prepareAttack']>>, 'rules' | 'attackerData'>,
+      criticalFrom,
+    }: Pick<
+      Awaited<ReturnType<CombatAttackService['prepareAttack']>>,
+      'rules' | 'attackerData' | 'criticalFrom'
+    >,
   ) {
     // The player's own die when they rolled one, and only then. `rollD20Pair` already applied
     // advantage when it rolled; a provided die was rolled in the popup, which was told the
@@ -874,6 +960,7 @@ export class CombatAttackService {
       advantage: rules.advantage,
       disadvantage: rules.disadvantage,
       blessDie,
+      criticalFrom,
     });
 
     return { attackRoll, autoRolled, bothDice, blessDie, hitCheck };
@@ -906,6 +993,7 @@ export class CombatAttackService {
       fightingStyles,
       targetRaging,
       attackerRaging,
+      criticalFrom,
     } = await this.prepareAttack(encounterId, input, userId);
 
     const weaponInUse = weaponAtDistance(weapon, geometry?.distanceFeet);
@@ -1021,7 +1109,7 @@ export class CombatAttackService {
       };
       const { attackRoll, autoRolled, bothDice, blessDie, hitCheck } = await this.rollWeaponAttack(
         input,
-        { rules, attackerData },
+        { rules, attackerData, criticalFrom },
       );
       const targetAC = rules.targetAc;
       const characterId = attackerData.participant.characterId;
@@ -1162,7 +1250,7 @@ export class CombatAttackService {
       );
       const isCrit = hitCheck.isCritical || autoCrit;
       // When the die is not a natural 20 the line says what made the hit critical (#2640).
-      const critReason = autoCritReason(targetConditions, attackRoll, isCrit);
+      const critReason = autoCritReason(targetConditions, attackRoll, autoCrit);
 
       // Aggregate resistances using the extracted module; Rage adds its three types (#1638).
       const defenses = withRageResistances(
@@ -1211,12 +1299,13 @@ export class CombatAttackService {
           : 0;
 
       // #754: Hex adds 1d6 necrotic to a hit on its cursed target, resisted separately.
-      const hexDamage = await this.hexRiderDamage(
+      const hex = await this.hexRiderDamage(
         attackerData.participant.characterId,
         targetId,
         defenses,
         isCrit,
       );
+      const hexDamage = hex?.damage ?? 0;
       // #1362: Divine Smite on this hit. The slot is spent before any HP write, so a refusal
       // (no slot of that level) throws here with nothing applied.
       const smite =
@@ -1342,6 +1431,21 @@ export class CombatAttackService {
           totalAttackRoll: hitCheck.totalAttackRoll,
           damage: damageCalc.baseDamage,
           damageType: weapon.damageType as DamageType,
+          ...damageRollFields(
+            [
+              damageCalc.roll && {
+                ...damageCalc.roll,
+                ...(unarmed ? { source: weapon.name } : {}),
+                // Sneak Attack's entry says what was done to the sum of the two.
+                ...(sneak?.roll ? { changes: undefined } : {}),
+              },
+              sneak?.roll,
+              hex?.roll,
+              smiteApplied?.roll,
+            ],
+            totalDamage,
+            appliedDamage,
+          ),
           damageBeforeResistances: damageCalc.damageBeforeResistances,
           effectiveResistance: damageCalc.effectiveResistance,
           effectiveVulnerability: damageCalc.effectiveVulnerability,
@@ -1392,6 +1496,9 @@ export class CombatAttackService {
           ...deathSaveFailureFields(hpResult, targetParticipant.participantType),
           ...(autoCritOnDowned ? { autoCritOnDowned: true } : {}),
           ...(critReason ? { autoCritReason: critReason } : {}),
+          ...(hitCheck.isCritical && !hitCheck.isNaturalTwenty && !critReason
+            ? { criticalBy: 'Champion' as const }
+            : {}),
           targetCondition: healthConditionForCombat(
             hpResult.newCurrentHp,
             targetParticipant.maxHp,
@@ -1405,6 +1512,7 @@ export class CombatAttackService {
           round: attackRound,
           ...(concentration ? { concentration } : {}),
           ...(transcriptLines.length ? { transcriptLines } : {}),
+          ...(hpResult.darkOnesBlessingLine ? { featureLine: hpResult.darkOnesBlessingLine } : {}),
         };
         await markResolvedBarbarianAttack();
         await markLightAttackAction();
@@ -1458,7 +1566,10 @@ export class CombatAttackService {
    */
   private async prepareSpellCast(
     encounterId: string,
-    input: Pick<SpellAttackInput, 'casterId' | 'targetIds' | 'spellId' | 'spellName' | 'slotLevel'>,
+    input: Pick<
+      SpellAttackInput,
+      'casterId' | 'targetIds' | 'spellId' | 'spellName' | 'slotLevel' | 'metamagic'
+    >,
     userId: string,
   ) {
     const { casterId, targetIds, spellId, spellName } = input;
@@ -1512,6 +1623,22 @@ export class CombatAttackService {
       );
       if (available.length === 1) slotLevel = available[0].spellLevel;
     }
+    // #2271: a healing spell with no slot named spends the lowest one that can pay for it.
+    if (
+      knownSpell &&
+      isPlayerCombatHealingSpell(knownSpell) &&
+      slotLevel == null &&
+      casterData.participant.characterId
+    ) {
+      const { slots } = await SpellSlotsService.getCharacterSpellSlots(
+        casterData.participant.characterId,
+        userId,
+      );
+      slotLevel =
+        chooseSpellSlotLevel(knownSpell.level, {
+          remaining: new Map(slots.map((slot) => [slot.spellLevel, slot.remainingSlots])),
+        }) ?? knownSpell.level;
+    }
     const verdict = assessPlayerCombatSpell(spellId, spellName, slotLevel);
     if (!verdict.castable) {
       throw new BusinessLogicError(verdict.message, {
@@ -1520,12 +1647,48 @@ export class CombatAttackService {
       });
     }
     const { spell } = verdict;
+    if (casterData.participant.characterId) {
+      const why = spellTurnRefusal(
+        spell,
+        castsAsBonusAction(spell, input.metamagic),
+        await readSpellsThisTurn(encounterId, casterId),
+      );
+      if (why) {
+        throw new BusinessLogicError(`Spell refused: ${spell.name}: ${why}`, {
+          reason: 'bonus_action_spell_rule',
+          spell: spell.name,
+        });
+      }
+    }
     // #902: a self cast (Detect Magic and its kin) has exactly one target — the caster —
     // whatever the declaration named. Clamped here, where the proposal and the resolution
     // both read their targets, so neither can aim a Self-range spell at anyone else.
-    const effectiveTargetIds = isSelfCastSpell(spell) ? [casterId] : targetIds;
+    const effectiveTargetIds = isSelfCastSpell(spell)
+      ? [casterId]
+      : isPlayerCombatHealingSpell(spell)
+        ? [...new Set(targetIds)]
+        : targetIds;
+    if (isPlayerCombatHealingSpell(spell)) {
+      const refusal = healingRefusal(
+        spell,
+        effectiveTargetIds.map((targetId) => {
+          const target = allParticipantDataMap.get(targetId);
+          if (!target) throw new NotFoundError('Target participant', targetId);
+          return target.participant;
+        }),
+      );
+      if (refusal) {
+        throw new BusinessLogicError(`Spell refused: ${spell.name}: ${refusal.why}`, {
+          reason: refusal.reason,
+          spell: spell.name,
+        });
+      }
+    }
     const tacticalMap = await loadActiveTacticalMap(casterData.participant.encounter.sessionId);
-    const spellRange = spellReachFeet(spell);
+    const statedReach = spellReachFeet(spell);
+    const spellRange =
+      input.metamagic === 'distant' ? distantReachFeet(spell.range, statedReach) : statedReach;
+    const distancesFeet: number[] = [];
     const casterConditions = await getActiveConditionNames(casterId);
     const spellRules = new Map<string, ReturnType<typeof resolveAttackRules>>();
     // #1651: a hidden caster's attack spell gets the unseen-attacker advantage; a save-only spell
@@ -1536,9 +1699,20 @@ export class CombatAttackService {
       string,
       { seated: number; effective: number; cover: 0 | 1 | 2 | 3 | null }
     >();
+    // #2271: a healing spell for a group passes over a creature it cannot help, and heals the others.
+    const isGroupHeal = isPlayerCombatHealingSpell(spell) && (spell.healingTargets ?? 1) > 1;
+    const passedOver = new Map<string, string>();
     for (const targetId of effectiveTargetIds) {
       const targetData = allParticipantDataMap.get(targetId);
       if (!targetData) throw new NotFoundError('Target participant', targetId);
+      const obstacle = isGroupHeal && healingObstacle(spell, targetData.participant);
+      if (obstacle) {
+        passedOver.set(
+          targetId,
+          obstacle.reason === 'heal_target_dead' ? 'dead' : 'undead or a construct',
+        );
+        continue;
+      }
       const targetConditions = await getActiveConditionNames(targetId);
       const targetAc = resolveParticipantArmorClass(targetData.participant.armorClass, {
         participantId: targetData.participant.id,
@@ -1554,6 +1728,7 @@ export class CombatAttackService {
               cover: getCover(tacticalMap, casterId, targetId),
             }
           : undefined;
+      if (geometry) distancesFeet.push(geometry.distanceFeet);
       const rules = resolveAttackRules({
         strength: casterProfile.scores.str ?? 10,
         dexterity: casterProfile.scores.dex ?? 10,
@@ -1579,6 +1754,13 @@ export class CombatAttackService {
           !!targetData.participant.characterId &&
           (await isReckless(encounterId, targetId)),
       });
+      if (!rules.legal && isGroupHeal && passedOver.size + 1 < effectiveTargetIds.length) {
+        passedOver.set(
+          targetId,
+          rules.refusal === 'out_of_range' ? 'out of reach' : 'out of sight',
+        );
+        continue;
+      }
       if (!rules.legal) {
         const targetName = targetData.participant.name ?? 'the target';
         const why =
@@ -1600,6 +1782,18 @@ export class CombatAttackService {
         cover: geometry?.cover ?? null,
       });
     }
+    if (
+      passedOver.size &&
+      effectiveTargetIds.every((targetId) => {
+        const target = allParticipantDataMap.get(targetId)?.participant;
+        return passedOver.has(targetId) || missingHitPoints(target) === 0;
+      })
+    ) {
+      throw new BusinessLogicError(
+        `Spell refused: ${spell.name}: nobody that it reaches is hurt — move closer and cast it again`,
+        { reason: 'heal_target_full', spell: spell.name },
+      );
+    }
     const spellAbility = this.spellcastingAbility(casterProfile.className);
     const spellModifier = this.abilityModifier(casterProfile.scores[spellAbility]);
     const spellAttackBonus = spellModifier + proficiencyBonus(casterProfile.level);
@@ -1607,6 +1801,7 @@ export class CombatAttackService {
       spell,
       slotLevel,
       targetIds: effectiveTargetIds,
+      passedOver,
       casterData,
       casterProfile,
       allParticipantDataMap,
@@ -1615,7 +1810,71 @@ export class CombatAttackService {
       spellModifier,
       spellAttackBonus,
       casterHidden,
+      statedReach,
+      spellRange,
+      distancesFeet,
     };
+  }
+
+  /**
+   * #1233: the Metamagic option on this cast, or null. Checked against the rules, the hero's stored
+   * list and the points before anything is claimed or spent. The proposal asks too, so the player
+   * hears a refusal before the roll and not after it.
+   */
+  private async metamagicForCast(
+    prepared: Awaited<ReturnType<CombatAttackService['prepareSpellCast']>>,
+    input: Pick<SpellAttackInput, 'metamagic'>,
+    userId: string,
+  ): Promise<{ option: EngineMetamagicId; cost: number } | null> {
+    const option = input.metamagic;
+    if (!option) return null;
+    const { spell, casterData, casterProfile, slotLevel, distancesFeet, statedReach } = prepared;
+    if (isMetamagicOptionId(option) && !isEngineMetamagic(option)) {
+      throw new BusinessLogicError(
+        `Spell refused: ${METAMAGIC_OPTION_LABELS[option]} is not in the game yet`,
+        { reason: 'metamagic_not_in_game', spell: spell.name, option },
+      );
+    }
+    const characterId = casterData.participant.characterId;
+    const known = characterId ? await metamagicOptionsLedger(characterId) : [];
+    if (!isEngineMetamagic(option) || !known.includes(option)) {
+      throw new BusinessLogicError(
+        `Spell refused: ${spell.name} cannot use ${option}, which this Sorcerer does not know`,
+        { reason: 'metamagic_not_known', spell: spell.name, option },
+      );
+    }
+    const refusal = metamagicRefusal({
+      option,
+      spell,
+      rollsDamage: Boolean(
+        spell.damageType &&
+        this.damageDiceForLevel(
+          spell.damageByLevel,
+          spell.level,
+          slotLevel ?? undefined,
+          casterProfile.level,
+        ),
+      ),
+      reachFeet: statedReach,
+      distancesFeet,
+    });
+    if (refusal) {
+      throw new BusinessLogicError(`Spell refused: ${refusal.why}`, {
+        reason: refusal.reason,
+        spell: spell.name,
+      });
+    }
+    const cost = METAMAGIC_COSTS[option];
+    const pool = characterId
+      ? await sorceryPointsLedger({ characterId, userId, className: 'Sorcerer' })
+      : null;
+    if (!pool || pool.remaining < cost) {
+      throw new BusinessLogicError(
+        `Spell refused: ${METAMAGIC_OPTION_LABELS[option]} costs ${cost} sorcery point${cost === 1 ? '' : 's'}, and this Sorcerer has ${pool?.remaining ?? 0}`,
+        { reason: 'metamagic_not_enough_points', cost },
+      );
+    }
+    return { option, cost };
   }
 
   /**
@@ -1642,10 +1901,10 @@ export class CombatAttackService {
     advantageSources: string[];
     disadvantageSources: string[];
   }> {
-    const { spell, spellRules, seatedAcByTarget, spellAttackBonus, casterData } =
-      await this.prepareSpellCast(encounterId, input, userId);
-    const bonusAction =
-      spell.castingTime.toLowerCase().includes('bonus action') || input.metamagic === 'quickened';
+    const prepared = await this.prepareSpellCast(encounterId, input, userId);
+    const { spell, spellRules, seatedAcByTarget, spellAttackBonus, casterData } = prepared;
+    await this.metamagicForCast(prepared, input, userId);
+    const bonusAction = castsAsBonusAction(spell, input.metamagic);
     const participant = casterData.participant as typeof casterData.participant & {
       actionUsed?: boolean;
       bonusActionUsed?: boolean;
@@ -1705,9 +1964,11 @@ export class CombatAttackService {
       }
     }
     const { casterId, expectedVersion, d20, d20Rolls } = input;
+    const prepared = await this.prepareSpellCast(encounterId, input, userId);
     const {
       spell,
       targetIds,
+      passedOver,
       casterData,
       casterProfile,
       allParticipantDataMap,
@@ -1717,7 +1978,7 @@ export class CombatAttackService {
       spellAttackBonus,
       slotLevel,
       casterHidden,
-    } = await this.prepareSpellCast(encounterId, input, userId);
+    } = prepared;
     if (spell.id === 'mage-armor') {
       const targetCharacterId = allParticipantDataMap.get(targetIds[0] ?? '')?.participant
         .characterId;
@@ -1763,61 +2024,8 @@ export class CombatAttackService {
         );
       }
     }
-    // #1233: Metamagic on this cast. The option is checked against the stored list and the pool
-    // before the claim, so a refusal spends nothing. Quickened needs a 1-action spell and makes
-    // the cast a bonus action; Twinned needs a single target and costs the spell level.
-    const metamagicOption = input.metamagic ?? null;
-    let metamagicCost = 0;
-    if (metamagicOption) {
-      const metamagicCharacterId = casterData.participant.characterId;
-      const known = metamagicCharacterId ? await metamagicOptionsLedger(metamagicCharacterId) : [];
-      if (!isMetamagicOptionId(metamagicOption) || !known.includes(metamagicOption)) {
-        throw new BusinessLogicError(
-          `Spell refused: ${spell.name} cannot use ${metamagicOption}, which this Sorcerer does not know`,
-          { reason: 'metamagic_not_known', spell: spell.name, option: metamagicOption },
-        );
-      }
-      if (metamagicOption === 'quickened' && !/^1 action\b/i.test(spell.castingTime.trim())) {
-        throw new BusinessLogicError(
-          `Spell refused: Quickened Spell needs a spell with a 1-action casting time, and ${spell.name} does not have one`,
-          { reason: 'metamagic_quickened_casting_time', spell: spell.name },
-        );
-      }
-      if (metamagicOption === 'twinned') {
-        // #1233 (strategist FIX): the spell itself must target one creature. An area spell, a
-        // multi-target spell or a Self spell is refused whatever the target count was.
-        if (!twinnedAllowed(spell)) {
-          throw new BusinessLogicError(
-            `Spell refused: Twinned Spell cannot apply to ${spell.name}, which can hit more than one creature or covers an area`,
-            { reason: 'metamagic_twinned_not_single_target_spell', spell: spell.name },
-          );
-        }
-        if (targetIds.length !== 1) {
-          throw new BusinessLogicError(
-            `Spell refused: Twinned Spell needs exactly one target for ${spell.name}`,
-            { reason: 'metamagic_twinned_single_target', targetCount: targetIds.length },
-          );
-        }
-        metamagicCost = Math.max(1, spell.level);
-      } else {
-        metamagicCost = METAMAGIC_COSTS[metamagicOption];
-      }
-      const pool = casterData.participant.characterId
-        ? await sorceryPointsLedger({
-            characterId: casterData.participant.characterId,
-            userId,
-            className: 'Sorcerer',
-          })
-        : null;
-      if (!pool || pool.remaining < metamagicCost) {
-        throw new BusinessLogicError(
-          `Spell refused: ${METAMAGIC_OPTION_LABELS[metamagicOption]} costs ${metamagicCost} sorcery point${metamagicCost === 1 ? '' : 's'}, and this Sorcerer has ${pool?.remaining ?? 0}`,
-          { reason: 'metamagic_not_enough_points', cost: metamagicCost },
-        );
-      }
-    }
-    const usesBonusAction =
-      spell.castingTime.toLowerCase().includes('bonus action') || metamagicOption === 'quickened';
+    const metamagic = await this.metamagicForCast(prepared, input, userId);
+    const usesBonusAction = castsAsBonusAction(spell, metamagic?.option);
     // Same release-on-throw wrapper as resolveAttack. It matters more here: the
     // claim is made once and then damage is applied to every target in turn, so
     // a throw on target three would otherwise strand the caster after two
@@ -1825,6 +2033,28 @@ export class CombatAttackService {
     const claimAndResolve = usesBonusAction
       ? claimTurnBonusActionAndResolve
       : claimTurnActionAndResolve;
+    const spendPoints = ({ option, cost }: NonNullable<typeof metamagic>) =>
+      spendMetamagicPoints({
+        characterId: casterData.participant.characterId,
+        userId,
+        featureName: METAMAGIC_OPTION_LABELS[option],
+        cost,
+      });
+    // Heightened Spell acts on one target. Of several, the engine takes the one with the most HP.
+    const currentHpOf = (id: string): number =>
+      allParticipantDataMap.get(id)?.participant.status?.currentHp ?? 0;
+    const heightenedTargetId =
+      metamagic?.option === 'heightened'
+        ? targetIds.reduce((most, id) => (currentHpOf(id) > currentHpOf(most) ? id : most))
+        : null;
+    const empoweredDice = {
+      left: Math.max(1, this.abilityModifier(casterProfile.scores.cha)),
+      rerolled: 0,
+    };
+    const empowered =
+      metamagic?.option === 'empowered'
+        ? { adjustDamageDice: empoweredReroll(empoweredDice, rollDie) }
+        : {};
     // #1287: the slot this cast spent, kept so a cast that throws after the spend can give it back.
     let spentSlot: UseSpellSlotResult | null = null;
     // #1287: set before any target is touched. Damage and state writes commit per target, so a
@@ -1853,26 +2083,31 @@ export class CombatAttackService {
         slotLevel ?? undefined,
         casterProfile.level,
       );
+      // Lazy, as in prepareAttack: unit tests that mock the database never load it.
+      const cantripCasterId =
+        spell.level === 0 && spell.saveAbility ? casterData.participant.characterId : null;
+      const potentCantrip =
+        !!cantripCasterId &&
+        hasPotentCantrip(
+          await import('../character/subclass-level.js').then(({ subclassLevelOf }) =>
+            subclassLevelOf(cantripCasterId, 'Wizard', 'School of Evocation'),
+          ),
+        );
       const damageType = spell.damageType as DamageType | undefined;
       const effectiveSlotLevel = Math.max(spell.level, slotLevel || spell.level);
       const damageProfile = spellDamageProfile(spell.id, rawDamageDice, effectiveSlotLevel);
-      const healing = this.healingDice(spell.id, effectiveSlotLevel);
 
       const results: AttackResult[] = [];
 
       // #1233: the points are spent after the slot and before the cast commits. A refusal here
       // throws before commit, so the slot spent above is given back.
-      if (metamagicOption && casterData.participant.characterId) {
-        const spentPoints = await spendMetamagicPoints({
-          characterId: casterData.participant.characterId,
-          userId,
-          featureName: METAMAGIC_OPTION_LABELS[metamagicOption],
-          cost: metamagicCost,
-        });
+      // Empowered Spell pays after the damage roll, and only when a die is rolled again.
+      if (metamagic && metamagic.option !== 'empowered') {
+        const spentPoints = await spendPoints(metamagic);
         if (!spentPoints.ok) {
           throw new BusinessLogicError(spentPoints.reason, {
             reason: 'metamagic_not_enough_points',
-            cost: metamagicCost,
+            cost: metamagic.cost,
           });
         }
       }
@@ -1898,17 +2133,30 @@ export class CombatAttackService {
 
         const { participant: targetParticipant, stats: targetStats } = targetData;
 
-        if (healing) {
-          const rolledHealing =
-            healing.fixed ??
-            Array.from(
-              { length: healing.count },
-              () => Math.floor(Math.random() * healing.die) + 1,
-            ).reduce((total, roll) => total + roll, 0) + spellModifier;
+        const whyNothing = passedOver.get(targetId);
+        if (whyNothing) {
+          return {
+            hit: false,
+            targetAC: 0,
+            totalAttackRoll: 0,
+            finalDamage: 0,
+            effectiveResistance: false,
+            effectiveVulnerability: false,
+            effectiveImmunity: false,
+            isCritical: false,
+            isNaturalOne: false,
+            isNaturalTwenty: false,
+            spellName: spell.name,
+            healing: { passedOver: whyNothing },
+          };
+        }
+
+        if (isPlayerCombatHealingSpell(spell)) {
+          const roll = rollHealingSpell(spell, effectiveSlotLevel, spellModifier);
           const hpResult = await CombatHPService.healDamage(
             targetId,
             encounterId,
-            Math.max(1, rolledHealing),
+            roll.total,
             spell.name,
             userId,
           );
@@ -1918,7 +2166,7 @@ export class CombatAttackService {
             totalAttackRoll: 0,
             finalDamage: 0,
             targetNewHp: hpResult.newCurrentHp,
-            targetIsConscious: true,
+            targetIsConscious: hpResult.isConscious,
             targetIsDead: false,
             effectiveResistance: false,
             effectiveVulnerability: false,
@@ -1926,6 +2174,14 @@ export class CombatAttackService {
             isCritical: false,
             isNaturalOne: false,
             isNaturalTwenty: false,
+            spellName: spell.name,
+            healing: {
+              dice: roll.dice,
+              modifier: roll.modifier,
+              rolled: roll.total,
+              restored: hpResult.healingApplied,
+              ...(hpResult.wasRevived ? { woke: true } : {}),
+            },
           };
         }
 
@@ -2058,6 +2314,7 @@ export class CombatAttackService {
           }
           const damageCalc = calculateDamage({
             ...damageProfile,
+            ...empowered,
             damageType,
             isCritical: false,
             resistances: defenses.resistances,
@@ -2085,6 +2342,7 @@ export class CombatAttackService {
               totalAttackRoll: 0,
               damage: damageCalc.baseDamage,
               damageType,
+              ...damageRollFields([damageCalc.roll], damageCalc.finalDamage, hpResult.damageDealt),
               damageBeforeResistances: damageCalc.damageBeforeResistances,
               effectiveResistance: damageCalc.effectiveResistance,
               effectiveVulnerability: damageCalc.effectiveVulnerability,
@@ -2129,6 +2387,9 @@ export class CombatAttackService {
               ...attackResult,
               ...(concentration ? { concentration } : {}),
               ...(transcriptLines.length ? { transcriptLines } : {}),
+              ...(hpResult.darkOnesBlessingLine
+                ? { featureLine: hpResult.darkOnesBlessingLine }
+                : {}),
             };
           } catch (error) {
             logger.error({ msg: 'Failed to apply Magic Missile damage to HP', error });
@@ -2197,6 +2458,7 @@ export class CombatAttackService {
 
             const damageCalc = calculateDamage({
               ...damageProfile,
+              ...empowered,
               damageType,
               isCritical: spellIsCrit,
               resistances: defenses.resistances,
@@ -2205,12 +2467,13 @@ export class CombatAttackService {
             });
 
             // #754: Hex adds 1d6 necrotic to a spell-attack hit on its cursed target.
-            const hexDamage = await this.hexRiderDamage(
+            const hex = await this.hexRiderDamage(
               casterData.participant.characterId,
               targetId,
               defenses,
               spellIsCrit,
             );
+            const hexDamage = hex?.damage ?? 0;
             const totalDamage = damageCalc.finalDamage + hexDamage;
 
             // Apply damage to target HP
@@ -2247,6 +2510,11 @@ export class CombatAttackService {
                 totalAttackRoll: hitCheckResult.totalAttackRoll,
                 damage: damageCalc.baseDamage,
                 damageType,
+                ...damageRollFields(
+                  [damageCalc.roll, hex?.roll],
+                  totalDamage,
+                  hpResult.damageDealt,
+                ),
                 damageBeforeResistances: damageCalc.damageBeforeResistances,
                 effectiveResistance: damageCalc.effectiveResistance,
                 effectiveVulnerability: damageCalc.effectiveVulnerability,
@@ -2293,6 +2561,9 @@ export class CombatAttackService {
                 ...attackResult,
                 ...(concentration ? { concentration } : {}),
                 ...(transcriptLines.length ? { transcriptLines } : {}),
+                ...(hpResult.darkOnesBlessingLine
+                  ? { featureLine: hpResult.darkOnesBlessingLine }
+                  : {}),
               };
             } catch (error) {
               logger.error({ msg: 'Failed to apply spell attack damage to HP', error });
@@ -2323,21 +2594,37 @@ export class CombatAttackService {
           const proficient =
             targetProfile.savingThrowProficiencies.includes(ability) ||
             targetProfile.savingThrowProficiencies.includes(namedAbility);
+          const saveFeatures = targetParticipant.characterId
+            ? // Lazy, as in prepareAttack: unit tests that mock the database never load it.
+              await import('./hero-save-features.js').then(({ heroSaveFeatures }) =>
+                heroSaveFeatures(encounterId, targetId, ability),
+              )
+            : { bonus: 0, advantage: false };
           const saveBonus =
-            explicitBonus ??
-            this.abilityModifier(targetProfile.scores[ability]) +
-              (proficient ? proficiencyBonus(targetProfile.level) : 0);
+            (explicitBonus ??
+              this.abilityModifier(targetProfile.scores[ability]) +
+                (proficient ? proficiencyBonus(targetProfile.level) : 0)) + saveFeatures.bonus;
           // #902: the saving creature adds Bless's 1d4 when a live Bless covers it.
           const saveBlessDie = await this.blessDieFor(targetParticipant);
           const saveRoll =
-            (await rollCombatSavingThrow(encounterId, targetId, ability)) +
+            (await rollCombatSavingThrow(
+              encounterId,
+              targetId,
+              ability,
+              targetId === heightenedTargetId,
+              saveFeatures.advantage,
+            )) +
             saveBonus +
             saveBlessDie;
           const savedSuccessfully = saveRoll >= saveDC;
 
+          const halfOnSave = spell.saveSuccess === 'half' || potentCantrip;
+
           if (damageProfile && damageType) {
             const damageCalc = calculateDamage({
               ...damageProfile,
+              // A save that leaves no damage leaves nothing to roll again, and no point to pay.
+              ...(savedSuccessfully && !halfOnSave ? {} : empowered),
               damageType,
               isCritical: false, // Spells with saves don't crit
               resistances: defenses.resistances,
@@ -2347,7 +2634,7 @@ export class CombatAttackService {
 
             // Half damage on successful save
             const finalDamage = savedSuccessfully
-              ? spell.saveSuccess === 'half'
+              ? halfOnSave
                 ? Math.floor(damageCalc.finalDamage / 2)
                 : 0
               : damageCalc.finalDamage;
@@ -2378,6 +2665,21 @@ export class CombatAttackService {
                 totalAttackRoll: saveRoll ?? 0,
                 damage: damageCalc.baseDamage,
                 damageType,
+                // A save that stops all the damage leaves no dice to add up.
+                ...(finalDamage > 0 && damageCalc.roll
+                  ? damageRollFields(
+                      [
+                        savedSuccessfully
+                          ? {
+                              ...damageCalc.roll,
+                              changes: [...(damageCalc.roll.changes ?? []), 'halved by the save'],
+                            }
+                          : damageCalc.roll,
+                      ],
+                      finalDamage,
+                      hpResult.damageDealt,
+                    )
+                  : {}),
                 damageBeforeResistances: damageCalc.damageBeforeResistances,
                 effectiveResistance: damageCalc.effectiveResistance,
                 effectiveVulnerability: damageCalc.effectiveVulnerability,
@@ -2400,6 +2702,7 @@ export class CombatAttackService {
                 saveAbility: namedAbility,
                 saveRoll,
                 ...(saveBlessDie > 0 ? { blessDie: saveBlessDie } : {}),
+                ...(saveFeatures.words ? { saveFeatures: saveFeatures.words } : {}),
                 saveDC,
                 saved: savedSuccessfully,
               };
@@ -2422,10 +2725,17 @@ export class CombatAttackService {
               if (hpResult.relentlessEnduranceLine)
                 transcriptLines.push(hpResult.relentlessEnduranceLine);
               transcriptLines.push(...concentrationLines);
+              const featureLine = [
+                ...(potentCantrip && savedSuccessfully && finalDamage > 0
+                  ? [`Half damage on a save (${POTENT_CANTRIP}).`]
+                  : []),
+                ...(hpResult.darkOnesBlessingLine ? [hpResult.darkOnesBlessingLine] : []),
+              ].join(' ');
               return {
                 ...saveResult,
                 ...(concentration ? { concentration } : {}),
                 ...(transcriptLines.length ? { transcriptLines } : {}),
+                ...(featureLine ? { featureLine } : {}),
               };
             } catch (error) {
               logger.error({ msg: 'Failed to apply spell save damage to HP', error });
@@ -2445,6 +2755,20 @@ export class CombatAttackService {
       resolutionResults.forEach((res) => {
         if (res) results.push(res);
       });
+      if (metamagic?.option === 'empowered' && empoweredDice.rerolled > 0) {
+        // The damage is already dealt, so a spend that fails here is a race and only gets logged.
+        const spentPoints = await spendPoints(metamagic);
+        if (!spentPoints.ok) logger.warn({ msg: 'COMBAT_EMPOWERED_SPEND_FAILED', casterId });
+      }
+      if (metamagic && results[0]) {
+        results[0].metamagicLine = metamagicLine(metamagic.option, {
+          reachFeet: prepared.spellRange,
+          heightenedTarget: heightenedTargetId
+            ? (allParticipantDataMap.get(heightenedTargetId)?.participant.name ?? 'the target')
+            : '',
+          rerolledDice: empoweredDice.rerolled,
+        });
+      }
 
       return { results };
     }).catch(async (error: unknown) => {
@@ -2464,6 +2788,9 @@ export class CombatAttackService {
       }
       throw error;
     });
+    if (casterData.participant.characterId) {
+      await markSpellThisTurn(encounterId, casterId, spell, usesBonusAction);
+    }
     // #709: a successfully cast concentration spell starts concentration (2014).
     // Hex tracks one cursed creature, while Bless tracks its recipients.
     await maybeStartConcentrationOnCast(

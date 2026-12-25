@@ -249,6 +249,11 @@ build_replay_list() {
         # Data only (#2083): updates starter_character_templates rows, so it needs the table (20251210
         # backfill), the spells and subclass columns, and every premade seed. Pinned after them.
         0049_premade_levels_2083.sql) echo "20261204_000000	$f"; continue;;
+        # Data only (#2083), after 0049 and the Academy premade fixes (20261117): same rows.
+        0050_premade_levels_academy_jersey_2083.sql) echo "20261205_000000	$f"; continue;;
+        # Creates character_level_choices (#2232) and fills it from characters.origin (20261126) and
+        # character_features; pinned after them.
+        0051_character_level_choices.sql) echo "20261206_000000	$f"; continue;;
         # Deliberate no-op snapshot re-baseline; safe anywhere, pinned last.
         0004_schema_baseline.sql) echo "99999999_999999	$f"; continue;;
       esac

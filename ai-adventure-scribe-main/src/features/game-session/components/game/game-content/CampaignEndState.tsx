@@ -147,7 +147,7 @@ function Stat({
   if (value === null || value === undefined) return null;
   return (
     <div className="min-w-0 px-3 py-2.5 text-left">
-      <dt className="ir-end-muted text-[13px] text-white/65">{label}</dt>
+      <dt className="ir-end-muted text-[13px] text-white/65 max-[700px]:text-sm">{label}</dt>
       <dd className="ir-display ir-end-title mt-0.5 text-xl font-bold tabular-nums text-foreground">
         {value}
       </dd>
@@ -261,7 +261,7 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
         <div className="mx-auto box-border w-full max-w-[640px] px-4 pb-6 pt-7 md:px-0 md:pt-[72px]">
           <header className="flex flex-col items-center text-center">
             <p
-              className="ir-display ir-end-kicker text-xs font-bold uppercase tracking-[0.2em] text-infinite-gold"
+              className="ir-display ir-end-kicker text-xs font-bold uppercase tracking-[0.2em] text-infinite-gold max-[700px]:text-sm"
               hidden={!title}
             >
               {title}
@@ -303,7 +303,7 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
             <section aria-labelledby="how-they-fell" className="mt-[26px] text-left">
               <h2
                 id="how-they-fell"
-                className="ir-display ir-end-kicker mb-2.5 text-xs font-bold tracking-[0.16em] text-infinite-gold"
+                className="ir-display ir-end-kicker mb-2.5 text-xs font-bold tracking-[0.16em] text-infinite-gold max-[700px]:text-sm"
               >
                 HOW THEY FELL
               </h2>
@@ -343,7 +343,7 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
             <section aria-labelledby="run-summary" className="mt-[22px] text-left">
               <h2
                 id="run-summary"
-                className="ir-display ir-end-kicker mb-2 text-xs font-bold tracking-[0.16em] text-infinite-gold"
+                className="ir-display ir-end-kicker mb-2 text-xs font-bold tracking-[0.16em] text-infinite-gold max-[700px]:text-sm"
               >
                 ADVENTURE SUMMARY
               </h2>
@@ -355,7 +355,9 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
               </dl>
               {runSummary.fatalRoll && (
                 <div className="ir-end-card mt-2 flex min-w-0 items-baseline gap-3 rounded-[10px] border border-white/10 bg-black/20 px-3 py-2.5">
-                  <span className="ir-end-muted shrink-0 text-[13px] text-white/65">Last roll</span>
+                  <span className="ir-end-muted shrink-0 text-[13px] text-white/65 max-[700px]:text-sm">
+                    Last roll
+                  </span>
                   <b className="ir-display ir-end-title min-w-0 break-words text-xl text-foreground">
                     {runSummary.fatalRoll}
                   </b>

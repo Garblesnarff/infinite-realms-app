@@ -20,10 +20,19 @@ import {
   SKILL_ALIASES,
   type AbilityName,
 } from '@/utils/character/basic-modifiers';
+import { jackOfAllTradesOf, ownAuraOfProtection } from '@/utils/character/class-roll-bonuses';
 import { hasProficiency } from '@/utils/character/parse-proficiency-list';
 
 // Re-export basic modifier definitions and helpers
-export { calculateProficiencyBonus, getAbilityModifier, getProficiencyBonus, isSkillProficient, isSaveProficient, SKILL_ABILITIES, SKILL_ALIASES } from '@/utils/character/basic-modifiers';
+export {
+  calculateProficiencyBonus,
+  getAbilityModifier,
+  getProficiencyBonus,
+  isSkillProficient,
+  isSaveProficient,
+  SKILL_ABILITIES,
+  SKILL_ALIASES,
+} from '@/utils/character/basic-modifiers';
 export type { AbilityName } from '@/utils/character/basic-modifiers';
 
 // Re-export roll breakdown functions and types
@@ -52,7 +61,9 @@ export function calculateSkillModifier(character: Character, skillName: string):
   const abilityMod = getAbilityModifier(character, ability);
   const proficient = isSkillProficient(character, skillName);
   const expertise = hasProficiency(character.expertiseProficiencies, actualSkill);
-  const proficiencyBonus = proficient ? getProficiencyBonus(character) * (expertise ? 2 : 1) : 0;
+  const proficiencyBonus = proficient
+    ? getProficiencyBonus(character) * (expertise ? 2 : 1)
+    : jackOfAllTradesOf(character);
 
   return abilityMod + proficiencyBonus;
 }
@@ -65,7 +76,7 @@ export function calculateSaveModifier(character: Character, ability: AbilityName
   const proficient = isSaveProficient(character, ability);
   const proficiencyBonus = proficient ? getProficiencyBonus(character) : 0;
 
-  return abilityMod + proficiencyBonus;
+  return abilityMod + proficiencyBonus + ownAuraOfProtection(character);
 }
 
 /**

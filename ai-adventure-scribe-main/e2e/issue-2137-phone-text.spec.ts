@@ -93,6 +93,11 @@ for (const { width, height, phone } of [
       }
     }
 
+    await expect(page.locator('main .ir-gold-button')).toHaveCSS(
+      'font-size',
+      phone ? '14px' : '12px',
+    );
+
     const sizes = await page.evaluate(() => {
       const px = (el: Element) => parseFloat(getComputedStyle(el).fontSize);
       return {

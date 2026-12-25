@@ -3,7 +3,11 @@
  * the player to participate. Resolution still belongs to the engine.
  */
 
-export type PlayerCombatSpellKind = 'attack' | 'save' | 'auto-hit';
+import { PLAYER_COMBAT_HEALING_SPELLS } from '../../../shared/player-combat-spells';
+
+import { getSpellById } from '@/utils/spell-lookup';
+
+export type PlayerCombatSpellKind = 'attack' | 'save' | 'auto-hit' | 'heal';
 
 export interface PlayerCombatSpell {
   id: string;
@@ -41,6 +45,8 @@ const PLAYER_COMBAT_SPELLS: readonly PlayerCombatSpell[] = [
     saveAbility: 'DEX',
     areaOfEffect: true,
   },
+  // #2271: a healing spell goes to a party member. No die is asked for: the engine rolls it.
+  ...PLAYER_COMBAT_HEALING_SPELLS.map(({ id, name }) => ({ id, name, kind: 'heal' as const })),
 ];
 
 const byId = new Map(PLAYER_COMBAT_SPELLS.map((spell) => [spell.id, spell]));
@@ -74,4 +80,13 @@ export function playerCombatSpellLabel(spellId?: string | null, spellName?: stri
   const raw = (spellName || spellId || '').trim();
   if (!raw) return 'unknown spell';
   return /[A-Z]/.test(raw) ? raw : titleCase(raw);
+}
+
+/** A cast that spends the bonus action leaves the Action, so it never ends the turn (#2271). */
+export function castsWithBonusAction(action: {
+  spell_id: string | null;
+  metamagic?: string;
+}): boolean {
+  const castingTime = action.spell_id ? getSpellById(action.spell_id, false)?.casting_time : '';
+  return action.metamagic === 'quickened' || !!castingTime?.toLowerCase().includes('bonus action');
 }

@@ -9,6 +9,10 @@ import {
   fighterFeaturePlayerIntentBody,
 } from '../../../../../../shared/test-fixtures/fighter-feature-intent';
 import { playerExitIntentBody } from '../../../../../../shared/test-fixtures/player-exit-intent';
+import {
+  typedAttackIntentWire,
+  typedSpellIntentWire,
+} from '../../../../../../shared/test-fixtures/typed-attack-intent';
 import { combatIntentRequestValidator, describeIntentRejection } from '../intent-schema.js';
 
 const cantrip = {
@@ -108,13 +112,15 @@ describe("the popup's dropped die (#263 CB-028)", () => {
 
 describe('combat death save intent schema (#2518)', () => {
   it('accepts the exact body the client sends, with the die the player rolled', () => {
-    expect(combatIntentRequestValidator.Check(deathSaveIntentWire('player-1', 14))).toBe(true);
+    expect(combatIntentRequestValidator.Check(deathSaveIntentWire('player-1', 14, 'save-1'))).toBe(
+      true,
+    );
   });
 
   it('accepts the auto-rolled body: no die, the engine rolls it', () => {
-    expect(combatIntentRequestValidator.Check(deathSaveIntentWireAutoRolled('player-1'))).toBe(
-      true,
-    );
+    expect(
+      combatIntentRequestValidator.Check(deathSaveIntentWireAutoRolled('player-1', 'save-1')),
+    ).toBe(true);
   });
 
   it('needs no expectedVersion: the save is not an optimistic-concurrency action', () => {
@@ -128,7 +134,7 @@ describe('combat death save intent schema (#2518)', () => {
   });
 
   it.each([0, 21, 40])('refuses a die that is not a d20 face (%s)', (d20) => {
-    const body = deathSaveIntentWire('player-1', d20);
+    const body = deathSaveIntentWire('player-1', d20, 'save-1');
     expect(combatIntentRequestValidator.Check(body)).toBe(false);
     expect(describeIntentRejection(body).variant).toBe('death_save');
   });
@@ -213,4 +219,29 @@ describe('the class feature intents (second_wind / action_surge / divine_sense)'
       ).toBe(false);
     },
   );
+});
+
+describe('the player typed attack and spell carry the action id (#2160)', () => {
+  const attack = typedAttackIntentWire({
+    actorId: 'player-1',
+    targetId: 'enemy-1',
+    weaponId: 'quarterstaff',
+    d20: 15,
+    actionId: '7f0d8a7e-3c5b-4d3e-9a53-0a1b2c3d4e5f',
+  });
+  const spell = typedSpellIntentWire({
+    actorId: 'player-1',
+    targetIds: ['enemy-1'],
+    spellId: 'fire-bolt',
+    spellName: 'Fire Bolt',
+    d20: 15,
+    actionId: '7f0d8a7e-3c5b-4d3e-9a53-0a1b2c3d4e5f',
+  });
+
+  it.each([
+    ['attack', attack],
+    ['spell', spell],
+  ])('accepts the %s body the client sends', (_label, body) => {
+    expect(combatIntentRequestValidator.Check({ ...body, dmStartedAt: 1_000 })).toBe(true);
+  });
 });

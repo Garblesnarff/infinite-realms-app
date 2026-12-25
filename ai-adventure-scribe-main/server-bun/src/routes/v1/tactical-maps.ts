@@ -22,6 +22,7 @@ import {
 import {
   applyDmTacticalActions,
   consumeTacticalMapContext,
+  readTacticalMapForTelling,
 } from '../../services/combat/tactical-action-service.js';
 import { destroyTacticalCombatMap } from '../../services/combat/tactical-combat-lifecycle.js';
 import { loadActiveTacticalMap } from '../../services/combat/tactical-map-store.js';
@@ -149,14 +150,16 @@ export function createTacticalMapRoutes({
           cover: getCover(map, from.id, to.id),
         };
       })
-      .get('/:id/tactical-map/context/:entityId', async ({ params, user, set }) => {
+      .get('/:id/tactical-map/context/:entityId', async ({ params, query, user, set }) => {
         const access = await sessionOwnership(params.id, user.userId);
         if (!access.success) {
           set.status = access.error!.status;
           return { error: access.error!.message };
         }
-        const { map, correction, facts, actions, silentTurns, deliveryToken } =
-          await consumeTacticalMapContext(params.id);
+        const telling = query.telling === '1';
+        const { map, correction, facts, actions, silentTurns, deliveryToken } = telling
+          ? await readTacticalMapForTelling(params.id)
+          : await consumeTacticalMapContext(params.id);
         if (!map && !facts.length && !correction && !actions.length) {
           set.status = 404;
           return { error: 'No active tactical map' };
@@ -184,7 +187,7 @@ export function createTacticalMapRoutes({
           };
         }
         const stalled = shouldBreakStall(silentTurns);
-        if (stalled) {
+        if (stalled && !telling) {
           // The id and the slug are both recorded: the log is read against DM transcripts, which
           // only ever contain slugs, so an id-only line cannot be matched to the turn it describes.
           const active = resolveEntityRef(map.entities, params.entityId);
@@ -243,6 +246,7 @@ export function createTacticalMapRoutes({
             origin: body.origin,
             direction: body.direction,
             slotLevel: body.slotLevel,
+            ...(body.metamagic ? { metamagic: body.metamagic } : {}),
             ...(body.actionOrigin ? { actionOrigin: body.actionOrigin } : {}),
           };
           const resolved = async (): Promise<{ delta: AoECastDelta; result: unknown }> => {
@@ -295,6 +299,7 @@ export function createTacticalMapRoutes({
             origin: t.Object({ x: t.Number(), y: t.Number() }),
             direction: t.Nullable(t.Object({ x: t.Number(), y: t.Number() })),
             slotLevel: t.Nullable(t.Number({ minimum: 1, maximum: 9 })),
+            metamagic: t.Optional(t.String({ minLength: 1, maxLength: 20 })),
             actionOrigin: t.Optional(
               t.Union(COMBAT_ACTION_ORIGINS.map((origin) => t.Literal(origin))),
             ),

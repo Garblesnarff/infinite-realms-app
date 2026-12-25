@@ -74,12 +74,14 @@ export async function ensureGoldNotices(
     userId: string;
     characterId: string;
     playerMessageAt: Date;
+    /** The reply that moves the gold. Its lines stand with it, also when it is saved late (#2234). */
+    storyReplyId?: string;
     /** The purse after this message, from the row the writer held locked. */
     purse: number;
   },
   writer: EngineChatLineWriter = postEngineChatLine,
 ): Promise<void> {
-  const { sessionId, userId, characterId, playerMessageAt, purse } = input;
+  const { sessionId, userId, characterId, playerMessageAt, storyReplyId, purse } = input;
   try {
     const { db } = await import('../../../../db/client');
     const { and, eq, inArray } = await import('drizzle-orm');
@@ -128,7 +130,7 @@ export async function ensureGoldNotices(
         userId,
         idSeed,
         text: `⚙️ Engine: Gold — ${line.text}`,
-        context: { intent: 'story_gold' },
+        context: { intent: 'story_gold', ...(storyReplyId ? { storyReplyId } : {}) },
       });
     }
   } catch (error) {

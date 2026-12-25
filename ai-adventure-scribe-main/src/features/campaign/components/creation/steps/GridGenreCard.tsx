@@ -3,6 +3,7 @@ import React from 'react';
 
 import { type GenreCardProps } from './ListGenreCard';
 
+import { CAMPAIGN_ARTWORK_PLACEHOLDER } from '@/components/campaigns/campaign-artwork';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { RadioGroupItem } from '@/components/ui/radio-group';
@@ -29,7 +30,7 @@ export const GridGenreCard: React.FC<GridGenreCardProps> = ({
       padding: 0,
       ...(genre.backgroundImage
         ? {
-            backgroundImage: `url(${genre.backgroundImage}), url('/campaign-background-placeholder.png')`,
+            backgroundImage: `url(${genre.backgroundImage}), url('${CAMPAIGN_ARTWORK_PLACEHOLDER}')`,
             backgroundSize: 'cover',
             backgroundPosition: 'center',
           }

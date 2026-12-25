@@ -223,6 +223,9 @@ function logApproachPlan(params: {
 /**
  * The sentence the DM reads on its next turn. It states the movement that happened and the
  * attack that did not, because a DM told only "the attack failed" will invent a reason.
+ *
+ * It does not say how far the target is afterwards (#2236): the DM reads this next to a digest of
+ * the live board, on which others have moved since. The digest is the one source of a position.
  */
 export function describeUnreachableApproach(
   actorLabel: string,
@@ -239,7 +242,7 @@ export function describeUnreachableApproach(
   return (
     `${actorLabel} could not reach ${targetLabel}: started ${startingDistance} ft away; ` +
     `${pathCost} ft path${blocker} with ${movementAvailable} ft of movement; moved ` +
-    `${result.movedFeet} ft, now ${result.distanceFeet} ft away; no attack was rolled.`
+    `${result.movedFeet} ft and stopped out of reach; no attack was rolled.`
   );
 }
 

@@ -26,6 +26,7 @@ import {
   useCombatLegalActions,
   type LegalAction,
 } from '@/features/game-session/hooks/use-combat-legal-actions';
+import { useEngineDeciding } from '@/features/game-session/hooks/use-engine-deciding';
 import { cn } from '@/lib/utils';
 import { SESSION_ENDED_MESSAGE } from '@/services/auth/TokenService';
 
@@ -35,13 +36,13 @@ export const COMBAT_CHAT_PLACEHOLDER =
 
 export interface ActionBarSpellInfo {
   range?: string;
-  timing: 'action' | 'bonus';
+  timing: 'action' | 'bonus action';
 }
 
 export interface CombatActionBarProps {
   /** The engine's legal actions for the player's turn (GET /v1/combat/:id/legal-actions). */
   actions: LegalAction[];
-  /** False on an enemy's turn, while a turn is in flight, or while the menu refreshes. */
+  /** False on an enemy's turn, while the engine decides a turn, or while the menu refreshes. */
   enabled: boolean;
   /** The character has spells: Cast shows. */
   hasSpells: boolean;
@@ -117,8 +118,7 @@ export const LEGAL_ACTION_PLACEMENT = {
 >;
 
 /** Why a sheet spell is greyed in the Cast menu (#1171). */
-export const NARRATED_CAST_REASON =
-  'Describe this spell in chat. Only attack and damage spells can be cast from this menu.';
+export const NARRATED_CAST_REASON = 'Not in this menu yet. Describe it in chat.';
 export const ENGINE_ONLY_ACTION_REASON = 'Reload to use this';
 
 const isMoreAction = (action: LegalAction): boolean => {
@@ -478,11 +478,14 @@ function hasOnlyCloseWeapons(attacks: ReadonlyArray<{ id: string }>): boolean {
  * labels and menus, the map for movement.
  */
 type CombatActionBarLiveProps = {
+  /** The message handler's `isProcessing`: the turn is being answered, engine and DM included. */
   turnInFlight: boolean;
   onSendMessage: (message: ChatMessage) => Promise<void>;
   onSendText: (text: string) => Promise<void>;
   /** #2133: an action here ended the fight; the DM tells the end. */
   onFightEnded?: (endLine: string) => void;
+  /** The player pressed an action. It adds no line of theirs, so the story is told here (#2132). */
+  onAct?: () => void;
   onMove: () => void;
 };
 
@@ -497,10 +500,12 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
   onSendMessage,
   onSendText,
   onFightEnded,
+  onAct,
   onMove,
 }) => {
   const { state } = useCombat();
   const encounter = state.isInCombat ? state.activeEncounter : null;
+  const engineDeciding = useEngineDeciding(turnInFlight);
   const {
     actions,
     isPlayerTurn,
@@ -517,6 +522,7 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
     onSendMessage,
     onSendText,
     onFightEnded,
+    turnInFlight,
   });
   const vm = useOverhaulViewModel();
   const map = useTacticalMapContext()?.map ?? null;
@@ -561,7 +567,7 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
   );
   const listReady = actions.length > 0 && !isRefreshing;
   const attackOffReason =
-    !isPlayerTurn || turnInFlight || smiteChoice || defaultAttack || !listReady
+    !isPlayerTurn || engineDeciding || smiteChoice || defaultAttack || !listReady
       ? undefined
       : actionSpent
         ? 'Action used'
@@ -575,12 +581,13 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
     if (!spell) return null;
     return {
       range: spell.range,
-      timing: spell.castingTime?.toLowerCase().includes('bonus action') ? 'bonus' : 'action',
+      timing: spell.castingTime?.toLowerCase().includes('bonus action') ? 'bonus action' : 'action',
     };
   };
   const run = (work: () => Promise<void>): void => {
     if (running) return;
     setRunning(true);
+    onAct?.();
     void work().finally(() => setRunning(false));
   };
 
@@ -611,13 +618,13 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
       {smiteChoice && (
         <DivineSmiteChoice
           slotLevels={smiteChoice.slotLevels}
-          disabled={!isPlayerTurn || turnInFlight || running}
+          disabled={!isPlayerTurn || engineDeciding || running}
           onChoose={(slotLevel) => run(() => chooseSmite(slotLevel))}
         />
       )}
       <CombatActionBar
         actions={smiteChoice ? actions.filter((action) => action.type === 'end_turn') : actions}
-        enabled={isPlayerTurn && !turnInFlight && !isRefreshing && !running}
+        enabled={isPlayerTurn && !engineDeciding && !isRefreshing && !running}
         hasSpells={hasSpells}
         raging={encounter.participants.some(
           (participant) => participant.participantType === 'player' && participant.raging,

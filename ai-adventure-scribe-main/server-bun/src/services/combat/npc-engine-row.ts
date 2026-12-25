@@ -46,7 +46,7 @@ export async function readNpcEngineResult(
 
 export function writeNpcEngineRow(
   state: CombatState,
-  intent: { type: string; actorId: string; targetId?: string; targetIds?: string[] },
+  intent: { type: string; actorId: string; targetId?: string; targetIds?: string[]; d20?: number },
   actionId: string,
   result: unknown,
   userId: string,

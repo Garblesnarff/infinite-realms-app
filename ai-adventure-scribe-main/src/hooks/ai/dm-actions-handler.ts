@@ -1,9 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { detectCombatCheck } from '../../../shared/combat-check-intent';
+import { NO_ENCOUNTER_SEATED_NOTICE } from '../../../shared/combat-entry-declined-line';
 
 import type { LocalNotice } from '@/hooks/ai/types';
 import type { StructuredCombatAction } from '@/services/combat/combat-action-executor';
+import type { SettledDeathSave } from '@/services/combat/death-save-turn';
 import type { PlayerAttackRollSpec } from '@/services/combat/player-roll-bridge';
 import type {
   AdvanceNpcTurnsResponse,
@@ -11,6 +13,7 @@ import type {
   TacticalMapActionPayload,
 } from '@/services/user-data-api';
 
+import { carryTypedMetamagic } from '@/hooks/ai/carry-typed-metamagic';
 import { confirmCombatEntry } from '@/hooks/ai/combat-entry-hold';
 import { resolveDeclaredCombatActions } from '@/hooks/ai/combat-resolution-step';
 import { isAbortError } from '@/hooks/ai/combat-turn-preflight';
@@ -40,8 +43,9 @@ import {
   trackPlayerRollDismissal,
 } from '@/services/combat/player-roll-bridge';
 import { askPlayerForSpellCast } from '@/services/combat/player-spell-cast';
-import { standingHostiles } from '@/services/combat/sheet-cast-save-hold';
+import { hurtPartyMembers, standingHostiles } from '@/services/combat/sheet-cast-save-hold';
 import { buildCombatEntryPlayer } from '@/services/combat/structured-combat-payload';
+import { type UntoldTurn } from '@/services/combat/untold-turn';
 import { userDataApi } from '@/services/user-data-api';
 import {
   definedRollRequests,
@@ -49,6 +53,7 @@ import {
   loggableRollType,
 } from '@/utils/roll-request/engine-channel';
 import { slugify } from '@/utils/slug';
+import { getSpellById } from '@/utils/spell-lookup';
 
 export interface HandleDmActionsParams {
   sessionId: string;
@@ -68,6 +73,8 @@ export interface HandleDmActionsParams {
     participantId: string,
     tally: { successes: number; failures: number },
   ) => void;
+  /** The dying hero's save the panel already started (#2178). */
+  deathSave?: Promise<SettledDeathSave>;
   aiContext: any;
   conversationHistory: any[];
   /** Round captured before preflight advances the authoritative encounter. */
@@ -88,6 +95,10 @@ export interface HandleDmActionsParams {
    * and HP changes on screen with nothing said (#2378).
    */
   onEngineNotice?: (notice: LocalNotice) => void;
+  /** #2160: the engine resolved this turn earlier. Only its telling is asked for. */
+  untoldTurn?: UntoldTurn;
+  /** Called when the engine is done and before the DM is asked to tell it (#2234). */
+  onTelling?: () => string | undefined;
   signal?: AbortSignal;
   onPlayerWaitChange?: (waiting: boolean) => void;
 }
@@ -249,6 +260,15 @@ export async function handleDmActionsAndTransitions(
     | { action: StructuredCombatAction; d20?: number; autoRolled: boolean; cancelled?: boolean }
     | undefined;
   let droppedNpcCombatActions = false;
+  const withTypedMetamagic = (actions: StructuredCombatAction[]): StructuredCombatAction[] =>
+    playerInputOrigin === 'typed'
+      ? carryTypedMetamagic(actions, {
+          message: playerMessage,
+          known: params.checkSheet?.metamagicOptions,
+          heroCharacterId: params.characterRecord?.id,
+          participants: activeEncounter?.participants,
+        })
+      : actions;
 
   const appendLocalNotice = (notice: unknown, persist = true, immediate = false): void => {
     if (typeof notice !== 'string' || !notice.trim()) return;
@@ -333,7 +353,8 @@ export async function handleDmActionsAndTransitions(
           // narrate the hostile away). The notice names the mechanical state: no encounter was
           // seated and the hostile is still in the scene.
           narrationSegments = undefined;
-          appendLocalNotice('No encounter was seated; the hostile is still in the scene.');
+          // #2179: one line for the player. The server's declined line, when it posted one.
+          if (!delivered.lineShown) appendLocalNotice(NO_ENCOUNTER_SEATED_NOTICE);
           logger.warn('[CombatEntry] entry_declined: player declined the pending entry');
           logClearedRollRequests('entry_declined');
           result = {
@@ -614,7 +635,9 @@ export async function handleDmActionsAndTransitions(
   // If the endpoint returned no first action, retain the model batch as the documented fallback.
   if (entryWasSeated && entryFirstActionPresent) {
     if (entryFirstAction) {
-      result = { ...result, combat_actions: [entryFirstAction] };
+      // The proposal and the cast take the same action. The fight is seated here, so the hero is known.
+      const [firstAction] = withTypedMetamagic([entryFirstAction]);
+      result = { ...result, combat_actions: [firstAction] };
       const playerParticipant = activeEncounter?.participants?.find(
         (participant: any) =>
           participant.participantType === 'player' &&
@@ -628,7 +651,7 @@ export async function handleDmActionsAndTransitions(
         isPlayerTurn(activeEncounter, playerParticipant)
       ) {
         if (
-          entryFirstAction.action_type === 'attack' &&
+          firstAction.action_type === 'attack' &&
           ((entryFirstActionPayload as any)?.reach === undefined ||
             (entryFirstActionPayload as any)?.reach?.inReach === true)
         ) {
@@ -637,30 +660,30 @@ export async function handleDmActionsAndTransitions(
           if (actualRollSpec) {
             const roll = await awaitPlayerInput(requestPlayerAttackRoll(actualRollSpec));
             entryPlayerAttackRoll = roll.cancelled
-              ? { action: entryFirstAction, autoRolled: false, cancelled: true }
+              ? { action: firstAction, autoRolled: false, cancelled: true }
               : {
-                  action: entryFirstAction,
+                  action: firstAction,
                   ...(roll.d20 === null ? {} : { d20: roll.d20 }),
                   autoRolled: roll.d20 === null,
                 };
           } else {
-            entryPlayerAttackRoll = { action: entryFirstAction, autoRolled: true };
+            entryPlayerAttackRoll = { action: firstAction, autoRolled: true };
           }
-        } else if (entryFirstAction.action_type === 'cast_spell') {
+        } else if (firstAction.action_type === 'cast_spell') {
           const { value: spellRoll, dismissed } = await awaitPlayerInput(
             trackPlayerRollDismissal(() =>
               askPlayerForSpellCast({
                 encounterId: activeEncounter?.id,
-                action: entryFirstAction,
+                action: firstAction,
                 actorLabel: playerParticipant.name,
                 participants: activeEncounter.participants,
               }),
             ),
           );
           entryPlayerAttackRoll = dismissed
-            ? { action: entryFirstAction, autoRolled: false, cancelled: true }
+            ? { action: firstAction, autoRolled: false, cancelled: true }
             : {
-                action: entryFirstAction,
+                action: firstAction,
                 ...(spellRoll.d20 === undefined ? {} : { d20: spellRoll.d20 }),
                 autoRolled: spellRoll.autoRolled,
               };
@@ -761,10 +784,15 @@ export async function handleDmActionsAndTransitions(
       participant.participantType === 'player' &&
       (!params.characterRecord?.id || participant.characterId === params.characterRecord.id),
   );
+  // #2271: the sheet names no target. A healing spell goes to a hurt party member, and the DM's own
+  // pick of a target is not the player's.
+  const healTargets =
+    sheetSpell?.kind === 'heal' ? hurtPartyMembers(activeEncounter?.participants ?? []) : null;
   const alreadyDeclared = result.combat_actions?.some(
     (action: StructuredCombatAction) =>
       isPlayerActor(action.actor_id, activeEncounter?.participants) &&
       action.action_type === 'cast_spell' &&
+      !healTargets &&
       isSameSpell(action.spell_id, declaredPlayerSpell?.spellId),
   );
   if (
@@ -776,23 +804,35 @@ export async function handleDmActionsAndTransitions(
     // the area, and the batch converts the targeted shape into the area route — the same
     // conversion a DM declaration gets (#1029). Without it the sheet's Cast depended on the
     // DM declaring the spell, and an undeclared cast was refused as never declared.
-    (sheetSpell.kind === 'attack' || sheetSpell.singleTarget || sheetSpell.areaOfEffect) &&
+    (healTargets ||
+      sheetSpell.kind === 'attack' ||
+      sheetSpell.singleTarget ||
+      sheetSpell.areaOfEffect) &&
     !alreadyDeclared
   ) {
-    const targets = standingHostiles(activeEncounter.participants ?? []);
-    const answer = targets.length
-      ? await awaitPlayerInput(
-          requestCombatEntryAnswer({
-            actorLabel: sheetCaster.name ?? 'You',
-            combatantLabels: [],
-            targetChoices: targets.map((target: any) => target.name ?? target.id),
-            spellLabel: sheetSpell.name,
-            activeCombat: true,
-            initiativeRoll: null,
-            initiativeModifier: 0,
-          }),
-        )
-      : { confirmed: false };
+    const targets: any[] = healTargets ?? standingHostiles<any>(activeEncounter.participants ?? []);
+    // One cast of Mass Healing Word heals up to six, so nobody is asked: the lowest six are healed.
+    const healsAtOnce = healTargets
+      ? (getSpellById(sheetSpell.id, false)?.healing_targets ?? 1)
+      : 1;
+    // The hero alone is hurt: nobody to ask about.
+    const onlyHealTarget =
+      healTargets?.length === 1 || healsAtOnce > 1 ? (healTargets?.[0] ?? null) : null;
+    const answer = onlyHealTarget
+      ? { confirmed: true, target: onlyHealTarget.name ?? onlyHealTarget.id }
+      : targets.length
+        ? await awaitPlayerInput(
+            requestCombatEntryAnswer({
+              actorLabel: sheetCaster.name ?? 'You',
+              combatantLabels: [],
+              targetChoices: targets.map((target: any) => target.name ?? target.id),
+              spellLabel: sheetSpell.name,
+              activeCombat: true,
+              initiativeRoll: null,
+              initiativeModifier: 0,
+            }),
+          )
+        : { confirmed: false };
     const target =
       answer.confirmed &&
       targets.find((candidate: any) => (candidate.name ?? candidate.id) === answer.target);
@@ -808,7 +848,10 @@ export async function handleDmActionsAndTransitions(
           {
             actor_id: sheetCaster.id,
             action_type: 'cast_spell',
-            target_ids: [target.id],
+            target_ids:
+              healsAtOnce > 1
+                ? targets.slice(0, healsAtOnce).map((member: any) => member.id)
+                : [target.id],
             weapon_id: null,
             spell_id: declaredPlayerSpell.spellId,
             // The slot the sheet declared. A leveled spell synthesized with no slot is
@@ -823,7 +866,9 @@ export async function handleDmActionsAndTransitions(
       appendLocalNotice(
         targets.length
           ? 'Cast cancelled. No spell was cast.'
-          : 'No target is available. Choose another action.',
+          : healTargets
+            ? 'Nobody in your party is hurt. No spell was cast.'
+            : 'No target is available. Choose another action.',
       );
       declaredPlayerSpell = null;
       result = { ...result, text: '', combat_actions: [], combat_transition: 'none' };
@@ -988,7 +1033,11 @@ export async function handleDmActionsAndTransitions(
     }
   ).combat_exits;
   const preflightCombatEnded = preflightNpcTurns?.combatEnded === true;
-  if (
+  let narrationResult: any = null;
+  if (params.untoldTurn) {
+    narrationResult = await params.untoldTurn.retell(signal);
+    localNotices.push(...(params.untoldTurn.remainder?.notices ?? []));
+  } else if (
     !preflightCombatEnded &&
     activeEncounter &&
     (isInCombat || hasPreflightEngineLines) &&
@@ -998,11 +1047,14 @@ export async function handleDmActionsAndTransitions(
       resolvedCombatCheck ||
       silentPlayerTurn)
   ) {
-    const narrationResult = await resolveDeclaredCombatActions({
+    narrationResult = await resolveDeclaredCombatActions({
       encounterId: activeEncounter.id,
       sessionId,
       recordDeathSaveTally,
-      combatActions: result.combat_actions || [],
+      ...(params.deathSave ? { deathSave: params.deathSave } : {}),
+      combatActions: entryFirstAction
+        ? result.combat_actions || []
+        : withTypedMetamagic(result.combat_actions || []),
       // #1554: the engine line for a typed Lay on Hands the server resolved this turn.
       serverEngineLines: Array.isArray((result as { engine_lines?: unknown }).engine_lines)
         ? (result as { engine_lines: unknown[] }).engine_lines.filter(
@@ -1028,10 +1080,18 @@ export async function handleDmActionsAndTransitions(
       playerMessage,
       declaredPlayerSpell,
       ...(resolvedCombatCheck ? { resolvedPlayerCheck: resolvedCombatCheck } : {}),
+      untoldRemainder: {
+        combatTransition: endRequested ? 'end' : undefined,
+        combatExits: declaredExits,
+        notices: [...localNotices],
+      },
       signal,
       onPlayerWaitChange: params.onPlayerWaitChange,
+      onTelling: params.onTelling,
       ...(silentPlayerTurn ? { silentPlayerTurn: { playerMessage: playerMessage as string } } : {}),
     });
+  }
+  if (narrationResult) {
     result = narrationResult;
     responseText = narrationResult.text;
     narrationSegments = narrationResult.narrationSegments;

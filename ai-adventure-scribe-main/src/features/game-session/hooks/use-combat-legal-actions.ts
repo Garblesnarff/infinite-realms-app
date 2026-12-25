@@ -17,6 +17,7 @@ import { executeAoECombatAction as sendAoECombatAction } from '@/services/combat
 import {
   combatBoundaryFromResult,
   endedReasonFromResult,
+  endingHasOwnScreen,
   resultCarriesPersistedPlayerRow,
 } from '@/services/combat/combat-action-boundary';
 import {
@@ -38,7 +39,10 @@ import { endTurnUnlessAlreadyMoved as sendEndTurn } from '@/services/combat/end-
 import { clearEngineLinesPreview } from '@/services/combat/engine-lines-preview';
 import { askPlayerForAttackDie } from '@/services/combat/player-attack-roll';
 import { actorHasUsableBonusAction } from '@/services/combat/player-bonus-action-remaining';
-import { resolvePlayerCombatSpell } from '@/services/combat/player-combat-spell';
+import {
+  castsWithBonusAction,
+  resolvePlayerCombatSpell,
+} from '@/services/combat/player-combat-spell';
 import {
   actorMovementRemaining,
   participantBoardCell,
@@ -125,6 +129,8 @@ export type LegalAction = {
    */
   pointsCost?: number | null;
   targetIds?: string[];
+  /** #2271: a healing spell for a group: one cast on every party member listed. */
+  groupTargetIds?: string[];
   x?: number;
   y?: number;
   /** #1059: an 'Equip and attack' choice — equip the weapon before declaring the attack. */
@@ -180,12 +186,6 @@ async function sendEngineNotice(
   }
 }
 
-/** A lost fight has its own end screen, which tells the end. */
-const ENDINGS_WITH_OWN_SCREEN: ReadonlySet<string> = new Set([
-  'party_defeated',
-  'death_save_failed',
-]);
-
 /**
  * #2133: any call an action makes can end the fight: the blow, the flee, or a creature's turn after
  * it. Wraps the calls, notes the first ending, and announces it once with the engine's end line.
@@ -207,7 +207,7 @@ function createFightEndWatch(onFightEnded: ((endLine: string) => void) | undefin
       return value;
     },
     announce: () => {
-      if (!reason || ENDINGS_WITH_OWN_SCREEN.has(reason)) return;
+      if (!reason || endingHasOwnScreen(reason)) return;
       const endLine = formatCombatEndLine(reason);
       reason = null;
       if (endLine) onFightEnded?.(endLine);
@@ -224,6 +224,8 @@ export function useCombatLegalActions(input: {
   onSendText: (text: string) => Promise<void>;
   /** #2133: an action here ended the fight. Gets the engine's end line, once. */
   onFightEnded?: (endLine: string) => void;
+  /** #2178: the DM still tells an earlier turn, and its reply takes over the lines on screen. */
+  turnInFlight?: boolean;
 }): {
   actorId?: string;
   actions: LegalAction[];
@@ -400,7 +402,7 @@ export function useCombatLegalActions(input: {
       }
       setError(null);
       // #144: a button is the player's next move too.
-      clearEngineLinesPreview();
+      if (!input.turnInFlight) clearEngineLinesPreview();
       // The refresh cycle starts with the dispatch: every path below re-fetches
       // legal actions in the finally, and the combat-state update in between can
       // commit while the fetch has not started yet (#118).
@@ -908,7 +910,10 @@ export function useCombatLegalActions(input: {
             }
           }
           await refreshCombatState();
-        } else if (action.type === 'spell' && action.targetIds?.[0]) {
+        } else if (
+          action.type === 'spell' &&
+          (action.targetIds?.[0] || action.groupTargetIds?.length)
+        ) {
           // #2581: an attack-roll spell chip runs the same declare → dialog → commit
           // pipeline as a weapon attack. It used to send "Cast Fire Bolt" as chat text
           // for the DM to declare, so a spell attack could be narrated as a hit before
@@ -928,11 +933,12 @@ export function useCombatLegalActions(input: {
             const slotLevel = chooseSpellSlotLevel(catalogSpell?.level, {
               chosen: action.slotLevel,
             });
-            const targetId = action.targetIds[0];
+            const castTargetIds = action.groupTargetIds ?? action.targetIds!.slice(0, 1);
+            const targetId = castTargetIds[0];
             const structuredAction: StructuredCombatAction = {
               actor_id: actorId,
               action_type: 'cast_spell',
-              target_ids: [targetId],
+              target_ids: castTargetIds,
               weapon_id: null,
               spell_id: action.spellId ?? null,
               slot_level: slotLevel,
@@ -961,6 +967,7 @@ export function useCombatLegalActions(input: {
                   origin: aim,
                   direction: null,
                   slot_level: slotLevel,
+                  ...(armedMetamagic ? { metamagic: armedMetamagic } : {}),
                 },
                 'action_bar',
               );
@@ -1053,7 +1060,11 @@ export function useCombatLegalActions(input: {
             // (#263 CB-011). With movement remaining the turn stays open and the refreshed
             // menu offers Move / End turn. A movement-only resolution spent no Action,
             // so the turn stays open. #1185: a usable bonus action also keeps it open.
-            if (!movementOnly && execution.boundary === null) {
+            if (
+              !movementOnly &&
+              execution.boundary === null &&
+              !castsWithBonusAction(committedAction)
+            ) {
               const movementLeft = await actorMovementRemaining(encounter.sessionId, actorId);
               if (
                 (movementLeft === null || movementLeft <= 0) &&
@@ -1118,7 +1129,7 @@ export function useCombatLegalActions(input: {
     const fightEnd = createFightEndWatch(input.onFightEnded);
     try {
       setError(null);
-      clearEngineLinesPreview();
+      if (!input.turnInFlight) clearEngineLinesPreview();
       await fightEnd.watch(
         sendCombatIntent(
           encounter.id,

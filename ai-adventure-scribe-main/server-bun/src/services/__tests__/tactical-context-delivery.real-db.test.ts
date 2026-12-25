@@ -19,7 +19,7 @@
  *
  * Requires TEST_DATABASE_URL — see fixtures/real-db.ts.
  */
-import { afterAll, expect, mock, test } from 'bun:test';
+import { afterAll, expect, mock, spyOn, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
 import { Elysia } from 'elysia';
 
@@ -32,8 +32,10 @@ import {
   testId,
 } from './fixtures/real-db.js';
 import {
+  aiUsage,
   campaigns,
   characters,
+  combatEncounters,
   gameSessions,
   tacticalMaps,
 } from '../../../../db/schema/index';
@@ -65,6 +67,12 @@ const { createTacticalMapRoutes } = await importWithRealDb(
 const { confirmTacticalContextDelivery, recordDmTacticalFact } = await importWithRealDb(
   () => import('../combat/tactical-action-service.js'),
 );
+
+// #2236: the fight-prose shadow runs in the generate route. Only the model and the log sink are spied.
+const { createRequestPipelineApp } = await importWithRealDb(() => import('../../http-pipeline.js'));
+const { llmRoutes } = await importWithRealDb(() => import('../../routes/v1/llm.js'));
+const { LLMProviderService } = await importWithRealDb(() => import('../llm-provider-service.js'));
+const { logger } = await importWithRealDb(() => import('../../lib/logger.js'));
 
 if (!hasRealDb) {
   console.warn(
@@ -152,6 +160,7 @@ describeWithDb('tactical context delivery (#849)', () => {
 
   afterAll(async () => {
     if (!hasRealDb) return;
+    await database.delete(aiUsage).where(eq(aiUsage.userId, userId));
     for (const id of sessionIds) await database.delete(gameSessions).where(eq(gameSessions.id, id));
     for (const id of characterIds) await database.delete(characters).where(eq(characters.id, id));
     for (const id of campaignIds) await database.delete(campaigns).where(eq(campaigns.id, id));
@@ -184,9 +193,7 @@ describeWithDb('tactical context delivery (#849)', () => {
     expect(state?.pendingDmFacts).toBeUndefined();
     expect(state?.pendingDmCorrection).toBeUndefined();
     expect(state?.pendingDmDelivery?.token).toBe(first.body.deliveryToken);
-    expect(state?.pendingDmDelivery?.facts).toEqual([
-      'The Void-Maw walked but could not reach.',
-    ]);
+    expect(state?.pendingDmDelivery?.facts).toEqual(['The Void-Maw walked but could not reach.']);
     expect(state?.pendingDmDelivery?.correction).toBe('The prior attack was illegal.');
   });
 
@@ -313,5 +320,133 @@ describeWithDb('tactical context delivery (#849)', () => {
     expect(next.status).toBe(200);
     expect(next.body.tacticalContext).toContain('Second fact.');
     expect(next.body.deliveryToken).not.toBe(token);
+  });
+
+  /** The hero with an ogre at 5 ft and a goblin at 35 ft: the board of the test on PR #2184. */
+  const seedFight = async (): Promise<string> => {
+    const sessionId = await seedSession();
+    await database.insert(combatEncounters).values({
+      sessionId,
+      status: 'active',
+      currentRound: 1,
+      currentTurnOrder: 0,
+      version: 1,
+    });
+    const base = mapState(sessionId);
+    const seat = (id: string, name: string, x: number) => ({
+      ...base.entities[0],
+      id,
+      slug: name.toLowerCase(),
+      name,
+      type: 'monster' as const,
+      x,
+    });
+    await database.insert(tacticalMaps).values({
+      id: crypto.randomUUID(),
+      sessionId,
+      state: {
+        ...base,
+        width: 10,
+        cells: base.cells.map((row) => Array.from({ length: 10 }, () => row[0])),
+        entities: [...base.entities, seat('ogre-1', 'Ogre', 2), seat('goblin-1', 'Goblin', 8)],
+      },
+      active: true,
+    });
+    return sessionId;
+  };
+
+  /** One DM turn through the real route, with the provider stubbed. */
+  const fightReply = async (
+    sessionId: string,
+    reply: Record<string, unknown>,
+    inCombat = true,
+    duringGenerate?: () => Promise<unknown>,
+  ) => {
+    const envelope = {
+      options: [],
+      map_actions: [],
+      combat_transition: 'none',
+      roll_requests: [],
+      combat_actions: [],
+      ...reply,
+    };
+    const model = spyOn(LLMProviderService, 'generate').mockImplementation((async () => {
+      await duringGenerate?.();
+      return { text: JSON.stringify(envelope), provider: 'openrouter', model: 't/m' };
+    }) as never);
+    const info = spyOn(logger, 'info');
+    try {
+      const response = await createRequestPipelineApp()
+        .use(llmRoutes)
+        .handle(
+          new Request('http://localhost/v1/llm/generate', {
+            method: 'POST',
+            headers: { authorization: `Bearer ${userId}`, 'content-type': 'application/json' },
+            body: JSON.stringify({
+              prompt: 'The fight goes on.',
+              sessionId,
+              provider: 'openrouter',
+              requestType: 'user',
+              dmReply: { messageId: crypto.randomUUID(), inCombat, narrationGated: true },
+            }),
+          }),
+        );
+      const body = (await response.json()) as { text?: string };
+      const lines = info.mock.calls
+        .map(([entry]) => entry as unknown as Record<string, unknown>)
+        .filter((entry) => entry.msg === 'DM_FIGHT_PROSE_CHECKED');
+      return { status: response.status, text: JSON.parse(String(body.text)).text, lines };
+    } finally {
+      model.mockRestore();
+      info.mockRestore();
+    }
+  };
+
+  test('#2236: a fight reply that the board denies is counted, and the reply is not changed', async () => {
+    const sessionId = await seedFight();
+    const text = 'The ogre looms ten feet away. The engine gives you the next move.';
+    const denied = await fightReply(sessionId, { text });
+    expect(denied.status).toBe(200);
+    expect(denied.text).toBe(text);
+    expect(denied.lines).toEqual([
+      {
+        msg: 'DM_FIGHT_PROSE_CHECKED',
+        sessionId,
+        matched: true,
+        patterns: ['stated_feet', 'engine_word'],
+        round: 1,
+        turn: 0,
+        declares: false,
+        model: 't/m',
+      },
+    ]);
+    // Names only: the prose never reaches the log.
+    expect(JSON.stringify(denied.lines)).not.toContain('looms');
+
+    // The denominator: a true reply writes the same line without a match.
+    const right = await fightReply(sessionId, { text: 'The ogre looms five feet away.' });
+    expect(right.lines).toMatchObject([{ matched: false, patterns: [] }]);
+  });
+
+  test('#2236: the board after the last action decides, not the board of the request', async () => {
+    const sessionId = await seedFight();
+    const text = 'The goblin darts in and stands five feet from you.';
+    // The goblin comes adjacent while the model writes; the reply is then right.
+    const reply = await fightReply(sessionId, { text }, true, async () => {
+      const state = (await readState(sessionId))!;
+      state.entities.find((entity) => entity.id === 'goblin-1')!.x = 0;
+      await database
+        .update(tacticalMaps)
+        .set({ state })
+        .where(eq(tacticalMaps.sessionId, sessionId));
+    });
+    expect(reply.lines).toMatchObject([{ matched: false }]);
+  });
+
+  test('#2236: outside a fight nothing is checked', async () => {
+    const story = await seedSession();
+    const reply = await fightReply(story, { text: 'The inn is ten feet away.' }, false);
+    expect(reply.status).toBe(200);
+    expect(reply.lines).toEqual([]);
   });
 });

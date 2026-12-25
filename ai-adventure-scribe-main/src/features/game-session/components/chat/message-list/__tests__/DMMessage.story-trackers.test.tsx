@@ -12,11 +12,12 @@ vi.mock('@/contexts/SceneBackgroundContext', () => ({
 vi.mock('../MessageAssetDisplay', () => ({ MessageAssetDisplay: () => null }));
 vi.mock('../MessageVoicePlayer', () => ({ MessageVoicePlayer: () => null }));
 
-const renderMessage = (context: Record<string, unknown>) =>
+const renderMessage = (context: Record<string, unknown>, isLatestDmMessage = false) =>
   render(
     <DMMessage
       message={{ sender: 'dm', text: 'The grove breathes around you.', context }}
       messageId="dm-1"
+      isLatestDmMessage={isLatestDmMessage}
       isFirstInGroup
       isLastInGroup
       displayContent="The grove breathes around you."
@@ -46,6 +47,16 @@ describe('story tracker line (#1062)', () => {
 
     const line = screen.getByRole('note', { name: 'Story clock. Breath Clock: 1/6' });
     expect(line).toHaveAccessibleDescription(/when it is full, the story reaches its climax/i);
+  });
+
+  it('writes what a story clock is under the newest reply only (#2136)', () => {
+    const context = { storyTrackers: [{ name: 'Breath', value: 1, limit: 6 }] };
+    const older = renderMessage(context);
+    expect(screen.queryByText(/^A story clock/)).toBeNull();
+    older.unmount();
+
+    renderMessage(context, true);
+    expect(screen.getByText(/^A story clock/)).toBeVisible();
   });
 
   it('renders nothing when the field is absent', () => {

@@ -47,6 +47,11 @@ export type QuotaConfig = {
 
 export { QuotaUnavailableError } from '../lib/quota-errors.js';
 
+/** #46: how many failed turns a player gets back each day. */
+export const OUTAGE_REFUNDS_PER_DAY = 5;
+/** `ai_usage.provider` of those refund rows. */
+const OUTAGE_REFUND_MARK = 'outage-refund';
+
 export class AIUsageService {
   static async recordProviderUsage(opts: {
     userId: string;
@@ -464,6 +469,41 @@ export class AIUsageService {
       RETURNING id
     `;
     return { deleted: rows.length };
+  }
+
+  /**
+   * #46: give back the unit of a turn that no storyteller answered, at most
+   * `OUTAGE_REFUNDS_PER_DAY` times for each player and day: such a call can cost us
+   * model tokens, and a caller can make it fail on purpose. The refund row's
+   * `provider` marks it, so key-limit refunds (`refundQuota`) are not counted and
+   * have no limit. The count and the insert run under the lock that
+   * checkQuotaAndConsume takes, so parallel requests cannot pass the limit.
+   * Returns false when the limit is reached and the unit stays spent.
+   */
+  static async refundOutage(opts: {
+    userId: string;
+    plan: string;
+    type: UsageType;
+    /** Pinned period key from the reserve that took the unit (#1804). */
+    periodStart: string;
+  }): Promise<boolean> {
+    const { userId, plan, type, periodStart } = opts;
+    await AIUsageService.ensureTable();
+    return sql.begin(async (tx) => {
+      await tx`SELECT pg_advisory_xact_lock(hashtext(${`:${userId}`}))`;
+      const rows = await tx`
+        INSERT INTO ai_usage (user_id, plan, type, units, period_start, provider)
+        SELECT ${userId}, ${plan}, ${type}, -1, ${periodStart}, ${OUTAGE_REFUND_MARK}
+        WHERE (
+          SELECT COUNT(*) FROM ai_usage
+          WHERE user_id = ${userId}
+            AND period_start = ${periodStart}
+            AND provider = ${OUTAGE_REFUND_MARK}
+        ) < ${OUTAGE_REFUNDS_PER_DAY}
+        RETURNING id
+      `;
+      return rows.length > 0;
+    });
   }
 
   /**
