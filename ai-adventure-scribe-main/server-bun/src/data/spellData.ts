@@ -303,6 +303,12 @@ export function resolveCatalogSpell(
 }
 
 /**
+ * "I attack the twig blight" and "I inflict wounds on the wolf with my sword" name no spell. These
+ * two count only right after the word "cast" or "use" (#2271).
+ */
+const NAMES_THAT_ARE_WORDS = new Set(['blight', 'inflict-wounds']);
+
+/**
  * The catalog spell a piece of prose names, when it names exactly one player combat spell.
  *
  * Used by the dialect translators so a sentence like "Chill Touch spell attack vs the elemental"
@@ -311,8 +317,15 @@ export function resolveCatalogSpell(
 export function findPlayerCombatSpellInText(text: string): Spell | undefined {
   const normalized = ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
   const named = PLAYER_COMBAT_SPELL_IDS.map((id) => getSpellById(id)).filter(
-    (spell): spell is Spell =>
-      !!spell && normalized.includes(` ${spell.name.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `),
+    (spell): spell is Spell => {
+      if (!spell) return false;
+      const name = spell.name.toLowerCase().replace(/[^a-z0-9]+/g, ' ');
+      return NAMES_THAT_ARE_WORDS.has(spell.id)
+        ? new RegExp(
+            ` (?:cast|casts|casting|use) (?:(?:a|an|my|the) )?(?:\\w+ level )?${name} `,
+          ).test(normalized)
+        : normalized.includes(` ${name} `);
+    },
   );
   return named.length === 1 ? named[0] : undefined;
 }
