@@ -279,15 +279,19 @@ describeWithDb('rests that say what happened (#2336)', () => {
       expect(await lines(long.sessionId)).toEqual(['Long rest — 9 HP restored.']);
     });
 
-    it.each(['I tell him to rest', 'I take the rest of the gold', "I don't want to rest"])(
-      'no rest and no line: %s',
-      async (text) => {
-        const w = await world();
-        await say(w, text);
-        expect(await hp(w)).toBe(3);
-        expect(await lines(w.sessionId)).toEqual([]);
-      },
-    );
+    it.each([
+      'I tell him to rest',
+      'I take the rest of the gold',
+      "I don't want to rest",
+      'I will take a long rest after I kill the troll.',
+      "I'd like to take a long rest, but first I search the room.",
+      'I will go to bed early tomorrow',
+    ])('no rest and no line: %s', async (text) => {
+      const w = await world();
+      await say(w, text);
+      expect(await hp(w)).toBe(3);
+      expect(await lines(w.sessionId)).toEqual([]);
+    });
   });
 
   describe('a typed rest that is not given says so, one time', () => {
@@ -353,6 +357,21 @@ describeWithDb('rests that say what happened (#2336)', () => {
       ]);
     });
 
+    it('one that the DM gives in the reply of the rest stays on', async () => {
+      const w = await world();
+      await condition(w, 'Poisoned', 60);
+      await condition(w, 'Prone', 60, -5);
+      await say(w, 'Long rest.', {
+        text: 'You wake with a bitter taste. The wine was poisoned.',
+        conditions: [
+          { name: 'poisoned', change: 'apply', duration_minutes: 60 },
+          { name: 'prone', change: 'apply', duration_minutes: 1 },
+        ],
+      });
+      expect(await active(w)).toEqual(['Poisoned', 'Prone']);
+      expect(await hp(w)).toBe(12);
+    });
+
     it('a short rest ends none', async () => {
       const w = await world();
       await condition(w, 'Poisoned', 60);
@@ -396,6 +415,13 @@ describeWithDb('rests that say what happened (#2336)', () => {
       expect(await lines(older)).toEqual([
         'Short rest — no hit dice spent. Hit dice: 1 of 1 remaining.',
       ]);
+    });
+
+    it('two presses at one moment are one line', async () => {
+      const w = await world();
+      const both = await Promise.all([rest(w, w.userId, 'long'), rest(w, w.userId, 'long')]);
+      expect(both.map((response) => response.status)).toEqual([200, 200]);
+      expect(await lines(w.sessionId)).toHaveLength(1);
     });
 
     it('shows the hit dice of a short rest', async () => {

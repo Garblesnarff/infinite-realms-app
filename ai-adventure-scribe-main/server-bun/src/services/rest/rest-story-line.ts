@@ -7,6 +7,8 @@ import { logger } from '../../lib/logger.js';
 
 import type { LongRestResult, ShortRestResult } from '../../types/rest.js';
 
+const SAME_MOMENT_MS = 2000;
+
 /** Null when it cannot be read: then the line does not speak of slots. The rest goes on. */
 export async function usedSlotsBeforeRest(characterId: string): Promise<number | null> {
   try {
@@ -71,11 +73,15 @@ export async function sayRestInStory(input: {
     const storyId = await storyOf(rest.characterId, userId, sessionId);
     if (!storyId) return;
     const { longRestLineText, shortRestLineText } = await import('../dm/story-rest.js');
-    const { postEngineChatLine } = await import('../engine-chat-line.js');
+    const { engineChatLineExists, postEngineChatLine } = await import('../engine-chat-line.js');
+    // Two presses at one moment are one night. Each short rest spends its own dice.
+    const moment = Math.floor(Date.now() / SAME_MOMENT_MS);
+    const longSeed = (at: number): string => `sheet-long-rest:${rest.characterId}:${at}`;
+    if (rest.restType === 'long' && (await engineChatLineExists(longSeed(moment - 1)))) return;
     await postEngineChatLine({
       sessionId: storyId,
       userId,
-      idSeed: `sheet-rest:${rest.restEventId}`,
+      idSeed: rest.restType === 'long' ? longSeed(moment) : `sheet-rest:${rest.restEventId}`,
       text:
         rest.restType === 'long'
           ? longRestLineText({ ...rest, spellSlotsRestored: (slotsUsed ?? 0) > 0 })
