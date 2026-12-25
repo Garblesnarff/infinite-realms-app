@@ -8,6 +8,7 @@ import { EngineLine } from './EngineLine';
 import { NarrationSegmentsProvider } from './narration-read-along';
 import { PlayerMessage } from './PlayerMessage';
 import { SystemMessage } from './SystemMessage';
+import { hasHealingChoices } from '../../../../../../shared/healing-choices';
 
 import type { ChatMessage } from '@/types/game';
 
@@ -104,7 +105,9 @@ export const MessageRenderer: React.FC<MessageRendererProps> = React.memo(
     rollTrayOpen = false,
   }) => {
     // Parse for this message
-    const inlineMessage = isDM ? parseMessageOptions(message.text) : null;
+    // #2291: the engine asks whom a healing spell is for, with choices to tap.
+    const isHealingQuestion = message.sender === 'system' && hasHealingChoices(message.text);
+    const inlineMessage = isDM || isHealingQuestion ? parseMessageOptions(message.text) : null;
     const savedChoices = message.context?.actionOptions;
     const restoredOptions =
       isDM && Array.isArray(savedChoices)
@@ -252,7 +255,7 @@ export const MessageRenderer: React.FC<MessageRendererProps> = React.memo(
         {isLastInGroup &&
           !optionsSuperseded &&
           !encounterActive &&
-          isDM &&
+          (isDM || isHealingQuestion) &&
           (parsedMessage?.hasOptions || message.context?.noActionOptions === true) && (
             <DynamicOptionsSection
               options={parsedMessage?.options ?? []}
@@ -262,7 +265,9 @@ export const MessageRenderer: React.FC<MessageRendererProps> = React.memo(
               isLatest={isLatestMessage}
               rollTrayOpen={rollTrayOpen}
               showNoOptionsNotice={message.context?.noActionOptions === true}
+              showAll={isHealingQuestion}
               showImmediately={
+                isHealingQuestion ||
                 message.context?.initialGreeting === true ||
                 message.context?.initial_greeting === true
               }

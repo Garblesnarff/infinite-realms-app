@@ -19,12 +19,15 @@ it('drops the second healing of the hero, as a roll and as a cast', () => {
       roll('damage', 'HP regained by Bram'),
       roll('damage', "The Scholar's Cure Wounds"),
       roll('damage', 'Healing for Bram'),
+      roll('damage', 'Heal'),
+      roll('damage', 'Health regained'),
     ],
     combat_actions: [
       act('the-scholar', 'cure-wounds'),
       act('The Scholar', 'Healing Word'),
       act('c0a8', 'cure-wounds'),
       act('player', 'cure-wounds'),
+      act('hero', 'cure-wounds'),
     ],
   };
   dropResolvedHealing(envelope, HERO);

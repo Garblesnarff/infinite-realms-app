@@ -27,7 +27,7 @@ export function storyHealingDirective(line: string): string {
 }
 
 const HEALING_ROLL =
-  /\b(?:cure wounds|healing(?: word)?|hit points? (?:restored|regained|recovered)|hp (?:restored|regained|recovered)|(?:restores?|regains?|recovers?|heals?) \S+)\b/i;
+  /\b(?:cure wounds|healing(?: word)?|hit points? (?:restored|regained|recovered)|hp (?:restored|regained|recovered)|health (?:restored|regained|recovered)|(?:restores?|regains?|recovers?|heals?) \S+)\b|^\W*heal\W*$/i;
 /** "Potion of healing" and "the wound cannot heal" are not the hero's spell. */
 const OTHER_ROLL = /\b(?:potion|not|cannot|never|prevents?|necrotic)\b|n['’]t\b/i;
 /** "The priest's Cure Wounds", "Cure Wounds cast by the priest". */
@@ -46,7 +46,7 @@ const wordsOf = (text: string): string[] =>
 export function dropResolvedHealing(envelope: Record<string, unknown>, hero: Hero): void {
   const isHero = (who: string): boolean =>
     who === hero.id ||
-    wordsOf(who).some((word) => [...wordsOf(hero.name), 'player'].includes(word));
+    wordsOf(who).some((word) => [...wordsOf(hero.name), 'player', 'hero'].includes(word));
   const drop = (field: string, isDone: (entry: Record<string, unknown>) => boolean): void => {
     const entries = envelope[field];
     if (Array.isArray(entries)) {

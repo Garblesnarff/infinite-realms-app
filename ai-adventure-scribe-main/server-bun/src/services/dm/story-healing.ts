@@ -4,14 +4,15 @@
  *
  * The slot, the hit points and the engine line are one transaction, and one player message pays for
  * one cast: a Retry, a double send and a failed DM answer find the first line and move nothing.
- * Only the healing clause must be clear (`readStoryHealing`). When it can mean two people, the player
- * is asked and nothing is spent.
+ * One exact form heals at once (`readStoryHealing`). Every other sentence with a healing cast is a
+ * question with choices to tap, and nothing is spent before the tap.
  */
 import { castableSpells, spellKey } from './castable-spells.js';
 import { ownedSessionCharacter } from './dm-feature-gate.js';
-import { readStoryHealing } from './story-healing-words.js';
+import { choicesFor, readStoryHealing } from './story-healing-words.js';
 import { playerMessage, slotRefusalLine } from './story-spell-slots.js';
 import { abilityModifier } from '../../../../shared/ability-modifier.js';
+import { healingChoices } from '../../../../shared/healing-choices.js';
 import { healingSentence, type HealingRestored } from '../../../../shared/healing-line.js';
 import { isStoryHealingSpellId } from '../../../../shared/player-combat-spells.js';
 import { slotOrdinal } from '../../../../shared/slot-ordinal.js';
@@ -38,17 +39,23 @@ interface WantedHeal {
 
 const asks = (line: string): StoryHealing => ({ kind: 'asks', line });
 
-/** A touch spell heals more than Healing Word, and in a story everybody is near. */
-function spellFor(held: readonly string[]): Spell | undefined {
-  const forOne = held
-    .map((id) => getSpellById(id))
-    .filter((spell) => spell && (spell.healingTargets ?? 1) === 1);
-  return forOne.find((spell) => spell?.range.toLowerCase() === 'touch') ?? forOne[0];
+/** The question with its choices. `readStoryHealing` reads each choice, so a tap sends only its text. */
+function question(
+  party: readonly PartyMember[],
+  spells: readonly Spell[],
+  slotLevel: number | null,
+  why = `Who gets ${spells.map((spell) => spell.name).join(' or ')}?`,
+): StoryHealing {
+  const missing = (member: PartyMember): number => 1 - member.currentHp / Math.max(1, member.maxHp);
+  const targets = party
+    .filter((member) => !member.dead)
+    .sort((a, b) => missing(b) - missing(a))
+    .map((member) => (member === party[0] ? 'myself' : member.name));
+  const choices = healingChoices(choicesFor(spells, targets, slotLevel));
+  return asks(`${why} Nothing is spent yet.\n\n${choices}`);
 }
 
-/**
- * What the player wants, or an answer for the player, or null: no healing spell of the hero's.
- */
+/** What the player wants, or an answer for the player, or null: no healing spell of the hero's. */
 function readWish(
   playerInput: string,
   party: readonly PartyMember[],
@@ -56,50 +63,32 @@ function readWish(
 ): WantedHeal | StoryHealing | null {
   const isHurt = (member: PartyMember): boolean => !member.dead && member.currentHp < member.maxHp;
   const hurt = party.filter(isHurt);
-  const whoElse = party.find((member) => member !== party[0] && !member.dead)?.name;
-  const askWho = (spell: Spell): StoryHealing => {
-    const isForMany = (spell.healingTargets ?? 1) > 1;
-    const example = isForMany ? 'the party' : (whoElse ?? 'myself');
-    return asks(
-      `Who do you heal? Nothing was spent. For example: "I cast ${spell.name} on ${example}."`,
-    );
-  };
 
   const sheetSpell = resolveCatalogSpell(extractSpellIdFromPrompt(playerInput) ?? '');
   if (sheetSpell) {
-    if (!isStoryHealingSpellId(sheetSpell.id)) return null;
-    if ((sheetSpell.healingTargets ?? 1) === 1 && hurt.length > 1) return askWho(sheetSpell);
+    if (!held.includes(sheetSpell.id)) return null;
+    const isForMany = (sheetSpell.healingTargets ?? 1) > 1;
     if (!hurt.length) {
-      return asks(
-        `${sheetSpell.name}: nobody in your party is hurt. Nothing was spent. To heal somebody else, write who: "I cast ${sheetSpell.name} on the old man."`,
-      );
+      return question(party, [sheetSpell], null, 'Nobody in your party is hurt.');
     }
+    if (!isForMany && hurt.length > 1) return question(party, [sheetSpell], null);
     return { spell: sheetSpell, targets: hurt, slotLevel: null };
   }
 
   const words = readStoryHealing(
     playerInput,
-    party.map((member) => ({
-      id: member.characterId,
-      name: member.name,
-      hurt: isHurt(member),
-    })),
+    party.map((member) => ({ id: member.characterId, name: member.name, hurt: isHurt(member) })),
   );
-  // "I heal Bram" from a hero with no healing spell costs nothing, so it stays with the story.
-  if (!words || (!words.spellId && !held.length)) return null;
-  const spell = words.spellId ? getSpellById(words.spellId) : spellFor(held);
-  if (words.kind === 'heal' && spell) {
-    const targets = party.filter((member) => words.targetIds.includes(member.characterId));
-    return { spell, targets, slotLevel: words.slotLevel };
+  if (!words) return null;
+  if (words.kind === 'question') {
+    // Not on the sheet, or not prepared: the gate refuses it with its own words.
+    const spells = words.spellIds.filter((id) => held.includes(id)).map((id) => getSpellById(id)!);
+    return spells.length ? question(party, spells, words.slotLevel) : null;
   }
+  if (!held.includes(words.spellId)) return null;
   if (words.kind === 'outside') return { kind: 'tells' };
-  if (words.kind === 'unclear' && words.why === 'two casts') {
-    return asks('Cast one spell in each message. Nothing was spent.');
-  }
-  if (words.kind === 'unclear' && words.why === 'who' && spell) return askWho(spell);
-  return asks(
-    `Which healing spell do you cast, and on whom? Nothing was spent. For example: "I cast ${spell?.name ?? getSpellById(held[0])?.name} on ${whoElse ?? 'myself'}."`,
-  );
+  const targets = party.filter((member) => words.targetIds.includes(member.characterId));
+  return { spell: getSpellById(words.spellId)!, targets, slotLevel: words.slotLevel };
 }
 
 /** Resolves the healing spell of a story turn, or null when the message casts none. */
@@ -186,8 +175,6 @@ export async function resolveStoryHealing(input: {
   }
   if ('kind' in wish) return wish;
   const { spell, targets, slotLevel } = wish;
-  // Not on the sheet, or not prepared: the gate refuses it with its own words.
-  if (!held.includes(spell.id)) return null;
   if (slotLevel !== null && slotLevel < spell.level) {
     return asks(`${spell.name} needs a slot of level ${spell.level} or higher. Nothing was spent.`);
   }

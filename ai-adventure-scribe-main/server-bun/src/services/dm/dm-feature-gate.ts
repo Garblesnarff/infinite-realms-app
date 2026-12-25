@@ -110,11 +110,8 @@ const NAME_PREFIX = new RegExp(
   'i',
 );
 
-/**
- * Mask dialogue and non-asserted verbs before any of the claim matchers see them. The reader of a
- * story healing (#2291) judges the verbs itself, so it turns `maskVerbs` off.
- */
-export function assertedClaimText(text: string, maskVerbs = true): string {
+/** Mask dialogue and non-asserted verbs before any of the claim matchers see them. */
+function assertedClaimText(text: string): string {
   return text
     .replace(/"[^"]*"|“[^”]*”|‘[^’]*’|(?<!\w)'[^'\n]+'(?!\w)/gu, (quoted, offset: number) => {
       const name = quoted.slice(1, -1);
@@ -131,7 +128,6 @@ export function assertedClaimText(text: string, maskVerbs = true): string {
           const isConditional = followsConditional || CONDITIONAL.test(clause);
           followsConditional = LEADING_CONDITIONAL.test(clause);
           if (isConditional) return '';
-          if (!maskVerbs) return clause;
           return clause.replace(CLAIM_VERB, (verb, offset: number) => {
             const prefix = clause.slice(0, offset);
             const actorClause = prefix.split(/\b(?:and|but|then)\s+(?=I\b)/i).at(-1) ?? '';
@@ -253,9 +249,7 @@ async function checkClaims(input: FeatureGateInput): Promise<LLMResponse> {
   const sheetSpellId = input.inCombat ? null : extractSpellIdFromPrompt(input.playerInput ?? '');
   const sheetSpell = sheetSpellId ? resolveCatalogSpell(sheetSpellId)?.name : undefined;
   // No cast or use verb, no claim, and no database work.
-  const texts = claimTexts(sheetSpell ? '' : input.playerInput, envelope).map((text) =>
-    assertedClaimText(text),
-  );
+  const texts = claimTexts(sheetSpell ? '' : input.playerInput, envelope).map(assertedClaimText);
   const playerText = texts[0];
   const castPhrases = texts.flatMap((text) => phrasesAfter(CAST_PHRASE, text));
   const usePhrases = texts.flatMap((text) => phrasesAfter(USE_PHRASE, text));
