@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from '../AuthContext';
 import {
   clearSessionEnded,
   persistSession,
+  SESSION_ENDED_STORAGE_KEY,
   SESSION_STORAGE_KEY,
 } from '@/services/auth/TokenService';
 
@@ -170,6 +171,20 @@ describe('AuthContext sign-out propagation across tabs (#1302 item 2)', () => {
     expect(window.localStorage.getItem('workos_access_token')).toBe(null);
     expect(window.sessionStorage.getItem('workos_refresh_token')).toBe(null);
     expect(authMeCallCount(fetchMock)).toBe(callsBefore);
+  });
+
+  it('signs out and says so when WorkOS ended the session in another tab (#2313)', async () => {
+    await mountSettled();
+
+    // What `markSessionEnded` in the other tab does to the shared storage, in its order.
+    window.localStorage.clear();
+    dispatchStorageEvent(SESSION_STORAGE_KEY, null, JSON.stringify(pairA));
+    window.localStorage.setItem(SESSION_ENDED_STORAGE_KEY, '1');
+    dispatchStorageEvent(SESSION_ENDED_STORAGE_KEY, '1', null);
+    await act(async () => {});
+
+    expect(probeState()).toMatchObject({ accessToken: null, userEmail: null, sessionEnded: true });
+    expect(window.localStorage.getItem(SESSION_STORAGE_KEY)).toBe(null);
   });
 
   it('still adopts a new pair published by another tab', async () => {
