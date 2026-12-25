@@ -1,13 +1,19 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useEffect, useId, useMemo } from 'react';
 
 import { nameTakesNoArticle } from '../../../shared/creature-name-kind';
 
 import type { PendingCombatEntryConfirmation } from '@/hooks/combat/use-combat-entry-confirmation-host';
 import type { CombatEntryConfirmationSpec } from '@/services/combat/combat-entry-confirmation-bridge';
+import type { RollRequest } from '@/types/roll-request';
 
+import { DiceRollRequest } from '@/components/game/DiceRollRequest';
 import { Button } from '@/components/ui/button';
 import { RollTray } from '@/features/game-session/components/game/game-content/roll-tray-slot';
 import logger from '@/lib/logger';
+import { cn } from '@/lib/utils';
+
+/** Brown ink on the Table look's parchment, as in the roll prompt. */
+const INK = '[body.ir-table-look_&]:!text-[#2a1a0c]';
 
 interface CombatEntryConfirmationProps {
   confirmation: PendingCombatEntryConfirmation | null;
@@ -50,13 +56,20 @@ function entryTitle(spec: CombatEntryConfirmationSpec): string {
   return `Fight ${targetPhrase}?`;
 }
 
+const requestKeys = new WeakMap<CombatEntryConfirmationSpec, number>();
+let lastRequestKey = 0;
+function requestKey(spec: CombatEntryConfirmationSpec): number {
+  const key = requestKeys.get(spec) ?? (lastRequestKey += 1);
+  requestKeys.set(spec, key);
+  return key;
+}
+
 /** Confirms or declines entry before the explicit seating endpoint is called. */
 export const CombatEntryConfirmation: React.FC<CombatEntryConfirmationProps> = ({
   confirmation,
 }) => {
   const pendingSpec = confirmation?.spec;
   const titleId = useId();
-  const startButtonRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!pendingSpec) return;
@@ -71,15 +84,20 @@ export const CombatEntryConfirmation: React.FC<CombatEntryConfirmationProps> = (
     });
   }, [pendingSpec]);
 
-  // Focus starts on "Start the fight" (#86), once per card — not on every
-  // parent re-render. The host returns a fresh confirmation object on
-  // every render, but pendingSpec is the stable state object, so this
-  // effect runs only when a new card arrives and never yanks focus back
-  // after the player tabs to "Do something else". Choice cards have no
-  // Start button, so the focus call is a no-op there by design.
-  useEffect(() => {
-    if (!pendingSpec) return;
-    startButtonRef.current?.focus();
+  // #160: the initiative die is thrown on this card, so the yes and the roll are one step. The
+  // roll prompt puts the focus on its Roll button once for each card (#86).
+  const initiativeRequest = useMemo<RollRequest | null>(() => {
+    if (!pendingSpec) return null;
+    const { actorLabel, initiativeModifier } = pendingSpec;
+    const bonus = initiativeModifier
+      ? `${initiativeModifier > 0 ? '+' : '-'}${Math.abs(initiativeModifier)}`
+      : '';
+    return {
+      type: 'initiative',
+      formula: `1d20${bonus}`,
+      purpose: `Initiative for ${actorLabel}`,
+      engineOwned: true,
+    };
   }, [pendingSpec]);
 
   // Escape declines (#86). Skipped when another handler already consumed
@@ -89,7 +107,9 @@ export const CombatEntryConfirmation: React.FC<CombatEntryConfirmationProps> = (
   useEffect(() => {
     if (!confirmation) return;
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented) return;
+      // A die in the air has answered the card. A held key that closed the number entry says no
+      // more than that.
+      if (event.defaultPrevented || event.repeat || confirmation.rolling) return;
       if (event.key === 'Escape') confirmation.decline();
     };
     document.addEventListener('keydown', onKeyDown);
@@ -127,11 +147,25 @@ export const CombatEntryConfirmation: React.FC<CombatEntryConfirmationProps> = (
     else confirmation.decline();
   };
 
+  // The engine adds the bonus, so it gets the face of the die. A typed number is the face.
+  const handleInitiative = (total: number, details?: { naturalRoll?: number }): boolean => {
+    if (!confirmation.rolling) confirmation.throwInitiative();
+    confirmation.landInitiative(details?.naturalRoll ?? total);
+    return true;
+  };
+
   return (
     <RollTray>
-      <div className="w-full px-4 py-2" data-testid="combat-entry-confirmation-overlay">
+      <div
+        className={cn('w-full py-2', isChoice ? 'px-4' : 'px-2')}
+        data-testid="combat-entry-confirmation-overlay"
+      >
         <section
-          className="w-full rounded-xl border-2 border-infinite-gold bg-card p-4 shadow-2xl"
+          className={cn(
+            'w-full rounded-xl border-2 border-infinite-gold bg-card shadow-2xl',
+            // The roll prompt writes in ink on the Table look, so its card is parchment there.
+            isChoice ? 'p-4' : 'ir-parchment p-3',
+          )}
           role="dialog"
           aria-modal="false"
           aria-labelledby={titleId}
@@ -142,34 +176,42 @@ export const CombatEntryConfirmation: React.FC<CombatEntryConfirmationProps> = (
             </p>
           ) : (
             <>
-              <p className="ir-text-min font-semibold uppercase tracking-[.12em] text-infinite-gold">
+              <p
+                className={cn(
+                  'ir-text-min font-semibold uppercase tracking-[.12em] text-infinite-gold',
+                  INK,
+                )}
+              >
                 A fight is starting
               </p>
-              <p id={titleId} className="text-[17px] font-semibold text-card-foreground">
+              <p id={titleId} className={cn('text-[17px] font-semibold text-card-foreground', INK)}>
                 {entryTitle(spec)}
               </p>
             </>
           )}
-          {spec.playerMessage && !targetChoices.length ? (
+          {/* Once the die is thrown, its height goes to the dice. */}
+          {spec.playerMessage && !targetChoices.length && !confirmation.rolling ? (
             // #877: quote the player's own words — weapon included — so what they confirm
             // is the action they wrote, not the card's reconstruction from target names.
-            <p className="mt-1 text-sm text-card-foreground">
+            <p className={cn('mt-1 text-sm text-card-foreground', INK)}>
               You wrote: &ldquo;{spec.playerMessage}&rdquo;
             </p>
           ) : null}
-          <p className="mt-1 text-sm text-muted-foreground">
-            {isChoice
-              ? `Who is ${spec.spellLabel ?? 'your attack'} for?${spec.activeCombat ? '' : ' Your initiative is rolled after you choose.'}`
-              : 'If you go ahead, everyone rolls initiative, then turns go in order. You can still talk or do something else instead.'}
-          </p>
-          {displayOthers.length > 0 && (
-            <p className="mt-1 text-sm text-muted-foreground">
+          {!confirmation.rolling && (
+            <p className={cn('mt-1 text-sm text-muted-foreground', !isChoice && INK)}>
+              {isChoice
+                ? `Who is ${spec.spellLabel ?? 'your attack'} for?${spec.activeCombat ? '' : ' Your initiative is rolled after you choose.'}`
+                : 'Your roll starts the fight. Then turns go in order. You can also talk or do something else.'}
+            </p>
+          )}
+          {displayOthers.length > 0 && !confirmation.rolling && (
+            <p className={cn('mt-1 text-sm text-muted-foreground', INK)}>
               Also joining the fight: {displayOthers.join(', ')}.
             </p>
           )}
-          <div className="mt-3 flex flex-wrap gap-2">
-            {isChoice ? (
-              targetChoices.map((choice) => (
+          {isChoice || !initiativeRequest ? (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {targetChoices.map((choice) => (
                 <Button
                   key={choice}
                   type="button"
@@ -180,22 +222,23 @@ export const CombatEntryConfirmation: React.FC<CombatEntryConfirmationProps> = (
                 >
                   {`${spec.activeCombat ? 'Cast at' : 'Strike'} ${choice}`}
                 </Button>
-              ))
-            ) : (
-              <Button
-                ref={startButtonRef}
-                type="button"
-                variant="ir-gold"
-                data-action="confirm"
-                onClick={resolve}
-              >
-                Start the fight
+              ))}
+              <Button type="button" variant="outline" data-action="decline" onClick={resolve}>
+                Do something else
               </Button>
-            )}
-            <Button type="button" variant="outline" data-action="decline" onClick={resolve}>
-              Do something else
-            </Button>
-          </div>
+            </div>
+          ) : (
+            <DiceRollRequest
+              // Each request has its own prompt and die, also when two cards read the same.
+              key={requestKey(spec)}
+              className="mt-2"
+              request={initiativeRequest}
+              embedded={{ rollLabel: 'Roll initiative', cancelLabel: 'Do something else' }}
+              onRollCommit={confirmation.throwInitiative}
+              onResult={handleInitiative}
+              onCancel={confirmation.decline}
+            />
+          )}
         </section>
       </div>
     </RollTray>

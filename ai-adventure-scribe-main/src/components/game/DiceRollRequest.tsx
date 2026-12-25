@@ -51,6 +51,11 @@ interface DiceRollRequestProps {
   pendingRollId?: string | null;
   rollError?: string | null;
   className?: string;
+  /**
+   * #160: the prompt is part of a card that has its own title and frame. The roll button is then
+   * the card's yes, and Cancel is its no.
+   */
+  embedded?: { rollLabel: string; cancelLabel: string };
 }
 
 /**
@@ -69,6 +74,7 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
     pendingRollId,
     rollError,
     className,
+    embedded,
   }) => {
     const promptRef = useRef<HTMLDivElement>(null);
     const {
@@ -105,14 +111,16 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
     const isRollInFlight = isRolling || isSubmitting || isRollPending;
     // #2137: once the dice are thrown on a phone, the choices made before the roll give their
     // height to the dice, so the total and the buttons are in the tray's 70dvh with no scroll.
-    const beforeRollOnly = showDiceAnimation && 'max-[699px]:hidden';
+    const beforeRollOnly = showDiceAnimation && (embedded ? 'hidden' : 'max-[699px]:hidden');
 
     useEffect(() => {
-      promptRef.current?.focus();
+      const prompt = promptRef.current;
+      (embedded ? prompt?.querySelector<HTMLElement>('[data-roll-button]') : prompt)?.focus();
       logger.info('ROLL_PROMPT_SHOWN', {
         requestId: requestId ?? 'unknown',
         check: request.purpose,
       });
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each prompt
     }, [requestId, request.purpose]);
 
     // A failed submission must leave the prompt usable (#2280).
@@ -144,6 +152,13 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
     const canCancel =
       !isRollInFlight && !manualMode && !isLoadingCharacter && !(rollError && onRetry);
     const handleKeyDown = (event: React.KeyboardEvent): void => {
+      // On a card, Escape in the number entry goes back one step: it is not the card's no.
+      if (event.key === 'Escape' && embedded && manualMode && !isRollInFlight) {
+        event.preventDefault();
+        event.stopPropagation();
+        handleBackToRollClick();
+        return;
+      }
       if (event.key !== 'Escape' || event.repeat || !onCancel || !canCancel) return;
       event.stopPropagation();
       onCancel();
@@ -155,32 +170,57 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
       <Card
         ref={promptRef}
         tabIndex={-1}
-        role="dialog"
-        aria-modal="false"
+        role={embedded ? 'group' : 'dialog'}
+        aria-modal={embedded ? undefined : 'false'}
         aria-label={`${request.purpose} roll request`}
         data-testid="dice-roll-request"
         onKeyDown={handleKeyDown}
         className={cn(
-          'ir-parchment w-full rounded-none border-0 border-t border-infinite-gold/50 bg-infinite-dark/95 text-foreground shadow-none outline-none',
+          'w-full rounded-none border-0 text-foreground shadow-none outline-none',
+          embedded
+            ? 'bg-transparent'
+            : 'ir-parchment border-t border-infinite-gold/50 bg-infinite-dark/95',
           className,
         )}
       >
-        <div className="mx-auto max-w-3xl space-y-2 px-3 py-2.5 sm:px-4 sm:py-3">
+        <div
+          className={cn('space-y-2', !embedded && 'mx-auto max-w-3xl px-3 py-2.5 sm:px-4 sm:py-3')}
+        >
           {/* Header */}
-          <div className="flex items-center gap-2 text-infinite-gold [body.ir-table-look_&]:!text-[#2a1a0c]">
-            {config.icon}
-            <span className="ir-text-min font-semibold uppercase tracking-[.12em]">
-              {ROLL_TRAY_EYEBROW[request.type] ?? 'Your roll'}
-            </span>
-          </div>
+          {!embedded && (
+            <div className="flex items-center gap-2 text-infinite-gold [body.ir-table-look_&]:!text-[#2a1a0c]">
+              {config.icon}
+              <span className="ir-text-min font-semibold uppercase tracking-[.12em]">
+                {ROLL_TRAY_EYEBROW[request.type] ?? 'Your roll'}
+              </span>
+            </div>
+          )}
 
           {/* Roll details: purpose, formula, breakdown, advantage */}
-          <div data-testid="roll-details" className="space-y-2">
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <div
+            data-testid="roll-details"
+            // The embedded prompt puts the modifiers beside the formula where the card is wide.
+            className={embedded ? 'flex flex-wrap items-center gap-x-4 gap-y-2' : 'space-y-2'}
+          >
+            <div
+              className={cn(
+                'flex flex-wrap items-baseline gap-x-3 gap-y-1',
+                embedded && 'min-w-[10rem] flex-1',
+              )}
+            >
               {/* #1973: in the narrow Table tray the label takes its own row; beside the formula it
                   wrapped one word a line and pushed the card past the column's bottom edge. */}
-              <p className="min-w-0 flex-1 text-sm font-semibold leading-snug text-foreground [body.ir-table-look_&]:!text-[#2a1a0c] lg:[body.ir-table-look_.ir-table-roll-host_&]:basis-full">
-                {request.type === 'initiative' ? 'Roll initiative' : request.purpose}
+              <p
+                className={cn(
+                  'min-w-0 flex-1 text-sm font-semibold leading-snug text-foreground [body.ir-table-look_&]:!text-[#2a1a0c]',
+                  !embedded && 'lg:[body.ir-table-look_.ir-table-roll-host_&]:basis-full',
+                )}
+              >
+                {embedded
+                  ? 'Initiative'
+                  : request.type === 'initiative'
+                    ? 'Roll initiative'
+                    : request.purpose}
               </p>{' '}
               <span className="font-mono text-lg font-bold tabular-nums text-foreground [body.ir-table-look_&]:!text-[#2a1a0c]">
                 {rollCalculation.formula}
@@ -269,7 +309,7 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
 
             {/* Advantage/Disadvantage Controls */}
             {request.type !== 'damage' && isSingleD20Formula(request.formula) && (
-              <div className={cn(beforeRollOnly)}>
+              <div className={cn(beforeRollOnly, embedded && 'max-w-full [&>div]:mt-0')}>
                 <DiceRollModifierControls
                   hasAdvantage={hasAdvantage}
                   hasDisadvantage={hasDisadvantage}
@@ -338,6 +378,7 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
                     onAutoRoll={handleRollClick}
                     onEnterManually={handleEnterManually}
                     onCancel={onCancel}
+                    {...embedded}
                   />
                 </>
               )}
@@ -366,7 +407,7 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
           )}
 
           {/* Hint Text: the buttons say it at phone width, where every line costs story. */}
-          {!rollCalculation.modifierUnknown && (
+          {!rollCalculation.modifierUnknown && !embedded && (
             <p className="hidden text-center text-xs text-muted-foreground sm:block [body.ir-table-look_&]:!text-[#2a1a0c]">
               {effectiveManualMode
                 ? request.engineOwned

@@ -14,6 +14,7 @@ import { confirmCombatEntry } from '@/hooks/ai/combat-entry-hold';
 import { SessionExpiredError } from '@/infrastructure/api/rest-client';
 import logger from '@/lib/logger';
 import {
+  dropEntryInitiative,
   requestPlayerInitiativeRoll,
   type PlayerRollOutcome,
 } from '@/services/combat/player-roll-bridge';
@@ -168,7 +169,10 @@ async function runDelivery(args: DeliveryArgs): Promise<CombatEntryDeliveryResul
   // reaches this after the handler has seated; the handler's own late call
   // joins the remembered poll result above and never gets here.
   const alreadySeated = await encounterIdFromActive(args.sessionId);
-  if (alreadySeated) return { kind: 'already-seated', encounterId: alreadySeated };
+  if (alreadySeated) {
+    dropEntryInitiative();
+    return { kind: 'already-seated', encounterId: alreadySeated };
+  }
   const outcome: CombatEntryOutcome =
     args.entryConfirmed === true
       ? 'confirmed'
