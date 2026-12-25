@@ -122,6 +122,7 @@ describe('the player names a dead creature', () => {
     playerInput: string,
     overrides: Partial<DMResponse> = {},
     second = 'Aldous Crane',
+    heldSpells: string[] = [],
   ) => {
     const map = board([hero(), entity('a', 'Dutch Pellam', 6, 4, dead), entity('b', second, 7, 4)]);
     const [, first, other] = map.entities;
@@ -143,7 +144,7 @@ describe('the player names a dead creature', () => {
       combat_actions: [],
       ...overrides,
     } as DMResponse;
-    return acceptWhateverWasEmitted(response, prompt, true, playerInput);
+    return acceptWhateverWasEmitted(response, prompt, true, playerInput, heldSpells);
   };
   const targets = (accepted: ReturnType<typeof accept>) =>
     accepted.response.combat_actions.map((action) =>
@@ -233,5 +234,42 @@ describe('the player names a dead creature', () => {
       disadvantage: false,
     };
     expect(targets(accept('', { roll_requests: [roll] }))).toEqual([]);
+  });
+
+  test('darts split with a dead one: nothing is cast, and the player hears who is dead', () => {
+    const words = 'I cast Magic Missile at Dutch Pellam and Aldous Crane';
+    const accepted = accept(words, {}, undefined, ['magic-missile']);
+    expect(accepted.response.text).toBe('Dutch Pellam is already dead. Who do you aim at?');
+    expect(targets(accepted)).toEqual([]);
+    // The living one has the same name: he is not called dead.
+    const shared = 'I cast Magic Missile at Dutch Pellam and the dragon';
+    expect(accept(shared, {}, 'Dutch Pellam', ['magic-missile']).response.text).toBe(
+      'Who do you aim at?',
+    );
+  });
+
+  test('a healing spell on a dead one says that he is dead, and casts nothing', () => {
+    const accepted = accept('I cast Cure Wounds on Dutch Pellam', {}, undefined, ['cure-wounds']);
+    expect(accepted.response.text).toBe(
+      'Dutch Pellam is dead, and a healing spell does not bring back the dead. Who do you heal?',
+    );
+    expect(accepted.response.combat_actions).toEqual([]);
+  });
+
+  test('a burst at a dead one asks, and one that the DM aimed at a point goes off', () => {
+    const words = 'I cast Fireball at Dutch Pellam';
+    expect(accept(words, {}, undefined, ['fireball']).response.text).toBe(
+      'Dutch Pellam is already dead. Who do you aim at?',
+    );
+    const burst = {
+      actor_id: 'esme',
+      action_type: 'cast_spell' as const,
+      spell_id: 'fireball',
+      slot_level: 3,
+      origin: { x: 7, y: 4 },
+      direction: null,
+    };
+    const aimedBurst = accept(words, { combat_actions: [burst] }, undefined, ['fireball']);
+    expect(aimedBurst.response.combat_actions).toEqual([burst]);
   });
 });

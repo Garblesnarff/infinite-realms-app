@@ -107,6 +107,20 @@ export function collectEntityMentions(digest: TacticalDigest, text: string): Men
 }
 
 /**
+ * The dead creature that the text names, or null (#2253). With `every`, a living creature beside it
+ * makes the answer null: the text can mean that one.
+ */
+export function deadNamedIn(digest: TacticalDigest, text: string, every: boolean): string | null {
+  const named = collectEntityMentions(digest, text).filter(
+    ({ ids }) => !(ids.length === 1 && ids[0] === digest.activeId),
+  );
+  // A name that a dead and a living creature share means the living one.
+  const dead = named.filter(({ ids }) => ids.every((id) => digest.dead.has(id)));
+  if (!dead.length || (every && dead.length < named.length)) return null;
+  return digest.dead.get(dead[0]!.ids[0]!)!;
+}
+
+/**
  * Roll requests carry no actor/target fields, so the pair is recovered from the purpose text
  * by matching known ids/names in the order they appear: attacker first, target last.
  *

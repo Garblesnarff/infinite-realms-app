@@ -1226,27 +1226,21 @@ export async function proposeCombatAttack(
 }
 
 /**
- * What a player's spell would be, asked before the popup opens (#2233).
- *
- * The same reference resolution, turn check, catalog lookup, sheet check, and spell attack bonus
- * as the commit, so the popup reads "Chill Touch spell attack 1d20+5" from the numbers the
- * resolution will use — and a spell the caster does not have is refused here, before any dialog
- * can offer it.
- */
-/**
  * A dead creature is no target (#2253). Asked before the action or a slot is claimed. A spell the
- * engine cannot cast keeps its own refusal: Revivify is meant for the dead.
+ * engine cannot cast keeps its own refusal: Revivify is meant for the dead. A healing spell has its
+ * own rule for them: a group one passes over the dead and heals the others.
  */
 function refuseDeadTarget(
   state: CombatState,
-  intent: Extract<CombatIntent, { type: 'attack' | 'spell' }>,
+  intent: Extract<CombatIntent, { type: 'attack' | 'spell' | 'check' }>,
 ): void {
-  if (
-    intent.type === 'spell' &&
-    !assessPlayerCombatSpell(intent.spellId, intent.spellName, intent.slotLevel).castable
-  )
-    return;
-  const targetIds = intent.type === 'attack' ? [intent.targetId] : intent.targetIds;
+  if (intent.type === 'spell') {
+    const verdict = assessPlayerCombatSpell(intent.spellId, intent.spellName, intent.slotLevel);
+    if (!verdict.castable || isPlayerCombatHealingSpell(verdict.spell)) return;
+  }
+  // An escape is a check against whoever holds the hero; it does not choose a target.
+  if (intent.type === 'check' && intent.checkKind === 'escape') return;
+  const targetIds = intent.type === 'spell' ? intent.targetIds : [intent.targetId];
   const dead = state.participants.find(
     (participant) =>
       targetIds.includes(participant.id) &&
@@ -1260,6 +1254,14 @@ function refuseDeadTarget(
   });
 }
 
+/**
+ * What a player's spell would be, asked before the popup opens (#2233).
+ *
+ * The same reference resolution, turn check, catalog lookup, sheet check, and spell attack bonus
+ * as the commit, so the popup reads "Chill Touch spell attack 1d20+5" from the numbers the
+ * resolution will use — and a spell the caster does not have is refused here, before any dialog
+ * can offer it.
+ */
 async function proposeCombatSpell(
   encounterId: string,
   submitted: Extract<SubmittedCombatIntent, { type: 'spell' }>,
@@ -1586,7 +1588,9 @@ export async function executeCombatIntent(
       });
     }
     const intent = resolveExpectedVersion(resolved, source, encounter.version);
-    if (intent.type === 'attack' || intent.type === 'spell') refuseDeadTarget(state, intent);
+    if (intent.type === 'attack' || intent.type === 'spell' || intent.type === 'check') {
+      refuseDeadTarget(state, intent);
+    }
     let result: unknown;
     // #262: a recorded yield ends the fight right here. The DM never reliably ends the scene
     // after the exit (NT-036/NT-113), so waiting for its `dm_ended_scene` leaves the turn
@@ -2806,6 +2810,7 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
           participant.id !== actor.id &&
           participant.isActive &&
           participant.participantType !== actor.participantType &&
+          vitalStateOf(participant as unknown as VitalsInput) !== 'dead' &&
           map.entities.some((entity) => entity.id === participant.id),
       )
       .map((participant) => ({

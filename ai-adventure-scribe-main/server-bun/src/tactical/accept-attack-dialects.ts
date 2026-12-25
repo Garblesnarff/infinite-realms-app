@@ -16,10 +16,14 @@
  * so an attack that was translated already counts as declared and cannot be read a second time
  * out of the paragraph that describes it — one swing, one roll.
  */
-import { collectEntityMentions } from './attack-pair.js';
+import { deadNamedIn } from './attack-pair.js';
 import { parseTacticalDigest } from './digest-parse.js';
 import { translateLegacyAttackRolls } from './legacy-attack-translation.js';
-import { attackIn, groundPlayerDeclaredAction, requestPlayerAim } from './player-declared-action.js';
+import {
+  attackIn,
+  groundPlayerDeclaredAction,
+  requestPlayerAim,
+} from './player-declared-action.js';
 import { applyProseAttackIntent, inferProseAttackIntent } from './prose-attack-intent.js';
 
 import type { LegacyAttackTranslationResult } from './legacy-attack-translation.js';
@@ -50,11 +54,7 @@ function deadTargetOf(
   const digest = playerInput ? parseTacticalDigest(prompt) : null;
   if (!digest?.dead.size) return null;
   const { source } = attackIn(playerInput!, digest, heldSpells);
-  const named = collectEntityMentions(digest, source)
-    .flatMap((mention) => mention.ids)
-    .filter((id) => id !== digest.activeId);
-  if (!named.length || !named.every((id) => digest.dead.has(id))) return null;
-  return digest.dead.get(named[0]!)!;
+  return deadNamedIn(digest, source, true);
 }
 
 export function acceptWhateverWasEmitted(

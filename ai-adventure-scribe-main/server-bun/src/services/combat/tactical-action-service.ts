@@ -388,6 +388,8 @@ export async function readTacticalMapForTelling(
   const latest = await loadLatestTacticalMapRow(sessionId);
   const map = latest?.active ? latest.state : await loadActiveTacticalMap(sessionId);
   if (map) assignEntitySlugs(map.entities);
+  // The kill that is being told is as new as this board (#2253).
+  if (map && latest?.active) await markDeadOnBoard(map);
   const out = latest?.state.pendingDmDelivery;
   const untold = out && out.expiresAt > Date.now() ? out : null;
   const facts = untold?.facts ?? [];
