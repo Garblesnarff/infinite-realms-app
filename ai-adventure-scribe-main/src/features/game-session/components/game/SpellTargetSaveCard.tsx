@@ -10,6 +10,7 @@ import type { PendingSpellTargetSave } from '@/hooks/combat/use-spell-target-sav
 
 import { Button } from '@/components/ui/button';
 import { useShowTargetNumbers } from '@/features/game-session/hooks/use-show-target-numbers';
+import { cn } from '@/lib/utils';
 
 interface SpellTargetSaveCardProps {
   pending: PendingSpellTargetSave | null;
@@ -119,7 +120,7 @@ const SaveCard: React.FC<{
         <p className="mt-1 text-sm font-medium text-card-foreground [body.ir-table-look_&]:text-base [body.ir-table-look_&]:text-[#eaeefa]">
           {youDoNotRoll}
         </p>
-        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+        <div className={cn('mt-3 flex flex-col gap-2 sm:flex-row', area && 'sm:flex-wrap')}>
           <Button
             ref={continueRef}
             type="button"
