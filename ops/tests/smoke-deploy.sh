@@ -161,29 +161,74 @@ for path in app/local-file local-file app/local-file/child app/local-dir/new; do
   fi
 done
 
-# Time the real guard alone in a nested checkout with 300 incoming additions.
+# The guard alone, cut out of the real script. incoming <dir>: commit and push
+# what is in the pusher clone, then point PREV_HEAD and NEW_HEAD at the move.
+sed -n '/^incoming_paths_clear() {/,/^}/p' "$SCRIPT" > "$TMP/guard.sh"
+incoming() {
+  git -C "$1/pusher" add -A
+  git -C "$1/pusher" commit -qm incoming
+  git -C "$1/pusher" push -q origin main
+  git -C "$1/repo" fetch -q origin main
+  PREV_HEAD=$(git -C "$1/repo" rev-parse HEAD)
+  NEW_HEAD=$(git -C "$1/repo" rev-parse origin/main)
+  export PREV_HEAD NEW_HEAD
+}
+guard() { (cd "$1/repo/app" && bash -c '. "$1"; incoming_paths_clear' _ "$TMP/guard.sh") 2>&1; }
+
+# Names that a shell or a pathspec can misread. Each is tried as the same path,
+# as a file under an untracked path, and as a file where a directory stands.
+for name in 'two words' $'new\nline' -dash 'café' '*' @ 'x]y' '$(id)'; do
+  D=$(mktemp -d "$TMP/name.XXXXXX"); setup "$D" moved
+  q=$(printf %q "$name")
+  mkdir "$D/pusher/in"
+  echo incoming > "$D/pusher/in/$name"
+  incoming "$D"
+  mkdir "$D/repo/in"
+  echo local > "$D/repo/in/other"
+  OUT=$(guard "$D") && RC=0 || RC=$?
+  expect "$q: another name in the same directory is clear" test "$RC" = 0
+  echo local > "$D/repo/in/$name"
+  OUT=$(guard "$D") && RC=0 || RC=$?
+  expect "$q: same path refused" test "$RC" = 1
+  rm "$D/repo/in/$name"; mkdir "$D/repo/in/$name"; echo local > "$D/repo/in/$name/keep"
+  OUT=$(guard "$D") && RC=0 || RC=$?
+  expect "$q: untracked directory in the way refused" test "$RC" = 1
+  D=$(mktemp -d "$TMP/name.XXXXXX"); setup "$D" moved
+  mkdir -p "$D/pusher/in/$name" "$D/repo/in"
+  echo incoming > "$D/pusher/in/$name/child"
+  incoming "$D"
+  echo local > "$D/repo/in/$name"
+  OUT=$(guard "$D") && RC=0 || RC=$?
+  expect "$q: untracked parent file refused" test "$RC" = 1
+done
+
+# reset --hard overwrites an ignored file too, so the guard counts it.
+D="$TMP/ignored"; setup "$D" moved
+echo incoming > "$D/pusher/app/local.log"
+incoming "$D"
+echo '*.log' > "$D/repo/.git/info/exclude"
+echo local > "$D/repo/app/local.log"
+OUT=$(guard "$D") && RC=0 || RC=$?
+expect "ignored file in the way refused" test "$RC" = 1
+
+# 300 incoming files against 20,000 untracked ones. A guard that asks git, or
+# reads the list again, for each incoming path takes far more than 5 seconds.
 D="$TMP/guard-speed"; setup "$D" moved
-mkdir -p "$D/pusher/app/new" "$D/repo/app/local-dir"
-for i in {1..300}; do printf 'incoming\n' > "$D/pusher/app/new/file-$i"; done
-printf 'local\n' > "$D/repo/app/local-dir/keep"
-git -C "$D/pusher" add app/new
-git -C "$D/pusher" commit -qm '300 incoming files'
-git -C "$D/pusher" push -q origin main
-git -C "$D/repo/app" fetch -q origin main
-PREV_HEAD=$(git -C "$D/repo/app" rev-parse HEAD)
-NEW_HEAD=$(git -C "$D/repo/app" rev-parse origin/main)
-export PREV_HEAD NEW_HEAD
-sed -n '/^incoming_paths_clear() {/,/^}/p' "$SCRIPT" > "$D/guard.sh"
-OUT=$(python3 - "$D/repo/app" "$D/guard.sh" <<'PYTIME'
-import subprocess, sys, time
-start = time.monotonic()
-result = subprocess.run(['bash', '-c', '. "$1"; incoming_paths_clear', '_', sys.argv[2]], cwd=sys.argv[1])
-elapsed = time.monotonic() - start
-print(f'300-path guard: {elapsed:.3f}s')
-sys.exit(0 if result.returncode == 0 and elapsed < 2 else 1)
-PYTIME
-) && SPEED_RC=0 || SPEED_RC=$?
-expect "300 additions: guard clears in under 2 seconds ($OUT)" test "$SPEED_RC" = 0
+mkdir -p "$D/pusher/app/new"
+for i in {1..300}; do echo incoming > "$D/pusher/app/new/file-$i"; done
+incoming "$D"
+for i in {1..200}; do
+  mkdir -p "$D/repo/app/node_modules/pkg-$i/lib"
+  (cd "$D/repo/app/node_modules/pkg-$i/lib" && touch file-{1..100})
+done
+OUT="$(git -C "$D/repo" ls-files --others | wc -l) untracked files"
+expect "speed case has 20,000 untracked files" test "$OUT" = "20000 untracked files"
+START=${EPOCHREALTIME//[!0-9]/}
+OUT=$(guard "$D") && RC=0 || RC=$?
+MS=$(((${EPOCHREALTIME//[!0-9]/} - START) / 1000))
+OUT="rc=$RC, $MS ms"
+expect "300 additions, 20,000 untracked: clear" test "$RC" = 0
+expect "300 additions, 20,000 untracked: under 5 seconds ($MS ms)" test "$MS" -lt 5000
 
 D="$TMP/tracked-dirty"; setup "$D" moved
 echo edited >> "$D/repo/app/dist/index.html"
