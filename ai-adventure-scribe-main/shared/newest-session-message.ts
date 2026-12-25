@@ -43,14 +43,17 @@ const ENGINE_ANSWER_INTENTS = new Set([
  */
 function isEngineAnswer(context: Record<string, unknown> | null | undefined): boolean {
   if (!context) return false;
-  const { intent, kind, engineCards } = context;
+  const { intent, kind } = context;
   return (
     (typeof intent === 'string' &&
       (ENGINE_ANSWER_INTENTS.has(intent) || intent.startsWith('safety_'))) ||
-    kind === 'combat_entry_expired' ||
-    (Array.isArray(engineCards) && engineCards.length > 0)
+    kind === 'combat_entry_expired'
   );
 }
+
+/** A line with a result card: the engine did act, so it stands also when the turn failed after it. */
+const hasEngineCard = (context: Record<string, unknown> | null | undefined): boolean =>
+  Array.isArray(context?.engineCards) && context.engineCards.length > 0;
 
 /**
  * A line that a fight left behind: the XP of a won fight, the arrows found again, the "Combat has
@@ -75,7 +78,7 @@ export interface TurnRow {
  * - a DM answer, a player's message, a newer turn (`beginsNewerTurn`) and what a fight left behind
  *   (`isFightResult`) are turns;
  * - an engine line can be the whole answer (`isEngineAnswer`), but not when the turn failed after
- *   it: then it was only a notice on the way;
+ *   it: then it was only a notice on the way. A line with a result card always counts;
  * - each other line belongs to the turn that ran ("The Scholar equips the Dagger"). The server does
  *   such a thing once for one player message, so a second try is safe.
  * `turnFailed` starts true for a Retry, which only a failed turn or a checked offer shows.
@@ -94,6 +97,7 @@ export function newestTurnRow<Row extends TurnRow>(
     }
     const isTurn =
       isFightResult(context) ||
+      hasEngineCard(context) ||
       beginsNewerTurn({ sender: 'system', context: context as DialogueRow['context'] });
     if (isTurn || (!failed && isEngineAnswer(context))) return { row, turnFailed: failed };
   }

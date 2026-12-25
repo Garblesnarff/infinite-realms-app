@@ -134,6 +134,15 @@ export const TRUE_STORIES: readonly string[] = [
   'The Ogre mocks you: one dead goblin means nothing to it.',
   'Goblin 1 is dead at last. The Ogre turns to face you.',
   'You could finish the Ogre with one more blow like that.',
+  // The death word first (follow-up of #2297).
+  'Slain, Goblin 1 topples, and Goblin 2 howls.',
+  'Killed by a single arrow, Goblin 1 slides past Goblin 2.',
+  'Lifeless, Goblin 1 slides down the wall toward Goblin 2.',
+  "Slain by Goblin 2's own trap, Goblin 1 lies still.",
+  'Lifeless, its eyes stare up at Goblin 2.',
+  "Your spell disintegrates Goblin 2's shield.",
+  'Your spell disintegrates Goblin 1 beside the Ogre.',
+  'Lifeless and pale, Goblin 1 floats past Goblin 2.',
 ];
 
 export const FALSE_KILLS: readonly string[] = [
@@ -251,4 +260,14 @@ export const FALSE_KILLS: readonly string[] = [
   'Marta cleaves through Goblin 2 and the fight falls silent.',
   'Goblin 2 crumples, killed instantly.',
   'With that, the last goblin is slain.',
+  // The death word first (follow-up of #2297).
+  'Slain, the Ogre topples.',
+  'Killed by a single arrow, Goblin 2 drops from the wall.',
+  'Killed at last, the great Ogre sags against the gate.',
+  'Lifeless, Goblin 2 slides down the wall.',
+  'Dead, the Ogre crashes to the floor.',
+  'Your spell disintegrates the Ogre.',
+  'Lifeless and pale, the Ogre floats away.',
+  'Slain and forgotten, Goblin 2 sinks into the mud.',
+  'The green ray disintegrated Goblin 2.',
 ];
