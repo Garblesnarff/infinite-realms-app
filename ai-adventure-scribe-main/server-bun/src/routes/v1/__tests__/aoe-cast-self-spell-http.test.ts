@@ -43,6 +43,7 @@ const silentLogger = {
   child: () => silentLogger,
 };
 mock.module('../../../../../db/client', () => ({
+  withNpcActionTransaction: async (_id: string, work: () => Promise<unknown>) => work(),
   db: {
     select: () => ({
       from: () => ({ where: () => ({ limit: async () => [{ state: {}, round: 1 }] }) }),

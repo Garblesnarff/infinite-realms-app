@@ -45,6 +45,24 @@ describe('engine roll result display', () => {
     publishEngineRollOutcome('mixed', { results: [target, { hit: true }] });
     expect(engineRollOutcome('mixed')).toBeUndefined();
   });
+  it("shows the player's own die, the first beam, whatever the other beams did (#2271)", () => {
+    const beam = (d20: number, hit: boolean, strikeLabel: string) => ({
+      d20,
+      attackBonus: 6,
+      totalAttackRoll: d20 + 6,
+      hit,
+      strikeLabel,
+    });
+    const own = beam(2, false, 'beam 1 of 2');
+    const other = beam(11, true, 'beam 2 of 2');
+    // Both beams at one creature: the whole result says "hit", and the player's die missed.
+    publishEngineRollOutcome('beams', { results: [{ ...other, strikes: [own, other] }] });
+    // One beam at each of two creatures.
+    publishEngineRollOutcome('two-targets', { results: [own, other] });
+    for (const rollId of ['beams', 'two-targets']) {
+      expect(engineRollOutcome(rollId)).toMatchObject({ d20: 2, total: 8, hit: false });
+    }
+  });
   it('publishes the server check verdict and its actor die', () => {
     publishEngineRollOutcome('check-roll', {
       kind: 'shove',

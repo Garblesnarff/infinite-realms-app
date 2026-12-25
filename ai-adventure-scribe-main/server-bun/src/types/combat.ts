@@ -747,6 +747,14 @@ export interface AttackResult {
   saveDC?: number;
   saved?: boolean;
   autoHit?: boolean;
+  /** Each beam at this target, in order, when there was more than one. This result holds the total. */
+  strikes?: AttackResult[];
+  /** Which strike this is: "beam 2 of 3", or "2 darts" when several creatures share them. */
+  strikeLabel?: string;
+  /** The strike's place in the cast, from 1. A result that holds several has none. */
+  strikeIndex?: number;
+  /** Beams that had no target left: "1 beam not used: no named target is left." */
+  strikeNote?: string;
 }
 
 /**

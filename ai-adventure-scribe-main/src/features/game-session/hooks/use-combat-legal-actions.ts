@@ -18,6 +18,7 @@ import {
   combatBoundaryFromResult,
   endedReasonFromResult,
   endingHasOwnScreen,
+  isEngineRowReplay,
   resultCarriesPersistedPlayerRow,
 } from '@/services/combat/combat-action-boundary';
 import {
@@ -272,6 +273,8 @@ export function useCombatLegalActions(input: {
   // only during an actual refresh and clears a settled empty menu immediately.
   const [isRefreshingLegalActions, setIsRefreshingLegalActions] = useState(false);
   const refreshSequence = useRef(0);
+  /** The cast that is on its way. A second click on the same chip sends the same id (#2271). */
+  const castInFlight = useRef<{ chip: string; id: string } | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [sessionEnded, setSessionEnded] = useState(false);
   // #1414 round 4 (CI fix): the armed-advantage state the Inspiration chip and the
@@ -945,6 +948,11 @@ export function useCombatLegalActions(input: {
               movement_feet: 0,
               ...(armedMetamagic ? { metamagic: armedMetamagic } : {}),
             };
+            const chip = JSON.stringify([encounter.id, structuredAction]);
+            if (castInFlight.current?.chip !== chip) {
+              castInFlight.current = { chip, id: crypto.randomUUID() };
+            }
+            const castId = castInFlight.current.id;
             let committedAction = structuredAction;
             let castRollId: string | undefined;
             let execution: Awaited<ReturnType<typeof executeStructuredCombatActionWithBoundary>>;
@@ -1021,7 +1029,7 @@ export function useCombatLegalActions(input: {
               // roll no player die, so the armed state survives for the next roll.
               execution = await executeStructuredCombatActionWithBoundary(
                 encounter.id,
-                structuredAction,
+                { ...structuredAction, action_id: castId },
                 cast.d20,
                 cast.d20Rolls,
                 'action_bar',
@@ -1043,8 +1051,12 @@ export function useCombatLegalActions(input: {
                   )
                 : null;
             // #570: same as the attack branch — a killing cast's row is already
-            // persisted by the server; this notice would print the cast twice.
-            if (!resultCarriesPersistedPlayerRow(execution.result)) {
+            // persisted by the server; this notice would print the cast twice. A cast with an id
+            // always has its row there, also when a second click gets the stored result back.
+            if (
+              !resultCarriesPersistedPlayerRow(execution.result) &&
+              !isEngineRowReplay(execution.result, castId)
+            ) {
               await sendEngineNotice(input.onSendMessage, {
                 text: [
                   ...playerParts.map((part) => part.line),
@@ -1106,6 +1118,7 @@ export function useCombatLegalActions(input: {
             : 'The action could not be completed. You can end your turn.',
         );
       } finally {
+        if (action.type === 'spell') castInFlight.current = null;
         fightEnd.announce();
         await refreshLegalActions();
       }

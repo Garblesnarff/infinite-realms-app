@@ -297,7 +297,7 @@ describe('run M4 replay: The Apprentice casts her own spells (#2233)', () => {
 
   it('refuses a utility spell with a reason the player can act on', async () => {
     await expect(cast({ spellId: 'charm-person', spellName: 'Charm Person' }, 1)).rejects.toThrow(
-      /Spell refused: Charm Person has no attack roll or damage the combat engine resolves — describe/,
+      /Spell refused: Charm Person has no rule in a fight yet, so nothing is spent/,
     );
     expect(useSpellSlot).not.toHaveBeenCalled();
   });

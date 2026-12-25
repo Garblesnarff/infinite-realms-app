@@ -633,7 +633,7 @@ describe('CombatActionBarLive', () => {
       await waitFor(() =>
         expect(executeStructuredCombatActionWithBoundary).toHaveBeenCalledWith(
           'enc-1',
-          ACTION_BAR_CAST_INTENT,
+          { ...ACTION_BAR_CAST_INTENT, action_id: expect.any(String) },
           15,
           undefined,
           'action_bar',

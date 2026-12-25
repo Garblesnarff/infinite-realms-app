@@ -9,6 +9,7 @@ import {
   WEAPON_NOUN,
 } from './player-attack-input.js';
 import { nearestHostile, weaponIdFromProse } from './prose-attack-intent.js';
+import { readSplitTargets } from './split-targets.js';
 import {
   contradictsEngineOutcome,
   spliceContradictingSentences,
@@ -265,7 +266,14 @@ function groundPlayerDeclaredStrike(
         .filter((id) => actor.relations.has(id)),
     ),
   ];
-  const namedTarget = targets.length === 1 ? digest.entities.get(targets[0]) : null;
+  // "Magic Missile at the goblin and the wolf": a spell that can split names them all (#2271).
+  const splitTargets = spell?.strikesByLevel
+    ? readSplitTargets(playerInput, spell.name, digest, actor)
+    : null;
+  if (splitTargets && !splitTargets.targetIds.length) return requestPlayerAim(response);
+  const namedTargets = splitTargets?.targetIds ?? targets;
+  const namedTarget =
+    splitTargets || namedTargets.length === 1 ? digest.entities.get(namedTargets[0]) : null;
   const modelDeclaredAttack =
     response.combat_actions.some(
       (a) =>
@@ -321,7 +329,8 @@ function groundPlayerDeclaredStrike(
   const modelCast = response.combat_actions.find(
     (a) => a.actor_id === actor.id && a.action_type === 'cast_spell' && a.spell_id === spell.id,
   );
-  const slotLevel = spell.level === 0 ? null : (modelCast?.slot_level ?? spell.level);
+  const slotLevel =
+    spell.level === 0 ? null : (splitTargets?.slotLevel ?? modelCast?.slot_level ?? spell.level);
   const compass = /\b(north(?:east|west)?|south(?:east|west)?|east|west)\b/i
     .exec(read.source)?.[1]
     .toLowerCase();
@@ -351,7 +360,7 @@ function groundPlayerDeclaredStrike(
         action_type: 'cast_spell',
         spell_id: spell.id,
         slot_level: slotLevel,
-        target_ids: [target!.id],
+        target_ids: splitTargets?.targetIds ?? [target!.id],
         weapon_id: null,
         movement_feet: 0,
       };
