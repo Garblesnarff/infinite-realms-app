@@ -33,7 +33,7 @@ const until = async (done: () => boolean): Promise<void> => {
   expect(done()).toBe(true);
 };
 
-let provider: 'silent' | 'conflict' | 'streams' | 'answers' = 'silent';
+let provider: 'silent' | 'conflict' | 'conflict-then-silent' | 'streams' | 'answers' = 'silent';
 let reserveDelayMs = 0;
 let calls = 0;
 let callsCutOff = 0;
@@ -47,7 +47,8 @@ const host = Bun.serve({
   async fetch(request) {
     calls += 1;
     request.signal.addEventListener('abort', () => (callsCutOff += 1));
-    if (provider === 'conflict') return new Response('busy', { status: 409 });
+    if (provider === 'conflict' || (provider === 'conflict-then-silent' && calls === 1))
+      return new Response('busy', { status: 409 });
     if (provider === 'answers') return new Response('audio-bytes');
     if (provider === 'streams') {
       return new Response(
@@ -158,6 +159,23 @@ describe('the client leaves during a premium voice call (#1941)', () => {
     expect(await response).toBe('AbortError');
     await until(() => refunds === 1);
     await until(() => callsCutOff === 1);
+    expect(unitsUsed).toBe(0);
+    expect(rows).toEqual([]);
+  });
+
+  it('counts the silence from the first call, not from the retry after a 409', async () => {
+    provider = 'conflict-then-silent';
+    const start = Date.now();
+    const client = new AbortController();
+    const response = speak(client.signal).catch((error: Error) => error.name);
+    await until(() => calls === 1);
+    setSystemTime(new Date(start + 5_000));
+    await until(() => calls === 2);
+    setSystemTime(new Date(start + 9_500));
+    client.abort();
+
+    expect(await response).toBe('AbortError');
+    await until(() => refunds === 1);
     expect(unitsUsed).toBe(0);
     expect(rows).toEqual([]);
   });

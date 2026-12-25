@@ -14,6 +14,7 @@ import { fetchWithAuth } from '@/infrastructure/api/rest-client';
 import { VoiceAudioService } from '@/services/voice/voice-audio-service';
 import {
   dismissAiVoiceNotice,
+  getVoiceModeStatus,
   reloadVoiceModeStatus,
   setNarrationAccountPlan,
 } from '@/services/voice/voice-mode-store';
@@ -46,11 +47,14 @@ const sentTexts = (): string[] =>
     .mocked(fetchWithAuth)
     .mock.calls.map(([, init]) => (JSON.parse(String(init?.body)) as { text: string }).text);
 
-async function listen(text: string): Promise<{
-  played: VoiceSegment[];
-  toast: ReturnType<typeof vi.fn>;
-}> {
+type State = Parameters<typeof useVoiceProcessing>[0]['state'];
+
+async function listen(
+  text: string,
+  during?: (stop: () => void) => Promise<void>,
+): Promise<{ played: VoiceSegment[]; toast: ReturnType<typeof vi.fn>; states: State[] }> {
   const played: VoiceSegment[] = [];
+  const states: State[] = [{ segments: [] } as unknown as State];
   const toast = vi.fn();
   const { result } = renderHook(() =>
     useVoiceProcessing({
@@ -62,7 +66,10 @@ async function listen(text: string): Promise<{
         segments: [],
         currentSegmentIndex: -1,
       } as never,
-      setState: vi.fn(),
+      setState: (update) => {
+        const last = states[states.length - 1]!;
+        states.push(typeof update === 'function' ? update(last) : update);
+      },
       toast,
       playAudioSegment: async (segment) => {
         played.push(segment);
@@ -74,9 +81,11 @@ async function listen(text: string): Promise<{
     }),
   );
   await act(async () => {
-    await result.current.speakPlainText(text);
+    const spoken = result.current.speakPlainText(text);
+    await during?.(() => result.current.abortController.current?.abort());
+    await spoken;
   });
-  return { played, toast };
+  return { played, toast, states };
 }
 
 describe('a long line on the premium voice (#1941)', () => {
@@ -117,22 +126,56 @@ describe('a long line on the premium voice (#1941)', () => {
     expect(played.map((clip) => Boolean(clip.premiumFallback))).toEqual([false, true, true]);
   });
 
-  it('keeps every paid part when the first part fails', async () => {
-    vi.mocked(fetchWithAuth).mockImplementation(async (_path, init) => {
-      const { text } = JSON.parse(String(init?.body)) as { text: string };
-      return text === PARTS[0]
-        ? new Response('{}', { status: 502 })
-        : new Response(new Uint8Array([1, 2]));
-    });
+  it('asks for no more premium parts when the first part fails', async () => {
+    vi.mocked(fetchWithAuth).mockImplementation(async () => new Response('{}', { status: 502 }));
 
     const { played } = await listen(RECAP);
 
-    expect(played.map((clip) => clip.audioUrl)).toEqual([
-      'blob:standard',
-      'blob:premium',
-      'blob:premium',
-    ]);
-    expect(sentTexts()).toHaveLength(3);
+    expect(played.map((clip) => clip.audioUrl)).toEqual(Array(3).fill('blob:standard'));
+    expect(played.map((clip) => clip.text).join('')).toBe(RECAP);
+    expect(sentTexts()).toEqual([PARTS[0]]);
+  });
+
+  it.each([
+    { lost: 0, heard: [] },
+    { lost: 1, heard: ['blob:premium'] },
+  ])(
+    'ends the line at part $lost when it is lost and there is no standard voice',
+    async ({ lost, heard }) => {
+      // The AI-voice notice is not accepted and this browser has no voice of its own.
+      window.localStorage.clear();
+      reloadVoiceModeStatus();
+      vi.mocked(fetchWithAuth).mockImplementation(async (_path, init) => {
+        const { text } = JSON.parse(String(init?.body)) as { text: string };
+        return text === PARTS[lost]
+          ? new Response('{}', { status: 502 })
+          : new Response(new Uint8Array([1, 2]));
+      });
+
+      const { played, states } = await listen(RECAP);
+
+      expect(played.map((clip) => clip.audioUrl)).toEqual(heard);
+      expect(sentTexts()).toEqual(PARTS.slice(0, lost + 1));
+      expect(getVoiceModeStatus().standardConsentPending).toBe(true);
+      // The notice is the message; the line does not also show an error.
+      expect(states.some((state) => state.error)).toBe(false);
+    },
+  );
+
+  it('asks for the first part alone, and for nothing more when the player stops', async () => {
+    let answer: (response: Response) => void = () => {};
+    vi.mocked(fetchWithAuth).mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+
+    const { played } = await listen(RECAP, async (stop) => {
+      await vi.waitFor(() => expect(sentTexts()).toHaveLength(1));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(sentTexts()).toEqual([PARTS[0]]);
+      stop();
+      answer(new Response(new Uint8Array([1, 2])));
+    });
+
+    expect(sentTexts()).toEqual([PARTS[0]]);
+    expect(played).toEqual([]);
   });
 
   it('sends the same request bodies as before', async () => {

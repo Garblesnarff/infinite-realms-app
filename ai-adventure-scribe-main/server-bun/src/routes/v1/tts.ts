@@ -248,12 +248,14 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
           };
 
           let retriedConflict = false;
-          /** When the call now waiting for an answer was sent; null when none is waiting. */
-          let waitingSince: number | null = null;
+          /** When the first call was sent. A retry does not start this clock again. */
+          let firstSentAt: number | null = null;
+          let waitingForAnswer = false;
           const synthesize = async (voiceId: string): Promise<Response> => {
             for (;;) {
               request.signal.throwIfAborted();
-              waitingSince = Date.now();
+              firstSentAt ??= Date.now();
+              waitingForAnswer = true;
               const response = await (options.fetchImpl ?? globalThis.fetch)(
                 provider.requestUrl(voiceId),
                 {
@@ -264,7 +266,7 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
                   body: JSON.stringify({ ...providerBody, model_id: modelId }),
                 },
               );
-              waitingSince = null;
+              waitingForAnswer = false;
               if (response.ok) return response;
               logger.warn({
                 msg: 'TTS_UPSTREAM_RESPONSE',
@@ -281,7 +283,8 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
           // stays charged, as before: the provider may bill it, and a refund would let a
           // caller send and cancel calls without end.
           const clientLeft = async (voiceId: string): Promise<{ error: string }> => {
-            const waitedMs = waitingSince === null ? null : Date.now() - waitingSince;
+            const waitedMs =
+              waitingForAnswer && firstSentAt !== null ? Date.now() - firstSentAt : null;
             const charged = waitedMs !== null && waitedMs < PROVIDER_STALL_MS;
             if (charged) await recordUsage();
             else await releaseReservation();

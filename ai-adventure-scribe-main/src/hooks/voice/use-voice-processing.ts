@@ -118,13 +118,19 @@ async function generateWithCache(
 /**
  * #1941: a line too long for one premium request becomes one clip for each request. When a
  * later part fails, the parts already paid for still play and the rest falls back on its own.
+ * The parts are asked for one after the other, so a player who stops pays for no part ahead.
  */
 function splitLongPremiumLines(segments: VoiceSegment[]): VoiceSegment[] {
   if (isStandardVoiceActive()) return segments;
   return segments.flatMap((segment) => {
     const parts = splitVoiceText(segment.text);
     if (parts.length === 1) return [segment];
-    return parts.map((text, part) => ({ ...segment, id: `${segment.id}_${part}`, text }));
+    return parts.map((text, part) => ({
+      ...segment,
+      id: `${segment.id}_${part}`,
+      text,
+      continuesLine: part > 0,
+    }));
   });
 }
 
@@ -277,6 +283,15 @@ export const useVoiceProcessing = ({
         while (true) {
           const i = nextIndex++;
           if (i >= segments.length) return;
+          if (i > 0 && segments[i].continuesLine) {
+            // The part before this one must have come. If it is missing, the line ends there.
+            const { error } = await slots[i - 1].promise;
+            if (error) {
+              readyFlags[i] = true;
+              slots[i].resolve({ ...segments[i], error });
+              continue;
+            }
+          }
           if (signal?.aborted) {
             readyFlags[i] = true;
             slots[i].resolve({ ...segments[i], error: 'aborted' });
