@@ -79,7 +79,7 @@ import {
   stripModelEngineLines,
 } from '../../services/dm/server-engine-lines.js';
 import {
-  dropHealingRolls,
+  dropResolvedHealing,
   storyHealingDirective,
   type StoryHealing,
 } from '../../services/dm/story-healing-reply.js';
@@ -1350,7 +1350,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         const engineDirectives = [
           layOnHandsDirective,
           secondWindDirective,
-          storyHealing ? storyHealingDirective(storyHealing.line) : null,
+          storyHealing?.kind === 'healed' ? storyHealingDirective(storyHealing.line) : null,
           equipDirective,
           trackerDirective,
           storyMapDirective,
@@ -1651,7 +1651,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         // #1597: `engine_lines` is server-owned. A model-supplied value is dropped here; the server
         // sets it below only when the engine resolved something this turn.
         if (envelope) stripModelEngineLines(envelope);
-        if (envelope && storyHealing) dropHealingRolls(envelope);
+        if (envelope && storyHealing?.kind === 'healed') dropResolvedHealing(envelope);
         preserveDeclaredToolCheck(envelope, playerInput ?? '');
         // #266: the engine's verdict for the turn is authoritative. If the narration
         // contradicts the latest roll outcome (a failed check narrated as a success, or an
@@ -1766,6 +1766,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
               sessionId: castSessionId,
               playerInput: playerInput ?? '',
               casts: castsToSpend,
+              tellsHealing: storyHealing?.kind === 'tells',
             });
           } catch (error) {
             logger.warn({ msg: 'DM_STORY_SLOT_SPEND_FAILED', sessionId: castSessionId, error });
@@ -2013,7 +2014,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         if (envelope) {
           setServerEngineLines(envelope, [
             ...(layOnHandsEngineLine ? [layOnHandsEngineLine] : []),
-            ...(storyHealing ? [storyHealing.line] : []),
+            ...(storyHealing?.kind === 'healed' ? [storyHealing.line] : []),
             ...storyEngineLines,
           ]);
         }

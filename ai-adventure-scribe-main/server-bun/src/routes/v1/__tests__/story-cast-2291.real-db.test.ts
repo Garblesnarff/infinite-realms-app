@@ -2,8 +2,9 @@
  * #2291: a spell cast outside a fight, with the sheet's Cast button or in words, through the real
  * generate route and a real database. Only the sign-in and the model are stubbed.
  */
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, spyOn } from 'bun:test';
-import { asc, eq } from 'drizzle-orm';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, mock, spyOn } from 'bun:test';
+import { and, asc, eq, sql } from 'drizzle-orm';
+import { Elysia } from 'elysia';
 
 import {
   campaigns,
@@ -15,7 +16,7 @@ import {
   gameSessions,
   spellSlotUsageLog,
 } from '../../../../../db/schema/index';
-import { SHEET_CASTS } from '../../../../../shared/test-fixtures/story-cast-2291';
+import { SHEET_CASTS, STORED_NAME_CAST } from '../../../../../shared/test-fixtures/story-cast-2291';
 import {
   closeRealDb,
   describeWithDb,
@@ -24,6 +25,11 @@ import {
   realDb,
   testId,
 } from '../../../services/__tests__/fixtures/real-db';
+
+// More turns than one minute of the plan's limit gives.
+mock.module('../../../middleware/rate-limit.js', () => ({
+  planRateLimit: () => new Elysia({ name: 'test-plan-rate-limit' }),
+}));
 
 process.env.PORT ??= '8893';
 process.env.CORS_ORIGIN ??= 'http://localhost:8891';
@@ -82,6 +88,7 @@ describeWithDb('#2291 a cast outside a fight takes its slot', () => {
 
   beforeEach(async () => {
     modelFails = false;
+    await db.execute(sql`DELETE FROM ai_usage WHERE user_id = ${userId}`);
     [{ id: campaignId }] = await db
       .insert(campaigns)
       .values({ userId, name: testId('story-cast') })
@@ -238,6 +245,82 @@ describeWithDb('#2291 a cast outside a fight takes its slot', () => {
   it('in a fight the engine owns the cast: this path takes nothing', async () => {
     await turn(SHEET_CASTS.burningHands.playerInput, true);
     expect(await usedSlots()).toEqual([0, 0]);
+  });
+
+  it('a tag with a stored name takes the slot, and is refused with no slot left', async () => {
+    await db
+      .update(characters)
+      .set({ class: 'Druid', knownSpells: '', preparedSpells: STORED_NAME_CAST.spellName })
+      .where(eq(characters.id, characterId));
+    for (const { playerInput } of [STORED_NAME_CAST, SHEET_CASTS.createOrDestroyWater])
+      await turn(playerInput);
+    expect(await usedSlots()).toEqual([2, 0]);
+    await turn(STORED_NAME_CAST.playerInput);
+    expect(await usedSlots()).toEqual([2, 1]);
+    expect(await turn(STORED_NAME_CAST.playerInput)).toContain(
+      "Elara can't cast Create or Destroy Water: no 1st-level spell slots left.",
+    );
+    expect(await engineLines()).toHaveLength(3);
+  });
+
+  it.each([
+    ['the sheet button', SHEET_CASTS.identify.playerInput],
+    ['words', 'I cast Identify on the ring.'],
+  ])('%s: a ritual in the book that is not prepared is a ritual', async (_name, playerInput) => {
+    await db
+      .update(characters)
+      .set({ class: 'Wizard', knownSpells: 'identify, sleep', preparedSpells: 'Sleep' })
+      .where(eq(characters.id, characterId));
+    await turn(playerInput);
+    expect(await usedSlots()).toEqual([0, 0]);
+    await db
+      .update(characterSpellSlots)
+      .set({ usedSlots: characterSpellSlots.totalSlots })
+      .where(eq(characterSpellSlots.characterId, characterId));
+    expect(await turn(playerInput)).toContain('The air hums.');
+    expect(await engineLines()).toEqual(
+      Array(2).fill('Identify: cast as a ritual, no slot spent.'),
+    );
+  });
+
+  it('a prepared ritual from the sheet takes a slot', async () => {
+    await db
+      .update(characters)
+      .set({ class: 'Wizard', knownSpells: 'identify, sleep', preparedSpells: 'Sleep,Identify' })
+      .where(eq(characters.id, characterId));
+    await turn(SHEET_CASTS.identify.playerInput);
+    expect(await usedSlots()).toEqual([1, 0]);
+  });
+
+  it('a Warlock with no pact slot left is refused, and starts no concentration', async () => {
+    await db
+      .update(characters)
+      .set({ class: 'Warlock', knownSpells: 'hold-person' })
+      .where(eq(characters.id, characterId));
+    await db
+      .delete(characterSpellSlots)
+      .where(
+        and(
+          eq(characterSpellSlots.characterId, characterId),
+          eq(characterSpellSlots.spellLevel, 1),
+        ),
+      );
+    const concentrating = async () =>
+      (
+        await db
+          .select({ id: characterConcentration.characterId })
+          .from(characterConcentration)
+          .where(eq(characterConcentration.characterId, characterId))
+      ).length;
+    await turn(SHEET_CASTS.holdPerson.playerInput);
+    expect([await usedSlots(), await concentrating()]).toEqual([[1], 1]);
+    await db
+      .delete(characterConcentration)
+      .where(eq(characterConcentration.characterId, characterId));
+    expect(await turn(SHEET_CASTS.holdPerson.playerInput)).toContain(
+      "Elara can't cast Hold Person: no 2nd-level spell slots left.",
+    );
+    expect([await usedSlots(), await concentrating()]).toEqual([[1], 0]);
   });
 
   it('a spell that is not prepared is refused, and the reason is true', async () => {

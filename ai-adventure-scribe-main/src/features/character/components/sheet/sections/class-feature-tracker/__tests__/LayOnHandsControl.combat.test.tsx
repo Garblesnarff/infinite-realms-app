@@ -33,6 +33,9 @@ describe('LayOnHandsControl in combat (#1554)', () => {
     );
     expect(screen.getByRole('button', { name: 'Heal self' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cure poison (5)' })).toBeInTheDocument();
+    // #2261: a disease exists only in the story, so a button took 5 points for nothing.
+    expect(screen.queryByRole('button', { name: /disease/i })).toBeNull();
+    expect(screen.getByText(/type "I use Lay on Hands to cure the disease"/)).toBeInTheDocument();
     expect(screen.queryByText(/In combat/)).toBeNull();
   });
 });

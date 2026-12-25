@@ -13,8 +13,11 @@
 export const withoutSpellCastTag = (input: string): string =>
   input.replace(/\s*\[spell_id=[^\]]*\]/g, '');
 
-/** Extract the spell_id from a `[spell_id=<id>, ...]` tag, if present. */
+/**
+ * Extract the spell_id from a `[spell_id=<id>, ...]` tag, if present. An id can be a stored name
+ * with spaces ("Create or Destroy Water"), so it ends at the comma or the bracket (#2291).
+ */
 export function extractSpellIdFromPrompt(prompt: string): string | null {
-  const match = prompt.match(/\[spell_id=([^\],\s]+)/);
-  return match?.[1] ?? null;
+  const match = prompt.match(/\[spell_id=([^\],]+)/);
+  return match?.[1]?.trim() || null;
 }

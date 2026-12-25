@@ -246,6 +246,7 @@ describeWithDb('#2291 a healing spell outside a fight heals', () => {
     reply = {
       roll_requests: [
         { type: 'damage', formula: '1d8+3', purpose: 'Cure Wounds healing' },
+        { type: 'damage', formula: '1d8+3', purpose: 'Hit points restored' },
         { type: 'check', formula: '1d20', purpose: 'Perception', dc: 12 },
       ],
     };
@@ -327,16 +328,86 @@ describeWithDb('#2291 a healing spell outside a fight heals', () => {
 
   it.each([
     ['full health', 'I cast Cure Wounds on myself.', 'Adda is already at full health'],
-    ['full health, the sheet', SHEET_CASTS.cureWounds.playerInput, 'already at full health'],
-    ['a name that nobody has', 'I cast Cure Wounds on Zorblax.', 'You can heal Adda.'],
     [
-      'words the form does not know',
-      'I kneel and softly cast Cure Wounds on him.',
-      'Which healing spell',
+      'full health, the sheet',
+      SHEET_CASTS.cureWounds.playerInput,
+      'nobody in your party is hurt. Nothing was spent. To heal somebody else, write who',
     ],
+    ['a plan', 'I cast Cure Wounds on myself when I fall.', 'Which healing spell'],
     ['two casts', 'I cast Cure Wounds on myself. I cast Bless.', 'Cast one spell'],
     ['a slot that is too low', 'I cast Mass Healing Word at 1st level.', 'needs a slot of level 3'],
   ])('%s: asks, and spends nothing', (_n, words, answer) => expectAsks(words, answer));
+
+  it.each([
+    ['dying', 'at 0 hit points'],
+    ['dead', 'dead'],
+  ] as const)('a hero who is %s does not cast', async (state, words) => {
+    await bramJoins();
+    await setHp(characterId, 0, state);
+    await setHp(bramId, 20);
+    for (const message of [
+      'I cast Cure Wounds on myself.',
+      'I cast Cure Wounds on Bram.',
+      'I cast Cure Wounds on the villager.',
+      SHEET_CASTS.cureWounds.playerInput,
+    ]) {
+      await expectAsks(message, `Adda is ${words} and cannot cast a spell. Nothing was spent.`);
+    }
+  });
+
+  it.each([
+    'I cast Cure Wounds on the wounded villager.',
+    'I kneel beside the villager and softly cast Cure Wounds on her.',
+    'I cast Cure Wounds on Zorblax and tell him to rest.',
+  ])('%s: the slot goes, the line says so, and the DM tells the effect', async (words) => {
+    await bramJoins();
+    await say(words);
+    await answer(words);
+    await answer(words);
+    expect(await usedSlots()).toEqual([1, 0, 0]);
+    expect(await engineLines()).toEqual(['Cure Wounds: 1st-level slot spent, 3 of 4 left.']);
+    // The DM reads the player's words, and no fact of the engine.
+    expect(asked.map(({ prompt }) => prompt)).toEqual(
+      Array(2).fill(`<player_input>\n${words}\n</player_input>`),
+    );
+    expect([await hpOf(characterId), await hpOf(bramId)]).toEqual([60, 60]);
+  });
+
+  it('a creature of the story, with no slot left: refused', async () => {
+    await db
+      .update(characterSpellSlots)
+      .set({ usedSlots: sql`${characterSpellSlots.totalSlots}` })
+      .where(eq(characterSpellSlots.characterId, characterId));
+    const { text } = await turn('I cast Cure Wounds on the wounded villager.');
+    expect(text).toContain("can't cast Cure Wounds: no 1st-level spell slots left.");
+    expect(await engineLines()).toEqual([]);
+  });
+
+  it.each([
+    'I open the door and cast Cure Wounds on Bram.',
+    'I gently cast Cure Wounds on Bram.',
+    'I cast Cure Wounds on Bram and tell him to rest.',
+    'I cast Cure Wounds on Bram. Next we go to the inn.',
+    'I use Cure Wounds on Bram.',
+    'I cast Prayer of Healing on Bram Stone.',
+  ])('%s: Bram is healed, and the DM reads the whole message', async (words) => {
+    await bramJoins();
+    await setHp(characterId, 20);
+    await setHp(bramId, 20);
+    await turn(words);
+    expect(await hpOf(bramId)).toBeGreaterThan(20);
+    expect(await hpOf(characterId)).toBe(20);
+    expect((await usedSlots()).reduce((sum, used) => sum + used)).toBe(1);
+    expect(asked[0].prompt).toContain(`<player_input>\n${words}\n</player_input>`);
+    expect(asked[0].prompt).toContain('<healing_spell>');
+  });
+
+  it('a spell of somebody else takes no slot of the hero', async () => {
+    await setHp(characterId, 20);
+    await turn('The priest casts Cure Wounds on me.');
+    expect([await hpOf(characterId), await usedSlots()]).toEqual([20, [0, 0, 0]]);
+    expect(await engineLines()).toEqual([]);
+  });
 
   it('a dead companion is refused', async () => {
     await bramJoins();

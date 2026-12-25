@@ -44,6 +44,23 @@ describe('SRD contested checks: shove and grapple', () => {
     expect(result.target?.d20).toBe(kept);
   });
 
+  // #2261, SRD 5.1: exhaustion gives disadvantage on ability checks. Advantage cancels it.
+  it.each([
+    ['the lower of two dice', {}, [4], 4],
+    ['the player keeps a low first die', {}, [19], 11],
+    ['Rage cancels it', { strengthAdvantage: true }, [4], 11],
+  ])('an exhausted hero shoves: %s', (_name, extra, dice, kept) => {
+    const result = resolveContestedCheck({
+      kind: 'shove',
+      actorProfile: { ...profile({ str: 16 }), exhausted: true, ...extra },
+      actorD20: 11,
+      targetProfile: profile({ str: 8, dex: 8 }),
+      roll: faces(...dice),
+    });
+    expect(result.actor.d20).toBe(kept);
+    expect(result.line).toContain('(disadvantage: exhaustion) vs Athletics');
+  });
+
   it('resolves a shove as Athletics against the higher of the target Athletics/Acrobatics', () => {
     // Player STR 16 (+3), nat 11 => 14. Goblin STR 8 (-1), Athletics chosen over a -1 Dexterity
     // tie, nat 3 => 2. Player wins.

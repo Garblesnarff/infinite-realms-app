@@ -4,27 +4,22 @@
  *
  * The slot, the hit points and the engine line are one transaction, and one player message pays for
  * one cast: a Retry, a double send and a failed DM answer find the first line and move nothing.
- * Words are read by the closed form of a fight (`readDeclaredHeals`): when it does not explain them,
- * the player is asked and nothing is spent.
+ * Only the healing clause must be clear (`readStoryHealing`). When it can mean two people, the player
+ * is asked and nothing is spent.
  */
 import { castableSpells, spellKey } from './castable-spells.js';
-import { castsInWords, ownedSessionCharacter } from './dm-feature-gate.js';
+import { ownedSessionCharacter } from './dm-feature-gate.js';
+import { readStoryHealing } from './story-healing-words.js';
 import { playerMessage, slotRefusalLine } from './story-spell-slots.js';
 import { abilityModifier } from '../../../../shared/ability-modifier.js';
 import { healingSentence, type HealingRestored } from '../../../../shared/healing-line.js';
-import {
-  STORY_HEALING_SPELLS,
-  isPlayerCombatHealingSpellId,
-  isStoryHealingSpellId,
-} from '../../../../shared/player-combat-spells.js';
+import { isStoryHealingSpellId } from '../../../../shared/player-combat-spells.js';
 import { slotOrdinal } from '../../../../shared/slot-ordinal.js';
 import { getSpellById, resolveCatalogSpell, type Spell } from '../../data/spellData.js';
-import { chooseHealingSpell, readDeclaredHeals } from '../../tactical/declared-heal.js';
 import { spellcastingAbilityOf } from '../combat/combat-rules.js';
 import { extractSpellIdFromPrompt, withoutSpellCastTag } from '../combat/spell-cast-tag.js';
 
 import type { StoryHealing } from './story-healing-reply.js';
-import type { DigestEntity, TacticalDigest } from '../../tactical/digest-parse.js';
 
 interface PartyMember {
   characterId: string;
@@ -41,97 +36,67 @@ interface WantedHeal {
   slotLevel: number | null;
 }
 
-const NAMED_SPELL = new RegExp(
-  String.raw`\b(?:${STORY_HEALING_SPELLS.map((spell) => spell.name).join('|')})\b`,
-  'i',
-);
-/** Prayer of Healing takes ten minutes, so the reader of a fight does not know it. */
-const PRAYER =
-  /^i cast (?:a |the )?prayer of healing(?: on (?:myself|me|us|everyone|everybody|all of us|the party|my party))?[.!]?$/i;
-
 const asks = (line: string): StoryHealing => ({ kind: 'asks', line });
 
-/** The party as the closed form reads a board: nobody on it is an enemy, and all stand together. */
-function boardOf(party: readonly PartyMember[]): { digest: TacticalDigest; actor: DigestEntity } {
-  const entities = new Map(
-    party.map(({ characterId, name }): [string, DigestEntity] => [
-      characterId,
-      {
-        id: characterId,
-        name,
-        x: 0,
-        y: 0,
-        movementRemaining: 0,
-        speedFeet: 0,
-        relations: new Map(),
-      },
-    ]),
-  );
-  return {
-    digest: { entities, aliases: new Map(), ambiguousAliases: new Map(), activeId: null },
-    actor: entities.get(party[0].characterId)!,
-  };
+/** A touch spell heals more than Healing Word, and in a story everybody is near. */
+function spellFor(held: readonly string[]): Spell | undefined {
+  const forOne = held
+    .map((id) => getSpellById(id))
+    .filter((spell) => spell && (spell.healingTargets ?? 1) === 1);
+  return forOne.find((spell) => spell?.range.toLowerCase() === 'touch') ?? forOne[0];
 }
 
-/** What the player wants, a question for the player, or null: no healing spell of the hero's. */
+/**
+ * What the player wants, or an answer for the player, or null: no healing spell of the hero's.
+ */
 function readWish(
   playerInput: string,
   party: readonly PartyMember[],
   held: readonly string[],
 ): WantedHeal | StoryHealing | null {
-  const hurt = party.filter((member) => !member.dead && member.currentHp < member.maxHp);
-  const example = (spell: string): string =>
-    `For example: "I cast ${spell} on ${party[1]?.name ?? 'myself'}."`;
+  const isHurt = (member: PartyMember): boolean => !member.dead && member.currentHp < member.maxHp;
+  const hurt = party.filter(isHurt);
+  const whoElse = party.find((member) => member !== party[0] && !member.dead)?.name;
+  const askWho = (spell: string): StoryHealing =>
+    asks(
+      `Who do you heal? Nothing was spent. For example: "I cast ${spell} on ${whoElse ?? 'myself'}."`,
+    );
 
   const sheetSpell = resolveCatalogSpell(extractSpellIdFromPrompt(playerInput) ?? '');
   if (sheetSpell) {
     if (!isStoryHealingSpellId(sheetSpell.id)) return null;
-    const isGroup = (sheetSpell.healingTargets ?? 1) > 1;
-    if (!isGroup && hurt.length > 1) {
-      return asks(`Who do you heal? Nothing was spent. ${example(sheetSpell.name)}`);
+    if ((sheetSpell.healingTargets ?? 1) === 1 && hurt.length > 1) return askWho(sheetSpell.name);
+    if (!hurt.length) {
+      return asks(
+        `${sheetSpell.name}: nobody in your party is hurt. Nothing was spent. To heal somebody else, write who: "I cast ${sheetSpell.name} on the old man."`,
+      );
     }
-    // With nobody hurt the hero stands for the party, and the refusal below names the reason.
-    return { spell: sheetSpell, targets: hurt.length ? hurt : [party[0]], slotLevel: null };
+    return { spell: sheetSpell, targets: hurt, slotLevel: null };
   }
 
-  if (PRAYER.test(playerInput.trim())) {
-    return {
-      spell: getSpellById('prayer-of-healing')!,
-      targets: hurt.length ? hurt : [party[0]],
-      slotLevel: null,
-    };
-  }
-  const board = boardOf(party);
-  const declared = readDeclaredHeals(playerInput, board.digest, board.actor);
-  const howTo = (): StoryHealing => {
-    const named = NAMED_SPELL.exec(playerInput)?.[0];
-    const spell = resolveCatalogSpell(named, named) ?? getSpellById(held[0]);
-    return asks(
-      `Which healing spell do you cast, and on whom? Nothing was spent. You can heal ${party.map((member) => member.name).join(', ')}. ${example(spell?.name ?? 'Cure Wounds')}`,
-    );
-  };
-  // The gate would take these words for a cast, and a cast that nobody resolves is a slot for nothing.
-  const castsHealing = castsInWords(playerInput).some((name) =>
-    isStoryHealingSpellId(spellKey(name)),
+  const words = readStoryHealing(
+    playerInput,
+    party.map((member) => ({
+      id: member.characterId,
+      name: member.name,
+      hurt: isHurt(member),
+    })),
   );
-  if (!declared) return castsHealing ? howTo() : null;
-  // "I heal the old man with herbs" names no spell. It costs nothing, so it stays with the story.
-  if (!declared.heal) return NAMED_SPELL.test(playerInput) ? howTo() : null;
-  if (!declared.heal.spellId && !held.length) return null;
-  // One message pays for one cast.
-  if (/\bcast/i.test(declared.rest)) {
+  // "I heal Bram" from a hero with no healing spell costs nothing, so it stays with the story.
+  if (!words || (!words.spellId && !held.length)) return null;
+  const spell = words.spellId ? getSpellById(words.spellId) : spellFor(held);
+  if (words.kind === 'heal' && spell) {
+    const targets = party.filter((member) => words.targetIds.includes(member.characterId));
+    return { spell, targets, slotLevel: words.slotLevel };
+  }
+  if (words.kind === 'outside') return { kind: 'tells' };
+  if (words.kind === 'unclear' && words.why === 'two casts') {
     return asks('Cast one spell in each message. Nothing was spent.');
   }
-  const spellId = chooseHealingSpell(
-    held.filter((id) => isPlayerCombatHealingSpellId(id)),
-    declared.heal,
-    board,
-    false,
+  if (words.kind === 'unclear' && words.why === 'who' && spell) return askWho(spell.name);
+  return asks(
+    `Which healing spell do you cast, and on whom? Nothing was spent. For example: "I cast ${spell?.name ?? getSpellById(held[0])?.name} on ${whoElse ?? 'myself'}."`,
   );
-  const spell = getSpellById(spellId ?? '');
-  const named = party.filter((member) => declared.heal!.targetIds.includes(member.characterId));
-  if (!spell || !named.length) return howTo();
-  return { spell, targets: named, slotLevel: declared.heal.slotLevel };
 }
 
 /** Resolves the healing spell of a story turn, or null when the message casts none. */
@@ -208,7 +173,14 @@ export async function resolveStoryHealing(input: {
   }
 
   const wish = readWish(playerInput, party, held);
-  if (!wish || 'kind' in wish) return wish;
+  if (!wish) return null;
+  const [hero] = party;
+  if (hero.dead || hero.currentHp <= 0) {
+    return asks(
+      `${hero.name} is ${hero.dead ? 'dead' : 'at 0 hit points'} and cannot cast a spell. Nothing was spent.`,
+    );
+  }
+  if ('kind' in wish) return wish;
   const { spell, targets, slotLevel } = wish;
   // Not on the sheet, or not prepared: the gate refuses it with its own words.
   if (!held.includes(spell.id)) return null;

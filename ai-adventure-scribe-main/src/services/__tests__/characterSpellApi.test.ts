@@ -189,6 +189,15 @@ describe('CharacterSpellService', () => {
     });
   });
 
+  it('sends a stored spell name with a slash as one part of the path (#2291)', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: true, status: 200 });
+    await characterSpellService.updateSpellPreparation(mockCharacterId, 'Blindness/Deafness', true);
+    expect(mockFetch).toHaveBeenCalledWith(
+      expect.stringContaining('/spells/Blindness%2FDeafness/preparation'),
+      expect.anything(),
+    );
+  });
+
   describe('Authentication and Token Handling', () => {
     it('should throw error if no token is found', async () => {
       // Arrange
