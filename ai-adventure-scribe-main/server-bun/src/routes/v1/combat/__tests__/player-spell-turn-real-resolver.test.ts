@@ -321,7 +321,7 @@ mock.module('../../../../services/combat/data-access.js', () => ({
             'magic-missile',
             'bless',
             'dancing-lights',
-            'light',
+            'mage-hand',
           ],
         }
       : {
@@ -938,14 +938,17 @@ describe('#902/#709 Bless through the real intent route and resolver', () => {
       spellName: 'Bless',
       targetParticipantId: MERLIN_ID,
     };
+    // A save spell with no area: on a board an area spell goes through the area route (#2271).
+    extraSpellIds = ['blight'];
+    hp.set(MERLIN_ID, 200);
     const save = await postIntent({
       intent: {
         type: 'spell',
         actorId: MERLIN_ID,
         targetIds: [MERLIN_ID],
-        spellId: 'burning-hands',
-        spellName: 'Burning Hands',
-        slotLevel: 1,
+        spellId: 'blight',
+        spellName: 'Blight',
+        slotLevel: 4,
       },
       source: 'dm',
       origin: 'typed',
@@ -992,8 +995,8 @@ describe('#715 a utility spell casts in combat and spends the action', () => {
       origin: 'typed',
     });
 
-  it('refuses Light, which the engine still does not resolve, and spends nothing', async () => {
-    const response = await cast('light', 'Light');
+  it('refuses Mage Hand, which the engine still does not resolve, and spends nothing', async () => {
+    const response = await cast('mage-hand', 'Mage Hand');
     const body = await response.json();
     expect(response.status).toBeGreaterThanOrEqual(400);
     expect(JSON.stringify(body)).toContain('has no rule in a fight yet, so nothing is spent');

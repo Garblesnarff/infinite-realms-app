@@ -96,6 +96,7 @@ export function useSessionStorySocket(sessionId: string | null, onRemoteMessage:
               'tactical_degraded',
               'aoe_preview',
               'aoe_cast',
+              'aoe_cancelled',
             ].includes(message.type)
           ) {
             window.dispatchEvent(new CustomEvent('tactical-map-delta', { detail: message }));

@@ -1,11 +1,20 @@
+import { combatAttackService } from './combat-attack-service.js';
 import { CombatEncounterService } from './combat-encounter-service.js';
 import { executeCombatIntent } from './combat-intent-service.js';
-import { getParticipantAbilityProfile } from './data-access.js';
-import { loadActiveTacticalMap, saveTacticalMap } from './tactical-map-store.js';
-import { isSelfCastSpell, resolveCatalogSpell } from '../../data/spellData.js';
+import { getParticipantAbilityProfile, remainingSpellSlots } from './data-access.js';
+import { vitalStateOf, type VitalsInput } from './death-saves-service.js';
+import { distantReachFeet } from './metamagic-cast.js';
+import { isProvoked, nonHostileDisposition } from './npc-turn-runner.js';
+import { loadActiveTacticalMap } from './tactical-map-store.js';
+import { facingName, rosterEntryForParticipant } from '../../../../shared/engine-display-name.js';
+import {
+  assessPlayerCombatSpell,
+  isSelfCastSpell,
+  noFightReason,
+  resolveCatalogSpell,
+} from '../../data/spellData.js';
 import { BusinessLogicError } from '../../lib/errors.js';
-import { calculateAoECast } from '../../tactical/aoe.js';
-import { dispatchMapAction } from '../../tactical/dispatch.js';
+import { calculateAoECast, seenFromPoint } from '../../tactical/aoe.js';
 import { describeEntityRoster, resolveEntityRef } from '../../tactical/identity.js';
 import { broadcastToRoom } from '../collaboration/room-manager.js';
 import { ownedSessionCharacter } from '../dm/dm-feature-gate.js';
@@ -13,7 +22,7 @@ import { ownedSessionCharacter } from '../dm/dm-feature-gate.js';
 import type { CombatActionOrigin } from './combat-intent-service.js';
 import type { Spell } from '../../data/spellData.js';
 import type { AoECastGeometry } from '../../tactical/aoe.js';
-import type { MapEntity, Point } from '../../tactical/types.js';
+import type { MapEntity, Point, TacticalMap } from '../../tactical/types.js';
 
 export type AoECastRequest = {
   actorId: string;
@@ -45,8 +54,11 @@ export type AoECastDelta = {
   spellId: string;
   geometry: AoECastGeometry;
   targets: AoETargetResult[];
+  /** Always empty: a push sends its own `entity_moved` (#2271). A client that is open now reads it. */
   forcedMoves: AoEForcedMove[];
 };
+/** Who stands in the area, so the player can read it before the cast (#2271). */
+export type AoEPreviewTarget = { id: string; name: string; isFoe: boolean };
 export type AoEPreviewDelta = {
   type: 'aoe_preview';
   state: 'player-pending' | 'hostile-telegraph';
@@ -54,10 +66,13 @@ export type AoEPreviewDelta = {
   spellId: string;
   slotLevel: number | null;
   geometry: AoECastGeometry;
+  targets: AoEPreviewTarget[];
 };
 
-const publish = (sessionId: string, delta: AoECastDelta | AoEPreviewDelta): void =>
-  broadcastToRoom(sessionId, null as never, { ...delta, timestamp: Date.now() });
+const publish = (
+  sessionId: string,
+  delta: AoECastDelta | AoEPreviewDelta | { type: 'aoe_cancelled' },
+): void => broadcastToRoom(sessionId, null as never, { ...delta, timestamp: Date.now() });
 
 /** Why an area spell was not cast. The message is shown to the player, so it says what to do. */
 export class AoECastRefusedError extends BusinessLogicError {
@@ -123,6 +138,46 @@ async function assertPcKnowsSpell(
   }
 }
 
+/** An area that catches nobody rolls nothing, so it is refused, and the slot is kept (#2304). */
+function refuseEmptyArea(spell: Spell, isWalledOff: boolean): never {
+  const { sizeFeet, shape } = spell.areaOfEffect!;
+  const size = `${sizeFeet}-foot ${shape}`;
+  throw new AoECastRefusedError(
+    isWalledOff
+      ? `a wall stops the ${size} before it reaches a creature — move to where nothing stands between you and cast it again; no slot was spent`
+      : isSelfRange(spell)
+        ? `the ${size} catches no creature from where it was aimed — move within ${sizeFeet} feet of a target and cast it again; no slot was spent`
+        : `the ${size} catches no creature there — aim it nearer to a target and cast it again; no slot was spent`,
+    'aoe_no_targets',
+  );
+}
+
+/** SRD 5.1: the point of a burst is within the spell's range, with a clear path from the caster. */
+function refuseUnreachableOrigin(
+  map: TacticalMap,
+  spell: Spell,
+  actor: MapEntity,
+  origin: Point,
+  metamagic: string | undefined,
+): void {
+  const stated = Number(/^\d+/.exec(spell.range)?.[0] ?? 0);
+  const reach = metamagic === 'distant' ? distantReachFeet(spell.range, stated) : stated;
+  const { distanceFeet, hasLineOfSight } = seenFromPoint(map, origin, actor);
+  const cell = map.cells[origin.y]?.[origin.x];
+  const why = !cell
+    ? 'that point is off the board'
+    : distanceFeet > reach
+      ? `that point is out of its ${reach}-foot reach — move closer, or aim nearer`
+      : !hasLineOfSight || cell.blocksSight || cell.cover === 3
+        ? 'a wall stands between you and that point — move, or aim at another one'
+        : null;
+  if (why)
+    throw new AoECastRefusedError(
+      `Spell refused: ${spell.name}: ${why}; no slot was spent`,
+      'aoe_origin_unreachable',
+    );
+}
+
 async function prepare(sessionId: string, request: AoECastRequest, userId: string) {
   const [map, spell] = await Promise.all([
     loadActiveTacticalMap(sessionId),
@@ -145,7 +200,7 @@ async function prepare(sessionId: string, request: AoECastRequest, userId: strin
   if (!spell?.areaOfEffect && !selfCast) {
     if (spell && isSelfRange(spell))
       throw new AoECastRefusedError(
-        `${spell.name} is cast on yourself, and the combat engine does not resolve it — describe it to the DM instead and it will be narrated; no slot was spent`,
+        `${spell.name} is cast on yourself, and it ${noFightReason(spell)} — cast another spell or take another action; no slot was spent`,
         'self_spell_not_resolved',
       );
     throw new AoECastRefusedError(
@@ -169,56 +224,134 @@ async function prepare(sessionId: string, request: AoECastRequest, userId: strin
   if (actor.type === 'pc') {
     await assertPcKnowsSpell(sessionId, userId, actor, spell);
   }
+  // A spell with no rule in a fight (Web) is refused here, before the board asks to confirm it (#2262).
+  const verdict = assessPlayerCombatSpell(spell.id, spell.name, request.slotLevel ?? spell.level);
+  if (!verdict.castable) throw new AoECastRefusedError(verdict.message, verdict.reason);
   const { origin, direction } = aimFor(spell, actor, request);
   // A cone or line with no direction is an empty template: `isAoECell` answers false for every
   // cell, so the cast would reach the "catches no creature" refusal with a hint about distance
   // that is not the problem. Say what is missing instead.
-  const directional = spell.areaOfEffect?.shape === 'cone' || spell.areaOfEffect?.shape === 'line';
+  const shape = spell.areaOfEffect?.shape;
+  const directional =
+    shape === 'cone' || shape === 'line' || (shape === 'cube' && isSelfRange(spell));
   if (directional && (!direction || (!direction.x && !direction.y)))
     throw new AoECastRefusedError(
       `${spell.name} is a ${spell.areaOfEffect!.sizeFeet}-foot ${spell.areaOfEffect!.shape} and was given no direction — say which way you aim it (at which creature) and cast it again; no slot was spent`,
       'aoe_no_direction',
     );
-  return {
-    map,
-    spell,
-    area: spell.areaOfEffect ?? null,
-    actor,
-    origin,
-    direction,
-    // A self cast has no template to calculate: its whole geometry is the caster's cell and
-    // its only target is the caster (calculateAoECast would exclude the source by design).
-    cast: spell.areaOfEffect
-      ? calculateAoECast(map, actor.id, spell.areaOfEffect, origin, direction)
-      : {
-          geometry: {
-            shape: 'sphere',
-            sizeFeet: 0,
-            origin,
-            direction: null,
-            cells: [{ x: actor.x, y: actor.y }],
-          } satisfies AoECastGeometry,
-          targets: [actor],
-          shielded: [],
-        },
-  };
+  if (spell.areaOfEffect && !isSelfRange(spell)) {
+    refuseUnreachableOrigin(map, spell, actor, origin, request.metamagic);
+  }
+  // A self cast has no template to calculate: its whole geometry is the caster's cell and its only
+  // target is the caster (calculateAoECast would exclude the source by design).
+  const cast = spell.areaOfEffect
+    ? calculateAoECast(map, actor.id, spell.areaOfEffect, origin, direction, !isSelfRange(spell))
+    : {
+        geometry: {
+          shape: 'sphere',
+          sizeFeet: 0,
+          origin,
+          direction: null,
+          cells: [{ x: actor.x, y: actor.y }],
+        } satisfies AoECastGeometry,
+        targets: [actor],
+        shielded: [],
+      };
+  const encounter = await CombatEncounterService.getActiveEncounter(sessionId, userId);
+  if (!encounter)
+    throw new AoECastRefusedError('there is no active fight to cast it in', 'no_active_encounter');
+  const state = await CombatEncounterService.getCombatState(encounter.id, userId);
+  // The dead make no saving throw.
+  const targetIds = cast.targets
+    .map(({ id }) => id)
+    .filter((id) => {
+      const participant = state.participants.find((each) => each.id === id);
+      return !participant || vitalStateOf(participant as unknown as VitalsInput) !== 'dead';
+    });
+  if (!targetIds.length) refuseEmptyArea(spell, cast.shielded.length > 0);
+  return { spell, actor, origin, geometry: cast.geometry, state, targetIds };
+}
+
+type CombatState = Awaited<ReturnType<typeof CombatEncounterService.getCombatState>>;
+
+function previewTargets(state: CombatState, targetIds: readonly string[]): AoEPreviewTarget[] {
+  const roster = state.participants.map(rosterEntryForParticipant);
+  return targetIds.map((id) => {
+    const participant = state.participants.find((each) => each.id === id);
+    const row = (participant ?? {}) as Record<string, unknown>;
+    return {
+      id,
+      name: facingName(participant?.name, id, roster),
+      isFoe:
+        participant?.participantType !== 'player' &&
+        (!nonHostileDisposition(row) || isProvoked(row)),
+    };
+  });
+}
+
+const foesOf = (state: CombatState, targetIds: readonly string[]): string[] =>
+  previewTargets(state, targetIds)
+    .filter(({ isFoe }) => isFoe)
+    .map(({ id }) => id);
+
+/** What the cast itself would refuse is refused before the card asks: no action, slot or point left. */
+async function assertCastIsPaidFor(
+  state: CombatState,
+  request: AoECastRequest,
+  cast: { spell: Spell; actor: MapEntity; origin: Point; targetIds: string[] },
+  userId: string,
+): Promise<void> {
+  const { spell, actor, origin, targetIds } = cast;
+  const slotLevel = request.slotLevel ?? spell.level;
+  await combatAttackService.proposeSpellAttack(
+    state.encounter.id,
+    {
+      casterId: actor.id,
+      targetIds,
+      spellId: spell.id,
+      spellName: spell.name,
+      slotLevel,
+      metamagic: request.metamagic,
+      areaOrigin: origin,
+      areaFoeIds: foesOf(state, targetIds),
+    },
+    userId,
+  );
+  const characterId = state.participants.find(({ id }) => id === actor.id)?.characterId;
+  const remaining = characterId && spell.level ? await remainingSpellSlots(characterId) : null;
+  // A level with no row yet is filled in by the cast itself.
+  if (remaining?.get(slotLevel) === 0)
+    throw new AoECastRefusedError(`No available level ${slotLevel} spell slots`, 'no_spell_slot');
 }
 
 export async function proposeAoECast(sessionId: string, request: AoECastRequest, userId: string) {
-  const { spell, actor, cast } = await prepare(sessionId, request, userId);
+  const prepared = await prepare(sessionId, request, userId);
+  const { spell, actor, geometry, state, targetIds } = prepared;
   const playerCast = actor.type === 'pc';
-  const autoConfirm = playerCast && isSelfRange(spell);
+  const targets = previewTargets(state, targetIds);
+  // The player's own area from Self is cast at once, unless it catches somebody who is no foe.
+  const autoConfirm =
+    playerCast && isSelfRange(spell) && targets.every(({ id, isFoe }) => isFoe || id === actor.id);
+  // While a creature still holds the turn there is nothing to count yet: the cast itself checks.
+  if (playerCast && !autoConfirm && state.currentParticipant?.id === actor.id) {
+    await assertCastIsPaidFor(state, request, prepared, userId);
+  }
   const preview: AoEPreviewDelta = {
     type: 'aoe_preview',
     state: playerCast ? 'player-pending' : 'hostile-telegraph',
     actorId: actor.id,
     spellId: request.spellId,
     slotLevel: request.slotLevel,
-    geometry: cast.geometry,
+    geometry,
+    targets,
   };
   publish(sessionId, preview);
   return { preview, autoConfirm, hostile: !playerCast };
 }
+
+/** The player gave the cast up. Every open tab takes the area off its board. */
+export const cancelAoECast = (sessionId: string): void =>
+  publish(sessionId, { type: 'aoe_cancelled' });
 
 /** The broadcast aggregate, plus the engine's own result for the caller's transcript line. */
 export type AoECastResolution = { delta: AoECastDelta; engineResult: unknown };
@@ -237,27 +370,13 @@ export async function resolveAoECast(
   request: AoECastRequest,
   userId: string,
 ): Promise<AoECastResolution> {
-  const { map, spell, area, actor, origin, cast } = await prepare(sessionId, request, userId);
-  const encounter = await CombatEncounterService.getActiveEncounter(sessionId, userId);
-  if (!encounter)
-    throw new AoECastRefusedError('there is no active fight to cast it in', 'no_active_encounter');
-  const targetIds = cast.targets.map((target) => target.id);
-  if (!targetIds.length) {
-    // Only an area cast can land here — a self cast always targets its caster.
-    const size = `${area?.sizeFeet ?? 0}-foot ${area?.shape ?? 'area'}`;
-    if (cast.shielded.length)
-      throw new AoECastRefusedError(
-        `a wall stops the ${size} before it reaches a creature — move to where nothing stands between you and cast it again; no slot was spent`,
-        'aoe_no_targets',
-      );
-    throw new AoECastRefusedError(
-      `the ${size} catches no creature from where it was aimed — move within ${area?.sizeFeet ?? 0} feet of a target and cast it again; no slot was spent`,
-      'aoe_no_targets',
-    );
-  }
-  const combatState = await CombatEncounterService.getCombatState(encounter.id, userId);
+  const { spell, actor, origin, geometry, state, targetIds } = await prepare(
+    sessionId,
+    request,
+    userId,
+  );
   const engineResult = await executeCombatIntent(
-    encounter.id,
+    state.encounter.id,
     {
       type: 'spell',
       actorId: actor.id,
@@ -266,7 +385,8 @@ export async function resolveAoECast(
       spellName: spell.name,
       slotLevel: request.slotLevel ?? undefined,
       ...(request.metamagic ? { metamagic: request.metamagic } : {}),
-      expectedVersion: combatState.encounter.version,
+      ...(spell.areaOfEffect ? { areaOrigin: origin, areaFoeIds: foesOf(state, targetIds) } : {}),
+      expectedVersion: state.encounter.version,
     },
     userId,
     actor.type === 'pc' ? 'player' : 'dm',
@@ -285,31 +405,14 @@ export async function resolveAoECast(
     finalDamage: outcomes[index]?.finalDamage,
     newHp: outcomes[index]?.targetNewHp,
   }));
-  const forcedMoves: AoEForcedMove[] = [];
-  if (spell.forcedMove) {
-    for (const target of targets) {
-      if (target.saved || target.saved === null) continue;
-      const moved = dispatchMapAction(map, {
-        action: 'forced_move',
-        target: target.entityId,
-        mode: spell.forcedMove.direction === 'away' ? 'shove' : 'pull',
-        origin,
-        distance: spell.forcedMove.distanceFeet,
-        destination: null,
-      });
-      if (moved.applied && moved.path?.length)
-        forcedMoves.push({ entityId: target.entityId, path: moved.path });
-    }
-    if (forcedMoves.length) await saveTacticalMap(map);
-  }
   const delta: AoECastDelta = {
     type: 'aoe_cast',
     state: actor.type === 'pc' ? 'player-confirmed' : 'hostile-telegraph',
     actorId: actor.id,
     spellId: request.spellId,
-    geometry: cast.geometry,
+    geometry,
     targets,
-    forcedMoves,
+    forcedMoves: [],
   };
   publish(sessionId, delta);
   return { delta, engineResult };

@@ -68,7 +68,7 @@ const DIRECT_ATTACK_VERBS = [
 ] as const;
 
 const VERB_TOKEN_PATTERN =
-  /(?:grab|smash|crack|draw|punch|hit|strike|stab|slash|shoot|attack|kick|headbutt|tackle|grapple|shove|slap|elbow|fire|swing|throw|hurl|launch|loose|blast|zap|cast)(?:es|s)?\b/gi;
+  /(?:grab|smash|crack|draw|punch|hit|strike|stab|slash|shoot|attack|kick|headbutt|tackle|grapple|shove|slap|elbow|fire|swing|throw|hurl|fling|launch|loose|blast|zap|cast)(?:es|s)?\b/gi;
 
 const DECLARATION_BLOCK_PATTERN =
   /\b(?:don't|do not|won't|never|not going to|should\s+i|can\s+i|could\s+i|what\s+if|if\s+i)\b/i;
@@ -305,7 +305,15 @@ const toDeclaredAttack = (verb: string, actor: CombatIntentActor): DeclaredAttac
 const TITLE_ABBREVIATION = /(?:^|\s)(?:mr|mrs|ms|dr|st|prof|capt|sgt|lt|col|gen)$/i;
 
 /** Verbs a player uses to send a spell at something. */
-const SPELL_VERBS = 'cast|hurl|launch|loose|fire|blast|zap|unleash';
+const SPELL_VERBS = 'cast|throw|hurl|fling|launch|loose|fire|blast|zap|unleash';
+
+/** "a fireball", "my Fire Bolt": the spell without its article (#2271). */
+const spokenSpell = (name: string): ReturnType<typeof getSpellByName> =>
+  getSpellByName(name.replace(/^(?:an?|my|the|another)\s+/i, ''));
+
+const isFightCast = (spell: ReturnType<typeof getSpellByName>): boolean =>
+  // #754: Hex deals no damage of its own but is a targeted combat cast all the same.
+  Boolean((spell?.damage && isPlayerCombatSpell(spell)) || isPlayerCombatCurseSpell(spell));
 
 export const declareSpellAttackOn = (
   spell: { id: string; name: string },
@@ -458,8 +466,14 @@ const matchClauseHead = (clause: string): ClauseAttackMatch | null => {
       '',
     );
     const verb = spellVerbMatch[1].toLowerCase();
-    // "cast" always names a spell; "hurl Acid Splash" does, "hurl a rock" is a thrown weapon.
-    if (verb === 'cast' || getSpellByName(spellName)) {
+    // "cast" always names a spell; "hurl Acid Splash" and "throw a fireball" do. "Hurl a rock" and
+    // "throw my shield" are a thrown weapon, although Shield is also a spell.
+    const isThrow = verb === 'throw' || verb === 'fling';
+    if (
+      verb === 'cast' ||
+      isFightCast(spokenSpell(spellName)) ||
+      (!isThrow && getSpellByName(spellName))
+    ) {
       return { verb, spellName, targetText: spellVerbMatch[3] };
     }
   }
@@ -657,11 +671,8 @@ const resolveClauseAttack = (
   if (verbOffset >= 0 && isInsideQuote(strippedClause, verbOffset)) return null;
 
   if (match.spellName) {
-    const spell = getSpellByName(match.spellName);
-    // #754: Hex deals no damage of its own but is a targeted combat cast all the same.
-    const castable =
-      (spell?.damage && isPlayerCombatSpell(spell)) || isPlayerCombatCurseSpell(spell);
-    if (!spell || !castable) return null;
+    const spell = spokenSpell(match.spellName);
+    if (!spell || !isFightCast(spell)) return null;
     const actor = matchGoverningActor(match.targetText, actors);
     return actor ? declareSpellAttackOn(spell, actor) : null;
   }
@@ -803,7 +814,7 @@ export function detectUntargetedAttackSpell(playerInput: string): UntargetedAtta
     if (DECLARATION_BLOCK_PATTERN.test(clause.replace(/[’‘]/g, "'"))) continue;
     const match = UNTARGETED_SPELL_PATTERN.exec(clause);
     if (!match) continue;
-    const spell = getSpellByName(stripTrailingPunctuation(match[1]));
+    const spell = spokenSpell(stripTrailingPunctuation(match[1]));
     if (!spell?.damage || !isPlayerCombatSpell(spell)) continue;
     const target = match[2];
     // Produce Flame with no target is a light in the hand, not an attack (#2271).

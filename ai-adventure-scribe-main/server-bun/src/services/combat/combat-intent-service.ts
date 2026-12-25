@@ -65,6 +65,7 @@ import {
 } from './fighter-features-service.js';
 import { resolveFlexibleCasting, type FlexibleCastingResult } from './flexible-casting-resolver.js';
 import { healingChipTargets } from './healing-spell.js';
+import { EXPEDITIOUS_RETREAT, isHoldingSpell, PASS_WITHOUT_TRACE } from './held-self-spell.js';
 import { assertOffHandAttackAllowed, isOffHandCandidate } from './off-hand-attack-service.js';
 import { resolveParticipantArmorClass } from './participant-armor-class.js';
 import {
@@ -119,8 +120,11 @@ import {
 } from '../../../../shared/player-exit-wording';
 import { declaresKnockout } from '../../../../shared/player-knockout-wording';
 import {
+  assessPlayerCombatSpell,
   isPlayerCombatHealingSpell,
   isPlayerCombatSpell,
+  isSelfCastSpell,
+  noFightReason,
   resolveCatalogSpell,
   twinnedAllowed,
 } from '../../data/spellData.js';
@@ -182,6 +186,9 @@ export type CombatIntent =
       d20?: number;
       /** Both popup dice `[kept, dropped]` when it rolled two for advantage/disadvantage (#263). */
       d20Rolls?: [number, number];
+      /** Set by the area route only: where the area starts. The intent route has no such field. */
+      areaOrigin?: { x: number; y: number };
+      areaFoeIds?: string[];
       expectedVersion: number;
     }
   | { type: 'dash' | 'dodge' | 'disengage'; actorId: string; expectedVersion: number }
@@ -1901,6 +1908,8 @@ export async function executeCombatIntent(
           d20: intent.d20,
           d20Rolls: intent.d20Rolls,
           metamagic: intent.metamagic,
+          areaOrigin: intent.areaOrigin,
+          areaFoeIds: intent.areaFoeIds,
           knockout:
             actor.participantType === 'player' &&
             origin === 'typed' &&
@@ -2209,7 +2218,10 @@ export async function executeCombatIntent(
         },
         'Rogue',
       );
-      if (rogueLevel < 2) {
+      // #2271: Expeditious Retreat gives the same bonus-action Dash while the hero concentrates on it.
+      const isRetreatDash =
+        intent.mode === 'dash' && (await isHoldingSpell(actor, EXPEDITIOUS_RETREAT));
+      if (rogueLevel < 2 && !isRetreatDash) {
         throw new BusinessLogicError('Cunning Action needs a Rogue of level 2 or higher.', {
           reason: 'cunning_action_level',
           featureName: 'Cunning Action',
@@ -3022,6 +3034,9 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
         skillProficiencies: profile.skillProficiencies,
         expertiseProficiencies: profile.expertiseProficiencies,
         bardLevel: profile.bardLevel,
+        passWithoutTrace:
+          profile.spellIds.some((id) => resolveCatalogSpell(id)?.id === PASS_WITHOUT_TRACE.id) &&
+          (await isHoldingSpell(actor, PASS_WITHOUT_TRACE)),
       };
       const opposing = state.participants.filter(
         (participant) =>
@@ -3219,6 +3234,18 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
       },
       'Rogue',
     );
+    if (
+      rogueLevel < 2 &&
+      !actor.bonusActionUsed &&
+      profile.spellIds.some((id) => resolveCatalogSpell(id)?.id === EXPEDITIOUS_RETREAT.id) &&
+      (await isHoldingSpell(actor, EXPEDITIOUS_RETREAT))
+    ) {
+      actions.push({
+        type: 'cunning_action',
+        mode: 'dash',
+        label: `Dash (${EXPEDITIOUS_RETREAT.name})`,
+      });
+    }
     if (rogueLevel >= 2 && !actor.bonusActionUsed) {
       // No Hide choice while the actor already has the hidden mark.
       const hidden = await isHidden();
@@ -3372,7 +3399,9 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
     .filter(
       (spell, index, all) =>
         spell &&
-        (isPlayerCombatSpell(spell) || isPlayerCombatHealingSpell(spell)) &&
+        (isPlayerCombatSpell(spell) ||
+          isPlayerCombatHealingSpell(spell) ||
+          isSelfCastSpell(spell)) &&
         all.findIndex((candidate) => candidate?.id === spell.id) === index,
     );
   // #1185: a leveled spell is offered only while a usable slot remains (#1206, below). The
@@ -3412,6 +3441,13 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
       spellId: spell!.id,
       ...(slotLevel !== null ? { slotLevel } : {}),
     };
+    // #2271: a self spell names no target, so the chip is the hero's own cast. Only a player gets one.
+    if (isSelfCastSpell(spell)) {
+      if (actor.participantType === 'player') {
+        actions.push({ ...action, groupTargetIds: [actor.id] });
+      }
+      continue;
+    }
     // #2271: a healing chip lists the hurt party members it can reach, the lowest first. A spell
     // for a group is one chip with all of them: every one regains hit points from one cast.
     if (spell && isPlayerCombatHealingSpell(spell)) {
@@ -3464,7 +3500,13 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
   const narratedSpellIds = new Set<string>();
   for (const id of profile.spellIds) {
     const spell = resolveCatalogSpell(id);
-    if (!spell || isPlayerCombatSpell(spell) || isPlayerCombatHealingSpell(spell)) continue;
+    if (
+      !spell ||
+      isPlayerCombatSpell(spell) ||
+      isPlayerCombatHealingSpell(spell) ||
+      isSelfCastSpell(spell)
+    )
+      continue;
     if (offeredSpellIds.has(spell.id) || narratedSpellIds.has(spell.id)) continue;
     narratedSpellIds.add(spell.id);
     const usesBonusAction = spell.castingTime.toLowerCase().includes('bonus action');
@@ -3474,6 +3516,10 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
       label: spell.name,
       spellId: spell.id,
       narrated: true,
+      // The chat refuses this one too, so the menu must not send the player there (#2271).
+      ...(assessPlayerCombatSpell(spell.id, spell.name, spell.level).castable
+        ? {}
+        : { refusal: `It ${noFightReason(spell)}.` }),
     });
   }
   actions.push({ type: 'end_turn', label: 'End turn' });

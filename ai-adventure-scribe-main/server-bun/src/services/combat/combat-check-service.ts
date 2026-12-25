@@ -36,15 +36,17 @@ import {
 } from './combat-turn-resources.js';
 import { getParticipantAbilityProfile } from './data-access.js';
 import { CHECK_CONDITION_SOURCE, grappleOf, grappleSource } from './grapple-source.js';
+import { isHoldingSpell, PASS_WITHOUT_TRACE } from './held-self-spell.js';
 import { isProvoked, nonHostileDisposition } from './npc-turn-runner.js';
 import { recordParleyHold } from './parley-hold.js';
+import { pushOnBoard } from './push-on-board.js';
 import { showTargetNumbersForSession } from './session-target-numbers.js';
-import { applyTacticalMapAction, recordDmTacticalFact } from './tactical-action-service.js';
+import { recordDmTacticalFact } from './tactical-action-service.js';
 import { loadActiveTacticalMap } from './tactical-map-store.js';
 import { facingName, rosterEntryForParticipant } from '../../../../shared/engine-display-name';
 import { BusinessLogicError, NotFoundError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
-import { entityFootprint, getDistance } from '../../tactical/engine.js';
+import { getDistance } from '../../tactical/engine.js';
 import { tacticalSizeForParticipant } from '../../tactical/participant-size.js';
 import { ConditionsService } from '../conditions-service.js';
 
@@ -287,8 +289,13 @@ async function resolveNonContestedCheck(params: {
     );
     // With nobody searching there is no Perception to beat, so the check cannot fail.
     const dc = watchers.length ? perception : 0;
+    const hider = state.participants.find((participant) => participant.id === actorId);
     return resolveDcCheck({
       ...shared,
+      actorProfile: {
+        ...actorProfile,
+        passWithoutTrace: !!hider && (await isHoldingSpell(hider, PASS_WITHOUT_TRACE)),
+      },
       kind: 'hide',
       dc,
       opposedByLabel: watchers.length ? `passive Perception ${dc}` : 'no watchers',
@@ -430,32 +437,6 @@ function nextTurnRound(state: CombatState, actorId: string, targetId: string): n
     : state.encounter.currentRound + 1;
 }
 
-/**
- * A won push moves the token (#2236), so the board and the outcome line say the same. False when a
- * wall, a creature or the edge of the board is behind the target. With no board, or a creature that
- * is not on it, there is nothing to contradict and the push stands in words, as before.
- */
-async function pushOnBoard(sessionId: string, actorId: string, targetId: string): Promise<boolean> {
-  const map = await loadActiveTacticalMap(sessionId);
-  const actor = map?.entities.find((entity) => entity.id === actorId);
-  const target = map?.entities.find((entity) => entity.id === targetId);
-  if (!actor || !target) return true;
-  const cells = entityFootprint(target);
-  // The forced move compares one corner with the origin. For a large target the origin is taken
-  // from its nearest side: a hero due east of an ogre pushes it due west, not to the north-west.
-  const from = (axis: 'x' | 'y'): number =>
-    cells.some((cell) => cell[axis] === actor[axis]) ? target[axis] : actor[axis];
-  const result = await applyTacticalMapAction(sessionId, {
-    action: 'forced_move',
-    target: targetId,
-    mode: 'shove',
-    origin: { x: from('x'), y: from('y') },
-    distance: SHOVE_PUSH_FEET,
-    destination: null,
-  });
-  return result.applied;
-}
-
 async function applyCheckOutcome(params: {
   resolution: ResolvedCombatCheck;
   request: CombatCheckIntentRequest;
@@ -488,6 +469,7 @@ async function applyCheckOutcome(params: {
           params.state.encounter.sessionId,
           request.actorId,
           targetId,
+          SHOVE_PUSH_FEET,
         );
         return {
           consequence: pushed

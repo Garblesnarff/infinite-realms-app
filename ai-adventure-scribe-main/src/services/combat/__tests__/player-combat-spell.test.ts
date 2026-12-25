@@ -14,6 +14,7 @@ describe('resolvePlayerCombatSpell (#2271)', () => {
     ],
     ['blight', { name: 'Blight', kind: 'save', saveAbility: 'CON', singleTarget: true }],
     ['burning-hands', { name: 'Burning Hands', kind: 'save', areaOfEffect: true }],
+    ['detect_magic', { name: 'Detect Magic', kind: 'self' }],
     ['cure-wounds', { name: 'Cure Wounds', kind: 'heal' }],
   ])('%s', (ref, expected) => {
     expect(resolvePlayerCombatSpell(ref, ref)).toMatchObject(expected);
@@ -21,6 +22,6 @@ describe('resolvePlayerCombatSpell (#2271)', () => {
 
   it('an area does not show the card of one target, and an unlisted spell is not one', () => {
     expect(resolvePlayerCombatSpell('burning-hands')?.singleTarget).toBeUndefined();
-    expect(resolvePlayerCombatSpell('fireball')).toBeNull();
+    expect(resolvePlayerCombatSpell('web')).toBeNull();
   });
 });

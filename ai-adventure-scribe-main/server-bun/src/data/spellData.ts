@@ -2,6 +2,8 @@
 import {
   isPlayerCombatHealingSpellId,
   PLAYER_COMBAT_DAMAGE_SPELLS,
+  PLAYER_COMBAT_HEALING_SPELLS,
+  selfSpellNote,
 } from '../../../shared/player-combat-spells.js';
 import { canonicalSpellId } from '../../../shared/spell-aliases.js';
 import { FULL_CASTER_SLOTS, WARLOCK_PACT_MAGIC } from '../../../shared/spell-slot-tables.js';
@@ -47,6 +49,8 @@ export interface Spell {
     | 'drain-half';
   /** Creature types that save with disadvantage and take the most damage (Blight on plants). */
   weakTypes?: string[];
+  /** Creature types that only have disadvantage on the save (Shatter: a construct). */
+  saveDisadvantageTypes?: string[];
   /** An attack spell that still does half its damage on a miss. */
   missDamage?: 'half';
   /** Beams or darts, by slot level, or for a cantrip by the caster's level. */
@@ -58,6 +62,8 @@ export interface Spell {
   areaOfEffect?: {
     shape: 'sphere' | 'cone' | 'cube' | 'line';
     sizeFeet: number;
+    /** SRD 5.1, Fireball: "The fire spreads around corners." */
+    spreads?: boolean;
   };
   forcedMove?: {
     distanceFeet: number;
@@ -68,6 +74,8 @@ export interface Spell {
   healingTargets?: number;
   /** Creature types the spell does nothing to. */
   noEffectOn?: string[];
+  /** Sacred Flame: cover does not help the saving throw. */
+  ignoresCover?: boolean;
 }
 
 /** The damaging spells that a fight resolves. The list and its rule are in the shared file. */
@@ -114,13 +122,11 @@ export function isPlayerCombatHealingSpell(spell: Spell | undefined): boolean {
 }
 
 /**
- * Utility spells the combat engine can cast without an attack, save, or damage (#715).
- * Dancing Lights is the reported case: a cantrip whose whole mechanical footprint is
- * the action it spends and the concentration it starts. The DM narrates the lights.
- * Kept as an explicit list, like the curse and buff lists, so Haste, Fly, and Light
- * stay refused until the engine can record what they actually do.
+ * Utility spells the combat engine can cast without an attack, save, or damage (#715), on a named
+ * character. Kept as an explicit list, like the curse and buff lists, so Haste and Fly stay refused
+ * until the engine can record what they actually do.
  */
-export const PLAYER_COMBAT_UTILITY_SPELL_IDS = ['dancing-lights', 'mage-armor'] as const;
+export const PLAYER_COMBAT_UTILITY_SPELL_IDS = ['mage-armor'] as const;
 
 const PLAYER_COMBAT_UTILITY_SPELL_ID_SET = new Set<string>(PLAYER_COMBAT_UTILITY_SPELL_IDS);
 
@@ -128,23 +134,6 @@ export function isPlayerCombatUtilitySpell(spell: Spell | undefined): boolean {
   return !!spell && PLAYER_COMBAT_UTILITY_SPELL_ID_SET.has(spell.id);
 }
 
-/**
- * A spell the combat engine can acknowledge as cast on the caster themself (#902): range
- * Self, concentration, and nothing for the engine to resolve against another creature —
- * no damage, attack roll, saving throw, or area (Detect Magic is the reported case). Such
- * a cast needs no target named: the caster is the target, the slot is spent, the action
- * claimed, and the concentration row — the one ledger the engine keeps for a lasting
- * effect — tracks the spell's life while the DM narrates what it reveals or grants.
- *
- * The concentration requirement is the boundary. A non-concentration Self spell's effect
- * is either instant or tracked by state this cast does not write (False Life's and Armor
- * of Agathys' temporary hit points, Misty Step's movement), so acknowledging it would
- * spend the slot and action on an effect nothing records. Those stay refused, with the
- * honest "describe it to the DM" message. A Self-range spell WITH an effect the engine
- * resolves (Burning Hands' cone, Arms of Hadar's burst) is not a self cast either; it
- * keeps the area path. The exact admitted set is pinned by
- * spell-self-cast-gate.vitest.ts, so a catalog addition forces a conscious verdict.
- */
 /**
  * Spells Twinned Spell (2014 PHB p.102) may apply to: each one targets a single creature. The SRD
  * record carries no target count, so the engine names them here. Fail closed (#1508): a spell not
@@ -179,20 +168,13 @@ export function twinnedAllowed(spell: Spell): boolean {
   );
 }
 
-/** Self spells that act on every attack or spell around the hero, with no rule in a fight yet (#2271). */
-const SELF_SPELLS_WITHOUT_RULE = new Set(['holy-aura', 'globe-of-invulnerability']);
-
+/**
+ * A spell the hero casts with no target to name (#902, #2271): the caster is the target, and nothing is
+ * rolled. The shared list says which ones. Range Self and concentration alone are not enough: Antimagic
+ * Field, Shapechange or Mislead would take the slot and do nothing in the fight.
+ */
 export function isSelfCastSpell(spell: Spell | undefined): boolean {
-  if (!spell || SELF_SPELLS_WITHOUT_RULE.has(spell.id)) return false;
-  return (
-    /^self\b/i.test(spell.range.trim()) &&
-    spell.concentration === true &&
-    !spell.damage &&
-    (!spell.damageByLevel || Object.keys(spell.damageByLevel).length === 0) &&
-    !spell.attackType &&
-    !spell.saveAbility &&
-    !spell.areaOfEffect
-  );
+  return !!spell && selfSpellNote(spell.id) !== undefined;
 }
 
 const sourceSpells = [
@@ -227,13 +209,18 @@ export const allSpells: Spell[] = sourceSpells.map((spell) => ({
   targetsWithinFeet: spell.targets_within_feet,
   rider: spell.rider,
   weakTypes: spell.weak_types,
+  saveDisadvantageTypes: spell.save_disadvantage_types,
   missDamage: spell.miss_damage,
   strikesByLevel: spell.strikes_by_level,
   strikeName: spell.strike_name,
   damageType: spell.damage_type,
   damageByLevel: spell.damage_by_level,
   areaOfEffect: spell.area_of_effect
-    ? { shape: spell.area_of_effect.shape, sizeFeet: spell.area_of_effect.size_feet }
+    ? {
+        shape: spell.area_of_effect.shape,
+        sizeFeet: spell.area_of_effect.size_feet,
+        ...(spell.area_of_effect.spreads ? { spreads: true } : {}),
+      }
     : undefined,
   forcedMove: spell.forced_move
     ? {
@@ -244,6 +231,7 @@ export const allSpells: Spell[] = sourceSpells.map((spell) => ({
   healingByLevel: spell.healing_by_level,
   healingTargets: spell.healing_targets,
   noEffectOn: spell.no_effect_on,
+  ignoresCover: spell.ignores_cover,
 }));
 
 // Helper functions
@@ -309,11 +297,11 @@ export function resolveCatalogSpell(
 }
 
 /**
- * Two spell names are also ordinary words: "I attack the twig blight", "I inflict wounds on the wolf
- * with my sword" (#2271). They are the spell after "cast" or "use". When the hero has the spell, also
+ * Some spell names are also ordinary words: "I attack the twig blight", "I inflict wounds on the wolf
+ * with my sword", "I shatter its shield" (#2271). They are the spell after "cast" or "use". When the hero has the spell, also
  * after "with", "spell" or a level, or at the start: "Inflict Wounds against the wolf".
  */
-const NAMES_THAT_ARE_WORDS = new Set(['blight', 'inflict-wounds']);
+const NAMES_THAT_ARE_WORDS = new Set(['blight', 'inflict-wounds', 'shatter']);
 
 const wordsOf = (text: string): string =>
   ` ${text
@@ -357,6 +345,23 @@ export function findPlayerCombatSpellInText(
     },
   );
   return named.length === 1 ? named[0] : undefined;
+}
+
+const FIGHT_SPELL_NAMES = [...PLAYER_COMBAT_DAMAGE_SPELLS, ...PLAYER_COMBAT_HEALING_SPELLS].map(
+  ({ name }) => wordsOf(name),
+);
+
+/** Whether a text has the name of a spell that a fight resolves, also when it is an ordinary word. */
+export const namesFightSpell = (text: string): boolean => {
+  const words = wordsOf(text);
+  return FIGHT_SPELL_NAMES.some((name) => words.includes(name));
+};
+
+/** Why a spell off the lists is not cast in a fight: it takes too long, or it has no rule. */
+export function noFightReason(spell: Spell): string {
+  return /action/i.test(spell.castingTime)
+    ? 'has no rule in a fight yet'
+    : `takes ${spell.castingTime} to cast, too long for a fight`;
 }
 
 export type PlayerCombatSpellVerdict =
@@ -424,7 +429,7 @@ export function assessPlayerCombatSpell(
       castable: false,
       spell,
       reason: 'unsupported_spell',
-      message: `Spell refused: ${spell.name} has no rule in a fight yet, so nothing is spent — cast another spell or take another action`,
+      message: `Spell refused: ${spell.name} ${noFightReason(spell)}, so nothing is spent — cast another spell or take another action`,
     };
   }
   if (spell.level >= 1 && (slotLevel === undefined || slotLevel === null)) {

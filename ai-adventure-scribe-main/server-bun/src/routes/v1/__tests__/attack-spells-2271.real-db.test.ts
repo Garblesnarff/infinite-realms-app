@@ -22,6 +22,9 @@ import {
   tacticalMaps,
 } from '../../../../../db/schema/index';
 import { formatCombatEngineParts } from '../../../../../shared/combat-outcome-transcript';
+import { PLAYER_COMBAT_SELF_SPELLS } from '../../../../../shared/player-combat-spells';
+import { selfSpellChipIntent } from '../../../../../shared/test-fixtures/spell-chip-casts';
+import { getSpellById } from '../../../data/spellData.js';
 import { mulberry32, setRngSeed } from '../../../lib/rng.js';
 import {
   closeRealDb,
@@ -67,6 +70,9 @@ const { markNextAttack } = await importWithRealDb(
 );
 const { runBossMoveWindow } = await importWithRealDb(
   () => import('../../../services/combat/boss-move-window.js'),
+);
+const { getLegalCombatActions } = await importWithRealDb(
+  () => import('../../../services/combat/combat-intent-service.js'),
 );
 const { CombatEncounterService } = await importWithRealDb(
   () => import('../../../services/combat/combat-encounter-service.js'),
@@ -850,5 +856,214 @@ describeWithDb('attack and save spells through the real routes (#2271)', () => {
       `${name} has no rule in a fight yet, so nothing is spent`,
     );
     expect(await concentrationOf(fight)).toEqual([]);
+  });
+
+  const heroRow = async (fight: Fight) => {
+    const [row] = await realDb()
+      .select({
+        actionUsed: combatParticipants.actionUsed,
+        bonusActionUsed: combatParticipants.bonusActionUsed,
+      })
+      .from(combatParticipants)
+      .where(eq(combatParticipants.id, fight.heroId));
+    return row;
+  };
+
+  const movementOf = async (fight: Fight) => {
+    const [{ state }] = await realDb()
+      .select({ state: tacticalMaps.state })
+      .from(tacticalMaps)
+      .where(eq(tacticalMaps.sessionId, fight.sessionId));
+    return (state as TacticalMap).entities.find((entity) => entity.id === fight.heroId)!
+      .movementRemaining;
+  };
+
+  /** The hero's next turn: the actions are back. */
+  const freshTurn = (fight: Fight) =>
+    realDb()
+      .update(combatParticipants)
+      .set({ actionUsed: false, bonusActionUsed: false })
+      .where(eq(combatParticipants.id, fight.heroId));
+
+  const act = (fight: Fight, intent: Json) =>
+    call(`/v1/combat/${fight.encounterId}/intent`, {
+      source: 'dm',
+      intent: { actorId: fight.heroId, ...intent },
+      origin: 'typed',
+    });
+
+  const offered = async (fight: Fight) =>
+    (await getLegalCombatActions(fight.encounterId, userId)).actions as Json[];
+
+  const loseConcentration = (fight: Fight) =>
+    realDb()
+      .delete(characterConcentration)
+      .where(eq(characterConcentration.characterId, fight.characterId));
+
+  test.each(PLAYER_COMBAT_SELF_SPELLS.map(({ id, name, note }) => [name, id, note] as const))(
+    '%s: the chip casts it, and the player and the DM read what it does',
+    async (name, id, note) => {
+      const spell = getSpellById(id)!;
+      const fight = await seedFight(heroFor('Wizard', 9, id), [{ x: 4 }]);
+      const chip = (await offered(fight)).find((action) => action.spellId === id);
+      expect(chip).toMatchObject({ label: `Cast ${name}`, groupTargetIds: [fight.heroId] });
+      expect(chip).not.toHaveProperty('narrated');
+      const body = selfSpellChipIntent(fight.heroId, { id, name }, spell.level);
+      const results = resultsOf(await act(fight, body));
+      const cost = spell.castingTime === '1 bonus action' ? 'bonus action' : 'action';
+      expect(linesOf(fight, [fight.heroId], results)).toEqual([
+        `⚙️ Engine: Adda casts ${name}. The ${cost} is spent. No roll, no damage, no wound. ${note}`,
+      ]);
+      expect(await dmFacts(fight)).toContain(
+        `Adda casts ${name}. The ${cost} is spent. No roll, no damage, no wound. ${note} Narrate`,
+      );
+      expect(await heroRow(fight)).toEqual({
+        actionUsed: cost === 'action',
+        bonusActionUsed: cost !== 'action',
+      });
+      if (spell.level) expect(await usedSlots(fight, spell.level)).toBe(1);
+      expect(await concentrationOf(fight)).toEqual(
+        spell.concentration ? [{ spellName: name }] : [],
+      );
+      expect(await hpOf(fight.wolfIds[0])).toBe(200);
+    },
+  );
+
+  test.each([
+    ['alter-self', 2, 'has no rule in a fight yet'],
+    ['antilife-shell', 5, 'has no rule in a fight yet'],
+    ['antimagic-field', 5, 'has no rule in a fight yet'],
+    ['control-weather', 5, 'takes 10 minutes to cast, too long for a fight'],
+    ['find-the-path', 5, 'takes 1 minute to cast, too long for a fight'],
+    ['friends', undefined, 'has no rule in a fight yet'],
+    ['mislead', 5, 'has no rule in a fight yet'],
+    ['shapechange', 5, 'has no rule in a fight yet'],
+    ['tree-stride', 5, 'has no rule in a fight yet'],
+  ])('%s took a slot and did nothing: refused at no cost', async (id, slotLevel, why) => {
+    const { name } = getSpellById(id)!;
+    const fight = await seedFight(heroFor('Druid', 9, id), [{}]);
+    const answer = await cast(fight, id, name, [fight.heroId], { slotLevel });
+    await expectRefusal(fight, answer, `${name} ${why}, so nothing is spent`);
+    const asArea = await call(`/v1/sessions/${fight.sessionId}/tactical-map/aoe-cast`, {
+      phase: 'propose',
+      actorId: fight.heroId,
+      spellId: id,
+      origin: { x: 3, y: 3 },
+      direction: null,
+      slotLevel: slotLevel ?? null,
+    });
+    await expectRefusal(
+      fight,
+      asArea,
+      `it ${why} — cast another spell or take another action; no slot was spent`,
+    );
+    expect(await concentrationOf(fight)).toEqual([]);
+  });
+
+  test('Expeditious Retreat: a Dash with the cast, then one for the bonus action each turn', async () => {
+    const fight = await seedFight(heroFor('Wizard', 3, 'expeditious-retreat'), [{ x: 9 }]);
+    const dash = { type: 'cunning_action', mode: 'dash' };
+    const dashChip = async () =>
+      (await offered(fight)).find((action) => action.label === 'Dash (Expeditious Retreat)');
+    expect(await dashChip()).toBeUndefined();
+    expect((await act(fight, dash)).status).toBe(422);
+    resultsOf(
+      await cast(fight, 'expeditious-retreat', 'Expeditious Retreat', [fight.heroId], {
+        slotLevel: 1,
+      }),
+    );
+    expect(await movementOf(fight)).toBe(60);
+    // The cast took the bonus action of this turn.
+    expect(await dashChip()).toBeUndefined();
+    expect((await act(fight, dash)).status).toBe(422);
+    await freshTurn(fight);
+    expect(await dashChip()).toMatchObject(dash);
+    const again = await act(fight, dash);
+    expect(again.status, JSON.stringify(again.json)).toBe(200);
+    expect(await movementOf(fight)).toBe(90);
+    expect(await heroRow(fight)).toEqual({ actionUsed: false, bonusActionUsed: true });
+    await freshTurn(fight);
+    // Only the Dash: Disengage and Hide stay the Rogue's.
+    expect((await act(fight, { ...dash, mode: 'disengage' })).status).toBe(422);
+    await loseConcentration(fight);
+    expect(await dashChip()).toBeUndefined();
+    expect((await act(fight, dash)).status).toBe(422);
+  });
+
+  test('Pass Without Trace: +10 to the Hide check while the hero concentrates', async () => {
+    const fight = await seedFight(heroFor('Druid', 3, 'pass-without-trace'), [{ x: 9 }]);
+    const hideChip = async () =>
+      (await offered(fight)).find((action) => action.checkKind === 'hide')!.checkModifier as number;
+    const hide = async () => {
+      const answer = await act(fight, { type: 'check', checkKind: 'hide', d20: 5 });
+      expect(answer.status, JSON.stringify(answer.json)).toBe(200);
+      return answer.json.result as Json;
+    };
+    const before = await hideChip();
+    resultsOf(
+      await cast(fight, 'pass-without-trace', 'Pass Without Trace', [fight.heroId], {
+        slotLevel: 2,
+      }),
+    );
+    await freshTurn(fight);
+    expect(await hideChip()).toBe(before + 10);
+    const result = await hide();
+    expect(result.actorRoll).toMatchObject({ d20: 5, modifier: before + 10 });
+    expect(result.engineLine).toContain('with Pass Without Trace');
+    await loseConcentration(fight);
+    await freshTurn(fight);
+    expect((await hide()).actorRoll.modifier).toBe(before);
+  });
+
+  test('a self spell with no slot left has no chip, and no grey row that says "describe it"', async () => {
+    const fight = await seedFight(heroFor('Wizard', 3, 'blur'), [{}]);
+    await realDb()
+      .update(characterSpellSlots)
+      .set({ usedSlots: 3 })
+      .where(eq(characterSpellSlots.characterId, fight.characterId));
+    expect((await offered(fight)).filter((action) => action.spellId === 'blur')).toEqual([]);
+  });
+
+  test('a self spell with odd input: a foe as its target, a loose name, no slot, twice, two spells', async () => {
+    const fight = await seedFight(
+      heroFor('Wizard', 5, 'blur, detect-magic, expeditious-retreat, scorching-ray'),
+      [{ x: 4 }],
+    );
+    const [wolf] = fight.wolfIds;
+    const noSlot = await cast(fight, 'detect-magic', 'Detect Magic', [fight.heroId]);
+    await expectRefusal(fight, noSlot, 'needs a spell slot level');
+
+    // The wolf is named, and the spell is written loosely: the hero is the one who gets it.
+    const [result] = resultsOf(
+      await cast(fight, 'DETECT_MAGIC', 'detect magic', [wolf, wolf], { slotLevel: 3 }),
+    );
+    expect(result).toMatchObject({ spellName: 'Detect Magic', utilityCast: true });
+    expect(await usedSlots(fight, 3)).toBe(1);
+
+    const again = await cast(fight, 'blur', 'Blur', [fight.heroId], { slotLevel: 2 });
+    expect(again.status).toBe(422);
+    expect(await concentrationOf(fight)).toEqual([{ spellName: 'Detect Magic' }]);
+
+    // A bonus-action spell and a spell with a slot do not fit in one turn (2014 rules).
+    await freshTurn(fight);
+    await turnTo(fight, 2, 0);
+    resultsOf(
+      await cast(fight, 'expeditious-retreat', 'Expeditious Retreat', [wolf], { slotLevel: 1 }),
+    );
+    expect(await concentrationOf(fight)).toEqual([{ spellName: 'Expeditious Retreat' }]);
+    const ray = await cast(fight, 'scorching-ray', 'Scorching Ray', [wolf], { slotLevel: 2 });
+    expect(ray.status).toBe(422);
+    expect(await usedSlots(fight, 2)).toBe(0);
+  });
+
+  test('Expeditious Retreat works in a fight with no board', async () => {
+    const fight = await seedFight(heroFor('Wizard', 3, 'expeditious-retreat'), [{}]);
+    await realDb().delete(tacticalMaps).where(eq(tacticalMaps.sessionId, fight.sessionId));
+    resultsOf(
+      await cast(fight, 'expeditious-retreat', 'Expeditious Retreat', [fight.heroId], {
+        slotLevel: 1,
+      }),
+    );
+    expect(await usedSlots(fight, 1)).toBe(1);
   });
 });

@@ -2611,7 +2611,8 @@
     "classes": ["sorcerer", "wizard"],
     "area_of_effect": {
       "shape": "sphere",
-      "size_feet": 20
+      "size_feet": 20,
+      "spreads": true
     }
   },
   {
@@ -5447,6 +5448,7 @@
     "damage": "1d8",
     "ritual": false,
     "concentration": false,
+    "ignores_cover": true,
     "save_ability": "dex",
     "save_success": "none",
     "damage_type": "radiant",
@@ -5667,6 +5669,7 @@
     "save_ability": "con",
     "save_success": "half",
     "damage_type": "thunder",
+    "save_disadvantage_types": ["construct"],
     "damage_by_level": {
       "2": "3d8",
       "3": "4d8",
