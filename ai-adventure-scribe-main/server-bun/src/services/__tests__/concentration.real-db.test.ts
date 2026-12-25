@@ -187,7 +187,7 @@ describeWithDb('concentration', () => {
     });
 
     it('(a) a successful CON save keeps concentration', async () => {
-      await startConcentration(characterId, { name: 'Bless' });
+      await startConcentration(characterId, { name: 'Fly' });
 
       // 8 damage -> DC max(10, 4) = 10. Roll 20 + 2 = 22 beats it.
       const result = await applyNonAttackDamage(characterId, userId, 8, 'test blow', {
@@ -204,14 +204,14 @@ describeWithDb('concentration', () => {
     });
 
     it('a successful save writes a maintained-concentration engine line', async () => {
-      await startConcentration(characterId, { name: 'Bless' });
+      await startConcentration(characterId, { name: 'Fly' });
 
       const result = await applyNonAttackDamage(characterId, userId, 8, 'test blow', {
         concentrationRoll: () => 20,
       });
 
       expect(result.engineLines).toContainEqual(
-        expect.stringContaining('maintains concentration on Bless'),
+        expect.stringContaining('maintains concentration on Fly'),
       );
     });
 
@@ -229,13 +229,13 @@ describeWithDb('concentration', () => {
         .values({ campaignId: campaign.id, characterId, sessionNumber: 1, status: 'active' })
         .returning({ id: gameSessions.id });
 
-      await startConcentration(characterId, { name: 'Bless' });
+      await startConcentration(characterId, { name: 'Fly' });
       const result = await applyNonAttackDamage(characterId, userId, 8, 'test blow', {
         concentrationRoll: () => 20,
         sessionId: session.id,
       });
       expect(result.engineLines).toContain(
-        'The character maintains concentration on Bless (CON save 22).',
+        'The character maintains concentration on Fly (CON save 22).',
       );
 
       const { checkTargetConcentrationAfterHit } =
@@ -246,11 +246,11 @@ describeWithDb('concentration', () => {
         sessionId: session.id,
         rollD20Fn: () => 20,
       });
-      expect(hit.lines).toEqual(['Caster maintains concentration on Bless (CON save 22).']);
+      expect(hit.lines).toEqual(['Caster maintains concentration on Fly (CON save 22).']);
     });
 
     it('(b) a failed CON save drops concentration and writes the engine line', async () => {
-      await startConcentration(characterId, { name: 'Bless' });
+      await startConcentration(characterId, { name: 'Fly' });
 
       // 30 damage -> DC max(10, 15) = 15. Roll 1 + 2 = 3 fails.
       const result = await applyNonAttackDamage(characterId, userId, 30, 'test blow', {
@@ -261,13 +261,13 @@ describeWithDb('concentration', () => {
       expect(result.concentration?.dc).toBe(15);
       expect(result.concentration?.success).toBe(false);
       expect(result.concentration?.dropped).toBe(true);
-      expect(result.concentration?.droppedSpell).toBe('Bless');
+      expect(result.concentration?.droppedSpell).toBe('Fly');
       expect(await getConcentration(characterId)).toBeNull();
       expect(result.engineLines).toContainEqual(expect.stringContaining('concentration'));
     });
 
     it('no damage taken means no save and concentration is kept', async () => {
-      await startConcentration(characterId, { name: 'Bless' });
+      await startConcentration(characterId, { name: 'Fly' });
 
       const result = await applyNonAttackDamage(characterId, userId, 0, 'test blow', {
         concentrationRoll: () => 1,
@@ -279,7 +279,7 @@ describeWithDb('concentration', () => {
     });
 
     it('starting a new concentration replaces the old one (one spell at a time)', async () => {
-      await startConcentration(characterId, { name: 'Bless' });
+      await startConcentration(characterId, { name: 'Fly' });
       await startConcentration(characterId, { name: 'Hold Person' });
 
       const current = await getConcentration(characterId);
@@ -299,7 +299,7 @@ describeWithDb('concentration', () => {
     });
 
     it('dropping to 0 HP ends concentration without a save', async () => {
-      await startConcentration(characterId, { name: 'Bless' });
+      await startConcentration(characterId, { name: 'Fly' });
 
       // 100 damage drops the 40-HP caster to 0. Even a natural 20 cannot keep
       // concentration while unconscious — 2014 PHB.
@@ -316,7 +316,7 @@ describeWithDb('concentration', () => {
     });
 
     it('a failed save on the combat branch drops concentration', async () => {
-      await startConcentration(combatCharacterId, { name: 'Bless' });
+      await startConcentration(combatCharacterId, { name: 'Fly' });
 
       // Live encounter -> CombatHPService path. 30 damage -> DC 15, roll 1 + 2 fails.
       const result = await applyNonAttackDamage(combatCharacterId, userId, 30, 'test blow', {
@@ -455,7 +455,7 @@ describeWithDb('concentration', () => {
     });
 
     it('a failed CON save through the live route drops concentration', async () => {
-      await startConcentration(liveCharacterId, { name: 'Bless' });
+      await startConcentration(liveCharacterId, { name: 'Fly' });
       expect(await getConcentration(liveCharacterId)).not.toBeNull();
 
       // 30 damage -> DC max(10, 15) = 15. d20 pinned to 1: 1 + 2 = 3 fails.
@@ -464,7 +464,7 @@ describeWithDb('concentration', () => {
       expect(status).toBe(200);
       expect(json.currentHitPoints).toBe(MAX_HP - 30);
       expect(json.engineLines).toContainEqual(
-        expect.stringContaining('loses concentration on Bless'),
+        expect.stringContaining('loses concentration on Fly'),
       );
       expect(await getConcentration(liveCharacterId)).toBeNull();
     });
@@ -481,18 +481,18 @@ describeWithDb('concentration', () => {
       const setCampaign = (campaignId: string | null) =>
         db.update(characters).set({ campaignId }).where(eq(characters.id, liveCharacterId));
       await setCampaign(campaign.id);
-      await startConcentration(liveCharacterId, { name: 'Bless' });
+      await startConcentration(liveCharacterId, { name: 'Fly' });
 
       const { json } = await postDamageWithRoll(30, 0.99999);
       await setCampaign(null);
 
       expect(json.engineLines).toContain(
-        'The character maintains concentration on Bless (CON save 22).',
+        'The character maintains concentration on Fly (CON save 22).',
       );
     });
 
     it('a successful CON save through the live route maintains concentration and reports the DC', async () => {
-      await startConcentration(liveCharacterId, { name: 'Bless' });
+      await startConcentration(liveCharacterId, { name: 'Fly' });
       expect(await getConcentration(liveCharacterId)).not.toBeNull();
 
       // 30 damage -> DC 15. d20 pinned to 20: 20 + 2 = 22 succeeds.
@@ -500,7 +500,7 @@ describeWithDb('concentration', () => {
 
       expect(status).toBe(200);
       expect(json.engineLines).toContainEqual(
-        expect.stringContaining('maintains concentration on Bless (CON save 22 vs DC 15)'),
+        expect.stringContaining('maintains concentration on Fly (CON save 22 vs DC 15)'),
       );
       expect(await getConcentration(liveCharacterId)).not.toBeNull();
     });
@@ -508,7 +508,7 @@ describeWithDb('concentration', () => {
     it('the live route response surfaces the concentration check (#709)', async () => {
       // The client needs the check in the response to show the CON save that
       // just happened: without it the save was invisible (Hark P1018-025).
-      await startConcentration(liveCharacterId, { name: 'Bless' });
+      await startConcentration(liveCharacterId, { name: 'Fly' });
 
       // 30 damage -> DC 15. d20 pinned to 20: 20 + 2 = 22 succeeds.
       const { status, json } = await postDamageWithRoll(30, 0.99999);
@@ -519,7 +519,7 @@ describeWithDb('concentration', () => {
       expect(concentration.saveTriggered).toBe(true);
       expect(concentration.dc).toBe(15);
       expect(concentration.success).toBe(true);
-      expect(concentration.spellName).toBe('Bless');
+      expect(concentration.spellName).toBe('Fly');
     });
 
     it('the live route omits concentration when the character was not concentrating (#709)', async () => {
@@ -533,19 +533,19 @@ describeWithDb('concentration', () => {
       // d20 pinned to 12 -> total 12 + 2 = 14. Against 30 damage (DC 15) the
       // save fails; against 19 damage (DC 10) it succeeds. This pins the DC
       // formula through the route without reading the DC out of band.
-      await startConcentration(liveCharacterId, { name: 'Bless' });
+      await startConcentration(liveCharacterId, { name: 'Fly' });
       expect(await getConcentration(liveCharacterId)).not.toBeNull();
       const failed = await postDamageWithRoll(30, 0.55);
       expect(failed.status).toBe(200);
       expect(await getConcentration(liveCharacterId)).toBeNull();
 
       await resetLiveCaster();
-      await startConcentration(liveCharacterId, { name: 'Bless' });
+      await startConcentration(liveCharacterId, { name: 'Fly' });
       expect(await getConcentration(liveCharacterId)).not.toBeNull();
       const kept = await postDamageWithRoll(19, 0.55);
       expect(kept.status).toBe(200);
       expect(kept.json.engineLines).toContainEqual(
-        expect.stringContaining('maintains concentration on Bless (CON save 14 vs DC 10)'),
+        expect.stringContaining('maintains concentration on Fly (CON save 14 vs DC 10)'),
       );
       expect(await getConcentration(liveCharacterId)).not.toBeNull();
     });
@@ -584,7 +584,7 @@ describeWithDb('concentration', () => {
       });
 
       try {
-        await startConcentration(liveCharacterId, { name: 'Bless' });
+        await startConcentration(liveCharacterId, { name: 'Fly' });
         expect(await getConcentration(liveCharacterId)).not.toBeNull();
 
         const { status, json } = await postDamageWithRoll(30, 0.55, { damageType: 'fire' });
@@ -594,7 +594,7 @@ describeWithDb('concentration', () => {
         expect(json.currentHitPoints).toBe(MAX_HP - 15);
         // DC 10 from damage taken, not DC 15 from the raw 30: total 14 succeeds.
         expect(json.engineLines).toContainEqual(
-          expect.stringContaining('maintains concentration on Bless (CON save 14 vs DC 10)'),
+          expect.stringContaining('maintains concentration on Fly (CON save 14 vs DC 10)'),
         );
         expect(await getConcentration(liveCharacterId)).not.toBeNull();
       } finally {
