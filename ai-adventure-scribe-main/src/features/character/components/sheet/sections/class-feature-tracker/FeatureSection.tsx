@@ -14,14 +14,27 @@ import { useSheetHitPointsOptional } from '@/contexts/sheet-hit-points';
 interface FeatureSectionProps {
   character: Character;
   classFeatures: ClassFeature[];
-  onUseResource: (feature: ClassFeature) => void;
+  onUseSecondWind: (feature: ClassFeature) => void;
 }
 
+const STORY_ONLY =
+  'Say in the chat how you use it, and the story answers. A fight has no rule for it yet. It takes no use.';
+
 /**
- * Features that this button would spend for nothing. Lay on Hands has its own control (#1618). A
- * slot recovery is chosen in the panel below, and sorcery points are paid there or by a cast (#2261).
+ * #2261: only Second Wind works from a button here. For the others the button took a use and gave
+ * nothing, so the row says where the feature works today.
  */
-const SPENT_ELSEWHERE = ['lay_on_hands', 'arcane_recovery', 'natural_recovery', 'font_of_magic'];
+const HOW_TO_USE: Record<string, string> = {
+  rage: 'In a fight, choose Rage under More.',
+  action_surge: 'In a fight, choose Action Surge under More.',
+  divine_sense:
+    'In the story, type "I use Divine Sense" in the chat. In a fight, choose it under More.',
+  divine_smite: 'In a fight, the game asks you after a hit if you want to spend a slot on it.',
+  channel_divinity: STORY_ONLY,
+  wild_shape: STORY_ONLY,
+  bardic_inspiration: STORY_ONLY,
+  ki: 'Say in the chat how you use it, and the story answers. A fight has no rule for it yet. It takes no ki.',
+};
 
 /**
  * FeatureSection displays character class features with usage tracking
@@ -29,7 +42,7 @@ const SPENT_ELSEWHERE = ['lay_on_hands', 'arcane_recovery', 'natural_recovery', 
 export const FeatureSection: React.FC<FeatureSectionProps> = ({
   character,
   classFeatures,
-  onUseResource,
+  onUseSecondWind,
 }) => {
   // #1679: Second Wind is refused at full HP and in a fight, so its button says why (as Heal self
   // does, #1658). The reason is the button's description.
@@ -85,19 +98,16 @@ export const FeatureSection: React.FC<FeatureSectionProps> = ({
                 />
               </div>
             )}
-            {!SPENT_ELSEWHERE.includes(feature.name) &&
+            {HOW_TO_USE[feature.name] && <p className="mt-2 text-sm">{HOW_TO_USE[feature.name]}</p>}
+            {feature.name === 'second_wind' &&
               feature.currentUses !== undefined &&
               feature.currentUses > 0 && (
                 <Button
                   size="sm"
-                  className="mt-2"
-                  disabled={feature.name === 'second_wind' && secondWindRefusal !== null}
-                  aria-describedby={
-                    feature.name === 'second_wind' && secondWindRefusal !== null
-                      ? secondWindHintId
-                      : undefined
-                  }
-                  onClick={() => onUseResource(feature)}
+                  className="mt-2 min-h-11"
+                  disabled={secondWindRefusal !== null}
+                  aria-describedby={secondWindRefusal !== null ? secondWindHintId : undefined}
+                  onClick={() => onUseSecondWind(feature)}
                 >
                   <Zap className="w-4 h-4 mr-2" />
                   Use Feature

@@ -11,6 +11,7 @@ import {
 import { healingSentence } from './healing-line';
 import { healthConditionForCombat } from './health-condition';
 import { renderPlayerCombatWording } from './player-combat-wording';
+import { strikesOf } from './spell-strikes';
 
 import type {
   CombatEngineResult,
@@ -88,6 +89,7 @@ function formatSpellPart(
   const actor = facingName(result.actorName, action.actor_id, roster);
   const target = facingName(result.targetName, targetId, roster);
   const spell = result.spellName ?? 'a spell';
+  const strike = result.strikeLabel ? ` (${result.strikeLabel})` : '';
   const side = engineCardSide(action.actor_id, roster, options.targetHp === true);
   const split = damagePartsSentence(result.damageParts, result.finalDamage);
   const damage = split
@@ -103,14 +105,18 @@ function formatSpellPart(
     engineLine: string,
     parts: Pick<EngineResultCard, 'badge' | 'math' | 'effect'> & { title?: string },
   ): EngineTranscriptPart => {
-    const extra = [result.metamagicLine, result.featureLine].filter(Boolean).join(' ');
+    const extra = [result.metamagicLine, result.featureLine, result.strikeNote]
+      .filter(Boolean)
+      .join(' ');
     const line = extra ? `${engineLine} ${extra}` : engineLine;
     const status = hp ? terminalStatus(result) : trailer.trim() || undefined;
     const { title, ...rest } = parts;
     // A self-targeted cast does not name the same character twice in the title
     // line: "The Scholar casts Cure Wounds", not "... at The Scholar" (#2513).
     const defaultTitle =
-      actor === target ? `${actor} casts ${spell}` : `${actor} casts ${spell} at ${target}`;
+      actor === target
+        ? `${actor} casts ${spell}`
+        : `${actor} casts ${spell} at ${target}${strike}`;
     return {
       line,
       card: {
@@ -132,7 +138,7 @@ function formatSpellPart(
   // clause names them once (#2513). The damage and HP sentences that follow
   // are separate clauses and still name the target.
   const castClause =
-    actor === target ? `${actor} cast ${spell}` : `${actor} cast ${spell} at ${target}`;
+    actor === target ? `${actor} cast ${spell}` : `${actor} cast ${spell} at ${target}${strike}`;
 
   if (result.utilityCast === true) {
     return card(
@@ -175,8 +181,11 @@ function formatSpellPart(
     const critical = result.autoCritReason
       ? `CRITICAL HIT (the target is ${result.autoCritReason})`
       : 'CRITICAL HIT';
-    const outcome = result.isCritical && result.hit ? critical : result.hit ? 'HIT' : 'MISS';
-    const missDamage = result.hit ? damage : 'No damage.';
+    // Acid Arrow does half its damage on a miss (#2271).
+    const hurtsOnMiss = !result.hit && (result.finalDamage ?? 0) > 0;
+    const missed = hurtsOnMiss ? 'MISS (half damage)' : 'MISS';
+    const outcome = result.isCritical && result.hit ? critical : result.hit ? 'HIT' : missed;
+    const missDamage = result.hit || hurtsOnMiss ? damage : 'No damage.';
     // An unknown AC gets no versus clause in the line itself, so no surface
     // ever prints "vs AC ?" (#2513); the shared formatter is shared with the
     // server, so the omission happens here at the client producer.
@@ -267,18 +276,20 @@ export function formatSpellEngineParts(
 ): EngineTranscriptPart[] {
   const outcomes = Array.isArray(result.results) ? result.results : [result];
   // Each result of an area spell belongs to its own target, in `target_ids` order.
-  // Damage at 0 HP adds death-save failures: the failure is its own engine line and card (#2457).
-  return outcomes.flatMap((outcome, index) => {
-    const targetId = action.target_ids?.[index] ?? '';
-    const spellPart = formatSpellPart(action, outcome, roster, targetId, options);
-    const parts = spellPart ? [spellPart] : [];
-    const damageAtZero = damageAtZeroHpPart(
-      outcome,
-      facingName(outcome.targetName, targetId, roster),
-    );
-    if (damageAtZero) parts.push(damageAtZero);
-    return parts;
-  });
+  return outcomes.flatMap((whole, index) =>
+    strikesOf(whole).flatMap((outcome) => {
+      const targetId = action.target_ids?.[index] ?? '';
+      const spellPart = formatSpellPart(action, outcome, roster, targetId, options);
+      const parts = spellPart ? [spellPart] : [];
+      // Damage at 0 HP adds death-save failures: its own engine line and card (#2457).
+      const damageAtZero = damageAtZeroHpPart(
+        outcome,
+        facingName(outcome.targetName, targetId, roster),
+      );
+      if (damageAtZero) parts.push(damageAtZero);
+      return parts;
+    }),
+  );
 }
 
 /** A refused player spell: the line and its card. `actorId` is resolved once, against the roster. */

@@ -4,8 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  divineSmiteInSessionUseBody,
-  divineSmiteUseBody,
   flexibleCastingConvertUseBody,
   flexibleCastingCreateUseBody,
 } from '../../../../../../../shared/test-fixtures/feature-use-bodies';
@@ -20,6 +18,8 @@ import { spendCharacterFeature } from '@/services/class-features-api';
 vi.mock('@/services/class-features-api', () => ({
   spendCharacterFeature: vi.fn(),
 }));
+
+const CONVERT = 'Flexible Casting: Converting Spell Slot';
 
 const toast = vi.fn();
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }));
@@ -89,26 +89,12 @@ describe('VariableSpendPanel wire bodies (#1233)', () => {
     });
   });
 
-  it('sends the Divine Smite slot level the player picked', async () => {
-    const user = userEvent.setup();
-    renderPanel([row('smite-1', 'Paladin', 'Divine Smite')], {
+  // #2261: this row took a spell slot, and no hit read it.
+  it('offers no Divine Smite: the hit pays for it', () => {
+    const { container } = renderPanel([row('smite-1', 'Paladin', 'Divine Smite')], {
       1: { max: 4, current: 1 },
-      2: { max: 2, current: 2 },
     });
-
-    await pick(user, 'Divine Smite choice', '1st-level slot');
-    await user.click(screen.getByRole('button', { name: 'Spend' }));
-
-    await waitFor(() =>
-      expect(spendCharacterFeature).toHaveBeenCalledWith('char-1', 'smite-1', divineSmiteUseBody),
-    );
-  });
-
-  it('offers no Divine Smite slot level the character has no slot for', async () => {
-    renderPanel([row('smite-1', 'Paladin', 'Divine Smite')], { 1: { max: 4, current: 0 } });
-
-    expect(screen.getByText('No spell slots left to spend.')).toBeInTheDocument();
-    expect(screen.queryByRole('combobox', { name: 'Divine Smite choice' })).toBeNull();
+    expect(container).toBeEmptyDOMElement();
   });
 
   // #2261: this list had a Spend button that took sorcery points and changed no spell.
@@ -245,40 +231,39 @@ describe('VariableSpendPanel wire bodies (#1233)', () => {
   it('sends the session id when the sheet runs inside a game session', async () => {
     const user = userEvent.setup();
     renderPanel(
-      [row('smite-1', 'Paladin', 'Divine Smite')],
+      [row('flex-1', 'Sorcerer', CONVERT)],
       { 1: { max: 4, current: 1 } },
       {
         sessionId: 'session-1',
       },
     );
 
-    await pick(user, 'Divine Smite choice', '1st-level slot');
+    await pick(user, `${CONVERT} choice`, 'Convert a 1st-level slot into 1 SP');
     await user.click(screen.getByRole('button', { name: 'Spend' }));
 
     await waitFor(() =>
-      expect(spendCharacterFeature).toHaveBeenCalledWith(
-        'char-1',
-        'smite-1',
-        divineSmiteInSessionUseBody,
-      ),
+      expect(spendCharacterFeature).toHaveBeenCalledWith('char-1', 'flex-1', {
+        ...flexibleCastingConvertUseBody,
+        sessionId: 'session-1',
+      }),
     );
   });
 
   it('shows the server refusal message in the toast', async () => {
     const user = userEvent.setup();
     vi.mocked(spendCharacterFeature).mockRejectedValue(
-      new Error('Paladin has no level 1 spell slot left.'),
+      new Error('Sorcerer has no level 1 spell slot left.'),
     );
-    renderPanel([row('smite-1', 'Paladin', 'Divine Smite')], { 1: { max: 4, current: 1 } });
+    renderPanel([row('flex-1', 'Sorcerer', CONVERT)], { 1: { max: 4, current: 1 } });
 
-    await pick(user, 'Divine Smite choice', '1st-level slot');
+    await pick(user, `${CONVERT} choice`, 'Convert a 1st-level slot into 1 SP');
     await user.click(screen.getByRole('button', { name: 'Spend' }));
 
     await waitFor(() =>
       expect(toast).toHaveBeenCalledWith(
         expect.objectContaining({
           title: 'Spend failed',
-          description: 'Paladin has no level 1 spell slot left.',
+          description: 'Sorcerer has no level 1 spell slot left.',
           variant: 'destructive',
         }),
       ),
@@ -289,14 +274,14 @@ describe('VariableSpendPanel wire bodies (#1233)', () => {
     const user = userEvent.setup();
     const onSpent = vi.fn();
     renderPanel(
-      [row('smite-1', 'Paladin', 'Divine Smite')],
+      [row('flex-1', 'Sorcerer', CONVERT)],
       { 1: { max: 4, current: 1 } },
       {
         onSpent,
       },
     );
 
-    await pick(user, 'Divine Smite choice', '1st-level slot');
+    await pick(user, `${CONVERT} choice`, 'Convert a 1st-level slot into 1 SP');
     await user.click(screen.getByRole('button', { name: 'Spend' }));
     await waitFor(() => expect(onSpent).toHaveBeenCalledTimes(1));
 

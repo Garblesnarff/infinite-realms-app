@@ -17,8 +17,9 @@ interface LayOnHandsControlProps {
 }
 
 /**
- * #1554: Lay on Hands out of combat. Heal the paladin from the pool, or cure a poison or disease
- * for 5 points. The engine draws the pool; this control only names the amount.
+ * #1554: Lay on Hands out of combat. Heal the paladin from the pool, or cure a poison for 5 points.
+ * The engine draws the pool; this control only names the amount. A disease exists only in the story,
+ * so a button for it took 5 points for nothing (#2261).
  */
 export const LayOnHandsControl: React.FC<LayOnHandsControlProps> = ({ characterId, pool }) => {
   const { toast } = useToast();
@@ -33,7 +34,7 @@ export const LayOnHandsControl: React.FC<LayOnHandsControlProps> = ({ characterI
   const parsed = Math.trunc(Number(amount));
   const validAmount = Number.isInteger(parsed) && parsed >= 1 && parsed <= pool;
 
-  const run = async (body: { amount?: number; cure?: 'disease' | 'poison' }) => {
+  const run = async (body: { amount?: number; cure?: 'poison' }) => {
     setBusy(true);
     try {
       const result = await userDataApi.layOnHands(characterId, body);
@@ -69,10 +70,11 @@ export const LayOnHandsControl: React.FC<LayOnHandsControlProps> = ({ characterI
           value={amount}
           onChange={(event) => setAmount(event.target.value)}
           aria-label="Lay on Hands points to spend"
-          className="h-8 w-24"
+          className="h-11 w-24"
         />
         <Button
           size="sm"
+          className="min-h-11"
           disabled={busy || !validAmount || atFullHealth}
           aria-describedby={atFullHealth ? fullHealthHintId : undefined}
           onClick={() => run({ amount: parsed })}
@@ -85,24 +87,18 @@ export const LayOnHandsControl: React.FC<LayOnHandsControlProps> = ({ characterI
           You are already at full health.
         </p>
       )}
-      <div className="flex gap-2">
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={busy || pool < 5}
-          onClick={() => run({ cure: 'poison' })}
-        >
-          Cure poison (5)
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={busy || pool < 5}
-          onClick={() => run({ cure: 'disease' })}
-        >
-          Cure disease (5)
-        </Button>
-      </div>
+      <Button
+        size="sm"
+        variant="outline"
+        className="min-h-11"
+        disabled={busy || pool < 5}
+        onClick={() => run({ cure: 'poison' })}
+      >
+        Cure poison (5)
+      </Button>
+      <p className="text-xs text-muted-foreground">
+        For a disease, type &quot;I use Lay on Hands to cure the disease&quot; in the chat.
+      </p>
     </div>
   );
 };

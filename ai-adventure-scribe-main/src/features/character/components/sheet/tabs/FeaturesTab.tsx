@@ -140,7 +140,7 @@ const FeaturesTab: React.FC<FeaturesTabProps> = ({ character, onUpdate, onServer
         }}
       />
 
-      {/* #1233: Divine Smite, Metamagic and Flexible Casting spend through the use route */}
+      {/* #1233: Flexible Casting spends through the use route; Metamagic is picked here */}
       {character.id && (
         <VariableSpendPanel
           characterId={character.id}

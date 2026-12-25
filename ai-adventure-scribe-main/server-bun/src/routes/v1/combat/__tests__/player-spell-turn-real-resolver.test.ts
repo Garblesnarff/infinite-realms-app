@@ -990,7 +990,7 @@ describe('#715 a utility spell casts in combat and spends the action', () => {
     const response = await cast('light', 'Light');
     const body = await response.json();
     expect(response.status).toBeGreaterThanOrEqual(400);
-    expect(JSON.stringify(body)).toContain('no attack roll or damage');
+    expect(JSON.stringify(body)).toContain('has no rule in a fight yet, so nothing is spent');
     expect(actionClaims).toEqual([]);
     expect(slotSpends).toHaveLength(0);
     expect(hp.get(BALTHAZAR_ID)).toBe(34);

@@ -1509,10 +1509,11 @@ export async function executeCombatIntent(
           resolved.type === 'spell' ||
           resolved.type === 'death_save'));
     // After the turn gate, not before: an absorbed advance that then refuses must stand (#2666).
+    // A cast is one transaction, with an id or without one: when its second beam fails, the first
+    // one leaves nothing behind (#2271). An attack opens its own below.
     if (
       !inNpcTransaction &&
-      (writesEngineRow ||
-        (actor.participantType === 'player' && resolved.type === 'spell' && origin === 'typed'))
+      (writesEngineRow || (actor.participantType === 'player' && resolved.type === 'spell'))
     ) {
       const { withNpcActionTransaction } = await import('../../../../db/client');
       return await withNpcActionTransaction(encounterId, () =>

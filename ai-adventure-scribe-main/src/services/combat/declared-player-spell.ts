@@ -12,11 +12,13 @@ export function declaredSheetSpell(
   message: string | null | undefined,
 ): { spellId: string; spellName: string; slotLevel: number | null } | null {
   if (!message) return null;
-  const tagged = /\bI cast (.+?)\s*\[spell_id=([^,\]\s]+)(?:,\s*spell_level=([^\]]+))?/i.exec(
+  const tagged = /\bI cast (.+?)\s*\[spell_id=([^,\]]+)(?:,\s*spell_level=([^\]]+))?/i.exec(
     message,
   );
   if (!tagged) return null;
-  const [, name, spellId, levelText] = tagged;
+  const [, name, taggedId, levelText] = tagged;
+  // A stored name with spaces ("Create or Destroy Water") is an id too (#2291).
+  const spellId = taggedId.trim();
   const level = /level\s+(\d+)/i.exec(levelText ?? '');
   return {
     spellId,

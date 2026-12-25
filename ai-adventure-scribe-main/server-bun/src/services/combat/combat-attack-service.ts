@@ -18,7 +18,12 @@
 import { logAttackResolution, participantSlug } from './attack-telemetry.js';
 import { appliesBlessDie } from './bless-rider.js';
 import { mookGroupAttackBonus } from './boss-moves.js';
-import { resolveAttackRules, weaponAtDistance, type WeaponRuleProfile } from './combat-rules.js';
+import {
+  resolveAttackRules,
+  weaponAtDistance,
+  type AttackRuleResolution,
+  type WeaponRuleProfile,
+} from './combat-rules.js';
 import { rollCombatSavingThrow } from './combat-saving-throw.js';
 import {
   activeAlliesOf,
@@ -66,6 +71,7 @@ import {
   healingObstacle,
   healingRefusal,
   missingHitPoints,
+  lifeClericLevel,
   rollHealingSpell,
 } from './healing-spell.js';
 import { healthConditionForCombat } from './health-condition.js';
@@ -100,12 +106,24 @@ import {
   sneakAttackWeaponQualifies,
   splitResistedSneakTotal,
 } from './sneak-attack-rider.js';
+import {
+  isDown,
+  joinStrikes,
+  plannedStrikeTargets,
+  spellStrikeCount,
+  strikeLabel,
+  strikeShareLabel,
+  strikeShares,
+  strikeTargetsRefusal,
+  unusedStrikesNote,
+} from './spell-strikes.js';
 import { spellTurnRefusal } from './spell-turn-rule.js';
 import { markSpellThisTurn, readSpellsThisTurn } from './spell-turn-store.js';
 import { loadActiveTacticalMap } from './tactical-map-store.js';
 import { UNARMED_STRIKE } from './weapon-catalog.js';
 import { abilityModifier } from '../../../../shared/ability-modifier';
 import { POTENT_CANTRIP, hasPotentCantrip } from '../../../../shared/class-damage-features';
+import { BLESSED_HEALER, blessedHealerHitPoints } from '../../../../shared/class-healing-features';
 import {
   greatWeaponFightingApplies,
   rerollGreatWeaponFace,
@@ -277,26 +295,24 @@ function parseSpellDamageNotation(value: string): SpellDamageProfile | null {
   return { damageDice: `${count}d${sides}`, damageBonus: modifier };
 }
 
-function spellDamageProfile(
-  spellId: string,
-  notation: string | undefined,
-  slotLevel: number,
-): SpellDamageProfile | null {
-  if (!notation) return null;
-  const parsed = parseSpellDamageNotation(notation);
-  if (!parsed) return null;
-  if (spellId !== 'magic-missile') return parsed;
-
-  // Magic Missile is the one leveled spell in the bounded issue scope. All darts are directed
-  // at the single target supplied by the current combat action, so resolve their total as one
-  // damage roll while preserving the per-dart +1 modifier.
-  const darts = 3 + Math.max(0, slotLevel - 1);
-  const diceMatch = /^(\d+)d(\d+)$/i.exec(parsed.damageDice);
-  if (!diceMatch) return null;
+/** The rules of a later beam: the first one spent a hidden caster's position. */
+function withoutHiddenAdvantage(rules: AttackRuleResolution): AttackRuleResolution {
+  if (!rules.advantageSources.includes('hidden')) return rules;
+  const advantageSources = rules.advantageSources.filter((source) => source !== 'hidden');
+  const isHelped = advantageSources.length > 0;
+  const isHindered = rules.disadvantageSources.length > 0;
   return {
-    damageDice: `${Number(diceMatch[1]) * darts}d${diceMatch[2]}`,
-    damageBonus: parsed.damageBonus * darts,
+    ...rules,
+    advantageSources,
+    advantage: isHelped && !isHindered,
+    disadvantage: isHindered && !isHelped,
   };
+}
+
+/** Magic Missile's darts at one target, as one damage roll. Each dart keeps its +1. */
+function damageOfDarts(dart: SpellDamageProfile, darts: number): SpellDamageProfile {
+  const [count, sides] = dart.damageDice.split('d').map(Number);
+  return { damageDice: `${count * darts}d${sides}`, damageBonus: dart.damageBonus * darts };
 }
 
 const castsAsBonusAction = (spell: Spell, metamagic?: string | null): boolean =>
@@ -398,6 +414,7 @@ export async function checkTargetConcentrationAfterHit(input: {
         concentration.dc,
         !input.sessionId || (await showTargetNumbersForSession(input.sessionId)),
         concentration.auraBonus,
+        concentration.blessDie,
       ),
     );
   }
@@ -1843,7 +1860,16 @@ export class CombatAttackService {
     const spellAbility = this.spellcastingAbility(casterProfile.className);
     const spellModifier = this.abilityModifier(casterProfile.scores[spellAbility]);
     const spellAttackBonus = spellModifier + proficiencyBonus(casterProfile.level);
+    const strikeCount = spellStrikeCount(spell, slotLevel, casterProfile.level);
+    const wrongTargets = strikeTargetsRefusal(spell, strikeCount, targetIds, casterId);
+    if (wrongTargets) {
+      throw new BusinessLogicError(`Spell refused: ${spell.name}: ${wrongTargets.why}`, {
+        reason: wrongTargets.reason,
+        spell: spell.name,
+      });
+    }
     return {
+      strikeCount,
       spell,
       slotLevel,
       targetIds: effectiveTargetIds,
@@ -2024,6 +2050,7 @@ export class CombatAttackService {
       spellAttackBonus,
       slotLevel,
       casterHidden,
+      strikeCount,
     } = prepared;
     if (spell.id === 'mage-armor') {
       const targetCharacterId = allParticipantDataMap.get(targetIds[0] ?? '')?.participant
@@ -2097,7 +2124,7 @@ export class CombatAttackService {
       left: Math.max(1, this.abilityModifier(casterProfile.scores.cha)),
       rerolled: 0,
     };
-    const empowered =
+    const empowered: Pick<DamageCalculationInput, 'adjustDamageDice'> =
       metamagic?.option === 'empowered'
         ? { adjustDamageDice: empoweredReroll(empoweredDice, rollDie) }
         : {};
@@ -2151,7 +2178,7 @@ export class CombatAttackService {
         );
       const damageType = spell.damageType as DamageType | undefined;
       const effectiveSlotLevel = Math.max(spell.level, slotLevel || spell.level);
-      const damageProfile = spellDamageProfile(spell.id, rawDamageDice, effectiveSlotLevel);
+      const damageProfile = rawDamageDice ? parseSpellDamageNotation(rawDamageDice) : null;
 
       const results: AttackResult[] = [];
 
@@ -2180,8 +2207,17 @@ export class CombatAttackService {
       if (casterHidden) {
         await clearHiddenAttacker(encounterId, casterId);
       }
-      // Parallelize spell resolution for all targets using the pre-fetched data map.
-      const resolutionPromises = targetIds.map(async (targetId) => {
+      // SRD 5.1: one damage roll for every target of the spell. The first target that needs the
+      // dice rolls them, and the others read the same faces.
+      let sharedDice: number[] | null = null;
+      const oneDamageRoll = {
+        adjustDamageDice: (faces: number[], sides: number): number[] =>
+          (sharedDice ??= empowered.adjustDamageDice?.(faces, sides) ?? faces),
+      };
+      const resolveOnTarget = async (
+        targetId: string,
+        strike: { isFirst: boolean; darts: number } = { isFirst: true, darts: strikeCount },
+      ) => {
         const targetData = allParticipantDataMap.get(targetId);
         if (!targetData) {
           return null;
@@ -2208,7 +2244,12 @@ export class CombatAttackService {
         }
 
         if (isPlayerCombatHealingSpell(spell)) {
-          const roll = rollHealingSpell(spell, effectiveSlotLevel, spellModifier);
+          const roll = rollHealingSpell(
+            spell,
+            effectiveSlotLevel,
+            spellModifier,
+            await lifeClericLevel(casterData.participant.characterId),
+          );
           const hpResult = await CombatHPService.healDamage(
             targetId,
             encounterId,
@@ -2234,7 +2275,9 @@ export class CombatAttackService {
             healing: {
               dice: roll.dice,
               modifier: roll.modifier,
-              rolled: roll.total,
+              rolled: roll.total - roll.disciple,
+              ...(roll.disciple ? { disciple: roll.disciple } : {}),
+              ...(roll.supreme ? { supreme: true } : {}),
               restored: hpResult.healingApplied,
               ...(hpResult.wasRevived ? { woke: true } : {}),
             },
@@ -2369,7 +2412,7 @@ export class CombatAttackService {
             });
           }
           const damageCalc = calculateDamage({
-            ...damageProfile,
+            ...damageOfDarts(damageProfile, strike.darts),
             ...empowered,
             damageType,
             isCritical: false,
@@ -2455,12 +2498,17 @@ export class CombatAttackService {
           }
         } else if (spell.attackType) {
           // Spell attack roll
-          const attackRules = spellRules.get(targetId);
+          const seenRules = spellRules.get(targetId);
+          // The first beam gives a hidden caster's position away (#1651).
+          const attackRules =
+            strike.isFirst || !seenRules ? seenRules : withoutHiddenAdvantage(seenRules);
+          // The player's die is the first beam's. The engine rolls the others.
           // Both dice when two were rolled, so the log can show them (#263 CB-028).
           // A player-supplied die without its pair is the single kept face from the popup.
-          const spellPair = isProvidedD20(d20)
-            ? { kept: d20 as number, other: providedDroppedD20(d20, d20Rolls) }
-            : rollD20Pair(attackRules?.advantage, attackRules?.disadvantage);
+          const spellPair =
+            strike.isFirst && isProvidedD20(d20)
+              ? { kept: d20 as number, other: providedDroppedD20(d20, d20Rolls) }
+              : rollD20Pair(attackRules?.advantage, attackRules?.disadvantage);
           const attackRoll = spellPair.kept;
           const spellBothDice =
             spellPair.other === undefined
@@ -2475,7 +2523,8 @@ export class CombatAttackService {
             blessDie: spellBlessDie,
           });
 
-          if (!hitCheckResult.hit) {
+          const isHit = hitCheckResult.hit;
+          if (!isHit && spell.missDamage !== 'half') {
             return {
               hit: false,
               d20: attackRoll,
@@ -2497,7 +2546,7 @@ export class CombatAttackService {
             };
           }
 
-          // Hit - calculate damage
+          // A hit, or a miss of a spell that then does half its damage (Acid Arrow)
           if (damageProfile && damageType) {
             // D&D 5E: Paralyzed/unconscious targets within 5ft = auto-crit
             const targetConditionsForTarget = await getActiveConditionNames(targetId);
@@ -2505,7 +2554,7 @@ export class CombatAttackService {
               targetConditionsForTarget,
               spell.attackType === 'melee' ? 5 : Number.POSITIVE_INFINITY,
             );
-            const spellIsCrit = hitCheckResult.isCritical || autoCrit;
+            const spellIsCrit = isHit && (hitCheckResult.isCritical || autoCrit);
             const spellCritReason = autoCritReason(
               targetConditionsForTarget,
               attackRoll,
@@ -2524,14 +2573,25 @@ export class CombatAttackService {
             });
 
             // #754: Hex adds 1d6 necrotic to a spell-attack hit on its cursed target.
-            const hex = await this.hexRiderDamage(
-              casterData.participant.characterId,
-              targetId,
-              defenses,
-              spellIsCrit,
-            );
+            const hex = isHit
+              ? await this.hexRiderDamage(
+                  casterData.participant.characterId,
+                  targetId,
+                  defenses,
+                  spellIsCrit,
+                )
+              : null;
             const hexDamage = hex?.damage ?? 0;
-            const totalDamage = damageCalc.finalDamage + hexDamage;
+            const totalDamage = isHit
+              ? damageCalc.finalDamage + hexDamage
+              : Math.floor(damageCalc.finalDamage / 2);
+            const spellRoll =
+              isHit || !damageCalc.roll
+                ? damageCalc.roll
+                : {
+                    ...damageCalc.roll,
+                    changes: [...(damageCalc.roll.changes ?? []), 'halved by the miss'],
+                  };
 
             // Apply damage to target HP
             try {
@@ -2557,7 +2617,7 @@ export class CombatAttackService {
               );
 
               const attackResult: HexAttackResult = {
-                hit: true,
+                hit: isHit,
                 d20: attackRoll,
                 ...(spellBothDice ? { d20Rolls: spellBothDice } : {}),
                 advantage: attackRules?.advantage,
@@ -2567,11 +2627,7 @@ export class CombatAttackService {
                 totalAttackRoll: hitCheckResult.totalAttackRoll,
                 damage: damageCalc.baseDamage,
                 damageType,
-                ...damageRollFields(
-                  [damageCalc.roll, hex?.roll],
-                  totalDamage,
-                  hpResult.damageDealt,
-                ),
+                ...damageRollFields([spellRoll, hex?.roll], totalDamage, hpResult.damageDealt),
                 damageBeforeResistances: damageCalc.damageBeforeResistances,
                 effectiveResistance: damageCalc.effectiveResistance,
                 effectiveVulnerability: damageCalc.effectiveVulnerability,
@@ -2676,7 +2732,7 @@ export class CombatAttackService {
             const damageCalc = calculateDamage({
               ...damageProfile,
               // A save that leaves no damage leaves nothing to roll again, and no point to pay.
-              ...(savedSuccessfully && !halfOnSave ? {} : empowered),
+              ...(savedSuccessfully && !halfOnSave ? {} : oneDamageRoll),
               damageType,
               isCritical: false, // Spells with saves don't crit
               resistances: defenses.resistances,
@@ -2801,9 +2857,68 @@ export class CombatAttackService {
           reason: 'unresolved_spell',
           spell: spell.name,
         });
-      });
+      };
 
-      const resolutionResults = await Promise.all(resolutionPromises);
+      /** Magic Missile: the darts strike together, so each target takes its share in one roll. */
+      const resolveDarts = async (): Promise<AttackResult[]> => {
+        const dartTargetIds = [...new Set(targetIds)];
+        const shares = strikeShares(strikeCount, dartTargetIds.length);
+        const joined: AttackResult[] = [];
+        for (const [index, targetId] of dartTargetIds.entries()) {
+          const result = await resolveOnTarget(targetId, { isFirst: true, darts: shares[index] });
+          if (!result) continue;
+          joined.push(
+            dartTargetIds.length > 1
+              ? { ...result, strikeLabel: strikeShareLabel(spell, shares[index]) }
+              : result,
+          );
+        }
+        return joined;
+      };
+
+      /**
+       * One attack roll, or the beams of Eldritch Blast one after the other: each beam sees what the
+       * one before it did. A beam whose target is down goes to another named target that is not.
+       */
+      const resolveAttackRolls = async (): Promise<AttackResult[]> => {
+        const strikes = new Map([...new Set(targetIds)].map((id) => [id, [] as AttackResult[]]));
+        const planned = plannedStrikeTargets(strikeCount, [...strikes.keys()]);
+        const stands = (id: string): boolean => !isDown(strikes.get(id)?.at(-1));
+        for (const [index, plannedId] of planned.entries()) {
+          const targetId = [plannedId, ...planned.slice(index), ...planned].find(stands);
+          if (!targetId) {
+            const last = [...strikes.values()].flat().find((each) => each.strikeIndex === index);
+            if (last) last.strikeNote = unusedStrikesNote(spell, strikeCount - index);
+            break;
+          }
+          const own = strikes.get(targetId)!;
+          if (own.length) await refreshTarget(targetId);
+          const result = await resolveOnTarget(targetId, { isFirst: index === 0, darts: 1 });
+          if (!result) continue;
+          own.push(
+            strikeCount > 1
+              ? {
+                  ...result,
+                  strikeIndex: index + 1,
+                  strikeLabel: strikeLabel(spell, index + 1, strikeCount),
+                }
+              : result,
+          );
+        }
+        return [...strikes.values()].filter((own) => own.length).map(joinStrikes);
+      };
+      const refreshTarget = async (targetId: string): Promise<void> => {
+        const fresh = (await getParticipantsWithStatsBatch([targetId], encounterId, userId)).get(
+          targetId,
+        );
+        if (fresh) allParticipantDataMap.set(targetId, fresh);
+      };
+
+      const resolutionResults = spell.attackType
+        ? await resolveAttackRolls()
+        : spell.strikesByLevel
+          ? await resolveDarts()
+          : await Promise.all(targetIds.map((targetId) => resolveOnTarget(targetId)));
       resolutionResults.forEach((res) => {
         if (res) results.push(res);
       });
@@ -2820,6 +2935,37 @@ export class CombatAttackService {
             : '',
           rerolledDice: empoweredDice.rerolled,
         });
+      }
+      if (isPlayerCombatHealingSpell(spell)) {
+        const blessed = blessedHealerHitPoints(
+          await lifeClericLevel(casterData.participant.characterId),
+          effectiveSlotLevel,
+        );
+        const other = results.find(
+          ({ healing }, index) =>
+            targetIds[index] !== casterId &&
+            healing &&
+            'restored' in healing &&
+            healing.restored > 0,
+        );
+        if (blessed && other?.healing && 'restored' in other.healing) {
+          const own = await CombatHPService.healDamage(
+            casterId,
+            encounterId,
+            blessed,
+            BLESSED_HEALER,
+            userId,
+          );
+          if (own.healingApplied > 0) {
+            other.healing.blessedHealer = {
+              name: casterData.participant.name,
+              restored: own.healingApplied,
+              newHp: own.newCurrentHp,
+            };
+            const ownResult = results[targetIds.indexOf(casterId)];
+            if (ownResult) ownResult.targetNewHp = own.newCurrentHp;
+          }
+        }
       }
 
       return { results };

@@ -48,6 +48,8 @@ const PALADIN_CLASS = 'Paladin';
 export const DIVINE_SENSE_NAME = 'Divine Sense';
 export const LAY_ON_HANDS_NAME = 'Lay on Hands';
 
+/** The usage context of a feature that the player used in their own words, outside a fight. */
+export const STORY_TURN_CONTEXT = 'story-turn';
 /** HP drawn from the pool to cure one disease or neutralize one poison (2014). */
 const LAY_ON_HANDS_CURE_COST = 5;
 
@@ -379,7 +381,12 @@ export type LayOnHandsResult =
     }
   | {
       ok: false;
-      reason: 'not_paladin' | 'empty_pool' | 'insufficient_pool' | 'invalid_target';
+      reason:
+        | 'not_paladin'
+        | 'empty_pool'
+        | 'insufficient_pool'
+        | 'invalid_target'
+        | 'nothing_to_cure';
       message: string;
       poolRemaining: number;
       poolMax: number;
@@ -496,37 +503,36 @@ async function targetInUsersCampaign(
 }
 
 /**
- * Clear an active 'Poisoned' condition after Lay on Hands neutralizes it.
- * A missing library row or no active condition is not an error. A database
- * error throws, which rolls back the cure's transaction.
+ * Clear an active 'Poisoned' condition when Lay on Hands neutralizes it, and say whether there was
+ * one. The story writes it on the sheet and a fight on the seat, so both are cleared. A database error throws, which rolls back the cure's transaction.
  */
 async function clearPoisoned(input: {
   executor: DbTx;
   targetCharacterId: string;
   participantId?: string;
   encounterId?: string;
-}): Promise<void> {
+}): Promise<boolean> {
   const { executor } = input;
   const [library] = await executor
     .select({ id: conditionsLibrary.id })
     .from(conditionsLibrary)
     .where(ilike(conditionsLibrary.name, 'poisoned'))
     .limit(1);
-  if (!library) return;
-  if (input.participantId) {
-    await executor
-      .update(combatParticipantConditions)
-      .set({ isActive: false })
-      .where(
-        and(
-          eq(combatParticipantConditions.participantId, input.participantId),
-          eq(combatParticipantConditions.conditionId, library.id),
-          eq(combatParticipantConditions.isActive, true),
-        ),
-      );
-    return;
-  }
-  await executor
+  if (!library) return false;
+  const seat = input.participantId
+    ? await executor
+        .update(combatParticipantConditions)
+        .set({ isActive: false })
+        .where(
+          and(
+            eq(combatParticipantConditions.participantId, input.participantId),
+            eq(combatParticipantConditions.conditionId, library.id),
+            eq(combatParticipantConditions.isActive, true),
+          ),
+        )
+        .returning({ id: combatParticipantConditions.id })
+    : [];
+  const sheet = await executor
     .update(characterConditions)
     .set({ isActive: false })
     .where(
@@ -535,7 +541,9 @@ async function clearPoisoned(input: {
         eq(characterConditions.conditionId, library.id),
         eq(characterConditions.isActive, true),
       ),
-    );
+    )
+    .returning({ id: characterConditions.id });
+  return seat.length + sheet.length > 0;
 }
 
 /**
@@ -656,18 +664,30 @@ async function resolveLayOnHandsAgainstPool(
 
     if (cure) {
       if (remaining < LAY_ON_HANDS_CURE_COST) return cureRefusal(remaining);
-      const poolRemaining = await claimPoolDraw(tx, pool.row.id, LAY_ON_HANDS_CURE_COST);
-      if (poolRemaining === null) return cureRefusal(remaining);
-      // Disease has no condition row in the SRD list; a poisoned condition is
-      // cleared so the sheet matches the narration.
-      if (cure === 'poison') {
-        await clearPoisoned({
+      const poisonCleared =
+        cure === 'poison' &&
+        (await clearPoisoned({
           executor: tx,
           targetCharacterId: targetId,
           participantId,
           encounterId,
-        });
+        }));
+      // #2261: a button must not take 5 points for nothing. Only the story knows a disease, or a
+      // poison without the Poisoned condition, so there the player's own words decide.
+      if (!poisonCleared && context !== STORY_TURN_CONTEXT) {
+        return {
+          ok: false,
+          reason: 'nothing_to_cure',
+          message:
+            cure === 'poison'
+              ? 'There is no poison to cure here. No points were spent.'
+              : 'Only the story can give you a disease. Outside a fight, type "I use Lay on Hands to cure the disease" in the chat. No points were spent.',
+          poolRemaining: remaining,
+          poolMax: pool.max,
+        };
       }
+      const poolRemaining = await claimPoolDraw(tx, pool.row.id, LAY_ON_HANDS_CURE_COST);
+      if (poolRemaining === null) return cureRefusal(remaining);
       await ClassFeatureUsageService.logFeatureUsage(
         characterId,
         pool.featureId,

@@ -223,7 +223,9 @@ describeWithDb('Agonizing Blast (#2261)', () => {
       spellName: spell,
       d20,
     });
-    return { ...result.results[0], whole: result };
+    // At level 5 there are two beams (#2271): `d20` is the first one's.
+    const [target] = result.results;
+    return { ...(target.strikes?.[0] ?? target), whole: result };
   };
   const blast = (result: Record<string, any>) =>
     (result.damageParts ?? []).find((part: any) => part.source === 'Agonizing Blast');

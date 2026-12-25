@@ -130,6 +130,12 @@ export interface CombatEngineResult {
   /** A utility cast spends the action and wounds nothing (#715). */
   utilityCast?: boolean;
   results?: CombatEngineResult[];
+  /** Each beam at one target, when there was more than one (#2271). */
+  strikes?: CombatEngineResult[];
+  /** "beam 2 of 3", or "2 darts" when several creatures share them. */
+  strikeLabel?: string;
+  /** Beams that had no target left. */
+  strikeNote?: string;
   weaponResolution?: {
     requested?: string | null;
     resolved?: string;

@@ -51,5 +51,5 @@ export const LAY_ON_HANDS_CURE_INTENT_BODY = {
 /** The sheet's Lay on Hands row, heal self 5 out of combat (POST /v1/characters/:id/lay-on-hands). */
 export const LAY_ON_HANDS_SHEET_HEAL_BODY = { amount: 5 } as const;
 
-/** The sheet's Lay on Hands row, cure a disease out of combat. */
-export const LAY_ON_HANDS_SHEET_CURE_BODY = { cure: 'disease' } as const;
+/** The sheet's Lay on Hands row, cure a poison out of combat. */
+export const LAY_ON_HANDS_SHEET_CURE_BODY = { cure: 'poison' } as const;

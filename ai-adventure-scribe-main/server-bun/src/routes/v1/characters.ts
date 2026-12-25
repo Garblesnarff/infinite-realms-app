@@ -1543,18 +1543,28 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
         set.status = 404;
         return { error: 'Spell not found on character' };
       }
-      const [row] = await db
-        .select({
-          id: characterSpells.id,
-          isPrepared: characterSpells.isPrepared,
-          isAlwaysPrepared: characterSpells.isAlwaysPrepared,
-          level: spells.level,
-        })
-        .from(characterSpells)
-        .innerJoin(spells, eq(characterSpells.spellId, spells.id))
-        .where(
-          and(eq(characterSpells.characterId, character.id), eq(characterSpells.spellId, spellId)),
-        );
+      const heldSpell = () =>
+        db
+          .select({
+            id: characterSpells.id,
+            isPrepared: characterSpells.isPrepared,
+            isAlwaysPrepared: characterSpells.isAlwaysPrepared,
+            level: spells.level,
+          })
+          .from(characterSpells)
+          .innerJoin(spells, eq(characterSpells.spellId, spells.id))
+          .where(
+            and(
+              eq(characterSpells.characterId, character.id),
+              eq(characterSpells.spellId, spellId),
+            ),
+          );
+      let [row] = await heldSpell();
+      if (!row) {
+        // #2291: a premade's spells are only in its text columns until the first toggle.
+        await CharacterSpellService.addRowsForListedSpells(character);
+        [row] = await heldSpell();
+      }
       if (!row) {
         set.status = 404;
         return { error: 'Spell not found on character' };

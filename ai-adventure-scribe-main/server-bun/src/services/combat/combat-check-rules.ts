@@ -43,6 +43,8 @@ export interface CheckActorProfile {
   scores: Partial<Record<CheckAbilityKey, number>>;
   level: number;
   strengthAdvantage?: boolean;
+  /** Exhaustion, any level: disadvantage on every ability check (SRD 5.1, #2261). */
+  exhausted?: boolean;
   /**
    * The sheet's `skill_proficiencies`, when the sheet grants the check's skill (#2420). Absent or
    * empty for an NPC, whose stat block prints no skill proficiencies.
@@ -137,11 +139,30 @@ export function checkModifier(
   return checkModifierDetail(profile, definition, skillProficient).modifier;
 }
 
-/** "Hide: 17 (nat 8+9) with Expertise": the roll, and the feature inside its modifier (#2261). */
-function rollWords(label: string, roll: CheckRoll, feature?: string): string {
+/** The die that counts: advantage takes the higher of two, exhaustion the lower, both cancel out. */
+function keptDie(
+  first: number,
+  profile: CheckActorProfile,
+  strengthCheck: boolean,
+  roll: DieRoller,
+): number {
+  const advantage = strengthCheck && profile.strengthAdvantage === true;
+  if (advantage === (profile.exhausted === true)) return first;
+  return advantage ? Math.max(first, roll()) : Math.min(first, roll());
+}
+
+const whyWords = (profile: CheckActorProfile, feature?: string): string =>
+  `${feature ? ` with ${feature}` : ''}${profile.exhausted ? ' (disadvantage: exhaustion)' : ''}`;
+
+/** "Hide: 17 (nat 8+9) with Expertise": the roll, and what changed it (#2261). */
+function rollWords(
+  label: string,
+  roll: CheckRoll,
+  profile: CheckActorProfile,
+  feature?: string,
+): string {
   const sign = roll.modifier >= 0 ? '+' : '';
-  const why = feature ? ` with ${feature}` : '';
-  return `${label}: ${roll.total} (nat ${roll.d20}${sign}${roll.modifier})${why}`;
+  return `${label}: ${roll.total} (nat ${roll.d20}${sign}${roll.modifier})${whyWords(profile, feature)}`;
 }
 
 /** A d20 face. Passed in so a caller (or a test) can supply a fixed die. */
@@ -231,9 +252,7 @@ export function resolveContestedCheck(params: {
     params.actorSkillProficient,
   );
   const actorFirstDie = params.actorD20 ?? params.roll();
-  const actorD20 = params.actorProfile.strengthAdvantage
-    ? Math.max(actorFirstDie, params.roll())
-    : actorFirstDie;
+  const actorD20 = keptDie(actorFirstDie, params.actorProfile, true, params.roll);
   const targetProfile = params.targetProfile;
   // The target picks the higher of Athletics and Acrobatics (SRD). A hero who defends has his
   // proficiency, as when he escapes; a creature's stat block prints none (#2281).
@@ -241,10 +260,7 @@ export function resolveContestedCheck(params: {
   const targetModifier = defence.modifier;
   const targetUsesStrength = combatCheckModifierFor(targetProfile, 'grapple') === targetModifier;
   const targetFirstDie = params.roll();
-  const targetD20 =
-    targetProfile.strengthAdvantage && targetUsesStrength
-      ? Math.max(targetFirstDie, params.roll())
-      : targetFirstDie;
+  const targetD20 = keptDie(targetFirstDie, targetProfile, targetUsesStrength, params.roll);
   const actor: CheckRoll = {
     d20: actorD20,
     modifier: actorModifier,
@@ -263,7 +279,7 @@ export function resolveContestedCheck(params: {
     target,
     opposedBy: target.total,
     success,
-    line: `${rollWords(definition.label, actor, feature)} vs ${targetUsesStrength ? 'Athletics' : 'Acrobatics'} ${target.total}${defence.feature ? ` with ${defence.feature}` : ''} — ${success ? 'success' : 'failure'}`,
+    line: `${rollWords(definition.label, actor, params.actorProfile, feature)} vs ${targetUsesStrength ? 'Athletics' : 'Acrobatics'} ${target.total}${whyWords(targetProfile, defence.feature)} — ${success ? 'success' : 'failure'}`,
   };
 }
 
@@ -298,15 +314,15 @@ export function resolveEscapeCheck(params: {
     CHECK_DEFINITIONS.grapple,
     params.athleticsProficient,
   );
-  const actorD20 =
-    params.actorProfile.strengthAdvantage && athletics === actorModifier
-      ? Math.max(actorFirstDie, params.roll())
-      : actorFirstDie;
+  const actorD20 = keptDie(
+    actorFirstDie,
+    params.actorProfile,
+    athletics === actorModifier,
+    params.roll,
+  );
   const grapplerModifier = combatCheckModifierFor(params.grapplerProfile, 'grapple');
   const grapplerFirstDie = params.roll();
-  const grapplerD20 = params.grapplerProfile.strengthAdvantage
-    ? Math.max(grapplerFirstDie, params.roll())
-    : grapplerFirstDie;
+  const grapplerD20 = keptDie(grapplerFirstDie, params.grapplerProfile, true, params.roll);
   const actor: CheckRoll = {
     d20: actorD20,
     modifier: actorModifier,
@@ -325,7 +341,7 @@ export function resolveEscapeCheck(params: {
     target,
     opposedBy: target.total,
     success,
-    line: `${rollWords(definition.label, actor, feature)} vs Athletics ${target.total} — ${success ? 'success' : 'failure'}`,
+    line: `${rollWords(definition.label, actor, params.actorProfile, feature)} vs Athletics ${target.total} — ${success ? 'success' : 'failure'}`,
   };
 }
 
@@ -352,14 +368,19 @@ export function resolveDcCheck(params: {
     definition,
     params.actorSkillProficient,
   );
-  const actorD20 = params.actorD20 ?? params.roll();
+  const actorD20 = keptDie(
+    params.actorD20 ?? params.roll(),
+    params.actorProfile,
+    false,
+    params.roll,
+  );
   const actor: CheckRoll = {
     d20: actorD20,
     modifier: actorModifier,
     total: actorD20 + actorModifier,
   };
   const success = params.dc === null || actor.total >= params.dc;
-  const rollLine = rollWords(definition.label, actor, feature);
+  const rollLine = rollWords(definition.label, actor, params.actorProfile, feature);
   return {
     kind: params.kind,
     definition,
