@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { HelmetProvider } from 'react-helmet-async';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Toaster } from 'sonner';
 
 import { AuthProvider, useAuth } from './contexts/AuthContext';
@@ -16,6 +16,7 @@ import { lazyPage } from './routes/route-chunk-progress';
 import { withRouteSuspense } from './routes/route-suspense';
 import { RoutePendingIndicator } from './routes/RoutePendingIndicator';
 import { installGlobalClientFailureReporting } from './services/client-failure-reporting';
+import { isSignInErrorCode, SIGN_IN_PATH } from '../shared/auth/sign-in-errors';
 import { ErrorBoundary } from './shared/components/error/ErrorBoundary';
 
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -25,6 +26,7 @@ import { TRPCProvider } from '@/infrastructure/api';
 // Lazy load route page components for code splitting
 const LaunchPage = lazyPage(() => import('./pages/LaunchPage'));
 const CallbackPage = lazyPage(() => import('./features/auth/components/CallbackPage'));
+const SignInPage = lazyPage(() => import('./features/auth/components/SignInPage'));
 const TesterLoginPage = lazyPage(() => import('./features/auth/components/TesterLoginPage'));
 const GameUIPreview = lazyPage(() => import('./pages/GameUIPreview'));
 const BlogAdminLogin = lazyPage(() => import('./pages/BlogAdminLogin'));
@@ -36,6 +38,14 @@ const StarterCharacterSelectionPage = lazyPage(
   () => import('./pages/StarterCharacterSelectionPage'),
 );
 const PricingPage = lazyPage(() => import('./pages/PricingPage'));
+
+/** `/?error=auth_failed` is where a failed sign-in ended before #2313. */
+function LaunchRoute(): React.ReactElement {
+  const { search } = useLocation();
+  const error = new URLSearchParams(search).get('error');
+  if (isSignInErrorCode(error)) return <Navigate to={`${SIGN_IN_PATH}?error=${error}`} replace />;
+  return withRouteSuspense(<LaunchPage />);
+}
 
 function PricingRoute(): React.ReactElement {
   const { user, userPlan } = useAuth();
@@ -53,10 +63,13 @@ export function AppRoutes() {
       <Route path="/ui-preview" element={withRouteSuspense(<GameUIPreview />)} />
 
       {/* Beta Launch Page - new main entry point */}
-      <Route path="/" element={withRouteSuspense(<LaunchPage />)} />
+      <Route path="/" element={<LaunchRoute />} />
 
       {/* OAuth callback route for WorkOS */}
       <Route path="/auth/callback" element={withRouteSuspense(<CallbackPage />)} />
+
+      {/* Our own sign-in page, where a failed sign-in ends (#2313) */}
+      <Route path={SIGN_IN_PATH} element={withRouteSuspense(<SignInPage />)} />
 
       {/* Hidden tester sign-in for allowlisted accounts (#1256). Not linked. */}
       <Route path="/auth/tester" element={withRouteSuspense(<TesterLoginPage />)} />

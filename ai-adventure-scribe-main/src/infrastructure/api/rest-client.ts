@@ -33,6 +33,10 @@ const refreshAccessTokenOnce = getTokenServiceExport<typeof TokenService.refresh
   'refreshAccessTokenOnce',
   async () => null,
 );
+const isRefreshPaused = getTokenServiceExport<typeof TokenService.isRefreshPaused>(
+  'isRefreshPaused',
+  () => false,
+);
 const TokenRefreshTransportError = getTokenServiceExport<
   typeof TokenService.TokenRefreshTransportError
 >(
@@ -582,11 +586,20 @@ async function refreshExpiringSession(): Promise<string | undefined> {
   const session = safeLoadCachedSession();
   if (!session?.refresh_token || !isAccessTokenExpiringSoon(session.access_token)) return undefined;
 
+  // #2313: the token is due, not dead. While the sign-in service is down, the request goes out
+  // with the token it has until that token really expires.
+  const isStillValid = (): boolean =>
+    Date.now() < (getAccessTokenExpiry(session.access_token) ?? 0);
+  if (isRefreshPaused() && isStillValid()) return undefined;
+
   let tokens: Awaited<ReturnType<typeof refreshAccessTokenOnce>>;
   try {
     tokens = await refreshAccessTokenOnce(session.refresh_token, session.access_token);
   } catch (error) {
-    if (isTransientRefreshFailure(error)) throw error;
+    if (isTransientRefreshFailure(error)) {
+      if (isStillValid()) return undefined;
+      throw error;
+    }
     const expired = new SessionExpiredError();
     markSessionEnded(expired);
     throw expired;

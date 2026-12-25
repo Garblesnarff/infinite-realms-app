@@ -10,8 +10,9 @@ import { jwtVerify, createRemoteJWKSet } from 'jose';
 
 import { logger } from '../lib/logger.js';
 
-// Initialize WorkOS client with API key
-export const workos = new WorkOS(process.env.WORKOS_API_KEY!);
+// Initialize WorkOS client with API key. The browser gives a refresh 15 s, so the SDK's own 60 s
+// would never let it hear that WorkOS timed out (#2313).
+export const workos = new WorkOS(process.env.WORKOS_API_KEY!, { timeout: 10_000 });
 
 // Auth configuration
 export const authConfig = {
@@ -21,12 +22,9 @@ export const authConfig = {
 
 // Create JWKS for WorkOS token verification
 // This is cached and will be reused across requests
-const JWKS = createRemoteJWKSet(
-  new URL(`https://api.workos.com/sso/jwks/${authConfig.clientId}`),
-  {
-    cooldownDuration: 1000 * 60 * 5, // 5 minutes cooldown for JWKS refresh
-  }
-);
+const JWKS = createRemoteJWKSet(new URL(`https://api.workos.com/sso/jwks/${authConfig.clientId}`), {
+  cooldownDuration: 1000 * 60 * 5, // 5 minutes cooldown for JWKS refresh
+});
 
 /**
  * Verify WorkOS JWT access token with signature verification
@@ -73,7 +71,10 @@ export async function verifyWorkOSToken(accessToken: string) {
             },
           });
         } else {
-          logger.error({ msg: 'WorkOS token verification failed: Invalid format', error: error.message });
+          logger.error({
+            msg: 'WorkOS token verification failed: Invalid format',
+            error: error.message,
+          });
         }
       } catch (decodeError) {
         logger.error({

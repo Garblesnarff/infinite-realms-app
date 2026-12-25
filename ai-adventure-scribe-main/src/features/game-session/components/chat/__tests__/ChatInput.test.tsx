@@ -24,6 +24,9 @@ vi.mock('@/components/ui/textarea', () => ({
   )),
 }));
 
+// Unsent text is kept only for a known person in a known game (#2313).
+vi.mock('@/contexts/AuthContext', () => ({ useOptionalAuth: () => ({ user: { id: 'user-1' } }) }));
+
 // Mock dice command parser
 vi.mock('@/utils/diceCommandParser', () => ({
   mightBeDiceCommand: vi.fn(),
@@ -92,7 +95,7 @@ describe('ChatInput', () => {
         }),
     );
 
-    render(<ChatInput onSendMessage={onSendMessage} isDisabled={false} />);
+    render(<ChatInput sessionId="session-1" onSendMessage={onSendMessage} isDisabled={false} />);
     const textarea = screen.getByPlaceholderText(/describe what your character would like to do/i);
     const sendButton = screen.getByRole('button', { name: /send message/i });
 
@@ -100,7 +103,11 @@ describe('ChatInput', () => {
     void user.click(sendButton);
 
     await waitFor(() => {
-      expect(sessionStorage.getItem(PENDING_INPUT_STORAGE_KEY)).toBe('Keep this turn');
+      expect(JSON.parse(sessionStorage.getItem(PENDING_INPUT_STORAGE_KEY)!)).toEqual({
+        text: 'Keep this turn',
+        userId: 'user-1',
+        sessionId: 'session-1',
+      });
     });
 
     localStorage.setItem(SESSION_ENDED_STORAGE_KEY, String(Date.now()));

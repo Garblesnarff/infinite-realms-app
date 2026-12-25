@@ -15,6 +15,8 @@ export interface AccessTokenPair {
 export const SESSION_STORAGE_KEY = 'aas_workos_cached_session';
 export const SESSION_ENDED_STORAGE_KEY = 'aas_workos_session_ended';
 export const SESSION_ENDED_EVENT = 'workos-session-ended';
+/** The person pressed "Sign in again" and the page is about to leave: keep what is typed (#2313). */
+export const SIGN_IN_AGAIN_EVENT = 'workos-sign-in-again';
 export const SESSION_ENDED_MESSAGE = 'Your sign-in expired — sign in again; your game is saved';
 export const PENDING_INPUT_STORAGE_KEY = 'aas_workos_pending_input';
 export const TOKEN_REFRESH_MARGIN_MS = 2 * 60 * 1000; // Refresh 2 minutes before expiry
@@ -167,6 +169,20 @@ const getSharedRefreshResult = (
   return createRefreshResult(sharedSession);
 };
 
+/**
+ * #2313: true when a new sign-in without a refresh token took the place of the pair this refresh was
+ * started for. There is no pair to give back, and the result of the old session must not touch it.
+ */
+const isReplacedByAccessOnlySession = (currentAccessToken?: string): boolean => {
+  const shared = readSharedSession();
+  return (
+    shared !== null &&
+    !shared.refresh_token &&
+    currentAccessToken !== undefined &&
+    shared.access_token !== currentAccessToken
+  );
+};
+
 const getLockManager = (): {
   request: <T>(
     name: string,
@@ -284,6 +300,8 @@ export const isSessionEnded = (): boolean => {
 
 export const clearSessionEnded = (): void => {
   sessionEnded = false;
+  // #2313: a session that is stored or checked anew may ask for a refresh at once.
+  endRefreshPause();
   if (typeof window !== 'undefined') {
     window.localStorage.removeItem(SESSION_ENDED_STORAGE_KEY);
   }
@@ -488,6 +506,81 @@ const requestTokenRefresh = async (
   }
 };
 
+/**
+ * #2313: every poll of an open game asks for a refresh while the token is due, so a sign-in service
+ * that answers 503 would be asked again every few seconds. From the third refusal in a row the next
+ * exchange waits, 2 s doubling to 15 s, and every caller waits on the same one. The first two cost
+ * nothing: a failed send makes two (the send and its error report), and Retry must go out at once.
+ */
+const REFRESH_PAUSE_AFTER_REFUSALS = 3;
+const REFRESH_PAUSE_INITIAL_MS = 2_000;
+const REFRESH_PAUSE_MAX_MS = 15_000;
+let refusedRefreshes = 0;
+let refreshPausedUntil = 0;
+let endRunningWait: (() => void) | null = null;
+
+/** More than the longest pause means that the clock was set back: then there is no pause. */
+const refreshPauseLeft = (): number => {
+  const left = refreshPausedUntil - Date.now();
+  return left > 0 && left <= REFRESH_PAUSE_MAX_MS ? left : 0;
+};
+
+const pauseAfterRefusedRefresh = (): void => {
+  refusedRefreshes += 1;
+  const doublings = refusedRefreshes - REFRESH_PAUSE_AFTER_REFUSALS;
+  if (doublings < 0) return;
+  refreshPausedUntil =
+    Date.now() + Math.min(REFRESH_PAUSE_MAX_MS, REFRESH_PAUSE_INITIAL_MS * 2 ** doublings);
+};
+
+/** Lets the next refresh go out at once: a new token pair, or a person who asks for it. */
+export const endRefreshPause = (): void => {
+  refusedRefreshes = 0;
+  refreshPausedUntil = 0;
+  endRunningWait?.();
+};
+
+/** Whether the next refresh waits for a server that keeps answering "not now". */
+export const isRefreshPaused = (): boolean => refreshPauseLeft() > 0;
+
+/** Refreshes run one at a time, so there is at most one wait. `endRefreshPause` ends it early. */
+const waitForRefreshPause = (): Promise<void> =>
+  new Promise((resolve) => {
+    const timer = setTimeout(() => endRunningWait?.(), refreshPauseLeft());
+    endRunningWait = () => {
+      clearTimeout(timer);
+      endRunningWait = null;
+      resolve();
+    };
+  });
+
+/**
+ * #2313: the server answers 503 for each failure that it does not know as the end of the session.
+ * A session that is over for such a reason would keep the person on "try again" for ever, so the
+ * refusals are counted for each refresh token. "Try again" does not start this count again.
+ */
+const SIGN_IN_AGAIN_AFTER_REFUSALS = 3;
+let refusals = { refreshToken: '', count: 0, apiRefusedToken: false };
+
+const countRefusal = (refreshToken: string, accessToken?: string): void => {
+  refusals = {
+    refreshToken,
+    count: refusals.refreshToken === refreshToken ? refusals.count + 1 : 1,
+    // A refresh for a token that is not due by this clock comes from a 401 of our API: the token is
+    // over, and the clock of the device is slow (or the token does not say when it ends).
+    apiRefusedToken: accessToken !== undefined && !isTokenExpiringSoon(accessToken),
+  };
+};
+
+/** Whether to offer a new sign-in next to "try again". The stored session stays as it is. */
+export const isSignInAgainOffered = (): boolean => {
+  if (refusals.count < SIGN_IN_AGAIN_AFTER_REFUSALS) return false;
+  const session = loadCachedSession();
+  if (!session || session.refresh_token !== refusals.refreshToken) return false;
+  const expiry = getTokenExpiry(session.access_token);
+  return refusals.apiRefusedToken || (expiry !== null && Date.now() >= expiry);
+};
+
 /** Bound for waiting on late refresh work before ending a session (#1263). */
 const LATE_REFRESH_WAIT_MS = 10_000;
 
@@ -541,6 +634,8 @@ const refreshWithCoordination = async (
   const hadStoredSession = loadCachedSession() !== null;
   const isSignedOut = (): boolean => hadStoredSession && loadCachedSession() === null;
 
+  if (isRefreshPaused()) await waitForRefreshPause();
+
   return withRefreshLock(async () => {
     if (isSessionEnded() || isSignedOut()) return null;
 
@@ -568,6 +663,13 @@ const refreshWithCoordination = async (
         return pendingWork.current;
       });
       if (isSignedOut()) return null;
+      // #2313: a new sign-in, here or in another tab, replaced the pair that was sent. The result
+      // belongs to the old session, perhaps of another person: drop it and give back the stored pair.
+      const replacedBy = getSharedRefreshResult(refreshToken, currentAccessToken);
+      if (replacedBy) return replacedBy;
+      if (isReplacedByAccessOnlySession(currentAccessToken)) {
+        throw new TokenRefreshTransportError('A new sign-in replaced the session of this refresh');
+      }
       if (tokens) {
         // Publish before releasing the cross-tab lock so the next tab adopts
         // these tokens instead of making a second exchange.
@@ -624,6 +726,11 @@ const refreshWithCoordination = async (
           });
           return lateSharedTokens;
         }
+        if (isReplacedByAccessOnlySession(currentAccessToken)) {
+          throw new TokenRefreshTransportError(
+            'A new sign-in replaced the session of this refresh',
+          );
+        }
       }
       throw error;
     }
@@ -652,14 +759,21 @@ export const refreshAccessToken = (
         // here, so this is the one place that records a completed refresh. A
         // pair adopted from another tab counts too: this tab's stored pair
         // just changed, so an in-flight 401 here can be retried with it.
-        if (result) lastRefreshCompletedAt = Date.now();
+        if (result) {
+          lastRefreshCompletedAt = Date.now();
+          endRefreshPause();
+        }
         return result;
       })
       .catch((error: unknown) => {
         // Transport failures propagate: they are not auth verdicts, so the
         // caller's stored session must stay intact (#565).
         if (error instanceof TokenRefreshTransportError) throw error;
-        if (error instanceof TokenRefreshTransientError) throw error;
+        if (error instanceof TokenRefreshTransientError) {
+          pauseAfterRefusedRefresh();
+          countRefusal(refreshToken, currentAccessToken);
+          throw error;
+        }
         if (error instanceof TokenRefreshError && isTerminalRefreshFailure(error)) {
           markSessionEnded(error);
           return null;
@@ -728,19 +842,48 @@ export const loadCachedSession = (): WorkOSSession | null => {
   return cachedSession;
 };
 
-export const loadPendingInput = (): string => {
+/** Whose unsent text it is, and in which game. Text without both is not kept (#2313). */
+export interface PendingInputOwner {
+  userId?: string;
+  sessionId?: string;
+}
+
+/** The unsent text of this person in this game. Text of anyone else, or of another game, is deleted. */
+export const loadPendingInput = ({ userId, sessionId }: PendingInputOwner): string => {
   if (typeof window === 'undefined') return '';
   try {
-    return window.sessionStorage.getItem(PENDING_INPUT_STORAGE_KEY) || '';
+    const raw = window.sessionStorage.getItem(PENDING_INPUT_STORAGE_KEY);
+    if (!raw) return '';
+    type SavedInput = PendingInputOwner & { text?: unknown };
+    let saved: SavedInput | null = null;
+    try {
+      saved = JSON.parse(raw) as SavedInput | null;
+    } catch {
+      // Text from before #2313 has no owner.
+    }
+    if (
+      userId &&
+      sessionId &&
+      saved?.userId === userId &&
+      saved.sessionId === sessionId &&
+      typeof saved.text === 'string'
+    ) {
+      return saved.text;
+    }
+    window.sessionStorage.removeItem(PENDING_INPUT_STORAGE_KEY);
+    return '';
   } catch {
     return '';
   }
 };
 
-export const savePendingInput = (input: string): void => {
-  if (typeof window === 'undefined') return;
+export const savePendingInput = (text: string, { userId, sessionId }: PendingInputOwner): void => {
+  if (typeof window === 'undefined' || !userId || !sessionId) return;
   try {
-    window.sessionStorage.setItem(PENDING_INPUT_STORAGE_KEY, input);
+    window.sessionStorage.setItem(
+      PENDING_INPUT_STORAGE_KEY,
+      JSON.stringify({ text, userId, sessionId }),
+    );
   } catch {
     // A blocked sessionStorage should not prevent the player from sending.
   }
