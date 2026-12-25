@@ -55,6 +55,34 @@ describe('loadCharacterWithSpells API spell shape', () => {
     expect(result?.knownSpells).toEqual(['frontend-healing-word']);
   });
 
+  it.each([
+    // The sheet of a cleric says "0 prepared", so nothing can show as prepared (#2327).
+    ['Cleric', []],
+    ['Wizard', ['frontend-bane']],
+  ])('a %s with rows only and nothing listed as prepared', async (className, prepared) => {
+    getCharacter.mockResolvedValue({
+      id: 'character-id',
+      name: 'Rows Only',
+      race: 'Human',
+      class: className,
+      level: 1,
+      cantrips: '',
+      known_spells: '',
+      prepared_spells: '',
+      ritual_spells: '',
+      character_stats: [{ wisdom: 16, intelligence: 16 }],
+    });
+    getCharacterSpells.mockResolvedValue({
+      cantrips: [],
+      spells: [{ id: 'bane', name: 'Bane', level: 1 }],
+    });
+
+    const result = await loadCharacterWithSpells('character-id');
+
+    expect(result?.knownSpells).toEqual(['frontend-bane']);
+    expect(result?.preparedSpells).toEqual(prepared);
+  });
+
   it('hydrates stored spell slots without recomputing them', async () => {
     getCharacter.mockResolvedValue({
       id: 'character-id',

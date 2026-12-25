@@ -9,7 +9,7 @@
  * - A hero that was saved without his first spells is offered them.
  */
 import { afterAll, beforeAll, expect, it, mock, spyOn } from 'bun:test';
-import { asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { Elysia } from 'elysia';
 
 import {
@@ -316,6 +316,11 @@ describeWithDb('#2327 a caster has his spells', () => {
         { known: [...prepared, 'Bane'], prepared },
       );
       expect(await prepare(id, 'Guiding Bolt')).toMatchObject({ status: 200 });
+      if (store === 'rows') {
+        // The sheet reads the names, and showed "0 of 4". So the list starts with this spell.
+        expect((await sheet(id)).prepared).toEqual(['Guiding Bolt']);
+        for (const name of prepared) expect((await prepare(id, name)).status).toBe(200);
+      }
       const four = [...prepared, 'Guiding Bolt'].sort();
       const named = async () => {
         const { known, prepared: ready } = await sheet(id);
@@ -329,6 +334,115 @@ describeWithDb('#2327 a caster has his spells', () => {
       expect([await named(), await rowsOf(id)]).toEqual([{ known: [], ready: [] }, []]);
     },
   );
+
+  it.each(STORES)('spells in %s: an older Life Cleric keeps his domain spells', async (store) => {
+    const domain = ['Bless', 'Cure Wounds'];
+    for (const listed of [[], domain]) {
+      const id = await heroIn(
+        store,
+        { class: 'Cleric' },
+        { known: [...domain, 'Bane', 'Command'], prepared: ['Bane', 'Command', ...listed] },
+      );
+      // He got his domain before the game marked its spells.
+      await db
+        .update(characters)
+        .set({ classFeatures: { 'divine-domain': { choice: 'Life Domain' } } })
+        .where(eq(characters.id, id));
+      const chosen = ['Sanctuary', 'Guiding Bolt', 'Healing Word', 'Shield of Faith'];
+      const seen = store === 'rows' ? 0 : 2;
+      const answers = [];
+      for (const name of chosen) answers.push((await prepare(id, name)).status);
+      // Four places, and the domain takes none of them.
+      expect(answers).toEqual(seen ? [200, 200, 409, 409] : [200, 200, 200, 200]);
+      expect((await sheet(id)).known).toEqual(expect.arrayContaining(domain));
+      const always = await db
+        .select({ name: spells.name })
+        .from(characterSpells)
+        .innerJoin(spells, eq(characterSpells.spellId, spells.id))
+        .where(and(eq(characterSpells.characterId, id), eq(characterSpells.isAlwaysPrepared, true)))
+        .orderBy(asc(spells.name));
+      expect(always.map((row) => row.name)).toEqual(domain);
+      expect((await prepare(id, 'Bless', false)).json.error).toContain('always prepared');
+      const { encounterId } = await fight(id);
+      const legal = await call('GET', `/combat/${encounterId}/legal-actions`);
+      expect(JSON.stringify(legal.json)).toContain('Cast Cure Wounds');
+    }
+  });
+
+  it.each(STORES)('spells in %s, and nothing listed as prepared: Prepare works', async (store) => {
+    const known = ['Bane', 'Command', 'Sanctuary', 'Guiding Bolt', 'Healing Word'];
+    for (const wanted of ['Bane', 'Shield of Faith']) {
+      const id = await heroIn(store, { class: 'Cleric' }, { known });
+      // The default of a row: prepared.
+      await db
+        .update(characterSpells)
+        .set({ isPrepared: true })
+        .where(eq(characterSpells.characterId, id));
+      expect(await prepare(id, wanted)).toMatchObject({ status: 200, json: { prepared: true } });
+      expect((await sheet(id)).prepared).toEqual([wanted]);
+      expect(await rowsOf(id)).toEqual([{ name: wanted, prepared: true }]);
+    }
+    // A wizard keeps the book, and each spell in it that counted as prepared.
+    const wizard = await heroIn(store, { class: 'Wizard' }, { known: ['Sleep', 'Shield'] });
+    await db
+      .update(characterSpells)
+      .set({ isPrepared: true })
+      .where(eq(characterSpells.characterId, wizard));
+    expect(await prepare(wizard, 'Sleep')).toMatchObject({ status: 200 });
+    expect((await sheet(wizard)).prepared.map(slug)).toContain('sleep');
+  });
+
+  it('a hero of two classes keeps the spells of the other class', async () => {
+    const id = await newHero({
+      class: 'Cleric',
+      level: 5,
+      class_levels: [
+        { className: 'Cleric', level: 3 },
+        { className: 'Wizard', level: 2 },
+      ],
+      known_spells: 'bane, sleep, shield',
+      prepared_spells: 'bane',
+    });
+    expect((await prepare(id, 'Command')).status).toBe(200);
+    expect((await prepare(id, 'Bane', false)).status).toBe(200);
+    expect(await sheet(id)).toEqual({
+      known: ['Command', 'Shield', 'Sleep'],
+      prepared: ['Command'],
+    });
+  });
+
+  it('an older High Elf without the pick of his race is not offered a class cantrip', async () => {
+    for (const [className, cantrips] of [
+      ['Wizard', 'fire-bolt, light, mending'],
+      ['Cleric', 'guidance, light, mending'],
+    ]) {
+      const id = await newHero({ class: className, race: 'Elf', subrace: 'High Elf', cantrips });
+      const { json } = await call('GET', `/characters/${id}/level-choices`);
+      expect((json.owed as Json[]).map((entry) => entry.kind)).not.toContain('cantrips');
+    }
+  });
+
+  it('in a fight the prepared spells do not change', async () => {
+    const cleric = await newHero({ class: 'Cleric' }, { spells: ['Bane'], prepared: ['Bane'] });
+    const wizard = await newHero({ class: 'Wizard' }, { spells: ['Sleep'], prepared: [] });
+    for (const [id, spell, on] of [
+      [cleric, 'Command', true],
+      [cleric, 'Bane', false],
+      [wizard, 'Sleep', true],
+    ] as const) {
+      const { encounterId } = await fight(id);
+      const before = [await sheet(id), await rowsOf(id)];
+      const answer = await prepare(id, spell, on);
+      expect(answer.status).toBe(422);
+      expect(answer.json.error).toBe('Change your prepared spells after the fight ends.');
+      expect([await sheet(id), await rowsOf(id)]).toEqual(before);
+      await db
+        .update(combatEncounters)
+        .set({ status: 'completed' })
+        .where(eq(combatEncounters.id, encounterId));
+      expect((await prepare(id, spell, on)).status).toBe(200);
+    }
+  });
 
   it.each(STORES)('spells in %s: a hero who has them is not offered them again', async (store) => {
     const owedKinds = async (id: string): Promise<string[]> =>
@@ -442,7 +556,7 @@ describeWithDb('#2327 a caster has his spells', () => {
 
   it('a typed cast in the story takes a slot, and a spell that is not prepared is refused', async () => {
     const id = await newHero({ class: 'Cleric' });
-    await prepare(id, 'Cure Wounds');
+    await prepare(id, 'Sanctuary');
     const [{ id: sessionId }] = await db
       .insert(gameSessions)
       .values({ campaignId, characterId: id, sessionNumber: 1, status: 'active' })
@@ -460,7 +574,7 @@ describeWithDb('#2327 a caster has his spells', () => {
       });
       return json.text;
     };
-    expect(await turn('I cast Cure Wounds on the miller.')).toContain('The air hums.');
+    expect(await turn('I cast Sanctuary on the miller.')).toContain('The air hums.');
     expect(await slotsUsed(id)).toBe(1);
     expect(await turn('I cast Guiding Bolt at the door.')).not.toContain('The air hums.');
     expect(await slotsUsed(id)).toBe(1);

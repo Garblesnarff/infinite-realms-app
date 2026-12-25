@@ -4876,6 +4876,15 @@ ${playerInput}
         for (const spellId of leveledSpellIds.slice(0, c.limit)) {
           await attachPrepSpell(id, spellId, { prepared: true });
         }
+        // The sheet shows the names in the text column.
+        const shown = await database
+          .select({ name: spells.name })
+          .from(spells)
+          .where(inArray(spells.id, leveledSpellIds.slice(0, c.limit)));
+        await database
+          .update(characters)
+          .set({ preparedSpells: shown.map((spell) => spell.name).join(',') })
+          .where(eq(characters.id, id));
         const extra = leveledSpellIds[c.limit];
         await attachPrepSpell(id, extra);
         // At the limit: one more is refused...
