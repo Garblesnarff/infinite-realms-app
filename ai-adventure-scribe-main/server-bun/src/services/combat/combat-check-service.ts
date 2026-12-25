@@ -140,6 +140,8 @@ async function checkProfileOf(participant: unknown): Promise<CheckActorProfile> 
     scores,
     level: profile.level,
     skillProficiencies: profile.skillProficiencies,
+    expertiseProficiencies: profile.expertiseProficiencies,
+    bardLevel: profile.bardLevel,
   };
 }
 

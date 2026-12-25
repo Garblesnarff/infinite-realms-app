@@ -3019,6 +3019,8 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
         scores: profile.scores,
         level: profile.level,
         skillProficiencies: profile.skillProficiencies,
+        expertiseProficiencies: profile.expertiseProficiencies,
+        bardLevel: profile.bardLevel,
       };
       const opposing = state.participants.filter(
         (participant) =>

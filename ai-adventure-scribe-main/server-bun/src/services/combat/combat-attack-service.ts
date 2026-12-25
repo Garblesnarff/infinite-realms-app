@@ -395,6 +395,7 @@ export async function checkTargetConcentrationAfterHit(input: {
         concentration.total,
         concentration.dc,
         !input.sessionId || (await showTargetNumbersForSession(input.sessionId)),
+        concentration.auraBonus,
       ),
     );
   }
@@ -2575,10 +2576,16 @@ export class CombatAttackService {
           const proficient =
             targetProfile.savingThrowProficiencies.includes(ability) ||
             targetProfile.savingThrowProficiencies.includes(namedAbility);
+          const saveFeatures = targetParticipant.characterId
+            ? // Lazy, as in prepareAttack: unit tests that mock the database never load it.
+              await import('./hero-save-features.js').then(({ heroSaveFeatures }) =>
+                heroSaveFeatures(encounterId, targetId, ability),
+              )
+            : { bonus: 0, advantage: false };
           const saveBonus =
-            explicitBonus ??
-            this.abilityModifier(targetProfile.scores[ability]) +
-              (proficient ? proficiencyBonus(targetProfile.level) : 0);
+            (explicitBonus ??
+              this.abilityModifier(targetProfile.scores[ability]) +
+                (proficient ? proficiencyBonus(targetProfile.level) : 0)) + saveFeatures.bonus;
           // #902: the saving creature adds Bless's 1d4 when a live Bless covers it.
           const saveBlessDie = await this.blessDieFor(targetParticipant);
           const saveRoll =
@@ -2587,6 +2594,7 @@ export class CombatAttackService {
               targetId,
               ability,
               targetId === heightenedTargetId,
+              saveFeatures.advantage,
             )) +
             saveBonus +
             saveBlessDie;
@@ -2674,6 +2682,7 @@ export class CombatAttackService {
                 saveAbility: namedAbility,
                 saveRoll,
                 ...(saveBlessDie > 0 ? { blessDie: saveBlessDie } : {}),
+                ...(saveFeatures.words ? { saveFeatures: saveFeatures.words } : {}),
                 saveDC,
                 saved: savedSuccessfully,
               };

@@ -740,6 +740,8 @@ export interface AttackResult {
   healing?: HealingOutcome;
   saveAbility?: string;
   saveRoll?: number;
+  /** The class features inside the save: "+3 Aura of Protection; advantage: Danger Sense" (#2261). */
+  saveFeatures?: string;
   saveDC?: number;
   saved?: boolean;
   autoHit?: boolean;

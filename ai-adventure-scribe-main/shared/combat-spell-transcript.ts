@@ -144,9 +144,10 @@ function formatSpellPart(
   }
   if (result.saveAbility && isFiniteNumber(result.saveRoll) && isFiniteNumber(result.saveDC)) {
     const outcome = result.saved ? 'PASS' : 'FAIL';
-    return card(
+    const why = result.saveFeatures ? ` (${result.saveFeatures})` : '';
+    const part = card(
       `⚙️ Engine: ${castClause} — ${displaySaveAbility(result.saveAbility)} ` +
-        `save ${result.saveRoll} vs DC ${result.saveDC} — ${outcome}.${damage ? ` ${damage}` : ''}${trailer}`,
+        `save ${result.saveRoll} vs DC ${result.saveDC} — ${outcome}${why}.${damage ? ` ${damage}` : ''}${trailer}`,
       {
         badge: engineBadge(result.saved ? 'target-saved' : 'target-failed', side),
         math: {
@@ -158,6 +159,9 @@ function formatSpellPart(
         effect,
       },
     );
+    return result.saveFeatures
+      ? { ...part, card: { ...part.card, detail: result.saveFeatures } }
+      : part;
   }
   if (
     isFiniteNumber(result.d20) &&
