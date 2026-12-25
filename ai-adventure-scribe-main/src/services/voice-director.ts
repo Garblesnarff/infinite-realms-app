@@ -14,6 +14,7 @@
  */
 
 import { isNpcNarrationMuted } from './voice/npc-voice-mute';
+import { storyOnlySegments } from './voice/story-only-text';
 import { VoiceAudioService } from './voice/voice-audio-service';
 import { getVoiceCategoryKey } from './voice/voice-classification';
 import { VoiceConsistencyRepository } from './voice/voice-consistency-repository';
@@ -31,8 +32,6 @@ import {
 } from './voice-routing';
 
 import logger from '@/lib/logger';
-import { stripAssetTags } from '@/lib/utils';
-import { stripEngineGeneratedLinesFromSegments } from '@/utils/engine-lines';
 
 export type { VoiceSegment, VoicePool, VoiceConfig, AISegment };
 
@@ -59,12 +58,7 @@ export class VoiceDirector {
    * This is the main entry point - replaces the complex parsing chain
    */
   static processAISegments(aiSegments: AISegment[], _sessionId?: string): VoiceSegment[] {
-    const narratableSegments = stripEngineGeneratedLinesFromSegments(aiSegments).flatMap(
-      (segment) => {
-        const text = stripAssetTags(segment.text);
-        return text ? [{ ...segment, text }] : [];
-      },
-    );
+    const narratableSegments = storyOnlySegments(aiSegments);
     logger.info('🎭 VoiceDirector: Processing', narratableSegments.length, 'AI segments');
 
     const voiceSegments: VoiceSegment[] = [];
