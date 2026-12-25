@@ -89,16 +89,21 @@ mock.module('../../../services/llm-provider-service.js', () => ({
         text: providerResponseText,
         provider: 'openrouter',
         model: 'test-model',
-        usage: { inputTokens: 10, outputTokens: 20, totalTokens: 30 },
+        usage: {
+          inputTokens: 10,
+          outputTokens: 20,
+          totalTokens: 30,
+          cachedInputTokens: 6,
+          cacheWriteTokens: 3,
+        },
       };
     },
   },
 }));
 
 const { createHandoutRoutes } = await import('../handouts.js');
-const { recordDmTurnActions, __resetDmTurnActionRegistryForTests } = await import(
-  '../../../services/dm/dm-turn-action-registry.js'
-);
+const { recordDmTurnActions, __resetDmTurnActionRegistryForTests } =
+  await import('../../../services/dm/dm-turn-action-registry.js');
 
 import type { HandoutRouteOptions } from '../handouts.js';
 
@@ -195,7 +200,13 @@ const correctionResponse = JSON.stringify({
   scene_spec: null,
   map_actions: [],
   handout_actions: [
-    { mode: 'improvised', key: null, title: 'Forged Letter', body: 'Meet at dusk.', giver: 'Stranger' },
+    {
+      mode: 'improvised',
+      key: null,
+      title: 'Forged Letter',
+      body: 'Meet at dusk.',
+      giver: 'Stranger',
+    },
   ],
   combatants: [],
   combat_actions: [],
@@ -298,6 +309,8 @@ describe('POST /v1/sessions/:id/handout-actions corrective call (#841)', () => {
         model: 'test-model',
         inputTokens: 10,
         outputTokens: 20,
+        cachedInputTokens: 6,
+        cacheWriteTokens: 3,
         sessionId: 'session-1',
       }),
     ]);

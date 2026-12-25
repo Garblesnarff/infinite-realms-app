@@ -293,6 +293,8 @@ export async function runMemoryExtractionJob(
         model: result.model,
         inputTokens: result.usage.inputTokens,
         outputTokens: result.usage.outputTokens,
+        cachedInputTokens: result.usage.cachedInputTokens,
+        cacheWriteTokens: result.usage.cacheWriteTokens,
       }).catch((error: unknown) => {
         logger.warn({
           ...logBase,
