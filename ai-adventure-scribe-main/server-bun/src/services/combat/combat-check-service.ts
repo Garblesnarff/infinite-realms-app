@@ -36,6 +36,7 @@ import {
 } from './combat-turn-resources.js';
 import { getParticipantAbilityProfile } from './data-access.js';
 import { CHECK_CONDITION_SOURCE, grappleOf, grappleSource } from './grapple-source.js';
+import { isHoldingSpell, PASS_WITHOUT_TRACE } from './held-self-spell.js';
 import { isProvoked, nonHostileDisposition } from './npc-turn-runner.js';
 import { recordParleyHold } from './parley-hold.js';
 import { showTargetNumbersForSession } from './session-target-numbers.js';
@@ -287,8 +288,13 @@ async function resolveNonContestedCheck(params: {
     );
     // With nobody searching there is no Perception to beat, so the check cannot fail.
     const dc = watchers.length ? perception : 0;
+    const hider = state.participants.find((participant) => participant.id === actorId);
     return resolveDcCheck({
       ...shared,
+      actorProfile: {
+        ...actorProfile,
+        passWithoutTrace: !!hider && (await isHoldingSpell(hider, PASS_WITHOUT_TRACE)),
+      },
       kind: 'hide',
       dc,
       opposedByLabel: watchers.length ? `passive Perception ${dc}` : 'no watchers',
