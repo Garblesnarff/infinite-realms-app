@@ -97,6 +97,30 @@ type ContractBreach = {
 };
 
 /**
+ * The names that died in the results which the telling of a turn carries (#2236). The turn order can
+ * be from before the turn, when the read of the new board failed.
+ */
+function diedInResults(prompt: string): Set<string> {
+  const died = new Set<string>();
+  const message = /<player_input>\s*(\{[\s\S]*\})\s*<\/player_input>/.exec(prompt)?.[1];
+  if (!message?.includes('"authoritativeCombatResults"')) return died;
+  const walk = (value: unknown): void => {
+    if (!value || typeof value !== 'object') return;
+    const { targetIsDead, targetName } = value as { targetIsDead?: unknown; targetName?: unknown };
+    if (targetIsDead === true && typeof targetName === 'string') died.add(targetName.toLowerCase());
+    Object.values(value).forEach(walk);
+  };
+  try {
+    walk(
+      (JSON.parse(message) as { authoritativeCombatResults?: unknown }).authoritativeCombatResults,
+    );
+  } catch {
+    // A player's own words with braces are not results.
+  }
+  return died;
+}
+
+/**
  * The `<turn_order>` block is the prompt's HP-bearing roster (`slug | name | cur/max HP`).
  * It is the only place generation can see hit points, so the kill-language guard judges
  * against it; when the block is absent the guard stays silent and the database choke
@@ -104,9 +128,11 @@ type ContractBreach = {
  */
 function participantsFromPrompt(prompt: string): SceneEndParticipant[] {
   const participants: SceneEndParticipant[] = [];
+  const diedThisTurn = diedInResults(prompt);
   const linePattern = /^[→ ]?\s*\d+\.\s+(\S+)\s*\|\s*([^|]+?)\s*\|\s*(\d+)\/(\d+)\s*HP(.*)$/gm;
   for (const match of prompt.matchAll(linePattern)) {
-    const currentHp = Number(match[3]);
+    const died = diedThisTurn.has(match[2].trim().toLowerCase());
+    const currentHp = died ? 0 : Number(match[3]);
     // Roles are producer-marked in the block (`role:player` / `role:ally` /
     // `role:hostile`, from engine participant type and authored disposition) so the
     // player off-turn and a standing ally are never mistaken for live hostiles (#2563).
