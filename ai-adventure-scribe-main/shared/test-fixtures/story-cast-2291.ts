@@ -25,6 +25,16 @@ export const SHEET_CASTS = {
     slots: [{ level: 1, current: 2 }],
     playerInput: 'I cast Fire Bolt [spell_id=fire-bolt, spell_level=cantrip].',
   },
+  cureWounds: {
+    spell: { name: 'Cure Wounds', id: 'cure-wounds', level: 1 },
+    slots: [{ level: 1, current: 2 }],
+    playerInput: 'I cast Cure Wounds [spell_id=cure-wounds, spell_level=level 1].',
+  },
+  massHealingWord: {
+    spell: { name: 'Mass Healing Word', id: 'mass-healing-word', level: 3 },
+    slots: [{ level: 3, current: 1 }],
+    playerInput: 'I cast Mass Healing Word [spell_id=mass-healing-word, spell_level=level 3].',
+  },
   /** "and" ends a spell's name in the player's own words. The tag has no such limit. */
   detectEvilAndGood: {
     spell: { name: 'Detect Evil and Good', id: 'detect-evil-and-good', level: 1 },

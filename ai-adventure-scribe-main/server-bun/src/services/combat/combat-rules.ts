@@ -302,3 +302,12 @@ export function weaponAtDistance<
   if (distanceFeet !== undefined && distanceFeet > 5) return weapon;
   return { ...weapon, ranged: false, normalRange: 5, longRange: undefined };
 }
+
+/** The ability that a class casts its spells with. */
+export function spellcastingAbilityOf(className?: string | null): 'cha' | 'wis' | 'int' {
+  const normalized = className?.toLowerCase() || '';
+  if (['bard', 'paladin', 'sorcerer', 'warlock'].some((name) => normalized.includes(name)))
+    return 'cha';
+  if (['cleric', 'druid', 'ranger'].some((name) => normalized.includes(name))) return 'wis';
+  return 'int';
+}

@@ -8,6 +8,7 @@
  * FIX round 3). Refusing a cast with no slot left is not handled here; the refusal check below owns the 2014 5e slot rules.
  */
 
+import { isStoryHealingSpellId } from '../../../../shared/player-combat-spells.js';
 import { STORY_CAST_LINE_CONTEXT } from '../../../../shared/story-cast-line.js';
 import { resolveCatalogSpell } from '../../data/spellData.js';
 import { logger } from '../../lib/logger.js';
@@ -122,6 +123,8 @@ export async function spendStorySpellSlots(input: {
   const toSpend: Array<{ spellName: string; spellLevel: number }> = [];
   for (const spellName of casts.spells) {
     const catalog = resolveCatalogSpell(spellName, spellName);
+    // #2291: story-healing.ts takes the slot of a healing spell, together with the hit points.
+    if (isStoryHealingSpellId(catalog?.id)) continue;
     const spellLevel = catalog?.level ?? (await storedSpellLevel(spellName));
     // The ritual exemption must match the gate's (spellsWithNoSlot below): a ritual cast
     // as a ritual spends nothing only for a class with ritual casting. Anything else

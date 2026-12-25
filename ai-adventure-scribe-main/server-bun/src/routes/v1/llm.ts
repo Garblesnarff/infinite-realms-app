@@ -78,6 +78,11 @@ import {
   setServerEngineLines,
   stripModelEngineLines,
 } from '../../services/dm/server-engine-lines.js';
+import {
+  dropHealingRolls,
+  storyHealingDirective,
+  type StoryHealing,
+} from '../../services/dm/story-healing-reply.js';
 import { isRetryableUpstreamStatus } from '../../services/llm-errors.js';
 import { isProviderKeyLimitError } from '../../services/llm-key-limit.js';
 import {
@@ -1165,6 +1170,49 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
             secondWindDirective = null;
           }
         }
+        // #2291: a healing spell outside a fight, typed or pressed on the sheet, is resolved here:
+        // the slot, the dice and the hit points. The DM reads the result as a fact. A question to
+        // the player goes back at once: no slot, and the turn's unit is returned.
+        let storyHealing: StoryHealing | null = null;
+        if (
+          dmReply &&
+          dmReply.inCombat !== true &&
+          combatEntry &&
+          defenseSessionId &&
+          typeof playerInput === 'string' &&
+          !request.signal.aborted
+        ) {
+          try {
+            const { resolveStoryHealing } = await import('../../services/dm/story-healing.js');
+            storyHealing = await resolveStoryHealing({
+              playerInput,
+              sessionId: defenseSessionId,
+              userId,
+            });
+          } catch (error) {
+            logger.warn({ msg: 'DM_STORY_HEALING_FAILED', sessionId: defenseSessionId, error });
+          }
+          if (storyHealing?.kind === 'asks') {
+            try {
+              await AIUsageService.refundQuota({
+                userId,
+                plan,
+                type: quotaType,
+                units: 1,
+                periodStart: quotaPeriodStart,
+              });
+            } catch (refundError) {
+              logger.error({ msg: 'LLM_GENERATE_REFUND_FAILED', error: refundError });
+            }
+            return {
+              parsed: true,
+              text: '',
+              combatUtilityLine: storyHealing.line,
+              provider: 'engine',
+              model: 'engine',
+            };
+          }
+        }
         // #1059: a typed weapon equip in combat ("I draw my shortbow")
         // equips it through the same write the in-session Equip control
         // makes, before the DM narrates, so the reply carries the engine's
@@ -1302,6 +1350,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         const engineDirectives = [
           layOnHandsDirective,
           secondWindDirective,
+          storyHealing ? storyHealingDirective(storyHealing.line) : null,
           equipDirective,
           trackerDirective,
           storyMapDirective,
@@ -1602,6 +1651,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         // #1597: `engine_lines` is server-owned. A model-supplied value is dropped here; the server
         // sets it below only when the engine resolved something this turn.
         if (envelope) stripModelEngineLines(envelope);
+        if (envelope && storyHealing) dropHealingRolls(envelope);
         preserveDeclaredToolCheck(envelope, playerInput ?? '');
         // #266: the engine's verdict for the turn is authoritative. If the narration
         // contradicts the latest roll outcome (a failed check narrated as a success, or an
@@ -1963,6 +2013,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         if (envelope) {
           setServerEngineLines(envelope, [
             ...(layOnHandsEngineLine ? [layOnHandsEngineLine] : []),
+            ...(storyHealing ? [storyHealing.line] : []),
             ...storyEngineLines,
           ]);
         }

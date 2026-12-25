@@ -21,6 +21,7 @@ export type StoryCharacterUpdateReason =
   | 'story_items'
   | 'story_xp'
   | 'story_rest'
+  | 'story_healing'
   | 'story_conditions'
   | 'story_slots'
   | 'story_features'
