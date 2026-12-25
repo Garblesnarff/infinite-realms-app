@@ -504,7 +504,7 @@ async function targetInUsersCampaign(
 
 /**
  * Clear an active 'Poisoned' condition when Lay on Hands neutralizes it, and say whether there was
- * one. A database error throws, which rolls back the cure's transaction.
+ * one. The story writes it on the sheet and a fight on the seat, so both are cleared. A database error throws, which rolls back the cure's transaction.
  */
 async function clearPoisoned(input: {
   executor: DbTx;
@@ -519,21 +519,20 @@ async function clearPoisoned(input: {
     .where(ilike(conditionsLibrary.name, 'poisoned'))
     .limit(1);
   if (!library) return false;
-  if (input.participantId) {
-    const cleared = await executor
-      .update(combatParticipantConditions)
-      .set({ isActive: false })
-      .where(
-        and(
-          eq(combatParticipantConditions.participantId, input.participantId),
-          eq(combatParticipantConditions.conditionId, library.id),
-          eq(combatParticipantConditions.isActive, true),
-        ),
-      )
-      .returning({ id: combatParticipantConditions.id });
-    return cleared.length > 0;
-  }
-  const cleared = await executor
+  const seat = input.participantId
+    ? await executor
+        .update(combatParticipantConditions)
+        .set({ isActive: false })
+        .where(
+          and(
+            eq(combatParticipantConditions.participantId, input.participantId),
+            eq(combatParticipantConditions.conditionId, library.id),
+            eq(combatParticipantConditions.isActive, true),
+          ),
+        )
+        .returning({ id: combatParticipantConditions.id })
+    : [];
+  const sheet = await executor
     .update(characterConditions)
     .set({ isActive: false })
     .where(
@@ -544,7 +543,7 @@ async function clearPoisoned(input: {
       ),
     )
     .returning({ id: characterConditions.id });
-  return cleared.length > 0;
+  return seat.length + sheet.length > 0;
 }
 
 /**

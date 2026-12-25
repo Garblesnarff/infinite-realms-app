@@ -4,7 +4,7 @@
  * the live encounter version. Runs only in the real-DB CI job; never against a shared database.
  */
 import { afterAll, beforeAll, beforeEach, expect, it, mock } from 'bun:test';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, ilike } from 'drizzle-orm';
 import { Elysia } from 'elysia';
 
 import {
@@ -17,12 +17,15 @@ import {
 } from './fixtures/real-db.js';
 import {
   campaigns,
+  characterConditions,
   characterFeatures,
   characterStats,
   characters,
   classFeaturesLibrary,
   combatEncounters,
+  combatParticipantConditions,
   combatParticipantStatus,
+  conditionsLibrary,
   combatParticipants,
   featureUsageLog,
   gameSessions,
@@ -357,30 +360,76 @@ describeWithDb('Lay on Hands combat intent through the real route (#1554)', () =
     expect(after.actionUsed).toBe(false);
   });
 
+  const sendCure = async (cure: string) =>
+    app!.handle(
+      new Request(`http://localhost/v1/combat/${encounterId}/intent`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer 1554-test-token' },
+        body: JSON.stringify({
+          ...LAY_ON_HANDS_CURE_INTENT_BODY,
+          intent: {
+            ...LAY_ON_HANDS_CURE_INTENT_BODY.intent,
+            cure,
+            actorId: heroId,
+            targetId: heroId,
+            expectedVersion: await version(),
+          },
+        }),
+      }),
+    );
+
   // #2261: this took 5 points and the Action, and changed nothing.
   it.each(['poison', 'disease'])(
     'a %s cure with nothing to cure is refused: no points, no Action',
     async (cure) => {
-      const response = await app!.handle(
-        new Request(`http://localhost/v1/combat/${encounterId}/intent`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', authorization: 'Bearer 1554-test-token' },
-          body: JSON.stringify({
-            ...LAY_ON_HANDS_CURE_INTENT_BODY,
-            intent: {
-              ...LAY_ON_HANDS_CURE_INTENT_BODY.intent,
-              cure,
-              actorId: heroId,
-              targetId: heroId,
-              expectedVersion: await version(),
-            },
-          }),
-        }),
-      );
+      const response = await sendCure(cure);
       expect(response.status).toBe(422);
       expect(await response.text()).toContain('No points were spent.');
-      const after = await readState();
-      expect(after).toMatchObject({ pool: 5, usage: 0, actionUsed: false });
+      expect(await readState()).toMatchObject({ pool: 5, usage: 0, actionUsed: false });
     },
   );
+
+  it.each([
+    ['the sheet, where the story writes it', true, false],
+    ['the seat', false, true],
+    ['both', true, true],
+  ])('a poison cure clears Poisoned on %s and costs 5 points once', async (_n, sheet, seat) => {
+    const [{ id: conditionId }] = await db
+      .select({ id: conditionsLibrary.id })
+      .from(conditionsLibrary)
+      .where(ilike(conditionsLibrary.name, 'poisoned'));
+    if (sheet) await db.insert(characterConditions).values({ characterId, conditionId });
+    if (seat) {
+      await db.insert(combatParticipantConditions).values({
+        participantId: heroId,
+        conditionId,
+        durationType: 'permanent',
+        appliedAtRound: 1,
+      });
+    }
+    const response = await sendCure('poison');
+    expect(response.status, await response.clone().text()).toBe(200);
+    expect(await readState()).toMatchObject({ pool: 0, usage: 1, actionUsed: true });
+    const left = [
+      ...(await db
+        .select({ id: characterConditions.id })
+        .from(characterConditions)
+        .where(
+          and(
+            eq(characterConditions.characterId, characterId),
+            eq(characterConditions.isActive, true),
+          ),
+        )),
+      ...(await db
+        .select({ id: combatParticipantConditions.id })
+        .from(combatParticipantConditions)
+        .where(
+          and(
+            eq(combatParticipantConditions.participantId, heroId),
+            eq(combatParticipantConditions.isActive, true),
+          ),
+        )),
+    ];
+    expect(left).toEqual([]);
+  });
 });
