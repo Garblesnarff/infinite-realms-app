@@ -4728,7 +4728,7 @@ ${playerInput}
         .values(
           Array.from({ length: 8 }, (_, i) => ({
             name: testId(`prep-route-spell-${i}`),
-            level: 1 + (i % 3),
+            level: 1,
             school: 'evocation',
             castingTime: '1 action',
             rangeText: '60 feet',
@@ -4739,6 +4739,18 @@ ${playerInput}
         .returning({ id: spells.id });
       leveledSpellIds.push(...inserted.map((s) => s.id));
       createdSpellIds.push(...leveledSpellIds);
+      // #2327: a cleric, druid or paladin prepares only what is on the class list.
+      const listClasses = await database
+        .select({ id: classes.id })
+        .from(classes)
+        .where(inArray(classes.name, ['Cleric', 'Druid', 'Paladin']));
+      await database
+        .insert(classSpells)
+        .values(
+          listClasses.flatMap(({ id: classId }) =>
+            leveledSpellIds.map((spellId) => ({ classId, spellId, spellLevel: 1 })),
+          ),
+        );
       [{ id: cantripId }] = await database
         .insert(spells)
         .values({

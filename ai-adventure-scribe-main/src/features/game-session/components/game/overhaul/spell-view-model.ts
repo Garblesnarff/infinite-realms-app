@@ -130,7 +130,7 @@ export function buildSpellsViewModel(
     getAlwaysPreparedSpells(character).map((name) => canonicalSpellId(name)),
   );
 
-  const classList = classSpellListOf(character);
+  const classList = classCanCast ? classSpellListOf(character) : null;
   const heldIds = new Set(knownIds.map(canonicalSpellId));
 
   const spells: SpellsVM = {
