@@ -20,6 +20,7 @@ import {
   tacticalMaps,
 } from '../../../../../../db/schema/index';
 import { combatCheckMenuIntentBody } from '../../../../../../shared/test-fixtures/combat-check-menu-intent';
+import { HERO_AFTER_SURGE_SHOVE_WIRE } from '../../../../../../shared/test-fixtures/hero-after-surge-shove';
 import {
   closeRealDb,
   describeWithDb,
@@ -318,6 +319,38 @@ describeWithDb('#2236 a shove takes one attack of the Attack action', () => {
     await intent({ type: 'action_surge' });
     expect(await intent({ type: 'dash' })).toBe(200);
     expect([await attack(sword), await attack(sword)]).toEqual([200, 422]);
+  });
+
+  it('an attack, Action Surge, a shove: the reply says that the action is free, with no count', async () => {
+    const sword = await weaponId('Shortsword');
+    expect([await attack(sword), await intent({ type: 'action_surge' }), await shove()]).toEqual([
+      200, 200, 200,
+    ]);
+    const response = await app!.handle(
+      new Request(`http://localhost/v1/combat/sessions/${sessionId}/active`, {
+        headers: { authorization: 'Bearer t' },
+      }),
+    );
+    const { combat } = (await response.json()) as {
+      combat: { participants: Record<string, unknown>[] };
+    };
+    const hero = combat.participants.find((participant) => participant.id === heroId)!;
+    expect(hero).toMatchObject(HERO_AFTER_SURGE_SHOVE_WIRE);
+    expect(hero).not.toHaveProperty('attackSwingsRemaining');
+    expect(await heroAttacksLeft(sessionId, userId)).toBe(2);
+    expect([await attack(sword), await attack(sword), await attack(sword)]).toEqual([
+      200, 200, 422,
+    ]);
+  });
+
+  it('a light attack and then Action Surge: the off-hand attack is still offered', async () => {
+    const [sword, dagger] = [await weaponId('Shortsword'), await weaponId('Dagger')];
+    await attack(sword);
+    await intent({ type: 'action_surge' });
+    expect(await types()).toContain('off_hand_attack');
+    expect(await attack(dagger, true)).toBe(200);
+    expect(await turn()).toEqual({ action: false, bonus: true });
+    expect(await types()).not.toContain('off_hand_attack');
   });
 
   it('two weapons: a shove alone opens no off-hand attack, a light attack beside it does', async () => {

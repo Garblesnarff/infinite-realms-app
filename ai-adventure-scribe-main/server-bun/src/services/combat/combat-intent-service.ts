@@ -2804,10 +2804,10 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
     !actor.actionUsed ||
     (actor.participantType === 'player' && !!(await attackBudgetPlan(encounterId, actor.id)).plan);
   // #1639: the light weapon that took this turn's Attack action, read before the gate so the
-  // off-hand chip is offered after the Action is spent. An off-hand swing can only follow a spent
-  // Action, so the read waits for that; without a live mark nothing below opens.
+  // off-hand chip is offered after the Action is spent, and also when an Action Surge gave the Action
+  // back (#2236). Without a live mark nothing below opens.
   const lightAttackWeaponId =
-    actor.actionUsed && actor.characterId && !actor.bonusActionUsed
+    actor.characterId && !actor.bonusActionUsed
       ? await readLightAttackMark(encounterId, actor.id)
       : null;
   // #1635: read the hidden mark at most once per request, shared by the Hide check chip below and
