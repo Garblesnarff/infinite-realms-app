@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, spyOn, test } from 'bun:test';
-
-import { CombatEncounterService } from '../combat-encounter-service.js';
-import { describePlacesNow } from '../places-now.js';
+import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
 
 import type { DmFactAction, TacticalMap } from '../../../tactical/types.js';
+
+mock.module('../../../../../db/client', () => ({ db: {} }));
+const { CombatEncounterService } = await import('../combat-encounter-service.js');
+const { describePlacesNow } = await import('../places-now.js');
 
 /** The road of the live probe (#2236): the hero, a companion and three hostiles. */
 const SEATS = [
