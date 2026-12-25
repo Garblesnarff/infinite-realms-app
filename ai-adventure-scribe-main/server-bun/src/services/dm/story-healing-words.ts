@@ -54,7 +54,9 @@ const NTH_WORDS =
     ' ',
   );
 const NTH = `(${NTH_WORDS.join('|')})[- ]level`;
-const LEVEL = String.raw`(?:(?:at|as|with|using|to) )?(?:an? |the |my )?(?:${NTH}|level ([1-9]))(?: spell)?(?: slot)?\b`;
+const NUMBERS = 'one two three four five six seven eight nine'.split(' ');
+/** "2nd level", "level 2", "level two", "lvl 2", "L2". */
+const LEVEL = String.raw`(?:(?:at|as|with|using|to) )?(?:an? |the |my )?\b(?:${NTH}|(?:(?:level|lvl) ?|l(?=[1-9]))([1-9]|${NUMBERS.join('|')}))(?: spell)?(?: slot)?\b`;
 const ANY_LEVEL = new RegExp(LEVEL, 'gi');
 const MANNER = '(?:gently|softly|quickly|slowly|carefully|quietly|now|then|also)';
 
@@ -84,6 +86,12 @@ const TAKES_BACK =
 /** "Dr. Voss": a mark inside a name ends no sentence. A quote beside a cast makes the cast unclear. */
 const NAME_MARK = '\uE000';
 const QUOTE = '\uE001';
+
+/** The words after the target speak of the cast again. Each word here only makes the game ask. */
+const SPEAKS_AGAIN =
+  /\b(?:mind|cancel|forget|stop|not|no|hold on|wait|slot|level|scroll|ritual|free|but|except)\b/i;
+/** "Then Mira." */
+const THEN_A_NAME = /\b[Tt]hen \p{Lu}\p{L}+/u;
 
 const CASTS = /\b(?:up)?cast(?:s|ing)?\b|\bus(?:e|es|ing)\b/i;
 /** "I don't cast ...", "I never cast ...": the clause that is not a cast. */
@@ -165,6 +173,7 @@ const levelsIn = (text: string): number[] => [
     [...text.matchAll(ANY_LEVEL)].map(
       ([, nth, digit]) =>
         Number(digit) ||
+        NUMBERS.indexOf(digit?.toLowerCase()) + 1 ||
         NTH_WORDS.findIndex((words) => words.split('|').includes(nth.toLowerCase())) + 1,
     ),
   ),
@@ -289,7 +298,11 @@ export function readStoryHealing(
     String.raw`(?:^[^.!?]*|[.!?] (?:(?:no|then|and|also),? )*)\b(?:on|upon) (?:${anyOf(others)})(?![\p{L}'’])`,
     'iu',
   ).test(target.rest);
-  if (hasSecond) return question;
+  if (hasSecond || THEN_A_NAME.test(target.rest) || SPEAKS_AGAIN.test(target.rest)) {
+    // "... on Bram. I use a 3rd-level slot."
+    const [later, ...more] = levelsIn(target.rest);
+    return { ...question, slotLevel: slotLevel ?? (more.length ? null : (later ?? null)) };
+  }
   if (target.targetIds === 'outside') return { kind: 'outside', spellId, slotLevel };
   return { kind: 'heal', spellId, targetIds: target.targetIds, slotLevel };
 }

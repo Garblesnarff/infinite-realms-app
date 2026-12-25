@@ -40,7 +40,6 @@ const WITH_BRAM: Record<string, string[]> = {
     'I cast Cure Wounds on Bram. Next we go to the inn.',
     'I cast Cure Wounds on Bram, then I open the door.',
     'I cast Cure Wounds on Bram while the others watch the road.',
-    'I cast Cure Wounds on Bram and wait until he wakes.',
     'I cast Cure Wounds on Bram with my hand on his chest.',
     'I cast Cure Wounds on Bram gently.',
     'I cast Cure Wounds on Bram to save him.',
@@ -140,6 +139,16 @@ const WITH_BRAM: Record<string, string[]> = {
     'I cast Cure Wounds on Bram. Then on me.',
     'I cast Cure Wounds on Bram and also on the villager.',
     'I cast Cure Wounds on Bram, or rather Marta.',
+    // The words after the target speak of the cast again.
+    'I cast Cure Wounds on Bram and wait until he wakes.',
+    'I cast Cure Wounds on Bram. Cancel that.',
+    'I cast Cure Wounds on Bram. No! Me!',
+    'I cast Cure Wounds on Bram. I use a 3rd-level slot.',
+    'I cast Mass Healing Word on everyone but Bram.',
+    'I cast Cure Wounds on Bram with a scroll.',
+    'I cast Cure Wounds on Bram as a ritual.',
+    'I cast Cure Wounds on Bram. Then Mira.',
+    'I cast Cure Wounds on Bram. Hold on.',
     // A quote beside the cast.
     'I say "Hold still" and cast Cure Wounds on Bram.',
     'I say "Hold still!" and cast Cure Wounds on Bram.',
@@ -223,9 +232,23 @@ describe('a healing spell in the words of a story (#2291)', () => {
     ['I upcast Cure Wounds on Bram to 3rd level.', 3],
     ['I cast Cure Wounds on Bram using a level 2 slot.', 2],
     ['I cast Cure Wounds on Bram, level 3, and smile.', 3],
+    ['I cast Cure Wounds on Bram at level two.', 2],
+    ['I cast Cure Wounds on Bram L2.', 2],
+    ['I cast Cure Wounds lvl 2 on Bram.', 2],
     ['I cast Cure Wounds on Bram.', null],
   ])('%s: the slot level is %p', (words, slotLevel) => {
     expect(readStoryHealing(words, [ADDA, BRAM])).toMatchObject({ targetIds: ['bram'], slotLevel });
+  });
+
+  it.each([
+    ['I cast Cure Wounds on the fighter at level two.', 2],
+    ['I cast Cure Wounds on the fighter with an L2 slot.', 2],
+    ['I cast Cure Wounds lvl 2 on the fighter.', 2],
+    ['I cast an L2 Cure Wounds on Bram.', 2],
+    ['I cast Cure Wounds on Bram. I use a 3rd-level slot.', 3],
+    ['I cast Cure Wounds on a lone wolf.', null],
+  ])('%s: the question keeps the level %p', (words, slotLevel) => {
+    expect(readStoryHealing(words, [ADDA, BRAM])).toMatchObject({ kind: 'question', slotLevel });
   });
 
   it.each([
