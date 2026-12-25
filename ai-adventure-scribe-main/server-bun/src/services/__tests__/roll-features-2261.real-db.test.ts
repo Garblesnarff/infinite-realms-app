@@ -3,7 +3,7 @@
  * combat routes (#2261, 2014 SRD 5.1). The heroes, the foe and the board are rows in a real
  * Postgres. A seed fixes the dice, so one seed with and without a feature is the same first d20.
  */
-import { afterAll, beforeAll, beforeEach, expect, mock, test } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { Elysia } from 'elysia';
 
@@ -50,9 +50,7 @@ const { actionRoutes } = await importWithRealDb(() => import('../../routes/v1/co
 const { CombatEncounterService } = await importWithRealDb(
   () => import('../combat/combat-encounter-service.js'),
 );
-const { heroSaveFeatures } = await importWithRealDb(
-  () => import('../combat/hero-save-features.js'),
-);
+const { heroSave } = await importWithRealDb(() => import('../combat/hero-save.js'));
 const { runBossMoveWindow } = await importWithRealDb(() => import('../combat/boss-move-window.js'));
 const { startConcentration, checkConcentrationOnDamage } = await importWithRealDb(
   () => import('../combat/concentration-service.js'),
@@ -70,7 +68,12 @@ interface Sheet {
   class?: string;
   level?: number;
   classLevels?: Array<{ className: string; level: number }>;
+  strength?: number;
+  dexterity?: number;
+  constitution?: number;
   charisma?: number;
+  /** `saving_throw_proficiencies`. A premade hero has none stored. */
+  saves?: string;
   skills?: string;
   expertise?: string;
 }
@@ -193,13 +196,19 @@ describeWithDb('class features inside a roll (#2261)', () => {
         class: input.class ?? 'Fighter',
         level: input.level ?? 1,
         classLevels: input.classLevels ?? null,
+        savingThrowProficiencies: input.saves ?? null,
         skillProficiencies: input.skills ?? null,
         expertiseProficiencies: input.expertise ?? null,
       })
       .where(eq(characters.id, characterId));
     await db
       .update(characterStats)
-      .set({ charisma: input.charisma ?? 10 })
+      .set({
+        strength: input.strength ?? 10,
+        dexterity: input.dexterity ?? 10,
+        constitution: input.constitution ?? 10,
+        charisma: input.charisma ?? 10,
+      })
       .where(eq(characterStats.characterId, characterId));
   }
 
@@ -371,26 +380,22 @@ describeWithDb('class features inside a roll (#2261)', () => {
   test('Danger Sense is for Dexterity only', async () => {
     // No castable spell has another save yet, so this asks the owner of the rule.
     await sheet('hero', { class: 'Barbarian', level: 5 });
-    const features = (ability: string) => heroSaveFeatures(encounterId, seats.hero, ability);
+    const features = (ability: string) =>
+      heroSave(characterIds[0], ability, { encounterId, participantId: seats.hero });
     for (const ability of ['dex', 'dexterity']) {
       expect(await features(ability)).toMatchObject({ advantage: true });
     }
     for (const ability of ['str', 'con', 'int', 'wis', 'cha', 'constitution']) {
-      expect(await features(ability)).toEqual({ bonus: 0, advantage: false });
+      expect(await features(ability)).toMatchObject({ auraBonus: 0, advantage: false });
     }
   });
 
-  test('a Boss Move save gets both, and its line says why', async () => {
-    const window = async (): Promise<string> => {
-      await db.delete(combatBossState).where(eq(combatBossState.encounterId, encounterId));
-      setRngSeed(5);
-      const { lines } = await runBossMoveWindow({
-        encounterId,
-        userId,
-        state: { encounter: { id: encounterId, sessionId, currentRound: 1 } } as never,
-      });
-      return lines.join(' ');
-    };
+  /** The Boss Move line for a hero with this sheet. The window strikes either hero, so both get it. */
+  async function bossMove(
+    input: Sheet,
+    effect: { kind: 'burst' | 'frighten'; ability: string } = { kind: 'burst', ability: 'dex' },
+  ): Promise<string> {
+    for (const who of ['hero', 'ally'] as const) await sheet(who, input);
     await db
       .update(combatParticipants)
       .set({
@@ -398,7 +403,7 @@ describeWithDb('class features inside a roll (#2261)', () => {
           {
             slot: 'Opener',
             name: 'Ash Burst',
-            effect: { kind: 'burst', ability: 'dex' },
+            effect,
             tell: 'Ash swirls.',
             telegraph: null,
             counterplay: 'none',
@@ -411,29 +416,83 @@ describeWithDb('class features inside a roll (#2261)', () => {
         },
       })
       .where(eq(combatParticipants.id, seats.foe));
-    const plain = await window();
-    // The window strikes either hero, so both get the features.
-    for (const who of ['hero', 'ally'] as const) {
-      await sheet(who, {
-        class: 'Paladin',
-        level: 8,
-        charisma: 16,
-        classLevels: [
-          { className: 'Paladin', level: 6 },
-          { className: 'Barbarian', level: 2 },
-        ],
+    try {
+      await db.delete(combatBossState).where(eq(combatBossState.encounterId, encounterId));
+      setRngSeed(5);
+      const { lines } = await runBossMoveWindow({
+        encounterId,
+        userId,
+        state: { encounter: { id: encounterId, sessionId, currentRound: 1 } } as never,
       });
+      return lines.join(' ');
+    } finally {
+      await db.delete(combatBossState).where(eq(combatBossState.encounterId, encounterId));
+      await db
+        .update(combatParticipants)
+        .set({ bossMoves: null, monsterAttack: null })
+        .where(eq(combatParticipants.id, seats.foe));
     }
-    const featured = await window();
-    await db.delete(combatBossState).where(eq(combatBossState.encounterId, encounterId));
-    await db
-      .update(combatParticipants)
-      .set({ bossMoves: null, monsterAttack: null })
-      .where(eq(combatParticipants.id, seats.foe));
-    expect(plain).toMatch(/(Bram|Sera) (saves|fails), takes \d+ fire$/);
-    expect(featured).toMatch(
-      /(Bram|Sera) (saves|fails), takes \d+ fire \(\+3 Aura of Protection; advantage: Danger Sense\)$/,
+  }
+
+  test('a Boss Move save gets both features, and its line says why', async () => {
+    const line = await bossMove({
+      class: 'Paladin',
+      level: 8,
+      charisma: 16,
+      classLevels: [
+        { className: 'Paladin', level: 6 },
+        { className: 'Barbarian', level: 2 },
+      ],
+    });
+    expect(line).toMatch(
+      /\(DEX save \d+ \+ 3 = \d+; \+3 Aura of Protection; advantage: Danger Sense\)$/,
     );
+  });
+
+  // #2281: one hero, one save bonus, on every path that rolls a save for him.
+  const saver = (extra: Sheet): Sheet => ({
+    level: 5,
+    dexterity: 16,
+    constitution: 14,
+    ...extra,
+  });
+  test.each<[string, Sheet, number, number]>([
+    ['a Rogue with nothing stored', saver({ class: 'Rogue' }), 6, 2],
+    ['a Fighter with nothing stored', saver({ class: 'Fighter' }), 3, 5],
+    ['a stored list', saver({ class: 'Wizard', saves: 'dexterity, constitution' }), 6, 5],
+    ['a stored list wins over the class', saver({ class: 'Rogue', saves: 'Wisdom' }), 3, 2],
+    ['short names', saver({ class: 'Wizard', saves: 'DEX' }), 6, 2],
+    ['a weak hero', saver({ class: 'Cleric', dexterity: 7, constitution: 8 }), -2, -1],
+    ['a Paladin 6 with his aura', saver({ class: 'Paladin', level: 6, charisma: 16 }), 6, 5],
+  ])('%s: spell, Boss Move and concentration add the whole bonus', async (_n, input, dex, con) => {
+    const bare = (await save(7)).saveRoll;
+    await sheet('hero', input);
+    expect((await save(7)).saveRoll).toBe(bare + dex);
+
+    await startConcentration(characterIds[0], { name: 'Bless', id: 'bless' });
+    const held = await checkConcentrationOnDamage(characterIds[0], 5, { rollD20Fn: () => 9 });
+    expect(held).toMatchObject({ total: 9 + con, success: 9 + con >= 10 });
+
+    for (const [ability, bonus] of [
+      ['dex', dex],
+      ['con', con],
+    ] as const) {
+      const line = await bossMove(input, { kind: 'burst', ability });
+      const [, saved, name, d20, sign, added, total] =
+        /(saves|fails), takes \d+ fire \((\w+) save (\d+) ([+-]) (\d+) = (-?\d+)[);]/.exec(line)!;
+      expect(name).toBe(ability.toUpperCase());
+      expect(Number(`${sign}${added}`)).toBe(bonus);
+      expect(Number(total)).toBe(Number(d20) + bonus);
+      expect(saved).toBe(Number(total) >= 12 ? 'saves' : 'fails');
+    }
+  });
+
+  test('a Boss Move that frightens shows the sum', async () => {
+    const line = await bossMove(
+      { class: 'Wizard', level: 5 },
+      { kind: 'frighten', ability: 'wis' },
+    );
+    expect(line).toMatch(/(resists|is frightened) \(WIS save \d+ \+ 3 = \d+\)$/);
   });
 
   test.each<[string, Sheet, number]>([
@@ -535,6 +594,8 @@ describeWithDb('class features inside a roll (#2261)', () => {
       await startConcentration(characterIds[0], { name: 'Bless', id: 'bless' });
       return checkConcentrationOnDamage(characterIds[0], 5, { rollD20Fn: () => 8 });
     };
+    // A Rogue: his class gives no proficiency in Constitution saves.
+    await sheet('hero', { class: 'Rogue' });
     expect(await roll()).toMatchObject({ total: 8, success: false });
     await sheet('hero', { class: 'Paladin', level: 6, charisma: 16 });
     expect(await roll()).toMatchObject({ total: 11, success: true, auraBonus: 3 });
@@ -629,6 +690,34 @@ describeWithDb('class features inside a roll (#2261)', () => {
     });
     expect(result.actorRoll).toMatchObject({ d20: 10, modifier, total: 10 + modifier });
     expect(result.engineLine).toContain(`${10 + modifier} (nat 10+${modifier})${why} vs `);
+  });
+
+  test.each<[string, Sheet, string, number]>([
+    ['no proficiency', { strength: 14 }, 'Athletics', 2],
+    ['Athletics', { strength: 14, skills: 'athletics' }, 'Athletics', 4],
+    [
+      'Acrobatics beats a stronger arm',
+      { strength: 14, dexterity: 12, skills: 'Acrobatics' },
+      'Acrobatics',
+      3,
+    ],
+    [
+      'Expertise',
+      { class: 'Rogue', skills: 'acrobatics', expertise: 'acrobatics' },
+      'Acrobatics',
+      4,
+    ],
+    ['Bard 2', bard(2), 'Athletics', 1],
+  ])('a hero who defends against a shove, %s (#2281)', async (_name, input, skill, modifier) => {
+    await sheet('ally', input);
+    // The check service rolls the target's die with Math.random: 0.5 is an 11.
+    const random = spyOn(Math, 'random').mockReturnValue(0.5);
+    const result = await check('shove', {
+      targetId: seats.ally,
+      shoveOutcome: 'prone',
+    }).finally(() => random.mockRestore());
+    expect(result.opposedBy).toBe(11 + modifier);
+    expect(result.engineLine).toContain(` vs ${skill} ${11 + modifier}`);
   });
 
   test.each([

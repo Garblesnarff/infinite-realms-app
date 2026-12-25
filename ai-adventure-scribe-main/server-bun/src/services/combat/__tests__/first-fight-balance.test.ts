@@ -81,4 +81,33 @@ describe('first-fight balance simulation (#2083)', () => {
     expect(one.winShare).toBeGreaterThan(three.winShare);
     expect(one.winShare + one.dropShare).toBe(1);
   });
+
+  it('plays authored Boss Moves, and better saves win more fights (#2281)', () => {
+    const boss = buildCampaignMonsterIndex('campaign-2281', [
+      {
+        entityName: 'Ash Queen',
+        chunkType: 'monster',
+        content: [
+          '**Ash Queen**',
+          '**HP:** 60 **AC:** 13 **Speed:** 30ft',
+          '**Attack (Cinder Whip):** +5 to hit, reach 5 ft., 1d8+2 fire damage',
+          '**Turnabout:** Ash Storm | effect: burst dex | tell: Ash swirls. | telegraph: none | counterplay: Get out of it.',
+        ].join('\n\n'),
+      },
+    ]);
+    const foes = buildFoes({
+      index: boss,
+      declared: [{ name: 'Ash Queen', count: 1 }],
+      difficulty: 'medium',
+    });
+    expect(foes[0]!.bossMoves?.map((move) => move.effect)).toEqual([
+      { kind: 'burst', ability: 'dex' },
+    ]);
+    const share = (sheet: HeroSheet, against = foes) =>
+      simulateMany(sheet, against, 2000, 2281).winShare;
+    const bare = share(hero);
+    const never = foes.map(({ bossMoves: _moves, ...foe }) => foe);
+    expect(share(hero, never)).toBeGreaterThan(bare);
+    expect(share({ ...hero, saves: { dex: 20 } })).toBeGreaterThan(bare);
+  });
 });

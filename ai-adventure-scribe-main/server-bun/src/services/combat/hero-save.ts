@@ -1,10 +1,10 @@
 /**
- * The class features that change a hero's saving throw in a fight (#2261, 2014 SRD 5.1):
- * Aura of Protection (Paladin 6) and Danger Sense (Barbarian 2). Creatures never get them.
+ * A hero's saving throw (#2281): ability, proficiency, and the class features that need no choice,
+ * Aura of Protection (Paladin 6) and Danger Sense (Barbarian 2) (#2261, 2014 SRD 5.1).
  */
 import { and, desc, eq } from 'drizzle-orm';
 
-import { getActiveConditionNames } from './data-access.js';
+import { getActiveConditionNames, getParticipantAbilityProfile } from './data-access.js';
 import { loadActiveTacticalMap } from './tactical-map-store.js';
 import { db } from '../../../../db/client';
 import {
@@ -23,6 +23,7 @@ import {
   auraOfProtectionWords,
   dangerSenseApplies,
 } from '../../../../shared/class-roll-features';
+import { saveBonusOf } from '../../../../shared/save-bonus';
 import { getDistance } from '../../tactical/engine.js';
 
 /** Danger Sense: advantage on this participant's Dexterity save. False for a creature. */
@@ -48,10 +49,7 @@ async function hasDangerSense(participantId: string): Promise<boolean> {
  * The best Aura of Protection that covers this hero: his own, or that of a conscious Paladin of the
  * party in reach. Auras do not add up. With no board there is no distance, so only his own counts.
  */
-export async function auraOfProtectionFor(
-  encounterId: string,
-  participantId: string,
-): Promise<number> {
+async function auraOfProtectionFor(encounterId: string, participantId: string): Promise<number> {
   const heroes = await db
     .select({
       id: combatParticipants.id,
@@ -92,10 +90,13 @@ export async function auraOfProtectionFor(
   return best;
 }
 
-/** The aura for a character: in his live fight, or his own outside a fight. */
-export async function auraOfProtectionForCharacter(characterId: string): Promise<number> {
+/** The character's seat in a live fight, or undefined. */
+async function liveSeat(characterId: string): Promise<Seat | undefined> {
   const [seat] = await db
-    .select({ id: combatParticipants.id, encounterId: combatParticipants.encounterId })
+    .select({
+      participantId: combatParticipants.id,
+      encounterId: combatParticipants.encounterId,
+    })
     .from(combatParticipants)
     .innerJoin(combatEncounters, eq(combatParticipants.encounterId, combatEncounters.id))
     .where(
@@ -107,37 +108,63 @@ export async function auraOfProtectionForCharacter(characterId: string): Promise
     )
     .orderBy(desc(combatParticipants.createdAt))
     .limit(1);
-  if (seat) return auraOfProtectionFor(seat.encounterId, seat.id);
+  return seat;
+}
+
+/** Outside a fight nobody stands beside him, so only his own aura counts. */
+async function ownAura(characterId: string, charisma: number): Promise<number> {
   const [hero] = await db
     .select({
       class: characters.class,
       level: characters.level,
       classLevels: characters.classLevels,
-      charisma: characterStats.charisma,
     })
     .from(characters)
-    .leftJoin(characterStats, eq(characterStats.characterId, characters.id))
     .where(eq(characters.id, characterId))
     .limit(1);
-  return hero
-    ? auraOfProtectionBonus(classLevelOf(hero, 'Paladin'), abilityModifier(hero.charisma ?? 10))
-    : 0;
+  return hero ? auraOfProtectionBonus(classLevelOf(hero, 'Paladin'), abilityModifier(charisma)) : 0;
+}
+
+interface Seat {
+  encounterId: string;
+  participantId: string;
+}
+
+export interface HeroSave {
+  /** Everything he adds to the d20: ability, proficiency and Aura of Protection. */
+  bonus: number;
+  /** The part of `bonus` that is Aura of Protection. */
+  auraBonus: number;
+  advantage: boolean;
+  /** The class features for the save line: "+3 Aura of Protection; advantage: Danger Sense". */
+  words?: string;
 }
 
 /**
- * What this participant's class features do to one save, and the words for the save line:
- * "+3 Aura of Protection; advantage: Danger Sense".
+ * One saving throw of a hero (#2281). Every save that the engine rolls for him reads it here: a
+ * spell, an area, a Boss Move and concentration. `seat` is his place in the fight; without it the
+ * live fight is looked up.
  */
-export async function heroSaveFeatures(
-  encounterId: string,
-  participantId: string,
+export async function heroSave(
+  characterId: string,
   ability: string,
-): Promise<{ bonus: number; advantage: boolean; words?: string }> {
-  const bonus = await auraOfProtectionFor(encounterId, participantId);
-  const advantage = ability.startsWith('dex') && (await hasDangerSense(participantId));
+  seat?: Seat,
+): Promise<HeroSave> {
+  const profile = await getParticipantAbilityProfile({ characterId });
+  const place = seat ?? (await liveSeat(characterId));
+  const auraBonus = place
+    ? await auraOfProtectionFor(place.encounterId, place.participantId)
+    : await ownAura(characterId, profile.scores.cha ?? 10);
+  const advantage =
+    !!place && ability.startsWith('dex') && (await hasDangerSense(place.participantId));
   const words = [
-    ...(bonus > 0 ? [auraOfProtectionWords(bonus)] : []),
+    ...(auraBonus > 0 ? [auraOfProtectionWords(auraBonus)] : []),
     ...(advantage ? [`advantage: ${DANGER_SENSE}`] : []),
   ].join('; ');
-  return { bonus, advantage, ...(words ? { words } : {}) };
+  return {
+    bonus: saveBonusOf(profile, ability) + auraBonus,
+    auraBonus,
+    advantage,
+    ...(words ? { words } : {}),
+  };
 }
