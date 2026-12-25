@@ -5,6 +5,7 @@ import {
   burningHandsChipAoECast,
   healingChipIntent,
   magicMissileChipIntent,
+  selfSpellChipIntent,
 } from '../../../../../shared/test-fixtures/spell-chip-casts';
 import {
   TACTICAL_MAP_SESSION_ID,
@@ -226,6 +227,28 @@ describe('save, auto-hit and area spell chips commit to the engine (#1227)', () 
         { id: 'mass-healing-word', name: 'Mass Healing Word' },
         3,
       ),
+      actionId: expect.any(String),
+    });
+  });
+
+  it('commits Blur on the hero, with no die and no card (#2271)', async () => {
+    const chip = {
+      type: 'spell',
+      label: 'Cast Blur',
+      spellId: 'blur',
+      groupTargetIds: [TACTICAL_MAP_WIZARD_ID],
+      slotLevel: 2,
+    };
+    const calls = routeFetch(chip);
+
+    const { onSendText } = await press(chip);
+
+    expect(onSendText).not.toHaveBeenCalled();
+    expect(requestSpellTargetSave).not.toHaveBeenCalled();
+    const commits = calls.filter((call) => call.url.includes('/intent'));
+    expect(commits).toHaveLength(1);
+    expect(commits[0].body.intent).toEqual({
+      ...selfSpellChipIntent(TACTICAL_MAP_WIZARD_ID, { id: 'blur', name: 'Blur' }, 2),
       actionId: expect.any(String),
     });
   });

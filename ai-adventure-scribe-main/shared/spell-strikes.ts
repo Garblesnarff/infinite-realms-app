@@ -10,3 +10,7 @@ export function strikesOf<T extends { strikes?: T[]; metamagicLine?: string }>(r
       : strike,
   );
 }
+
+/** What a cast with no roll took from the turn. */
+export const castCost = (result: { bonusActionCast?: boolean }): string =>
+  `The ${result.bonusActionCast ? 'bonus action' : 'action'} is spent.`;

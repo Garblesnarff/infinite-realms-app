@@ -2,7 +2,7 @@ import { CombatEncounterService } from './combat-encounter-service.js';
 import { executeCombatIntent } from './combat-intent-service.js';
 import { getParticipantAbilityProfile } from './data-access.js';
 import { loadActiveTacticalMap, saveTacticalMap } from './tactical-map-store.js';
-import { isSelfCastSpell, resolveCatalogSpell } from '../../data/spellData.js';
+import { isSelfCastSpell, noFightReason, resolveCatalogSpell } from '../../data/spellData.js';
 import { BusinessLogicError } from '../../lib/errors.js';
 import { calculateAoECast } from '../../tactical/aoe.js';
 import { dispatchMapAction } from '../../tactical/dispatch.js';
@@ -145,7 +145,7 @@ async function prepare(sessionId: string, request: AoECastRequest, userId: strin
   if (!spell?.areaOfEffect && !selfCast) {
     if (spell && isSelfRange(spell))
       throw new AoECastRefusedError(
-        `${spell.name} is cast on yourself, and the combat engine does not resolve it — describe it to the DM instead and it will be narrated; no slot was spent`,
+        `${spell.name} is cast on yourself, and it ${noFightReason(spell)} — cast another spell or take another action; no slot was spent`,
         'self_spell_not_resolved',
       );
     throw new AoECastRefusedError(

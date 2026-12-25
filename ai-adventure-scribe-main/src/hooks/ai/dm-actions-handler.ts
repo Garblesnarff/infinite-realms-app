@@ -784,15 +784,19 @@ export async function handleDmActionsAndTransitions(
       participant.participantType === 'player' &&
       (!params.characterRecord?.id || participant.characterId === params.characterRecord.id),
   );
-  // #2271: the sheet names no target. A healing spell goes to a hurt party member, and the DM's own
-  // pick of a target is not the player's.
-  const healTargets =
-    sheetSpell?.kind === 'heal' ? hurtPartyMembers(activeEncounter?.participants ?? []) : null;
+  // #2271: the sheet names no target. A healing spell goes to a hurt party member and a self spell to
+  // the hero, and the DM's own pick of a target is not the player's.
+  const partyTargets =
+    sheetSpell?.kind === 'heal'
+      ? hurtPartyMembers(activeEncounter?.participants ?? [])
+      : sheetSpell?.kind === 'self'
+        ? [sheetCaster]
+        : null;
   const alreadyDeclared = result.combat_actions?.some(
     (action: StructuredCombatAction) =>
       isPlayerActor(action.actor_id, activeEncounter?.participants) &&
       action.action_type === 'cast_spell' &&
-      !healTargets &&
+      !partyTargets &&
       isSameSpell(action.spell_id, declaredPlayerSpell?.spellId),
   );
   if (
@@ -804,22 +808,23 @@ export async function handleDmActionsAndTransitions(
     // the area, and the batch converts the targeted shape into the area route — the same
     // conversion a DM declaration gets (#1029). Without it the sheet's Cast depended on the
     // DM declaring the spell, and an undeclared cast was refused as never declared.
-    (healTargets ||
+    (partyTargets ||
       sheetSpell.kind === 'attack' ||
       sheetSpell.singleTarget ||
       sheetSpell.areaOfEffect) &&
     !alreadyDeclared
   ) {
-    const targets: any[] = healTargets ?? standingHostiles<any>(activeEncounter.participants ?? []);
+    const targets: any[] =
+      partyTargets ?? standingHostiles<any>(activeEncounter.participants ?? []);
     // One cast of Mass Healing Word heals up to six, so nobody is asked: the lowest six are healed.
-    const healsAtOnce = healTargets
+    const healsAtOnce = partyTargets
       ? (getSpellById(sheetSpell.id, false)?.healing_targets ?? 1)
       : 1;
-    // The hero alone is hurt: nobody to ask about.
-    const onlyHealTarget =
-      healTargets?.length === 1 || healsAtOnce > 1 ? (healTargets?.[0] ?? null) : null;
-    const answer = onlyHealTarget
-      ? { confirmed: true, target: onlyHealTarget.name ?? onlyHealTarget.id }
+    // The hero alone is hurt, or the spell is the hero's own: nobody to ask about.
+    const onlyPartyTarget =
+      partyTargets?.length === 1 || healsAtOnce > 1 ? (partyTargets?.[0] ?? null) : null;
+    const answer = onlyPartyTarget
+      ? { confirmed: true, target: onlyPartyTarget.name ?? onlyPartyTarget.id }
       : targets.length
         ? await awaitPlayerInput(
             requestCombatEntryAnswer({
@@ -866,7 +871,7 @@ export async function handleDmActionsAndTransitions(
       appendLocalNotice(
         targets.length
           ? 'Cast cancelled. No spell was cast.'
-          : healTargets
+          : partyTargets
             ? 'Nobody in your party is hurt. No spell was cast.'
             : 'No target is available. Choose another action.',
       );

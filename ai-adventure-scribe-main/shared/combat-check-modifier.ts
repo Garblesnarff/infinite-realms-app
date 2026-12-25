@@ -18,6 +18,8 @@ export interface CombatCheckModifierProfile {
   /** Doubles the proficiency bonus of a skill the hero is proficient in. */
   expertiseProficiencies?: readonly string[];
   bardLevel?: number;
+  /** The hero concentrates on Pass Without Trace: +10 to Dexterity (Stealth) checks (#2271). */
+  passWithoutTrace?: boolean;
 }
 
 const skillName = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -35,10 +37,10 @@ const scoreOf = (
   return typeof score === 'number' && Number.isFinite(score) ? score : 10;
 };
 
-/** One skill's modifier, and the class feature that is part of it. */
+/** One skill's modifier, and the class feature or spell that is part of it. */
 export interface CombatCheckModifier {
   modifier: number;
-  feature?: 'Expertise' | typeof JACK_OF_ALL_TRADES;
+  feature?: string;
 }
 
 const skillModifier = (
@@ -71,8 +73,14 @@ export function combatCheckModifierDetail(
       const acrobatics = skillModifier(profile, 'dex', 'Acrobatics');
       return acrobatics.modifier > athletics.modifier ? acrobatics : athletics;
     }
-    case 'hide':
-      return skillModifier(profile, 'dex', 'Stealth');
+    case 'hide': {
+      const stealth = skillModifier(profile, 'dex', 'Stealth');
+      if (!profile.passWithoutTrace) return stealth;
+      return {
+        modifier: stealth.modifier + 10,
+        feature: [stealth.feature, 'Pass Without Trace'].filter(Boolean).join(' and '),
+      };
+    }
     case 'search':
       return skillModifier(profile, 'wis', 'Perception');
     case 'persuade':
