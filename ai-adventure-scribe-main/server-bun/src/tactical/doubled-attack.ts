@@ -20,11 +20,12 @@ const ASKS_FOR_MORE =
 /** The turn holder's line in `<turn_order>`: only a hero's attacks are the player's. */
 const PLAYER_HOLDS_TURN = /^→ .*\| role:player\s*$/m;
 
-/** The creature that holds the turn, and its participant id in the request's game state. */
+/** The creature that holds the turn, and a reader for each way the request names a creature. */
 function turnHolder(prompt: string): {
   digest: TacticalDigest;
   hero: DigestEntity;
-  participantIds: string[];
+  /** The digest slug for a slug, a name or the participant id of the game state. */
+  slugFor: (token: string) => string | undefined;
 } | null {
   const digest = parseTacticalDigest(prompt);
   const hero = digest?.activeId ? digest.entities.get(digest.activeId) : null;
@@ -36,27 +37,25 @@ function turnHolder(prompt: string): {
   } catch {
     participants = null;
   }
-  const participantIds = (Array.isArray(participants) ? participants : [])
-    .filter(
-      (entry): entry is { id: string; name: string } =>
-        typeof entry?.id === 'string' &&
-        typeof entry.name === 'string' &&
-        resolveDigestEntity(digest, entry.name)?.id === hero.id,
-    )
-    .map((entry) => entry.id);
-  return { digest, hero, participantIds };
+  const nameOf = new Map<unknown, unknown>(
+    (Array.isArray(participants) ? participants : []).map((entry) => [entry?.id, entry?.name]),
+  );
+  const slugFor = (token: string): string | undefined => {
+    const name = nameOf.get(token);
+    return resolveDigestEntity(digest, typeof name === 'string' ? name : token)?.id;
+  };
+  return { digest, hero, slugFor };
 }
 
 /** The reply with the creature on turn named by its digest slug, as every later reader expects. */
 export function withActorSlug(response: DMResponse, prompt: string): DMResponse {
   const turn = turnHolder(prompt);
   if (!turn) return response;
-  const { digest, hero, participantIds } = turn;
+  const { hero, slugFor } = turn;
   const renamed = (action: DMCombatAction): boolean =>
     typeof action?.actor_id === 'string' &&
     action.actor_id !== hero.id &&
-    (participantIds.includes(action.actor_id) ||
-      resolveDigestEntity(digest, action.actor_id)?.id === hero.id);
+    slugFor(action.actor_id) === hero.id;
   if (!response.combat_actions?.some(renamed)) return response;
   return {
     ...response,
@@ -67,7 +66,8 @@ export function withActorSlug(response: DMResponse, prompt: string): DMResponse 
 }
 
 /**
- * The hero's attacks after the first, when the player's words declare one attack at most. Empty
+ * The hero's attacks but one, when the player's words declare one attack at most. The one that stays
+ * is the first at the creature that the player named, or the first when none of them is. Empty
  * when the words may ask for more: a second strike, two named creatures, the other weapon.
  */
 export function doubledAttacks(
@@ -78,7 +78,7 @@ export function doubledAttacks(
   if (!playerInput?.trim() || !PLAYER_HOLDS_TURN.test(prompt)) return [];
   const turn = turnHolder(prompt);
   if (!turn) return [];
-  const { digest, hero } = turn;
+  const { digest, hero, slugFor } = turn;
   const attacks = (response.combat_actions ?? []).filter(
     (action) => action.actor_id === hero.id && action.action_type === 'attack',
   );
@@ -98,5 +98,11 @@ export function doubledAttacks(
   );
   // "I attack the goblins": no creature is read, and the reply aims at more than one.
   if (!named.length && targets.size > 1) return [];
-  return attacks.slice(1);
+  const atNamed = attacks.find(
+    (action) =>
+      'target_ids' in action &&
+      action.target_ids?.some((target) => named[0]?.ids.includes(slugFor(target) ?? '')),
+  );
+  const kept = atNamed ?? attacks[0];
+  return attacks.filter((action) => action !== kept);
 }

@@ -164,14 +164,29 @@ describe('one typed attack is one attack (#2236)', () => {
     );
   });
 
-  test('the model spreads one attack over two goblins: the first one stays', async () => {
+  test.each([
+    ['first', ['goblin-2', 'goblin-1'], 'goblin-2'],
+    ['second', ['goblin-1', 'goblin-2'], 'goblin-2'],
+    ['second, by its name', ['Goblin 1', 'Goblin 2'], 'Goblin 2'],
+    ['second, by its participant id', [GOBLIN_ID, `${GOBLIN_ID}1`], `${GOBLIN_ID}1`],
+  ])('two goblins, and the named one stands %s: that attack stays', async (_n, targets, kept) => {
     const actions = await send({
       typed: 'I draw my longsword and attack Goblin 2',
       foes: ['Goblin 1', 'Goblin 2'],
-      actions: [attack('marta', 'goblin-2'), attack('marta', 'goblin-1')],
+      actions: targets.map((target) => attack('marta', target)),
       attacksLeft: 1,
     });
-    expect(actions.map((action) => action.target_ids)).toEqual([['goblin-2']]);
+    expect(actions.map((action) => action.target_ids)).toEqual([[kept]]);
+  });
+
+  test('no attack is at the named goblin: the first one stays', async () => {
+    const actions = await send({
+      typed: 'I draw my longsword and attack Goblin 2',
+      foes: ['Goblin 1', 'Goblin 2', 'Goblin 3'],
+      actions: [attack('marta', 'goblin-3'), attack('marta', 'goblin-1')],
+      attacksLeft: 1,
+    });
+    expect(actions.map((action) => action.target_ids)).toEqual([['goblin-3']]);
   });
 
   test('two attack rolls for one swing are one attack', async () => {
