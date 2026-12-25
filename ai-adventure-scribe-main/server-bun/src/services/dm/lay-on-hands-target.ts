@@ -9,7 +9,8 @@ import { startsStrike } from '../../tactical/player-attack-input.js';
 import { detectDeclaredLayOnHands } from '../combat/combat-intent-gate.js';
 
 const PHRASE = /\blay\s+on\s+hands\b/i;
-const HEALING = '(?:heal|cure|restore|give|transfer)';
+/** "Give the orc a kick" is no healing, "give the orc 5 points" is. */
+const HEALING = String.raw`(?:heal|cure|restore|(?:give|transfer)(?=[^.!?;,]{0,80}(?:\b|\d)(?:points?|hp|health|healing)\b))`;
 /** What a clause starts with that tells more of the healing, and is no next action. */
 const SAME_ACTION = new RegExp(
   String.raw`^(?:an?|my|the)\b|^(?:i\s+)?${HEALING}\b|\bhands?\b`,

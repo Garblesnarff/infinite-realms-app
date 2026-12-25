@@ -87,6 +87,12 @@ describe('whom typed Lay on Hands is for', () => {
     ['I use Lay on Hands and cure the poison on Mira', 'Mira'],
     ['I use Lay on Hands on Mira and give Orc a shove', 'Mira'],
     ['I give Orc a shove and use Lay on Hands', 'Vera'],
+    // "Give" and "transfer" tell the healing only with points, hp or health beside them.
+    ['I use Lay on Hands and give the orc a kick', 'Vera'],
+    ['I use Lay on Hands and give Mira my shield', 'Vera'],
+    ['I use Lay on Hands and give Orc a kick', 'Vera'],
+    ['I use Lay on Hands and give 5hp to Mira', 'Mira'],
+    ['I use Lay on Hands and give healing to Mira', 'Mira'],
     ['I run to the orc and use Lay on Hands', 'Vera'],
     ['I kneel next to Mira and use Lay on Hands to stop the bleeding', 'Mira'],
   ] as Array<[string, string | null]>)('as on main: "%s" is for %s', (words, target) => {
@@ -117,6 +123,8 @@ describe('whom typed Lay on Hands is for', () => {
     ['I use Lay on Hands and heal Mira', 'Vera', 'Mira'],
     ['I use Lay on Hands and heal the orc', 'Vera', 'Orc'],
     ['I use Lay on Hands and give Mira 5 hit points', 'Vera', 'Mira'],
+    ['I use Lay on Hands and give my shield to Mira', 'Mira', 'Vera'],
+    ['I use Lay on Hands and transfer my torch to Mira', 'Mira', 'Vera'],
     ['I kneel beside Mira and use Lay on Hands on her', null, 'Mira'],
     ['I kneel beside Mira and use Lay on Hands to heal her', 'Vera', 'Mira'],
     // Two allies before "her", or none: the player is asked.
@@ -129,7 +137,7 @@ describe('whom typed Lay on Hands is for', () => {
     },
   );
 
-  test.each(['the dead ', 'heal ', 'Lay on Hands, ', 'on Orc, I ', 'to ', 'and heal a '])(
+  test.each(['the dead ', 'heal ', 'Lay on Hands, ', 'on Orc, I ', 'to ', 'and heal a ', 'give '])(
     'the route cap of 20,000 characters is read at once: "%s"',
     (piece) => {
       const started = performance.now();
