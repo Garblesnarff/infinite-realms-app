@@ -33,7 +33,8 @@ interface Board {
 function type(
   { dead, living, allies }: Board,
   words: string,
-  model: 'silent' | 'at the bandit' = 'silent',
+  /** The DM's own actions, each on one creature. */
+  model: 'silent' | 'at the bandit' | Array<['attack' | 'hex', string]> = 'silent',
 ) {
   const make = (id: string, name: string, x: number, type: MapEntity['type']): MapEntity => ({
     id,
@@ -90,17 +91,15 @@ function type(
       combat_actions:
         model === 'silent'
           ? []
-          : [
-              {
-                actor_id: 'esme',
-                action_type: 'attack',
-                target_ids: ['bandit'],
-                weapon_id: 'sword',
-                spell_id: null,
-                slot_level: null,
-                movement_feet: 0,
-              },
-            ],
+          : (model === 'at the bandit' ? [['attack', 'bandit']] : model).map(([what, target]) => ({
+              actor_id: 'esme',
+              action_type: what === 'hex' ? 'cast_spell' : 'attack',
+              target_ids: [target],
+              weapon_id: what === 'hex' ? null : 'sword',
+              spell_id: what === 'hex' ? 'hex' : null,
+              slot_level: what === 'hex' ? 1 : null,
+              movement_feet: 0,
+            })),
     } as unknown as DMResponse,
     prompt,
     true,
@@ -278,6 +277,9 @@ const more: Row[] = [
   'Should I attack the orc?',
   'If the orc moves, I attack the orc shaman',
   'I attack the orc to avenge the bandit',
+  'I swing my sword to avenge the bandit and hit the orc',
+  'To avenge the bandit I attack the orc',
+  'I attack the orc shaman and swear to avenge the orc',
   'I leap away from the bandit and strike the orc shaman',
   'I draw my longsword and attack the orc shaman next to the orc',
   'I tell the orc shaman to flee and attack the orc',
@@ -298,18 +300,11 @@ const answer = ({ hit, text }: ReturnType<typeof type>): string =>
 const slugOf = (name: string): string => name.toLowerCase().replaceAll(' ', '-');
 
 describe('everybody alive', () => {
-  /** Where `main` (14638026c) goes to a creature that the words do not aim at. */
-  const MAIN_IS_WRONG: Record<string, string> = {
-    'I attack the orc to avenge the bandit': 'orc',
-  };
-
-  test(`${all.length} messages: the answer of main, or a better one`, () => {
+  test(`${all.length} messages: the answer of main (14638026c)`, () => {
     expect(onMain).toHaveLength(all.length);
     const different = all.flatMap(({ who, words, model, allies }, index) => {
       const here = answer(type({ dead: [], living: who, allies }, words, model));
-      return here === (MAIN_IS_WRONG[words] ?? onMain[index])
-        ? []
-        : [{ words, model, main: onMain[index], here }];
+      return here === onMain[index] ? [] : [{ words, model, main: onMain[index], here }];
     });
     expect(different).toEqual([]);
   }, 60_000);
@@ -326,9 +321,18 @@ describe('one of the two is dead', () => {
       const { dead, living, allies, words, model } = row;
       return { ...row, ...type({ dead: [dead], living: [living], allies }, words, model) };
     });
-    // A cone has a direction and no target: the bandit stands on the same line.
-    const wrong = typed.filter(({ aim, living, hit }) =>
-      hit.some((slug) => aim !== living || (slug !== slugOf(living) && slug !== 'towards 1')),
+    // A cone has a direction and no target: the bandit stands on the same line. Where no reader takes
+    // the words for an attack, the DM's own attack on the living bandit stands, as on `main`.
+    const isTheDms = (words: string, model: Row['model']): boolean =>
+      model === 'at the bandit' && / and attack |Hex/.test(words);
+    const wrong = typed.filter(({ aim, living, words, model, hit }) =>
+      hit.some(
+        (slug) =>
+          aim !== living ||
+          (slug !== slugOf(living) &&
+            slug !== 'towards 1' &&
+            !(slug === 'bandit' && isTheDms(words, model))),
+      ),
     );
     expect(wrong).toEqual([]);
     // The living one is still struck, or healed, when a reader takes the words for that.
@@ -349,6 +353,57 @@ describe('one of the two is dead', () => {
     );
     expect(unsaid).toEqual([]);
   }, 60_000);
+});
+
+describe("the DM's own actions, with a dead goblin on the board", () => {
+  const hexAndAttack = 'I cast Hex on the orc and attack the bandit';
+  const board = { dead: ['Goblin'], living: ['Orc', 'Goblin'] };
+
+  test.each([
+    // Each living target stays as the DM declared it, as on `main`.
+    [
+      hexAndAttack,
+      [
+        ['hex', 'orc'],
+        ['attack', 'bandit'],
+      ],
+      ['orc', 'bandit'],
+    ],
+    ['I draw my sword and attack the orc', [['attack', 'bandit']], ['bandit']],
+    // Only the action on the dead one goes to the living one that the words name.
+    ['I draw my sword and attack the goblin', [['attack', 'goblin-1']], ['goblin-2']],
+    [
+      'I draw my sword and attack the goblin',
+      [
+        ['hex', 'orc'],
+        ['attack', 'goblin-1'],
+      ],
+      ['orc', 'goblin-2'],
+    ],
+    // The words name two, so they do not say which one the action on the dead was meant for.
+    [
+      hexAndAttack,
+      [
+        ['hex', 'orc'],
+        ['attack', 'goblin-1'],
+      ],
+      ['orc', 'goblin-1'],
+    ],
+    // The words mean the dead one: what is meant for it does not go to the bandit.
+    [
+      'I cast Hex on the dead goblin and attack the bandit',
+      [
+        ['hex', 'goblin-1'],
+        ['attack', 'bandit'],
+      ],
+      ['goblin-1', 'bandit'],
+    ],
+  ] as Array<[string, Array<['attack' | 'hex', string]>, string[]]>)(
+    '%s: %j',
+    (words, model, hit) => {
+      expect(type(board, words, model).hit).toEqual(hit);
+    },
+  );
 });
 
 describe('words for a dead creature with no name', () => {

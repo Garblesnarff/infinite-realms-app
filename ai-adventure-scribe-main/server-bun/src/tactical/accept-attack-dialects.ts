@@ -55,14 +55,13 @@ const actsOnCreature = (
   (action.action_type === 'attack' || action.action_type === 'cast_spell') &&
   action.target_ids.length > 0;
 
-const isAlly = (digest: TacticalDigest, id: string): boolean =>
-  !digest.dead.has(id) && !digest.entities.get(digest.activeId ?? '')?.relations.has(id);
-
 interface TypedAim {
   target: TypedTarget;
   /** The older readers take the words for an attack. */
   declared: boolean;
   isCast: boolean;
+  /** The one living creature that all the words aim at. */
+  only: string | null;
 }
 
 /** Whom the player's words aim at, on a board with a dead creature (#2253). */
@@ -74,9 +73,11 @@ function readAim(
   const { declared, source } = attackIn(playerInput, digest, heldSpells);
   // "I draw my sword and attack Dutch" is no declaration to that reader, nor is a spell with no
   // damage, but the DM can write an attack for both.
-  const clauses = declared
-    ? source.split(', ')
-    : playerAffirmedText(playerInput).split(/[,.;!?|]+|\s+(?:and|then|but)\s+/i);
+  const parts = (declared ? source : playerAffirmedText(playerInput)).split(
+    /[,.;!?|]+|\s+(?:and|then|but)\s+/i,
+  );
+  // "I attack Dutch and the orc" is one attack on two, "I kick Dutch and hit the orc" is two.
+  const clauses = declared ? [...source.split(', '), ...parts] : parts;
   const aims = [...new Set(clauses)].flatMap((clause) => {
     const spell = findPlayerCombatSpellInText(clause, heldSpells)?.name;
     const isCast = !!spell || /^\s*(?:i(?:'ll)?\s+)?cast\b/i.test(clause);
@@ -89,8 +90,14 @@ function readAim(
     return target ? [{ target, isCast }] : [];
   });
   // "I attack Dutch, then I attack the orc": the living one is still attacked.
-  const aim = aims.find(({ target }) => 'living' in target) ?? aims[0];
-  return aim ? { ...aim, declared } : null;
+  // A declared spell is the one action that is made, so then only its own target counts.
+  const casts = declared ? aims.filter(({ isCast }) => isCast) : [];
+  const read = casts.length ? casts : aims;
+  const aim = read.find(({ target }) => 'living' in target) ?? read[0];
+  const named = aims.flatMap(({ target }) => ('living' in target ? target.living : [[]]));
+  const id = named[0]?.[0];
+  const only = id && named.every((ids) => ids.length === 1 && ids[0] === id) ? id : null;
+  return aim ? { ...aim, declared, only } : null;
 }
 
 export function acceptWhateverWasEmitted(
@@ -100,21 +107,20 @@ export function acceptWhateverWasEmitted(
   playerMessage?: string,
   heldSpells: readonly string[] = [],
 ): AcceptedResponse {
-  // "I attack him to avenge Dutch": the avenged is not the one attacked (#2253).
-  const playerInput =
-    playerMessage && endOfMessage(playerMessage).replace(/\bto avenge\b[^,.;!?|]*/gi, '');
+  const playerInput = playerMessage && endOfMessage(playerMessage);
   const digest = combatActive && playerInput ? parseTacticalDigest(prompt) : null;
   const aim = playerInput && digest?.dead.size ? readAim(digest, playerInput, heldSpells) : null;
   const aimedAt = aim ? ('living' in aim.target ? aim.target.living : []) : undefined;
-  // The attack that the DM wrote goes to the one creature that the words name.
-  const only = !aim?.declared && aimedAt?.length === 1 && aimedAt[0]!.length === 1 && aimedAt[0]!;
+  // An action of the DM on a dead creature goes to the one living creature that the words name.
+  // Each other action stays as the DM declared it.
+  const only = !aim?.declared && aim?.only;
   const parsed =
     only && digest
       ? {
           ...emitted,
           combat_actions: emitted.combat_actions.map((action) =>
-            actsOnCreature(action, digest) && action.target_ids.every((id) => !isAlly(digest, id))
-              ? { ...action, target_ids: only }
+            actsOnCreature(action, digest) && action.target_ids.every((id) => digest.dead.has(id))
+              ? { ...action, target_ids: [only] }
               : action,
           ),
         }
