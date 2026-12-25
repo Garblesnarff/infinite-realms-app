@@ -445,7 +445,7 @@ describeWithDb('class features inside a roll (#2261)', () => {
       ],
     });
     expect(line).toMatch(
-      /\(DEX save \d+ \+ 3 = \d+ vs DC 12; \+3 Aura of Protection; advantage: Danger Sense\)$/,
+      /\(DEX save \d+ \+ 3 = \d+; \+3 Aura of Protection; advantage: Danger Sense\)$/,
     );
   });
 
@@ -478,28 +478,21 @@ describeWithDb('class features inside a roll (#2261)', () => {
       ['con', con],
     ] as const) {
       const line = await bossMove(input, { kind: 'burst', ability });
-      const [, saved, name, d20, sign, added, total, dc] =
-        /(saves|fails), takes \d+ fire \((\w+) save (\d+) ([+-]) (\d+) = (-?\d+) vs DC (\d+)/.exec(
-          line,
-        )!;
+      const [, saved, name, d20, sign, added, total] =
+        /(saves|fails), takes \d+ fire \((\w+) save (\d+) ([+-]) (\d+) = (-?\d+)[);]/.exec(line)!;
       expect(name).toBe(ability.toUpperCase());
       expect(Number(`${sign}${added}`)).toBe(bonus);
       expect(Number(total)).toBe(Number(d20) + bonus);
-      expect(saved).toBe(Number(total) >= Number(dc) ? 'saves' : 'fails');
+      expect(saved).toBe(Number(total) >= 12 ? 'saves' : 'fails');
     }
   });
 
-  test('a Boss Move that frightens shows the sum, and no DC when target numbers are off', async () => {
-    const effect = { kind: 'frighten', ability: 'wis' } as const;
-    const line = await bossMove({ class: 'Wizard', level: 5 }, effect);
-    expect(line).toMatch(/(resists|is frightened) \(WIS save \d+ \+ 3 = \d+ vs DC 12\)$/);
-    await db
-      .update(campaigns)
-      .set({ rulesConfig: { show_target_numbers: false } })
-      .where(eq(campaigns.id, campaignId));
-    const hidden = await bossMove({ class: 'Wizard', level: 5 }, effect);
-    await db.update(campaigns).set({ rulesConfig: null }).where(eq(campaigns.id, campaignId));
-    expect(hidden).toMatch(/\(WIS save \d+ \+ 3 = \d+\)$/);
+  test('a Boss Move that frightens shows the sum', async () => {
+    const line = await bossMove(
+      { class: 'Wizard', level: 5 },
+      { kind: 'frighten', ability: 'wis' },
+    );
+    expect(line).toMatch(/(resists|is frightened) \(WIS save \d+ \+ 3 = \d+\)$/);
   });
 
   test.each<[string, Sheet, number]>([

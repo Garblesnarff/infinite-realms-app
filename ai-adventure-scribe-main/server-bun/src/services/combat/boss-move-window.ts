@@ -23,7 +23,6 @@ import { rollCombatSavingThrow } from './combat-saving-throw.js';
 import { getActiveConditionNames } from './data-access.js';
 import { heroSave } from './hero-save.js';
 import { writeEngineLineRow, type NpcEngineRow } from './npc-engine-row.js';
-import { showTargetNumbersForSession } from './session-target-numbers.js';
 import { db } from '../../../../db/client';
 import {
   combatBossState,
@@ -32,7 +31,6 @@ import {
   combatParticipants,
   conditionsLibrary,
 } from '../../../../db/schema/index';
-import { hideCheckTargetNumbers } from '../../../../shared/show-target-numbers.js';
 import { rollD20 } from '../../lib/dice.js';
 import { logger } from '../../lib/logger.js';
 
@@ -74,16 +72,13 @@ const attackOf = (participant: Row['participant']): MonsterAttack | undefined =>
   return profile?.attacks?.[0];
 };
 
-/** "(DEX save 12 + 7 = 19 vs DC 15; +3 Aura of Protection)": the whole sum of the hero's save. */
-function saveWords(save: {
-  ability: string;
-  roll: number;
-  bonus: number;
-  dc: number;
-  words?: string;
-}): string {
+/**
+ * "(DEX save 12 + 7 = 19; +3 Aura of Protection)": the whole sum of the hero's save. No DC: this line
+ * has no card, so the surfaces that hide target numbers would show it.
+ */
+function saveWords(save: { ability: string; roll: number; bonus: number; words?: string }): string {
   const sum = `${save.roll} ${save.bonus < 0 ? '-' : '+'} ${Math.abs(save.bonus)}`;
-  return `(${save.ability.toUpperCase()} save ${sum} = ${save.roll + save.bonus} vs DC ${save.dc}${save.words ? `; ${save.words}` : ''})`;
+  return `(${save.ability.toUpperCase()} save ${sum} = ${save.roll + save.bonus}${save.words ? `; ${save.words}` : ''})`;
 }
 
 /** One Boss Move against the hero. Returns the combat-log line for it. */
@@ -133,7 +128,7 @@ async function fireMove(params: {
   const first = await rollSave();
   const roll = defyArmed ? await rollSave() : first;
   const saved = roll + save.bonus >= dc;
-  const why = saveWords({ ...save, ability: effect.ability, roll, dc });
+  const why = saveWords({ ...save, ability: effect.ability, roll });
 
   if (effect.kind === 'burst') {
     if (!attack) return { line: `${header} — no attack to base damage on`, defySpent: false };
@@ -347,9 +342,7 @@ export async function runBossMoveWindow(params: {
           ),
         );
     }
-    line = (await showTargetNumbersForSession(state.encounter.sessionId))
-      ? fired.line
-      : hideCheckTargetNumbers(fired.line);
+    line = fired.line;
   }
   lines.push(line);
   engineRows.push(
