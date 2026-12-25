@@ -76,11 +76,6 @@ import {
 } from './healing-spell.js';
 import { healthConditionForCombat } from './health-condition.js';
 import { appliesHexRider, hexRiderDice } from './hex-rider.js';
-import {
-  clearNextAttackMarks,
-  readNextAttackMarks,
-  type NextAttackMarks,
-} from './next-attack-store.js';
 import { autoCritReason, checkHit, checkAutoCrit } from './hit-check.js';
 import {
   distantReachFeet,
@@ -88,6 +83,11 @@ import {
   metamagicLine,
   metamagicRefusal,
 } from './metamagic-cast.js';
+import {
+  clearNextAttackMarks,
+  readNextAttackMarks,
+  type NextAttackMarks,
+} from './next-attack-store.js';
 import { markPlayerDamageProvocation } from './npc-provocation.js';
 import { resolveParticipantArmorClass } from './participant-armor-class.js';
 import { recklessAttackRefusal } from './reckless-attack-rules.js';
