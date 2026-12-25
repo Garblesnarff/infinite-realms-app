@@ -776,6 +776,30 @@ body.ir-table-look .ir-table-menu-row {
   }
 }
 
+/* #2337: a small phone with its keyboard open leaves 400 to 450 px. Send stands on the text line, the
+   text box is two lines at most and scrolls inside, and the attach, emoji and dice buttons step
+   aside. The story gives up its floor before Send does. */
+@media (max-width: 698.98px) and (max-height: 480px) {
+  body.ir-table-look .ir-ts-composer-row {
+    flex-wrap: nowrap;
+  }
+  body.ir-table-look .ir-ts-composer-row > div:first-child {
+    display: none;
+  }
+  body.ir-table-look .ir-ts-composer-row > div:nth-child(2) {
+    flex-basis: 0;
+  }
+  body.ir-table-look .ir-app .ir-ts-composer-row textarea {
+    max-height: 3rem;
+  }
+  body.ir-table-look [data-testid='story-box'] {
+    min-height: 3rem;
+  }
+  body.ir-table-look:has(.chat-composer [role='alert']) [data-testid='story-box'] {
+    min-height: 0;
+  }
+}
+
 /* #2137: on a phone the fight board, the region map and the side panel (Journal, Memory, sheet)
    open inside the story box, so they got only the height that the fixed rows leave: 150 to 250 px.
    While one of them is open the DM screen panels, the character card and the tiles row step aside.
