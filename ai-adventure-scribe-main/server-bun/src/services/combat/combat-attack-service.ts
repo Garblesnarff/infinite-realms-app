@@ -66,6 +66,7 @@ import {
   healingObstacle,
   healingRefusal,
   missingHitPoints,
+  lifeClericLevel,
   rollHealingSpell,
 } from './healing-spell.js';
 import { healthConditionForCombat } from './health-condition.js';
@@ -106,6 +107,7 @@ import { loadActiveTacticalMap } from './tactical-map-store.js';
 import { UNARMED_STRIKE } from './weapon-catalog.js';
 import { abilityModifier } from '../../../../shared/ability-modifier';
 import { POTENT_CANTRIP, hasPotentCantrip } from '../../../../shared/class-damage-features';
+import { BLESSED_HEALER, blessedHealerHitPoints } from '../../../../shared/class-healing-features';
 import {
   greatWeaponFightingApplies,
   rerollGreatWeaponFace,
@@ -2207,7 +2209,12 @@ export class CombatAttackService {
         }
 
         if (isPlayerCombatHealingSpell(spell)) {
-          const roll = rollHealingSpell(spell, effectiveSlotLevel, spellModifier);
+          const roll = rollHealingSpell(
+            spell,
+            effectiveSlotLevel,
+            spellModifier,
+            await lifeClericLevel(casterData.participant.characterId),
+          );
           const hpResult = await CombatHPService.healDamage(
             targetId,
             encounterId,
@@ -2233,7 +2240,9 @@ export class CombatAttackService {
             healing: {
               dice: roll.dice,
               modifier: roll.modifier,
-              rolled: roll.total,
+              rolled: roll.total - roll.disciple,
+              ...(roll.disciple ? { disciple: roll.disciple } : {}),
+              ...(roll.supreme ? { supreme: true } : {}),
               restored: hpResult.healingApplied,
               ...(hpResult.wasRevived ? { woke: true } : {}),
             },
@@ -2825,6 +2834,37 @@ export class CombatAttackService {
             : '',
           rerolledDice: empoweredDice.rerolled,
         });
+      }
+      if (isPlayerCombatHealingSpell(spell)) {
+        const blessed = blessedHealerHitPoints(
+          await lifeClericLevel(casterData.participant.characterId),
+          effectiveSlotLevel,
+        );
+        const other = results.find(
+          ({ healing }, index) =>
+            targetIds[index] !== casterId &&
+            healing &&
+            'restored' in healing &&
+            healing.restored > 0,
+        );
+        if (blessed && other?.healing && 'restored' in other.healing) {
+          const own = await CombatHPService.healDamage(
+            casterId,
+            encounterId,
+            blessed,
+            BLESSED_HEALER,
+            userId,
+          );
+          if (own.healingApplied > 0) {
+            other.healing.blessedHealer = {
+              name: casterData.participant.name,
+              restored: own.healingApplied,
+              newHp: own.newCurrentHp,
+            };
+            const ownResult = results[targetIds.indexOf(casterId)];
+            if (ownResult) ownResult.targetNewHp = own.newCurrentHp;
+          }
+        }
       }
 
       return { results };

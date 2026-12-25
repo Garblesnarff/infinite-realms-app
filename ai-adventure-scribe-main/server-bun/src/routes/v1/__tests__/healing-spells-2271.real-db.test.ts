@@ -13,6 +13,7 @@ import {
   characters,
   characterSpellSlots,
   characterStats,
+  characterSubclasses,
   combatEncounters,
   combatParticipants,
   combatParticipantStatus,
@@ -362,6 +363,134 @@ describeWithDb('healing spells in a fight (#2271)', () => {
       healing: { restored: 1 },
     });
     expect((await statusOf(addaId)).currentHp).toBe(100);
+  });
+
+  // #2261: the Life cleric (SRD 5.1). The levels are Cleric levels, not hero levels.
+  const makeCleric = async (
+    clericLevel: number,
+    { domain = 'Life Domain', fighterLevel = 0 }: { domain?: string; fighterLevel?: number } = {},
+  ) => {
+    await db
+      .update(characters)
+      .set({
+        level: clericLevel + fighterLevel,
+        classLevels: fighterLevel
+          ? [
+              { className: 'Cleric', level: clericLevel },
+              { className: 'Fighter', level: fighterLevel },
+            ]
+          : null,
+      })
+      .where(eq(characters.id, fight.addaSheet));
+    await db.insert(characterSubclasses).values({
+      characterId: fight.addaSheet,
+      className: 'Cleric',
+      subclassName: domain,
+      chosenAtLevel: 1,
+    });
+  };
+
+  test.each([
+    { spell: CURE, slot: 1, extra: 3 },
+    { spell: CURE, slot: 2, extra: 4 },
+    { spell: WORD, slot: 5, extra: 7 },
+    { spell: MASS, slot: 3, extra: 5 },
+  ])(
+    'Disciple of Life: $spell.name with a level $slot slot gives each creature $extra more',
+    async ({ spell, slot, extra }) => {
+      const { addaId, bramId } = fight;
+      await makeCleric(1);
+      const targets = spell === MASS ? [addaId, bramId] : [bramId];
+      const answer = await cast(healingChipIntent(addaId, targets, spell, slot));
+      expect(answer.status, JSON.stringify(answer.json)).toBe(200);
+      const outcomes = answer.json.result.results as Json[];
+      expect(outcomes).toHaveLength(targets.length);
+      for (const [index, targetId] of targets.entries()) {
+        const { healing, targetNewHp } = outcomes[index];
+        expect(healing.disciple).toBe(extra);
+        expect(healing.restored).toBe(healing.rolled + extra);
+        expect(healing.blessedHealer).toBeUndefined();
+        expect((await statusOf(targetId)).currentHp).toBe(10 + healing.rolled + extra);
+        expect(targetNewHp).toBe(10 + healing.rolled + extra);
+      }
+      expect((await pendingFacts()).join('\n')).toContain(` (+${extra} Disciple of Life)`);
+    },
+  );
+
+  test('a Cleric of another domain gets no Disciple of Life', async () => {
+    const { addaId, bramId } = fight;
+    await makeCleric(9, { domain: 'War Domain' });
+    const [{ healing }] = (await cast(healingChipIntent(addaId, [bramId]))).json.result.results;
+    expect(healing).not.toHaveProperty('disciple');
+    expect(healing.restored).toBe(healing.rolled);
+  });
+
+  test('Blessed Healer: the cleric regains 2 + the slot level once, and the line says so', async () => {
+    const { addaId, bramId, addaSheet } = fight;
+    await makeCleric(6);
+    const answer = await cast(healingChipIntent(addaId, [bramId], CURE, 2));
+    const [{ healing }] = answer.json.result.results as Json[];
+    expect(healing.blessedHealer).toEqual({ name: 'Adda', restored: 4, newHp: 14 });
+    expect((await statusOf(addaId)).currentHp).toBe(14);
+    expect(await sheetHpOf(addaSheet)).toBe(14);
+    const words = `(+4 Disciple of Life) and is now at ${10 + healing.restored} HP. Adda regains 4 hit points (Blessed Healer) and is now at 14 HP.`;
+    const [part] = formatCombatEngineParts(
+      { actor_id: addaId, action_type: 'cast_spell', target_ids: [bramId] },
+      answer.json.result,
+      [
+        { id: addaId, name: 'Adda', participantType: 'player' },
+        { id: bramId, name: 'Bram Stone', participantType: 'player' },
+      ],
+    );
+    expect(part.line).toContain(words);
+    expect((await pendingFacts()).join('\n')).toContain(words);
+  });
+
+  test('Blessed Healer counts one time for Mass Healing Word on both of them', async () => {
+    const { addaId, bramId } = fight;
+    await makeCleric(6);
+    const answer = await cast(healingChipIntent(addaId, [addaId, bramId], MASS, 3));
+    const [own, other] = answer.json.result.results as Json[];
+    expect(own.healing.blessedHealer).toBeUndefined();
+    expect(other.healing.blessedHealer.restored).toBe(5);
+    const now = 10 + own.healing.restored + 5;
+    expect(own.targetNewHp).toBe(now);
+    expect((await statusOf(addaId)).currentHp).toBe(now);
+  });
+
+  test.each([
+    { name: 'Cleric 5', level: 5, self: false, hp: 10 },
+    { name: 'Cleric 5 / Fighter 4', level: 5, fighterLevel: 4, self: false, hp: 10 },
+    { name: 'a spell on the cleric alone', level: 6, self: true, hp: 10 },
+    { name: 'a cleric at full health', level: 6, self: false, hp: 100 },
+  ])('no Blessed Healer: $name', async ({ level, fighterLevel, self, hp }) => {
+    const { addaId, bramId } = fight;
+    await makeCleric(level, { fighterLevel });
+    await setStatus(addaId, { currentHp: hp });
+    const answer = await cast(healingChipIntent(addaId, [self ? addaId : bramId]));
+    const [{ healing }] = answer.json.result.results as Json[];
+    expect(healing.disciple).toBe(3);
+    expect(healing.blessedHealer).toBeUndefined();
+    expect((await statusOf(addaId)).currentHp).toBe(self ? hp + healing.restored : hp);
+  });
+
+  test('Supreme Healing: the dice are at their highest at Cleric 17, and not at 16', async () => {
+    const { addaId, bramId } = fight;
+    await makeCleric(17);
+    const answer = await cast(healingChipIntent(addaId, [bramId], CURE, 5));
+    expect(answer.json.result.results[0].healing).toMatchObject({
+      dice: '5d8',
+      rolled: 43,
+      disciple: 7,
+      restored: 50,
+      supreme: true,
+    });
+    expect((await pendingFacts()).join('\n')).toContain('(5d8 + 3 = 43, Supreme Healing)');
+    await seedFight();
+    await makeCleric(16);
+    const [{ healing }] = (await cast(healingChipIntent(fight.addaId, [fight.bramId]))).json.result
+      .results;
+    expect(healing.supreme).toBeUndefined();
   });
 
   test('a dying companion wakes and the death saves end', async () => {
