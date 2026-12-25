@@ -28,7 +28,11 @@ vi.mock('@/services/user-data-api', () => ({
 }));
 
 vi.mock('@/features/campaign/hooks/use-campaigns-list', () => ({
-  useCampaignsList: () => ({ data: [], isLoading: false, isError: false }),
+  useCampaignsList: () => ({
+    data: [{ id: 'c1', name: 'The Eternal Feast', status: 'active' }],
+    isLoading: false,
+    isError: false,
+  }),
 }));
 
 /** Shape mirrors what userDataApi.listCharacters returns (Supabase rows). */

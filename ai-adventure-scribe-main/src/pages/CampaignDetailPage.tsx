@@ -47,6 +47,7 @@ import { HeroFan } from '@/features/campaigns/table/HeroFan';
 import { HeroNameField } from '@/features/campaigns/table/HeroNameField';
 import { tableImageUrl } from '@/features/campaigns/table/image-url';
 import { useTableLookActive } from '@/features/campaigns/table/useTableLookActive';
+import { HeroChoice } from '@/features/own-hero/HeroChoice';
 import { useStarterCampaign } from '@/hooks/use-starter-campaigns';
 import { useStarterCharacterTemplates } from '@/hooks/use-starter-character-templates';
 import logger from '@/lib/logger';
@@ -901,32 +902,34 @@ const CampaignDetailPage: React.FC = () => {
                   </Button>
                 </div>
               )}
-              {tableLook ? (
-                <HeroFan
-                  vitals={templateVitals}
-                  templates={templates}
-                  disabled={startingTemplate !== null}
-                  signedIn={Boolean(user)}
-                  canStartFresh={canStartFresh}
-                  onPlay={(candidate, fresh, heroName) => void playAs(candidate, fresh, heroName)}
-                />
-              ) : (
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                  {templates.map((template) => (
-                    <HeroCard
-                      key={template.id}
-                      template={template}
-                      isStarting={startingTemplate?.id === template.id}
-                      startDisabled={startingTemplate !== null}
-                      signedIn={Boolean(user)}
-                      canStartFresh={canStartFresh(template)}
-                      onPlay={(candidate, fresh, heroName) =>
-                        void playAs(candidate, fresh, heroName)
-                      }
-                    />
-                  ))}
-                </div>
-              )}
+              <HeroChoice starter={campaign} signedIn={Boolean(user)}>
+                {tableLook ? (
+                  <HeroFan
+                    vitals={templateVitals}
+                    templates={templates}
+                    disabled={startingTemplate !== null}
+                    signedIn={Boolean(user)}
+                    canStartFresh={canStartFresh}
+                    onPlay={(candidate, fresh, heroName) => void playAs(candidate, fresh, heroName)}
+                  />
+                ) : (
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                    {templates.map((template) => (
+                      <HeroCard
+                        key={template.id}
+                        template={template}
+                        isStarting={startingTemplate?.id === template.id}
+                        startDisabled={startingTemplate !== null}
+                        signedIn={Boolean(user)}
+                        canStartFresh={canStartFresh(template)}
+                        onPlay={(candidate, fresh, heroName) =>
+                          void playAs(candidate, fresh, heroName)
+                        }
+                      />
+                    ))}
+                  </div>
+                )}
+              </HeroChoice>
             </>
           )}
         </section>

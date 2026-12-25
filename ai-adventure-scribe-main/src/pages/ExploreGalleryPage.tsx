@@ -5,10 +5,11 @@
  * Route: /explore
  */
 
+import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Sparkles } from 'lucide-react';
 import React from 'react';
 import { Helmet } from 'react-helmet-async';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
 import { Z_INDEX } from '@/constants/z-index';
@@ -16,6 +17,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { BoxedCampaign } from '@/features/campaigns/table/BoxedCampaign';
 import { PublicExploreCard } from '@/features/explore/PublicExploreCard';
 import { useStarterCampaigns } from '@/hooks/use-starter-campaigns';
+import { userDataApi } from '@/services/user-data-api';
 
 /**
  * Explore's own request bounds (#1776): a first try of 5 s, then a second of 4 s. Only this page
@@ -29,6 +31,15 @@ export const EXPLORE_CAMPAIGN_ATTEMPT_TIMEOUTS_MS: readonly number[] = [5_000, 4
  */
 export const EXPLORE_LOAD_DEADLINE_MS = 9_500;
 
+/** The player came here to find an adventure for one of his heroes (#2326). */
+const HeroSentence: React.FC<{ heroId: string }> = ({ heroId }) => {
+  const { data: name } = useQuery({
+    queryKey: ['characters', heroId, 'name'],
+    queryFn: async () => ((await userDataApi.getCharacter(heroId)) as { name: string }).name,
+  });
+  return <>Choose an adventure for {name ?? 'your hero'}.</>;
+};
+
 /**
  * Logged out: the PublicExplore board (navy card). Signed in: the Campaigns board (boxed card, #1484).
  * The list is public, so it renders while auth is still checking (#1790). The boxed card fills in
@@ -41,6 +52,8 @@ export const ExploreGalleryPage: React.FC = () => {
   const { user, loading: authLoading } = useAuth();
   const listReady = !isLoading;
   const showSignedIn = !authLoading && Boolean(user);
+  const askedHeroId = useSearchParams()[0].get('hero');
+  const heroId = showSignedIn ? askedHeroId : null;
   const [stalled, setStalled] = React.useState(false);
   React.useEffect(() => {
     setStalled(false);
@@ -118,8 +131,11 @@ export const ExploreGalleryPage: React.FC = () => {
               Explore adventures
             </h1>
             <p className="mx-auto max-w-[640px] text-[17px] leading-relaxed text-[#aab3cc]">
-              Ready-made adventures for one player and an AI Game Master. Pick a hero and play
-              tonight.
+              {heroId ? (
+                <HeroSentence heroId={heroId} />
+              ) : (
+                'Ready-made adventures for one player and an AI Game Master. Pick a hero and play tonight.'
+              )}
             </p>
           </div>
 
@@ -191,7 +207,12 @@ export const ExploreGalleryPage: React.FC = () => {
             <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-3 lg:gap-10">
               {campaigns.map((campaign, index) =>
                 showSignedIn ? (
-                  <BoxedCampaign key={campaign.id} campaign={campaign} isFirst={index === 0} />
+                  <BoxedCampaign
+                    key={campaign.id}
+                    campaign={campaign}
+                    isFirst={index === 0}
+                    heroId={heroId}
+                  />
                 ) : (
                   <PublicExploreCard key={campaign.id} campaign={campaign} isFirst={index === 0} />
                 ),
