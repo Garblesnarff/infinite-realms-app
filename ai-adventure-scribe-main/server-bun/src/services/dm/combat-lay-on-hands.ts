@@ -22,6 +22,30 @@ import type { LayOnHandsResult } from '../progression/paladin-features-service.j
 
 const normalizeName = (value: string): string => value.toLowerCase().trim();
 
+const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/**
+ * The participants whose full name stands after "Lay on Hands on (the)", and of those the longest
+ * (#2306): "the dire wolf" is not the Wolf, and "Goblin 1" is not Goblin 10. Two with one name are
+ * both returned, so neither is picked.
+ */
+function namedAfterThePhrase<P extends { name?: string | null }>(
+  playerInput: string,
+  participants: readonly P[],
+): P[] {
+  const said = /\blay\s+on\s+hands\b[^.!?;]*?\b(?:on|to|upon)\s+(?:the\s+)?([^.!?;]+)/i.exec(
+    playerInput,
+  )?.[1];
+  if (!said) return [];
+  const words = wordsOf(said);
+  const lengthOf = ({ name }: P): number => {
+    const own = wordsOf((name ?? '').replace(/^the\s+/i, ''));
+    return own.every((word, index) => word === words[index]) ? own.length : 0;
+  };
+  const longest = Math.max(0, ...participants.map(lengthOf));
+  return longest ? participants.filter((participant) => lengthOf(participant) === longest) : [];
+}
+
 /**
  * Detect a typed Lay on Hands in an active combat encounter and resolve it.
  * Returns the DM directive carrying the engine's outcome, or null when the
@@ -76,7 +100,10 @@ export async function resolveCombatLayOnHands(input: {
     }
 
     let targetParticipant = playerParticipant;
-    if (!declared.targetIsSelf) {
+    const named = namedAfterThePhrase(playerInput, state.participants);
+    if (named.length === 1) {
+      targetParticipant = named[0]!;
+    } else if (!declared.targetIsSelf) {
       const want = normalizeName(declared.target);
       const matches = state.participants.filter((participant) => {
         const name = normalizeName(participant.name ?? '');

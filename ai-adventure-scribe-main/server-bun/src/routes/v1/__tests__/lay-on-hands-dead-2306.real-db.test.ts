@@ -72,6 +72,8 @@ describeWithDb('Lay on Hands and the dead (#2306)', () => {
   let seats: Record<string, string>;
 
   const clear = async () => {
+    // Each typed turn counts against the day's free turns.
+    await db.delete(aiUsage).where(eq(aiUsage.userId, userId));
     await db.delete(campaigns).where(eq(campaigns.userId, userId));
     await db.delete(characters).where(eq(characters.userId, userId));
   };
@@ -302,10 +304,12 @@ describeWithDb('Lay on Hands and the dead (#2306)', () => {
 
   beforeEach(() => seat());
   afterAll(async () => {
-    await db.delete(aiUsage).where(eq(aiUsage.userId, userId));
     await clear();
     await closeRealDb();
   });
+
+  const rename = (seat: string, name: string) =>
+    db.update(combatParticipants).set({ name }).where(eq(combatParticipants.id, seats[seat]!));
 
   const refusal = (name: string) => `${name} is dead. Lay on Hands cannot bring back the dead.`;
 
@@ -341,6 +345,34 @@ describeWithDb('Lay on Hands and the dead (#2306)', () => {
     }
     expect(await typed('I use Lay on Hands on Cole for 5')).toContain('restores 5 HP');
     expect([await points(), await hpOf('Cole')]).toEqual([20, 5]);
+  });
+
+  // Goblin is dead and Orc lives on this board; their names are changed to each pair.
+  test.each([
+    ['Dire Wolf', 'Wolf'],
+    ['Half-Orc', 'Orc'],
+    ['Goblin Boss', 'Goblin'],
+    ['Goblin 1', 'Goblin 10'],
+    ['Captain Dutch', 'Dutch'],
+  ])('one name inside the other, in both directions: %s and %s', async (long, short) => {
+    for (const [dead, living] of [
+      [long, short],
+      [short, long],
+    ] as const) {
+      await seat();
+      await rename('Goblin', dead);
+      await rename('Orc', living);
+      await db
+        .update(combatParticipantStatus)
+        .set({ currentHp: 30 })
+        .where(eq(combatParticipantStatus.participantId, seats.Orc!));
+      for (const words of [dead, `the ${dead}`]) {
+        expect(await typed(`I use Lay on Hands on ${words} for 5`)).toContain(refusal(dead));
+        expect([await points(), await hpOf('Goblin'), await hpOf('Orc')]).toEqual([25, 0, 30]);
+      }
+      expect(await typed(`I use Lay on Hands on the ${living} for 5`)).toContain('restores 5 HP');
+      expect([await points(), await hpOf('Goblin'), await hpOf('Orc')]).toEqual([20, 0, 35]);
+    }
   });
 
   test('in a story: the sheet and the typed words refuse the dead, and the dying one wakes', async () => {
