@@ -157,6 +157,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const refreshAuth = useCallback(async () => {
     // Block all API calls until auth verification completes
     resetAuthGate();
+    // #2313: a page load, a new sign-in or Retry. None of them waits for a pause.
+    endRefreshPause();
     setLoading(true);
     setConnectionError(false);
 
@@ -585,6 +587,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('online', handleOnline);
     rearmTransientRefreshRef.current = () => {
+      endRefreshPause(); // Also when another caller's wait is running (#2313).
       void checkAndRefresh('event').finally(scheduleRefreshCheck);
     };
 

@@ -15,6 +15,7 @@ import {
   isSessionEnded,
   loadPendingInput,
   savePendingInput,
+  SIGN_IN_AGAIN_EVENT,
 } from '@/services/auth/TokenService';
 import {
   getDiceCommandSuggestions,
@@ -140,6 +141,15 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
     const end = field.value.length;
     field.setSelectionRange(end, end);
   }, [draft, input]);
+
+  // "Sign in again" leaves the page: the text that is typed but not sent comes back after it (#2313).
+  useEffect(() => {
+    const keepText = (): void => {
+      if (input.trim()) savePendingInput(input);
+    };
+    window.addEventListener(SIGN_IN_AGAIN_EVENT, keepText);
+    return () => window.removeEventListener(SIGN_IN_AGAIN_EVENT, keepText);
+  }, [input]);
 
   /**
    * Auto-resize textarea based on content and handle dice command suggestions

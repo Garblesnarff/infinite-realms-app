@@ -57,6 +57,18 @@ const SESSION_OVER_CODES = new Set<unknown>([
   'sso_required',
 ]);
 
+/** The answer of WorkOS can hold an email or a token, so a log line gets only its code and status. */
+function errorForLog(error: unknown): { name?: unknown; code?: unknown; status?: unknown } {
+  const e = error as {
+    name?: unknown;
+    code?: unknown;
+    error?: unknown;
+    status?: unknown;
+    rawData?: { code?: unknown };
+  } | null;
+  return { name: e?.name, code: e?.error ?? e?.rawData?.code ?? e?.code, status: e?.status };
+}
+
 /** The SDK keeps an OAuth `error` on the exception, and most `code` values only in `rawData`. */
 function isSessionOver(error: unknown): boolean {
   const e = error as { error?: unknown; rawData?: { code?: unknown } } | null;
@@ -286,7 +298,12 @@ export const authRoutes = new Elysia({ prefix: '/v1/auth' })
         return { error: 'Invalid return destination' };
       }
       const returnTo = normalizeReturnTo(requestedReturnTo);
-      const state = createOAuthState(returnTo);
+      let state = createOAuthState(returnTo);
+      // A browser drops a cookie above 4096 bytes, and the sign-in with it. The person can do without
+      // the page to go back to (#2313).
+      if (buildOAuthStateCookie(state, OAUTH_STATE_MAX_AGE_SECONDS).length > 4096) {
+        state = createOAuthState(null);
+      }
       const authorizationUrl = workos.userManagement.getAuthorizationUrl({
         provider: 'authkit',
         clientId: authConfig.clientId,
@@ -420,7 +437,7 @@ export const authRoutes = new Elysia({ prefix: '/v1/auth' })
 
       return redirect(createFrontendTokenExchangeRedirect(accessToken, refreshToken, returnTo));
     } catch (error) {
-      logger.error({ msg: 'OAuth callback error', error });
+      logger.error({ msg: 'OAuth callback error', error: errorForLog(error) });
       return redirect(createSignInErrorRedirect('auth_failed', returnTo));
     }
   })
@@ -467,7 +484,7 @@ export const authRoutes = new Elysia({ prefix: '/v1/auth' })
         refreshToken: newRefreshToken,
       };
     } catch (error) {
-      logger.error({ msg: 'Token refresh error', error });
+      logger.error({ msg: 'Token refresh error', error: errorForLog(error) });
       // The client ends the session in every tab on a 401, so only WorkOS's own verdict sends one.
       if (isSessionOver(error)) {
         set.status = 401;

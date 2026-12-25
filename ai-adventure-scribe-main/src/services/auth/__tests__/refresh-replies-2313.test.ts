@@ -12,7 +12,9 @@ import {
 import { fetchWithAuth, SessionExpiredError } from '@/infrastructure/api/rest-client';
 import {
   clearSessionEnded,
+  endRefreshPause,
   isSessionEnded,
+  isSignInAgainOffered,
   loadCachedSession,
   persistSession,
   SESSION_ENDED_STORAGE_KEY,
@@ -116,6 +118,73 @@ describe('refresh replies in play (#2313)', () => {
     const fresh = tokenThatExpiresIn(300);
     refreshReply = { status: 200, body: { accessToken: fresh, refreshToken: 'r2' } };
     expect(await request()).toBe(200);
+  });
+
+  it('a clock that is set back does not stop the refresh', async () => {
+    persistSession({ access_token: tokenThatExpiresIn(-7_200), refresh_token: 'r' });
+    for (let i = 0; i < 8; i += 1) await request();
+    const spent = refreshTimes.length;
+
+    vi.setSystemTime(Date.now() - 3_600_000);
+    void fetchWithAuth(ROUTE).catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(15_100);
+
+    expect(refreshTimes).toHaveLength(spent + 1);
+  });
+
+  it('"Try again" ends a wait that is running', async () => {
+    persistSession({ access_token: tokenThatExpiresIn(-60), refresh_token: 'r' });
+    for (let i = 0; i < 8; i += 1) await request();
+    const spent = refreshTimes.length;
+
+    void fetchWithAuth(ROUTE).catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(refreshTimes).toHaveLength(spent);
+
+    endRefreshPause();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(refreshTimes).toHaveLength(spent + 1);
+  });
+
+  describe('when a new sign-in is offered', () => {
+    it('only after three refusals and the end of the token; a new pair takes it back', async () => {
+      persistSession({ access_token: tokenThatExpiresIn(90), refresh_token: 'r' });
+      for (let i = 0; i < 3; i += 1) await request();
+      expect(refreshTimes).toHaveLength(3);
+      expect(isSignInAgainOffered()).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(90_000);
+      expect(isSignInAgainOffered()).toBe(true);
+      // "Try again" does not hide it, and nothing is signed out.
+      endRefreshPause();
+      expect(isSignInAgainOffered()).toBe(true);
+      expect(loadCachedSession()?.refresh_token).toBe('r');
+
+      refreshReply = {
+        status: 200,
+        body: { accessToken: tokenThatExpiresIn(300), refreshToken: 'r2' },
+      };
+      expect(await request()).toBe(200);
+      expect(isSignInAgainOffered()).toBe(false);
+    });
+
+    it('not after two refusals', async () => {
+      persistSession({ access_token: tokenThatExpiresIn(-60), refresh_token: 'other' });
+      await request();
+      await request();
+      expect(isSignInAgainOffered()).toBe(false);
+    });
+
+    it('also when the clock of the device is slow and our API refuses the token', async () => {
+      persistSession({ access_token: tokenThatExpiresIn(3_600), refresh_token: 'r' });
+      vi.mocked(fetch).mockImplementation(async (url) =>
+        String(url).endsWith('/v1/auth/refresh')
+          ? reply(refreshReply)
+          : new Response('{}', { status: 401 }),
+      );
+      for (let i = 0; i < 3; i += 1) await request();
+      expect(isSignInAgainOffered()).toBe(true);
+    });
   });
 
   it('a sign-out during the pause does not spend the old token', async () => {

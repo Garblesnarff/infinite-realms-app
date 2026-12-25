@@ -156,6 +156,51 @@ describe('GET /v1/auth/callback sends every failure to our sign-in page (#2313)'
     expect(res.setCookie).toContain('Max-Age=0');
   });
 
+  it('a destination that is too long for the cookie is dropped, not the sign-in', async () => {
+    const { state, cookie, setCookie } = await startSignIn(`/app/${'x'.repeat(5000)}`);
+    // Browsers keep no cookie above this size.
+    expect(setCookie.length).toBeLessThanOrEqual(4096);
+
+    const res = await callback({ code: 'c', state }, cookie);
+
+    expect(res.location.pathname).toBe('/auth/callback');
+    expect(res.location.searchParams.get('returnTo')).toBeNull();
+  });
+
+  it('a long destination that fits is kept', async () => {
+    const returnTo = `/app/${'x'.repeat(2500)}`;
+    const { state, cookie } = await startSignIn(returnTo);
+
+    const res = await callback({ code: 'c', state }, cookie);
+
+    expect(res.location.searchParams.get('returnTo')).toBe(returnTo);
+  });
+
+  it('logs the code and the status of a refusal, not the answer', async () => {
+    const { state, cookie } = await startSignIn();
+    answerWorkOS = async () =>
+      json(403, {
+        code: 'email_verification_required',
+        message: 'x',
+        email: 'private@example.test',
+        pending_authentication_token: 'do-not-log',
+      });
+
+    await callback({ code: 'c', state }, cookie);
+
+    // The shape that the real logger prints: an Error with its own fields.
+    const lines = logged.map((args) =>
+      JSON.stringify(args, (_key, value: unknown) =>
+        value instanceof Error ? { ...value, message: value.message } : value,
+      ),
+    );
+    const line = lines.find((text) => text.includes('OAuth callback error'));
+    expect(line).toContain('email_verification_required');
+    expect(line).toContain('403');
+    expect(line).not.toContain('private@example.test');
+    expect(line).not.toContain('do-not-log');
+  });
+
   it('a code that WorkOS refuses', async () => {
     const { state, cookie } = await startSignIn();
     answerWorkOS = async () => json(400, { error: 'invalid_grant', error_description: 'used' });

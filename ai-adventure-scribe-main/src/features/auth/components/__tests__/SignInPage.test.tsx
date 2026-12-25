@@ -18,7 +18,8 @@ vi.mock('@/routes/ProtectedAppRoutes', () => ({ ProtectedAppRoutes: () => <div>t
 vi.mock('@/pages/LaunchPage', () => ({ default: () => <div>landing page</div> }));
 
 const SENTENCES = {
-  sign_in_expired: 'That sign-in took too long or was already used, so please sign in again.',
+  sign_in_expired:
+    'That sign-in is no longer valid, so please sign in again. If this happens again, allow cookies for this site.',
   sign_in_replaced:
     'You started another sign-in after this one, so finish that one or sign in again here.',
   sign_in_not_finished: 'Your sign-in was not finished, so please try again.',

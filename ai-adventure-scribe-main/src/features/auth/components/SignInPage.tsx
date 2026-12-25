@@ -21,6 +21,7 @@ export default function SignInPage() {
         <meta name="robots" content="noindex, nofollow" />
       </Helmet>
       <ProtectedRoute
+        returnTo={returnTo}
         signIn={<AuthPage notice={signInErrorMessage(params.get('error'))} returnTo={returnTo} />}
       >
         <Navigate to={returnTo} replace />
