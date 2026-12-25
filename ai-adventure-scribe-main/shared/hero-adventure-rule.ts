@@ -4,7 +4,7 @@
  * without any campaign yet starts his first one.
  */
 export interface HeroAdventures {
-  /** The campaign that the hero was made for. */
+  /** The campaign that the hero was made for, while it exists. */
   homeCampaignId: string | null | undefined;
   /** The campaigns of his sessions. */
   playedCampaignIds: ReadonlyArray<string | null | undefined>;

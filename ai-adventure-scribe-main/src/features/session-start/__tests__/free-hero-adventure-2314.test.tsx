@@ -67,13 +67,13 @@ describe('the campaign picker of a hero (#2314)', () => {
         )) as never);
   });
 
-  const open = (): void =>
+  const open = (homeCampaignId = 'own'): void =>
     show(
       <CampaignSelectionModal
         isOpen
         onClose={() => undefined}
         characterId="hero"
-        homeCampaignId="own"
+        homeCampaignId={homeCampaignId}
       />,
     );
 
@@ -123,6 +123,28 @@ describe('the campaign picker of a hero (#2314)', () => {
     await waitFor(() => expect(notice()).not.toBeNull());
   });
 
+  it('his campaign was deleted and he has no other: every campaign is open', async () => {
+    list.mockResolvedValue([]);
+    open('deleted');
+
+    expect(
+      await screen.findByRole('button', { name: 'Select campaign The other one' }),
+    ).toBeTruthy();
+    expect(notice()).toBeNull();
+  });
+
+  it('his campaign is archived, not deleted: it is still his adventure', async () => {
+    list.mockResolvedValue([]);
+    vi.spyOn(userDataApi, 'listCampaigns').mockResolvedValue([
+      ...CAMPAIGNS,
+      { id: 'archived', name: 'The archived one', status: 'archived' },
+    ] as never);
+    open('archived');
+
+    expect(await screen.findByRole('button', { name: 'The other one, needs Legend' })).toBeTruthy();
+    expect(screen.queryByText('The archived one')).toBeNull();
+  });
+
   it('a session list that fails locks nothing', async () => {
     list.mockRejectedValue(new Error('down'));
     open();
@@ -146,9 +168,17 @@ describe('the hero picker of a campaign (#2314)', () => {
 
   beforeEach(() => {
     auth.userPlan = 'free';
+    vi.spyOn(userDataApi, 'listCampaigns').mockResolvedValue(CAMPAIGNS as never);
     // Nothing is bound to this campaign, so the picker offers the whole roster.
     vi.spyOn(userDataApi, 'listCharacters').mockImplementation((async (campaignId?: string) =>
-      campaignId ? [] : [hero('Ann', 'own'), hero('Bea', 'own'), hero('Cyd', null)]) as never);
+      campaignId
+        ? []
+        : [
+            hero('Ann', 'own'),
+            hero('Bea', 'own'),
+            hero('Cyd', null),
+            hero('Dov', 'deleted'),
+          ]) as never);
     vi.spyOn(userDataApi, 'listSessions').mockImplementation((async (filter?: {
       starterOnly?: boolean;
     }) => (filter?.starterOnly ? [] : [session('here', 'Bea')])) as never);
@@ -168,10 +198,29 @@ describe('the hero picker of a campaign (#2314)', () => {
     expect(ann).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('button', { name: /^Select character: Bea/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Select character: Cyd/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Select character: Dov/ })).toBeTruthy();
+    expect(screen.getByText(/Use one of your characters here/)).toBeTruthy();
     expect(notice()).not.toBeNull();
 
     fireEvent.click(ann);
     expect(screen.getByText('/')).toBeTruthy();
+  });
+
+  it('Free, and no hero can come: the text does not offer them', async () => {
+    vi.spyOn(userDataApi, 'listCharacters').mockImplementation((async (campaignId?: string) =>
+      campaignId ? [] : [hero('Ann', 'own')]) as never);
+    show(
+      <CharacterSelectionModal
+        isOpen
+        onClose={() => undefined}
+        campaignId="here"
+        campaignName="Here"
+      />,
+    );
+
+    expect(await screen.findByText(/Your heroes stay in their own adventures/)).toBeTruthy();
+    expect(screen.queryByText(/Use one of your characters here/)).toBeNull();
+    expect(notice()).not.toBeNull();
   });
 
   it('Legend: every hero can come', async () => {

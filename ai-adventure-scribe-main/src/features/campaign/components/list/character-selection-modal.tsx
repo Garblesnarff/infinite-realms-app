@@ -20,6 +20,7 @@ import {
   useCharacterSelection,
 } from '@/features/campaign/hooks/use-character-selection';
 import {
+  existingCampaignId,
   useIsFreePlan,
   useSessionsForFreeRule,
 } from '@/features/session-start/use-free-hero-adventures';
@@ -56,6 +57,7 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
     templates,
     characters,
     accountCharacters,
+    allCampaigns,
     loadError,
     retryLoad,
     handleSelectTemplate,
@@ -88,7 +90,7 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
     sessionsHere !== null &&
     isAnotherAdventure(
       {
-        homeCampaignId: character.campaign_id,
+        homeCampaignId: existingCampaignId(character.campaign_id, allCampaigns),
         playedCampaignIds: sessionsHere
           .filter((row) => row.character_id === character.id)
           .map((row) => row.campaign_id),
@@ -158,8 +160,9 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
               // template load failed, and hiding that behind "Use here" is wrong.
               <div>
                 <p className="text-muted-foreground mb-4">
-                  No characters are linked to this campaign yet. Use one of your characters here, or
-                  create a new one.
+                  {accountCharacters.every(isLocked)
+                    ? 'No characters are linked to this campaign yet. Your heroes stay in their own adventures.'
+                    : 'No characters are linked to this campaign yet. Use one of your characters here, or create a new one.'}
                 </p>
                 {accountCharacters.some(isLocked) && (
                   <div className="mb-4">

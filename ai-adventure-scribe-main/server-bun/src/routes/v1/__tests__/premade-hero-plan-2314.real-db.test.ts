@@ -119,12 +119,17 @@ describeWithDb('a premade hero and the plan (#2314)', () => {
   beforeAll(async () => {
     const { createRequestPipelineApp } = await import('../../../http-pipeline.js');
     const { charactersRoutes } = await import('../characters.js');
+    const { campaignsRoutes } = await import('../campaigns.js');
     const { restRoutes } = await import('../rest.js');
     const { sessionsRoutes } = await import('../sessions.js');
     const { UserPlanCache } = await import('../../../lib/user-plan-cache.js');
     const { sql } = await import('../../../lib/db.js');
     forgetPlan = (id) => UserPlanCache.delete(id);
-    app = createRequestPipelineApp().use(charactersRoutes).use(restRoutes).use(sessionsRoutes);
+    app = createRequestPipelineApp()
+      .use(campaignsRoutes)
+      .use(charactersRoutes)
+      .use(restRoutes)
+      .use(sessionsRoutes);
 
     await sql`DELETE FROM starter_character_templates WHERE id = ${PREMADE_TEMPLATE_ID}`;
     await sql`INSERT INTO starter_campaigns (id, slug, title, genre, tone, difficulty, premise, is_complete, is_published)
@@ -215,6 +220,19 @@ describeWithDb('a premade hero and the plan (#2314)', () => {
     userId = testId('premade-plan-stranger');
     people.push(userId);
     expect((await play(await newCampaign('mine'), theirHero)).status).toBe(404);
+  });
+
+  it('a deleted campaign does not lock its hero out: the same adventure starts again', async () => {
+    expect((await play(ownCampaign)).status).toBe(201);
+    expect((await send('DELETE', `/v1/campaigns/${ownCampaign}`)).status).toBe(200);
+    // The hero keeps the id of the campaign that is gone.
+    expect((await row()).campaignId).toBe(ownCampaign);
+
+    const again = await newCampaign('own again');
+    expect((await play(again)).status).toBe(201);
+    expect((await play(again)).status).toBe(201);
+    // Now this one is his adventure.
+    expect(await play(otherCampaign)).toMatchObject(LEGEND_REQUIRED);
   });
 
   it('a hero without any campaign starts his first one', async () => {

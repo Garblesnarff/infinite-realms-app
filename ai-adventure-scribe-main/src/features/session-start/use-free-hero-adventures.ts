@@ -9,10 +9,19 @@ import logger from '@/lib/logger';
 import { userDataApi } from '@/services/user-data-api';
 
 /** True only for a plan that is loaded and is Free. A plan that is not known is never shown as Free (#351). */
-export function useIsFreePlan(): boolean {
-  const plan = useOptionalAuth()?.userPlan;
-  return plan != null && !planHasPaidFeatures(plan);
-}
+export const isFreePlan = (plan: string | null | undefined): boolean =>
+  plan != null && !planHasPaidFeatures(plan);
+
+export const useIsFreePlan = (): boolean => isFreePlan(useOptionalAuth()?.userPlan);
+
+/**
+ * A hero keeps the id of a campaign that was deleted. That is no home (the server has the same rule).
+ * Without a campaign list nothing is known to be a home, and the server decides.
+ */
+export const existingCampaignId = (
+  id: string | null | undefined,
+  campaigns: ReadonlyArray<{ id: string }> | undefined,
+): string | null => campaigns?.find((campaign) => campaign.id === id)?.id ?? null;
 
 type Filter = { characterId: string } | { campaignId: string };
 

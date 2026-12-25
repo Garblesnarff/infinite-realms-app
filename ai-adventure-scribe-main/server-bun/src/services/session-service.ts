@@ -340,8 +340,10 @@ export class SessionService {
   /** Where this person's hero belongs and has played (#2314). Null when he is not theirs. */
   static async heroAdventures(characterId: string, userId: string): Promise<HeroAdventures | null> {
     const [hero] = await db
-      .select({ homeCampaignId: characters.campaignId })
+      // characters.campaign_id has no foreign key: a deleted campaign leaves its id. That is no home.
+      .select({ homeCampaignId: campaigns.id })
       .from(characters)
+      .leftJoin(campaigns, eq(campaigns.id, characters.campaignId))
       .where(
         and(
           eq(characters.id, characterId),

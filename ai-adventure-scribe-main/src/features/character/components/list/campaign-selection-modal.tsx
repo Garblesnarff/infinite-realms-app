@@ -15,15 +15,13 @@ import {
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import CampaignsLoadError from '@/features/campaign/components/list/campaigns-load-error';
-import {
-  type CampaignListRow,
-  useCampaignsList,
-} from '@/features/campaign/hooks/use-campaigns-list';
+import { useCampaignsList } from '@/features/campaign/hooks/use-campaigns-list';
 import {
   loadPairSessionStart,
   sessionStartGameTarget,
 } from '@/features/session-start/session-start-decision';
 import {
+  existingCampaignId,
   useIsFreePlan,
   useSessionsForFreeRule,
 } from '@/features/session-start/use-free-hero-adventures';
@@ -31,9 +29,6 @@ import { useToast } from '@/hooks/use-toast';
 import logger from '@/lib/logger';
 import { isLegendRequiredError } from '@/services/legend-gate';
 import { userDataApi } from '@/services/user-data-api';
-
-const selectActiveCampaigns = (campaigns: CampaignListRow[]): CampaignListRow[] =>
-  campaigns.filter((campaign) => campaign.status === 'active');
 
 interface CampaignSelectionModalProps {
   isOpen: boolean;
@@ -62,12 +57,13 @@ const CampaignSelectionModal: React.FC<CampaignSelectionModalProps> = ({
   // Every character card mounts this modal closed, so the request waits until
   // it opens and shares the user's campaigns cache entry (#2149).
   const {
-    data: campaigns,
+    data: allCampaigns,
     isLoading,
     error,
     refetch,
     isFetching,
-  } = useCampaignsList({ enabled: isOpen, select: selectActiveCampaigns });
+  } = useCampaignsList({ enabled: isOpen });
+  const campaigns = allCampaigns?.filter((campaign) => campaign.status === 'active');
 
   // #2314: a Free player reads what Legend gives here, before he chooses a campaign.
   const [refused, setRefused] = React.useState(false);
@@ -80,7 +76,7 @@ const CampaignSelectionModal: React.FC<CampaignSelectionModalProps> = ({
     heroSessions !== null &&
     isAnotherAdventure(
       {
-        homeCampaignId,
+        homeCampaignId: existingCampaignId(homeCampaignId, allCampaigns),
         playedCampaignIds: heroSessions.map((row) => row.campaign_id),
       },
       campaignId,
