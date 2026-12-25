@@ -97,10 +97,21 @@ jobs:
               # The client imports these server-bun files directly (dmResponseSchema,
               # the AppRouter type, the tactical contracts, initiative order and the
               # spell data), so a change there can break tsc, vitest or the build.
+              # scripts/ci/frontend-filter.test.ts fails when one is missing (#2237).
               - 'ai-adventure-scribe-main/server-bun/src/trpc/**'
               - 'ai-adventure-scribe-main/server-bun/src/tactical/**'
               - 'ai-adventure-scribe-main/server-bun/src/services/dm/**'
               - 'ai-adventure-scribe-main/server-bun/src/services/combat/initiative-order.ts'
+              - 'ai-adventure-scribe-main/server-bun/src/services/combat/combat-rules.ts'
+              - 'ai-adventure-scribe-main/server-bun/src/services/combat/data-access.ts'
+              - 'ai-adventure-scribe-main/server-bun/src/services/combat/hp-mechanics.ts'
+              - 'ai-adventure-scribe-main/server-bun/src/services/inventory/inventory-mechanics.ts'
+              - 'ai-adventure-scribe-main/server-bun/src/services/llm-provider-service.ts'
+              - 'ai-adventure-scribe-main/server-bun/src/services/narrative/narrative-ledger-core.ts'
+              - 'ai-adventure-scribe-main/server-bun/src/services/progression/progression-mechanics.ts'
+              - 'ai-adventure-scribe-main/server-bun/src/services/prompt-section-counter.ts'
+              - 'ai-adventure-scribe-main/server-bun/src/services/session/companion-roll.ts'
+              - 'ai-adventure-scribe-main/server-bun/src/utils/circuit-breaker.ts'
               - 'ai-adventure-scribe-main/server-bun/src/data/spellData*'
               - 'ai-adventure-scribe-main/supabase/migrations/**'
             server:
@@ -194,6 +205,7 @@ jobs:
           bun test scripts/ci/check-real-db-test-list.test.ts
           scripts/ci/run-real-db-suites.test.ts scripts/ci/check-server-tests-run.test.ts
           scripts/ci/check-landing-preload.test.ts scripts/security-lint.test.ts
+          scripts/ci/frontend-filter.test.ts
           shared/auth/headless-auth.test.ts shared/__tests__/bounded-integer.test.ts
           tools/jev-pilot/src/
         working-directory: ai-adventure-scribe-main
@@ -504,8 +516,9 @@ jobs:
       - name: Build fixtures and run layout specs
         run: |
           node --input-type=module <<'JS'
+          import { readdirSync } from 'node:fs';
           import { build } from 'vite';
-          const names = 'character-sheet-tabs death-end-layout game-panel-layout issue-1973-fight-layout issue-1973-layout issue-2137-phone-fields issue-2137-phone-text table-game-layout table-game-panels-1429 table-live-roll table-results-1428 table-roll-seal'.split(' ');
+          const names = readdirSync('e2e').filter((f) => f.endsWith('.html')).map((f) => f.slice(0, -5));
           await build({build:{outDir:'layout-dist',minify:false,rollupOptions:{input:Object.fromEntries(names.map(n=>[n,'e2e/'+n+'.html']))}}});
           JS
           cat >layout.static.ts <<'TS'
