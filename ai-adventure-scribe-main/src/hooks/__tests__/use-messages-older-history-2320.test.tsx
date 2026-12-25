@@ -53,8 +53,10 @@ const seed = (count: number): void => {
 const row = (id: string, sender: 'dm' | 'player', text: string): ChatMessage =>
   ({ id, sender, text, timestamp: new Date().toISOString() }) as ChatMessage;
 
-function openStory() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const newClient = (): QueryClient =>
+  new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+function openStory(client = newClient()) {
   const { result, unmount } = renderHook(
     () => ({ history: useMessages('session'), queue: useMessageQueue('session') }),
     {
@@ -163,4 +165,24 @@ test('the story goes on while the older page cannot be read, and a second try re
   await waitFor(() => expect(story.texts()[0]).toBe('old line 21'));
   expect(story.texts().at(-1)).toBe(REPLY);
   story.unmount();
+});
+
+test('older lines have no hole after the player left the game, and came back within the cache time', async () => {
+  const client = newClient(); // the app keeps one client while the player moves between its pages
+  const first = openStory(client);
+  await waitFor(() => expect(first.texts()).toHaveLength(50));
+  await first.loadOlder(100);
+  for (let turn = 1; turn <= 5; turn += 1) {
+    await first.save(row(`p-${turn}`, 'player', `I act ${turn}`));
+    await first.save(row(`dm-${turn}`, 'dm', `It happens ${turn}`));
+  }
+  first.unmount();
+  await tick(30);
+
+  const second = openStory(client);
+  await waitFor(() => expect(second.texts().at(-1)).toBe('It happens 5'));
+  await second.loadOlder(100);
+  await second.loadOlder(130);
+  expect(second.texts()).toEqual(store.rows.map((saved) => saved.message));
+  second.unmount();
 });

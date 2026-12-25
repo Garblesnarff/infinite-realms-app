@@ -100,6 +100,39 @@ async function replyComes(
   return false;
 }
 
+/** Says that the open one-shot has ended: `{ sessionId, summary }`. `MessageHandler` hears it. */
+export const STORY_ENDED_EVENT = 'session-story-ended';
+
+/**
+ * The turn that ends a one-shot tells only the tab that sent it. A page that was loaded during that
+ * turn asks the server when the reply is there (#2320). A read that fails is tried again: without
+ * the answer the chat box stays open on a closed story, and each line in it costs a turn.
+ */
+async function tellIfStoryEnded(sessionId: string, isOpen: () => boolean): Promise<void> {
+  const deadline = Date.now() + REPLY_MAY_STILL_COME_MS;
+  while (isOpen() && Date.now() < deadline) {
+    try {
+      const completion = await userDataApi.fetchSessionCompletionState(sessionId);
+      if (!completion || !isOpen()) return;
+      window.dispatchEvent(
+        new CustomEvent(STORY_ENDED_EVENT, {
+          detail: { sessionId, summary: completion.summary },
+        }),
+      );
+      // The end screen shows the XP of a sheet that was read after the ending (#1161).
+      window.dispatchEvent(
+        new CustomEvent('character-state-updated', {
+          detail: { type: 'character_state_updated', reason: 'campaign_ending' },
+        }),
+      );
+      return;
+    } catch (error) {
+      logger.warn('STORY_END_READ_FAILED', { sessionId, error: String(error) });
+      await new Promise((resolve) => setTimeout(resolve, REPLY_READ_INTERVAL_MS));
+    }
+  }
+}
+
 export function useHeldEntryRecovery({
   sessionId,
   messages,
@@ -126,7 +159,12 @@ export function useHeldEntryRecovery({
 
     // #2236: the same rule as the server's check, so an equip line does not hide the message.
     const { row: last, turnFailed } = newestTurnRow([...messages].reverse());
+    const isOpen = (): boolean => openSessionId.current === sessionId;
     if (!last || last.sender !== 'player' || !last.text) {
+      // The reply can land after the page asked if the story had ended and before it read the rows.
+      if (last?.sender === 'dm' && replyTimeLeft(last.timestamp) > 0) {
+        void tellIfStoryEnded(sessionId, isOpen);
+      }
       return;
     }
 
@@ -135,7 +173,6 @@ export function useHeldEntryRecovery({
     const skip = (reason: string): void =>
       logger.info('COMBAT_ENTRY_HOLD_RESUME_SKIPPED', { sessionId, reason });
 
-    const isOpen = (): boolean => openSessionId.current === sessionId;
     /** False when nothing is to be offered: the reply came, or the player left the game. */
     const noReplyComes = async (): Promise<boolean> => {
       const timeLeft = turnFailed || !last.id ? 0 : replyTimeLeft(last.timestamp);
@@ -144,7 +181,10 @@ export function useHeldEntryRecovery({
       // The stream's writing row shows while this runs.
       const came = await trackDmWait(replyComes(sessionId, last.id!, timeLeft, isOpen));
       // The server saves a reply without a push to the tab, so the story is read again.
-      if (came) window.dispatchEvent(new CustomEvent('session-engine-rows-saved'));
+      if (came) {
+        window.dispatchEvent(new CustomEvent('session-engine-rows-saved'));
+        void tellIfStoryEnded(sessionId, isOpen);
+      }
       return !came && isOpen();
     };
 

@@ -25,6 +25,7 @@ vi.mock('@/services/user-data-api', () => ({
       if (server.down) throw new Error('502');
       return { messages: server.rows, total: server.rows.length };
     },
+    fetchSessionCompletionState: async () => null,
   },
 }));
 vi.mock('@/contexts/combat/use-authoritative-combat-sync', () => ({

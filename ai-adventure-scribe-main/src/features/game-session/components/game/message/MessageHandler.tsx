@@ -1,5 +1,6 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
+import { STORY_ENDED_EVENT } from './use-held-entry-recovery';
 import { useMessageHandlerLogic } from './use-message-handler-logic';
 
 import type { MessageSendContext } from '../../chat/MessageList';
@@ -85,8 +86,22 @@ export const MessageHandler: React.FC<MessageHandlerProps> = (props) => {
     combatTurnUiState,
     resumeCombatTurn,
     terminalDeathState,
-    campaignCompletedState,
+    campaignCompletedState: endingOfOwnTurn,
   } = useMessageHandlerLogic(props);
+
+  // #2320: a page that was loaded during the ending turn did not send it, and hears of it here.
+  const [endingAfterReload, setEndingAfterReload] = useState<typeof endingOfOwnTurn>(null);
+  useEffect(() => {
+    const hear = (event: Event): void => {
+      const { sessionId, summary } = (event as CustomEvent<{ sessionId: string; summary: string }>)
+        .detail;
+      setEndingAfterReload({ sessionId, summary, receivedAt: Date.now() });
+    };
+    window.addEventListener(STORY_ENDED_EVENT, hear);
+    return () => window.removeEventListener(STORY_ENDED_EVENT, hear);
+  }, []);
+  const campaignCompletedState =
+    endingAfterReload?.sessionId === props.sessionId ? endingAfterReload : endingOfOwnTurn;
 
   // #2320: the last page stays on the screen with the sheet beside it, so a cast or an option can
   // still be pressed. The session is closed on the server: nothing more is sent.

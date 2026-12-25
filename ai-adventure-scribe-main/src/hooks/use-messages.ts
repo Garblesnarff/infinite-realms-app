@@ -153,12 +153,15 @@ export const useMessages = (
     refetchInterval: options.pollForCompanions ? 5_000 : false,
   });
 
-  // Older history does not change, so it has a key of its own that the queue does not touch.
+  // Older history does not change, so it has a key of its own that the queue does not touch. Its
+  // offset counts from the newest row, so a page that was read in an earlier visit does not reach
+  // the newest page any more once the story went on: it is not kept after the game is left.
   const olderQuery = useQuery<HistoryPage>({
     queryKey: ['older-messages', sessionId, page],
     queryFn: () => fetchPage(page),
     enabled: !!sessionId && page > 0,
     staleTime: Infinity,
+    gcTime: 0,
   });
 
   // Reset pagination when session changes. Keep the old array tagged to its session until the
