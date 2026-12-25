@@ -3,17 +3,13 @@
  * `null` is a dropped sentence; the same text is a sentence that stays as it was.
  */
 export const RULES_SENTENCES: ReadonlyArray<readonly [string, string | null]> = [
-  // The four of the review.
+  // Reworded.
   [
     'You drive your sword at Goblin 1, and the engine rules it a hit for 5 damage.',
     'You drive your sword at Goblin 1, a hit for 5 damage.',
   ],
   ['The engine says Goblin 2 takes 6 damage.', 'Goblin 2 takes 6 damage.'],
   ['The engine says the arrow flies wide.', 'The arrow flies wide.'],
-  [
-    'The engine confirms the hit, so what do you do next, Kaelen?',
-    'It is a hit, so what do you do next, Kaelen?',
-  ],
   ['The engine decides you hit.', 'You hit.'],
   ['The engine says that your blow lands.', 'Your blow lands.'],
   ['The engine confirms your blade lands on its shoulder.', 'Your blade lands on its shoulder.'],
@@ -33,23 +29,12 @@ export const RULES_SENTENCES: ReadonlyArray<readonly [string, string | null]> = 
   ['The engine calls your swing a critical hit.', 'Your swing is a critical hit.'],
   ['The engine rules it a miss.', 'It is a miss.'],
   ['The engine declares it a critical hit for 14 damage!', 'It is a critical hit for 14 damage!'],
-  ['The engine reports a hit for 7 damage.', 'It is a hit for 7 damage.'],
-  ['The engine confirms a miss.', 'It is a miss.'],
-  ['The engine confirms your hit.', 'It is a hit.'],
-  ['The engine reports 5 damage to Goblin 1.', 'Goblin 1 takes 5 damage.'],
-  [
-    'The engine records 8 fire damage to the ogre, and it howls.',
-    'The ogre takes 8 fire damage, and it howls.',
-  ],
-  ["The engine's verdict is a miss.", 'It is a miss.'],
-  ["The engine's ruling: a hit for 5 damage.", 'It is a hit for 5 damage.'],
   ['According to the engine, your arrow flies wide.', 'Your arrow flies wide.'],
   ['Per the engine, Goblin 2 takes 3 damage.', 'Goblin 2 takes 3 damage.'],
   ['Your arrow flies wide, according to the engine.', 'Your arrow flies wide.'],
   ['Your arrow, the engine says, flies wide.', 'Your arrow flies wide.'],
   ['Your arrow flies wide, the engine says.', 'Your arrow flies wide.'],
   ['Goblin 2 takes 6 damage, as the engine confirms.', 'Goblin 2 takes 6 damage.'],
-  ['With a hit confirmed by the engine, your axe bites.', 'With a hit confirmed, your axe bites.'],
   ['You swing low, and the engine says that you miss.', 'You swing low, and you miss.'],
   [
     'Your blade flashes, and the engine confirms Goblin 1 takes 5 damage.',
@@ -59,51 +44,9 @@ export const RULES_SENTENCES: ReadonlyArray<readonly [string, string | null]> = 
   ['Steel rings as the engine rules the blow a hit.', 'Steel rings as the blow is a hit.'],
   ['Your axe falls; the engine calls it a hit.', 'Your axe falls, a hit.'],
   ['Goblin 1 takes 5 damage, and the engine confirms it.', 'Goblin 1 takes 5 damage.'],
-  ['As the engine resolves the blow, Goblin 1 staggers.', 'Goblin 1 staggers.'],
-  ['Once the engine has spoken, Goblin 2 takes 4 damage.', 'Goblin 2 takes 4 damage.'],
-  ['The engine gives you the next move.', 'You have the next move.'],
-  ['The engine hands you the turn, Kaelen.', 'You have the turn, Kaelen.'],
   ['The engine resolves your strike as a hit for 6 damage.', 'Your strike is a hit for 6 damage.'],
   ['The engine tells you that Goblin 2 is still up.', 'Goblin 2 is still up.'],
   ["By the engine's count, Goblin 1 has 2 hit points left.", 'Goblin 1 has 2 hit points left.'],
-  // Nothing else in it.
-  ['The engine has resolved your attack.', null],
-  ['The engine resolves the blow.', null],
-  ['The engine considers the outcome.', null],
-  ['The engine has spoken.', null],
-  ['The rules engine processes your turn.', null],
-  // No good rest: the word stays, and so does the story.
-  ['A clean hit, confirmed by the engine.', 'A clean hit, confirmed by the engine.'],
-  ['The engine wants a roll.', 'The engine wants a roll.'],
-  ['The engine rolls 15 against the goblin.', 'The engine rolls 15 against the goblin.'],
-  ['Goblin 1 falls where the engine put it.', 'Goblin 1 falls where the engine put it.'],
-  ['The engine decides against you.', 'The engine decides against you.'],
-  ['Whatever the engine says, Goblin 2 lives.', 'Whatever the engine says, Goblin 2 lives.'],
-  ['The engine rules in your favor for 5 damage.', 'The engine rules in your favor for 5 damage.'],
-  ['The engine tallies 5 damage on Goblin 1.', 'The engine tallies 5 damage on Goblin 1.'],
-  [
-    '"I hit it!" Marta yells, and the engine agrees.',
-    '"I hit it!" Marta yells, and the engine agrees.',
-  ],
-  ['The engine confirms: 5 damage.', 'The engine confirms: 5 damage.'],
-  // Written after the second review, before the last change.
-  [
-    'As the engine rules it a miss, the wolf slips by.',
-    'As the engine rules it a miss, the wolf slips by.',
-  ],
-  [
-    'Once the engine confirms the hit for 5 damage, Goblin 1 staggers.',
-    'Once the engine confirms the hit for 5 damage, Goblin 1 staggers.',
-  ],
-  ['The engine reports 5 damage to you.', 'You take 5 damage.'],
-  [
-    'The engine reports 5 damage to Goblin 1 and 3 damage to Goblin 2.',
-    'The engine reports 5 damage to Goblin 1 and 3 damage to Goblin 2.',
-  ],
-  ['The engine records 4 cold damage to both wolves.', 'Both wolves take 4 cold damage.'],
-  ['When the engine settles the roll, the bandit steps back.', 'The bandit steps back.'],
-  ["The engine confirms the bandit's wounds.", "The engine confirms the bandit's wounds."],
-  ['The engine counts 12 damage in total.', 'The engine counts 12 damage in total.'],
   ['The engine says Captain Rusk dodges your spear.', 'Captain Rusk dodges your spear.'],
   [
     'The engine says that Captain Rusk is bloodied and angry.',
@@ -124,35 +67,119 @@ export const RULES_SENTENCES: ReadonlyArray<readonly [string, string | null]> = 
   ],
   ['The engine found that your save fails.', 'Your save fails.'],
   ['The engine says no damage gets through.', 'No damage gets through.'],
-  [
-    'The engine resolves the attack against Goblin 2: 6 damage.',
-    'The engine resolves the attack against Goblin 2: 6 damage.',
-  ],
-  [
-    'After the engine rolls the damage, the bandit drops to one knee.',
-    'After the engine rolls the damage, the bandit drops to one knee.',
-  ],
   ['The engine determines the bandit loses his grip.', 'The bandit loses his grip.'],
   ['The engine confirms your aim was true.', 'Your aim was true.'],
-  [
-    'According to the engine, 7 damage to the wolf.',
-    'According to the engine, 7 damage to the wolf.',
-  ],
   [
     'The wolf leaps, but the engine rules that it misses you.',
     'The wolf leaps, but it misses you.',
   ],
   ['The engine tells you the wolf has 2 hit points left.', 'The wolf has 2 hit points left.'],
   ['The engine reports that nobody moves.', 'Nobody moves.'],
-  ['The engine scores a hit on the wolf for 8 damage.', 'It is a hit on the wolf for 8 damage.'],
-  ['The engine declares the wolf prone.', 'The engine declares the wolf prone.'],
   ['The engine says your turn is over.', 'Your turn is over.'],
   [
     "The engine says Rusk's parry fails, and your blade slides home.",
     "Rusk's parry fails, and your blade slides home.",
   ],
-  ['The engine confirms a hit on Marta for 3 damage.', 'It is a hit on Marta for 3 damage.'],
-  ['While the engine works, you catch your breath.', 'You catch your breath.'],
+  [
+    'The engine rules the shove a failure, and the bandit grins.',
+    'The shove is a failure, and the bandit grins.',
+  ],
+  ['The engine states that the door holds.', 'The door holds.'],
+  ['The engine decides nothing hits.', 'Nothing hits.'],
+  [
+    "The bandit's blade, the engine confirms, bites for 5 damage.",
+    "The bandit's blade bites for 5 damage.",
+  ],
+  // Left as it was: the rest is no whole sentence, or it is a form that the filter does not read.
+  [
+    'The engine confirms the hit, so what do you do next, Kaelen?',
+    'The engine confirms the hit, so what do you do next, Kaelen?',
+  ],
+  ['The engine reports a hit for 7 damage.', 'The engine reports a hit for 7 damage.'],
+  ['The engine confirms a miss.', 'The engine confirms a miss.'],
+  ['The engine confirms your hit.', 'The engine confirms your hit.'],
+  ['The engine reports 5 damage to Goblin 1.', 'The engine reports 5 damage to Goblin 1.'],
+  [
+    'The engine records 8 fire damage to the ogre, and it howls.',
+    'The engine records 8 fire damage to the ogre, and it howls.',
+  ],
+  ["The engine's verdict is a miss.", "The engine's verdict is a miss."],
+  ["The engine's ruling: a hit for 5 damage.", "The engine's ruling: a hit for 5 damage."],
+  [
+    'With a hit confirmed by the engine, your axe bites.',
+    'With a hit confirmed by the engine, your axe bites.',
+  ],
+  [
+    'As the engine resolves the blow, Goblin 1 staggers.',
+    'As the engine resolves the blow, Goblin 1 staggers.',
+  ],
+  [
+    'Once the engine has spoken, Goblin 2 takes 4 damage.',
+    'Once the engine has spoken, Goblin 2 takes 4 damage.',
+  ],
+  ['The engine gives you the next move.', 'The engine gives you the next move.'],
+  ['The engine hands you the turn, Kaelen.', 'The engine hands you the turn, Kaelen.'],
+  ['A clean hit, confirmed by the engine.', 'A clean hit, confirmed by the engine.'],
+  ['The engine wants a roll.', 'The engine wants a roll.'],
+  ['The engine rolls 15 against the goblin.', 'The engine rolls 15 against the goblin.'],
+  ['Goblin 1 falls where the engine put it.', 'Goblin 1 falls where the engine put it.'],
+  ['The engine decides against you.', 'The engine decides against you.'],
+  ['Whatever the engine says, Goblin 2 lives.', 'Whatever the engine says, Goblin 2 lives.'],
+  ['The engine rules in your favor for 5 damage.', 'The engine rules in your favor for 5 damage.'],
+  ['The engine tallies 5 damage on Goblin 1.', 'The engine tallies 5 damage on Goblin 1.'],
+  [
+    '"I hit it!" Marta yells, and the engine agrees.',
+    '"I hit it!" Marta yells, and the engine agrees.',
+  ],
+  ['The engine confirms: 5 damage.', 'The engine confirms: 5 damage.'],
+  [
+    'As the engine rules it a miss, the wolf slips by.',
+    'As the engine rules it a miss, the wolf slips by.',
+  ],
+  [
+    'Once the engine confirms the hit for 5 damage, Goblin 1 staggers.',
+    'Once the engine confirms the hit for 5 damage, Goblin 1 staggers.',
+  ],
+  ['The engine reports 5 damage to you.', 'The engine reports 5 damage to you.'],
+  [
+    'The engine reports 5 damage to Goblin 1 and 3 damage to Goblin 2.',
+    'The engine reports 5 damage to Goblin 1 and 3 damage to Goblin 2.',
+  ],
+  [
+    'The engine records 4 cold damage to both wolves.',
+    'The engine records 4 cold damage to both wolves.',
+  ],
+  [
+    'When the engine settles the roll, the bandit steps back.',
+    'When the engine settles the roll, the bandit steps back.',
+  ],
+  ["The engine confirms the bandit's wounds.", "The engine confirms the bandit's wounds."],
+  ['The engine counts 12 damage in total.', 'The engine counts 12 damage in total.'],
+  [
+    'The engine resolves the attack against Goblin 2: 6 damage.',
+    'The engine resolves the attack against Goblin 2: 6 damage.',
+  ],
+  [
+    'After the engine rolls the damage, the bandit drops to one knee.',
+    'After the engine rolls the damage, the bandit drops to one knee.',
+  ],
+  [
+    'According to the engine, 7 damage to the wolf.',
+    'According to the engine, 7 damage to the wolf.',
+  ],
+  [
+    'The engine scores a hit on the wolf for 8 damage.',
+    'The engine scores a hit on the wolf for 8 damage.',
+  ],
+  ['The engine declares the wolf prone.', 'The engine declares the wolf prone.'],
+  [
+    'The engine confirms a hit on Marta for 3 damage.',
+    'The engine confirms a hit on Marta for 3 damage.',
+  ],
+  [
+    'While the engine works, you catch your breath.',
+    'While the engine works, you catch your breath.',
+  ],
   ['The engine logs the kill.', 'The engine logs the kill.'],
   [
     'The engine reports that Marta and Kaelen both take 4 damage.',
@@ -161,20 +188,24 @@ export const RULES_SENTENCES: ReadonlyArray<readonly [string, string | null]> = 
   ['The engine calls it: a miss.', 'The engine calls it: a miss.'],
   [
     'Your sling stone cracks against bone — the engine confirms 3 damage to the wolf.',
-    'Your sling stone cracks against bone — the wolf takes 3 damage.',
+    'Your sling stone cracks against bone — the engine confirms 3 damage to the wolf.',
   ],
-  [
-    'The engine rules the shove a failure, and the bandit grins.',
-    'The shove is a failure, and the bandit grins.',
-  ],
-  ['The engine states that the door holds.', 'The door holds.'],
-  ['The engine decides nothing hits.', 'Nothing hits.'],
   ['Per the engine, a miss.', 'Per the engine, a miss.'],
-  [
-    "The bandit's blade, the engine confirms, bites for 5 damage.",
-    "The bandit's blade bites for 5 damage.",
-  ],
   ['The engine has the wolf at 2 hit points.', 'The engine has the wolf at 2 hit points.'],
+  [
+    'The engine reports 6 damage to the ogre, who staggers back.',
+    'The engine reports 6 damage to the ogre, who staggers back.',
+  ],
+  [
+    'The engine reports the ogre at 12 hit points.',
+    'The engine reports the ogre at 12 hit points.',
+  ],
+  // Dropped: nothing else is in it.
+  ['The engine has resolved your attack.', null],
+  ['The engine resolves the blow.', null],
+  ['The engine considers the outcome.', null],
+  ['The engine has spoken.', null],
+  ['The rules engine processes your turn.', null],
 ];
 
 /** Sentences with a real engine. Not one byte of them changes. */
