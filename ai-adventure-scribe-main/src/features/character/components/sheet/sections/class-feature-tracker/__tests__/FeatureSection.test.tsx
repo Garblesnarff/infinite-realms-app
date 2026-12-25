@@ -8,6 +8,8 @@ import type { ClassFeature } from '@/types/combat';
 
 import { InCombatFlagContext } from '@/contexts/in-combat-flag';
 import { SheetHitPointsContext } from '@/contexts/sheet-hit-points';
+import { CLASS_FEATURES_MAP } from '@/utils/character/class-definitions';
+import { getClassFeatures } from '@/utils/classFeatures';
 
 const paladin = { class: { name: 'Paladin' } } as unknown as Character;
 
@@ -34,12 +36,12 @@ const secondWind = {
 /** #1618: Lay on Hands spends through its own control; the generic Use Feature button must not offer it. */
 describe('FeatureSection Lay on Hands row (#1618)', () => {
   it('shows no generic Use Feature button on the Lay on Hands row', () => {
-    const onUseResource = vi.fn();
+    const onUseSecondWind = vi.fn();
     render(
       <FeatureSection
         character={paladin}
         classFeatures={[layOnHands]}
-        onUseResource={onUseResource}
+        onUseSecondWind={onUseSecondWind}
       />,
     );
 
@@ -47,26 +49,56 @@ describe('FeatureSection Lay on Hands row (#1618)', () => {
     expect(within(row).queryByRole('button', { name: /use feature/i })).toBeNull();
   });
 
+  // #2261: on each of these the button took a use (or a slot) and gave nothing.
   it.each([
-    ['arcane_recovery', 'Arcane Recovery'],
-    ['natural_recovery', 'Natural Recovery'],
-    ['font_of_magic', 'Font of Magic'],
-  ])('shows none on %s: the button took a use and gave nothing (#2261)', (name, displayName) => {
-    const feature = { ...secondWind, id: name, name, displayName } as unknown as ClassFeature;
+    ['Barbarian', 'rage', 'In a fight, choose Rage under More.'],
+    ['Fighter', 'action_surge', 'In a fight, choose Action Surge under More.'],
+    ['Paladin', 'divine_sense', /type "I use Divine Sense" in the chat/],
+    ['Paladin', 'divine_smite', /the game asks you after a hit/],
+    ['Paladin', 'channel_divinity', /Tell the story in the chat.*It takes no use\./],
+    ['Cleric', 'channel_divinity', /Tell the story in the chat.*It takes no use\./],
+    ['Druid', 'wild_shape', /Tell the story in the chat.*It takes no use\./],
+    ['Bard', 'bardic_inspiration', /Tell the story in the chat.*It takes no use\./],
+    ['Monk', 'ki', /Tell the story in the chat.*It takes no ki\./],
+  ])('%s %s has no button, and one line says how to use it', (className, name, line) => {
+    const defined = getClassFeatures(className, 5).find((feature) => feature.name === name)!;
     render(
-      <FeatureSection character={paladin} classFeatures={[feature]} onUseResource={vi.fn()} />,
+      <FeatureSection
+        character={{ class: { name: className } } as unknown as Character}
+        classFeatures={[{ ...defined, currentUses: 1, maxUses: 1 }]}
+        onUseSecondWind={vi.fn()}
+      />,
     );
-    expect(screen.getByRole('heading', { name: displayName })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /use feature/i })).toBeNull();
+    expect(screen.getByText(line)).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('keeps the Use Feature button on other features that have uses left', () => {
-    const onUseResource = vi.fn();
+  it('gives a button to Second Wind only, in every class at level 20', () => {
+    for (const className of Object.keys(CLASS_FEATURES_MAP)) {
+      const classFeatures = getClassFeatures(className, 20).map((feature) => ({
+        ...feature,
+        currentUses: 1,
+        maxUses: 1,
+      }));
+      const view = render(
+        <FeatureSection
+          character={{ class: { name: className } } as unknown as Character}
+          classFeatures={classFeatures}
+          onUseSecondWind={vi.fn()}
+        />,
+      );
+      expect(screen.queryAllByRole('button')).toHaveLength(className === 'fighter' ? 1 : 0);
+      view.unmount();
+    }
+  });
+
+  it('keeps the Use Feature button on Second Wind while a use is left', () => {
+    const onUseSecondWind = vi.fn();
     render(
       <FeatureSection
         character={paladin}
         classFeatures={[layOnHands, secondWind]}
-        onUseResource={onUseResource}
+        onUseSecondWind={onUseSecondWind}
       />,
     );
 
@@ -82,7 +114,11 @@ describe('FeatureSection Second Wind refusals (#1679)', () => {
   it('disables Use Feature at full HP and says why', () => {
     render(
       <SheetHitPointsContext.Provider value={{ current: 12, maximum: 12 }}>
-        <FeatureSection character={paladin} classFeatures={[secondWind]} onUseResource={vi.fn()} />
+        <FeatureSection
+          character={paladin}
+          classFeatures={[secondWind]}
+          onUseSecondWind={vi.fn()}
+        />
       </SheetHitPointsContext.Provider>,
     );
 
@@ -94,7 +130,11 @@ describe('FeatureSection Second Wind refusals (#1679)', () => {
   it('disables Use Feature in a fight and points to the combat actions', () => {
     render(
       <InCombatFlagContext.Provider value={true}>
-        <FeatureSection character={paladin} classFeatures={[secondWind]} onUseResource={vi.fn()} />
+        <FeatureSection
+          character={paladin}
+          classFeatures={[secondWind]}
+          onUseSecondWind={vi.fn()}
+        />
       </InCombatFlagContext.Provider>,
     );
 
@@ -106,13 +146,13 @@ describe('FeatureSection Second Wind refusals (#1679)', () => {
   });
 
   it('leaves Use Feature enabled when the hero is hurt out of combat', () => {
-    const onUseResource = vi.fn();
+    const onUseSecondWind = vi.fn();
     render(
       <SheetHitPointsContext.Provider value={{ current: 7, maximum: 12 }}>
         <FeatureSection
           character={paladin}
           classFeatures={[secondWind]}
-          onUseResource={onUseResource}
+          onUseSecondWind={onUseSecondWind}
         />
       </SheetHitPointsContext.Provider>,
     );

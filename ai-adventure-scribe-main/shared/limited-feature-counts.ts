@@ -525,7 +525,6 @@ export const FLEXIBLE_CASTING_CREATE_COSTS: Record<number, number> = {
 
 /** A variable-cost spend the use request resolves to, or a refusal naming what is missing. */
 export type VariableSpendRoute =
-  | { kind: 'slot'; slotLevel: number }
   | { kind: 'createSlot'; family: string; slotLevel: number; cost: number }
   | { kind: 'convertSlot'; slotLevel: number }
   | { kind: 'refuse'; reason: string };
@@ -534,15 +533,6 @@ export type VariableSpendRoute =
 export interface VariableSpendInput {
   slotLevel?: number;
   option?: string;
-}
-
-const SLOT_LEVEL_HINT = 'slotLevel 1-9';
-
-function invalidSlotLevel(featureName: string): VariableSpendRoute {
-  return {
-    kind: 'refuse',
-    reason: `${featureName} spends a spell slot: send the slot level to spend (${SLOT_LEVEL_HINT}).`,
-  };
 }
 
 function invalidOption(featureName: string, hint: string): VariableSpendRoute {
@@ -569,17 +559,13 @@ export function variableSpendRoute(
   input: VariableSpendInput,
 ): VariableSpendRoute | null {
   const key = `${className.toLowerCase()}|${featureName.toLowerCase()}`;
+  // #2261: a Smite needs a hit, so the hit pays for it. A slot taken here bought no damage.
   if (key === 'paladin|divine smite') {
-    const slotLevel = input.slotLevel;
-    if (
-      typeof slotLevel !== 'number' ||
-      !Number.isInteger(slotLevel) ||
-      slotLevel < 1 ||
-      slotLevel > 9
-    ) {
-      return invalidSlotLevel(featureName);
-    }
-    return { kind: 'slot', slotLevel };
+    return {
+      kind: 'refuse',
+      reason:
+        'Divine Smite is paid when you hit: in a fight, the game asks you after the hit. No spell slot was spent.',
+    };
   }
   // #2261: Metamagic changes a cast, so the cast pays for it. Points taken here bought nothing.
   if (key === 'sorcerer|metamagic') {
@@ -616,13 +602,4 @@ export function variableSpendRoute(
 /** Divine Smite damage in d8s: 2d8, +1d8 per slot level above 1st, capped at 5d8 (PHB p.85). */
 export function divineSmiteDice(slotLevel: number): number {
   return Math.min(2 + Math.max(0, slotLevel - 1), 5);
-}
-
-/**
- * The engine line for a Smite: the base dice, with the undead/fiend bonus stated
- * conditionally — the use request carries no target, so the DM applies it.
- */
-export function divineSmiteLine(slotLevel: number): string {
-  const dice = divineSmiteDice(slotLevel);
-  return `Divine Smite: +${dice}d8 radiant damage (${dice + 1}d8 against undead or fiends).`;
 }

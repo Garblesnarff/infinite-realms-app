@@ -29,6 +29,7 @@ import {
 } from '../../../../db/schema/index';
 import {
   LAY_ON_HANDS_CHOSEN_AMOUNT_INTENT_BODY,
+  LAY_ON_HANDS_CURE_INTENT_BODY,
   LAY_ON_HANDS_HEAL_INTENT_BODY,
 } from '../../../../shared/test-fixtures/lay-on-hands-intent';
 
@@ -355,4 +356,31 @@ describeWithDb('Lay on Hands combat intent through the real route (#1554)', () =
     expect(after.usage).toBe(0);
     expect(after.actionUsed).toBe(false);
   });
+
+  // #2261: this took 5 points and the Action, and changed nothing.
+  it.each(['poison', 'disease'])(
+    'a %s cure with nothing to cure is refused: no points, no Action',
+    async (cure) => {
+      const response = await app!.handle(
+        new Request(`http://localhost/v1/combat/${encounterId}/intent`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', authorization: 'Bearer 1554-test-token' },
+          body: JSON.stringify({
+            ...LAY_ON_HANDS_CURE_INTENT_BODY,
+            intent: {
+              ...LAY_ON_HANDS_CURE_INTENT_BODY.intent,
+              cure,
+              actorId: heroId,
+              targetId: heroId,
+              expectedVersion: await version(),
+            },
+          }),
+        }),
+      );
+      expect(response.status).toBe(422);
+      expect(await response.text()).toContain('No points were spent.');
+      const after = await readState();
+      expect(after).toMatchObject({ pool: 5, usage: 0, actionUsed: false });
+    },
+  );
 });

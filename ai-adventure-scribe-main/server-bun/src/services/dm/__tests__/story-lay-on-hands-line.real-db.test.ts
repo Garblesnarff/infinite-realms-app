@@ -179,4 +179,19 @@ describeWithDb('a typed Lay on Hands outside a fight (#1597)', () => {
     expect(lines).toEqual([]);
     expect(await engineRows()).toEqual([]);
   });
+
+  // #2261: the sheet sends the player here for a disease, because only the story knows it.
+  it('the words the sheet names spend 5 points and give the DM the line', async () => {
+    const lines = await spendStoryFeatureUses({
+      userId,
+      sessionId,
+      playerInput: 'I use Lay on Hands to cure the disease',
+      character: { id: characterId } as never,
+      features: ['lay on hands'],
+    });
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('cures the disease');
+    expect((await engineRows()).map((row) => row.message)).toContain(lines[0]);
+    expect((await layOnHandsPool(characterId, userId))!.remaining).toBe(0);
+  });
 });
