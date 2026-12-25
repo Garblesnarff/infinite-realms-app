@@ -5,11 +5,13 @@ import {
   newestTurnRow,
 } from '../../../../../../shared/newest-session-message';
 
+import type { SessionMessageRow } from '../../../../../../shared/newest-session-message';
 import type { ChatMessage } from '@/types/game';
 
 import { readAuthoritativeCombat } from '@/contexts/combat/use-authoritative-combat-sync';
 import { checkDeclaredAttack, recentNarrationFrom } from '@/hooks/ai/combat-entry-hold';
 import logger from '@/lib/logger';
+import { trackDmWait } from '@/services/ai/dm-wait';
 import { userDataApi } from '@/services/user-data-api';
 import { latestUnansweredDmRollRequest } from '@/utils/dm-roll-recovery';
 
@@ -67,6 +69,123 @@ export async function playerMessageIsStillNewest(
   );
 }
 
+/**
+ * #2320: how long after the player's message the server may still be writing its reply. A page that
+ * is loaded in that time shows the DM at work, not a failed turn: a Retry then would write a second
+ * reply and pay for it.
+ */
+export const REPLY_MAY_STILL_COME_MS = 120_000;
+const REPLY_READ_INTERVAL_MS = 5_000;
+
+/** What is left of that time. A clock that runs ahead cannot make it longer than the whole. */
+function replyTimeLeft(sentAt: string | undefined): number {
+  const age = Date.now() - Date.parse(sentAt ?? '');
+  return Number.isNaN(age) ? 0 : REPLY_MAY_STILL_COME_MS - Math.max(0, age);
+}
+
+/** The server saves a row without a push to the tab, so the story is read again. */
+const readStoryAgain = (): boolean =>
+  window.dispatchEvent(new CustomEvent('session-engine-rows-saved'));
+
+/** Says that the open story is over. `MessageHandler` hears it. */
+export const STORY_ENDED_EVENT = 'session-story-ended';
+/** `summary` is the ending of a one-shot; null when the hero fell. */
+export interface StoryEndedDetail {
+  sessionId: string;
+  summary: string | null;
+}
+
+/**
+ * Asks the server whether the story is over, and says so. A hero who fell sees the fallen screen,
+ * also when the one-shot is complete: the same order as a page load (`useSessionVitalGate`).
+ * With `ownTurn` this tab has sent a line after that turn. The server refuses a line of a fallen
+ * hero, and that turn shows the fall itself, so only a stored ending counts.
+ */
+async function tellIfStoryEnded(
+  sessionId: string,
+  isOpen: () => boolean,
+  ownTurn = false,
+): Promise<boolean> {
+  const completion = await userDataApi.fetchSessionCompletionState(sessionId);
+  if (!completion && ownTurn) return false;
+  const fallen = await userDataApi.fetchSessionFallenState(sessionId);
+  if (!isOpen() || (!completion && !fallen)) return false;
+  const detail: StoryEndedDetail = {
+    sessionId,
+    summary: fallen || !completion ? null : completion.summary,
+  };
+  window.dispatchEvent(new CustomEvent(STORY_ENDED_EVENT, { detail }));
+  // The end screen shows the XP of a sheet that was read after the ending (#1161).
+  window.dispatchEvent(
+    new CustomEvent('character-state-updated', {
+      detail: { type: 'character_state_updated', reason: 'campaign_ending' },
+    }),
+  );
+  readStoryAgain();
+  // The server ends the story a moment before it saves the last page.
+  setTimeout(readStoryAgain, REPLY_READ_INTERVAL_MS);
+  return true;
+}
+
+/**
+ * The turn that ends a story tells only the tab that sent it, so a page that was loaded during that
+ * turn asks the server (#2320). A read that fails is tried again: without the answer the chat box
+ * stays open on a closed story, and each line in it costs a turn.
+ * `untilOver`: the turn may still run, so "not ended" is asked again too, until `timeLeft` is over.
+ */
+async function watchForTheEnd(
+  sessionId: string,
+  isOpen: () => boolean,
+  { timeLeft = REPLY_MAY_STILL_COME_MS, untilOver = false } = {},
+): Promise<void> {
+  const deadline = Date.now() + timeLeft;
+  while (isOpen() && Date.now() < deadline) {
+    try {
+      if ((await tellIfStoryEnded(sessionId, isOpen, untilOver)) || !untilOver) return;
+    } catch (error) {
+      logger.warn('STORY_END_READ_FAILED', { sessionId, error: String(error) });
+    }
+    await new Promise((resolve) => setTimeout(resolve, REPLY_READ_INTERVAL_MS));
+  }
+}
+
+/**
+ * What a turn that another page load sent has come to:
+ * - `answered`: the DM's reply is saved, and no newer line of the player is;
+ * - `moved_on`: a newer line or an engine result stands after the message. The turn may still run;
+ * - `ended`: the story is over and no reply is saved yet. The server withholds some last pages;
+ * - `silent`: the time is over, or the game was left.
+ */
+type AwaitedTurn = 'answered' | 'moved_on' | 'ended' | 'silent';
+
+async function awaitTurn(
+  sessionId: string,
+  messageId: string,
+  deadline: number,
+  isOpen: () => boolean,
+): Promise<AwaitedTurn> {
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, REPLY_READ_INTERVAL_MS));
+    if (!isOpen()) return 'silent';
+    // A read that fails says nothing: the next one asks again.
+    let newestRows: readonly SessionMessageRow[] = [];
+    const unanswered = await isPlayerMessageNewest(async (offset, limit) => {
+      const page = await userDataApi.listSessionMessages(sessionId, offset, limit);
+      if (offset === 0) newestRows = [...page.messages].reverse();
+      return page;
+    }, messageId).catch(() => true);
+    if (!unanswered) {
+      const newest = newestRows.find((row) => row.speaker_type !== 'system');
+      const newestLine = newestRows.find((row) => row.speaker_type === 'player');
+      return newest?.speaker_type === 'dm' && (!newestLine || newestLine.id === messageId)
+        ? 'answered'
+        : 'moved_on';
+    }
+    if (await tellIfStoryEnded(sessionId, isOpen).catch(() => false)) return 'ended';
+  }
+  return 'silent';
+}
+
 export function useHeldEntryRecovery({
   sessionId,
   messages,
@@ -77,6 +196,13 @@ export function useHeldEntryRecovery({
   onOrphanedMessage,
 }: UseHeldEntryRecoveryProps): void {
   const checkedSessionId = useRef<string | null>(null);
+  const openSessionId = useRef<string | null>(null);
+  useEffect(() => {
+    openSessionId.current = sessionId ?? null;
+    return () => {
+      openSessionId.current = null;
+    };
+  }, [sessionId]);
 
   useEffect(() => {
     if (!sessionId || !messagesReady || !characterRecord) return;
@@ -85,8 +211,13 @@ export function useHeldEntryRecovery({
     checkedSessionId.current = sessionId;
 
     // #2236: the same rule as the server's check, so an equip line does not hide the message.
-    const last = newestTurnRow([...messages].reverse()).row;
+    const { row: last, turnFailed } = newestTurnRow([...messages].reverse());
+    const isOpen = (): boolean => openSessionId.current === sessionId;
     if (!last || last.sender !== 'player' || !last.text) {
+      // The reply can land after the page asked if the story had ended and before it read the rows.
+      if (last?.sender === 'dm' && replyTimeLeft(last.timestamp) > 0) {
+        void watchForTheEnd(sessionId, isOpen);
+      }
       return;
     }
 
@@ -95,11 +226,35 @@ export function useHeldEntryRecovery({
     const skip = (reason: string): void =>
       logger.info('COMBAT_ENTRY_HOLD_RESUME_SKIPPED', { sessionId, reason });
 
+    /** For a turn that is not awaited here: only its ending is of interest. */
+    const watchTurnForTheEnd = (): void =>
+      void watchForTheEnd(sessionId, isOpen, {
+        timeLeft: replyTimeLeft(last.timestamp),
+        untilOver: true,
+      });
+
+    /** False when nothing is to be offered: the reply came, the story ended, or the game was left. */
+    const noReplyComes = async (): Promise<boolean> => {
+      const timeLeft = turnFailed || !last.id ? 0 : replyTimeLeft(last.timestamp);
+      if (turnFailed) watchTurnForTheEnd();
+      if (timeLeft <= 0) return true;
+      logger.info('PLAYER_MESSAGE_REPLY_AWAITED', { sessionId, timeLeft });
+      // The stream's writing row shows while this runs.
+      const turn = await trackDmWait(awaitTurn(sessionId, last.id!, Date.now() + timeLeft, isOpen));
+      if (turn === 'silent') return isOpen();
+      if (turn === 'ended') return false;
+      readStoryAgain();
+      if (turn === 'answered') void watchForTheEnd(sessionId, isOpen);
+      else watchTurnForTheEnd();
+      return false;
+    };
+
     void (async () => {
       const combat = await readAuthoritativeCombat(sessionId);
       if (combat.state !== 'none') {
-        if (combat.state === 'unknown' && last.context?.intent === 'dice_roll') {
-          onUnansweredRoll?.(last);
+        if (combat.state === 'unknown') {
+          if (last.context?.intent !== 'dice_roll') watchTurnForTheEnd();
+          else if (await noReplyComes()) onUnansweredRoll?.(last);
         }
         return skip(combat.state === 'combat' ? 'encounter_active' : 'encounter_unknown');
       }
@@ -117,7 +272,11 @@ export function useHeldEntryRecovery({
         // newest check below only guards the offer decision; the send-time guard in
         // actualSendMessage re-verifies before the retry fires, so a reply that
         // lands in between can never be answered a second time.
-        if (last.id && (await playerMessageIsStillNewest(sessionId, last.id))) {
+        if (
+          last.id &&
+          (await noReplyComes()) &&
+          (await playerMessageIsStillNewest(sessionId, last.id))
+        ) {
           logger.info('ORPHANED_PLAYER_MESSAGE_OFFERED', { sessionId });
           onOrphanedMessage?.(last);
         } else {
@@ -128,6 +287,9 @@ export function useHeldEntryRecovery({
         }
         return;
       }
+      if (last.context?.intent === 'dice_roll' && !(await noReplyComes())) {
+        return skip('answered_or_superseded');
+      }
       if (!last.id || !(await playerMessageIsStillNewest(sessionId, last.id))) {
         return skip('answered_or_superseded');
       }
@@ -136,6 +298,7 @@ export function useHeldEntryRecovery({
         return;
       }
       logger.info('COMBAT_ENTRY_HOLD_RESUMED', { sessionId });
+      watchTurnForTheEnd();
       await resumeTurn(last.text);
     })().catch((error) => {
       logger.warn('COMBAT_ENTRY_HOLD_RESUME_FAILED', { sessionId, error });

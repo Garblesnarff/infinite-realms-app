@@ -89,8 +89,12 @@ if (hasRealDb) {
   }));
 }
 
-const { sweepIdleEncounters, runIdleEncounterSweepTick, IDLE_ENCOUNTER_HOURS } =
-  await importWithRealDb(() => import('../combat/idle-encounter-sweeper.js'));
+const {
+  sweepIdleEncounters,
+  runIdleEncounterSweepTick,
+  IDLE_ENCOUNTER_HOURS,
+  IDLE_FIGHT_CLOSED_LINE,
+} = await importWithRealDb(() => import('../combat/idle-encounter-sweeper.js'));
 if (!hasRealDb) {
   console.warn(
     '[idle-encounter-sweeper] SKIPPED: set TEST_DATABASE_URL to a scratch Postgres to run these.',
@@ -271,6 +275,13 @@ describeWithDb('the idle sweep closes abandoned encounters and spares live ones'
     return row;
   };
 
+  const linesOf = (sessionId: string) =>
+    db
+      .select({ speakerType: dialogueHistory.speakerType, message: dialogueHistory.message })
+      .from(dialogueHistory)
+      .where(eq(dialogueHistory.sessionId, sessionId))
+      .orderBy(dialogueHistory.createdAt);
+
   const dropSeededSessions = async () => {
     if (createdSessionIds.length === 0) return;
     await db.delete(dialogueHistory).where(inArray(dialogueHistory.sessionId, createdSessionIds));
@@ -294,10 +305,10 @@ describeWithDb('the idle sweep closes abandoned encounters and spares live ones'
     await closeRealDb();
   });
 
-  test('the idle window is a day, and an encounter is spare right up to its edge', async () => {
-    // Asserted by where the boundary sits rather than by comparing the constant to 24: the
+  test('the idle window is seven days, and an encounter is spare right up to its edge', async () => {
+    // Asserted by where the boundary sits rather than by comparing the constant to a number: the
     // window is only real if the selection actually honours it.
-    expect(IDLE_ENCOUNTER_HOURS).toBe(24);
+    expect(IDLE_ENCOUNTER_HOURS).toBe(7 * 24);
 
     const justInside = await seedSession('window-inside');
     await speak(justInside.sessionId, 'dm', hoursAgo(IDLE_ENCOUNTER_HOURS - 1));
@@ -316,8 +327,8 @@ describeWithDb('the idle sweep closes abandoned encounters and spares live ones'
     // at the next hourly tick. This is the bug the review found: dialogue alone was the only
     // clock being read.
     const { sessionId, encounterId } = await seedSession('just-started', 5 / 60);
-    // Silent for three days, but the fight itself began five minutes ago.
-    await speak(sessionId, 'dm', hoursAgo(72));
+    // Silent for longer than the window, but the fight itself began five minutes ago.
+    await speak(sessionId, 'dm', hoursAgo(IDLE_ENCOUNTER_HOURS + 48));
 
     const result = await sweepIdleEncounters();
 
@@ -332,7 +343,7 @@ describeWithDb('the idle sweep closes abandoned encounters and spares live ones'
     // Old fight, silent session, but `combat_encounters.updated_at` moved: turn advance and turn
     // claims set it, so this is a fight that is still being played at the engine level.
     const { sessionId, encounterId } = await seedSession('engine-live', IDLE_ENCOUNTER_HOURS + 48);
-    await speak(sessionId, 'dm', hoursAgo(72));
+    await speak(sessionId, 'dm', hoursAgo(IDLE_ENCOUNTER_HOURS + 48));
     await db
       .update(combatEncounters)
       .set({ updatedAt: hoursAgo(1) })
@@ -348,7 +359,7 @@ describeWithDb('the idle sweep closes abandoned encounters and spares live ones'
     // `CombatHPService.applyDamage` only joins `combat_encounters`; it never updates it. Map
     // writes are what move for damage and movement, so their clock has to count too.
     const { sessionId, encounterId } = await seedSession('board-live', IDLE_ENCOUNTER_HOURS + 48);
-    await speak(sessionId, 'dm', hoursAgo(72));
+    await speak(sessionId, 'dm', hoursAgo(IDLE_ENCOUNTER_HOURS + 48));
     await db
       .update(tacticalMaps)
       .set({ updatedAt: hoursAgo(1) })
@@ -366,7 +377,7 @@ describeWithDb('the idle sweep closes abandoned encounters and spares live ones'
     // Without its own predicate the encounter's `updated_at`/`created_at` would let that fight be
     // closed, which is the bug this whole item is about.
     const { sessionId, encounterId } = await seedSession('started-recent');
-    await speak(sessionId, 'dm', hoursAgo(72));
+    await speak(sessionId, 'dm', hoursAgo(IDLE_ENCOUNTER_HOURS + 48));
     await db
       .update(combatEncounters)
       .set({ startedAt: hoursAgo(5 / 60) })
@@ -380,9 +391,9 @@ describeWithDb('the idle sweep closes abandoned encounters and spares live ones'
 
   test('an encounter whose session went quiet is closed with ended_idle, through the real funnel', async () => {
     const { sessionId, encounterId } = await seedSession('abandoned');
-    // A fight whose last word was three days ago.
-    await speak(sessionId, 'player', hoursAgo(48));
-    await speak(sessionId, 'dm', hoursAgo(72));
+    // A fight whose last word is older than the window.
+    await speak(sessionId, 'player', hoursAgo(IDLE_ENCOUNTER_HOURS + 24));
+    await speak(sessionId, 'dm', hoursAgo(IDLE_ENCOUNTER_HOURS + 48));
 
     const result = await sweepIdleEncounters();
 
@@ -394,6 +405,29 @@ describeWithDb('the idle sweep closes abandoned encounters and spares live ones'
     // Not a raw UPDATE: the DM is handed the sentence to narrate, which is the whole reason the
     // cleanup used `concludeEncounter` by hand.
     expect(await consumeDmTacticalFacts(sessionId)).toEqual([describeCombatEnd('ended_idle')]);
+  });
+
+  test('a player who comes back the next evening finds the fight, and no line about it (#2320)', async () => {
+    const { sessionId, encounterId } = await seedSession('next-evening', 25);
+    await speak(sessionId, 'player', hoursAgo(25));
+
+    await sweepIdleEncounters();
+
+    expect((await encounterRow(encounterId)).status).toBe('active');
+    expect(await linesOf(sessionId)).toHaveLength(1);
+  });
+
+  test('a closed fight says so in the story, one time (#2320)', async () => {
+    const { sessionId, encounterId } = await seedSession('told');
+    await speak(sessionId, 'player', hoursAgo(IDLE_ENCOUNTER_HOURS + 24));
+
+    await sweepIdleEncounters();
+    await sweepIdleEncounters();
+
+    expect((await encounterRow(encounterId)).status).toBe('completed');
+    const lines = await linesOf(sessionId);
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toEqual({ speakerType: 'system', message: IDLE_FIGHT_CLOSED_LINE });
   });
 
   test('an encounter whose session spoke recently is left running', async () => {
@@ -415,7 +449,10 @@ describeWithDb('the idle sweep closes abandoned encounters and spares live ones'
     // a machine a day fast would make every abandoned encounter look live, forever.
     const { sessionId, encounterId } = await seedSession('clock-skew');
     const tomorrow = new Date(Date.now() + 24 * HOUR_MS);
-    await speak(sessionId, 'player', tomorrow, { timestamp: tomorrow, createdAt: hoursAgo(72) });
+    await speak(sessionId, 'player', tomorrow, {
+      timestamp: tomorrow,
+      createdAt: hoursAgo(IDLE_ENCOUNTER_HOURS + 48),
+    });
 
     const result = await sweepIdleEncounters();
 
@@ -447,7 +484,7 @@ describeWithDb('the idle sweep closes abandoned encounters and spares live ones'
 
   test('a closed encounter is never touched twice', async () => {
     const { sessionId, encounterId } = await seedSession('twice');
-    await speak(sessionId, 'dm', hoursAgo(72));
+    await speak(sessionId, 'dm', hoursAgo(IDLE_ENCOUNTER_HOURS + 48));
 
     const first = await sweepIdleEncounters();
     const afterFirst = await encounterRow(encounterId);
@@ -468,9 +505,9 @@ describeWithDb('the idle sweep closes abandoned encounters and spares live ones'
 
   test('running the job twice in a row closes every idle encounter exactly once', async () => {
     const first = await seedSession('idempotent-a');
-    await speak(first.sessionId, 'player', hoursAgo(72));
+    await speak(first.sessionId, 'player', hoursAgo(IDLE_ENCOUNTER_HOURS + 48));
     const second = await seedSession('idempotent-b');
-    await speak(second.sessionId, 'dm', hoursAgo(96));
+    await speak(second.sessionId, 'dm', hoursAgo(IDLE_ENCOUNTER_HOURS + 72));
     const live = await seedSession('idempotent-live');
     await speak(live.sessionId, 'dm', hoursAgo(3));
     const allIds = [first.encounterId, second.encounterId, live.encounterId];
@@ -582,9 +619,9 @@ describeWithDb('the idle sweep closes abandoned encounters and spares live ones'
     // The per-row try/catch is what stops a single bad encounter from taking the whole hourly
     // pass down with it -- which is the difference between one stale row and dozens.
     const good = await seedSession('failure-good');
-    await speak(good.sessionId, 'dm', hoursAgo(72));
+    await speak(good.sessionId, 'dm', hoursAgo(IDLE_ENCOUNTER_HOURS + 48));
     const bad = await seedSession('failure-bad');
-    await speak(bad.sessionId, 'dm', hoursAgo(72));
+    await speak(bad.sessionId, 'dm', hoursAgo(IDLE_ENCOUNTER_HOURS + 48));
     failingEncounterIds.add(bad.encounterId);
 
     try {

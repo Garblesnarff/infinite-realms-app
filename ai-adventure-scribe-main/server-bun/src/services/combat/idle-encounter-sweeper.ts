@@ -14,7 +14,9 @@
  */
 import { and, eq, gte, inArray, lt, notExists, sql } from 'drizzle-orm';
 
+import { CombatEncounterService } from './combat-encounter-service.js';
 import { concludeEncounter } from './combat-ending.js';
+import { writeEngineLineRow } from './npc-engine-row.js';
 import { db } from '../../../../db/client';
 import {
   campaigns,
@@ -25,6 +27,8 @@ import {
   tacticalMaps,
 } from '../../../../db/schema/index';
 import { logger } from '../../lib/logger.js';
+
+import type { CombatState } from '../../types/combat.js';
 
 /** One encounter the sweeper may close, with the identity `concludeEncounter` needs to act. */
 interface IdleEncounterRow {
@@ -53,10 +57,16 @@ const PLAYER_OR_DM_SPEAKERS = ['player', 'dm'] as const;
  * lines are excluded because a refused roll or a declined option writes one without anyone
  * having been present; `companion` rows are not the party either.
  *
- * Deliberately generous. A day of silence is a scene nobody returned to, and the cost of
- * waiting is a stale row; the cost of closing early is killing a fight somebody came back to.
+ * Deliberately generous: the cost of waiting is a stale row; the cost of closing early is killing a
+ * fight somebody came back to. It was a day, and a player who met the daily limit in a fight and
+ * came back the next evening found it gone (#2320). Seven days is when the client closes the
+ * session itself (`SESSION_EXPIRY_TIME`).
  */
-export const IDLE_ENCOUNTER_HOURS = 24;
+export const IDLE_ENCOUNTER_HOURS = 7 * 24;
+
+/** What the player reads in the story where the fight stopped (#2320). */
+export const IDLE_FIGHT_CLOSED_LINE =
+  'The fight ended here. Nobody took a turn for 7 days, so it was closed.';
 
 /** The hourly tick. The sweeper does nothing when there is nothing idle, so this costs one query. */
 const IDLE_ENCOUNTER_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
@@ -151,6 +161,20 @@ async function findIdleEncounters(idleHours: number): Promise<IdleEncounterRow[]
     );
 }
 
+/** The fight is closed already, so a line that cannot be written is logged and nothing more. */
+async function tellPlayer(state: CombatState, sessionId: string, userId: string): Promise<void> {
+  try {
+    await writeEngineLineRow(state, 'closed-idle', IDLE_FIGHT_CLOSED_LINE, userId);
+  } catch (error) {
+    logger.warn({
+      msg: 'IDLE_ENCOUNTER_LINE_FAILED',
+      encounterId: state.encounter.id,
+      sessionId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
 /**
  * Close every idle encounter through `concludeEncounter`, the one function allowed to end a
  * fight. Never a raw UPDATE: the DM note, the tactical-map teardown and the client update are
@@ -186,8 +210,13 @@ export async function sweepIdleEncounters(): Promise<{
       continue;
     }
     try {
+      // Read before the close, for the line only: a failed read must not leave the fight open.
+      const state = await CombatEncounterService.getCombatState(encounterId, ownerUserId).catch(
+        () => null,
+      );
       await concludeEncounter(encounterId, sessionId, ownerUserId, 'ended_idle');
       closed.push(encounterId);
+      if (state) await tellPlayer(state, sessionId, ownerUserId);
     } catch (error) {
       failed.push(encounterId);
       logger.error({
