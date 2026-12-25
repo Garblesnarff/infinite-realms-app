@@ -394,11 +394,8 @@ describeWithDb('maybeStartConcentrationFromSpellCast', () => {
   });
 
   it('a tag-only cast of a spell the character lacks never starts concentration', async () => {
-    // The hook takes the spell id from the [spell_id=...] tag, but the #2718
-    // gate reads casts by name from the player's words — its phrase parser
-    // captures junk from a tag-only message and never sees the claim, so a
-    // tag-only cast is NOT refused. This test pins that behavior end to end:
-    // the gate stays blind, and the hook's own castable check blocks it.
+    // #2291: the gate reads the sheet's tag, so it refuses the cast. The hook's own castable check
+    // stands behind it: it blocks the cast also when it is told of no refusal.
     await db
       .delete(characterConcentration)
       .where(eq(characterConcentration.characterId, characterId));
@@ -426,11 +423,10 @@ describeWithDb('maybeStartConcentrationFromSpellCast', () => {
         gateRefused = true;
       },
     });
-    // The gate does not refuse a tag-only claim: it never saw one.
-    expect(gateRefused).toBe(false);
+    expect(gateRefused).toBe(true);
     const started = await maybeStartConcentrationAfterReply(prompt, tagSessionId, {
       replyError: result.error,
-      castsRefused: gateRefused,
+      castsRefused: false,
       gateRan: true,
     });
     expect(started).toBe(false);

@@ -3,10 +3,9 @@
  * slot on the sheet. The server is the one writer (`SpellSlotsService.spendStoryCastSlots`); the
  * sheet reads `character_spell_slots` on its next load.
  *
- * One slot of the spell's own level. A cantrip spends nothing, and neither does a ritual the
+ * The lowest slot left at or above the spell's level. A cantrip spends nothing, and neither does a ritual the
  * player says they cast as a ritual (RP-13) — but only for a class with ritual casting (#217
- * FIX round 3). Upcasting, pact slots and refusing a cast with no slot left are not handled
- * here; the refusal check below owns the 2014 5e slot rules.
+ * FIX round 3). Refusing a cast with no slot left is not handled here; the refusal check below owns the 2014 5e slot rules.
  */
 
 import { STORY_CAST_LINE_CONTEXT } from '../../../../shared/story-cast-line.js';
@@ -119,6 +118,7 @@ export async function spendStorySpellSlots(input: {
   // ("Arcana to cast Burning Hands: 15"): it reports a cast already spent for, never a new one.
   const diceRoll = (message?.context as { intent?: unknown } | null)?.intent === 'dice_roll';
   const outcomes = new Map<string, string>();
+  const slotLevels = new Map<string, number>();
   const toSpend: Array<{ spellName: string; spellLevel: number }> = [];
   for (const spellName of casts.spells) {
     const catalog = resolveCatalogSpell(spellName, spellName);
@@ -150,11 +150,18 @@ export async function spendStorySpellSlots(input: {
       since: message?.createdAt ?? null,
       spells: toSpend,
     });
-    anySlotSpent = spent.includes('spent');
-    toSpend.forEach(({ spellName }, index) => outcomes.set(spellName, spent[index] ?? 'unknown'));
-    if (toSpend.some(({ spellName }, index) =>
-      spent[index] === 'spent' && resolveCatalogSpell(spellName)?.id === 'mage-armor'
-    )) {
+    toSpend.forEach(({ spellName }, index) => {
+      const cast = spent[index];
+      outcomes.set(spellName, cast?.outcome ?? 'unknown');
+      if (cast?.outcome === 'spent') slotLevels.set(spellName, cast.slotLevel);
+    });
+    anySlotSpent = slotLevels.size > 0;
+    if (
+      toSpend.some(
+        ({ spellName }) =>
+          slotLevels.has(spellName) && resolveCatalogSpell(spellName)?.id === 'mage-armor',
+      )
+    ) {
       const { applyMageArmor } = await import('../character/character-armor-class.js');
       await applyMageArmor(casts.character.id);
     }
@@ -183,6 +190,7 @@ export async function spendStorySpellSlots(input: {
     since: message?.createdAt ?? null,
     casts,
     outcomes,
+    slotLevels,
   });
   for (const [spellName, outcome] of outcomes) {
     logger.info({
@@ -227,8 +235,9 @@ async function postStoryCastLines(input: {
   since: Date | null;
   casts: AllowedCasts;
   outcomes: Map<string, string>;
+  slotLevels: Map<string, number>;
 }): Promise<void> {
-  const { userId, sessionId, since, casts, outcomes } = input;
+  const { userId, sessionId, since, casts, outcomes, slotLevels } = input;
   for (const [spellName, outcome] of outcomes) {
     try {
       const catalog = resolveCatalogSpell(spellName, spellName);
@@ -237,8 +246,8 @@ async function postStoryCastLines(input: {
       if (outcome === 'cantrip') text = `${name}: cantrip, no slot spent.`;
       else if (outcome === 'ritual') text = `${name}: cast as a ritual, no slot spent.`;
       else if (outcome === 'spent') {
-        const level = catalog?.level ?? (await storedSpellLevel(spellName));
-        if (level === null) continue;
+        const level = slotLevels.get(spellName);
+        if (level === undefined) continue;
         const { db } = await import('../../../../db/client');
         const { and, eq } = await import('drizzle-orm');
         const { characterSpellSlots } = await import('../../../../db/schema/index');
