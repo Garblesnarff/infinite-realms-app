@@ -245,6 +245,26 @@ describe('a mid-combat check the engine resolved is the whole turn (#2420)', () 
     expect(outcome.responseText.trimEnd().endsWith(`${PLAYER.name}, what do you do?`)).toBe(true);
   });
 
+  it.each(['shove the goblin', 'grapple the goblin'])(
+    '"%s" with an attack left (Extra Attack): the turn stays with the player (#2236)',
+    async (message) => {
+      const after = {
+        ...ENCOUNTER,
+        participants: [{ ...PLAYER, actionTaken: true, attackSwingsRemaining: 1 }, GOBLIN],
+      };
+      const outcome = await invoke(
+        message,
+        {},
+        { refreshCombatState: vi.fn().mockResolvedValue(after) },
+      );
+
+      expect(checkPosts()).toHaveLength(1);
+      expect(executeAuthoritativeCombatIntent).toHaveBeenCalledTimes(1);
+      expect(narrationPayload().authoritativeCheckResult.engineLine).toBe(SHOVE_LINE);
+      expect(outcome.responseText.trimEnd().endsWith(`${PLAYER.name}, what do you do?`)).toBe(true);
+    },
+  );
+
   it('on a Hard campaign the DM is sent the line without the DC; the player keeps theirs', async () => {
     const PARLEY_LINE =
       'Persuasion: 21 (nat 20+1) vs DC 15 — success — success, Goblin is parley: it holds its next action';

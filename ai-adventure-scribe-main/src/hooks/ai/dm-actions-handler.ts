@@ -898,6 +898,7 @@ export async function handleDmActionsAndTransitions(
     actorId: string;
     engineLine: string;
     dmFact: string;
+    attacksLeft: boolean;
   } | null = null;
   if (isInCombat && activeEncounter && playerInputOrigin === 'typed' && playerMessage?.trim()) {
     const checkRoster = activeEncounter.participants ?? [];
@@ -954,6 +955,12 @@ export async function handleDmActionsAndTransitions(
             // The DM's copy of the line: the player's own line above keeps a DC the DM must not repeat.
             engineLine: resolved.dmEngineLine ?? resolved.engineLine,
             dmFact: resolved.dmFact ?? '',
+            // #2236: a shove is one attack, so a hero with Extra Attack is not done.
+            attacksLeft: Boolean(
+              activeEncounter?.participants?.find(
+                (participant: any) => participant.id === playerParticipant.id,
+              )?.attackSwingsRemaining,
+            ),
           };
           result = { ...result, combat_actions: [], text: '' };
           responseText = '';

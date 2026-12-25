@@ -3027,7 +3027,8 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
     // exactly as for a typed check. Display-only checkModifier for the roll popup.
     // Chips are withheld where the engine would refuse for size or reach; the engine still
     // refuses a stale chip exactly as it refuses a typed check.
-    if (!actor.actionUsed && actor.participantType === 'player') {
+    // A grapple or a shove takes one attack, so it is offered while one is left (#2236).
+    if (canAttack && actor.participantType === 'player') {
       const checkProfile = {
         scores: profile.scores,
         level: profile.level,
@@ -3087,7 +3088,7 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
         });
       }
       // No Hide chip while already hidden: a hidden attacker gains nothing from re-hiding.
-      if (!(await isHidden())) {
+      if (!actor.actionUsed && !(await isHidden())) {
         actions.push({
           type: 'check',
           checkKind: 'hide',

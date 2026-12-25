@@ -351,6 +351,18 @@ describe('A disabled Attack says why (#2133)', () => {
     expect(attackText()).not.toMatch(/Action used|No foe|No target/);
   });
 
+  it('does not say "Action used" while an attack is left and the pushed foe is far (#2236)', async () => {
+    currentLegalPayload = withoutAttack('dash', 'dodge', 'disengage');
+    pack.attacks = [LONGSWORD];
+    start(true, { x: 12, y: 1 });
+    const hero = combatHolder.current.state.activeEncounter.participants[0] as {
+      attackSwingsRemaining?: number;
+    };
+    hero.attackSwingsRemaining = 1;
+    render(<CombatActionBarLive {...defaultProps} />);
+    await waitFor(() => expect(attackText()).toBe('AttackNo foe in reach'));
+  });
+
   it('gives no reason while a turn is in flight', async () => {
     currentLegalPayload = withoutAttack();
     start(false, { x: 12, y: 1 });

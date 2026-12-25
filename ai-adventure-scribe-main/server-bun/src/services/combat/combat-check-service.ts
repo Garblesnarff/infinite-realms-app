@@ -606,8 +606,8 @@ async function isExhausted(characterId?: string | null): Promise<boolean> {
  * Resolve one mid-combat check and write down what happened.
  *
  * `roll` is injected so a test can pin both dice; production leaves it undefined and the engine
- * rolls. The action claim wraps the whole resolution, so a check costs the player's action
- * exactly like an attack and a failure mid-resolution cannot strand the turn.
+ * rolls. The claim wraps the whole resolution, so a failure mid-resolution cannot strand the turn.
+ * A shove or a grapple costs a player one attack; every other check costs the action.
  */
 export async function executeCombatCheck(
   request: CombatCheckIntentRequest,
@@ -649,10 +649,7 @@ export async function executeCombatCheck(
     }
   }
 
-  const claim = request.costsBonusAction
-    ? claimTurnBonusActionAndResolve
-    : claimTurnActionAndResolve;
-  return claim(actorId, encounterId, request.expectedVersion, async () => {
+  const resolve = async (): Promise<CombatCheckResult> => {
     const fresh = await CombatEncounterService.getCombatState(encounterId, userId);
     const actorProfile = await checkProfileOf(
       fresh.participants.find((participant) => participant.id === actorId),
@@ -713,5 +710,23 @@ export async function executeCombatCheck(
       state: fresh,
       target,
     });
-  });
+  };
+  // SRD 5.1: a shove or a grapple takes the place of ONE attack of the Attack action (#2236), so a
+  // hero with Extra Attack keeps the other one. As for a weapon attack, the claim and the result
+  // are one transaction, so a failure gives the attack back.
+  if (
+    actor.participantType === 'player' &&
+    (intent.kind === 'shove' || intent.kind === 'grapple')
+  ) {
+    const { claimAttackSwing } = await import('./attack-budget-service.js');
+    const { withNpcActionTransaction } = await import('../../../../db/client');
+    return withNpcActionTransaction(encounterId, async () => {
+      await claimAttackSwing(encounterId, actorId, request.expectedVersion);
+      return resolve();
+    });
+  }
+  const claim = request.costsBonusAction
+    ? claimTurnBonusActionAndResolve
+    : claimTurnActionAndResolve;
+  return claim(actorId, encounterId, request.expectedVersion, resolve);
 }
