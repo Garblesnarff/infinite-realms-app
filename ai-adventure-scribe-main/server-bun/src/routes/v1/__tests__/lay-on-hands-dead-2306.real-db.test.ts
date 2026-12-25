@@ -255,7 +255,8 @@ describeWithDb('Lay on Hands and the dead (#2306)', () => {
       },
     });
   };
-  /** One typed turn. Returns what the DM is asked. */
+  let reply = '';
+  /** One typed turn. Returns what the DM is asked; what the client gets is in `reply`. */
   const typed = async (playerInput: string, inCombat = true): Promise<string> => {
     await db.insert(dialogueHistory).values({
       sessionId,
@@ -269,13 +270,24 @@ describeWithDb('Lay on Hands and the dead (#2306)', () => {
     }) => {
       prompts.push(request.prompt);
       return {
-        text: JSON.stringify({ text: 'Vera kneels.' }),
+        text: JSON.stringify({
+          text: 'Vera kneels.',
+          narration_segments: [],
+          roll_requests: [],
+          combat_transition: 'none',
+          scene_spec: null,
+          map_actions: [],
+          handout_actions: [],
+          combatants: [],
+          combat_actions: [],
+          options: [],
+        }),
         provider: 'openrouter',
         model: 't/m',
       };
     }) as never);
     try {
-      const { status } = await call('POST', '/v1/llm/generate', {
+      const { status, json } = await call('POST', '/v1/llm/generate', {
         prompt: playerInput,
         player_input: playerInput,
         sessionId,
@@ -287,6 +299,7 @@ describeWithDb('Lay on Hands and the dead (#2306)', () => {
         requestType: 'user',
       });
       expect(status).toBe(200);
+      reply = JSON.stringify(json);
       return prompts.join('\n');
     } finally {
       model.mockRestore();
@@ -420,6 +433,24 @@ describeWithDb('Lay on Hands and the dead (#2306)', () => {
       healed === 'Orc',
     ]);
     expect((await points()) < 25).toBe(healed !== null);
+  });
+
+  const QUESTION = 'Who do you heal with Lay on Hands? Name one creature. No points were spent.';
+  // Cole is dying and Bram is dead; both are allies.
+  test.each([
+    ['I run to Cole and use Lay on Hands on him', 'HP to', 25],
+    ['I kneel next to Cole and use Lay on Hands on him for 5', 'HP to', 5],
+    ['I use Lay on Hands and restore 5 hp to Cole', 'HP to', 5],
+    ['I use Lay on Hands and transfer 10 hit points to Cole', 'HP to', 10],
+    ['I run to Bram and use Lay on Hands on him', refusal('Bram'), 0],
+    ['I use Lay on Hands and restore 5 hp to Bram', refusal('Bram'), 0],
+    ['I run past Bram to Cole and use Lay on Hands on him', QUESTION, 0],
+    ['I use Lay on Hands on him', QUESTION, 0],
+    ['I use Lay on Hands on nobody', QUESTION, 0],
+  ])('typed in a fight: "%s" gives "%s"', async (words, told, healed) => {
+    expect(await typed(words)).toContain(told);
+    expect(reply).toContain(told);
+    expect([await hpOf('Cole'), await points()]).toEqual([healed, 25 - healed]);
   });
 
   test('in a story: the sheet and the typed words refuse the dead, and the dying one wakes', async () => {

@@ -81,7 +81,13 @@ export async function resolveCombatLayOnHands(input: {
         sessionId,
         target: declared.target,
       });
-      return null;
+      // Never nothing without a word (#2306).
+      const question =
+        'Who do you heal with Lay on Hands? Name one creature. No points were spent.';
+      return {
+        directive: layOnHandsDirective({ ok: false, message: question }),
+        engineLine: question,
+      };
     }
 
     const result = await resolveLayOnHands({
@@ -103,7 +109,7 @@ export async function resolveCombatLayOnHands(input: {
   }
 }
 
-function layOnHandsDirective(result: LayOnHandsResult): string {
+function layOnHandsDirective(result: Pick<LayOnHandsResult, 'ok' | 'message'>): string {
   const truth = result.ok
     ? `The engine has already resolved it: ${result.message} Do NOT invent a different amount of healing. Narrate the healing truthfully as part of the turn.`
     : `The engine refused it: ${result.message} Narrate the failure clearly. Do NOT narrate any healing from Lay on Hands this turn.`;

@@ -4,8 +4,9 @@ import { detectDeclaredLayOnHands } from '../../combat/combat-intent-gate.js';
 import { layOnHandsTarget } from '../lay-on-hands-target.js';
 
 /**
- * #2306: whom typed Lay on Hands is for, beside the answer of `main`. Vera is the hero. Null: the
- * words name somebody who is not there, or more than one, and nothing is spent.
+ * #2306: whom typed Lay on Hands is for, beside the answer of `main`. Vera is the hero, Mira and
+ * Dutch are the allies. Null: the words do not say who. Then nothing is spent, and here the player is
+ * asked.
  */
 const PEOPLE = [
   'Vera',
@@ -16,7 +17,10 @@ const PEOPLE = [
   'Wolf',
   'Goblin 1',
   'Goblin 10',
-].map((name) => ({ name }));
+].map((name) => ({
+  name,
+  participantType: ['Vera', 'Mira', 'Captain Dutch'].includes(name) ? 'player' : 'monster',
+}));
 
 /** The choice as it stands on `main` (c94797e79), around the reader that this PR does not change. */
 function onMain(words: string): string | null {
@@ -42,7 +46,6 @@ describe('whom typed Lay on Hands is for', () => {
     ['I use Lay on Hands to cure the poison on Mira', 'Mira'],
     ['I use Lay on Hands, 5 points, on Mira', 'Mira'],
     ['I use Lay on Hands, on Mira', 'Mira'],
-    ['I use Lay on Hands to give 5 hit points to Mira', null],
     ['I use Lay on Hands with a prayer and a smile on Mira', 'Mira'],
     ['I use Lay on Hands and lay my hand on Mira', 'Mira'],
     ['I call on my Lay on Hands, laying my hand on Mira', 'Mira'],
@@ -68,6 +71,24 @@ describe('whom typed Lay on Hands is for', () => {
     ['I use Lay on Hands to heal the wounds on Mira', 'Mira'],
     ['I use Lay on Hands to the best of my skill on Mira', 'Mira'],
     ['I use Lay on Hands on Goblin', null],
+    // "Her" is the one ally that the sentence names before.
+    ['I run to Mira and use Lay on Hands on her', 'Mira'],
+    ['I kneel next to Mira and use Lay on Hands on her', 'Mira'],
+    ['I step to Mira and use Lay on Hands for 5 on her wounds', 'Mira'],
+    ['I run past Orc to Mira and use Lay on Hands on her', 'Mira'],
+    ['I run to Dutch and use Lay on Hands on him', 'Captain Dutch'],
+    ['I use Lay on Hands on her', null],
+    ['Mira falls. I use Lay on Hands on her', null],
+    // A verb that tells the healing is no next action.
+    ['I use Lay on Hands and restore 5 hp to Mira', 'Mira'],
+    ['I use Lay on Hands and transfer 10 hit points to Mira', 'Mira'],
+    ['I use Lay on Hands and give 5 points to Mira', 'Mira'],
+    ['I use Lay on Hands, then I restore 5 hp to Mira', 'Mira'],
+    ['I use Lay on Hands and cure the poison on Mira', 'Mira'],
+    ['I use Lay on Hands on Mira and give Orc a shove', 'Mira'],
+    ['I give Orc a shove and use Lay on Hands', 'Vera'],
+    ['I run to the orc and use Lay on Hands', 'Vera'],
+    ['I kneel next to Mira and use Lay on Hands to stop the bleeding', 'Mira'],
   ] as Array<[string, string | null]>)('as on main: "%s" is for %s', (words, target) => {
     expect([onMain(words), here(words)]).toEqual([target, target]);
   });
@@ -92,18 +113,29 @@ describe('whom typed Lay on Hands is for', () => {
     ['I use Lay on Hands on the Dire Wolf', 'Vera', 'Dire Wolf'],
     ['I use Lay on Hands on Wolf', null, 'Wolf'],
     ['I use Lay on Hands on Mira Orc', null, 'Mira'],
-  ] as Array<[string, string | null, string]>)(
+    ['I use Lay on Hands to give 5 hit points to Mira', null, 'Mira'],
+    ['I use Lay on Hands and heal Mira', 'Vera', 'Mira'],
+    ['I use Lay on Hands and heal the orc', 'Vera', 'Orc'],
+    ['I use Lay on Hands and give Mira 5 hit points', 'Vera', 'Mira'],
+    ['I kneel beside Mira and use Lay on Hands on her', null, 'Mira'],
+    ['I kneel beside Mira and use Lay on Hands to heal her', 'Vera', 'Mira'],
+    // Two allies before "her", or none: the player is asked.
+    ['I run past Dutch to Mira and use Lay on Hands on her', 'Mira', null],
+    ['I run to Orc and use Lay on Hands on him', 'Orc', null],
+  ] as Array<[string, string | null, string | null]>)(
     'main is wrong: "%s" is on main for %s, here for %s',
     (words, main, target) => {
       expect([onMain(words), here(words)]).toEqual([main, target]);
     },
   );
 
-  test.each(['the dead ', 'heal ', 'Lay on Hands, ', 'on Orc, I '])(
+  test.each(['the dead ', 'heal ', 'Lay on Hands, ', 'on Orc, I ', 'to ', 'and heal a '])(
     'the route cap of 20,000 characters is read at once: "%s"',
     (piece) => {
       const started = performance.now();
-      here(`Lay on Hands ${piece.repeat(20_000).slice(0, 20_000)}`);
+      const long = piece.repeat(20_000).slice(0, 20_000);
+      here(`Lay on Hands ${long}`);
+      here(`${long.replaceAll(/[,.]/g, '')} Mira and use Lay on Hands on her`);
       expect(performance.now() - started).toBeLessThan(500);
     },
   );
