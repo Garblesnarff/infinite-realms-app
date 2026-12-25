@@ -35,3 +35,21 @@ export const burningHandsChipAoECast = (
   ...(metamagic ? { metamagic } : {}),
   actionOrigin: 'action_bar' as const,
 });
+
+/**
+ * #2271: a healing chip on one party member, or on the group of a Mass Healing Word: the intent
+ * route commit. No player die, and the chip's slot.
+ */
+export const healingChipIntent = (
+  actorId: string,
+  targetIds: string[],
+  spell: { id: string; name: string } = { id: 'cure-wounds', name: 'Cure Wounds' },
+  slotLevel = 1,
+) => ({
+  type: 'spell' as const,
+  actorId,
+  targetIds,
+  spellId: spell.id,
+  spellName: spell.name,
+  slotLevel,
+});

@@ -8,6 +8,7 @@ import {
   playerHpOf,
   type EngineResultCard,
 } from './engine-result-card';
+import { healingSentence } from './healing-line';
 import { healthConditionForCombat } from './health-condition';
 import { renderPlayerCombatWording } from './player-combat-wording';
 import { strikesOf } from './spell-strikes';
@@ -204,6 +205,34 @@ function formatSpellPart(
         effect,
       },
     );
+  }
+  if (result.healing) {
+    // Hit points are shown for the party only, as in a damage line (#87).
+    const targetRow = roster.find((row) => row.id === targetId || row.name === target);
+    const showsHp = options.targetHp === true || targetRow?.participantType === 'player';
+    const healed = healingSentence(
+      target,
+      result.healing,
+      showsHp ? (result.targetNewHp ?? undefined) : undefined,
+    );
+    const healLine =
+      'passedOver' in result.healing
+        ? `⚙️ Engine: ${spell}: ${healed}`
+        : `⚙️ Engine: ${castClause} — HEALS. ${healed}`;
+    const line = [healLine, result.metamagicLine].filter(Boolean).join(' ');
+    return {
+      line,
+      card: {
+        kind: 'spell',
+        side,
+        line,
+        title:
+          actor === target ? `${actor} casts ${spell}` : `${actor} casts ${spell} at ${target}`,
+        ...('passedOver' in result.healing ? {} : { badge: engineBadge('heals', side) }),
+        effect: healed,
+        ...(result.metamagicLine ? { detail: result.metamagicLine } : {}),
+      },
+    };
   }
   // A healing spell's result is `{hit: true, finalDamage: 0}` with no damage type.
   if (result.hit === true && result.finalDamage === 0 && !result.damageType) {

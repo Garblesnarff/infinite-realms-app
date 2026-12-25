@@ -315,7 +315,7 @@ describeWithDb('beams, darts and one damage roll through the real routes (#2271)
         Array.from({ length: targets }, () => ({})),
       );
       const results = resultsOf(await missile(fight, fight.wolfIds, slot));
-      expect(results.map(diceOf)).toEqual(dice);
+      expect(results.map(diceOf)).toEqual([...dice]);
       for (const [index, result] of results.entries()) {
         // Each dart keeps its own +1.
         expect(result.damageRolls[0].modifier).toBe(Number(dice[index][0]));

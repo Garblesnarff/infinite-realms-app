@@ -1358,6 +1358,17 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         }
         result = stripUntargetedInitiativeRollRequests(result, declaredAttack);
         const factSessionId = sessionId ?? combatEntry?.sessionId;
+        // #2271: "I heal Bram" names no spell, so the hero's own healing spells are read for it.
+        let heldHealingSpells: string[] = [];
+        if (dmReply?.inCombat && factSessionId && /\bheal/i.test(playerInput ?? '')) {
+          try {
+            const { heldHealingSpells: load } =
+              await import('../../services/dm/held-healing-spells.js');
+            heldHealingSpells = await load(factSessionId, userId);
+          } catch (error) {
+            logger.warn({ msg: 'DM_HELD_HEALING_SPELLS_FAILED', sessionId: factSessionId, error });
+          }
+        }
         result = await enforceCombatTransitionContract({
           result,
           prompt: llmPrompt,
@@ -1369,6 +1380,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           responseSchema,
           responseSchemaPhase,
           playerInput,
+          heldHealingSpells,
           // #2563: a scene end deferred at generation time writes the refusal fact the
           // end route writes on a 409, so the DM's next read knows the fight is not over.
           // Loaded lazily: the tactical-action graph reaches the db client, and this

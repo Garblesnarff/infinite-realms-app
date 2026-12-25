@@ -30,9 +30,7 @@
       "9": "11d4"
     },
     "miss_damage": "half",
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "acid-splash",
@@ -59,10 +57,7 @@
       "11": "3d6",
       "17": "4d6"
     },
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "wizard"]
   },
   {
     "id": "aid",
@@ -82,10 +77,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "paladin"
-    ]
+    "classes": ["cleric", "paladin"]
   },
   {
     "id": "alarm",
@@ -104,10 +96,7 @@
     "ritual": true,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "ranger",
-      "wizard"
-    ],
+    "classes": ["ranger", "wizard"],
     "area_of_effect": {
       "shape": "cube",
       "size_feet": 20
@@ -129,10 +118,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "wizard"]
   },
   {
     "id": "animal-friendship",
@@ -153,11 +139,7 @@
     "save_ability": "wis",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "druid",
-      "ranger"
-    ]
+    "classes": ["bard", "druid", "ranger"]
   },
   {
     "id": "animal-messenger",
@@ -177,11 +159,7 @@
     "ritual": true,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "druid",
-      "ranger"
-    ]
+    "classes": ["bard", "druid", "ranger"]
   },
   {
     "id": "animal-shapes",
@@ -199,9 +177,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "druid"
-    ]
+    "classes": ["druid"]
   },
   {
     "id": "animate-dead",
@@ -221,10 +197,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "wizard"
-    ]
+    "classes": ["cleric", "wizard"]
   },
   {
     "id": "animate-objects",
@@ -243,11 +216,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "wizard"]
   },
   {
     "id": "antilife-shell",
@@ -265,9 +234,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "druid"
-    ]
+    "classes": ["druid"]
   },
   {
     "id": "antimagic-field",
@@ -286,10 +253,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "wizard"
-    ]
+    "classes": ["cleric", "wizard"]
   },
   {
     "id": "antipathy-sympathy",
@@ -308,10 +272,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "druid",
-      "wizard"
-    ],
+    "classes": ["druid", "wizard"],
     "area_of_effect": {
       "shape": "cube",
       "size_feet": 200
@@ -334,10 +295,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "wizard"
-    ]
+    "classes": ["cleric", "wizard"]
   },
   {
     "id": "arcane-hand",
@@ -357,9 +315,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "arcane-lock",
@@ -378,9 +334,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "arcane-sword",
@@ -404,10 +358,7 @@
     "damage_by_level": {
       "7": "3d10"
     },
-    "classes": [
-      "bard",
-      "wizard"
-    ]
+    "classes": ["bard", "wizard"]
   },
   {
     "id": "arcanists-magic-aura",
@@ -426,9 +377,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "astral-projection",
@@ -447,11 +396,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["cleric", "warlock", "wizard"]
   },
   {
     "id": "augury",
@@ -470,9 +415,7 @@
     "ritual": true,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "awaken",
@@ -491,10 +434,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "druid"
-    ]
+    "classes": ["bard", "druid"]
   },
   {
     "id": "bane",
@@ -516,10 +456,7 @@
     "save_ability": "cha",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric"
-    ]
+    "classes": ["bard", "cleric"]
   },
   {
     "id": "banishment",
@@ -541,13 +478,7 @@
     "save_ability": "cha",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "paladin",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["cleric", "paladin", "sorcerer", "warlock", "wizard"]
   },
   {
     "id": "barkskin",
@@ -566,10 +497,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "druid",
-      "ranger"
-    ]
+    "classes": ["druid", "ranger"]
   },
   {
     "id": "beacon-of-hope",
@@ -587,9 +515,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "bestow-curse",
@@ -610,11 +536,7 @@
     "save_ability": "wis",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "wizard"
-    ]
+    "classes": ["bard", "cleric", "wizard"]
   },
   {
     "id": "black-tentacles",
@@ -639,9 +561,7 @@
     "damage_by_level": {
       "4": "3d6"
     },
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "blade-barrier",
@@ -665,9 +585,7 @@
     "damage_by_level": {
       "6": "6d10"
     },
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "bless",
@@ -687,10 +605,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "paladin"
-    ]
+    "classes": ["cleric", "paladin"]
   },
   {
     "id": "blight",
@@ -720,12 +635,7 @@
       "8": "12d8",
       "9": "13d8"
     },
-    "classes": [
-      "druid",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["druid", "sorcerer", "warlock", "wizard"]
   },
   {
     "id": "blindness-deafness",
@@ -746,12 +656,7 @@
     "save_ability": "con",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["bard", "cleric", "sorcerer", "wizard"]
   },
   {
     "id": "blink",
@@ -769,10 +674,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "wizard"]
   },
   {
     "id": "blur",
@@ -790,10 +692,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "wizard"]
   },
   {
     "id": "branding-smite",
@@ -823,9 +722,7 @@
       "8": "8d6",
       "9": "9d6"
     },
-    "classes": [
-      "paladin"
-    ]
+    "classes": ["paladin"]
   },
   {
     "id": "burning-hands",
@@ -858,10 +755,7 @@
       "8": "10d6",
       "9": "11d6"
     },
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ],
+    "classes": ["sorcerer", "wizard"],
     "area_of_effect": {
       "shape": "cone",
       "size_feet": 15
@@ -894,9 +788,7 @@
       "8": "8d10",
       "9": "9d10"
     },
-    "classes": [
-      "druid"
-    ]
+    "classes": ["druid"]
   },
   {
     "id": "calm-emotions",
@@ -916,10 +808,7 @@
     "save_ability": "cha",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric"
-    ],
+    "classes": ["bard", "cleric"],
     "area_of_effect": {
       "shape": "sphere",
       "size_feet": 20
@@ -949,10 +838,7 @@
     "damage_by_level": {
       "6": "10d8"
     },
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "wizard"]
   },
   {
     "id": "charm-person",
@@ -973,13 +859,7 @@
     "save_ability": "wis",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "druid",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "druid", "sorcerer", "warlock", "wizard"]
   },
   {
     "id": "chill-touch",
@@ -1005,11 +885,7 @@
       "11": "3d8",
       "17": "4d8"
     },
-    "classes": [
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "warlock", "wizard"]
   },
   {
     "id": "circle-of-death",
@@ -1038,11 +914,7 @@
       "8": "12d6",
       "9": "14d6"
     },
-    "classes": [
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "warlock", "wizard"]
   },
   {
     "id": "clairvoyance",
@@ -1061,12 +933,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["bard", "cleric", "sorcerer", "wizard"]
   },
   {
     "id": "clone",
@@ -1085,9 +952,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "cloudkill",
@@ -1116,10 +981,7 @@
       "8": "8d8",
       "9": "9d8"
     },
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ],
+    "classes": ["sorcerer", "wizard"],
     "area_of_effect": {
       "shape": "sphere",
       "size_feet": 20
@@ -1143,10 +1005,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ],
+    "classes": ["sorcerer", "wizard"],
     "area_of_effect": {
       "shape": "cone",
       "size_feet": 15
@@ -1171,10 +1030,7 @@
     "save_ability": "wis",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "paladin"
-    ]
+    "classes": ["cleric", "paladin"]
   },
   {
     "id": "commune",
@@ -1193,9 +1049,7 @@
     "ritual": true,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "commune-with-nature",
@@ -1213,10 +1067,7 @@
     "ritual": true,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "druid",
-      "ranger"
-    ]
+    "classes": ["druid", "ranger"]
   },
   {
     "id": "comprehend-languages",
@@ -1235,12 +1086,7 @@
     "ritual": true,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "warlock", "wizard"]
   },
   {
     "id": "compulsion",
@@ -1260,9 +1106,7 @@
     "save_ability": "wis",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard"
-    ]
+    "classes": ["bard"]
   },
   {
     "id": "cone-of-cold",
@@ -1292,10 +1136,7 @@
       "8": "11d8",
       "9": "12d8"
     },
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ],
+    "classes": ["sorcerer", "wizard"],
     "area_of_effect": {
       "shape": "cone",
       "size_feet": 60
@@ -1321,12 +1162,7 @@
     "save_ability": "wis",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "druid",
-      "sorcerer",
-      "wizard"
-    ],
+    "classes": ["bard", "druid", "sorcerer", "wizard"],
     "area_of_effect": {
       "shape": "sphere",
       "size_feet": 10
@@ -1349,10 +1185,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "druid",
-      "ranger"
-    ]
+    "classes": ["druid", "ranger"]
   },
   {
     "id": "conjure-celestial",
@@ -1371,9 +1204,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "conjure-elemental",
@@ -1393,10 +1224,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "druid",
-      "wizard"
-    ],
+    "classes": ["druid", "wizard"],
     "area_of_effect": {
       "shape": "cube",
       "size_feet": 10
@@ -1419,10 +1247,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "druid",
-      "warlock"
-    ]
+    "classes": ["druid", "warlock"]
   },
   {
     "id": "conjure-minor-elementals",
@@ -1441,10 +1266,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "druid",
-      "wizard"
-    ]
+    "classes": ["druid", "wizard"]
   },
   {
     "id": "conjure-woodland-beings",
@@ -1464,10 +1286,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "druid",
-      "ranger"
-    ]
+    "classes": ["druid", "ranger"]
   },
   {
     "id": "contact-other-plane",
@@ -1487,10 +1306,7 @@
     "save_ability": "int",
     "save_success": "other",
     "damage_by_level": {},
-    "classes": [
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["warlock", "wizard"]
   },
   {
     "id": "contagion",
@@ -1511,10 +1327,7 @@
     "save_ability": "con",
     "save_success": "other",
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "druid"
-    ]
+    "classes": ["cleric", "druid"]
   },
   {
     "id": "contingency",
@@ -1533,9 +1346,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "continual-flame",
@@ -1554,10 +1365,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "wizard"
-    ]
+    "classes": ["cleric", "wizard"]
   },
   {
     "id": "control-water",
@@ -1582,11 +1390,7 @@
     "damage_by_level": {
       "4": "2d8"
     },
-    "classes": [
-      "cleric",
-      "druid",
-      "wizard"
-    ],
+    "classes": ["cleric", "druid", "wizard"],
     "forced_move": {
       "distance_feet": 10,
       "direction": "toward"
@@ -1609,11 +1413,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "druid",
-      "wizard"
-    ]
+    "classes": ["cleric", "druid", "wizard"]
   },
   {
     "id": "counterspell",
@@ -1632,11 +1432,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "warlock", "wizard"]
   },
   {
     "id": "create-food-and-water",
@@ -1654,11 +1450,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "druid",
-      "paladin"
-    ]
+    "classes": ["cleric", "druid", "paladin"]
   },
   {
     "id": "create-undead",
@@ -1678,11 +1470,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["cleric", "warlock", "wizard"]
   },
   {
     "id": "create-or-destroy-water",
@@ -1702,10 +1490,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "druid"
-    ],
+    "classes": ["cleric", "druid"],
     "area_of_effect": {
       "shape": "cube",
       "size_feet": 30
@@ -1729,10 +1514,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ],
+    "classes": ["sorcerer", "wizard"],
     "area_of_effect": {
       "shape": "cube",
       "size_feet": 5
@@ -1755,13 +1537,20 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "druid",
-      "paladin",
-      "ranger"
-    ]
+    "classes": ["bard", "cleric", "druid", "paladin", "ranger"],
+    "healing_by_level": {
+      "1": "1d8 + MOD",
+      "2": "2d8 + MOD",
+      "3": "3d8 + MOD",
+      "4": "4d8 + MOD",
+      "5": "5d8 + MOD",
+      "6": "6d8 + MOD",
+      "7": "7d8 + MOD",
+      "8": "8d8 + MOD",
+      "9": "9d8 + MOD"
+    },
+    "healing_targets": 1,
+    "no_effect_on": ["undead", "construct"]
   },
   {
     "id": "dancing-lights",
@@ -1780,11 +1569,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "wizard"]
   },
   {
     "id": "darkness",
@@ -1803,11 +1588,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ],
+    "classes": ["sorcerer", "warlock", "wizard"],
     "area_of_effect": {
       "shape": "sphere",
       "size_feet": 15
@@ -1830,12 +1611,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "druid",
-      "ranger",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["druid", "ranger", "sorcerer", "wizard"]
   },
   {
     "id": "daylight",
@@ -1853,13 +1629,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "druid",
-      "paladin",
-      "ranger",
-      "sorcerer"
-    ],
+    "classes": ["cleric", "druid", "paladin", "ranger", "sorcerer"],
     "area_of_effect": {
       "shape": "sphere",
       "size_feet": 60
@@ -1881,10 +1651,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "paladin"
-    ]
+    "classes": ["cleric", "paladin"]
   },
   {
     "id": "delayed-blast-fireball",
@@ -1912,10 +1679,7 @@
       "8": "13d6",
       "9": "14d6"
     },
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ],
+    "classes": ["sorcerer", "wizard"],
     "area_of_effect": {
       "shape": "sphere",
       "size_feet": 20
@@ -1937,10 +1701,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["warlock", "wizard"]
   },
   {
     "id": "detect-evil-and-good",
@@ -1958,10 +1719,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "paladin"
-    ]
+    "classes": ["cleric", "paladin"]
   },
   {
     "id": "detect-magic",
@@ -1979,15 +1737,7 @@
     "ritual": true,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "druid",
-      "paladin",
-      "ranger",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["bard", "cleric", "druid", "paladin", "ranger", "sorcerer", "wizard"]
   },
   {
     "id": "detect-poison-and-disease",
@@ -2006,12 +1756,7 @@
     "ritual": true,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "druid",
-      "paladin",
-      "ranger"
-    ]
+    "classes": ["cleric", "druid", "paladin", "ranger"]
   },
   {
     "id": "detect-thoughts",
@@ -2030,11 +1775,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "wizard"]
   },
   {
     "id": "dimension-door",
@@ -2056,12 +1797,7 @@
     "damage_by_level": {
       "4": "4d6"
     },
-    "classes": [
-      "bard",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "warlock", "wizard"]
   },
   {
     "id": "disguise-self",
@@ -2079,11 +1815,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "wizard"]
   },
   {
     "id": "disintegrate",
@@ -2109,10 +1841,7 @@
     "damage_by_level": {
       "6": "10d6 + 40"
     },
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "wizard"]
   },
   {
     "id": "dispel-evil-and-good",
@@ -2133,10 +1862,7 @@
     "save_ability": "cha",
     "save_success": "other",
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "paladin"
-    ]
+    "classes": ["cleric", "paladin"]
   },
   {
     "id": "dispel-magic",
@@ -2155,15 +1881,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "druid",
-      "paladin",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "cleric", "druid", "paladin", "sorcerer", "warlock", "wizard"]
   },
   {
     "id": "divination",
@@ -2182,9 +1900,7 @@
     "ritual": true,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "druid"
-    ]
+    "classes": ["druid"]
   },
   {
     "id": "divine-favor",
@@ -2206,9 +1922,7 @@
     "damage_by_level": {
       "1": "1d4"
     },
-    "classes": [
-      "paladin"
-    ]
+    "classes": ["paladin"]
   },
   {
     "id": "divine-word",
@@ -2228,9 +1942,7 @@
     "save_ability": "cha",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "dominate-beast",
@@ -2251,10 +1963,7 @@
     "save_ability": "wis",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "druid",
-      "sorcerer"
-    ]
+    "classes": ["druid", "sorcerer"]
   },
   {
     "id": "dominate-monster",
@@ -2275,12 +1984,7 @@
     "save_ability": "wis",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "warlock", "wizard"]
   },
   {
     "id": "dominate-person",
@@ -2301,11 +2005,7 @@
     "save_ability": "wis",
     "save_success": "other",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "wizard"]
   },
   {
     "id": "dream",
@@ -2330,11 +2030,7 @@
     "damage_by_level": {
       "5": "3d6"
     },
-    "classes": [
-      "bard",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "warlock", "wizard"]
   },
   {
     "id": "druidcraft",
@@ -2352,9 +2048,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "druid"
-    ],
+    "classes": ["druid"],
     "area_of_effect": {
       "shape": "cube",
       "size_feet": 5
@@ -2377,11 +2071,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "druid",
-      "sorcerer"
-    ]
+    "classes": ["cleric", "druid", "sorcerer"]
   },
   {
     "id": "eldritch-blast",
@@ -2414,9 +2104,7 @@
       "17": 4
     },
     "strike_name": "beam",
-    "classes": [
-      "warlock"
-    ]
+    "classes": ["warlock"]
   },
   {
     "id": "enhance-ability",
@@ -2436,12 +2124,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "druid",
-      "sorcerer"
-    ]
+    "classes": ["bard", "cleric", "druid", "sorcerer"]
   },
   {
     "id": "enlarge-reduce",
@@ -2462,10 +2145,7 @@
     "save_ability": "con",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "wizard"]
   },
   {
     "id": "entangle",
@@ -2485,9 +2165,7 @@
     "save_ability": "str",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "druid"
-    ]
+    "classes": ["druid"]
   },
   {
     "id": "enthrall",
@@ -2507,10 +2185,7 @@
     "save_ability": "wis",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "warlock"
-    ]
+    "classes": ["bard", "warlock"]
   },
   {
     "id": "etherealness",
@@ -2529,13 +2204,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "cleric", "sorcerer", "warlock", "wizard"]
   },
   {
     "id": "expeditious-retreat",
@@ -2553,11 +2222,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "warlock", "wizard"]
   },
   {
     "id": "eyebite",
@@ -2577,12 +2242,7 @@
     "save_ability": "wis",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "warlock", "wizard"]
   },
   {
     "id": "fabricate",
@@ -2600,9 +2260,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "wizard"
-    ],
+    "classes": ["wizard"],
     "area_of_effect": {
       "shape": "cube",
       "size_feet": 10
@@ -2626,10 +2284,7 @@
     "save_ability": "dex",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "druid"
-    ],
+    "classes": ["bard", "druid"],
     "area_of_effect": {
       "shape": "cube",
       "size_feet": 20
@@ -2657,9 +2312,7 @@
     "damage_by_level": {
       "4": "4d8"
     },
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "false-life",
@@ -2679,10 +2332,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "wizard"]
   },
   {
     "id": "fear",
@@ -2703,12 +2353,7 @@
     "save_ability": "wis",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ],
+    "classes": ["bard", "sorcerer", "warlock", "wizard"],
     "area_of_effect": {
       "shape": "cone",
       "size_feet": 30
@@ -2731,11 +2376,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "wizard"]
   },
   {
     "id": "feeblemind",
@@ -2760,12 +2401,7 @@
     "damage_by_level": {
       "8": "4d6"
     },
-    "classes": [
-      "bard",
-      "druid",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "druid", "warlock", "wizard"]
   },
   {
     "id": "find-familiar",
@@ -2784,9 +2420,7 @@
     "ritual": true,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "find-steed",
@@ -2804,9 +2438,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "paladin"
-    ]
+    "classes": ["paladin"]
   },
   {
     "id": "find-traps",
@@ -2824,11 +2456,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "druid",
-      "ranger"
-    ]
+    "classes": ["cleric", "druid", "ranger"]
   },
   {
     "id": "find-the-path",
@@ -2847,11 +2475,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "druid"
-    ]
+    "classes": ["bard", "cleric", "druid"]
   },
   {
     "id": "finger-of-death",
@@ -2875,11 +2499,7 @@
     "damage_by_level": {
       "7": "7d8 + 30"
     },
-    "classes": [
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "warlock", "wizard"]
   },
   {
     "id": "fire-bolt",
@@ -2905,10 +2525,7 @@
       "11": "3d10",
       "17": "4d10"
     },
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "wizard"]
   },
   {
     "id": "fire-shield",
@@ -2931,9 +2548,7 @@
     "damage_by_level": {
       "4": "2d8"
     },
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "fire-storm",
@@ -2957,11 +2572,7 @@
     "damage_by_level": {
       "7": "7d10"
     },
-    "classes": [
-      "cleric",
-      "druid",
-      "sorcerer"
-    ]
+    "classes": ["cleric", "druid", "sorcerer"]
   },
   {
     "id": "fireball",
@@ -2993,10 +2604,7 @@
       "8": "13d6",
       "9": "14d6"
     },
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ],
+    "classes": ["sorcerer", "wizard"],
     "area_of_effect": {
       "shape": "sphere",
       "size_feet": 20
@@ -3027,9 +2635,7 @@
       "6": "5d6",
       "8": "6d6"
     },
-    "classes": [
-      "druid"
-    ]
+    "classes": ["druid"]
   },
   {
     "id": "flame-strike",
@@ -3059,9 +2665,7 @@
       "8": "4d6 + 7d6",
       "9": "4d6 + 8d6"
     },
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "flaming-sphere",
@@ -3092,10 +2696,7 @@
       "8": "8d6",
       "9": "9d6"
     },
-    "classes": [
-      "druid",
-      "wizard"
-    ]
+    "classes": ["druid", "wizard"]
   },
   {
     "id": "flesh-to-stone",
@@ -3116,10 +2717,7 @@
     "save_ability": "con",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["warlock", "wizard"]
   },
   {
     "id": "floating-disk",
@@ -3138,9 +2736,7 @@
     "ritual": true,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "fly",
@@ -3160,11 +2756,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "warlock", "wizard"]
   },
   {
     "id": "fog-cloud",
@@ -3183,12 +2775,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "druid",
-      "ranger",
-      "sorcerer",
-      "wizard"
-    ],
+    "classes": ["druid", "ranger", "sorcerer", "wizard"],
     "area_of_effect": {
       "shape": "sphere",
       "size_feet": 20
@@ -3211,9 +2798,7 @@
     "ritual": true,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "forcecage",
@@ -3232,11 +2817,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "warlock", "wizard"]
   },
   {
     "id": "foresight",
@@ -3255,12 +2836,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "druid",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "druid", "warlock", "wizard"]
   },
   {
     "id": "freedom-of-movement",
@@ -3279,12 +2855,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "druid",
-      "ranger"
-    ]
+    "classes": ["bard", "cleric", "druid", "ranger"]
   },
   {
     "id": "freezing-sphere",
@@ -3310,9 +2881,7 @@
     "damage_by_level": {
       "6": "10d6"
     },
-    "classes": [
-      "wizard"
-    ],
+    "classes": ["wizard"],
     "area_of_effect": {
       "shape": "sphere",
       "size_feet": 60
@@ -3335,11 +2904,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "warlock", "wizard"]
   },
   {
     "id": "gate",
@@ -3358,11 +2923,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["cleric", "sorcerer", "wizard"]
   },
   {
     "id": "geas",
@@ -3383,13 +2944,7 @@
     "save_ability": "wis",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "druid",
-      "paladin",
-      "wizard"
-    ]
+    "classes": ["bard", "cleric", "druid", "paladin", "wizard"]
   },
   {
     "id": "gentle-repose",
@@ -3408,10 +2963,7 @@
     "ritual": true,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "wizard"
-    ]
+    "classes": ["cleric", "wizard"]
   },
   {
     "id": "giant-insect",
@@ -3429,9 +2981,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "druid"
-    ]
+    "classes": ["druid"]
   },
   {
     "id": "glibness",
@@ -3449,10 +2999,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "warlock"
-    ]
+    "classes": ["bard", "warlock"]
   },
   {
     "id": "globe-of-invulnerability",
@@ -3472,10 +3019,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "wizard"]
   },
   {
     "id": "glyph-of-warding",
@@ -3495,11 +3039,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "wizard"
-    ],
+    "classes": ["bard", "cleric", "wizard"],
     "area_of_effect": {
       "shape": "sphere",
       "size_feet": 20
@@ -3522,10 +3062,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "druid",
-      "ranger"
-    ]
+    "classes": ["druid", "ranger"]
   },
   {
     "id": "grease",
@@ -3546,9 +3083,7 @@
     "save_ability": "dex",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "greater-invisibility",
@@ -3566,11 +3101,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "wizard"]
   },
   {
     "id": "greater-restoration",
@@ -3589,11 +3120,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "druid"
-    ]
+    "classes": ["bard", "cleric", "druid"]
   },
   {
     "id": "guardian-of-faith",
@@ -3617,9 +3144,7 @@
     "damage_by_level": {
       "4": "20"
     },
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "guards-and-wards",
@@ -3638,10 +3163,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "wizard"
-    ]
+    "classes": ["bard", "wizard"]
   },
   {
     "id": "guidance",
@@ -3659,10 +3181,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "druid"
-    ]
+    "classes": ["cleric", "druid"]
   },
   {
     "id": "guiding-bolt",
@@ -3694,9 +3213,7 @@
       "8": "11d6",
       "9": "12d6"
     },
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "gust-of-wind",
@@ -3717,11 +3234,7 @@
     "save_ability": "str",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "druid",
-      "sorcerer",
-      "wizard"
-    ],
+    "classes": ["druid", "sorcerer", "wizard"],
     "forced_move": {
       "distance_feet": 15,
       "direction": "away"
@@ -3750,9 +3263,7 @@
     "save_ability": "cha",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "hallucinatory-terrain",
@@ -3771,12 +3282,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "druid",
-      "warlock",
-      "wizard"
-    ],
+    "classes": ["bard", "druid", "warlock", "wizard"],
     "area_of_effect": {
       "shape": "cube",
       "size_feet": 150
@@ -3804,9 +3310,7 @@
     "damage_by_level": {
       "6": "14d6"
     },
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "haste",
@@ -3825,10 +3329,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "wizard"]
   },
   {
     "id": "heal",
@@ -3847,10 +3348,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "druid"
-    ]
+    "classes": ["cleric", "druid"]
   },
   {
     "id": "healing-word",
@@ -3869,11 +3367,20 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "druid"
-    ]
+    "classes": ["bard", "cleric", "druid"],
+    "healing_by_level": {
+      "1": "1d4 + MOD",
+      "2": "2d4 + MOD",
+      "3": "3d4 + MOD",
+      "4": "4d4 + MOD",
+      "5": "5d4 + MOD",
+      "6": "6d4 + MOD",
+      "7": "7d4 + MOD",
+      "8": "8d4 + MOD",
+      "9": "9d4 + MOD"
+    },
+    "healing_targets": 1,
+    "no_effect_on": ["undead", "construct"]
   },
   {
     "id": "heat-metal",
@@ -3906,10 +3413,7 @@
       "8": "8d8",
       "9": "9d8"
     },
-    "classes": [
-      "bard",
-      "druid"
-    ]
+    "classes": ["bard", "druid"]
   },
   {
     "id": "hellish-rebuke",
@@ -3942,9 +3446,7 @@
       "8": "9d10",
       "9": "10d10"
     },
-    "classes": [
-      "warlock"
-    ]
+    "classes": ["warlock"]
   },
   {
     "id": "heroes-feast",
@@ -3963,10 +3465,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "druid"
-    ]
+    "classes": ["cleric", "druid"]
   },
   {
     "id": "heroism",
@@ -3984,10 +3483,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "paladin"
-    ]
+    "classes": ["bard", "paladin"]
   },
   {
     "id": "hideous-laughter",
@@ -4008,10 +3504,7 @@
     "save_ability": "wis",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "wizard"
-    ]
+    "classes": ["bard", "wizard"]
   },
   {
     "id": "hold-monster",
@@ -4033,12 +3526,7 @@
     "save_ability": "wis",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "warlock", "wizard"]
   },
   {
     "id": "hold-person",
@@ -4060,14 +3548,7 @@
     "save_ability": "wis",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "druid",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "cleric", "druid", "sorcerer", "warlock", "wizard"]
   },
   {
     "id": "holy-aura",
@@ -4086,9 +3567,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "hunters-mark",
@@ -4107,9 +3586,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "ranger"
-    ]
+    "classes": ["ranger"]
   },
   {
     "id": "hypnotic-pattern",
@@ -4130,12 +3607,7 @@
     "save_ability": "wis",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ],
+    "classes": ["bard", "sorcerer", "warlock", "wizard"],
     "area_of_effect": {
       "shape": "cube",
       "size_feet": 30
@@ -4170,11 +3642,7 @@
       "8": "6d8 + 4d6",
       "9": "7d8 + 4d6"
     },
-    "classes": [
-      "druid",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["druid", "sorcerer", "wizard"]
   },
   {
     "id": "identify",
@@ -4193,10 +3661,7 @@
     "ritual": true,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "wizard"
-    ]
+    "classes": ["bard", "wizard"]
   },
   {
     "id": "illusory-script",
@@ -4215,11 +3680,7 @@
     "ritual": true,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "warlock", "wizard"]
   },
   {
     "id": "imprisonment",
@@ -4240,10 +3701,7 @@
     "save_ability": "wis",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["warlock", "wizard"]
   },
   {
     "id": "incendiary-cloud",
@@ -4267,10 +3725,7 @@
     "damage_by_level": {
       "8": "10d8"
     },
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ],
+    "classes": ["sorcerer", "wizard"],
     "area_of_effect": {
       "shape": "sphere",
       "size_feet": 20
@@ -4306,9 +3761,7 @@
       "8": "10d10",
       "9": "11d10"
     },
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "insect-plague",
@@ -4338,11 +3791,7 @@
       "8": "7d10",
       "9": "8d10"
     },
-    "classes": [
-      "cleric",
-      "druid",
-      "sorcerer"
-    ],
+    "classes": ["cleric", "druid", "sorcerer"],
     "area_of_effect": {
       "shape": "sphere",
       "size_feet": 20
@@ -4365,9 +3814,7 @@
     "ritual": true,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "invisibility",
@@ -4387,12 +3834,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "warlock", "wizard"]
   },
   {
     "id": "irresistible-dance",
@@ -4410,10 +3852,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "wizard"
-    ]
+    "classes": ["bard", "wizard"]
   },
   {
     "id": "jump",
@@ -4432,12 +3871,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "druid",
-      "ranger",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["druid", "ranger", "sorcerer", "wizard"]
   },
   {
     "id": "knock",
@@ -4455,11 +3889,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "wizard"]
   },
   {
     "id": "legend-lore",
@@ -4478,11 +3908,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "wizard"
-    ]
+    "classes": ["bard", "cleric", "wizard"]
   },
   {
     "id": "lesser-restoration",
@@ -4500,13 +3926,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "druid",
-      "paladin",
-      "ranger"
-    ]
+    "classes": ["bard", "cleric", "druid", "paladin", "ranger"]
   },
   {
     "id": "levitate",
@@ -4525,10 +3945,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "wizard"]
   },
   {
     "id": "light",
@@ -4549,12 +3966,7 @@
     "save_ability": "dex",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["bard", "cleric", "sorcerer", "wizard"]
   },
   {
     "id": "lightning-bolt",
@@ -4586,10 +3998,7 @@
       "8": "13d6",
       "9": "14d6"
     },
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ],
+    "classes": ["sorcerer", "wizard"],
     "area_of_effect": {
       "shape": "line",
       "size_feet": 100
@@ -4612,11 +4021,7 @@
     "ritual": true,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "druid",
-      "ranger"
-    ]
+    "classes": ["bard", "druid", "ranger"]
   },
   {
     "id": "locate-creature",
@@ -4635,14 +4040,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "druid",
-      "paladin",
-      "ranger",
-      "wizard"
-    ]
+    "classes": ["bard", "cleric", "druid", "paladin", "ranger", "wizard"]
   },
   {
     "id": "locate-object",
@@ -4661,14 +4059,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "druid",
-      "paladin",
-      "ranger",
-      "wizard"
-    ]
+    "classes": ["bard", "cleric", "druid", "paladin", "ranger", "wizard"]
   },
   {
     "id": "longstrider",
@@ -4688,12 +4079,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "druid",
-      "ranger",
-      "wizard"
-    ]
+    "classes": ["bard", "druid", "ranger", "wizard"]
   },
   {
     "id": "mage-armor",
@@ -4712,10 +4098,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "wizard"]
   },
   {
     "id": "mage-hand",
@@ -4733,12 +4116,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "warlock", "wizard"]
   },
   {
     "id": "magic-circle",
@@ -4760,12 +4138,7 @@
     "save_ability": "cha",
     "save_success": "other",
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "paladin",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["cleric", "paladin", "warlock", "wizard"]
   },
   {
     "id": "magic-jar",
@@ -4786,9 +4159,7 @@
     "save_ability": "cha",
     "save_success": "other",
     "damage_by_level": {},
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "magic-missile",
@@ -4831,10 +4202,7 @@
       "9": 11
     },
     "strike_name": "dart",
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "wizard"]
   },
   {
     "id": "magic-mouth",
@@ -4853,10 +4221,7 @@
     "ritual": true,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "wizard"
-    ]
+    "classes": ["bard", "wizard"]
   },
   {
     "id": "magic-weapon",
@@ -4875,10 +4240,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "paladin",
-      "wizard"
-    ]
+    "classes": ["paladin", "wizard"]
   },
   {
     "id": "magnificent-mansion",
@@ -4897,10 +4259,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "wizard"
-    ]
+    "classes": ["bard", "wizard"]
   },
   {
     "id": "major-image",
@@ -4920,12 +4279,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ],
+    "classes": ["bard", "sorcerer", "warlock", "wizard"],
     "area_of_effect": {
       "shape": "cube",
       "size_feet": 20
@@ -4948,11 +4302,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "druid"
-    ],
+    "classes": ["bard", "cleric", "druid"],
     "area_of_effect": {
       "shape": "sphere",
       "size_feet": 30
@@ -4974,9 +4324,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "mass-healing-word",
@@ -4995,9 +4343,18 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"],
+    "healing_by_level": {
+      "3": "1d4 + MOD",
+      "4": "2d4 + MOD",
+      "5": "3d4 + MOD",
+      "6": "4d4 + MOD",
+      "7": "5d4 + MOD",
+      "8": "6d4 + MOD",
+      "9": "7d4 + MOD"
+    },
+    "healing_targets": 6,
+    "no_effect_on": ["undead", "construct"]
   },
   {
     "id": "mass-suggestion",
@@ -5019,12 +4376,7 @@
     "save_ability": "wis",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "warlock", "wizard"]
   },
   {
     "id": "maze",
@@ -5042,9 +4394,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "meld-into-stone",
@@ -5062,9 +4412,7 @@
     "ritual": true,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "mending",
@@ -5083,13 +4431,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "bard",
-      "druid",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["cleric", "bard", "druid", "sorcerer", "wizard"]
   },
   {
     "id": "message",
@@ -5108,11 +4450,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "wizard"]
   },
   {
     "id": "meteor-swarm",
@@ -5136,10 +4474,7 @@
     "damage_by_level": {
       "9": "20d6 + 20d6"
     },
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ],
+    "classes": ["sorcerer", "wizard"],
     "area_of_effect": {
       "shape": "sphere",
       "size_feet": 40
@@ -5161,10 +4496,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "wizard"
-    ]
+    "classes": ["bard", "wizard"]
   },
   {
     "id": "minor-illusion",
@@ -5183,12 +4515,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ],
+    "classes": ["bard", "sorcerer", "warlock", "wizard"],
     "area_of_effect": {
       "shape": "cube",
       "size_feet": 5
@@ -5210,11 +4537,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "druid",
-      "wizard"
-    ]
+    "classes": ["bard", "druid", "wizard"]
   },
   {
     "id": "mirror-image",
@@ -5232,11 +4555,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "warlock", "wizard"]
   },
   {
     "id": "mislead",
@@ -5254,10 +4573,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "wizard"
-    ]
+    "classes": ["bard", "wizard"]
   },
   {
     "id": "misty-step",
@@ -5275,11 +4591,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "warlock", "wizard"]
   },
   {
     "id": "modify-memory",
@@ -5300,10 +4612,7 @@
     "save_ability": "wis",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "wizard"
-    ]
+    "classes": ["bard", "wizard"]
   },
   {
     "id": "moonbeam",
@@ -5336,9 +4645,7 @@
       "8": "8d10",
       "9": "9d10"
     },
-    "classes": [
-      "druid"
-    ]
+    "classes": ["druid"]
   },
   {
     "id": "move-earth",
@@ -5357,11 +4664,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "druid",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["druid", "sorcerer", "wizard"]
   },
   {
     "id": "nondetection",
@@ -5380,11 +4683,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "ranger",
-      "wizard"
-    ]
+    "classes": ["bard", "ranger", "wizard"]
   },
   {
     "id": "pass-without-trace",
@@ -5403,10 +4702,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "druid",
-      "ranger"
-    ]
+    "classes": ["druid", "ranger"]
   },
   {
     "id": "passwall",
@@ -5425,9 +4721,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "phantasmal-killer",
@@ -5452,9 +4746,7 @@
     "damage_by_level": {
       "4": "4d10"
     },
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "phantom-steed",
@@ -5472,9 +4764,7 @@
     "ritual": true,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "planar-ally",
@@ -5492,9 +4782,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "planar-binding",
@@ -5516,12 +4804,7 @@
     "save_ability": "cha",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "druid",
-      "wizard"
-    ]
+    "classes": ["bard", "cleric", "druid", "wizard"]
   },
   {
     "id": "plane-shift",
@@ -5543,13 +4826,7 @@
     "save_ability": "cha",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "druid",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["cleric", "druid", "sorcerer", "warlock", "wizard"]
   },
   {
     "id": "plant-growth",
@@ -5567,11 +4844,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "druid",
-      "ranger"
-    ]
+    "classes": ["bard", "druid", "ranger"]
   },
   {
     "id": "poison-spray",
@@ -5598,12 +4871,7 @@
       "11": "3d12",
       "17": "4d12"
     },
-    "classes": [
-      "sorcerer",
-      "warlock",
-      "wizard",
-      "druid"
-    ]
+    "classes": ["sorcerer", "warlock", "wizard", "druid"]
   },
   {
     "id": "polymorph",
@@ -5624,12 +4892,7 @@
     "save_ability": "wis",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "druid",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["bard", "druid", "sorcerer", "wizard"]
   },
   {
     "id": "power-word-kill",
@@ -5647,12 +4910,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "warlock", "wizard"]
   },
   {
     "id": "power-word-stun",
@@ -5670,12 +4928,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "warlock", "wizard"]
   },
   {
     "id": "prayer-of-healing",
@@ -5694,9 +4947,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "prestidigitation",
@@ -5714,12 +4965,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "warlock", "wizard"]
   },
   {
     "id": "prismatic-spray",
@@ -5742,10 +4988,7 @@
     "damage_by_level": {
       "7": "10d6"
     },
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ],
+    "classes": ["sorcerer", "wizard"],
     "area_of_effect": {
       "shape": "cone",
       "size_feet": 60
@@ -5767,9 +5010,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "private-sanctum",
@@ -5789,9 +5030,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "produce-flame",
@@ -5817,9 +5056,7 @@
       "11": "3d8",
       "17": "4d8"
     },
-    "classes": [
-      "druid"
-    ]
+    "classes": ["druid"]
   },
   {
     "id": "programmed-illusion",
@@ -5838,10 +5075,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "wizard"
-    ],
+    "classes": ["bard", "wizard"],
     "area_of_effect": {
       "shape": "cube",
       "size_feet": 30
@@ -5864,10 +5098,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "wizard"
-    ]
+    "classes": ["bard", "wizard"]
   },
   {
     "id": "protection-from-energy",
@@ -5885,13 +5116,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "druid",
-      "ranger",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["cleric", "druid", "ranger", "sorcerer", "wizard"]
   },
   {
     "id": "protection-from-evil-and-good",
@@ -5910,12 +5135,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "paladin",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["cleric", "paladin", "warlock", "wizard"]
   },
   {
     "id": "protection-from-poison",
@@ -5933,12 +5153,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "druid",
-      "paladin",
-      "ranger"
-    ]
+    "classes": ["cleric", "druid", "paladin", "ranger"]
   },
   {
     "id": "purify-food-and-drink",
@@ -5956,11 +5171,7 @@
     "ritual": true,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "druid",
-      "paladin"
-    ]
+    "classes": ["cleric", "druid", "paladin"]
   },
   {
     "id": "raise-dead",
@@ -5979,11 +5190,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "paladin"
-    ]
+    "classes": ["bard", "cleric", "paladin"]
   },
   {
     "id": "ray-of-enfeeblement",
@@ -6004,10 +5211,7 @@
     "save_ability": "con",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["warlock", "wizard"]
   },
   {
     "id": "ray-of-frost",
@@ -6033,10 +5237,7 @@
       "11": "3d8",
       "17": "4d8"
     },
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "wizard"]
   },
   {
     "id": "regenerate",
@@ -6055,11 +5256,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "druid"
-    ]
+    "classes": ["bard", "cleric", "druid"]
   },
   {
     "id": "reincarnate",
@@ -6078,9 +5275,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "druid"
-    ]
+    "classes": ["druid"]
   },
   {
     "id": "remove-curse",
@@ -6098,12 +5293,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "paladin",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["cleric", "paladin", "warlock", "wizard"]
   },
   {
     "id": "resilient-sphere",
@@ -6124,9 +5314,7 @@
     "save_ability": "dex",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "resistance",
@@ -6145,10 +5333,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "druid"
-    ]
+    "classes": ["cleric", "druid"]
   },
   {
     "id": "resurrection",
@@ -6167,10 +5352,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric"
-    ]
+    "classes": ["bard", "cleric"]
   },
   {
     "id": "reverse-gravity",
@@ -6191,11 +5373,7 @@
     "save_ability": "dex",
     "save_success": "other",
     "damage_by_level": {},
-    "classes": [
-      "druid",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["druid", "sorcerer", "wizard"]
   },
   {
     "id": "revivify",
@@ -6214,10 +5392,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "paladin"
-    ]
+    "classes": ["cleric", "paladin"]
   },
   {
     "id": "rope-trick",
@@ -6236,9 +5411,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "sacred-flame",
@@ -6265,9 +5438,7 @@
       "11": "3d8",
       "17": "4d8"
     },
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "sanctuary",
@@ -6286,9 +5457,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "scorching-ray",
@@ -6311,10 +5480,7 @@
     "damage_by_level": {
       "2": "2d6"
     },
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "wizard"]
   },
   {
     "id": "scrying",
@@ -6335,13 +5501,7 @@
     "save_ability": "wis",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "druid",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "cleric", "druid", "warlock", "wizard"]
   },
   {
     "id": "secret-chest",
@@ -6360,9 +5520,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "see-invisibility",
@@ -6381,11 +5539,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "wizard"]
   },
   {
     "id": "seeming",
@@ -6403,11 +5557,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "wizard"]
   },
   {
     "id": "sending",
@@ -6426,11 +5576,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "wizard"
-    ]
+    "classes": ["bard", "cleric", "wizard"]
   },
   {
     "id": "sequester",
@@ -6449,9 +5595,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "shapechange",
@@ -6470,10 +5614,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "druid",
-      "wizard"
-    ]
+    "classes": ["druid", "wizard"]
   },
   {
     "id": "shatter",
@@ -6506,12 +5647,7 @@
       "8": "9d8",
       "9": "10d8"
     },
-    "classes": [
-      "bard",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ],
+    "classes": ["bard", "sorcerer", "warlock", "wizard"],
     "area_of_effect": {
       "shape": "sphere",
       "size_feet": 10
@@ -6533,10 +5669,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "wizard"]
   },
   {
     "id": "shield-of-faith",
@@ -6555,10 +5688,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "paladin"
-    ]
+    "classes": ["cleric", "paladin"]
   },
   {
     "id": "shillelagh",
@@ -6577,9 +5707,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "druid"
-    ]
+    "classes": ["druid"]
   },
   {
     "id": "shocking-grasp",
@@ -6605,10 +5733,7 @@
       "11": "3d8",
       "17": "4d8"
     },
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "wizard"]
   },
   {
     "id": "silence",
@@ -6626,11 +5751,7 @@
     "ritual": true,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "ranger"
-    ],
+    "classes": ["bard", "cleric", "ranger"],
     "area_of_effect": {
       "shape": "sphere",
       "size_feet": 20
@@ -6653,11 +5774,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "wizard"
-    ],
+    "classes": ["bard", "sorcerer", "wizard"],
     "area_of_effect": {
       "shape": "cube",
       "size_feet": 15
@@ -6680,9 +5797,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "sleep",
@@ -6705,11 +5820,7 @@
     "damage_by_level": {
       "1": "5d8"
     },
-    "classes": [
-      "bard",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "wizard"]
   },
   {
     "id": "sleet-storm",
@@ -6728,11 +5839,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "druid",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["druid", "sorcerer", "wizard"]
   },
   {
     "id": "slow",
@@ -6753,10 +5860,7 @@
     "save_ability": "wis",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ],
+    "classes": ["sorcerer", "wizard"],
     "area_of_effect": {
       "shape": "cube",
       "size_feet": 40
@@ -6778,9 +5882,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "speak-with-animals",
@@ -6798,11 +5900,7 @@
     "ritual": true,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "druid",
-      "ranger"
-    ]
+    "classes": ["bard", "druid", "ranger"]
   },
   {
     "id": "speak-with-dead",
@@ -6821,10 +5919,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric"
-    ]
+    "classes": ["bard", "cleric"]
   },
   {
     "id": "speak-with-plants",
@@ -6842,11 +5937,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "druid",
-      "ranger"
-    ]
+    "classes": ["bard", "druid", "ranger"]
   },
   {
     "id": "spider-climb",
@@ -6865,11 +5956,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "warlock", "wizard"]
   },
   {
     "id": "spike-growth",
@@ -6888,10 +5975,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "druid",
-      "ranger"
-    ]
+    "classes": ["druid", "ranger"]
   },
   {
     "id": "spirit-guardians",
@@ -6923,9 +6007,7 @@
       "8": "8d8",
       "9": "9d8"
     },
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "spiritual-weapon",
@@ -6956,9 +6038,7 @@
       "8": "4d8 + MOD",
       "9": "4d8 + MOD"
     },
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "stinking-cloud",
@@ -6979,11 +6059,7 @@
     "save_ability": "con",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "wizard"
-    ],
+    "classes": ["bard", "sorcerer", "wizard"],
     "area_of_effect": {
       "shape": "sphere",
       "size_feet": 20
@@ -7006,11 +6082,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "druid",
-      "wizard"
-    ]
+    "classes": ["cleric", "druid", "wizard"]
   },
   {
     "id": "stoneskin",
@@ -7029,12 +6101,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "druid",
-      "ranger",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["druid", "ranger", "sorcerer", "wizard"]
   },
   {
     "id": "storm-of-vengeance",
@@ -7058,9 +6125,7 @@
     "damage_by_level": {
       "9": "2d6"
     },
-    "classes": [
-      "druid"
-    ]
+    "classes": ["druid"]
   },
   {
     "id": "suggestion",
@@ -7081,12 +6146,7 @@
     "save_ability": "wis",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "warlock", "wizard"]
   },
   {
     "id": "sunbeam",
@@ -7111,11 +6171,7 @@
     "damage_by_level": {
       "6": "6d8"
     },
-    "classes": [
-      "druid",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["druid", "sorcerer", "wizard"]
   },
   {
     "id": "sunburst",
@@ -7140,11 +6196,7 @@
     "damage_by_level": {
       "8": "12d6"
     },
-    "classes": [
-      "druid",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["druid", "sorcerer", "wizard"]
   },
   {
     "id": "symbol",
@@ -7163,11 +6215,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "wizard"
-    ],
+    "classes": ["bard", "cleric", "wizard"],
     "area_of_effect": {
       "shape": "sphere",
       "size_feet": 60
@@ -7189,10 +6237,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "wizard"]
   },
   {
     "id": "telepathic-bond",
@@ -7211,9 +6256,7 @@
     "ritual": true,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "teleport",
@@ -7231,11 +6274,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "wizard"
-    ],
+    "classes": ["bard", "sorcerer", "wizard"],
     "area_of_effect": {
       "shape": "cube",
       "size_feet": 10
@@ -7258,11 +6297,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "wizard"]
   },
   {
     "id": "thaumaturgy",
@@ -7280,9 +6315,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "thunderwave",
@@ -7315,12 +6348,7 @@
       "8": "9d8",
       "9": "10d8"
     },
-    "classes": [
-      "bard",
-      "druid",
-      "sorcerer",
-      "wizard"
-    ],
+    "classes": ["bard", "druid", "sorcerer", "wizard"],
     "area_of_effect": {
       "shape": "cube",
       "size_feet": 15
@@ -7346,10 +6374,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "wizard"]
   },
   {
     "id": "tiny-hut",
@@ -7368,10 +6393,7 @@
     "ritual": true,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "wizard"
-    ]
+    "classes": ["bard", "wizard"]
   },
   {
     "id": "tongues",
@@ -7390,13 +6412,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "cleric", "sorcerer", "warlock", "wizard"]
   },
   {
     "id": "transport-via-plants",
@@ -7414,9 +6430,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "druid"
-    ]
+    "classes": ["druid"]
   },
   {
     "id": "tree-stride",
@@ -7434,10 +6448,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "druid",
-      "ranger"
-    ]
+    "classes": ["druid", "ranger"]
   },
   {
     "id": "true-polymorph",
@@ -7456,11 +6467,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "warlock", "wizard"]
   },
   {
     "id": "true-resurrection",
@@ -7479,10 +6486,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "druid"
-    ]
+    "classes": ["cleric", "druid"]
   },
   {
     "id": "true-seeing",
@@ -7501,13 +6505,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "cleric", "sorcerer", "warlock", "wizard"]
   },
   {
     "id": "true-strike",
@@ -7525,12 +6523,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "sorcerer",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "sorcerer", "warlock", "wizard"]
   },
   {
     "id": "unseen-servant",
@@ -7549,11 +6542,7 @@
     "ritual": true,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["bard", "warlock", "wizard"]
   },
   {
     "id": "vampiric-touch",
@@ -7583,10 +6572,7 @@
       "8": "8d6",
       "9": "9d6"
     },
-    "classes": [
-      "warlock",
-      "wizard"
-    ]
+    "classes": ["warlock", "wizard"]
   },
   {
     "id": "vicious-mockery",
@@ -7613,9 +6599,7 @@
       "11": "3d4",
       "17": "4d4"
     },
-    "classes": [
-      "bard"
-    ]
+    "classes": ["bard"]
   },
   {
     "id": "wall-of-fire",
@@ -7641,11 +6625,7 @@
     "damage_by_level": {
       "4": "5d8"
     },
-    "classes": [
-      "druid",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["druid", "sorcerer", "wizard"]
   },
   {
     "id": "wall-of-force",
@@ -7664,9 +6644,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "wall-of-ice",
@@ -7695,9 +6673,7 @@
       "8": "14d6",
       "9": "16d6"
     },
-    "classes": [
-      "wizard"
-    ]
+    "classes": ["wizard"]
   },
   {
     "id": "wall-of-stone",
@@ -7716,11 +6692,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "druid",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["druid", "sorcerer", "wizard"]
   },
   {
     "id": "wall-of-thorns",
@@ -7749,9 +6721,7 @@
       "8": "9d8",
       "9": "10d8"
     },
-    "classes": [
-      "druid"
-    ]
+    "classes": ["druid"]
   },
   {
     "id": "warding-bond",
@@ -7770,9 +6740,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "water-breathing",
@@ -7791,12 +6759,7 @@
     "ritual": true,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "druid",
-      "ranger",
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["druid", "ranger", "sorcerer", "wizard"]
   },
   {
     "id": "water-walk",
@@ -7815,12 +6778,7 @@
     "ritual": true,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric",
-      "druid",
-      "ranger",
-      "sorcerer"
-    ]
+    "classes": ["cleric", "druid", "ranger", "sorcerer"]
   },
   {
     "id": "web",
@@ -7839,10 +6797,7 @@
     "ritual": false,
     "concentration": true,
     "damage_by_level": {},
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ],
+    "classes": ["sorcerer", "wizard"],
     "area_of_effect": {
       "shape": "cube",
       "size_feet": 20
@@ -7866,9 +6821,7 @@
     "save_ability": "wis",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": [
-      "wizard"
-    ],
+    "classes": ["wizard"],
     "area_of_effect": {
       "shape": "sphere",
       "size_feet": 30
@@ -7891,9 +6844,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "druid"
-    ]
+    "classes": ["druid"]
   },
   {
     "id": "wind-wall",
@@ -7918,10 +6869,7 @@
     "damage_by_level": {
       "3": "3d8"
     },
-    "classes": [
-      "druid",
-      "ranger"
-    ]
+    "classes": ["druid", "ranger"]
   },
   {
     "id": "wish",
@@ -7939,10 +6887,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "sorcerer",
-      "wizard"
-    ]
+    "classes": ["sorcerer", "wizard"]
   },
   {
     "id": "word-of-recall",
@@ -7960,9 +6905,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "cleric"
-    ]
+    "classes": ["cleric"]
   },
   {
     "id": "zone-of-truth",
@@ -7980,11 +6923,7 @@
     "ritual": false,
     "concentration": false,
     "damage_by_level": {},
-    "classes": [
-      "bard",
-      "cleric",
-      "paladin"
-    ],
+    "classes": ["bard", "cleric", "paladin"],
     "area_of_effect": {
       "shape": "sphere",
       "size_feet": 15
