@@ -317,10 +317,10 @@ export async function runCombatCheck(
 
 /**
  * The dead creature that a check means, or null (#2253). `standingHostiles` leaves the dead out, so
- * "I shove the dire wolf" would find the living Wolf in those words. The longest name wins here too.
+ * "I shove the dire wolf" would find the living Wolf in those words. The target is the first name
+ * after the verb, and of the names that start there the longest.
  */
 function deadTargetOf(
-  playerMessage: string,
   { intent, clause }: CombatCheckDetection,
   { participants }: CombatCheckClientContext,
 ): string | null {
@@ -328,17 +328,21 @@ function deadTargetOf(
     (participant) => participant.participantType !== 'player' && participant.isDead,
   );
   if (!intent || !dead.length) return null;
-  const named = detectCombatCheck(
-    playerMessage,
-    [...standingHostiles(participants), ...dead].map(({ name }) => ({ name: name ?? '' })),
-  ).intent?.targetName;
-  const isStanding = !!participantIdFor(named, standingHostiles(participants));
-  if (named && !isStanding) return named;
-  // "I shove the dead goblin", beside a living one.
-  const object = clause.toLowerCase().split(intent.verb)[1] ?? '';
-  return /^\s+(?:at |with |the |that )?(?:dead|slain|lifeless|corpse|body)\b/.test(object)
-    ? ((dead.find(({ name }) => name === named) ?? dead[0])?.name ?? null)
-    : null;
+  const said = (text: string): string =>
+    ` ${text
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim()} `;
+  const object = said(clause.toLowerCase().split(intent.verb)[1] ?? '');
+  const [first] = [...standingHostiles(participants), ...dead]
+    .map(({ name = '', isDead }) => ({ name, isDead, at: object.indexOf(said(name)) }))
+    .filter(({ name, at }) => name && at >= 0)
+    .sort((a, b) => a.at - b.at || b.name.length - a.name.length);
+  // "The dead goblin", "one of the bodies", beside a living Goblin.
+  const saysDead =
+    /^ (?:(?:at|with|one|of|the|that) )*(?:dead|slain|lifeless|corpse|body|bodies) /.test(object);
+  if (saysDead) return (dead.find(({ name }) => name === first?.name) ?? dead[0])?.name ?? null;
+  return first?.isDead ? first.name : null;
 }
 
 /**
@@ -375,7 +379,7 @@ export async function runDeclaredCombatCheck(
   }
 
   const { intent } = detection;
-  const deadName = intent.targetName ? deadTargetOf(playerMessage, detection, context) : null;
+  const deadName = intent.targetName ? deadTargetOf(detection, context) : null;
   if (deadName) {
     return {
       declared: true,

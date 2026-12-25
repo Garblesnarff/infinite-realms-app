@@ -1,4 +1,4 @@
-import { collectEntityMentions, deadNamedIn } from './attack-pair.js';
+import { collectEntityMentions } from './attack-pair.js';
 import { chooseHealingSpell, readDeclaredHeals } from './declared-heal.js';
 import { parseTacticalDigest, resolveDigestEntity } from './digest-parse.js';
 import { narratedCastInsteadOfWeaponAttack } from './narrated-player-cast.js';
@@ -10,6 +10,7 @@ import {
 } from './player-attack-input.js';
 import { nearestHostile, weaponIdFromProse } from './prose-attack-intent.js';
 import { readSplitTargets } from './split-targets.js';
+import { targetAfterVerb } from './typed-target.js';
 import {
   contradictsEngineOutcome,
   spliceContradictingSentences,
@@ -155,13 +156,15 @@ export function groundPlayerDeclaredAction(
   prompt: string,
   playerInput: string | undefined,
   heldSpells: readonly string[] = [],
+  /** The foes that the words aim at, when `typedTarget` read them (#2253). */
+  aimedAt?: string[][],
 ): { response: DMResponse; awaitingTarget: boolean } | null {
   // The sheet's Cast button names its spell in a tag, and the client picks the target.
   const digest =
     playerInput && !/\[spell_id=/i.test(playerInput) ? parseTacticalDigest(prompt) : null;
   const actor = digest?.activeId ? digest.entities.get(digest.activeId) : null;
   if (!playerInput || !digest || !actor) {
-    return groundPlayerDeclaredStrike(response, prompt, playerInput, heldSpells);
+    return groundPlayerDeclaredStrike(response, prompt, playerInput, heldSpells, aimedAt);
   }
   const heldHealingSpells = heldSpells.filter(isPlayerCombatHealingSpellId);
   // The model writes the hero and the spell in several spellings ("Adda", "cure_wounds").
@@ -185,22 +188,29 @@ export function groundPlayerDeclaredAction(
   const declared = readDeclaredHeals(playerInput, digest, actor);
   // "I heal Bram" from a hero with no healing spell is the storyteller's (a potion, Lay on Hands).
   if (!declared || (!declared.heal?.spellId && !heldHealingSpells.length)) {
-    const strike = groundPlayerDeclaredStrike(withoutHeals, prompt, playerInput, heldSpells);
+    const strike = groundPlayerDeclaredStrike(
+      withoutHeals,
+      prompt,
+      playerInput,
+      heldSpells,
+      aimedAt,
+    );
     return strike || !hasModelHeal ? strike : askHow();
   }
   const { heal, rest } = declared;
   if (!heal) {
     // The dead are not on the board, so the form does not read their names (#2253).
-    const dead = deadNamedIn(digest, playerInput, true);
-    return dead
+    const after = /\b(?:heal|cure wounds|healing word)\b(.*)/is.exec(playerInput)?.[1];
+    const target = digest.dead.size && after ? targetAfterVerb(after, digest, true) : null;
+    return target && 'dead' in target
       ? requestPlayerAim(
           response,
-          `${dead} is dead, and a healing spell does not bring back the dead. Who do you heal?`,
+          `${target.dead ?? 'That creature'} is dead, and a healing spell does not bring back the dead. Who do you heal?`,
         )
       : askHow();
   }
   if (!heal.targetIds.length) return requestPlayerAim(response, 'Who do you heal?');
-  const strike = groundPlayerDeclaredStrike(withoutHeals, prompt, rest, heldSpells, true);
+  const strike = groundPlayerDeclaredStrike(withoutHeals, prompt, rest, heldSpells, aimedAt, true);
   if (strike?.awaitingTarget) return strike;
   const declaresStrike = attackIn(rest, digest, heldSpells).declared;
   if (!strike && declaresStrike) return requestPlayerAim(response);
@@ -258,6 +268,7 @@ function groundPlayerDeclaredStrike(
   prompt: string,
   playerInput: string | undefined,
   heldSpells: readonly string[],
+  aimedAt: string[][] | undefined,
   /** A healing spell stands beside it, so no later reader looks for a cast the model left out. */
   besideHeal = false,
 ): { response: DMResponse; awaitingTarget: boolean } | null {
@@ -275,24 +286,13 @@ function groundPlayerDeclaredStrike(
     );
   }
   const spell = findPlayerCombatSpellInText(read.source, heldSpells);
-  const targets = [
-    ...new Set(
-      collectEntityMentions(digest, read.source)
-        .flatMap((mention) => mention.ids)
-        .filter((id) => actor.relations.has(id)),
-    ),
-  ];
+  const named = aimedAt ?? collectEntityMentions(digest, read.source).map(({ ids }) => ids);
+  const targets = [...new Set(named.flat().filter((id) => actor.relations.has(id)))];
   // "Magic Missile at the goblin and the wolf": a spell that can split names them all (#2271).
   const splitTargets = spell?.strikesByLevel
     ? readSplitTargets(playerInput, spell.name, digest, actor)
     : null;
-  if (splitTargets && !splitTargets.targetIds.length) {
-    const dead = deadNamedIn(digest, read.source, false);
-    return requestPlayerAim(
-      response,
-      dead ? `${dead} is already dead. Who do you aim at?` : undefined,
-    );
-  }
+  if (splitTargets && !splitTargets.targetIds.length) return requestPlayerAim(response);
   const namedTargets = splitTargets?.targetIds ?? targets;
   const namedTarget =
     splitTargets || namedTargets.length === 1 ? digest.entities.get(namedTargets[0]) : null;

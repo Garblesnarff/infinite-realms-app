@@ -174,6 +174,7 @@ describe('which creature a check sentence names (#2420)', () => {
     ['I shove goblin 1', 'Goblin 1', 'Goblin 10'],
     ['I tackle Captain Dutch', 'Captain Dutch', 'Dutch'],
     ['I shove the dead goblin', 'Goblin', 'Goblin'],
+    ['I shove one of the dead goblins', 'Goblin', 'Goblin'],
   ])('#2253 "%s" with %s dead does not go to the living %s', async (words, dead, living) => {
     const outcome = await run(words, [PLAYER, beast('l', living), beast('d', dead, true)]);
     expect(executeAuthoritativeCombatIntent).not.toHaveBeenCalled();
@@ -192,6 +193,8 @@ describe('which creature a check sentence names (#2420)', () => {
     ['I shove the dire wolf', 'Wolf', 'Dire Wolf'],
     ['I shove goblin 10', 'Goblin 1', 'Goblin 10'],
     ['I shove the orc onto the corpse', 'Goblin', 'Orc'],
+    ['I shove the orc next to the dire wolf', 'Dire Wolf', 'Orc'],
+    ['I push the wolf over the dire wolf', 'Dire Wolf', 'Wolf'],
     ['I shove it', 'Goblin', 'Orc'],
   ])('#2253 "%s" with %s dead goes to the living %s', async (words, dead, living) => {
     await run(words, [PLAYER, beast('d', dead, true), beast('l', living)]);

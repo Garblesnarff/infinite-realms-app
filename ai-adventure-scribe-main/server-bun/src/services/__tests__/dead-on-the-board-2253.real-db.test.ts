@@ -496,7 +496,8 @@ describeWithDb('the board knows who is dead (#2253)', () => {
       });
     }
     const started = performance.now();
-    expect((await typed('I attack, '.repeat(2000))).combat_actions).toEqual([]);
+    const long = `${'I walk on, '.repeat(1800)}I attack the dire wolf.`;
+    expect((await typed(long)).text).toBe('Dire Wolf is already dead. Who do you aim at?');
     expect(performance.now() - started).toBeLessThan(3000);
   });
 

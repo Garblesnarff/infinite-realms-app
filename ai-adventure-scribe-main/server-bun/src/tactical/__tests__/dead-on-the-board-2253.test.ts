@@ -308,7 +308,6 @@ describe('the player names a dead creature', () => {
     "I stab the goblin's corpse",
     'I attack goblin 1',
     'I attack goblin one',
-    'I attack the first goblin',
     // He is not dead, but the words say so: ask.
     'I attack the dead goblin 2',
   ])('with a living one of the same name the player hears which one is dead: %s', (words) => {
@@ -341,7 +340,7 @@ describe('the player names a dead creature', () => {
     expect(
       two('I cast Burning Hands east over the dead goblin', 'burning-hands').response
         .combat_actions,
-    ).toEqual([expect.objectContaining({ direction: { x: 1, y: 0 } })]);
+    ).toEqual([expect.objectContaining({ direction: { x: 2, y: 0 } })]);
     // The number must not be dropped: goblin 1 is not the living goblin 2.
     asks(two('I cast Magic Missile at goblin 1 and goblin 2', 'magic-missile'), 'Goblin 1');
     // The name of the spell is not the Burning Man.

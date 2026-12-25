@@ -7,14 +7,14 @@
  * contract never fired. What follows is deliberately read-side pragmatism — infer the missing
  * side, prefer the nearest candidate — while writes elsewhere still refuse ambiguity outright.
  */
-import { normalizeEntityToken, numberedName } from './identity.js';
+import { normalizeEntityToken } from './identity.js';
 
 import type { DigestEntity, TacticalDigest } from './digest-parse.js';
 
 /** Substring match constrained to slug-token boundaries, so "ram" cannot match "program". */
-function indexOfToken(haystack: string, needle: string, start = 0): number {
+function indexOfToken(haystack: string, needle: string): number {
   if (!needle) return -1;
-  for (let from = start; from <= haystack.length; ) {
+  for (let from = 0; from <= haystack.length; ) {
     const index = haystack.indexOf(needle, from);
     if (index < 0) return -1;
     const before = index === 0 || haystack[index - 1] === '-';
@@ -83,25 +83,23 @@ export function collectEntityMentions(digest: TacticalDigest, text: string): Men
   const matches: Mention[] = [];
   const consider = (alias: string, ids: string[]): void => {
     const normalized = normalizeEntityToken(alias);
-    for (
-      let index = indexOfToken(haystack, normalized);
-      index >= 0;
-      index = indexOfToken(haystack, normalized, index + normalized.length)
-    ) {
-      matches.push({ ids, index, length: normalized.length });
-    }
+    const index = indexOfToken(haystack, normalized);
+    if (index >= 0) matches.push({ ids, index, length: normalized.length });
   };
   for (const [alias, id] of digest.aliases) consider(alias, [id]);
   for (const [alias, ids] of digest.ambiguousAliases) consider(alias, ids);
+  // The Wolf is not named by "the dire wolf", who is dead (#2253).
+  const isInsideDeadName = (match: Mention, other: Mention): boolean =>
+    other.index <= match.index &&
+    other.index + other.length >= match.index + match.length &&
+    other.ids.every((id) => digest.dead.has(id));
   const firstMention = new Map<string, Mention>();
   for (const match of matches) {
-    // Two roaches share the name "Shadow Roach", so of the names that fit the same words only the
-    // longest counts: "shadow-roach-1" must not lose its mention to the shared name, and "the dire
-    // wolf" is not the Wolf (#2253).
+    // Two roaches share the name "Shadow Roach", so at a given position only the longest
+    // alias counts: "shadow-roach-1" must not lose its mention to the shared name.
     const shadowed = matches.some(
       (other) =>
-        other.index <= match.index &&
-        other.index + other.length >= match.index + match.length &&
+        (other.index === match.index || isInsideDeadName(match, other)) &&
         other.length > match.length &&
         other.ids.join() !== match.ids.join(),
     );
@@ -111,28 +109,6 @@ export function collectEntityMentions(digest: TacticalDigest, text: string): Men
     if (!known || match.index < known.index) firstMention.set(slot, match);
   }
   return [...firstMention.values()].sort((a, b) => a.index - b.index);
-}
-
-/**
- * The dead creature that the text names, or null (#2253). With `every`, a living creature beside it
- * makes the answer null: the text can mean that one.
- */
-export function deadNamedIn(digest: TacticalDigest, text: string, every: boolean): string | null {
-  const named = collectEntityMentions(digest, text).filter(
-    ({ ids }) => !(ids.length === 1 && ids[0] === digest.activeId),
-  );
-  // A name that a dead and a living creature share means the living one.
-  const dead = named.filter(({ ids }) => ids.every((id) => digest.dead.has(id)));
-  if (!dead.length || (every && dead.length < named.length)) return null;
-  const [id] = dead[0]!.ids as [string];
-  const name = digest.dead.get(id)!;
-  const others = [
-    ...digest.dead,
-    ...[...digest.entities].map(([slug, e]) => [slug, e.name] as const),
-  ];
-  return others.some(([slug, other]) => slug !== id && other === name)
-    ? numberedName(name, id)
-    : name;
 }
 
 /**
