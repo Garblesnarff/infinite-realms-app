@@ -143,6 +143,20 @@ describe('#2327 the class spell list on the sheets', () => {
     expect(within(list()).queryByText('Moonbeam')).not.toBeInTheDocument();
   });
 
+  it.each([
+    [3, 'To prepare another spell, take a prepared one off first.'],
+    [5, 'To prepare another spell, take 3 prepared ones off first.'],
+  ])('%i prepared with a limit of 3: the sheet says what must come off', async (count, line) => {
+    const spells = ['Bane', 'Command', 'Sanctuary', 'Guiding Bolt', 'Healing Word'].slice(0, count);
+    await openSheet(hero('Cleric', 1, { knownSpells: spells, preparedSpells: spells }));
+    expect(screen.getByText(`You prepared ${count} of 3.`)).toBeInTheDocument();
+    expect(screen.getByText(line)).toBeInTheDocument();
+    // None of them went, and each can still be cast.
+    for (const name of spells) {
+      expect(screen.getByRole('button', { name: `Cast ${name}` })).toBeInTheDocument();
+    }
+  });
+
   it('a refusal of the server is on the sheet, and nothing changes', async () => {
     net.refusal = 'Your hero can prepare 5 spells. Take one off the list first.';
     await openSheet(hero('Druid', 3));

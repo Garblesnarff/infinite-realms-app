@@ -56,7 +56,7 @@ describe('loadCharacterWithSpells API spell shape', () => {
   });
 
   it.each([
-    // The sheet of a cleric says "0 prepared", so nothing can show as prepared (#2327).
+    // For a cleric the server says what is prepared today, so an empty list is empty (#2327).
     ['Cleric', []],
     ['Wizard', ['frontend-bane']],
   ])('a %s with rows only and nothing listed as prepared', async (className, prepared) => {

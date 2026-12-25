@@ -57,7 +57,7 @@ export function ClassSpellLists<T extends ListedSpell>({
         <p className="text-sm text-muted-foreground">
           {chosen < limit
             ? `A ${className} prepares from this list. Your hero can then cast the spell.`
-            : 'To prepare another spell, take a prepared one off first.'}
+            : `To prepare another spell, take ${chosen === limit ? 'a prepared one' : `${chosen - limit + 1} prepared ones`} off first.`}
         </p>
         {levels.map((level) => {
           const group = open.filter((spell) => (spell.level ?? 0) === level);

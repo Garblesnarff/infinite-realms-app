@@ -25,6 +25,7 @@ import { findSrdClass } from '../../../../shared/srd-class-data';
 import { BusinessLogicError, NotFoundError } from '../../lib/errors.js';
 import { grantAlwaysPreparedSubclassSpells } from '../character/always-prepared-spell-grant.js';
 import { CharacterSpellService, spellRefResolver } from '../character/character-spell-service.js';
+import { preparedToday } from '../dm/castable-spells.js';
 import { parseClassLevels } from '../spell-slots/spell-slot-mechanics.js';
 
 import type { Character } from '../../../../db/schema/index';
@@ -191,36 +192,36 @@ async function change(
   // 2014 5e: the list changes after a long rest, so never in a fight.
   if (await heroInFight(characterId)) refuse('Change your prepared spells after the fight ends.');
 
+  const fromClassList = preparesFromClassList(className);
+  const otherClasses = classLevels
+    .map((entry) => findSrdClass(entry.className)?.name ?? '')
+    .filter((name) => name && name !== className);
+  // What the hero can cast today counts as prepared, and the sheet shows it so.
+  const today = fromClassList ? await preparedToday(character) : [];
+
   // Most heroes have some or all of their spells only as names (#2291). Each one gets its row first,
   // or the limit below would not count it. The spells of a domain or an oath come before them: they
   // are always prepared, and an older hero has them as plain names too.
   await grantAlwaysPreparedSubclassSpells(characterId, userId);
   await CharacterSpellService.addRowsForListedSpells(character);
-  const fromClassList = preparesFromClassList(className);
-  const otherClasses = classLevels
-    .map((entry) => findSrdClass(entry.className)?.name ?? '')
-    .filter((name) => name && name !== className);
-  if (isPrepared && fromClassList && otherClasses.length === 0) {
-    // The sheet shows the list of the text column. A row that is prepared beside it (the default of a
-    // row) would fill the limit with a spell that the player cannot see or take off.
+  if (fromClassList) {
     const resolve = await spellRefResolver();
-    const listed = new Set(
-      CharacterSpellService.parseSpells(character.preparedSpells).map((ref) => resolve(ref)),
-    );
-    const unseen = (await chosenRows(characterId)).filter(
-      (row) => row.isPrepared && !listed.has(row.spellId),
-    );
-    if (unseen.length) {
-      await db
-        .update(characterSpells)
-        .set({ isPrepared: false })
-        .where(
-          inArray(
-            characterSpells.id,
-            unseen.map((row) => row.id),
-          ),
-        );
+    const ready = new Set(today.map((ref) => resolve(ref)));
+    for (const isReady of [true, false]) {
+      const ids = (await chosenRows(characterId))
+        .filter((row) => ready.has(row.spellId) === isReady && row.isPrepared !== isReady)
+        .map((row) => row.id);
+      if (ids.length) {
+        await db
+          .update(characterSpells)
+          .set({ isPrepared: isReady })
+          .where(inArray(characterSpells.id, ids));
+      }
     }
+    await db
+      .update(characters)
+      .set({ preparedSpells: today.join(',') })
+      .where(eq(characters.id, characterId));
   }
   const held = await heldRow(characterId, spell.id);
   if (held?.isAlwaysPrepared) {
@@ -244,8 +245,9 @@ async function change(
   // Always-prepared spells and cantrips do not count against the limit.
   const prepared = (await chosenRows(characterId)).filter((row) => row.isPrepared).length;
   if (prepared >= limit) {
+    const tooMany = prepared - limit + 1;
     refuse(
-      `Your hero can prepare ${limit} ${limit === 1 ? 'spell' : 'spells'}. Take one off the list first.`,
+      `Your hero can prepare ${limit} ${limit === 1 ? 'spell' : 'spells'}. Take ${tooMany === 1 ? 'one' : tooMany} off the list first.`,
       'limit',
     );
   }

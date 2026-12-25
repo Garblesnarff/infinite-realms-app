@@ -18,6 +18,7 @@ import {
   characterSpells,
   characterSpellSlots,
   characterStats,
+  classes,
   combatEncounters,
   combatParticipants,
   combatParticipantStatus,
@@ -49,6 +50,7 @@ process.env.OPENROUTER_API_KEY ??= 'test-openrouter-key';
 
 const real = await importWithRealDb(async () => ({
   auth: await import('../../../lib/auth'),
+  ...(await import('../../../services/dm/castable-spells')),
   ...(await import('../../../services/llm-provider-service')),
   ...(await import('../../../http-pipeline')),
   ...(await import('../llm')),
@@ -316,11 +318,6 @@ describeWithDb('#2327 a caster has his spells', () => {
         { known: [...prepared, 'Bane'], prepared },
       );
       expect(await prepare(id, 'Guiding Bolt')).toMatchObject({ status: 200 });
-      if (store === 'rows') {
-        // The sheet reads the names, and showed "0 of 4". So the list starts with this spell.
-        expect((await sheet(id)).prepared).toEqual(['Guiding Bolt']);
-        for (const name of prepared) expect((await prepare(id, name)).status).toBe(200);
-      }
       const four = [...prepared, 'Guiding Bolt'].sort();
       const named = async () => {
         const { known, prepared: ready } = await sheet(id);
@@ -349,11 +346,10 @@ describeWithDb('#2327 a caster has his spells', () => {
         .set({ classFeatures: { 'divine-domain': { choice: 'Life Domain' } } })
         .where(eq(characters.id, id));
       const chosen = ['Sanctuary', 'Guiding Bolt', 'Healing Word', 'Shield of Faith'];
-      const seen = store === 'rows' ? 0 : 2;
       const answers = [];
       for (const name of chosen) answers.push((await prepare(id, name)).status);
       // Four places, and the domain takes none of them.
-      expect(answers).toEqual(seen ? [200, 200, 409, 409] : [200, 200, 200, 200]);
+      expect(answers).toEqual([200, 200, 409, 409]);
       expect((await sheet(id)).known).toEqual(expect.arrayContaining(domain));
       const always = await db
         .select({ name: spells.name })
@@ -369,20 +365,114 @@ describeWithDb('#2327 a caster has his spells', () => {
     }
   });
 
-  it.each(STORES)('spells in %s, and nothing listed as prepared: Prepare works', async (store) => {
-    const known = ['Bane', 'Command', 'Sanctuary', 'Guiding Bolt', 'Healing Word'];
-    for (const wanted of ['Bane', 'Shield of Faith']) {
-      const id = await heroIn(store, { class: 'Cleric' }, { known });
+  /** What the story lets the hero cast (leveled spells), and what the sheet shows as prepared. */
+  const today = async (id: string) => {
+    const [hero] = await db.select().from(characters).where(eq(characters.id, id));
+    const cast = (await real.castableSpells(hero)).map(slug);
+    const { json } = await call('GET', `/characters/${id}`);
+    return {
+      cast: [...new Set(cast)].sort(),
+      sheet: String(json.prepared_spells).split(',').filter(Boolean).map(slug).sort(),
+    };
+  };
+  const FOUR = ['Bane', 'Bless', 'Command', 'Sanctuary'];
+  const SIX = [...FOUR, 'Guiding Bolt', 'Healing Word'];
+
+  it.each([
+    // Level 3 with Wisdom 16: six places. `column` is what the text column says is prepared.
+    { store: 'names', known: FOUR, column: [], left: 2 },
+    { store: 'rows', known: FOUR, column: [], left: 2 },
+    { store: 'both', known: FOUR, column: [], left: 2 },
+    { store: 'part', known: FOUR, column: [], left: 3 },
+    { store: 'both', known: FOUR, column: ['Bane'], left: 2 },
+    { store: 'names', known: SIX, column: [], left: 0 },
+    { store: 'names', known: [...SIX, 'Cure Wounds', 'Detect Magic'], column: [], left: -2 },
+    { store: 'rows', known: [...SIX, 'Cure Wounds', 'Detect Magic'], column: [], left: -2 },
+    { store: 'both', known: [...SIX, 'Cure Wounds', 'Detect Magic'], column: ['Bane'], left: -2 },
+  ] as const)(
+    'spells in $store, $column listed, $left places left: what he can cast today stays prepared',
+    async ({ store, known, column, left }) => {
+      const id = await heroIn(
+        store,
+        { class: 'Cleric', level: 3 },
+        { known: [...known], prepared: [...column] },
+      );
       // The default of a row: prepared.
       await db
         .update(characterSpells)
         .set({ isPrepared: true })
         .where(eq(characterSpells.characterId, id));
-      expect(await prepare(id, wanted)).toMatchObject({ status: 200, json: { prepared: true } });
-      expect((await sheet(id)).prepared).toEqual([wanted]);
-      expect(await rowsOf(id)).toEqual([{ name: wanted, prepared: true }]);
-    }
-    // A wizard keeps the book, and each spell in it that counted as prepared.
+      // In part: Bane is a name only, and his rows say what is prepared. The story refuses Bane.
+      const ready = known
+        .slice(store === 'part' ? 1 : 0)
+        .map(slug)
+        .sort();
+      expect(await today(id)).toEqual({ cast: ready, sheet: ready });
+      // Opening the sheet changed nothing.
+      expect(await today(id)).toEqual({ cast: ready, sheet: ready });
+
+      const answer = await prepare(id, 'Inflict Wounds');
+      if (left > 0) {
+        expect(answer.status).toBe(200);
+        const more = [...ready, 'inflict-wounds'].sort();
+        expect(await today(id)).toEqual({ cast: more, sheet: more });
+        expect(
+          (await rowsOf(id)).filter((row) => row.prepared).map((row) => slug(row.name)),
+        ).toEqual(more);
+      } else {
+        expect(answer.status).toBe(409);
+        expect(answer.json.error).toBe(
+          `Your hero can prepare 6 spells. Take ${left ? 3 : 'one'} off the list first.`,
+        );
+        expect(await today(id)).toEqual({ cast: ready, sheet: ready });
+        // Only the player takes a spell off, one at a time.
+        for (const name of known.slice(0, 1 - left)) {
+          expect((await prepare(id, name, false)).status).toBe(200);
+        }
+        const less = known.slice(1 - left).map(slug);
+        expect(await today(id)).toEqual({ cast: less.sort(), sheet: less.sort() });
+        expect((await prepare(id, 'Inflict Wounds')).status).toBe(200);
+      }
+      // The fight has them too. (The bar offers only the spells that the engine can resolve.)
+      const { encounterId } = await fight(id);
+      const { json } = await call('GET', `/combat/${encounterId}/legal-actions`);
+      const bar: string[] = JSON.stringify(json).match(/(?<=Cast )[A-Z][A-Za-z ]+/g) ?? [];
+      const onBar = ['Cure Wounds', 'Detect Magic', 'Guiding Bolt', 'Healing Word'];
+      expect(bar.sort()).toEqual([
+        ...onBar.filter((name) => known.some((had) => had === name)),
+        'Inflict Wounds',
+      ]);
+    },
+  );
+
+  it.each(STORES)(
+    'spells in %s, nothing listed: a spell the hero has can come off',
+    async (store) => {
+      const id = await heroIn(store, { class: 'Cleric' }, { known: FOUR });
+      const answer = await prepare(id, 'Bane', false);
+      expect(answer).toMatchObject({ status: 200, json: { prepared: false } });
+      const three = ['bless', 'command', 'sanctuary'];
+      expect(await today(id)).toEqual({ cast: three, sheet: three });
+    },
+  );
+
+  it('a new cantrip, an oath or a domain does not end what an older hero can cast', async () => {
+    const id = await newHero({ class: 'Cleric', known_spells: 'bane, command, moon song' });
+    // The first cantrip with a row of its own.
+    const [light] = await db.select().from(spells).where(eq(spells.name, 'Light'));
+    const [cleric] = await db.select().from(classes).where(eq(classes.name, 'Cleric'));
+    await db
+      .insert(characterSpells)
+      .values({ characterId: id, spellId: light.id, sourceClassId: cleric.id, isPrepared: true });
+    const spellsNow = async () => (await today(id)).cast.filter((name) => name !== 'light');
+    expect(await spellsNow()).toEqual(['bane', 'command', 'moon-song']);
+    expect((await prepare(id, 'Bless')).status).toBe(200);
+    // A homebrew name cannot be prepared, so it stays as it was.
+    expect(await spellsNow()).toEqual(['bane', 'bless', 'command', 'moon-song']);
+    expect((await today(id)).sheet).toEqual(['bane', 'bless', 'command']);
+  });
+
+  it.each(STORES)('spells in %s: a wizard keeps each spell that counted', async (store) => {
     const wizard = await heroIn(store, { class: 'Wizard' }, { known: ['Sleep', 'Shield'] });
     await db
       .update(characterSpells)
@@ -390,6 +480,7 @@ describeWithDb('#2327 a caster has his spells', () => {
       .where(eq(characterSpells.characterId, wizard));
     expect(await prepare(wizard, 'Sleep')).toMatchObject({ status: 200 });
     expect((await sheet(wizard)).prepared.map(slug)).toContain('sleep');
+    expect((await today(wizard)).cast).toEqual(['shield', 'sleep']);
   });
 
   it('a hero of two classes keeps the spells of the other class', async () => {

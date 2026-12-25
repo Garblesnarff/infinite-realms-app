@@ -36,6 +36,7 @@ import {
   spells,
 } from '../../../../db/schema/index';
 import { checkHeroName } from '../../../../shared/hero-name';
+import { preparesFromClassList } from '../../../../shared/prepared-spells';
 import { sql } from '../../lib/db.js';
 import { BusinessLogicError, NotFoundError, ValidationError } from '../../lib/errors.js';
 import {
@@ -49,6 +50,7 @@ import { CampaignService } from '../../services/campaign-service.js';
 import { CharacterSpellService } from '../../services/character/character-spell-service.js';
 import { envelopeInspiration } from '../../services/character-envelope.js';
 import { CharacterService } from '../../services/character-service.js';
+import { preparedToday } from '../../services/dm/castable-spells.js';
 import { SpellSlotDataAccess } from '../../services/spell-slots/spell-slot-data-access.js';
 
 import type { Character, CharacterHitDice, CharacterStats } from '../../../../db/schema/index';
@@ -715,6 +717,11 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
     if (!resolved) return null;
     const mapped = mapCharacterToApi(resolved);
     if (!mapped) return mapped;
+    // #2327: most heroes have no list of prepared spells, or one that says less than their rows.
+    // The sheet shows what the hero can cast today.
+    if (preparesFromClassList(resolved.class)) {
+      mapped.prepared_spells = (await preparedToday(resolved)).join(',');
+    }
     // Serve the engine's slot table so the sheet shows the same source the
     // engine spends from (#2459).
     const withSlots = await overlayEngineSpellSlots(mapped, resolved.id, user!.userId);

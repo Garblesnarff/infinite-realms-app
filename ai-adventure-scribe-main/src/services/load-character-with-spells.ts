@@ -178,7 +178,7 @@ export async function loadCharacterWithSpells(
           logger.info(`🔄 [CharacterLoader] Using API spells instead of database spells`);
           knownSpells = apiKnownSpells;
           // Update prepared spells if we got new known spells. #2327: not for a class that prepares
-          // from the class list. Its sheet says "0 prepared", and the player chooses.
+          // from the class list: there the server says what is prepared today.
           if (preparedSpells.length === 0 && !preparesFromClassList(characterData.class)) {
             preparedSpells = [...knownSpells];
           }
