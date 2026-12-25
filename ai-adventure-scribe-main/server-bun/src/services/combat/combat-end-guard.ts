@@ -14,6 +14,8 @@
  * enforcement both judge with this one module.
  */
 
+import { nameReader, victimsOf, type Victim } from './kill-claim-reader.js';
+
 /** The non-lethal exits the DM's envelope may declare for a still-standing hostile. */
 export type CombatExitKind = 'fled' | 'surrendered' | 'withdrew';
 
@@ -165,72 +167,15 @@ export function describeCombatExit(name: string, exit: CombatExitKind): string {
   return `${name} ${verb}. It is NOT dead.`;
 }
 
-const KILL_PHRASE =
-  /\b(?:killed|kill|slain|slays?|lifeless|collapses?\s+(?:dead|lifeless)|collapsed\s+(?:dead|lifeless)|finishing\s+blow|final\s+blow|death\s+blow|cleav(?:e|es|ed|ing)(?:\s+through)?|finish(?:es|ed|ing)?|lies?\s+dead|falls?\s+dead|drops?\s+dead|now\s+dead|is\s+dead|dead\s+at\s+(?:your|his|her|their)\s+feet|dissipat\w*|disintegrat\w*)\b/i;
-
 const sentencesOf = (text: string): string[] =>
   text
     .split(/(?<=[.!?])\s+|\n+/)
     .map((sentence) => sentence.trim())
     .filter(Boolean);
 
-const nameTokens = (name: string): string[] =>
-  name
-    .toLowerCase()
-    .split(/[^a-z0-9-]+/)
-    .filter((token) => token.length > 3 && !['the', 'of'].includes(token));
-
-const ORDINAL_WORDS = [
-  'first',
-  'second',
-  'third',
-  'fourth',
-  'fifth',
-  'sixth',
-  'seventh',
-  'eighth',
-  'ninth',
-  'tenth',
-];
-
-/** A kill sentence that opens by pointing back at the last-named creature (#2563). */
-const ANAPHORIC_OPENER =
-  /^\s*(?:the\s+(?:creature|monster|beast|thing|fiend|horror|entity)\b|it\b)/i;
-
-/**
- * Whether a sentence names this participant: the whole name or its slug, or a single
- * name token that is unique across the roster — a shared first token ("Goblin" in
- * Goblin Boss / Goblin Archer) names neither.
- */
-const nameMentioned = (
-  sentence: string,
-  participant: SceneEndParticipant,
-  roster: readonly SceneEndParticipant[],
-): boolean => {
-  const lower = sentence.toLowerCase();
-  const names = [participant.name, participant.id].filter(
-    (value): value is string => typeof value === 'string' && value.trim().length > 1,
-  );
-  if (names.some((name) => lower.includes(name.toLowerCase()))) return true;
-  const own = new Set(names.flatMap(nameTokens));
-  if (!own.size) return false;
-  const shared = new Set(
-    roster
-      .filter((other) => other.id !== participant.id)
-      .flatMap((other) => [other.name ?? '', other.id].flatMap(nameTokens)),
-  );
-  if ([...own].some((token) => !shared.has(token) && lower.includes(token))) return true;
-  // Numbered duplicates (#2563, run D5): "the first Light-Eater" names Light-Eater
-  // Swarm 1 even though every name token is shared with Swarm 2. The family stem must
-  // appear; an ordinal in the sentence pins the mention to that number, and with no
-  // ordinal the mention covers the whole family.
-  const family = /^(.*?)[\s-]+(\d+)$/.exec((participant.name ?? '').toLowerCase().trim());
-  if (!family) return false;
-  const stemTokens = nameTokens(family[1]);
-  if (!stemTokens.length || !stemTokens.some((token) => lower.includes(token))) return false;
-  const ordinal = ORDINAL_WORDS.findIndex((word) => new RegExp(`\\b${word}\\b`).test(lower));
-  return ordinal < 0 || ordinal + 1 === Number(family[2]);
-};
+/** A sentence for the reader: single spaces, and never so long that reading it takes time. */
+const partsOf = (sentence: string): string[] =>
+  sentence.replace(/\s+/g, ' ').match(/.{1,800}(?:\s|$)|.{1,800}/g) ?? [];
 
 export type KillClaim = {
   participantId: string;
@@ -240,9 +185,9 @@ export type KillClaim = {
 
 /**
  * Kill language about a participant the engine still counts as alive (HP > 0). A claim
- * needs the participant named in the same sentence as the kill phrase — or pointed
- * back at from the sentence before it — so narration about a creature the engine
- * actually felled, or about nobody in the encounter, is not flagged.
+ * needs the participant to be the victim of the kill phrase (`kill-claim-reader.ts`),
+ * by name or pointed back at from the sentence before it — so narration about a creature
+ * the engine actually felled, or about nobody in the encounter, is not flagged.
  */
 export function findKillClaims(
   text: string | null | undefined,
@@ -258,24 +203,35 @@ export function findKillClaims(
     return currentHp > 0;
   });
   if (!alive.length) return [];
-  const aliveIds = new Set(alive.map((participant) => participant.id));
+  const byId = new Map(alive.map((participant) => [participant.id, participant]));
+  const read = nameReader(
+    participants.map(({ id, name, participantType }) => ({
+      id,
+      name,
+      isPlayer: participantType === 'player',
+    })),
+  );
   const claims: KillClaim[] = [];
   // Narration points back: "The creature … dissipates" names nobody in its own
-  // sentence, but it is the creature the previous sentence named (#2563, run D5). A
-  // kill sentence that names no roster participant and opens anaphorically inherits
-  // the most recent mention, so a kill cannot hide behind a pronoun.
-  let lastMentioned: SceneEndParticipant[] = [];
+  // sentence, but it is the creature the previous sentence named (#2563, run D5).
+  let earlier: readonly Victim[] = [];
   for (const sentence of sentencesOf(source)) {
-    const mentioned = participants.filter((participant) =>
-      nameMentioned(sentence, participant, participants),
-    );
-    if (mentioned.length) lastMentioned = mentioned;
-    if (!KILL_PHRASE.test(sentence)) continue;
-    let targets = mentioned.filter((participant) => aliveIds.has(participant.id));
-    if (!mentioned.length && ANAPHORIC_OPENER.test(sentence)) {
-      targets = lastMentioned.filter((participant) => aliveIds.has(participant.id));
+    const victims: Victim[] = [];
+    for (const part of partsOf(sentence)) {
+      const told = victimsOf(part, read, earlier);
+      victims.push(...told.victims);
+      if (told.named.length) earlier = told.named;
     }
-    for (const participant of targets) {
+    const claimed = new Set<string>();
+    for (const { ids, covers } of victims) {
+      // "The goblin is dead" is true when one goblin is dead: only "Goblin 2", "the last goblin"
+      // or a fight where each goblin lives makes it a false kill (#2236).
+      if (covers === 'one' && ids.some((id) => !byId.has(id))) continue;
+      ids.forEach((id) => claimed.add(id));
+    }
+    for (const id of claimed) {
+      const participant = byId.get(id);
+      if (!participant) continue;
       claims.push({
         participantId: participant.id,
         participantName: participant.name || participant.id,
