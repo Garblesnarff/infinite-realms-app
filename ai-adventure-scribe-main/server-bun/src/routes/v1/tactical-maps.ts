@@ -459,6 +459,8 @@ export function createTacticalMapRoutes({
                   model: response.model,
                   inputTokens: response.usage?.inputTokens,
                   outputTokens: response.usage?.outputTokens,
+                  cachedInputTokens: response.usage?.cachedInputTokens,
+                  cacheWriteTokens: response.usage?.cacheWriteTokens,
                 });
                 return action;
               } catch {
