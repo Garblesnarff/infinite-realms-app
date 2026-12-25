@@ -16,6 +16,7 @@ import {
 } from './combat-notice';
 import { enforceNarrationGate, gateInventedExtraStrike } from './narration-gate';
 import { SILENT_PLAYER_TURN_SETUP, silentPlayerTurnPayload } from './silent-player-turn';
+import { withBoardAfterTurn } from './telling-board';
 import { ownDeathSaveTally } from '../../../shared/death-save-lines';
 import {
   facingName,
@@ -77,6 +78,7 @@ import { chatWithDMLoggingPayloadSize } from '@/services/combat/narration-payloa
 import { askPlayerForAttackDie, isPlayerActor } from '@/services/combat/player-attack-roll';
 import { actorHasUsableBonusAction } from '@/services/combat/player-bonus-action-remaining';
 import {
+  castsWithBonusAction,
   playerCombatSpellLabel,
   resolvePlayerCombatSpell,
 } from '@/services/combat/player-combat-spell';
@@ -222,6 +224,8 @@ export interface CombatResolutionParams {
   resolvedPlayerCheck?: { actorId: string; engineLine: string; dmFact: string };
   /** What the caller still does after the telling, kept for a retry of the telling (#2160). */
   untoldRemainder?: UntoldTurnRemainder;
+  /** Names the last row that the telling tells, at the moment it is asked for (#2234). */
+  onTelling?: () => string | undefined;
   signal?: AbortSignal;
   onPlayerWaitChange?: (waiting: boolean) => void;
 }
@@ -518,7 +522,8 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
       origin: { x: position.x, y: position.y },
       direction: null,
       slot_level: targeted.slot_level ?? null,
-    } satisfies DMAoESpellAction;
+      ...(targeted.metamagic ? { metamagic: targeted.metamagic } : {}),
+    } satisfies DMAoESpellAction & { metamagic?: string };
   };
   const targetedActions = combatActions.map(areaActionFromTargeted).filter(isDeclaredCombatAction);
   /** The dying player's turn: the declared action is their death save (#2518). */
@@ -891,7 +896,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
    * the targeted action it actually cast, and from there it is settled like any other.
    */
   const runAoEAction = async (
-    action: DMAoESpellAction,
+    action: DMAoESpellAction & { metamagic?: string },
     origin: CombatActionOrigin | undefined,
   ): Promise<BatchBoundary | null> => {
     if (!sessionId) {
@@ -914,7 +919,9 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
       const playerCastOfKnownSpell =
         (origin === 'sheet_cast' || origin === 'typed') &&
         isPlayerActor(action.actor_id, participants) &&
-        resolvePlayerCombatSpell(action.spell_id, action.spell_id) !== null;
+        !['heal', 'self', undefined].includes(
+          resolvePlayerCombatSpell(action.spell_id, action.spell_id)?.kind,
+        );
       if (
         !(error instanceof CombatIntentRefusedError) ||
         error.details?.reason !== 'no_area_of_effect' ||
@@ -966,6 +973,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
         spell_id: action.spell_id,
         slot_level: slotLevelOf(action.slot_level),
         movement_feet: 0,
+        ...(action.metamagic ? { metamagic: action.metamagic } : {}),
       };
       if (origin) actionOrigins.set(targeted, origin);
       return runAction(targeted);
@@ -1193,6 +1201,13 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
       moved.exit === undefined
     )
       return null;
+    // #2271: a bonus-action cast (Healing Word) leaves the Action for this turn.
+    if (
+      action.action_type === 'cast_spell' &&
+      isPlayerActor(action.actor_id, participants) &&
+      castsWithBonusAction(action)
+    )
+      return null;
     // One attack or attack-roll spell does not end the turn when the player still has
     // movement: keep the player on the same turn and let the refreshed legal-action menu
     // offer Move / End turn (#263 CB-011). Unknown movement keeps the old settlement.
@@ -1200,6 +1215,8 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
       (action.action_type === 'attack' || action.action_type === 'cast_spell') &&
       isPlayerActor(action.actor_id, participants)
     ) {
+      // #2261: a quickened cast spent the bonus action, and the points bought the Action.
+      if (action.metamagic === 'quickened') return null;
       // #1185: the DM names the player by digest slug; the board and the legal-action menu
       // key the player by participant id, so a slug read was always "unknown".
       const playerId =
@@ -1574,6 +1591,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     orderedEngineTranscriptLines.length > 0 ||
     resolvedActions.some((entry) => !entry.actorIsPlayer);
   const narrationGated = silentTurn && !hadEngineLines;
+  let tellingState = aiContext.gameState;
   const narrate = (signal?: AbortSignal, violation?: string): Promise<any> =>
     chatWithDMLoggingPayloadSize({
       message: JSON.stringify({
@@ -1638,7 +1656,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
             }
           : {}),
       }),
-      context: { ...aiContext, gameState: { ...aiContext.gameState, resolutionOnly: true } },
+      context: { ...aiContext, gameState: { ...tellingState, resolutionOnly: true } },
       conversationHistory: [
         ...conversationHistory,
         {
@@ -1662,6 +1680,13 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     if (orderedEngineTranscriptLines.length > 0 && !untoldTurn?.linesSaved && !signal?.aborted) {
       showEngineLinesPreview(sessionId, orderedEngineBlocks);
     }
+    tellingState = await withBoardAfterTurn(
+      aiContext.gameState,
+      sessionId,
+      turnHolder?.id ?? playerParticipant?.id,
+      signal,
+    );
+    if (signal?.aborted) throw new DOMException('The request was aborted.', 'AbortError');
     let narration = await narrate(signal);
     if (signal?.aborted) throw new DOMException('The request was aborted.', 'AbortError');
     // #261 CB-027: the DM envelope can carry the handled terminal state directly (the server
@@ -1851,6 +1876,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     };
   };
   // #2160: the engine is done here, so a failure from now on is the telling's alone.
+  const tellsThroughRowId = params.onTelling?.();
   const untoldTurn: UntoldTurn | null =
     sessionId &&
     (resolvedActions.length || resolvedPlayerCheck || orderedEngineTranscriptLines.length)
@@ -1859,6 +1885,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
           blocks: orderedEngineBlocks,
           remainder: params.untoldRemainder,
           linesSaved: false,
+          tellsThroughRowId,
           retell: tellTurn,
         }
       : null;

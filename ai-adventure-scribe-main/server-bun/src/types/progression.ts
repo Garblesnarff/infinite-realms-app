@@ -116,12 +116,12 @@ export interface AwardXPInput {
 }
 
 /**
- * Input for milestone leveling
+ * Result of putting a hero at a level. The hit points are negative for a lower level.
  */
-export interface MilestoneLevelInput {
-  characterId: string;
-  level: number;
-  reason?: string;
+export interface SetLevelResult {
+  oldLevel: number;
+  newLevel: number;
+  hitPointsGained: number;
 }
 
 /**

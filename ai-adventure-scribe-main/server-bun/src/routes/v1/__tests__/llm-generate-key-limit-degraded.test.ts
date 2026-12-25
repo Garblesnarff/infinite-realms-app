@@ -1,6 +1,6 @@
 /**
  * #350: a turn degraded by a provider key/credit limit shows the plain
- * maintenance message and does not consume the player's daily DM quota.
+ * maintenance message. #46: no degraded turn consumes the player's daily DM quota.
  * Through the real route (createRequestPipelineApp + llmRoutes); only the
  * provider service and the usage store are stubbed — never a live DM call.
  *
@@ -11,14 +11,21 @@
 import { describe, expect, it, mock } from 'bun:test';
 import { Elysia } from 'elysia';
 
-const PLAYER_MESSAGE =
-  'The Dungeon Master is unavailable right now. Your turn was not lost; try again in a few minutes.';
+import {
+  DEGRADED_KEY_LIMIT,
+  DEGRADED_UNAVAILABLE_COUNTED,
+} from '../../../../../shared/test-fixtures/dm-degraded-envelope.js';
+
+const PLAYER_MESSAGE = DEGRADED_KEY_LIMIT.text;
 
 let quotaConsumeCalls: Array<Record<string, unknown>> = [];
 let refundCalls: Array<Record<string, unknown>> = [];
+let outageRefundCalls: Array<Record<string, unknown>> = [];
+let outageRefundAllowed = true;
 let providerGenerateCalls = 0;
 // The stubbed provider's answer for the next generate call.
 let stubbedProviderResult: Record<string, unknown> = {};
+let beforeProviderAnswers: (options: { onToken?: (text: string) => void }) => void = () => {};
 
 mock.module('../../../lib/auth.js', () => ({
   authenticateRequest: async () => ({
@@ -61,14 +68,19 @@ mock.module('../../../services/ai-usage-service.js', () => ({
     refundQuota: async (input: Record<string, unknown>) => {
       refundCalls.push(input);
     },
+    refundOutage: async (input: Record<string, unknown>) => {
+      outageRefundCalls.push(input);
+      return outageRefundAllowed;
+    },
     recordProviderUsage: async () => 102,
     deleteUsageRows: async () => ({ deleted: 0 }),
   },
 }));
 mock.module('../../../services/llm-provider-service.js', () => ({
   LLMProviderService: {
-    generate: async () => {
+    generate: async (options: { onToken?: (text: string) => void }) => {
       providerGenerateCalls += 1;
+      beforeProviderAnswers(options);
       return { ...stubbedProviderResult };
     },
   },
@@ -161,9 +173,7 @@ describe('POST /v1/llm/generate degraded by a provider key limit (#350)', () => 
 
     expect(response.status).toBe(200);
     const body = (await response.json()) as Record<string, unknown>;
-    expect(body.degraded).toBe(true);
-    expect(body.parsed).toBe(false);
-    expect(body.text).toBe(PLAYER_MESSAGE);
+    expect(body).toEqual(DEGRADED_KEY_LIMIT);
     // The turn consumed one quota unit up front…
     expect(quotaConsumeCalls).toEqual([
       { userId: 'key-limit-user', plan: 'free', type: 'llm', units: 1 },
@@ -196,20 +206,102 @@ describe('POST /v1/llm/generate degraded by a provider key limit (#350)', () => 
     expect(providerGenerateCalls).toBe(1);
   });
 
-  it('keeps the generic failure message and the spent quota for non-limit failures', async () => {
+  // #46: the old rule kept the unit for these. A failure of ours must not take one of a free
+  // player's daily messages.
+  it.each([
+    ['generate', {}],
+    ['stream', { stream: true }],
+  ])('gives the unit back once for any other provider failure: %s', async (_path, extra) => {
     quotaConsumeCalls = [];
-    refundCalls = [];
+    outageRefundCalls = [];
     stubbedProviderResult = chainExhaustedClientError;
 
-    const response = await postGenerate();
+    const response = await postGenerateWith(extra);
 
     expect(response.status).toBe(200);
-    const body = (await response.json()) as Record<string, unknown>;
-    expect(body.degraded).toBe(true);
-    expect(body.text).not.toBe(PLAYER_MESSAGE);
-    expect(body.text).toContain('try your action again');
+    expect(await response.text()).toContain('"reason":"llm_generate_unavailable"');
     expect(quotaConsumeCalls).toHaveLength(1);
-    expect(refundCalls).toHaveLength(0);
+    expect(outageRefundCalls).toEqual([
+      { userId: 'key-limit-user', plan: 'free', type: 'llm', periodStart: '2026-01-01' },
+    ]);
+  });
+
+  it('gives one unit back when the storyteller was asked twice for one request', async () => {
+    quotaConsumeCalls = [];
+    outageRefundCalls = [];
+    providerGenerateCalls = 0;
+    stubbedProviderResult = { ...chainExhaustedClientError, retryable: true, retryAfter: 0 };
+
+    await postGenerate();
+
+    expect(providerGenerateCalls).toBe(2);
+    expect(quotaConsumeCalls).toHaveLength(1);
+    expect(outageRefundCalls).toHaveLength(1);
+  });
+
+  it('gives back exactly what it took when the client sends the same failed turn again', async () => {
+    quotaConsumeCalls = [];
+    outageRefundCalls = [];
+    stubbedProviderResult = chainExhaustedClientError;
+    const dmReply = { messageId: '123e4567-e89b-12d3-a456-426614174000', inCombat: false };
+
+    await postGenerateWith({ dmReply });
+    await postGenerateWith({ dmReply });
+
+    expect(quotaConsumeCalls).toHaveLength(2);
+    expect(outageRefundCalls).toHaveLength(2);
+  });
+
+  it('keeps the unit when prose of the failed reply was already streamed', async () => {
+    quotaConsumeCalls = [];
+    outageRefundCalls = [];
+    stubbedProviderResult = chainExhaustedClientError;
+    beforeProviderAnswers = ({ onToken }) => onToken?.('{"text": "You see a long banquet hall');
+    try {
+      const body = await (await postGenerateWith({ stream: true })).text();
+      expect(body).toContain('You see a long banquet hall');
+      expect(body).toContain('"reason":"llm_generate_unavailable_counted"');
+      expect(quotaConsumeCalls).toHaveLength(1);
+      expect(outageRefundCalls).toHaveLength(0);
+    } finally {
+      beforeProviderAnswers = () => {};
+    }
+  });
+
+  it('keeps the unit when the client aborted the request', async () => {
+    quotaConsumeCalls = [];
+    outageRefundCalls = [];
+    stubbedProviderResult = chainExhaustedClientError;
+    const controller = new AbortController();
+    beforeProviderAnswers = () => controller.abort();
+    try {
+      await app
+        .handle(
+          new Request('http://localhost/v1/llm/generate', {
+            method: 'POST',
+            headers: { authorization: 'Bearer <redacted>', 'content-type': 'application/json' },
+            body: dmTurnBody,
+            signal: controller.signal,
+          }),
+        )
+        .catch(() => {});
+      expect(quotaConsumeCalls).toHaveLength(1);
+      expect(outageRefundCalls).toHaveLength(0);
+    } finally {
+      beforeProviderAnswers = () => {};
+    }
+  });
+
+  it('says that the try counted when the daily refunds are used up', async () => {
+    outageRefundCalls = [];
+    stubbedProviderResult = chainExhaustedClientError;
+    outageRefundAllowed = false;
+    try {
+      expect(await (await postGenerate()).json()).toEqual(DEGRADED_UNAVAILABLE_COUNTED);
+      expect(outageRefundCalls).toHaveLength(1);
+    } finally {
+      outageRefundAllowed = true;
+    }
   });
 
   it('shows the maintenance message when the turn carries a dmReply (#350 N5)', async () => {
@@ -231,6 +323,22 @@ describe('POST /v1/llm/generate degraded by a provider key limit (#350)', () => 
     expect(refundCalls).toEqual([
       { userId: 'key-limit-user', plan: 'free', type: 'llm', units: 1, periodStart: '2026-01-01' },
     ]);
+  });
+
+  it.each([{}, { stream: true }])('never refunds a delivered reply: %j', async (extra) => {
+    quotaConsumeCalls = [];
+    refundCalls = [];
+    outageRefundCalls = [];
+    stubbedProviderResult = {
+      text: '{"text": "You see a long banquet hall.", "options": [], "narration_segments": [], "roll_requests": [], "combat_transition": "none", "scene_spec": null, "map_actions": [], "handout_actions": [], "combatants": [], "combat_actions": []}',
+      provider: 'openrouter',
+      model: 'test/model',
+    };
+
+    expect(await (await postGenerateWith(extra)).text()).toContain('banquet hall');
+    expect(quotaConsumeCalls).toHaveLength(1);
+    expect(refundCalls).toHaveLength(0);
+    expect(outageRefundCalls).toHaveLength(0);
   });
 
   it('carries the ai_usage row ids back so the deploy smoke can delete them (#350 FIX round 2)', async () => {

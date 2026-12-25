@@ -535,8 +535,14 @@ const refreshWithCoordination = async (
   refreshToken: string,
   currentAccessToken?: string,
 ): Promise<RefreshResult> => {
+  // #1113: a sign-out in another tab empties the shared storage while this
+  // refresh waits for the lock or for the server. The pair it was started
+  // for is then signed out: do not spend it, and do not store a new one.
+  const hadStoredSession = loadCachedSession() !== null;
+  const isSignedOut = (): boolean => hadStoredSession && loadCachedSession() === null;
+
   return withRefreshLock(async () => {
-    if (isSessionEnded()) return null;
+    if (isSessionEnded() || isSignedOut()) return null;
 
     // If another tab completed the exchange while this tab waited for the
     // lock, use its published pair. Replaying the old refresh token would
@@ -561,6 +567,7 @@ const refreshWithCoordination = async (
         pendingWork.current = requestTokenRefresh(refreshToken, signal);
         return pendingWork.current;
       });
+      if (isSignedOut()) return null;
       if (tokens) {
         // Publish before releasing the cross-tab lock so the next tab adopts
         // these tokens instead of making a second exchange.

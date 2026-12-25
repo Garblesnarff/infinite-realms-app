@@ -64,6 +64,8 @@ import {
   type SecondWindResult,
 } from './fighter-features-service.js';
 import { resolveFlexibleCasting, type FlexibleCastingResult } from './flexible-casting-resolver.js';
+import { healingChipTargets } from './healing-spell.js';
+import { EXPEDITIOUS_RETREAT, isHoldingSpell, PASS_WITHOUT_TRACE } from './held-self-spell.js';
 import { assertOffHandAttackAllowed, isOffHandCandidate } from './off-hand-attack-service.js';
 import { resolveParticipantArmorClass } from './participant-armor-class.js';
 import {
@@ -79,6 +81,8 @@ import { metamagicOptionsLedger, spellSlotLedger, sorceryPointsLedger } from './
 import { loadSessionEntityIndex, type SessionEntityIndex } from './session-entity-index.js';
 import { showTargetNumbersForSession } from './session-target-numbers.js';
 import { SmiteChoiceRequired, type ConfirmedSmiteHit } from './smite-choice.js';
+import { spellTurnRefusal } from './spell-turn-rule.js';
+import { readSpellsThisTurn } from './spell-turn-store.js';
 import { applyTacticalMapAction, recordDmTacticalFact } from './tactical-action-service.js';
 import { grantTacticalDash, resetTacticalMovementForTurn } from './tactical-combat-lifecycle.js';
 import { loadActiveTacticalMap } from './tactical-map-store.js';
@@ -109,6 +113,7 @@ import {
   METAMAGIC_COSTS,
   METAMAGIC_OPTION_LABELS,
 } from '../../../../shared/limited-feature-counts';
+import { ENGINE_METAMAGIC_LINES, isEngineMetamagic } from '../../../../shared/metamagic-options';
 import {
   playerTextDeclares,
   playerTextDeclaresLeaving,
@@ -116,7 +121,9 @@ import {
 import { declaresKnockout } from '../../../../shared/player-knockout-wording';
 import {
   assessPlayerCombatSpell,
+  isPlayerCombatHealingSpell,
   isPlayerCombatSpell,
+  isSelfCastSpell,
   resolveCatalogSpell,
   twinnedAllowed,
 } from '../../data/spellData.js';
@@ -1534,10 +1541,11 @@ export async function executeCombatIntent(
           resolved.type === 'spell' ||
           resolved.type === 'death_save'));
     // After the turn gate, not before: an absorbed advance that then refuses must stand (#2666).
+    // A cast is one transaction, with an id or without one: when its second beam fails, the first
+    // one leaves nothing behind (#2271). An attack opens its own below.
     if (
       !inNpcTransaction &&
-      (writesEngineRow ||
-        (actor.participantType === 'player' && resolved.type === 'spell' && origin === 'typed'))
+      (writesEngineRow || (actor.participantType === 'player' && resolved.type === 'spell'))
     ) {
       const { withNpcActionTransaction } = await import('../../../../db/client');
       return await withNpcActionTransaction(encounterId, () =>
@@ -2234,7 +2242,10 @@ export async function executeCombatIntent(
         },
         'Rogue',
       );
-      if (rogueLevel < 2) {
+      // #2271: Expeditious Retreat gives the same bonus-action Dash while the hero concentrates on it.
+      const isRetreatDash =
+        intent.mode === 'dash' && (await isHoldingSpell(actor, EXPEDITIOUS_RETREAT));
+      if (rogueLevel < 2 && !isRetreatDash) {
         throw new BusinessLogicError('Cunning Action needs a Rogue of level 2 or higher.', {
           reason: 'cunning_action_level',
           featureName: 'Cunning Action',
@@ -3045,6 +3056,11 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
         scores: profile.scores,
         level: profile.level,
         skillProficiencies: profile.skillProficiencies,
+        expertiseProficiencies: profile.expertiseProficiencies,
+        bardLevel: profile.bardLevel,
+        passWithoutTrace:
+          profile.spellIds.some((id) => resolveCatalogSpell(id)?.id === PASS_WITHOUT_TRACE.id) &&
+          (await isHoldingSpell(actor, PASS_WITHOUT_TRACE)),
       };
       const opposing = state.participants.filter(
         (participant) =>
@@ -3181,7 +3197,7 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
       actions.push({
         type: 'metamagic',
         option,
-        label: `${METAMAGIC_OPTION_LABELS[option]}${option === 'twinned' ? '' : ` (${pointsCost} sorcery point${pointsCost === 1 ? '' : 's'})`}`,
+        label: `${METAMAGIC_OPTION_LABELS[option]}${option === 'twinned' ? '' : ` (${pointsCost} sorcery point${pointsCost === 1 ? '' : 's'})`}${isEngineMetamagic(option) ? `: ${ENGINE_METAMAGIC_LINES[option]}` : ''}`,
         pointsCost: option === 'twinned' ? null : pointsCost,
         castingTime: option === 'quickened' ? 'bonus action' : 'as the spell',
       });
@@ -3242,6 +3258,18 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
       },
       'Rogue',
     );
+    if (
+      rogueLevel < 2 &&
+      !actor.bonusActionUsed &&
+      profile.spellIds.some((id) => resolveCatalogSpell(id)?.id === EXPEDITIOUS_RETREAT.id) &&
+      (await isHoldingSpell(actor, EXPEDITIOUS_RETREAT))
+    ) {
+      actions.push({
+        type: 'cunning_action',
+        mode: 'dash',
+        label: `Dash (${EXPEDITIOUS_RETREAT.name})`,
+      });
+    }
     if (rogueLevel >= 2 && !actor.bonusActionUsed) {
       // No Hide choice while the actor already has the hidden mark.
       const hidden = await isHidden();
@@ -3395,7 +3423,9 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
     .filter(
       (spell, index, all) =>
         spell &&
-        isPlayerCombatSpell(spell) &&
+        (isPlayerCombatSpell(spell) ||
+          isPlayerCombatHealingSpell(spell) ||
+          isSelfCastSpell(spell)) &&
         all.findIndex((candidate) => candidate?.id === spell.id) === index,
     );
   // #1185: a leveled spell is offered only while a usable slot remains (#1206, below). The
@@ -3412,6 +3442,11 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
   // use). With no ledger (null) the chip names none.
   const lowestSlotFor = (spellLevel: number): number | null =>
     slotRemaining ? chooseSpellSlotLevel(spellLevel, { remaining: slotRemaining }) : null;
+  // #2271: the bonus-action spell rule. A spell this turn's casts forbid is not offered.
+  const spellsThisTurn =
+    spells.length && actor.characterId
+      ? await readSpellsThisTurn(encounterId, actor.id)
+      : { bonusAction: false, action: false };
   // One suggestion per spell on the character's own list. A single "Cast a prepared spell" chip
   // went to the DM as text, and the DM picked Fire Bolt for a wizard who does not have it (#2343 A3).
   for (const spell of spells) {
@@ -3419,6 +3454,7 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
     const slotLevel = spell!.level >= 1 ? lowestSlotFor(spell!.level) : null;
     if (spell!.level >= 1 && slotRemaining && slotLevel === null) continue;
     if (usesBonusAction ? actor.bonusActionUsed : actor.actionUsed) continue;
+    if (spellTurnRefusal(spell!, usesBonusAction, spellsThisTurn)) continue;
     const action: { type: LegalActionType } & Record<string, unknown> = {
       type: 'spell',
       // An upcast names its slot in the label too, so the player reads the slot it spends.
@@ -3429,6 +3465,30 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
       spellId: spell!.id,
       ...(slotLevel !== null ? { slotLevel } : {}),
     };
+    // #2271: a self spell names no target, so the chip is the hero's own cast. Only a player gets one.
+    if (isSelfCastSpell(spell)) {
+      if (actor.participantType === 'player') {
+        actions.push({ ...action, groupTargetIds: [actor.id] });
+      }
+      continue;
+    }
+    // #2271: a healing chip lists the hurt party members it can reach, the lowest first. A spell
+    // for a group is one chip with all of them: every one regains hit points from one cast.
+    if (spell && isPlayerCombatHealingSpell(spell)) {
+      const hurt = healingChipTargets(spell, actor.id, state.participants, map ?? null);
+      if (!hurt.length) continue;
+      if ((spell.healingTargets ?? 1) === 1) {
+        actions.push({ ...action, targetIds: hurt.map((target) => target.id) });
+      } else {
+        const group = hurt.slice(0, spell.healingTargets);
+        actions.push({
+          ...action,
+          label: `${action.label as string}: ${group.map((target) => target.name).join(', ')}`,
+          groupTargetIds: group.map((target) => target.id),
+        });
+      }
+      continue;
+    }
     // #2581: attack-roll spell chips are attack-shaped — they carry their targets so the
     // client can run the declare → dialog → commit pipeline itself instead of sending chat
     // text for the DM to declare (a Chill Touch narrated as a hit before any roll, run M2).
@@ -3464,7 +3524,13 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
   const narratedSpellIds = new Set<string>();
   for (const id of profile.spellIds) {
     const spell = resolveCatalogSpell(id);
-    if (!spell || isPlayerCombatSpell(spell)) continue;
+    if (
+      !spell ||
+      isPlayerCombatSpell(spell) ||
+      isPlayerCombatHealingSpell(spell) ||
+      isSelfCastSpell(spell)
+    )
+      continue;
     if (offeredSpellIds.has(spell.id) || narratedSpellIds.has(spell.id)) continue;
     narratedSpellIds.add(spell.id);
     const usesBonusAction = spell.castingTime.toLowerCase().includes('bonus action');

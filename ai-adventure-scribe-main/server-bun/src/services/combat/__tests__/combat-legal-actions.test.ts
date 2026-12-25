@@ -10,6 +10,11 @@ process.env.DATABASE_URL ??= 'postgres://test.invalid/unused';
 // database, so the read is answered here (no mark), and every other export stays the real one.
 const realTurnFlags = await import('../combat-turn-flags.js');
 let isHiddenAttackerResult = false;
+mock.module('../spell-turn-store.js', () => ({
+  SPELL_TURN_KEY: 'spellsThisTurn',
+  readSpellsThisTurn: async () => ({ bonusAction: false, action: false }),
+  markSpellThisTurn: async () => {},
+}));
 mock.module('../combat-turn-flags.js', () => ({
   ...realTurnFlags,
   readLightAttackMark: async () => null,
@@ -499,6 +504,13 @@ describe('getLegalCombatActions', () => {
         // chat text for the DM to declare.
         targetIds: ['monster-1'],
       },
+      // #2271: a self spell names no target; the chip casts it on the hero.
+      {
+        type: 'spell',
+        label: 'Cast Dancing Lights',
+        spellId: 'dancing-lights',
+        groupTargetIds: ['player-1'],
+      },
       {
         type: 'spell',
         label: 'Cast Burning Hands',
@@ -507,7 +519,6 @@ describe('getLegalCombatActions', () => {
       },
     ]);
     expect(result.actions.filter((action) => action.type === 'spell' && action.narrated)).toEqual([
-      { type: 'spell', label: 'Dancing Lights', spellId: 'dancing-lights', narrated: true },
       { type: 'spell', label: 'Alarm', spellId: 'alarm', narrated: true },
       { type: 'spell', label: 'Charm Person', spellId: 'charm-person', narrated: true },
       { type: 'spell', label: 'Color Spray', spellId: 'color-spray', narrated: true },
@@ -709,7 +720,10 @@ describe('getLegalCombatActions', () => {
     equippedWeapons = melee;
 
     expect(far.actions).toContainEqual({ type: 'flee', label: 'Flee' });
-    expect(adjacent.actions).toContainEqual({ type: 'flee', label: 'Flee (Chiropteran Hulk attacks)' });
+    expect(adjacent.actions).toContainEqual({
+      type: 'flee',
+      label: 'Flee (Chiropteran Hulk attacks)',
+    });
   });
 
   test('offers them to a player whose Action is already spent', async () => {

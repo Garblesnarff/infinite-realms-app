@@ -93,7 +93,7 @@ function withoutPlayerStrikes(
  * Returns null when the line is not that cast, so the weapon and engine-spell
  * paths keep the turn. One such spell replaces the model's weapon attack with
  * that `cast_spell`. The spell popup skips it, and the engine answers with the
- * existing "no attack roll or damage" refusal.
+ * existing "has no rule in a fight yet" refusal.
  */
 export function narratedCastInsteadOfWeaponAttack(
   response: DMResponse,

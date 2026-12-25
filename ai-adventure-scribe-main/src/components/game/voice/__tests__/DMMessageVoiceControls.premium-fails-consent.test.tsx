@@ -475,7 +475,8 @@ describe('Legend premium fallback (#1923)', () => {
     renderLine('The doors close.');
     listen();
     expect(await screen.findByRole('button', { name: 'Pause the voice' })).toBeInTheDocument();
-    expect(screen.getByText(STANDARD_FALLBACK_INLINE)).toBeInTheDocument();
+    // The line comes in a later render than the button.
+    expect(await screen.findByText(STANDARD_FALLBACK_INLINE)).toBeInTheDocument();
     expect(screen.queryByText(/These voices are AI/)).toBeNull();
     expect(speak).toHaveBeenCalledTimes(1);
     expect(workerMessages).toEqual([]);

@@ -1,5 +1,7 @@
 import React from 'react';
 
+import { SAVED_GAME_CHOICES, SAVED_GAME_DIALOG } from './saved-game-dialog';
+
 import type { SavedPlaythrough } from './saved-playthroughs';
 
 import { Button } from '@/components/ui/button';
@@ -46,23 +48,35 @@ export const ContinueOrStartOverDialog: React.FC<{
       }}
     >
       <DialogContent
+        {...SAVED_GAME_DIALOG}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           shownRef.current?.opener?.focus();
         }}
       >
-        <DialogHeader>
+        {/* The padding keeps a long hero name clear of the close button. */}
+        <DialogHeader className="px-10 sm:pl-0">
           <DialogTitle>{shown?.row.name} has a game in progress</DialogTitle>
           <DialogDescription>
             {lastPlayedSentence(shown?.row.lastPlayedAt ?? null)} Start over makes a new game. Your
             old game is kept.
           </DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-2">
-          <Button type="button" variant="ir-gold" className="min-h-11" onClick={onContinue}>
+        <div className={SAVED_GAME_CHOICES}>
+          <Button
+            type="button"
+            variant="ir-gold"
+            className="min-h-11 shrink-0"
+            onClick={onContinue}
+          >
             Continue your game
           </Button>
-          <Button type="button" variant="outline" className="min-h-11" onClick={onStartOver}>
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 shrink-0"
+            onClick={onStartOver}
+          >
             Start over
           </Button>
         </div>

@@ -172,6 +172,7 @@ export function inferProseAttackIntent(
   prompt: string,
   combatActive: boolean,
   playerInput?: string,
+  heldSpells: readonly string[] = [],
 ): ProseAttackInference | null {
   if (!combatActive) return null;
   if (declaresAnAttack(response)) return null;
@@ -190,6 +191,7 @@ export function inferProseAttackIntent(
     const read = readPlayerAttack(playerWords, {
       namesHostile: (clause) => targetFromProse(digest, actor, clause) !== null,
       namesWeapon: (clause) => weaponIdFromProse(clause) !== null,
+      heldSpells,
     });
     if (!read.declared) return null;
     source = read.source;
@@ -212,7 +214,7 @@ export function inferProseAttackIntent(
 
   // Narration of a spell is read as that spell or not at all (#2233): the same reader as the
   // roll-request translation, so prose about Chill Touch never becomes an Unarmed Strike.
-  const spellAction = actionFromPurpose(source, actor.id, target.id);
+  const spellAction = actionFromPurpose(source, actor.id, target.id, heldSpells);
   if (!spellAction) return null;
   const action: DMTargetedCombatAction =
     spellAction.action_type === 'cast_spell'

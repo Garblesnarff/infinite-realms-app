@@ -4,16 +4,18 @@
  * Runs only in the real-DB CI job (TEST_DATABASE_URL); never against a shared database.
  */
 import { afterAll, beforeAll, beforeEach, expect, it, mock } from 'bun:test';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, ilike } from 'drizzle-orm';
 
 import {
   campaigns,
+  characterConditions,
   characterFeatures,
   characterStats,
   characters,
   classFeaturesLibrary,
   combatEncounters,
   combatParticipants,
+  conditionsLibrary,
   featureUsageLog,
   gameSessions,
 } from '../../../../../db/schema/index';
@@ -181,12 +183,43 @@ describeWithDb('POST /v1/characters/:id/lay-on-hands (#1554)', () => {
     expect(await usageRows()).toBe(1);
   });
 
-  it('a disease cure sends the shared cure body, spends 5 points, and moves no HP', async () => {
+  it('a poison cure clears Poisoned, spends 5 points, and moves no HP', async () => {
+    const [poisoned] = await db
+      .select({ id: conditionsLibrary.id })
+      .from(conditionsLibrary)
+      .where(ilike(conditionsLibrary.name, 'poisoned'));
+    const [row] = await db
+      .insert(characterConditions)
+      .values({ characterId: paladinId, conditionId: poisoned.id, isActive: true })
+      .returning({ id: characterConditions.id });
     const response = await post(LAY_ON_HANDS_SHEET_CURE_BODY);
     expect(response.status, await response.clone().text()).toBe(200);
     expect(await hpNow()).toBe(7);
     expect(await pool()).toBe(0);
     expect(await usageRows()).toBe(1);
+    const [after] = await db
+      .select({ isActive: characterConditions.isActive })
+      .from(characterConditions)
+      .where(eq(characterConditions.id, row.id));
+    expect(after.isActive).toBe(false);
+  });
+
+  // #2261: each of these took 5 points and changed nothing.
+  it.each([
+    [LAY_ON_HANDS_SHEET_CURE_BODY, 'There is no poison to cure here. No points were spent.'],
+    [
+      { cure: 'disease' },
+      'Only the story can give you a disease. Outside a fight, type "I use Lay on Hands to cure the disease" in the chat. No points were spent.',
+    ],
+  ])('refuses %o with nothing to cure, and spends nothing', async (body, message) => {
+    const response = await post(body);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({
+      error: message,
+      details: { reason: 'nothing_to_cure' },
+    });
+    expect(await pool()).toBe(5);
+    expect(await usageRows()).toBe(0);
   });
 
   it('refuses the sheet heal in an active encounter (422) and spends nothing', async () => {

@@ -8,6 +8,9 @@
  */
 import { damagePartsSentence, type DamagePart } from '../../../../shared/damage-parts';
 import { formatVersusArmorClass } from '../../../../shared/engine-display-name';
+import { healingSentence, type HealingOutcome } from '../../../../shared/healing-line';
+import { castCost, strikesOf } from '../../../../shared/spell-strikes';
+import { criticalHitWords } from '../../../../shared/weapon-critical';
 /**
  * The sentence the DM reads after an attack the engine actually rolled.
  *
@@ -26,6 +29,9 @@ export function describeResolvedAttack(
     isCritical?: boolean;
     /** Set when the crit is the unconscious / paralyzed rule rather than a natural 20 (#2640). */
     autoCritReason?: 'unconscious' | 'paralyzed';
+    /** The kept d20, and the feature that made it critical below 20 (#2261). */
+    d20?: number;
+    criticalBy?: 'Champion';
     targetIsDead?: boolean;
     targetIsConscious?: boolean;
     autoRolled?: boolean;
@@ -36,7 +42,9 @@ export function describeResolvedAttack(
   },
   weaponName?: string,
 ): string {
-  const weapon = weaponName ? ` with ${weaponName.charAt(0).toUpperCase()}${weaponName.slice(1)}` : '';
+  const weapon = weaponName
+    ? ` with ${weaponName.charAt(0).toUpperCase()}${weaponName.slice(1)}`
+    : '';
   // Said out loud, never inferred. The player's own attack die is theirs to throw; when they
   // left the popup and the engine threw it for them, the record has to admit that rather than
   // present an engine die as the player's. A player who cannot tell the difference has to
@@ -44,11 +52,7 @@ export function describeResolvedAttack(
   const auto = outcome.autoRolled ? ' (auto-rolled)' : '';
   if (!outcome.hit)
     return `${actorLabel} attacked ${targetLabel}${weapon} and MISSED${auto}. No damage.`;
-  const crit = outcome.isCritical
-    ? outcome.autoCritReason
-      ? `CRITICAL HIT (the target is ${outcome.autoCritReason})`
-      : 'CRITICAL HIT'
-    : 'HIT';
+  const crit = outcome.isCritical ? criticalHitWords(outcome) : 'HIT';
   const damage = Number(outcome.finalDamage ?? 0);
   // #1522: a split hit names each part (weapon, Hex, Divine Smite) with the same words the engine
   // line uses, so the DM can narrate the smite and not a single unexplained total.
@@ -86,10 +90,16 @@ export type ResolvedSpellOutcome = {
   saveDC?: number;
   saved?: boolean;
   autoHit?: boolean;
+  /** #2271: what a healing spell gave this creature. */
+  healing?: HealingOutcome;
+  /** What the armed Metamagic option did to this cast (#2261). */
+  metamagicLine?: string;
   /** True for the Hex cast itself: a no-damage curse, narrated as such (#754). */
   hexCurse?: boolean;
   /** A utility cast: the action is spent and nothing is rolled or wounded (#715). */
   utilityCast?: boolean;
+  /** The cast took the bonus action, not the action. */
+  bonusActionCast?: boolean;
   /** Extra necrotic from Hex on a spell-attack hit against its cursed target (#754). */
   hexDamage?: number;
   finalDamage?: number;
@@ -97,6 +107,10 @@ export type ResolvedSpellOutcome = {
   targetNewHp?: number;
   targetIsConscious?: boolean;
   targetIsDead?: boolean;
+  /** Each beam at this target, when there was more than one (#2271). */
+  strikes?: ResolvedSpellOutcome[];
+  strikeLabel?: string;
+  spellNote?: string;
 };
 
 const displaySaveAbility = (ability: string): string => {
@@ -139,7 +153,15 @@ const resolvedSpellLine = (
   outcome: ResolvedSpellOutcome,
   resolution: string,
 ): string =>
-  `${resolution} ${damageLine(outcome)} ${authoritativeSpellTrailer(targetLabel, outcome)}`;
+  [
+    resolution,
+    damageLine(outcome),
+    outcome.metamagicLine,
+    outcome.spellNote,
+    authoritativeSpellTrailer(targetLabel, outcome),
+  ]
+    .filter(Boolean)
+    .join(' ');
 
 /** The engine line the DM receives for one of the bounded player spell actions. */
 export function describeResolvedSpell(
@@ -149,13 +171,33 @@ export function describeResolvedSpell(
   outcome: ResolvedSpellOutcome,
   showTargetNumbers: boolean,
 ): string {
+  if (outcome.strikes?.length) {
+    return strikesOf(outcome)
+      .map((strike) =>
+        describeResolvedSpell(actorLabel, targetLabel, spellName, strike, showTargetNumbers),
+      )
+      .join(' ');
+  }
+  const at = `${targetLabel}${outcome.strikeLabel ? ` (${outcome.strikeLabel})` : ''}`;
   // #754: the Hex cast is a no-damage curse, not a spell attack. One engine line, exactly.
   if (outcome.hexCurse) {
     return `${actorLabel} curses ${targetLabel} with ${spellName}.`;
   }
+  if (outcome.healing) {
+    return (
+      ('passedOver' in outcome.healing
+        ? `${spellName}: `
+        : `${actorLabel} cast ${spellName} at ${targetLabel} — HEALS. `) +
+      `${healingSentence(targetLabel, outcome.healing, outcome.targetNewHp ?? undefined)} ` +
+      (outcome.metamagicLine ? `${outcome.metamagicLine} ` : '') +
+      'Narrate this outcome; it already happened.'
+    );
+  }
   if (outcome.utilityCast) {
     return (
-      `${actorLabel} casts ${spellName}. The action is spent. No roll, no damage, no wound. ` +
+      `${actorLabel} casts ${spellName}. ${castCost(outcome)} No roll, no damage, no wound. ` +
+      (outcome.metamagicLine ? `${outcome.metamagicLine} ` : '') +
+      (outcome.spellNote ? `${outcome.spellNote} ` : '') +
       'Narrate the spell; the engine does not resolve an attack.'
     );
   }
@@ -163,7 +205,7 @@ export function describeResolvedSpell(
     return resolvedSpellLine(
       targetLabel,
       outcome,
-      `${actorLabel} cast ${spellName} at ${targetLabel} — AUTO-HIT.`,
+      `${actorLabel} cast ${spellName} at ${at} — AUTO-HIT.`,
     );
   }
   if (outcome.saveAbility && outcome.saveRoll != null && outcome.saveDC != null) {
@@ -184,7 +226,9 @@ export function describeResolvedSpell(
     );
   }
   if (outcome.d20 != null && outcome.attackBonus != null && outcome.totalAttackRoll != null) {
-    const result = outcome.hit ? 'HIT' : 'MISS';
+    // Damage on a miss is the spell's own rule (Acid Arrow), so it is named as half (#2271).
+    const missed = Number(outcome.finalDamage ?? 0) > 0 ? 'MISS (half damage on a miss)' : 'MISS';
+    const result = outcome.hit ? 'HIT' : missed;
     // Same rule for AC, and an unknown AC drops the clause rather than printing
     // "vs AC ?": an unknown target number is not a number the DM can be told.
     const versus =
@@ -199,7 +243,7 @@ export function describeResolvedSpell(
     const line = resolvedSpellLine(
       targetLabel,
       outcome,
-      `${actorLabel} cast ${spellName} at ${targetLabel} — spell attack ${outcome.d20} + ${
+      `${actorLabel} cast ${spellName} at ${at} — spell attack ${outcome.d20} + ${
         outcome.attackBonus
       } = ${outcome.totalAttackRoll}${versus} — ${result}.`,
     );

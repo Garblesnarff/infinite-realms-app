@@ -19,8 +19,7 @@
 import { collectEntityMentions } from './attack-pair.js';
 import { parseTacticalDigest } from './digest-parse.js';
 import { translateLegacyAttackRolls } from './legacy-attack-translation.js';
-import { readPlayerAttack, WEAPON_NOUN } from './player-attack-input.js';
-import { groundPlayerDeclaredAction, requestPlayerAim } from './player-declared-action.js';
+import { attackIn, groundPlayerDeclaredAction, requestPlayerAim } from './player-declared-action.js';
 import { applyProseAttackIntent, inferProseAttackIntent } from './prose-attack-intent.js';
 
 import type { LegacyAttackTranslationResult } from './legacy-attack-translation.js';
@@ -43,13 +42,14 @@ export type AcceptedResponse = {
  * (#2253). Only those words count: "Dutch is dead. I swing my sword." is an attack on whoever is
  * nearest. Without this, a strike at a dead creature would fall to the nearest living one.
  */
-function deadTargetOf(prompt: string, playerInput: string | undefined): string | null {
+function deadTargetOf(
+  prompt: string,
+  playerInput: string | undefined,
+  heldSpells: readonly string[],
+): string | null {
   const digest = playerInput ? parseTacticalDigest(prompt) : null;
   if (!digest?.dead.size) return null;
-  const { source } = readPlayerAttack(playerInput!, {
-    namesHostile: (text) => collectEntityMentions(digest, text).length > 0,
-    namesWeapon: (text) => new RegExp(`\\b(?:${WEAPON_NOUN})\\b`, 'i').test(text),
-  });
+  const { source } = attackIn(playerInput!, digest, heldSpells);
   const named = collectEntityMentions(digest, source)
     .flatMap((mention) => mention.ids)
     .filter((id) => id !== digest.activeId);
@@ -62,13 +62,16 @@ export function acceptWhateverWasEmitted(
   prompt: string,
   combatActive: boolean,
   playerMessage?: string,
+  heldSpells: readonly string[] = [],
 ): AcceptedResponse {
   // "I attack him to avenge Dutch": the avenged is not the one attacked (#2253).
   const playerInput = playerMessage?.replace(/\bto avenge\b[^,.;!?|]*/gi, '');
-  const grounded = combatActive ? groundPlayerDeclaredAction(parsed, prompt, playerInput) : null;
+  const grounded = combatActive
+    ? groundPlayerDeclaredAction(parsed, prompt, playerInput, heldSpells)
+    : null;
   // A cone with a clear aim is grounded already, also when the player says that it goes over a body.
   const unaimed = combatActive && (!grounded || grounded.awaitingTarget);
-  const deadTarget = unaimed ? deadTargetOf(prompt, playerInput) : null;
+  const deadTarget = unaimed ? deadTargetOf(prompt, playerInput, heldSpells) : null;
   if (deadTarget)
     return {
       response: requestPlayerAim(parsed, `${deadTarget} is already dead. Who do you aim at?`)
@@ -86,9 +89,15 @@ export function acceptWhateverWasEmitted(
       rewritten: true,
       awaitingTarget: grounded.awaitingTarget,
     };
-  const translation = translateLegacyAttackRolls(parsed, prompt, combatActive);
+  const translation = translateLegacyAttackRolls(parsed, prompt, combatActive, heldSpells);
   const translated = translation?.response ?? parsed;
-  const inference = inferProseAttackIntent(translated, prompt, combatActive, playerInput);
+  const inference = inferProseAttackIntent(
+    translated,
+    prompt,
+    combatActive,
+    playerInput,
+    heldSpells,
+  );
   return {
     response: inference ? applyProseAttackIntent(translated, inference) : translated,
     translation,

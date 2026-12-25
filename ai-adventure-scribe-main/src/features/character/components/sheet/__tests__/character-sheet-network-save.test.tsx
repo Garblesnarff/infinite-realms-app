@@ -174,9 +174,9 @@ describe('CharacterSheet network save (#2701)', () => {
     await waitFor(() => {
       expect(getCount).toBeGreaterThan(1);
     });
-    expect(
-      screen.getByRole('tab', { name: /notes & backstory/i }).getAttribute('data-state'),
-    ).toBe('active');
+    expect(screen.getByRole('tab', { name: /notes & backstory/i }).getAttribute('data-state')).toBe(
+      'active',
+    );
   });
 
   it('a legacy plain-text personality value survives a trait edit', async () => {
@@ -207,7 +207,7 @@ describe('CharacterSheet network save (#2701)', () => {
     expect(screen.getByText('Brave and bold.')).toBeInTheDocument();
   });
 
-  it('awarding XP across a threshold persists the new level', async () => {
+  it('awarding XP across a threshold saves the XP and offers the level', async () => {
     renderSheet();
     const user = userEvent.setup();
     await screen.findByRole('tab', { name: /main/i }, { timeout: 10000 });
@@ -217,12 +217,13 @@ describe('CharacterSheet network save (#2701)', () => {
     await user.type(screen.getByPlaceholderText(/defeated dragon/i), 'Goblin patrol');
     await user.click(screen.getByRole('button', { name: /award xp/i }));
 
-    // 300 XP is level 2; the PUT must carry both, or the toast's "level up"
-    // never reaches the DB.
+    // 300 XP is level 2. #2232: the PUT carries the XP only. A level written here gave no hit
+    // points, slots or features, and took the Level Up button away.
     await waitFor(() => {
       expect(putBodies).toHaveLength(1);
     });
-    expect(putBodies[0]).toEqual({ experience_points: 300, level: 2 });
+    expect(putBodies[0]).toEqual({ experience_points: 300 });
+    expect(await screen.findByRole('button', { name: 'Level Up to 2' })).toBeInTheDocument();
   });
 
   it('an award never drops a level stored above the XP-derived level', async () => {

@@ -425,6 +425,119 @@ describe('DiceRollRequest', () => {
     expect(mockOnCancel).toHaveBeenCalled();
   });
 
+  describe('Escape cancels a waiting roll (#84)', () => {
+    const renderTray = (props: Record<string, unknown> = {}) =>
+      render(
+        <>
+          <DiceRollRequest
+            request={defaultRequest}
+            requestId="roll-1"
+            onResult={mockOnManualResult}
+            onCancel={mockOnCancel}
+            {...props}
+          />
+          <textarea aria-label="Message" />
+          <div role="dialog" aria-label="On top">
+            <button>Inside</button>
+          </div>
+        </>,
+      );
+
+    it('cancels once, with no confirm step, from the focus the tray takes when it opens', async () => {
+      const outer = vi.fn();
+      document.addEventListener('keydown', outer);
+      renderTray();
+      await userEvent.keyboard('{Escape}');
+      document.removeEventListener('keydown', outer);
+      expect(mockOnCancel).toHaveBeenCalledTimes(1);
+      // One press is one action: a card or board that listens on the document does not hear it.
+      expect(outer).not.toHaveBeenCalled();
+    });
+
+    it('cancels from a button of the tray, also when its tooltip is open', async () => {
+      renderTray();
+      await userEvent.tab();
+      await userEvent.tab();
+      await userEvent.tab();
+      expect(screen.getByTestId('dice-roll-request')).toContainElement(
+        document.activeElement as HTMLElement,
+      );
+      await userEvent.keyboard('{Escape}');
+      expect(mockOnCancel).toHaveBeenCalledTimes(1);
+    });
+
+    it('a held key does not cancel the next roll in the queue', () => {
+      renderTray();
+      fireEvent.keyDown(screen.getByTestId('dice-roll-request'), { key: 'Escape', repeat: true });
+      expect(mockOnCancel).not.toHaveBeenCalled();
+    });
+
+    it('does nothing while the player types in the message box', async () => {
+      renderTray();
+      await userEvent.type(screen.getByLabelText('Message'), 'hello{Escape}');
+      expect(mockOnCancel).not.toHaveBeenCalled();
+    });
+
+    it('does nothing while focus is in a dialog on top', async () => {
+      renderTray();
+      await userEvent.click(screen.getByRole('button', { name: 'Inside' }));
+      await userEvent.keyboard('{Escape}');
+      expect(mockOnCancel).not.toHaveBeenCalled();
+    });
+
+    it('does nothing while the dice roll, nor while the result is on its way', () => {
+      const { unmount } = renderTray();
+      const tray = screen.getByTestId('dice-roll-request');
+      fireEvent.click(screen.getByRole('button', { name: /Roll 1d20\+2 for Test purpose/i }));
+      fireEvent.keyDown(tray, { key: 'Escape' });
+      mockOnManualResult.mockReturnValueOnce(new Promise(() => {}));
+      fireEvent.click(screen.getByTestId('mock-roll-button'));
+      fireEvent.keyDown(tray, { key: 'Escape' });
+      unmount();
+
+      renderTray({ pendingRollId: 'roll-1' });
+      fireEvent.keyDown(screen.getByTestId('dice-roll-request'), { key: 'Escape' });
+      expect(mockOnCancel).not.toHaveBeenCalled();
+    });
+
+    it('does nothing where the tray shows no Cancel button', () => {
+      const { unmount } = renderTray({ rollError: 'Roll submission failed', onRetry: vi.fn() });
+      expect(screen.queryByRole('button', { name: /Cancel|Dismiss/ })).toBeNull();
+      fireEvent.keyDown(screen.getByTestId('dice-roll-request'), { key: 'Escape' });
+      unmount();
+
+      renderTray();
+      fireEvent.click(screen.getByRole('button', { name: /Enter my own roll/ }));
+      const input = screen.getByLabelText(/Enter your roll result:/i);
+      fireEvent.change(input, { target: { value: '18' } });
+      expect(screen.queryByRole('button', { name: /Cancel|Dismiss/ })).toBeNull();
+      fireEvent.keyDown(input, { key: 'Escape' });
+      expect(mockOnCancel).not.toHaveBeenCalled();
+      expect(input).toHaveValue(18);
+    });
+
+    it('works again after "Back to Roll"', async () => {
+      renderTray();
+      await userEvent.click(screen.getByRole('button', { name: /Enter my own roll/ }));
+      await userEvent.click(screen.getByRole('button', { name: 'Back to Roll' }));
+      await userEvent.keyboard('{Escape}');
+      expect(mockOnCancel).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing when the roll cannot be cancelled', () => {
+      renderTray({ onCancel: undefined });
+      expect(() =>
+        fireEvent.keyDown(screen.getByTestId('dice-roll-request'), { key: 'Escape' }),
+      ).not.toThrow();
+    });
+
+    it('leaves other keys alone', () => {
+      renderTray();
+      fireEvent.keyDown(screen.getByTestId('dice-roll-request'), { key: 'a' });
+      expect(mockOnCancel).not.toHaveBeenCalled();
+    });
+  });
+
   it('identifies skill check and ability correctly from purpose', () => {
     const skillRequest = {
       type: 'skill_check' as const,

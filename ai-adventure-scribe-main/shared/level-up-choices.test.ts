@@ -5,6 +5,7 @@ import {
   abilityScoreLevels,
   levelUpOwesChoice,
   owedLevelChoices,
+  owesOtherListSpells,
 } from './level-up-choices';
 import { SRD_CLASS_TABLE } from './srd-class-data';
 
@@ -22,6 +23,9 @@ describe('levelUpOwesChoice (#2213)', () => {
     ['Sorcerer', 5, 'Wild Magic', true],
     ['Cleric', 5, 'Life Domain', false],
     ['Cleric', 10, 'Life Domain', true],
+    ['Paladin', 2, null, true],
+    ['Rogue', 6, 'Thief', true],
+    ['Rogue', 7, 'Thief', false],
     ['', 5, null, false],
   ])('%s reaching level %i (%s) → %s', (className, level, subclass, owes) => {
     expect(levelUpOwesChoice(className, level, subclass)).toBe(owes);
@@ -95,5 +99,19 @@ describe('abilityScoreIncreaseError (#2232)', () => {
     [{}, false],
   ])('%j → allowed: %s', (increases, allowed) => {
     expect(abilityScoreIncreaseError(scores, increases) === null).toBe(allowed);
+  });
+});
+
+describe('owesOtherListSpells (#2232)', () => {
+  const owed = (level: number) => [{ kind: 'spells' as const, level, count: 2 }];
+
+  it('only a bard whose owed spells include level 10, 14 or 18', () => {
+    expect(owesOtherListSpells('Bard', 10, owed(10))).toBe(true);
+    expect(owesOtherListSpells('Bard', 12, owed(2))).toBe(true);
+    expect(owesOtherListSpells('Bard', 9, owed(2))).toBe(false);
+    expect(owesOtherListSpells('Bard', 13, owed(11))).toBe(false);
+    expect(owesOtherListSpells('Sorcerer', 10, owed(10))).toBe(false);
+    expect(owesOtherListSpells('Bard', 10, [{ kind: 'ability-score', level: 8 }])).toBe(false);
+    expect(owesOtherListSpells('Bard', 10, [])).toBe(false);
   });
 });

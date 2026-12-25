@@ -4,6 +4,7 @@ import React from 'react';
 import { cn } from '@/lib/utils';
 import {
   engineCardAriaLabel,
+  engineCardDamageText,
   engineCardMathText,
   hideTargetNumbers,
   type EngineBadge,
@@ -214,6 +215,7 @@ export const EngineResultCardView: React.FC<{
   const sentence = engineCardAriaLabel(card, showTargetNumbers);
   const detail =
     showTargetNumbers || !card.detail ? card.detail : hideTargetNumbers(card.detail, card);
+  const damageDice = engineCardDamageText(card);
   const sentenceId = React.useId();
   const deathMath = card.kind === 'death_save' && card.math?.kind === 'save' ? card.math : null;
   const revived = deathMath?.roll === 20;
@@ -272,6 +274,12 @@ export const EngineResultCardView: React.FC<{
         {deathMath && (
           <p className="mt-1 text-sm tabular-nums text-white/85 [body.ir-table-look_&]:text-[#d4dbef]">
             {deathSaveMathText(deathMath, showTargetNumbers)}
+          </p>
+        )}
+        {damageDice && (
+          <p className="mt-1 text-[15px] tabular-nums text-white/85 [body.ir-table-look_&]:text-[#d4dbef]">
+            {/* The total never starts a line by itself on a narrow card. */}
+            {damageDice.replace(/ = /g, ' =\u00a0')}
           </p>
         )}
         {card.effect && (

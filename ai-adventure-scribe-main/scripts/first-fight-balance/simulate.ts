@@ -11,9 +11,20 @@
  * healing, levelled spells, rage, smite, Second Wind, flight or talk. A hero at 0 HP has lost
  * (a solo hero has nobody to get them up). Creature special abilities and Multiattack do not
  * run, as in the engine.
+ *
+ * A boss with authored Boss Moves uses them after the hero's turn (#2281). The hero never spends
+ * Defy and never dodges a telegraphed Finale, so the real win share is a little higher.
  */
 import { rollD20Pair } from '../../server-bun/src/lib/dice.js';
 import { setRngSeed } from '../../server-bun/src/lib/rng.js';
+import {
+  bossMoveDamage,
+  chooseRoundBossMove,
+  moveKey,
+  rollBossMoveDamage,
+  type AuthoredBossMove,
+  type BossMoveAbility,
+} from '../../server-bun/src/services/combat/boss-moves.js';
 import {
   resolveAttackRules,
   type WeaponRuleProfile,
@@ -64,6 +75,8 @@ export interface HeroSheet {
   /** Weapon attacks in one Attack action (`attackActionSwings`). */
   swings: number;
   resistances: string[];
+  /** The hero's save bonuses. Absent: a bare d20, as before #2281. */
+  saves?: Partial<Record<BossMoveAbility, number>>;
 }
 
 export interface Foe {
@@ -79,6 +92,7 @@ export interface Foe {
   immunities: string[];
   vulnerabilities: string[];
   mook: boolean;
+  bossMoves?: AuthoredBossMove[];
 }
 
 export interface DeclaredCreature {
@@ -144,6 +158,7 @@ export function buildFoes(input: {
         immunities: monster?.damageImmunities ?? [],
         vulnerabilities: monster?.damageVulnerabilities ?? [],
         mook: monster?.mook === true,
+        ...(monster?.bossMoves?.length ? { bossMoves: monster.bossMoves } : {}),
       };
     });
 }
@@ -372,6 +387,87 @@ export function simulateFight(
   let enduranceLeft = hero.race.toLowerCase() === 'half-orc';
   const foeHp = foes.map((foe) => foe.maxHp);
 
+  /** The hero takes one hit through the engine's HP rules. True when he falls. */
+  const strikeHero = (amount: number, damageType: DamageType, isCriticalHit: boolean): boolean => {
+    const hp = HPMechanics.calculateDamageResult(
+      'hero',
+      {
+        currentHp: heroHp,
+        maxHp: hero.maxHp,
+        tempHp: 0,
+        isConscious: true,
+        deathSavesSuccesses: 0,
+        deathSavesFailures: 0,
+      },
+      {
+        damageResistances: hero.resistances as DamageType[],
+        damageImmunities: [],
+        damageVulnerabilities: [],
+      },
+      { damageAmount: Math.max(0, amount), damageType, isCriticalHit, targetIsPlayer: true },
+    );
+    if (
+      enduranceLeft &&
+      wouldRelentlessEnduranceTrigger({
+        hpBefore: heroHp,
+        newHp: hp.newCurrentHp,
+        massiveDamage: hp.massiveDamage,
+        isDead: hp.isDead,
+      })
+    ) {
+      enduranceLeft = false;
+      heroHp = 1;
+      return false;
+    }
+    heroHp = hp.newCurrentHp;
+    return heroHp <= 0;
+  };
+
+  // The Boss Move window, as `boss-move-window.ts` runs it after each hero turn.
+  let frightened = false;
+  let heroTurnsEnded = 0;
+  let lastFiredRound: number | null = null;
+  const movesUsed: string[] = [];
+  const finaleTelegraph: Record<string, number> = {};
+  const bossMoveWindow = (round: number): boolean => {
+    heroTurnsEnded += 1;
+    const choice = chooseRoundBossMove(
+      foes.flatMap((foe, at) =>
+        foe.bossMoves && foeHp[at]! > 0 ? [{ id: String(at), moves: foe.bossMoves }] : [],
+      ),
+      { round, lastFiredRound, heroTurnsEnded, movesUsed, finaleTelegraph },
+      {
+        currentHp: heroHp,
+        maxHp: hero.maxHp,
+        conditions: frightened ? ['frightened'] : [],
+        isDodging: false,
+        surrounded: foeHp.filter((hp) => hp > 0).length >= 4,
+      },
+    );
+    if (!choice) return false;
+    lastFiredRound = round;
+    const { kind, move } = choice.decision;
+    if (kind === 'telegraph') {
+      finaleTelegraph[choice.bossId] = round;
+      return false;
+    }
+    movesUsed.push(moveKey(choice.bossId, move.slot));
+    const { attack } = foes[Number(choice.bossId)]!;
+    const damage = (): number => rollBossMoveDamage(bossMoveDamage(attack, move.slot, hero.maxHp));
+    const d20 = rollD20Pair(false, false).kept;
+    if (move.effect.kind === 'strike') {
+      const hit = d20 === 20 || (d20 !== 1 && d20 + attack.attackBonus >= hero.armorClass);
+      return hit && strikeHero(damage(), attack.damageType, false);
+    }
+    const saved = d20 + (hero.saves?.[move.effect.ability] ?? 0) >= 8 + attack.attackBonus;
+    if (move.effect.kind === 'frighten') {
+      frightened = !saved;
+      return false;
+    }
+    const full = damage();
+    return strikeHero(saved ? Math.floor(full / 2) : full, attack.damageType, false);
+  };
+
   for (let round = 1; round <= MAX_ROUNDS; round += 1) {
     for (const { seat } of order) {
       if (seat === 0) {
@@ -380,7 +476,9 @@ export function simulateFight(
           const standing = foeHp.map((hp, at) => ({ hp, at })).filter((f) => f.hp > 0);
           const target = standing.sort((a, b) => a.hp - b.hp)[0];
           if (!target) return { won: true, rounds: round };
-          const option = options[target.at] as HeroOption;
+          const best = options[target.at] as HeroOption;
+          // Frightened: disadvantage on his attacks.
+          const option = frightened ? { ...best, disadvantage: true } : best;
           const isOffHand = i === attacks;
           if (isOffHand && !option.offHand) continue;
           const dealt = isOffHand
@@ -394,6 +492,8 @@ export function simulateFight(
           foeHp[target.at] = foes[target.at]!.mook && dealt > 0 ? 0 : target.hp - dealt;
         }
         if (foeHp.every((hp) => hp <= 0)) return { won: true, rounds: round };
+        frightened = false;
+        if (bossMoveWindow(round)) return { won: false, rounds: round };
         continue;
       }
 
@@ -414,43 +514,8 @@ export function simulateFight(
         damageType: foe.attack.damageType,
         isCritical: result.isCritical,
       });
-      const hp = HPMechanics.calculateDamageResult(
-        'hero',
-        {
-          currentHp: heroHp,
-          maxHp: hero.maxHp,
-          tempHp: 0,
-          isConscious: true,
-          deathSavesSuccesses: 0,
-          deathSavesFailures: 0,
-        },
-        {
-          damageResistances: hero.resistances as DamageType[],
-          damageImmunities: [],
-          damageVulnerabilities: [],
-        },
-        {
-          damageAmount: Math.max(0, damage.finalDamage),
-          damageType: foe.attack.damageType,
-          isCriticalHit: result.isCritical,
-          targetIsPlayer: true,
-        },
-      );
-      if (
-        enduranceLeft &&
-        wouldRelentlessEnduranceTrigger({
-          hpBefore: heroHp,
-          newHp: hp.newCurrentHp,
-          massiveDamage: hp.massiveDamage,
-          isDead: hp.isDead,
-        })
-      ) {
-        enduranceLeft = false;
-        heroHp = 1;
-        continue;
-      }
-      heroHp = hp.newCurrentHp;
-      if (heroHp <= 0) return { won: false, rounds: round };
+      const fell = strikeHero(damage.finalDamage, foe.attack.damageType, result.isCritical);
+      if (fell) return { won: false, rounds: round };
     }
   }
   return { won: false, rounds: MAX_ROUNDS };

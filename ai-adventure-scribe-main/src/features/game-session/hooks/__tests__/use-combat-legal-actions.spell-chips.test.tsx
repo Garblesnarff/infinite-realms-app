@@ -3,7 +3,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import {
   burningHandsChipAoECast,
+  healingChipIntent,
   magicMissileChipIntent,
+  selfSpellChipIntent,
 } from '../../../../../shared/test-fixtures/spell-chip-casts';
 import {
   TACTICAL_MAP_SESSION_ID,
@@ -144,10 +146,111 @@ describe('save, auto-hit and area spell chips commit to the engine (#1227)', () 
     expect(onSendText).not.toHaveBeenCalled();
     const commits = calls.filter((call) => call.url.includes('/intent') && !call.body.phase);
     expect(commits).toHaveLength(1);
-    expect(commits[0].body.intent).toEqual(
-      magicMissileChipIntent(TACTICAL_MAP_WIZARD_ID, TARGET_ID),
-    );
+    expect(commits[0].body.intent).toEqual({
+      ...magicMissileChipIntent(TACTICAL_MAP_WIZARD_ID, TARGET_ID),
+      actionId: expect.any(String),
+    });
     expect(commits[0].body.origin).toBe('action_bar');
+  });
+
+  it('two clicks on one chip send one id, and the next cast has its own (#2271)', async () => {
+    const chip = {
+      type: 'spell',
+      label: 'Cast Magic Missile',
+      spellId: 'magic-missile',
+      targetIds: [TARGET_ID],
+      slotLevel: 1,
+    };
+    const calls = routeFetch(chip);
+    const onSendMessage = vi.fn();
+    const { result } = renderHook(() =>
+      useCombatLegalActions({ enabled: true, onSendMessage, onSendText: vi.fn() }),
+    );
+    await waitFor(() => expect(result.current.actions).toHaveLength(1));
+    await act(async () => {
+      await Promise.all([
+        result.current.runAction(chip as never),
+        result.current.runAction(chip as never),
+      ]);
+    });
+    await act(async () => {
+      await result.current.runAction(chip as never);
+    });
+    const ids = calls
+      .filter((call) => call.url.includes('/intent') && !call.body.phase)
+      .map((call) => (call.body.intent as { actionId: string }).actionId);
+    expect(ids).toHaveLength(3);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
+  });
+
+  it('commits Cure Wounds on the party member of the chip, with no die and no card (#2271)', async () => {
+    const chip = {
+      type: 'spell',
+      label: 'Cast Cure Wounds',
+      spellId: 'cure-wounds',
+      targetIds: [TACTICAL_MAP_WIZARD_ID],
+      slotLevel: 1,
+    };
+    const calls = routeFetch(chip);
+
+    const { onSendText } = await press(chip);
+
+    expect(onSendText).not.toHaveBeenCalled();
+    expect(requestSpellTargetSave).not.toHaveBeenCalled();
+    const commits = calls.filter((call) => call.url.includes('/intent'));
+    expect(commits[0].body.intent).toEqual({
+      ...healingChipIntent(TACTICAL_MAP_WIZARD_ID, [TACTICAL_MAP_WIZARD_ID]),
+      actionId: expect.any(String),
+    });
+  });
+
+  it('commits Mass Healing Word once for the whole group, and the turn stays open (#2271)', async () => {
+    const chip = {
+      type: 'spell',
+      label: 'Cast Mass Healing Word: Bram, Adda',
+      spellId: 'mass-healing-word',
+      groupTargetIds: ['bram-1', TACTICAL_MAP_WIZARD_ID],
+      slotLevel: 3,
+    };
+    // No movement left: a cast that spent the Action would end the turn here.
+    const calls = routeFetch(chip, { map: null });
+
+    await press(chip);
+
+    const commits = calls.filter((call) => call.url.includes('/intent'));
+    expect(commits).toHaveLength(1);
+    expect(commits[0].body.intent).toEqual({
+      ...healingChipIntent(
+        TACTICAL_MAP_WIZARD_ID,
+        ['bram-1', TACTICAL_MAP_WIZARD_ID],
+        { id: 'mass-healing-word', name: 'Mass Healing Word' },
+        3,
+      ),
+      actionId: expect.any(String),
+    });
+  });
+
+  it('commits Blur on the hero, with no die and no card (#2271)', async () => {
+    const chip = {
+      type: 'spell',
+      label: 'Cast Blur',
+      spellId: 'blur',
+      groupTargetIds: [TACTICAL_MAP_WIZARD_ID],
+      slotLevel: 2,
+    };
+    const calls = routeFetch(chip);
+
+    const { onSendText } = await press(chip);
+
+    expect(onSendText).not.toHaveBeenCalled();
+    expect(requestSpellTargetSave).not.toHaveBeenCalled();
+    const commits = calls.filter((call) => call.url.includes('/intent'));
+    expect(commits).toHaveLength(1);
+    expect(commits[0].body.intent).toEqual({
+      ...selfSpellChipIntent(TACTICAL_MAP_WIZARD_ID, { id: 'blur', name: 'Blur' }, 2),
+      actionId: expect.any(String),
+    });
   });
 
   it("casts an upcast Burning Hands through the area route, aimed at the chip target's cell", async () => {

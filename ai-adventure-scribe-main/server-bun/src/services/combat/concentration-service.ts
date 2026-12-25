@@ -9,15 +9,17 @@
  *
  * @module server/services/combat/concentration-service
  */
-import { and, desc, eq, or, sql } from 'drizzle-orm';
+import { and, eq, or, sql } from 'drizzle-orm';
 
-import { BLESS_SPELL_ID, BLESS_SPELL_NAME } from './bless-rider.js';
+import { appliesBlessDie, BLESS_SPELL_ID, BLESS_SPELL_NAME } from './bless-rider.js';
+import { heroSave, liveSeat } from './hero-save.js';
 import { HEX_SPELL_NAME } from './hex-rider.js';
 import { db } from '../../../../db/client';
-import { characterConcentration, characterStats } from '../../../../db/schema/index';
-import { abilityModifier } from '../../../../shared/ability-modifier.js';
+import { characterConcentration } from '../../../../db/schema/index';
+import { auraOfProtectionWords } from '../../../../shared/class-roll-features.js';
 import { hideCheckTargetNumbers } from '../../../../shared/show-target-numbers.js';
 import { rollD20 } from '../../lib/dice.js';
+import { rollDie } from '../../lib/rng.js';
 
 export interface ConcentrationState {
   id: string;
@@ -120,6 +122,16 @@ export async function getConcentrationTargetingParticipant(
   return row ?? null;
 }
 
+/** Bless's 1d4 for one save of this hero, or 0. Outside a fight he has no participant id. */
+export async function heroBlessDie(characterId: string, participantId?: string): Promise<number> {
+  const hero = { id: participantId ?? '', characterId };
+  const blessed =
+    appliesBlessDie(await getConcentration(characterId), hero) ||
+    (participantId !== undefined &&
+      appliesBlessDie(await getConcentrationTargetingParticipant(participantId), hero));
+  return blessed ? rollDie(4) : 0;
+}
+
 /**
  * Drop concentration. The delete is scoped to the exact row that was read, so
  * a new spell started between the check and the drop is never removed by a
@@ -146,19 +158,6 @@ export async function dropConcentration(
   return current.spellName;
 }
 
-async function constitutionModifier(characterId: string): Promise<number> {
-  // character_stats has no unique constraint on character_id; order by
-  // creation so the read is deterministic if duplicates ever exist.
-  const [row] = await db
-    .select({ constitution: characterStats.constitution })
-    .from(characterStats)
-    .where(eq(characterStats.characterId, characterId))
-    .orderBy(desc(characterStats.createdAt))
-    .limit(1);
-  // One owner for the modifier rule (#616): shared/ability-modifier.ts.
-  return abilityModifier(row?.constitution ?? 10);
-}
-
 /** Player-facing line for a broken concentration, in the engine-lines style. */
 export function describeConcentrationBroken(name: string, spellName: string): string {
   return `${name} loses concentration on ${spellName}.`;
@@ -171,8 +170,15 @@ export function describeConcentrationMaintained(
   total: number,
   dc: number,
   showTargetNumbers = true,
+  auraBonus = 0,
+  blessDie = 0,
 ): string {
-  const line = `${name} maintains concentration on ${spellName} (CON save ${total} vs DC ${dc}).`;
+  const added = [
+    ...(auraBonus > 0 ? [auraOfProtectionWords(auraBonus)] : []),
+    ...(blessDie > 0 ? [`+${blessDie} ${BLESS_SPELL_NAME}`] : []),
+  ].join(' and ');
+  const why = added ? ` with ${added}` : '';
+  const line = `${name} maintains concentration on ${spellName} (CON save ${total}${why} vs DC ${dc}).`;
   return showTargetNumbers ? line : hideCheckTargetNumbers(line);
 }
 
@@ -183,8 +189,12 @@ export interface ConcentrationCheckResult {
   saveTriggered: boolean;
   dc?: number;
   roll?: number;
-  /** d20 + CON modifier. */
+  /** d20 + the hero's whole Constitution save bonus (`heroSave`) + the die of Bless. */
   total?: number;
+  /** What Aura of Protection added, when it did (#2261). */
+  auraBonus?: number;
+  /** What Bless added, when it did (#2261). */
+  blessDie?: number;
   success?: boolean;
   dropped?: boolean;
   droppedSpell?: string;
@@ -227,7 +237,10 @@ export async function checkConcentrationOnDamage(
 
   const dc = concentrationSaveDc(damage);
   const roll = (opts.rollD20Fn ?? rollD20)();
-  const total = roll + (await constitutionModifier(characterId));
+  const seat = await liveSeat(characterId);
+  const { bonus, auraBonus } = await heroSave(characterId, 'con', seat);
+  const blessDie = await heroBlessDie(characterId, seat?.participantId);
+  const total = roll + bonus + blessDie;
   const success = total >= dc;
   let droppedSpell: string | undefined;
   if (!success) {
@@ -239,6 +252,8 @@ export async function checkConcentrationOnDamage(
     dc,
     roll,
     total,
+    ...(auraBonus > 0 ? { auraBonus } : {}),
+    ...(blessDie > 0 ? { blessDie } : {}),
     success,
     dropped: !success,
     droppedSpell,

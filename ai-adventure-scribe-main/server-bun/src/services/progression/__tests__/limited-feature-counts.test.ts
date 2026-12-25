@@ -8,7 +8,6 @@ import { describe, expect, it } from 'bun:test';
 
 import {
   divineSmiteDice,
-  divineSmiteLine,
   familyCountRule,
   fixedFeatureUses,
   limitedFeatureRule,
@@ -141,58 +140,26 @@ describe('limited feature counts (#1225)', () => {
 });
 
 describe('variable-cost features (#1233)', () => {
-  it('resolves Divine Smite from the slot level, and refuses without a valid one', () => {
-    expect(variableSpendRoute('Paladin', 'Divine Smite', { slotLevel: 1 })).toEqual({
-      kind: 'slot',
-      slotLevel: 1,
-    });
-    expect(variableSpendRoute('Paladin', 'Divine Smite', { slotLevel: 5 })).toEqual({
-      kind: 'slot',
-      slotLevel: 5,
-    });
-    expect(variableSpendRoute('Paladin', 'Divine Smite', {})).toEqual({
-      kind: 'refuse',
-      reason: 'Divine Smite spends a spell slot: send the slot level to spend (slotLevel 1-9).',
-    });
-    for (const slotLevel of [0, 10, 1.5, Number.NaN]) {
-      expect(variableSpendRoute('Paladin', 'Divine Smite', { slotLevel })).toMatchObject({
+  // #2261: this took a spell slot and added no damage. The hit pays for a Smite.
+  it('refuses Divine Smite on the sheet at every slot level', () => {
+    for (const slotLevel of [1, 5, 0, undefined]) {
+      expect(variableSpendRoute('Paladin', 'Divine Smite', { slotLevel })).toEqual({
         kind: 'refuse',
+        reason:
+          'Divine Smite is paid when you hit: in a fight, the game asks you after the hit. No spell slot was spent.',
       });
     }
   });
 
-  it('resolves each Metamagic option to its cost, Twinned to the spell level', () => {
-    expect(variableSpendRoute('Sorcerer', 'Metamagic', { option: 'quickened' })).toEqual({
-      kind: 'points',
-      family: 'sorcerer-sorcery-points',
-      cost: 2,
-      label: 'Quickened Spell',
-    });
-    expect(variableSpendRoute('Sorcerer', 'Metamagic', { option: 'heightened' })).toMatchObject({
-      cost: 3,
-    });
-    expect(variableSpendRoute('Sorcerer', 'Metamagic', { option: 'twinned:3' })).toEqual({
-      kind: 'points',
-      family: 'sorcerer-sorcery-points',
-      cost: 3,
-      label: 'Twinned Spell',
-    });
-    expect(variableSpendRoute('Sorcerer', 'Metamagic', { option: 'twinned' })).toMatchObject({
-      kind: 'refuse',
-    });
-    expect(variableSpendRoute('Sorcerer', 'Metamagic', { option: 'twinned:0' })).toMatchObject({
-      kind: 'refuse',
-    });
-    expect(variableSpendRoute('Sorcerer', 'Metamagic', { option: 'silent' })).toEqual({
-      kind: 'refuse',
-      reason:
-        'Metamagic needs an option: careful, distant, empowered, extended, heightened, quickened, subtle, or twinned:<spell level>.',
-    });
-    expect(variableSpendRoute('Sorcerer', 'Metamagic', {})).toMatchObject({ kind: 'refuse' });
-    // Option names are case- and space-insensitive.
-    expect(variableSpendRoute('Sorcerer', 'Metamagic', { option: ' Quickened ' })).toMatchObject({
-      cost: 2,
-    });
+  // #2261: these options resolved to a cost here, and the points bought nothing: no cast read them.
+  it('refuses every Metamagic option on the sheet, because the cast pays for it', () => {
+    for (const option of ['quickened', 'heightened', 'subtle', 'twinned:3', 'silent', undefined]) {
+      expect(variableSpendRoute('Sorcerer', 'Metamagic', { option })).toEqual({
+        kind: 'refuse',
+        reason:
+          'Metamagic is paid when you cast the spell: in a fight, choose the option under More, then cast. No sorcery points were spent.',
+      });
+    }
   });
 
   it('resolves Flexible Casting from the slot level the option names', () => {
@@ -232,8 +199,5 @@ describe('variable-cost features (#1233)', () => {
     expect(divineSmiteDice(4)).toBe(5);
     expect(divineSmiteDice(5)).toBe(5);
     expect(divineSmiteDice(9)).toBe(5);
-    expect(divineSmiteLine(1)).toBe(
-      'Divine Smite: +2d8 radiant damage (3d8 against undead or fiends).',
-    );
   });
 });

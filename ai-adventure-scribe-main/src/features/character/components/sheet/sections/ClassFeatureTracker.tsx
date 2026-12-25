@@ -77,49 +77,26 @@ const ClassFeatureTracker: React.FC<ClassFeatureTrackerProps> = ({
   // #264: rests go through the shared SheetRestControls (hit-dice prompt on short
   // rest), the same path as the Main tab.
 
-  // Handle using a resource
-  const handleUseResource = async (feature: ClassFeature) => {
-    if (!character.id || feature.currentUses === undefined || feature.currentUses <= 0) return;
-
-    const featureState = {
-      ...feature,
-      currentUses: feature.currentUses - 1,
-    };
-    const classFeaturesState = {
-      ...(character.classFeatures ?? {}),
-      [feature.name]: featureState,
-    };
-    const updatedCharacter = { ...character, classFeatures: classFeaturesState };
-
-    if (feature.name === 'second_wind') {
-      // #1576: the server rolls 1d10 plus the fighter level, heals and spends the use in one
-      // transaction. The sheet shows the server's numbers; it neither rolls nor saves the character.
-      try {
-        const result = await userDataApi.secondWind(character.id);
-        toast({
-          title: 'Feature used',
-          description: `second wind: ${result.usesRemaining} / ${feature.maxUses}. Healed ${result.healed} HP (now ${result.newHp} of ${result.maxHp}).`,
-        });
-        // The sheet reloads the server's saved state (HP and the use) without a save of its own.
-        await onServerStateChanged?.();
-      } catch (error) {
-        logger.error('Second Wind failed', error);
-        toast({
-          title: 'Second Wind',
-          description: refusalToastText(error),
-          variant: 'destructive',
-        });
-      }
-      return;
+  const handleSecondWind = async (feature: ClassFeature) => {
+    if (!character.id) return;
+    // #1576: the server rolls 1d10 plus the fighter level, heals and spends the use in one
+    // transaction. The sheet shows the server's numbers; it neither rolls nor saves the character.
+    try {
+      const result = await userDataApi.secondWind(character.id);
+      toast({
+        title: 'Feature used',
+        description: `second wind: ${result.usesRemaining} / ${feature.maxUses}. Healed ${result.healed} HP (now ${result.newHp} of ${result.maxHp}).`,
+      });
+      // The sheet reloads the server's saved state (HP and the use) without a save of its own.
+      await onServerStateChanged?.();
+    } catch (error) {
+      logger.error('Second Wind failed', error);
+      toast({
+        title: 'Second Wind',
+        description: refusalToastText(error),
+        variant: 'destructive',
+      });
     }
-
-    const saved = await onUpdate(updatedCharacter);
-    if (!saved) return;
-    toast({
-      title: 'Feature used',
-      description: `${feature.name.replace(/_/g, ' ')}: ${featureState.currentUses} / ${feature.maxUses}`,
-    });
-    logger.info(`Used class feature: ${feature.name}`, featureState);
   };
 
   // If no class features or resources, don't render anything
@@ -133,7 +110,7 @@ const ClassFeatureTracker: React.FC<ClassFeatureTrackerProps> = ({
       <FeatureSection
         character={character}
         classFeatures={trackedClassFeatures}
-        onUseResource={handleUseResource}
+        onUseSecondWind={handleSecondWind}
       />
 
       {/* Character Resources */}

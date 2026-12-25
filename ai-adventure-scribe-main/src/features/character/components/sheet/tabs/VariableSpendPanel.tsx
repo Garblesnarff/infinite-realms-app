@@ -7,6 +7,9 @@ import {
   METAMAGIC_OPTION_LABELS,
 } from '../../../../../../shared/limited-feature-counts';
 import {
+  ENGINE_METAMAGIC_IDS,
+  ENGINE_METAMAGIC_LINES,
+  isEngineMetamagic,
   METAMAGIC_OPTION_IDS,
   metamagicOptionCap,
   type MetamagicOptionId,
@@ -65,38 +68,16 @@ const slotLevels = (spellSlots: Character['spellSlots'], minLevel: number, maxLe
 
 /**
  * The picker options for one variable-cost feature row, or null when the row is not one
- * of the three features (#1233). Divine Smite offers only slot levels the character has
- * slots for; a Metamagic option and a Flexible Casting direction carry their option name
- * or slot level as the use route's `option`.
+ * of these features (#1233). A Flexible Casting direction carries its slot level as the use route's
+ * `option`. Metamagic and Divine Smite are not here: the cast and the hit pay for them (#2261).
  */
 export const variableSpendOptions = (
   row: CharacterFeatureRow,
   spellSlots: Character['spellSlots'],
-  knownMetamagic?: string[] | null,
 ): SpendOption[] | null => {
   const feature = row.feature;
   if (!feature) return null;
   const name = feature.featureName.toLowerCase();
-
-  if (feature.className.toLowerCase() === 'paladin' && name === 'divine smite') {
-    return slotLevels(spellSlots, 1, 9).map((level) => ({
-      value: String(level),
-      label: `${slotOrdinal(level)}-level slot`,
-      body: { slotLevel: level },
-    }));
-  }
-
-  if (feature.className.toLowerCase() === 'sorcerer' && name === 'metamagic') {
-    // #1233: only the options the Sorcerer knows. None stored means no list here at all.
-    return (knownMetamagic ?? []).map((option) => ({
-      value: option,
-      label:
-        option === 'twinned'
-          ? `${METAMAGIC_OPTION_LABELS[option]} (spell level SP)`
-          : `${METAMAGIC_OPTION_LABELS[option]} (${METAMAGIC_COSTS[option]} SP)`,
-      body: { option },
-    }));
-  }
 
   if (
     feature.className.toLowerCase() === 'sorcerer' &&
@@ -124,9 +105,9 @@ export const variableSpendOptions = (
 };
 
 /**
- * Spend a variable-cost class feature (Divine Smite, Metamagic, Flexible Casting) through
- * the use route, sending the slot level or option the player picked (#1233). The use route
- * is the authority for the spend; this panel only chooses the body.
+ * Spend a variable-cost class feature (Flexible Casting) through the use route, sending the
+ * option the player picked (#1233). The use route is the authority for the spend; this panel only
+ * chooses the body.
  */
 export const VariableSpendPanel: React.FC<VariableSpendPanelProps> = ({
   characterId,
@@ -154,11 +135,10 @@ export const VariableSpendPanel: React.FC<VariableSpendPanelProps> = ({
   const cap = metamagicOptionCap(sorcererLevel);
 
   const panels = rows.flatMap((row) => {
-    if (isMetamagicRow(row) && noneStored) return [];
-    const options = variableSpendOptions(row, spellSlots, knownMetamagic);
+    const options = variableSpendOptions(row, spellSlots);
     return options ? [{ row, options }] : [];
   });
-  if (panels.length === 0 && !showPicker) return null;
+  if (panels.length === 0 && !metamagicPickerRow) return null;
 
   const togglePick = (option: MetamagicOptionId) =>
     setPicked((current) =>
@@ -199,15 +179,19 @@ export const VariableSpendPanel: React.FC<VariableSpendPanelProps> = ({
           <p className="text-sm text-muted-foreground">
             Pick up to {cap} option{cap === 1 ? '' : 's'}. You can use only the options you know.
           </p>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {METAMAGIC_OPTION_IDS.map((option) => (
               <label key={option} className="flex items-center gap-2 text-sm">
                 <Checkbox
                   checked={picked.includes(option)}
+                  disabled={!isEngineMetamagic(option)}
                   onCheckedChange={() => togglePick(option)}
                   aria-label={`Know ${METAMAGIC_OPTION_LABELS[option]}`}
                 />
                 {METAMAGIC_OPTION_LABELS[option]}
+                {isEngineMetamagic(option)
+                  ? `: ${ENGINE_METAMAGIC_LINES[option]}`
+                  : ' (not in the game yet)'}
               </label>
             ))}
           </div>
@@ -221,6 +205,82 @@ export const VariableSpendPanel: React.FC<VariableSpendPanelProps> = ({
           >
             Save Metamagic
           </Button>
+        </div>
+      )}
+      {metamagicPickerRow && !noneStored && (
+        <div className="border-l-4 border-infinite-teal pl-4 space-y-2">
+          <h4 className="font-semibold">Metamagic</h4>
+          <ul className="text-sm" aria-label="Metamagic you know">
+            {knownMetamagic.map((option) => (
+              <li key={option}>
+                {METAMAGIC_OPTION_LABELS[option] ?? option}
+                {isEngineMetamagic(option)
+                  ? ` (${METAMAGIC_COSTS[option]} sorcery point${METAMAGIC_COSTS[option] === 1 ? '' : 's'}): ${ENGINE_METAMAGIC_LINES[option]}`
+                  : ': not in the game yet'}
+              </li>
+            ))}
+          </ul>
+          {onChooseMetamagic &&
+            knownMetamagic
+              .filter((option) => !isEngineMetamagic(option))
+              .map((option) => {
+                const name = METAMAGIC_OPTION_LABELS[option] ?? option;
+                const swap = choice[`swap-${option}`];
+                return (
+                  <div key={option} className="space-y-2">
+                    <p className="text-sm">
+                      You can swap {name} for an option that is in the game. A swap is final.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Select
+                        value={swap ?? ''}
+                        onValueChange={(value) =>
+                          setChoice((prev) => ({ ...prev, [`swap-${option}`]: value }))
+                        }
+                      >
+                        <SelectTrigger
+                          className="h-auto min-h-11 w-full max-w-lg text-left [&>span]:line-clamp-none"
+                          aria-label={`Swap ${name} for`}
+                        >
+                          <SelectValue placeholder="Choose" />
+                        </SelectTrigger>
+                        <SelectContent className="max-w-[calc(100vw-2rem)]">
+                          {ENGINE_METAMAGIC_IDS.filter((id) => !knownMetamagic.includes(id)).map(
+                            (id) => (
+                              <SelectItem
+                                key={id}
+                                value={id}
+                                className="min-h-11 whitespace-normal"
+                              >
+                                {METAMAGIC_OPTION_LABELS[id]}: {ENGINE_METAMAGIC_LINES[id]}
+                              </SelectItem>
+                            ),
+                          )}
+                        </SelectContent>
+                      </Select>
+                      <Button
+                        size="sm"
+                        className="min-h-11"
+                        disabled={!swap || knownMetamagic.includes(swap)}
+                        onClick={() =>
+                          onChooseMetamagic(
+                            METAMAGIC_OPTION_IDS.filter(
+                              (id) => id === swap || (id !== option && knownMetamagic.includes(id)),
+                            ),
+                          )
+                        }
+                      >
+                        Swap
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+          <p className="text-sm text-muted-foreground">
+            {knownMetamagic.some(isEngineMetamagic)
+              ? 'In a fight, choose an option under More, then cast. The cast pays the points.'
+              : 'The options that you know are not in the game yet. They take no sorcery points.'}
+          </p>
         </div>
       )}
       {panels.map(({ row, options }) => (

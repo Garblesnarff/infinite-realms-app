@@ -200,6 +200,24 @@ describe('useCombatLegalActions lay_on_hands (#1618)', () => {
     expect(message.text).toContain('neutralizes the poison');
     expect(message.text).toContain('Pool: 10 of 15 HP remaining.');
   });
+
+  // #2261: a fight has no disease, so this chip took 5 points and the Action for nothing.
+  it('does not offer the disease cure', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async () =>
+        ({
+          ok: true,
+          json: async () => ({
+            actorId: 'pc-1',
+            actions: [{ ...cureAction, cure: 'disease' }, cureAction],
+          }),
+        }) as Response,
+    );
+    const { result } = renderHook(() =>
+      useCombatLegalActions({ enabled: true, onSendMessage: vi.fn(), onSendText: vi.fn() }),
+    );
+    await waitFor(() => expect(result.current.actions).toEqual([cureAction]));
+  });
 });
 
 /**

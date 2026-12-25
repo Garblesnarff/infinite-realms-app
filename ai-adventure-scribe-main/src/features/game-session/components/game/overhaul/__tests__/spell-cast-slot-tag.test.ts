@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { SHEET_CASTS } from '../../../../../../../shared/test-fixtures/story-cast-2291';
 import { buildSpellCastMessage } from '../spell-view-model';
 
 import { declaredSheetSpell } from '@/services/combat/declared-player-spell';
@@ -43,4 +44,11 @@ describe('the sheet Cast tag names the slot it spends (#1227)', () => {
       ]),
     ).toBe('I cast Fire Bolt [spell_id=fire-bolt, spell_level=cantrip].');
   });
+
+  it.each(Object.entries(SHEET_CASTS))(
+    '%s is the message that the server test posts (#2291)',
+    (_name, { spell, slots, playerInput }) => {
+      expect(buildSpellCastMessage(spell, slots)).toBe(playerInput);
+    },
+  );
 });

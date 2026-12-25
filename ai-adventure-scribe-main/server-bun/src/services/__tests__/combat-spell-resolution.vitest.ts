@@ -13,6 +13,17 @@ const random = vi.spyOn(Math, 'random');
 
 // The Hide and Rage marks live in the session row, which this file does not model: nothing is hidden or
 // raging. The stub keeps every export the engine imports; a real read would load the database client.
+vi.mock('../combat/spell-turn-store.js', () => ({
+  SPELL_TURN_KEY: 'spellsThisTurn',
+  readSpellsThisTurn: async () => ({ bonusAction: false, action: false }),
+  markSpellThisTurn: async () => {},
+}));
+vi.mock('../combat/next-attack-store.js', () => ({
+  NEXT_ATTACK_KEY: 'nextAttackMarks',
+  readNextAttackMarks: async () => ({ advantage: null, disadvantage: null }),
+  markNextAttack: async () => {},
+  clearNextAttackMarks: async () => {},
+}));
 vi.mock('../combat/combat-turn-flags.js', () => ({
   markHiddenAttacker: vi.fn(async () => {}),
   isHiddenAttacker: vi.fn(async () => false),
@@ -83,6 +94,8 @@ vi.mock('../combat-hp-service.js', () => ({
 
 // Hex's rider (#754) reads concentration from the database on every hit; that leaf reaches
 // db/client, so it is stubbed here like the other database-facing modules.
+// #2261: reads the hero's subclass row. These casters have no Potent Cantrip.
+vi.mock('../character/subclass-level.js', () => ({ subclassLevelOf: async () => 0 }));
 vi.mock('../combat/concentration-service.js', () => ({
   getConcentration: vi.fn(async () => null),
   // #902: blessDieFor looks up Bless rows naming the roller as their target.
@@ -364,6 +377,29 @@ describe('CombatAttackService.resolveSpellAttack', () => {
       userId,
       expect.any(Object),
     );
+  });
+
+  it('reports the damage dice of every kind of spell that rolls them (#2134)', async () => {
+    random.mockReset().mockReturnValue(0.5);
+    const rolls = async (...cast: Parameters<typeof resolveSpell>) =>
+      (await resolveSpell(...cast)).results[0]?.damageRolls;
+
+    expect(await rolls('Fire Bolt', undefined, 17)).toEqual([
+      { dice: '1d10', faces: [6], modifier: 0 },
+    ]);
+    expect(await rolls('Fire Bolt', undefined, 20)).toEqual([
+      { dice: '2d10', faces: [6, 6], modifier: 0 },
+    ]);
+    expect(await rolls('Magic Missile', 1)).toEqual([
+      { dice: '3d4', faces: [3, 3, 3], modifier: 3 },
+    ]);
+    random.mockReturnValueOnce(0.95);
+    expect(await rolls('Burning Hands', 1)).toEqual([
+      { dice: '3d6', faces: [4, 4, 4], modifier: 0, changes: ['halved by the save'] },
+    ]);
+    // A save that stops all the damage has no sum to show.
+    random.mockReturnValueOnce(0.95);
+    expect(await rolls('Sacred Flame')).toBeUndefined();
   });
 
   it.each([

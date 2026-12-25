@@ -48,7 +48,10 @@ export const FULL_CASTER_SLOTS: Record<number, readonly number[]> = {
  * D&D 5E Warlock Pact Magic Progression (PHB pg. 107).
  * Warlocks use a different system — all slots are the same level.
  */
-export const WARLOCK_PACT_MAGIC: Record<number, { readonly slots: number; readonly level: number }> = {
+export const WARLOCK_PACT_MAGIC: Record<
+  number,
+  { readonly slots: number; readonly level: number }
+> = {
   1: { slots: 1, level: 1 },
   2: { slots: 2, level: 1 },
   3: { slots: 2, level: 2 },
@@ -89,6 +92,25 @@ export function thirdCasterSlots(level: number): readonly number[] {
   if (!Number.isInteger(level) || level < 3) return [];
   const slots = FULL_CASTER_SLOTS[Math.ceil(level / 3)] ?? [];
   return slots.slice(0, 4);
+}
+
+/** The highest spell level a single-class hero has a slot for; 0 when it casts nothing yet. */
+export function highestSpellLevel(className: string, level: number): number {
+  switch (className.toLowerCase()) {
+    case 'warlock':
+      return WARLOCK_PACT_MAGIC[level]?.level ?? 0;
+    case 'paladin':
+    case 'ranger':
+      return halfCasterSlots(level).filter((count) => count > 0).length;
+    case 'bard':
+    case 'cleric':
+    case 'druid':
+    case 'sorcerer':
+    case 'wizard':
+      return (FULL_CASTER_SLOTS[level] ?? []).filter((count) => count > 0).length;
+    default:
+      return 0;
+  }
 }
 
 /**

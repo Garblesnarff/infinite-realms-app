@@ -43,6 +43,7 @@ const silentLogger = {
   child: () => silentLogger,
 };
 mock.module('../../../../../db/client', () => ({
+  withNpcActionTransaction: async (_id: string, work: () => Promise<unknown>) => work(),
   db: {
     select: () => ({
       from: () => ({ where: () => ({ limit: async () => [{ state: {}, round: 1 }] }) }),
@@ -127,6 +128,11 @@ const profile = (entity: { id: string }) =>
         saveBonuses: {},
         spellIds: [],
       };
+mock.module('../../../services/combat/spell-turn-store.js', () => ({
+  SPELL_TURN_KEY: 'spellsThisTurn',
+  readSpellsThisTurn: async () => ({ bonusAction: false, action: false }),
+  markSpellThisTurn: async () => {},
+}));
 mock.module('../../../services/combat/data-access.js', () => ({
   remainingSpellSlots: async () => null,
   listHealingConsumables: async () => [],

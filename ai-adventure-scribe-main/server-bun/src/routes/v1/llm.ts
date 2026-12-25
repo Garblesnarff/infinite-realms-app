@@ -71,6 +71,7 @@ import {
   type DmResponsePhase,
 } from '../../services/dm/dm-response-schema.js';
 import { recordDmTurnActions } from '../../services/dm/dm-turn-action-registry.js';
+import { logFightProseShadow } from '../../services/dm/fight-prose-shadow.js';
 import { logPlayerVoiceShadow } from '../../services/dm/player-voice-check.js';
 import {
   carryServerEngineLines,
@@ -191,7 +192,14 @@ const LLM_GENERATE_DEGRADED_REASON = 'llm_generate_unavailable';
 const LLM_GENERATE_DEGRADED_TEXT =
   'The Dungeon Master pauses. The storyteller service did not answer; try your action again.';
 
-const degradedGenerateEnvelope = (): {
+// #46: the same failure when the unit was not given back. The text must say so.
+const LLM_GENERATE_DEGRADED_COUNTED_REASON = 'llm_generate_unavailable_counted';
+const LLM_GENERATE_DEGRADED_COUNTED_TEXT =
+  "The storyteller did not answer. Your message is still here. This try counted as one of today's messages.";
+
+const degradedGenerateEnvelope = (
+  refunded: boolean,
+): {
   parsed: false;
   degraded: true;
   reason: string;
@@ -199,13 +207,13 @@ const degradedGenerateEnvelope = (): {
 } => ({
   parsed: false as const,
   degraded: true as const,
-  reason: LLM_GENERATE_DEGRADED_REASON,
-  text: LLM_GENERATE_DEGRADED_TEXT,
+  reason: refunded ? LLM_GENERATE_DEGRADED_REASON : LLM_GENERATE_DEGRADED_COUNTED_REASON,
+  text: refunded ? LLM_GENERATE_DEGRADED_TEXT : LLM_GENERATE_DEGRADED_COUNTED_TEXT,
 });
 
 // #350: a turn degraded by a provider key/credit limit is not the player's
-// fault. The message says so plainly, and the route gives the consumed quota
-// unit back (see the degraded branch below) — "Your turn was not lost."
+// fault. The message says so plainly — "Your turn was not lost." Other degraded
+// turns give the consumed quota unit back up to a daily limit (see the degraded branch below).
 const LLM_GENERATE_KEY_LIMIT_REASON = 'llm_provider_key_limit';
 const LLM_GENERATE_KEY_LIMIT_TEXT =
   'The Dungeon Master is unavailable right now. Your turn was not lost; try again in a few minutes.';
@@ -281,9 +289,13 @@ function logPromptSections(
 // (src/services/ai-service.ts), so that is the generate ceiling.
 const MAX_GENERATE_TOKENS = 8192;
 
-const clampMaxTokens = (value: unknown, fallback: number, max: number): number => {
-  const n = typeof value === 'number' && Number.isFinite(value) ? Math.floor(value) : fallback;
-  return Math.min(Math.max(1, n), max);
+// #46: every generate reply is the DM's JSON envelope, so a small limit only cuts it into an
+// invalid one. 2048 is what the client asks for when it wants one narration again.
+const MIN_GENERATE_TOKENS = 2048;
+
+const clampMaxTokens = (value: unknown): number => {
+  const n = typeof value === 'number' && Number.isFinite(value) ? Math.floor(value) : 0;
+  return Math.min(Math.max(MIN_GENERATE_TOKENS, n), MAX_GENERATE_TOKENS);
 };
 
 // #2427: the section names measurePromptSections (src/services/ai/shared/prompt-metrics.ts) emits.
@@ -317,7 +329,8 @@ const warnIfClientInputReplaced = (
   used: { model?: string; maxTokens: number },
 ): void => {
   const modelDropped = sent.model !== undefined && sent.model !== null && used.model === undefined;
-  const clamped = sent.maxTokens !== undefined && sent.maxTokens !== used.maxTokens;
+  // Raised to the floor is normal: some callers want a short text. Only a cut request is news.
+  const clamped = typeof sent.maxTokens === 'number' && sent.maxTokens > used.maxTokens;
   if (!modelDropped && !clamped) return;
   logger.warn({ msg: 'LLM_CLIENT_INPUT_REPLACED', route, userId, modelDropped, clamped });
 };
@@ -747,7 +760,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
       }
       let dmReply = requestedDmReply;
       const safeModel = allowlistedModel(model);
-      const safeMaxTokens = clampMaxTokens(maxTokens, 1000, MAX_GENERATE_TOKENS);
+      const safeMaxTokens = clampMaxTokens(maxTokens);
       warnIfClientInputReplaced(
         'generate',
         user.userId,
@@ -802,6 +815,8 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         })();
       };
 
+      // #46: story prose of this request has reached the client as a stream delta.
+      let proseStreamed = false;
       const generateTurn = async (
         canonicalMessageId?: string,
         onToken?: (text: string) => void,
@@ -1343,6 +1358,20 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         }
         result = stripUntargetedInitiativeRollRequests(result, declaredAttack);
         const factSessionId = sessionId ?? combatEntry?.sessionId;
+        // #2271: "I heal Bram" names no spell, and "blight" is also a word, so the fight spells on
+        // the hero's sheet are read for them.
+        let heldSpells: string[] = [];
+        const needsSheet =
+          /\bheal/i.test(playerInput ?? '') ||
+          /\b(?:blight|inflict wounds)\b/i.test(`${playerInput ?? ''} ${result.text ?? ''}`);
+        if (dmReply?.inCombat && factSessionId && needsSheet) {
+          try {
+            const { heldFightSpells } = await import('../../services/dm/held-fight-spells.js');
+            heldSpells = await heldFightSpells(factSessionId, userId);
+          } catch (error) {
+            logger.warn({ msg: 'DM_HELD_SPELLS_FAILED', sessionId: factSessionId, error });
+          }
+        }
         result = await enforceCombatTransitionContract({
           result,
           prompt: llmPrompt,
@@ -1354,6 +1383,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           responseSchema,
           responseSchemaPhase,
           playerInput,
+          heldSpells,
           // #2563: a scene end deferred at generation time writes the refusal fact the
           // end route writes on a 409, so the DM's next read knows the fight is not over.
           // Loaded lazily: the tactical-action graph reaches the db client, and this
@@ -1363,6 +1393,13 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
                 const { recordDmTacticalFact } =
                   await import('../../services/combat/tactical-action-service.js');
                 await recordDmTacticalFact(factSessionId, fact);
+              }
+            : undefined,
+          // #2236: read only when the reply holds more than one attack for the hero.
+          heroAttacksLeft: factSessionId
+            ? async () => {
+                const { heroAttacksLeft } = await import('../../services/dm/hero-attacks-left.js');
+                return heroAttacksLeft(factSessionId, userId);
               }
             : undefined,
         });
@@ -1459,23 +1496,14 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         }
 
         if (result.error) {
-          // #350: a provider key/credit limit is not the player's fault. Say so
-          // plainly, and give back the quota unit this turn consumed — the turn
-          // never reached a model, so the player must not pay for the outage.
+          // #46: a turn our providers failed to answer gives its unit back, up to a daily
+          // limit (refundOutage). Two cases never do, because the caller controls them:
+          // prose that was already streamed, and a request the client aborted. #350: a
+          // key/credit limit is always refunded; it costs us nothing.
           const keyLimit = isKeyLimitResult(result);
-          logger.error({
-            msg: 'LLM_GENERATE_DEGRADED',
-            error: result.error,
-            status: result.status,
-            provider: result.provider,
-            model: result.model,
-            ...(keyLimit ? { keyLimit: true } : {}),
-          });
-          const degradedEnvelope = keyLimit
-            ? keyLimitDegradedEnvelope()
-            : degradedGenerateEnvelope();
-          if (keyLimit) {
-            try {
+          let refunded = false;
+          try {
+            if (keyLimit) {
               await AIUsageService.refundQuota({
                 userId,
                 plan,
@@ -1483,10 +1511,30 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
                 units: 1,
                 periodStart: quotaPeriodStart,
               });
-            } catch (refundError) {
-              logger.error({ msg: 'LLM_GENERATE_KEY_LIMIT_REFUND_FAILED', error: refundError });
+              refunded = true;
+            } else if (!proseStreamed && !request.signal.aborted) {
+              refunded = await AIUsageService.refundOutage({
+                userId,
+                plan,
+                type: quotaType,
+                periodStart: quotaPeriodStart,
+              });
             }
+          } catch (refundError) {
+            logger.error({ msg: 'LLM_GENERATE_REFUND_FAILED', error: refundError });
           }
+          logger.error({
+            msg: 'LLM_GENERATE_DEGRADED',
+            error: result.error,
+            status: result.status,
+            provider: result.provider,
+            model: result.model,
+            refunded,
+            ...(keyLimit ? { keyLimit: true } : {}),
+          });
+          const degradedEnvelope = keyLimit
+            ? keyLimitDegradedEnvelope()
+            : degradedGenerateEnvelope(refunded);
           logEnvelopeShape(null, degradedEnvelope.text, sessionId ?? combatEntry?.sessionId, true);
           set.status = 200;
           return degradedEnvelope;
@@ -2634,6 +2682,15 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
             persistedReplyId: dmReplyPersisted ? dmReply?.messageId : undefined,
             narrationGated: dmReply?.narrationGated,
           });
+          if (dmReply?.inCombat === true) {
+            // Awaited: after the response the client resolves its action, and the board has moved on.
+            await logFightProseShadow({
+              envelope,
+              sessionId: dmSessionId,
+              userId,
+              model: result.model,
+            });
+          }
         }
 
         return {
@@ -2750,6 +2807,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           ) {
             const fresh = narration.slice(emittedNarration.length);
             emittedNarration = narration;
+            proseStreamed = true;
             sendEvent({ type: 'delta', text: fresh });
           }
         };

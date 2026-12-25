@@ -5,6 +5,8 @@
  */
 
 import type { PendingCombatIntent } from '../../../db/schema/index';
+import type { DamageRoll } from '../../../shared/damage-parts';
+import type { HealingOutcome } from '../../../shared/healing-line';
 import type { ConcentrationCheckResult } from '../services/combat/concentration-service.js';
 import type { ConfirmedSmiteHit } from '../services/combat/smite-choice.js';
 import type { EntitySize } from '../tactical/types.js';
@@ -679,6 +681,10 @@ export interface AttackResult {
   totalAttackRoll: number;
   damage?: number;
   damageType?: DamageType;
+  /** The damage dice as they fell, one entry for the weapon or spell and one for each rider (#2134). */
+  damageRolls?: DamageRoll[];
+  /** What was done to the whole hit when a rider added dice: "Whole hit limited to 7". */
+  damageRollsNote?: string;
   damageBeforeResistances?: number;
   effectiveResistance: boolean;
   effectiveVulnerability: boolean;
@@ -700,6 +706,8 @@ export interface AttackResult {
   autoCritOnDowned?: boolean;
   /** Why the hit is critical when the die is not a natural 20: the target's condition (#2640). */
   autoCritReason?: 'unconscious' | 'paralyzed';
+  /** The feature that made a hit critical on a die below 20 (#2261). */
+  criticalBy?: 'Champion';
   /** Authoritative condition tier after damage; numeric HP stays private to engine/UI state. */
   targetCondition?: 'unharmed' | 'wounded' | 'bloodied' | 'near death';
   isCritical: boolean;
@@ -718,19 +726,35 @@ export interface AttackResult {
   round?: number;
   /** Engine-only transcript facts produced during this resolution. */
   transcriptLines?: string[];
+  /** What a class feature did on this hit or save, in one sentence each (#2261). */
+  featureLine?: string;
   /**
    * #709: the concentration check this hit forced on a concentrating target
    * (2014: CON save, DC max(10, half damage)). Present only when the target
    * was concentrating when the damage landed.
    */
   concentration?: ConcentrationCheckResult;
+  /** What the armed Metamagic option did to this cast, and its price (#2261). */
+  metamagicLine?: string;
   /** Spell-resolution facts used to build the authoritative DM engine line. */
   spellName?: string;
+  /** #2271: what a healing spell gave this creature. */
+  healing?: HealingOutcome;
   saveAbility?: string;
   saveRoll?: number;
+  /** The class features inside the save: "+3 Aura of Protection; advantage: Danger Sense" (#2261). */
+  saveFeatures?: string;
   saveDC?: number;
   saved?: boolean;
   autoHit?: boolean;
+  /** Each beam at this target, in order, when there was more than one. This result holds the total. */
+  strikes?: AttackResult[];
+  /** Which strike this is: "beam 2 of 3", or "2 darts" when several creatures share them. */
+  strikeLabel?: string;
+  /** The strike's place in the cast, from 1. A result that holds several has none. */
+  strikeIndex?: number;
+  /** Beams that had no target left: "1 beam not used: no named target is left." */
+  spellNote?: string;
 }
 
 /**
@@ -774,6 +798,8 @@ export interface HitCheckInput {
    * a hit or a 19 into a crit (2014).
    */
   blessDie?: number;
+  /** The lowest face that makes a hit critical: 20, or lower for a Champion's weapon (#2261). */
+  criticalFrom?: number;
 }
 
 /**
@@ -805,6 +831,8 @@ export interface DamageCalculationInput {
    * Great Weapon Fighting uses it to reroll a 1 or a 2. Absent, the face stands.
    */
   adjustDamageDie?: (face: number, sides: number) => number;
+  /** Called once with every rolled die, in order. Empowered Spell rolls the lowest again (#2261). */
+  adjustDamageDice?: (faces: number[], sides: number) => number[];
 }
 
 /**
@@ -818,6 +846,8 @@ export interface DamageCalculationResult {
   effectiveImmunity: boolean;
   finalDamage: number;
   damageType: DamageType;
+  /** The dice as they fell; no faces for flat damage. Absent when no damage was rolled (#2134). */
+  roll?: DamageRoll;
 }
 
 // ==========================================
@@ -1126,6 +1156,8 @@ export interface DamageResult {
   rageEnded?: boolean;
   /** #1635: present when Relentless Endurance dropped the target to 1 HP instead of 0. */
   relentlessEnduranceLine?: string;
+  /** #2261: what Dark One's Blessing gave the source, when this damage brought the target to 0. */
+  darkOnesBlessingLine?: string;
   /** The target's hit point maximum when the hit landed (the number `overflow` is judged against). */
   hpMaximum?: number;
   deathSaveFailuresAdded: number;

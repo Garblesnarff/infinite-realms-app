@@ -421,9 +421,12 @@ body.ir-table-look .ir-combat-summary .text-muted-foreground {
 body.ir-table-look .ir-drop-cap::first-letter {
   float: left;
   font-family: Cinzel, serif;
-  font-size: 3.4em;
+  /* #2132: Cinzel has no italic. The slant made from the story's italic pushed the letter over
+     the first line, and a taller box indented a third line. */
+  font-style: normal;
+  font-size: 3.2em;
   line-height: 0.9;
-  padding: 0.08em 0.1em 0 0;
+  padding: 0.06em 0.14em 0 0;
   color: #7a1016;
 }
 

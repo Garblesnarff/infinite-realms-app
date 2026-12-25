@@ -8,6 +8,10 @@
  * premade hero is built by the app's own seed builder and `CharacterService.create`, read back
  * through the combat data access, and deleted again. It refuses any database that is not on
  * this machine.
+ *
+ * `--bosses` prints another table (#2281): the boss of each campaign, meaning the creature with the
+ * most hit points in its bible, alone against each premade; with bare d20 saves and with the hero's
+ * own save bonus.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,6 +23,7 @@ import { db } from '../../db/client.js';
 import { characters, characterStats } from '../../db/schema/index.js';
 import { resolveCatalogSpell } from '../../server-bun/src/data/spellData.js';
 import { CharacterService } from '../../server-bun/src/services/character-service.js';
+import { BOSS_MOVE_ABILITIES } from '../../server-bun/src/services/combat/boss-moves.js';
 import { buildCampaignMonsterIndex } from '../../server-bun/src/services/combat/campaign-monster-index.js';
 import { STAT_BEARING_CHUNK_TYPES } from '../../server-bun/src/services/combat/campaign-monster-resolution.js';
 import {
@@ -28,6 +33,7 @@ import {
 import { attackActionSwings } from '../../server-bun/src/services/combat/extra-attack.js';
 import { UNARMED_STRIKE } from '../../server-bun/src/services/combat/weapon-catalog.js';
 import { abilityModifier } from '../../shared/ability-modifier';
+import { saveBonusOf } from '../../shared/save-bonus';
 import { buildStarterCharacterSeed } from '../../src/services/character/starter-character-seeding';
 import { chunkCampaignFiles } from '../../tools/lore-keeper-ingest/src/chunker.js';
 import { readCampaignFiles } from '../../tools/lore-keeper-ingest/src/parser.js';
@@ -39,6 +45,13 @@ import type { EncounterDifficulty } from '../../server-bun/src/services/combat/e
 const RUNS = 1000;
 const SEED = 2083;
 const BAR = 0.6;
+
+/** Bibles with authored Boss Moves and no premades of their own: whose heroes stand in (#2281). */
+const BOSS_MOVE_BIBLES: Record<string, string> = {
+  'the-porcelain-court': 'curse-of-the-jersey-devil',
+  'winds-of-fortune': 'curse-of-the-jersey-devil',
+  'baba-yagas-bargain': 'curse-of-the-jersey-devil',
+};
 
 const FIGHTS = JSON.parse(readFileSync(join(import.meta.dir, 'fights.json'), 'utf8')) as Record<
   string,
@@ -158,20 +171,16 @@ async function buildHero(template: any): Promise<HeroSheet> {
       swings: attackActionSwings({ class: body.class, level: body.level, classLevels: null }),
       // Combat seats a player character with no damage resistances.
       resistances: [],
+      saves: Object.fromEntries(
+        BOSS_MOVE_ABILITIES.map((ability) => [ability, saveBonusOf(profile, ability)]),
+      ),
     };
   } finally {
     await db.delete(characters).where(eq(characters.id, created.id));
   }
 }
 
-const percent = (share: number): string => `${Math.round(share * 100)}%`;
-
-const rows: string[] = [];
-const heroRows: string[] = [];
-const fightsUnder = { before: 0, after: 0, noMap: 0, anyHero: 0 };
-
-for (const [slug, campaign] of Object.entries(FIGHTS)) {
-  const { index, chunks } = loadIndex(slug);
+async function premades(slug: string): Promise<HeroSheet[]> {
   const found: any = await db.execute(
     sql`SELECT * FROM starter_character_templates WHERE starter_campaign_id = ${slug} ORDER BY name`,
   );
@@ -179,6 +188,52 @@ for (const [slug, campaign] of Object.entries(FIGHTS)) {
   if (templates.length === 0) throw new Error(`No premade templates for ${slug}`);
   const heroes: HeroSheet[] = [];
   for (const template of templates) heroes.push(await buildHero(template));
+  return heroes;
+}
+
+const percent = (share: number): string => `${Math.round(share * 100)}%`;
+
+if (process.argv.includes('--bosses')) {
+  console.log(`# Boss fights, solo hero (${RUNS} fights each, seed ${SEED})\n`);
+  console.log(
+    '| Campaign | Boss (alone, scaled for one hero) | Boss Moves | Heroes | Win, bare saves | Win, whole save bonus | Change |',
+  );
+  console.log('|---|---|---|---|---|---|---|');
+  for (const slug of [...Object.keys(FIGHTS), ...Object.keys(BOSS_MOVE_BIBLES)]) {
+    const { index } = loadIndex(slug);
+    const monsters = [...new Set(index.byKey.values())];
+    const names = BOSS_MOVE_BIBLES[slug]
+      ? monsters
+          .filter((monster) => monster.parsed.bossMoves?.length)
+          .map((monster) => monster.entityName)
+      : [monsters.sort((a, b) => (b.parsed.maxHp ?? 0) - (a.parsed.maxHp ?? 0))[0]!.entityName];
+    const heroes = await premades(BOSS_MOVE_BIBLES[slug] ?? slug);
+    for (const name of names) {
+      const foes = buildFoes({ index, declared: [{ name, count: 1 }], difficulty: 'medium' });
+      const wins = (sheets: HeroSheet[]) =>
+        sheets.map((hero) => simulateMany(hero, foes, RUNS, SEED).winShare);
+      const mean = (shares: number[]) => shares.reduce((sum, n) => sum + n, 0) / shares.length;
+      const before = mean(wins(heroes.map((hero) => ({ ...hero, saves: {} }))));
+      const after = mean(wins(heroes));
+      const foe = foes[0]!;
+      const moves = foe.bossMoves?.map(({ effect }) =>
+        'ability' in effect ? `${effect.kind} ${effect.ability}` : effect.kind,
+      );
+      console.log(
+        `| ${slug} | ${foe.name}: AC ${foe.armorClass}, HP ${foe.maxHp}, +${foe.attack.attackBonus}, ${foe.attack.damageDice}+${foe.attack.damageBonus} | ${moves?.join(', ') ?? 'none'} | ${heroes.length}, L${heroes[0]!.level}${BOSS_MOVE_BIBLES[slug] ? ' (stand-ins)' : ''} | ${percent(before)} | ${percent(after)} | ${((after - before) * 100).toFixed(1)} |`,
+      );
+    }
+  }
+  process.exit(0);
+}
+
+const rows: string[] = [];
+const heroRows: string[] = [];
+const fightsUnder = { before: 0, after: 0, noMap: 0, anyHero: 0 };
+
+for (const [slug, campaign] of Object.entries(FIGHTS)) {
+  const { index, chunks } = loadIndex(slug);
+  const heroes = await premades(slug);
 
   for (const [fightAt, names] of campaign.fights.entries()) {
     const declared: DeclaredCreature[] = names.map((name) => ({

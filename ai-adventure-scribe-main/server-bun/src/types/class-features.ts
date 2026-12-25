@@ -142,7 +142,6 @@ export interface SetSubclassInput {
   characterId: string;
   className: string;
   subclassName: string;
-  level: number;
   userId?: string;
 }
 
@@ -152,6 +151,8 @@ export interface SetSubclassInput {
 export interface SetSubclassResult {
   subclass: string;
   newFeatures: ClassFeature[];
+  /** What the subclass adds to the maximum (Draconic Resilience). */
+  hitPointsGained: number;
   message: string;
 }
 
@@ -178,6 +179,10 @@ export interface AvailableSubclasses {
 export interface CharacterFeaturesWithUsage {
   features: CharacterFeature[];
   usesRemaining: Record<string, number>;
+  /** #2261: why Arcane or Natural Recovery cannot be used now, or null. Only for its owners. */
+  slotRecoveryBlocked?: string | null;
+  /** #2261: what the player picked inside a feature, by feature name. Absent without a pick. */
+  picks?: Record<string, string[]>;
 }
 
 /**

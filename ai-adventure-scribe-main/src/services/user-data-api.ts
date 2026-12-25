@@ -3,6 +3,7 @@
 import { isFinishedOneShotSession } from '../../shared/one-shot-completion';
 
 import type { JournalName, JournalPlace } from '../../shared/journal-fact-group';
+import type { LevelChoice, LevelChoiceResult, LevelChoices } from '../../shared/level-up-choices';
 import type { SessionListApiRow } from '../../shared/session-list-contract';
 import type {
   CombatEntryPayload,
@@ -23,7 +24,7 @@ export type {
 } from '@/services/user-data-payload-helpers';
 
 import { logServerRequestId } from '@/infrastructure/api/request-id-log';
-import { fetchWithAuth } from '@/infrastructure/api/rest-client';
+import { fetchWithAuth, type FetchWithAuthOptions } from '@/infrastructure/api/rest-client';
 import { waitForAuth } from '@/lib/auth-gate';
 import { APP_BUILD_VERSION } from '@/services/app-version';
 import {
@@ -275,7 +276,10 @@ export type NarrativeSceneStateResponse = {
   scene_state: string | null;
 };
 
-async function requestResponse(path: string, init: RequestInit = {}): Promise<Response> {
+/** The longest time that a story waits for the board after the turn (#2236). */
+const TELLING_BOARD_TIMEOUT_MS = 4_000;
+
+async function requestResponse(path: string, init: FetchWithAuthOptions = {}): Promise<Response> {
   await waitForAuth();
   const res = await fetchWithAuth(path, init);
   logServerRequestId(path, res);
@@ -459,6 +463,17 @@ export const userDataApi = {
     requestResponse(
       `/v1/sessions/${encodeURIComponent(sessionId)}/tactical-map/context/${encodeURIComponent(entityId)}`,
       signal ? { signal } : undefined,
+    ),
+  /** The board after the last resolved action, for the telling. It spends no one-shot facts (#2236). */
+  getTacticalMapForTelling: (
+    sessionId: string,
+    entityId: string,
+    signal?: AbortSignal,
+  ): Promise<Response> =>
+    requestResponse(
+      `/v1/sessions/${encodeURIComponent(sessionId)}/tactical-map/context/${encodeURIComponent(entityId)}?telling=1`,
+      // The story waits for this read, so one short attempt: the old board is the fallback.
+      { ...(signal ? { signal } : {}), retryBudgetMs: 0, timeoutMs: TELLING_BOARD_TIMEOUT_MS },
     ),
   detectDeclaredAttack: (
     sessionId: string,
@@ -824,6 +839,24 @@ export const userDataApi = {
     request(`/v1/characters/${encodeURIComponent(characterId)}/level-up`, {
       method: 'POST',
       body: JSON.stringify({}),
+    }),
+  /** #2232: put the hero at a level, with everything the level gives (SET_LEVEL_BODY). */
+  setLevel: (
+    characterId: string,
+    level: number,
+  ): Promise<{ oldLevel: number; newLevel: number; hitPointsGained: number }> =>
+    request(`/v1/characters/${encodeURIComponent(characterId)}/level`, {
+      method: 'POST',
+      body: JSON.stringify({ level }),
+    }),
+  /** #2232: the choices the hero's levels give and that are not made yet. */
+  levelChoices: (characterId: string): Promise<LevelChoices> =>
+    request(`/v1/characters/${encodeURIComponent(characterId)}/level-choices`),
+  /** #2232: take one of them. The body is the shared fixture (shared/test-fixtures/level-choice.ts). */
+  makeLevelChoice: (characterId: string, choice: LevelChoice): Promise<LevelChoiceResult> =>
+    request(`/v1/characters/${encodeURIComponent(characterId)}/level-choices`, {
+      method: 'POST',
+      body: JSON.stringify(choice),
     }),
   /**
    * #1554: Lay on Hands out of combat. The body is the shared sheet body (see

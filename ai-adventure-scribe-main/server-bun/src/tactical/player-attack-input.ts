@@ -74,6 +74,10 @@ const STRONG = lead(STRONG_VERB);
 const MELEE = lead(MELEE_CONTEXTUAL);
 const RANGED = lead(RANGED_CONTEXTUAL);
 
+/** Whether a clause starts with the player's strike: "attack the wolf", "I shoot it" (#2271). */
+export const startsStrike = (clause: string): boolean =>
+  [STRONG, MELEE, RANGED].some((verb) => verb.test(clause));
+
 /** Dodging, blocking or bracing against an attack is not making one. */
 const DEFENSIVE =
   /\b(?:dodg\w*|block\w*|parr\w*|avoid\w*|evad\w*|deflect\w*|brac\w*|duck\w*|flinch\w*|withstand|endure)\b/i;
@@ -99,6 +103,8 @@ export interface AttackObjects {
   namesHostile: (text: string) => boolean;
   /** Whether the text names a weapon the player holds or an unarmed strike. */
   namesWeapon: (text: string) => boolean;
+  /** The fight spells on the hero's sheet, for a spell whose name is an ordinary word (#2271). */
+  heldSpells?: readonly string[];
 }
 
 export interface PlayerAttackRead {
@@ -131,7 +137,7 @@ function clausesOf(input: string): Array<{ text: string; question: boolean }> {
 }
 
 function clauseDeclares(clause: string, objects: AttackObjects): boolean {
-  if (findPlayerCombatSpellInText(clause)) return true;
+  if (findPlayerCombatSpellInText(clause, objects.heldSpells)) return true;
   if (DEFENSIVE.test(clause) || PASSIVE.test(clause)) return false;
   if (STRONG.test(clause) && !SOMEONE_ELSES.test(clause) && !NOT_A_FIGHT.test(clause)) return true;
   if (MELEE.test(clause) && (objects.namesHostile(clause) || objects.namesWeapon(clause))) {
