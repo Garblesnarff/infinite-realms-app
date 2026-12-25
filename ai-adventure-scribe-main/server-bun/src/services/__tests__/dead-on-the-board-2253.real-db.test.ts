@@ -483,6 +483,21 @@ describeWithDb('the board knows who is dead (#2253)', () => {
     ]);
     const clicked = await strike(1);
     expect((await clicked.json()).error).toBe('Goblin 1 is already dead. Choose another target.');
+    // One name inside the other, a creature with no name, and the cap of the route.
+    await seat([
+      { name: 'Dire Wolf', x: 6, y: 4, hp: 1 },
+      { name: 'Wolf', x: 7, y: 4 },
+    ]);
+    await poison(1);
+    for (const words of ['I attack the dire wolf', 'I attack the corpse']) {
+      expect(await typed(words)).toMatchObject({
+        text: 'Dire Wolf is already dead. Who do you aim at?',
+        combat_actions: [],
+      });
+    }
+    const started = performance.now();
+    expect((await typed('I attack, '.repeat(2000))).combat_actions).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(3000);
   });
 
   test('the DM cannot walk a body across the board, and is told that he is dead', async () => {

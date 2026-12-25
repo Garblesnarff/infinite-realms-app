@@ -19,7 +19,10 @@ import { detectCombatCheck } from '../../../shared/combat-check-intent';
 import { combatCheckModifierFor } from '../../../shared/combat-check-modifier';
 
 import type { ClientCombatIntent } from './combat-action-executor';
-import type { CombatCheckIntentKind } from '../../../shared/combat-check-intent';
+import type {
+  CombatCheckDetection,
+  CombatCheckIntentKind,
+} from '../../../shared/combat-check-intent';
 
 import logger from '@/lib/logger';
 import { heroClassLevel } from '@/utils/character/class-roll-bonuses';
@@ -203,7 +206,12 @@ export interface CombatCheckClientContext {
    * The whole roster. The player is in it and is not a target: a "it" in the sentence names the
    * one hostile only when the player is left out of the count (`standingHostiles`).
    */
-  participants: ReadonlyArray<{ id: string; name?: string; participantType?: string }>;
+  participants: ReadonlyArray<{
+    id: string;
+    name?: string;
+    participantType?: string;
+    isDead?: boolean;
+  }>;
   /** The player's sheet modifier for the check's ability, which the popup displays. */
   checkModifier: number;
   /** Which way a shove lands, chosen by the player in the confirm. */
@@ -308,6 +316,32 @@ export async function runCombatCheck(
 }
 
 /**
+ * The dead creature that a check means, or null (#2253). `standingHostiles` leaves the dead out, so
+ * "I shove the dire wolf" would find the living Wolf in those words. The longest name wins here too.
+ */
+function deadTargetOf(
+  playerMessage: string,
+  { intent, clause }: CombatCheckDetection,
+  { participants }: CombatCheckClientContext,
+): string | null {
+  const dead = participants.filter(
+    (participant) => participant.participantType !== 'player' && participant.isDead,
+  );
+  if (!intent || !dead.length) return null;
+  const named = detectCombatCheck(
+    playerMessage,
+    [...standingHostiles(participants), ...dead].map(({ name }) => ({ name: name ?? '' })),
+  ).intent?.targetName;
+  const isStanding = !!participantIdFor(named, standingHostiles(participants));
+  if (named && !isStanding) return named;
+  // "I shove the dead goblin", beside a living one.
+  const object = clause.toLowerCase().split(intent.verb)[1] ?? '';
+  return /^\s+(?:at |with |the |that )?(?:dead|slain|lifeless|corpse|body)\b/.test(object)
+    ? ((dead.find(({ name }) => name === named) ?? dead[0])?.name ?? null)
+    : null;
+}
+
+/**
  * Run one mid-combat check, if the player's message declared one.
  *
  * Returns `{ declared: false }` for an ordinary message so the caller proceeds exactly as it did
@@ -341,6 +375,14 @@ export async function runDeclaredCombatCheck(
   }
 
   const { intent } = detection;
+  const deadName = intent.targetName ? deadTargetOf(playerMessage, detection, context) : null;
+  if (deadName) {
+    return {
+      declared: true,
+      reason: 'refused',
+      message: `${deadName} is already dead. Choose another target.`,
+    };
+  }
   const targetId = participantIdFor(intent.targetName, targets);
   if (intent.kind !== 'hide' && intent.kind !== 'escape' && !targetId) {
     logger.warn('[CombatCheck] mid-combat check named no target on the roster', {
