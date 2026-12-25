@@ -318,6 +318,7 @@ export const useVoiceProcessing = ({
               id: segment.id,
               character: segment.character,
               type: segment.type,
+              source: segment.source,
             };
             if (premiumExpected && generated.provider && generated.provider !== 'elevenlabs') {
               announceStandardFallbackOnce(

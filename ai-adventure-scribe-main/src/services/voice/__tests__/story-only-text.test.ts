@@ -93,7 +93,7 @@ describe('a voice leaves the rules out', () => {
     [
       'verdict that the server wrote',
       'The Stealth check to climb the shaft unheard failed (7 vs DC 14). The guards look up.',
-      'The guards look up.',
+      'The Stealth check to climb the shaft unheard failed. The guards look up.',
     ],
     [
       'check result',
@@ -123,7 +123,11 @@ describe('a voice leaves the rules out', () => {
       'You steady your breath. You can use a bonus action to regain hit points equal to 1d10 + your fighter level.',
       'You steady your breath.',
     ],
-    ['condition', 'The ledge is wet. If you fail the DC 15 save, you fall.', 'The ledge is wet.'],
+    [
+      'condition',
+      'The ledge is wet. If you fail the DC 15 save, you fall.',
+      'The ledge is wet. If you fail the save, you fall.',
+    ],
   ])('%s', (_name, raw, story) => {
     expect(live(raw)).toBe(story);
     expect(saved(raw)).toBe(story);
@@ -170,14 +174,201 @@ describe('a voice keeps the story', () => {
   });
 });
 
-describe('a reply with no story in it', () => {
+describe('a sentence of the story with a rules word in it', () => {
   it.each([
-    ['Roll 1d20 for Investigation.', 'Roll for Investigation.'],
+    'You think the door is safe, but your Investigation check says otherwise.',
+    'Your Stealth check fails, and the guard turns toward the sound.',
+    'The guard has sworn to save the village, and he will not move.',
+    "The saving throw is in fate's hands now, the old gambler whispers.",
+    'The dragon has 200 hit points and a temper to match.',
+    'You are safe until the Wisdom save at dawn.',
+    'The spell needs a spell slot, yet the staff glows on its own.',
+    'As a bonus action, you kick the stool under his feet.',
+    'Your bonus action spent, you can only watch the rope burn.',
+    'The armor class of heroes is long gone, the bard sings.',
+    'The initiative is yours, and the bandits know it.',
+    'You take the initiative and leap from the balcony.',
+    'The attack comes at dawn, with 40 riders and no warning.',
+    'An attack roll of thunder shakes the shutters.',
+    'Damage to the hull is worse than you feared: 3 planks are gone.',
+    'You have 5 hit points left and no potion.',
+    'The healer counts your heartbeats and saves you a seat by the fire.',
+    'Your Athletics carries you over the wall; the dogs miss you by an inch.',
+    "History check or not, you know that crest: it is your father's.",
+    'You make the Dexterity save, and the fire rolls past your cloak.',
+    'The floor gives way; make a Dexterity saving throw as you slide toward the pit.',
+    'Roll a Strength check to hold the gate while Mira drops the bar.',
+    'On a natural 20 the crowd still tells the story of that throw.',
+    'The die shows 3, and the gambler sweeps your coins away.',
+    'He rolls 2 barrels down the ramp and scatters the guards.',
+    'The cart rolls 17 feet and stops against the well.',
+    'She rolls a cigarette and waits for your answer.',
+    'The nature of the check on your papers is routine, the clerk says.',
+    'Your insight saves her life, though she never learns it.',
+    'You must save your strength, because the climb is long.',
+    'The creature can regrow a limb, equal to any you cut.',
+    'You may make an attack, Reeves says, but not before the bell.',
+    'Your Persuasion works better than you hoped: the baron pours you a drink.',
+    'Her Medicine check comes too late for the old man.',
+    'You fail the save, and the world goes grey at the edges.',
+    'Even at 1 hit point you do not let go of the rope.',
+  ])('is spoken as it is: %s', (text) => {
+    expect(live(`The torch gutters. ${text}`)).toBe(`The torch gutters. ${text}`);
+  });
+
+  it.each([
     [
-      'The Stealth check to climb the shaft unheard failed (7 vs DC 14).',
-      'The Stealth check to climb the shaft unheard failed.',
+      'The goblin drops to 0 hit points and collapses against the wall.',
+      'The goblin drops and collapses against the wall.',
     ],
-  ])('is spoken without its numbers: %s', (raw, words) => {
-    expect(live(raw)).toBe(words);
+    [
+      'Your Perception check of 18 reveals a tripwire across the stair.',
+      'Your Perception check reveals a tripwire across the stair.',
+    ],
+    [
+      'You roll a 17 as the ground shakes, and the bridge holds.',
+      'You roll as the ground shakes, and the bridge holds.',
+    ],
+    [
+      'You rolled a 17, but the blade glances off his shoulder plate.',
+      'The blade glances off his shoulder plate.',
+    ],
+    [
+      'With 3 hit points left, the captain still will not kneel.',
+      'The captain still will not kneel.',
+    ],
+    [
+      'The poison burns you for 6 damage until you drink the antidote.',
+      'The poison burns you until you drink the antidote.',
+    ],
+    [
+      'His AC of 16 turns your blade aside with a shriek of metal.',
+      'His AC turns your blade aside with a shriek of metal.',
+    ],
+    [
+      'Your 17 beats the DC of 15, and the lock springs open.',
+      'Your 17 beats the DC, and the lock springs open.',
+    ],
+    [
+      'You beat the DC 15 lock with a hairpin and a prayer.',
+      'You beat the lock with a hairpin and a prayer.',
+    ],
+    [
+      'The wound deals 4 necrotic damage, and black veins crawl up your arm.',
+      'The wound deals necrotic damage, and black veins crawl up your arm.',
+    ],
+    [
+      'Mira regains 5 hit points and opens her eyes.',
+      'Mira regains hit points and opens her eyes.',
+    ],
+    [
+      'You heal for 7 hit points, though the scar will stay.',
+      'You heal, though the scar will stay.',
+    ],
+    [
+      'The potion restores 9 hit points, and warmth floods your chest.',
+      'The potion restores hit points, and warmth floods your chest.',
+    ],
+    ['The troll is at 12 HP and still grinning.', 'The troll is still grinning.'],
+    ['The troll, now at 12 HP, still blocks the bridge.', 'The troll still blocks the bridge.'],
+    [
+      'A Religion check of 9 tells you nothing, unless the cracked bell means something.',
+      'A Religion check tells you nothing, unless the cracked bell means something.',
+    ],
+    [
+      'Make a Constitution saving throw, DC 12, or the venom takes hold.',
+      'Make a Constitution saving throw, or the venom takes hold.',
+    ],
+    [
+      'The 20 on the d20 gleams, and the whole tavern roars.',
+      'The 20 gleams, and the whole tavern roars.',
+    ],
+    [
+      'You gain 50 XP for the rescue, and the miller weeps with thanks.',
+      'You gain XP for the rescue, and the miller weeps with thanks.',
+    ],
+    [
+      'The chest is worth 250 gold, and its lock has a DC of 18.',
+      'The chest is worth 250 gold, and its lock has a DC.',
+    ],
+    [
+      'Lightning strikes for 2d6 damage and splits the old oak in two.',
+      'Lightning strikes for damage and splits the old oak in two.',
+    ],
+    [
+      'The blast deals 8d6 fire damage, yet the statue does not even smoke.',
+      'The blast deals fire damage, yet the statue does not even smoke.',
+    ],
+    [
+      'You fall 20 feet, take 7 bludgeoning damage, and land beside a skeleton.',
+      'You fall 20 feet, take bludgeoning damage, and land beside a skeleton.',
+    ],
+    [
+      'The wolf takes 3 damage and yelps; its pack answers from the trees.',
+      'The wolf takes damage and yelps; its pack answers from the trees.',
+    ],
+    ['With a 17 against AC 14, you strike true.', 'You strike true.'],
+  ])('loses only its numbers: %s', (text, words) => {
+    expect(live(`The torch gutters. ${text}`)).toBe(`The torch gutters. ${words}`);
+  });
+});
+
+describe('a sentence that is only rules', () => {
+  it.each([
+    ['I need a Perception check.', 'I need a Perception check.'],
+    ['Can you make a Dexterity saving throw?', 'Can you make a Dexterity saving throw?'],
+    [
+      'That outcome is not decided yet — the roll still has to be made.',
+      'That outcome is not decided yet — the roll still has to be made.',
+    ],
+    ['Give me a DC 14 Insight check to read him.', 'Give me an Insight check to read him.'],
+    ['Roll 1d20+5.', 'Roll the dice.'],
+    ['Roll 1d20 for Investigation.', 'Roll for Investigation.'],
+    // A result is nothing without its number.
+    ['You rolled a 17.', 'You rolled a 17.'],
+    ['Your total is 17.', 'Your total is 17.'],
+    ['Armor Class: 16', 'Armor Class: 16'],
+    ['The goblin is at 3 hit points.', 'The goblin is at 3 hit points.'],
+  ])('is not spoken beside the story, and is spoken when it stands alone: %s', (raw, alone) => {
+    expect(live(`The torch gutters. ${raw}`)).toBe('The torch gutters.');
+    expect(live(raw)).toBe(alone);
+  });
+});
+
+describe('choices in other forms', () => {
+  it.each([
+    'The road forks.\nA) Go left.\nB) Go right.',
+    'The road forks.\n1) Take the left path.\n2) Take the right path.',
+    'The road forks.\n- **Left**, into the pines.\n- **Right**, along the river.',
+  ])('%s', (raw) => {
+    expect(live(raw)).toBe('The road forks.');
+  });
+
+  it('takes a plain dash list for choices only after a question', () => {
+    expect(live('What do you do?\n- Fight\n- Flee')).toBe('What do you do?');
+  });
+});
+
+describe('the read-along mark (#63)', () => {
+  it('keeps the place and the words of the line on the screen', async () => {
+    const shown = [
+      { type: 'dm', text: 'Roll for initiative. ' },
+      { type: 'dm', text: 'The goblin drops to 0 hit points and lies still.' },
+      { type: 'dm', text: 'Dust settles.' },
+    ] as NarrationSegment[];
+    const cast = await VoiceDirector.castAISegments(
+      VoiceDirector.validateAISegments(convertNarrationToAISegments(shown)),
+      'session-1',
+    );
+    const clips = VoiceDirector.processAISegments(cast);
+
+    expect(clips.map((clip) => clip.text)).toEqual([
+      'The goblin drops and lies still.',
+      'Dust settles.',
+    ]);
+    expect(clips.map((clip) => clip.source)).toEqual([
+      { index: 1, text: shown[1]!.text },
+      { index: 2, text: shown[2]!.text },
+    ]);
   });
 });

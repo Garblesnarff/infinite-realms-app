@@ -42,6 +42,10 @@ export class VoiceDirector {
   static async castAISegments(segments: AISegment[], sessionId: string): Promise<AISegment[]> {
     const cast = await VoiceConsistencyRepository.castSegments(sessionId, segments);
     return cast
+      .map((segment, index) => ({
+        ...segment,
+        source: cast.length === segments.length ? segments[index].source : undefined,
+      }))
       .filter((segment) => !segment.voice_muted)
       .map((segment) => ({
         ...segment,
@@ -82,6 +86,7 @@ export class VoiceDirector {
           id: `segment_${Date.now()}_${i}`,
           type: segment.type,
           text: cleanText,
+          source: segment.source,
           character: segment.character || (segment.type === 'dm' ? 'DM' : 'Unknown'),
           voiceId: voiceConfig.id,
           voiceName: voiceConfig.name,
@@ -192,6 +197,7 @@ export class VoiceDirector {
         npc_id: segment.npc_id,
         voice_id: segment.voice_id,
         voice_muted: segment.voice_muted,
+        source: { index, text: segment.text },
       });
     });
 
