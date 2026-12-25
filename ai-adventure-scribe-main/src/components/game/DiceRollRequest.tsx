@@ -152,6 +152,13 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
     const canCancel =
       !isRollInFlight && !manualMode && !isLoadingCharacter && !(rollError && onRetry);
     const handleKeyDown = (event: React.KeyboardEvent): void => {
+      // On a card, Escape in the number entry goes back one step: it is not the card's no.
+      if (event.key === 'Escape' && embedded && manualMode && !isRollInFlight) {
+        event.preventDefault();
+        event.stopPropagation();
+        handleBackToRollClick();
+        return;
+      }
       if (event.key !== 'Escape' || event.repeat || !onCancel || !canCancel) return;
       event.stopPropagation();
       onCancel();

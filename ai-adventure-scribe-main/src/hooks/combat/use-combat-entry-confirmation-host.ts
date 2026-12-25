@@ -35,7 +35,11 @@ export function useCombatEntryConfirmationHost(
   useEffect(() => {
     const entryHost: CombatEntryConfirmationHost = {
       present: (spec, _settle) => {
+        // A die still in the air belongs to the card before this one: the engine rolls that one.
+        landRef.current?.(null);
+        landRef.current = null;
         dropEntryInitiative();
+        setRollingSpec(null);
         setPendingSpec(spec);
         return () => {
           setPendingSpec((current) => (current === spec ? null : current));

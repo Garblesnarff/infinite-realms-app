@@ -21,7 +21,9 @@ import {
 } from '@/services/combat/combat-entry-delivery';
 import {
   PLAYER_INITIATIVE_ROLL_TIMEOUT_MS,
+  releasePlayerRollHost,
   setPlayerRollHost,
+  hasPendingPlayerRoll,
   settlePendingPlayerRoll,
 } from '@/services/combat/player-roll-bridge';
 import { userDataApi } from '@/services/user-data-api';
@@ -110,13 +112,98 @@ describe('one step into a fight (#160)', () => {
     const delivered = deliver(next());
     fireEvent.click(await screen.findByRole('button', { name: /Enter my own roll/ }));
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '9' } });
-    // Escape in the number box is not a no to the fight.
-    fireEvent.keyDown(screen.getByRole('spinbutton'), { key: 'Escape' });
     fireEvent.click(screen.getByRole('button', { name: /submit/i }));
 
     await expect(delivered).resolves.toMatchObject({ kind: 'seated' });
     expect(enteredWith()).toMatchObject({ playerInitiativeRoll: 9 });
     expect(secondDialog).not.toHaveBeenCalled();
+  });
+
+  it.each([/Back to Roll/, 'number box'])(
+    'goes back to the roll, and does not decline, on Escape at %s',
+    async (at) => {
+      render(<Table />);
+      void deliver(next());
+      fireEvent.click(await screen.findByRole('button', { name: /Enter my own roll/ }));
+      const focused =
+        typeof at === 'string'
+          ? screen.getByRole('spinbutton')
+          : screen.getByRole('button', { name: at });
+      fireEvent.keyDown(focused, { key: 'Escape' });
+
+      expect(screen.getByRole('button', { name: 'Roll initiative' })).toBeInTheDocument();
+      expect(hasPendingCombatEntryConfirmation()).toBe(true);
+      expect(userDataApi.declinePendingCombatEntry).not.toHaveBeenCalled();
+    },
+  );
+
+  it('offers a die in the air to no other dice host ("Show target numbers" makes a new one)', async () => {
+    const before = { present: secondDialog };
+    setPlayerRollHost(before);
+    render(<Table />);
+    const delivered = deliver(next());
+    await screen.findByRole('button', { name: 'Roll initiative' });
+    press('Roll initiative');
+    await waitFor(() => expect(hasPendingPlayerRoll()).toBe(true));
+
+    // What usePlayerRollHost does when the setting changes.
+    act(() => {
+      releasePlayerRollHost(before);
+      setPlayerRollHost({ present: secondDialog });
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(secondDialog).not.toHaveBeenCalled();
+    press('land the die');
+
+    await expect(delivered).resolves.toMatchObject({ kind: 'seated' });
+    expect(enteredWith()).toMatchObject({ playerInitiativeRoll: 14 });
+    // No prompt is left to hide the next one.
+    expect(hasPendingPlayerRoll()).toBe(false);
+  });
+
+  it('opens no second prompt when the list mounts again with the die in the air', async () => {
+    const before = { present: secondDialog };
+    setPlayerRollHost(before);
+    const view = render(<Table key="first" />);
+    const delivered = deliver(next());
+    await screen.findByRole('button', { name: 'Roll initiative' });
+    press('Roll initiative');
+    await waitFor(() => expect(hasPendingPlayerRoll()).toBe(true));
+    act(() => {
+      releasePlayerRollHost(before);
+      view.rerender(<Table key="second" />);
+      setPlayerRollHost({ present: secondDialog });
+    });
+
+    await expect(delivered).resolves.toMatchObject({ kind: 'seated' });
+    expect(enteredWith()).not.toHaveProperty('playerInitiativeRoll');
+    expect(secondDialog).not.toHaveBeenCalled();
+    expect(hasPendingPlayerRoll()).toBe(false);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('gives a second card with the same words its own prompt', async () => {
+    render(<Table />);
+    const { requestCombatEntryConfirmation } =
+      await import('@/services/combat/combat-entry-confirmation-bridge');
+    const ask = (): void => {
+      act(() => {
+        void requestCombatEntryConfirmation({
+          actorLabel: 'Vance',
+          combatantLabels: ['Wolf'],
+          initiativeRoll: null,
+          initiativeModifier: 2,
+        });
+      });
+    };
+    ask();
+    press('Roll initiative');
+    ask();
+
+    expect(screen.queryByRole('button', { name: 'land the die' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Roll initiative' })).toBeEnabled();
   });
 
   it('rolls nothing and seats nothing on "Do something else"', async () => {

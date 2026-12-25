@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useRef } from 'react';
+import React, { useEffect, useId, useMemo } from 'react';
 
 import { nameTakesNoArticle } from '../../../shared/creature-name-kind';
 
@@ -56,13 +56,20 @@ function entryTitle(spec: CombatEntryConfirmationSpec): string {
   return `Fight ${targetPhrase}?`;
 }
 
+const requestKeys = new WeakMap<CombatEntryConfirmationSpec, number>();
+let lastRequestKey = 0;
+function requestKey(spec: CombatEntryConfirmationSpec): number {
+  const key = requestKeys.get(spec) ?? (lastRequestKey += 1);
+  requestKeys.set(spec, key);
+  return key;
+}
+
 /** Confirms or declines entry before the explicit seating endpoint is called. */
 export const CombatEntryConfirmation: React.FC<CombatEntryConfirmationProps> = ({
   confirmation,
 }) => {
   const pendingSpec = confirmation?.spec;
   const titleId = useId();
-  const cardRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!pendingSpec) return;
@@ -100,11 +107,8 @@ export const CombatEntryConfirmation: React.FC<CombatEntryConfirmationProps> = (
   useEffect(() => {
     if (!confirmation) return;
     const onKeyDown = (event: KeyboardEvent): void => {
-      // A die in the air has answered the card, and Escape in the number box is not a no.
+      // A die in the air has answered the card.
       if (event.defaultPrevented || confirmation.rolling) return;
-      if (event.target instanceof HTMLInputElement && cardRef.current?.contains(event.target)) {
-        return;
-      }
       if (event.key === 'Escape') confirmation.decline();
     };
     document.addEventListener('keydown', onKeyDown);
@@ -156,7 +160,6 @@ export const CombatEntryConfirmation: React.FC<CombatEntryConfirmationProps> = (
         data-testid="combat-entry-confirmation-overlay"
       >
         <section
-          ref={cardRef}
           className={cn(
             'w-full rounded-xl border-2 border-infinite-gold bg-card shadow-2xl',
             // The roll prompt writes in ink on the Table look, so its card is parchment there.
@@ -225,8 +228,8 @@ export const CombatEntryConfirmation: React.FC<CombatEntryConfirmationProps> = (
             </div>
           ) : (
             <DiceRollRequest
-              // A card that replaces this one starts with a fresh prompt.
-              key={`${entryTitle(spec)}|${spec.playerMessage ?? ''}`}
+              // Each request has its own prompt and die, also when two cards read the same.
+              key={requestKey(spec)}
               className="mt-2"
               request={initiativeRequest}
               embedded={{ rollLabel: 'Roll initiative', cancelLabel: 'Do something else' }}

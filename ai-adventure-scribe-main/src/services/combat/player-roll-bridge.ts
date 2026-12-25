@@ -137,6 +137,8 @@ let pending: {
   label: string;
   /** Opens this same prompt on a replacement host after the one showing it unmounted. */
   represent: (next: PlayerRollHost) => void;
+  /** Who shows this prompt: the dice host, or the entry card for a die thrown there (#160). */
+  shownBy: PlayerRollHost;
   /** The host showing this prompt unmounted and no replacement has registered yet. */
   hostGone?: boolean;
   /** True when the waiting prompt is the death-saving-throw prompt (#261 CB-025). */
@@ -217,8 +219,9 @@ export function setPlayerRollHost(next: PlayerRollHost | null): void {
 export function releasePlayerRollHost(released: PlayerRollHost): void {
   if (host !== released) return;
   host = null;
+  // A die thrown on the entry card is not this host's prompt: it lands there or not at all.
   const orphan = pending;
-  if (!orphan) return;
+  if (!orphan || orphan.shownBy !== released) return;
   orphan.hostGone = true;
   queueMicrotask(() => {
     if (pending !== orphan || !orphan.hostGone) return;
@@ -390,7 +393,10 @@ function requestPlayerRoll(
     const presentTo = (target: PlayerRollHost): PlayerRollHostHandle => {
       const handle = target.present(spec, onHostSettle);
       dismissPopup = handle.dismiss;
-      if (pending?.settle === settle) pending.rollId = handle.rollId;
+      if (pending?.settle === settle) {
+        pending.rollId = handle.rollId;
+        pending.shownBy = target;
+      }
       return handle;
     };
 
@@ -400,6 +406,7 @@ function requestPlayerRoll(
       settle,
       label: rollLabel,
       deathSave: isDeathSaveSpec(spec),
+      shownBy: rollHost,
       dismiss: () => dismissPopup(),
       // Drop the old host's queue entry, then ask the new host. The timer keeps running.
       represent: (next) => {
