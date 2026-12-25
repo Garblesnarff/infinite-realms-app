@@ -112,6 +112,7 @@ export const CharacterSheetHeader: React.FC<CharacterSheetHeaderProps> = ({ char
           <p className="text-muted-foreground">
             Level {character.level || 1} {character.race?.name || 'Unknown Race'}{' '}
             {character.class?.name || 'Unknown Class'}
+            {character.gender && (character.gender === 'female' ? ' · Female' : ' · Male')}
           </p>
         </div>
 

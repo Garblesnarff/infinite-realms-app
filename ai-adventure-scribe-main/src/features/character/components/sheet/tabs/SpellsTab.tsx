@@ -2,6 +2,7 @@ import { Wand2, Circle, Book, Loader2 } from 'lucide-react';
 import React from 'react';
 
 import SpellListItem from './components/SpellListItem';
+import { ClassSpellSection } from './spells/ClassSpellSection';
 import SpellcastingOverview from './spells/SpellcastingOverview';
 import SpellSlotsSection from './spells/SpellSlotsSection';
 import { useSpells } from './spells/useSpells';
@@ -15,6 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { getPactMagicProgression, hasPactMagic } from '@/data/spellcastingFeatures';
 import { SheetRestControls } from '@/features/character/components/sheet/sections/class-feature-tracker/SheetRestControls';
+import { classSpellListOf } from '@/utils/character/class-spell-list';
 import { getAlwaysPreparedSpells } from '@/utils/character/subclass-grants';
 
 interface SpellsTabProps {
@@ -48,6 +50,7 @@ const SpellsTab: React.FC<SpellsTabProps> = ({ character, onUpdate, onCharacterU
   } = useSpells(character, onUpdate);
 
   const alwaysPreparedSpells = getAlwaysPreparedSpells(character);
+  const classList = classSpellListOf(character);
 
   // Show loading state
   if (loading) {
@@ -165,7 +168,14 @@ const SpellsTab: React.FC<SpellsTabProps> = ({ character, onUpdate, onCharacterU
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-3">
-                    {leveledSpells.length === 0 ? (
+                    {classList && character.id ? (
+                      <ClassSpellSection
+                        characterId={character.id}
+                        classList={classList}
+                        held={leveledSpells}
+                        alwaysPrepared={alwaysPreparedSpells}
+                      />
+                    ) : leveledSpells.length === 0 ? (
                       <div className="text-center py-4 text-muted-foreground">
                         No spells learned yet
                       </div>

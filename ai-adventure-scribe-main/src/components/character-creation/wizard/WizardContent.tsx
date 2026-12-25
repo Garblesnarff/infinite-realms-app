@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { wizardSteps } from './constants';
 import { saveCharacterAndNavigate } from './save-character-and-navigate';
 import { useWizardDraft } from './use-wizard-draft';
-import { hasWizardDraftData, type WizardDraft } from './wizard-draft';
+import { hasWizardDraftData, withRaceOfToday, type WizardDraft } from './wizard-draft';
 import { validateStep, validateCharacterForSave } from './wizard-validators';
 import CharacterPreview from '../shared/CharacterPreview';
 import ProgressIndicator from '../shared/ProgressIndicator';
@@ -29,6 +29,7 @@ import { useAutoScroll } from '@/hooks/use-auto-scroll';
 import { useCharacterSave } from '@/hooks/use-character-save';
 import { useToast } from '@/hooks/use-toast';
 import logger from '@/lib/logger';
+import { storedHeroText } from '@/utils/character/new-hero-inputs';
 
 /** URL param carrying the wizard step, so browser Back/Forward moves one step. */
 const STEP_PARAM = 'step';
@@ -117,14 +118,28 @@ const WizardContent: React.FC = () => {
     userId: user?.id ?? null,
     campaignId: searchParams.get('campaign'),
     onRestore: (draft: WizardDraft) => {
-      dispatch({ type: 'SET_CHARACTER', payload: draft.character });
+      const hero = withRaceOfToday(draft.character);
+      dispatch({ type: 'SET_CHARACTER', payload: hero });
       // #210 QA-026: restore the background-image opt-out too — a resumed
       // draft must not silently switch image generation back on.
       dispatch({
         type: 'SET_GENERATE_BACKGROUND_IMAGE',
         payload: draft.generateBackgroundImage ?? true,
       });
-      goToStep(draft.step, { replace: true });
+      // #2327: the race of an old draft can now give one more pick, after the player passed the step.
+      const picksStep = wizardSteps
+        .filter((step) => !step.skipCondition?.(hero))
+        .findIndex((step) => step.label === 'Proficiencies & Languages');
+      const picks = validateStep('Proficiencies & Languages', hero);
+      const goBack = picksStep >= 0 && draft.step > picksStep && !picks.isValid;
+      if (goBack) {
+        toast({
+          title: 'Your race gives you one more pick',
+          description: picks.message,
+          variant: 'default',
+        });
+      }
+      goToStep(goBack ? picksStep : draft.step, { replace: true });
     },
     generateBackgroundImage: state.generateBackgroundImage,
   });
@@ -249,23 +264,12 @@ const WizardContent: React.FC = () => {
         logger.debug('Step validation result:', validation);
 
         if (!validation.isValid) {
-          // Show a gentler warning for spell-related validation
-          const isSpellStep = filteredSteps[currentStep]?.label === 'Spells';
-          if (isSpellStep) {
-            toast({
-              title: 'Spell Selection Incomplete',
-              description: validation.message + ' You can continue and complete this later.',
-              variant: 'default',
-            });
-            // Allow proceeding despite incomplete spells
-          } else {
-            toast({
-              title: 'Please Complete This Step',
-              description: validation.message,
-              variant: 'destructive',
-            });
-            return; // Don't proceed if validation fails for non-spell steps
-          }
+          toast({
+            title: 'Please Complete This Step',
+            description: validation.message,
+            variant: 'destructive',
+          });
+          return;
         }
 
         // Find the next valid step (accounting for filtered steps)
@@ -308,6 +312,22 @@ const WizardContent: React.FC = () => {
           return;
         }
 
+        // #2327: an old draft or the browser's Forward can pass the spell steps. A hero saved
+        // without his spells is hard to repair, so the player goes back to the step.
+        for (const label of ['Spells', 'Advanced Spellcasting']) {
+          const step = filteredSteps.findIndex((entry) => entry.label === label);
+          const validation = validateStep(label, state.character);
+          if (step >= 0 && !validation.isValid) {
+            toast({
+              title: 'Your spells are not complete',
+              description: validation.message,
+              variant: 'destructive',
+            });
+            goToStep(step);
+            return;
+          }
+        }
+
         // Enhanced validation with detailed feedback
         logger.debug('Character data for save:', state.character);
         const isValid = validateCharacterForSave(state.character);
@@ -338,16 +358,37 @@ const WizardContent: React.FC = () => {
             toast({
               title: 'Character Validation Issues',
               description:
-                'Some optional fields are incomplete. You can still save and edit later, or complete the missing sections.',
+                'Some parts of your hero are not complete. The hero is saved without them.',
               variant: 'default',
             });
           }
         }
 
         // Enhanced save with better error handling
+        // #2327: the hero has his id before the first try, and the draft keeps it for the next one.
+        // It also keeps what the tries sent, so a change after a lost answer is not hidden.
+        const { newHeroId: triedId, newHeroSent: sentBefore } = state.character;
+        const newHeroId = triedId ?? crypto.randomUUID();
+        const sentNow = storedHeroText(state.character);
+        const changedSinceFirstTry = triedId !== undefined && sentBefore !== sentNow;
+        dispatch({
+          type: 'UPDATE_CHARACTER',
+          payload: { newHeroId, newHeroSent: changedSinceFirstTry ? 'changed' : sentNow },
+        });
         await saveCharacterAndNavigate({
-          character: state.character,
-          saveCharacter,
+          character: { ...state.character, newHeroId },
+          saveCharacter: (hero, options) =>
+            saveCharacter(hero, {
+              ...options,
+              // The next press makes a hero of its own.
+              ...(changedSinceFirstTry && {
+                onOtherHeroSaved: () =>
+                  dispatch({
+                    type: 'UPDATE_CHARACTER',
+                    payload: { newHeroId: undefined, newHeroSent: undefined },
+                  }),
+              }),
+            }),
           navigate,
           searchParams,
           toast,

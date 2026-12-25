@@ -7,6 +7,7 @@ import type { getRacialSpells, getSpellcastingInfo } from '@/utils/spell-validat
 import SpellCategorySection from '@/components/spells/SpellCategorySection';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { getSpellById } from '@/data/spellOptions';
 
 interface SpellSelectionTabsProps {
   activeTab: string;
@@ -23,7 +24,6 @@ interface SpellSelectionTabsProps {
   // #320 CR-008: options for the racial bonus-cantrip pick, drawn from the
   // bonus source list (e.g. wizard) rather than the class list.
   bonusCantripOptions: Spell[];
-  availableCantrips: Spell[];
   racialSpells: ReturnType<typeof getRacialSpells>;
   hasRacialSpells: boolean;
   toggleCantrip: (cantripId: string) => void;
@@ -43,7 +43,6 @@ const SpellSelectionTabs: React.FC<SpellSelectionTabsProps> = ({
   filteredCantrips,
   filteredSpells,
   bonusCantripOptions,
-  availableCantrips,
   racialSpells,
   hasRacialSpells,
   toggleCantrip,
@@ -212,12 +211,12 @@ const SpellSelectionTabs: React.FC<SpellSelectionTabsProps> = ({
               <SpellCategorySection
                 title="Racial Cantrips"
                 description={`Cantrips granted by your ${character?.subrace?.name || character?.race?.name} heritage.`}
-                spells={availableCantrips.filter((cantrip) =>
-                  racialSpells.cantrips.includes(cantrip.id),
-                )}
-                selectedSpells={selectedCantrips}
+                // #2327: from the catalog, not the class list, which can lack them. The hero has them
+                // already, so there is nothing to pick or to take off.
+                spells={racialSpells.cantrips.flatMap((id) => getSpellById(id) ?? [])}
+                selectedSpells={racialSpells.cantrips}
                 maxSpells={racialSpells.cantrips.length}
-                onToggleSpell={toggleCantrip}
+                onToggleSpell={() => undefined}
                 icon="racial"
                 showProgress={false}
                 colorTheme="teal"
