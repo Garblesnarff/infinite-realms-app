@@ -74,7 +74,7 @@ describe('a voice leaves out a short closed list', () => {
       'The Stealth check to climb the shaft unheard failed (7 vs DC 14).',
       'The Stealth check to climb the shaft unheard failed.',
     ],
-    ['a result against a DC', 'Your roll of 17 vs DC 14 holds.', 'Your roll of holds.'],
+    ['picture request', 'The gate opens.\nVISUAL PROMPT: a gate, oil painting', 'The gate opens.'],
     [
       'tracker line',
       'The sun breaks over the wall. [HP 18/?] [Clock 0/6] [Scene: The Garden]',
@@ -107,6 +107,8 @@ describe('everything else is spoken, whole', () => {
     'Can you make a Dexterity saving throw?',
     'That outcome is not decided yet — the roll still has to be made.',
     'You rolled a 17.',
+    'Your roll of 17 vs DC 14 holds.',
+    'The words VISUAL PROMPT: are carved over the gate.',
     'Your total is 17.',
     'Armor Class: 16',
     'Roll 1d20+5.',
