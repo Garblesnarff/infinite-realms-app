@@ -956,7 +956,8 @@ export const useMessageHandlerLogic = ({
       // so the check has to be redone here at click time.
       if (resumingSavedMessage && savedMessage?.id) {
         const stillUnanswered = await rejectWhenAborted(
-          playerMessageIsStillNewest(sessionId, savedMessage.id),
+          // Retry shows only after a failed turn or a checked offer.
+          playerMessageIsStillNewest(sessionId, savedMessage.id, { turnFailed: true }),
           turnSignal,
         );
         if (!stillUnanswered) {

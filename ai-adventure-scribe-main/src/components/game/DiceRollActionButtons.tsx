@@ -36,7 +36,7 @@ export const DiceRollActionButtons: React.FC<DiceRollActionButtonsProps> = React
               onClick={onAutoRoll}
               disabled={isRolling}
               variant="ir-gold"
-              className="ir-brass-btn ir-brass-sheen min-h-11 flex-[2_1_5rem] font-semibold max-[699px]:!min-w-max max-[699px]:px-3"
+              className="ir-brass-btn ir-brass-sheen min-h-11 flex-[2_1_5rem] font-semibold max-[699px]:!min-w-max max-[699px]:!px-3"
               aria-label={`Roll ${formula} for ${purpose}`}
             >
               <Dice6 className="w-4 h-4 mr-2 max-[699px]:hidden" aria-hidden="true" />

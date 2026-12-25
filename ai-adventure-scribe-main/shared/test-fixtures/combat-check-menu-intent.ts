@@ -13,6 +13,8 @@ export const combatCheckMenuIntentBody = (
     targetId?: string;
     d20?: number;
     shoveOutcome?: 'prone' | 'push';
+    /** `typed` for the check that the player writes (#2236). */
+    origin?: 'action_bar' | 'typed';
   } = {},
 ) => ({
   intent: {
@@ -24,5 +26,5 @@ export const combatCheckMenuIntentBody = (
     ...(options.shoveOutcome ? { shoveOutcome: options.shoveOutcome } : {}),
   },
   source: 'dm' as const,
-  origin: 'action_bar' as const,
+  origin: options.origin ?? ('action_bar' as const),
 });

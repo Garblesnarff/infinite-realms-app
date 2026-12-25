@@ -60,15 +60,24 @@ function Pin({
           paintOrder="stroke"
           className="ir-display"
         >
-          {label.lines.map((line, index) => (
-            <tspan key={line} x={label.x} dy={index === 0 ? 0 : `${LINE_HEIGHT}em`}>
-              {/* The space keeps the name whole for a reader of the text. */}
-              {index === 0 ? line : ` ${line}`}
-            </tspan>
-          ))}
+          <LabelLines label={label} />
         </text>
       )}
     </g>
+  );
+}
+
+/** A label's text in the lines the layout measured. */
+function LabelLines({ label }: { label: MapLabel }): React.ReactElement {
+  return (
+    <>
+      {label.lines.map((line, index) => (
+        <tspan key={line} x={label.x} dy={index === 0 ? 0 : `${LINE_HEIGHT}em`}>
+          {/* The space keeps the name whole for a reader of the text. */}
+          {index === 0 ? line : ` ${line}`}
+        </tspan>
+      ))}
+    </>
   );
 }
 
@@ -234,7 +243,7 @@ export const RegionMap: React.FC<{
                     fillOpacity={known ? 1 : 0.55}
                     className="ir-display"
                   >
-                    {zone.name}
+                    <LabelLines label={label} />
                   </text>
                 )}
               </g>
