@@ -9,7 +9,12 @@ type ExtractResult = {
   error?: string;
   provider?: string;
   model?: string;
-  usage?: { inputTokens: number; outputTokens: number };
+  usage?: {
+    inputTokens: number;
+    outputTokens: number;
+    cachedInputTokens?: number;
+    cacheWriteTokens?: number;
+  };
 };
 
 let extractResult: ExtractResult = {};
@@ -382,7 +387,12 @@ describe('runMemoryExtractionJob (#2148)', () => {
     extractResult = {
       provider: 'openrouter',
       model: 'extract/model',
-      usage: { inputTokens: 100, outputTokens: 50 },
+      usage: {
+        inputTokens: 100,
+        outputTokens: 50,
+        cachedInputTokens: 60,
+        cacheWriteTokens: 20,
+      },
       text: `Here you go:
 {"memories":[
   {"session_id":"someone-elses-session","type":"npc|location","category":"people","content":"Sergeant Vance guards the gate [ASSET:npc-vance]","importance":9,"emotional_tone":"foreboding","quote":"Sergeant Vance guards the gate"},
@@ -415,6 +425,7 @@ describe('runMemoryExtractionJob (#2148)', () => {
     });
     expect(second).toMatchObject({ sessionId: SESSION, type: 'general', importance: 3 });
     expect(usageCalls).toHaveLength(1);
+    expect(usageCalls[0]).toMatchObject({ cachedInputTokens: 60, cacheWriteTokens: 20 });
   });
 
   it('a failed LLM call writes no rows', async () => {

@@ -24,6 +24,8 @@ const recorded: Array<{
   inputTokens: number;
   outputTokens: number;
   imageOutputTokens?: number;
+  cachedInputTokens?: number;
+  cacheWriteTokens?: number;
   userId: string;
   plan: string;
   sessionId?: string;
@@ -145,6 +147,7 @@ describe('POST /v1/images/generate usage', () => {
         prompt_tokens: 11,
         completion_tokens: 1290,
         completion_tokens_details: { image_tokens: 1290 },
+        prompt_tokens_details: { cached_tokens: 7, cache_write_tokens: 2 },
       },
     };
 
@@ -152,7 +155,13 @@ describe('POST /v1/images/generate usage', () => {
 
     expect(response.status).toBe(200);
     expect(recorded[0]).toEqual(
-      expect.objectContaining({ outputTokens: 1290, imageOutputTokens: 1290 }),
+      expect.objectContaining({
+        outputTokens: 1290,
+        imageOutputTokens: 1290,
+        // #2267
+        cachedInputTokens: 7,
+        cacheWriteTokens: 2,
+      }),
     );
   });
 
