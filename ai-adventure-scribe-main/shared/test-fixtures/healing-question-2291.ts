@@ -10,13 +10,13 @@ export const HEALING_QUESTION = {
     '',
     'A. I cast Cure Wounds on Bram Stone at 2nd level.',
     'B. I cast Cure Wounds on myself at 2nd level.',
-    'C. I cast Cure Wounds on someone outside the party.',
+    'C. I cast Cure Wounds on someone outside the party at 2nd level.',
     'D. I do not cast it.',
   ].join('\n'),
   choices: [
     'I cast Cure Wounds on Bram Stone at 2nd level.',
     'I cast Cure Wounds on myself at 2nd level.',
-    'I cast Cure Wounds on someone outside the party.',
+    'I cast Cure Wounds on someone outside the party at 2nd level.',
     'I do not cast it.',
   ],
 } as const;

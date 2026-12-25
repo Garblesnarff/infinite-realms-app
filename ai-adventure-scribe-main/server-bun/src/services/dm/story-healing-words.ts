@@ -25,7 +25,7 @@ export interface PartyName {
 export type HealingWords =
   | { kind: 'heal'; spellId: string; targetIds: string[]; slotLevel: number | null }
   /** The player chose somebody outside the party: the slot goes, and the DM tells the effect. */
-  | { kind: 'outside'; spellId: string }
+  | { kind: 'outside'; spellId: string; slotLevel: number | null }
   | { kind: 'question'; spellIds: string[]; slotLevel: number | null };
 
 /** The target of the choice for a creature of the story. No other words lead there. */
@@ -78,9 +78,12 @@ const MANY_ENDS = new RegExp(`${ENDS})\\b)`, 'i');
 const NAME_ENDS = new RegExp(`${ENDS}|to|for|before|in|by|from|near|beside)\\b)`, 'i');
 /** "..., when he falls", "... or myself", "... and the villager." */
 const NOT_THE_END =
-  /^[ ,—–-]*(?:or|if|when|whenever|unless|until)\b|^ ?(?:, ?|,? ?and )(?:on )?(?:myself|me|him|her|them|(?:the|an?|my|his|her|their) (?:\S+ )?\S+|(?!I\b)\p{Lu}\S*(?: \p{Lu}\S*)?)(?:[.!;]|$)/u;
+  /^[ ,—–-]*(?:or|if|when|whenever|unless|until)\b|^ ?(?:, ?|,? ?and )(?:then |also )?(?:on )?(?:myself|me|him|her|them|(?:the|an?|my|his|her|their) (?:\S+ )?\S+|(?!I\b)\p{Lu}\S*(?: \p{Lu}\S*)?)(?:[.!;]|$)/u;
 const TAKES_BACK =
-  /\b(?:twice|two times|never ?mind|just kidding|scratch that|undo|actually|instead)\b/i;
+  /\b(?:twice|two times|never ?mind|just kidding|scratch that|undo|actually|instead|or rather|i mean|wait,? no|on second thoughts?)\b|[,;—–-] ?no\b/i;
+/** "Dr. Voss": a mark inside a name ends no sentence. A quote beside a cast makes the cast unclear. */
+const NAME_MARK = '\uE000';
+const QUOTE = '\uE001';
 
 const CASTS = /\b(?:up)?cast(?:s|ing)?\b|\bus(?:e|es|ing)\b/i;
 /** "I don't cast ...", "I never cast ...": the clause that is not a cast. */
@@ -186,7 +189,7 @@ export function choicesFor(
       ...(healingTargets > 1 ? ['the party'] : targets).map(
         (target) => `I cast ${name} on ${target}${level}.`,
       ),
-      `I cast ${name} on ${OUTSIDE_THE_PARTY}.`,
+      `I cast ${name} on ${OUTSIDE_THE_PARTY}${level}.`,
     ]),
     'I do not cast it.',
   ];
@@ -195,15 +198,27 @@ export function choicesFor(
 /** The healing spell of a story message, or null: the message has none, and the DM reads it. */
 export function readStoryHealing(
   playerInput: string,
-  party: readonly PartyName[],
+  members: readonly PartyName[],
 ): HealingWords | null {
+  const quiet = (name: string): string => name.replace(/[.!?]/g, NAME_MARK);
+  const party = members.map((member) => ({ ...member, name: quiet(member.name) }));
   const names = party.map((member) => member.name);
-  const text = playerInput
-    .replace(/[*_]+/g, '')
-    // Somebody's speech, but not the nickname in a name of the party.
-    .replace(/"[^"]*"|“[^”]*”|(?<!\w)'[^'\n]+'(?!\w)/g, (quoted) =>
-      names.some((name) => name.includes(quoted)) ? quoted : ' . ',
-    )
+  const said = members.reduce(
+    (words, { name }) =>
+      /[.!?]/.test(name) ? words.replace(new RegExp(escapeRegExp(name), 'gi'), quiet) : words,
+    playerInput.replace(/[*_]+/g, ''),
+  );
+  const text = said
+    .replace(/"[^"]*"|“[^”]*”|(?<!\w)'[^'\n]+'(?!\w)/g, (quoted, offset: number) => {
+      if (names.some((name) => name.includes(quoted))) return quoted;
+      const speech = quoted.slice(1, -1);
+      if (getSpellByName(speech.trim())) return speech;
+      // Speech with its own full stop stands alone when a new sentence follows it.
+      const next = said.slice(offset + quoted.length);
+      return /[.!?]\s*$/.test(speech) && /^\s*(?:$|i\b|[^\p{Ll}\s])/u.test(next)
+        ? ' . '
+        : ` ${QUOTE} `;
+    })
     .replace(/\s+/g, ' ')
     .trim();
   const hero = wordsOf(names[0]).find((word) => !/^(?:the|an?)$/i.test(word)) ?? names[0];
@@ -252,7 +267,7 @@ export function readStoryHealing(
   if (!cast) return question;
   const before = sentence.slice(0, cast.index).trimStart();
   const isSaid = cast[1] ? BEFORE_I.test(before) : HERO_ACTS.test(before);
-  if (!isSaid || DOUBT.test(before)) return question;
+  if (!isSaid || before.includes(QUOTE) || DOUBT.test(before)) return question;
 
   // From the whole message: a name can hold a full stop ("Dr. Voss").
   const after = skipLevel(text.slice(index + cast.index + cast[0].length)).trimStart();
@@ -260,6 +275,21 @@ export function readStoryHealing(
   const isForMany = (getSpellByName(cast.at(-1)!)?.healingTargets ?? 1) > 1;
   const target = readTarget(after, party, isForMany);
   if (!target || NOT_THE_END.test(target.rest)) return question;
-  if (target.targetIds === 'outside') return { kind: 'outside', spellId };
+  // "... on Bram and then, slowly, on myself.", "... on Bram. Then on me."
+  const others = [
+    'myself',
+    'me',
+    'self',
+    'him',
+    'her',
+    'them',
+    ...namesOf(party).map((n) => n.text),
+  ];
+  const hasSecond = new RegExp(
+    String.raw`(?:^[^.!?]*|[.!?] (?:(?:no|then|and|also),? )*)\b(?:on|upon) (?:${anyOf(others)})(?![\p{L}'’])`,
+    'iu',
+  ).test(target.rest);
+  if (hasSecond) return question;
+  if (target.targetIds === 'outside') return { kind: 'outside', spellId, slotLevel };
   return { kind: 'heal', spellId, targetIds: target.targetIds, slotLevel };
 }

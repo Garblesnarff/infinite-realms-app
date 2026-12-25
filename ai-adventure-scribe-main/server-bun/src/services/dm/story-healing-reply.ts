@@ -19,7 +19,7 @@ export type StoryHealing =
    * The spell is for a creature of the story. The cast goes on as every other story cast: the gate
    * checks it, its slot is spent after the reply, and the DM tells the effect.
    */
-  | { kind: 'tells' };
+  | { kind: 'tells'; slotLevel: number | null };
 
 /** The fact for the DM, in the block shape of the other actions that the engine resolved. */
 export function storyHealingDirective(line: string): string {

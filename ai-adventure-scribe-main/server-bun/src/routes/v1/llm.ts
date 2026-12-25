@@ -1771,7 +1771,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
               sessionId: castSessionId,
               playerInput: playerInput ?? '',
               casts: castsToSpend,
-              tellsHealing: storyHealing?.kind === 'tells',
+              tellsHealing: storyHealing?.kind === 'tells' ? storyHealing : null,
             });
           } catch (error) {
             logger.warn({ msg: 'DM_STORY_SLOT_SPEND_FAILED', sessionId: castSessionId, error });

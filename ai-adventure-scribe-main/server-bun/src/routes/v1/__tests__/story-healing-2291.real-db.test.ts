@@ -3,7 +3,7 @@
  * generate route and a real database. Only the sign-in and the model are stubbed.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, mock, spyOn } from 'bun:test';
-import { asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { Elysia } from 'elysia';
 
 import {
@@ -410,14 +410,51 @@ describeWithDb('#2291 a healing spell outside a fight heals', () => {
     ]);
   });
 
+  it('the choice for somebody else takes the slot that the player named, one time', async () => {
+    const words = HEALING_QUESTION.choices[2];
+    await say(words);
+    await answer(words);
+    await answer(words);
+    expect(await usedSlots()).toEqual([0, 1, 0]);
+    expect(await engineLines()).toEqual(['Cure Wounds: 2nd-level slot spent, 2 of 3 left.']);
+  });
+
+  it('no slot left, or none of the level: said in place of the question', async () => {
+    await db
+      .update(characterSpellSlots)
+      .set({ usedSlots: 3 })
+      .where(
+        and(
+          eq(characterSpellSlots.characterId, characterId),
+          eq(characterSpellSlots.spellLevel, 2),
+        ),
+      );
+    await expectAsks(HEALING_QUESTION.playerInput, 'no 2nd-level spell slots left.');
+    await expectAsks(HEALING_QUESTION.choices[2], 'no 2nd-level spell slots left.');
+    await db
+      .update(characterSpellSlots)
+      .set({ usedSlots: characterSpellSlots.totalSlots })
+      .where(eq(characterSpellSlots.characterId, characterId));
+    await expectAsks('I cast Cure Wounds on him.', 'no 1st-level spell slots left.');
+  });
+
+  it('a name with a full stop keeps the level', async () => {
+    await bramJoins();
+    await db.update(characters).set({ name: 'Dr. Voss' }).where(eq(characters.id, bramId));
+    await setHp(bramId, 20);
+    await turn('I cast Cure Wounds on Dr. Voss at 2nd level.');
+    expect(await usedSlots()).toEqual([0, 1, 0]);
+  });
+
   it('a creature of the story, with no slot left: refused', async () => {
     await db
       .update(characterSpellSlots)
       .set({ usedSlots: sql`${characterSpellSlots.totalSlots}` })
       .where(eq(characterSpellSlots.characterId, characterId));
-    const { text } = await turn('I cast Cure Wounds on someone outside the party.');
-    expect(text).toContain("can't cast Cure Wounds: no 1st-level spell slots left.");
-    expect(await engineLines()).toEqual([]);
+    await expectAsks(
+      'I cast Cure Wounds on someone outside the party.',
+      "can't cast Cure Wounds: no 1st-level spell slots left.",
+    );
   });
 
   it.each([

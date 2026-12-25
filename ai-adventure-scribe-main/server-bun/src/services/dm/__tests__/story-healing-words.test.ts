@@ -55,6 +55,9 @@ const WITH_BRAM: Record<string, string[]> = {
     'I cast a glance at the door. I cast Cure Wounds on Bram.',
     '*I cast **Cure Wounds** on Bram*',
     'I cast Cure Wounds on Bram and sleep.',
+    'I cast "Cure Wounds" on Bram.',
+    'I cast Cure Wounds on Bram and say "Hold still".',
+    '"Hold still." I cast Cure Wounds on Bram.',
     'I cast Cure Wounds on Bram. Is he awake?',
     'I cast Cure Wounds on Bram. The priest casts Healing Word on me.',
   ],
@@ -129,6 +132,19 @@ const WITH_BRAM: Record<string, string[]> = {
     // Two times, or two spells.
     'I cast Cure Wounds twice on Bram.',
     'I cast Cure Wounds on Bram. Never mind.',
+    // A second thought, or a second target.
+    'I cast Cure Wounds on Bram, no wait, on me.',
+    'I cast Cure Wounds on Bram, no, on the villager.',
+    'I cast Cure Wounds on Bram and then on myself.',
+    'I cast Cure Wounds on Bram and then myself.',
+    'I cast Cure Wounds on Bram. Then on me.',
+    'I cast Cure Wounds on Bram and also on the villager.',
+    'I cast Cure Wounds on Bram, or rather Marta.',
+    // A quote beside the cast.
+    'I say "Hold still" and cast Cure Wounds on Bram.',
+    'I say "Hold still!" and cast Cure Wounds on Bram.',
+    'I shout “For the light!” and cast Cure Wounds on Bram.',
+    'I shout "Cure Wounds" and cast it on Bram.',
     'I cast Cure Wounds on Bram and Healing Word on myself.',
     'I cast Bless on Bram and Cure Wounds on myself.',
     'I cast Bless and cast Cure Wounds on Bram.',
@@ -225,11 +241,17 @@ describe('a healing spell in the words of a story (#2291)', () => {
     'Will',
     'Light',
     'Tom of the Hill',
+    'Your Grace',
+    'J. R. Oak',
   ])('each choice under a question for a party with %s is read, so one tap is enough', (name) => {
     const party = [ADDA, { id: 'x', name, hurt: true }, { ...MIRA, name: 'Mira Vale' }];
     const read = (words: string) => resultOf(words, party);
     const spells = ['cure-wounds', 'mass-healing-word'].map((id) => getSpellById(id)!);
     for (const level of [null, 3]) {
+      const levels = choicesFor(spells, [name, 'myself', 'Mira Vale'], level)
+        .map((choice) => readStoryHealing(choice, party))
+        .map((wish) => wish && wish.slotLevel);
+      expect(levels).toEqual([...Array(6).fill(level), null]);
       expect(choicesFor(spells, [name, 'myself', 'Mira Vale'], level).map(read)).toEqual([
         'x',
         'adda',

@@ -85,9 +85,9 @@ export const DynamicOptionsSection: React.FC<DynamicOptionsSectionProps> = React
 
     const renderedOptions = useMemo<ActionOption[]>(() => {
       if (!showCombatMenu) {
-        return options
-          .slice(0, showAll ? undefined : MAX_STORY_OPTIONS)
-          .map(playerOptionForDisplay);
+        // The engine's choices stand in the first person already, and a name can hold "You".
+        if (showAll) return options;
+        return options.slice(0, MAX_STORY_OPTIONS).map(playerOptionForDisplay);
       }
       if (!isPlayerTurn) return [];
       return choosableActions.map((action, index) => ({

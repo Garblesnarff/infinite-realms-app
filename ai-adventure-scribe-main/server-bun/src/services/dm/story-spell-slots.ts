@@ -127,8 +127,11 @@ export async function spendStorySpellSlots(input: {
   sessionId: string;
   playerInput: string;
   casts: AllowedCasts;
-  /** #2291: the healing spell is for a creature outside the party, so it is a cast like the others. */
-  tellsHealing?: boolean;
+  /**
+   * #2291: the healing spell is for a creature outside the party, so it is a cast like the others,
+   * with the slot that the player named, if any.
+   */
+  tellsHealing?: { slotLevel: number | null } | null;
 }): Promise<void> {
   const { userId, sessionId, playerInput, casts } = input;
   const message = await playerMessage(sessionId);
@@ -137,18 +140,20 @@ export async function spendStorySpellSlots(input: {
   const diceRoll = (message?.context as { intent?: unknown } | null)?.intent === 'dice_roll';
   const outcomes = new Map<string, string>();
   const slotLevels = new Map<string, number>();
-  const toSpend: Array<{ spellName: string; spellLevel: number }> = [];
+  const toSpend: Array<{ spellName: string; spellLevel: number; slotLevel?: number }> = [];
   for (const spellName of casts.spells) {
     const catalog = resolveCatalogSpell(spellName, spellName);
     // #2291: story-healing.ts takes the slot of a healing spell, together with the hit points.
-    if (isStoryHealingSpellId(catalog?.id) && !input.tellsHealing) continue;
+    const isHealing = isStoryHealingSpellId(catalog?.id);
+    if (isHealing && !input.tellsHealing) continue;
+    const slotLevel = (isHealing && input.tellsHealing?.slotLevel) || undefined;
     const spellLevel = catalog?.level ?? (await storedSpellLevel(spellName));
     if (diceRoll) outcomes.set(spellName, 'dice_roll');
     else if (spellLevel === null) outcomes.set(spellName, 'unknown_level');
     else if (spellLevel === 0) outcomes.set(spellName, 'cantrip');
     else if (await isRitualCast(casts.character, spellName, playerInput))
       outcomes.set(spellName, 'ritual');
-    else toSpend.push({ spellName, spellLevel });
+    else toSpend.push({ spellName, spellLevel, ...(slotLevel ? { slotLevel } : {}) });
   }
   let anySlotSpent = false;
   if (toSpend.length) {
@@ -314,6 +319,8 @@ export async function spellsWithNoSlot(input: {
   sessionId: string | undefined;
   playerInput: string | undefined;
   spells: string[];
+  /** The slot that the player named: no other one pays (#2291). */
+  slotLevel?: number | null;
 }): Promise<Array<{ name: string; level: number }>> {
   const { character, sessionId, playerInput, spells } = input;
   if (!sessionId || !spells.length) return [];
@@ -348,6 +355,7 @@ export async function spellsWithNoSlot(input: {
     // Upcasting: refuse only when no slot at the spell's level or higher remains.
     const rows = await db
       .select({
+        spellLevel: characterSpellSlots.spellLevel,
         totalSlots: characterSpellSlots.totalSlots,
         usedSlots: characterSpellSlots.usedSlots,
       })
@@ -359,7 +367,9 @@ export async function spellsWithNoSlot(input: {
         ),
       );
     if (!rows.length) continue;
-    if (rows.some((row) => row.usedSlots < row.totalSlots)) continue;
+    const pays = (row: (typeof rows)[number]): boolean =>
+      row.usedSlots < row.totalSlots && (!input.slotLevel || row.spellLevel === input.slotLevel);
+    if (rows.some(pays)) continue;
     refused.push({ name, level });
   }
   return refused;

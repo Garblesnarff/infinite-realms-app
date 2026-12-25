@@ -77,6 +77,15 @@ describe('the question about a healing spell (#2291)', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it('a name with "You" in it stays as it is', async () => {
+    const choice = 'I cast Cure Wounds on Your Grace.';
+    const send = await show(
+      row(`Who gets Cure Wounds? Nothing is spent yet.\n\nA. ${choice}\nB. I do not cast it.`),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Your Grace/ }));
+    expect(send).toHaveBeenCalledWith(choice);
+  });
+
   it('another system line gets no buttons', async () => {
     await show(row('A. Cure Wounds: 1st-level slot spent, 1 of 2 left.'));
     expect(screen.queryByRole('button')).toBeNull();

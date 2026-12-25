@@ -10,7 +10,7 @@
 import { castableSpells, spellKey } from './castable-spells.js';
 import { ownedSessionCharacter } from './dm-feature-gate.js';
 import { choicesFor, readStoryHealing } from './story-healing-words.js';
-import { playerMessage, slotRefusalLine } from './story-spell-slots.js';
+import { playerMessage, slotRefusalLine, spellsWithNoSlot } from './story-spell-slots.js';
 import { abilityModifier } from '../../../../shared/ability-modifier.js';
 import { healingChoices } from '../../../../shared/healing-choices.js';
 import { healingSentence, type HealingRestored } from '../../../../shared/healing-line.js';
@@ -30,12 +30,12 @@ interface PartyMember {
   dead: boolean;
 }
 
-interface WantedHeal {
-  spell: Spell;
-  targets: PartyMember[];
-  /** The slot level in the player's words, else null: the lowest slot left. */
-  slotLevel: number | null;
-}
+/** `slotLevel` is the level in the player's words, else null: the lowest slot left. */
+type Wish = { spells: Spell[]; slotLevel: number | null } & (
+  | { kind: 'heal'; targets: PartyMember[] }
+  | { kind: 'tells' }
+  | { kind: 'question'; why?: string }
+);
 
 const asks = (line: string): StoryHealing => ({ kind: 'asks', line });
 
@@ -60,19 +60,20 @@ function readWish(
   playerInput: string,
   party: readonly PartyMember[],
   held: readonly string[],
-): WantedHeal | StoryHealing | null {
+): Wish | null {
   const isHurt = (member: PartyMember): boolean => !member.dead && member.currentHp < member.maxHp;
   const hurt = party.filter(isHurt);
 
   const sheetSpell = resolveCatalogSpell(extractSpellIdFromPrompt(playerInput) ?? '');
   if (sheetSpell) {
     if (!held.includes(sheetSpell.id)) return null;
+    const sheet = { spells: [sheetSpell], slotLevel: null };
     const isForMany = (sheetSpell.healingTargets ?? 1) > 1;
     if (!hurt.length) {
-      return question(party, [sheetSpell], null, 'Nobody in your party is hurt.');
+      return { ...sheet, kind: 'question', why: 'Nobody in your party is hurt.' };
     }
-    if (!isForMany && hurt.length > 1) return question(party, [sheetSpell], null);
-    return { spell: sheetSpell, targets: hurt, slotLevel: null };
+    if (!isForMany && hurt.length > 1) return { ...sheet, kind: 'question' };
+    return { ...sheet, kind: 'heal', targets: hurt };
   }
 
   const words = readStoryHealing(
@@ -80,15 +81,17 @@ function readWish(
     party.map((member) => ({ id: member.characterId, name: member.name, hurt: isHurt(member) })),
   );
   if (!words) return null;
-  if (words.kind === 'question') {
-    // Not on the sheet, or not prepared: the gate refuses it with its own words.
-    const spells = words.spellIds.filter((id) => held.includes(id)).map((id) => getSpellById(id)!);
-    return spells.length ? question(party, spells, words.slotLevel) : null;
+  const { slotLevel } = words;
+  // Not on the sheet, or not prepared: the gate refuses it with its own words.
+  const spells = (words.kind === 'question' ? words.spellIds : [words.spellId])
+    .filter((id) => held.includes(id))
+    .map((id) => getSpellById(id)!);
+  if (!spells.length) return null;
+  if (words.kind !== 'heal') {
+    return { kind: words.kind === 'outside' ? 'tells' : 'question', spells, slotLevel };
   }
-  if (!held.includes(words.spellId)) return null;
-  if (words.kind === 'outside') return { kind: 'tells' };
   const targets = party.filter((member) => words.targetIds.includes(member.characterId));
-  return { spell: getSpellById(words.spellId)!, targets, slotLevel: words.slotLevel };
+  return { kind: 'heal', spells, slotLevel, targets };
 }
 
 /** Resolves the healing spell of a story turn, or null when the message casts none. */
@@ -173,11 +176,28 @@ export async function resolveStoryHealing(input: {
       `${caster.name} is ${caster.dead ? 'dead' : 'at 0 hit points'} and cannot cast a spell. Nothing was spent.`,
     );
   }
-  if ('kind' in wish) return wish;
-  const { spell, targets, slotLevel } = wish;
+  const { spells, slotLevel } = wish;
+  const [spell] = spells;
   if (slotLevel !== null && slotLevel < spell.level) {
     return asks(`${spell.name} needs a slot of level ${spell.level} or higher. Nothing was spent.`);
   }
+  if (wish.kind !== 'heal') {
+    const names = spells.map(({ name }) => name);
+    const noSlot = await spellsWithNoSlot({
+      character,
+      sessionId,
+      playerInput,
+      spells: names,
+      slotLevel,
+    });
+    if (noSlot.length === names.length) {
+      return asks(slotRefusalLine(character.name, spell.name, slotLevel ?? spell.level));
+    }
+    return wish.kind === 'tells'
+      ? { kind: 'tells', slotLevel }
+      : question(party, spells, slotLevel, wish.why);
+  }
+  const { targets } = wish;
   const { healingRefusal } = await import('../combat/healing-spell.js');
   const refusal = healingRefusal(
     spell,
