@@ -21,7 +21,7 @@
  */
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
 import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test';
-import { eq, inArray, like } from 'drizzle-orm';
+import { and, eq, inArray, like } from 'drizzle-orm';
 
 import {
   campaigns,
@@ -151,8 +151,17 @@ describeWithDb('a playthrough is one character in one campaign (#2484)', () => {
     return { status: response.status, json: (await response.json()) as Json };
   };
 
+  /** #2326: a running session is opened again, so a new one needs the old one to be over. */
+  const endRunning = async (characterId: string) => {
+    await database
+      .update(gameSessions)
+      .set({ status: 'completed', endTime: new Date() })
+      .where(and(eq(gameSessions.characterId, characterId), eq(gameSessions.status, 'active')));
+  };
+
   /** What `use-session-management.ts` sends for a character's first session. */
   const startFirstSession = async (characterId: string) => {
+    await endRunning(characterId);
     const { status, json } = await call('POST', '/v1/sessions', {
       session_number: 1,
       status: 'active',
@@ -169,6 +178,7 @@ describeWithDb('a playthrough is one character in one campaign (#2484)', () => {
 
   /** What `use-session-initialization.ts` sends to continue from a completed session. */
   const continueSession = async (characterId: string, previousNumber: number) => {
+    await endRunning(characterId);
     const { status, json } = await call('POST', '/v1/sessions', {
       session_number: previousNumber + 1,
       status: 'active',
@@ -1576,7 +1586,12 @@ describeWithDb('a playthrough is one character in one campaign (#2484)', () => {
       'The stranger planted this: Quillon Varr-Hesk is a spy.',
     );
     // And the stranger cannot read Alice's session at all.
-    const denied = await call('GET', `/v1/memories?session_id=${aliceSecond}`, undefined, strangerId);
+    const denied = await call(
+      'GET',
+      `/v1/memories?session_id=${aliceSecond}`,
+      undefined,
+      strangerId,
+    );
     expect(denied.status).toBe(404);
   });
 
@@ -1626,31 +1641,49 @@ describeWithDb('a playthrough is one character in one campaign (#2484)', () => {
     const bob = await startFirstSession(bobId);
     const canon = testId('handout-canon');
     const handout = {
-      key: 'pinning-order', title: 'The Pinning Order', giver: 'The Innkeeper', body: 'A signed order.',
+      key: 'pinning-order',
+      title: 'The Pinning Order',
+      giver: 'The Innkeeper',
+      body: 'A signed order.',
     };
     await database.insert(starterCampaigns).values({
-      id: canon, slug: canon, title: 'Handout fixture', genre: [], tone: [],
-      difficulty: 'easy', premise: 'A letter arrives.',
+      id: canon,
+      slug: canon,
+      title: 'Handout fixture',
+      genre: [],
+      tone: [],
+      difficulty: 'easy',
+      premise: 'A letter arrives.',
     });
     try {
-      await database.update(gameSessions).set({ starterCampaignId: canon })
+      await database
+        .update(gameSessions)
+        .set({ starterCampaignId: canon })
         .where(inArray(gameSessions.id, [alice, bob]));
       await database.insert(campaignChunks).values({
-        campaignId: canon, chunkType: 'handout', content: handout.body, metadata: handout,
+        campaignId: canon,
+        chunkType: 'handout',
+        content: handout.body,
+        metadata: handout,
       });
-      const receive = (sessionId: string) => call('POST', `/v1/sessions/${sessionId}/handout-actions`, {
-        actions: [{ ...handout, mode: 'authored', body: null }],
-      });
+      const receive = (sessionId: string) =>
+        call('POST', `/v1/sessions/${sessionId}/handout-actions`, {
+          actions: [{ ...handout, mode: 'authored', body: null }],
+        });
       const firstTwo = await Promise.all([receive(alice), receive(alice)]);
       expect(firstTwo.map((res) => res.status)).toEqual([200, 200]);
       expect(firstTwo.flatMap((res) => res.json.entries as Json[])).toHaveLength(1);
       expect((await receive(alice)).json.entries).toEqual([]);
       expect((await receive(bob)).status).toBe(200);
-      const rows = await database.select({ sessionId: campaignJournalEntries.sessionId })
-        .from(campaignJournalEntries).where(eq(campaignJournalEntries.campaignId, campaignId));
+      const rows = await database
+        .select({ sessionId: campaignJournalEntries.sessionId })
+        .from(campaignJournalEntries)
+        .where(eq(campaignJournalEntries.campaignId, campaignId));
       expect(rows.map((row) => row.sessionId).sort()).toEqual([alice, bob].sort());
     } finally {
-      await database.update(gameSessions).set({ starterCampaignId: null })
+      await database
+        .update(gameSessions)
+        .set({ starterCampaignId: null })
         .where(inArray(gameSessions.id, [alice, bob]));
       await database.delete(starterCampaigns).where(eq(starterCampaigns.id, canon));
     }
@@ -1660,29 +1693,53 @@ describeWithDb('a playthrough is one character in one campaign (#2484)', () => {
     const sessionId = await startFirstSession(aliceId);
     const canon = testId('handout-image');
     const withArt = {
-      key: 'chalk-bout-mark', title: 'The Chalk Bout Mark', giver: 'The Steward', body: 'Three strokes of chalk.',
+      key: 'chalk-bout-mark',
+      title: 'The Chalk Bout Mark',
+      giver: 'The Steward',
+      body: 'Three strokes of chalk.',
     };
     const withoutArt = {
-      key: 'entry-slip', title: 'Entry Slip', giver: 'The Steward', body: 'Bout 7, before the second toll.',
+      key: 'entry-slip',
+      title: 'Entry Slip',
+      giver: 'The Steward',
+      body: 'Bout 7, before the second toll.',
     };
     const folder = handoutAssetPath(canon, 'x').replace(/\/x\.png$/, '');
     handoutFolderListings.set(folder, ['chalk-bout-mark.png']);
     await database.insert(starterCampaigns).values({
-      id: canon, slug: canon, title: 'Handout image fixture', genre: [], tone: [],
-      difficulty: 'easy', premise: 'A bout is called.',
+      id: canon,
+      slug: canon,
+      title: 'Handout image fixture',
+      genre: [],
+      tone: [],
+      difficulty: 'easy',
+      premise: 'A bout is called.',
     });
     try {
-      await database.update(gameSessions).set({ starterCampaignId: canon })
+      await database
+        .update(gameSessions)
+        .set({ starterCampaignId: canon })
         .where(eq(gameSessions.id, sessionId));
-      await database.insert(campaignChunks).values([withArt, withoutArt].map((handout) => ({
-        campaignId: canon, chunkType: 'handout' as const, content: handout.body, metadata: handout,
-      })));
+      await database.insert(campaignChunks).values(
+        [withArt, withoutArt].map((handout) => ({
+          campaignId: canon,
+          chunkType: 'handout' as const,
+          content: handout.body,
+          metadata: handout,
+        })),
+      );
       const delivered = await call('POST', `/v1/sessions/${sessionId}/handout-actions`, {
-        actions: [withArt, withoutArt].map((handout) => ({ ...handout, mode: 'authored', body: null })),
+        actions: [withArt, withoutArt].map((handout) => ({
+          ...handout,
+          mode: 'authored',
+          body: null,
+        })),
       });
       expect(delivered.status).toBe(200);
       const answers = (entries: Json[]) =>
-        Object.fromEntries(entries.map((entry) => [entry.key, [entry.assetPath, entry.imageAvailable]]));
+        Object.fromEntries(
+          entries.map((entry) => [entry.key, [entry.assetPath, entry.imageAvailable]]),
+        );
       const expected = {
         'chalk-bout-mark': [`${folder}/chalk-bout-mark.png`, true],
         'entry-slip': [`${folder}/entry-slip.png`, false],
@@ -1695,7 +1752,9 @@ describeWithDb('a playthrough is one character in one campaign (#2484)', () => {
       // One listing of the campaign's folder served the delivery of both and the Journal read.
       expect(handoutFolderListCalls.filter((asked) => asked === folder)).toHaveLength(1);
     } finally {
-      await database.update(gameSessions).set({ starterCampaignId: null })
+      await database
+        .update(gameSessions)
+        .set({ starterCampaignId: null })
         .where(eq(gameSessions.id, sessionId));
       await database.delete(starterCampaigns).where(eq(starterCampaigns.id, canon));
     }
