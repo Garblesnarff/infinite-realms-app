@@ -47,6 +47,7 @@ import { facingName, rosterEntryForParticipant } from '../../../../shared/engine
 import { BusinessLogicError, NotFoundError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { getDistance } from '../../tactical/engine.js';
+import { entitySlug, slugify } from '../../tactical/identity.js';
 import { tacticalSizeForParticipant } from '../../tactical/participant-size.js';
 import { ConditionsService } from '../conditions-service.js';
 
@@ -536,6 +537,7 @@ async function applyResolution(params: {
   // Read before the outcome is applied: a push moves the token, and a read that fails after it would
   // hand the action back for a second push.
   const showTargetNumbers = await showTargetNumbersForSession(state.encounter.sessionId);
+  const map = await loadActiveTacticalMap(state.encounter.sessionId);
   const { conditionApplied, conditionRemoved, consequence } = await applyCheckOutcome({
     resolution,
     request,
@@ -547,7 +549,7 @@ async function applyResolution(params: {
     resolution.kind === 'persuade' || resolution.kind === 'intimidate'
       ? resolution.opposedBy
       : null;
-  const { engineLine, dmEngineLine, dmFact } = describeOutcome({
+  const { engineLine, dmEngineLine, dmFact, result } = describeOutcome({
     resolution,
     consequence,
     actorLabel,
@@ -559,7 +561,19 @@ async function applyResolution(params: {
   // The fact goes to the DM prompt through the same channel every other engine fact uses, so a
   // resolved check is a turn the DM was told about rather than a silent one (#2381's narration
   // gate). `recordDmTacticalFact` is a no-op when the encounter has no active board.
-  await recordDmTacticalFact(state.encounter.sessionId, dmFact);
+  const slugOnBoard = (id: string, label: string): string => {
+    const entity = map?.entities.find((candidate) => candidate.id === id);
+    return entity ? entitySlug(entity) : slugify(label);
+  };
+  await recordDmTacticalFact(state.encounter.sessionId, dmFact, {
+    kind: resolution.kind,
+    actorSlug: slugOnBoard(actorId, actorLabel),
+    actorIsPlayer:
+      state.participants.find((entry) => entry.id === actorId)?.participantType === 'player',
+    ...(targetId && targetLabel ? { targetSlug: slugOnBoard(targetId, targetLabel) } : {}),
+    hit: resolution.success,
+    result,
+  });
 
   logger.info(
     {

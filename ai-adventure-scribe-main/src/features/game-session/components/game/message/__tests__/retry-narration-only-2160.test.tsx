@@ -1401,7 +1401,9 @@ describe('#2236 the words that the model reads in a telling', () => {
     expect(read).toContain('resolved-result narration pass');
     expect(read).toContain(fact);
     expect(read).toContain("never name the game's software, a dice total or whose turn it is");
-    expect(read).toContain('If a creature has no result here, write nothing about its action');
+    expect(read).toContain(
+      'A creature with no result here stays where it is: it may speak or react, but it does not move, aim or attack.',
+    );
     expect(read).not.toMatch(/and state whose turn it is/);
     // Left on purpose: the tag, the JSON keys, and the player's own lines in the history.
     const words_ = read

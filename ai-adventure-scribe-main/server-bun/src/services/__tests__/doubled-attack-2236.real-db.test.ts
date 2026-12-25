@@ -5,7 +5,7 @@
  *
  * Requires TEST_DATABASE_URL — see fixtures/real-db.ts.
  */
-import { afterAll, beforeAll, expect, mock, spyOn, test } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
 import { Elysia } from 'elysia';
 
@@ -20,6 +20,7 @@ import {
 import {
   aiUsage,
   campaigns,
+  characterStats,
   characters,
   combatEncounters,
   combatParticipants,
@@ -54,6 +55,11 @@ const { intentRoutes } = await importWithRealDb(() => import('../../routes/v1/co
 const { createTacticalMapRoutes } = await importWithRealDb(
   () => import('../../routes/v1/tactical-maps.js'),
 );
+const { confirmTacticalContextDelivery } = await importWithRealDb(
+  () => import('../combat/tactical-action-service.js'),
+);
+const { ConditionsService } = await importWithRealDb(() => import('../conditions-service.js'));
+const { grappleSource } = await importWithRealDb(() => import('../combat/grapple-source.js'));
 const { LLMProviderService } = await importWithRealDb(() => import('../llm-provider-service.js'));
 
 if (!hasRealDb) {
@@ -320,5 +326,129 @@ describeWithDb('one typed attack comes back as one (#2236)', () => {
     const afterAttack = await tellingRequest();
     expect(afterAttack).toMatch(/- attack x\d .*marta/);
     expect(engineWords(afterAttack)).toEqual([]);
+  });
+
+  describe('a resolved check stands in the contract of the telling', () => {
+    type Check = { success: boolean; dmEngineLine: string };
+    const goblinAt = async (x: number) => {
+      const [row] = await db
+        .select()
+        .from(tacticalMaps)
+        .where(eq(tacticalMaps.sessionId, sessionId));
+      const state = row.state as TacticalMap;
+      state.entities = state.entities.map((e) => (e.id === goblinId ? { ...e, x } : e));
+      await db.update(tacticalMaps).set({ state }).where(eq(tacticalMaps.id, row.id));
+    };
+    /** One typed check, and the contract of its telling. */
+    const check = async (intent: Record<string, unknown>) => {
+      // The creature's die is the other face, so each contest is won or lost for sure.
+      const die = spyOn(Math, 'random').mockReturnValue(intent.d20 === 1 ? 0.99 : 0);
+      const result = (await act({ type: 'check', ...intent }).finally(() =>
+        die.mockRestore(),
+      )) as Check;
+      return { result, contract: await contractOf() };
+    };
+    const contractOf = async () => {
+      const { tacticalContext } = await request(
+        `/v1/sessions/${sessionId}/tactical-map/context/${heroId}?telling=1`,
+      );
+      return /<narration_contract>[\s\S]*<\/narration_contract>/.exec(String(tacticalContext))![0];
+    };
+
+    beforeAll(async () => {
+      // +5: a 20 on the die beats each die of the goblin.
+      await db.insert(characterStats).values({ characterId, strength: 20, charisma: 20 });
+    });
+    beforeEach(async () => {
+      // The declaration takes the results of the turn before with it.
+      const { deliveryToken } = await request(
+        `/v1/sessions/${sessionId}/tactical-map/context/${heroId}`,
+      );
+      if (deliveryToken) await confirmTacticalContextDelivery(sessionId, String(deliveryToken));
+      await db
+        .update(combatParticipants)
+        .set({ actionUsed: false })
+        .where(eq(combatParticipants.id, heroId));
+    });
+    afterAll(async () => {
+      await db.delete(characterStats).where(eq(characterStats.characterId, characterId));
+    });
+
+    const CASES: Array<[string, Record<string, unknown>, string]> = [
+      [
+        'won shove',
+        { checkKind: 'shove', d20: 20 },
+        'shove by marta against goblin: success, Goblin is prone',
+      ],
+      [
+        'lost shove',
+        { checkKind: 'shove', d20: 1 },
+        'shove by marta against goblin: failure, nothing changes',
+      ],
+      [
+        'won grapple',
+        { checkKind: 'grapple', d20: 20 },
+        'grapple by marta against goblin: success, Goblin is grappled',
+      ],
+      [
+        'won parley',
+        { checkKind: 'parley', parleySkill: 'persuade', d20: 20 },
+        'persuade by marta against goblin: success, Goblin holds its next action',
+      ],
+      [
+        'lost parley',
+        { checkKind: 'parley', parleySkill: 'intimidate', d20: 1 },
+        'intimidate by marta against goblin: failure, nothing changes',
+      ],
+      ['won hide', { checkKind: 'hide', d20: 20 }, 'hide by marta: success, Marta is hidden'],
+    ];
+    test.each(CASES)('%s: actor, target and result', async (_name, intent, line) => {
+      const { result, contract } = await check({
+        ...intent,
+        ...(intent.checkKind === 'hide' ? {} : { targetId: goblinId }),
+      });
+      expect(contract).toContain(`\n- ${line}`);
+      expect(contract).not.toContain('Resolved actions this turn: none');
+      // A lost check is no missed swing.
+      expect(contract).not.toContain('A MISS is a miss');
+      // The same words as the fact of the JSON, without the roll.
+      const told = /\n- [^:]+: (?:success|failure)(.*)\.\n/.exec(contract)![1];
+      expect(result.dmEngineLine.endsWith(told)).toBe(true);
+      expect(contract).not.toMatch(/\bnat \d/);
+      const envelope = JSON.parse(/<contract_json>(.*)<\/contract_json>/.exec(contract)![1]);
+      expect(envelope.actions).toHaveLength(1);
+      expect(envelope.actions[0]).toMatchObject({ actors: ['marta'], hit: result.success });
+    });
+
+    test('won escape: the creature that held the hero is the target', async () => {
+      await ConditionsService.applyCondition(
+        heroId,
+        encounterId,
+        'Grappled',
+        'permanent',
+        undefined,
+        undefined,
+        undefined,
+        grappleSource(goblinId),
+      );
+      const { contract } = await check({ checkKind: 'escape', d20: 20 });
+      expect(contract).toContain(
+        "\n- escape from a grapple by marta against goblin: success, Marta breaks free of Goblin's grapple.\n",
+      );
+    });
+
+    test('a refused shove is no resolved action', async () => {
+      await goblinAt(5);
+      try {
+        await expect(
+          act({ type: 'check', checkKind: 'shove', targetId: goblinId, d20: 20 }),
+        ).rejects.toThrow('out of reach');
+        const contract = await contractOf();
+        expect(contract).toContain('Resolved actions this turn: none');
+        expect(contract).not.toContain('- shove');
+      } finally {
+        await goblinAt(2);
+      }
+    });
   });
 });

@@ -160,7 +160,14 @@ export interface DmFactAction {
     | 'divine_sense'
     | 'use_item'
     | 'flexible_casting'
-    | 'lay_on_hands';
+    | 'lay_on_hands'
+    | 'shove'
+    | 'grapple'
+    | 'escape'
+    | 'hide'
+    | 'search'
+    | 'persuade'
+    | 'intimidate';
   /** Engine slug of the actor (the tactical digest id). */
   actorSlug: string;
   actorIsPlayer: boolean;
@@ -171,6 +178,8 @@ export interface DmFactAction {
    * Undefined for actions with no success/failure outcome (dash, dodge, disengage, move).
    */
   hit?: boolean;
+  /** An ability check only: the outcome in words, e.g. "success, Goblin is prone" (#2236). */
+  result?: string;
   timestamp: number;
 }
 

@@ -114,7 +114,7 @@ export function buildTurnFlagsLine(input: DmTurnFlagsInput): string {
     flags.push(
       'This is a resolved-result narration pass: narrate only the supplied authoritative result and return empty combat_actions, combatants, handout_actions, and roll_requests. ' +
         "Tell only what happened in the scene: never name the game's software, a dice total or whose turn it is, unless a note in this request asks you to say whose turn it is. " +
-        'If a creature has no result here, write nothing about its action or about a missing result.',
+        'A creature with no result here stays where it is: it may speak or react, but it does not move, aim or attack.',
     );
   }
   if (combatEntryDeclined) {

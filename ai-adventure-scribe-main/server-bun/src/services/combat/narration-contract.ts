@@ -57,19 +57,24 @@ export type AggregatedContractAction = {
   hit: boolean | undefined;
   /** True when instances disagree (some hit, some missed). */
   mixed: boolean;
+  /** An ability check stands alone: its own target and its outcome in words (#2236). */
+  target?: string;
+  result?: string;
 };
 
 /** Group resolved actions by kind, keeping per-kind counts and hit/miss agreement. */
 export function aggregateContractActions(
   actions: ContractResolvedAction[],
 ): AggregatedContractAction[] {
-  const byKind = new Map<ContractActionKind, ContractResolvedAction[]>();
-  for (const action of actions) {
-    const list = byKind.get(action.kind);
+  const byKind = new Map<string, ContractResolvedAction[]>();
+  for (const [index, action] of actions.entries()) {
+    const key = action.result ? `${action.kind} ${index}` : action.kind;
+    const list = byKind.get(key);
     if (list) list.push(action);
-    else byKind.set(action.kind, [action]);
+    else byKind.set(key, [action]);
   }
-  return [...byKind.entries()].map(([kind, list]) => {
+  return [...byKind.values()].map((list) => {
+    const { kind, targetSlug, result } = list[0];
     const hits = list.map((action) => action.hit).filter((hit) => hit !== undefined);
     const allHit = hits.length > 0 && hits.every(Boolean);
     const allMiss = hits.length > 0 && hits.every((hit) => !hit);
@@ -79,6 +84,7 @@ export function aggregateContractActions(
       actorSlugs: [...new Set(list.map((action) => action.actorSlug))],
       hit: allHit ? true : allMiss ? false : undefined,
       mixed: hits.length > 1 && !allHit && !allMiss,
+      ...(result ? { ...(targetSlug ? { target: targetSlug } : {}), result } : {}),
     };
   });
 }
@@ -115,6 +121,13 @@ const KIND_LABEL: Record<ContractActionKind, string> = {
   use_item: 'use item',
   flexible_casting: 'Flexible Casting',
   lay_on_hands: 'Lay on Hands',
+  shove: 'shove',
+  grapple: 'grapple',
+  escape: 'escape from a grapple',
+  hide: 'hide',
+  search: 'search',
+  persuade: 'persuade',
+  intimidate: 'intimidate',
 };
 
 const outcomeLabel = (action: AggregatedContractAction): string => {
@@ -148,6 +161,13 @@ export function buildNarrationContract(input: NarrationContractInput): string {
   if (aggregated.length > 0) {
     lines.push('Resolved actions this turn (the ONLY actions you may narrate as happening):');
     for (const action of aggregated) {
+      if (action.result) {
+        const against = action.target ? ` against ${action.target}` : '';
+        lines.push(
+          `- ${KIND_LABEL[action.kind]} by ${action.actorSlugs[0]}${against}: ${action.result}.`,
+        );
+        continue;
+      }
       lines.push(
         `- ${KIND_LABEL[action.kind]} x${action.count} (${outcomeLabel(action)}) ` +
           `by ${action.actorSlugs.join(', ')}.`,
@@ -179,7 +199,7 @@ export function buildNarrationContract(input: NarrationContractInput): string {
   } else {
     lines.push('2. Do not hand the turn to anyone the Turn line above does not name.');
   }
-  if (aggregated.some((action) => action.hit === false || action.mixed)) {
+  if (aggregated.some((action) => !action.result && (action.hit === false || action.mixed))) {
     lines.push(
       '3. A MISS is a miss: describe the swing going wide, the spell fizzling or glancing ' +
         'off. Never use success language for a miss: no "swings true", "lands", "connects", ' +
@@ -214,6 +234,7 @@ export function buildNarrationContract(input: NarrationContractInput): string {
       actors: action.actorSlugs,
       hit: action.hit,
       mixed: action.mixed,
+      ...(action.result ? { target: action.target, result: action.result } : {}),
     })),
     sceneDescription: sceneDescription ?? null,
   };
