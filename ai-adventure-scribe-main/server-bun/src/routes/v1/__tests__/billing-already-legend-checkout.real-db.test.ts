@@ -43,7 +43,8 @@ class StripeMock {
     sessions: {
       create: async () => {
         calls.checkout += 1;
-        return { id: 'cs_test', url: 'https://stripe.test/checkout' };
+        const created = Math.floor(Date.now() / 1000);
+        return { id: 'cs_test', url: 'https://stripe.test/checkout', created };
       },
       list: async () => ({ data: [] }),
     },

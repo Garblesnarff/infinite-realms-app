@@ -1,14 +1,16 @@
 /**
  * #2312: random lives of a payer, against the real routes and a real database. Each life clicks,
  * pays, renews, fails, recovers, cancels, gets refunds and a dispute, and can end up with two
- * subscriptions. Events arrive late, twice, together and in any order, and calls to Stripe fail.
- * When every event is delivered, the users row must agree with what the Stripe account holds.
+ * subscriptions. Events arrive late, twice, together and in any order, clicks come at the same
+ * moment, and calls to Stripe fail. When every event is delivered, the users row must agree with
+ * what the Stripe account holds. At any time our code may cancel only a subscription that was
+ * refunded in full or lost in a dispute, and at most one Checkout page can be paid.
  *
  * A life is repeatable: BILLING_SEED=<seed> BILLING_LIVES=1. For a long run: BILLING_LIVES=5000.
  * Lives stop starting after TIME_BUDGET_MS, so a slow machine runs fewer of them.
  *
  * Not in the model, because one row cannot hold it: more than one dispute in a life. With two
- * subscriptions, a refund or a dispute of the one the row does not hold is ignored (see `verdict`).
+ * subscriptions, an open dispute of the one the row does not hold is ignored (see `verdict`).
  */
 import { afterAll, expect, mock, test } from 'bun:test';
 import postgres from 'postgres';
@@ -25,7 +27,7 @@ import {
 const PRICE_ID = 'price_test_legend';
 const WEBHOOK_SECRET = 'whsec_mocked';
 const FIRST_SEED = Number(process.env.BILLING_SEED ?? 2312);
-const LIVES = Number(process.env.BILLING_LIVES ?? 250);
+const LIVES = Number(process.env.BILLING_LIVES ?? 500);
 const TIME_BUDGET_MS = process.env.BILLING_LIVES ? 900_000 : 20_000;
 
 type Sub = { id: string; customer: string; status: string; refunded: boolean; dispute: string };
@@ -34,8 +36,11 @@ type Session = {
   id: string;
   url: string;
   created: number;
+  expiresAt: number;
   customer: string;
   status: string;
+  /** The person has the address of this page. */
+  isHandedOut: boolean;
   sub?: Sub;
 };
 type Event = { id: string; type: string; object: object };
@@ -52,6 +57,8 @@ function generator(seed: number): () => number {
 }
 
 const ON_THE_BOOKS = ['active', 'past_due'];
+/** What can happen at Stripe while our code waits for an answer. Named twice: more often. */
+const MEANWHILE = ['pay', 'fail', 'recover', 'cancel', 'dispute', 'dispute', 'settle'];
 
 /** One person and the Stripe account behind them. */
 class Life {
@@ -67,6 +74,10 @@ class Life {
   faults = 0;
   /** Something can happen at Stripe between its answer and our write. */
   changesUnderway = false;
+  /** A page from before this rule, or a subscription made by hand: the only ways to have two. */
+  hasOldPage = false;
+  /** What our code did and must not do. */
+  readonly wrongs: string[] = [];
 
   constructor(seed: number) {
     this.random = generator(seed);
@@ -95,6 +106,10 @@ class Life {
     this.charges.push(charge);
     return charge;
   }
+  /** Pages that the person can pay now. */
+  payable(): Session[] {
+    return this.sessions.filter((one) => one.status === 'open' && one.isHandedOut);
+  }
   end(sub: Sub): void {
     if (sub.status === 'canceled') return;
     sub.status = 'canceled';
@@ -104,7 +119,7 @@ class Life {
   /** The things that happen at Stripe. Each returns false when it cannot happen now. */
   readonly happenings: Record<string, () => boolean> = {
     pay: () => {
-      const session = this.pick(this.sessions.filter((one) => one.status === 'open'));
+      const session = this.pick(this.payable());
       if (!session) return false;
       session.status = 'complete';
       session.sub ??= this.newSub(session.customer);
@@ -121,7 +136,7 @@ class Life {
       return true;
     },
     decline: () => {
-      const session = this.pick(this.sessions.filter((one) => one.status === 'open' && !one.sub));
+      const session = this.pick(this.payable().filter((one) => !one.sub));
       if (!session) return false;
       session.sub = this.newSub(session.customer);
       this.emit('invoice.payment_failed', { id: `in_${session.sub.id}` });
@@ -181,28 +196,74 @@ class Life {
       this.emit('charge.dispute.closed', this.dispute);
       return true;
     },
-    /** An open Checkout page is not handed back after 30 minutes, but it can still be paid. */
+    /** Checkout pages get older. One with an end closes; an old one stays open for a day. */
     wait: () => {
-      for (const session of this.sessions) session.created -= 31 * 60;
+      // After 30.5 minutes a page is too old to hand back, and it can still be paid.
+      const minutes = this.pick([20, 30.5, 45]) ?? 45;
+      for (const session of this.sessions) {
+        session.created -= minutes * 60;
+        session.expiresAt -= minutes * 60;
+        if (session.expiresAt <= Date.now() / 1000) this.close(session);
+      }
       return this.sessions.length > 0;
     },
+    oldPage: () => {
+      const customer = this.sessions[0]?.customer;
+      if (!customer) return false;
+      this.hasOldPage = true;
+      this.addPage(customer, Math.floor(Date.now() / 1000) + 24 * 3600).isHandedOut = true;
+      return true;
+    },
   };
+  addPage(customer: string, expiresAt: number): Session {
+    const id = `cs_${testId('l')}`;
+    const created = Math.floor(Date.now() / 1000);
+    const url = `https://stripe.test/${id}`;
+    const page = { id, url, created, expiresAt, customer, status: 'open', isHandedOut: false };
+    this.sessions.push(page);
+    return page;
+  }
+  /** The first payment of a closed page can no longer be made. */
+  close(session: Session): void {
+    if (session.status !== 'open') return;
+    session.status = 'expired';
+    if (session.sub) session.sub.status = 'incomplete_expired';
+  }
   private newSub(customer: string): Sub {
     const id = `sub_${testId('l')}`;
     const sub: Sub = { id, customer, status: 'incomplete', refunded: false, dispute: '' };
     this.subs.push(sub);
     return sub;
   }
-  happen(name: string): void {
-    if (this.happenings[name]?.()) this.trace.push(name);
+  happen(name: string): boolean {
+    const isDone = this.happenings[name]?.() ?? false;
+    if (isDone) this.trace.push(name);
+    return isDone;
+  }
+  /** One of the things that can happen now, or nothing. */
+  happenAny(names: string[]): void {
+    const left = [...names];
+    while (left.length > 0) {
+      if (this.happen(left.splice(Math.floor(this.random() * left.length), 1)[0])) return;
+    }
   }
 
   /** One call to Stripe: it can fail before it does anything, or after, with the answer lost. */
-  async call<T>(work: () => T): Promise<T> {
+  async call<T>(work: () => T, meanwhile = MEANWHILE, odds = 0.3): Promise<T> {
     if (this.chance(this.faults / 2)) throw new Error('Stripe is not reachable');
     const answer = structuredClone(work());
-    if (this.changesUnderway && this.chance(0.15)) {
-      this.happen(this.pick(['pay', 'fail', 'recover', 'cancel']) ?? '');
+    if (this.changesUnderway && this.chance(odds)) {
+      const waiting = this.events.length;
+      this.happenAny(meanwhile);
+      // Its event can be done before our code has the answer to this call.
+      if (this.events.length > waiting && this.chance(0.8)) {
+        const [event] = this.events.splice(-1);
+        this.changesUnderway = false;
+        const status = await deliver(event);
+        this.trace.push(`(meanwhile ${event.type}=${status})`);
+        if (status !== 200) this.events.push(event);
+        this.changesUnderway = true;
+      }
     }
     await Bun.sleep(this.chance(0.3) ? 1 : 0);
     if (this.chance(this.faults / 2)) throw new Error('The answer of Stripe was lost');
@@ -241,19 +302,20 @@ class StripeMock {
             .filter((one) => one.customer === params.customer && one.status === 'open')
             .map(({ id, url, created, status }) => ({ id, url, created, status })),
         })),
-      create: (params: { customer: string }) =>
+      retrieve: (id: string) =>
+        life.call(() => ({ id, status: found(life.sessions.find((one) => one.id === id)).status })),
+      expire: (id: string) =>
         life.call(() => {
-          const id = `cs_${testId('l')}`;
-          const created = Math.floor(Date.now() / 1000);
-          const { customer } = params;
-          life.sessions.push({
-            id,
-            url: `https://stripe.test/${id}`,
-            created,
-            customer,
-            status: 'open',
-          });
-          return { id, url: `https://stripe.test/${id}` };
+          const session = found(life.sessions.find((one) => one.id === id));
+          if (session.status !== 'open') throw new Error('Only an open page can be closed');
+          life.close(session);
+          return { id };
+        }),
+      create: (params: { customer: string; expires_at?: number }) =>
+        life.call(() => {
+          const aDay = Math.floor(Date.now() / 1000) + 24 * 3600;
+          const { id, url, created } = life.addPage(params.customer, params.expires_at ?? aDay);
+          return { id, url, created };
         }),
     },
   };
@@ -267,8 +329,10 @@ class StripeMock {
       })),
     cancel: (id: string) =>
       life.call(() => {
-        if (subById(id).status === 'canceled') throw new Error('Already canceled');
-        life.end(subById(id));
+        const sub = subById(id);
+        if (!sub.refunded && sub.dispute !== 'lost') life.wrongs.push(`canceled ${id}`);
+        if (sub.status === 'canceled') throw new Error('Already canceled');
+        life.end(sub);
         return wire(subById(id));
       }),
   };
@@ -286,7 +350,8 @@ class StripeMock {
         return charge;
       }),
   };
-  disputes = { retrieve: () => life.call(() => found(life.dispute)) };
+  // A dispute that closes right here is the rare and dangerous case, so it happens often.
+  disputes = { retrieve: () => life.call(() => found(life.dispute), ['settle'], 0.8) };
 }
 
 type Log = Record<'info' | 'warn' | 'error' | 'debug', () => void> & { child: () => Log };
@@ -342,6 +407,7 @@ async function readRow(): Promise<Row> {
   return { ...found(rows[0]) };
 }
 
+/** One click on "Upgrade". The person then has the page that the answer names. */
 async function click(): Promise<number> {
   const response = await pipeline.handle(
     new Request('http://localhost/v1/billing/create-checkout-session', {
@@ -350,7 +416,26 @@ async function click(): Promise<number> {
       body: JSON.stringify({ priceId: PRICE_ID }),
     }),
   );
+  if (response.status === 200) {
+    const { id } = await response.json();
+    found(life.sessions.find((one) => one.id === id)).isHandedOut = true;
+  }
   return response.status;
+}
+
+/** One click, or three at the same moment. A page can be paid while the server works. */
+async function clickSome(isBusy = life.chance(0.3)): Promise<void> {
+  const pages = life.sessions.length;
+  const paying = life.live();
+  life.changesUnderway = isBusy;
+  const clicks = life.chance(0.3) ? [click(), click(), click()] : [click()];
+  const statuses = await Promise.all(clicks);
+  life.trace.push(`click=${statuses.join('+')}`);
+  // Who gets a page can pay that one and no other.
+  if (statuses.includes(200)) expect(life.payable().length).toBeLessThan(2);
+  life.changesUnderway = false;
+  // No new Checkout page for a person who had a subscription before the click and still has it.
+  if (paying.some((sub) => life.live().includes(sub))) expect(life.sessions).toHaveLength(pages);
 }
 
 async function deliver(event: Event): Promise<number> {
@@ -381,7 +466,8 @@ async function deliverSome(count: number): Promise<void> {
     batch.push(...life.events.splice(Math.floor(life.random() * life.events.length), 1));
   }
   const twice = batch.filter(() => life.chance(0.15));
-  const before = batch.length === 1 && twice.length === 0 ? await readRow() : undefined;
+  const isAlone = batch.length === 1 && twice.length === 0 && !life.changesUnderway;
+  const before = isAlone ? await readRow() : undefined;
   const statuses = await Promise.all([...batch, ...twice].map(deliver));
   life.trace.push(
     `deliver ${batch.map((event, at) => `${event.type}=${statuses[at]}`).join(' + ')}`,
@@ -398,11 +484,12 @@ function verdict(): { plans: string[]; strict: boolean } {
     .live()
     .filter((sub) => sub.refunded || ['open', 'lost'].includes(sub.dispute));
   if (spoiled.length === 0) return { plans: ['pro'], strict: true };
-  // With two subscriptions the spoiled one can be the one the row does not hold: it is ignored.
-  if (life.hadTwo) return { plans: ['free', 'pro'], strict: false };
-  // Refunded or lost: it must be over at Stripe. Open: it goes on, without Legend.
+  // Refunded or lost: it must be over at Stripe, the one that the row holds and an extra one.
   if (spoiled.some((sub) => sub.refunded || sub.dispute === 'lost'))
     return { plans: [], strict: true };
+  // With two subscriptions the disputed one can be the one the row does not hold: it is ignored.
+  if (life.hadTwo) return { plans: ['free', 'pro'], strict: false };
+  // An open dispute: it goes on, without Legend.
   return { plans: ['free'], strict: true };
 }
 
@@ -411,29 +498,48 @@ const STEPS = [
   ...['cancel', 'refund', 'dispute', 'settle', 'wait', 'deliver', 'deliver', 'deliver', 'deliver'],
 ];
 
+/** Rare turns, so that a short run meets each of them. "busy": Stripe changes while our code works. */
+const OPENINGS = [
+  // A second page from before this rule, and both are paid.
+  ['click', 'oldPage', 'pay', 'pay'],
+  ['click', 'oldPage', 'pay', 'pay', 'deliver', 'deliver', 'deliver', 'refund'],
+  // A page that is too old to hand back.
+  ['click', 'wait', 'click'],
+  // A dispute that moves on while its first event, or a click, is processed.
+  ['click', 'pay', 'deliver', 'deliver', 'dispute', 'busyDeliver', 'busyDeliver'],
+  ['click', 'pay', 'busyClick', 'busyClick'],
+];
+
 async function live(seed: number): Promise<{ strict: boolean }> {
   life = new Life(seed);
   await sql`
     INSERT INTO users (id, email, plan) VALUES (${life.userId}, ${`${life.userId}@fixture.test`}, 'free')
   `;
   const { faults } = life;
-  // One life in four starts with two Checkout pages that are both paid.
-  const names = life.chance(0.25) ? ['click', 'wait', 'click', 'pay', 'pay'] : [];
-  const steps = names.length + 8 + Math.floor(life.random() * 18);
+  const names = life.chance(0.6) ? [...(life.pick(OPENINGS) ?? [])] : [];
+  // Half of the lives with such a start end there: later turns can hide a wrong row.
+  const more = names.length > 0 && life.chance(0.5) ? 0 : 8 + Math.floor(life.random() * 18);
+  const steps = names.length + more;
   while (names.length < steps) names.push(life.pick(STEPS) ?? 'click');
   for (const name of names) {
     if (name === 'click') {
-      const pages = life.sessions.length;
-      const isPaying = life.live().length > 0;
-      life.trace.push(`click=${await click()}`);
-      // Never a new Checkout page for a person who already has a subscription.
-      if (isPaying) expect(life.sessions).toHaveLength(pages);
-    } else if (name === 'deliver') {
-      life.changesUnderway = life.chance(0.3);
+      await clickSome();
+    } else if (name === 'busyClick') {
+      await clickSome(true);
+    } else if (name === 'deliver' || name === 'busyDeliver') {
+      life.changesUnderway = name === 'busyDeliver' || life.chance(0.3);
       await deliverSome(life.chance(0.3) ? 3 : 1);
       life.changesUnderway = false;
     } else {
       life.happen(name);
+    }
+    expect(life.wrongs).toEqual([]);
+    if (!life.hasOldPage) {
+      expect(life.payable().length).toBeLessThan(2);
+      const tooOld = Date.now() / 1000 - 31 * 60 - 5;
+      expect(life.sessions.filter((one) => one.status === 'open' && one.created < tooOld)).toEqual(
+        [],
+      );
     }
   }
 
@@ -443,6 +549,9 @@ async function live(seed: number): Promise<{ strict: boolean }> {
     await deliverSome(life.chance(0.3) ? 3 : 1);
   }
 
+  expect(life.wrongs).toEqual([]);
+  // Two subscriptions come only from a page that is older than this rule.
+  if (!life.hasOldPage) expect(life.hadTwo).toBe(false);
   const row = await readRow();
   const { plans, strict } = verdict();
   expect(plans).toContain(row.plan);

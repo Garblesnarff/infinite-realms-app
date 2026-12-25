@@ -134,7 +134,8 @@ class StripeMock {
     retrieve: async (id: string) => ({
       id,
       object: 'subscription',
-      status: subscriptionStatus,
+      // The earlier subscription is over.
+      status: id === 'sub_old' ? 'canceled' : subscriptionStatus,
       items: { data: [{ price: { id: subscriptionPriceId } }] },
     }),
   };
@@ -567,7 +568,7 @@ describe('billing webhook API boundary', () => {
       expect(canceledSubscriptions).toEqual([]);
       expect(userUpdates()[0]).toContain("plan = 'free'");
       expect(userUpdates()[0]).not.toContain('stripe_subscription_id = NULL');
-      expect(lastUpdateValues()).toEqual(['sub_1', 'user_1', 'sub_1']);
+      expect(lastUpdateValues()).toEqual(['sub_1', 'user_1', '7']);
       expect(UserPlanCache.get('user_1')).toBeNull();
     });
 

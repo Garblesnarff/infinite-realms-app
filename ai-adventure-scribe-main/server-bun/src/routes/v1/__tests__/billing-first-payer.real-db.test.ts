@@ -28,7 +28,14 @@ type Sub = {
   cancel_at?: number | null;
   latest_invoice?: { payment_intent: { status: string } | null } | null;
 };
-type Session = { id: string; url: string; created: number; customer: string; status: string };
+type Session = {
+  id: string;
+  url: string;
+  created: number;
+  customer: string;
+  status: string;
+  expiresAt?: number;
+};
 
 /** What Stripe holds right now. Tests change it; the routes read it through the stub. */
 const stripeAccount = {
@@ -43,6 +50,12 @@ const stripeAccount = {
   down: false,
   /** Runs inside every subscription read, before the answer. */
   onSubscriptionRead: async (): Promise<void> => {},
+  /** Runs before a Checkout page is made. */
+  onPageMade: async (): Promise<void> => {},
+  /** Runs after a dispute was read, before the answer. */
+  onDisputeRead: async (): Promise<void> => {},
+  /** Runs after the subscriptions were listed, before the answer. */
+  onList: async (): Promise<void> => {},
 };
 const answer = async <T>(value: T): Promise<T> => {
   if (stripeAccount.down) throw new Error('Stripe is not reachable');
@@ -74,7 +87,16 @@ class StripeMock {
             (s) => s.customer === params.customer && s.status === params.status,
           ),
         }),
-      create: async (params: { customer: string }) => {
+      retrieve: async (id: string) => answer(stripeAccount.sessions.find((s) => s.id === id)),
+      // Like Stripe: only an open page can be closed.
+      expire: async (id: string) => {
+        const session = stripeAccount.sessions.find((s) => s.id === id);
+        if (session?.status !== 'open') throw new Error('The page is not open');
+        session.status = 'expired';
+        return answer(session);
+      },
+      create: async (params: { customer: string; expires_at?: number }) => {
+        await stripeAccount.onPageMade();
         const id = `cs_${testId('session')}`;
         const session: Session = {
           id,
@@ -82,6 +104,7 @@ class StripeMock {
           created: Math.floor(Date.now() / 1000),
           customer: params.customer,
           status: 'open',
+          expiresAt: params.expires_at,
         };
         stripeAccount.sessions.push(session);
         return answer(session);
@@ -101,16 +124,23 @@ class StripeMock {
       return answer(sub);
     },
     // Like Stripe with no status filter: everything that is not canceled.
-    list: async (params: { customer: string }) =>
-      answer({
-        data: [...stripeAccount.subscriptions.values()].filter(
-          (s) => s.customer === params.customer && s.status !== 'canceled',
-        ),
-      }),
+    list: async (params: { customer: string }) => {
+      const data = [...stripeAccount.subscriptions.values()]
+        .filter((s) => s.customer === params.customer && s.status !== 'canceled')
+        .map((s) => structuredClone(s));
+      await stripeAccount.onList();
+      return answer({ data });
+    },
   };
   invoices = { retrieve: async (id: string) => answer(stripeAccount.invoices.get(id)) };
   charges = { retrieve: async (id: string) => answer(stripeAccount.charges.get(id)) };
-  disputes = { retrieve: async (id: string) => answer(stripeAccount.disputes.get(id)) };
+  disputes = {
+    retrieve: async (id: string) => {
+      const found = structuredClone(stripeAccount.disputes.get(id));
+      await stripeAccount.onDisputeRead();
+      return answer(found);
+    },
+  };
   billingPortal = {
     sessions: { create: async () => answer({ url: 'https://stripe.test/portal' }) },
   };
@@ -270,6 +300,9 @@ describeWithDb('billing before the first stranger pays (#2312)', () => {
     stripeAccount.sessions.length = 0;
     stripeAccount.down = false;
     stripeAccount.onSubscriptionRead = async () => {};
+    stripeAccount.onPageMade = async () => {};
+    stripeAccount.onDisputeRead = async () => {};
+    stripeAccount.onList = async () => {};
   });
 
   afterAll(async () => {
@@ -746,5 +779,237 @@ describeWithDb('billing before the first stranger pays (#2312)', () => {
 
     expect(alarms()).toEqual(['STRIPE_PAID_CUSTOMER_UNRESOLVED']);
     expect(JSON.stringify(logs)).not.toContain('who@fixture.test');
+  });
+
+  test('leftover 1: a refund of an extra subscription ends that one and leaves the row', async () => {
+    const { id, cus } = await addUser();
+    const held = subscribe(cus, 'active');
+    const extra = subscribe(cus, 'active');
+    await deliver('checkout.session.completed', paidSession(id, held));
+    const legend = { plan: 'pro', cus, sub: held.id, status: 'active' };
+
+    // A part of the money ends nothing.
+    await deliver('charge.refunded', chargeOf(extra, false));
+    expect(stripeAccount.subscriptions.get(extra.id)?.status).toBe('active');
+
+    expect((await deliver('charge.refunded', chargeOf(extra, true))).status).toBe(200);
+    expect(stripeAccount.subscriptions.get(extra.id)?.status).toBe('canceled');
+    expect(stripeAccount.subscriptions.get(held.id)?.status).toBe('active');
+    expect(await row(id)).toEqual(legend);
+    await deliver('customer.subscription.deleted', extra);
+    expect(await row(id)).toEqual(legend);
+  });
+
+  test('leftover 2: a Checkout page closes after 31 minutes, and a new one closes the old', async () => {
+    const { id } = await addUser();
+    await upgrade(id);
+    const [first] = stripeAccount.sessions;
+    expect(Math.abs((first.expiresAt ?? 0) - first.created - 31 * 60)).toBeLessThanOrEqual(2);
+    // Made before this change: open for a day.
+    first.created -= 45 * 60;
+
+    const { body } = await upgrade(id);
+
+    expect(body.id).toBe(stripeAccount.sessions[1].id);
+    expect(stripeAccount.sessions.map((session) => session.status)).toEqual(['expired', 'open']);
+  });
+
+  test('leftover 2: clicks at the same moment leave one page that can be paid', async () => {
+    const { id } = await addUser();
+    // Every click has found no page before the first one is made.
+    let clicks = 0;
+    let release = (): void => {};
+    const allAreHere = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    stripeAccount.onPageMade = () => {
+      clicks += 1;
+      if (clicks === 3) release();
+      return allAreHere;
+    };
+
+    const replies = await Promise.all([upgrade(id), upgrade(id), upgrade(id)]);
+
+    expect(stripeAccount.sessions).toHaveLength(3);
+    const open = stripeAccount.sessions.filter((session) => session.status === 'open');
+    expect(open).toHaveLength(1);
+    const handedOut = new Set(
+      replies.filter(({ status }) => status === 200).map(({ body }) => body.id),
+    );
+    expect([...handedOut]).toEqual([open[0].id]);
+  });
+
+  test('leftover 2: a page that is paid while a new one is made: no second page', async () => {
+    const { id, cus } = await addUser();
+    await upgrade(id);
+    const [first] = stripeAccount.sessions;
+    first.created -= 45 * 60;
+    let isPaid = false;
+    stripeAccount.onList = async () => {
+      if (isPaid) return;
+      isPaid = true;
+      first.status = 'complete';
+      subscribe(cus, 'active');
+    };
+
+    expect((await upgrade(id)).status).toBe(500);
+    expect(stripeAccount.sessions).toHaveLength(1);
+    expect((await upgrade(id)).body.code).toBe('ALREADY_LEGEND');
+    expect((await row(id)).plan).toBe('pro');
+  });
+
+  test('leftover 3: a dispute that is won while its first event is processed gives Legend', async () => {
+    const { id, cus } = await addUser();
+    const sub = subscribe(cus, 'active');
+    await deliver('checkout.session.completed', paidSession(id, sub));
+    const dispute = { id: `dp_${testId('d')}`, status: 'needs_response', charge: '' };
+    dispute.charge = chargeOf(sub, false).id;
+    stripeAccount.disputes.set(dispute.id, dispute);
+    const opened = structuredClone(dispute);
+    let isWon = false;
+    stripeAccount.onDisputeRead = async () => {
+      if (isWon) return;
+      isWon = true;
+      dispute.status = 'won';
+      expect((await deliver('charge.dispute.closed', dispute)).status).toBe(200);
+    };
+
+    expect((await deliver('charge.dispute.created', opened)).status).toBe(200);
+
+    expect(isWon).toBe(true);
+    expect(await row(id)).toEqual({ plan: 'pro', cus, sub: sub.id, status: 'active' });
+  });
+
+  test('leftover 3: the repair of a click does not write over an open dispute', async () => {
+    const { id, cus } = await addUser();
+    const sub = subscribe(cus, 'active');
+    const dispute = { id: `dp_${testId('d')}`, status: 'needs_response', charge: '' };
+    dispute.charge = chargeOf(sub, false).id;
+    stripeAccount.disputes.set(dispute.id, dispute);
+    // The dispute reaches the row between the first read of the click and its repair.
+    let isOpened = false;
+    stripeAccount.onList = async () => {
+      if (isOpened) return;
+      isOpened = true;
+      await deliver('charge.dispute.created', dispute);
+    };
+
+    expect((await upgrade(id)).status).toBe(409);
+
+    expect(isOpened).toBe(true);
+    expect(await row(id)).toEqual({ plan: 'free', cus, sub: sub.id, status: 'disputed' });
+  });
+
+  test('review: a lost dispute of an extra subscription ends that one and leaves the row', async () => {
+    const { id, cus } = await addUser();
+    const held = subscribe(cus, 'active');
+    const extra = subscribe(cus, 'active');
+    await deliver('checkout.session.completed', paidSession(id, held));
+    const legend = { plan: 'pro', cus, sub: held.id, status: 'active' };
+    const dispute = { id: `dp_${testId('d')}`, charge: chargeOf(extra, false).id };
+
+    await deliver('charge.dispute.closed', { ...dispute, status: 'won' });
+    expect(stripeAccount.subscriptions.get(extra.id)?.status).toBe('active');
+
+    expect((await deliver('charge.dispute.closed', { ...dispute, status: 'lost' })).status).toBe(
+      200,
+    );
+    expect(stripeAccount.subscriptions.get(extra.id)?.status).toBe('canceled');
+    expect(stripeAccount.subscriptions.get(held.id)?.status).toBe('active');
+    expect(await row(id)).toEqual(legend);
+  });
+
+  test('review: of two fresh pages the click gives back the oldest, and that one stays open', async () => {
+    const { id, cus } = await addUser();
+    const now = Math.floor(Date.now() / 1000);
+    const page = (name: string, minutes: number): Session => ({
+      id: name,
+      url: `https://stripe.test/${name}`,
+      created: now - minutes * 60,
+      customer: cus,
+      status: 'open',
+    });
+    stripeAccount.sessions.push(page('cs_newer', 5), page('cs_older', 10), page('cs_newest', 1));
+
+    expect((await upgrade(id)).body.id).toBe('cs_older');
+
+    const open = stripeAccount.sessions.filter((session) => session.status === 'open');
+    expect(open.map((session) => session.id)).toEqual(['cs_older']);
+  });
+
+  test('review: a click that finds a paid subscription closes the pages that are still open', async () => {
+    const { id, cus } = await addUser();
+    await upgrade(id);
+    // Paid somewhere else, and the webhook is late.
+    subscribe(cus, 'active');
+
+    expect((await upgrade(id)).body.code).toBe('ALREADY_LEGEND');
+
+    expect(stripeAccount.sessions.map((session) => session.status)).toEqual(['expired']);
+  });
+
+  test('review: a dispute that is won before its first event is written gives Legend', async () => {
+    // The row holds nothing yet, so both events ask Stripe for the subscription after the row.
+    const { id, cus } = await addUser();
+    const sub = subscribe(cus, 'active');
+    const dispute = { id: `dp_${testId('d')}`, status: 'needs_response', charge: '' };
+    dispute.charge = chargeOf(sub, false).id;
+    stripeAccount.disputes.set(dispute.id, dispute);
+    let goOn = (): void => {};
+    const held = new Promise<void>((resolve) => {
+      goOn = resolve;
+    });
+    let isRead = (): void => {};
+    const wasRead = new Promise<void>((resolve) => {
+      isRead = resolve;
+    });
+    stripeAccount.onDisputeRead = () => {
+      isRead();
+      return held;
+    };
+    const first = deliver('charge.dispute.created', structuredClone(dispute));
+    await wasRead;
+
+    // The last event has read the row; now the first one writes "disputed".
+    dispute.status = 'won';
+    stripeAccount.onSubscriptionRead = async () => {
+      stripeAccount.onSubscriptionRead = async () => {};
+      goOn();
+      await first;
+      expect((await row(id)).status).toBe('disputed');
+    };
+    expect((await deliver('charge.dispute.closed', dispute)).status).toBe(200);
+
+    expect(await row(id)).toEqual({ plan: 'pro', cus, sub: sub.id, status: 'active' });
+  });
+
+  test('review: a refund does not write over another payment that lands in between', async () => {
+    const { id, cus } = await addUser();
+    const refunded = subscribe(cus, 'active');
+    stripeAccount.onSubscriptionRead = async () => {
+      stripeAccount.onSubscriptionRead = async () => {};
+      await deliver('checkout.session.completed', paidSession(id, paid));
+    };
+    const paid = subscribe(cus, 'active');
+
+    expect((await deliver('charge.refunded', chargeOf(refunded, true))).status).toBe(200);
+
+    expect(stripeAccount.subscriptions.get(refunded.id)?.status).toBe('canceled');
+    expect(await row(id)).toEqual({ plan: 'pro', cus, sub: paid.id, status: 'active' });
+  });
+
+  test('review: a won dispute does not write over the end of the subscription', async () => {
+    const sub = subscribe('', 'active');
+    const { id, cus } = await addUser({ sub: sub.id, status: 'disputed' });
+    subscribe(cus, 'active', { id: sub.id });
+    const charge = chargeOf({ ...sub, customer: cus }, false).id;
+    stripeAccount.onSubscriptionRead = async () => {
+      stripeAccount.onSubscriptionRead = async () => {};
+      await deliver('customer.subscription.deleted', subscribe(cus, 'canceled', { id: sub.id }));
+    };
+
+    await deliver('charge.dispute.closed', { id: `dp_${testId('d')}`, status: 'won', charge });
+
+    expect(await row(id)).toEqual({ plan: 'free', cus, sub: null, status: 'canceled' });
   });
 });

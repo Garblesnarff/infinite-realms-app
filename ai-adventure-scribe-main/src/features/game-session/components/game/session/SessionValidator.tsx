@@ -1,9 +1,5 @@
 import { useToast } from '@/hooks/use-toast';
 import logger from '@/lib/logger';
-import {
-  TokenRefreshTransientError,
-  TokenRefreshTransportError,
-} from '@/services/auth/TokenService';
 import { userDataApi } from '@/services/user-data-api';
 
 interface SessionValidatorProps {
@@ -17,8 +13,8 @@ interface SessionValidatorProps {
  * @param sessionId - Current session ID
  * @param campaignId - Current campaign ID
  * @param characterId - Current character ID
- * @returns Boolean indicating if session is valid. Rejects when the sign-in could not be
- *   refreshed, so the send fails: the composer keeps the text and offers Retry (#1113).
+ * @returns Whether the send has a session to go to. Rejects when the session could not be read, so
+ *   the send fails: the composer keeps the text and offers Retry (#1113, #2320).
  */
 export const useSessionValidator = ({
   sessionId,
@@ -46,31 +42,14 @@ export const useSessionValidator = ({
         throw new Error('Session mismatch');
     } catch (error) {
       logger.error('Session validation failed:', { error });
-      const status = (error as { status?: unknown } | null)?.status;
-      // #1113: the refresh endpoint failed without an auth verdict, so the
-      // stored session is intact and the player can simply try again.
-      if (
-        error instanceof TokenRefreshTransientError ||
-        error instanceof TokenRefreshTransportError
-      ) {
-        // Returning false would end the send as a success and clear the typed text.
-        // isNetworkError() reads this shape as a lost connection, so the send handler shows its
-        // connection message and Retry. No toast here: on a phone, a second one covers both.
-        throw new TypeError('Network error while refreshing the sign-in', { cause: error });
-      } else if (status === 404 || status === 403) {
-        toast({
-          title: 'Session Error',
-          description: 'Invalid game session. Please try starting a new game.',
-          variant: 'destructive',
-        });
-      } else if (status !== 401) {
-        toast({
-          title: 'Session Error',
-          description: 'Unable to verify this game session. Please try again.',
-          variant: 'destructive',
-        });
-      }
-      return false;
+      // An expired sign-in has its own words in the send handler.
+      if ((error as { status?: unknown } | null)?.status === 401) throw error;
+      // #2320: every other failure of this read says nothing about the player's words, a 404
+      // included (the server answers 404 when its own read fails). Returning false would end the
+      // send as a success and clear the typed text. isNetworkError() reads this shape as a lost
+      // connection, so the send handler keeps the text and shows its message and Retry. No toast
+      // here: on a phone, a second one covers both (#1113).
+      throw new TypeError('Network error while reading the game session', { cause: error });
     }
 
     return true;

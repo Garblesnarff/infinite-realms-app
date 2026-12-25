@@ -54,6 +54,10 @@ class StripeMock {
         calls.list += 1;
         return { data: openSessions.filter((session) => session.customer === params.customer) };
       },
+      expire: async (id: string) => {
+        const session = openSessions.find((one) => one.id === id);
+        if (session) session.status = 'expired';
+      },
       create: async (params: { customer: string }) => {
         calls.checkout += 1;
         const session: OpenSession = {
@@ -203,7 +207,8 @@ describeWithDb('a second Checkout is refused or reused (#1836)', () => {
       code: 'PAYMENT_PAST_DUE',
     });
     expect(calls.checkout).toBe(0);
-    expect(calls.list).toBe(0);
+    // The open pages are read before the subscriptions are.
+    expect(calls.list).toBe(1);
     expect(calls.customer).toBe(0);
   });
 
@@ -212,7 +217,8 @@ describeWithDb('a second Checkout is refused or reused (#1836)', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ id: 'cs_1', url: 'https://stripe.test/cs_1' });
     expect(calls.checkout).toBe(1);
-    expect(calls.list).toBe(1);
+    // Before the new page, and again after it.
+    expect(calls.list).toBe(2);
   });
 
   test('a refunded subscription can start Checkout', async () => {
@@ -230,7 +236,7 @@ describeWithDb('a second Checkout is refused or reused (#1836)', () => {
     expect(second.status).toBe(200);
     expect(await second.json()).toEqual({ id: 'cs_1', url: 'https://stripe.test/cs_1' });
     expect(calls.checkout).toBe(1);
-    expect(calls.list).toBe(2);
+    expect(calls.list).toBe(3);
     expect(calls.customer).toBe(0);
   });
 
