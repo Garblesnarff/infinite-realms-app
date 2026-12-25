@@ -190,8 +190,17 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
           )}
 
           {/* Roll details: purpose, formula, breakdown, advantage */}
-          <div data-testid="roll-details" className="space-y-2">
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <div
+            data-testid="roll-details"
+            // The embedded prompt puts the modifiers beside the formula where the card is wide.
+            className={embedded ? 'flex flex-wrap items-center gap-x-4 gap-y-2' : 'space-y-2'}
+          >
+            <div
+              className={cn(
+                'flex flex-wrap items-baseline gap-x-3 gap-y-1',
+                embedded && 'min-w-[10rem] flex-1',
+              )}
+            >
               {/* #1973: in the narrow Table tray the label takes its own row; beside the formula it
                   wrapped one word a line and pushed the card past the column's bottom edge. */}
               <p
@@ -293,7 +302,7 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
 
             {/* Advantage/Disadvantage Controls */}
             {request.type !== 'damage' && isSingleD20Formula(request.formula) && (
-              <div className={cn(beforeRollOnly)}>
+              <div className={cn(beforeRollOnly, embedded && 'max-w-full [&>div]:mt-0')}>
                 <DiceRollModifierControls
                   hasAdvantage={hasAdvantage}
                   hasDisadvantage={hasDisadvantage}
