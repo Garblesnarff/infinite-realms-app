@@ -3346,6 +3346,7 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
           if (p.id === actor.id) return true;
           if (p.participantType !== 'player' || !p.characterId || p.isActive === false)
             return false;
+          if (vitalStateOf(participant as unknown as VitalsInput) === 'dead') return false;
           const entity = lohEntities.find((candidate) => candidate.id === p.id);
           return Boolean(actorEntity && entity && getDistance(actorEntity, entity) <= 5);
         });
