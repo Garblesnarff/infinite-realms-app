@@ -31,6 +31,7 @@ const AccountPage: React.FC = () => {
     handleUpgrade,
     handleManageSubscription,
     legendReturnUnresolved,
+    legendReturnWaiting,
   } = useAccountBilling(userPlan, refreshUserPlan);
 
   const isPro = planHasPaidFeatures(userPlan);
@@ -85,6 +86,7 @@ const AccountPage: React.FC = () => {
             isTester={isTester}
             subscription={subscription}
             loading={loading}
+            waitingForLegend={legendReturnWaiting}
             upgradePriceLabel={ACCOUNT_UPGRADE_PRICE.label}
             onUpgrade={handleUpgrade}
             onManageSubscription={handleManageSubscription}

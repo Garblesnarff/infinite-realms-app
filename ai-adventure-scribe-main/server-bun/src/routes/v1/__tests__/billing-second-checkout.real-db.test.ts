@@ -24,15 +24,27 @@ type OpenSession = {
   status: string;
 };
 
+const pastDueSubscription = {
+  id: 'sub_past_due',
+  status: 'past_due',
+  items: { data: [{ price: { id: PRICE_ID } }] },
+};
+
 const calls = { checkout: 0, customer: 0, list: 0 };
 const openSessions: OpenSession[] = [];
 
 class StripeMock {
   customers = {
+    retrieve: async (id: string) => ({ id }),
     create: async () => {
       calls.customer += 1;
       return { id: 'cus_new' };
     },
+  };
+  subscriptions = {
+    list: async (params: { customer: string }) => ({
+      data: params.customer === `cus_${ids['past-due']}` ? [pastDueSubscription] : [],
+    }),
   };
   checkout = {
     sessions: {
@@ -183,7 +195,7 @@ describeWithDb('a second Checkout is refused or reused (#1836)', () => {
     openSessions.splice(0, openSessions.length);
   });
 
-  test('a past_due subscription gets 409 and Stripe is not called', async () => {
+  test('a past_due subscription gets 409 and no Checkout is asked for', async () => {
     const res = await pipeline.handle(checkoutRequest('past-due'));
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({

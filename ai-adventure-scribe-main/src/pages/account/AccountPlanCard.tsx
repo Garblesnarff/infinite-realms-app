@@ -13,16 +13,82 @@ interface AccountPlanCardProps {
   isTester?: boolean;
   subscription: SubscriptionStatus | null;
   loading: boolean;
+  /** Back from Stripe with ?success=true, and the plan is not paid yet (#2312). */
+  waitingForLegend?: boolean;
   upgradePriceLabel: string;
   onUpgrade: () => void;
   onManageSubscription: () => void;
 }
+
+const ACTION_BUTTON_CLASS =
+  'px-8 py-6 text-lg font-bold max-[699px]:h-auto max-[699px]:min-h-12 max-[699px]:max-w-full max-[699px]:whitespace-normal max-[699px]:px-4 max-[699px]:py-3 bg-infinite-gold hover:bg-infinite-purple text-infinite-dark shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 transition-all';
+
+/** With one of these the server starts a new Checkout; any other subscription blocks it (#2312). */
+const ENDED_STATUSES = ['canceled', 'refunded', 'incomplete_expired'];
+
+const longDate = (iso: string): string =>
+  new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+
+/** The one action of an account without Legend: pay, wait for the payment, or repair it. */
+const FreePlanAction: React.FC<
+  Pick<
+    AccountPlanCardProps,
+    | 'subscription'
+    | 'loading'
+    | 'waitingForLegend'
+    | 'upgradePriceLabel'
+    | 'onUpgrade'
+    | 'onManageSubscription'
+  >
+> = ({
+  subscription,
+  loading,
+  waitingForLegend,
+  upgradePriceLabel,
+  onUpgrade,
+  onManageSubscription,
+}) => {
+  const cardFailed = subscription?.status === 'past_due' || subscription?.status === 'unpaid';
+  if (waitingForLegend && !cardFailed) {
+    return (
+      <p className="pt-4 text-center">
+        Payment received. Legend starts in a minute. This page updates by itself.
+      </p>
+    );
+  }
+  if (subscription?.subscriptionId && !ENDED_STATUSES.includes(subscription.status)) {
+    return (
+      <div className="flex flex-col items-center gap-3 pt-4 text-center">
+        {cardFailed && (
+          <p>
+            Your last payment did not go through. Update your card. Legend comes back when the
+            payment goes through.
+          </p>
+        )}
+        <Button onClick={onManageSubscription} disabled={loading} className={ACTION_BUTTON_CLASS}>
+          <CreditCard className="h-5 w-5 mr-2" />
+          {loading ? 'Loading...' : cardFailed ? 'Update your card' : 'Manage Subscription'}
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col items-center pt-4">
+      <Button onClick={onUpgrade} disabled={loading} className={ACTION_BUTTON_CLASS}>
+        <Crown className="h-5 w-5 mr-2" />
+        {loading ? 'Loading...' : `Upgrade to Legend - ${upgradePriceLabel}`}
+      </Button>
+      <p className="text-sm text-muted-foreground mt-2">Cancel anytime. No commitments.</p>
+    </div>
+  );
+};
 
 export const AccountPlanCard: React.FC<AccountPlanCardProps> = ({
   isPro,
   isTester = false,
   subscription,
   loading,
+  waitingForLegend = false,
   upgradePriceLabel,
   onUpgrade,
   onManageSubscription,
@@ -102,24 +168,26 @@ export const AccountPlanCard: React.FC<AccountPlanCardProps> = ({
             </div>
           </div>
 
-          {/* Upgrade Button */}
-          <div className="flex flex-col items-center pt-4">
-            <Button
-              onClick={onUpgrade}
-              disabled={loading}
-              className="px-8 py-6 text-lg font-bold max-[699px]:h-auto max-[699px]:min-h-12 max-[699px]:max-w-full max-[699px]:whitespace-normal max-[699px]:px-4 max-[699px]:py-3 bg-infinite-gold hover:bg-infinite-purple text-infinite-dark shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 transition-all"
-            >
-              <Crown className="h-5 w-5 mr-2" />
-              {loading ? 'Loading...' : `Upgrade to Legend - ${upgradePriceLabel}`}
-            </Button>
-            <p className="text-sm text-muted-foreground mt-2">Cancel anytime. No commitments.</p>
-          </div>
+          <FreePlanAction
+            subscription={subscription}
+            loading={loading}
+            waitingForLegend={waitingForLegend}
+            upgradePriceLabel={upgradePriceLabel}
+            onUpgrade={onUpgrade}
+            onManageSubscription={onManageSubscription}
+          />
         </div>
       ) : (
         <div className="space-y-4">
           <p className="text-muted-foreground">
             Thank you for being a Legend! You have full access to all features.
           </p>
+          {subscription?.cancelAt && (
+            <p>
+              Your subscription is canceled. You keep Legend until {longDate(subscription.cancelAt)}
+              .
+            </p>
+          )}
           <Button
             onClick={onManageSubscription}
             disabled={loading}

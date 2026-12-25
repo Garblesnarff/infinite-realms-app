@@ -26,6 +26,7 @@ class StripeMock {
     constructEventAsync: async () => checkoutEvent,
   };
   subscriptions = {
+    list: async () => ({ data: [] }),
     retrieve: async (id: string) => {
       calls.retrieve += 1;
       return {
@@ -36,7 +37,9 @@ class StripeMock {
     },
   };
   customers = { create: async () => ({ id: 'cus_unused' }) };
-  checkout = { sessions: { create: async () => ({ id: 'cs_unused', url: 'https://stripe.test/c' }) } };
+  checkout = {
+    sessions: { create: async () => ({ id: 'cs_unused', url: 'https://stripe.test/c' }) },
+  };
   charges = { retrieve: async () => ({}) };
   disputes = { retrieve: async () => ({}) };
   invoices = { retrieve: async () => ({}) };
@@ -148,10 +151,15 @@ describeWithDb('webhook grants Legend once (#1103)', () => {
   test('the same checkout.session.completed event grants pro once', async () => {
     type PlanRow = { plan: string; updated_at: Date | string };
     const first = await pipeline.handle(webhookRequest());
-    const afterFirst = await sql<PlanRow[]>`SELECT plan, updated_at FROM users WHERE id = ${userId}`;
+    const afterFirst = await sql<
+      PlanRow[]
+    >`SELECT plan, updated_at FROM users WHERE id = ${userId}`;
     const second = await pipeline.handle(webhookRequest());
-    const afterSecond = await sql<PlanRow[]>`SELECT plan, updated_at FROM users WHERE id = ${userId}`;
-    const events = await sql`SELECT event_id FROM processed_stripe_events WHERE event_id = ${eventId}`;
+    const afterSecond = await sql<
+      PlanRow[]
+    >`SELECT plan, updated_at FROM users WHERE id = ${userId}`;
+    const events =
+      await sql`SELECT event_id FROM processed_stripe_events WHERE event_id = ${eventId}`;
 
     expect(first.status).toBe(200);
     expect(await first.json()).toEqual({ received: true });
