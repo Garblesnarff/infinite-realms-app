@@ -381,6 +381,36 @@ describeWithDb('Lay on Hands and the dead (#2306)', () => {
     }
   });
 
+  // Vera has 10 of 40 hit points, and so has the Orc.
+  test.each([
+    ['I use Lay on Hands and run to the orc', 'Vera'],
+    ['I use Lay on Hands and run to Orc', 'Vera'],
+    ['I use Lay on Hands, then I walk to Orc', 'Vera'],
+    ['I use Lay on Hands', 'Vera'],
+    ['I use Lay on Hands on myself and look to Orc', 'Vera'],
+    ['I use Lay on Hands to heal myself for 5, then I step on to the orc', 'Vera'],
+    ['I use Lay on Hands on the orc', 'Orc'],
+    ['I use Lay on Hands to heal the orc and run to Cole', 'Orc'],
+    ['I heal the orc with Lay on Hands', 'Orc'],
+    ['I lay my hand on Orc and use Lay on Hands', 'Orc'],
+    ['I use Lay on Hands on the dead goblin', null],
+    ['I heal the goblin with Lay on Hands and run to the orc', null],
+  ])('typed in a fight: "%s" heals %s', async (words, healed) => {
+    for (const name of ['Vera', 'Orc']) {
+      await db
+        .update(combatParticipantStatus)
+        .set({ currentHp: 10 })
+        .where(eq(combatParticipantStatus.participantId, seats[name]!));
+    }
+    const asked = await typed(words);
+    expect(asked).toContain(healed ? 'HP to' : refusal('Goblin'));
+    expect([(await hpOf('Vera')) > 10, (await hpOf('Orc')) > 10]).toEqual([
+      healed === 'Vera',
+      healed === 'Orc',
+    ]);
+    expect((await points()) < 25).toBe(healed !== null);
+  });
+
   test('in a story: the sheet and the typed words refuse the dead, and the dying one wakes', async () => {
     await seat(false);
     const sheet = (name: string) =>
