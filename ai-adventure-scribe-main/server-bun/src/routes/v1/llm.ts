@@ -1858,11 +1858,11 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
             logger.warn({ msg: 'DM_STORY_XP_AWARD_FAILED', sessionId: castSessionId, error });
           }
         }
-        // #218 steps 3+4: items the story grants or takes, and conditions it applies or removes
-        // out of combat, reach the sheet, server-side, once per player message. A failed write
-        // is logged; it never costs the player their turn.
+        // #218 steps 3+4: items the story grants or takes, and (below, after the rest) conditions
+        // it applies or removes out of combat, reach the sheet, server-side, once per player
+        // message. A failed write is logged; it never costs the player their turn.
         if (
-          (envelope?.items || envelope?.conditions) &&
+          envelope?.items &&
           dmReply &&
           dmReply.inCombat !== true &&
           castSessionId &&
@@ -1871,26 +1871,14 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           !storyEffectsClosed
         ) {
           try {
-            if (envelope.items) {
-              const { applyStoryItems } = await import('../../services/dm/story-items.js');
-              await applyStoryItems({
-                userId,
-                sessionId: castSessionId,
-                dialogueId: dmReply.messageId,
-                items: envelope.items,
-                rollRequested,
-              });
-            }
-            if (envelope.conditions) {
-              const { applyStoryConditions } =
-                await import('../../services/dm/story-conditions.js');
-              await applyStoryConditions({
-                userId,
-                sessionId: castSessionId,
-                conditions: envelope.conditions,
-                rollRequested,
-              });
-            }
+            const { applyStoryItems } = await import('../../services/dm/story-items.js');
+            await applyStoryItems({
+              userId,
+              sessionId: castSessionId,
+              dialogueId: dmReply.messageId,
+              items: envelope.items,
+              rollRequested,
+            });
           } catch (error) {
             logger.warn({ msg: 'DM_STORY_STATE_APPLY_FAILED', sessionId: castSessionId, error });
           }
@@ -1908,6 +1896,14 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           !envelope.combat_entry_pending &&
           !storyEffectsClosed
         ) {
+          // #2336: a condition whose time ran out, also while the player was away, is said once.
+          try {
+            const { sayConditionsThatRanOut } =
+              await import('../../services/dm/timed-conditions.js');
+            await sayConditionsThatRanOut({ sessionId: castSessionId, userId });
+          } catch (error) {
+            logger.warn({ msg: 'DM_CONDITIONS_RAN_OUT_FAILED', sessionId: castSessionId, error });
+          }
           try {
             const { applyStoryRest } = await import('../../services/dm/story-rest.js');
             await applyStoryRest({
@@ -1918,6 +1914,41 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
             });
           } catch (error) {
             logger.warn({ msg: 'DM_STORY_REST_APPLY_FAILED', sessionId: castSessionId, error });
+          }
+          // #2336: after the rest, so that it does not end a condition of its own reply.
+          if (envelope.conditions) {
+            try {
+              const { applyStoryConditions } =
+                await import('../../services/dm/story-conditions.js');
+              await applyStoryConditions({
+                userId,
+                sessionId: castSessionId,
+                conditions: envelope.conditions,
+                rollRequested,
+              });
+            } catch (error) {
+              logger.warn({ msg: 'DM_STORY_STATE_APPLY_FAILED', sessionId: castSessionId, error });
+            }
+          }
+        }
+        // #2336: a typed rest that this reply cannot give says so in one line.
+        if (
+          envelope &&
+          dmReply &&
+          castSessionId &&
+          playerInput &&
+          (dmReply.inCombat === true || envelope.combat_entry_pending)
+        ) {
+          try {
+            const { sayTypedRestStopped } = await import('../../services/dm/story-rest.js');
+            await sayTypedRestStopped({
+              sessionId: castSessionId,
+              userId,
+              playerInput,
+              why: dmReply.inCombat === true ? 'in-fight' : 'fight-starts',
+            });
+          } catch (error) {
+            logger.warn({ msg: 'DM_STORY_REST_LINE_FAILED', sessionId: castSessionId, error });
           }
         }
         // #1537: the DM grants Inspiration for good roleplay. The engine validates the named

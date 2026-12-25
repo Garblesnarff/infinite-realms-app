@@ -11,6 +11,7 @@ import { AppError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { CharacterService } from '../../services/character-service.js';
+import { sayRestInStory, usedSlotsBeforeRest } from '../../services/rest/rest-story-line.js';
 import { RestService } from '../../services/rest-service.js';
 
 const shortRestSchema = t.Object({
@@ -100,6 +101,7 @@ export const restRoutes = new Elysia({ prefix: '/v1/rest' })
           sessionId,
           notes,
         );
+        await sayRestInStory({ userId, sessionId, rest: result });
 
         return result;
       } catch (error) {
@@ -132,7 +134,9 @@ export const restRoutes = new Elysia({ prefix: '/v1/rest' })
           }
         }
 
+        const slotsUsed = await usedSlotsBeforeRest(params.id);
         const result = await RestService.takeLongRest(params.id, userId, sessionId, notes);
+        await sayRestInStory({ userId, sessionId, rest: result, slotsUsed });
         return result;
       } catch (error) {
         logger.error({ msg: 'REST_LONG error', error });

@@ -15,6 +15,8 @@ vi.mock('../character-vitals-service.js', () => ({
 }));
 // The guard against a rest in a fight is proved on a real database (slot-recovery-2261).
 vi.mock('../rest/rest-fight-guard.js', () => ({ restBlockedByFight: vi.fn(async () => null) }));
+// The timed conditions are proved on a real database (rests-say-2336).
+vi.mock('../dm/timed-conditions.js', () => ({ endConditionsOnLongRest: vi.fn(async () => []) }));
 vi.mock('../combat-hp-service.js', () => ({
   CombatHPService: { healDamage: vi.fn() },
 }));
