@@ -58,6 +58,8 @@ async function heldSpells(character: Character) {
   for (const [list, listLevel] of [
     [character.cantrips, 0],
     [character.knownSpells, 1],
+    // #2327: a hero can have his names only here.
+    [character.preparedSpells, 1],
   ] as const) {
     for (const ref of CharacterSpellService.parseSpells(list)) {
       const spell = catalog.get(resolve(ref) ?? '') ?? {

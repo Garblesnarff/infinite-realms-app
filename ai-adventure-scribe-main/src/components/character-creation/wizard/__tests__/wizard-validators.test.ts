@@ -48,8 +48,11 @@ function abilityScoreSheet(
 describe('wizard validation messages (#213)', () => {
   it.each([
     ['', 'Name: Character name is required'],
-    ['A'.repeat(51), 'Name: Name must be 50 characters or less'],
-    ['Hero <b>', 'Name: Name can only contain letters, spaces, hyphens, and apostrophes'],
+    ['A'.repeat(41), 'Name: Use 40 characters or fewer.'],
+    [
+      'Hero <b>',
+      'Name: Start with a letter, and use only letters, spaces, apostrophes, and hyphens.',
+    ],
   ])('names the invalid field for %j', (name, message) => {
     const result = validateStep('Basic Info', { name } as never);
 

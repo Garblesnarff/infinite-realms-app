@@ -23,6 +23,7 @@ export type CharacterPayload = Record<string, unknown> & {
 export type CampaignPayload = Record<string, unknown> & { name: string };
 
 export const CHARACTER_FIELDS = [
+  'hero_id',
   'name',
   'description',
   'race',

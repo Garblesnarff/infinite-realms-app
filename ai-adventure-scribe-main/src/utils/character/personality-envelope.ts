@@ -69,6 +69,10 @@ const SHEET_OWNED_ENVELOPE_KEYS = new Set([
   'metamagicOptions',
 ]);
 
+/** #2327: the gender that the wizard stored, or undefined for a hero without one. */
+export const storedGender = (extras: Record<string, unknown> | undefined): Character['gender'] =>
+  extras?.gender === 'male' || extras?.gender === 'female' ? extras.gender : undefined;
+
 const asStringArray = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
 
@@ -167,6 +171,8 @@ export const serializePersonalityEnvelope = (character: Character): string => {
   // is dropped on a save.
   return JSON.stringify({
     ...(character.personalityEnvelopeExtras ?? {}),
+    // #2327: no column holds it, so the choice of the wizard is kept here.
+    ...(character.gender ? { gender: character.gender } : {}),
     traits: character.personalityTraits ?? [],
     ideals: character.ideals ?? [],
     bonds: character.bonds ?? [],

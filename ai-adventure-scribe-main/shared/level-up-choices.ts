@@ -160,12 +160,11 @@ function owedSpells(
   held: number,
   quotaAt: (level: number) => number,
 ): OwedLevelChoice[] {
-  // What level 1 gives belongs to the creation of the hero, so a gap there is not a level's choice.
-  const counted = Math.max(held, quotaAt(1));
-  const count = quotaAt(heroLevel) - counted;
+  // #2327: a gap at level 1 counts too. The wizard once saved heroes without their first spells.
+  const count = quotaAt(heroLevel) - held;
   if (count <= 0) return [];
-  let level = 2;
-  while (quotaAt(level) <= counted) level += 1;
+  let level = 1;
+  while (quotaAt(level) <= held) level += 1;
   return [{ kind, level, count }];
 }
 
@@ -174,7 +173,7 @@ function owedSpells(
  * High Elf picks from the wizard list does not either; creation does not finish without it.
  */
 export function classSpellsHeld(
-  hero: { race?: string | null; subrace?: string | null },
+  hero: { class?: string | null; race?: string | null; subrace?: string | null },
   held: readonly { slug: string; level: number }[],
 ): { cantrips: number; spells: number } {
   const racial = racialSpellsOf(hero.race, hero.subrace);
@@ -184,7 +183,13 @@ export function classSpellsHeld(
   const own = held.filter((spell) => !racialSlugs.has(spell.slug));
   const cantrips = own.filter((spell) => spell.level === 0).length;
   return {
-    cantrips: Math.max(0, cantrips - (racial?.bonusCantrips ?? 0)),
+    // #2327: an older High Elf can lack the pick of his race. The class owes him nothing for that,
+    // so the first cantrips count for the class.
+    cantrips: Math.max(
+      Math.min(cantrips, getSrdCantripsKnown(hero.class, 1)),
+      cantrips - (racial?.bonusCantrips ?? 0),
+      0,
+    ),
     spells: own.length - cantrips,
   };
 }

@@ -19,6 +19,8 @@ export const elf: CharacterRace = {
   abilityScoreIncrease: { dexterity: 2 },
   speed: 30,
   languages: ['Common', 'Elvish'],
+  // Keen Senses (2014): each elf has the Perception skill.
+  skillProficiencies: ['Perception'],
   heightRange,
   weightRange,
   backgroundImage: '/images/races/base/elf-class-card-background.png',
@@ -31,7 +33,8 @@ export const elf: CharacterRace = {
       abilityScoreIncrease: { intelligence: 1 },
       // The actual weapon lists live in shared/weapon-proficiency.ts
       // (SRD_SUBRACE_WEAPON_TRAINING) — this record names the trait only.
-      traits: ['High Elf Cantrip', 'Weapon Training'],
+      traits: ['High Elf Cantrip', 'Weapon Training', 'Extra Language'],
+      languages: ['Choice of One'],
       bonusCantrip: { source: 'wizard', count: 1 },
     },
     {

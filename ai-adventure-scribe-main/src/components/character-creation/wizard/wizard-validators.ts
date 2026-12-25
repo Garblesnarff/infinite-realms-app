@@ -16,6 +16,7 @@ import {
   POINT_BUY_MIN,
   POINT_BUY_TOTAL,
 } from '@/hooks/ability-score/use-point-buy-logic';
+import { raceLanguages } from '@/utils/character/race-languages';
 import { getSpellcastingInfo, getRacialSpells } from '@/utils/spell-validation';
 
 // Lowest score a 4d6-drop-lowest roll can produce (1+1+1).
@@ -187,12 +188,10 @@ function validateProficiencies(character: Character): ValidationResult {
     return invalid('Please complete your Expertise selections');
   }
   const fixedLanguages = new Set([
-    ...(character.race?.languages ?? []).filter((language) => !/choice/i.test(language)),
+    ...raceLanguages(character).fixed,
     ...(character.class?.languages ?? []),
   ]);
-  const requiredChoices =
-    (character.background?.languages ?? 0) +
-    (character.race?.languages ?? []).filter((language) => /choice/i.test(language)).length;
+  const requiredChoices = (character.background?.languages ?? 0) + raceLanguages(character).choices;
   const languageChoices = new Set(
     (character.languages ?? []).filter(
       (language) => !fixedLanguages.has(language) && !/choice/i.test(language),

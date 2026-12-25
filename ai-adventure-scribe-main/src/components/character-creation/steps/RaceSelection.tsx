@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { baseRaces } from '@/data/raceOptions';
+import { offeredSubraces } from '@/data/races/offered-subraces';
 
 const RaceSelection: React.FC = () => {
   const {
@@ -199,7 +200,7 @@ const RaceSelection: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {selectedBaseRace?.subraces?.map((subrace) => (
+              {offeredSubraces(selectedBaseRace).map((subrace) => (
                 <SubraceCard
                   key={subrace.id}
                   subrace={subrace}

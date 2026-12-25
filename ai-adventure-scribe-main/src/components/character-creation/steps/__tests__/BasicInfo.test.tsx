@@ -54,10 +54,10 @@ describe('BasicInfo wizard step (#213)', () => {
     renderBasicInfo();
 
     const input = screen.getByLabelText(/Name/);
-    fireEvent.change(input, { target: { value: 'A'.repeat(51) } });
+    fireEvent.change(input, { target: { value: 'A'.repeat(41) } });
     fireEvent.blur(input);
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Name must be 50 characters or less');
+    expect(screen.getByRole('alert')).toHaveTextContent('Use 40 characters or fewer.');
     expect(input).toHaveAttribute('aria-invalid', 'true');
   });
 
