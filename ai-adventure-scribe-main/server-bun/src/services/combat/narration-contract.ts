@@ -41,6 +41,8 @@ export type NarrationContractInput = {
    * Null when no tactical map is loaded.
    */
   sceneAnchor: string | null;
+  /** The telling only: where everyone is after the turn, in words (`describePlacesNow`). */
+  placesNow?: string | null;
   /**
    * The map's semantic scene description, e.g. "hanging from a rope over a chasm".
    * Geometry alone cannot preserve this (#2230 run 10 drifted to "stone floor" /
@@ -145,7 +147,7 @@ const outcomeLabel = (action: AggregatedContractAction): string => {
  * prompt archaeology.
  */
 export function buildNarrationContract(input: NarrationContractInput): string {
-  const { currentTurn, sceneAnchor, sceneDescription } = input;
+  const { currentTurn, sceneAnchor, placesNow, sceneDescription } = input;
   const aggregated = aggregateContractActions(input.actions);
   const lines: string[] = ['<narration_contract>'];
   lines.push('<!-- AUTHORITATIVE. These facts are the ground truth for this turn. -->');
@@ -178,6 +180,7 @@ export function buildNarrationContract(input: NarrationContractInput): string {
       'Resolved actions this turn: none. Narrate no attack, spell, dash, dodge, disengage, second wind, or action surge.',
     );
   }
+  if (placesNow) lines.push(placesNow);
   if (sceneAnchor) {
     lines.push(`Scene anchor (the fight is HERE): ${sceneAnchor}.`);
   }

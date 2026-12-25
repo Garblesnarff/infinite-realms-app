@@ -181,8 +181,6 @@ export class AIService {
      * `message` so the player's words reach memory and the context builder unchanged.
      */
     narrationViolation?: string;
-    /** The hero is down or the fight is over, so the creatures are not held in place (#2236). */
-    creaturesMayMove?: boolean;
     /**
      * #2609: set by the dice-UI send path when the message carries a structured
      * roll result. Opens the roll-outcome gate — the retired ✓/✗ glyph regex
@@ -393,7 +391,6 @@ export class AIService {
         const gameStateBlock = `<immutable_game_state>${stateEnvelope}</immutable_game_state>`;
         const turnFlagsLine = buildTurnFlagsLine({
           resolutionOnly,
-          creaturesMayMove: params.creaturesMayMove,
           combatEntryDeclined,
           narrationViolation: params.narrationViolation ?? null,
         });

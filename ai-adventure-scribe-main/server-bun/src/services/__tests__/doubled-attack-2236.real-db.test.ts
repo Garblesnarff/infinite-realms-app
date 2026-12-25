@@ -313,6 +313,9 @@ describeWithDb('one typed attack comes back as one (#2236)', () => {
     expect(afterShove).toContain('TACTICAL DIGEST');
     expect(afterShove).toContain('it IS the player');
     expect(engineWords(afterShove)).toEqual([]);
+    expect(afterShove).toMatch(
+      /Now: Goblin is next to Marta(?:, prone)?\. Only Marta acted; nobody else has done anything since the last story\./,
+    );
 
     // The creature acts in the same request that ends the hero's turn.
     const { npcTurns } = await act({ type: 'end_turn' });
@@ -320,6 +323,8 @@ describeWithDb('one typed attack comes back as one (#2236)', () => {
     const creatureRound = await tellingRequest();
     expect(creatureRound).toMatch(/- attack x1 \((HIT|MISS)\) by goblin/);
     expect(creatureRound).toContain('the fight is HERE');
+    // Both acted, so nobody is left who did nothing.
+    expect(creatureRound).toMatch(/Now: Goblin is next to Marta(?:, prone)?\.\\n/);
     expect(engineWords(creatureRound)).toEqual([]);
 
     await act({ type: 'attack', targetId: goblinId, d20: 15 });
@@ -454,10 +459,37 @@ describeWithDb('one typed attack comes back as one (#2236)', () => {
           act({ type: 'check', checkKind: 'shove', targetId: goblinId, d20: 20 }),
         ).rejects.toThrow('out of reach');
         const contract = await contractOf();
+        expect(contract).toContain('\nNow: Goblin is 20 ft from Marta');
+        expect(contract).not.toContain('acted');
         expect(contract).toContain('Resolved actions this turn: none');
         expect(contract).not.toContain('- shove');
       } finally {
         await goblinAt(2);
+      }
+    });
+
+    test.each([1, 15])('a typed attack (die %i): the others did nothing', async (d20) => {
+      await act({ type: 'attack', targetId: goblinId, d20 });
+      expect(await contractOf()).toMatch(
+        /\nNow: Goblin is next to Marta[a-z, ]*\. Only Marta acted; nobody else has done anything since the last story\.\n/,
+      );
+    });
+
+    test('the places are in the telling only, and not when the hero is down', async () => {
+      const declared = await request(`/v1/sessions/${sessionId}/tactical-map/context/${heroId}`);
+      expect(String(declared.tacticalContext)).toContain('<narration_contract>');
+      expect(String(declared.tacticalContext)).not.toContain('Now: ');
+      expect(await contractOf()).toContain('\nNow: ');
+      const hp = (currentHp: number) =>
+        db
+          .update(combatParticipantStatus)
+          .set({ currentHp })
+          .where(eq(combatParticipantStatus.participantId, heroId));
+      await hp(0);
+      try {
+        expect(await contractOf()).not.toContain('Now: ');
+      } finally {
+        await hp(12);
       }
     });
   });

@@ -121,7 +121,7 @@ export type CurrentTurnInfo = {
 type NamedParticipant = { id: string; name?: string | null; monsterAttack?: unknown };
 
 /** Roster the player-facing label reads. Slugs stay on the turn-order lines. */
-function rosterFor(
+export function rosterFor(
   participants: readonly NamedParticipant[],
   map: TacticalMap | null,
 ): EngineRosterEntry[] {
