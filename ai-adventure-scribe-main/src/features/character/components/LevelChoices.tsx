@@ -49,6 +49,8 @@ export const LevelChoices: React.FC<{
   const [choices, setChoices] = useState<LevelChoicesData>();
   /** The key of the open choice, so that a choice which goes away does not open the next one. */
   const [openKey, setOpenKey] = useState<string>();
+  /** The choices that the player passed with Later. After the last one they come back, closed. */
+  const [passed, setPassed] = useState<string[]>([]);
   const [done, setDone] = useState<string>();
   const [refused, setRefused] = useState<{ key: string; reason: string }>();
   /** Set when the control with the focus goes away; a new object moves the focus one time. */
@@ -100,8 +102,9 @@ export const LevelChoices: React.FC<{
   }, [focus]);
 
   const owed = choices?.owed ?? [];
-  const next = owed[0];
-  const waiting = owed.length - 1;
+  const open = owed.filter((entry) => !passed.includes(keyOf(entry)));
+  const next = open[0] ?? owed[0];
+  const waiting = open.length - 1;
   const inCombat = choices?.inCombat === true;
   const isOpen = next !== undefined && openKey === keyOf(next) && !inCombat;
   /** The picker shows the reason; when the picker is gone, this section does. */
@@ -126,9 +129,11 @@ export const LevelChoices: React.FC<{
       refusal: refused?.key === key ? refused.reason : undefined,
       onDone: finish,
       onLater: () => {
-        setOpenKey(undefined);
+        const after = open[1];
+        setPassed(after ? [...passed, key] : []);
+        setOpenKey(after && keyOf(after));
         setRefused(undefined);
-        setFocus({ on: 'choose' });
+        setFocus({ on: after ? 'heading' : 'choose' });
       },
       onRefused: (reason: string) => {
         setRefused({ key, reason });

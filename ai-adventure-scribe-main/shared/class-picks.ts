@@ -53,6 +53,10 @@ export const FIGHTING_STYLE_OPTIONS: readonly {
 const FIGHTING_STYLE_LEVELS: Record<string, number[]> = { Fighter: [1], Paladin: [2], Ranger: [2] };
 const EXPERTISE_LEVELS: Record<string, number[]> = { Rogue: [1, 1, 6, 6], Bard: [3, 3, 10, 10] };
 
+/** Whether this class level gives a Fighting Style or Expertise. Metamagic levels give a spell too. */
+export const levelGivesClassPick = (className: string, level: number): boolean =>
+  [FIGHTING_STYLE_LEVELS, EXPERTISE_LEVELS].some((table) => table[className]?.includes(level));
+
 export type OwedClassPick =
   | { kind: 'fighting-style'; level: number; className: string; held: string[] }
   /** `offer` is what the hero may pick from. */

@@ -57,6 +57,7 @@ import {
 } from '../../../services/__tests__/fixtures/real-db.ts';
 
 import type { LevelChoices } from '../../../../../shared/level-up-choices';
+import type { EngineMetamagicId } from '../../../../../shared/metamagic-options';
 
 let userId = '';
 
@@ -950,7 +951,7 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     expect((await choose(id, HUNTERS_PREY_CHOICE_BODY)).status).toBe(422);
     const taken = await choose(id, { ...SUBCLASS_CHOICE_BODY, subclassName: 'Hunter' });
     expect(taken.status, await taken.clone().text()).toBe(200);
-    expect((await owedBy(id))[0]).toBe('hunters-prey 3');
+    expect(await owedBy(id)).toContain('hunters-prey 3');
     expect(await sheetPicks(id)).toBeUndefined();
 
     const replies = await Promise.all([
@@ -968,7 +969,7 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
   it("a hero made as a Hunter of level 5 or 7 owes Hunter's Prey, and others never do", async () => {
     for (const level of [5, 7]) {
       const { id } = await createHero('Ranger', level, 'Hunter');
-      expect((await owedBy(id))[0]).toBe('hunters-prey 3');
+      expect(await owedBy(id)).toContain('hunters-prey 3');
       expect((await choose(id, HUNTERS_PREY_CHOICE_BODY)).status).toBe(200);
       expect(await owedBy(id)).not.toContain('hunters-prey 3');
     }
@@ -1007,8 +1008,11 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
       kind: 'hunters-prey',
       choice: { option: 'giant-killer' },
     });
-    const { owed } = (await (await get(choicesPath(id))).json()) as LevelChoices;
-    expect(owed[0]).toEqual({ kind: 'hunters-prey', level: 3, held: 'giant-killer' });
+    expect(await owedEntry(id, 'hunters-prey')).toEqual({
+      kind: 'hunters-prey',
+      level: 3,
+      held: 'giant-killer',
+    });
     expect((await choose(id, body)).status).toBe(200);
     expect(await picks()).toEqual([{ option: 'colossus-slayer' }]);
     expect((await choose(id, body)).status).toBe(422);
@@ -1225,6 +1229,58 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     });
     await levelTo(id, 17);
     expect(await owedEntry(id, 'metamagic')).toMatchObject({ level: 10, count: 2 });
+  });
+
+  it('a Sorcerer set from 10 to 9 keeps two options in a fight, saves a note, and gets the third back', async () => {
+    const { id } = await createHero('Sorcerer', 10);
+    const options: EngineMetamagicId[] = ['distant', 'empowered', 'quickened'];
+    expect((await choose(id, { ...METAMAGIC_CHOICE_BODY, options })).status).toBe(200);
+    expect((await setLevel(id, 9)).status).toBe(200);
+    const { metamagicOptionsLedger } = await import('../../../services/combat/resource-ledger.js');
+    expect(await metamagicOptionsLedger(id)).toEqual(['distant', 'empowered']);
+    const save = (metamagicOptions: string[]) =>
+      request(
+        `/v1/characters/${id}`,
+        { personality_notes: JSON.stringify({ traits: ['New note'], metamagicOptions }) },
+        'PUT',
+      );
+    const saved = await save(options);
+    expect(saved.status, await saved.clone().text()).toBe(200);
+    expect(JSON.parse((await heroRow(id)).personalityNotes!)).toMatchObject({
+      traits: ['New note'],
+      metamagicOptions: options,
+    });
+    // It is not a way to a fourth option.
+    expect((await save([...options, 'heightened'])).status).toBe(400);
+    expect(await owedEntry(id, 'metamagic')).toBeUndefined();
+    expect((await setLevel(id, 10)).status).toBe(200);
+    expect(await metamagicOptionsLedger(id)).toEqual(options);
+  });
+
+  it('the usual choices stand before the picks inside a feature', async () => {
+    const { id } = await createHero('Ranger', 1);
+    await levelTo(id, 4);
+    expect((await choose(id, { ...SUBCLASS_CHOICE_BODY, subclassName: 'Hunter' })).status).toBe(
+      200,
+    );
+    expect((await owedBy(id)).map((entry) => entry.split(' ')[0])).toEqual([
+      'ability-score',
+      'spells',
+      'hunters-prey',
+      'fighting-style',
+    ]);
+  });
+
+  it('a premade’s stored skill keys are offered and stored as they are', async () => {
+    const { id } = await createHero('Rogue', 3, 'Thief');
+    // The Impossible Vault's rogue, as the seeder writes the row.
+    await set(id, { skillProficiencies: 'stealth, sleight_of_hand, investigation, perception' });
+    expect(await owedEntry(id, 'expertise')).toMatchObject({
+      offer: ['stealth', 'sleight_of_hand', 'investigation', 'perception'],
+    });
+    const body = { kind: 'expertise', level: 1, skills: ['sleight_of_hand', 'stealth'] };
+    expect((await choose(id, body)).status).toBe(200);
+    expect((await heroRow(id)).expertiseProficiencies).toBe('sleight_of_hand,stealth');
   });
 
   it('Metamagic keeps old notes that are plain text', async () => {

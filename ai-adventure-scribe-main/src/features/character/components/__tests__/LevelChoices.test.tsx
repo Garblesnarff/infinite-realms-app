@@ -245,6 +245,54 @@ describe('LevelChoices (#2232)', () => {
     expect(JSON.parse(posts()[0][1].body as string)).toEqual(test.body);
   });
 
+  it('shows the name of a skill that a premade stores as a key, and sends the key', async () => {
+    fetchSpy.mockImplementation(async (_url: string, init?: RequestInit) =>
+      init?.method === 'POST'
+        ? reply({ raised: {}, hitPointsGained: 0, owed: [] })
+        : reply({
+            owed:
+              posts().length > 0
+                ? []
+                : [
+                    {
+                      kind: 'expertise',
+                      level: 1,
+                      count: 1,
+                      offer: ['stealth', 'sleight_of_hand', 'Animal Handling'],
+                    },
+                  ],
+          }),
+    );
+    render(<LevelChoices characterId="char-1" />);
+    await open();
+    expect(screen.getByText('Stealth')).toBeVisible();
+    expect(screen.getByText('Animal Handling')).toBeVisible();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sleight of Hand' }));
+    pick(/^Choose Sleight of Hand$/);
+    expect(await screen.findByText('You chose Sleight of Hand.')).toBeVisible();
+    expect(JSON.parse(posts()[0][1].body as string).skills).toEqual(['sleight_of_hand']);
+  });
+
+  it('a pick that waits does not stand before the others: Later, then the next one is taken', async () => {
+    let owed: LevelChoicesData['owed'] = [
+      { kind: 'fighting-style', level: 2, className: 'Paladin', held: [] },
+      { kind: 'metamagic', level: 3, count: 1, offer: ['empowered'] },
+    ];
+    fetchSpy.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method !== 'POST') return reply({ owed });
+      owed = [owed[0]];
+      return reply({ raised: {}, hitPointsGained: 0, owed });
+    });
+    render(<LevelChoices characterId="char-1" />);
+    await open();
+    pick(/^Later$/);
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Empowered/ }));
+    pick(/^Choose Empowered Spell$/);
+    expect(await screen.findByText('You chose Empowered Spell.')).toBeVisible();
+    expect(await screen.findByText('Level 2 choice: choose your Fighting Style')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Choose' })).toBeEnabled();
+  });
+
   it('tells a hero with an unbuilt pick that it can change one time', async () => {
     fetchSpy.mockImplementation(async () =>
       reply({ owed: [{ kind: 'hunters-prey', level: 3, held: 'giant-killer' }] }),
@@ -419,7 +467,12 @@ describe('LevelChoices (#2232)', () => {
     render(<LevelChoices characterId="char-1" />);
     await open();
     expect(screen.getByText('Level 4 choice: raise your ability scores')).toHaveFocus();
+    // Later goes to the next one, and after the last one it closes.
     pick(/^Later$/);
+    expect(screen.getByText('Level 8 choice: raise your ability scores')).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Later' })).toBeInTheDocument();
+    pick(/^Later$/);
+    expect(screen.getByText('Level 4 choice: raise your ability scores')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Choose' })).toHaveFocus();
     for (const level of [4, 8]) {
       pick(/^Choose$/);

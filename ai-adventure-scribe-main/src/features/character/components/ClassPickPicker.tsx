@@ -23,8 +23,19 @@ interface Option {
 
 const sentence = (words: string): string => `${words[0].toUpperCase()}${words.slice(1)}.`;
 
+/** A premade stores `sleight_of_hand`, the wizard `Sleight of Hand`. */
+const skillName = (stored: string): string =>
+  stored
+    .split(/[_\s-]+/)
+    .map((word) =>
+      word.toLowerCase() === 'of' ? 'of' : word.charAt(0).toUpperCase() + word.slice(1),
+    )
+    .join(' ');
+
 const optionsOf = (entry: OwedClassPick): Option[] => {
-  if (entry.kind === 'expertise') return entry.offer.map((skill) => ({ id: skill, name: skill }));
+  if (entry.kind === 'expertise') {
+    return entry.offer.map((skill) => ({ id: skill, name: skillName(skill) }));
+  }
   if (entry.kind === 'metamagic') {
     return [
       ...entry.offer.map((id) => ({
