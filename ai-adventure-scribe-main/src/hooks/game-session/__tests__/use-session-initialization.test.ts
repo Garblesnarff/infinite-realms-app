@@ -116,9 +116,11 @@ describe('useSessionInitialization', () => {
   });
 
   it('opens the running session that was played last (#2326)', async () => {
+    // The default start is "now", which would decide the order by the millisecond.
+    const running = { status: 'active', start_time: '2025-12-01T00:00:00Z' };
     const rows = [
-      sessionListRow({ id: 'made-last', status: 'active', updated_at: '2026-01-01T00:00:00Z' }),
-      sessionListRow({ id: 'played-last', status: 'active', updated_at: '2026-06-01T00:00:00Z' }),
+      sessionListRow({ ...running, id: 'made-last', updated_at: '2026-01-01T00:00:00Z' }),
+      sessionListRow({ ...running, id: 'played-last', updated_at: '2026-06-01T00:00:00Z' }),
     ];
     vi.mocked(userDataApi.listSessions).mockResolvedValue(rows);
     renderHook(() => useSessionInitialization(defaultProps));
