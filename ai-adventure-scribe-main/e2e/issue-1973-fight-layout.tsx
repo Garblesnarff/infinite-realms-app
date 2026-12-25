@@ -30,6 +30,8 @@ const params = new URLSearchParams(window.location.search);
 const STARTER = params.get('map') === 'region';
 /** ?mode=explore: the game between fights, with no turn bar (#2137). */
 const EXPLORING = params.get('mode') === 'explore';
+/** ?spells=true: the hero has spells, so the bar has its Cast button (#2337). */
+const CASTER = params.get('spells') === 'true';
 
 // The hero goes through the client's real row mapper, the one the character GET feeds.
 const hero = transformCharacterData(
@@ -41,6 +43,7 @@ const hero = transformCharacterData(
     class: 'Warlock',
     level: 1,
     background: 'Sage',
+    ...(CASTER ? { cantrips: 'Eldritch Blast', known_spells: 'Hex, Armor of Agathys' } : {}),
   } as never,
   {
     strength: 8,
