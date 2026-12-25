@@ -12,7 +12,7 @@ import { requestCombatEntryAnswer } from '@/services/combat/combat-entry-confirm
 
 /**
  * #2271: the sheet's Cast button on a healing spell. The spell goes to a hurt party member and never
- * to a foe, whatever target the DM's reply names. The handler and the resolution step are real.
+ * to a foe, whatever target the DM's reply names. A self spell goes to the hero. The handler and the resolution step are real.
  */
 vi.mock('@/services/ai-service', () => ({
   AIService: { chatWithDM: vi.fn(), lastRequestId: vi.fn() },
@@ -180,5 +180,37 @@ describe("the sheet's Cast on a healing spell (#2271)", () => {
     await pressCast([person('adda-1', 'Adda', 20)]);
     expect(executeStructuredCombatActionWithBoundary).not.toHaveBeenCalled();
     expect(requestCombatEntryAnswer).not.toHaveBeenCalled();
+  });
+
+  it('a self spell goes to the hero without a question, whoever the DM names', async () => {
+    vi.mocked(executeStructuredCombatActionWithBoundary).mockResolvedValue({
+      outcomes: [],
+      boundary: null,
+      result: {
+        results: [{ hit: true, utilityCast: true, spellName: 'Blur', spellNote: 'Note.' }],
+      },
+    } as any);
+    const outcome = await pressCast(
+      [person('adda-1', 'Adda', 20), person('bram-1', 'Bram', 3)],
+      { name: 'Blur', id: 'blur', level: 2 },
+      [
+        {
+          actor_id: 'adda-1',
+          action_type: 'cast_spell',
+          spell_id: 'blur',
+          target_ids: ['goblin-1'],
+          weapon_id: null,
+          slot_level: 2,
+          movement_feet: 0,
+        },
+      ],
+    );
+    expect(requestCombatEntryAnswer).not.toHaveBeenCalled();
+    expect(sentActions()).toEqual([
+      expect.objectContaining({ spell_id: 'blur', target_ids: ['adda-1'], slot_level: 2 }),
+    ]);
+    expect(outcome.responseText).toContain(
+      '⚙️ Engine: Adda casts Blur. The action is spent. No roll, no damage, no wound. Note.',
+    );
   });
 });

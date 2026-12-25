@@ -36,6 +36,21 @@ export const burningHandsChipAoECast = (
   actionOrigin: 'action_bar' as const,
 });
 
+/** #2271: the chip of a self spell. The hero is the target, and no die or card is asked for. */
+export const selfSpellChipIntent = (
+  actorId: string,
+  spell: { id: string; name: string },
+  /** 0 for a cantrip, which sends no slot. */
+  slotLevel: number,
+) => ({
+  type: 'spell' as const,
+  actorId,
+  targetIds: [actorId],
+  spellId: spell.id,
+  spellName: spell.name,
+  ...(slotLevel ? { slotLevel } : {}),
+});
+
 /**
  * #2271: a healing chip on one party member, or on the group of a Mass Healing Word: the intent
  * route commit. No player die, and the chip's slot.

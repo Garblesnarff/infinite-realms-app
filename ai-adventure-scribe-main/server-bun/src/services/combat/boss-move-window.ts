@@ -8,7 +8,6 @@
 import { and, eq, sql } from 'drizzle-orm';
 
 import { CombatHPService } from '../combat-hp-service.js';
-import { isBlurred } from './blur-rule.js';
 import {
   applyDefyToAttack,
   chooseRoundBossMove,
@@ -25,6 +24,7 @@ import { rollCombatSavingThrow } from './combat-saving-throw.js';
 import { isReckless } from './combat-turn-flags.js';
 import { heroBlessDie } from './concentration-service.js';
 import { getActiveConditionNames } from './data-access.js';
+import { isBlurred } from './held-self-spell.js';
 import { heroSave } from './hero-save.js';
 import { clearNextAttackMarks, readNextAttackMarks } from './next-attack-store.js';
 import { writeEngineLineRow, type NpcEngineRow } from './npc-engine-row.js';
