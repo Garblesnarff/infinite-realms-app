@@ -4,11 +4,13 @@ import { vitalStateOf, type VitalsInput } from './vital-state.js';
 import { displayNameFromRoster } from '../../../../shared/engine-display-name';
 import { getDistance } from '../../tactical/engine.js';
 import { entitySlug } from '../../tactical/identity.js';
+import { ownedSessionCharacter } from '../dm/dm-feature-gate.js';
 
 import type { DmFactAction, TacticalMap } from '../../tactical/types.js';
 
-/** The places may take this much of the telling; the nearest creatures come first. */
-const MAX_PLACES_CHARS = 220;
+/** The whole line; the nearest creatures come first. A long list of actors is left out. */
+const MAX_LINE_CHARS = 300;
+const MAX_ACTED_CHARS = 100;
 
 const wordList = (names: string[]): string =>
   names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
@@ -38,8 +40,14 @@ export async function describePlacesNow(params: {
   try {
     const encounter = await CombatEncounterService.getActiveEncounter(sessionId, userId);
     if (!encounter) return null;
+    // The player's own hero: a companion can sit in the first seat.
+    const character = await ownedSessionCharacter(sessionId, userId);
+    if (!character) return null;
     const { participants } = await CombatEncounterService.getCombatState(encounter.id, userId);
-    const hero = participants.find((participant) => participant.participantType === 'player');
+    const hero = participants.find(
+      (participant) =>
+        participant.participantType === 'player' && participant.characterId === character.id,
+    );
     const heroAt = map.entities.find((entity) => entity.id === hero?.id);
     if (!hero || !heroAt || vitalStateOf(hero as unknown as VitalsInput) !== 'standing')
       return null;
@@ -59,26 +67,28 @@ export async function describePlacesNow(params: {
     });
     seats.sort((a, b) => a.feet - b.feet);
 
-    let places = '';
-    for (const { text } of seats) {
-      if (places.length + text.length >= MAX_PLACES_CHARS) break;
-      places += ` ${text}`;
-    }
-    if (!places) return null;
-
-    // "Only" must be true: a fact without an action (a move) says that somebody else did something.
+    // "Only" must be true: a fact without an action (a move, a Boss Move) is an act of somebody
+    // that the actions do not name. What happened before this result is not known here.
     const actors = [...new Set(actions.map((action) => action.actorSlug))].map((slug) =>
       [heroAt, ...seats.map((seat) => seat.at)].find((entity) => entitySlug(entity) === slug),
     );
     const known = actors.flatMap((actor) => (actor ? [nameOf(actor.id)] : []));
+    const acted = ` In this result only ${wordList(known)} acted.`;
     const only =
+      acted.length <= MAX_ACTED_CHARS &&
       known.length > 0 &&
       known.length === actors.length &&
       known.length <= seats.length &&
       factCount === actions.length
-        ? ` Only ${wordList(known)} acted; nobody else has done anything since the last story.`
+        ? acted
         : '';
-    return `Now:${places}${only}`;
+
+    let line = 'Now:';
+    for (const { text } of seats) {
+      if (line.length + 1 + text.length + only.length > MAX_LINE_CHARS) break;
+      line += ` ${text}`;
+    }
+    return line === 'Now:' ? null : line + only;
   } catch {
     // An extra: a failed read must not cost the DM the board.
     return null;

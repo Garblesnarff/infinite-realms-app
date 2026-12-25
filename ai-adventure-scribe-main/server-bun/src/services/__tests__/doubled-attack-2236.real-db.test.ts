@@ -314,7 +314,7 @@ describeWithDb('one typed attack comes back as one (#2236)', () => {
     expect(afterShove).toContain('it IS the player');
     expect(engineWords(afterShove)).toEqual([]);
     expect(afterShove).toMatch(
-      /Now: Goblin is next to Marta(?:, prone)?\. Only Marta acted; nobody else has done anything since the last story\./,
+      /Now: Goblin is next to Marta(?:, prone)?\. In this result only Marta acted\./,
     );
 
     // The creature acts in the same request that ends the hero's turn.
@@ -362,7 +362,13 @@ describeWithDb('one typed attack comes back as one (#2236)', () => {
 
     beforeAll(async () => {
       // +5: a 20 on the die beats each die of the goblin.
-      await db.insert(characterStats).values({ characterId, strength: 20, charisma: 20 });
+      await db.insert(characterStats).values({
+        characterId,
+        strength: 20,
+        charisma: 20,
+        maxHitPoints: 12,
+        currentHitPoints: 12,
+      });
     });
     beforeEach(async () => {
       // The declaration takes the results of the turn before with it.
@@ -377,6 +383,21 @@ describeWithDb('one typed attack comes back as one (#2236)', () => {
     });
     afterAll(async () => {
       await db.delete(characterStats).where(eq(characterStats.characterId, characterId));
+    });
+
+    test('End turn, then an attack: the line says nothing about the turn between', async () => {
+      const { npcTurns } = await act({ type: 'end_turn' });
+      expect((npcTurns as { results: unknown[] }).results).toHaveLength(1);
+      // The declaration of the attack takes the goblin's act with it.
+      const { deliveryToken, tacticalContext } = await request(
+        `/v1/sessions/${sessionId}/tactical-map/context/${heroId}`,
+      );
+      expect(String(tacticalContext)).toMatch(/- attack x1 \((HIT|MISS)\) by goblin/);
+      await confirmTacticalContextDelivery(sessionId, String(deliveryToken));
+      await act({ type: 'attack', targetId: goblinId, d20: 1 });
+      const contract = await contractOf();
+      expect(contract).toContain('. In this result only Marta acted.\n');
+      expect(contract).not.toContain('nobody else');
     });
 
     const CASES: Array<[string, Record<string, unknown>, string]> = [
@@ -471,8 +492,42 @@ describeWithDb('one typed attack comes back as one (#2236)', () => {
     test.each([1, 15])('a typed attack (die %i): the others did nothing', async (d20) => {
       await act({ type: 'attack', targetId: goblinId, d20 });
       expect(await contractOf()).toMatch(
-        /\nNow: Goblin is next to Marta[a-z, ]*\. Only Marta acted; nobody else has done anything since the last story\.\n/,
+        /\nNow: Goblin is next to Marta[a-z, ]*\. In this result only Marta acted\.\n/,
       );
+    });
+
+    test('a Boss Move is a fact, so the line does not say who acted alone', async () => {
+      const bossMoves: (typeof combatParticipants.$inferInsert)['bossMoves'] = [
+        {
+          slot: 'Opener',
+          name: 'Mud Kick',
+          tell: 'The goblin digs in its heel.',
+          telegraph: null,
+          counterplay: 'Dodge.',
+          effect: { kind: 'strike' },
+        },
+      ];
+      await db
+        .update(combatParticipants)
+        .set({ bossMoves })
+        .where(eq(combatParticipants.id, goblinId));
+      try {
+        await act({ type: 'end_turn' });
+        const [row] = await db
+          .select()
+          .from(tacticalMaps)
+          .where(eq(tacticalMaps.sessionId, sessionId));
+        const { pendingDmFacts, pendingDmFactActions } = row.state as TacticalMap;
+        expect(
+          pendingDmFacts!.filter((fact) => fact.startsWith('Boss Move: Mud Kick')),
+        ).toHaveLength(1);
+        expect(pendingDmFacts!.length).toBeGreaterThan((pendingDmFactActions ?? []).length);
+      } finally {
+        await db
+          .update(combatParticipants)
+          .set({ bossMoves: null })
+          .where(eq(combatParticipants.id, goblinId));
+      }
     });
 
     test('the places are in the telling only, and not when the hero is down', async () => {

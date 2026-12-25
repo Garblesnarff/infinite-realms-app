@@ -164,7 +164,11 @@ const defaultDependencies: NpcTurnRunnerDependencies = {
   },
   runBossMoves: async (encounterId, userId, state) => {
     const { runBossMoveWindow } = await import('./boss-move-window.js');
-    return runBossMoveWindow({ encounterId, userId, state });
+    const window = await runBossMoveWindow({ encounterId, userId, state });
+    // The DM is told of a Boss Move like of any other act (#2236).
+    const { recordDmTacticalFact } = await import('./tactical-action-service.js');
+    for (const line of window.lines) await recordDmTacticalFact(state.encounter.sessionId, line);
+    return window;
   },
 };
 

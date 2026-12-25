@@ -3,6 +3,9 @@ import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import type { DmFactAction, TacticalMap } from '../../../tactical/types.js';
 
 mock.module('../../../../../db/client', () => ({ db: {} }));
+mock.module('../../dm/dm-feature-gate.js', () => ({
+  ownedSessionCharacter: async () => ({ id: 'character-marta' }),
+}));
 const { CombatEncounterService } = await import('../combat-encounter-service.js');
 const { describePlacesNow } = await import('../places-now.js');
 
@@ -47,6 +50,7 @@ const places = async (
         id,
         name,
         isActive: true,
+        characterId: type === 'pc' ? `character-${id}` : null,
         participantType: type === 'pc' ? 'player' : type,
         maxHp: 10,
         status: { currentHp: hp ?? 10 },
@@ -66,14 +70,14 @@ describe('where everyone is after the turn (#2236)', () => {
     expect(line).toBe(
       'Now: Goblin 1 is next to Marta, prone. Tobin is next to Marta. Bandit is 10 ft from Marta. ' +
         'Goblin 2 is 30 ft from Marta. ' +
-        'Only Marta acted; nobody else has done anything since the last story.',
+        'In this result only Marta acted.',
     );
-    expect(line!.length).toBeLessThan(300);
+    expect(line!.length).toBeLessThanOrEqual(300);
   });
 
   test('two who acted are both named', async () => {
     expect(await places(SEATS, [acted('marta'), acted('goblin-1')])).toContain(
-      'Only Marta and Goblin 1 acted; ',
+      ' In this result only Marta and Goblin 1 acted.',
     );
   });
 
@@ -99,7 +103,26 @@ describe('where everyone is after the turn (#2236)', () => {
     expect(line).not.toContain('Roach 1 ');
     expect(line).toContain('Roach 2 is 10 ft from Marta.');
     expect(line).not.toContain('Roach 12');
-    expect(line.length).toBeLessThan(300);
+    expect(line).toEndWith(' In this result only Marta acted.');
+    expect(line.length).toBeLessThanOrEqual(300);
+    // All but one acted: the list of names is left out, not the places.
+    const many = (await places(
+      [SEATS[0], ...crowd],
+      [
+        acted('marta'),
+        ...crowd.slice(1, -1).map((seat) => acted(seat.name.toLowerCase().replace(' ', '-'))),
+      ],
+    ))!;
+    expect(many).toContain('Roach 2 is 10 ft from Marta.');
+    expect(many).not.toContain('In this result');
+    expect(many.length).toBeLessThanOrEqual(300);
+  });
+
+  test("the hero is the player's own, not the companion in the first seat", async () => {
+    const mira = { id: 'mira', name: 'Mira', type: 'pc', x: 20, y: 5 };
+    const line = await places([mira, ...SEATS]);
+    expect(line).toStartWith('Now: Goblin 1 is next to Marta, prone.');
+    expect(line).toContain('Mira is 75 ft from Marta.');
   });
 
   test('nothing without a board, and nothing when the hero is down', async () => {
