@@ -28,8 +28,8 @@ export function agonizingBlastParts(
   },
   bonus: number,
   hexDamage: number,
-): DamagePart[] | undefined {
-  if (bonus === 0 || hit.effectiveImmunity) return undefined;
+): { damageParts?: DamagePart[] } {
+  if (bonus === 0 || hit.effectiveImmunity) return {};
   const blast = hit.damageBeforeResistances - bonus;
   const alone = hit.effectiveResistance
     ? Math.floor(blast / 2)
@@ -37,9 +37,11 @@ export function agonizingBlastParts(
       ? blast * 2
       : blast;
   const { damageType } = hit;
-  return [
-    { damageType, amount: alone },
-    { damageType, amount: hit.finalDamage - alone, source: 'Agonizing Blast' },
-    ...(hexDamage > 0 ? [{ damageType: 'necrotic', amount: hexDamage, source: 'Hex' }] : []),
-  ];
+  return {
+    damageParts: [
+      { damageType, amount: alone },
+      { damageType, amount: hit.finalDamage - alone, source: 'Agonizing Blast' },
+      ...(hexDamage > 0 ? [{ damageType: 'necrotic', amount: hexDamage, source: 'Hex' }] : []),
+    ],
+  };
 }

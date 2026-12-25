@@ -2531,11 +2531,6 @@ export class CombatAttackService {
             );
             const hexDamage = hex?.damage ?? 0;
             const totalDamage = damageCalc.finalDamage + hexDamage;
-            const damageParts = agonizing?.agonizingBlastParts(
-              damageCalc,
-              agonizingBonus,
-              hexDamage,
-            );
 
             // Apply damage to target HP
             try {
@@ -2576,7 +2571,6 @@ export class CombatAttackService {
                   totalDamage,
                   hpResult.damageDealt,
                 ),
-                ...(damageParts ? { damageParts } : {}),
                 damageBeforeResistances: damageCalc.damageBeforeResistances,
                 effectiveResistance: damageCalc.effectiveResistance,
                 effectiveVulnerability: damageCalc.effectiveVulnerability,
@@ -2599,6 +2593,7 @@ export class CombatAttackService {
                 isNaturalOne: hitCheckResult.isNaturalOne,
                 isNaturalTwenty: hitCheckResult.isNaturalTwenty,
                 spellName: spell.name,
+                ...agonizing?.agonizingBlastParts(damageCalc, agonizingBonus, hexDamage),
               };
               const transcriptLines = await markPlayerDamageProvocation({
                 encounterId,
