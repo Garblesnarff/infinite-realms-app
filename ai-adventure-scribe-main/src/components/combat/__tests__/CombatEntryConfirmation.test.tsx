@@ -12,6 +12,12 @@ vi.mock('@/lib/logger', () => ({
   default: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
 
+// The roll prompt on the card reads the hero; this card needs none.
+vi.mock('@/contexts/CharacterContext', () => ({
+  useCharacter: () => ({ state: { character: null }, dispatch: vi.fn() }),
+  useOptionalCharacter: () => undefined,
+}));
+
 const spec = (
   overrides: Partial<CombatEntryConfirmationSpec> = {},
 ): CombatEntryConfirmationSpec => {
@@ -24,16 +30,31 @@ const spec = (
   return { ...base, ...overrides };
 };
 
-const renderCard = (confirmation: PendingCombatEntryConfirmation): RenderResult =>
-  render(<CombatEntryConfirmation confirmation={confirmation} />);
+type Answers = Pick<PendingCombatEntryConfirmation, 'spec' | 'confirm' | 'decline'>;
+const withRoll = (
+  answers: Answers & Partial<PendingCombatEntryConfirmation>,
+): PendingCombatEntryConfirmation => ({
+  throwInitiative: vi.fn(),
+  landInitiative: vi.fn(),
+  rolling: false,
+  ...answers,
+});
+const renderCard = (answers: Answers & Partial<PendingCombatEntryConfirmation>): RenderResult =>
+  render(<CombatEntryConfirmation confirmation={withRoll(answers)} />);
 
 describe('CombatEntryConfirmation', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('offers Start the fight and Do something else for the entry prompt', () => {
+  it('offers the initiative roll and Do something else in one card (#160)', () => {
     const confirm = vi.fn();
     const decline = vi.fn();
-    const confirmation = { spec: spec(), confirm, decline };
+    const throwInitiative = vi.fn();
+    const confirmation = {
+      spec: spec({ initiativeModifier: 2 }),
+      confirm,
+      decline,
+      throwInitiative,
+    };
 
     renderCard(confirmation);
 
@@ -52,20 +73,18 @@ describe('CombatEntryConfirmation', () => {
     expect(screen.getByText('Fight Vance?')).toBeTruthy();
     expect(
       screen.getByText(
-        'If you go ahead, everyone rolls initiative, then turns go in order. You can still talk or do something else instead.',
+        'Your roll starts the fight. Then turns go in order. You can also talk or do something else.',
       ),
     ).toBeTruthy();
 
-    const start = screen.getByRole('button', { name: 'Start the fight' });
-    const other = screen.getByRole('button', { name: 'Do something else' });
-    expect(start.getAttribute('data-action')).toBe('confirm');
-    expect(other.getAttribute('data-action')).toBe('decline');
+    expect(screen.getByText('1d20+2')).toBeTruthy();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
 
-    fireEvent.click(start);
-    expect(confirm).toHaveBeenCalledTimes(1);
-    expect(confirm).toHaveBeenCalledWith(undefined);
-    fireEvent.click(other);
+    fireEvent.click(screen.getByRole('button', { name: 'Do something else' }));
     expect(decline).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Roll initiative' }));
+    expect(throwInitiative).toHaveBeenCalledTimes(1);
+    expect(confirm).not.toHaveBeenCalled();
   });
 
   it('names the declared target and the rest in the title (#86)', () => {
@@ -82,7 +101,7 @@ describe('CombatEntryConfirmation', () => {
 
     expect(screen.getByText('Fight Professor Emil Darkwater and 1 more?')).toBeTruthy();
     expect(screen.getByText('Also joining the fight: Captain Sarah Reeves.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Start the fight' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Roll initiative' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Do something else' })).toBeTruthy();
   });
 
@@ -207,14 +226,14 @@ describe('CombatEntryConfirmation', () => {
     expect(screen.getByText('Also joining the fight: Silk Man.')).toBeTruthy();
   });
 
-  it('focuses Start the fight and declines on Escape (#86)', () => {
+  it('focuses Roll initiative and declines on Escape (#86)', () => {
     const confirm = vi.fn();
     const decline = vi.fn();
     const confirmation = { spec: spec(), confirm, decline };
 
     renderCard(confirmation);
 
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Start the fight' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Roll initiative' }));
 
     fireEvent.keyDown(document, { key: 'Enter' });
     expect(decline).not.toHaveBeenCalled();
@@ -224,7 +243,7 @@ describe('CombatEntryConfirmation', () => {
     expect(confirm).not.toHaveBeenCalled();
   });
 
-  it('does not yank focus back to Start the fight when the parent re-renders (#86)', () => {
+  it('does not yank focus back to Roll initiative when the parent re-renders (#86)', () => {
     // The host returns a fresh confirmation object on every render, so a
     // focus effect depending on it would re-fire on every re-render and
     // steal focus from "Do something else". The effect depends on the
@@ -235,11 +254,13 @@ describe('CombatEntryConfirmation', () => {
     const specValue = spec();
     const { rerender } = renderCard({ spec: specValue, confirm, decline });
 
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Start the fight' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Roll initiative' }));
     screen.getByRole('button', { name: 'Do something else' }).focus();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Do something else' }));
 
-    rerender(<CombatEntryConfirmation confirmation={{ spec: specValue, confirm, decline }} />);
+    rerender(
+      <CombatEntryConfirmation confirmation={withRoll({ spec: specValue, confirm, decline })} />,
+    );
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Do something else' }));
   });
 

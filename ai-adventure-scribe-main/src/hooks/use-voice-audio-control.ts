@@ -143,7 +143,7 @@ export const useVoiceAudioControl = (props: AudioControlProps = {}) => {
         audio.addEventListener('error', onError);
         audio.addEventListener('abort', onAbort);
 
-        setNarrationHighlight(index, segment.text);
+        setNarrationHighlight(segment.source?.index ?? index, segment.source?.text ?? segment.text);
         audio.src = segment.audioUrl;
         audio.load();
       });

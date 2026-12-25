@@ -32,6 +32,7 @@ export interface VoiceSegment {
   id: string;
   type: 'dm' | 'character';
   text: string;
+  source?: NarrationSource;
   /** #1941: a later part of a long line; it plays only after the part before it. */
   continuesLine?: boolean;
   character?: string;
@@ -73,6 +74,15 @@ export interface VoiceConfig {
   };
 }
 
+/**
+ * The segment on the screen that a clip speaks (#63). The voice drops and shortens segments, so
+ * its own position and words do not find the line to mark.
+ */
+export interface NarrationSource {
+  index: number;
+  text: string;
+}
+
 export interface AISegment {
   type: 'dm' | 'character';
   text: string;
@@ -81,6 +91,7 @@ export interface AISegment {
   npc_id?: string;
   voice_id?: string;
   voice_muted?: boolean;
+  source?: NarrationSource;
 }
 
 const UNKNOWN_SPEAKER_NAMES = new Set([
