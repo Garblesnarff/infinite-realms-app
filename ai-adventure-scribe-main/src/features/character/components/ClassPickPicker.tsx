@@ -21,6 +21,8 @@ interface Option {
   locked?: boolean;
 }
 
+const sentence = (words: string): string => `${words[0].toUpperCase()}${words.slice(1)}.`;
+
 const optionsOf = (entry: OwedClassPick): Option[] => {
   if (entry.kind === 'expertise') return entry.offer.map((skill) => ({ id: skill, name: skill }));
   if (entry.kind === 'metamagic') {
@@ -28,7 +30,7 @@ const optionsOf = (entry: OwedClassPick): Option[] => {
       ...entry.offer.map((id) => ({
         id,
         name: METAMAGIC_OPTION_LABELS[id],
-        line: `This ${ENGINE_METAMAGIC_LINES[id]}.`,
+        line: sentence(ENGINE_METAMAGIC_LINES[id]),
       })),
       ...METAMAGIC_OPTION_IDS.filter((id) => !isEngineMetamagic(id)).map((id) => ({
         id,
