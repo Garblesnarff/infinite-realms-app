@@ -10,7 +10,7 @@
  * Lives stop starting after TIME_BUDGET_MS, so a slow machine runs fewer of them.
  *
  * Not in the model, because one row cannot hold it: more than one dispute in a life. With two
- * subscriptions, a dispute of the one the row does not hold is ignored (see `verdict`).
+ * subscriptions, an open dispute of the one the row does not hold is ignored (see `verdict`).
  */
 import { afterAll, expect, mock, test } from 'bun:test';
 import postgres from 'postgres';
@@ -484,12 +484,12 @@ function verdict(): { plans: string[]; strict: boolean } {
     .live()
     .filter((sub) => sub.refunded || ['open', 'lost'].includes(sub.dispute));
   if (spoiled.length === 0) return { plans: ['pro'], strict: true };
-  // Refunded: it must be over at Stripe, the one that the row holds and an extra one.
-  if (spoiled.some((sub) => sub.refunded)) return { plans: [], strict: true };
+  // Refunded or lost: it must be over at Stripe, the one that the row holds and an extra one.
+  if (spoiled.some((sub) => sub.refunded || sub.dispute === 'lost'))
+    return { plans: [], strict: true };
   // With two subscriptions the disputed one can be the one the row does not hold: it is ignored.
   if (life.hadTwo) return { plans: ['free', 'pro'], strict: false };
-  // Lost: it must be over at Stripe. Open: it goes on, without Legend.
-  if (spoiled.some((sub) => sub.dispute === 'lost')) return { plans: [], strict: true };
+  // An open dispute: it goes on, without Legend.
   return { plans: ['free'], strict: true };
 }
 

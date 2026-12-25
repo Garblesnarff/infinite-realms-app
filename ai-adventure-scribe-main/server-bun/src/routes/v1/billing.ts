@@ -1095,10 +1095,12 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
             }
             const charge = await stripeClient.charges.retrieve(idOf(dispute.charge) as string);
             const owner = await resolveChargeOwner(stripeClient, charge, event.id);
-            if (!owner || owner.isExtra) break;
+            if (!owner) break;
 
             if (!won) {
               await cancelSubscription(stripeClient, owner.subscriptionId);
+              // The row holds another subscription, and that one goes on.
+              if (owner.isExtra) break;
               write = endPaidPlan(owner, 'disputed');
               logger.warn({
                 msg: 'DISPUTE_LOST_DOWNGRADE',
@@ -1107,6 +1109,8 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
               });
               break;
             }
+
+            if (owner.isExtra) break;
 
             // The first event of this dispute can still be on its way to the row.
             if (owner.row.subscription_status !== 'disputed') {

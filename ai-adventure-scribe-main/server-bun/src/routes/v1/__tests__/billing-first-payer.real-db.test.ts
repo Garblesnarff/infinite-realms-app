@@ -899,4 +899,117 @@ describeWithDb('billing before the first stranger pays (#2312)', () => {
     expect(isOpened).toBe(true);
     expect(await row(id)).toEqual({ plan: 'free', cus, sub: sub.id, status: 'disputed' });
   });
+
+  test('review: a lost dispute of an extra subscription ends that one and leaves the row', async () => {
+    const { id, cus } = await addUser();
+    const held = subscribe(cus, 'active');
+    const extra = subscribe(cus, 'active');
+    await deliver('checkout.session.completed', paidSession(id, held));
+    const legend = { plan: 'pro', cus, sub: held.id, status: 'active' };
+    const dispute = { id: `dp_${testId('d')}`, charge: chargeOf(extra, false).id };
+
+    await deliver('charge.dispute.closed', { ...dispute, status: 'won' });
+    expect(stripeAccount.subscriptions.get(extra.id)?.status).toBe('active');
+
+    expect((await deliver('charge.dispute.closed', { ...dispute, status: 'lost' })).status).toBe(
+      200,
+    );
+    expect(stripeAccount.subscriptions.get(extra.id)?.status).toBe('canceled');
+    expect(stripeAccount.subscriptions.get(held.id)?.status).toBe('active');
+    expect(await row(id)).toEqual(legend);
+  });
+
+  test('review: of two fresh pages the click gives back the oldest, and that one stays open', async () => {
+    const { id, cus } = await addUser();
+    const now = Math.floor(Date.now() / 1000);
+    const page = (name: string, minutes: number): Session => ({
+      id: name,
+      url: `https://stripe.test/${name}`,
+      created: now - minutes * 60,
+      customer: cus,
+      status: 'open',
+    });
+    stripeAccount.sessions.push(page('cs_newer', 5), page('cs_older', 10), page('cs_newest', 1));
+
+    expect((await upgrade(id)).body.id).toBe('cs_older');
+
+    const open = stripeAccount.sessions.filter((session) => session.status === 'open');
+    expect(open.map((session) => session.id)).toEqual(['cs_older']);
+  });
+
+  test('review: a click that finds a paid subscription closes the pages that are still open', async () => {
+    const { id, cus } = await addUser();
+    await upgrade(id);
+    // Paid somewhere else, and the webhook is late.
+    subscribe(cus, 'active');
+
+    expect((await upgrade(id)).body.code).toBe('ALREADY_LEGEND');
+
+    expect(stripeAccount.sessions.map((session) => session.status)).toEqual(['expired']);
+  });
+
+  test('review: a dispute that is won before its first event is written gives Legend', async () => {
+    // The row holds nothing yet, so both events ask Stripe for the subscription after the row.
+    const { id, cus } = await addUser();
+    const sub = subscribe(cus, 'active');
+    const dispute = { id: `dp_${testId('d')}`, status: 'needs_response', charge: '' };
+    dispute.charge = chargeOf(sub, false).id;
+    stripeAccount.disputes.set(dispute.id, dispute);
+    let goOn = (): void => {};
+    const held = new Promise<void>((resolve) => {
+      goOn = resolve;
+    });
+    let isRead = (): void => {};
+    const wasRead = new Promise<void>((resolve) => {
+      isRead = resolve;
+    });
+    stripeAccount.onDisputeRead = () => {
+      isRead();
+      return held;
+    };
+    const first = deliver('charge.dispute.created', structuredClone(dispute));
+    await wasRead;
+
+    // The last event has read the row; now the first one writes "disputed".
+    dispute.status = 'won';
+    stripeAccount.onSubscriptionRead = async () => {
+      stripeAccount.onSubscriptionRead = async () => {};
+      goOn();
+      await first;
+      expect((await row(id)).status).toBe('disputed');
+    };
+    expect((await deliver('charge.dispute.closed', dispute)).status).toBe(200);
+
+    expect(await row(id)).toEqual({ plan: 'pro', cus, sub: sub.id, status: 'active' });
+  });
+
+  test('review: a refund does not write over another payment that lands in between', async () => {
+    const { id, cus } = await addUser();
+    const refunded = subscribe(cus, 'active');
+    stripeAccount.onSubscriptionRead = async () => {
+      stripeAccount.onSubscriptionRead = async () => {};
+      await deliver('checkout.session.completed', paidSession(id, paid));
+    };
+    const paid = subscribe(cus, 'active');
+
+    expect((await deliver('charge.refunded', chargeOf(refunded, true))).status).toBe(200);
+
+    expect(stripeAccount.subscriptions.get(refunded.id)?.status).toBe('canceled');
+    expect(await row(id)).toEqual({ plan: 'pro', cus, sub: paid.id, status: 'active' });
+  });
+
+  test('review: a won dispute does not write over the end of the subscription', async () => {
+    const sub = subscribe('', 'active');
+    const { id, cus } = await addUser({ sub: sub.id, status: 'disputed' });
+    subscribe(cus, 'active', { id: sub.id });
+    const charge = chargeOf({ ...sub, customer: cus }, false).id;
+    stripeAccount.onSubscriptionRead = async () => {
+      stripeAccount.onSubscriptionRead = async () => {};
+      await deliver('customer.subscription.deleted', subscribe(cus, 'canceled', { id: sub.id }));
+    };
+
+    await deliver('charge.dispute.closed', { id: `dp_${testId('d')}`, status: 'won', charge });
+
+    expect(await row(id)).toEqual({ plan: 'free', cus, sub: null, status: 'canceled' });
+  });
 });
