@@ -32,6 +32,7 @@ import { CombatActionBarLive, useCombatChatPlaceholder } from '../CombatActionBa
 import { DyingComposerSlot } from '../dying/DyingComposerSlot';
 import { InspirationCoin } from '../InspirationCoin';
 import { MessageHandler } from '../message/MessageHandler';
+import { refusalUnderLine, storyTurnsLine, useStoryTurnsLeft } from '../message/story-turns-left';
 import { resolveCampaignChapterLabel } from '../overhaul/campaign-chapter';
 import { CombatTurnBarLive } from '../overhaul/CombatTurnBar';
 import { SceneHeader } from '../overhaul/SceneHeader';
@@ -565,6 +566,12 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
       chapterLabel: resolveCampaignChapterLabel(sessionData.turn_count),
       sceneBlurb,
     });
+    // #2321: the player learns in time that his story turns for today run out.
+    const storyTurnsLeft = useStoryTurnsLeft(isGeneratingGreeting);
+    const turnsLeftLine = storyTurnsLine(storyTurnsLeft, {
+      inFight: Boolean(overhaul.combat?.active),
+      rollWaiting: rollBlocksInput,
+    });
 
     if (terminalUiState) {
       return (
@@ -930,6 +937,15 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                                 Checking if the reply was saved…
                               </div>
                             )}
+                            {turnsLeftLine && (
+                              <p
+                                role="status"
+                                data-testid="story-turns-left"
+                                className="px-5 pb-0.5 pt-1 text-xs leading-tight text-muted-foreground"
+                              >
+                                {turnsLeftLine}
+                              </p>
+                            )}
                             <ChatInput
                               // Text that is typed in one game does not go to the next one (#2313).
                               key={sessionId}
@@ -938,7 +954,7 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                               isReconnecting={isReconnecting}
                               isStillThinking={isStillThinking}
                               attackWaitLabel={rollBlocksInput ? null : attackWaitLabel}
-                              sendError={sendError ?? undefined}
+                              sendError={refusalUnderLine(sendError, storyTurnsLeft) ?? undefined}
                               // #2048: no Retry while the saved-reply reads run; the server may have
                               // applied the turn, and a second send would write a second DM reply.
                               onRetry={savedReplyReading ? undefined : onRetry}

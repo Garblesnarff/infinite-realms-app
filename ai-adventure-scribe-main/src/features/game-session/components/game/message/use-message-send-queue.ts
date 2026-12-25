@@ -4,6 +4,9 @@ import type { MessageSendContext } from '../../chat/MessageList';
 
 import logger from '@/lib/logger';
 
+/** #2321: a turn is over: answered, refused or failed. The count of the day's turns is read again. */
+export const STORY_TURN_SETTLED_EVENT = 'story-turn-settled';
+
 interface QueueItem {
   message: string;
   context?: MessageSendContext;
@@ -62,6 +65,7 @@ export const useMessageSendQueue = (): {
       sendQueueRef.current.shift();
       isSendingRef.current = false;
       setIsSending(false);
+      window.dispatchEvent(new CustomEvent(STORY_TURN_SETTLED_EVENT));
 
       // Process next item if any
       if (sendQueueRef.current.length > 0) {
