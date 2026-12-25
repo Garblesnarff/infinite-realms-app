@@ -68,7 +68,15 @@ export function dmReplySkipReason(
   // the provisional copy is not written either; the client saves the reply it keeps. The gate
   // does not run on a roll-result turn (the engine's lines are the account of it), so the
   // client says when it will not, and the detector is skipped here too.
-  if (narrationGated && suspectsFabricatedOutcome(envelope.text, { playerMayHaveActed: true })) {
+  // #2320: nor does it run on a turn with a campaign ending or story damage, and /generate clears
+  // each of them before the save when the engine did not apply it. One that is still here is the
+  // engine's fact, and withholding its page would lose the story's last page to a reload.
+  const engineApplied = Boolean(envelope.campaign_ending || envelope.damage);
+  if (
+    narrationGated &&
+    !engineApplied &&
+    suspectsFabricatedOutcome(envelope.text, { playerMayHaveActed: true })
+  ) {
     return 'unverified_harm_claim';
   }
   return null;

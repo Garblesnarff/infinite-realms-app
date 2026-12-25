@@ -362,6 +362,7 @@ describeWithDb('#1020 one-shot ending: the engine fires the ending at Clock 6/6'
     characterId: string;
     playerInput: string;
     reply: Record<string, unknown>;
+    narrationGated?: boolean;
   }): Promise<{ status: number; body: Record<string, unknown> }> {
     await SessionMessageService.addMessages(
       [
@@ -410,7 +411,7 @@ describeWithDb('#1020 one-shot ending: the engine fires the ending at Clock 6/6'
               dmReply: {
                 messageId: crypto.randomUUID(),
                 inCombat: false,
-                narrationGated: false,
+                narrationGated: opts.narrationGated ?? false,
               },
               combatEntry: {
                 sessionId: opts.sessionId,
@@ -520,6 +521,53 @@ describeWithDb('#1020 one-shot ending: the engine fires the ending at Clock 6/6'
     expect(dmIndex).toBeGreaterThanOrEqual(0);
     expect(endingIndex).toBeGreaterThan(dmIndex);
     expect(endingIndex).toBe(rows.length - 1);
+  });
+
+  // #2320: a typed turn, so the harm check is on. "Your story ends here" is one of its death claims.
+  const LAST_PAGE =
+    'The roots sigh shut behind you, and the grove keeps what was planted. Your story ends here.';
+  test.each([
+    ['an ending the engine applies: saved', 'one-shot', { campaign_ending: true }, true],
+    ['an ending the engine refuses: withheld', 'full', { campaign_ending: true }, false],
+    [
+      'story damage the engine applies and caps: saved',
+      'full',
+      { damage: { amount: 500, source: 'the falling roots' } },
+      true,
+    ],
+    [
+      'story damage the engine refuses: withheld',
+      'full',
+      { damage: { amount: 0, source: 'the falling roots' } },
+      false,
+    ],
+    ['neither: withheld', 'one-shot', {}, false],
+  ] as const)('#2320 last page, %s', async (label, campaignLength, declared, saved) => {
+    const { characterId, sessionId } = await seedWorld(
+      `last-page-${label.replace(/\W+/g, '-')}`,
+      campaignLength,
+    );
+    const { status, body } = await dmTurn({
+      sessionId,
+      characterId,
+      playerInput: 'I step onto the last landing.',
+      narrationGated: true,
+      reply: {
+        ...endingReply,
+        text: LAST_PAGE,
+        xp_award: null,
+        damage: 'damage' in declared ? declared.damage : null,
+        campaign_ending: 'campaign_ending' in declared ? { summary: ENDING_SUMMARY } : null,
+      },
+    });
+    expect(status).toBe(200);
+    // The client reads the same two fields to decide whether its own gate runs.
+    const envelope = JSON.parse(String(body.text)) as Record<string, unknown>;
+    expect(Boolean(envelope.campaign_ending || envelope.damage)).toBe(saved);
+    const dmRows = (
+      await database.select().from(dialogueHistory).where(eq(dialogueHistory.sessionId, sessionId))
+    ).filter((row) => row.speakerType === 'dm');
+    expect(dmRows.map((row) => row.message)).toEqual(saved ? [LAST_PAGE] : []);
   });
 
   test('an ordinary turn declares no ending: the session stays active', async () => {
