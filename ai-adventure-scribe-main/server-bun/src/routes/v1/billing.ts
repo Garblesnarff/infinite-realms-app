@@ -149,23 +149,21 @@ async function releaseDispute(
 /**
  * Get or create Stripe customer for user
  */
-async function getOrCreateStripeCustomer(
-  stripeClient: Stripe,
-  userId: string,
-  email: string,
-): Promise<string> {
+async function getOrCreateStripeCustomer(stripeClient: Stripe, userId: string): Promise<string> {
   // Check if user already has a Stripe customer ID
   const rows = await sql`
-    SELECT stripe_customer_id FROM users WHERE id = ${userId} LIMIT 1
+    SELECT stripe_customer_id, email FROM users WHERE id = ${userId} LIMIT 1
   `;
 
   if (rows?.[0]?.stripe_customer_id) {
     return rows[0].stripe_customer_id;
   }
 
-  // Create new Stripe customer
+  // Create new Stripe customer. The access token carries no email (see `me` in trpc/routers/auth.ts),
+  // so it comes from the users row. With none the field is left out: never send ''. #2312
+  const email = rows?.[0]?.email;
   const customer = await stripeClient.customers.create({
-    email,
+    ...(email ? { email: String(email) } : {}),
     metadata: {
       userId,
     },
@@ -303,11 +301,7 @@ const billingUserRoutes = new Elysia()
         }
 
         // Get or create Stripe customer
-        const customerId = await getOrCreateStripeCustomer(
-          stripeClient,
-          user.userId,
-          user.email || '',
-        );
+        const customerId = await getOrCreateStripeCustomer(stripeClient, user.userId);
 
         const reused = await findReusableCheckout(stripeClient, customerId);
         if (reused) {

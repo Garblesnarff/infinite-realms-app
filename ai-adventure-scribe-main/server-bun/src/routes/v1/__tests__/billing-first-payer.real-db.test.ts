@@ -1,0 +1,220 @@
+/**
+ * #2312: the paying path before the first stranger pays. Real routes, a real
+ * database, and events signed and checked by the real Stripe library. The Stripe
+ * network calls are a small in-memory account (`stripeAccount`). No live call.
+ *
+ * Requires TEST_DATABASE_URL or DATABASE_URL (see fixtures/real-db.ts).
+ */
+import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
+import postgres from 'postgres';
+import RealStripe from 'stripe';
+
+import {
+  describeWithDb,
+  hasRealDb,
+  importWithRealDb,
+  realDbUrl,
+  testId,
+} from '../../../services/__tests__/fixtures/real-db.js';
+
+const PRICE_ID = 'price_test_legend';
+const WEBHOOK_SECRET = 'whsec_mocked';
+
+type Sub = {
+  id: string;
+  customer: string;
+  status: string;
+  items: { data: { price: { id: string } }[] };
+  cancel_at?: number | null;
+  latest_invoice?: { payment_intent: { status: string } | null } | null;
+};
+type Session = { id: string; url: string; created: number; customer: string; status: string };
+
+/** What Stripe holds right now. Tests change it; the routes read it through the stub. */
+const stripeAccount = {
+  customers: [] as Record<string, unknown>[],
+  sessions: [] as Session[],
+  subscriptions: new Map<string, Sub>(),
+  invoices: new Map<string, { id: string; customer: string; subscription: string | null }>(),
+  down: false,
+  /** Runs inside every subscription read, before the answer. */
+  onSubscriptionRead: async (): Promise<void> => {},
+};
+const answer = async <T>(value: T): Promise<T> => {
+  if (stripeAccount.down) throw new Error('Stripe is not reachable');
+  return value;
+};
+
+const realStripe = new RealStripe('stripe-key-mocked', { apiVersion: '2024-06-20' });
+class StripeMock {
+  webhooks = realStripe.webhooks;
+  customers = {
+    create: async (params: Record<string, unknown>) => {
+      await Bun.sleep(20);
+      stripeAccount.customers.push(params);
+      return answer({ id: `cus_${testId('new')}` });
+    },
+  };
+  checkout = {
+    sessions: {
+      list: async (params: { customer: string; status: string }) =>
+        answer({
+          data: stripeAccount.sessions.filter(
+            (s) => s.customer === params.customer && s.status === params.status,
+          ),
+        }),
+      create: async (params: { customer: string }) => {
+        const id = `cs_${testId('session')}`;
+        const session: Session = {
+          id,
+          url: `https://stripe.test/${id}`,
+          created: Math.floor(Date.now() / 1000),
+          customer: params.customer,
+          status: 'open',
+        };
+        stripeAccount.sessions.push(session);
+        return answer(session);
+      },
+    },
+  };
+  subscriptions = {
+    retrieve: async (id: string) => {
+      const found = structuredClone(stripeAccount.subscriptions.get(id));
+      await stripeAccount.onSubscriptionRead();
+      if (!found) throw new Error(`No such subscription: ${id}`);
+      return answer(found);
+    },
+    // Like Stripe with no status filter: everything that is not canceled.
+    list: async (params: { customer: string }) =>
+      answer({
+        data: [...stripeAccount.subscriptions.values()].filter(
+          (s) => s.customer === params.customer && s.status !== 'canceled',
+        ),
+      }),
+  };
+  invoices = { retrieve: async (id: string) => answer(stripeAccount.invoices.get(id)) };
+  billingPortal = {
+    sessions: { create: async () => answer({ url: 'https://stripe.test/portal' }) },
+  };
+}
+
+type LogEntry = { level: string; msg?: string; alert?: boolean };
+const logs: LogEntry[] = [];
+type Log = Record<'info' | 'warn' | 'error' | 'debug', (entry: unknown) => void> & {
+  child: () => Log;
+};
+const log = (): Log => {
+  const write = (level: string) => (entry: unknown) => {
+    logs.push({ level, ...(typeof entry === 'object' ? (entry as object) : {}) });
+  };
+  return {
+    info: write('info'),
+    warn: write('warn'),
+    error: write('error'),
+    debug: () => {},
+    child: () => log(),
+  };
+};
+mock.module('stripe', () => ({ default: StripeMock }));
+mock.module('../../../lib/auth.js', () => ({
+  // WorkOS access tokens carry no email claim, so the token user has none.
+  authenticateRequest: async (request: Request) => {
+    const userId = request.headers.get('x-test-user');
+    return userId
+      ? { user: { userId, email: undefined, plan: 'free' }, error: null }
+      : { user: null, error: 'Unauthorized' };
+  },
+}));
+mock.module('../../../lib/logger.js', () => ({
+  logger: log(),
+  combatLogger: log(),
+  spellLogger: log(),
+  progressionLogger: log(),
+  errorLogSerializers: {},
+  default: log(),
+}));
+
+if (hasRealDb) {
+  process.env.DATABASE_URL ??= realDbUrl;
+  process.env.CORS_ORIGIN ??= 'http://localhost:5173';
+  process.env.WORKOS_API_KEY ??= 'test-workos-api-key';
+  process.env.WORKOS_CLIENT_ID ??= 'test-workos-client-id';
+  process.env.PORT ??= '8888';
+  process.env.STRIPE_SECRET_KEY ??= 'stripe-key-mocked';
+  process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
+  process.env.STRIPE_PRICE_ID = PRICE_ID;
+  process.env.APP_ORIGIN ??= 'http://localhost:5173';
+}
+
+const sql = postgres(realDbUrl || 'postgres://unused', { max: 2, onnotice: () => {} });
+const pipeline = await importWithRealDb(async () => {
+  const { createRequestPipelineApp } = await import('../../../http-pipeline.js');
+  const { billingRoutes } = await import('../billing.js');
+  return createRequestPipelineApp().use(billingRoutes);
+});
+
+const userIds: string[] = [];
+const eventIds: string[] = [];
+
+type Stored = { plan?: string; cus?: string | null; sub?: string | null; status?: string | null };
+async function addUser(stored: Stored = {}): Promise<{ id: string; cus: string }> {
+  const id = testId('payer');
+  userIds.push(id);
+  const cus = stored.cus === undefined ? `cus_${id}` : stored.cus;
+  await sql`
+    INSERT INTO users (id, email, plan, stripe_customer_id, stripe_subscription_id, subscription_status)
+    VALUES (${id}, ${`${id}@fixture.test`}, ${stored.plan ?? 'free'}, ${cus}, ${stored.sub ?? null},
+      ${stored.status ?? null})
+  `;
+  return { id, cus: cus ?? '' };
+}
+type Reply = { status: number; body: Record<string, unknown> };
+async function send(request: Request): Promise<Reply> {
+  const response = await pipeline.handle(request);
+  return { status: response.status, body: await response.json() };
+}
+const asUser = (userId: string, path: string, body?: object): Promise<Reply> =>
+  send(
+    new Request(`http://localhost/v1/billing/${path}`, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'x-test-user': userId, 'content-type': 'application/json' },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    }),
+  );
+const upgrade = (userId: string): Promise<Reply> =>
+  asUser(userId, 'create-checkout-session', { priceId: PRICE_ID });
+
+describeWithDb('billing before the first stranger pays (#2312)', () => {
+  beforeEach(() => {
+    logs.length = 0;
+    stripeAccount.customers.length = 0;
+    stripeAccount.sessions.length = 0;
+    stripeAccount.down = false;
+    stripeAccount.onSubscriptionRead = async () => {};
+  });
+
+  afterAll(async () => {
+    await sql`DELETE FROM users WHERE id = ANY(${userIds})`;
+    await sql`DELETE FROM processed_stripe_events WHERE event_id = ANY(${eventIds})`;
+    await sql.end({ timeout: 5 });
+  });
+
+  test('item 1: the new Stripe customer gets the email of the users row', async () => {
+    const { id } = await addUser({ cus: null });
+
+    expect((await upgrade(id)).status).toBe(200);
+
+    expect(stripeAccount.customers).toEqual([
+      { email: `${id}@fixture.test`, metadata: { userId: id } },
+    ]);
+  });
+
+  test('item 1: with no email on the row the field is left out, never sent empty', async () => {
+    const { id } = await addUser({ cus: null });
+    await sql`UPDATE users SET email = '' WHERE id = ${id}`;
+
+    expect((await upgrade(id)).status).toBe(200);
+
+    expect(stripeAccount.customers).toEqual([{ metadata: { userId: id } }]);
+  });
+});
