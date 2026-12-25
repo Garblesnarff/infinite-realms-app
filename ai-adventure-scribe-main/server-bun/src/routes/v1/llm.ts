@@ -1702,7 +1702,15 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           }
         }
         // #2236: "The engine decides you hit" is the request showing, not the story.
-        if (envelope && removeRulesEngine(envelope, prompt, sessionId ?? combatEntry?.sessionId)) {
+        if (
+          envelope &&
+          removeRulesEngine(
+            envelope,
+            prompt,
+            sessionId ?? combatEntry?.sessionId,
+            typeof systemPrompt === 'string' ? systemPrompt : '',
+          )
+        ) {
           result = { ...result, text: JSON.stringify(envelope) };
         }
         // #218 step 1: a cast the gate allowed spends its slot, server-side, once per player
