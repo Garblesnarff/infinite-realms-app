@@ -4,8 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   ABILITY_SCORE_CHOICE_BODY,
+  EXPERTISE_CHOICE_BODY,
+  FIGHTING_STYLE_CHOICE_BODY,
   HUNTERS_PREY_CHOICE_BODY,
   INVOCATION_CHOICE_BODY,
+  METAMAGIC_CHOICE_BODY,
   SPELL_CHOICE_BODY,
   SUBCLASS_CHOICE_BODY,
 } from '../../../../../shared/test-fixtures/level-choice';
@@ -174,6 +177,72 @@ describe('LevelChoices (#2232)', () => {
     pick(/^Learn Agonizing Blast$/);
     expect(await screen.findByText('You learned Agonizing Blast.')).toBeVisible();
     expect(JSON.parse(posts()[0][1].body as string)).toEqual(INVOCATION_CHOICE_BODY);
+  });
+
+  it.each([
+    {
+      name: 'a Fighting Style',
+      entry: {
+        kind: 'fighting-style' as const,
+        level: 2,
+        className: 'Paladin',
+        held: ['dueling'],
+      },
+      headline: 'Level 2 choice: choose your Fighting Style',
+      shown: ['Defense', 'Great Weapon Fighting', 'Protection'],
+      picks: [/^Defense/],
+      button: 'Choose Defense',
+      body: FIGHTING_STYLE_CHOICE_BODY,
+    },
+    {
+      name: 'Expertise',
+      entry: {
+        kind: 'expertise' as const,
+        level: 3,
+        count: 2,
+        offer: ['Stealth', 'Persuasion', 'Arcana'],
+      },
+      headline: 'Level 3 choice: choose skills for Expertise',
+      shown: ['Stealth', 'Persuasion', 'Arcana'],
+      picks: [/^Stealth/, /^Persuasion/],
+      button: 'Choose Stealth and Persuasion',
+      body: EXPERTISE_CHOICE_BODY,
+    },
+    {
+      name: 'Metamagic',
+      entry: {
+        kind: 'metamagic' as const,
+        level: 3,
+        count: 2,
+        offer: ['empowered' as const, 'quickened' as const],
+      },
+      headline: 'Level 3 choice: choose your Metamagic',
+      shown: ['Empowered Spell', 'Quickened Spell', 'Careful Spell'],
+      picks: [/^Empowered/, /^Quickened/],
+      button: 'Choose Empowered Spell and Quickened Spell',
+      body: METAMAGIC_CHOICE_BODY,
+    },
+  ])('offers $name and sends the exact body', async (test) => {
+    fetchSpy.mockImplementation(async (_url: string, init?: RequestInit) =>
+      init?.method === 'POST'
+        ? reply({ raised: {}, hitPointsGained: 0, owed: [] })
+        : reply({ owed: posts().length > 0 ? [] : [test.entry] }),
+    );
+    render(<LevelChoices characterId="char-1" />);
+    expect(await screen.findByText(test.headline)).toBeVisible();
+    await open();
+    for (const name of test.shown) expect(screen.getByText(name)).toBeVisible();
+    // What the class or the hero does not get is not there.
+    expect(screen.queryByText('Archery')).not.toBeInTheDocument();
+    expect(screen.queryByText('Dueling')).not.toBeInTheDocument();
+    for (const locked of screen.queryAllByLabelText(/Not in the game yet/)) {
+      expect(locked).toBeDisabled();
+    }
+    const role = test.entry.kind === 'fighting-style' ? 'radio' : 'checkbox';
+    for (const name of test.picks) fireEvent.click(screen.getByRole(role, { name }));
+    fireEvent.click(screen.getByRole('button', { name: test.button }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(JSON.parse(posts()[0][1].body as string)).toEqual(test.body);
   });
 
   it('tells a hero with an unbuilt pick that it can change one time', async () => {

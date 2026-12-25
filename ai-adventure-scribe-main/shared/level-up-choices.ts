@@ -1,3 +1,9 @@
+import {
+  owedClassPicks,
+  type ClassPick,
+  type ClassPickHero,
+  type OwedClassPick,
+} from './class-picks';
 import { owedInvocations, type InvocationHero } from './eldritch-invocations';
 import { HUNTERS_PREY_LEVEL, owesHuntersPrey, type HuntersPreyId } from './hunters-prey';
 import { racialSpellsOf } from './racial-spells';
@@ -61,6 +67,7 @@ export type OwedLevelChoice =
   | { kind: 'hunters-prey'; level: number; held?: HuntersPreyId }
   /** #2261. `waiting` more picks stay open until the game has more invocations. */
   | { kind: 'invocations'; level: number; count: number; waiting: number }
+  | OwedClassPick
   /** `count` more to learn at the hero's level; `level` is the first level that gave one of them. */
   | { kind: 'cantrips' | 'spells'; level: number; count: number };
 
@@ -76,12 +83,10 @@ export function owedLevelChoices(hero: {
   hasSubclass: boolean;
   abilityScoreLevelsDone: readonly number[];
   subclassName?: string | null;
-  /** The hero's level as a Hunter and the pick it made. Absent for a class that has none. */
-  hunter?: { hunterLevel: number; held: HuntersPreyId | null };
-  /** What the invocations need. Absent for a class that has none. */
-  warlock?: InvocationHero;
   /** Class spells the hero has. Absent for a hero whose spells this cannot count. */
   spellsHeld?: { cantrips: number; spells: number };
+  /** Absent for a caller that does not count the picks inside class features. */
+  featurePicks?: FeaturePickHero;
 }): OwedLevelChoice[] {
   const name = findSrdClass(hero.className)?.name;
   if (!name) return [];
@@ -90,12 +95,7 @@ export function owedLevelChoices(hero: {
   if (!hero.hasSubclass && hero.level >= subclassLevel) {
     owed.push({ kind: 'subclass', level: subclassLevel });
   }
-  if (hero.hunter && owesHuntersPrey(hero.hunter.hunterLevel, hero.hunter.held)) {
-    const { held } = hero.hunter;
-    owed.push({ kind: 'hunters-prey', level: HUNTERS_PREY_LEVEL, ...(held ? { held } : {}) });
-  }
-  const invocations = hero.warlock && owedInvocations(hero.warlock);
-  if (invocations) owed.push({ kind: 'invocations', ...invocations });
+  if (hero.featurePicks) owed.push(...owedFeaturePicks(hero.featurePicks));
   for (const level of abilityScoreLevels(name)) {
     if (level <= hero.level && !hero.abilityScoreLevelsDone.includes(level)) {
       owed.push({ kind: 'ability-score', level });
@@ -110,6 +110,27 @@ export function owedLevelChoices(hero: {
     owed.push(...owedSpells('spells', hero.level, spells, spellsAt));
   }
   return owed;
+}
+
+/** What the picks inside a class feature are counted from. Each reads the levels of its own class. */
+export interface FeaturePickHero {
+  /** The hero's level as a Hunter and the pick it made. Absent for a hero with no Ranger level. */
+  hunter?: { hunterLevel: number; held: HuntersPreyId | null };
+  /** What the invocations need. Absent for a hero with no Warlock level. */
+  warlock?: InvocationHero;
+  classPicks: ClassPickHero;
+}
+
+/** #2261: the picks inside a class feature. The only choices that a hero with two classes owes here. */
+export function owedFeaturePicks(hero: FeaturePickHero): OwedLevelChoice[] {
+  const owed: OwedLevelChoice[] = [];
+  if (hero.hunter && owesHuntersPrey(hero.hunter.hunterLevel, hero.hunter.held)) {
+    const { held } = hero.hunter;
+    owed.push({ kind: 'hunters-prey', level: HUNTERS_PREY_LEVEL, ...(held ? { held } : {}) });
+  }
+  const invocations = hero.warlock && owedInvocations(hero.warlock);
+  if (invocations) owed.push({ kind: 'invocations', ...invocations });
+  return [...owed, ...owedClassPicks(hero.classPicks)];
 }
 
 /** The levels where the class table of a bard counts two Magical Secrets as spells known. */
@@ -206,6 +227,7 @@ export type LevelChoice =
   | { kind: 'ability-score'; level: number; increases: AbilityScoreIncreases }
   | { kind: 'hunters-prey'; level: number; option: HuntersPreyId }
   | { kind: 'invocations'; level: number; options: string[] }
+  | ClassPick
   /** Some or all of the owed ones. The rest stay owed. */
   | { kind: 'cantrips' | 'spells'; level: number; spellIds: string[] };
 

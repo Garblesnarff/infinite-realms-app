@@ -37,8 +37,11 @@ import {
 } from '../../../../../shared/subclass-feature-lines';
 import {
   ABILITY_SCORE_CHOICE_BODY,
+  EXPERTISE_CHOICE_BODY,
+  FIGHTING_STYLE_CHOICE_BODY,
   HUNTERS_PREY_CHOICE_BODY,
   INVOCATION_CHOICE_BODY,
+  METAMAGIC_CHOICE_BODY,
   SPELL_CHOICE_BODY,
   SUBCLASS_CHOICE_BODY,
 } from '../../../../../shared/test-fixtures/level-choice';
@@ -113,6 +116,8 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
       subrace: 'Hill Dwarf',
       class: className,
       ...(subclass ? { subclass } : {}),
+      // As the wizard sends it: a Fighter has a Fighting Style from level 1.
+      ...(className === 'Fighter' ? { fighting_styles: ['archery'] } : {}),
       level,
       campaign_id: campaign.id,
       stats: {
@@ -1077,6 +1082,194 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     userId = owner;
     expect((await preyRows(id)).filter((row) => row.kind === 'invocations')).toEqual([]);
     expect((await choose(id, body)).status).toBe(200);
+  });
+
+  const set = (id: string, values: Partial<typeof characters.$inferInsert>) =>
+    db.update(characters).set(values).where(eq(characters.id, id));
+  const heroRow = async (id: string) =>
+    (await db.select().from(characters).where(eq(characters.id, id)))[0];
+  const owedEntry = async (id: string, kind: string) =>
+    ((await (await get(choicesPath(id))).json()) as LevelChoices).owed.find(
+      (entry) => entry.kind === kind,
+    );
+
+  it('a Paladin and a Ranger owe a Fighting Style at level 2, and Defense raises the armor class', async () => {
+    for (const className of ['Paladin', 'Ranger']) {
+      const { id } = await createHero(className, 1);
+      await db
+        .insert(characterEquipment)
+        .values({ characterId: id, itemName: 'Chain Mail', itemType: 'armor', equipped: true });
+      expect(await owedEntry(id, 'fighting-style')).toBeUndefined();
+      expect((await choose(id, FIGHTING_STYLE_CHOICE_BODY)).status).toBe(422);
+      await levelTo(id, 2);
+      expect(await owedEntry(id, 'fighting-style')).toEqual({
+        kind: 'fighting-style',
+        level: 2,
+        className,
+        held: [],
+      });
+      const replies = await Promise.all([
+        choose(id, FIGHTING_STYLE_CHOICE_BODY),
+        choose(id, FIGHTING_STYLE_CHOICE_BODY),
+      ]);
+      expect(replies.map((reply) => reply.status).sort()).toEqual([200, 422]);
+      expect((await heroRow(id)).fightingStyles).toEqual(['defense']);
+      expect(await owedEntry(id, 'fighting-style')).toBeUndefined();
+      // Chain mail 16, and 1 for Defense.
+      expect((await statsOf(id)).armorClass).toBe(17);
+    }
+  });
+
+  it('refuses a style of another class, an unbuilt one, one the hero has, and another player', async () => {
+    const { id } = await createHero('Paladin', 2);
+    const body = FIGHTING_STYLE_CHOICE_BODY;
+    for (const style of ['archery', 'protection', 'Defense', '', 'x'.repeat(5000)]) {
+      expect((await choose(id, { ...body, style })).status, style.slice(0, 20)).toBe(422);
+    }
+    expect((await choose(id, { ...body, style: ['defense'] })).status).toBe(422);
+    const owner = userId;
+    userId = testId('someone-else');
+    expect((await choose(id, body)).status).toBe(404);
+    userId = owner;
+    expect((await heroRow(id)).fightingStyles).toBeNull();
+    // Fighter 1 gave Defense; Paladin 2 gives another one.
+    await set(id, {
+      level: 3,
+      fightingStyles: ['Defense'],
+      classLevels: [
+        { className: 'Fighter', level: 1 },
+        { className: 'Paladin', level: 2 },
+      ],
+    });
+    expect((await choose(id, body)).status).toBe(422);
+    expect((await choose(id, { ...body, style: 'dueling' })).status).toBe(200);
+    expect((await heroRow(id)).fightingStyles).toEqual(['Defense', 'dueling']);
+  });
+
+  it('a premade Fighter with no style on the sheet owes the one of level 1', async () => {
+    const { id } = await createHero('Fighter', 5, 'Champion');
+    await set(id, { fightingStyles: null });
+    expect(await owedBy(id)).toEqual(['fighting-style 1']);
+  });
+
+  it('a Rogue at 6 and a Bard at 3 and 10 owe Expertise in skills that they have', async () => {
+    const { id: rogue } = await createHero('Rogue', 1);
+    await set(rogue, {
+      skillProficiencies: 'Stealth, Acrobatics, Perception, Deception',
+      expertiseProficiencies: 'Stealth, Acrobatics',
+    });
+    await levelTo(rogue, 5);
+    expect(await owedEntry(rogue, 'expertise')).toBeUndefined();
+    await levelTo(rogue, 6);
+    expect(await owedEntry(rogue, 'expertise')).toEqual({
+      kind: 'expertise',
+      level: 6,
+      count: 2,
+      offer: ['Perception', 'Deception'],
+    });
+
+    const { id } = await createHero('Bard', 1);
+    await set(id, { skillProficiencies: 'Stealth,Persuasion,Arcana,Insight,History' });
+    await levelTo(id, 2);
+    expect(await owedEntry(id, 'expertise')).toBeUndefined();
+    await levelTo(id, 3);
+    const body = EXPERTISE_CHOICE_BODY;
+    for (const skills of [
+      ['Stealth', 'Stealth'],
+      ['Stealth', 'Persuasion', 'Arcana'],
+      ['Athletics'],
+      ['stealth'],
+      [],
+    ]) {
+      expect((await choose(id, { ...body, skills })).status, skills.join()).toBe(422);
+    }
+    // One now, one later.
+    expect((await choose(id, { ...body, skills: ['Stealth'] })).status).toBe(200);
+    expect(await owedEntry(id, 'expertise')).toMatchObject({ level: 3, count: 1 });
+    expect((await choose(id, body)).status).toBe(422);
+    expect((await choose(id, { ...body, skills: ['Persuasion'] })).status).toBe(200);
+    expect((await heroRow(id)).expertiseProficiencies).toBe('Stealth,Persuasion');
+    expect(await owedEntry(id, 'expertise')).toBeUndefined();
+    await levelTo(id, 10);
+    expect(await owedEntry(id, 'expertise')).toMatchObject({ level: 10, count: 2 });
+  });
+
+  it('a Sorcerer owes Metamagic at 3, 10 and 17, and the other notes on the sheet stay', async () => {
+    const { id } = await createHero('Sorcerer', 1);
+    const notes = { traits: ['Brave'], inspiration: true, custom: 1 };
+    await set(id, { personalityNotes: JSON.stringify(notes) });
+    await levelTo(id, 2);
+    expect(await owedEntry(id, 'metamagic')).toBeUndefined();
+    await levelTo(id, 3);
+    expect(await owedEntry(id, 'metamagic')).toMatchObject({ level: 3, count: 2 });
+    const body = METAMAGIC_CHOICE_BODY;
+    for (const options of [['subtle'], ['empowered', 'empowered'], ['haste'], []]) {
+      expect((await choose(id, { ...body, options })).status, options.join()).toBe(422);
+    }
+    expect((await choose(id, body)).status).toBe(200);
+    expect(JSON.parse((await heroRow(id)).personalityNotes!)).toEqual({
+      ideals: [],
+      bonds: [],
+      flaws: [],
+      ...notes,
+      metamagicOptions: ['empowered', 'quickened'],
+    });
+    await levelTo(id, 9);
+    expect(await owedEntry(id, 'metamagic')).toBeUndefined();
+    await levelTo(id, 10);
+    expect(await owedEntry(id, 'metamagic')).toEqual({
+      kind: 'metamagic',
+      level: 10,
+      count: 1,
+      offer: ['distant', 'heightened'],
+    });
+    await levelTo(id, 17);
+    expect(await owedEntry(id, 'metamagic')).toMatchObject({ level: 10, count: 2 });
+  });
+
+  it('Metamagic keeps old notes that are plain text', async () => {
+    const { id } = await createHero('Sorcerer', 3);
+    await set(id, { personalityNotes: 'Afraid of "goats"' });
+    expect((await choose(id, METAMAGIC_CHOICE_BODY)).status).toBe(200);
+    expect(JSON.parse((await heroRow(id)).personalityNotes!)).toMatchObject({
+      legacyNotes: 'Afraid of "goats"',
+      metamagicOptions: ['empowered', 'quickened'],
+    });
+  });
+
+  it('a hero with two classes owes the picks of each class at the level in that class', async () => {
+    const { id } = await createHero('Wizard', 5);
+    const twoClasses = (className: string, level: number) =>
+      set(id, {
+        level: 5 + level,
+        classLevels: [
+          { className: 'Wizard', level: 5 },
+          { className, level },
+        ],
+      });
+    await set(id, { skillProficiencies: 'Arcana,Stealth,Persuasion', cantrips: 'eldritch-blast' });
+    const cases: [string, number, string[]][] = [
+      ['Fighter', 1, ['fighting-style 1']],
+      ['Paladin', 1, []],
+      ['Paladin', 2, ['fighting-style 2']],
+      ['Ranger', 2, ['fighting-style 2']],
+      ['Rogue', 1, ['expertise 1']],
+      ['Bard', 2, []],
+      ['Bard', 3, ['expertise 3']],
+      ['Sorcerer', 2, []],
+      ['Sorcerer', 3, ['metamagic 3']],
+      ['Warlock', 1, []],
+      ['Warlock', 2, ['invocations 2']],
+    ];
+    for (const [className, level, owed] of cases) {
+      await twoClasses(className, level);
+      expect(await owedBy(id), `${className} ${level}`).toEqual(owed);
+    }
+    expect((await choose(id, INVOCATION_CHOICE_BODY)).status).toBe(200);
+    await twoClasses('Bard', 3);
+    expect((await choose(id, EXPERTISE_CHOICE_BODY)).status).toBe(200);
+    // The choices that count the hero's own level still wait for one class.
+    expect((await choose(id, ABILITY_SCORE_CHOICE_BODY)).status).toBe(422);
   });
 
   it('a wizard writes two spells in the book at level 2, one at a time or both', async () => {

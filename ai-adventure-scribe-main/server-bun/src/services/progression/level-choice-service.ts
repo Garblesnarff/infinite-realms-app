@@ -8,6 +8,7 @@
  */
 import { and, eq, or, sql } from 'drizzle-orm';
 
+import { classPickHeroOf, takeClassPick } from './class-pick-service.js';
 import {
   heroInFight,
   heroMaxHitPoints,
@@ -29,10 +30,12 @@ import { huntersPreyOption } from '../../../../shared/hunters-prey';
 import {
   abilityScoreIncreaseError,
   abilityScoreLevels,
+  owedFeaturePicks,
   owedLevelChoices,
   owesOtherListSpells,
   SRD_SUBCLASSES,
   type AbilityScoreIncreases,
+  type FeaturePickHero,
   type LevelChoice,
   type LevelChoiceResult,
   type LevelChoices,
@@ -47,6 +50,7 @@ import { parseClassLevels } from '../spell-slots/spell-slot-mechanics.js';
 import { SubclassService } from '../subclass-service.js';
 
 import type { Character } from '../../../../db/schema/index';
+import type { ClassLevel, OwedClassPick } from '../../../../shared/class-picks';
 
 type AbilityScoreChoice = Extract<LevelChoice, { kind: 'ability-score' }>;
 
@@ -81,9 +85,33 @@ const invocationHero = async (character: Character): Promise<InvocationHero> => 
   knowsEldritchBlast: await knowsEldritchBlast(character),
 });
 
+const featurePickHero = async (
+  character: Character,
+  classLevels: readonly ClassLevel[],
+): Promise<FeaturePickHero> => {
+  const has = (name: string): boolean => classLevels.some(({ className }) => className === name);
+  return {
+    ...(has('Ranger') ? { hunter: await huntersPreyOf(character.id) } : {}),
+    ...(has('Warlock') ? { warlock: await invocationHero(character) } : {}),
+    classPicks: classPickHeroOf(character, classLevels),
+  };
+};
+
+/** The choices that a hero with two classes can make too. */
+const FEATURE_PICKS: readonly LevelChoice['kind'][] = [
+  'hunters-prey',
+  'invocations',
+  'fighting-style',
+  'expertise',
+  'metamagic',
+];
+
 async function owedChoicesOf(character: Character): Promise<OwedLevelChoice[]> {
-  // A hero with two classes levels on the Advancement tab, which has no choices yet.
-  if (parseClassLevels(character.classLevels).length > 1) return [];
+  // A hero with two classes owes only the picks inside a class feature (#2261). The others count the
+  // hero's own level, so they wait for a level-up that knows both classes.
+  const classLevels = parseClassLevels(character.classLevels);
+  if (classLevels.length > 1)
+    return owedFeaturePicks(await featurePickHero(character, classLevels));
   const className = findSrdClass(character.class)?.name;
   if (!className) return [];
   const [subclass] = await db
@@ -107,9 +135,8 @@ async function owedChoicesOf(character: Character): Promise<OwedLevelChoice[]> {
     hasSubclass: Boolean(subclass) || hasSubclassFeatureChoice(character.classFeatures),
     abilityScoreLevelsDone: done.map((row) => row.level),
     subclassName: subclass?.name,
-    ...(className === 'Ranger' ? { hunter: await huntersPreyOf(character.id) } : {}),
-    ...(className === 'Warlock' ? { warlock: await invocationHero(character) } : {}),
     spellsHeld: await countClassSpells(character, className),
+    featurePicks: await featurePickHero(character, [{ className, level: character.level }]),
   });
 }
 
@@ -205,7 +232,9 @@ export class LevelChoiceService {
       transactionContext.run({ database: tx, afterCommit }, async () => {
         const character = await lockHeroForLevelChange(characterId, userId, {
           inCombat: 'Make this choice after the fight ends',
-          multiclass: 'A hero with two classes cannot make this choice here yet',
+          multiclass: FEATURE_PICKS.includes(choice.kind)
+            ? undefined
+            : 'A hero with two classes cannot make this choice here yet',
         });
         const owed = await owedChoicesOf(character);
         const entry = owed.find(
@@ -229,6 +258,12 @@ export class LevelChoiceService {
             choice.options,
             'count' in entry ? entry.count : 0,
           );
+        } else if (
+          choice.kind === 'fighting-style' ||
+          choice.kind === 'expertise' ||
+          choice.kind === 'metamagic'
+        ) {
+          await takeClassPick(character, entry as OwedClassPick, choice);
         } else {
           const className = findSrdClass(character.class)?.name ?? '';
           const count = 'count' in entry ? entry.count : 0;

@@ -31,3 +31,22 @@ export const INVOCATION_CHOICE_BODY = {
   level: 2,
   options: ['agonizing-blast'],
 } as const;
+
+/** #2261: the picks that hero creation makes too, taken by a hero who levels into them. */
+export const FIGHTING_STYLE_CHOICE_BODY = {
+  kind: 'fighting-style',
+  level: 2,
+  style: 'defense',
+} as const;
+
+export const EXPERTISE_CHOICE_BODY = {
+  kind: 'expertise',
+  level: 3,
+  skills: ['Stealth', 'Persuasion'],
+} as const;
+
+export const METAMAGIC_CHOICE_BODY = {
+  kind: 'metamagic',
+  level: 3,
+  options: ['empowered', 'quickened'],
+} as const;

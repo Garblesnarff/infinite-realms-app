@@ -34,13 +34,14 @@ export async function lockHeroSpells(characterId: string): Promise<void> {
 
 /**
  * Lock the owner's hero row until the transaction ends. Refuses a hero in an active fight (the
- * fight holds its own copy of the hit points and AC) and a hero with two classes.
+ * fight holds its own copy of the hit points and AC) and, with a `multiclass` message, a hero with
+ * two classes.
  * Call it inside a transaction.
  */
 export async function lockHeroForLevelChange(
   characterId: string,
   userId: string,
-  messages: { inCombat: string; multiclass: string },
+  messages: { inCombat: string; multiclass?: string },
 ): Promise<Character> {
   // A new level and a level choice can both write spells.
   await lockHeroSpells(characterId);
@@ -62,7 +63,7 @@ export async function lockHeroForLevelChange(
   if (await heroInFight(characterId)) {
     throw new BusinessLogicError(messages.inCombat, { reason: 'in_combat' });
   }
-  if (parseClassLevels(character.classLevels).length > 1) {
+  if (messages.multiclass && parseClassLevels(character.classLevels).length > 1) {
     throw new BusinessLogicError(messages.multiclass, { reason: 'multiclass' });
   }
   return character;
