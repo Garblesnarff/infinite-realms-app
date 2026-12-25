@@ -75,13 +75,26 @@ export function bresenham(from: Point, to: Point): Point[] {
   }
   return points;
 }
-function clearLine(map: TacticalMap, from: Point, to: Point): boolean {
-  return bresenham(from, to)
-    .slice(1, -1)
-    .every(
-      (p) => inBounds(map, p) && !map.cells[p.y][p.x].blocksSight && map.cells[p.y][p.x].cover < 3,
-    );
+/**
+ * The squares between two squares, without the ends. Where a line passes exactly between two squares,
+ * both count, so the answer is the same from A to B, from B to A, and on a mirrored board (#2262).
+ */
+function squaresBetween(from: Point, to: Point): Point[] {
+  const dx = to.x - from.x,
+    dy = to.y - from.y;
+  const steps = Math.max(Math.abs(dx), Math.abs(dy));
+  return Array.from({ length: Math.max(0, steps - 1) }, (_, index) => {
+    const x = from.x + (dx * (index + 1)) / steps,
+      y = from.y + (dy * (index + 1)) / steps;
+    const low = { x: Math.ceil(x - 0.5), y: Math.ceil(y - 0.5) },
+      high = { x: Math.floor(x + 0.5), y: Math.floor(y + 0.5) };
+    return low.x === high.x && low.y === high.y ? [low] : [low, high];
+  }).flat();
 }
+const blocksLine = (map: TacticalMap, p: Point): boolean =>
+  !inBounds(map, p) || map.cells[p.y][p.x].blocksSight || map.cells[p.y][p.x].cover === 3;
+const clearLine = (map: TacticalMap, from: Point, to: Point): boolean =>
+  !squaresBetween(from, to).some((p) => blocksLine(map, p));
 export function checkLineOfSight(map: TacticalMap, fromId: string, toId: string): boolean {
   const from = getEntity(map, fromId),
     to = getEntity(map, toId);
@@ -101,24 +114,43 @@ export function getCover(map: TacticalMap, fromId: string, toId: string): 0 | 1 
   let best: 0 | 1 | 2 | 3 = 3;
   for (const a of entityFootprint(from))
     for (const b of entityFootprint(to)) {
-      let cover: 0 | 1 | 2 | 3 = 0;
-      let blocked = false;
-      for (const p of bresenham(a, b).slice(1, -1)) {
-        const cell = map.cells[p.y]?.[p.x];
-        if (!cell) {
-          blocked = true;
-          break;
-        }
-        if (cell.blocksSight || cell.cover === 3) {
-          blocked = true;
-          break;
-        }
-        cover = Math.max(cover, cell.cover) as 0 | 1 | 2 | 3;
-        if (entityAt(map, p, new Set([fromId, toId]))) cover = Math.max(cover, 1) as 0 | 1 | 2 | 3;
-      }
-      best = Math.min(best, blocked ? 3 : cover) as 0 | 1 | 2 | 3;
+      const between = squaresBetween(a, b);
+      if (between.some((p) => blocksLine(map, p))) continue;
+      const cover = Math.max(
+        0,
+        ...between.map((p) => map.cells[p.y][p.x].cover),
+        ...between.map((p) => (entityAt(map, p, new Set([fromId, toId])) ? 1 : 0)),
+      );
+      best = Math.min(best, cover) as 0 | 1 | 2 | 3;
     }
   return best;
+}
+
+/**
+ * SRD 5.1: "You select a cube's point of origin, which lies anywhere on a face." With a direction the
+ * cube starts beside the origin's square, on the side of the aim, and slides along that face to take
+ * the aimed square in. With no direction the cube holds the origin's square (a point at a distance).
+ */
+function isInCube(cell: Point, origin: Point, params: AoEParams): boolean {
+  const size = Math.round((params.sizeFeet ?? 0) / CELL_FEET);
+  const half = Math.floor((size - 1) / 2);
+  const d = params.direction;
+  const inSpan = (value: number, start: number) => value >= start && value < start + size;
+  if (!d || (!d.x && !d.y))
+    return inSpan(cell.x, origin.x - half) && inSpan(cell.y, origin.y - half);
+  const far = Math.max(Math.abs(d.x), Math.abs(d.y));
+  const isAcross = Math.abs(d.x) >= Math.abs(d.y);
+  const [ahead, aside] = isAcross ? [d.x, d.y] : [d.y, d.x];
+  const aimedAside = far > size ? (aside * size) / far : aside;
+  const slide =
+    Math.sign(aside) * Math.min(half + 1, Math.max(0, Math.round(Math.abs(aimedAside)) - half));
+  const [cellAhead, cellAside, fromAhead, fromAside] = isAcross
+    ? [cell.x, cell.y, origin.x, origin.y]
+    : [cell.y, cell.x, origin.y, origin.x];
+  return (
+    inSpan(cellAhead, ahead > 0 ? fromAhead + 1 : fromAhead - size) &&
+    inSpan(cellAside, fromAside - half + slide)
+  );
 }
 
 function center(p: Point) {
@@ -128,19 +160,13 @@ export function isAoECell(cell: Point, shape: AoEShape, origin: Point, params: A
   const length = (params.lengthFeet ?? params.radiusFeet ?? params.sizeFeet ?? 0) / CELL_FEET;
   // Bursts follow the engine's "every diagonal = 5ft" convention: Chebyshev, not Euclidean.
   if (shape === 'sphere') return chebyshev(cell, origin) <= (params.radiusFeet ?? 0) / CELL_FEET;
-  if (shape === 'cube')
-    return (
-      Math.max(Math.abs(cell.x - origin.x), Math.abs(cell.y - origin.y)) <
-      (params.sizeFeet ?? 0) / CELL_FEET
-    );
+  if (shape === 'cube') return isInCube(cell, origin, params);
   const d = params.direction;
   if (!d || (!d.x && !d.y)) return false;
   const c = center(cell),
     o = center(origin),
     vx = c.x - o.x,
-    vy = c.y - o.y,
-    mag = Math.hypot(vx, vy),
-    dm = Math.hypot(d.x, d.y);
+    vy = c.y - o.y;
   if (shape === 'cone') {
     // SRD 5.1: as wide as it is far from the origin, so half of that on each side of the middle.
     // The length counts diagonals as 5 ft like every distance here (#2262). The origin is outside.
@@ -148,13 +174,12 @@ export function isAoECell(cell: Point, shape: AoEShape, origin: Point, params: A
     const across = Math.abs(vx * d.y - vy * d.x);
     return chebyshev(cell, origin) <= length && along > 0 && 2 * across <= along + 1e-9;
   }
-  if (mag > length + 0.0001 || mag === 0) return false;
-  const projection = (vx * d.x + vy * d.y) / dm;
-  const perpendicular = Math.abs(vx * d.y - vy * d.x) / dm;
+  // Like a cone, a line counts a diagonal square as 5 ft, and its origin is outside.
   return (
-    projection >= 0 &&
-    projection <= length &&
-    perpendicular <= (params.widthFeet ?? CELL_FEET) / CELL_FEET / 2
+    chebyshev(cell, origin) <= length &&
+    vx * d.x + vy * d.y > 0 &&
+    Math.abs(vx * d.y - vy * d.x) / Math.hypot(d.x, d.y) <=
+      (params.widthFeet ?? CELL_FEET) / CELL_FEET / 2
   );
 }
 
@@ -186,6 +211,24 @@ export function getAoETargets(
   return map.entities
     .filter((e) => entityFootprint(e).some((c) => cells.has(key(c))))
     .map((e) => ({ id: e.id, friendly: !!source && e.type === source.type }));
+}
+
+/**
+ * Every square within some steps of a point by a free path, for an effect that spreads around corners
+ * (#2271). A wall square that the path touches is in the list, but nothing goes on from it.
+ */
+export function getSpreadCells(map: TacticalMap, origin: Point, radiusFeet: number): Point[] {
+  const seen = new Set([key(origin)]);
+  const cells = [origin];
+  let edge = [origin];
+  for (let step = 0; step < radiusFeet / CELL_FEET; step += 1) {
+    edge = edge
+      .filter((from) => !blocksLine(map, from))
+      .flatMap(neighbours)
+      .filter((next) => inBounds(map, next) && !seen.has(key(next)) && seen.add(key(next)));
+    cells.push(...edge);
+  }
+  return cells;
 }
 
 export function canOccupy(
