@@ -124,6 +124,7 @@ import {
   isPlayerCombatHealingSpell,
   isPlayerCombatSpell,
   isSelfCastSpell,
+  noFightReason,
   resolveCatalogSpell,
   twinnedAllowed,
 } from '../../data/spellData.js';
@@ -185,6 +186,9 @@ export type CombatIntent =
       d20?: number;
       /** Both popup dice `[kept, dropped]` when it rolled two for advantage/disadvantage (#263). */
       d20Rolls?: [number, number];
+      /** Set by the area route only: where the area starts. The intent route has no such field. */
+      areaOrigin?: { x: number; y: number };
+      areaFoeIds?: string[];
       expectedVersion: number;
     }
   | { type: 'dash' | 'dodge' | 'disengage'; actorId: string; expectedVersion: number }
@@ -1934,6 +1938,8 @@ export async function executeCombatIntent(
           d20: intent.d20,
           d20Rolls: intent.d20Rolls,
           metamagic: intent.metamagic,
+          areaOrigin: intent.areaOrigin,
+          areaFoeIds: intent.areaFoeIds,
           knockout:
             actor.participantType === 'player' &&
             origin === 'typed' &&
@@ -3540,6 +3546,10 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
       label: spell.name,
       spellId: spell.id,
       narrated: true,
+      // The chat refuses this one too, so the menu must not send the player there (#2271).
+      ...(assessPlayerCombatSpell(spell.id, spell.name, spell.level).castable
+        ? {}
+        : { refusal: `It ${noFightReason(spell)}.` }),
     });
   }
   actions.push({ type: 'end_turn', label: 'End turn' });

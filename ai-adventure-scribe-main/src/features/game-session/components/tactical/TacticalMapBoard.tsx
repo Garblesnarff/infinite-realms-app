@@ -21,6 +21,7 @@ import {
   CombatIntentRefusedError,
   executeAuthoritativeCombatIntent,
 } from '@/services/combat/combat-action-executor';
+import { confirmPendingSpellArea } from '@/services/combat/spell-target-save-bridge';
 
 type Props = {
   sessionId: string;
@@ -236,6 +237,8 @@ function TacticalMapBoardView({
 
   const confirmAoE = async () => {
     if (aoeTemplate?.state !== 'player-pending') return;
+    // The cast that waits on the area card goes on from here, at the point that the board shows.
+    if (confirmPendingSpellArea(aoeTemplate.geometry.origin)) return;
     const response = await request<{ delta?: unknown; error?: string }>('/aoe-cast', {
       method: 'POST',
       body: JSON.stringify({

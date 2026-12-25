@@ -37,14 +37,31 @@ export const PLAYER_COMBAT_DAMAGE_SPELLS: readonly PlayerCombatDamageSpell[] = [
     saveAbility: 'DEX',
     areaOfEffect: true,
   },
+  { id: 'thunderwave', name: 'Thunderwave', kind: 'save', saveAbility: 'CON', areaOfEffect: true },
   { id: 'guiding-bolt', name: 'Guiding Bolt', kind: 'attack' },
   { id: 'inflict-wounds', name: 'Inflict Wounds', kind: 'attack' },
   // #1185: the 2d4 at the end of the target's next turn has no rule yet.
   { id: 'acid-arrow', name: 'Acid Arrow', kind: 'attack' },
   { id: 'scorching-ray', name: 'Scorching Ray', kind: 'attack' },
+  { id: 'shatter', name: 'Shatter', kind: 'save', saveAbility: 'CON', areaOfEffect: true },
+  { id: 'fireball', name: 'Fireball', kind: 'save', saveAbility: 'DEX', areaOfEffect: true },
+  {
+    id: 'lightning-bolt',
+    name: 'Lightning Bolt',
+    kind: 'save',
+    saveAbility: 'DEX',
+    areaOfEffect: true,
+  },
   // The first touch only. The later touches need an action that repeats a spell.
   { id: 'vampiric-touch', name: 'Vampiric Touch', kind: 'attack' },
   { id: 'blight', name: 'Blight', kind: 'save', saveAbility: 'CON' },
+  {
+    id: 'cone-of-cold',
+    name: 'Cone of Cold',
+    kind: 'save',
+    saveAbility: 'CON',
+    areaOfEffect: true,
+  },
 ];
 
 export const PLAYER_COMBAT_HEALING_SPELLS = [
