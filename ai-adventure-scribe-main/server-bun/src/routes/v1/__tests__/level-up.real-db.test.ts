@@ -150,7 +150,8 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
       .select({ name: classFeaturesLibrary.featureName })
       .from(characterFeatures)
       .innerJoin(classFeaturesLibrary, eq(characterFeatures.featureId, classFeaturesLibrary.id))
-      .where(eq(characterFeatures.characterId, id));
+      .where(eq(characterFeatures.characterId, id))
+      .orderBy(classFeaturesLibrary.featureName, classFeaturesLibrary.id);
     return {
       level: hero.level,
       xp: hero.experiencePoints,
