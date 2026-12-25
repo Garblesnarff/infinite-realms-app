@@ -1,50 +1,31 @@
 /**
- * The player combat spells from issue #2085 (plus Burning Hands, #2233), classified by how the client asks
- * the player to participate. Resolution still belongs to the engine.
+ * The player combat spells, classified by how the client asks the player to take part. The lists are
+ * shared with the server (`shared/player-combat-spells.ts`). Resolution belongs to the engine.
  */
 
-import { PLAYER_COMBAT_HEALING_SPELLS } from '../../../shared/player-combat-spells';
+import {
+  PLAYER_COMBAT_DAMAGE_SPELLS,
+  PLAYER_COMBAT_HEALING_SPELLS,
+  type PlayerCombatDamageSpell,
+  type PlayerCombatSpellKind,
+} from '../../../shared/player-combat-spells';
 
 import { getSpellById } from '@/utils/spell-lookup';
 
-export type PlayerCombatSpellKind = 'attack' | 'save' | 'auto-hit' | 'heal';
+export type { PlayerCombatSpellKind };
 
-export interface PlayerCombatSpell {
-  id: string;
-  name: string;
+export interface PlayerCombatSpell extends Omit<PlayerCombatDamageSpell, 'kind'> {
   kind: PlayerCombatSpellKind;
-  saveAbility?: 'DEX';
-  /** Names one creature. Burning Hands is a save spell too, but a cone: its targets come from the map. */
+  /** A save spell that names one creature: it shows the "target saves" card. */
   singleTarget?: true;
-  /** Area spells use the map's save-and-damage path rather than a Strike target roll. */
-  areaOfEffect?: true;
 }
 
 const PLAYER_COMBAT_SPELLS: readonly PlayerCombatSpell[] = [
-  { id: 'fire-bolt', name: 'Fire Bolt', kind: 'attack' },
-  { id: 'ray-of-frost', name: 'Ray of Frost', kind: 'attack' },
-  { id: 'chill-touch', name: 'Chill Touch', kind: 'attack' },
-  { id: 'eldritch-blast', name: 'Eldritch Blast', kind: 'attack' },
-  // #1185: a prepared leveled attack spell (90 ft, ranged spell attack); the lingering 2d4 at
-  // the end of the next turn has no engine support, so only the immediate damage resolves.
-  { id: 'acid-arrow', name: 'Acid Arrow', kind: 'attack' },
-  { id: 'acid-splash', name: 'Acid Splash', kind: 'save', saveAbility: 'DEX', singleTarget: true },
-  {
-    id: 'sacred-flame',
-    name: 'Sacred Flame',
-    kind: 'save',
-    saveAbility: 'DEX',
-    singleTarget: true,
-  },
-  { id: 'magic-missile', name: 'Magic Missile', kind: 'auto-hit' },
-  // #2233: the premade Wizard's and Sorcerer's leveled damage spell; the engine rolls the saves.
-  {
-    id: 'burning-hands',
-    name: 'Burning Hands',
-    kind: 'save',
-    saveAbility: 'DEX',
-    areaOfEffect: true,
-  },
+  ...PLAYER_COMBAT_DAMAGE_SPELLS.map((spell) =>
+    spell.kind === 'save' && !spell.areaOfEffect
+      ? { ...spell, singleTarget: true as const }
+      : spell,
+  ),
   // #2271: a healing spell goes to a party member. No die is asked for: the engine rolls it.
   ...PLAYER_COMBAT_HEALING_SPELLS.map(({ id, name }) => ({ id, name, kind: 'heal' as const })),
 ];

@@ -1,5 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, max-lines */
-import { isPlayerCombatHealingSpellId } from '../../../shared/player-combat-spells.js';
+import {
+  isPlayerCombatHealingSpellId,
+  PLAYER_COMBAT_DAMAGE_SPELLS,
+} from '../../../shared/player-combat-spells.js';
 import { canonicalSpellId } from '../../../shared/spell-aliases.js';
 import { FULL_CASTER_SLOTS, WARLOCK_PACT_MAGIC } from '../../../shared/spell-slot-tables.js';
 import nonSrdSupplement from '../../../src/data/spells/non-srd-supplement.json';
@@ -30,6 +33,16 @@ export interface Spell {
   attackType?: 'melee' | 'ranged';
   saveAbility?: string;
   saveSuccess?: string;
+  /** How far an attack with a "Self" spell reaches (Produce Flame is thrown 30 feet). */
+  attackRangeFeet?: number;
+  /** What the spell does beside its damage when it lands (`spell-rider.ts`). */
+  rider?:
+    | 'next-attack-against-advantage'
+    | 'next-attack-by-disadvantage'
+    | 'no-reactions'
+    | 'drain-half';
+  /** Creature types that save with disadvantage and take the most damage (Blight on plants). */
+  weakTypes?: string[];
   /** An attack spell that still does half its damage on a miss. */
   missDamage?: 'half';
   /** Beams or darts, by slot level, or for a cantrip by the caster's level. */
@@ -53,29 +66,10 @@ export interface Spell {
   noEffectOn?: string[];
 }
 
-/**
- * The deliberately narrow player-combat spell surface for issue #2085.
- *
- * Keep this list server-owned and explicit: the combat resolver must not silently grow to
- * whatever happens to be present in the full SRD table, and an unlisted spell must be refused
- * rather than narrated as though it resolved.
- */
-export const PLAYER_COMBAT_SPELL_IDS = [
-  'acid-splash',
-  'fire-bolt',
-  'ray-of-frost',
-  'chill-touch',
-  'eldritch-blast',
-  'sacred-flame',
-  'magic-missile',
-  // #2233: the premade Wizard and Sorcerer carry it as their one damaging leveled spell. A DEX
-  // save for half, resolved by the same save branch as Acid Splash and spending a slot.
-  'burning-hands',
-  // #1185: a prepared leveled attack spell, resolved by the attack branch with a slot of its
-  // own level. The lingering 2d4 at the end of the next turn has no engine support; the
-  // immediate damage resolves and the rest is DM narration.
-  'acid-arrow',
-] as const;
+/** The damaging spells that a fight resolves. The list and its rule are in the shared file. */
+export const PLAYER_COMBAT_SPELL_IDS: readonly string[] = PLAYER_COMBAT_DAMAGE_SPELLS.map(
+  (spell) => spell.id,
+);
 
 const PLAYER_COMBAT_SPELL_ID_SET = new Set<string>(PLAYER_COMBAT_SPELL_IDS);
 
@@ -181,8 +175,11 @@ export function twinnedAllowed(spell: Spell): boolean {
   );
 }
 
+/** Self spells that act on every attack or spell around the hero, with no rule in a fight yet (#2271). */
+const SELF_SPELLS_WITHOUT_RULE = new Set(['holy-aura', 'globe-of-invulnerability']);
+
 export function isSelfCastSpell(spell: Spell | undefined): boolean {
-  if (!spell) return false;
+  if (!spell || SELF_SPELLS_WITHOUT_RULE.has(spell.id)) return false;
   return (
     /^self\b/i.test(spell.range.trim()) &&
     spell.concentration === true &&
@@ -221,6 +218,9 @@ export const allSpells: Spell[] = sourceSpells.map((spell) => ({
   attackType: spell.attack_type as 'melee' | 'ranged' | undefined,
   saveAbility: spell.save_ability,
   saveSuccess: spell.save_success,
+  attackRangeFeet: spell.attack_range_feet,
+  rider: spell.rider,
+  weakTypes: spell.weak_types,
   missDamage: spell.miss_damage,
   strikesByLevel: spell.strikes_by_level,
   strikeName: spell.strike_name,

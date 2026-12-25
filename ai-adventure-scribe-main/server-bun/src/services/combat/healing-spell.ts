@@ -44,10 +44,15 @@ export function rollHealingSpell(
 
 export type HealingTarget = VitalsInput & { name?: string | null; creatureType?: string | null };
 
+/** Whether a creature type ("Undead (shapechanger)") is one of these kinds. */
+export const isOfType = (
+  creatureType: string | null | undefined,
+  kinds: readonly string[] | undefined,
+): boolean =>
+  (kinds ?? []).some((kind) => (creatureType ?? '').toLowerCase().split(/\W+/).includes(kind));
+
 const hasNoEffectOn = (spell: Spell, target: HealingTarget): boolean =>
-  (spell.noEffectOn ?? []).some((kind) =>
-    (target.creatureType ?? '').toLowerCase().split(/\W+/).includes(kind),
-  );
+  isOfType(target.creatureType, spell.noEffectOn);
 
 export const missingHitPoints = (target: HealingTarget): number =>
   Math.max(0, target.maxHp - (target.status?.currentHp ?? target.maxHp));

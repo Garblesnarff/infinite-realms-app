@@ -94,7 +94,7 @@ export function joinStrikes(strikes: AttackResult[]): AttackResult {
     damageParts: _parts,
     strikeLabel: _label,
     strikeIndex: _index,
-    strikeNote: _note,
+    spellNote: _note,
     ...last
   } = Object.assign({}, ...strikes) as RolledStrike;
   const { d20, d20Rolls, advantage, disadvantage, blessDie, totalAttackRoll } =
