@@ -11,10 +11,14 @@ import { CharacterProvider } from '../src/contexts/CharacterContext';
 import { useGame } from '../src/contexts/GameContext';
 import { GameLayout } from '../src/features/game-session/components/game/game-content/GameLayout';
 import GameProviders from '../src/features/game-session/components/game/GameProviders';
+import { openStoryMap } from '../src/features/game-session/components/story-map/story-map-state';
 import { TRPCProvider } from '../src/infrastructure/api';
 import { requestCombatEntryConfirmation } from '../src/services/combat/combat-entry-confirmation-bridge';
 import { userDataApi } from '../src/services/user-data-api';
 import '../src/index.css';
+
+// Expose the real store to the region-map spec in both Vite dev and preview builds.
+Object.assign(window, { openFixtureStoryMap: openStoryMap });
 
 const params = new URLSearchParams(window.location.search);
 const place = params.get('place');
