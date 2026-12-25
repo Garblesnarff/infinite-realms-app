@@ -197,11 +197,23 @@ describe('the player names a dead creature', () => {
     );
   });
 
-  test('the one the player avenges is not the target', () => {
-    const words = 'I attack him to avenge Dutch Pellam';
-    expect(targets(accept(words))).toEqual([['aldous-crane']]);
-    const declared = { combat_actions: [{ ...aimed, target_ids: ['aldous-crane'] }] };
-    expect(targets(accept(words, declared))).toEqual([['aldous-crane']]);
+  test('the one the player avenges takes no attack from the living one', () => {
+    for (const words of [
+      'I swing my sword to avenge Dutch Pellam and hit Aldous Crane',
+      'I attack Aldous Crane to avenge Dutch Pellam',
+    ])
+      expect(targets(accept(words))).toEqual([['aldous-crane']]);
+    // No living one is named: the player is asked.
+    expect(accept('I attack him to avenge Dutch Pellam').awaitingTarget).toBe(true);
+  });
+
+  test('of two strikes the one at the living is made, but a spell at him does not go to the living', () => {
+    expect(targets(accept('I kick Dutch and stab Aldous Crane'))).toEqual([['aldous-crane']]);
+    for (const words of [
+      'I cast Guiding Bolt at Dutch and swing at Aldous Crane',
+      'I cast Guiding Bolt at Dutch, then I swing at Aldous Crane',
+    ])
+      for (const reply of [{}, atAldous]) asks(accept(words, reply, undefined, ['guiding-bolt']));
   });
 
   test('words about him that are no attack get no such answer', () => {
