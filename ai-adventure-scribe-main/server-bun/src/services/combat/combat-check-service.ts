@@ -611,6 +611,15 @@ async function applyResolution(params: {
   };
 }
 
+/** The sheet stores exhaustion as a condition with no level, so only the effect of level 1 is known. */
+async function isExhausted(characterId?: string | null): Promise<boolean> {
+  if (!characterId) return false;
+  const { getActiveCharacterConditions } = await import('../dm/story-conditions.js');
+  return (await getActiveCharacterConditions(characterId)).some(
+    ({ name }) => name.toLowerCase() === 'exhaustion',
+  );
+}
+
 /**
  * Resolve one mid-combat check and write down what happened.
  *
@@ -676,6 +685,8 @@ export async function executeCombatCheck(
         targetProfile.strengthAdvantage = await isRaging(encounterId, target.id);
       }
     }
+    actorProfile.exhausted = await isExhausted(actor.characterId);
+    if (targetProfile) targetProfile.exhausted = await isExhausted(target?.characterId);
     const die = roll ?? (() => Math.floor(Math.random() * 20) + 1);
     const actorD20 = request.d20 !== undefined ? { actorD20: request.d20 } : {};
 

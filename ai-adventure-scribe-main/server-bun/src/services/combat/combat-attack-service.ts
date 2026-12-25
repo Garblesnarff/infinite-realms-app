@@ -414,6 +414,7 @@ export async function checkTargetConcentrationAfterHit(input: {
         concentration.dc,
         !input.sessionId || (await showTargetNumbersForSession(input.sessionId)),
         concentration.auraBonus,
+        concentration.blessDie,
       ),
     );
   }

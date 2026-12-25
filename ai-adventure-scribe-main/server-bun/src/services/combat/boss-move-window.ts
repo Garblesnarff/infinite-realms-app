@@ -20,6 +20,7 @@ import {
   type BossMoveHero,
 } from './boss-moves.js';
 import { rollCombatSavingThrow } from './combat-saving-throw.js';
+import { heroBlessDie } from './concentration-service.js';
 import { getActiveConditionNames } from './data-access.js';
 import { heroSave } from './hero-save.js';
 import { writeEngineLineRow, type NpcEngineRow } from './npc-engine-row.js';
@@ -76,14 +77,22 @@ const attackOf = (participant: Row['participant']): MonsterAttack | undefined =>
  * "(DEX save 12 + 7 = 19; +3 Aura of Protection)": the whole sum of the hero's save. No DC: this line
  * has no card, so the surfaces that hide target numbers would show it.
  */
-function saveWords(save: { ability: string; roll: number; bonus: number; words?: string }): string {
-  const sum = `${save.roll} ${save.bonus < 0 ? '-' : '+'} ${Math.abs(save.bonus)}`;
-  return `(${save.ability.toUpperCase()} save ${sum} = ${save.roll + save.bonus}${save.words ? `; ${save.words}` : ''})`;
+function saveWords(save: {
+  ability: string;
+  roll: number;
+  bonus: number;
+  blessDie: number;
+  words?: string;
+}): string {
+  const bless = save.blessDie ? ` + ${save.blessDie} Bless` : '';
+  const sum = `${save.roll} ${save.bonus < 0 ? '-' : '+'} ${Math.abs(save.bonus)}${bless}`;
+  return `(${save.ability.toUpperCase()} save ${sum} = ${save.roll + save.bonus + save.blessDie}${save.words ? `; ${save.words}` : ''})`;
 }
 
 /** One Boss Move against the hero. Returns the combat-log line for it. */
 async function fireMove(params: {
   encounterId: string;
+  sessionId: string;
   userId: string;
   boss: Row;
   hero: Row;
@@ -91,7 +100,7 @@ async function fireMove(params: {
   defyArmed: boolean;
   round: number;
 }): Promise<{ line: string; defySpent: boolean }> {
-  const { encounterId, userId, boss, hero, move, defyArmed, round } = params;
+  const { encounterId, sessionId, userId, boss, hero, move, defyArmed, round } = params;
   const header = `Boss Move: ${move.name} (${move.slot})`;
   const attack = attackOf(boss.participant);
   const effect = move.effect;
@@ -107,9 +116,18 @@ async function fireMove(params: {
     if (!hit) return { line: `${header} — misses ${hero.participant.name}`, defySpent: defyArmed };
     const damage = bossMoveDamage(attack, move.slot, hero.status?.maxHp ?? hero.participant.maxHp);
     const amount = rollBossMoveDamage(damage);
-    await applyHeroDamage(encounterId, userId, hero, boss, amount, attack.damageType, move.name);
+    const after = await applyHeroDamage({
+      encounterId,
+      sessionId,
+      userId,
+      hero,
+      boss,
+      amount,
+      damageType: attack.damageType,
+      moveName: move.name,
+    });
     return {
-      line: `${header} — hits ${hero.participant.name} for ${amount} ${attack.damageType}`,
+      line: `${header} — hits ${hero.participant.name} for ${amount} ${attack.damageType}${after}`,
       defySpent: defyArmed,
     };
   }
@@ -127,8 +145,9 @@ async function fireMove(params: {
     rollCombatSavingThrow(encounterId, hero.participant.id, effect.ability, false, save.advantage);
   const first = await rollSave();
   const roll = defyArmed ? await rollSave() : first;
-  const saved = roll + save.bonus >= dc;
-  const why = saveWords({ ...save, ability: effect.ability, roll });
+  const blessDie = characterId ? await heroBlessDie(characterId, hero.participant.id) : 0;
+  const saved = roll + save.bonus + blessDie >= dc;
+  const why = saveWords({ ...save, ability: effect.ability, roll, blessDie });
 
   if (effect.kind === 'burst') {
     if (!attack) return { line: `${header} — no attack to base damage on`, defySpent: false };
@@ -140,20 +159,22 @@ async function fireMove(params: {
     );
     const full = rollBossMoveDamage(damage);
     const amount = saved ? Math.floor(full / 2) : full;
-    if (amount > 0) {
-      await applyHeroDamage(
-        encounterId,
-        userId,
-        hero,
-        boss,
-        amount,
-        attackDamage.damageType,
-        move.name,
-      );
-    }
+    const after =
+      amount > 0
+        ? await applyHeroDamage({
+            encounterId,
+            sessionId,
+            userId,
+            hero,
+            boss,
+            amount,
+            damageType: attackDamage.damageType,
+            moveName: move.name,
+          })
+        : '';
     const outcome = saved ? `saves, takes ${amount}` : `fails, takes ${amount}`;
     return {
-      line: `${header} — ${hero.participant.name} ${outcome} ${attackDamage.damageType} ${why}`,
+      line: `${header} — ${hero.participant.name} ${outcome} ${attackDamage.damageType} ${why}${after}`,
       defySpent: defyArmed,
     };
   }
@@ -186,16 +207,19 @@ async function fireMove(params: {
   };
 }
 
-async function applyHeroDamage(
-  encounterId: string,
-  userId: string,
-  hero: Row,
-  boss: Row,
-  amount: number,
-  damageType: string,
-  moveName: string,
-): Promise<void> {
-  await CombatHPService.applyDamage(
+/** The damage, then the concentration save it asks for. Returns what the save adds to the line. */
+async function applyHeroDamage(hit: {
+  encounterId: string;
+  sessionId: string;
+  userId: string;
+  hero: Row;
+  boss: Row;
+  amount: number;
+  damageType: string;
+  moveName: string;
+}): Promise<string> {
+  const { encounterId, sessionId, userId, hero, boss, amount, damageType, moveName } = hit;
+  const result = await CombatHPService.applyDamage(
     hero.participant.id,
     encounterId,
     {
@@ -206,6 +230,15 @@ async function applyHeroDamage(
     },
     userId,
   );
+  const { checkTargetConcentrationAfterHit } = await import('./combat-attack-service.js');
+  const { lines } = await checkTargetConcentrationAfterHit({
+    target: hero.participant,
+    damageDealt: result.damageDealt ?? amount,
+    targetIsConscious: result.isConscious,
+    targetIsDead: result.isDead,
+    sessionId,
+  });
+  return lines.length ? `. ${lines.join(' ')}` : '';
 }
 
 /**
@@ -318,6 +351,7 @@ export async function runBossMoveWindow(params: {
   } else {
     const fired = await fireMove({
       encounterId,
+      sessionId: state.encounter.sessionId,
       userId,
       boss,
       hero,

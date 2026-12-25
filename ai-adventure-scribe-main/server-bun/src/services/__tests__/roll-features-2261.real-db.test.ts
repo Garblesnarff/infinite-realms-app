@@ -19,6 +19,7 @@ import {
   campaigns,
   combatBossState,
   characterConcentration,
+  characterConditions,
   characterStats,
   characters,
   combatEncounters,
@@ -393,7 +394,11 @@ describeWithDb('class features inside a roll (#2261)', () => {
   /** The Boss Move line for a hero with this sheet. The window strikes either hero, so both get it. */
   async function bossMove(
     input: Sheet,
-    effect: { kind: 'burst' | 'frighten'; ability: string } = { kind: 'burst', ability: 'dex' },
+    effect: { kind: 'strike' | 'burst' | 'frighten'; ability: string } = {
+      kind: 'burst',
+      ability: 'dex',
+    },
+    seed = 5,
   ): Promise<string> {
     for (const who of ['hero', 'ally'] as const) await sheet(who, input);
     await db
@@ -418,7 +423,7 @@ describeWithDb('class features inside a roll (#2261)', () => {
       .where(eq(combatParticipants.id, seats.foe));
     try {
       await db.delete(combatBossState).where(eq(combatBossState.encounterId, encounterId));
-      setRngSeed(5);
+      setRngSeed(seed);
       const { lines } = await runBossMoveWindow({
         encounterId,
         userId,
@@ -469,7 +474,7 @@ describeWithDb('class features inside a roll (#2261)', () => {
     await sheet('hero', input);
     expect((await save(7)).saveRoll).toBe(bare + dex);
 
-    await startConcentration(characterIds[0], { name: 'Bless', id: 'bless' });
+    await startConcentration(characterIds[0], { name: 'Fly', id: 'fly' });
     const held = await checkConcentrationOnDamage(characterIds[0], 5, { rollD20Fn: () => 9 });
     expect(held).toMatchObject({ total: 9 + con, success: 9 + con >= 10 });
 
@@ -484,6 +489,110 @@ describeWithDb('class features inside a roll (#2261)', () => {
       expect(Number(`${sign}${added}`)).toBe(bonus);
       expect(Number(total)).toBe(Number(d20) + bonus);
       expect(saved).toBe(Number(total) >= 12 ? 'saves' : 'fails');
+    }
+  });
+
+  // #2261: Boss Move damage was the only damage that asked for no concentration save.
+  const STRIKE = { kind: 'strike', ability: 'dex' } as const;
+  const BURST = { kind: 'burst', ability: 'dex' } as const;
+  const concentrationOf = async (index: number) =>
+    (
+      await db
+        .select({ spell: characterConcentration.spellName })
+        .from(characterConcentration)
+        .where(eq(characterConcentration.characterId, characterIds[index]))
+    )[0]?.spell;
+  // The window strikes the first standing hero of an unsorted read, so both hold a spell.
+  const bothHold = async (name: string) => {
+    for (const id of characterIds) {
+      await startConcentration(id, { name, id: name.toLowerCase() }, Object.values(seats));
+    }
+  };
+
+  test.each([
+    ['a strike', STRIKE],
+    ['a burst', BURST],
+  ])('%s by a Boss Move asks for a concentration save', async (_name, effect) => {
+    // Constitution 10 against DC 10: some of these rolls fail.
+    let kept = 0;
+    let lost = 0;
+    for (let seed = 1; seed <= 14; seed += 1) {
+      await bothHold('Fly');
+      const line = await bossMove({}, effect, seed);
+      const held = await Promise.all([concentrationOf(0), concentrationOf(1)]);
+      if (/misses|takes 0 /.test(line)) {
+        expect(line).not.toContain('concentration');
+        expect(held).toEqual(['Fly', 'Fly']);
+      } else if (line.includes('loses concentration on Fly.')) {
+        lost += 1;
+        expect(held.filter(Boolean)).toHaveLength(1);
+      } else {
+        kept += 1;
+        expect(line).toMatch(/\. \w+ maintains concentration on Fly \(CON save \d+ vs DC 10\)\.$/);
+        expect(held).toEqual(['Fly', 'Fly']);
+      }
+    }
+    expect(kept).toBeGreaterThan(0);
+    expect(lost).toBeGreaterThan(0);
+  });
+
+  test('a hero who holds no spell gets no concentration line', async () => {
+    expect(await bossMove({}, BURST)).not.toContain('concentration');
+  });
+
+  test('Bless adds its die to a Boss Move save and to a concentration save', async () => {
+    const plain = await bossMove({}, BURST);
+    expect(plain).not.toContain('Bless');
+    await bothHold('Bless');
+    const line = await bossMove({}, BURST);
+    const [, d20, die, total] = /\(DEX save (\d+) \+ 0 \+ (\d) Bless = (\d+)\)/.exec(line)!;
+    expect(Number(die)).toBeGreaterThanOrEqual(1);
+    expect(Number(die)).toBeLessThanOrEqual(4);
+    expect(Number(total)).toBe(Number(d20) + Number(die));
+
+    await bothHold('Bless');
+    const save = await checkConcentrationOnDamage(characterIds[0], 5, { rollD20Fn: () => 7 });
+    // A Fighter's 7 + 2 against DC 10: every face of the die turns the failure into a success.
+    expect(save).toMatchObject({ success: true, total: 9 + save.blessDie! });
+    expect(save.blessDie).toBeGreaterThanOrEqual(1);
+  });
+
+  test("a friend's Bless counts only for the heroes that it names", async () => {
+    await startConcentration(characterIds[0], { name: 'Fly', id: 'fly' });
+    const roll = () => checkConcentrationOnDamage(characterIds[0], 1, { rollD20Fn: () => 15 });
+    await startConcentration(characterIds[1], { name: 'Bless', id: 'bless' }, [seats.hero]);
+    expect((await roll()).blessDie).toBeGreaterThanOrEqual(1);
+    await startConcentration(characterIds[1], { name: 'Bless', id: 'bless' }, [seats.ally]);
+    expect(await roll()).not.toHaveProperty('blessDie');
+  });
+
+  test('exhaustion on the sheet gives disadvantage on a check in a fight, and the line says why', async () => {
+    const hide = async (seed: number): Promise<string> => {
+      const expectedVersion = await turnOf(0);
+      setRngSeed(seed);
+      const body = combatCheckMenuIntentBody('hide', { actorId: seats.hero });
+      return JSON.stringify(
+        await post('intent', { ...body, intent: { ...body.intent, expectedVersion } }),
+      );
+    };
+    expect(await hide(3)).not.toContain('exhaustion');
+    await db
+      .insert(conditionsLibrary)
+      .values({ name: 'exhaustion', description: 'x', mechanicalEffects: 'x' })
+      .onConflictDoNothing({ target: conditionsLibrary.name });
+    const [{ id: conditionId }] = await db
+      .select({ id: conditionsLibrary.id })
+      .from(conditionsLibrary)
+      .where(sql`lower(${conditionsLibrary.name}) = 'exhaustion'`);
+    await db
+      .insert(characterConditions)
+      .values({ characterId: characterIds[0], conditionId, isActive: true });
+    try {
+      expect(await hide(3)).toContain('(disadvantage: exhaustion)');
+    } finally {
+      await db
+        .delete(characterConditions)
+        .where(eq(characterConditions.characterId, characterIds[0]));
     }
   });
 
@@ -591,7 +700,7 @@ describeWithDb('class features inside a roll (#2261)', () => {
 
   test('a concentration save gets the aura, in a fight and outside one', async () => {
     const roll = async () => {
-      await startConcentration(characterIds[0], { name: 'Bless', id: 'bless' });
+      await startConcentration(characterIds[0], { name: 'Fly', id: 'fly' });
       return checkConcentrationOnDamage(characterIds[0], 5, { rollD20Fn: () => 8 });
     };
     // A Rogue: his class gives no proficiency in Constitution saves.

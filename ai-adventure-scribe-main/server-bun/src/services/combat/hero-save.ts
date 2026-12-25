@@ -91,7 +91,7 @@ async function auraOfProtectionFor(encounterId: string, participantId: string): 
 }
 
 /** The character's seat in a live fight, or undefined. */
-async function liveSeat(characterId: string): Promise<Seat | undefined> {
+export async function liveSeat(characterId: string): Promise<Seat | undefined> {
   const [seat] = await db
     .select({
       participantId: combatParticipants.id,
