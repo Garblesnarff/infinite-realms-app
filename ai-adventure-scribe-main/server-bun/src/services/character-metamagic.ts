@@ -27,7 +27,8 @@ const parseEnvelope = (
 
 /**
  * The known Metamagic options a Sorcerer of `sorcererLevel` may use. Fail closed: no envelope, no
- * key, an invalid key, or a list longer than the cap all read as no options at all.
+ * key or an invalid key read as no options at all. A list longer than the cap belongs to a hero whose
+ * level went down: as many as the level allows go on working, those that the engine has first.
  */
 export const metamagicOptionsFromEnvelope = (
   personalityNotes: string | null | undefined,
@@ -35,8 +36,15 @@ export const metamagicOptionsFromEnvelope = (
 ): MetamagicOptionId[] => {
   const envelope = parseEnvelope(personalityNotes);
   if (!envelope || !('metamagicOptions' in envelope)) return [];
-  const checked = validateMetamagicOptionList(envelope.metamagicOptions, sorcererLevel);
-  return checked.ok ? checked.options : [];
+  const checked = validateMetamagicOptionList(envelope.metamagicOptions, 20);
+  if (!checked.ok) return [];
+  const { options } = checked;
+  const cap = metamagicOptionCap(sorcererLevel);
+  if (options.length <= cap) return options;
+  return [
+    ...options.filter(isEngineMetamagic),
+    ...options.filter((option) => !isEngineMetamagic(option)),
+  ].slice(0, cap);
 };
 
 /**
@@ -51,6 +59,16 @@ export const checkEnvelopeMetamagic = (
   if (!envelope || !('metamagicOptions' in envelope)) return { ok: true };
   const checked = validateMetamagicOptionList(envelope.metamagicOptions, sorcererLevel);
   return checked.ok ? { ok: true } : { ok: false, reason: checked.reason };
+};
+
+/** Whether a save leaves the Metamagic list as it is stored: a new note must always save (#2261). */
+export const keepsStoredMetamagic = (
+  storedPersonalityNotes: string | null | undefined,
+  incomingPersonalityNotes: string,
+): boolean => {
+  const stored = parseEnvelope(storedPersonalityNotes)?.metamagicOptions;
+  const incoming = parseEnvelope(incomingPersonalityNotes)?.metamagicOptions;
+  return stored !== undefined && JSON.stringify(stored) === JSON.stringify(incoming);
 };
 
 /**

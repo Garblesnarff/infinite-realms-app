@@ -26,7 +26,11 @@ import {
   mergeClientEnvelope,
   withoutEngineOwnedKeys,
 } from './character-envelope.js';
-import { checkEnvelopeMetamagic, checkMetamagicRepick } from './character-metamagic.js';
+import {
+  checkEnvelopeMetamagic,
+  checkMetamagicRepick,
+  keepsStoredMetamagic,
+} from './character-metamagic.js';
 import { CharacterVitalsService } from './character-vitals-service.js';
 import { ClassFeaturesService } from './class-features-service.js';
 import { recordStartingAbilityScoreLevels } from './progression/level-choice-service.js';
@@ -952,8 +956,12 @@ export class CharacterService {
         const clientEnvelope = data.personalityNotes ?? '';
         const merge = mergeClientEnvelope(current?.personalityNotes ?? null, clientEnvelope);
         if (merge.kind === 'refuse') throw new ValidationError(merge.reason);
-        if (merge.kind === 'write') {
-          mergedPersonalityNotes = merge.value;
+        if (merge.kind === 'write') mergedPersonalityNotes = merge.value;
+        // A hero whose level went down has more options than the level allows. The list stays.
+        if (
+          merge.kind === 'write' &&
+          !keepsStoredMetamagic(current?.personalityNotes, clientEnvelope)
+        ) {
           // #1233: a stored Metamagic list must be valid for the Sorcerer level the row will hold.
           const updatedSorcererLevel = classLevelOf(
             {

@@ -61,6 +61,28 @@ describe('SRD contested checks: shove and grapple', () => {
     expect(resolution.line).toBe('Shove: 14 (nat 11+3) vs Athletics 2 — success');
   });
 
+  it.each<[Partial<CheckActorProfile>, number, string]>([
+    [{}, 10, 'Athletics 10'],
+    [{ skillProficiencies: ['athletics'] }, 13, 'Athletics 13'],
+    [
+      { skillProficiencies: ['athletics'], expertiseProficiencies: ['athletics'] },
+      16,
+      'Athletics 16',
+    ],
+  ])(
+    'a hero who holds a creature adds his Athletics when it escapes (#2281): %j',
+    (sheet, total, words) => {
+      const result = resolveEscapeCheck({
+        actorProfile: profile({ str: 10 }),
+        actorD20: 12,
+        grapplerProfile: { ...profile({ str: 10 }, 5), ...sheet },
+        roll: faces(10),
+      });
+      expect(result.opposedBy).toBe(total);
+      expect(result.line).toContain(words);
+    },
+  );
+
   it('uses the target Acrobatics when it is the higher of the two', () => {
     // A goblin with strong Dexterity and weak Strength picks Acrobatics (SRD: the target chooses).
     // DEX 18 is +4, so a natural 20 contests as 24 against the player's 5.

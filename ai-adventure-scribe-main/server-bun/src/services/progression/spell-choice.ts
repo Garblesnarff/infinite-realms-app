@@ -71,6 +71,10 @@ async function heldSpells(character: Character) {
   return [...held.values()];
 }
 
+/** Whether the hero knows Eldritch Blast, which some invocations need (#2261). */
+export const knowsEldritchBlast = async (character: Character): Promise<boolean> =>
+  (await heldSpells(character)).some((spell) => slugForLookup(spell.name) === 'eldritch-blast');
+
 /** The two numbers the owed-choices rule needs, or undefined for a class that learns no spells. */
 export async function countClassSpells(
   character: Character,

@@ -9,7 +9,7 @@ const PLAIN_LINES: Record<string, Record<string, string>> = {
     'Additional Magical Secrets': 'You would learn two spells from any class.',
   },
   Hunter: {
-    "Hunter's Prey": 'You would choose Colossus Slayer, Giant Killer or Horde Breaker.',
+    "Hunter's Prey": 'You choose one way to fight. The next choice here asks you which.',
     'Defensive Tactics': 'You would choose Escape the Horde, Multiattack Defense or Steel Will.',
     Multiattack: 'You would choose Volley or Whirlwind Attack.',
     "Superior Hunter's Defense":
@@ -51,7 +51,7 @@ const PLAIN_LINES: Record<string, Record<string, string>> = {
 const PICK_NOT_IN_GAME: Record<string, string[]> = {
   Champion: ['Additional Fighting Style'],
   'College of Lore': ['Bonus Proficiencies', 'Additional Magical Secrets'],
-  Hunter: ["Hunter's Prey", 'Defensive Tactics', 'Multiattack', "Superior Hunter's Defense"],
+  Hunter: ['Defensive Tactics', 'Multiattack', "Superior Hunter's Defense"],
   'Draconic Bloodline': ['Dragon Ancestor'],
 };
 
