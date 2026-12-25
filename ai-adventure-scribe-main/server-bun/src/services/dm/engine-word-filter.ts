@@ -11,19 +11,33 @@ const ENGINE = String.raw`(?:the|our|your)\s+(?:(?:game|rules?|combat|dice)\s+)?
 const THEN = String.raw`(?:(?:has|have|now|then|also|finally|duly|just)\s+){0,2}`;
 const RULES = String.raw`(?:says?|said|tells\s+you|told\s+you|decides?|decided|rules|ruled|reports?|reported|determines?|determined|confirms?|confirmed|declares?|declared|states|stated|finds|found|calls|called|scores|scored|counts|counted|records|recorded|registers|registered|resolves?|resolved)`;
 const VERDICT = String.raw`(?:clean\s+|solid\s+|critical\s+|clear\s+|glancing\s+)?(?:hit|miss|success|failure|crit)`;
-/** A verb that ends the subject: "Goblin 2 takes", "the arrow flies". Plain forms follow "you" only. */
-const DOES = String.raw`(?:\w+(?:[^s\W]s|ss?es)|is|was|has|had|does|did|took|hit|struck|fell|flew|went|held|lost|bit|cut|found|sank|caught|broke|came|drove|missed|landed|glanced|failed|dropped|dodged|blocked|slipped|staggered|stumbled|collapsed|died|will|can|cannot|can't|won't|doesn't)`;
+/** A verb behind "it", "the arrow" or "Goblin 2". A list, because "Marta's wounds" has no verb. */
+const DOES = String.raw`(?:is|was|has|had|does|did|will|can|cannot|can't|won't|isn't|wasn't|doesn't|didn't|hasn't|(?:hit|miss|land|strike|connect|fall|fail|go|come|take|deal|find|glance|fly|bite|cut|slice|sink|slam|drive|catch|crack|break|tear|rip|pierce|punch|drop|die|collapse|crumple|stagger|stumble|reel|sway|hold|stand|remain|lose|suffer|save|succeed|pass|resist|dodge|block|escape|move|stay|get|knock|push|win|act|slip|slide|skid|bounce|ring|graze|burn|scream|howl|flash|drive|swing|recover|regain|gain|need|start|end|keep|stop|turn|leave|reach|survive|step|lunge|leap|retreat|yield|snarl|growl)(?:e?s)|flies|misses|took|hit|struck|fell|flew|went|held|lost|bit|cut|found|sank|caught|broke|came|drove|missed|landed|glanced|failed|dropped|dodged|blocked|slipped|staggered|stumbled|collapsed|died|won|stood)`;
 const NOUN_WORD = String.raw`(?:(?!(?:as|that|which|who|where|when|while|until|if|and|but|or|so|because|with|like)\b)[\w'’-]+\s+)`;
 /** Whether the words after "the engine says" are a sentence of their own. */
 const IS_CLAUSE = new RegExp(
   [
     String.raw`^(?:you|they|we|(?:both|two|three|all|your|the|his|her|its|their)\s+(?:\w+\s+)?\w+s|both)\s+(?:\w+ly\s+)?(?:hit|miss|land|strike|connect|fall|fail|take|deal|find|glance|drive|cut|have|are|were|do|lose|slip|hold|get|go|catch|\w+ed)\b`,
-    String.raw`^(?:it|he|she|this|that)\s+(?:\w+ly\s+)?${DOES}\b`,
+    String.raw`^(?:it|he|she|this|that|nobody|nothing|no\s+\w+)\s+(?:\w+ly\s+)?${DOES}\b`,
     String.raw`^(?:the|your|its|his|her|their|an?|one)\s+${NOUN_WORD}{1,4}${DOES}\b`,
     // A name: "Goblin 2 takes", "Marta's blade bites".
     String.raw`^[A-Z][\w'’-]*\s+${NOUN_WORD}{0,3}${DOES}\b`,
   ].join('|'),
 );
+/** The same, and "you swing", "you loose": what a person does, whatever it is. */
+const PERSON_DOES =
+  /^(?:you|they|we|I)\s+(?!(?:an?|the|and|or|your|of|to|as|at|in|on|dead|prone|unconscious|safe|alive|out|down|up|free)\b)(?!(?!(?:sw|br|fl|spr|st|cl)ing\b)\w+ing\b)[a-z]+/i;
+const VERDICT_CLAUSE = /^(?:it|the|your|his|her|its|their|this|that)\s+(?:[\w'’-]+\s+){0,3}is\s/i;
+/** "A clean hit." */
+const VERDICT_ALONE = new RegExp(String.raw`^an?\s+${VERDICT}\b`, 'i');
+
+/** Whether the text has a subject and its verb somewhere: "With a hit confirmed, your axe bites." */
+const isWholeSentence = (text: string): boolean =>
+  text
+    .split(/[,;:—–]\s*(?:(?:and|but|as|while|so)\s+)?|\s+(?:and|but|as|while|so)\s+/)
+    .filter((part) => !VERDICT_ALONE.test(part))
+    .some((part) => IS_CLAUSE.test(part) || PERSON_DOES.test(part) || VERDICT_CLAUSE.test(part));
+
 /** "The strike a miss": the thing and its verdict, with no verb. */
 const THING_VERDICT = new RegExp(
   String.raw`^((?:the|your|its|his|her|their|this|that)\s+(?:[\w'’-]+\s+){0,2}?(?!as\b)[\w'’-]+)\s+(?:as\s+|to\s+be\s+)?(an?\s+${VERDICT}\b.*)$`,
@@ -35,7 +49,12 @@ const IT_VERDICT = new RegExp(
 );
 /** "The hit, so what do you do next?", "a miss." */
 const ONLY_VERDICT = new RegExp(String.raw`^(?:the|an?|your)\s+(${VERDICT})\b(.*)$`, 'is');
-const DAMAGE_TO = /^(\d+\s+(?:points?\s+of\s+)?(?:\w+\s+)?damage)\s+to\s+([^,.!?]+?)([,.!?].*)?$/is;
+/** One creature or group behind "to", and nothing that hangs on it ("to Goblin 1 with your axe"). */
+const DAMAGE_TO =
+  /^(\d+\s+(?:points?\s+of\s+)?(?:\w+\s+)?damage)\s+to\s+((?:(?!(?:and|or|with|from|by|in|on|at|as|for|while|to|then|but|plus|damage|each)\b)[\w'’-]+\s*){1,4})([,.!?].*)?$/is;
+/** "You", "both goblins", "the goblins": they take, and Goblin 1 takes. */
+const TAKES_AS_MANY =
+  /^(?:you|they|we|both\b.*|all\b.*|(?:the|two|three|four)\s+(?:\w+\s+)*\w*[^s\W]s)$/i;
 
 const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -54,7 +73,13 @@ function ownWords(rest: string, inside: boolean): string | null {
     return inside ? article : `It is ${article}`;
   }
   const damage = DAMAGE_TO.exec(words);
-  if (damage) return `${damage[2]} takes ${damage[1]}${damage[3] ?? ''}`;
+  if (damage) {
+    const target = damage[2].trim();
+    const more = damage[3] ?? '';
+    // "5 damage to Goblin 1, Goblin 2 and the ogre": more than one, so it is not read apart.
+    if (/^,\s*(?:and\s+)?(?:\d+|[A-Z]|the\s)/.test(more)) return null;
+    return `${target} ${TAKES_AS_MANY.test(target) ? 'take' : 'takes'} ${damage[1]}${more}`;
+  }
   return IS_CLAUSE.test(words) ? words : null;
 }
 
@@ -86,9 +111,12 @@ const SECOND_PART = new RegExp(
 );
 /** "As the engine resolves the blow, Goblin 1 staggers." */
 const FIRST_PART = new RegExp(
-  String.raw`^(?:as|when|once|while|after)\s+${ENGINE}\s+${THEN}(?:${RULES}|process\w*|works?|rolls?|speaks|spoke|spoken|settles?|settled)\b[^,]*,\s*(.+)$`,
+  String.raw`^((?:as|when|once|while|after)\s+${ENGINE}\s+${THEN}(?:${RULES}|process\w*|works?|rolls?|speaks|spoke|spoken|settles?|settled)\b[^,]*),\s*(.+)$`,
   'is',
 );
+/** A result in that part would be lost with it: a hit, a miss, damage, a number, a name, a death. */
+const HOLDS_A_RESULT =
+  /\b(?:hits?|miss(?:es|ed)?|damage|crit\w*|success\w*|succeed\w*|fail\w*|pass\w*|saved?|saves|dead|dies|died|down|falls?|kill\w*|prone|lands?|landed|wound\w*|one|two|three|four|five|six|seven|eight|nine|ten|that)\b|\d/i;
 const GIVES_YOU = new RegExp(
   String.raw`^${ENGINE}\s+${THEN}(?:gives|grants|hands)\s+you\s+(.+)$`,
   'is',
@@ -113,7 +141,8 @@ function reworded(sentence: string): string | null {
     const gives = GIVES_YOU.exec(text);
     if (gives) return `You have ${gives[1]}`;
     const first = FIRST_PART.exec(text);
-    if (first) return first[1];
+    // Any capital letter behind the first word is a name.
+    if (first) return HOLDS_A_RESULT.test(first[1]) || /\s[A-Z]/.test(first[1]) ? text : first[2];
     const second = SECOND_PART.exec(text);
     if (second) {
       const [, before, link, rest] = second;
@@ -135,7 +164,7 @@ function reworded(sentence: string): string | null {
         before.includes(',') ? '' : `${before}${verb}`,
       ),
   ).trim();
-  const isGood = next !== sentence && !/\bengine\b/i.test(next) && /\w+\W+\w+/.test(next);
+  const isGood = next !== sentence && !/\bengine\b/i.test(next) && isWholeSentence(next);
   return isGood ? capitalized(next) : sentence;
 }
 
