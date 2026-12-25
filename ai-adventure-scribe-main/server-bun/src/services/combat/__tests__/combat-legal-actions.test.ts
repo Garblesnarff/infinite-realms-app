@@ -519,9 +519,27 @@ describe('getLegalCombatActions', () => {
       },
     ]);
     expect(result.actions.filter((action) => action.type === 'spell' && action.narrated)).toEqual([
-      { type: 'spell', label: 'Alarm', spellId: 'alarm', narrated: true },
-      { type: 'spell', label: 'Charm Person', spellId: 'charm-person', narrated: true },
-      { type: 'spell', label: 'Color Spray', spellId: 'color-spray', narrated: true },
+      {
+        type: 'spell',
+        label: 'Alarm',
+        spellId: 'alarm',
+        narrated: true,
+        refusal: 'It takes 1 minute to cast, too long for a fight.',
+      },
+      {
+        type: 'spell',
+        label: 'Charm Person',
+        spellId: 'charm-person',
+        narrated: true,
+        refusal: 'It has no rule in a fight yet.',
+      },
+      {
+        type: 'spell',
+        label: 'Color Spray',
+        spellId: 'color-spray',
+        narrated: true,
+        refusal: 'It has no rule in a fight yet.',
+      },
     ]);
     expect(labels).not.toContain('Cast a prepared spell');
     expect(labels).not.toContain('Cast Fire Bolt');

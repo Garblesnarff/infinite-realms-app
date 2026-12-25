@@ -351,7 +351,9 @@ export const CombatActionBar: React.FC<CombatActionBarProps> = ({
                 className="flex flex-col items-start opacity-45"
               >
                 <span>{action.label}</span>
-                <span className="text-xs text-muted-foreground">{NARRATED_CAST_REASON}</span>
+                <span className="text-xs text-muted-foreground">
+                  {action.refusal ?? NARRATED_CAST_REASON}
+                </span>
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
