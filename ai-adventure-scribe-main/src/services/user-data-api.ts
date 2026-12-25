@@ -237,6 +237,7 @@ export type WorldBuilderStats = {
 export type ClientFailureKind =
   | 'lore_injection_failed'
   | 'scene_state_fetch_failed'
+  | 'story_before_fetch_failed'
   | 'combat_intent_failed'
   | 'stale_client_detected'
   | 'malformed_ws_frame'
@@ -270,6 +271,13 @@ export type ClientFailureDetails = {
   elapsedMs?: number;
   /** #783: whether a provisional DM row was fetched on reload (turn-failure beacon). */
   provisionalFetched?: boolean;
+};
+
+/** #2336: `StoryToContinue` of the server (services/session/next-session.ts). */
+export type StoryBefore = {
+  scene: string | null;
+  recap: string | null;
+  lines: Array<{ speaker: 'player' | 'dm'; text: string }>;
 };
 
 export type NarrativeSceneStateResponse = {
@@ -388,6 +396,13 @@ export const userDataApi = {
     if (characterId) query.set('character_id', characterId);
     return request(`/v1/sessions/resumable?${query.toString()}`);
   },
+  /** #2336: what the opening of a later session continues; null for a start from the beginning. */
+  getStoryBefore: async (sessionId: string): Promise<StoryBefore | null> =>
+    (
+      await request<{ story: StoryBefore | null }>(
+        `/v1/sessions/${encodeURIComponent(sessionId)}/story-before`,
+      )
+    ).story,
   /** #1669: Resume session. A refusal is a 409 whose message says why. */
   resumeSession: (sessionId: string): Promise<any> =>
     request(`/v1/sessions/${encodeURIComponent(sessionId)}/resume`, { method: 'POST' }),

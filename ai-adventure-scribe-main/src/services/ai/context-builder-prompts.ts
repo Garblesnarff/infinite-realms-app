@@ -3,7 +3,7 @@ import { GameContextPrompts } from './prompts/game-context-prompts';
 import { buildOpeningScenePrompt } from './shared/prompts';
 
 import type { Memory } from '../memory-manager';
-import type { GameContext } from './shared/types';
+import type { ContinuedStory, GameContext } from './shared/types';
 
 const optionVoice = 'Write each option in first person, e.g. “Ask Mara if she remembers me.”';
 
@@ -40,8 +40,8 @@ The DM MUST open this scene with narrative continuity from this recap — pick u
 </previous_session_recap>`;
   }
 
-  static buildOpeningSceneSection(): string {
-    return buildOpeningScenePrompt();
+  static buildOpeningSceneSection(story?: ContinuedStory): string {
+    return buildOpeningScenePrompt(story);
   }
 
   static buildVoiceOptimizationSection(): string {

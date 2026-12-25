@@ -1,3 +1,32 @@
+import type { ContinuedStory } from '../types';
+
+const OPEN_THE_CAMPAIGN = `Open from the campaign's canonical setting and premise as given in
+<starter_campaign_lore> — the same campaign must open the same way in every
+new session. Ground the scene in the established first location, the
+canonical NPCs, and the premise; do not invent a surprising new entry point
+or a different opening situation. Within that grounding, write vividly:
+sensory detail, a distinct NPC voice, and a hook that connects to the
+campaign's premise.`;
+
+/** #2336: a later session of the same story. It takes the place of `OPEN_THE_CAMPAIGN`. */
+const continueDirection = ({ scene, lastLines }: ContinuedStory): string =>
+  [
+    `This is the next session of a story that is already in progress. Do not open the
+campaign again, and do not go back to its first location. Start where the last
+session stopped: the same place, the same people, the same open question.`,
+    scene && `<last_scene>\n${scene}\n</last_scene>`,
+    lastLines &&
+      `<last_lines_of_the_last_session>\n${lastLines}\n</last_lines_of_the_last_session>`,
+    `Remind the player in one or two sentences where the hero is and what just
+happened. Do not repeat the last lines word for word. Then go on from that
+moment. What happened stays true: the dead stay dead, and promises, wounds and
+found things stay. If the hero was alone, nobody has to speak; this goes before
+the NPC rules on this page. Write vividly: sensory detail, and a distinct voice
+for each NPC.`,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
 /**
  * Build opening scene requirements for first message
  * #210 GP-006: the same pre-built campaign opened very differently each
@@ -7,9 +36,9 @@
  * now grounds in the campaign's canonical setting and premise as given in
  * <starter_campaign_lore>, so the same campaign opens the same way.
  */
-export function buildOpeningScenePrompt(): string {
+export function buildOpeningScenePrompt(story?: ContinuedStory): string {
   return `<opening_scene_requirements>
-<title>CAMPAIGN OPENING - FIRST MESSAGE</title>
+<title>${story ? 'NEXT SESSION - THE STORY GOES ON' : 'CAMPAIGN OPENING - FIRST MESSAGE'}</title>
 
 <opening_scene_quality_requirements>
 **CREATE A MEMORABLE, IMMERSIVE OPENING SCENE**
@@ -51,13 +80,7 @@ Your opening scene MUST include ALL of these elements:
 </opening_scene_quality_requirements>
 
 <creative_direction>
-Open from the campaign's canonical setting and premise as given in
-<starter_campaign_lore> — the same campaign must open the same way in every
-new session. Ground the scene in the established first location, the
-canonical NPCs, and the premise; do not invent a surprising new entry point
-or a different opening situation. Within that grounding, write vividly:
-sensory detail, a distinct NPC voice, and a hook that connects to the
-campaign's premise.
+${story ? continueDirection(story) : OPEN_THE_CAMPAIGN}
 
 Generate ONE complete opening scene. Do not generate multiple variations.
 

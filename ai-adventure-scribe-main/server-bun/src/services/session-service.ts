@@ -17,6 +17,7 @@ import { enginePreservingSessionState } from './combat/pending-combat-entry.js';
 import { trackerPreservingState } from './dm/story-tracker.js';
 import { pendingEndingXpPreservingState } from './dm/story-xp.js';
 import { RestService } from './rest-service.js';
+import { pairLock } from './session/next-session.js';
 import { getOwnedCampaignSessionNumbers } from './session/owned-campaign-session-numbers.js';
 import { getOwnershipCondition } from './session/session-authorization.js';
 import { SessionMessageService, type MessagePage } from './session/session-message-service.js';
@@ -363,31 +364,18 @@ export class SessionService {
   /**
    * Create a new game session
    */
-  static async createSession(data: CreateSessionData, userId: string): Promise<GameSession> {
+  static async createSession(
+    data: CreateSessionData,
+    userId: string,
+    /** `openRunning`: a story that runs already is opened, not replaced (`POST /v1/sessions`). */
+    options: { openRunning?: boolean } = {},
+  ): Promise<GameSession> {
     // 🛡️ Sentinel: Incorporate ownership check into the INSERT query using SELECT for defense-in-depth.
     // This ensures that sessions can only be created for campaigns or characters the user is authorized to access
     // while masking resource existence in a single atomic database round-trip.
     let session: GameSession | undefined;
 
     if (data.campaignId && data.characterId) {
-      // Only one active session may exist per campaign+character
-      // (idx_active_session_per_character partial unique index). Creating a new
-      // active session is an explicit "start fresh", so retire any lingering
-      // active session for this pair first — otherwise the INSERT fails.
-      if ((data.status || 'active') === 'active') {
-        await db
-          .update(gameSessions)
-          .set({ status: 'completed', endTime: new Date(), updatedAt: new Date() })
-          .where(
-            and(
-              eq(gameSessions.campaignId, data.campaignId),
-              eq(gameSessions.characterId, data.characterId),
-              eq(gameSessions.status, 'active'),
-              getOwnershipCondition(userId),
-            ),
-          );
-      }
-
       // Each branch is now: run the branch's ownership query, then insert. The WHERE
       // clauses are carried over unchanged -- only the insert-select wrapper is gone.
       const owned = await db
@@ -409,18 +397,37 @@ export class SessionService {
           userId,
           data.starterCampaignId,
         );
-        [session] = await db
-          .insert(gameSessions)
-          .values(
-            buildSessionInsertValues(
-              { ...data, starterCampaignId },
-              {
-                campaignId: data.campaignId,
-                characterId: data.characterId,
-              },
-            ),
-          )
-          .returning();
+        const pair = and(
+          eq(gameSessions.campaignId, data.campaignId),
+          eq(gameSessions.characterId, data.characterId),
+          eq(gameSessions.status, 'active'),
+          getOwnershipCondition(userId),
+        );
+        const lock = pairLock(data.campaignId, data.characterId);
+        const values = buildSessionInsertValues(
+          { ...data, starterCampaignId },
+          { campaignId: data.campaignId, characterId: data.characterId },
+        );
+        const made = await db.transaction(async (tx) => {
+          await tx.execute(lock);
+          if (values.status === 'active') {
+            // #2336: another tab made it since the caller looked.
+            const [running] = options.openRunning
+              ? await tx.select().from(gameSessions).where(pair).limit(1)
+              : [];
+            if (running) return { running };
+            // Only one active session may exist per campaign+character. Creating a new active
+            // session is an explicit "start fresh", so retire any lingering one first.
+            await tx
+              .update(gameSessions)
+              .set({ status: 'completed', endTime: new Date(), updatedAt: new Date() })
+              .where(pair);
+          }
+          const [inserted] = await tx.insert(gameSessions).values(values).returning();
+          return { inserted };
+        });
+        if (made.running) return made.running;
+        session = made.inserted;
       }
     } else if (data.campaignId) {
       const owned = await db
