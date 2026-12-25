@@ -29,7 +29,9 @@ export function describeOutcome(params: {
     ? consequence
       ? `${resolution.line}, ${consequence}`
       : resolution.line
-    : `${resolution.line}, nothing changes`;
+    : resolution.kind === 'shove' && targetLabel
+      ? `${resolution.line}, nothing changes: ${targetLabel} stays where it is`
+      : `${resolution.line}, nothing changes`;
   const isParley = resolution.kind === 'persuade' || resolution.kind === 'intimidate';
   // The DM repeats the numbers it is told, so its copy of the line loses the DC or passive
   // Perception when target numbers are off. The player's own Engine line keeps it here, and the
