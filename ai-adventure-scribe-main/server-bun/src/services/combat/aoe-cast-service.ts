@@ -332,7 +332,10 @@ export async function proposeAoECast(sessionId: string, request: AoECastRequest,
   // The player's own area from Self is cast at once, unless it catches somebody who is no foe.
   const autoConfirm =
     playerCast && isSelfRange(spell) && targets.every(({ id, isFoe }) => isFoe || id === actor.id);
-  if (playerCast && !autoConfirm) await assertCastIsPaidFor(state, request, prepared, userId);
+  // While a creature still holds the turn there is nothing to count yet: the cast itself checks.
+  if (playerCast && !autoConfirm && state.currentParticipant?.id === actor.id) {
+    await assertCastIsPaidFor(state, request, prepared, userId);
+  }
   const preview: AoEPreviewDelta = {
     type: 'aoe_preview',
     state: playerCast ? 'player-pending' : 'hostile-telegraph',

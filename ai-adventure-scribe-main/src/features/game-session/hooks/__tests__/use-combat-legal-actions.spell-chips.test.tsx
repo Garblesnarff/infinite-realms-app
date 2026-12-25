@@ -34,6 +34,7 @@ import {
 vi.mock('@/services/combat/spell-target-save-bridge', () => ({
   requestSpellTargetSave: vi.fn(),
   hasSpellTargetSaveHost: vi.fn(() => false),
+  isSpellAreaCardOpen: vi.fn(() => false),
 }));
 
 // #1231 round 2: the spell-cast prompt is the real implementation by default, so the
@@ -323,7 +324,11 @@ describe('save, auto-hit and area spell chips commit to the engine (#1227)', () 
       saveAbility: 'DEX',
       area: { origin: at, foes: ['Rubble Sentinel'], others: ['Bram', 'you'] },
     });
-    expect(sent()).toEqual([fireballChipAoECast(TACTICAL_MAP_WIZARD_ID, at, 'propose')]);
+    // The cancel only takes the area off the board in the other tabs.
+    expect(sent()).toEqual([
+      fireballChipAoECast(TACTICAL_MAP_WIZARD_ID, at, 'propose'),
+      fireballChipAoECast(TACTICAL_MAP_WIZARD_ID, at, 'cancel'),
+    ]);
     expect(result.current.error).toBe('The cast was cancelled. Nothing was spent.');
 
     calls.length = 0;
