@@ -23,9 +23,14 @@ import { requireUserAuth, resolveUser } from '../../middleware/require-user-auth
 import {
   claimStripeEvent,
   getPlanFromPriceId,
+  insertStripeEvent,
   resolveAllowedPriceId,
   validateCheckoutUrl,
 } from '../../services/stripe-checkout-security.js';
+
+import type { TransactionSql } from 'postgres';
+
+type UserRows = readonly Record<string, unknown>[];
 
 // Initialize Stripe client (lazy - only if key is configured)
 let stripe: Stripe | null = null;
@@ -42,7 +47,7 @@ function getStripe(): Stripe {
 }
 
 // auth.ts caches the plan per user for 5 minutes; drop it whenever the webhook writes users.plan.
-function invalidatePlanCache(rows: readonly Record<string, unknown>[]): void {
+function invalidatePlanCache(rows: UserRows): void {
   for (const row of rows) UserPlanCache.delete(String(row.id));
 }
 
@@ -55,6 +60,7 @@ const idOf = (ref: string | { id: string } | null | undefined): string | null =>
  * with the pinned client before calling this: webhook payload shape follows the endpoint's API version.
  */
 async function resolveChargeOwner(
+  tx: TransactionSql,
   stripeClient: Stripe,
   charge: Stripe.Charge,
   eventId: string,
@@ -73,7 +79,7 @@ async function resolveChargeOwner(
   const chargeSubscriptionId = idOf(invoice?.subscription);
 
   const rows =
-    await sql`SELECT id, stripe_subscription_id FROM users WHERE stripe_customer_id = ${customerId} LIMIT 1`;
+    await tx`SELECT id, stripe_subscription_id FROM users WHERE stripe_customer_id = ${customerId} LIMIT 1`;
   const user = rows[0];
   if (!user) {
     logger.warn({ msg: 'STRIPE_CHARGE_USER_NOT_FOUND', eventId, chargeId, customerId });
@@ -117,33 +123,33 @@ async function cancelSubscription(stripeClient: Stripe, subscriptionId: string):
 }
 
 async function endPaidPlan(
+  tx: TransactionSql,
   userId: string,
   subscriptionId: string,
   status: 'refunded' | 'disputed',
-): Promise<void> {
-  const updated = await sql`
+): Promise<UserRows> {
+  return tx`
     UPDATE users
     SET plan = 'free', stripe_subscription_id = NULL, subscription_status = ${status}, updated_at = NOW()
     WHERE id = ${userId} AND stripe_subscription_id = ${subscriptionId}
     RETURNING id
   `;
-  invalidatePlanCache(updated);
 }
 
 // Ends the 'disputed' hold: only a user still marked disputed on this subscription is touched.
 async function releaseDispute(
+  tx: TransactionSql,
   userId: string,
   subscriptionId: string,
   plan: string,
   status: string,
-): Promise<void> {
-  const updated = await sql`
+): Promise<UserRows> {
+  return tx`
     UPDATE users
     SET plan = ${plan}, subscription_status = ${status}, updated_at = NOW()
     WHERE id = ${userId} AND stripe_subscription_id = ${subscriptionId} AND subscription_status = 'disputed'
     RETURNING id
   `;
-  invalidatePlanCache(updated);
 }
 
 /**
@@ -438,7 +444,6 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
    * Elysia handles this correctly when we access request.text() directly.
    */
   .post('/webhook', async ({ request, set }) => {
-    let claimedEventId: string | undefined;
     try {
       const stripeClient = getStripe();
       const webhookSecret = env.STRIPE_WEBHOOK_SECRET;
@@ -474,337 +479,352 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
         eventId: event.id,
       });
 
-      if (!(await claimStripeEvent(event.id, event.type))) {
-        logger.info({ msg: 'STRIPE_WEBHOOK_DUPLICATE', eventId: event.id, type: event.type });
-        return { received: true, duplicate: true };
-      }
-      claimedEventId = event.id;
+      // The claim and the event's write are one transaction: a process that dies in between leaves
+      // neither, and Stripe's retry does the work. A second delivery at the same moment waits on the
+      // claim and then reads it as a duplicate. The cache is dropped after the commit; before it,
+      // another request could read the old plan and cache it again. #2312
+      const changedUsers: Record<string, unknown>[] = [];
+      const reply = await sql.begin(async (tx) => {
+        if (!(await claimStripeEvent(event.id, event.type, insertStripeEvent(tx)))) {
+          logger.info({ msg: 'STRIPE_WEBHOOK_DUPLICATE', eventId: event.id, type: event.type });
+          return { received: true, duplicate: true };
+        }
 
-      // Handle events
-      switch (event.type) {
-        case 'checkout.session.completed': {
-          const session = event.data.object as Stripe.Checkout.Session;
-          let userId = session.metadata?.userId;
-          const customerId = session.customer as string;
-          const subscriptionId = session.subscription as string;
+        // Handle events
+        switch (event.type) {
+          case 'checkout.session.completed': {
+            const session = event.data.object as Stripe.Checkout.Session;
+            let userId = session.metadata?.userId;
+            const customerId = session.customer as string;
+            const subscriptionId = session.subscription as string;
 
-          if (!userId) {
-            const email = session.customer_details?.email || session.customer_email;
-            if (email) {
-              const matches =
-                await sql`SELECT id FROM users WHERE lower(email) = lower(${email}) LIMIT 2`;
-              if (matches.length === 1) userId = String(matches[0].id);
+            if (!userId) {
+              const email = session.customer_details?.email || session.customer_email;
+              if (email) {
+                const matches =
+                  await tx`SELECT id FROM users WHERE lower(email) = lower(${email}) LIMIT 2`;
+                if (matches.length === 1) userId = String(matches[0].id);
+              }
             }
-          }
 
-          if (userId) {
-            // The session payload carries no price, so read the purchased price off the
-            // subscription (same pattern as charge.dispute.closed). #848
-            const subscription = subscriptionId
-              ? await stripeClient.subscriptions.retrieve(subscriptionId)
-              : null;
-            const priceId = subscription?.items.data[0]?.price.id;
-            const plan = getPlanFromPriceId(priceId);
-            if (subscriptionId && plan === 'free') {
-              logger.warn({
-                msg: 'STRIPE_CHECKOUT_UNKNOWN_PRICE',
-                eventId: event.id,
+            if (userId) {
+              // The session payload carries no price, so read the purchased price off the
+              // subscription (same pattern as charge.dispute.closed). #848
+              const subscription = subscriptionId
+                ? await stripeClient.subscriptions.retrieve(subscriptionId)
+                : null;
+              const priceId = subscription?.items.data[0]?.price.id;
+              const plan = getPlanFromPriceId(priceId);
+              if (subscriptionId && plan === 'free') {
+                logger.warn({
+                  msg: 'STRIPE_CHECKOUT_UNKNOWN_PRICE',
+                  eventId: event.id,
+                  userId,
+                  subscriptionId,
+                  priceId,
+                });
+              }
+
+              // Update user with subscription info
+              const updated = await tx`
+                UPDATE users
+                SET
+                  plan = ${plan},
+                  stripe_customer_id = ${customerId},
+                  stripe_subscription_id = ${subscriptionId},
+                  subscription_status = 'active',
+                  updated_at = NOW()
+                WHERE id = ${userId}
+                RETURNING id
+              `;
+              if (updated.length === 0) {
+                // Paid through our own Checkout, but no row took the plan. The throw undoes the claim,
+                // so Stripe sends it again and the row can be there by then.
+                logger.error({
+                  msg: 'STRIPE_PAID_CUSTOMER_UNRESOLVED',
+                  alert: true,
+                  severity: 'critical',
+                  eventId: event.id,
+                  userId,
+                  customerId,
+                  subscriptionId,
+                });
+                throw new Error('Paid checkout matched no users row');
+              }
+              changedUsers.push(...updated);
+
+              logger.info({
+                msg: 'SUBSCRIPTION_ACTIVATED',
                 userId,
                 subscriptionId,
-                priceId,
+                plan,
               });
-            }
 
-            // Update user with subscription info
-            const updated = await sql`
-              UPDATE users
-              SET
-                plan = ${plan},
-                stripe_customer_id = ${customerId},
-                stripe_subscription_id = ${subscriptionId},
-                subscription_status = 'active',
-                updated_at = NOW()
-              WHERE id = ${userId}
-              RETURNING id
-            `;
-            if (updated.length === 0) {
-              // Paid through our own Checkout, but no row took the plan. The throw frees the event,
-              // so Stripe sends it again and the row can be there by then.
+              // Log conversion event for analytics
+              logger.info({
+                msg: 'ANALYTICS_CONVERSION',
+                event: 'checkout_completed',
+                userId,
+                customerId,
+                subscriptionId,
+                amountTotal: session.amount_total,
+                currency: session.currency,
+              });
+            } else {
               logger.error({
                 msg: 'STRIPE_PAID_CUSTOMER_UNRESOLVED',
                 alert: true,
                 severity: 'critical',
                 eventId: event.id,
-                userId,
+                sessionId: session.id,
                 customerId,
                 subscriptionId,
+                customerEmail: session.customer_details?.email || session.customer_email || null,
+                amountTotal: session.amount_total,
+                currency: session.currency,
               });
-              throw new Error('Paid checkout matched no users row');
             }
-            invalidatePlanCache(updated);
+            break;
+          }
+
+          case 'customer.subscription.updated': {
+            const subscription = event.data.object as Stripe.Subscription;
+            const customerId = subscription.customer as string;
+            const status = subscription.status;
+            const priceId = subscription.items.data[0]?.price.id;
+            const plan = getPlanFromPriceId(priceId);
+
+            // Update user based on customer ID; an open dispute stays free until charge.dispute.closed
+            const updated = await tx`
+              UPDATE users
+              SET
+                plan = ${status === 'active' ? plan : 'free'},
+                subscription_status = ${status},
+                updated_at = NOW()
+              WHERE stripe_customer_id = ${customerId}
+                AND subscription_status IS DISTINCT FROM 'disputed'
+                AND (plan IS DISTINCT FROM 'tester' OR stripe_subscription_id IS NOT NULL)
+              RETURNING id
+            `;
+            changedUsers.push(...updated);
 
             logger.info({
-              msg: 'SUBSCRIPTION_ACTIVATED',
-              userId,
-              subscriptionId,
+              msg: 'SUBSCRIPTION_UPDATED',
+              customerId,
+              status,
               plan,
             });
 
-            // Log conversion event for analytics
+            // Log analytics event for plan changes
             logger.info({
-              msg: 'ANALYTICS_CONVERSION',
-              event: 'checkout_completed',
-              userId,
+              msg: 'ANALYTICS_SUBSCRIPTION',
+              event: 'subscription_updated',
               customerId,
-              subscriptionId,
-              amountTotal: session.amount_total,
-              currency: session.currency,
-            });
-          } else {
-            logger.error({
-              msg: 'STRIPE_PAID_CUSTOMER_UNRESOLVED',
-              alert: true,
-              severity: 'critical',
-              eventId: event.id,
-              sessionId: session.id,
-              customerId,
-              subscriptionId,
-              customerEmail: session.customer_details?.email || session.customer_email || null,
-              amountTotal: session.amount_total,
-              currency: session.currency,
-            });
-          }
-          break;
-        }
-
-        case 'customer.subscription.updated': {
-          const subscription = event.data.object as Stripe.Subscription;
-          const customerId = subscription.customer as string;
-          const status = subscription.status;
-          const priceId = subscription.items.data[0]?.price.id;
-          const plan = getPlanFromPriceId(priceId);
-
-          // Update user based on customer ID; an open dispute stays free until charge.dispute.closed
-          const updated = await sql`
-            UPDATE users
-            SET
-              plan = ${status === 'active' ? plan : 'free'},
-              subscription_status = ${status},
-              updated_at = NOW()
-            WHERE stripe_customer_id = ${customerId}
-              AND subscription_status IS DISTINCT FROM 'disputed'
-              AND (plan IS DISTINCT FROM 'tester' OR stripe_subscription_id IS NOT NULL)
-            RETURNING id
-          `;
-          invalidatePlanCache(updated);
-
-          logger.info({
-            msg: 'SUBSCRIPTION_UPDATED',
-            customerId,
-            status,
-            plan,
-          });
-
-          // Log analytics event for plan changes
-          logger.info({
-            msg: 'ANALYTICS_SUBSCRIPTION',
-            event: 'subscription_updated',
-            customerId,
-            status,
-            plan,
-            priceId,
-          });
-          break;
-        }
-
-        case 'customer.subscription.deleted': {
-          const subscription = event.data.object as Stripe.Subscription;
-          const customerId = subscription.customer as string;
-
-          // Downgrade user to free
-          const updated = await sql`
-            UPDATE users
-            SET
-              plan = 'free',
-              stripe_subscription_id = NULL,
-              subscription_status = CASE
-                WHEN subscription_status = 'refunded' THEN 'refunded'
-                WHEN subscription_status = 'disputed' AND stripe_subscription_id IS NULL THEN 'disputed'
-                ELSE 'canceled'
-              END,
-              updated_at = NOW()
-            WHERE stripe_customer_id = ${customerId}
-              AND (plan IS DISTINCT FROM 'tester' OR stripe_subscription_id IS NOT NULL)
-            RETURNING id
-          `;
-          invalidatePlanCache(updated);
-
-          logger.info({
-            msg: 'SUBSCRIPTION_CANCELED',
-            customerId,
-          });
-
-          // Log churn event for analytics
-          logger.info({
-            msg: 'ANALYTICS_CHURN',
-            event: 'subscription_canceled',
-            customerId,
-          });
-          break;
-        }
-
-        case 'invoice.payment_failed': {
-          const invoice = event.data.object as Stripe.Invoice;
-          const customerId = invoice.customer as string;
-
-          // Mark subscription as past_due
-          await sql`
-            UPDATE users
-            SET
-              subscription_status = 'past_due',
-              updated_at = NOW()
-            WHERE stripe_customer_id = ${customerId}
-              AND subscription_status IS DISTINCT FROM 'disputed'
-              AND subscription_status IS DISTINCT FROM 'refunded'
-          `;
-
-          logger.warn({
-            msg: 'PAYMENT_FAILED',
-            customerId,
-          });
-
-          // Log payment failure for analytics
-          logger.info({
-            msg: 'ANALYTICS_PAYMENT',
-            event: 'payment_failed',
-            customerId,
-            invoiceId: invoice.id,
-            amountDue: invoice.amount_due,
-            currency: invoice.currency,
-          });
-          break;
-        }
-
-        case 'charge.refunded': {
-          // Read refunded/customer/invoice from the pinned client, not the payload.
-          const charge = await stripeClient.charges.retrieve(
-            (event.data.object as Stripe.Charge).id,
-          );
-          if (!charge.refunded) {
-            logger.info({ msg: 'CHARGE_PARTIALLY_REFUNDED', chargeId: charge.id });
-            break;
-          }
-          const owner = await resolveChargeOwner(stripeClient, charge, event.id);
-          if (!owner) break;
-
-          await cancelSubscription(stripeClient, owner.subscriptionId);
-          await endPaidPlan(owner.userId, owner.subscriptionId, 'refunded');
-          logger.info({
-            msg: 'CHARGE_REFUNDED_DOWNGRADE',
-            userId: owner.userId,
-            chargeId: charge.id,
-          });
-          break;
-        }
-
-        case 'charge.dispute.created': {
-          const dispute = event.data.object as Stripe.Dispute;
-          // Re-read: events can arrive out of order, and an inquiry (warning_*) is not a chargeback.
-          const current = await stripeClient.disputes.retrieve(dispute.id);
-          if (current.status !== 'needs_response' && current.status !== 'under_review') {
-            logger.info({
-              msg: 'DISPUTE_CREATED_NO_DOWNGRADE',
-              disputeId: dispute.id,
-              status: current.status,
-            });
-            break;
-          }
-          const charge = await stripeClient.charges.retrieve(idOf(dispute.charge) as string);
-          const owner = await resolveChargeOwner(stripeClient, charge, event.id);
-          if (!owner) break;
-
-          // Subscription stays on file so a won dispute can restore the plan.
-          const updated = await sql`
-            UPDATE users
-            SET plan = 'free', subscription_status = 'disputed', updated_at = NOW()
-            WHERE id = ${owner.userId} AND stripe_subscription_id = ${owner.subscriptionId}
-            RETURNING id
-          `;
-          invalidatePlanCache(updated);
-          logger.warn({
-            msg: 'CHARGE_DISPUTED_DOWNGRADE',
-            userId: owner.userId,
-            disputeId: dispute.id,
-          });
-          break;
-        }
-
-        case 'charge.dispute.closed': {
-          const dispute = event.data.object as Stripe.Dispute;
-          const won = dispute.status === 'won' || dispute.status === 'warning_closed';
-          if (!won && dispute.status !== 'lost') {
-            logger.info({
-              msg: 'DISPUTE_CLOSED_NO_ACTION',
-              disputeId: dispute.id,
-              status: dispute.status,
-            });
-            break;
-          }
-          const charge = await stripeClient.charges.retrieve(idOf(dispute.charge) as string);
-          const owner = await resolveChargeOwner(stripeClient, charge, event.id);
-          if (!owner) break;
-
-          if (!won) {
-            await cancelSubscription(stripeClient, owner.subscriptionId);
-            await endPaidPlan(owner.userId, owner.subscriptionId, 'disputed');
-            logger.warn({
-              msg: 'DISPUTE_LOST_DOWNGRADE',
-              userId: owner.userId,
-              disputeId: dispute.id,
-            });
-            break;
-          }
-
-          // Whatever Stripe says, the 'disputed' hold ends here so renewals can set the plan again.
-          const subscription = await stripeClient.subscriptions.retrieve(owner.subscriptionId);
-          const priceId = subscription.items.data[0]?.price.id;
-          const plan = getPlanFromPriceId(priceId);
-          if (subscription.status !== 'active' || plan === 'free') {
-            logger.warn({
-              msg:
-                subscription.status !== 'active'
-                  ? 'DISPUTE_WON_SUBSCRIPTION_INACTIVE'
-                  : 'DISPUTE_WON_UNKNOWN_PRICE',
-              userId: owner.userId,
-              disputeId: dispute.id,
-              status: subscription.status,
+              status,
+              plan,
               priceId,
             });
-            await releaseDispute(owner.userId, owner.subscriptionId, 'free', subscription.status);
             break;
           }
-          await releaseDispute(owner.userId, owner.subscriptionId, plan, 'active');
-          logger.info({ msg: 'DISPUTE_WON_RESTORED', userId: owner.userId, disputeId: dispute.id });
-          break;
+
+          case 'customer.subscription.deleted': {
+            const subscription = event.data.object as Stripe.Subscription;
+            const customerId = subscription.customer as string;
+
+            // Downgrade user to free
+            const updated = await tx`
+              UPDATE users
+              SET
+                plan = 'free',
+                stripe_subscription_id = NULL,
+                subscription_status = CASE
+                  WHEN subscription_status = 'refunded' THEN 'refunded'
+                  WHEN subscription_status = 'disputed' AND stripe_subscription_id IS NULL THEN 'disputed'
+                  ELSE 'canceled'
+                END,
+                updated_at = NOW()
+              WHERE stripe_customer_id = ${customerId}
+                AND (plan IS DISTINCT FROM 'tester' OR stripe_subscription_id IS NOT NULL)
+              RETURNING id
+            `;
+            changedUsers.push(...updated);
+
+            logger.info({
+              msg: 'SUBSCRIPTION_CANCELED',
+              customerId,
+            });
+
+            // Log churn event for analytics
+            logger.info({
+              msg: 'ANALYTICS_CHURN',
+              event: 'subscription_canceled',
+              customerId,
+            });
+            break;
+          }
+
+          case 'invoice.payment_failed': {
+            const invoice = event.data.object as Stripe.Invoice;
+            const customerId = invoice.customer as string;
+
+            // Mark subscription as past_due
+            await tx`
+              UPDATE users
+              SET
+                subscription_status = 'past_due',
+                updated_at = NOW()
+              WHERE stripe_customer_id = ${customerId}
+                AND subscription_status IS DISTINCT FROM 'disputed'
+                AND subscription_status IS DISTINCT FROM 'refunded'
+            `;
+
+            logger.warn({
+              msg: 'PAYMENT_FAILED',
+              customerId,
+            });
+
+            // Log payment failure for analytics
+            logger.info({
+              msg: 'ANALYTICS_PAYMENT',
+              event: 'payment_failed',
+              customerId,
+              invoiceId: invoice.id,
+              amountDue: invoice.amount_due,
+              currency: invoice.currency,
+            });
+            break;
+          }
+
+          case 'charge.refunded': {
+            // Read refunded/customer/invoice from the pinned client, not the payload.
+            const charge = await stripeClient.charges.retrieve(
+              (event.data.object as Stripe.Charge).id,
+            );
+            if (!charge.refunded) {
+              logger.info({ msg: 'CHARGE_PARTIALLY_REFUNDED', chargeId: charge.id });
+              break;
+            }
+            const owner = await resolveChargeOwner(tx, stripeClient, charge, event.id);
+            if (!owner) break;
+
+            await cancelSubscription(stripeClient, owner.subscriptionId);
+            changedUsers.push(
+              ...(await endPaidPlan(tx, owner.userId, owner.subscriptionId, 'refunded')),
+            );
+            logger.info({
+              msg: 'CHARGE_REFUNDED_DOWNGRADE',
+              userId: owner.userId,
+              chargeId: charge.id,
+            });
+            break;
+          }
+
+          case 'charge.dispute.created': {
+            const dispute = event.data.object as Stripe.Dispute;
+            // Re-read: events can arrive out of order, and an inquiry (warning_*) is not a chargeback.
+            const current = await stripeClient.disputes.retrieve(dispute.id);
+            if (current.status !== 'needs_response' && current.status !== 'under_review') {
+              logger.info({
+                msg: 'DISPUTE_CREATED_NO_DOWNGRADE',
+                disputeId: dispute.id,
+                status: current.status,
+              });
+              break;
+            }
+            const charge = await stripeClient.charges.retrieve(idOf(dispute.charge) as string);
+            const owner = await resolveChargeOwner(tx, stripeClient, charge, event.id);
+            if (!owner) break;
+
+            // Subscription stays on file so a won dispute can restore the plan.
+            const updated = await tx`
+              UPDATE users
+              SET plan = 'free', subscription_status = 'disputed', updated_at = NOW()
+              WHERE id = ${owner.userId} AND stripe_subscription_id = ${owner.subscriptionId}
+              RETURNING id
+            `;
+            changedUsers.push(...updated);
+            logger.warn({
+              msg: 'CHARGE_DISPUTED_DOWNGRADE',
+              userId: owner.userId,
+              disputeId: dispute.id,
+            });
+            break;
+          }
+
+          case 'charge.dispute.closed': {
+            const dispute = event.data.object as Stripe.Dispute;
+            const won = dispute.status === 'won' || dispute.status === 'warning_closed';
+            if (!won && dispute.status !== 'lost') {
+              logger.info({
+                msg: 'DISPUTE_CLOSED_NO_ACTION',
+                disputeId: dispute.id,
+                status: dispute.status,
+              });
+              break;
+            }
+            const charge = await stripeClient.charges.retrieve(idOf(dispute.charge) as string);
+            const owner = await resolveChargeOwner(tx, stripeClient, charge, event.id);
+            if (!owner) break;
+
+            if (!won) {
+              await cancelSubscription(stripeClient, owner.subscriptionId);
+              changedUsers.push(
+                ...(await endPaidPlan(tx, owner.userId, owner.subscriptionId, 'disputed')),
+              );
+              logger.warn({
+                msg: 'DISPUTE_LOST_DOWNGRADE',
+                userId: owner.userId,
+                disputeId: dispute.id,
+              });
+              break;
+            }
+
+            // Whatever Stripe says, the 'disputed' hold ends here so renewals can set the plan again.
+            const subscription = await stripeClient.subscriptions.retrieve(owner.subscriptionId);
+            const priceId = subscription.items.data[0]?.price.id;
+            const plan = getPlanFromPriceId(priceId);
+            if (subscription.status !== 'active' || plan === 'free') {
+              logger.warn({
+                msg:
+                  subscription.status !== 'active'
+                    ? 'DISPUTE_WON_SUBSCRIPTION_INACTIVE'
+                    : 'DISPUTE_WON_UNKNOWN_PRICE',
+                userId: owner.userId,
+                disputeId: dispute.id,
+                status: subscription.status,
+                priceId,
+              });
+              changedUsers.push(
+                ...(await releaseDispute(
+                  tx,
+                  owner.userId,
+                  owner.subscriptionId,
+                  'free',
+                  subscription.status,
+                )),
+              );
+              break;
+            }
+            changedUsers.push(
+              ...(await releaseDispute(tx, owner.userId, owner.subscriptionId, plan, 'active')),
+            );
+            logger.info({
+              msg: 'DISPUTE_WON_RESTORED',
+              userId: owner.userId,
+              disputeId: dispute.id,
+            });
+            break;
+          }
+
+          default:
+            logger.info({ msg: 'UNHANDLED_WEBHOOK_EVENT', type: event.type });
         }
 
-        default:
-          logger.info({ msg: 'UNHANDLED_WEBHOOK_EVENT', type: event.type });
-      }
-
-      return { received: true };
+        return { received: true };
+      });
+      invalidatePlanCache(changedUsers);
+      return reply;
     } catch (err) {
-      if (claimedEventId) {
-        try {
-          await sql`DELETE FROM processed_stripe_events WHERE event_id = ${claimedEventId}`;
-        } catch (releaseError) {
-          logger.error({
-            msg: 'STRIPE_WEBHOOK_CLAIM_RELEASE_FAILED',
-            eventId: claimedEventId,
-            error: releaseError,
-          });
-        }
-      }
       logger.error({ msg: 'WEBHOOK_ERROR', error: err });
       set.status = 500;
       return { error: 'Webhook handler failed' };

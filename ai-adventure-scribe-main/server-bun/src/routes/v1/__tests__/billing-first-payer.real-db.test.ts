@@ -294,4 +294,68 @@ describeWithDb('billing before the first stranger pays (#2312)', () => {
       status: 'active',
     });
   });
+
+  test('item 7: the event is marked done only when its write is done', async () => {
+    const { id, cus } = await addUser();
+    const sub = subscribe(cus, 'active');
+    const eventId = `evt_${testId('claim')}`;
+    const claims = (): Promise<unknown[]> =>
+      sql`SELECT event_id FROM processed_stripe_events WHERE event_id = ${eventId}`.then(
+        Array.from,
+      );
+    // What a process that dies here would leave behind, as every other connection sees it.
+    let leftBehind: unknown[] | undefined;
+    stripeAccount.onSubscriptionRead = async () => {
+      leftBehind = await claims();
+    };
+
+    expect(
+      (await deliver('checkout.session.completed', paidSession(id, sub), eventId)).status,
+    ).toBe(200);
+
+    expect(leftBehind).toEqual([]);
+    expect(await claims()).toHaveLength(1);
+    expect((await row(id)).plan).toBe('pro');
+  });
+
+  test('item 7: two deliveries at once write once', async () => {
+    const { id, cus } = await addUser();
+    const session = paidSession(id, subscribe(cus, 'active'));
+    const eventId = `evt_${testId('twice')}`;
+    let reads = 0;
+    stripeAccount.onSubscriptionRead = async () => {
+      reads += 1;
+      await Bun.sleep(50);
+    };
+
+    const replies = await Promise.all([
+      deliver('checkout.session.completed', session, eventId),
+      deliver('checkout.session.completed', session, eventId),
+    ]);
+
+    expect(replies.map((reply) => reply.status)).toEqual([200, 200]);
+    expect(replies.filter((reply) => reply.body.duplicate)).toHaveLength(1);
+    expect(reads).toBe(1);
+    expect((await row(id)).plan).toBe('pro');
+  });
+
+  test('item 7: two deliveries at once, the first fails: the second does the work', async () => {
+    const { id, cus } = await addUser();
+    const session = paidSession(id, subscribe(cus, 'active'));
+    const eventId = `evt_${testId('fails')}`;
+    let reads = 0;
+    stripeAccount.onSubscriptionRead = async () => {
+      reads += 1;
+      await Bun.sleep(50);
+      if (reads === 1) throw new Error('Stripe is not reachable');
+    };
+
+    const replies = await Promise.all([
+      deliver('checkout.session.completed', session, eventId),
+      deliver('checkout.session.completed', session, eventId),
+    ]);
+
+    expect(replies.map((reply) => reply.status).sort()).toEqual([200, 500]);
+    expect((await row(id)).plan).toBe('pro');
+  });
 });

@@ -72,6 +72,16 @@ const sql = async (strings: TemplateStringsArray, ...values: unknown[]) => {
   return new MockRowList();
 };
 
+// The claim and the event's write are one transaction; a throw inside it undoes both (#2312).
+sql.begin = async <T>(run: (tx: typeof sql) => Promise<T>): Promise<T> => {
+  try {
+    return await run(sql);
+  } catch (error) {
+    queries.push('ROLLBACK');
+    throw error;
+  }
+};
+
 class StripeMock {
   webhooks = {
     constructEventAsync: (...args: [string, string, string]) => constructEventAsync(...args),
@@ -298,9 +308,7 @@ describe('billing webhook API boundary', () => {
     const response = await billingRoutes.handle(webhookRequest());
 
     expect(response.status).toBe(500);
-    expect(queries.some((query) => query.includes('DELETE FROM processed_stripe_events'))).toBe(
-      true,
-    );
+    expect(queries.at(-1)).toBe('ROLLBACK');
   });
 
   it('drops the cached plan when a checkout completes', async () => {
@@ -419,7 +427,7 @@ describe('billing webhook API boundary', () => {
 
       expect(response.status).toBe(500);
       expect(userUpdates()).toHaveLength(0);
-      expect(queries.some((q) => q.includes('DELETE FROM processed_stripe_events'))).toBe(true);
+      expect(queries.at(-1)).toBe('ROLLBACK');
     });
 
     it('ignores a replayed event', async () => {
@@ -576,7 +584,7 @@ describe('billing webhook API boundary', () => {
 
       expect(response.status).toBe(500);
       expect(userUpdates()).toHaveLength(0);
-      expect(queries.some((q) => q.includes('DELETE FROM processed_stripe_events'))).toBe(true);
+      expect(queries.at(-1)).toBe('ROLLBACK');
     });
 
     it('closed won: restores the plan when the subscription is still active', async () => {
