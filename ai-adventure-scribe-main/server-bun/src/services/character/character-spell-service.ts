@@ -25,6 +25,7 @@ import {
   spells,
 } from '../../../../db/schema/index';
 import { THAUMATURGY_SPELL_ID } from '../../../../shared/racial-spell-ids';
+import { racialSpellsOf } from '../../../../shared/racial-spells';
 import { slugForLookup } from '../../../../shared/slug-for-lookup';
 import { canonicalSpellId, RETIRED_SPELL_ID_TO_CANONICAL } from '../../../../shared/spell-aliases';
 import { findSrdClass } from '../../../../shared/srd-class-data';
@@ -68,6 +69,35 @@ async function resolveSpellSlugs(spellIds: readonly string[]): Promise<string[]>
     });
   }
   return spellIds.map((id) => resolve(id) as string);
+}
+
+/**
+ * #2327: the cantrips of a save that the hero's race gives, so the class list does not decide them:
+ * the fixed ones (Forest Gnome, Drow, Tiefling), and the one that a High Elf picks from the wizard
+ * list. A High Elf's pick that is on the class list too needs no exception.
+ */
+async function racialCantripIds(
+  hero: Pick<Character, 'race' | 'subrace'>,
+  classId: string,
+  spellIds: readonly string[],
+): Promise<string[]> {
+  const racial = racialSpellsOf(hero.race, hero.subrace);
+  if (!racial || spellIds.length === 0) return [];
+  const resolve = await spellRefResolver();
+  const fixed = new Set(racial.cantrips.map((slug) => resolve(slug)));
+  const ids = [...new Set(spellIds)].filter((id) => fixed.has(id));
+  if (!racial.bonusCantrips) return ids;
+  const lists = await db
+    .select({ spellId: classSpells.spellId, classId: classes.id, className: classes.name })
+    .from(classSpells)
+    .innerJoin(classes, eq(classSpells.classId, classes.id))
+    .innerJoin(spells, eq(classSpells.spellId, spells.id))
+    .where(and(inArray(classSpells.spellId, [...spellIds]), eq(spells.level, 0)));
+  const own = new Set(lists.filter((row) => row.classId === classId).map((row) => row.spellId));
+  const picks = lists.filter(
+    (row) => row.className.toLowerCase() === racial.bonusCantripSource && !own.has(row.spellId),
+  );
+  return [...ids, ...picks.slice(0, racial.bonusCantrips).map((row) => row.spellId)];
 }
 
 export class CharacterSpellService {
@@ -370,8 +400,9 @@ export class CharacterSpellService {
           code: 'BAD_REQUEST',
           message: 'Thaumaturgy is temporarily unavailable. Your saved spells were not changed.',
         });
-      if (character.race?.trim().toLowerCase() === 'tiefling')
-        racialSpellIds.add(THAUMATURGY_SPELL_ID);
+    }
+    for (const id of await racialCantripIds(character, classData.id, canonicalSpellIds)) {
+      racialSpellIds.add(id);
     }
 
     // Validate spells in batch if any were provided

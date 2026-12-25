@@ -197,9 +197,9 @@ describe('Spell Selection Component Tests', () => {
   });
 
   describe('Spell Selection Validation', () => {
-    it('should flag a cleric spell preselected on a wizard as invalid', async () => {
-      // Seed an out-of-class spell the way a corrupted draft would: the real
-      // validator (used by the real component) must reject it in the UI.
+    it('should take a cleric spell preselected on a wizard off the picks', async () => {
+      // Seed an out-of-class spell the way a corrupted draft would. #2327: no list of this step
+      // shows it, so the player could not take it off. The step does that, and asks for all six.
       const wizardWithClericSpell: Character = buildWizardCharacter('Test Wizard', {
         knownSpells: ['cure-wounds'],
       });
@@ -208,10 +208,11 @@ describe('Spell Selection Component Tests', () => {
       await waitForCantrips();
 
       await waitFor(() => {
-        expect(
-          screen.getByText('cure-wounds is not available as a 1st level spell for Wizard'),
-        ).toBeInTheDocument();
+        expect(screen.getByText('Expected 6 spells known, but got 0')).toBeInTheDocument();
       });
+      expect(
+        screen.queryByText('cure-wounds is not available as a 1st level spell for Wizard'),
+      ).not.toBeInTheDocument();
     });
 
     it('should enforce cantrip count limits', async () => {

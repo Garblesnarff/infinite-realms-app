@@ -7,6 +7,7 @@ import { characterSpellService } from './characterSpellApi';
 import { hydrateCharacterStats } from './hydrate-character-stats';
 import { loadGrantedClassIdentity } from './load-granted-class-identity';
 import { limitedFeatureRule } from '../../shared/limited-feature-counts';
+import { preparesFromClassList } from '../../shared/prepared-spells';
 
 import type { CharacterSpellData } from './characterSpellApi';
 import type { Character, CharacterClass, CharacterBackground } from '@/types/character';
@@ -176,8 +177,9 @@ export async function loadCharacterWithSpells(
         if (apiKnownSpells.length > 0) {
           logger.info(`🔄 [CharacterLoader] Using API spells instead of database spells`);
           knownSpells = apiKnownSpells;
-          // Update prepared spells if we got new known spells
-          if (preparedSpells.length === 0) {
+          // Update prepared spells if we got new known spells. #2327: not for a class that prepares
+          // from the class list: there the server says what is prepared today.
+          if (preparedSpells.length === 0 && !preparesFromClassList(characterData.class)) {
             preparedSpells = [...knownSpells];
           }
         }

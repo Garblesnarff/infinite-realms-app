@@ -10,7 +10,9 @@ import { type ValidationResult } from './wizard-validators';
 
 import type { Character } from '@/types/character';
 
-import logger from '@/lib/logger';
+import { calculateSpellsKnown } from '@/data/spellcastingFeatures';
+import { wizardSpellcastingModifier } from '@/utils/character/spellcasting-modifier';
+import { getAlwaysPreparedSpells } from '@/utils/character/subclass-grants';
 import { getSpellcastingInfo, getRacialSpells } from '@/utils/spell-validation';
 
 const VALID: ValidationResult = { isValid: true, message: '' };
@@ -19,36 +21,38 @@ function invalid(message: string): ValidationResult {
   return { isValid: false, message };
 }
 
+const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? '' : 's'}`;
+
+/** #2327: a hero does not leave this step with fewer cantrips or spells than the rules give. */
 export function validateSpells(character: Character): ValidationResult {
-  if (!character.class?.spellcasting) {
-    return VALID;
+  const info = character.class?.spellcasting
+    ? getSpellcastingInfo(character.class, character.level || 1)
+    : null;
+  const racial = getRacialSpells(character.race?.name || '', character.subrace ?? undefined);
+  const missing: string[] = [];
+
+  // The cantrips that the race gives come by themselves. The bonus one of a High Elf is a pick.
+  const own = new Set(character.cantrips ?? []);
+  racial.cantrips.forEach((id) => own.delete(id));
+  const classCantrips = info?.cantripsKnown ?? 0;
+  const cantrips = classCantrips + racial.bonusCantrips - own.size;
+  if (cantrips > 0) {
+    const where = racial.bonusCantrips
+      ? classCantrips > 0
+        ? `One of your ${classCantrips + racial.bonusCantrips} comes from your race: pick it on the Racial tab.`
+        : 'Pick it on the Racial tab.'
+      : 'Pick on the Cantrips tab.';
+    missing.push(
+      `You need ${plural(cantrips, classCantrips ? 'more cantrip' : 'cantrip')}. ${where}`,
+    );
   }
 
-  const spellcastingInfo = getSpellcastingInfo(character.class, character.level || 1);
-  if (!spellcastingInfo) {
-    logger.warn('No spellcasting info found for class');
-    return VALID;
+  const spells = (info?.spellsKnown ?? 0) - new Set(character.knownSpells ?? []).size;
+  if (spells > 0) {
+    missing.push(`You need ${plural(spells, 'more spell')}. Pick on the 1st Level tab.`);
   }
 
-  const racialSpells = getRacialSpells(character.race?.name || '', character.subrace ?? undefined);
-
-  if (spellcastingInfo.cantripsKnown > 0) {
-    const expectedCantrips =
-      spellcastingInfo.cantripsKnown + racialSpells.cantrips.length + racialSpells.bonusCantrips;
-    const cantripCount = character.cantrips?.length || 0;
-    if (cantripCount < expectedCantrips) {
-      logger.warn('Not all cantrips selected, but allowing continuation');
-    }
-  }
-
-  if (spellcastingInfo.spellsKnown && spellcastingInfo.spellsKnown > 0) {
-    const spellCount = character.knownSpells?.length || 0;
-    if (spellCount < spellcastingInfo.spellsKnown) {
-      logger.warn('Not all spells selected, but allowing continuation');
-    }
-  }
-
-  return VALID;
+  return missing.length ? invalid(missing.join(' ')) : VALID;
 }
 
 export function validateAdvancedSpellcasting(character: Character): ValidationResult {
@@ -60,15 +64,15 @@ export function validateAdvancedSpellcasting(character: Character): ValidationRe
 
   // Spell preparation (Cleric, Druid, Paladin, Wizard)
   if (['cleric', 'druid', 'paladin', 'wizard'].includes(classId)) {
-    const maxPreparedSpells = Math.max(
-      1,
-      level + (character.abilityScores?.[spellcasting.ability]?.modifier || 0),
-    );
-    const preparedCount = character.preparedSpells?.length || 0;
-    if (preparedCount < maxPreparedSpells) {
+    const needed = calculateSpellsKnown(classId, level, wizardSpellcastingModifier(character));
+    // The spells of a domain are always prepared, on top of the player's picks.
+    const granted = getAlwaysPreparedSpells(character);
+    const picked = (character.preparedSpells ?? []).filter((name) => !granted.includes(name));
+    if (picked.length !== needed) {
       return invalid(
-        // #320 CR-003: "1 spells" reads broken; singularize like the step does (#212 QA-043).
-        `Please prepare ${maxPreparedSpells} spell${maxPreparedSpells === 1 ? '' : 's'} for your ${character.class?.name}`,
+        `Please prepare ${plural(needed, 'spell')} for your ${character.class?.name}${
+          picked.length ? `. You have ${picked.length}` : ''
+        }`,
       );
     }
   }

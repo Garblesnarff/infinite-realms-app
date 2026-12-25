@@ -888,7 +888,8 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     }
     expect(await subclassFeatures(id, 'Champion')).toEqual([]);
     expect(await owedBy(veteran)).toEqual([]);
-    expect(await owedBy(cleric)).toEqual(['cantrips 4']);
+    // #2327: this Cleric has no cantrip at all, so the first level that owes one is level 1.
+    expect(await owedBy(cleric)).toEqual(['cantrips 1']);
 
     // The older subclass route no longer believes the level it is sent.
     const early = await request(`/v1/class-features/characters/${novice}/subclass`, {
