@@ -571,8 +571,7 @@ async function applyResolution(params: {
     actorIsPlayer:
       state.participants.find((entry) => entry.id === actorId)?.participantType === 'player',
     ...(targetId && targetLabel ? { targetSlug: slugOnBoard(targetId, targetLabel) } : {}),
-    hit: resolution.success,
-    result,
+    ...(result ? { hit: resolution.success, result } : {}),
   });
 
   logger.info(

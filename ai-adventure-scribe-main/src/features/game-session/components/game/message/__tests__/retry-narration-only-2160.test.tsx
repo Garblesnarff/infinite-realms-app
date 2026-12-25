@@ -1417,4 +1417,43 @@ describe('#2236 the words that the model reads in a telling', () => {
       .replace(/⚙️ Engine: /g, '');
     expect(words_.match(/.{0,40}engine.{0,40}/gi) ?? []).toEqual([]);
   });
+
+  const STAYS = 'A creature with no result here stays where it is';
+  const lastFlags = () =>
+    /<turn_flags>[\s\S]*<\/turn_flags>/.exec(
+      (h.generateText.mock.calls.at(-1)![0] as any).prompt,
+    )![0];
+
+  it('the creature of this round puts the hero down: the others may drag him off', async () => {
+    const [hit] = CREATURE_ROUND.npcTurns.results;
+    const down = {
+      ...hit,
+      outcomes: [{ participantId: HERO.id, hit: true, newHp: 0 }],
+      engineResult: { ...hit.engineResult, hit: true, finalDamage: 7, targetNewHp: 0 },
+    };
+    const { currentParticipant: _holder, ...npcTurns } = CREATURE_ROUND.npcTurns;
+    await mount(board('hero'));
+    onIntent = (i) => {
+      if (i.type === 'end_turn') return { npcTurns: { ...npcTurns, results: [down] } };
+      h.store.set(board('hero', { ...standing, actionUsed: true }));
+      return SHOVE;
+    };
+    await send('I shove the ape.');
+    expect(lastFlags()).toContain("never name the game's software");
+    expect(lastFlags()).not.toContain(STAYS);
+  });
+
+  it('the fight is over: the rule for creatures goes, after a retry too', async () => {
+    await mount(board('hero'));
+    onIntent = (i) =>
+      i.type === 'attack'
+        ? (h.store.set(null), { ...KILL, combatEnded: true, endedReason: 'last_hostile_defeated' })
+        : {};
+    failTelling();
+    await send();
+    expect(lastFlags()).not.toContain(STAYS);
+    await retry();
+    expect(lastFlags()).toContain('resolved-result narration pass');
+    expect(lastFlags()).not.toContain(STAYS);
+  });
 });

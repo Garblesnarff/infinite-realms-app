@@ -456,6 +456,8 @@ function actionSentence(action: ContractEnvelopeAction, voice: ActorVoice): stri
       return `${voice.subject} use${s} Action Surge.`;
     case 'use_item':
       return `${voice.subject} use${s} an item.`;
+    case 'search':
+      return `${voice.subject} search${voice.isPlayer ? '' : 'es'}.`;
     default:
       return `${voice.subject} take${s} an action.`;
   }

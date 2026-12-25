@@ -437,6 +437,16 @@ describeWithDb('one typed attack comes back as one (#2236)', () => {
       );
     });
 
+    test('a search has no difficulty, so the contract states no outcome', async () => {
+      const { contract } = await check({ checkKind: 'search', d20: 1 });
+      expect(contract).toContain('\n- search x1 (resolved) by marta.\n');
+      expect(contract).not.toMatch(/success|failure/);
+      const envelope = JSON.parse(/<contract_json>(.*)<\/contract_json>/.exec(contract)![1]);
+      expect(envelope.actions).toEqual([
+        { kind: 'search', count: 1, actors: ['marta'], mixed: false },
+      ]);
+    });
+
     test('a refused shove is no resolved action', async () => {
       await goblinAt(5);
       try {

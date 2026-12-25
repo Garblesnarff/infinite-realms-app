@@ -98,6 +98,8 @@ export function buildSystemPrompt(input: DmSystemPromptInput): string {
 
 export interface DmTurnFlagsInput {
   resolutionOnly: boolean;
+  /** The hero is down or the fight is over: a creature may carry him off or leave (#2236). */
+  creaturesMayMove?: boolean;
   combatEntryDeclined: string | null;
   narrationViolation: string | null;
 }
@@ -108,13 +110,15 @@ export interface DmTurnFlagsInput {
  * is simply absent on ordinary turns.
  */
 export function buildTurnFlagsLine(input: DmTurnFlagsInput): string {
-  const { resolutionOnly, combatEntryDeclined, narrationViolation } = input;
+  const { resolutionOnly, creaturesMayMove, combatEntryDeclined, narrationViolation } = input;
   const flags: string[] = [];
   if (resolutionOnly) {
     flags.push(
       'This is a resolved-result narration pass: narrate only the supplied authoritative result and return empty combat_actions, combatants, handout_actions, and roll_requests. ' +
-        "Tell only what happened in the scene: never name the game's software, a dice total or whose turn it is, unless a note in this request asks you to say whose turn it is. " +
-        'A creature with no result here stays where it is: it may speak or react, but it does not move, aim or attack.',
+        "Tell only what happened in the scene: never name the game's software, a dice total or whose turn it is, unless a note in this request asks you to say whose turn it is." +
+        (creaturesMayMove
+          ? ''
+          : ' A creature with no result here stays where it is: it may speak or react, but it does not move, aim or attack.'),
     );
   }
   if (combatEntryDeclined) {
