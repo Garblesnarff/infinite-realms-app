@@ -17,7 +17,19 @@ export type CombatCheckIntentKind = 'shove' | 'grapple' | 'escape' | 'hide' | 'p
  * want to shove it" and "should I shove him?" never become actions.
  */
 const CHECK_VERBS: Record<CombatCheckIntentKind, readonly string[]> = {
-  shove: ['shove', 'push', 'barge', 'ram', 'shoulder'],
+  // The last five need the creature as their object (`OBJECT_VERBS`): "I knock on the door" is not one.
+  shove: [
+    'shove',
+    'push',
+    'barge',
+    'ram',
+    'shoulder',
+    'knock',
+    'trip',
+    'bull rush',
+    'bull-rush',
+    'bullrush',
+  ],
   grapple: ['grapple', 'grab', 'seize', 'wrestle', 'tackle'],
   // An escape is only the grapple: "escape" alone could as well be fleeing the room.
   escape: [
@@ -176,20 +188,58 @@ const parleySkillFor = (clause: string): 'persuade' | 'intimidate' =>
 
 /** "Knock it down", "push it over", "off its feet": the player wants the creature on the ground. */
 const TO_THE_GROUND =
-  /\b(?:prone|down(?!\s+(?:the|an?|into|toward)\b)|over(?!\s+(?:the|an?|there|to)\b)|off\s+(?:its|his|her|their)\s+feet|(?:to|on|onto|into)\s+(?:the\s+(?:ground|floor|dirt|mud)|(?:its|his|her|their)\s+(?:back|knees|rear)))\b/i;
+  /\b(?:prone|down(?!\s+(?:the|an?|into|towards?|off|from|through|over)\b)|over(?!\s+(?:the|an?|there|to)\b)|falls?\s*$|off\s+(?:of\s+)?(?:its|his|her|their)\s+feet|(?:to|on|onto|into)\s+(?:the\s+(?:ground|floor|dirt|mud)|(?:its|his|her|their)\s+(?:back|knees|rear)))\b/i;
 /** "Back", "away", "off the ledge", "into the wall": the player wants the creature to move. */
 const TO_ANOTHER_PLACE =
   /\b(?:(?<!\b(?:my|your|the|its|his|her|their)\s)back(?:wards?)?|away|aside|off|out|into|towards?|through|across|against|forwards?|from|down|over|(?:5|five)\s*(?:-\s*)?(?:feet|foot|ft))\b/i;
+/** Verbs that are a shove only with the creature as their object. */
+const OBJECT_VERBS = /^(?:knock|trip|bull[ -]?rush)$/i;
+/** "Knock it out", "knock it off!", "knock it down with my sword": other things than a shove. */
+const OTHER_KNOCK =
+  /\b(?:out|unconscious|senseless|cold)\s*$|\boff\s*$|\bwith\s+(?:my|the|an?)\s+(?!(?:\w+\s+)?(?:shield|shoulder|body|weight|elbow|hands?|foot|feet|leg|legs|hip|boot|staff|charge)\b)/i;
+/** What the shove does to the creature: "knocking it prone", "send him back", "sending it". */
+const DOES_TO_IT =
+  /^(?:to\s+|i\s+|we\s+|try(?:ing)?\s+to\s+|hoping\s+to\s+)*(?:knock|send|driv|throw|forc|toppl|drop|push|shov|put|mak|leav|hurl|launch|fling|trip|lay|bring|mov|slam|shoulder|ram)\w*\s+/i;
+
+/** Whether the text starts with the creature: "it", "the goblin", "Goblin 1". */
+function startsWithTarget(text: string, targetName: string): boolean {
+  const word = /^(?:the\s+|that\s+|this\s+|an?\s+)?([\w'-]+)/i.exec(text.trim())?.[1].toLowerCase();
+  if (!word) return false;
+  return (
+    PRONOUN_TARGETS.has(word) ||
+    targetName
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .some((part) => part.length > 1 && part !== 'the' && part === word)
+  );
+}
+
+/** The rest of the sentence that starts with this clause. */
+function sentenceFrom(playerInput: string, clause: string): string {
+  const start = playerInput.indexOf(clause);
+  return playerInput.slice(start).split(/[.!?;]/)[0];
+}
 
 /**
  * SRD 5.1: a shove knocks the target prone or pushes it 5 feet, and the player chooses (#2236).
- * The words are the choice. "I shove the goblin" chooses nothing and stays with the engine's prone.
+ * The words are the choice, also after the shove: "I push the goblin, knocking it prone". What the
+ * hero does next ("and step back") is not. "I shove the goblin" chooses nothing and stays with the
+ * engine's prone.
  */
-function pushesAway(clause: string, verb: string): boolean {
-  // "Shove the goblin and step back": the back step is the hero's.
-  const shove = clause.split(/\b(?:and|then|but|so|while|as)\b/i)[0];
-  if (TO_THE_GROUND.test(shove)) return false;
-  return verb === 'push' || TO_ANOTHER_PLACE.test(shove);
+function pushesAway(sentence: string, verb: string, targetName: string): boolean {
+  const [shove, ...rest] = sentence.split(/,|\b(?:and|then|but|so(?:\s+that)?|while|as|until)\b/i);
+  const told = [
+    shove,
+    ...rest
+      .map((part) => part.trim())
+      .filter((part) => {
+        const act = DOES_TO_IT.exec(part);
+        return startsWithTarget(act ? part.slice(act[0].length) : part, targetName);
+      }),
+  ];
+  if (told.some((part) => TO_THE_GROUND.test(part.trim()))) return false;
+  if (/^trip$/i.test(verb)) return false;
+  return /^(?:push|bull[ -]?rush)$/i.test(verb) || told.some((part) => TO_ANOTHER_PLACE.test(part));
 }
 
 /** "shove IT", "talk IT down" — the pronoun the issue's own examples use. */
@@ -245,6 +295,16 @@ export function detectCombatCheck(
         CHECK_VERBS[candidate].some((word) => word.toLowerCase() === verb),
       );
       if (!kind) continue;
+      if (OBJECT_VERBS.test(verb)) {
+        const object = clause.slice(verb.length);
+        const named = matchCheckTarget(clause, actors);
+        const isKnock = /^knock$/i.test(verb);
+        const placed = TO_THE_GROUND.test(object) || TO_ANOTHER_PLACE.test(object);
+        // "I knock on the door", "I trip over the root", "I knock the goblin's sword away".
+        if (/^\s*(?:the\s+)?[\w -]{1,60}['’]s\b/i.test(object)) continue;
+        if (!startsWithTarget(object, named ?? '')) continue;
+        if (isKnock && (!placed || OTHER_KNOCK.test(object))) continue;
+      }
       // A hide is measured against whoever is searching, and an escape against whoever holds the
       // actor, so neither names a target of its own.
       const needsTarget = kind !== 'hide' && kind !== 'escape';
@@ -258,7 +318,11 @@ export function detectCombatCheck(
           verb,
           ...(kind === 'parley' ? { parleySkill: parleySkillFor(clause) } : {}),
           ...(targetName ? { targetName } : {}),
-          ...(kind === 'shove' && pushesAway(clause, verb) ? { shoveOutcome: 'push' } : {}),
+          ...(kind === 'shove' &&
+          targetName &&
+          pushesAway(sentenceFrom(playerInput, rawClause), verb, targetName)
+            ? { shoveOutcome: 'push' }
+            : {}),
         },
         clause: rawClause,
       };

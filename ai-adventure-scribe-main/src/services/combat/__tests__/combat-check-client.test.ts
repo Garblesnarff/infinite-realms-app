@@ -72,7 +72,27 @@ describe('which creature a check sentence names (#2420)', () => {
     ['I push the goblin down the stairs', 'push'],
     ['I shove the goblin over the edge', 'push'],
     ['I push the goblin 5 feet', 'push'],
+    ['I shove the goblin and knock it back', 'push'],
+    ['I shove the goblin hard, sending it back 5 feet', 'push'],
+    ['I shove the goblin down off the ledge', 'push'],
+    ['I shove the goblin so that it falls into the pit', 'push'],
+    ['I push the goblin and draw my sword', 'push'],
+    ['I bull rush the goblin', 'push'],
+    ['I bull-rush the goblin', 'push'],
+    ['I knock the goblin back', 'push'],
     // Prone is the engine's own answer, so the wire stays as it was.
+    ['I push the goblin, knocking it prone', undefined],
+    ['I push the goblin and it falls prone', undefined],
+    ['I push the goblin, and the goblin goes down', undefined],
+    ['I shove the goblin off of its feet', undefined],
+    ['I shove the goblin and knock the door back', undefined],
+    ['I shove the goblin, stepping back', undefined],
+    ['I bull rush the goblin to the ground', undefined],
+    ['I knock it down', undefined],
+    ['I knock the goblin prone', undefined],
+    ['I knock the goblin over with my shield', undefined],
+    ['I trip the goblin', undefined],
+    ['I trip it with my staff', undefined],
     ['I shove the goblin', undefined],
     ['I shove the goblin prone', undefined],
     ['I push the goblin over', undefined],
@@ -95,6 +115,27 @@ describe('which creature a check sentence names (#2420)', () => {
         ...(shoveOutcome ? { shoveOutcome } : {}),
       }),
     );
+  });
+
+  it.each([
+    'I knock on the door',
+    'I trip over the root',
+    'I knock the goblin out',
+    'Knock it off!',
+    'I knock it down with my sword',
+    'I knock the goblin',
+    'I knock the torch down',
+    "I knock the goblin's sword away",
+    'I trip',
+    'Should I trip the goblin?',
+  ])('#2236 is no shove: "%s"', async (words) => {
+    expect((await run(words, [PLAYER, GOBLIN])).declared).toBe(false);
+    expect(requestPlayerCheckRoll).not.toHaveBeenCalled();
+  });
+
+  it('#2236 "knock it down" with two enemies picks nobody', async () => {
+    await run('I knock it down', [PLAYER, GOBLIN, OGRE]);
+    expect(requestPlayerCheckRoll).not.toHaveBeenCalled();
   });
 
   it('"talk it down" with the player and one goblin posts a parley on the goblin', async () => {
