@@ -26,8 +26,9 @@
 
 import { castableSpells, castsSpells, spellKey, spellsNamed } from './castable-spells.js';
 import { parseLlmEnvelope } from './dm-response-schema.js';
-import { getSpellByName } from '../../data/spellData.js';
+import { getSpellByName, resolveCatalogSpell } from '../../data/spellData.js';
 import { logger } from '../../lib/logger.js';
+import { extractSpellIdFromPrompt } from '../combat/spell-cast-tag.js';
 
 import type { characters } from '../../../../db/schema/index';
 import type { LLMResponse } from '../llm-provider-service.js';
@@ -40,6 +41,14 @@ export function featureRefusalLine(characterName: string, claim: string): string
   return `${characterName} can't use ${claim}: it isn't on their character sheet.`;
 }
 
+/**
+ * The refusal of a spell that the player pressed on the sheet: the sheet lists it, so the reason is
+ * that it is not prepared (#2291).
+ */
+function sheetCastRefusalLine(characterName: string, spell: string): string {
+  return `${characterName} cannot cast ${spell} now. Prepare it on the sheet first.`;
+}
+
 /** "Action Surge (two uses)" and "Destroy Undead (CR 1)" are the same feature to a player. */
 const baseFeatureName = (name: string): string => name.replace(/\s*\(.*\)\s*$/, '').trim();
 
@@ -50,7 +59,9 @@ const baseFeatureName = (name: string): string => name.replace(/\s*\(.*\)\s*$/, 
 const featureClaimNames = (featureName: string): string[] => {
   const base = baseFeatureName(featureName);
   const afterColon = base.includes(':') ? base.split(':').slice(1).join(':').trim() : '';
-  return afterColon && afterColon.toLowerCase() !== base.toLowerCase() ? [base, afterColon] : [base];
+  return afterColon && afterColon.toLowerCase() !== base.toLowerCase()
+    ? [base, afterColon]
+    : [base];
 };
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -92,7 +103,8 @@ const NON_ASSERTION = /\b(?:not|never|could|would|might|should|may)\b|n['’]t\b
 const DIRECTIVE = /\b(?:ask|tell|order|command|instruct|urge|want|allow|let)\b/i;
 
 const CONDITIONAL = /\b(?:if|unless|whether|suppose|imagine)\b/i;
-const LEADING_CONDITIONAL = /^\s*(?:(?:and|but|then)\s+)?(?:only\s+)?(?:if|unless|whether|suppose|imagine)\b/i;
+const LEADING_CONDITIONAL =
+  /^\s*(?:(?:and|but|then)\s+)?(?:only\s+)?(?:if|unless|whether|suppose|imagine)\b/i;
 const NAME_PREFIX = new RegExp(
   `\\b(?:${CAST_VERBS}|${USE_VERBS})\\s+(?:(?:my|the spell|the|a|an)\\s+)?$`,
   'i',
@@ -232,12 +244,16 @@ async function checkClaims(input: FeatureGateInput): Promise<LLMResponse> {
   const envelope = parseLlmEnvelope(result.text);
   if (!envelope) return result;
 
+  // #2291: the sheet's Cast button names its spell in a tag, which no phrase below can read. In a
+  // fight the engine owns the cast.
+  const sheetSpellId = input.inCombat ? null : extractSpellIdFromPrompt(input.playerInput ?? '');
+  const sheetSpell = sheetSpellId ? resolveCatalogSpell(sheetSpellId)?.name : undefined;
   // No cast or use verb, no claim, and no database work.
-  const texts = claimTexts(input.playerInput, envelope).map(assertedClaimText);
+  const texts = claimTexts(sheetSpell ? '' : input.playerInput, envelope).map(assertedClaimText);
   const playerText = texts[0];
   const castPhrases = texts.flatMap((text) => phrasesAfter(CAST_PHRASE, text));
   const usePhrases = texts.flatMap((text) => phrasesAfter(USE_PHRASE, text));
-  if (!castPhrases.length && !usePhrases.length) return result;
+  if (!castPhrases.length && !usePhrases.length && !sheetSpell) return result;
 
   const catalogNames = (phrases: string[]): string[] =>
     phrases.map((phrase) => getSpellByName(phrase)?.name).filter(Boolean) as string[];
@@ -248,7 +264,7 @@ async function checkClaims(input: FeatureGateInput): Promise<LLMResponse> {
   // never refused for spells the player doesn't know.
   const named = spellsNamed(playerText, NAMED_CAST_PHRASE);
   // The player's own casts; a roll purpose can claim a spell, but only these are reported.
-  const ownCasts = catalogNames(phrasesAfter(CAST_PHRASE, playerText));
+  const ownCasts = sheetSpell ? [sheetSpell] : catalogNames(phrasesAfter(CAST_PHRASE, playerText));
   const playerCasts = new Set([...ownCasts, ...named.map((spell) => spell.name)]);
   let claimedSpells = input.inCombat
     ? [...playerCasts]
@@ -266,9 +282,7 @@ async function checkClaims(input: FeatureGateInput): Promise<LLMResponse> {
       library
         .filter((feature) => feature.usageType && feature.usageType !== 'passive')
         .flatMap((feature) =>
-          featureClaimNames(feature.featureName).map(
-            (name) => [name.toLowerCase(), name] as const,
-          ),
+          featureClaimNames(feature.featureName).map((name) => [name.toLowerCase(), name] as const),
         ),
     ).values(),
   ];
@@ -384,12 +398,19 @@ async function checkClaims(input: FeatureGateInput): Promise<LLMResponse> {
   // #313: in combat the engine owns slot spends — the gate sheet-checks (above) but never
   // refuses for slots or triggers the story spend, so a legal cast is never refused because
   // of slot order.
-  if (!input.inCombat && !refused.length && spells.some((name) => spellKey(name) === 'mage-armor')) {
+  if (
+    !input.inCombat &&
+    !refused.length &&
+    spells.some((name) => spellKey(name) === 'mage-armor')
+  ) {
     const { canReceiveMageArmor, MAGE_ARMOR_ARMORED_LINE } =
       await import('../character/character-armor-class.js');
     if (!(await canReceiveMageArmor(character.id))) {
       input.onCastsRefused?.();
-      return { ...result, text: JSON.stringify(sanitizeRefusedEnvelope(envelope, MAGE_ARMOR_ARMORED_LINE)) };
+      return {
+        ...result,
+        text: JSON.stringify(sanitizeRefusedEnvelope(envelope, MAGE_ARMOR_ARMORED_LINE)),
+      };
     }
   }
   const slotModule =
@@ -432,7 +453,10 @@ async function checkClaims(input: FeatureGateInput): Promise<LLMResponse> {
     text: JSON.stringify(
       sanitizeRefusedEnvelope(
         envelope,
-        slotLine ?? featureRefusalLine(character.name, refused[0] ?? ''),
+        slotLine ??
+          (sheetSpell && refused[0] === sheetSpell
+            ? sheetCastRefusalLine(character.name, sheetSpell)
+            : featureRefusalLine(character.name, refused[0] ?? '')),
       ),
     ),
   };

@@ -266,7 +266,7 @@ export async function enforceCombatTransitionContract(params: {
   /** What the player typed this turn; the prose attack floor only reads an attack the player declared. */
   playerInput?: string;
   /** The healing spells on the hero's sheet, for "I heal Bram", which names no spell (#2271). */
-  heldHealingSpells?: readonly string[];
+  heldSpells?: readonly string[];
   /**
    * Records an engine fact for the DM's next read (#2563). A deferred scene end must
    * tell the DM the fight is not over, or it keeps narrating the fight as finished
@@ -323,7 +323,7 @@ export async function enforceCombatTransitionContract(params: {
     prompt,
     combatActive,
     params.playerInput,
-    params.heldHealingSpells,
+    params.heldSpells,
   );
   await dropDoubledAttack(acceptance);
   let accepted = withAcceptance(result, acceptance);
@@ -459,7 +459,7 @@ export async function enforceCombatTransitionContract(params: {
         prompt,
         combatActive,
         params.playerInput,
-        params.heldHealingSpells,
+        params.heldSpells,
       )
     : null;
   if (retryAcceptance) await dropDoubledAttack(retryAcceptance);

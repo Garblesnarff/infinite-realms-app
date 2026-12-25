@@ -79,6 +79,10 @@ export type AttackRuleInput = {
    * it is its own player-facing reason rather than a second "requested" source (#603).
    */
   targetDodging?: boolean;
+  /** The target is under Blur: whoever sees it attacks with disadvantage (#2271). */
+  targetBlurred?: boolean;
+  /** Spells that act on this one attack roll (Guiding Bolt, Vicious Mockery), by name (#2271). */
+  nextAttack?: { advantage: string | null; disadvantage: string | null };
   attackerConditions?: string[];
   targetConditions?: string[];
   /** The attacker's stored fighting styles. Absent for a monster, whose bonus is already fixed. */
@@ -171,6 +175,9 @@ export function resolveAttackRules(input: AttackRuleInput): AttackRuleResolution
     advantageSources.push('Reckless Attack');
   if (input.targetReckless) advantageSources.push('target used Reckless Attack');
   if (input.targetDodging) disadvantageSources.push('target is dodging');
+  if (input.targetBlurred) disadvantageSources.push('target is blurred');
+  if (input.nextAttack?.advantage) advantageSources.push(input.nextAttack.advantage);
+  if (input.nextAttack?.disadvantage) disadvantageSources.push(input.nextAttack.disadvantage);
   if (geometry && geometry.distanceFeet > weapon.normalRange)
     disadvantageSources.push('long range');
   // Ranged attacks made while an enemy is within 5 feet are disadvantaged.

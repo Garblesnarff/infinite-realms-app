@@ -196,6 +196,49 @@ describeWithDb('a changed prepared spell survives a reload (#2136)', () => {
     expect((await reload(id)).record).toEqual(['Mage Armor', 'Magic Missile']);
   });
 
+  // #2291: a premade is saved with its spell columns only, so it has no `character_spells` rows.
+  const newPremade = async (known: string, prepared: string): Promise<string> => {
+    const res = await call('POST', '', {
+      name: 'Premade Wizard',
+      class: 'Wizard',
+      level: 1,
+      campaign_id: campaignId,
+      stats: { intelligence: 14 },
+      known_spells: known,
+      prepared_spells: prepared,
+    });
+    expect(res.status).toBe(201);
+    const { id } = (await res.json()) as { id: string };
+    created.push(id);
+    return id;
+  };
+  const toggle = async (id: string, spell: string, on: boolean): Promise<number> =>
+    (await call('PATCH', `/${id}/spells/${spell}/preparation`, { is_prepared: on })).status;
+
+  it('a premade with no spell rows changes its prepared spells, inside its limit', async () => {
+    // Intelligence 14 at level 1: three prepared spells.
+    const id = await newPremade('sleep, identify, mage-armor, grease', 'sleep, identify, grease');
+    expect(await toggle(id, 'mage-armor', true)).toBe(409);
+    expect(await toggle(id, 'grease', false)).toBe(200);
+    expect(await toggle(id, 'mage-armor', true)).toBe(200);
+    expect((await reload(id)).record).toEqual(['Mage Armor', 'identify', 'sleep']);
+    expect(await toggle(id, 'magic-missile', true)).toBe(404);
+  });
+
+  it('a premade with nothing recorded as prepared loses only the spell taken off', async () => {
+    const id = await newPremade('sleep, identify', '');
+    expect(await toggle(id, 'sleep', false)).toBe(200);
+    expect((await reload(id)).record).toEqual(['Identify']);
+  });
+
+  it('two toggles at the same time on a premade both stay', async () => {
+    const id = await newPremade('sleep, identify, mage-armor', 'sleep');
+    expect(
+      await Promise.all([toggle(id, 'identify', true), toggle(id, 'mage-armor', true)]),
+    ).toEqual([200, 200]);
+    expect((await reload(id)).record).toEqual(['Identify', 'Mage Armor', 'sleep']);
+  });
+
   it('answers 404 for a spell that does not exist, and changes nothing', async () => {
     const id = await newCaster('Wizard', ['Magic Missile', 'Sleep'], ['Magic Missile']);
 

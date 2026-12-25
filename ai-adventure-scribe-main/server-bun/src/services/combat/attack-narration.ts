@@ -108,7 +108,7 @@ export type ResolvedSpellOutcome = {
   /** Each beam at this target, when there was more than one (#2271). */
   strikes?: ResolvedSpellOutcome[];
   strikeLabel?: string;
-  strikeNote?: string;
+  spellNote?: string;
 };
 
 const displaySaveAbility = (ability: string): string => {
@@ -155,7 +155,7 @@ const resolvedSpellLine = (
     resolution,
     damageLine(outcome),
     outcome.metamagicLine,
-    outcome.strikeNote,
+    outcome.spellNote,
     authoritativeSpellTrailer(targetLabel, outcome),
   ]
     .filter(Boolean)

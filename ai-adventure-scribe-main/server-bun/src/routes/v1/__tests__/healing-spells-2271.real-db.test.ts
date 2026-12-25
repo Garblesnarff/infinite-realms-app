@@ -57,8 +57,8 @@ const { createRequestPipelineApp } = await importWithRealDb(
   () => import('../../../http-pipeline.js'),
 );
 const { combatRoutes } = await importWithRealDb(() => import('../combat/index.js'));
-const { heldHealingSpells } = await importWithRealDb(
-  () => import('../../../services/dm/held-healing-spells.js'),
+const { heldFightSpells } = await importWithRealDb(
+  () => import('../../../services/dm/held-fight-spells.js'),
 );
 
 if (!hasRealDb) {
@@ -636,12 +636,13 @@ describeWithDb('healing spells in a fight (#2271)', () => {
 
   test('a typed "I heal Bram": the sheet gives the spells, and the board names reach the engine', async () => {
     const { sessionId, bramId } = fight;
-    expect(await heldHealingSpells(sessionId, userId)).toEqual([
+    expect(await heldFightSpells(sessionId, userId)).toEqual([
+      'sacred-flame',
       'cure-wounds',
       'healing-word',
       'mass-healing-word',
     ]);
-    expect(await heldHealingSpells(sessionId, 'another-user')).toEqual([]);
+    expect(await heldFightSpells(sessionId, 'another-user')).toEqual([]);
     // What the reply carries for a typed heal (declared-heal-2271.test.ts): board names, no slot.
     const answer = await call('POST', `/v1/combat/${fight.encounterId}/intent`, {
       source: 'dm',
