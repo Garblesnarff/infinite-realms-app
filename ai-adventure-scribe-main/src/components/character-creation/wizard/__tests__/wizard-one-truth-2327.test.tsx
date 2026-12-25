@@ -3,7 +3,7 @@
  * the real save. Only the sign-in, the toasts and the network are replaced.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -26,6 +26,7 @@ import { backgrounds } from '@/data/backgroundOptions';
 import { classes } from '@/data/classes';
 import { races } from '@/data/raceOptions';
 import { transformCharacterData } from '@/utils/character/data-transformers';
+import { raceLanguages } from '@/utils/character/race-languages';
 
 const net = vi.hoisted(() => ({
   toasts: [] as Array<{ title: string; description: string }>,
@@ -376,6 +377,59 @@ describe('#2327 the save', () => {
       });
     },
   );
+
+  const everyRace = races.flatMap((race) =>
+    (race.subraces?.length ? race.subraces : [undefined]).map(
+      (subrace) => [subrace?.name ?? race.name, race.id, subrace?.id] as const,
+    ),
+  );
+  /** Save, lose the answer, load the page again and resume the draft at the last step. */
+  const lostAnswerThenReload = async (race: string, subrace?: string): Promise<unknown> => {
+    const picks = raceOf(race, subrace);
+    const { fixed } = raceLanguages(picks as Character);
+    const racialSkillChoices = race === 'half-elf' ? ['Stealth', 'Arcana'] : [];
+    await wizardAt('Finalization', {
+      ...READY,
+      ...picks,
+      racialSkillChoices,
+      skillProficiencies: [
+        ...new Set([
+          ...(READY.skillProficiencies ?? []),
+          ...(picks.race?.skillProficiencies ?? []),
+          ...racialSkillChoices,
+          'History',
+        ]),
+      ],
+      languages: [...new Set([...fixed, 'Abyssal', 'Infernal', 'Undercommon', 'Primordial'])],
+    });
+    await press(/Complete Character/);
+    await waitFor(() => expect(titles()).toContain('Save Error'));
+    const id = String(saves()[0].hero_id);
+    const draft = (): string => localStorage.getItem(getWizardDraftKey('user-1')) ?? '';
+    await waitFor(() => expect(draft()).toContain(id), { timeout: 3000 });
+    cleanup();
+    renderWizard();
+    await press(/Resume/);
+    await screen.findByText('Finalize Your Character');
+    net.answer = { ...saves()[0], id, already_saved: true };
+    return id;
+  };
+
+  it.each(everyRace)('%s: a reload with no change gives one hero', async (_name, race, subrace) => {
+    const id = await lostAnswerThenReload(race, subrace);
+    await press(/Complete Character/);
+    await waitFor(() => expect(titles()).toContain('Success!'));
+    expect(titles()).not.toContain('An earlier try was saved');
+    expect(saves().map((body) => body.hero_id)).toEqual([id, id]);
+  });
+
+  it('a real change after the reload is told', async () => {
+    await lostAnswerThenReload('dwarf', 'hill-dwarf');
+    act(() => update({ equipment: ['Greatsword'] }));
+    await press(/Complete Character/);
+    await waitFor(() => expect(titles()).toContain('An earlier try was saved'));
+    expect(titles()).not.toContain('Success!');
+  });
 
   it('the draft keeps the id, so a reload before the second press does not lose it', async () => {
     await wizardAt('Finalization', READY);

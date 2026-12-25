@@ -31,16 +31,21 @@ export interface WizardDraft {
 export function withRaceOfToday(hero: Character): Character {
   const race = races.find((entry) => entry.id === hero.race?.id);
   if (!race || !hero.race) return hero;
-  const { languages, skillProficiencies = [] } = race;
+  const { languages, skillProficiencies } = race;
   const subrace = race.subraces?.find((entry) => entry.id === hero.subrace?.id);
   return {
     ...hero,
-    race: { ...hero.race, languages, skillProficiencies },
+    race: { ...hero.race, languages, ...(skillProficiencies && { skillProficiencies }) },
     ...(hero.subrace && subrace
-      ? { subrace: { ...hero.subrace, languages: subrace.languages } }
+      ? {
+          subrace: {
+            ...hero.subrace,
+            ...(subrace.languages && { languages: subrace.languages }),
+          },
+        }
       : {}),
     // Before the proficiencies step there is no list yet; that step then adds these.
-    ...(hero.skillProficiencies?.length
+    ...(skillProficiencies && hero.skillProficiencies?.length
       ? { skillProficiencies: [...new Set([...hero.skillProficiencies, ...skillProficiencies])] }
       : {}),
   };

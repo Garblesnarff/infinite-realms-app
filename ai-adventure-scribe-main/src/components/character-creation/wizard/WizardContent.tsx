@@ -29,6 +29,7 @@ import { useAutoScroll } from '@/hooks/use-auto-scroll';
 import { useCharacterSave } from '@/hooks/use-character-save';
 import { useToast } from '@/hooks/use-toast';
 import logger from '@/lib/logger';
+import { storedHeroText } from '@/utils/character/new-hero-inputs';
 
 /** URL param carrying the wizard step, so browser Back/Forward moves one step. */
 const STEP_PARAM = 'step';
@@ -361,9 +362,9 @@ const WizardContent: React.FC = () => {
         // Enhanced save with better error handling
         // #2327: the hero has his id before the first try, and the draft keeps it for the next one.
         // It also keeps what the tries sent, so a change after a lost answer is not hidden.
-        const { newHeroId: triedId, newHeroSent: sentBefore, ...onScreen } = state.character;
+        const { newHeroId: triedId, newHeroSent: sentBefore } = state.character;
         const newHeroId = triedId ?? crypto.randomUUID();
-        const sentNow = JSON.stringify(onScreen);
+        const sentNow = storedHeroText(state.character);
         const changedSinceFirstTry = triedId !== undefined && sentBefore !== sentNow;
         dispatch({
           type: 'UPDATE_CHARACTER',

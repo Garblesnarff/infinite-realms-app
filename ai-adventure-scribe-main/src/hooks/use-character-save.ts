@@ -7,10 +7,6 @@ import { logger } from '../lib/logger';
 
 import type { Character } from '@/types/character';
 
-import {
-  GAMING_KIT_ITEM_NAMES,
-  resolveGamingKit,
-} from '@/components/character-creation/steps/equipment-selection/starting-equipment';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/hooks/use-toast'; // Assuming kebab-case
@@ -19,12 +15,12 @@ import { characterSpellService } from '@/services/characterSpellApi';
 import { isLegendRequiredError } from '@/services/legend-gate';
 import { userDataApi } from '@/services/user-data-api';
 import { transformCharacterForStorage } from '@/types/character';
+import { mapWizardEquipmentToInventory, newHeroInputs } from '@/utils/character/new-hero-inputs';
 import {
   transformAbilityScoresForStorage,
   transformEquipmentForStorage,
   transformMulticlassingForStorage,
 } from '@/utils/characterTransformations';
-import { applyRacialBonusesToAbilityScores } from '@/utils/racialAbilityBonuses';
 import { convertSpellIdsToDatabase } from '@/utils/spell-id-mapping';
 
 // Project Types
@@ -37,6 +33,8 @@ import { convertSpellIdsToDatabase } from '@/utils/spell-id-mapping';
  */
 const LOCAL_USER_ID = '00000000-0000-0000-0000-000000000000';
 
+export { mapWizardEquipmentToInventory };
+
 interface SaveOptions {
   /** #210 QA-026: when false, a new hero is saved without the automatic background image. */
   generateBackgroundImage?: boolean;
@@ -46,45 +44,6 @@ interface SaveOptions {
    */
   onOtherHeroSaved?: () => void;
 }
-
-/**
- * #2710: Maps the wizard's equipment (string[]) to inventory form.
- * The wizard writes equipment as string[]; the save path expects inventory.
- * The return type is the sheet's inventory type: the passthrough branch hands
- * back sheet-loaded items, which carry itemName (#205) — a narrower declared
- * type would erase that field and risk reintroducing the UUID-into-item_name
- * corruption this function feeds.
- * Exported for testing — useCharacterSave calls this, tests call this.
- */
-export const mapWizardEquipmentToInventory = (
-  character: Character,
-): NonNullable<Character['inventory']> => {
-  const inventory: NonNullable<Character['inventory']> = character.inventory?.length
-    ? character.inventory
-    : (character.equipment || []).map((name) => ({
-        itemId: name,
-        itemType: 'equipment',
-        quantity: 1,
-        equipped: false,
-      }));
-  if (character.id) return inventory;
-  const gamingItem = resolveGamingKit(character.toolProficiencies);
-  if (!gamingItem) return inventory;
-
-  // #1402: a chosen gaming set replaces the background's default kit rather
-  // than being appended alongside it. Drop any non-chosen gaming-kit item, then
-  // ensure the chosen one is present.
-  const chosenLower = gamingItem.toLowerCase();
-  const filtered = inventory.filter((item) => {
-    const name = item.itemName ?? item.itemId;
-    if (!(GAMING_KIT_ITEM_NAMES as readonly string[]).includes(name)) return true;
-    return name.toLowerCase() === chosenLower;
-  });
-  if (filtered.some((item) => (item.itemName ?? item.itemId).toLowerCase() === chosenLower)) {
-    return filtered;
-  }
-  return [...filtered, { itemId: gamingItem, itemType: 'equipment', quantity: 1, equipped: false }];
-};
 
 /**
  * Custom hook for handling character data persistence
@@ -248,46 +207,12 @@ export const useCharacterSave = (): {
         // For new characters, use atomic RPC function
         let savedCharacter: Character;
         if (!characterData.id) {
-          // The wizard holds base scores. Store final scores (racial bonus applied once, here)
-          // so saves derive from what is persisted and reads never re-add the bonus.
-          // #620: HP and AC are server-computed from these scores, the class and
-          // the equipment; the client sends inputs only.
-          const finalAbilityScores = applyRacialBonusesToAbilityScores(
-            character.abilityScores!,
-            character.race || null,
-            character.subrace || null,
-            character.racialAbilityChoices,
-          );
-
-          // Transform stats data
-          const statsData = transformAbilityScoresForStorage(
-            finalAbilityScores,
-            '00000000-0000-0000-0000-000000000000', // Temporary ID, will be replaced
-          );
-
-          // Transform equipment data if present
-          // #2710: map wizard equipment (string[]) to inventory form.
-          const effectiveInventory = mapWizardEquipmentToInventory(character);
-          const equipmentData =
-            effectiveInventory.length > 0
-              ? transformEquipmentForStorage(
-                  { ...character, inventory: effectiveInventory },
-                  '00000000-0000-0000-0000-000000000000',
-                )
-              : null;
+          const { abilityScores: finalAbilityScores, ...inputs } = newHeroInputs(character);
 
           const createdCharacter = await userDataApi.createCharacter({
             ...characterData,
             ...(character.newHeroId ? { hero_id: character.newHeroId } : {}),
-            stats: {
-              strength: statsData.strength,
-              dexterity: statsData.dexterity,
-              constitution: statsData.constitution,
-              intelligence: statsData.intelligence,
-              wisdom: statsData.wisdom,
-              charisma: statsData.charisma,
-            },
-            equipment: equipmentData || undefined,
+            ...inputs,
           });
           const newCharacterId = createdCharacter.id;
           characterData.id = newCharacterId;
