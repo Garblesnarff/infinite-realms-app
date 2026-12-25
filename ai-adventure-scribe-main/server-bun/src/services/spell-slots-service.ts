@@ -13,6 +13,9 @@
 
 import { and, eq, exists, gt, lt, or, inArray, sql } from 'drizzle-orm';
 
+import { slotUsageAtOrAfter } from './spell-slots/slot-usage-time.js';
+import { SpellSlotDataAccess } from './spell-slots/spell-slot-data-access.js';
+import { CLASS_SPELLCASTING, SpellSlotMechanics } from './spell-slots/spell-slot-mechanics.js';
 import { db } from '../../../db/client';
 import {
   characters,
@@ -20,15 +23,13 @@ import {
   characterSubclasses,
   spellSlotUsageLog,
 } from '../../../db/schema/index';
+import { chooseSpellSlotLevel } from '../../../shared/spell-slot-choice.js';
 import {
   NotFoundError,
   ValidationError,
   BusinessLogicError,
   InternalServerError,
 } from '../lib/errors.js';
-import { slotUsageAtOrAfter } from './spell-slots/slot-usage-time.js';
-import { SpellSlotDataAccess } from './spell-slots/spell-slot-data-access.js';
-import { CLASS_SPELLCASTING, SpellSlotMechanics } from './spell-slots/spell-slot-mechanics.js';
 
 import type {
   SpellSlot,
@@ -45,6 +46,11 @@ import type {
   SpellSlotUsageQuery,
   ClassName,
 } from '../types/spell-slots.js';
+
+/** What one story cast did to the slots. `slotLevel` is the slot it took. */
+export type StoryCastSpend =
+  | { outcome: 'spent'; slotLevel: number }
+  | { outcome: 'already_spent' | 'no_slot' };
 
 /**
  * Spell Slots Service
@@ -292,7 +298,8 @@ export class SpellSlotsService {
 
   /**
    * Spend the slots for the spells cast in one story turn, which the DM turn's gate allowed
-   * (#218 step 1): one slot of each spell's level.
+   * (#218 step 1): for each, the lowest slot left at or above the spell's level (#2291: with the
+   * slots of its own level gone, the cast was free).
    *
    * At most once per player message: `since` is the `created_at` of the player message the turn
    * answers, and any story spend logged for this character and session at or after it means that
@@ -307,7 +314,7 @@ export class SpellSlotsService {
     sessionId: string;
     since: Date | null;
     spells: Array<{ spellName: string; spellLevel: number }>;
-  }): Promise<Array<'spent' | 'already_spent' | 'no_slot'>> {
+  }): Promise<StoryCastSpend[]> {
     const { characterId, userId, sessionId, since, spells } = input;
     for (const spellLevel of new Set(spells.map((spell) => spell.spellLevel))) {
       const [existing] = await db
@@ -346,25 +353,25 @@ export class SpellSlotsService {
             ),
           )
           .limit(1);
-        if (spent) return spells.map(() => 'already_spent' as const);
+        if (spent) return spells.map(() => ({ outcome: 'already_spent' as const }));
       }
-      const outcomes: Array<'spent' | 'no_slot'> = [];
+      const outcomes: StoryCastSpend[] = [];
       for (const { spellName, spellLevel } of spells) {
-        const [slot] = await tx
+        const slots = await tx
           .select({
             id: characterSpellSlots.id,
+            level: characterSpellSlots.spellLevel,
             totalSlots: characterSpellSlots.totalSlots,
             usedSlots: characterSpellSlots.usedSlots,
           })
           .from(characterSpellSlots)
-          .where(
-            and(
-              eq(characterSpellSlots.characterId, characterId),
-              eq(characterSpellSlots.spellLevel, spellLevel),
-            ),
-          );
-        if (!slot || slot.usedSlots >= slot.totalSlots) {
-          outcomes.push('no_slot');
+          .where(eq(characterSpellSlots.characterId, characterId));
+        const slotLevel = chooseSpellSlotLevel(spellLevel, {
+          remaining: new Map(slots.map((row) => [row.level, row.totalSlots - row.usedSlots])),
+        });
+        const slot = slots.find((row) => row.level === slotLevel);
+        if (!slot) {
+          outcomes.push({ outcome: 'no_slot' });
           continue;
         }
         await tx
@@ -376,9 +383,9 @@ export class SpellSlotsService {
           sessionId,
           spellName,
           spellLevel,
-          slotLevelUsed: spellLevel,
+          slotLevelUsed: slot.level,
         });
-        outcomes.push('spent');
+        outcomes.push({ outcome: 'spent', slotLevel: slot.level });
       }
       return outcomes;
     });
