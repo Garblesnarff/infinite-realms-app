@@ -8,6 +8,7 @@
  * FIX round 3). Refusing a cast with no slot left is not handled here; the refusal check below owns the 2014 5e slot rules.
  */
 
+import { castsOnlyAsRitual } from './castable-spells.js';
 import { STORY_CAST_LINE_CONTEXT } from '../../../../shared/story-cast-line.js';
 import { resolveCatalogSpell } from '../../data/spellData.js';
 import { logger } from '../../lib/logger.js';
@@ -21,20 +22,16 @@ import type { AllowedCasts } from './dm-feature-gate.js';
  *  which is not tracked — so warlock gets no exemption here. */
 const RITUAL_CASTING_CLASSES = new Set(['wizard', 'cleric', 'druid', 'bard']);
 
-/** Pact-magic classes: their slots are a separate pool the slot rows do not track. */
-const PACT_CLASSES = new Set(['warlock']);
-
 /**
- * "I cast it as a ritual" — but "not as a ritual" must not count. The negation check
- * runs first so "I cast Detect Magic, not as a ritual" is never a ritual cast.
+ * "I cast it as a ritual" — but "not as a ritual" must not count. The negation
+ * is checked first, so "I cast Detect Magic, not as a ritual" is never a ritual cast.
  * `n't` carries no leading `\b` on purpose: in contractions (don't/can't/won't) the `n`
  * is glued to a word character, so `\b` before it never matches and the negation would
  * be missed — "I don't cast Detect Magic as a ritual" must not count as a ritual cast.
  */
-function isCastAsRitual(playerInput: string | undefined): boolean {
-  const input = playerInput ?? '';
-  if (/(?:\bnot\b|n't\b|\bwithout\b|\bnever\b)[\w\s,]{0,24}\bas\s+a\s+ritual\b/i.test(input))
-    return false;
+const RITUAL_DECLINED = /(?:\bnot\b|n't\b|\bwithout\b|\bnever\b)[\w\s,]{0,24}\bas\s+a\s+ritual\b/i;
+
+function isCastAsRitual(input: string): boolean {
   return (
     /\bas\s+a\s+ritual\b/i.test(input) ||
     /\britually\b/i.test(input) ||
@@ -44,7 +41,7 @@ function isCastAsRitual(playerInput: string | undefined): boolean {
 
 /**
  * The class that granted the spell: `character_spells.source_class_id`, else the
- * character's own class. Drives the pact-magic and ritual-casting rules below.
+ * character's own class. Drives the ritual-casting rule below.
  */
 async function castingClassName(
   characterId: string,
@@ -67,6 +64,24 @@ async function castingClassName(
     )
     .limit(1);
   return (row?.name ?? characterClass ?? '').toLowerCase();
+}
+
+/**
+ * A ritual that takes no slot: the class has ritual casting, and the player says so, or the spell
+ * is in a wizard's book and not prepared, so a ritual is the only legal cast (#2291). The gate and
+ * the spend below share this rule.
+ */
+async function isRitualCast(
+  character: AllowedCasts['character'],
+  spellName: string,
+  playerInput: string | undefined,
+): Promise<boolean> {
+  if (!resolveCatalogSpell(spellName, spellName)?.ritual) return false;
+  const className = await castingClassName(character.id, character.class, spellName);
+  if (!RITUAL_CASTING_CLASSES.has(className)) return false;
+  const input = playerInput ?? '';
+  if (RITUAL_DECLINED.test(input)) return false;
+  return isCastAsRitual(input) || castsOnlyAsRitual(character, spellName);
 }
 
 /**
@@ -123,22 +138,11 @@ export async function spendStorySpellSlots(input: {
   for (const spellName of casts.spells) {
     const catalog = resolveCatalogSpell(spellName, spellName);
     const spellLevel = catalog?.level ?? (await storedSpellLevel(spellName));
-    // The ritual exemption must match the gate's (spellsWithNoSlot below): a ritual cast
-    // as a ritual spends nothing only for a class with ritual casting. Anything else
-    // falls through to the slot spend.
-    const castingClass = await castingClassName(
-      casts.character.id,
-      casts.character.class,
-      spellName,
-    );
-    const ritualExempt =
-      (catalog?.ritual ?? false) &&
-      isCastAsRitual(playerInput) &&
-      RITUAL_CASTING_CLASSES.has(castingClass);
     if (diceRoll) outcomes.set(spellName, 'dice_roll');
     else if (spellLevel === null) outcomes.set(spellName, 'unknown_level');
     else if (spellLevel === 0) outcomes.set(spellName, 'cantrip');
-    else if (ritualExempt) outcomes.set(spellName, 'ritual');
+    else if (await isRitualCast(casts.character, spellName, playerInput))
+      outcomes.set(spellName, 'ritual');
     else toSpend.push({ spellName, spellLevel });
   }
   let anySlotSpent = false;
@@ -292,8 +296,7 @@ async function postStoryCastLines(input: {
  *   at the spell's level and above is spent.
  * - Rituals: a ritual cast as a ritual needs no slot, but only for a class with ritual
  *   casting (wizard/cleric/druid/bard). "not as a ritual" is not a ritual cast.
- * - Pact magic: a warlock spell checks nothing — pact slots are a separate pool the
- *   slot rows do not track, so a spent wizard row never blocks a warlock spell.
+ * - Pact magic: a warlock's slot rows are the pact slots (#397), so the same check holds.
  * Fails open, as the gate's header requires:
  * - no `character_spell_slots` rows at all: a first cast initializes them in the spend;
  * - an unknown spell level, a cantrip, and a dice-roll report (a cast the turn already
@@ -302,7 +305,7 @@ async function postStoryCastLines(input: {
  *   `already_spent` rule (a usage-log row at or after the message) means its casts are paid for.
  */
 export async function spellsWithNoSlot(input: {
-  character: { id: string; class?: string | null };
+  character: AllowedCasts['character'];
   sessionId: string | undefined;
   playerInput: string | undefined;
   spells: string[];
@@ -336,17 +339,7 @@ export async function spellsWithNoSlot(input: {
     const catalog = resolveCatalogSpell(name, name);
     const level = catalog?.level ?? (await storedSpellLevel(name));
     if (level === null || level === 0) continue;
-    const className = await castingClassName(character.id, character.class ?? null, name);
-    // Pact magic: warlock pact slots are separate and untracked — never refuse on the
-    // shared rows.
-    if (PACT_CLASSES.has(className)) continue;
-    // Ritual cast as a ritual: no slot needed, but only for ritual-casting classes.
-    if (
-      (catalog?.ritual ?? false) &&
-      isCastAsRitual(playerInput) &&
-      RITUAL_CASTING_CLASSES.has(className)
-    )
-      continue;
+    if (await isRitualCast(character, name, playerInput)) continue;
     // Upcasting: refuse only when no slot at the spell's level or higher remains.
     const rows = await db
       .select({
