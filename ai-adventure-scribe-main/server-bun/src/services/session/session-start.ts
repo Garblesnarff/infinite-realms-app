@@ -1,0 +1,121 @@
+/**
+ * #2326: what the server decides when a hero starts a session in a campaign, for `POST /v1/sessions`
+ * and `SessionService.createSession`. Every read is limited to the caller's rows.
+ */
+import { and, desc, eq, isNotNull, or, sql } from 'drizzle-orm';
+
+import { getOwnershipCondition } from './session-authorization.js';
+import { db } from '../../../../db/client';
+import {
+  campaigns,
+  characterConcentration,
+  characterConditions,
+  characters,
+  characterStats,
+  gameSessions,
+  starterCampaigns,
+  type GameSession,
+} from '../../../../db/schema/index';
+
+/** The hero's running story in this campaign. It is opened, never replaced, however old it is. */
+export async function activeSessionOfPair(
+  campaignId: string,
+  characterId: string,
+  userId: string,
+): Promise<GameSession | null> {
+  const [active] = await db
+    .select()
+    .from(gameSessions)
+    .where(
+      and(
+        eq(gameSessions.campaignId, campaignId),
+        eq(gameSessions.characterId, characterId),
+        eq(gameSessions.status, 'active'),
+        getOwnershipCondition(userId),
+      ),
+    )
+    .limit(1);
+  return active ?? null;
+}
+
+/** True only for this person's own hero, so another person's hero stays a 404. */
+export async function heroIsDead(characterId: string, userId: string): Promise<boolean> {
+  const [hero] = await db
+    .select({ vitalState: characterStats.vitalState })
+    .from(characters)
+    .innerJoin(characterStats, eq(characterStats.characterId, characters.id))
+    .where(
+      and(
+        eq(characters.id, characterId),
+        or(eq(characters.userId, userId), eq(characters.ownerId, userId)),
+      ),
+    )
+    .limit(1);
+  return hero?.vitalState === 'dead';
+}
+
+/**
+ * The shipped adventure that a campaign is a copy of. Map, lore, creatures, clocks and handouts are
+ * read through this link, so it does not depend on who the hero is or on what the client sent.
+ *
+ * Any session of the campaign says it, newest first. A new copy has no session yet: it carries the
+ * title of its adventure, the same rule by which `resolveOrCreateStarterCampaign` finds it again. A
+ * copy with another name is known by a premade that was made for it. What the client sent only decides
+ * between two adventures with one title.
+ */
+export async function starterLinkOfCampaign(
+  campaignId: string,
+  userId: string,
+  sent?: string | null,
+): Promise<string | null> {
+  const [linked] = await db
+    .select({ id: gameSessions.starterCampaignId })
+    .from(gameSessions)
+    .where(
+      and(
+        eq(gameSessions.campaignId, campaignId),
+        isNotNull(gameSessions.starterCampaignId),
+        getOwnershipCondition(userId),
+      ),
+    )
+    .orderBy(desc(gameSessions.createdAt), desc(gameSessions.id))
+    .limit(1);
+  if (linked?.id) return linked.id;
+
+  const titled = await db
+    .select({ id: starterCampaigns.id })
+    .from(campaigns)
+    .innerJoin(starterCampaigns, eq(starterCampaigns.title, campaigns.name))
+    .where(and(eq(campaigns.id, campaignId), eq(campaigns.userId, userId)));
+  if (titled.length === 1) return titled[0].id;
+  const chosen = titled.find((starter) => starter.id === sent);
+  if (chosen) return chosen.id;
+
+  const [premade] = await db.execute<{ id: string }>(sql`
+    SELECT t.starter_campaign_id AS id FROM characters c
+    JOIN starter_character_templates t ON t.id = c.starter_template_id
+    WHERE c.campaign_id = ${campaignId} AND (c.user_id = ${userId} OR c.owner_id = ${userId})
+    ORDER BY c.created_at DESC LIMIT 1`);
+  return premade?.id ?? null;
+}
+
+/**
+ * What the old adventure did to a hero ends with the rest at his first session in a new one (#1239):
+ * every condition, and the spell he concentrates on. Called after that rest, for the caller's hero.
+ */
+export async function endOldAdventureState(characterId: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx
+      .update(characterConditions)
+      .set({ isActive: false })
+      .where(
+        and(
+          eq(characterConditions.characterId, characterId),
+          eq(characterConditions.isActive, true),
+        ),
+      );
+    await tx
+      .delete(characterConcentration)
+      .where(eq(characterConcentration.characterId, characterId));
+  });
+}

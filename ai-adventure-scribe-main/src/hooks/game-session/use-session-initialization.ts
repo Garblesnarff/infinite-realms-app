@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-import { type ExtendedGameSession, type SessionState, isSessionExpired } from './session-utils';
+import { type ExtendedGameSession, type SessionState } from './session-utils';
 
 import logger from '@/lib/logger';
 import { isLegendRequiredError } from '@/services/legend-gate';
@@ -19,7 +19,6 @@ interface UseSessionInitializationProps {
   setSessionData: (data: ExtendedGameSession | null) => void;
   setSessionState: (state: SessionState) => void;
   createGameSession: (campId: string, charId: string) => Promise<string | null>;
-  cleanupSession: (sessionIdToClean: string) => Promise<string>;
   toast: {
     (props: { title?: string; description?: string; variant?: 'default' | 'destructive' }): void;
   };
@@ -49,7 +48,6 @@ export const useSessionInitialization = ({
   setSessionData,
   setSessionState,
   createGameSession,
-  cleanupSession,
   toast,
   mountedRef,
   onForceNewSessionCreated,
@@ -245,43 +243,18 @@ export const useSessionInitialization = ({
           return;
         }
 
-        // Resume active session if available
-        let sessionToResume = existingSessions?.find((s) => s.status === 'active') as
-          | ExtendedGameSession
-          | undefined;
-        // An expired active session is completed by the cleanup below, so
-        // it becomes the most recent completed session — the in-memory list
-        // still shows it as active, and the completed-scan would otherwise
-        // miss it and pick an older run.
-        let cleanedUpSession: ExtendedGameSession | undefined;
-
+        // #2326: an active session is opened, however old it is. Only the player ends a story.
+        const sessionToResume = existingSessions?.find((s) => s.status === 'active');
         if (sessionToResume) {
-          if (isSessionExpired(sessionToResume)) {
-            logger.info(
-              '[Session Init] Found active session but expired, cleaning up:',
-              sessionToResume.id,
-            );
-            await cleanupSession(sessionToResume.id);
-            if (abortSignal.aborted || !mountedRef.current) {
-              logger.info('[Session Init] Aborted after session cleanup');
-              return;
-            }
-            cleanedUpSession = sessionToResume;
-            sessionToResume = undefined;
-          } else {
-            logger.info('[Session Init] Resuming active session:', sessionToResume.id);
-            if (mountedRef.current && !abortSignal.aborted) {
-              setSessionData(sessionToResume);
-              setSessionState('active');
-              sessionInitializedRef.current = true;
-            }
-            return;
-          }
+          logger.info('[Session Init] Resuming active session:', sessionToResume.id);
+          setSessionData(sessionToResume);
+          setSessionState('active');
+          sessionInitializedRef.current = true;
+          return;
         }
 
         // Create continuation from last completed session
-        const lastCompletedSession =
-          cleanedUpSession ?? existingSessions?.find((s) => s.status === 'completed');
+        const lastCompletedSession = existingSessions?.find((s) => s.status === 'completed');
 
         if (lastCompletedSession) {
           // #2517: a fallen character resumes the session it died in — never a
@@ -475,7 +448,6 @@ export const useSessionInitialization = ({
     campaignId,
     characterId,
     createGameSession,
-    cleanupSession,
     forceNew,
     specificSessionId,
     starterCampaignId,

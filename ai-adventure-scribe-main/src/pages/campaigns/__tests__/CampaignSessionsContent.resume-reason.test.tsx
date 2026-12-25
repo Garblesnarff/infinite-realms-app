@@ -43,7 +43,6 @@ const renderContent = (
       error={null}
       sessions={sessions}
       openStartSession={vi.fn()}
-      isSessionExpired={() => false}
       handleContinue={vi.fn()}
       continuingId={null}
       onViewChronicle={vi.fn()}

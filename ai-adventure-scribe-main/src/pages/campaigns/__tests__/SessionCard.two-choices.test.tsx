@@ -28,7 +28,6 @@ describe('SessionCard: Start new session and Resume session (#1669)', () => {
       <SessionCard
         session={ended}
         displaySessionNumber={1}
-        expired={false}
         onContinue={onContinue}
         canResume
         onResume={onResume}
@@ -45,13 +44,12 @@ describe('SessionCard: Start new session and Resume session (#1669)', () => {
     expect(onContinue).toHaveBeenCalledTimes(1);
   });
 
-  it('shows only the single Continue button when the session cannot be resumed', () => {
-    render(
-      <SessionCard session={ended} displaySessionNumber={1} expired={false} onContinue={vi.fn()} />,
-    );
-    expect(screen.getByRole('button', { name: 'Continue Session' })).toBeInTheDocument();
+  it('shows only the single Start new session button when the session cannot be resumed', () => {
+    render(<SessionCard session={ended} displaySessionNumber={1} onContinue={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Start new session' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Resume session' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Start new session' })).not.toBeInTheDocument();
+    // #2326: the one button says what it does.
+    expect(screen.getByText('The story goes on in a new session')).toBeInTheDocument();
   });
 
   it('shows Writing chronicle… and still offers Resume while the chronicle is being written', () => {
@@ -65,7 +63,6 @@ describe('SessionCard: Start new session and Resume session (#1669)', () => {
       <SessionCard
         session={writing}
         displaySessionNumber={20}
-        expired={false}
         onContinue={vi.fn()}
         canResume
         onResume={vi.fn()}
@@ -93,7 +90,6 @@ describe('SessionCard: Start new session and Resume session (#1669)', () => {
       <SessionCard
         session={writing}
         displaySessionNumber={20}
-        expired={false}
         onContinue={vi.fn()}
         canResume
         onResume={onResume}
@@ -118,7 +114,6 @@ describe('SessionCard: Start new session and Resume session (#1669)', () => {
       <SessionCard
         session={ready}
         displaySessionNumber={20}
-        expired={false}
         onContinue={vi.fn()}
         canResume
         onResume={vi.fn()}
@@ -138,7 +133,6 @@ describe('SessionCard: Start new session and Resume session (#1669)', () => {
       <SessionCard
         session={active}
         displaySessionNumber={1}
-        expired={false}
         onContinue={vi.fn()}
         canResume
         onResume={vi.fn()}

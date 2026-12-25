@@ -4,11 +4,10 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { CampaignOverviewSidebar } from './CampaignOverviewSidebar';
 import { CampaignOverviewSkeleton } from './CampaignOverviewSkeleton';
-import { planHasPaidFeatures } from '../../../shared/plan-features';
 
 import CampaignGallery from '@/components/gallery/CampaignGallery';
 import { Badge } from '@/components/ui/badge';
-import { useAuth } from '@/contexts/AuthContext';
+import { lastSessionActivity } from '@/hooks/game-session/session-utils';
 import { wholePremise } from '@/pages/campaign-story-preview';
 import { userDataApi } from '@/services/user-data-api';
 import { previewCampaignOverview } from '@/utils/campaign/preview-campaign-overview';
@@ -36,22 +35,11 @@ function storyText(description: string): string {
   return previewCampaignOverview(description, Number.POSITIVE_INFINITY, { keepCorePremise: true });
 }
 
-// Session expiry times
-// Free tier: 7 days
-// Paid tier: 6 months (182 days)
-const FREE_SESSION_EXPIRY_MS = 1000 * 60 * 60 * 24 * 7;
-const PAID_SESSION_EXPIRY_MS = 1000 * 60 * 60 * 24 * 182;
-
 const CampaignOverview: React.FC<CampaignOverviewProps> = ({ campaign, onStartNewSession }) => {
   const { id: campaignId } = useParams();
   const navigate = useNavigate();
-  const { userPlan } = useAuth();
 
-  const sessionExpiryMs = planHasPaidFeatures(userPlan)
-    ? PAID_SESSION_EXPIRY_MS
-    : FREE_SESSION_EXPIRY_MS;
-
-  // The Resume button jumps straight into the most recent resumable session.
+  // The Resume button jumps straight into the running session.
   const { data: activeSessions = [], isLoading: isLoadingActiveSession } = useQuery({
     queryKey: ['campaign', campaignId, 'active-sessions'],
     queryFn: async () => {
@@ -63,22 +51,15 @@ const CampaignOverview: React.FC<CampaignOverviewProps> = ({ campaign, onStartNe
     refetchOnMount: 'always',
   });
 
-  const resumableSession = React.useMemo(() => {
-    const candidates = activeSessions.filter((session) => {
-      const start = session.start_time || session.created_at;
-      if (!start) return false;
-
-      const startTime = new Date(start).getTime();
-      return !Number.isFinite(startTime) || Date.now() - startTime <= sessionExpiryMs;
-    });
-    // Most recently started first.
-    candidates.sort((a, b) => {
-      const aTime = new Date(a.start_time || a.created_at || 0).getTime();
-      const bTime = new Date(b.start_time || b.created_at || 0).getTime();
-      return bTime - aTime;
-    });
-    return candidates[0] ?? null;
-  }, [activeSessions, sessionExpiryMs]);
+  // #2326: a running story is always open to go on with, also after a long time. The one that was
+  // played last comes first.
+  const resumableSession = React.useMemo(
+    () =>
+      [...activeSessions].sort(
+        (a, b) => (lastSessionActivity(b) ?? 0) - (lastSessionActivity(a) ?? 0),
+      )[0] ?? null,
+    [activeSessions],
+  );
 
   const hasActiveSession = resumableSession !== null;
 

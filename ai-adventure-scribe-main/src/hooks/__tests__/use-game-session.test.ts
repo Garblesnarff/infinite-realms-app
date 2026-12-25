@@ -61,7 +61,6 @@ vi.mock('../game-session/session-utils', () => ({
     if (id) removed.push('id');
     return { sanitized: rest, removed };
   }),
-  isSessionExpired: vi.fn(),
   generateSessionSummary: vi.fn().mockResolvedValue('Summary'),
 }));
 

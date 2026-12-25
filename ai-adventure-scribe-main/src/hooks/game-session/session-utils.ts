@@ -43,12 +43,6 @@ export type SessionState =
   | 'legend_required';
 
 /**
- * Session expiry configuration
- */
-export const SESSION_EXPIRY_TIME = 1000 * 60 * 60 * 24 * 7; // 7 days for free tier
-export const CLEANUP_INTERVAL = 1000 * 60 * 15; // Check every 15 minutes
-
-/**
  * ⚡ Bolt: Core columns for session discovery to avoid over-fetching heavy JSONB/TEXT fields.
  * Includes enough metadata to identify, resume, or branch a session.
  * Explicitly excludes 'session_notes' (combat logs) and 'summary'.
@@ -119,49 +113,19 @@ export function sanitizeSessionPatch(patch: Partial<ExtendedGameSession>): {
  * #2028: when the session last saw play, in ms. The server bumps updated_at on every saved turn
  * (session-message-service) and on resume (SessionService.resumeSession), so it is the newest
  * message time as well. start_time is only the floor: a session resumed 47 days after it began
- * is fresh. Returns null when neither time is readable.
+ * is fresh. Returns null when no time is readable.
+ *
+ * #2326: this is only shown to the player. A story has no expiry: an active session is opened,
+ * however old it is, here and on the server (`activeSessionOfPair`).
  */
-export function lastSessionActivity(
-  session: Pick<ExtendedGameSession, 'start_time' | 'updated_at'>,
-): number | null {
+export function lastSessionActivity(session: {
+  start_time?: string | Date | null;
+  updated_at?: string | Date | null;
+}): number | null {
   const times = [session.updated_at, session.start_time]
     .map((value) => (value ? new Date(value).getTime() : Number.NaN))
     .filter((time) => Number.isFinite(time));
   return times.length ? Math.max(...times) : null;
-}
-
-/**
- * Checks if a session has expired: no activity for SESSION_EXPIRY_TIME (#2028; it used to count
- * from start_time, so a resumed session was closed again within one periodic check).
- */
-export function isSessionExpired(session: ExtendedGameSession): boolean {
-  if (!session || !session.id) {
-    logger.warn('⚠️ [isSessionExpired] Called without valid session');
-    return false;
-  }
-
-  const startTime = lastSessionActivity(session) ?? Date.now();
-  const currentTime = Date.now();
-  const elapsed = currentTime - startTime;
-  const isExpired = elapsed > SESSION_EXPIRY_TIME;
-
-  if (isExpired) {
-    logger.info(`⏰ Session ${session.id} expired:`, {
-      sessionId: session.id,
-      lastActivity: new Date(startTime).toISOString(),
-      currentTime: new Date(currentTime).toISOString(),
-      elapsedHours: Math.round((elapsed / (1000 * 60 * 60)) * 100) / 100,
-      expiryHours: SESSION_EXPIRY_TIME / (1000 * 60 * 60),
-    });
-  } else {
-    logger.info(`✅ Session ${session.id} still active:`, {
-      sessionId: session.id,
-      elapsedHours: Math.round((elapsed / (1000 * 60 * 60)) * 100) / 100,
-      remainingHours: Math.round(((SESSION_EXPIRY_TIME - elapsed) / (1000 * 60 * 60)) * 100) / 100,
-    });
-  }
-
-  return isExpired;
 }
 
 /**

@@ -7,6 +7,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { lastSessionActivity } from '@/hooks/game-session/session-utils';
 import { cn, stripAssetTags } from '@/lib/utils';
 
 export type SessionStatusType = 'active' | 'completed' | 'expired' | 'ending' | null;
@@ -23,6 +24,7 @@ export interface SessionListItem {
   current_scene_description: string | null;
   turn_count: number | null;
   created_at: string | null;
+  updated_at?: string | null;
   character: {
     id: string;
     name: string | null;
@@ -39,7 +41,6 @@ export interface SessionListItem {
 interface SessionCardProps {
   session: SessionListItem;
   displaySessionNumber?: number;
-  expired: boolean;
   onContinue: (session: SessionListItem) => void;
   continuing?: boolean;
   onViewChronicle?: (sessionId: string) => void;
@@ -73,7 +74,6 @@ const statusLabels: Record<string, string> = {
 const SessionCard: React.FC<SessionCardProps> = ({
   session,
   displaySessionNumber,
-  expired,
   onContinue,
   continuing,
   onViewChronicle,
@@ -86,9 +86,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
   isOneShot,
   onViewEnding,
 }) => {
-  // QA-011: an expired active session must not read Active (the overview hides Resume for it).
-  const statusKey =
-    session.status === 'active' && expired ? 'expired' : (session.status ?? 'completed');
+  const statusKey = session.status ?? 'completed';
   const badgeClass = statusStyles[statusKey] ?? statusStyles.completed;
   const badgeLabel = statusLabels[statusKey] ?? 'Completed';
 
@@ -113,22 +111,26 @@ const SessionCard: React.FC<SessionCardProps> = ({
   const continueDisabled = !session.character?.id || continuing;
 
   // Determine button label and variant based on session state
-  // Active sessions can be "Resumed" (reopened without creating new session)
-  // Completed/expired sessions require "Continue" (creates new continuation session)
-  const isResumable = session.status === 'active' && !expired;
+  // #2326: an active session is opened, however old it is. An ended one goes on in a new session.
+  const isResumable = session.status === 'active';
+  const lastPlayed = isResumable ? lastSessionActivity(session) : null;
   // #1856: a finished one-shot is over. Its card opens the ending; it never makes a new session.
   const showEnding = Boolean(isOneShot && session.status === 'completed');
   const buttonLabel = isResumable
     ? 'Resume Session'
     : showEnding
       ? 'View the ending'
-      : 'Continue Session';
+      : resumeOffReason
+        ? 'Open active session'
+        : 'Start new session';
   const buttonVariant = isResumable ? 'default' : 'outline';
   const helperText = isResumable
     ? 'Resume where you left off'
     : showEnding
       ? 'See how this adventure ended'
-      : 'Create continuation session';
+      : resumeOffReason
+        ? null
+        : 'The story goes on in a new session';
   // #1669: an ended session the hero can resume is offered two different things.
   const twoChoices = Boolean(canResume && onResume && session.status === 'completed');
 
@@ -145,6 +147,11 @@ const SessionCard: React.FC<SessionCardProps> = ({
               <time className="text-sm text-muted-foreground" dateTime={startedAt}>
                 Started {format(new Date(startedAt), 'PPP p')}
               </time>
+            )}
+            {lastPlayed !== null && (
+              <span className="text-sm text-muted-foreground">
+                &bull; Last played {formatDistanceToNow(lastPlayed, { addSuffix: true })}
+              </span>
             )}
             {endedAgo && (
               <span className="text-sm text-muted-foreground">&bull; Ended {endedAgo}</span>
@@ -206,10 +213,10 @@ const SessionCard: React.FC<SessionCardProps> = ({
               variant={buttonVariant as 'default' | 'outline'}
               className="min-h-11 w-full md:w-44"
             >
-              {continuing && !showEnding ? 'Continuing...' : buttonLabel}
+              {continuing && !showEnding ? 'Starting...' : buttonLabel}
             </Button>
           )}
-          {!continueDisabled && !continuing && !twoChoices && (
+          {!continueDisabled && !continuing && !twoChoices && helperText && (
             <p className="text-xs text-muted-foreground text-center md:text-right">{helperText}</p>
           )}
           {continueDisabled && !session.character?.id && (
@@ -220,11 +227,6 @@ const SessionCard: React.FC<SessionCardProps> = ({
           {resumeOffReason && !twoChoices && session.status === 'completed' && (
             <p className="text-xs text-muted-foreground text-center md:text-right">
               {resumeOffReason}
-            </p>
-          )}
-          {expired && session.status === 'active' && (
-            <p className="text-xs text-muted-foreground text-center md:text-right">
-              Session expired. Continuing will create a new session.
             </p>
           )}
         </div>

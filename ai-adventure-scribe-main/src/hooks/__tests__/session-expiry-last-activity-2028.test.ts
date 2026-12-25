@@ -1,8 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { EXPIRED_SESSION_COMPLETE_WIRE_BODY } from '../../../shared/test-fixtures/expired-session-complete';
-import { CLEANUP_INTERVAL, SESSION_EXPIRY_TIME } from '../game-session/session-utils';
 import { useGameSession } from '../use-game-session';
 
 vi.mock('@/lib/auth-gate', () => ({ waitForAuth: vi.fn() }));
@@ -16,11 +14,15 @@ import { waitForAuth } from '@/lib/auth-gate';
 import { loadCachedSession } from '@/services/auth/TokenService';
 
 /**
- * #2028: the 7-day expiry counts from the last activity (updated_at, which the server bumps on
- * every saved turn and on resume), not from start_time. This drives the real useGameSession, its
+ * #2028 measured a 7-day expiry from the last activity. #2326 took the expiry away: a running story
+ * is opened, however old it is, and an open tab never closes it. This drives the real useGameSession, its
  * real initialization and management hooks and the real userDataApi; only fetch is stubbed.
  */
 const DAY = 24 * 60 * 60 * 1000;
+/** The old periodic check ran each 15 minutes. */
+const QUARTER = 15 * 60 * 1000;
+/** Longer than each old limit: 7 days on Free, 182 on Legend. */
+const LONG_AGO = 200 * DAY;
 const NOW = new Date('2026-12-14T12:00:00Z').getTime();
 const CAMPAIGN = 'camp-2028';
 const CHARACTER = 'char-2028';
@@ -46,7 +48,7 @@ const json = (body: unknown) =>
     headers: { 'content-type': 'application/json' },
   });
 
-describe('session expiry measures from the last activity (#2028)', () => {
+describe('a running story has no expiry (#2028, #2326)', () => {
   const fetchMock = vi.fn();
   let server: { row: Row; resumable: Row[] };
 
@@ -103,7 +105,7 @@ describe('session expiry measures from the last activity (#2028)', () => {
     // An hour of play: four periodic checks.
     for (let tick = 0; tick < 4; tick += 1) {
       await act(async () => {
-        vi.advanceTimersByTime(CLEANUP_INTERVAL);
+        vi.advanceTimersByTime(QUARTER);
         await flush();
       });
     }
@@ -125,7 +127,7 @@ describe('session expiry measures from the last activity (#2028)', () => {
 
     server.row = { ...server.row, updated_at: new Date(NOW - 60_000).toISOString() };
     await act(async () => {
-      vi.advanceTimersByTime(CLEANUP_INTERVAL);
+      vi.advanceTimersByTime(QUARTER);
       await flush();
     });
 
@@ -133,22 +135,21 @@ describe('session expiry measures from the last activity (#2028)', () => {
     expect(result.current.sessionState).toBe('active');
   });
 
-  it('a session idle past the limit still closes at the periodic check, with the empty body', async () => {
+  it('an open tab does not close a session that nobody played for 200 days', async () => {
     server = {
-      row: sessionRow({ updated_at: new Date(NOW - SESSION_EXPIRY_TIME - DAY).toISOString() }),
+      row: sessionRow({ updated_at: new Date(NOW - LONG_AGO).toISOString() }),
       resumable: [],
     };
-    renderHook(() => useGameSession(CAMPAIGN, CHARACTER, false, 'sess-2028'));
+    const { result } = renderHook(() => useGameSession(CAMPAIGN, CHARACTER, false, 'sess-2028'));
     await act(flush);
 
     await act(async () => {
-      vi.advanceTimersByTime(CLEANUP_INTERVAL);
+      vi.advanceTimersByTime(QUARTER);
       await flush();
     });
 
-    expect(completeCalls()).toHaveLength(1);
-    const [, init] = completeCalls()[0] as [string, RequestInit];
-    expect(JSON.parse(String(init.body))).toEqual(EXPIRED_SESSION_COMPLETE_WIRE_BODY);
+    expect(completeCalls()).toHaveLength(0);
+    expect(result.current.sessionState).toBe('active');
   });
 
   it('reopening the game without a session id keeps a resumed 47-day-old session active', async () => {
@@ -166,22 +167,19 @@ describe('session expiry measures from the last activity (#2028)', () => {
     expect(result.current.sessionData?.id).toBe('sess-2028');
   });
 
-  it('opening a session with no activity for more than 7 days shows the Resume / Start new choice', async () => {
+  it('opening the game after 200 days opens the same session: nothing is closed or made', async () => {
     server = {
-      row: sessionRow({ updated_at: new Date(NOW - SESSION_EXPIRY_TIME - DAY).toISOString() }),
+      row: sessionRow({ updated_at: new Date(NOW - LONG_AGO).toISOString() }),
       resumable: [],
     };
 
     const { result } = renderHook(() => useGameSession(CAMPAIGN, CHARACTER));
     await act(flush);
 
-    expect(completeCalls()).toHaveLength(1);
-    const [, init] = completeCalls()[0] as [string, RequestInit];
-    expect(JSON.parse(String(init.body))).toEqual(EXPIRED_SESSION_COMPLETE_WIRE_BODY);
-    expect(result.current.sessionState).toBe('choosing');
-    // Nothing new was started behind the choice.
-    expect(
-      fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/v1/sessions')),
-    ).toHaveLength(0);
+    expect(result.current.sessionState).toBe('active');
+    expect(result.current.sessionData?.id).toBe('sess-2028');
+    expect(fetchMock.mock.calls.filter(([, init]) => (init?.method ?? 'GET') !== 'GET')).toEqual(
+      [],
+    );
   });
 });
