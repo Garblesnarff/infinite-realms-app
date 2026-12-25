@@ -15,6 +15,7 @@ import { RollTray } from '../game-content/roll-tray-slot';
 
 import type { SpellCastHandlerRef } from '../../game/spell-cast-handler';
 
+import { setOpeningFailure } from '@/hooks/opening-failure';
 import { trackDmWait } from '@/services/ai/dm-wait';
 import { formatCombatEngineParts } from '@/services/combat/combat-outcome-transcript';
 import {
@@ -437,6 +438,23 @@ describe('GameMainContent overhaul behavior contract', () => {
     expect(onRetryGreeting).toHaveBeenCalledTimes(1);
   });
 
+  it('says why the opening scene did not come, with Try again (#2320)', () => {
+    const onRetryGreeting = vi.fn();
+    setOpeningFailure('The connection was lost. Your hero is saved.');
+    render(
+      <GameMainContent {...baseProps} isGeneratingGreeting onRetryGreeting={onRetryGreeting} />,
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent('The connection was lost.');
+    expect(screen.getByText('Your story has not started yet')).toBeInTheDocument();
+    expect(screen.queryByText(/ten seconds/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(onRetryGreeting).toHaveBeenCalledTimes(1);
+
+    act(() => setOpeningFailure(null));
+    expect(screen.getByText('Your story is starting')).toBeInTheDocument();
+  });
+
   it('shows no retry control while the opening scene is within its deadline', () => {
     render(<GameMainContent {...baseProps} isGeneratingGreeting />);
 
@@ -801,7 +819,7 @@ describe('GameMainContent overhaul behavior contract', () => {
     expect(state.resumeCombatTurn).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the reconciliation error when combat turn recovery fails', () => {
+  it('says in plain words that combat turn recovery failed (#2320)', () => {
     state.combatTurnUiState = {
       holder: 'npc-1',
       pendingIntent: null,
@@ -811,9 +829,8 @@ describe('GameMainContent overhaul behavior contract', () => {
 
     render(<GameMainContent {...baseProps} isCombatDetected />);
 
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Combat turn refresh failed: NPC turn runner unavailable',
-    );
+    expect(screen.getByRole('status')).toHaveTextContent('We could not load whose turn it is.');
+    expect(screen.queryByText(/NPC turn runner unavailable/)).toBeNull();
     expect(screen.getByTestId('chat-input')).toBeDisabled();
   });
 

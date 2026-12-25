@@ -6,7 +6,7 @@
  * Handles session lifecycle, message history, and state management.
  */
 
-import { eq, and, desc, isNull, ne, sql, or, type SQL } from 'drizzle-orm';
+import { eq, and, desc, isNotNull, isNull, ne, sql, or, type SQL } from 'drizzle-orm';
 
 import { ClassFeaturesService } from './class-features-service.js';
 import { ammunitionPreservingSessionState } from './combat/ammunition.js';
@@ -337,6 +337,32 @@ export class SessionService {
   }
 
   /**
+   * #2320: the starter campaign of this hero's earlier sessions in this campaign, newest first. The
+   * story map, the clocks, the creatures and the handouts are read through it, so a later session
+   * whose caller did not send it still belongs to the same starter.
+   */
+  private static async starterLinkOfPair(
+    campaignId: string,
+    characterId: string,
+    userId: string,
+  ): Promise<string | null> {
+    const [linked] = await db
+      .select({ starterCampaignId: gameSessions.starterCampaignId })
+      .from(gameSessions)
+      .where(
+        and(
+          eq(gameSessions.campaignId, campaignId),
+          eq(gameSessions.characterId, characterId),
+          isNotNull(gameSessions.starterCampaignId),
+          getOwnershipCondition(userId),
+        ),
+      )
+      .orderBy(desc(gameSessions.createdAt), desc(gameSessions.id))
+      .limit(1);
+    return linked?.starterCampaignId ?? null;
+  }
+
+  /**
    * Create a new game session
    */
   static async createSession(data: CreateSessionData, userId: string): Promise<GameSession> {
@@ -380,13 +406,19 @@ export class SessionService {
         .limit(1);
 
       if (owned.length > 0) {
+        const starterCampaignId =
+          data.starterCampaignId ??
+          (await this.starterLinkOfPair(data.campaignId, data.characterId, userId));
         [session] = await db
           .insert(gameSessions)
           .values(
-            buildSessionInsertValues(data, {
-              campaignId: data.campaignId,
-              characterId: data.characterId,
-            }),
+            buildSessionInsertValues(
+              { ...data, starterCampaignId },
+              {
+                campaignId: data.campaignId,
+                characterId: data.characterId,
+              },
+            ),
           )
           .returning();
       }

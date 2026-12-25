@@ -7,7 +7,7 @@ import type { ChatMessage } from '@/types/game';
 import type { Memory } from '@/types/memory';
 import type { RollRequest } from '@/types/roll-request';
 
-import { useToast } from '@/hooks/use-toast';
+import { openingFailureReason, setOpeningFailure } from '@/hooks/opening-failure';
 import { fetchWithAuth } from '@/infrastructure/api/rest-client';
 import logger from '@/lib/logger';
 import { AIService } from '@/services/ai-service';
@@ -59,8 +59,18 @@ const storedMessageText = (message: Record<string, unknown> | undefined): string
   return typeof text === 'string' ? text.trim() : '';
 };
 
-const isShortStoredGreeting = (message: Record<string, unknown> | undefined): boolean =>
-  storedMessageText(message).length > 0 && storedMessageText(message).length < GREETING_MIN_LENGTH;
+/**
+ * #2320: a failed opening used to be saved as this DM line, with no mark in the stored row. A story
+ * that holds only this line never had its opening.
+ */
+const FORMER_FALLBACK_TEXT =
+  'You find yourself standing at the threshold of adventure. The world stretches before you, full of mysteries waiting to be uncovered. What do you do?';
+
+/** A stored first DM line that is not an opening scene: cut short, or the former fixed text. */
+const isNoOpeningScene = (message: Record<string, unknown> | undefined): boolean => {
+  const text = storedMessageText(message);
+  return (text.length > 0 && text.length < GREETING_MIN_LENGTH) || text === FORMER_FALLBACK_TEXT;
+};
 
 const replaceOpeningSceneMemory = async (
   sessionId: string,
@@ -112,11 +122,13 @@ export const useInitialGreeting = ({
     error: null,
   });
 
-  const { toast } = useToast();
   const hasTriggeredRef = useRef(false);
   const attemptRef = useRef(0);
   const [timedOut, setTimedOut] = useState(false);
   const [attempt, setAttempt] = useState(0);
+
+  // The reason belongs to this game: another one must not open with it.
+  useEffect(() => () => setOpeningFailure(null), [sessionId]);
 
   // #865: stall watchdog. While a generation is in flight, arm the
   // deadline; the attempt settling (or unmounting) disarms it. The
@@ -136,8 +148,7 @@ export const useInitialGreeting = ({
     const onlyFallbackMessage =
       messages.length === 1 &&
       messages[0].sender === 'dm' &&
-      (messages[0].context?.isFallback === true ||
-        isShortStoredGreeting(messages[0] as unknown as Record<string, unknown>));
+      isNoOpeningScene(messages[0] as unknown as Record<string, unknown>);
     const shouldGenerateGreeting =
       sessionId &&
       sessionData &&
@@ -170,14 +181,14 @@ export const useInitialGreeting = ({
     setAttempt(myAttempt);
     // #865: each run carries an attempt id so a newer run (the player's
     // retry) supersedes this one. A superseded attempt must not deliver
-    // messages, roll requests, a fallback greeting or state: the server
-    // dedupe (#2379) covers the greeting message row only — not the
-    // fallback greeting or the initial memories — so without this guard
-    // a late-settling original could post a fallback after the retry's
-    // real scene. (One exception, at the save below: the initial
+    // messages, roll requests or state: the server dedupe (#2379) covers
+    // the greeting message row only, not the initial memories. (One exception, at the save below: the initial
     // memories of a greeting this attempt already saved.)
     const isSuperseded = () => attemptRef.current !== myAttempt;
     setState((prev) => ({ ...prev, isGenerating: true, error: null }));
+    setOpeningFailure(null);
+    // Once the scene is in the story, a later step that fails does not take it back.
+    let greetingSaved = false;
 
     try {
       logger.info('[Initial Greeting] Starting generation for session:', sessionId);
@@ -190,13 +201,16 @@ export const useInitialGreeting = ({
         existingMessageCount === 1 &&
         existingMessages?.length === 1 &&
         existingMessages[0]?.speaker_type === 'dm' &&
-        (existingMessages[0]?.context?.isFallback === true ||
-          isShortStoredGreeting(existingMessages[0] as Record<string, unknown>));
+        isNoOpeningScene(existingMessages[0] as Record<string, unknown>);
 
       if ((existingMessageCount ?? 0) > 0 && !isOnlyFallbackMessage) {
         logger.info(
           '[Initial Greeting] Detected existing dialogue entries; skipping automated greeting.',
         );
+        // A scene whose save was answered too late is stored but not on this screen: read it.
+        if (messages.length === 0) {
+          window.dispatchEvent(new CustomEvent('session-engine-rows-saved'));
+        }
         if (!isSuperseded()) {
           setState((prev) => ({ ...prev, isGenerating: false, hasGenerated: true }));
         }
@@ -350,6 +364,7 @@ export const useInitialGreeting = ({
 
       // 2. Normal DM opening message
       await onGreetingGenerated(greetingMessage);
+      greetingSaved = true;
 
       // A retry may have started while the save was in flight. The dice
       // UI belongs to the newer attempt then — but the initial memories
@@ -389,8 +404,7 @@ export const useInitialGreeting = ({
         }));
       }
     } catch (error) {
-      // A superseded attempt delivers nothing — no fallback greeting, no
-      // error state; the newer attempt owns the session.
+      // A superseded attempt delivers nothing: the newer attempt owns the session.
       if (isSuperseded()) return;
 
       logger.error('[Initial Greeting] Error generating greeting:', {
@@ -403,38 +417,19 @@ export const useInitialGreeting = ({
         loadedMessageCount: messages.length,
       });
 
+      // #2320: nothing goes into the story in place of the scene. The player reads why it did not
+      // come, and "Try again" or the next visit asks for it.
+      if (!greetingSaved) setOpeningFailure(openingFailureReason(error));
       setState((prev) => ({
         ...prev,
         isGenerating: false,
-        error: error instanceof Error ? error.message : 'Failed to generate initial greeting',
+        hasGenerated: greetingSaved,
+        error: greetingSaved
+          ? null
+          : error instanceof Error
+            ? error.message
+            : 'Failed to generate initial greeting',
       }));
-
-      // Provide a fallback greeting to prevent empty state
-      try {
-        logger.info('[Initial Greeting] Providing fallback greeting');
-        const fallbackMessage: ChatMessage = {
-          id: crypto.randomUUID(),
-          sender: 'dm',
-          text: 'You find yourself standing at the threshold of adventure. The world stretches before you, full of mysteries waiting to be uncovered. What do you do?',
-          timestamp: new Date().toISOString(),
-          context: { isFallback: true },
-        };
-        await onGreetingGenerated(fallbackMessage);
-
-        setState((prev) => ({
-          ...prev,
-          hasGenerated: true,
-        }));
-      } catch (fallbackError) {
-        logger.error('[Initial Greeting] Fallback greeting also failed:', fallbackError);
-
-        toast({
-          title: 'Adventure Setup',
-          description:
-            'Had trouble setting up your adventure. You can still start by describing what your character does!',
-          variant: 'default',
-        });
-      }
     }
   };
 
@@ -460,7 +455,8 @@ export const useInitialGreeting = ({
   // and prevent downstream component re-renders when consumed context/initial greeting states are stable.
   return useMemo(
     () => ({
-      isGenerating: state.isGenerating,
+      // The start screen stays up over a failed opening: it holds the reason and "Try again".
+      isGenerating: state.isGenerating || state.error !== null,
       hasGenerated: state.hasGenerated,
       error: state.error,
       timedOut,

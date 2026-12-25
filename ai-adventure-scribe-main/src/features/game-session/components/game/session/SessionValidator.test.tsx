@@ -55,7 +55,7 @@ describe('useSessionValidator', () => {
     );
 
     await act(async () => {
-      await result.current();
+      await expect(result.current()).rejects.toSatisfy(isNetworkError);
     });
 
     expect(logger.error).toHaveBeenCalledWith('Session validation failed:', { error });
@@ -72,16 +72,24 @@ describe('useSessionValidator', () => {
       }),
     );
 
+    // The send handler has the words for it, and the composer keeps the text.
     await act(async () => {
-      await result.current();
+      await expect(result.current()).rejects.toBeInstanceOf(SessionExpiredError);
     });
 
     expect(toast).not.toHaveBeenCalled();
   });
 
-  it('keeps the invalid-session message for a missing session', async () => {
+  // #2320: false ended the send as a success and deleted the typed text.
+  it.each([
+    ['a 404, which the server also sends when its own read fails', 404],
+    ['a 403', 403],
+    ['a 429', 429],
+    ['a 500', 500],
+    ['a 502', 502],
+  ])('fails the send on %s, so the text stays', async (_name, status) => {
     vi.mocked(userDataApi.getSession).mockRejectedValueOnce(
-      new UserDataApiRequestError('Not found', 404, {}),
+      new UserDataApiRequestError('No session', status, {}),
     );
 
     const { result } = renderHook(() =>
@@ -93,14 +101,9 @@ describe('useSessionValidator', () => {
     );
 
     await act(async () => {
-      await result.current();
+      await expect(result.current()).rejects.toSatisfy(isNetworkError);
     });
-
-    expect(toast).toHaveBeenCalledWith(
-      expect.objectContaining({
-        description: 'Invalid game session. Please try starting a new game.',
-      }),
-    );
+    expect(toast).not.toHaveBeenCalled();
   });
 
   it('fails the send as a lost connection when the refresh endpoint fails transiently (#1113)', async () => {
@@ -144,7 +147,7 @@ describe('useSessionValidator', () => {
     expect(toast).not.toHaveBeenCalled();
   });
 
-  it('keeps the retry message when the session belongs to another campaign or character (#1113)', async () => {
+  it('fails the send when the session belongs to another campaign or character (#1113, #2320)', async () => {
     vi.mocked(userDataApi.getSession).mockResolvedValueOnce({
       campaign_id: 'campaign-2',
       character_id: 'character-1',
@@ -158,21 +161,9 @@ describe('useSessionValidator', () => {
       }),
     );
 
-    let isValid = true;
     await act(async () => {
-      isValid = await result.current();
+      await expect(result.current()).rejects.toSatisfy(isNetworkError);
     });
-
-    expect(isValid).toBe(false);
-    expect(toast).toHaveBeenCalledWith(
-      expect.objectContaining({
-        description: 'Unable to verify this game session. Please try again.',
-      }),
-    );
-    expect(toast).not.toHaveBeenCalledWith(
-      expect.objectContaining({
-        description: 'Invalid game session. Please try starting a new game.',
-      }),
-    );
+    expect(toast).not.toHaveBeenCalled();
   });
 });

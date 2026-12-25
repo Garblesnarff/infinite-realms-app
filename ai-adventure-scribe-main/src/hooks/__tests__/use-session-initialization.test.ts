@@ -21,6 +21,7 @@ vi.mock('@/services/user-data-api', () => ({
     listSessions: vi.fn(),
     createSession: vi.fn(),
     fetchSessionFallenState: vi.fn(),
+    fetchSessionCompletionState: vi.fn(),
   },
 }));
 
@@ -81,6 +82,7 @@ describe('useSessionInitialization', () => {
     vi.mocked(userDataApi.createSession).mockResolvedValue({});
     // #2517: nobody has fallen unless a test says so.
     vi.mocked(userDataApi.fetchSessionFallenState).mockResolvedValue(null);
+    vi.mocked(userDataApi.fetchSessionCompletionState).mockResolvedValue(null);
   });
 
   it('should set state to idle if campaignId or characterId is missing', () => {
@@ -194,26 +196,31 @@ describe('useSessionInitialization', () => {
     });
   });
 
-  it('should handle errors in session initialization', async () => {
-    // Source now catches userDataApi.listSessions() failures locally (see
-    // "Find recent sessions" in use-session-initialization.ts) and falls back to
-    // createGameSession() instead of surfacing them via the outer catch block. To reach
-    // the 'error' state we simulate both the lookup failing *and* the fallback session
-    // creation failing (createGameSession resolving falsy), which triggers
-    // handleSessionCreationFailure().
+  // #2320: a session created on a failed read closed the running story and its open fight.
+  it('creates no session when the list of sessions cannot be read', async () => {
     vi.mocked(userDataApi.listSessions).mockRejectedValueOnce(new Error('Critical DB Error'));
-    mockCreateGameSession.mockResolvedValueOnce(null);
 
     renderHook(() => useSessionInitialization(defaultProps));
 
-    await waitFor(() => {
-      expect(mockSetSessionState).toHaveBeenCalledWith('error');
-      expect(mockToast).toHaveBeenCalledWith(
-        expect.objectContaining({
-          variant: 'destructive',
-        }),
-      );
-    });
+    await waitFor(() => expect(mockSetSessionState).toHaveBeenCalledWith('error'));
+    expect(mockCreateGameSession).not.toHaveBeenCalled();
+    expect(userDataApi.createSession).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the hero has fallen', 'fetchSessionFallenState'],
+    ['the one-shot is finished', 'fetchSessionCompletionState'],
+  ] as const)('creates no session when it cannot be read if %s', async (_name, read) => {
+    vi.mocked(userDataApi.listSessions).mockResolvedValueOnce([
+      { id: 'completed-1', status: 'completed', session_number: 1 } as any,
+    ]);
+    vi.mocked(userDataApi[read]).mockRejectedValueOnce(new Error('502'));
+
+    renderHook(() => useSessionInitialization(defaultProps));
+
+    await waitFor(() => expect(mockSetSessionState).toHaveBeenCalledWith('error'));
+    expect(userDataApi.createSession).not.toHaveBeenCalled();
+    expect(mockCreateGameSession).not.toHaveBeenCalled();
   });
 
   it('should prevent concurrent initialization using refs', async () => {
