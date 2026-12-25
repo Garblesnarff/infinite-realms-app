@@ -142,6 +142,7 @@ export const TRUE_STORIES: readonly string[] = [
   'Lifeless, its eyes stare up at Goblin 2.',
   "Your spell disintegrates Goblin 2's shield.",
   'Your spell disintegrates Goblin 1 beside the Ogre.',
+  'Lifeless and pale, Goblin 1 floats past Goblin 2.',
 ];
 
 export const FALSE_KILLS: readonly string[] = [
@@ -266,5 +267,7 @@ export const FALSE_KILLS: readonly string[] = [
   'Lifeless, Goblin 2 slides down the wall.',
   'Dead, the Ogre crashes to the floor.',
   'Your spell disintegrates the Ogre.',
+  'Lifeless and pale, the Ogre floats away.',
+  'Slain and forgotten, Goblin 2 sinks into the mud.',
   'The green ray disintegrated Goblin 2.',
 ];

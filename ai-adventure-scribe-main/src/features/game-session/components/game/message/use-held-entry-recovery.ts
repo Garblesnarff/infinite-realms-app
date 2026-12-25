@@ -85,7 +85,7 @@ export function useHeldEntryRecovery({
     checkedSessionId.current = sessionId;
 
     // #2236: the same rule as the server's check, so an equip line does not hide the message.
-    const last = newestTurnRow([...messages].reverse());
+    const last = newestTurnRow([...messages].reverse()).row;
     if (!last || last.sender !== 'player' || !last.text) {
       return;
     }

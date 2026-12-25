@@ -308,10 +308,13 @@ export function detectCombatCheck(
       if (!kind) continue;
       if (OBJECT_VERBS.test(verb)) {
         const words = clause.slice(verb.length);
-        // "Knock down the goblin" is read as "knock the goblin down".
-        const object = words.replace(/^\s*(down|over|back|away|aside)\s+(.+)$/i, '$2 $1');
-        const named = matchCheckTarget(clause, actors);
         const isKnock = /^knock$/i.test(verb);
+        // "Knock down the goblin" is read as "knock the goblin down". "Trip over it" stays as it is:
+        // there the hero falls.
+        const object = isKnock
+          ? words.replace(/^\s*(down|over|back|away|aside)\s+(.+)$/i, '$2 $1')
+          : words.replace(/^\s*up\s+/i, '');
+        const named = matchCheckTarget(clause, actors);
         const placed = TO_THE_GROUND.test(object) || TO_ANOTHER_PLACE.test(object);
         // "I knock on the door", "I trip over the root", "I knock the goblin's sword away".
         if (/^\s*(?:the\s+)?[\w -]{1,60}['’]s\b/i.test(object)) continue;

@@ -479,7 +479,7 @@ export function victimsOf(
       clause.start === 0 &&
       next &&
       SUBJECTLESS.test(head) &&
-      /^,\s*(?:the\s+(?:\w+\s+)?)?$/i.test(sentence.slice(clause.end, next.start))
+      /^(?:and\s+\w+)?,\s*(?:the\s+(?:\w+\s+)?)?$/i.test(sentence.slice(clause.end, next.start))
     ) {
       const isThing = next.possessive && !BODY.test(sentence.slice(next.end));
       if (!next.isPlayer && !isThing) victims.add(next);
