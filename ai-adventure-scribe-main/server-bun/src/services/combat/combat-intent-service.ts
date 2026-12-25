@@ -184,6 +184,8 @@ export type CombatIntent =
       d20?: number;
       /** Both popup dice `[kept, dropped]` when it rolled two for advantage/disadvantage (#263). */
       d20Rolls?: [number, number];
+      /** Set by the area route only: where the area starts. The intent route has no such field. */
+      areaOrigin?: { x: number; y: number };
       expectedVersion: number;
     }
   | { type: 'dash' | 'dodge' | 'disengage'; actorId: string; expectedVersion: number }
@@ -1903,6 +1905,7 @@ export async function executeCombatIntent(
           d20: intent.d20,
           d20Rolls: intent.d20Rolls,
           metamagic: intent.metamagic,
+          areaOrigin: intent.areaOrigin,
           knockout:
             actor.participantType === 'player' &&
             origin === 'typed' &&

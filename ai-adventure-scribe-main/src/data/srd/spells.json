@@ -5435,6 +5435,7 @@
     "damage": "1d8",
     "ritual": false,
     "concentration": false,
+    "ignores_cover": true,
     "save_ability": "dex",
     "save_success": "none",
     "damage_type": "radiant",

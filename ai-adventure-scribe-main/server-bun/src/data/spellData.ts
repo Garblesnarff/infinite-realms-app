@@ -69,6 +69,8 @@ export interface Spell {
   healingTargets?: number;
   /** Creature types the spell does nothing to. */
   noEffectOn?: string[];
+  /** Sacred Flame: cover does not help the saving throw. */
+  ignoresCover?: boolean;
 }
 
 /** The damaging spells that a fight resolves. The list and its rule are in the shared file. */
@@ -219,6 +221,7 @@ export const allSpells: Spell[] = sourceSpells.map((spell) => ({
   healingByLevel: spell.healing_by_level,
   healingTargets: spell.healing_targets,
   noEffectOn: spell.no_effect_on,
+  ignoresCover: spell.ignores_cover,
 }));
 
 // Helper functions
@@ -284,11 +287,11 @@ export function resolveCatalogSpell(
 }
 
 /**
- * Two spell names are also ordinary words: "I attack the twig blight", "I inflict wounds on the wolf
- * with my sword" (#2271). They are the spell after "cast" or "use". When the hero has the spell, also
+ * Some spell names are also ordinary words: "I attack the twig blight", "I inflict wounds on the wolf
+ * with my sword", "I shatter its shield" (#2271). They are the spell after "cast" or "use". When the hero has the spell, also
  * after "with", "spell" or a level, or at the start: "Inflict Wounds against the wolf".
  */
-const NAMES_THAT_ARE_WORDS = new Set(['blight', 'inflict-wounds']);
+const NAMES_THAT_ARE_WORDS = new Set(['blight', 'inflict-wounds', 'shatter']);
 
 const wordsOf = (text: string): string =>
   ` ${text

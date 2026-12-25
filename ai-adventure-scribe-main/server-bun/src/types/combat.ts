@@ -774,6 +774,8 @@ export interface SpellAttackInput {
   d20Rolls?: [number, number];
   /** #1233: a known Metamagic option applied to this cast; the engine spends its points. */
   metamagic?: string;
+  /** Where an area spell starts on the board. The board chose its targets (#2271). */
+  areaOrigin?: { x: number; y: number };
 }
 
 /**

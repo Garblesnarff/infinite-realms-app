@@ -1,4 +1,11 @@
-import { checkLineOfSight, entityFootprint, getAoECells, getAoETargets } from './engine.js';
+import {
+  checkLineOfSight,
+  entityFootprint,
+  getAoECells,
+  getAoETargets,
+  getCover,
+  getDistance,
+} from './engine.js';
 
 import type { AoEParams, AoEShape, MapEntity, Point, TacticalMap } from './types.js';
 
@@ -26,7 +33,8 @@ function parametersForArea(
   sourceEntityId?: string,
 ): AoEParams {
   if (area.shape === 'sphere') return { radiusFeet: area.sizeFeet, sourceEntityId };
-  if (area.shape === 'cube') return { sizeFeet: area.sizeFeet, sourceEntityId };
+  if (area.shape === 'cube')
+    return { sizeFeet: area.sizeFeet, direction: direction ?? undefined, sourceEntityId };
   return {
     lengthFeet: area.sizeFeet,
     widthFeet: area.shape === 'line' ? 5 : undefined,
@@ -46,6 +54,21 @@ const probe = (id: string, { x, y }: Point): MapEntity => ({
   movementRemaining: 0,
 });
 
+/** Whether a straight line between two squares is unblocked. */
+export const isOpenLine = (map: TacticalMap, from: Point, to: Point): boolean =>
+  checkLineOfSight({ ...map, entities: [probe('from', from), probe('to', to)] }, 'from', 'to');
+
+/** How a creature stands to the origin of an area: its cover counts from there, not from the caster. */
+export function seenFromPoint(map: TacticalMap, origin: Point, target: MapEntity) {
+  const from = probe('area-origin', origin);
+  const seen = { ...map, entities: [...map.entities, from] };
+  return {
+    distanceFeet: getDistance(from, target),
+    hasLineOfSight: checkLineOfSight(seen, from.id, target.id),
+    cover: getCover(seen, from.id, target.id),
+  };
+}
+
 /**
  * Produce target IDs and display geometry from one engine calculation contract.
  *
@@ -58,18 +81,16 @@ export function calculateAoECast(
   area: SpellAreaOfEffect,
   origin: Point,
   direction: Point | null,
+  /** A burst at a distance hits its caster too, when the caster stands in it. */
+  hitsCaster = false,
 ) {
   const params = parametersForArea(area, direction, sourceEntityId);
   const cells = getAoECells(map, area.shape, origin, params).filter((cell) =>
-    checkLineOfSight(
-      { ...map, entities: [probe('origin', origin), probe('cell', cell)] },
-      'origin',
-      'cell',
-    ),
+    isOpenLine(map, origin, cell),
   );
   const inArea = getAoETargets(map, area.shape, origin, params).filter((target) => {
     const entity = map.entities.find((candidate) => candidate.id === target.id);
-    return target.id !== sourceEntityId && entity?.type !== 'object';
+    return (hitsCaster || target.id !== sourceEntityId) && entity?.type !== 'object';
   });
   const isReached = (id: string): boolean =>
     entityFootprint(map.entities.find((entity) => entity.id === id)!).some((square) =>

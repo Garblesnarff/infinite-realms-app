@@ -1,5 +1,5 @@
 /**
- * #2271: Inflict Wounds and Blight are also ordinary words. When the hero has the spell, a sentence
+ * #2271: Inflict Wounds, Blight and Shatter are also ordinary words. When the hero has the spell, a sentence
  * that names it keeps the model's cast; without the spell the words are a swing.
  */
 import { describe, expect, test } from 'bun:test';
@@ -90,5 +90,16 @@ describe('a spell whose name is an ordinary word (#2271)', () => {
     expect(
       accept('I attack the goblin and inflict wounds with my mace', {}, ['inflict-wounds']),
     ).toEqual([['attack', null]]);
+  });
+
+  test.each([
+    "I shatter the goblin's shield with my mace",
+    'I smash the goblin and shatter its bones',
+    'Shatter the goblin!',
+  ])('"%s" is a swing, also for a hero with Shatter', (words) => {
+    const swing = { ...cast(''), action_type: 'attack' as const, spell_id: null };
+    expect(accept(words, { combat_actions: [swing as never] }, ['shatter'])).toEqual([
+      ['attack', null],
+    ]);
   });
 });

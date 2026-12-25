@@ -19,6 +19,7 @@ import { logAttackResolution, participantSlug } from './attack-telemetry.js';
 import { appliesBlessDie } from './bless-rider.js';
 import { mookGroupAttackBonus } from './boss-moves.js';
 import {
+  coverBonusOf,
   resolveAttackRules,
   weaponAtDistance,
   type AttackRuleResolution,
@@ -342,6 +343,8 @@ interface Strike {
   isFirstAtTarget: boolean;
   darts: number;
 }
+
+const CREATURE_AREA_SPELL_ID = 'burning-hands';
 
 const castsAsBonusAction = (spell: Spell, metamagic?: string | null): boolean =>
   spell.castingTime.toLowerCase().includes('bonus action') || metamagic === 'quickened';
@@ -1673,7 +1676,7 @@ export class CombatAttackService {
     encounterId: string,
     input: Pick<
       SpellAttackInput,
-      'casterId' | 'targetIds' | 'spellId' | 'spellName' | 'slotLevel' | 'metamagic'
+      'casterId' | 'targetIds' | 'spellId' | 'spellName' | 'slotLevel' | 'metamagic' | 'areaOrigin'
     >,
     userId: string,
   ) {
@@ -1793,10 +1796,34 @@ export class CombatAttackService {
       }
     }
     const tacticalMap = await loadActiveTacticalMap(casterData.participant.encounter.sessionId);
+    // A stat block here does not say which spells a creature has, so the DM could give any goblin a
+    // Fireball. Creatures keep the one area spell they had before #2271.
+    if (
+      spell.areaOfEffect &&
+      !casterData.participant.characterId &&
+      spell.id !== CREATURE_AREA_SPELL_ID
+    ) {
+      throw new BusinessLogicError(
+        `Spell refused: ${casterData.participant.name ?? 'the creature'} does not have ${spell.name} — choose one of its own attacks`,
+        { reason: 'spell_not_known', spell: spell.name },
+      );
+    }
+    // On a board the area route picks who stands in the area. A list of names would skip that (#2271).
+    if (
+      spell.areaOfEffect &&
+      tacticalMap &&
+      !input.areaOrigin &&
+      casterData.participant.characterId
+    ) {
+      throw new BusinessLogicError(
+        `Spell refused: ${spell.name} takes an area, so aim it on the board — cast it again and say where`,
+        { reason: 'spell_needs_area', spell: spell.name },
+      );
+    }
     const statedReach = spellReachFeet(spell);
     const spellRange =
       input.metamagic === 'distant' ? distantReachFeet(spell.range, statedReach) : statedReach;
-    const distancesFeet: number[] = [];
+    const distanceByTarget = new Map<string, number>();
     const casterConditions = await getActiveConditionNames(casterId);
     const spellRules = new Map<string, ReturnType<typeof resolveAttackRules>>();
     // #1651: a hidden caster's attack spell gets the unseen-attacker advantage; a save-only spell
@@ -1830,14 +1857,17 @@ export class CombatAttackService {
       const from = tacticalMap?.entities.find((entity) => entity.id === casterId);
       const to = tacticalMap?.entities.find((entity) => entity.id === targetId);
       const geometry =
-        tacticalMap && from && to
-          ? {
-              distanceFeet: getDistance(from, to),
-              hasLineOfSight: checkLineOfSight(tacticalMap, casterId, targetId),
-              cover: getCover(tacticalMap, casterId, targetId),
-            }
-          : undefined;
-      if (geometry) distancesFeet.push(geometry.distanceFeet);
+        tacticalMap && to && input.areaOrigin
+          ? // Lazy: unit tests mock the board's engine with the three functions above.
+            (await import('../../tactical/aoe.js')).seenFromPoint(tacticalMap, input.areaOrigin, to)
+          : tacticalMap && from && to
+            ? {
+                distanceFeet: getDistance(from, to),
+                hasLineOfSight: checkLineOfSight(tacticalMap, casterId, targetId),
+                cover: getCover(tacticalMap, casterId, targetId),
+              }
+            : undefined;
+      if (geometry) distanceByTarget.set(targetId, geometry.distanceFeet);
       if (spell.attackType) {
         nextAttackByTarget.set(
           targetId,
@@ -1954,7 +1984,8 @@ export class CombatAttackService {
       casterHidden,
       statedReach,
       spellRange,
-      distancesFeet,
+      distancesFeet: [...distanceByTarget.values()],
+      distanceByTarget,
     };
   }
 
@@ -2798,6 +2829,12 @@ export class CombatAttackService {
               };
           // #902: the saving creature adds Bless's 1d4 when a live Bless covers it.
           const saveBlessDie = await this.blessDieFor(targetParticipant);
+          const cover = seatedAcByTarget.get(targetId)?.cover;
+          const coverBonus = ability === 'dex' && !spell.ignoresCover ? coverBonusOf(cover) : 0;
+          const saveWords = [
+            save.words,
+            coverBonus ? `${cover === 1 ? 'half' : 'three-quarters'} cover +${coverBonus}` : null,
+          ].filter(Boolean);
           const saveRoll =
             (await rollCombatSavingThrow(
               encounterId,
@@ -2807,6 +2844,7 @@ export class CombatAttackService {
               save.advantage,
             )) +
             save.bonus +
+            coverBonus +
             saveBlessDie;
           const savedSuccessfully = saveRoll >= saveDC;
 
@@ -2898,7 +2936,7 @@ export class CombatAttackService {
                 saveAbility: namedAbility,
                 saveRoll,
                 ...(saveBlessDie > 0 ? { blessDie: saveBlessDie } : {}),
-                ...(save.words ? { saveFeatures: save.words } : {}),
+                ...(saveWords.length ? { saveFeatures: saveWords.join(', ') } : {}),
                 saveDC,
                 saved: savedSuccessfully,
               };
@@ -3031,6 +3069,28 @@ export class CombatAttackService {
         if (fresh) allParticipantDataMap.set(targetId, fresh);
       };
 
+      /** Thunderwave's push, after every save is rolled. The farthest go first, so they make room. */
+      const pushFailedTargets = async (landed: AttackResult[]): Promise<void> => {
+        const distanceOf = (id: string): number => prepared.distanceByTarget.get(id) ?? 0;
+        const pushed = landed
+          .map((result, index) => ({ result, targetId: targetIds[index] }))
+          .filter(({ result }) => result.saved === false && !result.targetIsDead)
+          .sort((left, right) => distanceOf(right.targetId) - distanceOf(left.targetId));
+        const { pushOnBoard } = await import('./push-on-board.js');
+        for (const { result, targetId } of pushed) {
+          const name = allParticipantDataMap.get(targetId)?.participant.name ?? 'The target';
+          const feet = await pushOnBoard(
+            casterData.participant.encounter.sessionId,
+            casterId,
+            targetId,
+            spell.forcedMove!.distanceFeet,
+          );
+          result.spellNote = feet
+            ? `${name} is pushed ${feet} feet away.`
+            : `${name} does not move: the space behind is blocked.`;
+        }
+      };
+
       const resolutionResults = spell.attackType
         ? await resolveAttackRolls()
         : spell.strikesByLevel
@@ -3043,6 +3103,7 @@ export class CombatAttackService {
       resolutionResults.forEach((res) => {
         if (res) results.push(res);
       });
+      if (spell.forcedMove) await pushFailedTargets(results);
       if (metamagic?.option === 'empowered' && empoweredDice.rerolled > 0) {
         // The damage is already dealt, so a spend that fails here is a race and only gets logged.
         const spentPoints = await spendPoints(metamagic);
