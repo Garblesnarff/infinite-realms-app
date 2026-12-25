@@ -1407,15 +1407,18 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         }
         result = stripUntargetedInitiativeRollRequests(result, declaredAttack);
         const factSessionId = sessionId ?? combatEntry?.sessionId;
-        // #2271: "I heal Bram" names no spell, so the hero's own healing spells are read for it.
-        let heldHealingSpells: string[] = [];
-        if (dmReply?.inCombat && factSessionId && /\bheal/i.test(playerInput ?? '')) {
+        // #2271: "I heal Bram" names no spell, and "blight" is also a word, so the fight spells on
+        // the hero's sheet are read for them.
+        let heldSpells: string[] = [];
+        const needsSheet =
+          /\bheal/i.test(playerInput ?? '') ||
+          /\b(?:blight|inflict wounds)\b/i.test(`${playerInput ?? ''} ${result.text ?? ''}`);
+        if (dmReply?.inCombat && factSessionId && needsSheet) {
           try {
-            const { heldHealingSpells: load } =
-              await import('../../services/dm/held-healing-spells.js');
-            heldHealingSpells = await load(factSessionId, userId);
+            const { heldFightSpells } = await import('../../services/dm/held-fight-spells.js');
+            heldSpells = await heldFightSpells(factSessionId, userId);
           } catch (error) {
-            logger.warn({ msg: 'DM_HELD_HEALING_SPELLS_FAILED', sessionId: factSessionId, error });
+            logger.warn({ msg: 'DM_HELD_SPELLS_FAILED', sessionId: factSessionId, error });
           }
         }
         result = await enforceCombatTransitionContract({
@@ -1429,7 +1432,7 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           responseSchema,
           responseSchemaPhase,
           playerInput,
-          heldHealingSpells,
+          heldSpells,
           // #2563: a scene end deferred at generation time writes the refusal fact the
           // end route writes on a 409, so the DM's next read knows the fight is not over.
           // Loaded lazily: the tactical-action graph reaches the db client, and this

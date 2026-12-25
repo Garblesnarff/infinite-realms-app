@@ -13,6 +13,12 @@ import type { AttackRollInput } from '../../types/combat.js';
 import { CombatHPService } from '../combat-hp-service.js';
 import { CombatInitiativeService } from '../combat-initiative-service.js';
 
+vi.mock('../combat/next-attack-store.js', () => ({
+  NEXT_ATTACK_KEY: 'nextAttackMarks',
+  readNextAttackMarks: async () => ({ advantage: null, disadvantage: null }),
+  markNextAttack: async () => {},
+  clearNextAttackMarks: async () => {},
+}));
 vi.mock('../combat/combat-turn-flags.js', async (importOriginal) => ({
   ...((await importOriginal()) as object),
   isReckless: vi.fn(async () => false),

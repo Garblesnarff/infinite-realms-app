@@ -113,4 +113,17 @@ describe('isPlayerMessageNewest page edge (#2057)', () => {
     // The same rows with a player id that is not there also answer false.
     expect((await run(rows, 'player-0')).answer).toBe(false);
   });
+
+  it.each<[string, SessionMessageRow['context'], boolean]>([
+    ['an equip of the same turn', { kind: 'weapon_equip', weaponName: 'Dagger' }, true],
+    ['no context', null, true],
+    ['the seating line of a fight', { kind: 'combat_seating' }, false],
+    ['the row of a combatant', { combatEncounterId: 'e', actionId: 'a' }, false],
+  ])('#2236 a system row behind the player: %s', async (_name, context, expected) => {
+    const rows = [dm(0), player(1), { id: 'line', speaker_type: 'system', context }, errorRow(2)];
+    expect((await run(rows, 'player-1')).answer).toBe(expected);
+    // A line behind a DM reply does not open the message before the reply again.
+    const answered = [player(1), dm(2), { id: 'line', speaker_type: 'system', context }];
+    expect((await run(answered, 'player-1')).answer).toBe(false);
+  });
 });

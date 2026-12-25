@@ -135,7 +135,7 @@ export interface CombatEngineResult {
   /** "beam 2 of 3", or "2 darts" when several creatures share them. */
   strikeLabel?: string;
   /** Beams that had no target left. */
-  strikeNote?: string;
+  spellNote?: string;
   weaponResolution?: {
     requested?: string | null;
     resolved?: string;

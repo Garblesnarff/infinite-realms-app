@@ -40,10 +40,10 @@ export function acceptWhateverWasEmitted(
   prompt: string,
   combatActive: boolean,
   playerInput?: string,
-  heldHealingSpells: readonly string[] = [],
+  heldSpells: readonly string[] = [],
 ): AcceptedResponse {
   const grounded = combatActive
-    ? groundPlayerDeclaredAction(parsed, prompt, playerInput, heldHealingSpells)
+    ? groundPlayerDeclaredAction(parsed, prompt, playerInput, heldSpells)
     : null;
   if (grounded)
     return {
@@ -53,9 +53,15 @@ export function acceptWhateverWasEmitted(
       rewritten: true,
       awaitingTarget: grounded.awaitingTarget,
     };
-  const translation = translateLegacyAttackRolls(parsed, prompt, combatActive);
+  const translation = translateLegacyAttackRolls(parsed, prompt, combatActive, heldSpells);
   const translated = translation?.response ?? parsed;
-  const inference = inferProseAttackIntent(translated, prompt, combatActive, playerInput);
+  const inference = inferProseAttackIntent(
+    translated,
+    prompt,
+    combatActive,
+    playerInput,
+    heldSpells,
+  );
   return {
     response: inference ? applyProseAttackIntent(translated, inference) : translated,
     translation,

@@ -806,6 +806,8 @@ export function detectUntargetedAttackSpell(playerInput: string): UntargetedAtta
     const spell = getSpellByName(stripTrailingPunctuation(match[1]));
     if (!spell?.damage || !isPlayerCombatSpell(spell)) continue;
     const target = match[2];
+    // Produce Flame with no target is a light in the hand, not an attack (#2271).
+    if (!target && /^self\b/i.test(spell.range.trim()) && !spell.areaOfEffect) continue;
     const pronoun = target ? actorWords(target)[0] : undefined;
     if (target && !PRONOUN_TARGETS.has(pronoun ?? '')) continue;
     return { id: spell.id, name: spell.name, ...(pronoun ? { pronoun } : {}) };

@@ -754,7 +754,7 @@ export interface AttackResult {
   /** The strike's place in the cast, from 1. A result that holds several has none. */
   strikeIndex?: number;
   /** Beams that had no target left: "1 beam not used: no named target is left." */
-  strikeNote?: string;
+  spellNote?: string;
 }
 
 /**

@@ -18,6 +18,12 @@ vi.mock('../combat/spell-turn-store.js', () => ({
   readSpellsThisTurn: async () => ({ bonusAction: false, action: false }),
   markSpellThisTurn: async () => {},
 }));
+vi.mock('../combat/next-attack-store.js', () => ({
+  NEXT_ATTACK_KEY: 'nextAttackMarks',
+  readNextAttackMarks: async () => ({ advantage: null, disadvantage: null }),
+  markNextAttack: async () => {},
+  clearNextAttackMarks: async () => {},
+}));
 vi.mock('../combat/combat-turn-flags.js', () => ({
   markHiddenAttacker: vi.fn(async () => {}),
   isHiddenAttacker: vi.fn(async () => false),

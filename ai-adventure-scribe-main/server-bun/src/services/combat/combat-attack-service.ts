@@ -17,6 +17,7 @@
 
 import { logAttackResolution, participantSlug } from './attack-telemetry.js';
 import { appliesBlessDie } from './bless-rider.js';
+import { isBlurred } from './blur-rule.js';
 import { mookGroupAttackBonus } from './boss-moves.js';
 import {
   resolveAttackRules,
@@ -71,6 +72,7 @@ import {
 import {
   healingObstacle,
   healingRefusal,
+  isOfType,
   missingHitPoints,
   lifeClericLevel,
   rollHealingSpell,
@@ -84,6 +86,11 @@ import {
   metamagicLine,
   metamagicRefusal,
 } from './metamagic-cast.js';
+import {
+  clearNextAttackMarks,
+  readNextAttackMarks,
+  type NextAttackMarks,
+} from './next-attack-store.js';
 import { markPlayerDamageProvocation } from './npc-provocation.js';
 import { resolveParticipantArmorClass } from './participant-armor-class.js';
 import { recklessAttackRefusal } from './reckless-attack-rules.js';
@@ -107,6 +114,7 @@ import {
   sneakAttackWeaponQualifies,
   splitResistedSneakTotal,
 } from './sneak-attack-rider.js';
+import { applySpellRider } from './spell-rider.js';
 import {
   isDown,
   joinStrikes,
@@ -165,6 +173,7 @@ import type { ConcentrationCheckResult } from './concentration-service.js';
 import type { WeaponAttack, CreatureStats } from '../../../../db/schema/index';
 import type { DamageRoll } from '../../../../shared/damage-parts';
 import type { Spell } from '../../data/spellData.js';
+import type { TacticalMap } from '../../tactical/types.js';
 import type {
   AttackRollInput,
   AttackResult,
@@ -296,15 +305,20 @@ function parseSpellDamageNotation(value: string): SpellDamageProfile | null {
   return { damageDice: `${count}d${sides}`, damageBonus: modifier };
 }
 
-/** The rules of a later beam: the first one spent a hidden caster's position. */
-function withoutHiddenAdvantage(rules: AttackRuleResolution): AttackRuleResolution {
-  if (!rules.advantageSources.includes('hidden')) return rules;
-  const advantageSources = rules.advantageSources.filter((source) => source !== 'hidden');
+/** The rules of a later beam, without the sources that count for one attack roll only. */
+function withoutSpentSources(
+  rules: AttackRuleResolution,
+  spent: ReadonlyArray<string | null>,
+): AttackRuleResolution {
+  const stays = (source: string): boolean => !spent.includes(source);
+  const advantageSources = rules.advantageSources.filter(stays);
+  const disadvantageSources = rules.disadvantageSources.filter(stays);
   const isHelped = advantageSources.length > 0;
-  const isHindered = rules.disadvantageSources.length > 0;
+  const isHindered = disadvantageSources.length > 0;
   return {
     ...rules,
     advantageSources,
+    disadvantageSources,
     advantage: isHelped && !isHindered,
     disadvantage: isHindered && !isHelped,
   };
@@ -314,6 +328,19 @@ function withoutHiddenAdvantage(rules: AttackRuleResolution): AttackRuleResoluti
 function damageOfDarts(dart: SpellDamageProfile, darts: number): SpellDamageProfile {
   const [count, sides] = dart.damageDice.split('d').map(Number);
   return { damageDice: `${count * darts}d${sides}`, damageBonus: dart.damageBonus * darts };
+}
+
+/** The farthest distance between two of these creatures on the board, in feet. */
+function spreadOf(map: TacticalMap, ids: readonly string[]): number {
+  const seated = map.entities.filter((entity) => ids.includes(entity.id));
+  return Math.max(0, ...seated.flatMap((from) => seated.map((to) => getDistance(from, to))));
+}
+
+/** One roll of a spell at one target. */
+interface Strike {
+  isFirst: boolean;
+  isFirstAtTarget: boolean;
+  darts: number;
 }
 
 const castsAsBonusAction = (spell: Spell, metamagic?: string | null): boolean =>
@@ -329,7 +356,9 @@ function spellReachFeet(spell: {
   range: string;
   attackType?: string;
   areaOfEffect?: { sizeFeet: number };
+  attackRangeFeet?: number;
 }): number {
+  if (spell.attackRangeFeet) return spell.attackRangeFeet;
   const stated = spell.range.match(/\d+/)?.[0];
   if (/^self\b/i.test(spell.range.trim()) && spell.areaOfEffect)
     return Math.max(Number(stated ?? 0), spell.areaOfEffect.sizeFeet);
@@ -782,6 +811,8 @@ export class CombatAttackService {
       attackerReckless,
       targetReckless,
       championLevel,
+      nextAttack,
+      targetBlurred,
     ] = await Promise.all([
       getEquippedWeaponProfile(attackerData.participant, weaponId),
       getParticipantAbilityProfile(attackerData.participant),
@@ -800,6 +831,8 @@ export class CombatAttackService {
             subclassLevelOf(attackerCharacterId, 'Fighter', 'Champion'),
           )
         : 0,
+      readNextAttackMarks(encounterId, attackerId, targetId),
+      isBlurred(targetData.participant),
     ]);
     // #1638: Rage's damage follows the attacker's Barbarian level (+2, +3 at 9, +4 at 16; #1654).
     const ragingDamageBonus =
@@ -833,6 +866,8 @@ export class CombatAttackService {
       requestedAdvantage: advantage,
       requestedDisadvantage: disadvantage,
       targetDodging: targetParticipant.isDodging,
+      targetBlurred,
+      nextAttack,
       attackerHidden,
       attackerReckless: attackerReckless || input.reckless === true,
       targetReckless,
@@ -884,6 +919,7 @@ export class CombatAttackService {
       targetConditions,
       tacticalMap,
       rules,
+      nextAttack,
       mookGroupBonus,
       attackRound,
       fightingStyles: attackerProfile.fightingStyles,
@@ -1003,6 +1039,7 @@ export class CombatAttackService {
       targetConditions,
       tacticalMap,
       rules,
+      nextAttack,
       mookGroupBonus,
       attackRound,
       fightingStyles,
@@ -1108,6 +1145,10 @@ export class CombatAttackService {
       // #1637: the attack spends a Hide's advantage, hit or miss, once it is actually resolving.
       if (rules.advantageSources.includes('hidden')) {
         await clearHiddenAttacker(encounterId, attackerId);
+      }
+      // #2271: the attack is the one that Guiding Bolt or Vicious Mockery waited for.
+      if (nextAttack.advantage || nextAttack.disadvantage) {
+        await clearNextAttackMarks(encounterId, attackerId, targetId);
       }
       // #1654: a raging Barbarian who attacks a hostile creature keeps Rage through the next turn start.
       if (attackerRaging && targetParticipant.participantType !== 'player') {
@@ -1755,6 +1796,7 @@ export class CombatAttackService {
     // gets none. Either kind of spell clears the mark when it is committed (hit or miss).
     const casterHidden =
       spell.attackType || spell.saveAbility ? await isHiddenAttacker(encounterId, casterId) : false;
+    const nextAttackByTarget = new Map<string, NextAttackMarks>();
     const seatedAcByTarget = new Map<
       string,
       { seated: number; effective: number; cover: 0 | 1 | 2 | 3 | null }
@@ -1789,6 +1831,12 @@ export class CombatAttackService {
             }
           : undefined;
       if (geometry) distancesFeet.push(geometry.distanceFeet);
+      if (spell.attackType) {
+        nextAttackByTarget.set(
+          targetId,
+          await readNextAttackMarks(encounterId, casterId, targetId),
+        );
+      }
       const rules = resolveAttackRules({
         strength: casterProfile.scores.str ?? 10,
         dexterity: casterProfile.scores.dex ?? 10,
@@ -1808,6 +1856,8 @@ export class CombatAttackService {
         geometry,
         attackerConditions: casterConditions,
         targetConditions,
+        targetBlurred: Boolean(spell.attackType) && (await isBlurred(targetData.participant)),
+        nextAttack: nextAttackByTarget.get(targetId),
         attackerHidden: Boolean(spell.attackType) && casterHidden,
         targetReckless:
           Boolean(spell.attackType) &&
@@ -1857,8 +1907,23 @@ export class CombatAttackService {
     const spellAbility = this.spellcastingAbility(casterProfile.className);
     const spellModifier = this.abilityModifier(casterProfile.scores[spellAbility]);
     const spellAttackBonus = spellModifier + proficiencyBonus(casterProfile.level);
+    const immune = effectiveTargetIds
+      .map((id) => allParticipantDataMap.get(id)?.participant)
+      .find((target) => spell.damage && isOfType(target?.creatureType, spell.noEffectOn));
+    if (immune) {
+      throw new BusinessLogicError(
+        `Spell refused: ${spell.name}: it does nothing to ${immune.name ?? 'the target'}, which is undead or a construct`,
+        { reason: 'spell_no_effect', spell: spell.name },
+      );
+    }
     const strikeCount = spellStrikeCount(spell, slotLevel, casterProfile.level);
-    const wrongTargets = strikeTargetsRefusal(spell, strikeCount, targetIds, casterId);
+    const wrongTargets = strikeTargetsRefusal(
+      spell,
+      strikeCount,
+      targetIds,
+      casterId,
+      tacticalMap ? spreadOf(tacticalMap, targetIds) : null,
+    );
     if (wrongTargets) {
       throw new BusinessLogicError(`Spell refused: ${spell.name}: ${wrongTargets.why}`, {
         reason: wrongTargets.reason,
@@ -1867,6 +1932,7 @@ export class CombatAttackService {
     }
     return {
       strikeCount,
+      nextAttackByTarget,
       spell,
       slotLevel,
       targetIds: effectiveTargetIds,
@@ -2048,6 +2114,7 @@ export class CombatAttackService {
       slotLevel,
       casterHidden,
       strikeCount,
+      nextAttackByTarget,
     } = prepared;
     if (spell.id === 'mage-armor') {
       const targetCharacterId = allParticipantDataMap.get(targetIds[0] ?? '')?.participant
@@ -2211,9 +2278,9 @@ export class CombatAttackService {
         adjustDamageDice: (faces: number[], sides: number): number[] =>
           (sharedDice ??= empowered.adjustDamageDice?.(faces, sides) ?? faces),
       };
-      const resolveOnTarget = async (
+      const rollOnTarget = async (
         targetId: string,
-        strike: { isFirst: boolean; darts: number } = { isFirst: true, darts: strikeCount },
+        strike: Strike = { isFirst: true, isFirstAtTarget: true, darts: strikeCount },
       ) => {
         const targetData = allParticipantDataMap.get(targetId);
         if (!targetData) {
@@ -2496,9 +2563,18 @@ export class CombatAttackService {
         } else if (spell.attackType) {
           // Spell attack roll
           const seenRules = spellRules.get(targetId);
-          // The first beam gives a hidden caster's position away (#1651).
+          const marks = nextAttackByTarget.get(targetId);
+          // The first beam gives a hidden caster's position away (#1651), and one attack roll uses
+          // up what Guiding Bolt or Vicious Mockery left (#2271).
           const attackRules =
-            strike.isFirst || !seenRules ? seenRules : withoutHiddenAdvantage(seenRules);
+            seenRules &&
+            withoutSpentSources(seenRules, [
+              ...(strike.isFirst ? [] : ['hidden', marks?.disadvantage ?? null]),
+              ...(strike.isFirstAtTarget ? [] : [marks?.advantage ?? null]),
+            ]);
+          if (marks?.advantage || marks?.disadvantage) {
+            await clearNextAttackMarks(encounterId, casterId, targetId);
+          }
           // The player's die is the first beam's. The engine rolls the others.
           // Both dice when two were rolled, so the log can show them (#263 CB-028).
           // A player-supplied die without its pair is the single kept face from the popup.
@@ -2688,6 +2764,7 @@ export class CombatAttackService {
           }
         } else if (spell.saveAbility) {
           // Saving throw spell
+          const isWeak = isOfType(targetParticipant.creatureType, spell.weakTypes);
           const ability = spell.saveAbility.toLowerCase();
           const namedAbility = (
             {
@@ -2716,7 +2793,7 @@ export class CombatAttackService {
               encounterId,
               targetId,
               ability,
-              targetId === heightenedTargetId,
+              targetId === heightenedTargetId || isWeak,
               save.advantage,
             )) +
             save.bonus +
@@ -2729,7 +2806,11 @@ export class CombatAttackService {
             const damageCalc = calculateDamage({
               ...damageProfile,
               // A save that leaves no damage leaves nothing to roll again, and no point to pay.
-              ...(savedSuccessfully && !halfOnSave ? {} : oneDamageRoll),
+              ...(isWeak
+                ? { adjustDamageDice: (faces: number[], sides: number) => faces.map(() => sides) }
+                : savedSuccessfully && !halfOnSave
+                  ? {}
+                  : oneDamageRoll),
               damageType,
               isCritical: false, // Spells with saves don't crit
               resistances: defenses.resistances,
@@ -2856,13 +2937,34 @@ export class CombatAttackService {
         });
       };
 
+      /** The dice of the spell, and then what the spell does beside its damage (#2271). */
+      const resolveOnTarget = async (targetId: string, strike?: Strike) => {
+        const result = await rollOnTarget(targetId, strike);
+        if (!result || !spell.rider) return result;
+        const spellNote = await applySpellRider({
+          spell,
+          result,
+          encounterId,
+          casterId,
+          casterName: casterData.participant.name ?? 'The caster',
+          targetId,
+          targetName: allParticipantDataMap.get(targetId)?.participant.name ?? 'The target',
+          userId,
+        });
+        return spellNote ? { ...result, spellNote } : result;
+      };
+
       /** Magic Missile: the darts strike together, so each target takes its share in one roll. */
       const resolveDarts = async (): Promise<AttackResult[]> => {
         const dartTargetIds = [...new Set(targetIds)];
         const shares = strikeShares(strikeCount, dartTargetIds.length);
         const joined: AttackResult[] = [];
         for (const [index, targetId] of dartTargetIds.entries()) {
-          const result = await resolveOnTarget(targetId, { isFirst: true, darts: shares[index] });
+          const result = await resolveOnTarget(targetId, {
+            isFirst: true,
+            isFirstAtTarget: true,
+            darts: shares[index],
+          });
           if (!result) continue;
           joined.push(
             dartTargetIds.length > 1
@@ -2885,12 +2987,20 @@ export class CombatAttackService {
           const targetId = [plannedId, ...planned.slice(index), ...planned].find(stands);
           if (!targetId) {
             const last = [...strikes.values()].flat().find((each) => each.strikeIndex === index);
-            if (last) last.strikeNote = unusedStrikesNote(spell, strikeCount - index);
+            if (last) {
+              last.spellNote = [last.spellNote, unusedStrikesNote(spell, strikeCount - index)]
+                .filter(Boolean)
+                .join(' ');
+            }
             break;
           }
           const own = strikes.get(targetId)!;
           if (own.length) await refreshTarget(targetId);
-          const result = await resolveOnTarget(targetId, { isFirst: index === 0, darts: 1 });
+          const result = await resolveOnTarget(targetId, {
+            isFirst: index === 0,
+            isFirstAtTarget: own.length === 0,
+            darts: 1,
+          });
           if (!result) continue;
           own.push(
             strikeCount > 1
@@ -2915,7 +3025,11 @@ export class CombatAttackService {
         ? await resolveAttackRolls()
         : spell.strikesByLevel
           ? await resolveDarts()
-          : await Promise.all(targetIds.map((targetId) => resolveOnTarget(targetId)));
+          : await Promise.all(
+              (spell.damage ? [...new Set(targetIds)] : targetIds).map((targetId) =>
+                resolveOnTarget(targetId),
+              ),
+            );
       resolutionResults.forEach((res) => {
         if (res) results.push(res);
       });
@@ -2988,9 +3102,10 @@ export class CombatAttackService {
     }
     // #709: a successfully cast concentration spell starts concentration (2014).
     // Hex tracks one cursed creature, while Bless tracks its recipients.
+    // Vampiric Touch has no second touch in a fight yet, so it holds no concentration (#2271).
     await maybeStartConcentrationOnCast(
       resolution,
-      spell,
+      spell.rider === 'drain-half' ? { ...spell, concentration: false } : spell,
       casterData.participant.characterId,
       isPlayerCombatBuffSpell(spell) ? targetIds : (targetIds[0] ?? null),
     );
