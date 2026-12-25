@@ -20,8 +20,8 @@ import {
   type BossMoveHero,
 } from './boss-moves.js';
 import { rollCombatSavingThrow } from './combat-saving-throw.js';
-import { getActiveConditionNames, getParticipantAbilityProfile } from './data-access.js';
-import { heroSaveFeatures } from './hero-save-features.js';
+import { getActiveConditionNames } from './data-access.js';
+import { heroSave } from './hero-save.js';
 import { writeEngineLineRow, type NpcEngineRow } from './npc-engine-row.js';
 import { db } from '../../../../db/client';
 import {
@@ -72,6 +72,15 @@ const attackOf = (participant: Row['participant']): MonsterAttack | undefined =>
   return profile?.attacks?.[0];
 };
 
+/**
+ * "(DEX save 12 + 7 = 19; +3 Aura of Protection)": the whole sum of the hero's save. No DC: this line
+ * has no card, so the surfaces that hide target numbers would show it.
+ */
+function saveWords(save: { ability: string; roll: number; bonus: number; words?: string }): string {
+  const sum = `${save.roll} ${save.bonus < 0 ? '-' : '+'} ${Math.abs(save.bonus)}`;
+  return `(${save.ability.toUpperCase()} save ${sum} = ${save.roll + save.bonus}${save.words ? `; ${save.words}` : ''})`;
+}
+
 /** One Boss Move against the hero. Returns the combat-log line for it. */
 async function fireMove(params: {
   encounterId: string;
@@ -107,21 +116,19 @@ async function fireMove(params: {
 
   // Save effects: the DC is 8 + the boss's attack bonus (house rule for Boss Moves).
   const dc = 8 + (attack?.attackBonus ?? 0);
-  const profile = await getParticipantAbilityProfile(hero.participant);
-  const features = await heroSaveFeatures(encounterId, hero.participant.id, effect.ability);
-  const bonus = (profile.saveBonuses?.[effect.ability] ?? 0) + features.bonus;
-  const why = features.words ? ` (${features.words})` : '';
+  const { characterId } = hero.participant;
+  const save: { bonus: number; advantage: boolean; words?: string } = characterId
+    ? await heroSave(characterId, effect.ability, {
+        encounterId,
+        participantId: hero.participant.id,
+      })
+    : { bonus: 0, advantage: false };
   const rollSave = (): Promise<number> =>
-    rollCombatSavingThrow(
-      encounterId,
-      hero.participant.id,
-      effect.ability,
-      false,
-      features.advantage,
-    );
+    rollCombatSavingThrow(encounterId, hero.participant.id, effect.ability, false, save.advantage);
   const first = await rollSave();
   const roll = defyArmed ? await rollSave() : first;
-  const saved = roll + bonus >= dc;
+  const saved = roll + save.bonus >= dc;
+  const why = saveWords({ ...save, ability: effect.ability, roll });
 
   if (effect.kind === 'burst') {
     if (!attack) return { line: `${header} — no attack to base damage on`, defySpent: false };
@@ -146,7 +153,7 @@ async function fireMove(params: {
     }
     const outcome = saved ? `saves, takes ${amount}` : `fails, takes ${amount}`;
     return {
-      line: `${header} — ${hero.participant.name} ${outcome} ${attackDamage.damageType}${why}`,
+      line: `${header} — ${hero.participant.name} ${outcome} ${attackDamage.damageType} ${why}`,
       defySpent: defyArmed,
     };
   }
@@ -174,7 +181,7 @@ async function fireMove(params: {
     }
   }
   return {
-    line: `${header} — ${hero.participant.name} ${saved ? 'resists' : 'is frightened'}${why}`,
+    line: `${header} — ${hero.participant.name} ${saved ? 'resists' : 'is frightened'} ${why}`,
     defySpent: defyArmed,
   };
 }

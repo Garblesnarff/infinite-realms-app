@@ -9,6 +9,7 @@ import {
   jackOfAllTradesBonus,
 } from '../../../../shared/class-roll-features';
 import { proficiencyBonus } from '../../../../shared/proficiency-bonus';
+import { isSaveProficient } from '../../../../shared/save-bonus';
 import { ValidationError } from '../../lib/errors.js';
 import {
   canonicalProficiencyKey,
@@ -166,8 +167,9 @@ export function calculateCompanionRollModifier(
   } else {
     ability = resolveAbility(name);
     if (kind === 'save') {
-      proficient = hasProficiency(
+      proficient = isSaveProficient(
         parseProficiencyList(character.savingThrowProficiencies),
+        character.class,
         ability,
       );
       effectiveProficiency = proficient ? proficiencyBonus : 0;

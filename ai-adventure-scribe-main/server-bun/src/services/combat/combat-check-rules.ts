@@ -22,6 +22,7 @@
 import { abilityModifier } from './combat-rules.js';
 import {
   combatCheckModifierDetail,
+  combatCheckModifierFor,
   type CombatCheckModifier,
 } from '../../../../shared/combat-check-modifier.js';
 
@@ -207,16 +208,6 @@ export interface ResolvedCombatCheck {
   line: string;
 }
 
-/** "Athletics 9" — how the target's contest die is named in the engine line. */
-function contestLabel(targetProfile: CheckActorProfile, d20: number, modifier: number): string {
-  const athletics = abilityModifier(scoreOf(targetProfile, 'str'));
-  const acrobatics = abilityModifier(scoreOf(targetProfile, 'dex'));
-  // The target chooses (SRD: " Athletics or Acrobatics check"), so the higher one is the one
-  // it picks; that is the number the engine reports.
-  const skill = acrobatics > athletics ? 'Acrobatics' : 'Athletics';
-  return `${skill} ${d20 + modifier}`;
-}
-
 /**
  * Resolve a check that the target answers with a contest die (shove, grapple).
  *
@@ -244,15 +235,14 @@ export function resolveContestedCheck(params: {
     ? Math.max(actorFirstDie, params.roll())
     : actorFirstDie;
   const targetProfile = params.targetProfile;
-  // The target picks the higher of Athletics and Acrobatics (SRD).
-  const targetModifier = Math.max(
-    abilityModifier(scoreOf(targetProfile, 'str')),
-    abilityModifier(scoreOf(targetProfile, 'dex')),
-  );
+  // The target picks the higher of Athletics and Acrobatics (SRD). A hero who defends has his
+  // proficiency, as when he escapes; a creature's stat block prints none (#2281).
+  const defence = combatCheckModifierDetail(targetProfile, 'escape');
+  const targetModifier = defence.modifier;
+  const targetUsesStrength = combatCheckModifierFor(targetProfile, 'grapple') === targetModifier;
   const targetFirstDie = params.roll();
   const targetD20 =
-    targetProfile.strengthAdvantage &&
-    abilityModifier(scoreOf(targetProfile, 'str')) >= abilityModifier(scoreOf(targetProfile, 'dex'))
+    targetProfile.strengthAdvantage && targetUsesStrength
       ? Math.max(targetFirstDie, params.roll())
       : targetFirstDie;
   const actor: CheckRoll = {
@@ -273,7 +263,7 @@ export function resolveContestedCheck(params: {
     target,
     opposedBy: target.total,
     success,
-    line: `${rollWords(definition.label, actor, feature)} vs ${contestLabel(targetProfile, targetD20, targetModifier)} — ${success ? 'success' : 'failure'}`,
+    line: `${rollWords(definition.label, actor, feature)} vs ${targetUsesStrength ? 'Athletics' : 'Acrobatics'} ${target.total}${defence.feature ? ` with ${defence.feature}` : ''} — ${success ? 'success' : 'failure'}`,
   };
 }
 
@@ -312,7 +302,7 @@ export function resolveEscapeCheck(params: {
     params.actorProfile.strengthAdvantage && athletics === actorModifier
       ? Math.max(actorFirstDie, params.roll())
       : actorFirstDie;
-  const grapplerModifier = abilityModifier(scoreOf(params.grapplerProfile, 'str'));
+  const grapplerModifier = combatCheckModifierFor(params.grapplerProfile, 'grapple');
   const grapplerFirstDie = params.roll();
   const grapplerD20 = params.grapplerProfile.strengthAdvantage
     ? Math.max(grapplerFirstDie, params.roll())
