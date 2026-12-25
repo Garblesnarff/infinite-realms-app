@@ -58,7 +58,8 @@ export function strikeTargetsRefusal(
   spreadFeet: number | null,
 ): { reason: string; why: string } | null {
   if (!spell.damage || spell.areaOfEffect) return null;
-  if (targetIds.includes(casterId)) {
+  // A save spell at its own caster is legal: Sacred Flame hits any creature its caster sees.
+  if ((spell.attackType || spell.strikesByLevel) && targetIds.includes(casterId)) {
     return {
       reason: 'spell_targets_caster',
       why: 'it does not aim at its caster, so name a target',
