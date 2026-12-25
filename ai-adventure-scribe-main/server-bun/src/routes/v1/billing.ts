@@ -152,6 +152,84 @@ async function releaseDispute(
   `;
 }
 
+/** In these states a subscription charges now, or can charge again with no new Checkout. */
+const ON_THE_BOOKS: ReadonlySet<string> = new Set([
+  'active',
+  'trialing',
+  'past_due',
+  'unpaid',
+  'paused',
+]);
+
+/**
+ * Work on one customer runs one at a time, from the read at Stripe to the commit, so an older read
+ * never lands on top of a newer one. The lock ends with the transaction.
+ */
+async function lockBilling(tx: TransactionSql, id: string): Promise<void> {
+  await tx`SELECT pg_advisory_xact_lock(hashtext(${id}))`;
+}
+
+/** The plan a subscription gives. Only an active one is paid; `pricePlan` is what its price would give. */
+function planOf(subscription: Stripe.Subscription): {
+  plan: string;
+  pricePlan: string;
+  priceId: string | undefined;
+} {
+  const priceId = subscription.items.data[0]?.price.id;
+  const pricePlan = getPlanFromPriceId(priceId);
+  return { plan: subscription.status === 'active' ? pricePlan : 'free', pricePlan, priceId };
+}
+
+/** Somebody pays and no users row takes the plan. The throw undoes the claim, so Stripe sends it again. */
+function raisePaidWithNoRow(fields: Record<string, unknown>): never {
+  logger.error({
+    msg: 'STRIPE_PAID_CUSTOMER_UNRESOLVED',
+    alert: true,
+    severity: 'critical',
+    ...fields,
+  });
+  throw new Error('A paid subscription matched no users row');
+}
+
+/**
+ * Writes what Stripe says about the subscription now, not what the event said when it was sent. The
+ * row must hold this subscription, or hold none while this one is on the books. An open dispute
+ * stays free until charge.dispute.closed. #2312
+ */
+async function syncSubscription(
+  tx: TransactionSql,
+  stripeClient: Stripe,
+  customerId: string,
+  subscriptionId: string,
+  eventId: string,
+): Promise<{ updated: UserRows; status: string; plan: string; priceId: string | undefined }> {
+  await lockBilling(tx, customerId);
+  const subscription = await stripeClient.subscriptions.retrieve(subscriptionId);
+  const { status } = subscription;
+  const { plan, priceId } = planOf(subscription);
+  const updated = await tx`
+    UPDATE users
+    SET
+      plan = ${plan},
+      stripe_subscription_id = ${subscriptionId},
+      subscription_status = ${status},
+      updated_at = NOW()
+    WHERE stripe_customer_id = ${customerId}
+      AND (
+        stripe_subscription_id = ${subscriptionId}
+        OR (stripe_subscription_id IS NULL AND ${ON_THE_BOOKS.has(status)})
+      )
+      AND subscription_status IS DISTINCT FROM 'disputed'
+      AND (plan IS DISTINCT FROM 'tester' OR stripe_subscription_id IS NOT NULL)
+    RETURNING id
+  `;
+  if (updated.length === 0 && plan !== 'free') {
+    const known = await tx`SELECT id FROM users WHERE stripe_customer_id = ${customerId} LIMIT 1`;
+    if (known.length === 0) raisePaidWithNoRow({ eventId, customerId, subscriptionId });
+  }
+  return { updated, status, plan, priceId };
+}
+
 /**
  * Get or create Stripe customer for user
  */
@@ -510,12 +588,20 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
             if (userId) {
               // The session payload carries no price, so read the purchased price off the
               // subscription (same pattern as charge.dispute.closed). #848
+              await lockBilling(tx, customerId);
               const subscription = subscriptionId
                 ? await stripeClient.subscriptions.retrieve(subscriptionId)
                 : null;
-              const priceId = subscription?.items.data[0]?.price.id;
-              const plan = getPlanFromPriceId(priceId);
-              if (subscriptionId && plan === 'free') {
+              const status = subscription?.status ?? 'active';
+              // A late event for a subscription that is over grants nothing and takes nothing.
+              if (status === 'canceled' || status === 'incomplete_expired') {
+                logger.info({ msg: 'STRIPE_CHECKOUT_SUBSCRIPTION_ENDED', userId, subscriptionId });
+                break;
+              }
+              const { plan, pricePlan, priceId } = subscription
+                ? planOf(subscription)
+                : { plan: 'free', pricePlan: 'free', priceId: undefined };
+              if (subscriptionId && pricePlan === 'free') {
                 logger.warn({
                   msg: 'STRIPE_CHECKOUT_UNKNOWN_PRICE',
                   eventId: event.id,
@@ -532,24 +618,13 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
                   plan = ${plan},
                   stripe_customer_id = ${customerId},
                   stripe_subscription_id = ${subscriptionId},
-                  subscription_status = 'active',
+                  subscription_status = ${status},
                   updated_at = NOW()
                 WHERE id = ${userId}
                 RETURNING id
               `;
               if (updated.length === 0) {
-                // Paid through our own Checkout, but no row took the plan. The throw undoes the claim,
-                // so Stripe sends it again and the row can be there by then.
-                logger.error({
-                  msg: 'STRIPE_PAID_CUSTOMER_UNRESOLVED',
-                  alert: true,
-                  severity: 'critical',
-                  eventId: event.id,
-                  userId,
-                  customerId,
-                  subscriptionId,
-                });
-                throw new Error('Paid checkout matched no users row');
+                raisePaidWithNoRow({ eventId: event.id, userId, customerId, subscriptionId });
               }
               changedUsers.push(...updated);
 
@@ -590,22 +665,13 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
           case 'customer.subscription.updated': {
             const subscription = event.data.object as Stripe.Subscription;
             const customerId = subscription.customer as string;
-            const status = subscription.status;
-            const priceId = subscription.items.data[0]?.price.id;
-            const plan = getPlanFromPriceId(priceId);
-
-            // Update user based on customer ID; an open dispute stays free until charge.dispute.closed
-            const updated = await tx`
-              UPDATE users
-              SET
-                plan = ${status === 'active' ? plan : 'free'},
-                subscription_status = ${status},
-                updated_at = NOW()
-              WHERE stripe_customer_id = ${customerId}
-                AND subscription_status IS DISTINCT FROM 'disputed'
-                AND (plan IS DISTINCT FROM 'tester' OR stripe_subscription_id IS NOT NULL)
-              RETURNING id
-            `;
+            const { updated, status, plan, priceId } = await syncSubscription(
+              tx,
+              stripeClient,
+              customerId,
+              subscription.id,
+              event.id,
+            );
             changedUsers.push(...updated);
 
             logger.info({
@@ -664,19 +730,24 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
           }
 
           case 'invoice.payment_failed': {
-            const invoice = event.data.object as Stripe.Invoice;
-            const customerId = invoice.customer as string;
+            // Re-read: the subscription's place in the payload follows the endpoint's API version.
+            const invoice = await stripeClient.invoices.retrieve(
+              (event.data.object as Stripe.Invoice).id,
+            );
+            const customerId = idOf(invoice.customer);
+            const subscriptionId = idOf(invoice.subscription);
 
-            // Mark subscription as past_due
-            await tx`
-              UPDATE users
-              SET
-                subscription_status = 'past_due',
-                updated_at = NOW()
-              WHERE stripe_customer_id = ${customerId}
-                AND subscription_status IS DISTINCT FROM 'disputed'
-                AND subscription_status IS DISTINCT FROM 'refunded'
-            `;
+            // Usually past_due by now; still active when the card went through in the meantime.
+            if (customerId && subscriptionId) {
+              const { updated } = await syncSubscription(
+                tx,
+                stripeClient,
+                customerId,
+                subscriptionId,
+                event.id,
+              );
+              changedUsers.push(...updated);
+            }
 
             logger.warn({
               msg: 'PAYMENT_FAILED',

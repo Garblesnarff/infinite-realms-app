@@ -198,6 +198,11 @@ const paidSession = (userId: string, sub: Sub): object => ({
   subscription: sub.id,
   payment_status: 'paid',
 });
+function failedInvoice(sub: Sub): object {
+  const invoice = { id: `in_${testId('i')}`, customer: sub.customer, subscription: sub.id };
+  stripeAccount.invoices.set(invoice.id, invoice);
+  return invoice;
+}
 
 type Reply = { status: number; body: Record<string, unknown> };
 async function send(request: Request): Promise<Reply> {
@@ -357,5 +362,108 @@ describeWithDb('billing before the first stranger pays (#2312)', () => {
 
     expect(replies.map((reply) => reply.status).sort()).toEqual([200, 500]);
     expect((await row(id)).plan).toBe('pro');
+  });
+
+  test('item 6: a renewal for a customer with no users row raises the alarm too', async () => {
+    const paid = subscribe(`cus_${testId('nobody')}`, 'active');
+    const other = subscribe(`cus_${testId('nobody')}`, 'active', {
+      items: { data: [{ price: { id: 'price_of_another_product' } }] },
+    });
+
+    expect((await deliver('customer.subscription.updated', paid)).status).toBe(500);
+    expect(alarms()).toEqual(['STRIPE_PAID_CUSTOMER_UNRESOLVED']);
+    expect((await deliver('customer.subscription.updated', other)).status).toBe(200);
+    expect(alarms()).toHaveLength(1);
+  });
+
+  test('item 8: an old "incomplete" that arrives after the payment does not remove Legend', async () => {
+    const { id, cus } = await addUser();
+    const old = subscribe(cus, 'incomplete');
+    const sub = subscribe(cus, 'active', { id: old.id });
+    await deliver('checkout.session.completed', paidSession(id, sub));
+
+    await deliver('customer.subscription.updated', old);
+
+    expect(await row(id)).toEqual({ plan: 'pro', cus, sub: sub.id, status: 'active' });
+  });
+
+  test('item 8: an old "active" that arrives after the card failed does not give Legend', async () => {
+    const old = subscribe('', 'active');
+    const { id, cus } = await addUser({ sub: old.id, status: 'past_due' });
+    subscribe(cus, 'past_due', { id: old.id });
+
+    await deliver('customer.subscription.updated', { ...old, customer: cus });
+
+    expect(await row(id)).toEqual({ plan: 'free', cus, sub: old.id, status: 'past_due' });
+  });
+
+  test('item 8: a payment_failed that arrives after the payment leaves "active"', async () => {
+    const { id, cus } = await addUser();
+    const sub = subscribe(cus, 'active');
+    await deliver('checkout.session.completed', paidSession(id, sub));
+
+    await deliver('invoice.payment_failed', failedInvoice(sub));
+
+    expect(await row(id)).toEqual({ plan: 'pro', cus, sub: sub.id, status: 'active' });
+  });
+
+  test('item 8: a failed renewal stops Legend, the recovered payment gives it back', async () => {
+    const { id, cus } = await addUser();
+    const sub = subscribe(cus, 'active');
+    await deliver('checkout.session.completed', paidSession(id, sub));
+
+    const failed = subscribe(cus, 'past_due', { id: sub.id });
+    await deliver('invoice.payment_failed', failedInvoice(failed));
+    await deliver('customer.subscription.updated', failed);
+    expect(await row(id)).toEqual({ plan: 'free', cus, sub: sub.id, status: 'past_due' });
+
+    await deliver('customer.subscription.updated', subscribe(cus, 'active', { id: sub.id }));
+    expect(await row(id)).toEqual({ plan: 'pro', cus, sub: sub.id, status: 'active' });
+  });
+
+  test('item 8: Stripe is not reachable: the plan stays as it is, and the retry is asked for', async () => {
+    const sub = subscribe('', 'active');
+    const paid = await addUser({ plan: 'pro', sub: sub.id, status: 'active' });
+    const free = await addUser();
+    stripeAccount.down = true;
+
+    const replies = [
+      await deliver('customer.subscription.updated', { ...sub, customer: paid.cus }),
+      await deliver('invoice.payment_failed', failedInvoice({ ...sub, customer: paid.cus })),
+      await deliver('checkout.session.completed', paidSession(free.id, sub)),
+    ];
+
+    expect(replies.map((reply) => reply.status)).toEqual([500, 500, 500]);
+    expect((await row(paid.id)).plan).toBe('pro');
+    expect((await row(paid.id)).status).toBe('active');
+    expect((await row(free.id)).plan).toBe('free');
+  });
+
+  test('item 8: a late checkout event for a subscription that is over gives nothing', async () => {
+    const { id, cus } = await addUser();
+    const over = subscribe(cus, 'canceled');
+
+    expect((await deliver('checkout.session.completed', paidSession(id, over))).status).toBe(200);
+
+    expect((await row(id)).plan).toBe('free');
+  });
+
+  test('item 8: an old "active" that arrives after a refund does not give Legend back', async () => {
+    const { id, cus } = await addUser({ status: 'refunded' });
+    const old = subscribe(cus, 'active');
+    subscribe(cus, 'canceled', { id: old.id });
+
+    await deliver('customer.subscription.updated', old);
+
+    expect(await row(id)).toEqual({ plan: 'free', cus, sub: null, status: 'refunded' });
+  });
+
+  test('item 8: updated before completed keeps the subscription id for a refund', async () => {
+    const { id, cus } = await addUser();
+    const sub = subscribe(cus, 'active');
+
+    await deliver('customer.subscription.updated', sub);
+
+    expect(await row(id)).toEqual({ plan: 'pro', cus, sub: sub.id, status: 'active' });
   });
 });

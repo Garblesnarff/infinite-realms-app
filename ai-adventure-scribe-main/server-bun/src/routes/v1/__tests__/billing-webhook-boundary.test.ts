@@ -46,6 +46,10 @@ const sql = async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const user = usersByCustomer[String(values[0])];
     return user ? new MockRowList(user) : new MockRowList();
   }
+  if (query.includes('SELECT id FROM users WHERE stripe_customer_id')) {
+    const user = usersByCustomer[String(values[0])];
+    return user ? new MockRowList({ id: user.id }) : new MockRowList();
+  }
   if (query.includes('UPDATE users')) {
     // Evaluate the guards the real SQL carries; a blocked UPDATE matches no row.
     const blocked =
@@ -54,6 +58,9 @@ const sql = async (strings: TemplateStringsArray, ...values: unknown[]) => {
       (query.includes("AND subscription_status = 'disputed'") && userStatus !== 'disputed') ||
       (query.includes('AND stripe_subscription_id = ') &&
         !values.includes(usersByCustomer.cus_1?.stripe_subscription_id)) ||
+      // The row holds this subscription, or holds none and this one is on the books (#2312).
+      (query.includes('OR (stripe_subscription_id IS NULL AND') &&
+        !values.includes(usersByCustomer.cus_1?.stripe_subscription_id ?? true)) ||
       (query.includes("plan IS DISTINCT FROM 'tester' OR stripe_subscription_id IS NOT NULL") &&
         usersByCustomer.cus_1?.plan === 'tester' &&
         !usersByCustomer.cus_1.stripe_subscription_id);
@@ -64,7 +71,7 @@ const sql = async (strings: TemplateStringsArray, ...values: unknown[]) => {
     appliedUpdates.push(query);
     if (!query.includes('RETURNING id')) return new MockRowList();
     if (query.includes('WHERE stripe_customer_id')) {
-      const user = usersByCustomer[String(values.at(-1))];
+      const user = usersByCustomer[String(values.find((v) => String(v).startsWith('cus_')))];
       return user ? new MockRowList({ id: user.id }) : new MockRowList();
     }
     return new MockRowList({ id: String(values.find((v) => String(v).startsWith('user_'))) });
@@ -104,6 +111,7 @@ class StripeMock {
     retrieve: async (id: string) => ({
       id,
       object: 'invoice',
+      customer: 'cus_1',
       subscription: invoiceSubscriptions[id],
     }),
   };
@@ -494,6 +502,11 @@ describe('billing webhook API boundary', () => {
       constructEventAsync = async () => paymentFailedEvent;
       for (const status of ['disputed', 'refunded']) {
         userStatus = status;
+        // endPaidPlan clears the id of a refunded row, and its subscription is canceled at Stripe.
+        if (status === 'refunded') {
+          usersByCustomer.cus_1 = { id: 'user_1', stripe_subscription_id: null };
+          subscriptionStatus = 'canceled';
+        }
         blockedUpdates.length = 0;
         appliedUpdates.length = 0;
 
@@ -506,9 +519,11 @@ describe('billing webhook API boundary', () => {
 
     it('invoice.payment_failed still marks an active user past_due', async () => {
       constructEventAsync = async () => paymentFailedEvent;
+      subscriptionStatus = 'past_due';
 
       await billingRoutes.handle(webhookRequest());
 
+      expect(lastUpdateValues()).toContain('past_due');
       expect(appliedUpdates).toHaveLength(1);
       expect(blockedUpdates).toHaveLength(0);
     });
@@ -704,7 +719,7 @@ describe('billing webhook API boundary', () => {
       expect(response.status).toBe(200);
       expect(userUpdates()).toHaveLength(1);
       expect(userUpdates()[0]).not.toContain("plan = 'pro'");
-      expect(lastUpdateValues()).toEqual(['pro', 'cus_1', 'sub_1', 'user_1']);
+      expect(lastUpdateValues()).toEqual(['pro', 'cus_1', 'sub_1', 'active', 'user_1']);
     });
 
     it('writes enterprise when the purchased price is the enterprise price', async () => {
@@ -715,7 +730,7 @@ describe('billing webhook API boundary', () => {
 
       expect(response.status).toBe(200);
       expect(userUpdates()).toHaveLength(1);
-      expect(lastUpdateValues()).toEqual(['enterprise', 'cus_1', 'sub_1', 'user_1']);
+      expect(lastUpdateValues()).toEqual(['enterprise', 'cus_1', 'sub_1', 'active', 'user_1']);
     });
 
     it('reversed order: subscription.updated before checkout still ends on enterprise', async () => {
@@ -732,7 +747,7 @@ describe('billing webhook API boundary', () => {
 
       expect(completed.status).toBe(200);
       expect(userUpdates()).toHaveLength(2);
-      expect(lastUpdateValues()).toEqual(['enterprise', 'cus_1', 'sub_1', 'user_1']);
+      expect(lastUpdateValues()).toEqual(['enterprise', 'cus_1', 'sub_1', 'active', 'user_1']);
     });
 
     it('warns and writes free when the purchased price is not a configured plan price', async () => {
@@ -741,7 +756,7 @@ describe('billing webhook API boundary', () => {
       const response = await billingRoutes.handle(webhookRequest());
 
       expect(response.status).toBe(200);
-      expect(lastUpdateValues()).toEqual(['free', 'cus_1', 'sub_1', 'user_1']);
+      expect(lastUpdateValues()).toEqual(['free', 'cus_1', 'sub_1', 'active', 'user_1']);
       expect(warnings.some((w) => w.msg === 'STRIPE_CHECKOUT_UNKNOWN_PRICE')).toBe(true);
     });
   });
