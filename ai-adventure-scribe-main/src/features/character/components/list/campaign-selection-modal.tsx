@@ -26,7 +26,7 @@ import {
   useIsFreePlan,
   useSessionsForFreeRule,
 } from '@/features/session-start/use-free-hero-adventures';
-import { starterSlugByTitle } from '@/hooks/use-starter-campaigns';
+import { starterSlugOfCopy } from '@/hooks/use-starter-campaigns';
 import { useToast } from '@/hooks/use-toast';
 import logger from '@/lib/logger';
 import { isHeroFallenError, isLegendRequiredError } from '@/services/legend-gate';
@@ -127,8 +127,8 @@ const CampaignSelectionModal: React.FC<CampaignSelectionModalProps> = ({
 
     // #2326: a shipped adventure starts from its own page, with this hero chosen: it says his level
     // and opens the first scene. On Free a hero starts his own adventure from here, as before.
-    const title = campaigns?.find((campaign) => campaign.id === campaignId)?.name;
-    const slug = title && !isFree ? await starterSlugByTitle(title) : null;
+    const chosen = campaigns?.find((campaign) => campaign.id === campaignId);
+    const slug = chosen && !isFree ? await starterSlugOfCopy(chosen) : null;
     if (slug) {
       navigate(adventureWithHeroHref(slug, characterId));
       return;

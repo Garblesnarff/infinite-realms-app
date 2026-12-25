@@ -7,6 +7,8 @@
 
 import { useCallback, useEffect, useState, useMemo } from 'react';
 
+import { isStoryOfAdventure } from '../../shared/adventure-copy';
+
 import { supabase } from '@/integrations/supabase/client';
 
 export interface StarterCampaign {
@@ -163,16 +165,25 @@ export function useStarterCampaigns(
   );
 }
 
-/** The page of the shipped adventure with this title, or null: none, or not read (#2326). */
-export async function starterSlugByTitle(title: string): Promise<string | null> {
+/**
+ * The page of the shipped adventure that this campaign is a copy of, or null: none, or not read. The
+ * server has the same rule (`starterLinkOfCampaign`): the title alone is not enough (#2326).
+ */
+export async function starterSlugOfCopy(campaign: {
+  name: string;
+  description?: string | null;
+}): Promise<string | null> {
   try {
     const { data } = await supabase
       .from('starter_campaigns')
-      .select('slug')
-      .eq('title', title)
+      .select('slug, premise')
+      .eq('title', campaign.name)
       .eq('is_published', true)
       .eq('is_complete', true);
-    return (data as Array<{ slug: string }> | null)?.[0]?.slug ?? null;
+    const copied = ((data ?? []) as Array<{ slug: string; premise: string }>).filter((starter) =>
+      isStoryOfAdventure(campaign.description, starter.premise),
+    );
+    return copied.length === 1 ? copied[0].slug : null;
   } catch {
     return null;
   }

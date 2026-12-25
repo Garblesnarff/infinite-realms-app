@@ -60,6 +60,8 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
     queryKey: ['characters', 'account', user?.id],
     queryFn: async () => (await userDataApi.listCharacters()) as Hero[],
     enabled: Boolean(user?.id),
+    // A hero can have died since the list was read, so an old list is not shown.
+    refetchOnMount: 'always',
   });
   const { data: campaigns, isLoading: campaignsLoading } = useCampaignsList();
   const campaignId =
@@ -83,7 +85,7 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
     [askedHeroId],
   );
 
-  if (roster.isPending || campaignsLoading || sessionsLoading) {
+  if (!roster.isFetchedAfterMount || campaignsLoading || sessionsLoading) {
     return <p role="status">Loading your heroes…</p>;
   }
   if (roster.isError) {
@@ -97,6 +99,7 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
     );
   }
 
+  const all = roster.data ?? [];
   const sessionsOf = (hero: Hero): SessionListApiRow[] =>
     sessions?.filter((session) => session.character_id === hero.id) ?? [];
   // Sessions that could not be read lock nobody: the server decides (#2314).
@@ -111,12 +114,21 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
       campaignId ?? '',
     );
   // A copy of a premade is offered where he is: in his own adventure, or when the player brings him.
-  const heroes = (roster.data ?? [])
+  const heroes = all
     .filter((hero) => !isFallenCharacter(hero))
     .filter((hero) => hero.id === askedHeroId || !hero.starter_template_id)
     .sort((a, b) => Number(b.id === askedHeroId) - Number(a.id === askedHeroId));
   const open = heroes.filter((hero) => !isLocked(hero));
-  const chosen = open.find((hero) => hero.id === chosenId) ?? open[0];
+  // The hero that the player brings, when he cannot play here. No other hero takes his place unasked.
+  const asked = all.find((hero) => hero.id === askedHeroId);
+  let askedReason: string | null = null;
+  if (askedHeroId && chosenId === askedHeroId) {
+    if (!asked) askedReason = 'We could not find this hero.';
+    else if (isFallenCharacter(asked)) askedReason = `${asked.name} has fallen.`;
+    else if (isLocked(asked)) askedReason = `${asked.name} needs Legend to come here.`;
+  }
+  const chosen = askedReason ? undefined : (open.find((hero) => hero.id === chosenId) ?? open[0]);
+  const allFallen = heroes.length === 0 && all.some((hero) => !hero.starter_template_id);
 
   const played = chosen ? sessionsOf(chosen) : [];
   const decision = decidePairSessionStart(played, starter.id);
@@ -194,7 +206,7 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
           })}
         </div>
       )}
-      {(chosen || !isFree) && (
+      {(chosen || askedReason || !isFree) && (
         <div ref={showPanel} className="ir-parchment scroll-mb-6 rounded p-4">
           {chosen ? (
             <>
@@ -211,8 +223,19 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
             </>
           ) : (
             <>
-              <h3 className="text-xl font-bold">You have no hero of your own yet.</h3>
-              <p>Make one, and come back here to play.</p>
+              <h3 className="break-words text-xl font-bold">
+                {askedReason ??
+                  (allFallen
+                    ? 'All your heroes have fallen.'
+                    : 'You have no hero of your own yet.')}
+              </h3>
+              <p>
+                {open.length > 0
+                  ? 'Choose another hero.'
+                  : isFree
+                    ? 'The ready-made heroes are free.'
+                    : 'Make a new one, and come back here to play.'}
+              </p>
             </>
           )}
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">

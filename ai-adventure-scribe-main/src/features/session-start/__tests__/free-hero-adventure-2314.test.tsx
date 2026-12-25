@@ -18,7 +18,7 @@ const { auth } = vi.hoisted(() => ({
 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => auth, useOptionalAuth: () => auth }));
 // No campaign here is a copy of a shipped adventure.
-vi.mock('@/hooks/use-starter-campaigns', () => ({ starterSlugByTitle: async () => null }));
+vi.mock('@/hooks/use-starter-campaigns', () => ({ starterSlugOfCopy: async () => null }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/lib/logger', () => ({
   default: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },

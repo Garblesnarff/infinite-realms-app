@@ -28,10 +28,16 @@ vi.mock('@/services/user-data-api', () => ({
   },
 }));
 
-const mockSlugByTitle = vi.fn();
-vi.mock('@/hooks/use-starter-campaigns', () => ({
-  starterSlugByTitle: (title: string) => mockSlugByTitle(title),
-}));
+/** The shipped adventure with the title of camp-1; the real rule decides if camp-1 is a copy of it. */
+const mockStarters = vi.fn();
+vi.mock('@/integrations/supabase/client', () => {
+  const query = {
+    select: () => query,
+    eq: () => query,
+    then: (done: (value: unknown) => void) => done({ data: mockStarters(), error: null }),
+  };
+  return { supabase: { from: () => query } };
+});
 
 /** Mirror of the modal's own select: only active campaigns are offered. */
 let mockAllCampaigns = [
@@ -62,7 +68,7 @@ describe('CampaignSelectionModal.handleStartSession', () => {
     vi.clearAllMocks();
     mockCreateSession.mockResolvedValue({ id: 'session-9' });
     mockListSessions.mockResolvedValue([]);
-    mockSlugByTitle.mockResolvedValue(null);
+    mockStarters.mockReturnValue([]);
   });
 
   // #2326: "No Campaigns Available" had no next step.
@@ -79,7 +85,7 @@ describe('CampaignSelectionModal.handleStartSession', () => {
   });
 
   it('starts a shipped adventure from its own page, where the level is said (#2326)', async () => {
-    mockSlugByTitle.mockResolvedValue('the-eternal-feast');
+    mockStarters.mockReturnValue([{ slug: 'the-eternal-feast', premise: 'A feast' }]);
     renderModal('char-1');
 
     fireEvent.click(screen.getByRole('button', { name: 'Select campaign The Eternal Feast' }));
@@ -87,8 +93,17 @@ describe('CampaignSelectionModal.handleStartSession', () => {
     await waitFor(() =>
       expect(mockNavigate).toHaveBeenCalledWith('/explore/the-eternal-feast?hero=char-1#heroes'),
     );
-    expect(mockSlugByTitle).toHaveBeenCalledWith('The Eternal Feast');
     expect(mockCreateSession).not.toHaveBeenCalled();
+  });
+
+  it('keeps a self-made campaign that only has the title of a shipped one (#2326)', async () => {
+    mockStarters.mockReturnValue([{ slug: 'the-eternal-feast', premise: 'Guests never leave.' }]);
+    renderModal('char-1');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select campaign The Eternal Feast' }));
+
+    await waitFor(() => expect(mockCreateSession).toHaveBeenCalledTimes(1));
+    expect(mockNavigate).not.toHaveBeenCalledWith(expect.stringContaining('/explore/'));
   });
 
   it('also leads on to another adventure (#2326)', () => {

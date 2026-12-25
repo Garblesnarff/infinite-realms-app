@@ -74,11 +74,11 @@ const Where = (): React.ReactElement => {
 };
 const where = (): string | null => screen.getByTestId('where').textContent;
 
-const open = (query = '', signedIn = true): void => {
+const newClient = (): QueryClient =>
+  new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const open = (query = '', signedIn = true, client = newClient()): void => {
   render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[`/explore/the-mill-road${query}`]}>
         <Routes>
           <Route
@@ -219,6 +219,49 @@ describe('an own hero on the page of a shipped adventure (#2326)', () => {
     open();
     fireEvent.click(ownTab());
     expect(await screen.findByText('You have no hero of your own yet.')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Make a new hero' })).toBeVisible();
+  });
+
+  it('reads the heroes again: one who has just died is not offered', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: 5 * 60_000 } } });
+    client.setQueryData(['characters', 'account', 'u1'], [hero('ghost', 'Ghost')]);
+    open('?hero=ghost', true, client);
+
+    expect(await screen.findByText('Ghost has fallen.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^(Play|Continue) as/ })).toBeNull();
+  });
+
+  it.each([
+    ['dead', 'ghost', 'pro', 'Ghost has fallen.'],
+    ['locked', 'mara', 'free', 'Mara needs Legend to come here.'],
+    ['unknown', 'nobody', 'pro', 'We could not find this hero.'],
+  ])('a %s hero in the address: it says so and takes no other', async (_name, id, plan, text) => {
+    auth.userPlan = plan;
+    campaigns.mockResolvedValue([{ id: 'feast', name: 'The Eternal Feast' }] as never);
+    characters.mockResolvedValue([
+      hero('torven', 'Torven'),
+      hero('mara', 'Mara', { campaign_id: 'feast' }),
+      hero('ghost', 'Ghost', { character_stats: [{ vital_state: 'dead' }] }),
+    ] as never);
+    open(`?hero=${id}`);
+
+    expect(await screen.findByText(text)).toBeVisible();
+    expect(screen.getByText('Choose another hero.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^(Play|Continue) as/ })).toBeNull();
+
+    // The player chooses himself.
+    fireEvent.click(screen.getByRole('button', { name: /^Torven/ }));
+    expect(await button('Play as Torven')).toBeVisible();
+  });
+
+  it('all his heroes are dead: it says that, and the next step is a new one', async () => {
+    characters.mockResolvedValue([
+      hero('ghost', 'Ghost', { character_stats: [{ vital_state: 'dead' }] }),
+    ] as never);
+    open();
+    fireEvent.click(ownTab());
+    expect(await screen.findByText('All your heroes have fallen.')).toBeVisible();
+    expect(screen.queryByText(/no hero of your own yet/)).toBeNull();
     expect(screen.getByRole('link', { name: 'Make a new hero' })).toBeVisible();
   });
 
