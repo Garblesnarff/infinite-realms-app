@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import {
   burningHandsChipAoECast,
+  fireballChipAoECast,
   healingChipIntent,
   magicMissileChipIntent,
   selfSpellChipIntent,
@@ -18,7 +19,10 @@ import type * as playerSpellCastModule from '@/services/combat/player-spell-cast
 
 import { markAuthReady } from '@/lib/auth-gate';
 import { askPlayerForSpellCast } from '@/services/combat/player-spell-cast';
-import { requestSpellTargetSave } from '@/services/combat/spell-target-save-bridge';
+import {
+  hasSpellTargetSaveHost,
+  requestSpellTargetSave,
+} from '@/services/combat/spell-target-save-bridge';
 
 /**
  * #1227: a save, auto-hit or area spell chip commits to the engine with the chip's slot and
@@ -29,6 +33,7 @@ import { requestSpellTargetSave } from '@/services/combat/spell-target-save-brid
  */
 vi.mock('@/services/combat/spell-target-save-bridge', () => ({
   requestSpellTargetSave: vi.fn(),
+  hasSpellTargetSaveHost: vi.fn(() => false),
 }));
 
 // #1231 round 2: the spell-cast prompt is the real implementation by default, so the
@@ -271,6 +276,64 @@ describe('save, auto-hit and area spell chips commit to the engine (#1227)', () 
     // The fixture board puts the Rubble Sentinel at (2, 2).
     expect(casts[0].body).toEqual(burningHandsChipAoECast(TACTICAL_MAP_WIZARD_ID, { x: 2, y: 2 }));
     expect(calls.some((call) => call.url.includes('/intent') && !call.body.phase)).toBe(false);
+  });
+
+  it('a Fireball chip asks with the names in the area, and casts after the yes (#2271)', async () => {
+    vi.mocked(hasSpellTargetSaveHost).mockReturnValue(true);
+    const chip = {
+      type: 'spell',
+      label: 'Cast Fireball',
+      spellId: 'fireball',
+      targetIds: [TARGET_ID],
+      slotLevel: 3,
+    };
+    const calls = routeFetch(chip);
+    const answered = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    vi.mocked(globalThis.fetch).mockImplementation(async (url, init) => {
+      const body = JSON.parse(String((init as { body?: string })?.body ?? '{}')) as {
+        phase?: string;
+      };
+      if (!String(url).endsWith('/aoe-cast') || body.phase !== 'propose')
+        return answered(url, init);
+      await answered(url, init);
+      return new Response(
+        JSON.stringify({
+          autoConfirm: false,
+          preview: {
+            actorId: TACTICAL_MAP_WIZARD_ID,
+            geometry: { origin: { x: 2, y: 2 } },
+            targets: [
+              { id: TARGET_ID, name: 'Rubble Sentinel', isFoe: true },
+              { id: 'bram-1', name: 'Bram', isFoe: false },
+              { id: TACTICAL_MAP_WIZARD_ID, name: 'Adda', isFoe: false },
+            ],
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+    const sent = () =>
+      calls.filter((call) => call.url.endsWith('/aoe-cast')).map((call) => call.body);
+    const at = { x: 2, y: 2 };
+
+    vi.mocked(requestSpellTargetSave).mockResolvedValueOnce('cancel');
+    const { result } = await press(chip);
+    expect(vi.mocked(requestSpellTargetSave).mock.calls[0]![0]).toMatchObject({
+      spellName: 'Fireball',
+      saveAbility: 'DEX',
+      area: { origin: at, foes: ['Rubble Sentinel'], others: ['Bram', 'you'] },
+    });
+    expect(sent()).toEqual([fireballChipAoECast(TACTICAL_MAP_WIZARD_ID, at, 'propose')]);
+    expect(result.current.error).toBe('The cast was cancelled. Nothing was spent.');
+
+    calls.length = 0;
+    await act(async () => {
+      await result.current.runAction(chip as never);
+    });
+    expect(sent()).toEqual([
+      fireballChipAoECast(TACTICAL_MAP_WIZARD_ID, at, 'propose'),
+      fireballChipAoECast(TACTICAL_MAP_WIZARD_ID, at, 'resolve'),
+    ]);
   });
 
   it('sends nothing for an area chip when the board cannot place the aim', async () => {

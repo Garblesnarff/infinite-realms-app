@@ -29,6 +29,12 @@ const ABILITY_NAMES: Record<string, string> = {
   CHA: 'Charisma',
 };
 
+/** "Bram", "Bram and you", "Bram, Cato and you". */
+const listed = (names: readonly string[]): string =>
+  names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+
+const sentenceStart = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
 const abilityName = (ability: string): string => ABILITY_NAMES[ability.toUpperCase()] ?? ability;
 
 /**
@@ -62,6 +68,15 @@ const SaveCard: React.FC<{
   }, [spec]);
 
   const targetName = displayNameFromRoster(spec.targetLabel, roster);
+  const { area } = spec;
+  const alsoHit = area?.foes.length ? area.others : [];
+  const caught = area ? [...area.foes, ...area.others] : [];
+  const title = area
+    ? `${spec.spellName} hits ${caught.length} creature${caught.length === 1 ? '' : 's'}`
+    : `${targetName} must save`;
+  const body = area
+    ? `${sentenceStart(listed(area.foes.length ? area.foes : area.others))} must make a ${abilityName(spec.saveAbility)} saving throw.`
+    : `${targetName} makes a ${abilityName(spec.saveAbility)} saving throw against ${spec.spellName}.`;
   const youDoNotRoll =
     showTargetNumbers && spec.saveDc !== undefined
       ? `Save DC ${spec.saveDc}. You do not roll.`
@@ -74,7 +89,7 @@ const SaveCard: React.FC<{
         className="border-t-2 border-infinite-gold bg-card px-4 py-3 [body.ir-table-look_&]:rounded-[14px] [body.ir-table-look_&]:border-2 [body.ir-table-look_&]:border-[#d5b070] [body.ir-table-look_&]:bg-[#0c1220] [body.ir-table-look_&]:p-4"
         role="alertdialog"
         aria-labelledby={`${id}-title`}
-        aria-describedby={`${id}-body`}
+        aria-describedby={alsoHit.length ? `${id}-body ${id}-others` : `${id}-body`}
         onKeyDown={(event) => {
           if (event.key !== 'Escape') return;
           event.stopPropagation();
@@ -85,15 +100,22 @@ const SaveCard: React.FC<{
           id={`${id}-title`}
           className="font-display text-xl font-semibold text-infinite-gold [body.ir-table-look_&]:text-[#f6e3b8]"
         >
-          {targetName} must save
+          {title}
         </h2>
         <p
           id={`${id}-body`}
           className="mt-1 text-sm text-card-foreground [body.ir-table-look_&]:text-base [body.ir-table-look_&]:text-[#d4dbef]"
         >
-          {targetName} makes a {abilityName(spec.saveAbility)} saving throw against {spec.spellName}
-          .
+          {body}
         </p>
+        {alsoHit.length > 0 && (
+          <p
+            id={`${id}-others`}
+            className="mt-1 text-sm font-semibold text-infinite-gold [body.ir-table-look_&]:text-base [body.ir-table-look_&]:text-[#f6e3b8]"
+          >
+            It also hits {listed(alsoHit)}.
+          </p>
+        )}
         <p className="mt-1 text-sm font-medium text-card-foreground [body.ir-table-look_&]:text-base [body.ir-table-look_&]:text-[#eaeefa]">
           {youDoNotRoll}
         </p>
@@ -105,7 +127,7 @@ const SaveCard: React.FC<{
             className="ir-brass-btn h-[52px] w-full sm:w-auto sm:min-w-40"
             onClick={pending.continue}
           >
-            Continue
+            {area ? `Cast ${spec.spellName}` : 'Continue'}
           </Button>
           <Button
             type="button"

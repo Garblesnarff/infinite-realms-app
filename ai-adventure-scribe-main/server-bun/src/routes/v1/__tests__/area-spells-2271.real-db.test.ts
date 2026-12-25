@@ -19,6 +19,7 @@ import {
   tacticalMaps,
 } from '../../../../../db/schema/index';
 import { formatCombatEngineParts } from '../../../../../shared/combat-outcome-transcript';
+import { fireballChipAoECast } from '../../../../../shared/test-fixtures/spell-chip-casts';
 import { getSpellById } from '../../../data/spellData.js';
 import { setRngSeed } from '../../../lib/rng.js';
 import {
@@ -369,7 +370,13 @@ describeWithDb('area spells through the real route (#2271)', () => {
 
   test('Fireball hits friend and foe, and its own caster; the preview says who before the cast', async () => {
     const fight = await seedFight(['.b.....', '@..A..Z', '.......']);
-    const asked = await cast(fight, 'fireball', 'A', 'propose');
+    // The two bodies that the action bar sends.
+    const post = (phase: 'propose' | 'resolve') =>
+      call(
+        `/v1/sessions/${fight.sessionId}/tactical-map/aoe-cast`,
+        fireballChipAoECast(fight.ids['@']!, fight.cellOf('A'), phase),
+      );
+    const asked = await post('propose');
     expect(asked.status, JSON.stringify(asked.json)).toBe(200);
     expect(asked.json.autoConfirm).toBe(false);
     expect(asked.json.preview.targets).toEqual(
@@ -381,7 +388,7 @@ describeWithDb('area spells through the real route (#2271)', () => {
       ]),
     );
     expect(await usedSlots(fight, 3)).toBe(0);
-    const hit = hitBy(fight, await cast(fight, 'fireball', 'A'));
+    const hit = hitBy(fight, await post('resolve'));
     expect(Object.keys(hit).sort()).toEqual(['A', 'Adda', 'Bram', 'Z']);
   });
 

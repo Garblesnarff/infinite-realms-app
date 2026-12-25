@@ -49,6 +49,42 @@ describe('SpellTargetSaveCard', () => {
     expect(pending.cancel).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [
+      { foes: ['Goblin 1', 'Goblin 2'], others: ['Bram', 'you'] },
+      'Fireball hits 4 creatures',
+      'Goblin 1 and Goblin 2 must make a Dexterity saving throw.',
+      'It also hits Bram and you.',
+    ],
+    [
+      { foes: ['Goblin 1'], others: [] },
+      'Fireball hits 1 creature',
+      'Goblin 1 must make a Dexterity saving throw.',
+      null,
+    ],
+    [
+      { foes: [], others: ['you'] },
+      'Fireball hits 1 creature',
+      'You must make a Dexterity saving throw.',
+      null,
+    ],
+  ])(
+    'an area names everybody in it, friends in their own line (#2271): %j',
+    (who, title, body, also) => {
+      const pending = pendingFor({
+        spellName: 'Fireball',
+        area: { origin: { x: 1, y: 1 }, ...who },
+      });
+      render(<SpellTargetSaveCard pending={pending} />);
+      expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
+      expect(screen.getByText(body)).toBeInTheDocument();
+      if (also) expect(screen.getByText(also)).toBeInTheDocument();
+      else expect(screen.queryByText(/also hits/)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
+      expect(pending.continue).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it('leaves the DC out when "Show target numbers" is off, and when the engine gave none', () => {
     window.localStorage.setItem(STORAGE_KEY, 'off');
     const { rerender } = render(<SpellTargetSaveCard pending={pendingFor({ saveDc: 14 })} />);

@@ -36,6 +36,24 @@ export const burningHandsChipAoECast = (
   actionOrigin: 'action_bar' as const,
 });
 
+/**
+ * #2271: a burst at a distance, aimed at the square of the chip's target. The bar posts it with
+ * `propose`, shows who stands in the area, and posts the same body with `resolve` after a yes.
+ */
+export const fireballChipAoECast = (
+  actorId: string,
+  aim: { x: number; y: number },
+  phase: 'propose' | 'resolve',
+) => ({
+  phase,
+  actorId,
+  spellId: 'fireball',
+  origin: aim,
+  direction: null,
+  slotLevel: 3,
+  actionOrigin: 'action_bar' as const,
+});
+
 /** #2271: the chip of a self spell. The hero is the target, and no die or card is asked for. */
 export const selfSpellChipIntent = (
   actorId: string,
