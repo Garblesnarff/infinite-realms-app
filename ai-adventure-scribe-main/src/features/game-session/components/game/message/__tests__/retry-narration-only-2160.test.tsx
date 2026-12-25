@@ -1385,7 +1385,12 @@ describe('#2236 the words that the model reads in a telling', () => {
     [
       'creature round',
       'I shove the ape.',
-      (i) => (i.type === 'check' ? SHOVE : i.type === 'end_turn' ? CREATURE_ROUND : {}),
+      (i) => {
+        if (i.type === 'end_turn') return CREATURE_ROUND;
+        // The shove takes the action, so the turn goes on to the creature.
+        h.store.set(board('hero', { ...standing, actionUsed: true }));
+        return SHOVE;
+      },
       'against The Scholar with',
     ],
   ];
