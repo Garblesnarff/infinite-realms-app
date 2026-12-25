@@ -84,10 +84,11 @@ export const isDown = (result: AttackResult | undefined): boolean =>
  */
 export function joinStrikes(strikes: AttackResult[]): AttackResult {
   if (strikes.length === 1) return strikes[0];
-  // The card shows each strike's own dice and label.
+  // The card shows each strike's own dice, parts and label.
   const {
     damageRolls: _dice,
     damageRollsNote: _diceNote,
+    damageParts: _parts,
     strikeLabel: _label,
     strikeIndex: _index,
     strikeNote: _note,

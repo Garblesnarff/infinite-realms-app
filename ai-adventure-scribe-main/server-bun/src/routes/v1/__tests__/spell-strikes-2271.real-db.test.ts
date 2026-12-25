@@ -12,9 +12,11 @@ import { and, eq } from 'drizzle-orm';
 import {
   campaigns,
   characterConcentration,
+  characterLevelChoices,
   characters,
   characterSpellSlots,
   characterStats,
+  characterSubclasses,
   combatEncounters,
   combatParticipants,
   combatParticipantStatus,
@@ -477,6 +479,56 @@ describeWithDb('beams, darts and one damage roll through the real routes (#2271)
     const [first, second] = answers.map((answer) => resultsOf(answer)[0]);
     expect(second).toEqual(first);
     expect(await hpOf(fight.wolfIds[0])).toBe(200 - first.finalDamage);
+  });
+
+  test("Agonizing Blast is on both beams, and Dark One's Blessing comes one time", async () => {
+    const fight = await seedFight(warlock(5), [{}, { hp: 1 }]);
+    const db = realDb();
+    await db.insert(characterLevelChoices).values({
+      characterId: fight.characterId,
+      className: 'Warlock',
+      classLevel: 2,
+      kind: 'invocations',
+      choice: { options: ['agonizing-blast'] },
+    });
+    await db.insert(characterSubclasses).values({
+      characterId: fight.characterId,
+      className: 'Warlock',
+      subclassName: 'The Fiend',
+      chosenAtLevel: 1,
+    });
+    setRngSeed(11);
+    const results = resultsOf(await blast(fight, fight.wolfIds, { d20: 12 }));
+    for (const result of results) {
+      expect(result).toMatchObject({ hit: true, isCritical: false });
+      expect(result.damageRolls[0]).toMatchObject({ dice: '1d10', modifier: 3 });
+    }
+    const blessings = linesOf(fight, fight.wolfIds, results)
+      .join(' ')
+      .match(/Dark One's Blessing/g);
+    expect(blessings).toHaveLength(1);
+    expect(results[1].targetIsDead).toBe(true);
+  });
+
+  test('Agonizing Blast adds Charisma to each of two beams at one creature', async () => {
+    const fight = await seedFight(warlock(5), [{}]);
+    await realDb()
+      .insert(characterLevelChoices)
+      .values({
+        characterId: fight.characterId,
+        className: 'Warlock',
+        classLevel: 2,
+        kind: 'invocations',
+        choice: { options: ['agonizing-blast'] },
+      });
+    setRngSeed(11);
+    const [result] = resultsOf(await blast(fight, fight.wolfIds, { d20: 12 }));
+    const faces = result.strikes.map((strike: Json) => strike.damageRolls[0].faces[0] as number);
+    expect(faces).toHaveLength(2);
+    expect(result.finalDamage).toBe(faces[0] + faces[1] + 6);
+    for (const line of linesOf(fight, fight.wolfIds, [result])) {
+      expect(line).toContain('3 force (Agonizing Blast)');
+    }
   });
 
   test('the caster is not a target of the beams', async () => {
