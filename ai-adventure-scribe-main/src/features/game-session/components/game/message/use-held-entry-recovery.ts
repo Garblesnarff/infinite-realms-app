@@ -1,6 +1,9 @@
 import { useEffect, useRef } from 'react';
 
-import { isPlayerMessageNewest } from '../../../../../../shared/newest-session-message';
+import {
+  isPlayerMessageNewest,
+  newestTurnRow,
+} from '../../../../../../shared/newest-session-message';
 
 import type { ChatMessage } from '@/types/game';
 
@@ -54,11 +57,13 @@ interface UseHeldEntryRecoveryProps {
 export async function playerMessageIsStillNewest(
   sessionId: string,
   messageId: string,
+  options?: { turnFailed?: boolean },
 ): Promise<boolean> {
   // #2057: offset 0 is the newest page (see isPlayerMessageNewest).
   return isPlayerMessageNewest(
     (offset, limit) => userDataApi.listSessionMessages(sessionId, offset, limit),
     messageId,
+    options,
   );
 }
 
@@ -79,11 +84,8 @@ export function useHeldEntryRecovery({
     // Set before the async check so StrictMode's repeated effect setup cannot start it twice.
     checkedSessionId.current = sessionId;
 
-    const last = [...messages]
-      .reverse()
-      .find(
-        (message) => message.sender !== 'system' || message.context?.intent !== 'error_recovery',
-      );
+    // #2236: the same rule as the server's check, so an equip line does not hide the message.
+    const last = newestTurnRow([...messages].reverse()).row;
     if (!last || last.sender !== 'player' || !last.text) {
       return;
     }
@@ -107,7 +109,7 @@ export function useHeldEntryRecovery({
           sessionId,
           message: last.text,
           characterRecord,
-          recentNarration: recentNarrationFrom(messages.slice(0, -1)),
+          recentNarration: recentNarrationFrom(messages.slice(0, messages.indexOf(last))),
         }));
       if (!held) {
         // #265: a plain player message the drop orphaned (not an attack, not a roll). Offer

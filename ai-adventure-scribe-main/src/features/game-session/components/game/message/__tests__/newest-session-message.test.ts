@@ -126,4 +126,27 @@ describe('isPlayerMessageNewest page edge (#2057)', () => {
     const answered = [player(1), dm(2), { id: 'line', speaker_type: 'system', context }];
     expect((await run(answered, 'player-1')).answer).toBe(false);
   });
+
+  it('#2236 an engine answer counts, and not when the turn failed after it', async () => {
+    const notice = {
+      id: 'notice',
+      speaker_type: 'system',
+      context: { intent: 'combat_pending_intent' },
+    };
+    const check = (rows: SessionMessageRow[], turnFailed?: boolean) =>
+      isPlayerMessageNewest(
+        async (offset, limit) => routePage(rows, offset, limit),
+        'player-1',
+        turnFailed === undefined ? undefined : { turnFailed },
+      );
+    expect(await check([dm(0), player(1), notice])).toBe(false);
+    expect(await check([dm(0), player(1), notice, errorRow(2)])).toBe(true);
+    // A Retry in the tab where the turn failed, with no saved error row (a lost connection).
+    expect(await check([dm(0), player(1), notice], true)).toBe(true);
+    // The error row is on the first page, the notice on the second.
+    const long = [player(1), notice, ...Array.from({ length: 50 }, (_, n) => errorRow(n))];
+    expect(await check(long)).toBe(true);
+    // An error of an earlier turn says nothing about this one.
+    expect(await check([player(0), errorRow(0), player(1), notice])).toBe(false);
+  });
 });

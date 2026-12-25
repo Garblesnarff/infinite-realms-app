@@ -674,6 +674,81 @@ describe('offering Retry for a plain player message orphaned by a dropped turn (
     });
   });
 
+  /** The tab and the server hold the same rows. */
+  const savedRows = (...lines: Array<Record<string, unknown>>): void => {
+    contextState.messages = [
+      dmScene,
+      orphaned,
+      ...lines.map((line, index) => ({ id: `line-${index}`, sender: 'system', ...line })),
+    ];
+    serverNewest(
+      contextState.messages.map((row) => ({
+        id: String(row.id),
+        speaker_type: String(row.sender),
+        context: row.context,
+      })),
+    );
+  };
+  const EQUIP = {
+    text: '⚙️ Engine: The Scholar equips the Dagger.',
+    context: { kind: 'weapon_equip', weaponName: 'Dagger' },
+  };
+  const FAILED = { text: 'Something went wrong.', context: { intent: 'error_recovery' } };
+  const NOTICE = {
+    text: 'Your Athletics roll was set aside because you took another action.',
+    context: { intent: 'combat_pending_intent' },
+  };
+
+  it.each([
+    ['an equip line', [EQUIP]],
+    ['an equip line and the notice of the failed turn', [EQUIP, FAILED]],
+    ['a price', [{ text: '⚙️ Engine: Gold — 5 gp paid.', context: { intent: 'story_gold' } }]],
+    ['a notice on the way, and then the turn failed', [NOTICE, FAILED]],
+  ])('#2236 offers Retry when %s stands behind the message', async (_name, lines) => {
+    savedRows(...lines);
+    renderHandler();
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(mockGetAIResponse).toHaveBeenCalledTimes(1));
+    expect(mockGetAIResponse.mock.calls[0][0].at(-1).text).toBe(orphaned.text);
+    expect(
+      mockSendMessage.mock.calls.filter(([message]) => message.sender === 'player'),
+    ).toHaveLength(0);
+  });
+
+  it.each<[string, Array<Record<string, unknown>>]>([
+    ['a refusal of the engine', [{ text: 'You cannot rest in a fight.', context: NOTICE.context }]],
+    ['a refusal behind an equip line', [EQUIP, { text: 'No.', context: NOTICE.context }]],
+    ['a safety command', [{ text: 'GAME PAUSED', context: { intent: 'safety_pause' } }]],
+    ['a wrong dice command', [{ text: 'Invalid', context: { intent: 'dice_command_error' } }]],
+    [
+      'a death save',
+      [{ text: '⚙️ Engine: 12', context: { engineCards: [{ kind: 'death_save', line: '12' }] } }],
+    ],
+    ['the seating of a fight', [{ text: '⚙️ Engine', context: { kind: 'combat_seating' } }]],
+    [
+      'the row of a combatant',
+      [{ text: '⚙️ Engine', context: { combatEncounterId: 'e', actionId: 'a' } }, EQUIP],
+    ],
+  ])('#2236 offers nothing when %s is the answer', async (_name, lines) => {
+    savedRows(...lines);
+    renderHandler();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(mockGetAIResponse).not.toHaveBeenCalled();
+  });
+
+  it('#2236 a held attack with an equip line behind it opens again', async () => {
+    savedRows(EQUIP);
+    mockCheckDeclaredAttack.mockResolvedValue({ kind: 'pending', pending });
+    renderHandler();
+    await waitFor(() => expect(mockGetAIResponse).toHaveBeenCalledTimes(1));
+    expect(mockCheckDeclaredAttack).toHaveBeenCalledWith(
+      expect.objectContaining({ message: orphaned.text, recentNarration: dmScene.text }),
+    );
+  });
+
   it('offers nothing when the orphaned line is not the last message', async () => {
     contextState.messages = [orphaned, { id: 'dm-2', sender: 'dm', text: 'The tavern is quiet.' }];
     renderHandler();
