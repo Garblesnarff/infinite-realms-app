@@ -3,10 +3,10 @@
  *
  * Until this existed, a player who typed "shove the goblin" in a fight got narration with no
  * roll and no state: the attack path resolved weapons, spells and saves, and nothing resolved a
- * player's ability check. This service is that missing owner. It claims the player's action
- * (the same `claimTurnActionAndResolve` an attack uses, so a check costs the action like any
- * other), resolves the SRD contest, applies the condition, writes the engine line, and feeds the
- * fact to the DM prompt.
+ * player's ability check. This service is that missing owner. It claims what the check costs (a
+ * hero's shove or grapple takes one attack of the Attack action, every other check the action),
+ * resolves the SRD contest, applies the condition, writes the engine line, and feeds the fact to
+ * the DM prompt.
  *
  * The rules live in `combat-check-rules.ts`; this file is the state-changing half: roster,
  * action economy, conditions, and the words the DM reads.
