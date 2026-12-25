@@ -15,7 +15,7 @@ export interface AccessTokenPair {
 export const SESSION_STORAGE_KEY = 'aas_workos_cached_session';
 export const SESSION_ENDED_STORAGE_KEY = 'aas_workos_session_ended';
 export const SESSION_ENDED_EVENT = 'workos-session-ended';
-/** The person pressed "Sign in again" and the page is about to leave: keep what is typed (#2313). */
+/** The page is about to leave for a sign-in, or to load again for another person: keep what is typed (#2313). */
 export const SIGN_IN_AGAIN_EVENT = 'workos-sign-in-again';
 export const SESSION_ENDED_MESSAGE = 'Your sign-in expired — sign in again; your game is saved';
 export const PENDING_INPUT_STORAGE_KEY = 'aas_workos_pending_input';
@@ -410,10 +410,7 @@ export const getAuthHeaders = ({
   return { Authorization: `Bearer ${accessToken ?? ''}` };
 };
 
-/**
- * Decode JWT and extract expiration time
- */
-export const getTokenExpiry = (token: string): number | null => {
+const readTokenPayload = (token: string): { exp?: unknown; sub?: unknown } | null => {
   try {
     const parts = token.split('.');
     if (parts.length !== 3) return null;
@@ -422,13 +419,25 @@ export const getTokenExpiry = (token: string): number | null => {
       base64Payload.length + ((4 - (base64Payload.length % 4)) % 4),
       '=',
     );
-    const payload = JSON.parse(atob(paddedPayload)) as { exp?: unknown };
-    const expiryInSeconds = Number(payload.exp);
-    if (!Number.isFinite(expiryInSeconds) || expiryInSeconds <= 0) return null;
-    return expiryInSeconds * 1000; // Convert to milliseconds
+    return JSON.parse(atob(paddedPayload)) as { exp?: unknown; sub?: unknown } | null;
   } catch {
     return null;
   }
+};
+
+/**
+ * Decode JWT and extract expiration time
+ */
+export const getTokenExpiry = (token: string): number | null => {
+  const expiryInSeconds = Number(readTokenPayload(token)?.exp);
+  if (!Number.isFinite(expiryInSeconds) || expiryInSeconds <= 0) return null;
+  return expiryInSeconds * 1000; // Convert to milliseconds
+};
+
+/** The user id in an access token, or null when the token does not say. */
+export const getTokenUserId = (token: string): string | null => {
+  const sub = readTokenPayload(token)?.sub;
+  return typeof sub === 'string' && sub ? sub : null;
 };
 
 /**

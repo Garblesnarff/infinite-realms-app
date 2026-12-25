@@ -314,7 +314,7 @@ const GameContent: React.FC = () => {
         starterCampaignId={effectiveStarterCampaignId}
         characterId={characterIdFromParams}
       >
-        <div className="h-[100dvh]">
+        <div className="h-[calc(100dvh-var(--notice-height,0px))]">
           <FallenEndState
             characterName={fallen.characterName}
             campaignName={fallen.campaignName}
@@ -360,7 +360,7 @@ const GameContent: React.FC = () => {
         starterCampaignId={effectiveStarterCampaignId}
         characterId={characterIdFromParams}
       >
-        <div className="h-[100dvh]">
+        <div className="h-[calc(100dvh-var(--notice-height,0px))]">
           <CampaignCompleteEndState
             characterName={completion.characterName}
             campaignName={completion.campaignName}
