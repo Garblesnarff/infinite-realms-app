@@ -228,6 +228,13 @@ export type CharacterSheetUpdateFn = (updatedCharacter: Character) => Promise<bo
 
 export interface Character {
   id?: string;
+  /**
+   * #2327: the id that a new hero of the wizard gets. It stays the same when the player presses
+   * Complete Character again, so a lost answer does not make a second hero.
+   */
+  newHeroId?: string;
+  /** #2327: what each try to save the hero sent (`storedHeroText`), or 'changed' when two differ. */
+  newHeroSent?: string;
   user_id?: string;
   campaign_id?: string | null;
   name?: string;

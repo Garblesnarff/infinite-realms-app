@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { wizardSteps } from './constants';
 import { saveCharacterAndNavigate } from './save-character-and-navigate';
 import { useWizardDraft } from './use-wizard-draft';
-import { hasWizardDraftData, type WizardDraft } from './wizard-draft';
+import { hasWizardDraftData, withRaceOfToday, type WizardDraft } from './wizard-draft';
 import { validateStep, validateCharacterForSave } from './wizard-validators';
 import CharacterPreview from '../shared/CharacterPreview';
 import ProgressIndicator from '../shared/ProgressIndicator';
@@ -29,6 +29,7 @@ import { useAutoScroll } from '@/hooks/use-auto-scroll';
 import { useCharacterSave } from '@/hooks/use-character-save';
 import { useToast } from '@/hooks/use-toast';
 import logger from '@/lib/logger';
+import { storedHeroText } from '@/utils/character/new-hero-inputs';
 
 /** URL param carrying the wizard step, so browser Back/Forward moves one step. */
 const STEP_PARAM = 'step';
@@ -117,14 +118,28 @@ const WizardContent: React.FC = () => {
     userId: user?.id ?? null,
     campaignId: searchParams.get('campaign'),
     onRestore: (draft: WizardDraft) => {
-      dispatch({ type: 'SET_CHARACTER', payload: draft.character });
+      const hero = withRaceOfToday(draft.character);
+      dispatch({ type: 'SET_CHARACTER', payload: hero });
       // #210 QA-026: restore the background-image opt-out too — a resumed
       // draft must not silently switch image generation back on.
       dispatch({
         type: 'SET_GENERATE_BACKGROUND_IMAGE',
         payload: draft.generateBackgroundImage ?? true,
       });
-      goToStep(draft.step, { replace: true });
+      // #2327: the race of an old draft can now give one more pick, after the player passed the step.
+      const picksStep = wizardSteps
+        .filter((step) => !step.skipCondition?.(hero))
+        .findIndex((step) => step.label === 'Proficiencies & Languages');
+      const picks = validateStep('Proficiencies & Languages', hero);
+      const goBack = picksStep >= 0 && draft.step > picksStep && !picks.isValid;
+      if (goBack) {
+        toast({
+          title: 'Your race gives you one more pick',
+          description: picks.message,
+          variant: 'default',
+        });
+      }
+      goToStep(goBack ? picksStep : draft.step, { replace: true });
     },
     generateBackgroundImage: state.generateBackgroundImage,
   });
@@ -350,9 +365,30 @@ const WizardContent: React.FC = () => {
         }
 
         // Enhanced save with better error handling
+        // #2327: the hero has his id before the first try, and the draft keeps it for the next one.
+        // It also keeps what the tries sent, so a change after a lost answer is not hidden.
+        const { newHeroId: triedId, newHeroSent: sentBefore } = state.character;
+        const newHeroId = triedId ?? crypto.randomUUID();
+        const sentNow = storedHeroText(state.character);
+        const changedSinceFirstTry = triedId !== undefined && sentBefore !== sentNow;
+        dispatch({
+          type: 'UPDATE_CHARACTER',
+          payload: { newHeroId, newHeroSent: changedSinceFirstTry ? 'changed' : sentNow },
+        });
         await saveCharacterAndNavigate({
-          character: state.character,
-          saveCharacter,
+          character: { ...state.character, newHeroId },
+          saveCharacter: (hero, options) =>
+            saveCharacter(hero, {
+              ...options,
+              // The next press makes a hero of its own.
+              ...(changedSinceFirstTry && {
+                onOtherHeroSaved: () =>
+                  dispatch({
+                    type: 'UPDATE_CHARACTER',
+                    payload: { newHeroId: undefined, newHeroSent: undefined },
+                  }),
+              }),
+            }),
           navigate,
           searchParams,
           toast,

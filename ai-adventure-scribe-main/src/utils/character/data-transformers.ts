@@ -1,4 +1,4 @@
-import { parsePersonalityEnvelope } from './personality-envelope';
+import { parsePersonalityEnvelope, storedGender } from './personality-envelope';
 import { parseSpellSlots } from './spell-slots';
 import { abilityModifier } from '../../../shared/ability-modifier';
 
@@ -629,6 +629,7 @@ export const transformCharacterData = (
     // so the next save writes them back.
     metamagicOptions: personalityEnvelope?.metamagicOptions,
     personalityEnvelopeExtras: personalityEnvelope?.extras,
+    gender: storedGender(personalityEnvelope?.extras),
     personality_notes: personalityEnvelope?.legacyNotes,
     personalityIntegration: personalityEnvelope
       ? {
