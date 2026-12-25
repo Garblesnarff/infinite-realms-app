@@ -6,6 +6,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { acceptWhateverWasEmitted } from '../accept-attack-dialects.js';
 import { buildTacticalPrompt } from '../prompt.js';
+import { expectLinearRead } from './fixtures/read-cost.js';
 
 import type { DMCombatAction, DMResponse } from '../../services/dm/dm-response-schema.js';
 import type { MapEntity, TacticalMap } from '../types.js';
@@ -169,17 +170,12 @@ describe('a typed healing spell (#2271)', () => {
     expect(accepted.response.combat_actions).toEqual([]);
   });
 
-  test('500 repeats of the words are read in under a second', () => {
-    for (const words of [
-      'I heal and cast cure and heal ',
-      'on Bram, and his ',
-      'I use my a slot ',
-    ]) {
-      const started = performance.now();
-      typed(words.repeat(500));
-      expect(performance.now() - started).toBeLessThan(1000);
-    }
-  });
+  test.each(['I heal and cast cure and heal ', 'on Bram, and his ', 'I use my a slot '])(
+    '500 repeats of "%s" are read one time',
+    (phrase) => {
+      expectLinearRead(phrase, (words) => typed(words));
+    },
+  );
 });
 
 const targetsOf = (action: DMCombatAction): string[] =>
