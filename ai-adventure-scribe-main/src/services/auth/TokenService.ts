@@ -854,9 +854,10 @@ export const loadPendingInput = ({ userId, sessionId }: PendingInputOwner): stri
   try {
     const raw = window.sessionStorage.getItem(PENDING_INPUT_STORAGE_KEY);
     if (!raw) return '';
-    let saved: (PendingInputOwner & { text?: unknown }) | null = null;
+    type SavedInput = PendingInputOwner & { text?: unknown };
+    let saved: SavedInput | null = null;
     try {
-      saved = JSON.parse(raw) as typeof saved;
+      saved = JSON.parse(raw) as SavedInput | null;
     } catch {
       // Text from before #2313 has no owner.
     }
