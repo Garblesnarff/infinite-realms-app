@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { AbilityScorePicker } from './AbilityScorePicker';
+import { ClassPickPicker } from './ClassPickPicker';
+import { HuntersPreyPicker } from './HuntersPreyPicker';
+import { InvocationPicker } from './InvocationPicker';
 import { SpellPicker } from './SpellPicker';
 import { SubclassPicker } from './SubclassPicker';
 import { useHeroChanged } from '../hooks/use-hero-changed';
@@ -17,6 +20,17 @@ import { userDataApi } from '@/services/user-data-api';
 const headline = (entry: OwedLevelChoice): string => {
   if (entry.kind === 'subclass') return 'choose your subclass';
   if (entry.kind === 'ability-score') return 'raise your ability scores';
+  if (entry.kind === 'hunters-prey') return "choose your Hunter's Prey";
+  if (entry.kind === 'invocations') {
+    return entry.count === 1
+      ? 'learn an Eldritch Invocation'
+      : `learn ${entry.count} Eldritch Invocations`;
+  }
+  if (entry.kind === 'fighting-style') return 'choose your Fighting Style';
+  if (entry.kind === 'expertise') {
+    return entry.count === 1 ? 'choose a skill for Expertise' : 'choose skills for Expertise';
+  }
+  if (entry.kind === 'metamagic') return 'choose your Metamagic';
   const noun = entry.kind === 'cantrips' ? 'cantrip' : 'spell';
   return entry.count === 1 ? `learn a new ${noun}` : `learn ${entry.count} new ${noun}s`;
 };
@@ -35,6 +49,8 @@ export const LevelChoices: React.FC<{
   const [choices, setChoices] = useState<LevelChoicesData>();
   /** The key of the open choice, so that a choice which goes away does not open the next one. */
   const [openKey, setOpenKey] = useState<string>();
+  /** The choices that the player passed with Later. After the last one they come back, closed. */
+  const [passed, setPassed] = useState<string[]>([]);
   const [done, setDone] = useState<string>();
   const [refused, setRefused] = useState<{ key: string; reason: string }>();
   /** Set when the control with the focus goes away; a new object moves the focus one time. */
@@ -86,8 +102,9 @@ export const LevelChoices: React.FC<{
   }, [focus]);
 
   const owed = choices?.owed ?? [];
-  const next = owed[0];
-  const waiting = owed.length - 1;
+  const open = owed.filter((entry) => !passed.includes(keyOf(entry)));
+  const next = open[0] ?? owed[0];
+  const waiting = open.length - 1;
   const inCombat = choices?.inCombat === true;
   const isOpen = next !== undefined && openKey === keyOf(next) && !inCombat;
   /** The picker shows the reason; when the picker is gone, this section does. */
@@ -112,9 +129,11 @@ export const LevelChoices: React.FC<{
       refusal: refused?.key === key ? refused.reason : undefined,
       onDone: finish,
       onLater: () => {
-        setOpenKey(undefined);
+        const after = open[1];
+        setPassed(after ? [...passed, key] : []);
+        setOpenKey(after && keyOf(after));
         setRefused(undefined);
-        setFocus({ on: 'choose' });
+        setFocus({ on: after ? 'heading' : 'choose' });
       },
       onRefused: (reason: string) => {
         setRefused({ key, reason });
@@ -126,6 +145,21 @@ export const LevelChoices: React.FC<{
       return (
         choices?.subclass && <SubclassPicker key={key} {...form} subclass={choices.subclass} />
       );
+    }
+    if (entry.kind === 'hunters-prey') {
+      return <HuntersPreyPicker key={key} {...form} held={entry.held} />;
+    }
+    if (entry.kind === 'invocations') {
+      const { count, waiting } = entry;
+      return <InvocationPicker key={`${key}-${count}`} {...form} count={count} waiting={waiting} />;
+    }
+    if (
+      entry.kind === 'fighting-style' ||
+      entry.kind === 'expertise' ||
+      entry.kind === 'metamagic'
+    ) {
+      // The offer in the key: after a part of the picks, the picker starts empty again.
+      return <ClassPickPicker key={`${key}-${JSON.stringify(entry)}`} {...form} entry={entry} />;
     }
     if (entry.kind !== 'ability-score') {
       const offer = choices?.[entry.kind];

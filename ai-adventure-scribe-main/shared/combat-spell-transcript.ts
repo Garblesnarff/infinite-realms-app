@@ -1,4 +1,4 @@
-import { damageRollCardFields } from './damage-parts';
+import { damagePartsSentence, damageRollCardFields } from './damage-parts';
 import { facingName, formatVersusArmorClass, type EngineRosterEntry } from './engine-display-name';
 import {
   damageAtZeroHpPart,
@@ -91,11 +91,14 @@ function formatSpellPart(
   const spell = result.spellName ?? 'a spell';
   const strike = result.strikeLabel ? ` (${result.strikeLabel})` : '';
   const side = engineCardSide(action.actor_id, roster, options.targetHp === true);
-  const damage = isFiniteNumber(result.finalDamage)
-    ? `${result.finalDamage}${result.damageType ? ` ${result.damageType}` : ''} damage.`
-    : result.hit === false
-      ? 'No damage.'
-      : '';
+  const split = damagePartsSentence(result.damageParts, result.finalDamage);
+  const damage = split
+    ? `${split}.`
+    : isFiniteNumber(result.finalDamage)
+      ? `${result.finalDamage}${result.damageType ? ` ${result.damageType}` : ''} damage.`
+      : result.hit === false
+        ? 'No damage.'
+        : '';
   const trailer = spellTargetTrailer(target, result, options);
   const hp = playerHpOf(result, target, options);
   const card = (
