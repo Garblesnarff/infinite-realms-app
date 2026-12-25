@@ -401,6 +401,8 @@ describe('#2327 the save', () => {
         ]),
       ],
       languages: [...new Set([...fixed, 'Abyssal', 'Infernal', 'Undercommon', 'Primordial'])],
+      // The wizard does not save a High Elf without the cantrip of the race.
+      cantrips: subrace === 'high-elf' ? ['light'] : [],
     });
     await press(/Complete Character/);
     await waitFor(() => expect(titles()).toContain('Save Error'));
