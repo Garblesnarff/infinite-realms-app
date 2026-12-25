@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { useLegendReturnNotice } from './legend-return-poll';
+import { planHasPaidFeatures } from '../../shared/plan-features';
 
 import type { UserPlan } from '@/contexts/AuthContext';
 
@@ -61,6 +62,8 @@ export interface UseAccountBillingReturn {
   handleManageSubscription: () => Promise<void>;
   /** True after the Stripe-return poll ends and the plan is still unpaid. */
   legendReturnUnresolved: boolean;
+  /** True while that poll still runs. The page offers no second purchase then (#2312). */
+  legendReturnWaiting: boolean;
 }
 
 /**
@@ -77,6 +80,7 @@ export function useAccountBilling(
   const [subscription, setSubscription] = useState<SubscriptionStatus | null>(null);
   const [quota, setQuota] = useState<QuotaStatus | null>(null);
   const [quotaLoad, setQuotaLoad] = useState<QuotaLoad>('loading');
+  const [billingReads, setBillingReads] = useState(0);
 
   // Check for success/cancel params from Stripe redirect
   useEffect(() => {
@@ -92,11 +96,14 @@ export function useAccountBilling(
     }
   }, [searchParams, refreshUserPlan]);
 
+  const returnedFromStripe = searchParams.get('success') === 'true';
   const legendReturnUnresolved = useLegendReturnNotice(
-    searchParams.get('success') === 'true',
+    returnedFromStripe,
     userPlan,
     refreshUserPlan,
   );
+  const legendReturnWaiting =
+    returnedFromStripe && !planHasPaidFeatures(userPlan) && !legendReturnUnresolved;
 
   // Fetch subscription and quota status
   useEffect(() => {
@@ -171,7 +178,7 @@ export function useAccountBilling(
     };
 
     fetchData();
-  }, [userPlan]);
+  }, [userPlan, billingReads]);
 
   const handleUpgrade = useCallback(async (): Promise<void> => {
     setLoading(true);
@@ -197,6 +204,11 @@ export function useAccountBilling(
       if (!response.ok) {
         const error = await response.json();
         analytics.track('checkout_error', { error: error.error || 'unknown' });
+        // A 409 means the server knows a subscription this page does not show. Read both again.
+        if (response.status === 409) {
+          refreshUserPlan();
+          setBillingReads((reads) => reads + 1);
+        }
         throw new Error(error.error || 'Failed to create checkout session');
       }
 
@@ -211,7 +223,7 @@ export function useAccountBilling(
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [refreshUserPlan]);
 
   const handleManageSubscription = useCallback(async (): Promise<void> => {
     setLoading(true);
@@ -256,6 +268,7 @@ export function useAccountBilling(
       handleUpgrade,
       handleManageSubscription,
       legendReturnUnresolved,
+      legendReturnWaiting,
     }),
     [
       subscription,
@@ -265,6 +278,7 @@ export function useAccountBilling(
       handleUpgrade,
       handleManageSubscription,
       legendReturnUnresolved,
+      legendReturnWaiting,
     ],
   );
 }

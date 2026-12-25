@@ -1,0 +1,112 @@
+/**
+ * #2312: what the account page offers after a failed card and during the return from Stripe. The real page and the real billing hook; only the replies of the API are canned.
+ */
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { LEGEND_RETURN_POLL_LIMIT, LEGEND_RETURN_POLL_MS } from '@/hooks/use-account-billing';
+import AccountPage from '@/pages/AccountPage';
+
+const auth = vi.hoisted(() => ({
+  user: { email: 'player@example.test' },
+  userPlan: 'free' as string,
+  userPlanError: false,
+  refreshUserPlan: vi.fn(),
+}));
+const api = vi.hoisted(() => ({
+  subscription: {} as Record<string, unknown>,
+  checkout: { status: 200, body: {} as Record<string, unknown> },
+  calls: [] as string[],
+}));
+
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => auth }));
+vi.mock('@/components/feedback/SendFeedbackButton', () => ({ SendFeedbackButton: () => null }));
+vi.mock('@/services/auth/TokenService', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  getAccessToken: () => 'token',
+}));
+vi.mock('@/infrastructure/api/rest-client', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  fetchWithAuth: async (path: string) => {
+    api.calls.push(path);
+    if (path === '/v1/billing/subscription') return Response.json(api.subscription);
+    if (path === '/v1/billing/create-checkout-session') {
+      return Response.json(api.checkout.body, { status: api.checkout.status });
+    }
+    if (path === '/v1/billing/portal-session') return Response.json({ url: '' });
+    return Response.json({ plan: auth.userPlan, quotas: {} });
+  },
+}));
+
+const open = (url = '/app/account'): ReturnType<typeof render> =>
+  render(
+    <MemoryRouter initialEntries={[url]}>
+      <AccountPage />
+    </MemoryRouter>,
+  );
+const button = (name: RegExp): HTMLElement | null => screen.queryByRole('button', { name });
+const free = { plan: 'free', stripeCustomerId: 'cus_1', subscriptionId: null, status: 'none' };
+
+describe('AccountPage billing (#2312)', () => {
+  beforeEach(() => {
+    auth.userPlan = 'free';
+    auth.refreshUserPlan = vi.fn();
+    api.subscription = free;
+    api.checkout = { status: 200, body: {} };
+    api.calls.length = 0;
+  });
+
+  it('offers the portal, not a second purchase, when the card failed', async () => {
+    api.subscription = { ...free, subscriptionId: 'sub_1', status: 'past_due' };
+    open();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Update your card' }));
+
+    await waitFor(() => expect(api.calls).toContain('/v1/billing/portal-session'));
+    expect(screen.getByText(/Your last payment did not go through/)).toBeInTheDocument();
+    expect(button(/Upgrade/)).toBeNull();
+  });
+
+  it('offers the upgrade again after a subscription that is over', async () => {
+    api.subscription = { ...free, subscriptionId: 'sub_1', status: 'canceled' };
+    open();
+    await screen.findByText('Canceled');
+
+    expect(button(/Upgrade to Legend/)).toBeInTheDocument();
+    expect(button(/Update your card|Manage/)).toBeNull();
+  });
+
+  it('offers no upgrade while the return from Stripe is waited for, and offers it after', async () => {
+    vi.useFakeTimers();
+    try {
+      open('/app/account?success=true');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(LEGEND_RETURN_POLL_MS);
+      });
+      expect(screen.getByText(/Legend starts in a minute/)).toBeInTheDocument();
+      expect(button(/Upgrade/)).toBeNull();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(LEGEND_RETURN_POLL_MS * LEGEND_RETURN_POLL_LIMIT);
+      });
+      expect(screen.queryByText(/Legend starts in a minute/)).not.toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent('Reload this page.');
+      expect(button(/Upgrade to Legend/)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reads the plan and the subscription again when the server refuses a second Checkout', async () => {
+    open();
+    await waitFor(() => expect(api.calls).toContain('/v1/billing/subscription'));
+    api.checkout = { status: 409, body: { error: 'x', code: 'PAYMENT_PAST_DUE' } };
+    api.subscription = { ...free, subscriptionId: 'sub_1', status: 'past_due' };
+
+    fireEvent.click(screen.getByRole('button', { name: /Upgrade to Legend/ }));
+
+    expect(await screen.findByRole('button', { name: 'Update your card' })).toBeInTheDocument();
+    expect(auth.refreshUserPlan).toHaveBeenCalled();
+  });
+});
