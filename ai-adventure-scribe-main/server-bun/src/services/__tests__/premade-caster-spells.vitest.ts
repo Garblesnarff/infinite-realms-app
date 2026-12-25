@@ -13,6 +13,11 @@ const random = vi.spyOn(Math, 'random');
 
 // The Hide and Rage marks live in the session row, which this file does not model: nothing is hidden or
 // raging. The stub keeps every export the engine imports; a real read would load the database client.
+vi.mock('../combat/spell-turn-store.js', () => ({
+  SPELL_TURN_KEY: 'spellsThisTurn',
+  readSpellsThisTurn: async () => ({ bonusAction: false, action: false }),
+  markSpellThisTurn: async () => {},
+}));
 vi.mock('../combat/combat-turn-flags.js', () => ({
   markHiddenAttacker: vi.fn(async () => {}),
   isHiddenAttacker: vi.fn(async () => false),

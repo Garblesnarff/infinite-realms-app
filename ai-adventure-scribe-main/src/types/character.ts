@@ -56,6 +56,8 @@ export interface Spell {
   description: string;
   higher_level_text?: string;
   damage?: string;
+  /** How many creatures a healing spell heals with one cast. */
+  healing_targets?: number;
   ritual?: boolean;
   concentration?: boolean;
   // Preparation requirements

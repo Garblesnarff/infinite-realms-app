@@ -78,6 +78,7 @@ import { chatWithDMLoggingPayloadSize } from '@/services/combat/narration-payloa
 import { askPlayerForAttackDie, isPlayerActor } from '@/services/combat/player-attack-roll';
 import { actorHasUsableBonusAction } from '@/services/combat/player-bonus-action-remaining';
 import {
+  castsWithBonusAction,
   playerCombatSpellLabel,
   resolvePlayerCombatSpell,
 } from '@/services/combat/player-combat-spell';
@@ -918,7 +919,9 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
       const playerCastOfKnownSpell =
         (origin === 'sheet_cast' || origin === 'typed') &&
         isPlayerActor(action.actor_id, participants) &&
-        resolvePlayerCombatSpell(action.spell_id, action.spell_id) !== null;
+        !['heal', undefined].includes(
+          resolvePlayerCombatSpell(action.spell_id, action.spell_id)?.kind,
+        );
       if (
         !(error instanceof CombatIntentRefusedError) ||
         error.details?.reason !== 'no_area_of_effect' ||
@@ -1196,6 +1199,13 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
       moved?.applied === true &&
       moved.interrupted !== true &&
       moved.exit === undefined
+    )
+      return null;
+    // #2271: a bonus-action cast (Healing Word) leaves the Action for this turn.
+    if (
+      action.action_type === 'cast_spell' &&
+      isPlayerActor(action.actor_id, participants) &&
+      castsWithBonusAction(action)
     )
       return null;
     // One attack or attack-roll spell does not end the turn when the player still has

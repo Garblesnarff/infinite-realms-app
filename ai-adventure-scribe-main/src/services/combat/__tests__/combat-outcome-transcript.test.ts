@@ -362,6 +362,33 @@ describe('spell engine lines', () => {
     expect(line).toBe('⚙️ Engine: Rook cast a healing spell at Goblin Archer — HEALS.');
   });
 
+  it("hides a foe's new hit points in a heal line, and keeps the Metamagic line (#2271)", () => {
+    const line = formatCombatEngineOutcome(
+      {
+        actor_id: 'rook',
+        action_type: 'cast_spell',
+        target_ids: ['goblin-1'],
+      } as never,
+      {
+        results: [
+          {
+            hit: true,
+            finalDamage: 0,
+            targetNewHp: 12,
+            spellName: 'Cure Wounds',
+            actorName: 'Rook',
+            targetName: 'Goblin Archer',
+            healing: { dice: '1d8', modifier: -1, rolled: 1, restored: 1 },
+            metamagicLine: 'Quickened Spell (2 sorcery points): cast as a bonus action.',
+          },
+        ],
+      },
+    );
+    expect(line).toBe(
+      '⚙️ Engine: Rook cast Cure Wounds at Goblin Archer — HEALS. Goblin Archer regains 1 hit point (1d8 - 1 = 1). Quickened Spell (2 sorcery points): cast as a bonus action.',
+    );
+  });
+
   it('renders a refused spell with no roll, damage, or wound', () => {
     expect(formatRefusedSpellOutcome('Rook', 'Meteor Swarm', 'unknown spell')).toBe(
       '⚙️ Engine: Rook\'s spell "Meteor Swarm" was refused (unknown spell). No roll, no damage, no wound.',
