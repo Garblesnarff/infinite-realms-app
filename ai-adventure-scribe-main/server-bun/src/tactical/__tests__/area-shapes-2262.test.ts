@@ -203,4 +203,21 @@ describe('line of sight and cover do not depend on the direction', () => {
     }
     expect(wrong).toEqual([]);
   });
+
+  test('an area that spreads has each square that a straight line reaches, from every square', () => {
+    const map = board(ROWS);
+    const area = { shape: 'sphere' as const, sizeFeet: 20 };
+    const cellsFrom = (origin: Point, spreads: boolean) =>
+      calculateAoECast(map, 'caster', { ...area, spreads }, origin, null).geometry.cells.map(
+        ({ x, y }) => `${x},${y}`,
+      );
+    let around = 0;
+    for (const origin of floor) {
+      const spread = new Set(cellsFrom(origin, true));
+      const straight = cellsFrom(origin, false);
+      expect(straight.filter((cell) => !spread.has(cell))).toEqual([]);
+      around += spread.size - straight.length;
+    }
+    expect(around).toBeGreaterThan(0);
+  });
 });

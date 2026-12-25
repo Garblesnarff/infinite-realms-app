@@ -38,12 +38,13 @@ export const burningHandsChipAoECast = (
 
 /**
  * #2271: a burst at a distance, aimed at the square of the chip's target. The bar posts it with
- * `propose`, shows who stands in the area, and posts the same body with `resolve` after a yes.
+ * `propose`, shows who stands in the area, and posts the same body with `resolve` after a yes or with
+ * `cancel` after a no.
  */
 export const fireballChipAoECast = (
   actorId: string,
   aim: { x: number; y: number },
-  phase: 'propose' | 'resolve',
+  phase: 'propose' | 'resolve' | 'cancel',
 ) => ({
   phase,
   actorId,

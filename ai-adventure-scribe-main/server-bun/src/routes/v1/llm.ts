@@ -20,6 +20,7 @@ import {
   describeDeathSaveRollLine,
 } from '../../../../shared/death-save-lines.js';
 import { PLAYER_INPUT_MAX_CHARS } from '../../../../shared/player-input-cap.js';
+import { namesFightSpell } from '../../data/spellData.js';
 import { authenticateRequest, type AuthUser } from '../../lib/auth.js';
 import { logger } from '../../lib/logger.js';
 import { resolveUserPlanStrict } from '../../lib/user-plan.js';
@@ -1358,12 +1359,12 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         }
         result = stripUntargetedInitiativeRollRequests(result, declaredAttack);
         const factSessionId = sessionId ?? combatEntry?.sessionId;
-        // #2271: "I heal Bram" names no spell, and "blight" is also a word, so the fight spells on
+        // #2271: "I heal Bram" names no spell, and "shatter" is also a word, so the fight spells on
         // the hero's sheet are read for them.
         let heldSpells: string[] = [];
         const needsSheet =
           /\bheal/i.test(playerInput ?? '') ||
-          /\b(?:blight|inflict wounds)\b/i.test(`${playerInput ?? ''} ${result.text ?? ''}`);
+          namesFightSpell(`${playerInput ?? ''} ${result.text ?? ''}`);
         if (dmReply?.inCombat && factSessionId && needsSheet) {
           try {
             const { heldFightSpells } = await import('../../services/dm/held-fight-spells.js');

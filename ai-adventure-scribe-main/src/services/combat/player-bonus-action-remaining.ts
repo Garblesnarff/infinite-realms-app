@@ -9,8 +9,9 @@ interface LegalActionLike {
 
 /**
  * Whether the actor's legal-action menu still offers something that costs only the bonus
- * action: Second Wind, or a live bonus-action spell chip (#1185). The server gates both on the
- * bonus action being unspent, so an offered chip is a usable bonus action.
+ * action: Second Wind, a bonus-action Dash (Cunning Action, Expeditious Retreat), or a live
+ * bonus-action spell chip (#1185). The server gates them all on the bonus action being unspent, so an
+ * offered chip is a usable bonus action.
  *
  * A failed read, or a menu for another actor, is `false`: the turn then settles on movement
  * alone, as it did before this check.
@@ -31,7 +32,7 @@ export async function actorHasUsableBonusAction(
     if (!payload || payload.actorId !== actorId) return false;
     return (payload.actions ?? []).some((action) => {
       if (action.narrated) return false;
-      if (action.type === 'second_wind') return true;
+      if (action.type === 'second_wind' || action.type === 'cunning_action') return true;
       if (action.type !== 'spell' || !action.spellId) return false;
       const castingTime = getSpellById(action.spellId, false)?.casting_time ?? '';
       return castingTime.toLowerCase().includes('bonus action');

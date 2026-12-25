@@ -1859,7 +1859,12 @@ export class CombatAttackService {
       const geometry =
         tacticalMap && to && input.areaOrigin
           ? // Lazy: unit tests mock the board's engine with the three functions above.
-            (await import('../../tactical/aoe.js')).seenFromPoint(tacticalMap, input.areaOrigin, to)
+            (await import('../../tactical/aoe.js')).seenFromPoint(
+              tacticalMap,
+              input.areaOrigin,
+              to,
+              spell.areaOfEffect?.spreads,
+            )
           : tacticalMap && from && to
             ? {
                 distanceFeet: getDistance(from, to),
@@ -1954,6 +1959,18 @@ export class CombatAttackService {
       );
     }
     const strikeCount = spellStrikeCount(spell, slotLevel, casterProfile.level);
+    // The range of an area counts from the caster to its point, not from the point to a creature.
+    const casterEntity = tacticalMap?.entities.find((entity) => entity.id === casterId);
+    const distancesFeet =
+      tacticalMap && casterEntity && input.areaOrigin
+        ? [
+            (await import('../../tactical/aoe.js')).seenFromPoint(
+              tacticalMap,
+              input.areaOrigin,
+              casterEntity,
+            ).distanceFeet,
+          ]
+        : [...distanceByTarget.values()];
     const wrongTargets = strikeTargetsRefusal(
       spell,
       strikeCount,
@@ -1984,7 +2001,7 @@ export class CombatAttackService {
       casterHidden,
       statedReach,
       spellRange,
-      distancesFeet: [...distanceByTarget.values()],
+      distancesFeet,
       distanceByTarget,
     };
   }
@@ -1996,7 +2013,7 @@ export class CombatAttackService {
    */
   private async metamagicForCast(
     prepared: Awaited<ReturnType<CombatAttackService['prepareSpellCast']>>,
-    input: Pick<SpellAttackInput, 'metamagic'>,
+    input: Pick<SpellAttackInput, 'metamagic' | 'areaFoeIds'>,
     userId: string,
   ): Promise<{ option: EngineMetamagicId; cost: number } | null> {
     const option = input.metamagic;
@@ -2037,6 +2054,12 @@ export class CombatAttackService {
         spell: spell.name,
       });
     }
+    if (option === 'heightened' && input.areaFoeIds?.length === 0) {
+      throw new BusinessLogicError(
+        `Spell refused: ${METAMAGIC_OPTION_LABELS[option]} needs a foe in the area — cast it without the option`,
+        { reason: 'metamagic_heightened_no_foe', spell: spell.name },
+      );
+    }
     const cost = METAMAGIC_COSTS[option];
     const pool = characterId
       ? await sorceryPointsLedger({ characterId, userId, className: 'Sorcerer' })
@@ -2058,7 +2081,14 @@ export class CombatAttackService {
     encounterId: string,
     input: Pick<
       SpellAttackInput,
-      'casterId' | 'targetIds' | 'spellId' | 'spellName' | 'slotLevel' | 'metamagic'
+      | 'casterId'
+      | 'targetIds'
+      | 'spellId'
+      | 'spellName'
+      | 'slotLevel'
+      | 'metamagic'
+      | 'areaOrigin'
+      | 'areaFoeIds'
     >,
     userId: string,
   ): Promise<{
@@ -2215,12 +2245,15 @@ export class CombatAttackService {
         featureName: METAMAGIC_OPTION_LABELS[option],
         cost,
       });
-    // Heightened Spell acts on one target. Of several, the engine takes the one with the most HP.
+    // Heightened Spell acts on one target. Of several, the engine takes the one with the most HP. In
+    // an area that is a foe, never the caster or a friend.
     const currentHpOf = (id: string): number =>
       allParticipantDataMap.get(id)?.participant.status?.currentHp ?? 0;
     const heightenedTargetId =
       metamagic?.option === 'heightened'
-        ? targetIds.reduce((most, id) => (currentHpOf(id) > currentHpOf(most) ? id : most))
+        ? (input.areaFoeIds ?? targetIds).reduce((most, id) =>
+            currentHpOf(id) > currentHpOf(most) ? id : most,
+          )
         : null;
     const empoweredDice = {
       left: Math.max(1, this.abilityModifier(casterProfile.scores.cha)),
@@ -2806,6 +2839,8 @@ export class CombatAttackService {
         } else if (spell.saveAbility) {
           // Saving throw spell
           const isWeak = isOfType(targetParticipant.creatureType, spell.weakTypes);
+          const hasTypeDisadvantage =
+            isWeak || isOfType(targetParticipant.creatureType, spell.saveDisadvantageTypes);
           const ability = spell.saveAbility.toLowerCase();
           const namedAbility = (
             {
@@ -2833,6 +2868,7 @@ export class CombatAttackService {
           const coverBonus = ability === 'dex' && !spell.ignoresCover ? coverBonusOf(cover) : 0;
           const saveWords = [
             save.words,
+            spell.saveDisadvantageTypes && hasTypeDisadvantage ? 'disadvantage: a construct' : null,
             coverBonus ? `${cover === 1 ? 'half' : 'three-quarters'} cover +${coverBonus}` : null,
           ].filter(Boolean);
           const saveRoll =
@@ -2840,7 +2876,7 @@ export class CombatAttackService {
               encounterId,
               targetId,
               ability,
-              targetId === heightenedTargetId || isWeak,
+              targetId === heightenedTargetId || hasTypeDisadvantage,
               save.advantage,
             )) +
             save.bonus +

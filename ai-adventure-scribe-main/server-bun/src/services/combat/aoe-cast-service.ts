@@ -1,6 +1,7 @@
+import { combatAttackService } from './combat-attack-service.js';
 import { CombatEncounterService } from './combat-encounter-service.js';
 import { executeCombatIntent } from './combat-intent-service.js';
-import { getParticipantAbilityProfile } from './data-access.js';
+import { getParticipantAbilityProfile, remainingSpellSlots } from './data-access.js';
 import { vitalStateOf, type VitalsInput } from './death-saves-service.js';
 import { distantReachFeet } from './metamagic-cast.js';
 import { isProvoked, nonHostileDisposition } from './npc-turn-runner.js';
@@ -68,8 +69,10 @@ export type AoEPreviewDelta = {
   targets: AoEPreviewTarget[];
 };
 
-const publish = (sessionId: string, delta: AoECastDelta | AoEPreviewDelta): void =>
-  broadcastToRoom(sessionId, null as never, { ...delta, timestamp: Date.now() });
+const publish = (
+  sessionId: string,
+  delta: AoECastDelta | AoEPreviewDelta | { type: 'aoe_cancelled' },
+): void => broadcastToRoom(sessionId, null as never, { ...delta, timestamp: Date.now() });
 
 /** Why an area spell was not cast. The message is shown to the player, so it says what to do. */
 export class AoECastRefusedError extends BusinessLogicError {
@@ -286,13 +289,50 @@ function previewTargets(state: CombatState, targetIds: readonly string[]): AoEPr
   });
 }
 
+const foesOf = (state: CombatState, targetIds: readonly string[]): string[] =>
+  previewTargets(state, targetIds)
+    .filter(({ isFoe }) => isFoe)
+    .map(({ id }) => id);
+
+/** What the cast itself would refuse is refused before the card asks: no action, slot or point left. */
+async function assertCastIsPaidFor(
+  state: CombatState,
+  request: AoECastRequest,
+  cast: { spell: Spell; actor: MapEntity; origin: Point; targetIds: string[] },
+  userId: string,
+): Promise<void> {
+  const { spell, actor, origin, targetIds } = cast;
+  const slotLevel = request.slotLevel ?? spell.level;
+  await combatAttackService.proposeSpellAttack(
+    state.encounter.id,
+    {
+      casterId: actor.id,
+      targetIds,
+      spellId: spell.id,
+      spellName: spell.name,
+      slotLevel,
+      metamagic: request.metamagic,
+      areaOrigin: origin,
+      areaFoeIds: foesOf(state, targetIds),
+    },
+    userId,
+  );
+  const characterId = state.participants.find(({ id }) => id === actor.id)?.characterId;
+  const remaining = characterId && spell.level ? await remainingSpellSlots(characterId) : null;
+  // A level with no row yet is filled in by the cast itself.
+  if (remaining?.get(slotLevel) === 0)
+    throw new AoECastRefusedError(`No available level ${slotLevel} spell slots`, 'no_spell_slot');
+}
+
 export async function proposeAoECast(sessionId: string, request: AoECastRequest, userId: string) {
-  const { spell, actor, geometry, state, targetIds } = await prepare(sessionId, request, userId);
+  const prepared = await prepare(sessionId, request, userId);
+  const { spell, actor, geometry, state, targetIds } = prepared;
   const playerCast = actor.type === 'pc';
   const targets = previewTargets(state, targetIds);
   // The player's own area from Self is cast at once, unless it catches somebody who is no foe.
   const autoConfirm =
     playerCast && isSelfRange(spell) && targets.every(({ id, isFoe }) => isFoe || id === actor.id);
+  if (playerCast && !autoConfirm) await assertCastIsPaidFor(state, request, prepared, userId);
   const preview: AoEPreviewDelta = {
     type: 'aoe_preview',
     state: playerCast ? 'player-pending' : 'hostile-telegraph',
@@ -305,6 +345,10 @@ export async function proposeAoECast(sessionId: string, request: AoECastRequest,
   publish(sessionId, preview);
   return { preview, autoConfirm, hostile: !playerCast };
 }
+
+/** The player gave the cast up. Every open tab takes the area off its board. */
+export const cancelAoECast = (sessionId: string): void =>
+  publish(sessionId, { type: 'aoe_cancelled' });
 
 /** The broadcast aggregate, plus the engine's own result for the caller's transcript line. */
 export type AoECastResolution = { delta: AoECastDelta; engineResult: unknown };
@@ -338,7 +382,7 @@ export async function resolveAoECast(
       spellName: spell.name,
       slotLevel: request.slotLevel ?? undefined,
       ...(request.metamagic ? { metamagic: request.metamagic } : {}),
-      ...(spell.areaOfEffect ? { areaOrigin: origin } : {}),
+      ...(spell.areaOfEffect ? { areaOrigin: origin, areaFoeIds: foesOf(state, targetIds) } : {}),
       expectedVersion: state.encounter.version,
     },
     userId,

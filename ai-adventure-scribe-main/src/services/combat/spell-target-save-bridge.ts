@@ -44,6 +44,8 @@ export function setSpellTargetSaveHost(next: SpellTargetSaveHost | null): void {
 
 export const hasSpellTargetSaveHost = (): boolean => host !== null;
 
+export const isSpellAreaCardOpen = (): boolean => !!pending?.spec.area;
+
 /** With no answer given (a new card, or the screen closes) an area is not cast: only a yes casts it. */
 export function settlePendingSpellTargetSave(
   answer: SpellTargetSaveAnswer = pending?.spec.area ? 'cancel' : 'continue',

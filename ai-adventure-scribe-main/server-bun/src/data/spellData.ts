@@ -2,6 +2,7 @@
 import {
   isPlayerCombatHealingSpellId,
   PLAYER_COMBAT_DAMAGE_SPELLS,
+  PLAYER_COMBAT_HEALING_SPELLS,
   selfSpellNote,
 } from '../../../shared/player-combat-spells.js';
 import { canonicalSpellId } from '../../../shared/spell-aliases.js';
@@ -48,6 +49,8 @@ export interface Spell {
     | 'drain-half';
   /** Creature types that save with disadvantage and take the most damage (Blight on plants). */
   weakTypes?: string[];
+  /** Creature types that only have disadvantage on the save (Shatter: a construct). */
+  saveDisadvantageTypes?: string[];
   /** An attack spell that still does half its damage on a miss. */
   missDamage?: 'half';
   /** Beams or darts, by slot level, or for a cantrip by the caster's level. */
@@ -59,6 +62,8 @@ export interface Spell {
   areaOfEffect?: {
     shape: 'sphere' | 'cone' | 'cube' | 'line';
     sizeFeet: number;
+    /** SRD 5.1, Fireball: "The fire spreads around corners." */
+    spreads?: boolean;
   };
   forcedMove?: {
     distanceFeet: number;
@@ -204,13 +209,18 @@ export const allSpells: Spell[] = sourceSpells.map((spell) => ({
   targetsWithinFeet: spell.targets_within_feet,
   rider: spell.rider,
   weakTypes: spell.weak_types,
+  saveDisadvantageTypes: spell.save_disadvantage_types,
   missDamage: spell.miss_damage,
   strikesByLevel: spell.strikes_by_level,
   strikeName: spell.strike_name,
   damageType: spell.damage_type,
   damageByLevel: spell.damage_by_level,
   areaOfEffect: spell.area_of_effect
-    ? { shape: spell.area_of_effect.shape, sizeFeet: spell.area_of_effect.size_feet }
+    ? {
+        shape: spell.area_of_effect.shape,
+        sizeFeet: spell.area_of_effect.size_feet,
+        ...(spell.area_of_effect.spreads ? { spreads: true } : {}),
+      }
     : undefined,
   forcedMove: spell.forced_move
     ? {
@@ -336,6 +346,16 @@ export function findPlayerCombatSpellInText(
   );
   return named.length === 1 ? named[0] : undefined;
 }
+
+const FIGHT_SPELL_NAMES = [...PLAYER_COMBAT_DAMAGE_SPELLS, ...PLAYER_COMBAT_HEALING_SPELLS].map(
+  ({ name }) => wordsOf(name),
+);
+
+/** Whether a text has the name of a spell that a fight resolves, also when it is an ordinary word. */
+export const namesFightSpell = (text: string): boolean => {
+  const words = wordsOf(text);
+  return FIGHT_SPELL_NAMES.some((name) => words.includes(name));
+};
 
 /** Why a spell off the lists is not cast in a fight: it takes too long, or it has no rule. */
 export function noFightReason(spell: Spell): string {

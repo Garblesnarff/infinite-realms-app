@@ -776,6 +776,8 @@ export interface SpellAttackInput {
   metamagic?: string;
   /** Where an area spell starts on the board. The board chose its targets (#2271). */
   areaOrigin?: { x: number; y: number };
+  /** The foes among the targets of that area. Heightened Spell takes one of them. */
+  areaFoeIds?: string[];
 }
 
 /**

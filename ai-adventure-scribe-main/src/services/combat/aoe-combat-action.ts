@@ -8,6 +8,7 @@ import {
 import { playerCombatSpellLabel, resolvePlayerCombatSpell } from './player-combat-spell';
 import {
   hasSpellTargetSaveHost,
+  isSpellAreaCardOpen,
   requestSpellTargetSave,
   type SpellAim,
   type SpellTargetSaveAnswer,
@@ -66,7 +67,7 @@ export const slotLevelOf = (slotLevel: number | null | undefined): number | null
 async function postAoECast(
   sessionId: string,
   action: DMAoESpellAction & { metamagic?: string },
-  phase: 'propose' | 'resolve',
+  phase: 'propose' | 'resolve' | 'cancel',
   aim: SpellAim,
   origin: CombatActionOrigin | undefined,
   signal: AbortSignal | undefined,
@@ -165,9 +166,16 @@ export async function executeAoECombatAction(
     }
     const choice = await ask(areaCardOf(action, preview, preview.targets));
     if (choice === 'cancel' || signal?.aborted) {
-      window.dispatchEvent(
-        new CustomEvent('tactical-map-delta', { detail: { type: 'aoe_cancelled' } }),
-      );
+      // A second cast that took this card's place has its own area on the board by now.
+      if (!isSpellAreaCardOpen()) {
+        window.dispatchEvent(
+          new CustomEvent('tactical-map-delta', { detail: { type: 'aoe_cancelled' } }),
+        );
+        // The other tabs. Nothing was spent, so a failure here changes nothing for the player.
+        void postAoECast(sessionId, action, 'cancel', aim, origin, undefined).catch(
+          () => undefined,
+        );
+      }
       throw new SpellAreaCancelledError();
     }
     if (choice === 'continue') {

@@ -141,6 +141,8 @@ export type LegalAction = {
    * greyed. `runAction` does not send it.
    */
   narrated?: boolean;
+  /** #2271: why the chat refuses a greyed spell too. */
+  refusal?: string;
   /** #1635: a `check` chip's kind. */
   checkKind?: 'grapple' | 'shove' | 'hide';
   /** #1635: which way a shove lands, carried by a shove chip. */

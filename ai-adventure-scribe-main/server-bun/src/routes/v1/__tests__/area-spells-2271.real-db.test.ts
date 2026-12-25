@@ -4,21 +4,25 @@
  *
  * Requires TEST_DATABASE_URL or DATABASE_URL — see services/__tests__/fixtures/real-db.ts.
  */
-import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, mock, spyOn, test } from 'bun:test';
 import { and, eq } from 'drizzle-orm';
 
 import {
   campaigns,
+  characterFeatures,
   characters,
   characterSpellSlots,
   characterStats,
+  classFeaturesLibrary,
   combatEncounters,
   combatParticipants,
   combatParticipantStatus,
   gameSessions,
+  npcs,
   tacticalMaps,
 } from '../../../../../db/schema/index';
 import { formatCombatEngineParts } from '../../../../../shared/combat-outcome-transcript';
+import { metamagicEnvelopeJson } from '../../../../../shared/test-fixtures/metamagic-envelope';
 import { fireballChipAoECast } from '../../../../../shared/test-fixtures/spell-chip-casts';
 import { getSpellById } from '../../../data/spellData.js';
 import { setRngSeed } from '../../../lib/rng.js';
@@ -30,6 +34,7 @@ import {
   realDb,
   testId,
 } from '../../../services/__tests__/fixtures/real-db.js';
+import { buildTacticalPrompt } from '../../../tactical/prompt.js';
 
 import type { TacticalMap } from '../../../tactical/types.js';
 
@@ -38,6 +43,7 @@ process.env.CORS_ORIGIN ??= 'http://localhost:8891';
 process.env.WORKOS_API_KEY ??= 'test-workos-key';
 process.env.WORKOS_CLIENT_ID ??= 'test-workos-client';
 process.env.NODE_ENV ??= 'test';
+process.env.OPENROUTER_API_KEY ??= 'test-openrouter-key';
 
 const USER_PREFIX = 'area-spells-user-';
 const userId = `${USER_PREFIX}${process.pid}`;
@@ -57,6 +63,10 @@ const { createRequestPipelineApp } = await importWithRealDb(
 );
 const { tacticalMapRoutes } = await importWithRealDb(() => import('../tactical-maps.js'));
 const { combatRoutes } = await importWithRealDb(() => import('../combat/index.js'));
+const { llmRoutes } = await importWithRealDb(() => import('../llm.js'));
+const { LLMProviderService } = await importWithRealDb(
+  () => import('../../../services/llm-provider-service.js'),
+);
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -64,7 +74,7 @@ const SPELLS = ['thunderwave', 'shatter', 'fireball', 'lightning-bolt', 'cone-of
 
 describeWithDb('area spells through the real route (#2271)', () => {
   const app = hasRealDb
-    ? createRequestPipelineApp().use(tacticalMapRoutes).use(combatRoutes)
+    ? createRequestPipelineApp().use(tacticalMapRoutes).use(combatRoutes).use(llmRoutes)
     : (null as never);
   const seeded: Array<{ campaignId: string; characterId: string; sessionId: string }> = [];
 
@@ -523,5 +533,302 @@ describeWithDb('area spells through the real route (#2271)', () => {
     });
     expect(answer.status).toBe(422);
     expect(answer.json.error).toContain('A does not have Fireball');
+  });
+
+  test('Fireball spreads around corners, the other areas do not, and the card shows the squares', async () => {
+    const rows = ['..........', '..........', '@...A#B...', '..........', '..........'];
+    const fight = await seedFight(rows);
+    const asked = await cast(fight, 'fireball', 'A', 'propose');
+    expect(asked.json.preview.targets.map(({ name }: Json) => name).sort()).toEqual([
+      'A',
+      'Adda',
+      'B',
+    ]);
+    expect(asked.json.preview.geometry.cells).toContainEqual(fight.cellOf('B'));
+    const fire = hitBy(fight, await cast(fight, 'fireball', 'A'));
+    expect(Object.keys(fire).sort()).toEqual(['A', 'Adda', 'B']);
+    expect(fire.B!.saveFeatures).toBeUndefined();
+
+    const other = await seedFight(rows);
+    expect(Object.keys(hitBy(other, await cast(other, 'shatter', 'A')))).toEqual(['A']);
+  });
+
+  test('the way around the wall counts: a long wall protects from Fireball', async () => {
+    // Around the end of the wall B is 6 squares away; the fire goes 4.
+    const rows = [
+      '.......#.....',
+      '.......#.....',
+      '.......#.....',
+      '@.....A#B....',
+      '.......#.....',
+    ];
+    const fight = await seedFight([...rows, '.......#.....', '.............', '.............']);
+    expect(Object.keys(hitBy(fight, await cast(fight, 'fireball', 'A')))).toEqual(['A']);
+  });
+
+  /** The hero is a level 9 Sorcerer with these Metamagic options. */
+  const asSorcerer = async (fight: Fight, options: string[]) => {
+    const db = realDb();
+    await db
+      .update(characters)
+      .set({
+        class: 'Sorcerer',
+        knownSpells: SPELLS.join(', '),
+        personalityNotes: metamagicEnvelopeJson(options),
+      })
+      .where(eq(characters.id, fight.characterId));
+    const [{ id: featureId }] = await db
+      .select({ id: classFeaturesLibrary.id })
+      .from(classFeaturesLibrary)
+      .where(
+        and(
+          eq(classFeaturesLibrary.className, 'Sorcerer'),
+          eq(classFeaturesLibrary.featureName, 'Font of Magic'),
+        ),
+      );
+    await db.insert(characterFeatures).values({
+      characterId: fight.characterId,
+      featureId,
+      usesRemaining: 9,
+      isActive: true,
+      acquiredAtLevel: 2,
+    });
+  };
+
+  test.each([
+    ['shatter', 18, 120],
+    ['fireball', 40, 300],
+  ] as const)('Distant Spell carries %s past its range', async (id, squares, reach) => {
+    const fight = await seedFight([`@${'.'.repeat(squares - 1)}A..`]);
+    await asSorcerer(fight, ['distant']);
+    await expectFree(fight, await cast(fight, id, 'A'), 'foot reach');
+    const hit = hitBy(fight, await cast(fight, id, 'A', 'resolve', { metamagic: 'distant' }));
+    expect(hit.A!.metamagicLine).toContain(`the spell reaches ${reach} feet`);
+  });
+
+  test('Distant Spell is refused when the point is in range anyway', async () => {
+    const fight = await seedFight(['@.....A..']);
+    await asSorcerer(fight, ['distant']);
+    const answer = await cast(fight, 'fireball', 'A', 'resolve', { metamagic: 'distant' });
+    await expectFree(fight, answer, 'reaches its target without');
+  });
+
+  test('Heightened Spell takes a foe, never the caster or a friend', async () => {
+    const fight = await seedFight(['.b.....', '@..A..Z', '.......'], { A: 20, Z: 30 });
+    await asSorcerer(fight, ['heightened']);
+    const hit = hitBy(
+      fight,
+      await cast(fight, 'fireball', 'A', 'resolve', { metamagic: 'heightened' }),
+    );
+    const line = Object.values(hit).find((result) => result.metamagicLine)!.metamagicLine;
+    expect(line).toContain('Z rolled the save with disadvantage');
+
+    const friends = await seedFight(['.b...', '@....']);
+    await asSorcerer(friends, ['heightened']);
+    const answer = await cast(friends, 'fireball', 'b', 'propose', { metamagic: 'heightened' });
+    await expectFree(friends, answer, 'needs a foe in the area');
+  });
+
+  test('a construct has disadvantage on the save against Shatter, and takes the rolled damage', async () => {
+    let lower = 0;
+    for (let seed = 1; seed <= 8; seed += 1) {
+      const results: Json[] = [];
+      for (const creatureType of ['Construct', 'Humanoid']) {
+        setRngSeed(seed);
+        const fight = await seedFight(['@....A..']);
+        await realDb()
+          .update(combatParticipants)
+          .set({ creatureType })
+          .where(eq(combatParticipants.id, fight.ids.A!));
+        results.push(hitBy(fight, await cast(fight, 'shatter', 'A')).A!);
+      }
+      const [golem, bandit] = results;
+      expect(golem!.saveFeatures).toBe('disadvantage: a construct');
+      expect(bandit!.saveFeatures).toBeUndefined();
+      expect(golem!.saveRoll).toBeLessThanOrEqual(bandit!.saveRoll);
+      if (golem!.saveRoll < bandit!.saveRoll) lower += 1;
+      const faces = golem!.damageRolls[0].faces as number[];
+      expect(faces.every((face) => face === 8)).toBe(false);
+    }
+    expect(lower).toBeGreaterThan(0);
+  });
+
+  describe('the words that the player types', () => {
+    let reply: Json = {};
+    const spies: Array<{ mockRestore: () => void }> = [];
+    beforeAll(() => {
+      spies.push(
+        spyOn(LLMProviderService, 'generate').mockImplementation((async () => ({
+          text: JSON.stringify(reply),
+          provider: 'openrouter',
+          model: 't/m',
+          usage: { inputTokens: 1, outputTokens: 1 },
+        })) as never),
+      );
+    });
+    afterAll(() => spies.forEach((spy) => spy.mockRestore()));
+
+    /** The turn through the real generate route. The model answers with a weapon attack. */
+    const say = async (fight: Fight, words: string): Promise<Json[]> => {
+      const board = await boardOf(fight);
+      reply = {
+        text: 'You act.',
+        combat_transition: 'none',
+        narration_segments: [],
+        roll_requests: [],
+        combat_actions: [
+          {
+            actor_id: 'adda',
+            action_type: 'attack',
+            target_ids: ['g'],
+            weapon_id: 'mace',
+            spell_id: null,
+            slot_level: null,
+            movement_feet: 0,
+          },
+        ],
+        map_actions: [],
+        options: [],
+      };
+      const answer = await call('/v1/llm/generate', {
+        prompt: `<tactical_context>\n${buildTacticalPrompt(board, fight.ids['@']!)}\n</tactical_context>\n<immutable_game_state>{"isInCombat":true}</immutable_game_state>\n<player_input>\n${words}\n</player_input>`,
+        player_input: words,
+        sessionId: fight.sessionId,
+        dmReply: { messageId: crypto.randomUUID(), inCombat: true },
+        combatEntry: {
+          sessionId: fight.sessionId,
+          player: { name: 'Adda', initiativeModifier: 0 },
+        },
+        provider: 'openrouter',
+        requestType: 'user',
+      });
+      expect(answer.status, JSON.stringify(answer.json)).toBe(200);
+      return JSON.parse(answer.json.text).combat_actions;
+    };
+
+    test.each([
+      ['I attack G with Shatter', 'shatter'],
+      ['I throw a fireball at G', 'fireball'],
+      ['I hurl a Fireball at G', 'fireball'],
+      ['I fling a fire bolt at G', 'fire-bolt'],
+    ])('in a fight: "%s" is the spell', async (words, spellId) => {
+      const fight = await seedFight(['@....G..']);
+      await realDb()
+        .update(characters)
+        .set({ cantrips: 'Fire Bolt' })
+        .where(eq(characters.id, fight.characterId));
+      expect(await say(fight, words)).toMatchObject([
+        {
+          action_type: 'cast_spell',
+          spell_id: spellId,
+          ...(spellId === 'fire-bolt' ? {} : { origin: fight.cellOf('G') }),
+        },
+      ]);
+    });
+
+    test('in a fight: "I shatter its shield with my mace" stays a swing', async () => {
+      const fight = await seedFight(['@....G..']);
+      expect(await say(fight, 'I attack G and shatter its shield with my mace')).toMatchObject([
+        { action_type: 'attack' },
+      ]);
+    });
+
+    /** From the words that open a fight to the confirmed cast: the same calls that the client makes. */
+    const openFight = async (words: string) => {
+      const fight = await seedFight(['@....G..']);
+      const db = realDb();
+      await db.delete(tacticalMaps).where(eq(tacticalMaps.sessionId, fight.sessionId));
+      await db.delete(combatEncounters).where(eq(combatEncounters.sessionId, fight.sessionId));
+      const { campaignId } = seeded.at(-1)!;
+      await db.insert(npcs).values({ campaignId, name: 'Pale Ghoul' });
+      await db
+        .update(characters)
+        .set({ cantrips: 'Fire Bolt' })
+        .where(eq(characters.id, fight.characterId));
+      const player = { characterId: fight.characterId, name: 'Adda', initiativeModifier: 5 };
+      const declared = await call(`/v1/combat/sessions/${fight.sessionId}/declared-attack`, {
+        playerInput: words,
+        player,
+      });
+      return { fight, player, pending: declared.json.pending as Json | null };
+    };
+
+    test.each([
+      'I throw a fireball at the ghoul',
+      'I hurl Fireball at the ghoul',
+      'I fling a fireball at the ghoul!',
+      'I cast a fireball at the ghoul',
+    ])('"%s" opens the fight: one card, one slot, the ghoul is hit', async (words) => {
+      const { fight, player, pending } = await openFight(words);
+      expect(pending?.declaredAttack).toMatchObject({ attackSource: 'spell', spellId: 'fireball' });
+      const entered = await call(`/v1/combat/sessions/${fight.sessionId}/enter`, {
+        combatants: pending!.combatants,
+        sceneSpec: pending!.sceneSpec,
+        declaredAttack: pending!.declaredAttack,
+        player,
+        playerInitiativeRoll: 20,
+      });
+      expect(entered.status, JSON.stringify(entered.json)).toBe(201);
+      const action = entered.json.first_action.combat_action;
+      expect(action).toMatchObject({ action_type: 'cast_spell', spell_id: 'fireball' });
+      const map = await boardOf(fight);
+      const ghoul = map.entities.find(({ id }) => id === action.target_ids[0])!;
+      const body = (phase: 'propose' | 'resolve') => ({
+        phase,
+        actorId: action.actor_id,
+        spellId: action.spell_id,
+        origin: { x: ghoul.x, y: ghoul.y },
+        direction: null,
+        slotLevel: action.slot_level,
+        actionOrigin: 'typed',
+      });
+      const path = `/v1/sessions/${fight.sessionId}/tactical-map/aoe-cast`;
+      const asked = await call(path, body('propose'));
+      expect(asked.json.autoConfirm, JSON.stringify(asked.json)).toBe(false);
+      expect(await usedSlots(fight, 3)).toBe(0);
+      const answer = await call(path, body('resolve'));
+      expect(answer.status, JSON.stringify(answer.json)).toBe(200);
+      expect(answer.json.delta.targets.map(({ entityId }: Json) => entityId)).toContain(ghoul.id);
+      expect(await usedSlots(fight, 3)).toBe(1);
+      // The same card again casts nothing: the action is gone.
+      expect((await call(path, body('resolve'))).status).toBe(422);
+      expect(await usedSlots(fight, 3)).toBe(1);
+    });
+
+    test('"I throw a fire bolt" is the cantrip, and a rock or a shield is a thrown thing', async () => {
+      const spellOf = async (words: string) =>
+        (await openFight(words)).pending?.declaredAttack?.spellId ?? null;
+      expect(await spellOf('I throw a fire bolt at the ghoul')).toBe('fire-bolt');
+      expect(await spellOf('I throw a rock at the ghoul')).toBeNull();
+      expect(await spellOf('I throw my shield at the ghoul')).toBeNull();
+    });
+  });
+
+  test('no card opens when no slot or no action is left, and a cancel costs nothing', async () => {
+    const fight = await seedFight(['@....A..']);
+    const slots = and(
+      eq(characterSpellSlots.characterId, fight.characterId),
+      eq(characterSpellSlots.spellLevel, 3),
+    );
+    await realDb().update(characterSpellSlots).set({ usedSlots: 3 }).where(slots);
+    const empty = await cast(fight, 'fireball', 'A', 'propose');
+    expect(empty.status).toBe(422);
+    expect(empty.json.error).toContain('No available level 3 spell slots');
+    await realDb().update(characterSpellSlots).set({ usedSlots: 0 }).where(slots);
+
+    const cancelled = await call(
+      `/v1/sessions/${fight.sessionId}/tactical-map/aoe-cast`,
+      fireballChipAoECast(fight.ids['@']!, fight.cellOf('A'), 'cancel'),
+    );
+    expect(cancelled).toMatchObject({ status: 200, json: { cancelled: true } });
+    expect(await usedSlots(fight, 3)).toBe(0);
+
+    await realDb()
+      .update(combatParticipants)
+      .set({ actionUsed: true })
+      .where(eq(combatParticipants.id, fight.ids['@']!));
+    const spent = await cast(fight, 'fireball', 'A', 'propose');
+    expect(spent.status).toBe(422);
+    expect(spent.json.error).toContain('Action already used this turn');
   });
 });

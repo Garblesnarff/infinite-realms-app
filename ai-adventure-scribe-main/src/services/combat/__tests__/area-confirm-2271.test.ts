@@ -105,7 +105,11 @@ describe('the area card (#2271)', () => {
     await tick();
     stop();
     await failed;
-    expect(posts()).toEqual([['propose', 5, 5]]);
+    // The server tells the other tabs.
+    expect(posts()).toEqual([
+      ['propose', 5, 5],
+      ['cancel', 5, 5],
+    ]);
     expect((cleared.mock.calls[0]![0] as CustomEvent).detail).toEqual({ type: 'aoe_cancelled' });
   });
 
@@ -116,6 +120,8 @@ describe('the area card (#2271)', () => {
     const second = executeAoECombatAction('session', FIREBALL, 'action_bar');
     await tick();
     await refused;
+    // The first cast must not take the area of the second one off the board.
+    expect(posts().map(([phase]) => phase)).toEqual(['propose', 'propose']);
     settlePendingSpellTargetSave('continue');
     await second;
     expect(posts().filter(([phase]) => phase === 'resolve')).toHaveLength(1);

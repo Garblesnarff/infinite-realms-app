@@ -213,6 +213,24 @@ export function getAoETargets(
     .map((e) => ({ id: e.id, friendly: !!source && e.type === source.type }));
 }
 
+/**
+ * Every square within some steps of a point by a free path, for an effect that spreads around corners
+ * (#2271). A wall square that the path touches is in the list, but nothing goes on from it.
+ */
+export function getSpreadCells(map: TacticalMap, origin: Point, radiusFeet: number): Point[] {
+  const seen = new Set([key(origin)]);
+  const cells = [origin];
+  let edge = [origin];
+  for (let step = 0; step < radiusFeet / CELL_FEET; step += 1) {
+    edge = edge
+      .filter((from) => !blocksLine(map, from))
+      .flatMap(neighbours)
+      .filter((next) => inBounds(map, next) && !seen.has(key(next)) && seen.add(key(next)));
+    cells.push(...edge);
+  }
+  return cells;
+}
+
 export function canOccupy(
   map: TacticalMap,
   entity: MapEntity,
