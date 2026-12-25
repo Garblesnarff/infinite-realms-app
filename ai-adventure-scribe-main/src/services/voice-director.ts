@@ -14,6 +14,7 @@
  */
 
 import { isNpcNarrationMuted } from './voice/npc-voice-mute';
+import { storyOnlySegments } from './voice/story-only-text';
 import { VoiceAudioService } from './voice/voice-audio-service';
 import { getVoiceCategoryKey } from './voice/voice-classification';
 import { VoiceConsistencyRepository } from './voice/voice-consistency-repository';
@@ -31,8 +32,6 @@ import {
 } from './voice-routing';
 
 import logger from '@/lib/logger';
-import { stripAssetTags } from '@/lib/utils';
-import { stripEngineGeneratedLinesFromSegments } from '@/utils/engine-lines';
 
 export type { VoiceSegment, VoicePool, VoiceConfig, AISegment };
 
@@ -43,6 +42,10 @@ export class VoiceDirector {
   static async castAISegments(segments: AISegment[], sessionId: string): Promise<AISegment[]> {
     const cast = await VoiceConsistencyRepository.castSegments(sessionId, segments);
     return cast
+      .map((segment, index) => ({
+        ...segment,
+        source: cast.length === segments.length ? segments[index].source : undefined,
+      }))
       .filter((segment) => !segment.voice_muted)
       .map((segment) => ({
         ...segment,
@@ -59,12 +62,7 @@ export class VoiceDirector {
    * This is the main entry point - replaces the complex parsing chain
    */
   static processAISegments(aiSegments: AISegment[], _sessionId?: string): VoiceSegment[] {
-    const narratableSegments = stripEngineGeneratedLinesFromSegments(aiSegments).flatMap(
-      (segment) => {
-        const text = stripAssetTags(segment.text);
-        return text ? [{ ...segment, text }] : [];
-      },
-    );
+    const narratableSegments = storyOnlySegments(aiSegments);
     logger.info('🎭 VoiceDirector: Processing', narratableSegments.length, 'AI segments');
 
     const voiceSegments: VoiceSegment[] = [];
@@ -88,6 +86,7 @@ export class VoiceDirector {
           id: `segment_${Date.now()}_${i}`,
           type: segment.type,
           text: cleanText,
+          source: segment.source,
           character: segment.character || (segment.type === 'dm' ? 'DM' : 'Unknown'),
           voiceId: voiceConfig.id,
           voiceName: voiceConfig.name,
@@ -198,6 +197,7 @@ export class VoiceDirector {
         npc_id: segment.npc_id,
         voice_id: segment.voice_id,
         voice_muted: segment.voice_muted,
+        source: { index, text: segment.text },
       });
     });
 
