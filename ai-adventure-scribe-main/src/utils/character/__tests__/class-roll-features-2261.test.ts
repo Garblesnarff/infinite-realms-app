@@ -217,3 +217,16 @@ describe('the sheet and the DM read one passive score', () => {
     });
   });
 });
+
+describe('save proficiency of a hero with no stored list (#2281)', () => {
+  it.each<[string, Partial<Character>, 'dexterity' | 'wisdom', number]>([
+    ['his class gives it', { savingThrowProficiencies: undefined }, 'dexterity', 5],
+    ['his class does not', { savingThrowProficiencies: undefined }, 'wisdom', 0],
+    ['an empty list is no list', { savingThrowProficiencies: [] }, 'dexterity', 5],
+    ['a stored list is the whole list', { savingThrowProficiencies: ['wisdom'] }, 'dexterity', 2],
+  ])('%s', (_name, extra, ability, modifier) => {
+    const rogue = hero('Rogue', 5, extra);
+    expect(calculateRollWithBreakdown(rogue, 'save', ability).totalModifier).toBe(modifier);
+    expect(calculateAllCharacterStats(rogue).savingThrowModifiers[ability].modifier).toBe(modifier);
+  });
+});
