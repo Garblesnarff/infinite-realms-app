@@ -8,6 +8,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 
 import { CombatHPService } from '../combat-hp-service.js';
+import { isBlurred } from './blur-rule.js';
 import {
   applyDefyToAttack,
   chooseRoundBossMove,
@@ -19,10 +20,13 @@ import {
   type BossMoveFightState,
   type BossMoveHero,
 } from './boss-moves.js';
+import { resolveAttackRules } from './combat-rules.js';
 import { rollCombatSavingThrow } from './combat-saving-throw.js';
+import { isReckless } from './combat-turn-flags.js';
 import { heroBlessDie } from './concentration-service.js';
 import { getActiveConditionNames } from './data-access.js';
 import { heroSave } from './hero-save.js';
+import { clearNextAttackMarks, readNextAttackMarks } from './next-attack-store.js';
 import { writeEngineLineRow, type NpcEngineRow } from './npc-engine-row.js';
 import { db } from '../../../../db/client';
 import {
@@ -89,6 +93,52 @@ function saveWords(save: {
   return `(${save.ability.toUpperCase()} save ${sum} = ${save.roll + save.bonus + save.blessDie}${save.words ? `; ${save.words}` : ''})`;
 }
 
+/**
+ * The advantage and disadvantage of a Boss Move's strike: the rules of any attack (#2271). A Boss Move
+ * has no range of its own, so distance and cover are not asked. The strike uses up Guiding Bolt's or
+ * Vicious Mockery's mark.
+ */
+async function strikeRules(
+  encounterId: string,
+  boss: Row['participant'],
+  hero: Row['participant'],
+): Promise<{ advantage: boolean; disadvantage: boolean; words: string }> {
+  const nextAttack = await readNextAttackMarks(encounterId, boss.id, hero.id);
+  const rules = resolveAttackRules({
+    strength: 10,
+    dexterity: 10,
+    level: 1,
+    baseTargetAc: hero.armorClass ?? 10,
+    weapon: {
+      id: 'boss-move',
+      name: 'Boss Move',
+      damageDice: '1d1',
+      damageType: 'bludgeoning',
+      normalRange: 5,
+      magicBonus: 0,
+      finesse: false,
+      ranged: false,
+      proficient: true,
+    },
+    attackerConditions: await getActiveConditionNames(boss.id),
+    targetConditions: await getActiveConditionNames(hero.id),
+    targetDodging: hero.isDodging,
+    targetBlurred: await isBlurred(hero),
+    targetReckless: !!hero.characterId && (await isReckless(encounterId, hero.id)),
+    nextAttack,
+  });
+  if (nextAttack.advantage || nextAttack.disadvantage) {
+    await clearNextAttackMarks(encounterId, boss.id, hero.id);
+  }
+  const { advantage, disadvantage } = rules;
+  const words = advantage
+    ? ` (advantage: ${rules.advantageSources.join(', ')})`
+    : disadvantage
+      ? ` (disadvantage: ${rules.disadvantageSources.join(', ')})`
+      : '';
+  return { advantage, disadvantage, words };
+}
+
 /** One Boss Move against the hero. Returns the combat-log line for it. */
 async function fireMove(params: {
   encounterId: string;
@@ -107,13 +157,20 @@ async function fireMove(params: {
 
   if (effect.kind === 'strike') {
     if (!attack) return { line: `${header} — no attack to strike with`, defySpent: false };
-    const first = rollD20();
+    const rules = await strikeRules(encounterId, boss.participant, hero.participant);
+    const roll = (): number => rollD20(rules.advantage, rules.disadvantage);
+    const first = roll();
     // Defy reroll: a boss attack is rerolled and the lower of the two d20s is taken.
-    const d20 = defyArmed ? applyDefyToAttack(first, rollD20()) : first;
+    const d20 = defyArmed ? applyDefyToAttack(first, roll()) : first;
     const armorClass = hero.participant.armorClass ?? 10;
     const total = d20 + attack.attackBonus;
     const hit = d20 === 20 || (d20 !== 1 && total >= armorClass);
-    if (!hit) return { line: `${header} — misses ${hero.participant.name}`, defySpent: defyArmed };
+    if (!hit) {
+      return {
+        line: `${header} — misses ${hero.participant.name}${rules.words}`,
+        defySpent: defyArmed,
+      };
+    }
     const damage = bossMoveDamage(attack, move.slot, hero.status?.maxHp ?? hero.participant.maxHp);
     const amount = rollBossMoveDamage(damage);
     const after = await applyHeroDamage({
@@ -127,7 +184,7 @@ async function fireMove(params: {
       moveName: move.name,
     });
     return {
-      line: `${header} — hits ${hero.participant.name} for ${amount} ${attack.damageType}${after}`,
+      line: `${header} — hits ${hero.participant.name} for ${amount} ${attack.damageType}${rules.words}${after}`,
       defySpent: defyArmed,
     };
   }

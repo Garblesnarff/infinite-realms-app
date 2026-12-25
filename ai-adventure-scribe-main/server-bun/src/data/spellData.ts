@@ -35,6 +35,10 @@ export interface Spell {
   saveSuccess?: string;
   /** How far an attack with a "Self" spell reaches (Produce Flame is thrown 30 feet). */
   attackRangeFeet?: number;
+  /** How many creatures a spell without an area hits. Absent: one, or its beams or darts. */
+  maxTargets?: number;
+  /** How near to each other they must be, in feet (Acid Splash). */
+  targetsWithinFeet?: number;
   /** What the spell does beside its damage when it lands (`spell-rider.ts`). */
   rider?:
     | 'next-attack-against-advantage'
@@ -219,6 +223,8 @@ export const allSpells: Spell[] = sourceSpells.map((spell) => ({
   saveAbility: spell.save_ability,
   saveSuccess: spell.save_success,
   attackRangeFeet: spell.attack_range_feet,
+  maxTargets: spell.max_targets,
+  targetsWithinFeet: spell.targets_within_feet,
   rider: spell.rider,
   weakTypes: spell.weak_types,
   missDamage: spell.miss_damage,
@@ -303,10 +309,33 @@ export function resolveCatalogSpell(
 }
 
 /**
- * "I attack the twig blight" and "I inflict wounds on the wolf with my sword" name no spell. These
- * two count only right after the word "cast" or "use" (#2271).
+ * Two spell names are also ordinary words: "I attack the twig blight", "I inflict wounds on the wolf
+ * with my sword" (#2271). They are the spell after "cast" or "use". When the hero has the spell, also
+ * after "with", "spell" or a level, or at the start: "Inflict Wounds against the wolf".
  */
 const NAMES_THAT_ARE_WORDS = new Set(['blight', 'inflict-wounds']);
+
+const wordsOf = (text: string): string =>
+  ` ${text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()} `;
+
+function namesWordSpell(text: string, spellName: string, isHeld: boolean): boolean {
+  const words = wordsOf(text);
+  const name = wordsOf(spellName).trim();
+  const level = '(?:\\w+ level |level \\w+ )?';
+  const cast = `cast(?:s|ing)? |use(?:s|d)? |using `;
+  if (new RegExp(` (?:${cast})(?:(?:a|an|my|the) )?(?:spell )?${level}${name} `).test(words)) {
+    return true;
+  }
+  if (!isHeld) return false;
+  // A name of two words with both capitals is the spell. "Twig Blight" is a creature.
+  if (spellName.includes(' ') && text.includes(spellName)) return true;
+  return new RegExp(
+    `(?:^ | with (?:(?:a|an|my) |the spell )?| spell | \\w+ level | level \\w+ )${level}${name} (?:$|(?:at|on|against|vs|versus|and|spell|attack|damage|for|from|as|then|to) )`,
+  ).test(words);
+}
 
 /**
  * The catalog spell a piece of prose names, when it names exactly one player combat spell.
@@ -314,17 +343,17 @@ const NAMES_THAT_ARE_WORDS = new Set(['blight', 'inflict-wounds']);
  * Used by the dialect translators so a sentence like "Chill Touch spell attack vs the elemental"
  * is read as the spell it names rather than as a weapon attack with no weapon (#2233).
  */
-export function findPlayerCombatSpellInText(text: string): Spell | undefined {
-  const normalized = ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
+export function findPlayerCombatSpellInText(
+  text: string,
+  heldSpells: readonly string[] = [],
+): Spell | undefined {
+  const words = wordsOf(text);
   const named = PLAYER_COMBAT_SPELL_IDS.map((id) => getSpellById(id)).filter(
     (spell): spell is Spell => {
       if (!spell) return false;
-      const name = spell.name.toLowerCase().replace(/[^a-z0-9]+/g, ' ');
       return NAMES_THAT_ARE_WORDS.has(spell.id)
-        ? new RegExp(
-            ` (?:cast|casts|casting|use) (?:(?:a|an|my|the) )?(?:\\w+ level )?${name} `,
-          ).test(normalized)
-        : normalized.includes(` ${name} `);
+        ? namesWordSpell(text, spell.name, heldSpells.includes(spell.id))
+        : words.includes(wordsOf(spell.name));
     },
   );
   return named.length === 1 ? named[0] : undefined;

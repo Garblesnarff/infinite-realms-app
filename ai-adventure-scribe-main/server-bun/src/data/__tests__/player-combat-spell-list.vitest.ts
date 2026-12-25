@@ -37,4 +37,33 @@ describe('the list of fight spells and the spell data (#2271)', () => {
   ])('%s names %s', (words, id) => {
     expect(findPlayerCombatSpellInText(words)?.id).toBe(id);
   });
+
+  // The hero has both spells on the sheet.
+  it.each([
+    ['I attack the goblin with Inflict Wounds', 'inflict-wounds'],
+    ['I strike the goblin with Blight', 'blight'],
+    ['I strike the goblin with blight', 'blight'],
+    ['Inflict Wounds against the wolf', 'inflict-wounds'],
+    ['Melee spell attack: Inflict Wounds vs the wolf', 'inflict-wounds'],
+    ['Blight against the wolf', 'blight'],
+    ['I cast the spell Blight on the wolf', 'blight'],
+    ['a level 5 Blight on the wolf', 'blight'],
+    ['I hit the wolf with a 5th-level Blight', 'blight'],
+    ['I blight his hopes', undefined],
+    ['I attack the twig blight', undefined],
+    ['I attack the Twig Blight with my axe', undefined],
+    ['I swing at the blight', undefined],
+    ['I fight with the blight at the gate', undefined],
+    ['I inflict wounds on the wolf with my axe', undefined],
+    ['', undefined],
+  ])('on the sheet: %s names %s', (words, id) => {
+    expect(findPlayerCombatSpellInText(words, ['blight', 'inflict-wounds'])?.id).toBe(id);
+  });
+
+  it.each(['I attack the goblin with Inflict Wounds', 'Blight against the wolf'])(
+    'not on the sheet: %s names no spell',
+    (words) => {
+      expect(findPlayerCombatSpellInText(words)).toBeUndefined();
+    },
+  );
 });

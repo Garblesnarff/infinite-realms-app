@@ -45,14 +45,19 @@ export const strikeLabel = (spell: Spell, number: number, count: number): string
 export const unusedStrikesNote = (spell: Spell, count: number): string =>
   `${counted(count, spell.strikeName ?? 'strike')} not used: no named target is left.`;
 
-/** Why this cast cannot have these targets, or null. Asked before anything is spent. */
+/**
+ * Why this cast cannot have these targets, or null. Asked before anything is spent, for every spell
+ * that does damage and has no area. How many creatures it hits comes from the spell data.
+ */
 export function strikeTargetsRefusal(
   spell: Spell,
   count: number,
   targetIds: readonly string[],
   casterId: string,
+  /** The farthest distance between two of the targets, or null with no board. */
+  spreadFeet: number | null,
 ): { reason: string; why: string } | null {
-  if (!spell.attackType && !spell.strikesByLevel) return null;
+  if (!spell.damage || spell.areaOfEffect) return null;
   if (targetIds.includes(casterId)) {
     return {
       reason: 'spell_targets_caster',
@@ -60,12 +65,20 @@ export function strikeTargetsRefusal(
     };
   }
   const targets = new Set(targetIds).size;
-  if (targets > count) {
+  const most = spell.strikesByLevel ? count : (spell.maxTargets ?? 1);
+  if (targets > most) {
+    const name = most === 1 ? 'one target' : `at most ${most} targets`;
     return {
       reason: 'spell_too_many_targets',
       why: spell.strikesByLevel
-        ? `it has ${counted(count, spell.strikeName ?? 'strike')}, so name ${count === 1 ? 'one target' : `at most ${count} targets`}`
-        : 'it hits one target, so name one',
+        ? `it has ${counted(count, spell.strikeName ?? 'strike')}, so name ${name}`
+        : `it hits ${most === 1 ? 'one target' : `${most} targets`}, so name ${name}`,
+    };
+  }
+  if (spell.targetsWithinFeet && spreadFeet !== null && spreadFeet > spell.targetsWithinFeet) {
+    return {
+      reason: 'spell_targets_apart',
+      why: `its targets must stand within ${spell.targetsWithinFeet} feet of each other`,
     };
   }
   // Results stand in the order of the targets, so a name that comes back would shift them.

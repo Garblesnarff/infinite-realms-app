@@ -103,6 +103,8 @@ export interface AttackObjects {
   namesHostile: (text: string) => boolean;
   /** Whether the text names a weapon the player holds or an unarmed strike. */
   namesWeapon: (text: string) => boolean;
+  /** The fight spells on the hero's sheet, for a spell whose name is an ordinary word (#2271). */
+  heldSpells?: readonly string[];
 }
 
 export interface PlayerAttackRead {
@@ -135,7 +137,7 @@ function clausesOf(input: string): Array<{ text: string; question: boolean }> {
 }
 
 function clauseDeclares(clause: string, objects: AttackObjects): boolean {
-  if (findPlayerCombatSpellInText(clause)) return true;
+  if (findPlayerCombatSpellInText(clause, objects.heldSpells)) return true;
   if (DEFENSIVE.test(clause) || PASSIVE.test(clause)) return false;
   if (STRONG.test(clause) && !SOMEONE_ELSES.test(clause) && !NOT_A_FIGHT.test(clause)) return true;
   if (MELEE.test(clause) && (objects.namesHostile(clause) || objects.namesWeapon(clause))) {

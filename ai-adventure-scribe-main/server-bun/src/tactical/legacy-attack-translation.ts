@@ -88,8 +88,9 @@ export function actionFromPurpose(
   purpose: string,
   actorId: string,
   targetId: string,
+  heldSpells: readonly string[] = [],
 ): DMTargetedCombatAction | null {
-  const spell = findPlayerCombatSpellInText(purpose);
+  const spell = findPlayerCombatSpellInText(purpose, heldSpells);
   if (spell) {
     return {
       actor_id: actorId,
@@ -134,6 +135,7 @@ export function translateLegacyAttackRolls(
   response: DMResponse,
   prompt: string,
   combatActive: boolean,
+  heldSpells: readonly string[] = [],
 ): LegacyAttackTranslationResult | null {
   if (!combatActive) return null;
   const attacks = (response.roll_requests ?? []).filter(isAttackRequest);
@@ -182,7 +184,7 @@ export function translateLegacyAttackRolls(
       skipped.push({ reason: 'pair_unresolved' });
       continue;
     }
-    const action = actionFromPurpose(request.purpose, pair.actor.id, pair.target.id);
+    const action = actionFromPurpose(request.purpose, pair.actor.id, pair.target.id, heldSpells);
     if (!action) {
       untranslated.push(request.purpose);
       skipped.push({

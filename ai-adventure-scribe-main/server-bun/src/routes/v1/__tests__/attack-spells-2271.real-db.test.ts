@@ -14,6 +14,7 @@ import {
   characters,
   characterSpellSlots,
   characterStats,
+  combatBossState,
   combatEncounters,
   combatParticipants,
   combatParticipantStatus,
@@ -59,6 +60,16 @@ const { tacticalMapRoutes } = await importWithRealDb(() => import('../tactical-m
 const { combatRoutes } = await importWithRealDb(() => import('../combat/index.js'));
 const { combatAttackService } = await importWithRealDb(
   () => import('../../../services/combat/combat-attack-service.js'),
+);
+
+const { markNextAttack } = await importWithRealDb(
+  () => import('../../../services/combat/next-attack-store.js'),
+);
+const { runBossMoveWindow } = await importWithRealDb(
+  () => import('../../../services/combat/boss-move-window.js'),
+);
+const { CombatEncounterService } = await importWithRealDb(
+  () => import('../../../services/combat/combat-encounter-service.js'),
 );
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -108,16 +119,14 @@ describeWithDb('attack and save spells through the real routes (#2271)', () => {
       armorClass: 12,
       speed: 30,
     });
-    await db
-      .insert(characterSpellSlots)
-      .values(
-        [1, 2, 3, 4, 5].map((spellLevel) => ({
-          characterId,
-          spellLevel,
-          totalSlots: 3,
-          usedSlots: 0,
-        })),
-      );
+    await db.insert(characterSpellSlots).values(
+      [1, 2, 3, 4, 5].map((spellLevel) => ({
+        characterId,
+        spellLevel,
+        totalSlots: 3,
+        usedSlots: 0,
+      })),
+    );
     const [{ id: sessionId }] = await db
       .insert(gameSessions)
       .values({ campaignId, characterId, sessionNumber: 1, status: 'active' })
@@ -689,6 +698,101 @@ describeWithDb('attack and save spells through the real routes (#2271)', () => {
       expect(result.spellNote).toMatch(new RegExp(`^Adda regains ${healed} hit points?\\.$`));
       expect(await concentrationOf(fight)).toEqual([]);
     }
+  });
+
+  test.each([
+    ['blight', 'Blight', 'Druid', 4],
+    ['poison-spray', 'Poison Spray', 'Druid', undefined],
+    ['vicious-mockery', 'Vicious Mockery', 'Bard', undefined],
+    ['sacred-flame', 'Sacred Flame', 'Cleric', undefined],
+    ['inflict-wounds', 'Inflict Wounds', 'Cleric', 1],
+  ])('%s hits one creature: two are refused, and one named twice is hit once', async (...row) => {
+    const [id, name, hero, slotLevel] = row;
+    const extra = slotLevel ? { slotLevel } : {};
+    const fight = await seedFight(heroFor(hero, 7, id), [{ x: 4 }, { x: 4 }]);
+    const [wolf, other] = fight.wolfIds;
+    await expectRefusal(
+      fight,
+      await cast(fight, id, name, [wolf, other], extra),
+      'it hits one target, so name one target',
+    );
+    const results = resultsOf(await cast(fight, id, name, [wolf, wolf], extra));
+    expect(results).toHaveLength(1);
+    expect(await hpOf(wolf)).toBe(200 - results[0].finalDamage);
+  });
+
+  test('Acid Splash hits two creatures that stand within 5 feet of each other, with one roll', async () => {
+    const splash = (fight: Fight, targets: string[]) =>
+      cast(fight, 'acid-splash', 'Acid Splash', targets);
+    const near = await seedFight(heroFor('Wizard', 1, 'acid-splash'), [{}, {}, {}]);
+    await expectRefusal(near, await splash(near, near.wolfIds), 'name at most 2 targets');
+    await expectRefusal(
+      near,
+      await splash(near, [near.wolfIds[0], near.wolfIds[2]]),
+      'within 5 feet of each other',
+    );
+    const results = resultsOf(await splash(near, near.wolfIds.slice(0, 2)));
+    expect(results).toHaveLength(2);
+    const rolled = results.filter((result) => !result.saved).map((result) => result.finalDamage);
+    expect(new Set(rolled).size).toBeLessThanOrEqual(1);
+  });
+
+  test("a Boss Move's strike follows Blur and Vicious Mockery, and uses up the mark", async () => {
+    const fight = await seedFight(heroFor('Wizard', 3, 'blur'), [{ x: 4 }]);
+    const [wolf] = fight.wolfIds;
+    const strike = async () => {
+      await realDb()
+        .update(combatParticipants)
+        .set({
+          bossMoves: [
+            {
+              slot: 'Opener',
+              name: 'Slam',
+              effect: { kind: 'strike', ability: 'dex' },
+              tell: 'The wolf coils.',
+              telegraph: null,
+              counterplay: 'none',
+            },
+          ],
+          monsterAttack: {
+            source: 'authored',
+            attacks: [
+              {
+                name: 'Slam',
+                attackBonus: 5,
+                damageDice: '1d4',
+                damageBonus: 0,
+                damageType: 'bludgeoning',
+                reachFeet: 5,
+              },
+            ],
+          },
+        } as never)
+        .where(eq(combatParticipants.id, wolf));
+      await realDb()
+        .delete(combatBossState)
+        .where(eq(combatBossState.encounterId, fight.encounterId));
+      const { lines } = await runBossMoveWindow({
+        encounterId: fight.encounterId,
+        userId,
+        state: await CombatEncounterService.getCombatState(fight.encounterId, userId),
+      });
+      return lines.join(' ');
+    };
+    const plain = await strike();
+    expect(plain).toContain('Boss Move: Slam (Opener)');
+    expect(plain).not.toContain('advantage');
+    await markNextAttack({
+      encounterId: fight.encounterId,
+      side: 'by',
+      participantId: wolf,
+      spellName: 'Vicious Mockery',
+      untilTurnOf: wolf,
+    });
+    expect(await strike()).toContain('(disadvantage: Vicious Mockery)');
+    expect(await strike()).not.toContain('advantage');
+    resultsOf(await cast(fight, 'blur', 'Blur', [fight.heroId], { slotLevel: 2 }));
+    expect(await strike()).toContain('(disadvantage: target is blurred)');
   });
 
   test('Blight: refused free on undead and constructs; a plant takes the maximum', async () => {

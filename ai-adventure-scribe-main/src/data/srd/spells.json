@@ -57,6 +57,8 @@
       "11": "3d6",
       "17": "4d6"
     },
+    "max_targets": 2,
+    "targets_within_feet": 5,
     "classes": ["sorcerer", "wizard"]
   },
   {

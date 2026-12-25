@@ -17,6 +17,7 @@
 
 import { logAttackResolution, participantSlug } from './attack-telemetry.js';
 import { appliesBlessDie } from './bless-rider.js';
+import { isBlurred } from './blur-rule.js';
 import { mookGroupAttackBonus } from './boss-moves.js';
 import {
   resolveAttackRules,
@@ -171,6 +172,7 @@ import type { ConcentrationCheckResult } from './concentration-service.js';
 import type { WeaponAttack, CreatureStats } from '../../../../db/schema/index';
 import type { DamageRoll } from '../../../../shared/damage-parts';
 import type { Spell } from '../../data/spellData.js';
+import type { TacticalMap } from '../../tactical/types.js';
 import type {
   AttackRollInput,
   AttackResult,
@@ -321,18 +323,16 @@ function withoutSpentSources(
   };
 }
 
-/** Whether the hero is under Blur: it lasts as long as the hero's concentration on it (#2271). */
-async function isBlurred(participant: { characterId?: string | null }): Promise<boolean> {
-  if (!participant.characterId) return false;
-  const { getConcentration } = await import('./concentration-service.js');
-  const held = await getConcentration(participant.characterId);
-  return held?.spellId === 'blur' || held?.spellName.trim().toLowerCase() === 'blur';
-}
-
 /** Magic Missile's darts at one target, as one damage roll. Each dart keeps its +1. */
 function damageOfDarts(dart: SpellDamageProfile, darts: number): SpellDamageProfile {
   const [count, sides] = dart.damageDice.split('d').map(Number);
   return { damageDice: `${count * darts}d${sides}`, damageBonus: dart.damageBonus * darts };
+}
+
+/** The farthest distance between two of these creatures on the board, in feet. */
+function spreadOf(map: TacticalMap, ids: readonly string[]): number {
+  const seated = map.entities.filter((entity) => ids.includes(entity.id));
+  return Math.max(0, ...seated.flatMap((from) => seated.map((to) => getDistance(from, to))));
 }
 
 /** One roll of a spell at one target. */
@@ -1920,7 +1920,13 @@ export class CombatAttackService {
       );
     }
     const strikeCount = spellStrikeCount(spell, slotLevel, casterProfile.level);
-    const wrongTargets = strikeTargetsRefusal(spell, strikeCount, targetIds, casterId);
+    const wrongTargets = strikeTargetsRefusal(
+      spell,
+      strikeCount,
+      targetIds,
+      casterId,
+      tacticalMap ? spreadOf(tacticalMap, targetIds) : null,
+    );
     if (wrongTargets) {
       throw new BusinessLogicError(`Spell refused: ${spell.name}: ${wrongTargets.why}`, {
         reason: wrongTargets.reason,
@@ -3022,7 +3028,11 @@ export class CombatAttackService {
         ? await resolveAttackRolls()
         : spell.strikesByLevel
           ? await resolveDarts()
-          : await Promise.all(targetIds.map((targetId) => resolveOnTarget(targetId)));
+          : await Promise.all(
+              (spell.damage ? [...new Set(targetIds)] : targetIds).map((targetId) =>
+                resolveOnTarget(targetId),
+              ),
+            );
       resolutionResults.forEach((res) => {
         if (res) results.push(res);
       });
