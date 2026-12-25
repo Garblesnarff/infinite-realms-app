@@ -2,7 +2,7 @@
  * #2336: "End session" and then "Start new session" goes on with the same story. The real session,
  * message, combat and fact routes on a real database; only the sign-in is stubbed.
  */
-import { afterAll, beforeAll, expect, it, mock } from 'bun:test';
+import { afterAll, beforeAll, expect, it, mock, spyOn } from 'bun:test';
 import { and, eq, isNull, like } from 'drizzle-orm';
 import { Elysia } from 'elysia';
 
@@ -19,6 +19,7 @@ import {
   sessionChronicles,
   sessionTrackers,
 } from '../../../../../db/schema/index';
+import { previouslyOnWireBody } from '../../../../../shared/test-fixtures/continuation-session-init-save';
 import {
   LAST_SCENE,
   RECAP,
@@ -34,6 +35,8 @@ import {
   realDb,
   testId,
 } from '../../../services/__tests__/fixtures/real-db.js';
+
+import type * as NextSession from '../../../services/session/next-session.js';
 
 process.env.CORS_ORIGIN ??= 'http://localhost:5173';
 process.env.WORKOS_API_KEY ??= 'test-workos-api-key';
@@ -54,11 +57,17 @@ mock.module('../../../middleware/rate-limit.js', () => ({
   planRateLimit: () => new Elysia({ name: 'test-plan-rate-limit' }),
 }));
 
+let nextSession: typeof NextSession;
 const pipeline = await importWithRealDb(async () => {
   const { createRequestPipelineApp } = await import('../../../http-pipeline.js');
   const { sessionsRoutes } = await import('../sessions.js');
   const { narrativeFactRoutes } = await import('../narrative-facts.js');
-  return createRequestPipelineApp().use(sessionsRoutes).use(narrativeFactRoutes);
+  const { sessionMessageRoutes } = await import('../session-messages.js');
+  nextSession = await import('../../../services/session/next-session.js');
+  return createRequestPipelineApp()
+    .use(sessionsRoutes)
+    .use(sessionMessageRoutes)
+    .use(narrativeFactRoutes);
 });
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -241,16 +250,14 @@ describeWithDb('#2336 the next session goes on with the story', () => {
     const campaignId = await newCampaign();
     const heroId = await newHero(campaignId);
     const first = await played(campaignId, heroId);
-    await db.insert(dialogueHistory).values([
-      { sessionId: first, speakerType: 'system', message: 'Mara hits.', sequenceNumber: 90 },
-      {
-        sessionId: first,
-        speakerType: 'dm',
-        message: 'An older recap.',
-        sequenceNumber: 91,
-        context: { previouslyOn: true },
-      },
-    ]);
+    await db
+      .insert(dialogueHistory)
+      .values([
+        { sessionId: first, speakerType: 'system', message: 'Mara hits.', sequenceNumber: 90 },
+      ]);
+    // The recap as the client saves it: its save queue is tested to send exactly this body.
+    const recap = previouslyOnWireBody(crypto.randomUUID());
+    expect((await call('POST', `/sessions/${first}/messages`, recap)).status).toBeLessThan(300);
     await end(first);
     const next = await start(campaignId, heroId, 2);
     expect(await storyBefore(next.id)).toEqual(STORY_BEFORE_NO_RECAP);
@@ -371,6 +378,30 @@ describeWithDb('#2336 the next session goes on with the story', () => {
     await end(first);
     const next = await start(campaignId, heroId, 3);
     expect(await storyBefore(next.id)).toEqual(STORY_BEFORE_NO_RECAP);
+  });
+
+  it.each(['a second start', 'the opening'])('a copy that failed is made by %s', async (next) => {
+    const campaignId = await newCampaign();
+    const heroId = await newHero(campaignId);
+    await end(await played(campaignId, heroId));
+    const broken = spyOn(nextSession, 'carryStoryForward').mockRejectedValueOnce(new Error('lost'));
+    const { id } = await start(campaignId, heroId, 2);
+    broken.mockRestore();
+    expect(await facts(id)).toEqual([]);
+
+    if (next === 'the opening') expect(await storyBefore(id)).toEqual(STORY_BEFORE_NO_RECAP);
+    else expect((await start(campaignId, heroId, 2)).current_scene_description).toBe(LAST_SCENE);
+    expect([await facts(id), await clocks(id)]).toEqual([
+      ['captain hale: dead'],
+      [{ name: 'Midnight', value: 5, limit: 6 }],
+    ]);
+
+    // A story that has begun gets no copy: what the player changed since stays.
+    await tell(id, TOLD.slice(0, 2));
+    await db.delete(narrativeFacts).where(eq(narrativeFacts.sessionId, id));
+    await storyBefore(id);
+    await start(campaignId, heroId, 2);
+    expect(await facts(id)).toEqual([]);
   });
 
   it('two tabs and a repeated start: one session, one copy', async () => {

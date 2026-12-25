@@ -105,9 +105,11 @@ async function abandonOpenEncountersForNewSession(
 /**
  * #2336: the next session starts with what is true at the end of the last one. The session is made
  * already, so a failure here does not refuse it; it is reported, because the story then forgets.
+ * Two later calls try again while the session is still empty: a second start of it, and the read for
+ * its opening, which comes before the DM is asked for anything.
  */
 async function continueStory(session: GameSession, userId: string): Promise<GameSession> {
-  if ((session.sessionNumber ?? 1) <= 1) return session;
+  if ((session.sessionNumber ?? 1) <= 1 || session.status !== 'active') return session;
   try {
     const { carryStoryForward } = await import('../../services/session/next-session.js');
     return await carryStoryForward(session, userId);
@@ -249,7 +251,7 @@ export const sessionsRoutes = new Elysia({ prefix: '/v1/sessions' })
           // #2326: a running story is opened, never replaced: the create below would end it.
           if (!status || status === 'active') {
             const active = await activeSessionOfPair(campaign_id, character_id, userId);
-            if (active) return mapSessionToApi(active);
+            if (active) return mapSessionToApi(await continueStory(active, userId));
           }
           // #2314: before the create, which writes.
           const refusal = await otherAdventureRefusal(userId, campaign_id, () =>
@@ -401,9 +403,9 @@ export const sessionsRoutes = new Elysia({ prefix: '/v1/sessions' })
     '/:id/story-before',
     async ({ session, user }) => {
       const { storyToContinue } = await import('../../services/session/next-session.js');
-      return {
-        story: await storyToContinue(session as GameSession, (user as { userId: string }).userId),
-      };
+      const userId = (user as { userId: string }).userId;
+      const current = await continueStory(session as GameSession, userId);
+      return { story: await storyToContinue(current, userId) };
     },
     { params: sessionIdParams },
   )

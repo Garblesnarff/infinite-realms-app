@@ -40,7 +40,8 @@ const sceneOf = (session: GameSession): string | null => {
 /** A line of the story itself, not an engine line and not the "Previously on" text. */
 const toldLine = and(
   inArray(dialogueHistory.speakerType, ['player', 'dm']),
-  sql`${dialogueHistory.context}->>'previouslyOn' IS DISTINCT FROM 'true'`,
+  // The mark that the client saves with a recap (`use-message-queue.ts`).
+  sql`${dialogueHistory.context}->>'previously_on' IS DISTINCT FROM 'true'`,
 );
 
 /** One creator at a time for a hero in a campaign: two tabs, or a repeated press. */
