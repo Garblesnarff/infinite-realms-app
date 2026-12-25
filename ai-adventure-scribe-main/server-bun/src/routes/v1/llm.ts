@@ -1395,6 +1395,13 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
                 await recordDmTacticalFact(factSessionId, fact);
               }
             : undefined,
+          // #2236: read only when the reply holds more than one attack for the hero.
+          heroAttacksLeft: factSessionId
+            ? async () => {
+                const { heroAttacksLeft } = await import('../../services/dm/hero-attacks-left.js');
+                return heroAttacksLeft(factSessionId, userId);
+              }
+            : undefined,
         });
         result = stripUntargetedInitiativeRollRequests(result, declaredAttack);
         // #1907 PR1: deterministic entry detection. It runs after contract enforcement so it

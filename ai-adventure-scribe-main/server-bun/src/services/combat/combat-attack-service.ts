@@ -17,7 +17,6 @@
 
 import { logAttackResolution, participantSlug } from './attack-telemetry.js';
 import { appliesBlessDie } from './bless-rider.js';
-import { isBlurred } from './blur-rule.js';
 import { mookGroupAttackBonus } from './boss-moves.js';
 import {
   resolveAttackRules,
@@ -77,6 +76,7 @@ import {
   rollHealingSpell,
 } from './healing-spell.js';
 import { healthConditionForCombat } from './health-condition.js';
+import { EXPEDITIOUS_RETREAT, isBlurred } from './held-self-spell.js';
 import { appliesHexRider, hexRiderDice } from './hex-rider.js';
 import { autoCritReason, checkHit, checkAutoCrit } from './hit-check.js';
 import {
@@ -146,6 +146,7 @@ import {
   isMetamagicOptionId,
   type EngineMetamagicId,
 } from '../../../../shared/metamagic-options';
+import { selfSpellNote } from '../../../../shared/player-combat-spells';
 import { proficiencyBonus } from '../../../../shared/proficiency-bonus';
 import { saveBonusOf } from '../../../../shared/save-bonus';
 import { chooseSpellSlotLevel } from '../../../../shared/spell-slot-choice';
@@ -1750,7 +1751,10 @@ export class CombatAttackService {
         spell: verdict.spell?.name ?? spellName,
       });
     }
-    const { spell } = verdict;
+    // Light's save is for an object that an enemy holds. A self cast lights the hero's own (#2271).
+    const spell = isSelfCastSpell(verdict.spell)
+      ? { ...verdict.spell, saveAbility: undefined }
+      : verdict.spell;
     if (casterData.participant.characterId) {
       const why = spellTurnRefusal(
         spell,
@@ -2423,9 +2427,8 @@ export class CombatAttackService {
         }
 
         // #902: a self cast resolves on the caster alone — prepareSpellCast clamped the
-        // targets to the caster. No roll and no damage: the slot, the action claim, and the
-        // concentration start on return are the cast's whole mechanical effect, and the
-        // DM narrates what the spell reveals or grants.
+        // targets to the caster. No roll and no damage. The note is the fact that the player and
+        // the DM get: what the spell reveals or grants (#2271).
         if (isSelfCastSpell(spell)) {
           return {
             hit: true,
@@ -2441,10 +2444,13 @@ export class CombatAttackService {
             autoHit: true,
             spellName: spell.name,
             selfCast: true,
+            utilityCast: true,
+            ...(usesBonusAction ? { bonusActionCast: true } : {}),
+            spellNote: selfSpellNote(spell.id),
           };
         }
 
-        // #715: a utility spell (Dancing Lights) has no attack and no damage. The shared
+        // #715: a utility spell (Mage Armor) has no attack and no damage. The shared
         // path above already claimed the action and, when the spell has a level, the slot.
         // Concentration starts on return when the spell requires it. Nothing is wounded.
         if (isPlayerCombatUtilitySpell(spell)) {
@@ -2468,6 +2474,7 @@ export class CombatAttackService {
             isNaturalTwenty: false,
             spellName: spell.name,
             utilityCast: true,
+            ...(usesBonusAction ? { bonusActionCast: true } : {}),
           };
         }
 
@@ -3112,6 +3119,11 @@ export class CombatAttackService {
       casterData.participant.characterId,
       isPlayerCombatBuffSpell(spell) ? targetIds : (targetIds[0] ?? null),
     );
+    // #2271: the cast of Expeditious Retreat is a Dash too.
+    if (spell.id === EXPEDITIOUS_RETREAT.id) {
+      const { grantTacticalDash } = await import('./tactical-combat-lifecycle.js');
+      await grantTacticalDash(casterData.participant.encounter.sessionId, casterId);
+    }
     return resolution;
   }
 
