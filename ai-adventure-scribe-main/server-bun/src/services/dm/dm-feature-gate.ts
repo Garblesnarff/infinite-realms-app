@@ -145,12 +145,6 @@ export function assertedClaimText(text: string, maskVerbs = true): string {
     .join(' ');
 }
 
-/** The catalog spells that the player's own words cast. A question, a quote or a "not" casts none. */
-export const castsInWords = (playerInput: string): string[] =>
-  phrasesAfter(CAST_PHRASE, assertedClaimText(playerInput)).flatMap(
-    (phrase) => getSpellByName(phrase)?.name ?? [],
-  );
-
 type RollRequestLike = { type?: unknown; purpose?: unknown };
 type CharacterRow = typeof characters.$inferSelect;
 

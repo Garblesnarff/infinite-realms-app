@@ -357,7 +357,7 @@ describeWithDb('#2291 a healing spell outside a fight heals', () => {
 
   it.each([
     'I cast Cure Wounds on the wounded villager.',
-    'I kneel beside the villager and softly cast Cure Wounds on her.',
+    'I kneel beside Marta and softly cast Cure Wounds on Marta.',
     'I cast Cure Wounds on Zorblax and tell him to rest.',
   ])('%s: the slot goes, the line says so, and the DM tells the effect', async (words) => {
     await bramJoins();
@@ -389,6 +389,7 @@ describeWithDb('#2291 a healing spell outside a fight heals', () => {
     'I cast Cure Wounds on Bram and tell him to rest.',
     'I cast Cure Wounds on Bram. Next we go to the inn.',
     'I use Cure Wounds on Bram.',
+    'I cast Cure Wounds on my companion.',
     'I cast Prayer of Healing on Bram Stone.',
   ])('%s: Bram is healed, and the DM reads the whole message', async (words) => {
     await bramJoins();
@@ -400,6 +401,33 @@ describeWithDb('#2291 a healing spell outside a fight heals', () => {
     expect((await usedSlots()).reduce((sum, used) => sum + used)).toBe(1);
     expect(asked[0].prompt).toContain(`<player_input>\n${words}\n</player_input>`);
     expect(asked[0].prompt).toContain('<healing_spell>');
+  });
+
+  it.each([
+    ['I cast Cure Wounds.', 'Who do you heal?'],
+    ['Marta is hurt. I cast Cure Wounds on her.', 'Who do you heal?'],
+    ['I cast Mass Healing Word.', 'For example: "I cast Mass Healing Word on the party."'],
+    ['I cast Cure Wounds on Bram and Healing Word on myself.', 'Cast one spell in each message.'],
+    ['I cast Bless on Bram and Cure Wounds on myself.', 'Cast one spell in each message.'],
+  ])('%s: asks, also when only Bram is hurt', async (words, line) => {
+    await bramJoins();
+    await setHp(bramId, 20);
+    await expectAsks(words, line);
+  });
+
+  it.each([
+    'I nearly cast Cure Wounds on Bram.',
+    'After I cast Cure Wounds on Bram, we rest.',
+    'I bandage Bram and heal him.',
+  ])('%s: not a cast, no slot, and the DM reads the message as on main', async (words) => {
+    await bramJoins();
+    await setHp(bramId, 20);
+    await turn(words);
+    expect([await hpOf(bramId), await usedSlots()]).toEqual([20, [0, 0, 0]]);
+    expect(await engineLines()).toEqual([]);
+    expect(asked.map(({ prompt }) => prompt)).toEqual([
+      `<player_input>\n${words}\n</player_input>`,
+    ]);
   });
 
   it('a spell of somebody else takes no slot of the hero', async () => {

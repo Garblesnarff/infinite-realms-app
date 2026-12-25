@@ -1651,7 +1651,9 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         // #1597: `engine_lines` is server-owned. A model-supplied value is dropped here; the server
         // sets it below only when the engine resolved something this turn.
         if (envelope) stripModelEngineLines(envelope);
-        if (envelope && storyHealing?.kind === 'healed') dropResolvedHealing(envelope);
+        if (envelope && storyHealing?.kind === 'healed') {
+          dropResolvedHealing(envelope, storyHealing.hero);
+        }
         preserveDeclaredToolCheck(envelope, playerInput ?? '');
         // #266: the engine's verdict for the turn is authoritative. If the narration
         // contradicts the latest roll outcome (a failed check narrated as a success, or an

@@ -1,16 +1,24 @@
 /**
- * #2291: reads the healing spell in a story message. In a story only the healing clause must be
- * clear: the hero casts, a spell, a target. Every other word goes to the DM as always. (In a fight
- * each word can cost an action, so `readDeclaredHeals` explains all of them.)
+ * #2291: reads the healing spell in a story message. The rest of the message goes to the DM as
+ * always, so only the healing clause must be clear, and three edges are hard:
  *
- * Pure: no database.
+ * - the declaration: "I", at most a word such as "gently", and "cast". Any other word there
+ *   ("I nearly cast", "After I cast") means that nothing is cast;
+ * - the target: every word of the phrase is part of one name of the party. No target, or "him",
+ *   makes us ask. Any other name is a creature outside the party;
+ * - one spell in each message.
+ *
+ * Do not add patterns for more ways to say it: a sentence that is not read costs the player nothing,
+ * a sentence read wrongly heals the wrong person.
+ *
+ * Pure: no database. Each clause is read one time, from its first word, so a long message is cheap.
  */
-import { castsInWords, assertedClaimText } from './dm-feature-gate.js';
+import { assertedClaimText } from './dm-feature-gate.js';
 import {
   STORY_HEALING_SPELLS,
   isStoryHealingSpellId,
 } from '../../../../shared/player-combat-spells.js';
-import { getSpellById, getSpellByName } from '../../data/spellData.js';
+import { allSpells, getSpellById, getSpellByName } from '../../data/spellData.js';
 
 export interface PartyName {
   id: string;
@@ -23,214 +31,250 @@ export type HealingWords =
   /** Null: the player named no spell ("I heal Bram"). */
   | { kind: 'heal'; spellId: string | null; targetIds: string[]; slotLevel: number | null }
   /** The target is a creature of the story: the slot goes, and the DM tells the effect. */
-  | { kind: 'outside'; spellId: string | null }
+  | { kind: 'outside'; spellId: string }
   /** The words can mean more than one thing, so the player is asked. */
   | { kind: 'unclear'; why: 'who' | 'words' | 'two casts'; spellId: string | null };
 
-const LEVELS = ['1st|first', '2nd|second', '3rd|third', '4th|fourth', '5th|fifth'].concat([
+const NTH_WORDS = [
+  '1st|first',
+  '2nd|second',
+  '3rd|third',
+  '4th|fourth',
+  '5th|fifth',
   '6th|sixth',
   '7th|seventh',
   '8th|eighth',
   '9th|ninth',
-]);
-const NTH = `(${LEVELS.join('|')})[- ]level`;
+];
+const NTH = `(${NTH_WORDS.join('|')})[- ]level`;
 const LEVEL = new RegExp(
-  String.raw`\b(?:(?:at|as|with|using|to) (?:an? |my |the )?${NTH}|${NTH}(?: spell)? slot|level ([1-9]))\b|\(${NTH}\)`,
+  String.raw`\b(?:(?:at|as|with|using|to) (?:an? |my |the )?${NTH}(?: spell)?(?: slot)?|(?:(?:at|with|using) (?:an? |my |the )?)?level ([1-9])(?: slot)?)\b|\(${NTH}\)`,
   'gi',
-);
-/** Longest name first: "Mass Healing Word" is not "Healing Word". */
-const SPELL = `(?<spell>${STORY_HEALING_SPELLS.map((spell) => spell.name)
-  .sort((a, b) => b.length - a.length)
-  .join('|')})`;
-const CLAUSE = new RegExp(
-  String.raw`\b(?<verb>cast|casts|casting|upcast|use|uses|heal|heals|healing) (?:(?:an?|the|my|another) )?(?:${NTH} )?(?:${SPELL}\b(?: spell\b)?)?`,
-  'gi',
-);
-/** "Cure Wounds on Bram.": the spell's name opens the sentence. */
-const BARE_SPELL = new RegExp(`^(?:(?:then|now|first) )?${SPELL}(?= (?:on|upon) )`, 'i');
-const WITH_SPELL = new RegExp(
-  String.raw`\b(?:with|using|by casting) (?:(?:an?|the|my) )?(?:${NTH} )?${SPELL}\b`,
-  'i',
-);
-/** "I heal Bram with a bandage" is no spell. "With a 2nd-level slot" and "with my magic" are. */
-const WITH_A_THING = new RegExp(
-  String.raw`\b(?:with|using) (?!(?:an? |my |the )?(?:${NTH}|magic|spell|prayer|holy|divine))`,
-  'i',
 );
 
-const NEXT_CLAUSE = /[,:]|\b(?:and|then|but|while|so)\b/i;
-const MANNER = String.raw`(?:\w+ly|now|then|first|next|also|just|again|finally|start|begin|going to|about to)`;
-const ONLY_MANNER = new RegExp(`^(?: ?${MANNER}\\b)* ?$`, 'i');
-/** "I use my action to cast", "I kneel beside him to cast". */
-const LEADS_TO_CAST =
-  /^ ?(?:(?:use|spend|take|raise|lift|lay|place|put|touch|hold|reach|kneel|crouch|bend|lean|stop|pause|stand|step|move|run|walk|go|hurry|rush|turn|focus|concentrate|pray|call|gather|channel|try|attempt|decide|prepare)\b.*) to$/i;
-/** The words before the verb give the cast to somebody else, or take it back. */
-const NOT_A_CAST =
-  /\b(?:not|never|cannot|could|would|might|should|may|can|have|had|has|did|ask|tell|order|beg|plead|convince|persuade|help|need|want|let|get|make|remind|watch|see|hear|wait|pretend|refuse|fail|forget|remember|yesterday)\b|n['’]t\b|['’](?:ve|d)\b/i;
-/** "I use Lay on Hands to heal Bram", "I take a potion and heal": the healing is not a spell's. */
-const BY_OTHER_MEANS =
-  /\b(?:use|with|take|drink|apply|lay|channel|draw)\b(?! (?:my|an?|the) (?:(?:bonus )?action|magic|power|(?:\w+-level )?(?:spell )?slot))/i;
-/** "I ask Bram to sit and cast": the hero or Bram. */
-const ASKS_SOMEBODY =
-  /\b(?:ask|tell|order|beg|plead|convince|persuade|help|want|need|let|get|make|have|remind|watch|hear)\b/i;
-/** "I could kneel and cast", "I don't kneel and cast". */
-const NOT_ASSERTED = /\b(?:not|never|cannot|could|would|might|should|may|can)\b|n['’]t\b|['’]d\b/i;
-const NOT_NOW = /\b(?:yesterday|tomorrow|last night|earlier today|years? ago|days? ago)\b/i;
-const LATER = /\b(?:when|whenever|until|as soon as)\b/i;
-/** "When he falls, I cast": a plan. "I wait until dark and cast" is a cast now. */
-const STARTS_LATER = /^(?:when|whenever|until|as soon as)\b/i;
-const NEXT_VERB = /\b(?:and|then|but|while|so)\b/i;
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Longest name first: "Mass Healing Word" is not "Healing Word". */
+const anyOf = (names: readonly string[]): string =>
+  `(${[...names]
+    .sort((a, b) => b.length - a.length)
+    .map(escapeRegExp)
+    .join('|')})(?![\\w'’-])(?: spell\\b)?`;
+const HEALING = anyOf(STORY_HEALING_SPELLS.map((spell) => spell.name));
+const SPELL = anyOf(allSpells.map((spell) => spell.name));
+
+/** The only words that may stand beside "I" before the cast; "then" starts a new clause. */
+const MANNER = '(?:gently|softly|quickly|slowly|carefully|quietly|now|also|will)';
+const HERO = `(?:${MANNER} )*i(?:['’]ll)?(?: ${MANNER})*`;
+const A = `(?:(?:an?|the|my) )?`;
+/** Each one is read at the start of a clause. */
+const CAST = new RegExp(`(?:(${HERO}) |(?:${MANNER} )*)(?:up)?cast ${A}(?:${NTH} )?${SPELL}`, 'iy');
+const USE = new RegExp(`(?:(${HERO}) |(?:${MANNER} )*)use ${A}(?:${NTH} )?${HEALING}`, 'iy');
+const HEAL = new RegExp(`(${HERO}) heal (?=\\S)`, 'iy');
+/** "... and Healing Word on myself": a second spell behind the first cast. */
+const JOINED = new RegExp(`${A}${SPELL}`, 'iy');
+const CASTING = new RegExp(`\\bcasting ${A}${SPELL}`, 'i');
+/** "Cure Wounds on Bram." */
+const BARE = new RegExp(`${HEALING}(?= (?:on|upon|to) )`, 'iy');
+const HERO_ACTS = new RegExp(`^${HERO}(?![\\w'’])`, 'i');
+const BY_SPELL = new RegExp(
+  String.raw`\b(?:with|using|by casting) ${A}(?:${NTH} )?${HEALING}`,
+  'i',
+);
+/** "I heal Bram with a bandage" is no spell. */
+const BY_A_THING = /\b(?:with|using|by)\b/i;
+
+const NEXT_CLAUSE = /[,;:()—–]| - |\b(?:and|then|but|while|so|plus)\b/gi;
+const CLAUSE_END = new RegExp(`${NEXT_CLAUSE.source}|$`, 'i');
+/** Nothing in this sentence happens now. */
+const NOT_NOW =
+  /\b(?:yesterday|tomorrow|last night|earlier today|(?:years?|days?|hours?) ago|dream\w*|hope|wish|imagine|pretend|remember|recall|forget|nearly|almost|rarely|seldom)\b/i;
+/** "I ask Bram to sit and cast", "I could kneel and cast": the clause before gives no "I cast". */
+const NOT_THE_HERO =
+  /\b(?:not|never|cannot|could|would|might|should|may|can|have|had|ask|tell|order|beg|convince|persuade|want|need|let|get|make|remind|watch|see|hear|think|plan)\b|n['’]t\b|['’]d\b/i;
+const LATER = /\b(?:when|whenever|until|as soon as|once (?:he|she|they|it))\b/i;
+const STARTS_LATER = new RegExp(`^(?:${LATER.source})`, 'i');
 const TAKES_BACK =
   /\b(?:never ?mind|just kidding|scratch that|undo that|wait,? no|no,? wait|actually,? (?:no|i (?:do not|don['’]t)))\b/i;
 
-const SELF = /^(?:myself|me|my own|my (?:wounds?|injur\w+|body|side|arm|leg|chest|head))\b/i;
+/** Where the phrase that names the target ends. */
+const PHRASE_END = new RegExp(
+  String.raw`[,;:.!?()—–]| - |(?<![\w'’])(?:and|then|but|while|so|plus|who|whom|that|which|as|with|using|before|after|until|when|whenever|because|since|again|now|once|twice|in|from|by|near|beside|behind|here|there|for|at|to|on|upon|over|if|${MANNER.slice(3, -1)})(?![\w'’])`,
+  'i',
+);
+const SELF = /^(?:myself|me|my (?:own )?(?:wounds?|body|side|arm|leg|chest|head))$/i;
 const GROUP =
-  /^(?:everyone|everybody|all of us|us|ourselves|(?:the|my|our) (?:whole |entire )?(?:party|group|friends|companions|allies|team))(?! (?:in|at|from|of)\b)\b/i;
-const PRONOUN = /^(?:him|her|them|his|their)\b/i;
-const LEAD_IN =
-  /^(?:(?:the|my|our|poor|dear|old|wounded|hurt|injured|dying|unconscious|fallen|bleeding|friend|companion|ally) )+/i;
-/** "I kneel beside the villager and heal him": "him" need not be the companion. */
-const SOMEBODY_ELSE =
-  /\b(?:beside|near|to|towards?|over|by|find|approach|reach|help) (?:the|an?|this|that|another) (?!party|group|door|room|road|inn|camp|fire|ground|floor|wall|table)/i;
+  /^(?:everyone|everybody|all of us|us|us all|ourselves|(?:the|my|our) (?:whole |entire )?(?:party|group|friends|companions|allies|team))$/i;
+const COMPANION = /^(?:my|our) (?:companion|friend|ally)$/i;
+const PRONOUN = /^(?:him|her|them|it|you)$/i;
+/** Not clear, and perhaps somebody of the party: "his arm", "my wounded friend", "nobody". */
+const PERHAPS_PARTY =
+  /^(?:his|her|their|its|one|both|each|some|any|nobody|no one|someone|somebody|anyone|anybody|either|another)\b|\b(?:myself|me|us|party|companions?|friends?|ally|allies)\b/i;
+const ARTICLE = /^(?:the|an?|of)$/i;
 
 const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const spellIdOf = (name: string | undefined): string | null =>
-  (name && getSpellByName(name)?.id) || null;
+
+/** 'who': a name that can be two people. 'vague': "him", "somebody". */
+type Target = { ids: string[] } | 'group' | 'outside' | 'who' | 'vague';
+
+/** Who one phrase names, and the words after it. */
+function readPhrase(text: string, party: readonly PartyName[]): { target: Target; rest: string } {
+  // A name can hold a comma or "and": the whole name counts before the end of the phrase is looked for.
+  const said = text.toLowerCase();
+  const whole = party.filter(({ name }) => {
+    const called = name.trim().toLowerCase();
+    if (!called || !said.startsWith(called)) return false;
+    const next = said.slice(called.length);
+    return !next.trim() || PHRASE_END.exec(next.trimStart())?.index === 0;
+  });
+  if (whole.length) {
+    // Two companions with the same whole name: the one who is hurt.
+    const one = whole.find((member) => member.hurt) ?? whole[0];
+    return { target: { ids: [one.id] }, rest: text.slice(one.name.trim().length) };
+  }
+  const end = PHRASE_END.exec(text)?.index ?? text.length;
+  const phrase = text.slice(0, end).trim();
+  const rest = text.slice(end);
+  const target = whoIs(phrase, party);
+  // "Everyone in the village" is not the party.
+  const isElsewhere = target === 'group' && /^(?:in|at|from|near) /i.test(rest);
+  return { target: isElsewhere ? 'outside' : target, rest };
+}
+
+function whoIs(phrase: string, party: readonly PartyName[]): Target {
+  const others = party.slice(1);
+  if (SELF.test(phrase)) return { ids: [party[0].id] };
+  if (GROUP.test(phrase)) return 'group';
+  if (COMPANION.test(phrase)) {
+    if (!others.length) return 'outside';
+    return others.length === 1 ? { ids: [others[0].id] } : 'who';
+  }
+  if (PRONOUN.test(phrase)) return others.length ? 'vague' : 'outside';
+  const words = wordsOf(phrase);
+  if (words.some((word) => !ARTICLE.test(word))) {
+    const named = party.filter(({ name }) => {
+      const parts = wordsOf(name);
+      return words.every((word) => parts.includes(word));
+    });
+    if (named.length) return named.length === 1 ? { ids: [named[0].id] } : 'who';
+  }
+  // "Bram's horse" is another creature, "Bram's arm" may be Bram.
+  const owned = /^(.*?)['’]s? (.+)$/.exec(phrase);
+  if (owned && !/^(?:\w+ )?(?:wound|injur|arm|leg|chest|head|hand|side|body)\w*$/i.test(owned[2])) {
+    return 'outside';
+  }
+  // "Poor Bram" is perhaps Bram. "The stone golem" is not Bram Stone.
+  const isFirstName = party.some(({ name }) => {
+    const first = wordsOf(name).find((word) => !ARTICLE.test(word));
+    return first && words.includes(first);
+  });
+  if (isFirstName) return 'who';
+  return !words.length || PERHAPS_PARTY.test(phrase) ? 'vague' : 'outside';
+}
+
+/** The target in the words after the spell. */
+function readTarget(
+  after: string,
+  party: readonly PartyName[],
+): { target: Target | null; rest: string } {
+  // "Cure Wounds, on Bram" and "Cure Wounds (2nd level) on Bram".
+  const text = after.replace(LEVEL, ' ').replace(/^[\s,]+(?=(?:on|upon) )/, ' ');
+  const end = [...text.matchAll(NEXT_CLAUSE)][0]?.index ?? text.length;
+  for (const match of text.matchAll(/\b(on|upon|to heal|to|at|for) (?=\S)/gi)) {
+    if (match.index > end) break;
+    const { target, rest } = readPhrase(text.slice(match.index + match[0].length), party);
+    // "... to close the wound on Bram", "... for the last time": these words name nobody.
+    const phrase = text.slice(match.index + match[0].length);
+    const namesNobody =
+      /^for$/i.test(match[1]) ||
+      (/^to$/i.test(match[1]) && !/^(?:the|an?|my|\p{Lu})/u.test(phrase));
+    if (namesNobody && typeof target !== 'object' && target !== 'group') continue;
+    return { target, rest };
+  }
+  return { target: null, rest: text };
+}
 
 const levelsIn = (text: string): number[] => [
   ...new Set(
     [...text.matchAll(LEVEL)].map((match) => {
-      const word = (match[1] ?? match[2] ?? match[4])?.toLowerCase();
+      const word = (match[1] ?? match[3])?.toLowerCase();
       return word
-        ? LEVELS.findIndex((words) => words.split('|').includes(word)) + 1
-        : Number(match[3]);
+        ? NTH_WORDS.findIndex((words) => words.split('|').includes(word)) + 1
+        : Number(match[2]);
     }),
   ),
 ];
 
-type Who = 'hero' | 'other' | 'unclear';
-
-/** Whose cast it is, from the words of the sentence before the verb. */
-function whoCasts(before: string, verb: string, hero: string): Who {
-  // "Adda" is Adda Vale, but "The" is not The Scholar.
-  const [first] = hero.split(' ').filter((word) => !/^(?:the|an?)$/i.test(word));
-  const names = [hero, first ?? hero].map(escapeRegExp).join('|');
-  const subject = new RegExp(
-    String.raw`^(?:.*\s)?(?:(i)(?:['’](?:ll|m)| will| am)?|${names})(?![\w'’])(.*)$`,
-    'iu',
-  );
-  const isThirdPerson = /s$/i.test(verb);
-  const clauses = before.split(NEXT_CLAUSE).map((clause) => clause.trim());
-  const own = clauses.pop() ?? '';
-  if (NOT_A_CAST.test(own)) return 'other';
-  const spoken = subject.exec(own);
-  if (spoken) {
-    if (spoken[1] && isThirdPerson) return 'other';
-    if (ONLY_MANNER.test(spoken[2]) || LEADS_TO_CAST.test(spoken[2])) return 'hero';
-    // "I beside the priest cast": another person may stand between the hero and the verb.
-    return /\b(?:the|an?|my|our|his|her|their)\s+\w+$/i.test(spoken[2]) ? 'other' : 'unclear';
-  }
-  if (!ONLY_MANNER.test(own) && !LEADS_TO_CAST.test(own)) return 'other';
-  // "I open the door and cast": the nearest clause with a subject says who.
-  for (const clause of clauses.reverse()) {
-    const match = subject.exec(clause);
-    if (match) {
-      if (match[1] && isThirdPerson) return 'other';
-      if (ASKS_SOMEBODY.test(clause)) return 'unclear';
-      return NOT_ASSERTED.test(clause) ? 'other' : 'hero';
-    }
-    if (/^(?:the|an?|my|our|his|her|their|he|she|they|it|you|we)\b/i.test(clause)) return 'other';
-    if (/^\p{Lu}/u.test(clause)) return 'other';
-  }
-  // "Cast Cure Wounds on Bram": the player leaves out "I".
-  return before.trim() && !ONLY_MANNER.test(before.trim())
-    ? 'other'
-    : isThirdPerson
-      ? 'other'
-      : 'hero';
+interface Cast {
+  /** Null: "I heal Bram". */
+  spellId: string | null;
+  /** The words after the spell, or after "I heal". */
+  after: string;
+  /** The level before the spell: "a 2nd-level Cure Wounds". */
+  level?: string;
+  /** "I heal": the target stands directly after the verb. */
+  isDirect?: boolean;
+  /** The player left out "I", so the message must hold nothing else. */
+  isBare?: boolean;
+  /** "When he falls, I cast": a plan. */
+  isLater: boolean;
+  /** Nothing stands before the cast in its sentence. */
+  isFirst: boolean;
 }
 
-type Target = { ids: string[] } | 'group' | 'pronoun' | 'many' | null;
+const readAt = (pattern: RegExp, text: string, index: number): RegExpExecArray | null => {
+  pattern.lastIndex = index;
+  return pattern.exec(text);
+};
+const spellIdOf = (name: string): string | null => getSpellByName(name)?.id ?? null;
 
-/** Who a phrase names, when it is somebody of the party, and the words after the name. */
-function partyTarget(
-  phrase: string,
-  party: readonly PartyName[],
-): { target: Target; rest: string } {
-  const text = phrase.trim();
-  const after = (match: RegExpExecArray): string => text.slice(match[0].length);
-  const self = SELF.exec(text);
-  if (self) return { target: { ids: [party[0].id] }, rest: after(self) };
-  const group = GROUP.exec(text);
-  if (group) return { target: 'group', rest: after(group) };
-  const pronoun = PRONOUN.exec(text);
-  if (pronoun) return { target: 'pronoun', rest: after(pronoun) };
-
-  const full = party.filter(({ name }) => {
-    const said = text.toLowerCase();
-    const called = name.trim().toLowerCase();
-    return called && said.startsWith(called) && !/^[\p{L}\p{N}]/u.test(said.slice(called.length));
-  });
-  if (full.length) {
-    // Two companions with the same name: the one who is hurt.
-    const one = full.find((member) => member.hurt) ?? full[0];
-    return { target: { ids: [one.id] }, rest: text.slice(one.name.trim().length) };
-  }
-  const bare = text.replace(LEAD_IN, '');
-  const tokens = [...bare.matchAll(/[\p{L}\p{N}]+/gu)];
-  let matches = [...party];
-  let end = 0;
-  for (const token of tokens) {
-    // Only a space or a mark inside a name stands between two words of it.
-    if (end && !/^[ '’.-]+$/.test(bare.slice(end, token.index))) break;
-    const next = matches.filter(({ name }) => wordsOf(name).includes(token[0].toLowerCase()));
-    if (!next.length || (!end && /^(?:the|of|an?)$/i.test(token[0]))) break;
-    matches = next;
-    end = token.index + token[0].length;
-  }
-  if (!end) return { target: null, rest: text };
-  const rest = bare.slice(end);
-  // "Bram's wounds" is Bram. "Bram's horse" is not.
-  if (
-    /^['’]s (?!(?:\w+ )?(?:wound|injur|arm|leg|chest|head|hand|side|shoulder|back|body|burn|cut)\w*)/i.test(
-      rest,
-    )
-  ) {
-    return { target: null, rest: text };
-  }
-  return { target: matches.length === 1 ? { ids: [matches[0].id] } : 'many', rest };
+/** "I heal Bram", "I heal Bram with Cure Wounds": the cast, or null for a bandage. */
+function readHeal(after: string, isLater: boolean): Cast | null {
+  const own = after.slice(0, after.search(CLAUSE_END));
+  const by = BY_SPELL.exec(own);
+  if (!by && BY_A_THING.test(own.replace(LEVEL, ' '))) return null;
+  return { spellId: by ? spellIdOf(by[2]) : null, after, isDirect: true, isLater, isFirst: true };
 }
 
-/** The target in the words after the spell: party members, a creature of the story, or nobody. */
-function readTarget(
-  words: string,
-  party: readonly PartyName[],
-  isDirect: boolean,
-): { target: Target | 'outside'; rest: string } {
-  const text = words
-    .replace(LEVEL, ' ')
-    .replace(/^ ?, (?=on\b)/, ' ')
-    .replace(/\bat (?:once|last|first)\b/gi, ' ');
-  const found = isDirect
-    ? [{ word: 'on', phrase: text }]
-    : [...text.matchAll(/\b(on|upon|over|at|to heal|healing|to|for|towards?) (?=\S)/gi)].map(
-        (match) => ({
-          word: match[1].toLowerCase(),
-          phrase: text.slice(match.index + match[0].length),
-        }),
-      );
-  const clauseEnd = isDirect ? text.length : text.search(/[,;:.!?]|\b(?:and|then|but|while|so)\b/i);
-  for (const { word, phrase } of found) {
-    // "... and look at the villager": the cast is over.
-    if (!isDirect && clauseEnd >= 0 && text.length - phrase.length > clauseEnd) {
-      if (!/healing/.test(word)) break;
+/** The spells that the hero casts in one sentence, in the player's order. */
+function castsIn(sentence: string, isOpening: boolean): Cast[] {
+  if (NOT_NOW.test(sentence)) return [];
+  const casts: Cast[] = [];
+  const isLater = STARTS_LATER.test(sentence);
+  const heal = readAt(HEAL, sentence, 0);
+  const healed = heal && readHeal(sentence.slice(heal[0].length), isLater);
+  if (healed) casts.push(healed);
+
+  // "I open the door and cast": the clause before says who casts.
+  let heroActs = false;
+  let start = 0;
+  for (const next of [...sentence.matchAll(NEXT_CLAUSE), null]) {
+    const clause = sentence.slice(start, next?.index);
+    const at = start + clause.length - clause.trimStart().length;
+    const add = (match: RegExpExecArray, name: string, more: Partial<Cast> = {}): void => {
+      const after = sentence.slice(at + match[0].length);
+      casts.push({ spellId: spellIdOf(name), after, isLater, isFirst: !start, ...more });
+    };
+    const cast = readAt(CAST, sentence, at) ?? readAt(USE, sentence, at);
+    const joined = casts.length ? readAt(JOINED, sentence, at) : null;
+    const bare = isOpening && !start ? readAt(BARE, sentence, at) : null;
+    if (cast && (cast[1] || heroActs || casts.length)) add(cast, cast[3], { level: cast[2] });
+    else if (cast && isOpening && !start) add(cast, cast[3], { level: cast[2], isBare: true });
+    else if (bare) add(bare, bare[1], { isBare: true });
+    // "... and Bless on Mira", but not "... and sleep".
+    else if (
+      joined &&
+      (isStoryHealingSpellId(spellIdOf(joined[1])) || /^\p{Lu}/u.test(joined[1]))
+    ) {
+      add(joined, joined[1]);
     }
-    const { target, rest } = partyTarget(phrase, party);
-    if (target) return { target, rest };
-    if (/^(?:on|upon|over|at)$/.test(word)) return { target: 'outside', rest: phrase };
+    // "I cast Bless on Bram before casting Cure Wounds on myself."
+    const casting = casts.length && !healed?.spellId ? CASTING.exec(clause) : null;
+    if (casting) add(casting, casting[1]);
+    if (NOT_THE_HERO.test(clause)) heroActs = false;
+    else if (HERO_ACTS.test(clause.trim())) heroActs = true;
+    if (next) start = next.index + next[0].length;
   }
-  return { target: null, rest: '' };
+  return casts;
 }
 
 /** The healing spell that the hero casts in a story message, or null: the message casts none. */
@@ -240,123 +284,77 @@ export function readStoryHealing(
 ): HealingWords | null {
   const text = assertedClaimText(playerInput, false)
     .replace(/[*_]+/g, '')
-    .replace(/[^\S\n]+/g, ' ');
-  const wishes: HealingWords[] = [];
-  let earlier = '';
-  for (const sentence of text.split(/(?<=[.!?;]) |\n/)) {
-    if (NOT_NOW.test(sentence)) continue;
-    const opening = BARE_SPELL.exec(sentence);
-    for (const match of opening ? [opening] : sentence.matchAll(CLAUSE)) {
-      const verb = match.groups?.verb?.toLowerCase() ?? 'cast';
-      const isHeal = verb.startsWith('heal');
-      const before = opening ? '' : sentence.slice(0, match.index);
-      // "I heal Bram by casting Cure Wounds" is one cast, read at its first verb.
-      if (/\bby $/.test(before)) continue;
-      const after = sentence.slice(match.index + (isHeal ? verb.length + 1 : match[0].length));
-      const spellId = spellIdOf((isHeal ? WITH_SPELL.exec(after) : match)?.groups?.spell);
-      // "I cast a glance" is no healing spell.
-      if (!isHeal && !spellId) continue;
-      const who = whoCasts(before, verb, party[0].name);
-      if (who === 'other') continue;
-      const { target, rest } = readTarget(after, party, isHeal);
-      const [clause] = after.split(NEXT_VERB);
-      const isLater = STARTS_LATER.test(sentence) || LATER.test(clause);
-      if (isHeal && !spellId) {
-        // "I heal the old man", "I heal Bram with a bandage", "heal me": the story's, with no cost.
-        const isCry = !before.trim() && SELF.test(after) && !/^myself/i.test(after);
-        if (who !== 'hero' || !target || target === 'outside' || isCry || isLater) continue;
-        if (WITH_A_THING.test(clause) || BY_OTHER_MEANS.test(before)) continue;
-      }
-      const wish: HealingWords =
-        who === 'unclear' || isLater
-          ? { kind: 'unclear', why: 'words', spellId }
-          : wishOf(
-              { spellId, target, rest, before, said: `${earlier} ${before}` },
-              // "I cast a 2nd-level Cure Wounds": the level stands before the name.
-              levelsIn(sentence.replace(new RegExp(`${NTH} (?=${SPELL})`, 'i'), 'with $1-level ')),
-            );
-      // "I heal him", and "him" is nobody of the party: the story's too.
-      if (wish.spellId || wish.kind !== 'outside') wishes.push(wish);
-    }
-    earlier += ` ${sentence}`;
-  }
-  if (!wishes.length) return null;
-  const [wish] = wishes;
-  const others = castsInWords(playerInput).filter(
-    (name) => getSpellByName(name)?.level && !isStoryHealingSpellId(spellIdOf(name)),
-  );
-  // One message pays for one cast of the engine.
-  if (wishes.length > 1 || (wish.kind === 'heal' && others.length)) {
-    return { kind: 'unclear', why: 'two casts', spellId: wish.spellId };
-  }
-  if (TAKES_BACK.test(text)) return { kind: 'unclear', why: 'words', spellId: wish.spellId };
-  return wish;
+    .replace(/[^\S\n]+/g, ' ')
+    .trim();
+  const sentences = text.split(/(?<=[.!?;]) |\n/).filter((sentence) => sentence.trim());
+  const casts = sentences.flatMap((sentence, index) => castsIn(sentence.trim(), !index));
+  const healing = casts.find(({ spellId }) => !spellId || isStoryHealingSpellId(spellId));
+  if (!healing) return null;
+  const { spellId, after, level, isDirect, isBare, isLater, isFirst } = healing;
+  const unclear = (why: 'who' | 'words' | 'two casts'): HealingWords => ({
+    kind: 'unclear',
+    why,
+    spellId,
+  });
+  if (casts.length > 1) return unclear('two casts');
 
-  function wishOf(
-    clause: {
-      spellId: string | null;
-      target: Target | 'outside';
-      rest: string;
-      before: string;
-      said: string;
-    },
-    levels: number[],
-  ): HealingWords {
-    const { spellId, target, rest, before, said } = clause;
-    const isForMany = (getSpellById(spellId ?? '')?.healingTargets ?? 1) > 1;
-    const unclear = (why: 'who' | 'words'): HealingWords => ({ kind: 'unclear', why, spellId });
-    const heal = (ids: string[]): HealingWords => ({
-      kind: 'heal',
-      spellId,
-      targetIds: [...new Set(ids)],
-      slotLevel: levels[0] ?? null,
-    });
-    if (levels.length > 1) return unclear('words');
-    const outside: HealingWords = { kind: 'outside', spellId };
-    if (target === 'outside') return outside;
-    if (target === 'many') return unclear('who');
-    if (target && typeof target === 'object') {
-      const ids = [...target.ids];
-      // "on Bram and Mira", "on Bram, Mira and me"
-      let more = rest;
-      for (;;) {
-        const joined = /^ ?(?:,? ?and |, ?)(.*)$/is.exec(more);
-        const next = joined ? partyTarget(joined[1], party) : null;
-        if (!next?.target || typeof next.target !== 'object' || !/^\W*(?:$|and\b)/i.test(next.rest))
-          break;
-        ids.push(...next.target.ids);
-        more = next.rest;
-      }
-      return heal(ids);
-    }
-    const hurt = party.filter((member) => member.hurt);
-    if (isForMany && (target !== 'pronoun' || hurt.length)) {
-      return heal((hurt.length ? hurt : party.slice(0, 1)).map((member) => member.id));
-    }
-    const mentionedIn = (words: string): PartyName[] =>
-      party
-        .slice(1)
-        .filter(({ name }) =>
-          wordsOf(name).some((word) => word.length > 2 && wordsOf(words).includes(word)),
-        );
-    if (target === 'pronoun') {
-      const others = party.slice(1);
-      const mentioned = mentionedIn(said);
-      if (mentioned.length === 1) return heal([mentioned[0].id]);
-      const hurtOthers = others.filter((member) => member.hurt);
-      const candidates = mentioned.length ? mentioned : hurtOthers.length ? hurtOthers : others;
-      if (SOMEBODY_ELSE.test(said)) {
-        return hurtOthers.length ? unclear('who') : outside;
-      }
-      if (!candidates.length) return outside;
-      return candidates.length === 1 ? heal([candidates[0].id]) : unclear('who');
-    }
-    // "I walk over to Bram and cast Cure Wounds."
-    const beside = target ? [] : mentionedIn(before);
-    if (beside.length === 1) return heal([beside[0].id]);
-    // Nobody named, or "the party" with a spell for one: the only one who is hurt, as with the
-    // sheet's button.
-    if (hurt.length > 1 || SOMEBODY_ELSE.test(said)) return unclear('who');
-    return heal([(hurt[0] ?? party[0]).id]);
+  const { target, rest } = isDirect ? readPhrase(after, party) : readTarget(after, party);
+  const tail = rest.replace(/^[\s,]+/, '');
+  // "I heal the old man", "I heal him": no spell and no name, so it is the story's, with no cost.
+  if (!spellId && (target === 'outside' || target === 'vague')) {
+    return null;
   }
+  if (isLater || LATER.test(tail.slice(0, tail.search(CLAUSE_END))) || TAKES_BACK.test(text))
+    return unclear('words');
+  // "Cast Cure Wounds on me!" can be a cry to somebody else.
+  if (
+    isBare &&
+    (sentences.length > 1 || /^\W*\w+ me\b/i.test(after) || /[\p{L}\p{N}]/u.test(rest) || !target)
+  ) {
+    return unclear('words');
+  }
+  const levels = levelsIn(`${level ? `at ${level}-level` : ''} ${after}`);
+  if (levels.length > 1) return unclear('words');
+  const heal = (ids: string[]): HealingWords => ({
+    kind: 'heal',
+    spellId,
+    targetIds: [...new Set(ids)],
+    slotLevel: levels[0] ?? null,
+  });
+
+  if (target === 'outside') return { kind: 'outside', spellId: spellId! };
+  if (target === 'who' || target === 'vague') return unclear('who');
+  const isAlone = party.length === 1;
+  if (!target) {
+    // A hero alone who says nothing else means themself.
+    const isAll = isFirst && sentences.length === 1 && !/[\p{L}\p{N}]/u.test(rest);
+    return isAlone && isAll ? heal([party[0].id]) : unclear('who');
+  }
+  if (target === 'group') {
+    const isForMany = (getSpellById(spellId ?? '')?.healingTargets ?? 1) > 1;
+    if (!isForMany && !isAlone) return unclear('who');
+    const hurt = party.filter((member) => member.hurt);
+    return heal((hurt.length ? hurt : party.slice(0, 1)).map((member) => member.id));
+  }
+  const ids = [...target.ids];
+  for (let more = rest; ; ) {
+    // "on Bram and Mira", "on Bram, Mira and me"
+    const item = /^ ?(?:,? ?and |, ?)(.+)$/i.exec(more)?.[1];
+    const next = item ? readPhrase(item, party) : null;
+    if (!item || !next) break;
+    if (typeof next.target === 'object') {
+      ids.push(...next.target.ids);
+      more = next.rest;
+      continue;
+    }
+    // "on Bram and the villager", "on Bram and Marta": one of the two is not in the party.
+    const other = /^ ?,? ?and (.+)$/.exec(more)?.[1] ?? '';
+    if (
+      /^(?:(?:[Tt]he|an?|my|his|her|their) (?:\S+ )?\S+|him|her|them|\p{Lu}\S*)[.!]*$/u.test(other)
+    ) {
+      return unclear('who');
+    }
+    break;
+  }
+  return heal(ids);
 }

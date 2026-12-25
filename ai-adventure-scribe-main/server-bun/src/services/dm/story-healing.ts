@@ -57,15 +57,18 @@ function readWish(
   const isHurt = (member: PartyMember): boolean => !member.dead && member.currentHp < member.maxHp;
   const hurt = party.filter(isHurt);
   const whoElse = party.find((member) => member !== party[0] && !member.dead)?.name;
-  const askWho = (spell: string): StoryHealing =>
-    asks(
-      `Who do you heal? Nothing was spent. For example: "I cast ${spell} on ${whoElse ?? 'myself'}."`,
+  const askWho = (spell: Spell): StoryHealing => {
+    const isForMany = (spell.healingTargets ?? 1) > 1;
+    const example = isForMany ? 'the party' : (whoElse ?? 'myself');
+    return asks(
+      `Who do you heal? Nothing was spent. For example: "I cast ${spell.name} on ${example}."`,
     );
+  };
 
   const sheetSpell = resolveCatalogSpell(extractSpellIdFromPrompt(playerInput) ?? '');
   if (sheetSpell) {
     if (!isStoryHealingSpellId(sheetSpell.id)) return null;
-    if ((sheetSpell.healingTargets ?? 1) === 1 && hurt.length > 1) return askWho(sheetSpell.name);
+    if ((sheetSpell.healingTargets ?? 1) === 1 && hurt.length > 1) return askWho(sheetSpell);
     if (!hurt.length) {
       return asks(
         `${sheetSpell.name}: nobody in your party is hurt. Nothing was spent. To heal somebody else, write who: "I cast ${sheetSpell.name} on the old man."`,
@@ -93,7 +96,7 @@ function readWish(
   if (words.kind === 'unclear' && words.why === 'two casts') {
     return asks('Cast one spell in each message. Nothing was spent.');
   }
-  if (words.kind === 'unclear' && words.why === 'who' && spell) return askWho(spell.name);
+  if (words.kind === 'unclear' && words.why === 'who' && spell) return askWho(spell);
   return asks(
     `Which healing spell do you cast, and on whom? Nothing was spent. For example: "I cast ${spell?.name ?? getSpellById(held[0])?.name} on ${whoElse ?? 'myself'}."`,
   );
@@ -128,13 +131,14 @@ export async function resolveStoryHealing(input: {
     await import('../../../../db/schema/index');
   const { engineLineUuid, postEngineChatLine } = await import('../engine-chat-line.js');
   const idSeed = `story-healing:${sessionId}:${message.id}`;
+  const hero = { id: character.id, name: character.name };
   const storedLine = async (): Promise<StoryHealing | null> => {
     const [row] = await db
       .select({ line: dialogueHistory.message })
       .from(dialogueHistory)
       .where(eq(dialogueHistory.id, engineLineUuid(idSeed)))
       .limit(1);
-    return row ? { kind: 'healed', line: row.line } : null;
+    return row ? { kind: 'healed', line: row.line, hero } : null;
   };
   const before = await storedLine();
   if (before) return before;
@@ -174,10 +178,10 @@ export async function resolveStoryHealing(input: {
 
   const wish = readWish(playerInput, party, held);
   if (!wish) return null;
-  const [hero] = party;
-  if (hero.dead || hero.currentHp <= 0) {
+  const [caster] = party;
+  if (caster.dead || caster.currentHp <= 0) {
     return asks(
-      `${hero.name} is ${hero.dead ? 'dead' : 'at 0 hit points'} and cannot cast a spell. Nothing was spent.`,
+      `${caster.name} is ${caster.dead ? 'dead' : 'at 0 hit points'} and cannot cast a spell. Nothing was spent.`,
     );
   }
   if ('kind' in wish) return wish;
@@ -292,7 +296,7 @@ export async function resolveStoryHealing(input: {
           text: line,
           context: { intent: 'story_healing', origin: 'story' },
         });
-        return { kind: 'healed', line };
+        return { kind: 'healed', line, hero };
       },
     ),
   );
