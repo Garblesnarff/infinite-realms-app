@@ -482,6 +482,8 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     vitalState?: string;
   } | null = null;
   let encounterAlreadyConcluded = false;
+  /** Set when a result of this turn ended the fight. */
+  let fightEnded = false;
   let playerDeclarationWasRefused = false;
   /**
    * The player's declaration was refused and the repair replaced it with the turn holder's own
@@ -714,6 +716,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     for (const { transcriptLines: _printedLines, ...result } of advanced.results) {
       resolvedActions.push({ ...result, actorIsPlayer: false });
     }
+    if (advanced.combatEnded) fightEnded = true;
     if (advanced.currentParticipant) turnHolder = withCardName(advanced.currentParticipant);
     return advanced.combatEnded ? 'combat_ended' : 'turn_ended';
   };
@@ -1032,7 +1035,10 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
         );
     countSavedRows(turn);
     // The boundary's death saves, wake and ending are in the row the server wrote for it.
-    if (combatBoundaryFromResult(turn)) return 'combat_ended';
+    if (combatBoundaryFromResult(turn)) {
+      fightEnded = true;
+      return 'combat_ended';
+    }
     const turnState = turn as {
       currentParticipant?: { id?: string; name?: string; displayName?: string | null } | null;
     } | null;
@@ -1057,6 +1063,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     /** The id the action was sent with, when the server saves its row. */
     actionId?: string,
   ): Promise<BatchBoundary | null> => {
+    if (execution.boundary === 'combat_ended') fightEnded = true;
     countSavedRows(execution.result);
     if (!isPlayerActor(action.actor_id, participants)) {
       resolvedActions.push({
@@ -1608,6 +1615,23 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     orderedEngineTranscriptLines.length > 0 ||
     resolvedActions.some((entry) => !entry.actorIsPlayer);
   const narrationGated = silentTurn && !hadEngineLines;
+  /** Where the results of this turn leave the hero: the board of before, then each blow in order. */
+  const heroDown = ((): boolean => {
+    if (turnHolder?.vitalState && turnHolder.id === playerParticipant?.id)
+      return turnHolder.vitalState !== 'standing';
+    let down =
+      playerParticipant?.isDead === true ||
+      playerParticipant?.isUnconscious === true ||
+      playerParticipant?.currentHitPoints === 0;
+    for (const { outcomes } of resolvedActions) {
+      for (const outcome of (outcomes ?? []) as Array<{ participantId?: string; newHp?: number }>) {
+        if (outcome.participantId === playerParticipant?.id && typeof outcome.newHp === 'number')
+          down = outcome.newHp <= 0;
+      }
+    }
+    return down;
+  })();
+  const creaturesMayMove = heroDown || fightEnded || encounterAlreadyConcluded;
   let tellingState = aiContext.gameState;
   const narrate = (signal?: AbortSignal, violation?: string): Promise<any> =>
     chatWithDMLoggingPayloadSize({
@@ -1690,6 +1714,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
       // The gate's second ask: the reply it rejected, named (#2373). A param, not part of
       // `message`, so it reaches the prompt rules and never the memory-extraction input.
       ...(violation ? { narrationViolation: violation } : {}),
+      ...(creaturesMayMove ? { creaturesMayMove } : {}),
     });
   /** Everything after the engine: the DM's telling and what the reply says around it. */
   const tellTurn = async (signal?: AbortSignal): Promise<any> => {

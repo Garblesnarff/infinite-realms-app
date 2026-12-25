@@ -380,7 +380,7 @@ export async function consumeTacticalMapContext(sessionId: string): Promise<{
  */
 export async function readTacticalMapForTelling(
   sessionId: string,
-): Promise<Awaited<ReturnType<typeof consumeTacticalMapContext>> & { factCount: number }> {
+): Promise<Awaited<ReturnType<typeof consumeTacticalMapContext>>> {
   const latest = await loadLatestTacticalMapRow(sessionId);
   const map = latest?.active ? latest.state : await loadActiveTacticalMap(sessionId);
   if (map) assignEntitySlugs(map.entities);
@@ -395,7 +395,6 @@ export async function readTacticalMapForTelling(
     silentTurns:
       facts.length || latest?.state.pendingDmFacts?.length ? 0 : (map?.dmSilentTurns ?? 0),
     deliveryToken: untold?.token ?? null,
-    factCount: facts.length + (latest?.state.pendingDmFacts?.length ?? 0),
   };
 }
 

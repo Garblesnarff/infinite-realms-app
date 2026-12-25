@@ -20,7 +20,6 @@ import {
   buildNarrationContract,
   sceneAnchorForActor,
 } from '../../services/combat/narration-contract.js';
-import { describePlacesNow } from '../../services/combat/places-now.js';
 import {
   applyDmTacticalActions,
   consumeTacticalMapContext,
@@ -58,8 +57,6 @@ async function buildNarrationContractBlock(params: {
   userId: string;
   map: TacticalMap | null;
   actions: DmFactAction[];
-  /** The telling only: the contract then says where everyone is now. */
-  factCount?: number;
 }): Promise<string> {
   const turn = await getCurrentTurnInfo(params.sessionId, params.userId);
   if (!turn && params.actions.length === 0) return '';
@@ -71,10 +68,6 @@ async function buildNarrationContractBlock(params: {
         ? { slug: turn.slug, label: turn.label, isPlayer: turn.isPlayer, round: turn.round }
         : null,
       actions: params.actions,
-      placesNow:
-        params.factCount === undefined
-          ? null
-          : await describePlacesNow({ ...params, factCount: params.factCount }),
       sceneAnchor,
       sceneDescription: params.map?.sceneDescription ?? null,
     })
@@ -165,12 +158,9 @@ export function createTacticalMapRoutes({
           return { error: access.error!.message };
         }
         const telling = query.telling === '1';
-        const read: Awaited<ReturnType<typeof consumeTacticalMapContext>> & {
-          factCount?: number;
-        } = telling
+        const { map, correction, facts, actions, silentTurns, deliveryToken } = telling
           ? await readTacticalMapForTelling(params.id)
           : await consumeTacticalMapContext(params.id);
-        const { map, correction, facts, actions, silentTurns, deliveryToken } = read;
         if (!map && !facts.length && !correction && !actions.length) {
           set.status = 404;
           return { error: 'No active tactical map' };
@@ -239,7 +229,6 @@ export function createTacticalMapRoutes({
               userId: user.userId,
               map,
               actions,
-              factCount: read.factCount,
             })),
         };
       })
