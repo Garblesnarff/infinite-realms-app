@@ -33,6 +33,7 @@ class StripeMock {
     list: async () => ({ data: [] }),
   };
   customers = {
+    retrieve: async (id: string) => ({ id }),
     create: async () => {
       calls.customer += 1;
       return { id: 'cus_new' };

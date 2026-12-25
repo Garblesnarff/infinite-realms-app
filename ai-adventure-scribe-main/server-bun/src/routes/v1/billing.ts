@@ -32,6 +32,34 @@ import type { TransactionSql } from 'postgres';
 
 type UserRows = readonly Record<string, unknown>[];
 
+/** The billing columns of a users row, and the version of the row they were read from. */
+type BillingRow = {
+  id: string;
+  email: string | null;
+  plan: string | null;
+  stripe_customer_id: string | null;
+  stripe_subscription_id: string | null;
+  subscription_status: string | null;
+  version: string;
+};
+
+/** The one write of an event, decided from Stripe's answers and done with the event's claim. */
+type BillingWrite = (tx: TransactionSql) => Promise<UserRows>;
+
+/** The row changed after it was read, so Stripe's answer may be older than the row. Read both again. */
+class RowMovedError extends Error {}
+const MAX_READS = 5;
+
+async function againWhenRowMoved<T>(run: () => Promise<T>): Promise<T> {
+  for (let read = 1; ; read += 1) {
+    try {
+      return await run();
+    } catch (error) {
+      if (!(error instanceof RowMovedError) || read === MAX_READS) throw error;
+    }
+  }
+}
+
 // Initialize Stripe client (lazy - only if key is configured)
 let stripe: Stripe | null = null;
 function getStripe(): Stripe {
@@ -41,6 +69,9 @@ function getStripe(): Stripe {
     }
     stripe = new Stripe(env.STRIPE_SECRET_KEY, {
       apiVersion: '2024-06-20',
+      // The library default is 80 s and a second try. A webhook is sent again, a person clicks again.
+      timeout: 10_000,
+      maxNetworkRetries: 0,
     });
   }
   return stripe;
@@ -54,17 +85,51 @@ function invalidatePlanCache(rows: UserRows): void {
 const idOf = (ref: string | { id: string } | null | undefined): string | null =>
   typeof ref === 'string' ? ref : (ref?.id ?? null);
 
+/** xmin is the transaction that wrote this version of the row: every UPDATE gives a new one. */
+async function readRowOfCustomer(customerId: string): Promise<BillingRow | undefined> {
+  const rows = await sql<BillingRow[]>`
+    SELECT id, email, plan, stripe_customer_id, stripe_subscription_id, subscription_status,
+      xmin::text AS version
+    FROM users WHERE stripe_customer_id = ${customerId} LIMIT 1
+  `;
+  return rows[0];
+}
+async function readRowOfUser(userId: string): Promise<BillingRow | undefined> {
+  const rows = await sql<BillingRow[]>`
+    SELECT id, email, plan, stripe_customer_id, stripe_subscription_id, subscription_status,
+      xmin::text AS version
+    FROM users WHERE id = ${userId} LIMIT 1
+  `;
+  return rows[0];
+}
+
+/** Subscriptions of one customer that Stripe has not canceled. */
+async function listSubscriptions(
+  stripeClient: Stripe,
+  customerId: string,
+): Promise<Stripe.Subscription[]> {
+  const { data } = await stripeClient.subscriptions.list({
+    customer: customerId,
+    limit: 100,
+    expand: ['data.latest_invoice.payment_intent'],
+  });
+  return data;
+}
+
+type ChargeOwner = { row: BillingRow; customerId: string; subscriptionId: string };
+
 /**
  * Find the user whose CURRENT subscription the charge paid for (charge.invoice -> invoice.subscription
- * must equal users.stripe_subscription_id). Anything else is logged and ignored. The charge is re-read
- * with the pinned client before calling this: webhook payload shape follows the endpoint's API version.
+ * must equal users.stripe_subscription_id). The webhook of the payment can still be on its way: then
+ * the row holds no subscription, or one that is over, and the subscription of the charge takes that
+ * place (#2312). Anything else is logged and ignored. The charge is re-read with the pinned client
+ * before calling this: webhook payload shape follows the endpoint's API version.
  */
 async function resolveChargeOwner(
-  tx: TransactionSql,
   stripeClient: Stripe,
   charge: Stripe.Charge,
   eventId: string,
-): Promise<{ userId: string; subscriptionId: string } | null> {
+): Promise<ChargeOwner | null> {
   const chargeId = charge.id;
   const customerId = idOf(charge.customer);
   if (!customerId) {
@@ -78,9 +143,7 @@ async function resolveChargeOwner(
       : charge.invoice;
   const chargeSubscriptionId = idOf(invoice?.subscription);
 
-  const rows =
-    await tx`SELECT id, stripe_subscription_id FROM users WHERE stripe_customer_id = ${customerId} LIMIT 1`;
-  const user = rows[0];
+  const user = await readRowOfCustomer(customerId);
   if (!user) {
     logger.warn({ msg: 'STRIPE_CHARGE_USER_NOT_FOUND', eventId, chargeId, customerId });
     return null;
@@ -96,7 +159,10 @@ async function resolveChargeOwner(
     }
     return null;
   }
-  if (chargeSubscriptionId !== user.stripe_subscription_id) {
+  if (
+    chargeSubscriptionId !== user.stripe_subscription_id &&
+    !(await takesThePlace(stripeClient, chargeSubscriptionId, user))
+  ) {
     logger.info({
       msg: 'STRIPE_CHARGE_NOT_CURRENT_SUBSCRIPTION',
       eventId,
@@ -105,7 +171,21 @@ async function resolveChargeOwner(
     });
     return null;
   }
-  return { userId: String(user.id), subscriptionId: chargeSubscriptionId };
+  return { row: user, customerId, subscriptionId: chargeSubscriptionId };
+}
+
+/** The subscription is on the books, and the row holds none or one that is over. */
+async function takesThePlace(
+  stripeClient: Stripe,
+  subscriptionId: string,
+  row: BillingRow,
+): Promise<boolean> {
+  const held = row.stripe_subscription_id;
+  if (row.plan === 'tester' && !held) return false;
+  const isOnTheBooks = async (id: string): Promise<boolean> =>
+    ON_THE_BOOKS.has((await stripeClient.subscriptions.retrieve(id)).status);
+  if (held && (await isOnTheBooks(held))) return false;
+  return isOnTheBooks(subscriptionId);
 }
 
 // Cancel now (no period-end renewal). An already-canceled subscription is not an error.
@@ -122,35 +202,33 @@ async function cancelSubscription(stripeClient: Stripe, subscriptionId: string):
   }
 }
 
-async function endPaidPlan(
-  tx: TransactionSql,
-  userId: string,
-  subscriptionId: string,
-  status: 'refunded' | 'disputed',
-): Promise<UserRows> {
-  return tx`
-    UPDATE users
-    SET plan = 'free', stripe_subscription_id = NULL, subscription_status = ${status}, updated_at = NOW()
-    WHERE id = ${userId} AND stripe_subscription_id = ${subscriptionId}
-    RETURNING id
-  `;
-}
+/**
+ * The plan ends with the subscription that was just canceled. When the person pays for another one,
+ * the customer.subscription.deleted of that cancel moves the row on to it.
+ */
+const endPaidPlan =
+  (owner: ChargeOwner, status: 'refunded' | 'disputed'): BillingWrite =>
+  async (tx) => {
+    const updated = await tx`
+      UPDATE users
+      SET plan = 'free', stripe_subscription_id = NULL, subscription_status = ${status}, updated_at = NOW()
+      WHERE id = ${owner.row.id}
+        AND stripe_subscription_id IS NOT DISTINCT FROM ${owner.row.stripe_subscription_id}
+      RETURNING id
+    `;
+    if (updated.length === 0) throw new RowMovedError();
+    return updated;
+  };
 
 // Ends the 'disputed' hold: only a user still marked disputed on this subscription is touched.
-async function releaseDispute(
-  tx: TransactionSql,
-  userId: string,
-  subscriptionId: string,
-  plan: string,
-  status: string,
-): Promise<UserRows> {
-  return tx`
+const releaseDispute =
+  (userId: string, subscriptionId: string, plan: string, status: string): BillingWrite =>
+  async (tx) => tx`
     UPDATE users
     SET plan = ${plan}, subscription_status = ${status}, updated_at = NOW()
     WHERE id = ${userId} AND stripe_subscription_id = ${subscriptionId} AND subscription_status = 'disputed'
     RETURNING id
   `;
-}
 
 /** In these states a subscription charges now, or can charge again with no new Checkout. */
 const ON_THE_BOOKS: ReadonlySet<string> = new Set([
@@ -160,14 +238,6 @@ const ON_THE_BOOKS: ReadonlySet<string> = new Set([
   'unpaid',
   'paused',
 ]);
-
-/**
- * Work on one customer runs one at a time, from the read at Stripe to the commit, so an older read
- * never lands on top of a newer one. The lock ends with the transaction.
- */
-async function lockBilling(tx: TransactionSql, id: string): Promise<void> {
-  await tx`SELECT pg_advisory_xact_lock(hashtext(${id}))`;
-}
 
 /** The plan a subscription gives. Only an active one is paid; `pricePlan` is what its price would give. */
 function planOf(subscription: Stripe.Subscription): {
@@ -180,6 +250,8 @@ function planOf(subscription: Stripe.Subscription): {
   return { plan: subscription.status === 'active' ? pricePlan : 'free', pricePlan, priceId };
 }
 
+const isPaid = (subscription: Stripe.Subscription): boolean => planOf(subscription).plan !== 'free';
+
 /** Somebody pays and no users row takes the plan. The throw undoes the claim, so Stripe sends it again. */
 function raisePaidWithNoRow(fields: Record<string, unknown>): never {
   logger.error({
@@ -191,80 +263,132 @@ function raisePaidWithNoRow(fields: Record<string, unknown>): never {
   throw new Error('A paid subscription matched no users row');
 }
 
+/** Writes the subscription to the row, if the row is still the version that was read before Stripe. */
+const writeSubscription =
+  (row: BillingRow, customerId: string, subscription: Stripe.Subscription): BillingWrite =>
+  async (tx) => {
+    const updated = await tx`
+      UPDATE users
+      SET
+        plan = ${planOf(subscription).plan},
+        stripe_customer_id = ${customerId},
+        stripe_subscription_id = ${subscription.id},
+        subscription_status = ${subscription.status},
+        updated_at = NOW()
+      WHERE id = ${row.id} AND xmin::text = ${row.version}
+      RETURNING id
+    `;
+    if (updated.length === 0) throw new RowMovedError();
+    return updated;
+  };
+
 /**
- * Writes what Stripe says about the subscription now, not what the event said when it was sent. The
- * row must hold this subscription, or hold none while this one is on the books. An open dispute
- * stays free until charge.dispute.closed. #2312
+ * The subscription the row must hold: the paid one, then the one it holds, then any on the books.
+ * With two paid ones the row keeps the one it holds.
  */
-async function syncSubscription(
-  tx: TransactionSql,
+function chooseSubscription(
+  heldId: string | null,
+  subscriptions: Stripe.Subscription[],
+): Stripe.Subscription | undefined {
+  const heldFirst = [
+    ...subscriptions.filter((subscription) => subscription.id === heldId),
+    ...subscriptions.filter((subscription) => subscription.id !== heldId),
+  ];
+  return (
+    heldFirst.find(isPaid) ??
+    heldFirst.find((subscription) => ON_THE_BOOKS.has(subscription.status))
+  );
+}
+
+/**
+ * Decides the row from what Stripe says now, not from what the event said when it was sent. The row
+ * was read before Stripe was asked, and the write fails if it changed since, so an older answer
+ * never lands on top of a newer one. No connection is held while Stripe answers. #2312
+ */
+async function syncRow(
+  stripeClient: Stripe,
+  row: BillingRow,
+  customerId: string,
+  subscription: Stripe.Subscription,
+): Promise<BillingWrite | null> {
+  const heldId = row.stripe_subscription_id;
+  const listed = await listSubscriptions(stripeClient, customerId);
+  const all = [subscription, ...listed.filter((other) => other.id !== subscription.id)];
+  // An open dispute stays free until charge.dispute.closed, while its subscription is on the books.
+  const isHeld = all.some((one) => one.id === heldId && ON_THE_BOOKS.has(one.status));
+  if (row.subscription_status === 'disputed' && isHeld) return null;
+
+  const chosen = chooseSubscription(heldId, all);
+  // Nothing to put on the row, and this event is not about the subscription that it holds.
+  if (!chosen && heldId !== subscription.id) return null;
+  // The row belongs to another customer id with a subscription of its own. Only a paid one replaces it.
+  if (heldId && row.stripe_customer_id !== customerId && !(chosen && isPaid(chosen))) return null;
+  return writeSubscription(row, customerId, chosen ?? subscription);
+}
+
+/** customer.subscription.updated and invoice.payment_failed: the row is found by the customer. */
+async function syncCustomer(
   stripeClient: Stripe,
   customerId: string,
   subscriptionId: string,
   eventId: string,
-): Promise<{ updated: UserRows; status: string; plan: string; priceId: string | undefined }> {
-  await lockBilling(tx, customerId);
+): Promise<{ write: BillingWrite | null; subscription: Stripe.Subscription }> {
+  const row = await readRowOfCustomer(customerId);
   const subscription = await stripeClient.subscriptions.retrieve(subscriptionId);
-  const { status } = subscription;
-  const { plan, priceId } = planOf(subscription);
-  const updated = await tx`
-    UPDATE users
-    SET
-      plan = ${plan},
-      stripe_subscription_id = ${subscriptionId},
-      subscription_status = ${status},
-      updated_at = NOW()
-    WHERE stripe_customer_id = ${customerId}
-      AND (
-        stripe_subscription_id = ${subscriptionId}
-        OR (stripe_subscription_id IS NULL AND ${ON_THE_BOOKS.has(status)})
-      )
-      AND subscription_status IS DISTINCT FROM 'disputed'
-      AND (plan IS DISTINCT FROM 'tester' OR stripe_subscription_id IS NOT NULL)
-    RETURNING id
-  `;
-  if (updated.length === 0 && plan !== 'free') {
-    const known = await tx`SELECT id FROM users WHERE stripe_customer_id = ${customerId} LIMIT 1`;
-    if (known.length === 0) raisePaidWithNoRow({ eventId, customerId, subscriptionId });
+  if (!row) {
+    if (isPaid(subscription)) raisePaidWithNoRow({ eventId, customerId, subscriptionId });
+    return { write: null, subscription };
   }
-  return { updated, status, plan, priceId };
+  // A tester row is set by hand and holds no subscription (#2474).
+  if (row.plan === 'tester' && !row.stripe_subscription_id) return { write: null, subscription };
+  return { write: await syncRow(stripeClient, row, customerId, subscription), subscription };
+}
+
+/** False for a customer that was deleted at Stripe, or that this Stripe account never had. */
+async function customerExists(stripeClient: Stripe, customerId: string): Promise<boolean> {
+  try {
+    return !(await stripeClient.customers.retrieve(customerId)).deleted;
+  } catch (err) {
+    if ((err as { code?: string }).code === 'resource_missing') return false;
+    throw err;
+  }
 }
 
 /**
- * Get or create Stripe customer for user
+ * Get or create Stripe customer for user. A stored customer that is gone at Stripe is replaced, but
+ * not while the row holds a subscription: that link must not be lost.
  */
-async function getOrCreateStripeCustomer(stripeClient: Stripe, userId: string): Promise<string> {
-  return sql.begin(async (tx) => {
-    // Two first clicks in two tabs: the second waits here and then reads the customer of the first.
-    await lockBilling(tx, userId);
-    // Check if user already has a Stripe customer ID
-    const rows = await tx`
-      SELECT stripe_customer_id, email FROM users WHERE id = ${userId} LIMIT 1
-    `;
+async function getOrCreateStripeCustomer(stripeClient: Stripe, row: BillingRow): Promise<string> {
+  const stored = row.stripe_customer_id;
+  if (stored && (row.stripe_subscription_id || (await customerExists(stripeClient, stored)))) {
+    return stored;
+  }
 
-    if (rows?.[0]?.stripe_customer_id) {
-      return rows[0].stripe_customer_id;
-    }
-
-    // Create new Stripe customer. The access token carries no email (see `me` in trpc/routers/auth.ts),
-    // so it comes from the users row. With none the field is left out: never send ''. #2312
-    const email = rows?.[0]?.email;
-    const customer = await stripeClient.customers.create({
-      ...(email ? { email: String(email) } : {}),
+  // The access token carries no email (see `me` in trpc/routers/auth.ts), so it comes from the users
+  // row. With none the field is left out: never send ''. #2312
+  const minute = Math.floor(Date.now() / 60_000);
+  const customer = await stripeClient.customers.create(
+    {
+      ...(row.email ? { email: row.email } : {}),
       metadata: {
-        userId,
+        userId: row.id,
       },
-    });
+    },
+    {
+      // Two first clicks in two tabs get the same customer. The key changes with the minute because
+      // Stripe answers a used key with the saved reply for a day, a 500 too.
+      idempotencyKey: `customer-${row.id}-${stored ?? 'first'}-${minute}`,
+      maxNetworkRetries: 1,
+    },
+  );
 
-    // Save customer ID to database
-    await tx`
-      UPDATE users
-      SET stripe_customer_id = ${customer.id}, updated_at = NOW()
-      WHERE id = ${userId}
-    `;
-
-    return customer.id;
-  });
+  // The first of two writes wins, so both tabs go on with the customer that the row holds.
+  await sql`
+    UPDATE users
+    SET stripe_customer_id = ${customer.id}, updated_at = NOW()
+    WHERE id = ${row.id} AND stripe_customer_id IS NOT DISTINCT FROM ${stored}
+  `;
+  return (await readRowOfUser(row.id))?.stripe_customer_id ?? customer.id;
 }
 
 /** An unpaid Checkout from the last half hour is handed back instead of starting another (#1836). */
@@ -325,41 +449,23 @@ async function adoptLiveSubscription(
   userId: string,
   customerId: string,
 ): Promise<string | null> {
-  const { status, updated } = await sql.begin(async (tx) => {
-    await lockBilling(tx, customerId);
-    const { data } = await stripeClient.subscriptions.list({
-      customer: customerId,
-      limit: 100,
-      expand: ['data.latest_invoice.payment_intent'],
-    });
-    const live =
-      data.find((subscription) => planOf(subscription).plan !== 'free') ??
-      data.find((subscription) => ON_THE_BOOKS.has(subscription.status));
-    if (!live) {
-      return { status: data.some(firstPaymentIsOnItsWay) ? 'incomplete' : null, updated: [] };
-    }
-    const { plan } = planOf(live);
-    const rows = await tx`
-      UPDATE users
-      SET
-        plan = ${plan},
-        stripe_subscription_id = ${live.id},
-        subscription_status = ${live.status},
-        updated_at = NOW()
-      WHERE id = ${userId}
-      RETURNING id
-    `;
+  return againWhenRowMoved(async () => {
+    const row = await readRowOfUser(userId);
+    if (!row) throw new Error('The users row is gone');
+    const listed = await listSubscriptions(stripeClient, customerId);
+    const live = chooseSubscription(row.stripe_subscription_id, listed);
+    if (!live) return listed.some(firstPaymentIsOnItsWay) ? 'incomplete' : null;
+
+    invalidatePlanCache(await sql.begin(writeSubscription(row, customerId, live)));
     logger.warn({
       msg: 'BILLING_ROW_REPAIRED_FROM_STRIPE',
       userId,
       subscriptionId: live.id,
       status: live.status,
-      plan,
+      plan: planOf(live).plan,
     });
-    return { status: live.status, updated: [...rows] };
+    return live.status;
   });
-  invalidatePlanCache(updated);
-  return status;
 }
 
 async function findReusableCheckout(
@@ -435,36 +541,34 @@ const billingUserRoutes = new Elysia()
           return { error: 'You are already on Legend', code: 'ALREADY_LEGEND' };
         }
 
-        // past_due (and any non-canceled subscription) keeps stripe_subscription_id
-        // while the plan column is free. A new Checkout would bill them twice (#1836).
-        let subscriptionId: unknown;
-        let subscriptionStatus: unknown;
+        let row: BillingRow | undefined;
         try {
-          const rows = await sql`
-            SELECT stripe_subscription_id, subscription_status
-            FROM users
-            WHERE id = ${user.userId}
-            LIMIT 1
-          `;
-          // A payment with no users row has nowhere to land. The next verified sign-in makes the row.
-          if (!rows?.[0]) {
-            set.status = 409;
-            return {
-              error:
-                'Your account is not ready for payment yet. Sign out, sign in again, and try once more. If that does not help, contact us.',
-              code: 'ACCOUNT_NOT_READY',
-            };
-          }
-          subscriptionId = rows?.[0]?.stripe_subscription_id;
-          subscriptionStatus = rows?.[0]?.subscription_status;
+          row = await readRowOfUser(user.userId);
         } catch (err) {
           logger.error({ msg: 'BILLING_CHECKOUT_SUBSCRIPTION_LOOKUP_ERROR', error: err });
           set.status = 503;
           return { error: 'Plan unavailable' };
         }
-        if (subscriptionBlocksAnotherCheckout(subscriptionId, subscriptionStatus)) {
+        // A payment with no users row has nowhere to land. The next verified sign-in makes the row.
+        if (!row) {
           set.status = 409;
-          return secondCheckoutRefusal(String(subscriptionStatus ?? '').toLowerCase());
+          return {
+            error:
+              'Your account is not ready for payment yet. Sign out, sign in again, and try once more. If that does not help, contact us.',
+            code: 'ACCOUNT_NOT_READY',
+          };
+        }
+        // past_due (and any non-canceled subscription) keeps stripe_subscription_id while the plan
+        // column is free. A new Checkout would bill them twice (#1836). The row can be out of date,
+        // so Stripe decides below, but it does not decide an open dispute, and without a customer it
+        // cannot be asked.
+        const status = row.subscription_status?.toLowerCase() ?? '';
+        if (
+          subscriptionBlocksAnotherCheckout(row.stripe_subscription_id, status) &&
+          (status === 'disputed' || !row.stripe_customer_id)
+        ) {
+          set.status = 409;
+          return secondCheckoutRefusal(status);
         }
 
         const stripeClient = getStripe();
@@ -492,7 +596,7 @@ const billingUserRoutes = new Elysia()
         }
 
         // Get or create Stripe customer
-        const customerId = await getOrCreateStripeCustomer(stripeClient, user.userId);
+        const customerId = await getOrCreateStripeCustomer(stripeClient, row);
 
         const liveStatus = await adoptLiveSubscription(stripeClient, user.userId, customerId);
         if (liveStatus) {
@@ -665,18 +769,18 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
         eventId: event.id,
       });
 
-      // The claim and the event's write are one transaction: a process that dies in between leaves
-      // neither, and Stripe's retry does the work. A second delivery at the same moment waits on the
-      // claim and then reads it as a duplicate. The cache is dropped after the commit; before it,
-      // another request could read the old plan and cache it again. #2312
-      const changedUsers: Record<string, unknown>[] = [];
-      const reply = await sql.begin(async (tx) => {
-        if (!(await claimStripeEvent(event.id, event.type, insertStripeEvent(tx)))) {
-          logger.info({ msg: 'STRIPE_WEBHOOK_DUPLICATE', eventId: event.id, type: event.type });
-          return { received: true, duplicate: true };
-        }
+      const duplicate = (): { received: true; duplicate: true } => {
+        logger.info({ msg: 'STRIPE_WEBHOOK_DUPLICATE', eventId: event.id, type: event.type });
+        return { received: true, duplicate: true };
+      };
+      const done =
+        await sql`SELECT event_id FROM processed_stripe_events WHERE event_id = ${event.id}`;
+      if (done.length > 0) return duplicate();
 
-        // Handle events
+      // Asks Stripe and returns the one write of the event. No transaction is open here, so a slow
+      // Stripe holds no database connection. It can run again, so it must be safe to repeat.
+      const decide = async (): Promise<BillingWrite | null> => {
+        let write: BillingWrite | null = null;
         switch (event.type) {
           case 'checkout.session.completed': {
             const session = event.data.object as Stripe.Checkout.Session;
@@ -688,7 +792,7 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
               const email = session.customer_details?.email || session.customer_email;
               if (email) {
                 const matches =
-                  await tx`SELECT id FROM users WHERE lower(email) = lower(${email}) LIMIT 2`;
+                  await sql`SELECT id FROM users WHERE lower(email) = lower(${email}) LIMIT 2`;
                 if (matches.length === 1) userId = String(matches[0].id);
               }
             }
@@ -696,20 +800,21 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
             if (userId) {
               // The session payload carries no price, so read the purchased price off the
               // subscription (same pattern as charge.dispute.closed). #848
-              await lockBilling(tx, customerId);
-              const subscription = subscriptionId
-                ? await stripeClient.subscriptions.retrieve(subscriptionId)
-                : null;
-              const status = subscription?.status ?? 'active';
+              const row = await readRowOfUser(userId);
+              const subscription = await stripeClient.subscriptions.retrieve(subscriptionId);
               // A late event for a subscription that is over grants nothing and takes nothing.
-              if (status === 'canceled' || status === 'incomplete_expired') {
+              if (
+                subscription.status === 'canceled' ||
+                subscription.status === 'incomplete_expired'
+              ) {
                 logger.info({ msg: 'STRIPE_CHECKOUT_SUBSCRIPTION_ENDED', userId, subscriptionId });
                 break;
               }
-              const { plan, pricePlan, priceId } = subscription
-                ? planOf(subscription)
-                : { plan: 'free', pricePlan: 'free', priceId: undefined };
-              if (subscriptionId && pricePlan === 'free') {
+              if (!row)
+                raisePaidWithNoRow({ eventId: event.id, userId, customerId, subscriptionId });
+
+              const { plan, pricePlan, priceId } = planOf(subscription);
+              if (pricePlan === 'free') {
                 logger.warn({
                   msg: 'STRIPE_CHECKOUT_UNKNOWN_PRICE',
                   eventId: event.id,
@@ -720,21 +825,7 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
               }
 
               // Update user with subscription info
-              const updated = await tx`
-                UPDATE users
-                SET
-                  plan = ${plan},
-                  stripe_customer_id = ${customerId},
-                  stripe_subscription_id = ${subscriptionId},
-                  subscription_status = ${status},
-                  updated_at = NOW()
-                WHERE id = ${userId}
-                RETURNING id
-              `;
-              if (updated.length === 0) {
-                raisePaidWithNoRow({ eventId: event.id, userId, customerId, subscriptionId });
-              }
-              changedUsers.push(...updated);
+              write = await syncRow(stripeClient, row, customerId, subscription);
 
               logger.info({
                 msg: 'SUBSCRIPTION_ACTIVATED',
@@ -762,7 +853,6 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
                 sessionId: session.id,
                 customerId,
                 subscriptionId,
-                customerEmail: session.customer_details?.email || session.customer_email || null,
                 amountTotal: session.amount_total,
                 currency: session.currency,
               });
@@ -773,14 +863,10 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
           case 'customer.subscription.updated': {
             const subscription = event.data.object as Stripe.Subscription;
             const customerId = subscription.customer as string;
-            const { updated, status, plan, priceId } = await syncSubscription(
-              tx,
-              stripeClient,
-              customerId,
-              subscription.id,
-              event.id,
-            );
-            changedUsers.push(...updated);
+            const synced = await syncCustomer(stripeClient, customerId, subscription.id, event.id);
+            write = synced.write;
+            const { status } = synced.subscription;
+            const { plan, priceId } = planOf(synced.subscription);
 
             logger.info({
               msg: 'SUBSCRIPTION_UPDATED',
@@ -805,9 +891,16 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
             const subscription = event.data.object as Stripe.Subscription;
             const customerId = subscription.customer as string;
 
-            // Downgrade user to free, but not when the row holds another subscription (#2312).
-            await lockBilling(tx, customerId);
-            const updated = await tx`
+            // The person can pay for another subscription: then the row moves on to that one (#2312).
+            const row = await readRowOfCustomer(customerId);
+            const heldId = row?.stripe_subscription_id ?? null;
+            const next =
+              row && row.plan !== 'tester' && (heldId === null || heldId === subscription.id)
+                ? (await listSubscriptions(stripeClient, customerId)).find(isPaid)
+                : undefined;
+
+            // Else downgrade user to free, but not when the row holds another subscription.
+            const downgrade: BillingWrite = async (tx) => tx`
               UPDATE users
               SET
                 plan = 'free',
@@ -823,7 +916,7 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
                 AND (plan IS DISTINCT FROM 'tester' OR stripe_subscription_id IS NOT NULL)
               RETURNING id
             `;
-            changedUsers.push(...updated);
+            write = row && next ? writeSubscription(row, customerId, next) : downgrade;
 
             logger.info({
               msg: 'SUBSCRIPTION_CANCELED',
@@ -849,14 +942,7 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
 
             // Usually past_due by now; still active when the card went through in the meantime.
             if (customerId && subscriptionId) {
-              const { updated } = await syncSubscription(
-                tx,
-                stripeClient,
-                customerId,
-                subscriptionId,
-                event.id,
-              );
-              changedUsers.push(...updated);
+              ({ write } = await syncCustomer(stripeClient, customerId, subscriptionId, event.id));
             }
 
             logger.warn({
@@ -885,16 +971,14 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
               logger.info({ msg: 'CHARGE_PARTIALLY_REFUNDED', chargeId: charge.id });
               break;
             }
-            const owner = await resolveChargeOwner(tx, stripeClient, charge, event.id);
+            const owner = await resolveChargeOwner(stripeClient, charge, event.id);
             if (!owner) break;
 
             await cancelSubscription(stripeClient, owner.subscriptionId);
-            changedUsers.push(
-              ...(await endPaidPlan(tx, owner.userId, owner.subscriptionId, 'refunded')),
-            );
+            write = endPaidPlan(owner, 'refunded');
             logger.info({
               msg: 'CHARGE_REFUNDED_DOWNGRADE',
-              userId: owner.userId,
+              userId: owner.row.id,
               chargeId: charge.id,
             });
             break;
@@ -913,20 +997,25 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
               break;
             }
             const charge = await stripeClient.charges.retrieve(idOf(dispute.charge) as string);
-            const owner = await resolveChargeOwner(tx, stripeClient, charge, event.id);
+            const owner = await resolveChargeOwner(stripeClient, charge, event.id);
             if (!owner) break;
 
             // Subscription stays on file so a won dispute can restore the plan.
-            const updated = await tx`
-              UPDATE users
-              SET plan = 'free', subscription_status = 'disputed', updated_at = NOW()
-              WHERE id = ${owner.userId} AND stripe_subscription_id = ${owner.subscriptionId}
-              RETURNING id
-            `;
-            changedUsers.push(...updated);
+            write = async (tx) => {
+              const updated = await tx`
+                UPDATE users
+                SET plan = 'free', stripe_subscription_id = ${owner.subscriptionId},
+                  subscription_status = 'disputed', updated_at = NOW()
+                WHERE id = ${owner.row.id}
+                  AND stripe_subscription_id IS NOT DISTINCT FROM ${owner.row.stripe_subscription_id}
+                RETURNING id
+              `;
+              if (updated.length === 0) throw new RowMovedError();
+              return updated;
+            };
             logger.warn({
               msg: 'CHARGE_DISPUTED_DOWNGRADE',
-              userId: owner.userId,
+              userId: owner.row.id,
               disputeId: dispute.id,
             });
             break;
@@ -944,17 +1033,15 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
               break;
             }
             const charge = await stripeClient.charges.retrieve(idOf(dispute.charge) as string);
-            const owner = await resolveChargeOwner(tx, stripeClient, charge, event.id);
+            const owner = await resolveChargeOwner(stripeClient, charge, event.id);
             if (!owner) break;
 
             if (!won) {
               await cancelSubscription(stripeClient, owner.subscriptionId);
-              changedUsers.push(
-                ...(await endPaidPlan(tx, owner.userId, owner.subscriptionId, 'disputed')),
-              );
+              write = endPaidPlan(owner, 'disputed');
               logger.warn({
                 msg: 'DISPUTE_LOST_DOWNGRADE',
-                userId: owner.userId,
+                userId: owner.row.id,
                 disputeId: dispute.id,
               });
               break;
@@ -970,28 +1057,25 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
                   subscription.status !== 'active'
                     ? 'DISPUTE_WON_SUBSCRIPTION_INACTIVE'
                     : 'DISPUTE_WON_UNKNOWN_PRICE',
-                userId: owner.userId,
+                userId: owner.row.id,
                 disputeId: dispute.id,
                 status: subscription.status,
                 priceId,
               });
-              changedUsers.push(
-                ...(await releaseDispute(
-                  tx,
-                  owner.userId,
-                  owner.subscriptionId,
-                  'free',
-                  subscription.status,
-                )),
-              );
+              // Another subscription that is paid takes over from the one that is not.
+              const other =
+                owner.row.subscription_status === 'disputed'
+                  ? (await listSubscriptions(stripeClient, owner.customerId)).find(isPaid)
+                  : undefined;
+              write = other
+                ? writeSubscription(owner.row, owner.customerId, other)
+                : releaseDispute(owner.row.id, owner.subscriptionId, 'free', subscription.status);
               break;
             }
-            changedUsers.push(
-              ...(await releaseDispute(tx, owner.userId, owner.subscriptionId, plan, 'active')),
-            );
+            write = releaseDispute(owner.row.id, owner.subscriptionId, plan, 'active');
             logger.info({
               msg: 'DISPUTE_WON_RESTORED',
-              userId: owner.userId,
+              userId: owner.row.id,
               disputeId: dispute.id,
             });
             break;
@@ -1001,10 +1085,24 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
             logger.info({ msg: 'UNHANDLED_WEBHOOK_EVENT', type: event.type });
         }
 
-        return { received: true };
+        return write;
+      };
+
+      // The claim and the write are one transaction: a process that dies in between leaves neither,
+      // and Stripe's retry does the work. A second delivery at the same moment waits on the claim and
+      // then reads it as a duplicate. The cache is dropped after the commit; before it, another
+      // request could read the old plan and cache it again. #2312
+      const changedUsers = await againWhenRowMoved(async () => {
+        const write = await decide();
+        return sql.begin(async (tx) => {
+          await tx`SET LOCAL lock_timeout = '5s'`;
+          if (!(await claimStripeEvent(event.id, event.type, insertStripeEvent(tx)))) return null;
+          return write ? write(tx) : [];
+        });
       });
+      if (!changedUsers) return duplicate();
       invalidatePlanCache(changedUsers);
-      return reply;
+      return { received: true };
     } catch (err) {
       logger.error({ msg: 'WEBHOOK_ERROR', error: err });
       set.status = 500;

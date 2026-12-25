@@ -42,13 +42,25 @@ const sql = async (strings: TemplateStringsArray, ...values: unknown[]) => {
 
   if (query.includes('INSERT INTO processed_stripe_events')) return claimResult;
   if (failProcessing && query.includes('UPDATE users')) throw new Error('database write failed');
-  if (query.includes('SELECT id, stripe_subscription_id FROM users')) {
-    const user = usersByCustomer[String(values[0])];
-    return user ? new MockRowList(user) : new MockRowList();
+  // An event is done when its claim is in the table: the claim INSERT below then returns no row.
+  if (query.includes('SELECT event_id FROM processed_stripe_events')) {
+    return claimResult.length === 0 ? new MockRowList({ event_id: 'done' }) : new MockRowList();
   }
-  if (query.includes('SELECT id FROM users WHERE stripe_customer_id')) {
-    const user = usersByCustomer[String(values[0])];
-    return user ? new MockRowList({ id: user.id }) : new MockRowList();
+  if (query.includes('AS version')) {
+    const customer = Object.keys(usersByCustomer).find((id) =>
+      query.includes('WHERE stripe_customer_id')
+        ? id === values[0]
+        : usersByCustomer[id]?.id === values[0],
+    );
+    if (!customer) return new MockRowList();
+    return new MockRowList({
+      email: 'player@example.test',
+      plan: 'free',
+      stripe_customer_id: customer,
+      subscription_status: userStatus,
+      version: '7',
+      ...usersByCustomer[customer],
+    });
   }
   if (query.includes('UPDATE users')) {
     // Evaluate the guards the real SQL carries; a blocked UPDATE matches no row.
@@ -58,9 +70,6 @@ const sql = async (strings: TemplateStringsArray, ...values: unknown[]) => {
       (query.includes("AND subscription_status = 'disputed'") && userStatus !== 'disputed') ||
       (query.includes('AND stripe_subscription_id = ') &&
         !values.includes(usersByCustomer.cus_1?.stripe_subscription_id)) ||
-      // The row holds this subscription, or holds none and this one is on the books (#2312).
-      (query.includes('OR (stripe_subscription_id IS NULL AND') &&
-        !values.includes(usersByCustomer.cus_1?.stripe_subscription_id ?? true)) ||
       (query.includes("plan IS DISTINCT FROM 'tester' OR stripe_subscription_id IS NOT NULL") &&
         usersByCustomer.cus_1?.plan === 'tester' &&
         !usersByCustomer.cus_1.stripe_subscription_id);
@@ -116,6 +125,7 @@ class StripeMock {
     }),
   };
   subscriptions = {
+    list: async () => ({ data: [] }),
     cancel: async (id: string) => {
       canceledSubscriptions.push(id);
       if (cancelError) throw cancelError;
@@ -306,7 +316,7 @@ describe('billing webhook API boundary', () => {
     expect(await replay.json()).toEqual({ received: true, duplicate: true });
     expect(
       queries.filter((query) => query.includes('INSERT INTO processed_stripe_events')),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
     expect(queries.filter((query) => query.includes('UPDATE users'))).toHaveLength(1);
   });
 
@@ -366,7 +376,7 @@ describe('billing webhook API boundary', () => {
 
       await billingRoutes.handle(webhookRequest());
 
-      const select = queries.findIndex((q) => q.includes('SELECT id, stripe_subscription_id'));
+      const select = queries.findIndex((q) => q.includes('AS version'));
       expect(queryValues[select]).toEqual(['cus_1']);
     });
 
@@ -427,7 +437,7 @@ describe('billing webhook API boundary', () => {
       expect(lastUpdateValues()).toEqual(['refunded', 'user_1', 'sub_1']);
     });
 
-    it('returns 500 and releases the claim when cancel fails for another reason', async () => {
+    it('returns 500 and makes no claim when cancel fails for another reason', async () => {
       cancelError = Object.assign(new Error('rate limited'), { code: 'rate_limit' });
       constructEventAsync = async () => refundEvent();
 
@@ -435,7 +445,7 @@ describe('billing webhook API boundary', () => {
 
       expect(response.status).toBe(500);
       expect(userUpdates()).toHaveLength(0);
-      expect(queries.at(-1)).toBe('ROLLBACK');
+      expect(queries.some((q) => q.includes('INSERT INTO processed_stripe_events'))).toBe(false);
     });
 
     it('ignores a replayed event', async () => {
@@ -485,7 +495,7 @@ describe('billing webhook API boundary', () => {
 
       await billingRoutes.handle(webhookRequest());
 
-      expect(userUpdates()[0]).toContain("subscription_status IS DISTINCT FROM 'disputed'");
+      expect(userUpdates()).toHaveLength(0);
       expect(UserPlanCache.get('user_1')).toBe('free');
     });
 
@@ -512,7 +522,7 @@ describe('billing webhook API boundary', () => {
 
         await billingRoutes.handle(webhookRequest());
 
-        expect(blockedUpdates).toHaveLength(1);
+        expect(blockedUpdates).toHaveLength(0);
         expect(appliedUpdates).toHaveLength(0);
       }
     });
@@ -557,7 +567,7 @@ describe('billing webhook API boundary', () => {
       expect(canceledSubscriptions).toEqual([]);
       expect(userUpdates()[0]).toContain("plan = 'free'");
       expect(userUpdates()[0]).not.toContain('stripe_subscription_id = NULL');
-      expect(lastUpdateValues()).toEqual(['user_1', 'sub_1']);
+      expect(lastUpdateValues()).toEqual(['sub_1', 'user_1', 'sub_1']);
       expect(UserPlanCache.get('user_1')).toBeNull();
     });
 
@@ -591,7 +601,7 @@ describe('billing webhook API boundary', () => {
       expect(userUpdates()).toHaveLength(0);
     });
 
-    it('created: returns 500 and releases the claim when the charge lookup throws', async () => {
+    it('created: returns 500 and makes no claim when the charge lookup throws', async () => {
       retrieveChargeFails = true;
       constructEventAsync = async () => disputeEvent('charge.dispute.created', 'needs_response');
 
@@ -599,7 +609,7 @@ describe('billing webhook API boundary', () => {
 
       expect(response.status).toBe(500);
       expect(userUpdates()).toHaveLength(0);
-      expect(queries.at(-1)).toBe('ROLLBACK');
+      expect(queries.some((q) => q.includes('INSERT INTO processed_stripe_events'))).toBe(false);
     });
 
     it('closed won: restores the plan when the subscription is still active', async () => {
@@ -719,7 +729,7 @@ describe('billing webhook API boundary', () => {
       expect(response.status).toBe(200);
       expect(userUpdates()).toHaveLength(1);
       expect(userUpdates()[0]).not.toContain("plan = 'pro'");
-      expect(lastUpdateValues()).toEqual(['pro', 'cus_1', 'sub_1', 'active', 'user_1']);
+      expect(lastUpdateValues()).toEqual(['pro', 'cus_1', 'sub_1', 'active', 'user_1', '7']);
     });
 
     it('writes enterprise when the purchased price is the enterprise price', async () => {
@@ -730,7 +740,7 @@ describe('billing webhook API boundary', () => {
 
       expect(response.status).toBe(200);
       expect(userUpdates()).toHaveLength(1);
-      expect(lastUpdateValues()).toEqual(['enterprise', 'cus_1', 'sub_1', 'active', 'user_1']);
+      expect(lastUpdateValues()).toEqual(['enterprise', 'cus_1', 'sub_1', 'active', 'user_1', '7']);
     });
 
     it('reversed order: subscription.updated before checkout still ends on enterprise', async () => {
@@ -747,7 +757,7 @@ describe('billing webhook API boundary', () => {
 
       expect(completed.status).toBe(200);
       expect(userUpdates()).toHaveLength(2);
-      expect(lastUpdateValues()).toEqual(['enterprise', 'cus_1', 'sub_1', 'active', 'user_1']);
+      expect(lastUpdateValues()).toEqual(['enterprise', 'cus_1', 'sub_1', 'active', 'user_1', '7']);
     });
 
     it('warns and writes free when the purchased price is not a configured plan price', async () => {
@@ -756,7 +766,7 @@ describe('billing webhook API boundary', () => {
       const response = await billingRoutes.handle(webhookRequest());
 
       expect(response.status).toBe(200);
-      expect(lastUpdateValues()).toEqual(['free', 'cus_1', 'sub_1', 'active', 'user_1']);
+      expect(lastUpdateValues()).toEqual(['free', 'cus_1', 'sub_1', 'active', 'user_1', '7']);
       expect(warnings.some((w) => w.msg === 'STRIPE_CHECKOUT_UNKNOWN_PRICE')).toBe(true);
     });
   });
