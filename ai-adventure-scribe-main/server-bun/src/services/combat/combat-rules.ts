@@ -79,6 +79,10 @@ export type AttackRuleInput = {
    * it is its own player-facing reason rather than a second "requested" source (#603).
    */
   targetDodging?: boolean;
+  /** The target is under Blur: whoever sees it attacks with disadvantage (#2271). */
+  targetBlurred?: boolean;
+  /** Spells that act on this one attack roll (Guiding Bolt, Vicious Mockery), by name (#2271). */
+  nextAttack?: { advantage: string | null; disadvantage: string | null };
   attackerConditions?: string[];
   targetConditions?: string[];
   /** The attacker's stored fighting styles. Absent for a monster, whose bonus is already fixed. */
@@ -171,6 +175,9 @@ export function resolveAttackRules(input: AttackRuleInput): AttackRuleResolution
     advantageSources.push('Reckless Attack');
   if (input.targetReckless) advantageSources.push('target used Reckless Attack');
   if (input.targetDodging) disadvantageSources.push('target is dodging');
+  if (input.targetBlurred) disadvantageSources.push('target is blurred');
+  if (input.nextAttack?.advantage) advantageSources.push(input.nextAttack.advantage);
+  if (input.nextAttack?.disadvantage) disadvantageSources.push(input.nextAttack.disadvantage);
   if (geometry && geometry.distanceFeet > weapon.normalRange)
     disadvantageSources.push('long range');
   // Ranged attacks made while an enemy is within 5 feet are disadvantaged.
@@ -187,7 +194,6 @@ export function resolveAttackRules(input: AttackRuleInput): AttackRuleResolution
   // Advantage and disadvantage cancel regardless of how many sources apply.
   const advantage = hasAdvantage && !hasDisadvantage;
   const disadvantage = hasDisadvantage && !hasAdvantage;
-  const coverBonus = geometry?.cover === 1 ? 2 : geometry?.cover === 2 ? 5 : 0;
   const { attackBonus, damageBonus, ragingDamage } = styleBonuses(
     ruled,
     modifier,
@@ -203,13 +209,17 @@ export function resolveAttackRules(input: AttackRuleInput): AttackRuleResolution
     proficiencyBonus: proficiency,
     attackBonus,
     damageBonus,
-    targetAc: input.baseTargetAc + coverBonus,
+    targetAc: input.baseTargetAc + coverBonusOf(geometry?.cover),
     advantage,
     disadvantage,
     advantageSources,
     disadvantageSources,
   };
 }
+
+/** SRD 5.1: half cover gives +2 and three-quarters cover +5, to AC and to Dexterity saving throws. */
+export const coverBonusOf = (cover: 0 | 1 | 2 | 3 | null | undefined): number =>
+  cover === 1 ? 2 : cover === 2 ? 5 : 0;
 
 /**
  * Archery and Dueling on the computed path. A monster's fixed bonus is already

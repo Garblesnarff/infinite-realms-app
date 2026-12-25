@@ -1,4 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, max-lines */
+import {
+  isPlayerCombatHealingSpellId,
+  PLAYER_COMBAT_DAMAGE_SPELLS,
+  PLAYER_COMBAT_HEALING_SPELLS,
+  selfSpellNote,
+} from '../../../shared/player-combat-spells.js';
 import { canonicalSpellId } from '../../../shared/spell-aliases.js';
 import { FULL_CASTER_SLOTS, WARLOCK_PACT_MAGIC } from '../../../shared/spell-slot-tables.js';
 import nonSrdSupplement from '../../../src/data/spells/non-srd-supplement.json';
@@ -29,41 +35,53 @@ export interface Spell {
   attackType?: 'melee' | 'ranged';
   saveAbility?: string;
   saveSuccess?: string;
+  /** How far an attack with a "Self" spell reaches (Produce Flame is thrown 30 feet). */
+  attackRangeFeet?: number;
+  /** How many creatures a spell without an area hits. Absent: one, or its beams or darts. */
+  maxTargets?: number;
+  /** How near to each other they must be, in feet (Acid Splash). */
+  targetsWithinFeet?: number;
+  /** What the spell does beside its damage when it lands (`spell-rider.ts`). */
+  rider?:
+    | 'next-attack-against-advantage'
+    | 'next-attack-by-disadvantage'
+    | 'no-reactions'
+    | 'drain-half';
+  /** Creature types that save with disadvantage and take the most damage (Blight on plants). */
+  weakTypes?: string[];
+  /** Creature types that only have disadvantage on the save (Shatter: a construct). */
+  saveDisadvantageTypes?: string[];
+  /** An attack spell that still does half its damage on a miss. */
+  missDamage?: 'half';
+  /** Beams or darts, by slot level, or for a cantrip by the caster's level. */
+  strikesByLevel?: Record<string, number>;
+  /** "beam", "dart". */
+  strikeName?: string;
   damageType?: string;
   damageByLevel?: Record<string, string>;
   areaOfEffect?: {
     shape: 'sphere' | 'cone' | 'cube' | 'line';
     sizeFeet: number;
+    /** SRD 5.1, Fireball: "The fire spreads around corners." */
+    spreads?: boolean;
   };
   forcedMove?: {
     distanceFeet: number;
     direction: 'away' | 'toward';
   };
+  /** Healing dice for each slot level, "1d8 + MOD" (MOD is the spellcasting ability modifier). */
+  healingByLevel?: Record<string, string>;
+  healingTargets?: number;
+  /** Creature types the spell does nothing to. */
+  noEffectOn?: string[];
+  /** Sacred Flame: cover does not help the saving throw. */
+  ignoresCover?: boolean;
 }
 
-/**
- * The deliberately narrow player-combat spell surface for issue #2085.
- *
- * Keep this list server-owned and explicit: the combat resolver must not silently grow to
- * whatever happens to be present in the full SRD table, and an unlisted spell must be refused
- * rather than narrated as though it resolved.
- */
-export const PLAYER_COMBAT_SPELL_IDS = [
-  'acid-splash',
-  'fire-bolt',
-  'ray-of-frost',
-  'chill-touch',
-  'eldritch-blast',
-  'sacred-flame',
-  'magic-missile',
-  // #2233: the premade Wizard and Sorcerer carry it as their one damaging leveled spell. A DEX
-  // save for half, resolved by the same save branch as Acid Splash and spending a slot.
-  'burning-hands',
-  // #1185: a prepared leveled attack spell, resolved by the attack branch with a slot of its
-  // own level. The lingering 2d4 at the end of the next turn has no engine support; the
-  // immediate damage resolves and the rest is DM narration.
-  'acid-arrow',
-] as const;
+/** The damaging spells that a fight resolves. The list and its rule are in the shared file. */
+export const PLAYER_COMBAT_SPELL_IDS: readonly string[] = PLAYER_COMBAT_DAMAGE_SPELLS.map(
+  (spell) => spell.id,
+);
 
 const PLAYER_COMBAT_SPELL_ID_SET = new Set<string>(PLAYER_COMBAT_SPELL_IDS);
 
@@ -98,14 +116,17 @@ export function isPlayerCombatBuffSpell(spell: Spell | undefined): boolean {
   return !!spell && PLAYER_COMBAT_BUFF_SPELL_ID_SET.has(spell.id);
 }
 
+/** A healing spell the engine resolves in a fight (#2271): on the shared list, with healing data. */
+export function isPlayerCombatHealingSpell(spell: Spell | undefined): boolean {
+  return !!spell?.healingByLevel && isPlayerCombatHealingSpellId(spell.id);
+}
+
 /**
- * Utility spells the combat engine can cast without an attack, save, or damage (#715).
- * Dancing Lights is the reported case: a cantrip whose whole mechanical footprint is
- * the action it spends and the concentration it starts. The DM narrates the lights.
- * Kept as an explicit list, like the curse and buff lists, so Haste, Fly, and Light
- * stay refused until the engine can record what they actually do.
+ * Utility spells the combat engine can cast without an attack, save, or damage (#715), on a named
+ * character. Kept as an explicit list, like the curse and buff lists, so Haste and Fly stay refused
+ * until the engine can record what they actually do.
  */
-export const PLAYER_COMBAT_UTILITY_SPELL_IDS = ['dancing-lights', 'mage-armor'] as const;
+export const PLAYER_COMBAT_UTILITY_SPELL_IDS = ['mage-armor'] as const;
 
 const PLAYER_COMBAT_UTILITY_SPELL_ID_SET = new Set<string>(PLAYER_COMBAT_UTILITY_SPELL_IDS);
 
@@ -113,23 +134,6 @@ export function isPlayerCombatUtilitySpell(spell: Spell | undefined): boolean {
   return !!spell && PLAYER_COMBAT_UTILITY_SPELL_ID_SET.has(spell.id);
 }
 
-/**
- * A spell the combat engine can acknowledge as cast on the caster themself (#902): range
- * Self, concentration, and nothing for the engine to resolve against another creature —
- * no damage, attack roll, saving throw, or area (Detect Magic is the reported case). Such
- * a cast needs no target named: the caster is the target, the slot is spent, the action
- * claimed, and the concentration row — the one ledger the engine keeps for a lasting
- * effect — tracks the spell's life while the DM narrates what it reveals or grants.
- *
- * The concentration requirement is the boundary. A non-concentration Self spell's effect
- * is either instant or tracked by state this cast does not write (False Life's and Armor
- * of Agathys' temporary hit points, Misty Step's movement), so acknowledging it would
- * spend the slot and action on an effect nothing records. Those stay refused, with the
- * honest "describe it to the DM" message. A Self-range spell WITH an effect the engine
- * resolves (Burning Hands' cone, Arms of Hadar's burst) is not a self cast either; it
- * keeps the area path. The exact admitted set is pinned by
- * spell-self-cast-gate.vitest.ts, so a catalog addition forces a conscious verdict.
- */
 /**
  * Spells Twinned Spell (2014 PHB p.102) may apply to: each one targets a single creature. The SRD
  * record carries no target count, so the engine names them here. Fail closed (#1508): a spell not
@@ -164,17 +168,13 @@ export function twinnedAllowed(spell: Spell): boolean {
   );
 }
 
+/**
+ * A spell the hero casts with no target to name (#902, #2271): the caster is the target, and nothing is
+ * rolled. The shared list says which ones. Range Self and concentration alone are not enough: Antimagic
+ * Field, Shapechange or Mislead would take the slot and do nothing in the fight.
+ */
 export function isSelfCastSpell(spell: Spell | undefined): boolean {
-  if (!spell) return false;
-  return (
-    /^self\b/i.test(spell.range.trim()) &&
-    spell.concentration === true &&
-    !spell.damage &&
-    (!spell.damageByLevel || Object.keys(spell.damageByLevel).length === 0) &&
-    !spell.attackType &&
-    !spell.saveAbility &&
-    !spell.areaOfEffect
-  );
+  return !!spell && selfSpellNote(spell.id) !== undefined;
 }
 
 const sourceSpells = [
@@ -204,10 +204,23 @@ export const allSpells: Spell[] = sourceSpells.map((spell) => ({
   attackType: spell.attack_type as 'melee' | 'ranged' | undefined,
   saveAbility: spell.save_ability,
   saveSuccess: spell.save_success,
+  attackRangeFeet: spell.attack_range_feet,
+  maxTargets: spell.max_targets,
+  targetsWithinFeet: spell.targets_within_feet,
+  rider: spell.rider,
+  weakTypes: spell.weak_types,
+  saveDisadvantageTypes: spell.save_disadvantage_types,
+  missDamage: spell.miss_damage,
+  strikesByLevel: spell.strikes_by_level,
+  strikeName: spell.strike_name,
   damageType: spell.damage_type,
   damageByLevel: spell.damage_by_level,
   areaOfEffect: spell.area_of_effect
-    ? { shape: spell.area_of_effect.shape, sizeFeet: spell.area_of_effect.size_feet }
+    ? {
+        shape: spell.area_of_effect.shape,
+        sizeFeet: spell.area_of_effect.size_feet,
+        ...(spell.area_of_effect.spreads ? { spreads: true } : {}),
+      }
     : undefined,
   forcedMove: spell.forced_move
     ? {
@@ -215,6 +228,10 @@ export const allSpells: Spell[] = sourceSpells.map((spell) => ({
         direction: spell.forced_move.direction,
       }
     : undefined,
+  healingByLevel: spell.healing_by_level,
+  healingTargets: spell.healing_targets,
+  noEffectOn: spell.no_effect_on,
+  ignoresCover: spell.ignores_cover,
 }));
 
 // Helper functions
@@ -280,18 +297,71 @@ export function resolveCatalogSpell(
 }
 
 /**
+ * Some spell names are also ordinary words: "I attack the twig blight", "I inflict wounds on the wolf
+ * with my sword", "I shatter its shield" (#2271). They are the spell after "cast" or "use". When the hero has the spell, also
+ * after "with", "spell" or a level, or at the start: "Inflict Wounds against the wolf".
+ */
+const NAMES_THAT_ARE_WORDS = new Set(['blight', 'inflict-wounds', 'shatter']);
+
+const wordsOf = (text: string): string =>
+  ` ${text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()} `;
+
+function namesWordSpell(text: string, spellName: string, isHeld: boolean): boolean {
+  const words = wordsOf(text);
+  const name = wordsOf(spellName).trim();
+  const level = '(?:\\w+ level |level \\w+ )?';
+  const cast = `cast(?:s|ing)? |use(?:s|d)? |using `;
+  if (new RegExp(` (?:${cast})(?:(?:a|an|my|the) )?(?:spell )?${level}${name} `).test(words)) {
+    return true;
+  }
+  if (!isHeld) return false;
+  // A name of two words with both capitals is the spell. "Twig Blight" is a creature.
+  if (spellName.includes(' ') && text.includes(spellName)) return true;
+  return new RegExp(
+    `(?:^ | with (?:(?:a|an|my) |the spell )?| spell | \\w+ level | level \\w+ )${level}${name} (?:$|(?:at|on|against|vs|versus|and|spell|attack|damage|for|from|as|then|to) )`,
+  ).test(words);
+}
+
+/**
  * The catalog spell a piece of prose names, when it names exactly one player combat spell.
  *
  * Used by the dialect translators so a sentence like "Chill Touch spell attack vs the elemental"
  * is read as the spell it names rather than as a weapon attack with no weapon (#2233).
  */
-export function findPlayerCombatSpellInText(text: string): Spell | undefined {
-  const normalized = ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
+export function findPlayerCombatSpellInText(
+  text: string,
+  heldSpells: readonly string[] = [],
+): Spell | undefined {
+  const words = wordsOf(text);
   const named = PLAYER_COMBAT_SPELL_IDS.map((id) => getSpellById(id)).filter(
-    (spell): spell is Spell =>
-      !!spell && normalized.includes(` ${spell.name.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `),
+    (spell): spell is Spell => {
+      if (!spell) return false;
+      return NAMES_THAT_ARE_WORDS.has(spell.id)
+        ? namesWordSpell(text, spell.name, heldSpells.includes(spell.id))
+        : words.includes(wordsOf(spell.name));
+    },
   );
   return named.length === 1 ? named[0] : undefined;
+}
+
+const FIGHT_SPELL_NAMES = [...PLAYER_COMBAT_DAMAGE_SPELLS, ...PLAYER_COMBAT_HEALING_SPELLS].map(
+  ({ name }) => wordsOf(name),
+);
+
+/** Whether a text has the name of a spell that a fight resolves, also when it is an ordinary word. */
+export const namesFightSpell = (text: string): boolean => {
+  const words = wordsOf(text);
+  return FIGHT_SPELL_NAMES.some((name) => words.includes(name));
+};
+
+/** Why a spell off the lists is not cast in a fight: it takes too long, or it has no rule. */
+export function noFightReason(spell: Spell): string {
+  return /action/i.test(spell.castingTime)
+    ? 'has no rule in a fight yet'
+    : `takes ${spell.castingTime} to cast, too long for a fight`;
 }
 
 export type PlayerCombatSpellVerdict =
@@ -340,6 +410,7 @@ export function assessPlayerCombatSpell(
   }
   if (
     isPlayerCombatBuffSpell(spell) ||
+    isPlayerCombatHealingSpell(spell) ||
     isSelfCastSpell(spell) ||
     isPlayerCombatUtilitySpell(spell)
   ) {
@@ -358,7 +429,7 @@ export function assessPlayerCombatSpell(
       castable: false,
       spell,
       reason: 'unsupported_spell',
-      message: `Spell refused: ${spell.name} has no attack roll or damage the combat engine resolves — describe what you do with it and the DM will narrate it, or cast a damaging spell`,
+      message: `Spell refused: ${spell.name} ${noFightReason(spell)}, so nothing is spent — cast another spell or take another action`,
     };
   }
   if (spell.level >= 1 && (slotLevel === undefined || slotLevel === null)) {

@@ -67,7 +67,7 @@ const DIRECT_ATTACK_VERBS = [
 ] as const;
 
 const VERB_TOKEN_PATTERN =
-  /(?:grab|smash|crack|draw|punch|hit|strike|stab|slash|shoot|attack|kick|headbutt|tackle|grapple|shove|slap|elbow|fire|swing|throw|hurl|launch|loose|blast|zap|cast)(?:es|s)?\b/gi;
+  /(?:grab|smash|crack|draw|punch|hit|strike|stab|slash|shoot|attack|kick|headbutt|tackle|grapple|shove|slap|elbow|fire|swing|throw|hurl|fling|launch|loose|blast|zap|cast)(?:es|s)?\b/gi;
 
 const DECLARATION_BLOCK_PATTERN =
   /\b(?:don't|do not|won't|never|not going to|should\s+i|can\s+i|could\s+i|what\s+if|if\s+i)\b/i;
@@ -304,7 +304,15 @@ const toDeclaredAttack = (verb: string, actor: CombatIntentActor): DeclaredAttac
 const TITLE_ABBREVIATION = /(?:^|\s)(?:mr|mrs|ms|dr|st|prof|capt|sgt|lt|col|gen)$/i;
 
 /** Verbs a player uses to send a spell at something. */
-const SPELL_VERBS = 'cast|hurl|launch|loose|fire|blast|zap|unleash';
+const SPELL_VERBS = 'cast|throw|hurl|fling|launch|loose|fire|blast|zap|unleash';
+
+/** "a fireball", "my Fire Bolt": the spell without its article (#2271). */
+const spokenSpell = (name: string): ReturnType<typeof getSpellByName> =>
+  getSpellByName(name.replace(/^(?:an?|my|the|another)\s+/i, ''));
+
+const isFightCast = (spell: ReturnType<typeof getSpellByName>): boolean =>
+  // #754: Hex deals no damage of its own but is a targeted combat cast all the same.
+  Boolean((spell?.damage && isPlayerCombatSpell(spell)) || isPlayerCombatCurseSpell(spell));
 
 export const declareSpellAttackOn = (
   spell: { id: string; name: string },
@@ -465,8 +473,14 @@ const matchClauseHead = (clause: string): ClauseAttackMatch | null => {
       '',
     );
     const verb = spellVerbMatch[1].toLowerCase();
-    // "cast" always names a spell; "hurl Acid Splash" does, "hurl a rock" is a thrown weapon.
-    if (verb === 'cast' || getSpellByName(spellName)) {
+    // "cast" always names a spell; "hurl Acid Splash" and "throw a fireball" do. "Hurl a rock" and
+    // "throw my shield" are a thrown weapon, although Shield is also a spell.
+    const isThrow = verb === 'throw' || verb === 'fling';
+    if (
+      verb === 'cast' ||
+      isFightCast(spokenSpell(spellName)) ||
+      (!isThrow && getSpellByName(spellName))
+    ) {
       return { verb, spellName, targetText: spellVerbMatch[3] };
     }
   }
@@ -540,6 +554,107 @@ const HELPING_PURPOSE =
 const isHelpingPurpose = (clause: string): boolean =>
   HELPING_PURPOSE.test(clause.replace(/[’‘]/g, "'"));
 
+/** Things an idiom "shoots", "kicks" or "hits with" (#39). A smile is only ever shot or thrown. */
+const LOOK = '(?:look|glance|glare|stare|smile|grin|smirk|wink|scowl|frown|sneer)s?';
+const IDEA = '(?:argument|theory|reasoning|logic|claim|idea|excuse|alibi)s?';
+const WORDS = '(?:questions?|compliments?|riddles?|facts?|truth|news|accusations?)';
+/** Words between the article and the idiom's noun; "the mace of truth" is an object, not an idiom. */
+const FILLER = '(?:(?!(?:of|called|named|and|with|in|from|for)\\b)[\\w-]+\\s+){0,2}';
+const SEEMING =
+  '(?:odd|strange|weird|suspicious|honest|dishonest|trustworthy|rude|friendly|dangerous|harmless|foolish|familiar)';
+
+/**
+ * The known idioms in which an attack verb hurts no one (#39). `actor` has to be the creature the
+ * clause resolved to and nothing more, so "shoot the guard giving me a dirty look" stays an attack.
+ * The list is short on purpose: a phrase that is not on it is still an attack.
+ */
+const FIGURATIVE_PATTERNS: readonly RegExp[] = [
+  // "shoot the professor a dirty look"
+  new RegExp(`^shoot\\s+(?<actor>.+?)\\s+(?:a|an|another)\\s+${FILLER}${LOOK}\\b`, 'i'),
+  // "shoot a glance at the professor", "fire a question at him"
+  new RegExp(
+    `^(?:shoot|throw|fire|hurl|launch)\\s+(?:a|an|another)\\s+${FILLER}(?:${LOOK}|${WORDS})\\s+at\\s`,
+    'i',
+  ),
+  // "kick the professor's argument apart"
+  new RegExp(
+    `^[a-z]+\\s+(?<actor>.+?)(?:'s|(?<=s)')\\s+${IDEA}(?:\\s+(?:apart|down|to\\s+(?:pieces|shreds|bits)))?$`,
+    'i',
+  ),
+  // "hit the professor with a question"
+  new RegExp(
+    `^(?:hit|strike|attack)\\s+(?<actor>.+?)\\s+with\\s+(?:a|an|another|some|the)\\s+${FILLER}${WORDS}(?=\\s+about\\s|\\s*[:"“]|$)`,
+    'i',
+  ),
+  // "strike the professor as odd"
+  new RegExp(
+    `^strike\\s+(?<actor>.+?)\\s+as\\s+(?:(?:very|rather|quite|too)\\s+)?${SEEMING}$`,
+    'i',
+  ),
+];
+
+/** The phrase is the resolved creature itself: its name, a pronoun or a title, one adjective at most. */
+const namesOnly = (phrase: string, actorName: string): boolean => {
+  const phraseWords = actorWords(phrase);
+  if (
+    phraseWords.length === 1 &&
+    (PRONOUN_TARGETS.has(phraseWords[0]) || HONORIFIC_WORDS.has(phraseWords[0]))
+  )
+    return true;
+  const nameWords = new Set(actorWords(actorName));
+  return (
+    nameWords.has(phraseWords[phraseWords.length - 1]) &&
+    phraseWords.slice(1).every((word) => nameWords.has(word))
+  );
+};
+
+const WEAPON_NOUN =
+  /\b(?:\w*sword|\w*blade|knife|knives|dagger|\w*bow|arrow|bolt|\w*axe|mace|\w*hammer|spear|\w*staff|club|whip|flail|halberd|glaive|lance|pike|trident|rapier|scimitar|javelin|dart|sling|morningstar|sickle|gun|pistol|rifle|fist|weapon)s?\b/i;
+
+/** Wider than the declaration verbs: it only decides that an idiom may not hide the message (#39). */
+const ATTACK_WORD = new RegExp(
+  [
+    '\\b(?:attack|assault|ambush|backstab|bash|batter|beat|behead|blast|bludgeon|burn|cast|chop|claw|club|crush|curse|cut|destroy|elbow|fight|fireball|grab|gut|hack|headbutt|hex|hit|hurl|hurt|jab|kick|kill|knee|launch|maim|maul|murder|poison|pummel|punch|ram|scratch|shank|shoot|skewer|slam|slap|slash|slay|slit|smack|smash|spear|stab|stomp|swing|thrash|throw|thrust|thump|trip|whack|whip|wound|zap)(?:[bgmptk]?(?:ed|ing)|e?s)?\\b',
+    '\\b(?:charg|chok|cleav|decapitat|fir|goug|grappl|impal|incinerat|injur|knif|loos|lung|pierc|pounc|shov|slic|smit|strangl|strik|swip|tackl|throttl|wrestl)(?:es?|ed|ing)\\b',
+    '\\b(?:bit(?:e|es|ing)|shot|struck|swung|threw|let\\s+fly)\\b',
+    '\\b(?:break|crack|drop|end|finish|go\\s+for|jump|pin|push|rip|rush|snap|tear|twist|wring)\\s+(?:him|her|his|them|their|its?)\\b',
+    '\\btake\\s+(?:him|her|them|it)\\s+(?:down|out)\\b',
+  ].join('|'),
+  'i',
+);
+
+const hasAttackSign = (text: string): boolean => {
+  const unquoted = text.replace(/"[^"]*"|“[^”]*”/g, ' ');
+  return WEAPON_NOUN.test(unquoted) || ATTACK_WORD.test(unquoted);
+};
+
+const CREATURE_PRONOUN = /\b(?:him|her|his|hers|them|their|it|its)\b/i;
+const PEACEFUL_WORD =
+  /\b(?:ask|tell|say|speak|talk|whisper|shout|repl(?:y|ies)|answer|explain|greet|thank|apologi[sz]e|smil(?:e|ing)|grin|nod|wink|laugh|sigh|shrug|wav(?:e|ing)|point|walk|step|turn|follow|leav(?:e|ing)|pass|approach|return|sit|stand|wait|watch|look|listen|study|inspect|examin(?:e|ing)|read|offer|help|ignor(?:e|ing)|warn|question)(?:s|ed|ing)?\b/i;
+
+/**
+ * Whether text beside an idiom can be an attack. A verb list is never complete ("gore him"), so
+ * anything done to a creature counts unless a peaceful word says what it is. In doubt, an attack.
+ */
+const mayBeAttack = (text: string, actors: readonly CombatIntentActor[]): boolean =>
+  hasAttackSign(text) ||
+  ((CREATURE_PRONOUN.test(text) || matchActor(text, actors) !== null) && !PEACEFUL_WORD.test(text));
+
+/** What the clause says beside the idiom, or null when the clause is no idiom. */
+const textBesideIdiom = (rawClause: string, attack: DeclaredAttack): string | null => {
+  const clause = stripLeadingPlayerIntent(
+    stripTrailingPunctuation(rawClause.trim().replace(/[’‘]/g, "'")),
+  );
+  for (const pattern of FIGURATIVE_PATTERNS) {
+    const match = pattern.exec(clause);
+    if (!match || WEAPON_NOUN.test(match[0])) continue;
+    const actor = match.groups?.actor;
+    if (actor === undefined || namesOnly(actor, attack.actorName))
+      return clause.slice(match[0].length);
+  }
+  return null;
+};
+
 const resolveClauseAttack = (
   rawClause: string,
   actors: readonly CombatIntentActor[],
@@ -563,11 +678,8 @@ const resolveClauseAttack = (
   if (verbOffset >= 0 && isInsideQuote(strippedClause, verbOffset)) return null;
 
   if (match.spellName) {
-    const spell = getSpellByName(match.spellName);
-    // #754: Hex deals no damage of its own but is a targeted combat cast all the same.
-    const castable =
-      (spell?.damage && isPlayerCombatSpell(spell)) || isPlayerCombatCurseSpell(spell);
-    if (!spell || !castable) return null;
+    const spell = spokenSpell(match.spellName);
+    if (!spell || !isFightCast(spell)) return null;
     const actor = matchGoverningActor(match.targetText, actors);
     return actor ? declareSpellAttackOn(spell, actor) : null;
   }
@@ -628,8 +740,15 @@ export function detectDeclaredAttack(
   const clauses = splitIntoClauses(withoutSheetSpellTag(playerInput).trim().replace(/\s+/g, ' '));
   let declaredAttack: DeclaredAttack | null = null;
   let previousApproachTarget: CombatIntentActor | null = null;
+  let idiom: DeclaredAttack | null = null;
+  const besideIdiom: string[] = [];
+  let idiomTail = '';
+  let moreObjects = false;
   for (const clause of clauses) {
-    if (isCombatDeescalationSpeech(clause)) continue;
+    if (isCombatDeescalationSpeech(clause)) {
+      besideIdiom.push(clause);
+      continue;
+    }
     previousApproachTarget = resolveApproachTarget(clause, actors) ?? previousApproachTarget;
     const match = resolveClauseAttack(clause, actors, {
       previousApproachTarget,
@@ -637,7 +756,39 @@ export function detectDeclaredAttack(
       antecedentGiven,
     });
     if (match && helpingGrab && (match.verb === 'grab' || match.verb === 'shove')) continue;
+    const beside = match ? textBesideIdiom(clause, match) : null;
+    if (beside === null) besideIdiom.push(clause);
+    else {
+      // "a look at the guard before stabbing him": the guard belongs to the idiom, the rest does not.
+      const [tail, ...rest] = beside.split(/\b(?:before|after|while|as|when|until)\b/i);
+      idiomTail += ` ${tail}`;
+      besideIdiom.push(...rest);
+    }
+    // "hit the guard with a question and a chair": the split leaves "a chair" on its own.
+    if (idiom && beside === null && /^(?:my|an?|the|his|her|their|some|both)\s/i.test(clause))
+      moreObjects ||= ['hit', 'strike', 'attack'].includes(idiom.verb);
+    if (match && beside !== null) {
+      idiom = match;
+      // "I shoot the guard a look and shoot him": "him" is the guard.
+      previousApproachTarget =
+        actors.find((actor) => actor.name.trim() === match.actorName) ?? previousApproachTarget;
+      continue;
+    }
     if (match) declaredAttack = match;
+  }
+  if (!declaredAttack && idiom) {
+    // The idiom is dropped only when nothing else in the message can be an attack (#39).
+    if (
+      moreObjects ||
+      hasAttackSign(idiomTail) ||
+      besideIdiom.some((text) => mayBeAttack(text, actors))
+    )
+      return idiom;
+    logger.info({
+      msg: 'COMBAT_INTENT_NO_DECLARATION',
+      reason: 'figurative',
+      verb: idiom.verb,
+    });
   }
   return declaredAttack;
 }
@@ -670,9 +821,11 @@ export function detectUntargetedAttackSpell(playerInput: string): UntargetedAtta
     if (DECLARATION_BLOCK_PATTERN.test(clause.replace(/[’‘]/g, "'"))) continue;
     const match = UNTARGETED_SPELL_PATTERN.exec(clause);
     if (!match) continue;
-    const spell = getSpellByName(stripTrailingPunctuation(match[1]));
+    const spell = spokenSpell(stripTrailingPunctuation(match[1]));
     if (!spell?.damage || !isPlayerCombatSpell(spell)) continue;
     const target = match[2];
+    // Produce Flame with no target is a light in the hand, not an attack (#2271).
+    if (!target && /^self\b/i.test(spell.range.trim()) && !spell.areaOfEffect) continue;
     const pronoun = target ? actorWords(target)[0] : undefined;
     if (target && !PRONOUN_TARGETS.has(pronoun ?? '')) continue;
     return { id: spell.id, name: spell.name, ...(pronoun ? { pronoun } : {}) };

@@ -3,7 +3,10 @@ import { abilityModifier } from '../../shared/ability-modifier';
 import type { Character } from '@/types/character';
 
 import { getProficiencyBonus } from '@/data/levelProgression';
-import { hasProficiency } from '@/utils/character/parse-proficiency-list';
+import {
+  calculateSkillModifiers,
+  passiveSkillScore,
+} from '@/utils/character-proficiency-calculations';
 
 /**
  * PassiveSkillsService
@@ -61,11 +64,10 @@ export function calculatePassivePerception(character: Character): number {
     return 10; // Default if character data is incomplete
   }
 
-  const wisdomScore = character.abilityScores.wisdom.score;
-  const proficiencyBonus = getProficiencyBonus(character.level);
-  const isProficient = hasProficiency(character.skillProficiencies, 'Perception');
-
-  return calculatePassiveSkill(wisdomScore, proficiencyBonus, isProficient);
+  return passiveSkillScore(
+    calculateSkillModifiers(character, getProficiencyBonus(character.level)),
+    'Perception',
+  );
 }
 
 /**
@@ -76,11 +78,10 @@ export function calculatePassiveInsight(character: Character): number {
     return 10; // Default if character data is incomplete
   }
 
-  const wisdomScore = character.abilityScores.wisdom.score;
-  const proficiencyBonus = getProficiencyBonus(character.level);
-  const isProficient = hasProficiency(character.skillProficiencies, 'Insight');
-
-  return calculatePassiveSkill(wisdomScore, proficiencyBonus, isProficient);
+  return passiveSkillScore(
+    calculateSkillModifiers(character, getProficiencyBonus(character.level)),
+    'Insight',
+  );
 }
 
 /**
@@ -91,11 +92,10 @@ export function calculatePassiveInvestigation(character: Character): number {
     return 10; // Default if character data is incomplete
   }
 
-  const intelligenceScore = character.abilityScores.intelligence.score;
-  const proficiencyBonus = getProficiencyBonus(character.level);
-  const isProficient = hasProficiency(character.skillProficiencies, 'Investigation');
-
-  return calculatePassiveSkill(intelligenceScore, proficiencyBonus, isProficient);
+  return passiveSkillScore(
+    calculateSkillModifiers(character, getProficiencyBonus(character.level)),
+    'Investigation',
+  );
 }
 
 /**

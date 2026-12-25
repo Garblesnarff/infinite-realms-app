@@ -27,6 +27,19 @@ export const standingHostiles = <P extends HoldParticipant>(participants: readon
       (participant.currentHitPoints ?? 1) > 0,
   );
 
+/** The party members a healing spell is for: hurt and not dead, the lowest first (#2271). */
+export const hurtPartyMembers = <P extends HoldParticipant & { maxHitPoints?: number }>(
+  participants: readonly P[],
+): P[] =>
+  participants
+    .filter(
+      (participant) =>
+        participant.participantType === 'player' &&
+        !participant.isDead &&
+        (participant.currentHitPoints ?? 0) < (participant.maxHitPoints ?? Infinity),
+    )
+    .sort((a, b) => (a.currentHitPoints ?? 0) - (b.currentHitPoints ?? 0));
+
 /**
  * The caster's save DC for the card's "Save DC 14" line, from the engine's own read-only proposal
  * (it claims no action and spends no slot). The card is only a hint, so a refusal or a failed

@@ -115,6 +115,17 @@ const serverLog = (level: string) => (data: unknown, msg?: unknown) => {
 // The Hide and Rage marks live in the session row, which this harness does not model: nothing is hidden
 // or raging. The stub keeps every export the engine imports, so the module graph still links. (A spread
 // of the real module would load the database client, which needs DATABASE_URL.)
+mock.module('../../../../services/combat/spell-turn-store.js', () => ({
+  SPELL_TURN_KEY: 'spellsThisTurn',
+  readSpellsThisTurn: async () => ({ bonusAction: false, action: false }),
+  markSpellThisTurn: async () => {},
+}));
+mock.module('../../../../services/combat/next-attack-store.js', () => ({
+  NEXT_ATTACK_KEY: 'nextAttackMarks',
+  readNextAttackMarks: async () => ({ advantage: null, disadvantage: null }),
+  markNextAttack: async () => {},
+  clearNextAttackMarks: async () => {},
+}));
 mock.module('../../../../services/combat/combat-turn-flags.js', () => ({
   markHiddenAttacker: async () => {},
   isHiddenAttacker: async () => false,
@@ -164,6 +175,13 @@ mock.module('../../../../services/combat/npc-engine-row.js', () => ({
   },
   writeNpcCapRow: async () => [],
   readNpcEngineResult: async () => undefined,
+}));
+// #2261: the proposal checks the option like the cast does, so Merlin knows Quickened Spell and can pay.
+const ledger = await import('../../../../services/combat/resource-ledger.js');
+mock.module('../../../../services/combat/resource-ledger.js', () => ({
+  ...ledger,
+  metamagicOptionsLedger: async () => ['quickened'],
+  sorceryPointsLedger: async () => ({ max: 3, remaining: 3 }),
 }));
 const order: string[] = [];
 let drainDropsMerlin = false;
@@ -303,7 +321,7 @@ mock.module('../../../../services/combat/data-access.js', () => ({
             'magic-missile',
             'bless',
             'dancing-lights',
-            'light',
+            'mage-hand',
           ],
         }
       : {
@@ -324,6 +342,10 @@ mock.module('../../../../services/combat/data-access.js', () => ({
 mock.module('../../../../services/combat/tactical-action-service.js', () => ({
   recordDmTacticalFact: async () => {},
   applyTacticalMapAction: async () => ({ applied: true }),
+}));
+// #2261: reads the hero from the database. This suite's heroes add nothing to a save.
+mock.module('../../../../services/combat/hero-save.js', () => ({
+  heroSave: async () => ({ bonus: 0, auraBonus: 0, advantage: false }),
 }));
 mock.module('../../../../services/combat/tactical-combat-lifecycle.js', () => ({
   destroyTacticalCombatMap: async () => {},
@@ -916,14 +938,17 @@ describe('#902/#709 Bless through the real intent route and resolver', () => {
       spellName: 'Bless',
       targetParticipantId: MERLIN_ID,
     };
+    // A save spell with no area: on a board an area spell goes through the area route (#2271).
+    extraSpellIds = ['blight'];
+    hp.set(MERLIN_ID, 200);
     const save = await postIntent({
       intent: {
         type: 'spell',
         actorId: MERLIN_ID,
         targetIds: [MERLIN_ID],
-        spellId: 'burning-hands',
-        spellName: 'Burning Hands',
-        slotLevel: 1,
+        spellId: 'blight',
+        spellName: 'Blight',
+        slotLevel: 4,
       },
       source: 'dm',
       origin: 'typed',
@@ -970,11 +995,11 @@ describe('#715 a utility spell casts in combat and spends the action', () => {
       origin: 'typed',
     });
 
-  it('refuses Light, which the engine still does not resolve, and spends nothing', async () => {
-    const response = await cast('light', 'Light');
+  it('refuses Mage Hand, which the engine still does not resolve, and spends nothing', async () => {
+    const response = await cast('mage-hand', 'Mage Hand');
     const body = await response.json();
     expect(response.status).toBeGreaterThanOrEqual(400);
-    expect(JSON.stringify(body)).toContain('no attack roll or damage');
+    expect(JSON.stringify(body)).toContain('has no rule in a fight yet, so nothing is spent');
     expect(actionClaims).toEqual([]);
     expect(slotSpends).toHaveLength(0);
     expect(hp.get(BALTHAZAR_ID)).toBe(34);

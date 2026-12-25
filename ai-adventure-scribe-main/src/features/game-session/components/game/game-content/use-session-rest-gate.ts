@@ -99,7 +99,7 @@ export function useSessionRestGate({
     setRestError(null);
     void (async () => {
       try {
-        await restApi.longRest(characterId);
+        await restApi.longRest(characterId, sessionId);
         const refreshed = await characterLoaderService.loadCharacterWithSpells(characterId);
         if (!refreshed) {
           // The loader returns null on any load failure — that is its real

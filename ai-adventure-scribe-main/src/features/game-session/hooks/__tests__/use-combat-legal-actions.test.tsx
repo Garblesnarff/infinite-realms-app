@@ -451,6 +451,7 @@ describe('useCombatLegalActions spell cast (#1185)', () => {
       spellName: 'Acid Arrow',
       slotLevel: 2,
       d20: 17,
+      actionId: expect.any(String),
     });
     expect(intents[0].body.source).toBe('dm');
     expect(intents[0].body.origin).toBe('action_bar');
@@ -491,7 +492,9 @@ describe('useCombatLegalActions spell cast (#1185)', () => {
     await act(async () => {
       await result.current.runAction(attack as never);
     });
-    const [plainIntent] = intentCalls(fetchSpy).filter((call) => call.body.intent.type === 'attack');
+    const [plainIntent] = intentCalls(fetchSpy).filter(
+      (call) => call.body.intent.type === 'attack',
+    );
     expect(plainIntent.body.intent).toMatchObject({
       type: 'attack',
       actorId: 'pc-1',
@@ -537,7 +540,10 @@ describe('useCombatLegalActions spell cast (#1185)', () => {
     const intents = intentCalls(fetchSpy);
     expect(intents).toHaveLength(1);
     // The exact commit the real-route test posts (npc-engine-rows.real-db.test.ts).
-    expect(intents[0].body.intent).toEqual(upcastAcidArrowIntent('pc-1', 'monster-1', 17));
+    expect(intents[0].body.intent).toEqual({
+      ...upcastAcidArrowIntent('pc-1', 'monster-1', 17),
+      actionId: expect.any(String),
+    });
     const proposals = fetchSpy.mock.calls
       .map(([, init]) => JSON.parse(String((init as { body?: string }).body ?? '{}')))
       .filter((body: { phase?: string }) => body.phase === 'propose');

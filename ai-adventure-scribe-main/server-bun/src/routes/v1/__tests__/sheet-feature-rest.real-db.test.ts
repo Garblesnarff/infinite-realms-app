@@ -32,7 +32,9 @@ import {
   spells,
 } from '../../../../../db/schema/index';
 import { equipmentSaveWireBody } from '../../../../../shared/test-fixtures/equipment-save-wire-body';
+import { longRestInGameBody } from '../../../../../shared/test-fixtures/rest-bodies';
 import {
+  betweenFights,
   closeRealDb,
   describeWithDb,
   hasRealDb,
@@ -959,18 +961,31 @@ describeWithDb('one long-rest ruleset for the sheet and combat paths (#170)', ()
     };
   };
 
-  it('the sheet path and the combat path get the same long-rest result', async () => {
+  it('the sheet rest and a rest in another game with a fight open get the same long-rest result', async () => {
     if (!hasRealDb) return;
 
     // The sheet button's call.
     await seedSpentState();
-    const sheetRes = await request(`/v1/rest/characters/${characterId}/long`, 'POST', {});
+    const sheetRes = await betweenFights(characterId, () =>
+      request(`/v1/rest/characters/${characterId}/long`, 'POST', {}),
+    );
     expect(sheetRes.status).toBe(200);
     const sheetBody = (await sheetRes.json()) as Record<string, unknown>;
 
-    // The combat button's call: the same route, the same server implementation.
+    // #2261: no button rests a hero in a fight. A rest in another game can meet an open fight.
     await seedSpentState();
-    const combatRes = await request(`/v1/rest/characters/${characterId}/long`, 'POST', {});
+    const inFight = await request(`/v1/rest/characters/${characterId}/long`, 'POST', {});
+    expect(inFight.status).toBe(422);
+    const [{ id: otherSessionId }] = await db
+      .insert(gameSessions)
+      .values({ characterId, sessionNumber: 1, status: 'active' })
+      .returning({ id: gameSessions.id });
+    const combatRes = await request(
+      `/v1/rest/characters/${characterId}/long`,
+      'POST',
+      longRestInGameBody(otherSessionId),
+    );
+    await db.delete(gameSessions).where(eq(gameSessions.id, otherSessionId));
     expect(combatRes.status).toBe(200);
     const combatBody = (await combatRes.json()) as Record<string, unknown>;
 

@@ -94,6 +94,7 @@ export async function spendStoryFeatureUses(input: {
     featureSpentSinceMessage,
     DIVINE_SENSE_NAME,
     LAY_ON_HANDS_NAME,
+    STORY_TURN_CONTEXT,
   } = await import('../progression/paladin-features-service.js');
   const { playerMessage } = await import('./story-spell-slots.js');
   // #712 FIX round 4: a Retry replays the same saved player message without
@@ -110,11 +111,7 @@ export async function spendStoryFeatureUses(input: {
     const key = name.toLowerCase();
     try {
       const featureName =
-        key === DIVINE_SENSE
-          ? DIVINE_SENSE_NAME
-          : key === LAY_ON_HANDS
-            ? LAY_ON_HANDS_NAME
-            : null;
+        key === DIVINE_SENSE ? DIVINE_SENSE_NAME : key === LAY_ON_HANDS ? LAY_ON_HANDS_NAME : null;
       if (!featureName) {
         // The gate allowed the claim, but only the two pooled paladin features
         // spend here; anything else reaching this point is a wiring gap.
@@ -143,7 +140,7 @@ export async function spendStoryFeatureUses(input: {
           characterId: character.id,
           userId,
           sessionId,
-          context: 'story-turn',
+          context: STORY_TURN_CONTEXT,
         });
         if (spent.success) anyFeatureSpent = true;
       } else if (key === LAY_ON_HANDS) {
@@ -169,7 +166,7 @@ export async function spendStoryFeatureUses(input: {
           cure: declared?.cure ?? undefined,
           targetCharacterId,
           sessionId,
-          context: 'story-turn',
+          context: STORY_TURN_CONTEXT,
         });
         if (laid.ok) {
           anyFeatureSpent = true;

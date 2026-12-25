@@ -19,7 +19,13 @@ import {
   isSaveProficient,
   isToolProficient,
 } from './basic-modifiers';
+import { hasDangerSense, jackOfAllTradesOf, ownAuraOfProtection } from './class-roll-bonuses';
 import { hasProficiency } from './parse-proficiency-list';
+import {
+  AURA_OF_PROTECTION,
+  DANGER_SENSE,
+  JACK_OF_ALL_TRADES,
+} from '../../../shared/class-roll-features';
 
 import type { Character } from '@/types/character';
 
@@ -47,6 +53,8 @@ export interface RollCalculation {
   isProficient: boolean;
   ability?: AbilityName;
   breakdown: string[];
+  /** The class feature that gives this roll advantage (#2261). */
+  advantageBy?: typeof DANGER_SENSE;
 }
 
 /**
@@ -61,6 +69,8 @@ export function calculateRollWithBreakdown(
   let abilityMod = 0;
   let proficiencyBonus = 0;
   let isProficient = false;
+  let auraBonus = 0;
+  let advantageBy: RollCalculation['advantageBy'];
   let usedAbility: AbilityName | undefined = ability;
   const breakdown: string[] = ['1d20'];
 
@@ -90,6 +100,12 @@ export function calculateRollWithBreakdown(
       );
       if (isProficient) {
         breakdown.push(`Prof +${proficiencyBonus}`);
+      }
+      auraBonus = ownAuraOfProtection(character);
+      if (auraBonus > 0) breakdown.push(`${AURA_OF_PROTECTION} +${auraBonus}`);
+      if (ability === 'dexterity' && hasDangerSense(character)) {
+        advantageBy = DANGER_SENSE;
+        breakdown.push(`${DANGER_SENSE}: advantage`);
       }
       break;
 
@@ -148,7 +164,13 @@ export function calculateRollWithBreakdown(
       break;
   }
 
-  const totalModifier = abilityMod + proficiencyBonus;
+  // Initiative is a Dexterity check. A save and an attack are not checks.
+  if (!isProficient && rollType !== 'save' && rollType !== 'attack') {
+    proficiencyBonus = jackOfAllTradesOf(character);
+    if (proficiencyBonus > 0) breakdown.push(`${JACK_OF_ALL_TRADES} +${proficiencyBonus}`);
+  }
+
+  const totalModifier = abilityMod + proficiencyBonus + auraBonus;
   const formula = generateDiceFormula(20, 1, totalModifier);
 
   return {
@@ -160,6 +182,7 @@ export function calculateRollWithBreakdown(
     isProficient,
     ability: usedAbility,
     breakdown,
+    ...(advantageBy ? { advantageBy } : {}),
   };
 }
 

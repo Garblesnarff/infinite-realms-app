@@ -59,7 +59,15 @@ const { loadActiveTacticalMap, saveTacticalMap } = await importWithRealDb(
 );
 const { CombatHPService } = await importWithRealDb(() => import('../combat-hp-service.js'));
 
-type Foe = { name: string; x: number; y: number; hp?: number; size?: MapEntity['size'] };
+type Foe = {
+  name: string;
+  x: number;
+  y: number;
+  hp?: number;
+  size?: MapEntity['size'];
+  /** On the hero's side: a player seat with death saves. */
+  companion?: boolean;
+};
 
 describeWithDb('the board knows who is dead (#2253)', () => {
   const db = hasRealDb ? realDb() : (null as never);
@@ -98,7 +106,7 @@ describeWithDb('the board knows who is dead (#2253)', () => {
         ...foes.map((foe, index) => ({
           encounterId,
           name: foe.name,
-          participantType: 'monster',
+          participantType: foe.companion ? 'player' : 'monster',
           turnOrder: index + 1,
           initiative: 9 - index,
           armorClass: 5,
@@ -140,7 +148,7 @@ describeWithDb('the board knows who is dead (#2253)', () => {
           x: foe.x,
           y: foe.y,
           size: foe.size ?? ('medium' as const),
-          type: 'monster' as const,
+          type: foe.companion ? ('pc' as const) : ('monster' as const),
           ...common,
         })),
       ],
@@ -172,27 +180,36 @@ describeWithDb('the board knows who is dead (#2253)', () => {
     spyOn(Math, 'random').mockReturnValue(0.9);
     return intent({ type: 'attack', actorId: ids[0], targetId: ids[target] });
   };
-  /** Esme's Burning Hands, aimed at the row below her. */
-  const burningHands = () =>
+  /** An area spell of Esme's. Without an aim it goes from her down the row below. */
+  const castArea = (
+    spellId: string,
+    aim: { origin: { x: number; y: number }; direction: { x: number; y: number } | null } = {
+      origin: { x: 5, y: 4 },
+      direction: { x: 0, y: 1 },
+    },
+    slotLevel = 1,
+    phase = 'resolve',
+  ) =>
     app!.handle(
       new Request(`http://localhost/v1/sessions/${sessionId}/tactical-map/aoe-cast`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
-          phase: 'resolve',
+          phase,
           actorId: ids[0],
-          spellId: 'burning-hands',
-          origin: { x: 5, y: 4 },
-          direction: { x: 0, y: 1 },
-          slotLevel: 1,
+          spellId,
+          ...aim,
+          slotLevel,
         }),
       }),
     );
-  const context = async (): Promise<string> => {
+  const burningHands = () => castArea('burning-hands');
+  const context = async (query = ''): Promise<string> => {
     const response = await app!.handle(
-      new Request(`http://localhost/v1/sessions/${sessionId}/tactical-map/context/${ids[0]}`, {
-        headers,
-      }),
+      new Request(
+        `http://localhost/v1/sessions/${sessionId}/tactical-map/context/${ids[0]}${query}`,
+        { headers },
+      ),
     );
     return ((await response.json()) as { tacticalContext: string }).tacticalContext;
   };
@@ -209,9 +226,11 @@ describeWithDb('the board knows who is dead (#2253)', () => {
         userId,
         campaignId,
         name: 'Esme',
-        level: 3,
+        level: 5,
         class: 'Wizard',
-        preparedSpells: 'Burning Hands, Magic Missile',
+        cantrips: 'Eldritch Blast, Sacred Flame',
+        preparedSpells:
+          'Burning Hands, Magic Missile, Fireball, Thunderwave, Healing Word, Mass Healing Word',
       })
       .returning({ id: characters.id });
     await db.insert(characterStats).values({
@@ -224,7 +243,9 @@ describeWithDb('the board knows who is dead (#2253)', () => {
     });
     await db
       .insert(characterSpellSlots)
-      .values({ characterId, spellLevel: 1, totalSlots: 4, usedSlots: 0 });
+      .values(
+        [1, 3].map((spellLevel) => ({ characterId, spellLevel, totalSlots: 20, usedSlots: 0 })),
+      );
     await db.insert(inventoryItems).values({
       characterId,
       name: 'Longsword',
@@ -348,7 +369,8 @@ describeWithDb('the board knows who is dead (#2253)', () => {
       const [slots] = await db
         .select({ used: characterSpellSlots.usedSlots })
         .from(characterSpellSlots)
-        .where(eq(characterSpellSlots.characterId, characterId));
+        .where(eq(characterSpellSlots.characterId, characterId))
+        .orderBy(characterSpellSlots.spellLevel);
       return { ...row, ...slots };
     };
     const before = await spent();
@@ -520,6 +542,163 @@ describeWithDb('the board knows who is dead (#2253)', () => {
     const request = await context();
     expect(request).toContain('Goblin is now at 0 HP and is DEAD');
     expect(request).not.toContain('TACTICAL DIGEST');
+  });
+
+  // The telling is a second reader of the board (#2236): it is asked right after the kill.
+  test('the telling of the turn that killed him does not list him either', async () => {
+    await seat([
+      { name: 'Goblin', x: 6, y: 4, hp: 1 },
+      { name: 'Goblin', x: 7, y: 4 },
+    ]);
+    await context();
+    await strike(1);
+    const telling = await context('?telling=1');
+    expect(digestOf(telling)).toEqual([
+      'esme|Esme@5,4 mv30/30 vs[goblin-2:10ft/LoS/c0/range]',
+      'goblin-2|Goblin@7,4 mv30/30 vs[esme:10ft/LoS/c0/range]',
+    ]);
+    expect(lineWith(telling, '04 ')).toBe('04 .....P.M..');
+    expect(lineWith(telling, 'Scene anchor')).toEndWith('esme@(5,4) mv30/30; goblin-2 10ft.');
+  });
+
+  const cast = (spellName: string, targets: number[], slotLevel?: number) =>
+    intent({
+      type: 'spell',
+      actorId: ids[0],
+      targetIds: targets.map((target) => ids[target]),
+      spellId: spellName.toLowerCase().replaceAll(' ', '-'),
+      spellName,
+      ...(slotLevel ? { slotLevel } : {}),
+    });
+
+  test.each([
+    { how: 'a beam', kill: () => cast('Eldritch Blast', [1, 2]), random: 0.9 },
+    { how: 'a dart', kill: () => cast('Magic Missile', [1, 2], 1), random: 0.9 },
+    { how: 'a failed save', kill: () => cast('Sacred Flame', [1]), random: 0.01 },
+    {
+      how: 'a burst',
+      kill: () => castArea('fireball', { origin: { x: 9, y: 9 }, direction: null }, 3),
+      random: 0.01,
+    },
+  ])('$how that kills takes him off the list', async ({ kill, random }) => {
+    await seat([
+      { name: 'Goblin', x: 9, y: 8, hp: 1 },
+      { name: 'Orc', x: 8, y: 9 },
+    ]);
+    spyOn(Math, 'random').mockReturnValue(random);
+    expect((await kill()).status).toBe(200);
+    expect(await token(1)).toMatchObject({ isLiving: false });
+    expect(await token(2)).not.toHaveProperty('isLiving');
+    expect(digestOf(await context()).map((line) => line.split('|')[0])).toEqual(['esme', 'orc']);
+  });
+
+  test('a burst names the living only on its card, and one over a body alone is refused', async () => {
+    await seat([
+      { name: 'Goblin', x: 9, y: 8, hp: 1 },
+      { name: 'Orc', x: 9, y: 9 },
+    ]);
+    await poison(1);
+    const aim = { origin: { x: 9, y: 9 }, direction: null };
+    const card = await castArea('fireball', aim, 3, 'propose');
+    expect(card.status).toBe(200);
+    expect((await card.json()).preview.targets).toEqual([
+      expect.objectContaining({ id: ids[2], name: 'Orc' }),
+    ]);
+    const map = (await loadActiveTacticalMap(sessionId))!;
+    map.entities.find((entity) => entity.id === ids[2])!.y = 0;
+    await saveTacticalMap(map);
+    const onlyBody = await castArea('fireball', aim, 3, 'propose');
+    expect(onlyBody.status).toBe(422);
+    expect((await onlyBody.json()).details.reason).toBe('aoe_no_targets');
+  });
+
+  test('Thunderwave pushes the living one over the body that the same cast made', async () => {
+    await seat([
+      { name: 'Orc', x: 5, y: 5 },
+      { name: 'Goblin', x: 5, y: 6, hp: 1 },
+    ]);
+    // Damage and saves are low: the goblin has 1 hit point and dies, the orc is pushed.
+    spyOn(Math, 'random').mockReturnValue(0.01);
+    expect((await castArea('thunderwave')).status).toBe(200);
+    expect(await token(2)).toMatchObject({ x: 5, y: 6, isLiving: false });
+    expect(await token(1)).toMatchObject({ x: 5, y: 7 });
+  });
+
+  test.each([
+    { checkKind: 'shove', shoveOutcome: 'push' },
+    { checkKind: 'shove', shoveOutcome: 'prone' },
+    { checkKind: 'grapple' },
+    { checkKind: 'parley' },
+  ])('a $checkKind of a body is refused, and costs nothing', async (check) => {
+    await seat([
+      { name: 'Goblin', x: 6, y: 4, hp: 1 },
+      { name: 'Orc', x: 5, y: 5 },
+    ]);
+    await poison(1);
+    const attempt = (target: number) =>
+      intent({ type: 'check', actorId: ids[0], targetId: ids[target], d20: 20, ...check });
+    const refused = await attempt(1);
+    expect(refused.status).toBe(422);
+    expect(await refused.json()).toMatchObject({
+      error: 'Goblin is already dead. Choose another target.',
+      details: { reason: 'target_dead' },
+    });
+    expect(await token(1)).toMatchObject({ x: 6, y: 4 });
+    // The action is still there for the living one.
+    expect((await attempt(2)).status).toBe(200);
+  });
+
+  test('a healing word wakes a dying companion, who was never off the list', async () => {
+    await seat([
+      { name: 'Bram', x: 6, y: 4, companion: true },
+      { name: 'Orc', x: 9, y: 9 },
+    ]);
+    const list = async () => digestOf(await context()).map((line) => line.split('|')[0]);
+    await poison(1, 20);
+    expect(await token(1)).not.toHaveProperty('isLiving');
+    expect(await list()).toEqual(['esme', 'bram', 'orc']);
+    expect((await cast('Healing Word', [1], 1)).status).toBe(200);
+    expect(await list()).toEqual(['esme', 'bram', 'orc']);
+    expect(lineWith(await context(), '| Bram |')).not.toContain('UNCONSCIOUS');
+  });
+
+  test('a healing spell keeps its own words for the dead, and a group one passes over him', async () => {
+    await seat([
+      { name: 'Bram', x: 6, y: 4, companion: true, hp: 5 },
+      { name: 'Cole', x: 5, y: 5, companion: true, hp: 5 },
+      { name: 'Orc', x: 9, y: 9 },
+    ]);
+    await db
+      .update(combatParticipantStatus)
+      .set({ currentHp: 0, isConscious: false, deathSavesFailures: 3 })
+      .where(eq(combatParticipantStatus.participantId, ids[1]!));
+    const alone = await cast('Healing Word', [1], 1);
+    expect(alone.status).toBe(422);
+    expect((await alone.json()).details.reason).toBe('heal_target_dead');
+    expect((await cast('Mass Healing Word', [1, 2], 3)).status).toBe(200);
+    expect(await token(1)).toMatchObject({ isLiving: false });
+    expect(digestOf(await context()).map((line) => line.split('|')[0])).toEqual([
+      'esme',
+      'cole',
+      'orc',
+    ]);
+  });
+
+  test('the Move chip goes to the nearest living foe, and the body beside the hero does not strike', async () => {
+    await seat([
+      { name: 'Goblin', x: 6, y: 4, hp: 1 },
+      { name: 'Orc', x: 1, y: 4 },
+    ]);
+    await poison(1);
+    const response = await app!.handle(
+      new Request(`http://localhost/v1/combat/${encounterId}/legal-actions`, { headers }),
+    );
+    const { actions } = (await response.json()) as { actions: Array<Record<string, unknown>> };
+    expect(actions.find((action) => action.type === 'move')).toMatchObject({ x: 2 });
+
+    spyOn(Math, 'random').mockReturnValue(0.9);
+    expect((await intent({ type: 'move', actorId: ids[0], x: 3, y: 4 })).status).toBe(200);
+    expect(lineWith(await context(), '| Esme |')).toContain('30/30 HP');
   });
 
   test('a thing with no combatant row keeps what it was placed with', async () => {

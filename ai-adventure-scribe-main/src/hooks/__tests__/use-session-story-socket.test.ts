@@ -134,6 +134,7 @@ describe('useSessionStorySocket', () => {
       'tactical_action_queue',
       'tactical_degraded',
       'aoe_preview',
+      'aoe_cancelled',
       'aoe_cast',
     ];
 

@@ -77,7 +77,8 @@ export async function askPlayerForSpellCast(
   const targetId = action.target_ids[0];
   let targetLabel = targetId ? labelFor(targetId, participants) : 'the target';
 
-  if (!spell || spell.kind === 'auto-hit') {
+  // An area has its own card, which names everybody in it (#2271).
+  if (!spell || spell.areaOfEffect || ['auto-hit', 'heal', 'self'].includes(spell.kind)) {
     return { autoRolled: true, movementOnly: false };
   }
 

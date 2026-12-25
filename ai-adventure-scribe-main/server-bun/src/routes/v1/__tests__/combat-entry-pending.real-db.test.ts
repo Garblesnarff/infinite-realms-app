@@ -340,6 +340,16 @@ describeWithDb('pending combat entry seats, dedupes, and is polled (#913)', () =
   beforeEach(async () => {
     await resetPendingCombatEntries();
     await database.delete(combatEncounters).where(eq(combatEncounters.sessionId, sessionId));
+    // The foes of an earlier case can hit the one shared hero, and two hits of 6 drop it.
+    await database
+      .update(characterStats)
+      .set({
+        currentHitPoints: 12,
+        isConscious: true,
+        deathSavesSuccesses: 0,
+        deathSavesFailures: 0,
+      })
+      .where(eq(characterStats.characterId, characterId));
   });
 
   beforeAll(async () => {

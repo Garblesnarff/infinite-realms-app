@@ -24,7 +24,8 @@ import { CombatEncounterService } from './combat-encounter-service.js';
 import { combatVictoryXp } from './combat-xp-mechanics.js';
 import { db } from '../../../../db/client';
 import { combatEncounters } from '../../../../db/schema/combat';
-import { characters, experienceEvents } from '../../../../db/schema/index';
+import { campaigns, characters, experienceEvents, gameSessions } from '../../../../db/schema/index';
+import { isMilestoneCampaign } from '../../../../shared/leveling-mode';
 import { levelUpReady } from '../../../../shared/xp-tables';
 import { alert } from '../../lib/alerting.js';
 import { logger } from '../../lib/logger.js';
@@ -264,9 +265,12 @@ async function readStoredVictoryAward(
       level: characters.level,
       totalXp: characters.experiencePoints,
       classLevels: characters.classLevels,
+      rulesConfig: campaigns.rulesConfig,
     })
     .from(experienceEvents)
     .innerJoin(characters, eq(experienceEvents.characterId, characters.id))
+    .leftJoin(gameSessions, eq(experienceEvents.sessionId, gameSessions.id))
+    .leftJoin(campaigns, eq(gameSessions.campaignId, campaigns.id))
     .where(
       and(
         eq(experienceEvents.sessionId, sessionId),
@@ -281,8 +285,10 @@ async function readStoredVictoryAward(
       .filter(
         (event) =>
           levelUpReady(event.level ?? 1, event.totalXp ?? 0) &&
-          // The button refuses a hero with two classes, so the line must not offer it.
-          parseClassLevels(event.classLevels).length <= 1,
+          // The button refuses a hero with two classes and a milestone campaign, so the line must
+          // not offer it.
+          parseClassLevels(event.classLevels).length <= 1 &&
+          !isMilestoneCampaign(event.rulesConfig),
       )
       .map((event) => event.name ?? 'the party'),
   };

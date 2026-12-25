@@ -1,5 +1,7 @@
 import { abilityModifier } from '../../../shared/ability-modifier';
 
+import { jackOfAllTradesOf } from '@/utils/character/class-roll-bonuses';
+
 const numeric = (value: unknown, fallback = 0): number =>
   typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 
@@ -101,7 +103,7 @@ export function buildCombatEntryPlayer(
   return {
     characterId: typeof character.id === 'string' ? character.id : null,
     name,
-    initiativeModifier: dexterityModifier(character),
+    initiativeModifier: dexterityModifier(character) + jackOfAllTradesOf(character),
     ...(hpCurrent > 0 ? { hpCurrent } : {}),
     ...(hpMax > 0 ? { hpMax } : {}),
   };

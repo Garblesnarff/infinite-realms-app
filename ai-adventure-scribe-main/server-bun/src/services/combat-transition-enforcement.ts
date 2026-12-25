@@ -8,6 +8,7 @@ import {
   buildCombatTransitionCorrectivePrompt,
   validateCombatTransitionContract,
 } from '../tactical/dispatch.js';
+import { doubledAttacks, withActorSlug } from '../tactical/doubled-attack.js';
 import { claimFirstOffenseHint, encounterKeyFromPrompt } from '../tactical/encounter-hints.js';
 import { buildLegacyAttackHintPrompt } from '../tactical/legacy-attack-translation.js';
 import {
@@ -264,12 +265,16 @@ export async function enforceCombatTransitionContract(params: {
   responseSchemaPhase?: string;
   /** What the player typed this turn; the prose attack floor only reads an attack the player declared. */
   playerInput?: string;
+  /** The healing spells on the hero's sheet, for "I heal Bram", which names no spell (#2271). */
+  heldSpells?: readonly string[];
   /**
    * Records an engine fact for the DM's next read (#2563). A deferred scene end must
    * tell the DM the fight is not over, or it keeps narrating the fight as finished
    * while the engine holds it open. Best-effort: a failed write never costs the turn.
    */
   recordTacticalFact?: (fact: string) => Promise<void>;
+  /** The attacks that the hero can still make this turn; null when it cannot be read (#2236). */
+  heroAttacksLeft?: () => Promise<number | null>;
 }): Promise<LLMResponse> {
   const { result, prompt, responseSchema } = params;
   if (result.error || !isDmResponseSchema(responseSchema)) return result;
@@ -277,7 +282,7 @@ export async function enforceCombatTransitionContract(params: {
   if (!rawParsed) return result;
   // HOLD item 4: parse AFTER the phase fill, so the acceptance pipeline
   // below judges the filled shape, not the phase-narrowed one.
-  const parsed = fillForPhase(rawParsed, params.responseSchemaPhase);
+  const parsed = withActorSlug(fillForPhase(rawParsed, params.responseSchemaPhase), prompt);
 
   // A deferred end leaves the fight open on the engine while the DM's text said it
   // ended; the refusal fact is how the DM learns that on its next read (#2563), the
@@ -292,10 +297,35 @@ export async function enforceCombatTransitionContract(params: {
   };
 
   const combatActive = combatIsActiveInPrompt(prompt);
+  /** #2236: one typed attack leaves here as one attack, unless the engine has a swing left. */
+  const dropDoubledAttack = async (reply: AcceptedResponse): Promise<void> => {
+    const doubled = combatActive ? doubledAttacks(reply.response, prompt, params.playerInput) : [];
+    if (!doubled.length) return;
+    const attacksLeft = (await params.heroAttacksLeft?.()) ?? null;
+    if (attacksLeft === null || attacksLeft > 1) return;
+    logger.warn({
+      msg: 'DM_DOUBLED_ATTACK_DROPPED',
+      dropped: doubled.length,
+      attacksLeft,
+      encounter: encounterKeyFromPrompt(prompt),
+    });
+    reply.rewritten = true;
+    reply.response = {
+      ...reply.response,
+      combat_actions: reply.response.combat_actions.filter((action) => !doubled.includes(action)),
+    };
+  };
   // Acceptance before judgement: the response is rewritten into the engine's dialect first,
   // and everything downstream — validation, correction, the text handed back to the client —
   // sees the rewritten form. An attack can no longer fail to resolve because of its envelope.
-  const acceptance = acceptWhateverWasEmitted(parsed, prompt, combatActive, params.playerInput);
+  const acceptance = acceptWhateverWasEmitted(
+    parsed,
+    prompt,
+    combatActive,
+    params.playerInput,
+    params.heldSpells,
+  );
+  await dropDoubledAttack(acceptance);
   let accepted = withAcceptance(result, acceptance);
   if (acceptance.awaitingTarget) return accepted;
   const { translation, inference } = acceptance;
@@ -421,11 +451,18 @@ export async function enforceCombatTransitionContract(params: {
   // writing the old dialect again is translated again, silently; one that
   // answers in prose is read out of its prose again.
   const retryParsed = rawRetryParsed
-    ? fillForPhase(rawRetryParsed, params.responseSchemaPhase)
+    ? withActorSlug(fillForPhase(rawRetryParsed, params.responseSchemaPhase), prompt)
     : null;
   const retryAcceptance = retryParsed
-    ? acceptWhateverWasEmitted(retryParsed, prompt, combatActive, params.playerInput)
+    ? acceptWhateverWasEmitted(
+        retryParsed,
+        prompt,
+        combatActive,
+        params.playerInput,
+        params.heldSpells,
+      )
     : null;
+  if (retryAcceptance) await dropDoubledAttack(retryAcceptance);
   let retryAccepted = retryAcceptance ? withAcceptance(retry, retryAcceptance) : retry;
   if (
     retryAcceptance &&

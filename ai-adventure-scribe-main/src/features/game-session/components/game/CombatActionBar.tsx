@@ -36,7 +36,7 @@ export const COMBAT_CHAT_PLACEHOLDER =
 
 export interface ActionBarSpellInfo {
   range?: string;
-  timing: 'action' | 'bonus';
+  timing: 'action' | 'bonus action';
 }
 
 export interface CombatActionBarProps {
@@ -118,8 +118,7 @@ export const LEGAL_ACTION_PLACEMENT = {
 >;
 
 /** Why a sheet spell is greyed in the Cast menu (#1171). */
-export const NARRATED_CAST_REASON =
-  'Describe this spell in chat. Only attack and damage spells can be cast from this menu.';
+export const NARRATED_CAST_REASON = 'Not in this menu yet. Describe it in chat.';
 export const ENGINE_ONLY_ACTION_REASON = 'Reload to use this';
 
 const isMoreAction = (action: LegalAction): boolean => {
@@ -352,7 +351,9 @@ export const CombatActionBar: React.FC<CombatActionBarProps> = ({
                 className="flex flex-col items-start opacity-45"
               >
                 <span>{action.label}</span>
-                <span className="text-xs text-muted-foreground">{NARRATED_CAST_REASON}</span>
+                <span className="text-xs text-muted-foreground">
+                  {action.refusal ?? NARRATED_CAST_REASON}
+                </span>
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
@@ -485,6 +486,8 @@ type CombatActionBarLiveProps = {
   onSendText: (text: string) => Promise<void>;
   /** #2133: an action here ended the fight; the DM tells the end. */
   onFightEnded?: (endLine: string) => void;
+  /** The player pressed an action. It adds no line of theirs, so the story is told here (#2132). */
+  onAct?: () => void;
   onMove: () => void;
 };
 
@@ -499,6 +502,7 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
   onSendMessage,
   onSendText,
   onFightEnded,
+  onAct,
   onMove,
 }) => {
   const { state } = useCombat();
@@ -579,12 +583,13 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
     if (!spell) return null;
     return {
       range: spell.range,
-      timing: spell.castingTime?.toLowerCase().includes('bonus action') ? 'bonus' : 'action',
+      timing: spell.castingTime?.toLowerCase().includes('bonus action') ? 'bonus action' : 'action',
     };
   };
   const run = (work: () => Promise<void>): void => {
     if (running) return;
     setRunning(true);
+    onAct?.();
     void work().finally(() => setRunning(false));
   };
 

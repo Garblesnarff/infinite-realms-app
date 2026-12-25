@@ -669,10 +669,10 @@ describe('deriveCombatEntryFirstAction', () => {
         combatState: state,
         player: { characterId: 'character-1', name: 'Rook' },
         declaredAttack: {
-          verb: 'cast Fireball',
+          verb: 'cast Web',
           actorName: 'Professor Emil Darkwater',
           attackSource: 'spell',
-          spellId: 'fireball',
+          spellId: 'web',
         },
       },
       { ...deps, logger: { warn: (data: unknown) => warnings.push(data) } },
@@ -682,16 +682,16 @@ describe('deriveCombatEntryFirstAction', () => {
     // weapon refusal, so the entry notice can name the miss.
     expect(firstAction).toEqual({
       reason: 'declared_spell_unsupported',
-      notice: expect.stringContaining('Fireball'),
+      notice: expect.stringContaining('Web'),
       requestedWeapon: null,
-      requestedSpell: 'Fireball',
+      requestedSpell: 'Web',
       actor: 'participant-player',
       target: expect.any(String),
     });
     expect(warnings).toEqual([
       expect.objectContaining({
         msg: 'FIRST_ACTION_SPELL_REFUSED',
-        spellId: 'fireball',
+        spellId: 'web',
         participantId: 'participant-player',
         reason: 'unsupported_spell',
       }),

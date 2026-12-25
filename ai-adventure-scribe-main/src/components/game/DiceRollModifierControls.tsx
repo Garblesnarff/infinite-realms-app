@@ -26,10 +26,10 @@ export const DiceRollModifierControls: React.FC<DiceRollModifierControlsProps> =
               aria-pressed={hasAdvantage}
               aria-label={hasAdvantage ? 'Disable Advantage' : 'Enable Advantage'}
               className={cn(
-                'min-h-11 min-w-11 text-xs [body.ir-table-look_&]:!bg-[#fbf7ea] [body.ir-table-look_&]:!text-[#2a1a0c]',
+                'min-h-11 min-w-11 text-xs',
                 hasAdvantage
-                  ? 'bg-green-600 text-white'
-                  : 'text-green-600 border-green-600 hover:bg-green-50',
+                  ? 'bg-green-600 text-white [body.ir-table-look_&]:!bg-[#1f5c33] [body.ir-table-look_&]:!text-[#fbf7ea]'
+                  : 'text-green-600 border-green-600 hover:bg-green-50 [body.ir-table-look_&]:!bg-[#fbf7ea] [body.ir-table-look_&]:!text-[#2a1a0c]',
               )}
             >
               <ArrowUp className="w-3 h-3 mr-1" aria-hidden="true" />
@@ -51,10 +51,10 @@ export const DiceRollModifierControls: React.FC<DiceRollModifierControlsProps> =
               aria-pressed={hasDisadvantage}
               aria-label={hasDisadvantage ? 'Disable Disadvantage' : 'Enable Disadvantage'}
               className={cn(
-                'min-h-11 min-w-11 text-xs [body.ir-table-look_&]:!bg-[#fbf7ea] [body.ir-table-look_&]:!text-[#2a1a0c]',
+                'min-h-11 min-w-11 text-xs',
                 hasDisadvantage
-                  ? 'bg-red-600 text-white'
-                  : 'text-red-600 border-red-600 hover:bg-red-50',
+                  ? 'bg-red-600 text-white [body.ir-table-look_&]:!bg-[#8a1c1c] [body.ir-table-look_&]:!text-[#fbf7ea]'
+                  : 'text-red-600 border-red-600 hover:bg-red-50 [body.ir-table-look_&]:!bg-[#fbf7ea] [body.ir-table-look_&]:!text-[#2a1a0c]',
               )}
             >
               <ArrowDown className="w-3 h-3 mr-1" aria-hidden="true" />

@@ -12,8 +12,7 @@
  * action economy, conditions, and the words the DM reads.
  *
  * Additive: no new columns. Prone and Grappled are rows the shipped `conditions_library` seed
- * already inserts, and a shove's push is recorded as an engine fact rather than a map move,
- * because `combat_participants` has no displacement column to write.
+ * already inserts, and a shove's push moves the target on the tactical map (`pushOnBoard`).
  */
 import { describeOutcome } from './combat-check-outcome-text.js';
 import {
@@ -37,8 +36,10 @@ import {
 } from './combat-turn-resources.js';
 import { getParticipantAbilityProfile } from './data-access.js';
 import { CHECK_CONDITION_SOURCE, grappleOf, grappleSource } from './grapple-source.js';
+import { isHoldingSpell, PASS_WITHOUT_TRACE } from './held-self-spell.js';
 import { isProvoked, nonHostileDisposition } from './npc-turn-runner.js';
 import { recordParleyHold } from './parley-hold.js';
+import { pushOnBoard } from './push-on-board.js';
 import { showTargetNumbersForSession } from './session-target-numbers.js';
 import { recordDmTacticalFact } from './tactical-action-service.js';
 import { loadActiveTacticalMap } from './tactical-map-store.js';
@@ -141,6 +142,8 @@ async function checkProfileOf(participant: unknown): Promise<CheckActorProfile> 
     scores,
     level: profile.level,
     skillProficiencies: profile.skillProficiencies,
+    expertiseProficiencies: profile.expertiseProficiencies,
+    bardLevel: profile.bardLevel,
   };
 }
 
@@ -286,8 +289,13 @@ async function resolveNonContestedCheck(params: {
     );
     // With nobody searching there is no Perception to beat, so the check cannot fail.
     const dc = watchers.length ? perception : 0;
+    const hider = state.participants.find((participant) => participant.id === actorId);
     return resolveDcCheck({
       ...shared,
+      actorProfile: {
+        ...actorProfile,
+        passWithoutTrace: !!hider && (await isHoldingSpell(hider, PASS_WITHOUT_TRACE)),
+      },
       kind: 'hide',
       dc,
       opposedByLabel: watchers.length ? `passive Perception ${dc}` : 'no watchers',
@@ -456,8 +464,17 @@ async function applyCheckOutcome(params: {
   switch (resolution.kind) {
     case 'shove': {
       if (request.shoveOutcome === 'push') {
+        const target = labelOf(params.state, targetId);
+        const pushed = await pushOnBoard(
+          params.state.encounter.sessionId,
+          request.actorId,
+          targetId,
+          SHOVE_PUSH_FEET,
+        );
         return {
-          consequence: `${labelOf(params.state, targetId)} is pushed ${SHOVE_PUSH_FEET} feet away from ${labelOf(params.state, request.actorId)}`,
+          consequence: pushed
+            ? `${target} is pushed ${SHOVE_PUSH_FEET} feet away from ${labelOf(params.state, request.actorId)}`
+            : `but ${target} does not move: the space behind it is blocked`,
         };
       }
       return {
@@ -516,6 +533,9 @@ async function applyResolution(params: {
   const { resolution, request, state } = params;
   const { encounterId, actorId, targetId } = request;
 
+  // Read before the outcome is applied: a push moves the token, and a read that fails after it would
+  // hand the action back for a second push.
+  const showTargetNumbers = await showTargetNumbersForSession(state.encounter.sessionId);
   const { conditionApplied, conditionRemoved, consequence } = await applyCheckOutcome({
     resolution,
     request,
@@ -533,7 +553,7 @@ async function applyResolution(params: {
     actorLabel,
     targetLabel,
     ...(parleyDc !== null ? { parleyDc } : {}),
-    showTargetNumbers: await showTargetNumbersForSession(state.encounter.sessionId),
+    showTargetNumbers,
   });
 
   // The fact goes to the DM prompt through the same channel every other engine fact uses, so a
@@ -571,6 +591,15 @@ async function applyResolution(params: {
     actorRoll: resolution.actor,
     opposedBy: resolution.opposedBy,
   };
+}
+
+/** The sheet stores exhaustion as a condition with no level, so only the effect of level 1 is known. */
+async function isExhausted(characterId?: string | null): Promise<boolean> {
+  if (!characterId) return false;
+  const { getActiveCharacterConditions } = await import('../dm/story-conditions.js');
+  return (await getActiveCharacterConditions(characterId)).some(
+    ({ name }) => name.toLowerCase() === 'exhaustion',
+  );
 }
 
 /**
@@ -638,6 +667,8 @@ export async function executeCombatCheck(
         targetProfile.strengthAdvantage = await isRaging(encounterId, target.id);
       }
     }
+    actorProfile.exhausted = await isExhausted(actor.characterId);
+    if (targetProfile) targetProfile.exhausted = await isExhausted(target?.characterId);
     const die = roll ?? (() => Math.floor(Math.random() * 20) + 1);
     const actorD20 = request.d20 !== undefined ? { actorD20: request.d20 } : {};
 

@@ -7,8 +7,8 @@ import type { TacticalMap } from '../../../tactical/types.js';
  * the propose step that precedes area placement ("Confirm spell area").
  *
  * A L1 Wizard who does not know Fireball is refused as "not on your sheet"
- * (`spell_not_known`), not as "no attack roll or damage". A known spell outside
- * PLAYER_COMBAT_SPELL_ID_SET still gets the "no attack roll or damage" refusal.
+ * (`spell_not_known`), not as "has no rule in a fight yet". A known spell outside
+ * PLAYER_COMBAT_SPELL_ID_SET still gets the "has no rule in a fight yet" refusal.
  *
  * Through the real `proposeSpellAttack` (which calls the real `prepareSpellCast` first):
  * only the DB-facing leaves are stubbed. The two refusal cases are sufficient to prove
@@ -19,6 +19,17 @@ import type { TacticalMap } from '../../../tactical/types.js';
 
 // The Hide and Rage marks live in the session row, which this harness does not model: nothing is hidden
 // or raging. The stub keeps every export the engine imports, so the module graph still links.
+mock.module('../spell-turn-store.js', () => ({
+  SPELL_TURN_KEY: 'spellsThisTurn',
+  readSpellsThisTurn: async () => ({ bonusAction: false, action: false }),
+  markSpellThisTurn: async () => {},
+}));
+mock.module('../next-attack-store.js', () => ({
+  NEXT_ATTACK_KEY: 'nextAttackMarks',
+  readNextAttackMarks: async () => ({ advantage: null, disadvantage: null }),
+  markNextAttack: async () => {},
+  clearNextAttackMarks: async () => {},
+}));
 mock.module('../combat-turn-flags.js', () => ({
   markHiddenAttacker: async () => {},
   isHiddenAttacker: async () => false,
@@ -63,8 +74,8 @@ mock.module('../concentration-service.js', () => ({
 
 const CASTER_ID = 'caster-scholar-1';
 const TARGET_ID = 'target-spider-1';
-// The L1 Wizard's sheet: Fire Bolt (combat) and Light (utility). No Fireball.
-const KNOWN_SPELL_IDS = ['fire-bolt', 'light'];
+// The L1 Wizard's sheet: Fire Bolt (combat) and Mage Hand (utility). No Fireball.
+const KNOWN_SPELL_IDS = ['fire-bolt', 'mage-hand'];
 
 // #603: the propose success path reads the same geometry and conditions the commit would, so
 // these are per-test inputs rather than constants baked into the module mocks below.
@@ -206,8 +217,8 @@ describe('#313 GP-061 sheet check order through the real proposeSpellAttack', ()
     expect(err.details?.reason).toBe('spell_not_known');
   });
 
-  it('still refuses a known-but-unresolved spell (Light) as no attack roll or damage', async () => {
-    const error = await propose('Light', 'light').catch((e: unknown) => e);
+  it('still refuses a known-but-unresolved spell (Mage Hand) as a spell with no rule', async () => {
+    const error = await propose('Mage Hand', 'mage-hand').catch((e: unknown) => e);
     expect(error).toBeInstanceOf(Error);
     const err = error as Error & { details?: { reason?: string } };
     expect(err.details?.reason).toBe('unsupported_spell');

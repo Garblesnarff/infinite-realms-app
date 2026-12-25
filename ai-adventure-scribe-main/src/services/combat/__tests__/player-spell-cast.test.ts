@@ -172,6 +172,14 @@ describe('askPlayerForSpellCast', () => {
     expect(requestSpellTargetSave).not.toHaveBeenCalled();
   });
 
+  it.each(['fireball', 'burning-hands'])(
+    'opens no card for one target when the spell is an area: %s (#2271)',
+    async (spellId) => {
+      await expect(ask(spellId)).resolves.toEqual({ autoRolled: true, movementOnly: false });
+      expect(requestSpellTargetSave).not.toHaveBeenCalled();
+    },
+  );
+
   it('opens no popup for an unknown spell', async () => {
     await expect(ask('meteor-swarm')).resolves.toEqual({ autoRolled: true, movementOnly: false });
     expect(requestPlayerAttackRoll).not.toHaveBeenCalled();

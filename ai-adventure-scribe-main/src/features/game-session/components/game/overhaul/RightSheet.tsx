@@ -1,6 +1,7 @@
 import React from 'react';
 
 import { CastingDock } from './CastingDock';
+import { isMilestoneCampaign } from '../../../../../../shared/leveling-mode';
 
 import type { CharacterSheetVM, InventoryItemVM, SpellVM } from './types';
 
@@ -14,6 +15,7 @@ import {
   IRThumb,
 } from '@/components/ui/ir-primitives';
 import { useCampaign } from '@/contexts/CampaignContext';
+import { LevelChoices } from '@/features/character/components/LevelChoices';
 import { LevelUpButton } from '@/features/character/components/LevelUpButton';
 import { ResourceSection } from '@/features/character/components/sheet/sections/class-feature-tracker/ResourceSection';
 import { INSPIRATION_HELP } from '@/features/game-session/components/game/InspirationCoin';
@@ -23,11 +25,7 @@ import { CompanionPartyStrip } from '@/webmcp/CompanionPartyStrip';
 
 const SheetHeader: React.FC<{ c: CharacterSheetVM; isInCombat: boolean }> = ({ c, isInCombat }) => {
   const { state } = useCampaign();
-  const mode = state.campaign?.id
-    ? localStorage.getItem(`game:levelingMode:${state.campaign.id}`)
-    : null;
-  const isMilestone =
-    mode?.includes('milestone') || state.campaign?.rules_config?.levelingMode === 'milestone';
+  const isMilestone = isMilestoneCampaign(state.campaign?.rules_config);
   return (
     <IRPanel>
       <IRPanelHeader title="Character Sheet" />
@@ -62,6 +60,9 @@ const SheetHeader: React.FC<{ c: CharacterSheetVM; isInCombat: boolean }> = ({ c
               </>
             )}
           </div>
+        )}
+        {c.levelChoicesCharacterId && !isInCombat && (
+          <LevelChoices key={c.levelChoicesCharacterId} characterId={c.levelChoicesCharacterId} />
         )}
       </div>
     </IRPanel>

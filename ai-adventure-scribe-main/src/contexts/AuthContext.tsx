@@ -141,6 +141,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     markAuthReady();
   }, []);
 
+  // #1113: counts sign-outs, so a session check that was in flight can tell
+  // that its session was signed out before it finished.
+  const signOutCountRef = React.useRef(0);
+  const clearSignedOutSession = useCallback(() => {
+    signOutCountRef.current += 1;
+    persistSession(null);
+    sessionRef.current = null;
+    setSession(null);
+    setUser(null);
+  }, []);
+
   // Verify session and load user data
   const refreshAuth = useCallback(async () => {
     // Block all API calls until auth verification completes
@@ -148,12 +159,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setLoading(true);
     setConnectionError(false);
 
+    // Only a sign-out counts here. Empty storage alone does not: the mount
+    // effect can empty it while this check is in flight (see below).
+    const signOutsAtStart = signOutCountRef.current;
+    const isSignedOut = (): boolean => signOutCountRef.current !== signOutsAtStart;
+
     // #565: a transport failure (network error, timeout) or a 5xx is not an
     // auth verdict — the stored session stays intact so a deploy swap cannot
     // sign the player out. The UI surfaces connectionError with a retry.
     // Re-persist: the mount effect writes persistSession(null) while this
     // verification is in flight, so restore the cached pair here.
     const handleTransientFailure = (): void => {
+      if (isSignedOut()) {
+        markAuthReady();
+        return;
+      }
       // Another tab may have rotated the pair while this tab's request was in
       // flight. Re-read storage so a transient failure cannot write the pair
       // captured at the start of this attempt back over the newer one.
@@ -202,6 +222,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       let activeSession = cachedSession;
       let result = await verifyToken();
+      if (isSignedOut()) {
+        markAuthReady();
+        return;
+      }
       // fetchWithAuth may have refreshed and persisted the pair while verifying
       // auth.me; do not let the initial cached object overwrite that winner.
       activeSession = loadCachedSession() ?? activeSession;
@@ -341,10 +365,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // already gone, and removals of absent keys fire no storage event,
       // so this cannot loop or resurrect the session.
       if (event.key === SESSION_STORAGE_KEY && event.newValue === null) {
-        persistSession(null);
-        sessionRef.current = null;
-        setSession(null);
-        setUser(null);
+        clearSignedOutSession();
         return;
       }
 
@@ -379,7 +400,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       window.removeEventListener(SESSION_ENDED_EVENT, handleSessionEnded);
       window.removeEventListener('storage', handleStorageChange);
     };
-  }, [endSession, refreshAuth]);
+  }, [clearSignedOutSession, endSession, refreshAuth]);
 
   // Auto-refresh token before it expires (WorkOS tokens expire every ~5 minutes).
   // A recursive deadline timer is used instead of relying only on a fixed
@@ -430,6 +451,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
+      // #1113: another tab signed out and its storage event has not arrived
+      // yet. Do not refresh with the signed-out pair.
+      if (loadCachedSession() === null) {
+        clearSignedOutSession();
+        return;
+      }
+
       if (isRefreshLeaseHeld() && !isRefreshInFlight()) {
         reportRefreshSkip('lease_held', activeSession.access_token);
         scheduleLeaseRetry();
@@ -460,6 +488,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         scheduleTransientRetry();
         scheduledRetry = true;
+      }
+
+      // #1113: the same sign-out, while the refresh was in flight.
+      if (!isSessionEnded() && loadCachedSession() === null) {
+        clearSignedOutSession();
+        return;
       }
 
       if (newTokens) {
@@ -560,7 +594,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('online', handleOnline);
     };
-  }, [endSession, hasAccessToken, hasRefreshToken, session?.access_token, sessionEnded]);
+  }, [
+    clearSignedOutSession,
+    endSession,
+    hasAccessToken,
+    hasRefreshToken,
+    session?.access_token,
+    sessionEnded,
+  ]);
 
   // Persist session to localStorage
   useEffect(() => {
@@ -586,9 +627,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const accessToken = session?.access_token;
 
       // Clear local session first
-      persistSession(null);
-      setSession(null);
-      setUser(null);
+      clearSignedOutSession();
 
       // Extract session ID from JWT token
       if (accessToken) {
@@ -616,7 +655,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       logger.error('Error signing out:', error);
       window.location.href = '/';
     }
-  }, [session?.access_token]);
+  }, [clearSignedOutSession, session?.access_token]);
 
   // ⚡ Bolt: Stabilize context value to prevent unnecessary re-renders of consumers.
   const value = useMemo(

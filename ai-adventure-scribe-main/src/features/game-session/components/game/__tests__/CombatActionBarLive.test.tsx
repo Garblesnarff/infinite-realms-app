@@ -235,6 +235,24 @@ describe('CombatActionBarLive', () => {
     expect(screen.queryByText(/The attack could not be made/)).toBeNull();
   });
 
+  it('reports one press for each action, before the engine answers (#2132)', async () => {
+    combatHolder.current = {
+      state: { isInCombat: true, activeEncounter: buildEncounter('pc-1') },
+      refreshCombatState: vi.fn(),
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify(playerPayload), { status: 200 })),
+    );
+    const onAct = vi.fn();
+    render(<CombatActionBarLive {...defaultProps} onAct={onAct} />);
+    const dodge = await screen.findByRole('button', { name: /Dodge/ });
+    await waitFor(() => expect(dodge).toBeEnabled());
+    expect(onAct).not.toHaveBeenCalled();
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(dodge);
+    expect(onAct).toHaveBeenCalledTimes(1);
+  });
+
   it('out of combat: renders nothing and fetch is not called; placeholder shows nothing', () => {
     combatHolder.current = {
       state: { isInCombat: false, activeEncounter: null },
@@ -615,7 +633,7 @@ describe('CombatActionBarLive', () => {
       await waitFor(() =>
         expect(executeStructuredCombatActionWithBoundary).toHaveBeenCalledWith(
           'enc-1',
-          ACTION_BAR_CAST_INTENT,
+          { ...ACTION_BAR_CAST_INTENT, action_id: expect.any(String) },
           15,
           undefined,
           'action_bar',

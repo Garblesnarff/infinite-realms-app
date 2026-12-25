@@ -376,6 +376,35 @@ export async function consumeTacticalMapContext(sessionId: string): Promise<{
 }
 
 /**
+ * The board for the telling of a turn that the engine has just resolved (#2236): the declaration
+ * was asked on the board of before, this is the board after the last action. It only reads. The
+ * turn's own new facts stay pending for the next turn, because the telling carries those results
+ * itself. A batch that is out and not confirmed goes along with its token: no request of this turn
+ * has told it (a death save, a held fight entry and a second telling have no declaration request).
+ */
+export async function readTacticalMapForTelling(
+  sessionId: string,
+): Promise<Awaited<ReturnType<typeof consumeTacticalMapContext>>> {
+  const latest = await loadLatestTacticalMapRow(sessionId);
+  const map = latest?.active ? latest.state : await loadActiveTacticalMap(sessionId);
+  if (map) assignEntitySlugs(map.entities);
+  // The kill that is being told is as new as this board (#2253).
+  if (map && latest?.active) await markDeadOnBoard(map);
+  const out = latest?.state.pendingDmDelivery;
+  const untold = out && out.expiresAt > Date.now() ? out : null;
+  const facts = untold?.facts ?? [];
+  return {
+    map,
+    facts,
+    actions: [...(untold?.actions ?? []), ...(latest?.state.pendingDmFactActions ?? [])],
+    correction: untold?.correction ?? null,
+    silentTurns:
+      facts.length || latest?.state.pendingDmFacts?.length ? 0 : (map?.dmSilentTurns ?? 0),
+    deliveryToken: untold?.token ?? null,
+  };
+}
+
+/**
  * #849: the generate call carrying a delivery token confirms the client received
  * the batch, which is what finally deletes it. A token that matches nothing (stale,
  * already confirmed, or minted by another session's read) is a no-op, so a late or

@@ -19,8 +19,14 @@ import {
   type BossMoveFightState,
   type BossMoveHero,
 } from './boss-moves.js';
+import { resolveAttackRules } from './combat-rules.js';
 import { rollCombatSavingThrow } from './combat-saving-throw.js';
-import { getActiveConditionNames, getParticipantAbilityProfile } from './data-access.js';
+import { isReckless } from './combat-turn-flags.js';
+import { heroBlessDie } from './concentration-service.js';
+import { getActiveConditionNames } from './data-access.js';
+import { isBlurred } from './held-self-spell.js';
+import { heroSave } from './hero-save.js';
+import { clearNextAttackMarks, readNextAttackMarks } from './next-attack-store.js';
 import { writeEngineLineRow, type NpcEngineRow } from './npc-engine-row.js';
 import { db } from '../../../../db/client';
 import {
@@ -71,9 +77,72 @@ const attackOf = (participant: Row['participant']): MonsterAttack | undefined =>
   return profile?.attacks?.[0];
 };
 
+/**
+ * "(DEX save 12 + 7 = 19; +3 Aura of Protection)": the whole sum of the hero's save. No DC: this line
+ * has no card, so the surfaces that hide target numbers would show it.
+ */
+function saveWords(save: {
+  ability: string;
+  roll: number;
+  bonus: number;
+  blessDie: number;
+  words?: string;
+}): string {
+  const bless = save.blessDie ? ` + ${save.blessDie} Bless` : '';
+  const sum = `${save.roll} ${save.bonus < 0 ? '-' : '+'} ${Math.abs(save.bonus)}${bless}`;
+  return `(${save.ability.toUpperCase()} save ${sum} = ${save.roll + save.bonus + save.blessDie}${save.words ? `; ${save.words}` : ''})`;
+}
+
+/**
+ * The advantage and disadvantage of a Boss Move's strike: the rules of any attack (#2271). A Boss Move
+ * has no range of its own, so distance and cover are not asked. The strike uses up Guiding Bolt's or
+ * Vicious Mockery's mark.
+ */
+async function strikeRules(
+  encounterId: string,
+  boss: Row['participant'],
+  hero: Row['participant'],
+): Promise<{ advantage: boolean; disadvantage: boolean; words: string }> {
+  const nextAttack = await readNextAttackMarks(encounterId, boss.id, hero.id);
+  const rules = resolveAttackRules({
+    strength: 10,
+    dexterity: 10,
+    level: 1,
+    baseTargetAc: hero.armorClass ?? 10,
+    weapon: {
+      id: 'boss-move',
+      name: 'Boss Move',
+      damageDice: '1d1',
+      damageType: 'bludgeoning',
+      normalRange: 5,
+      magicBonus: 0,
+      finesse: false,
+      ranged: false,
+      proficient: true,
+    },
+    attackerConditions: await getActiveConditionNames(boss.id),
+    targetConditions: await getActiveConditionNames(hero.id),
+    targetDodging: hero.isDodging,
+    targetBlurred: await isBlurred(hero),
+    targetReckless: !!hero.characterId && (await isReckless(encounterId, hero.id)),
+    nextAttack,
+  });
+  if (nextAttack.advantage || nextAttack.disadvantage) {
+    await clearNextAttackMarks(encounterId, boss.id, hero.id);
+  }
+  const { advantage, disadvantage } = rules;
+  const words = advantage
+    ? ` (advantage: ${rules.advantageSources.join(', ')})`
+    : disadvantage
+      ? ` (disadvantage: ${rules.disadvantageSources.join(', ')})`
+      : '';
+  return { advantage, disadvantage, words };
+}
+
 /** One Boss Move against the hero. Returns the combat-log line for it. */
 async function fireMove(params: {
   encounterId: string;
+  sessionId: string;
   userId: string;
   boss: Row;
   hero: Row;
@@ -81,38 +150,61 @@ async function fireMove(params: {
   defyArmed: boolean;
   round: number;
 }): Promise<{ line: string; defySpent: boolean }> {
-  const { encounterId, userId, boss, hero, move, defyArmed, round } = params;
+  const { encounterId, sessionId, userId, boss, hero, move, defyArmed, round } = params;
   const header = `Boss Move: ${move.name} (${move.slot})`;
   const attack = attackOf(boss.participant);
   const effect = move.effect;
 
   if (effect.kind === 'strike') {
     if (!attack) return { line: `${header} — no attack to strike with`, defySpent: false };
-    const first = rollD20();
+    const rules = await strikeRules(encounterId, boss.participant, hero.participant);
+    const roll = (): number => rollD20(rules.advantage, rules.disadvantage);
+    const first = roll();
     // Defy reroll: a boss attack is rerolled and the lower of the two d20s is taken.
-    const d20 = defyArmed ? applyDefyToAttack(first, rollD20()) : first;
+    const d20 = defyArmed ? applyDefyToAttack(first, roll()) : first;
     const armorClass = hero.participant.armorClass ?? 10;
     const total = d20 + attack.attackBonus;
     const hit = d20 === 20 || (d20 !== 1 && total >= armorClass);
-    if (!hit) return { line: `${header} — misses ${hero.participant.name}`, defySpent: defyArmed };
+    if (!hit) {
+      return {
+        line: `${header} — misses ${hero.participant.name}${rules.words}`,
+        defySpent: defyArmed,
+      };
+    }
     const damage = bossMoveDamage(attack, move.slot, hero.status?.maxHp ?? hero.participant.maxHp);
     const amount = rollBossMoveDamage(damage);
-    await applyHeroDamage(encounterId, userId, hero, boss, amount, attack.damageType, move.name);
+    const after = await applyHeroDamage({
+      encounterId,
+      sessionId,
+      userId,
+      hero,
+      boss,
+      amount,
+      damageType: attack.damageType,
+      moveName: move.name,
+    });
     return {
-      line: `${header} — hits ${hero.participant.name} for ${amount} ${attack.damageType}`,
+      line: `${header} — hits ${hero.participant.name} for ${amount} ${attack.damageType}${rules.words}${after}`,
       defySpent: defyArmed,
     };
   }
 
   // Save effects: the DC is 8 + the boss's attack bonus (house rule for Boss Moves).
   const dc = 8 + (attack?.attackBonus ?? 0);
-  const profile = await getParticipantAbilityProfile(hero.participant);
-  const bonus = profile.saveBonuses?.[effect.ability] ?? 0;
-  const first = await rollCombatSavingThrow(encounterId, hero.participant.id, effect.ability);
-  const roll = defyArmed
-    ? await rollCombatSavingThrow(encounterId, hero.participant.id, effect.ability)
-    : first;
-  const saved = roll + bonus >= dc;
+  const { characterId } = hero.participant;
+  const save: { bonus: number; advantage: boolean; words?: string } = characterId
+    ? await heroSave(characterId, effect.ability, {
+        encounterId,
+        participantId: hero.participant.id,
+      })
+    : { bonus: 0, advantage: false };
+  const rollSave = (): Promise<number> =>
+    rollCombatSavingThrow(encounterId, hero.participant.id, effect.ability, false, save.advantage);
+  const first = await rollSave();
+  const roll = defyArmed ? await rollSave() : first;
+  const blessDie = characterId ? await heroBlessDie(characterId, hero.participant.id) : 0;
+  const saved = roll + save.bonus + blessDie >= dc;
+  const why = saveWords({ ...save, ability: effect.ability, roll, blessDie });
 
   if (effect.kind === 'burst') {
     if (!attack) return { line: `${header} — no attack to base damage on`, defySpent: false };
@@ -124,20 +216,22 @@ async function fireMove(params: {
     );
     const full = rollBossMoveDamage(damage);
     const amount = saved ? Math.floor(full / 2) : full;
-    if (amount > 0) {
-      await applyHeroDamage(
-        encounterId,
-        userId,
-        hero,
-        boss,
-        amount,
-        attackDamage.damageType,
-        move.name,
-      );
-    }
+    const after =
+      amount > 0
+        ? await applyHeroDamage({
+            encounterId,
+            sessionId,
+            userId,
+            hero,
+            boss,
+            amount,
+            damageType: attackDamage.damageType,
+            moveName: move.name,
+          })
+        : '';
     const outcome = saved ? `saves, takes ${amount}` : `fails, takes ${amount}`;
     return {
-      line: `${header} — ${hero.participant.name} ${outcome} ${attackDamage.damageType}`,
+      line: `${header} — ${hero.participant.name} ${outcome} ${attackDamage.damageType} ${why}${after}`,
       defySpent: defyArmed,
     };
   }
@@ -165,21 +259,24 @@ async function fireMove(params: {
     }
   }
   return {
-    line: `${header} — ${hero.participant.name} ${saved ? 'resists' : 'is frightened'}`,
+    line: `${header} — ${hero.participant.name} ${saved ? 'resists' : 'is frightened'} ${why}`,
     defySpent: defyArmed,
   };
 }
 
-async function applyHeroDamage(
-  encounterId: string,
-  userId: string,
-  hero: Row,
-  boss: Row,
-  amount: number,
-  damageType: string,
-  moveName: string,
-): Promise<void> {
-  await CombatHPService.applyDamage(
+/** The damage, then the concentration save it asks for. Returns what the save adds to the line. */
+async function applyHeroDamage(hit: {
+  encounterId: string;
+  sessionId: string;
+  userId: string;
+  hero: Row;
+  boss: Row;
+  amount: number;
+  damageType: string;
+  moveName: string;
+}): Promise<string> {
+  const { encounterId, sessionId, userId, hero, boss, amount, damageType, moveName } = hit;
+  const result = await CombatHPService.applyDamage(
     hero.participant.id,
     encounterId,
     {
@@ -190,6 +287,15 @@ async function applyHeroDamage(
     },
     userId,
   );
+  const { checkTargetConcentrationAfterHit } = await import('./combat-attack-service.js');
+  const { lines } = await checkTargetConcentrationAfterHit({
+    target: hero.participant,
+    damageDealt: result.damageDealt ?? amount,
+    targetIsConscious: result.isConscious,
+    targetIsDead: result.isDead,
+    sessionId,
+  });
+  return lines.length ? `. ${lines.join(' ')}` : '';
 }
 
 /**
@@ -302,6 +408,7 @@ export async function runBossMoveWindow(params: {
   } else {
     const fired = await fireMove({
       encounterId,
+      sessionId: state.encounter.sessionId,
       userId,
       boss,
       hero,

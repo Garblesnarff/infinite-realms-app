@@ -1,5 +1,6 @@
 import React from 'react';
 
+import { outageMessage } from './outage-message';
 import { readSavedDmReply, waitForSavedDmReply } from './saved-dm-reply';
 import { toHeaderExcerpt } from './scene-blurb';
 import { ATTACK_WAIT_RESOLVING, TURN_WAIT_WORKING } from './turn-wait-copy';
@@ -102,6 +103,9 @@ export const DM_PROCESSING_ERROR_MESSAGE =
 /** #2160: the engine resolved the turn and only the DM's telling of it is missing. */
 export const UNTOLD_TURN_MESSAGE = "The result stands. The DM's story for it did not arrive.";
 export const UNTOLD_TURN_RETRY_MESSAGE = `${UNTOLD_TURN_MESSAGE} Retry asks for the story only.`;
+/** #2236: a Retry of a message that has an answer, or that a newer turn follows. */
+export const RETRY_REFUSED_MESSAGE =
+  'The story has moved on since this message. Write your next action. If you see no answer to it, reload the page.';
 // #350: a provider key/credit limit. Same words as the server's degraded text.
 export const DM_KEY_LIMIT_MESSAGE =
   'The Dungeon Master is unavailable right now. Your turn was not lost; try again in a few minutes.';
@@ -313,6 +317,8 @@ export const useMessageHandlerLogic = ({
   const [timedOutWithPendingEntry, setTimedOutWithPendingEntry] = React.useState(false);
   const retryInputRef = React.useRef<string | null>(null);
   const retryContextRef = React.useRef<MessageSendContext | undefined>(undefined);
+  /** #2236: the last Retry was refused, so nothing was sent. */
+  const retryRefusedRef = React.useRef(false);
   // #783: turn-failure beacon tracking. Records when the turn started and the
   // last SSE event type seen, so the beacon sent when the error chip shows can
   // be correlated with the server log.
@@ -675,6 +681,8 @@ export const useMessageHandlerLogic = ({
   // The actual message sending logic (extracted from handleSendMessage)
   /** The engine's lines and notices of a turn the DM did not tell, as rows of their own (#2160). */
   const saveUntoldTurnRows = async (turn: UntoldTurn): Promise<void> => {
+    const { tellsThroughRowId } = turn;
+    const ofTheTurn = tellsThroughRowId ? { tellsThroughRowId } : {};
     try {
       const lines = untoldTurnLines(turn).join('\n\n');
       if (lines && !turn.linesSaved) {
@@ -687,6 +695,7 @@ export const useMessageHandlerLogic = ({
           context: {
             intent: 'combat_pending_intent',
             ...(cards.length ? { engineCards: cards } : {}),
+            ...ofTheTurn,
           },
         });
         await sendMessage(row);
@@ -704,6 +713,7 @@ export const useMessageHandlerLogic = ({
           context: {
             intent: 'combat_pending_intent',
             ...(notice.cards ? { engineCards: notice.cards } : {}),
+            ...ofTheTurn,
           },
         });
       }
@@ -953,6 +963,21 @@ export const useMessageHandlerLogic = ({
           logger.debug(
             `[MessageHandler] resume skipped: saved message ${savedMessage.id} is no longer the newest`,
           );
+          // The recovery after a reload resumes by itself (no `retryInput`): nobody pressed Retry.
+          const pressedRetry =
+            answeredRollIndex >= 0 ||
+            (providedContext?.intent === 'resume_unanswered' &&
+              providedContext.retryInput !== undefined);
+          if (pressedRetry) {
+            retryRefusedRef.current = true;
+            toast({
+              title: 'Not sent again',
+              description: RETRY_REFUSED_MESSAGE,
+              // The default place covers the composer on a phone.
+              position: 'top-center',
+              duration: 10_000,
+            });
+          }
           setComposerBlocked(false);
           return;
         }
@@ -971,6 +996,8 @@ export const useMessageHandlerLogic = ({
           : retoldTurn
             ? { text: sentInput, sender: 'system', context: providedContext }
             : {
+                // The turn's story can name this row as the last one it tells (#2234).
+                id: crypto.randomUUID(),
                 text: playerInput,
                 sender: 'player',
                 characterName: character?.name,
@@ -983,7 +1010,13 @@ export const useMessageHandlerLogic = ({
       ) as ChatMessage;
       // The player said nothing at a fight's end: no player row, no turn counted (#2133).
       if (!resumingSavedMessage && !isCombatEndTurn && !retoldTurn) {
-        await rejectWhenAborted(sendMessage(playerMessage), turnSignal); // This adds to UI and saves to dialogue_history
+        // This adds to UI and saves to dialogue_history
+        const saved: ChatMessage | undefined = await rejectWhenAborted(
+          sendMessage(playerMessage),
+          turnSignal,
+        );
+        // An engine row with a lower number belongs to an earlier turn (#2234).
+        if (saved?.sequenceNumber) playerMessage.sequenceNumber = saved.sequenceNumber;
         playerMessagePersisted = true;
         // #354: the server accepted the turn — drop the pending-input snapshot
         // now, not when the DM turn completes. A reload from here on must not
@@ -1035,6 +1068,9 @@ export const useMessageHandlerLogic = ({
               context: {
                 intent: 'combat_pending_intent',
                 ...(notice.cards ? { engineCards: notice.cards } : {}),
+                ...(notice.tellsThroughRowId
+                  ? { tellsThroughRowId: notice.tellsThroughRowId }
+                  : {}),
               },
             };
             // A reply that waits on a roll saves its engine lines here instead (#2386).
@@ -1328,7 +1364,9 @@ export const useMessageHandlerLogic = ({
         (aiResponseMessage.localNotice
           ? [{ text: aiResponseMessage.localNotice, persist: true }]
           : []);
-      for (const notice of localNotices) showEngineNotice(notice);
+      // They stand with this turn's story, above it (#2234).
+      const tellsThroughRowId = aiResponseMessage.noticesTellThroughRowId;
+      for (const notice of localNotices) showEngineNotice({ ...notice, tellsThroughRowId });
 
       // #2178: a typed End turn asks the DM nothing. When a creature's turn then ended the fight,
       // the end is told by the same turn the action bar sends (#2133), queued behind this one.
@@ -1575,7 +1613,7 @@ export const useMessageHandlerLogic = ({
         const untoldMessage = sessionExpired
           ? `${UNTOLD_TURN_MESSAGE} ${SESSION_EXPIRED_MESSAGE}`
           : keyLimitOutage
-            ? `${UNTOLD_TURN_MESSAGE} ${DM_KEY_LIMIT_MESSAGE}`
+            ? `${UNTOLD_TURN_MESSAGE} ${outageMessage(error) ?? DM_KEY_LIMIT_MESSAGE}`
             : quotaExceeded
               ? `${UNTOLD_TURN_MESSAGE} ${quotaExceededMessage(error.resetAt)}`
               : UNTOLD_TURN_RETRY_MESSAGE;
@@ -1598,7 +1636,7 @@ export const useMessageHandlerLogic = ({
       const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
       const combatIntentFailure = error instanceof CombatIntentRefusedError && !error.isRepairable;
       const recoveryMessage = keyLimitOutage
-        ? DM_KEY_LIMIT_MESSAGE
+        ? (outageMessage(error) ?? DM_KEY_LIMIT_MESSAGE)
         : quotaExceeded
           ? quotaExceededMessage(error.resetAt)
           : combatIntentFailure
@@ -1663,7 +1701,7 @@ export const useMessageHandlerLogic = ({
           : sessionExpired
             ? SESSION_EXPIRED_MESSAGE
             : keyLimitOutage
-              ? DM_KEY_LIMIT_MESSAGE
+              ? (outageMessage(error) ?? DM_KEY_LIMIT_MESSAGE)
               : quotaExceeded
                 ? recoveryMessage
                 : combatIntentFailure
@@ -1712,7 +1750,7 @@ export const useMessageHandlerLogic = ({
         description: sessionExpired
           ? SESSION_EXPIRED_MESSAGE
           : keyLimitOutage
-            ? DM_KEY_LIMIT_MESSAGE
+            ? (outageMessage(error) ?? DM_KEY_LIMIT_MESSAGE)
             : quotaExceeded || combatIntentFailure
               ? recoveryMessage
               : 'Something went wrong while processing your turn. Please try again.',
@@ -1802,7 +1840,10 @@ export const useMessageHandlerLogic = ({
           : retryContextRef.current;
       retryContextRef.current = retryContext;
       setSendError(null);
+      retryRefusedRef.current = false;
       await handleSendMessage(retryInput, retryContext);
+      // Nothing was sent, so the words in the composer stay there.
+      if (retryRefusedRef.current) return editedInput.trim() !== '';
     },
     [handleSendMessage],
   );

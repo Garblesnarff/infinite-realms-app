@@ -30,6 +30,8 @@ export interface LocalNotice {
   cards?: EngineResultCard[];
   /** The turn's own engine blocks, when `text` is their lines (#144). Never saved. */
   engineBlocks?: CombatEngineBlock[];
+  /** The last row of the turn that the notice belongs to, as on its story (#2234). */
+  tellsThroughRowId?: string;
 }
 
 /**

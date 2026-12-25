@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { handleDmActionsAndTransitions } from '../dm-actions-handler';
 
@@ -12,6 +12,11 @@ import {
 } from '@/services/combat/combat-action-executor';
 import { setCombatEntryConfirmationHost } from '@/services/combat/combat-entry-confirmation-bridge';
 import { repairRefusedCombatAction } from '@/services/combat/combat-repair';
+import { beginSheetCast, resetSheetCastProgress } from '@/services/combat/sheet-cast-progress';
+import {
+  setSpellTargetSaveHost,
+  settlePendingSpellTargetSave,
+} from '@/services/combat/spell-target-save-bridge';
 import { userDataApi } from '@/services/user-data-api';
 
 /**
@@ -191,6 +196,19 @@ describe('the sheet-Cast Burning Hands at level 1 (#2304)', () => {
       },
     });
     vi.mocked(repairRefusedCombatAction).mockResolvedValue(null as any);
+  });
+
+  it('gives the tab the row of a killing cast from the answer, with the socket down (#2234)', async () => {
+    const engineRows = [{ id: 'kill-row', sequence: 9, sessionId: 'session-m7' }];
+    vi.mocked(userDataApi.resolveAoECast).mockResolvedValue(
+      jsonResponse(200, { ...RESOLVED, result: { ...RESOLVED.result, engineRows } }),
+    );
+    const seen: unknown[] = [];
+    const listen = (event: Event) => seen.push(...(event as CustomEvent<unknown[]>).detail);
+    window.addEventListener('session-engine-rows', listen);
+    await invoke();
+    window.removeEventListener('session-engine-rows', listen);
+    expect(seen).toEqual(engineRows);
   });
 
   it('is cast by the engine once and printed as one line: DEX save, fire damage', async () => {
@@ -619,4 +637,66 @@ it('#1009 a declined target spends no action and submits no cast', async () => {
   expect(executeAuthoritativeCombatIntent).not.toHaveBeenCalled();
   expect(outcome.localNotice).toContain('Cast cancelled');
   expect(outcome.responseText).toBe('');
+
+  describe('an area that asks first (#2271)', () => {
+    const PREVIEW = {
+      autoConfirm: false,
+      preview: {
+        actorId: APPRENTICE_ID,
+        geometry: { origin: { x: 3, y: 4 } },
+        targets: [
+          { id: GOLDWHISK_ID, name: 'Headmaster Goldwhisk', isFoe: true },
+          { id: APPRENTICE_ID, name: 'The Apprentice', isFoe: false },
+        ],
+      },
+    };
+    const castFireball = (answer: 'continue' | 'cancel') => {
+      const shown = vi.fn();
+      setSpellTargetSaveHost({
+        present: (spec) => {
+          shown(spec.area);
+          queueMicrotask(() => settlePendingSpellTargetSave(answer));
+          return () => {};
+        },
+      });
+      beginSheetCast('Fireball');
+      vi.mocked(userDataApi.resolveAoECast).mockImplementation(async (_session, body) =>
+        jsonResponse(200, body.phase === 'propose' ? PREVIEW : RESOLVED),
+      );
+      const outcome = invoke({
+        playerMessage: buildSpellCastMessage({ name: 'Fireball', id: 'fireball', level: 3 }),
+        result: {
+          text: DM_PROSE,
+          combat_actions: [{ ...DM_AOE_ACTION, spell_id: 'fireball', slot_level: 3 }],
+        },
+      });
+      return { shown, outcome };
+    };
+    const phases = () =>
+      vi.mocked(userDataApi.resolveAoECast).mock.calls.map(([, body]) => body.phase);
+    afterEach(() => {
+      setSpellTargetSaveHost(null);
+      resetSheetCastProgress();
+    });
+
+    it("the sheet's cast goes on after a yes", async () => {
+      const { shown, outcome } = castFireball('continue');
+      expect(playerEngineLines(await outcome).join(' ')).toContain('DEX save 11 vs DC 13');
+      expect(shown).toHaveBeenCalledWith({
+        origin: { x: 3, y: 4 },
+        foes: ['Headmaster Goldwhisk'],
+        others: ['you'],
+      });
+      expect(phases()).toEqual(['propose', 'resolve']);
+    });
+
+    it('a no withdraws the cast: nothing is posted, and the DM tells nothing', async () => {
+      const { outcome } = castFireball('cancel');
+      const { responseText } = await outcome;
+      expect(responseText).toMatch(/cancel/i);
+      expect(responseText).not.toContain('acidic');
+      expect(phases()).toEqual(['propose']);
+      expect(AIService.chatWithDM).not.toHaveBeenCalled();
+    });
+  });
 });

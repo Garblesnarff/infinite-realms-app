@@ -40,6 +40,7 @@ import {
 } from '../../../../../../db/schema/index';
 import { fighterFeatureChipIntentBody } from '../../../../../../shared/test-fixtures/fighter-feature-intent';
 import {
+  betweenFights,
   closeRealDb,
   describeWithDb,
   hasRealDb,
@@ -548,7 +549,9 @@ describeWithDb('Second Wind from the generated seed row (#975, Hark T3-001)', ()
       () => import('../../../../services/combat/fighter-features-service.js'),
     );
     expect((await fighterFeatureUses(premade.characterId)).secondWind).toBe(0);
-    await RestService.takeShortRest(premade.characterId, userId, 0);
+    await betweenFights(premade.characterId, () =>
+      RestService.takeShortRest(premade.characterId, userId, 0),
+    );
     expect((await fighterFeatureUses(premade.characterId)).secondWind).toBe(1);
   });
 });

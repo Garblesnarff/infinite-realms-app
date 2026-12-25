@@ -159,7 +159,7 @@ export function buildSpellCastContext(spell: Pick<SpellVM, 'id' | 'level'>): {
 } {
   return {
     intent: 'spell_cast',
-    spellId: spell.id,
+    spellId: canonicalSpellId(spell.id),
     spellLevel: spell.level,
   };
 }
@@ -168,6 +168,7 @@ export function buildSpellCastContext(spell: Pick<SpellVM, 'id' | 'level'>): {
  * The sheet's Cast message. Its tag's `spell_level` is the slot the cast spends, which the
  * dm-actions-handler carries into the engine action (#1058): with the sheet's slots, the lowest
  * remaining slot at or above the spell's level (#1227, the rule every player cast shares).
+ * The id is the catalog's when the catalog has the spell, not the name that the character stores.
  */
 export function buildSpellCastMessage(
   spell: Pick<SpellVM, 'name' | 'id' | 'level'>,
@@ -181,5 +182,5 @@ export function buildSpellCastMessage(
       : spell.level;
   const level =
     slotLevel === 0 ? 'cantrip' : slotLevel == null ? 'unknown level' : `level ${slotLevel}`;
-  return `I cast ${spell.name} [spell_id=${spell.id}, spell_level=${level}].`;
+  return `I cast ${spell.name} [spell_id=${canonicalSpellId(spell.id)}, spell_level=${level}].`;
 }

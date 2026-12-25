@@ -111,7 +111,7 @@ export async function askTargetSave(
   if (sheetCastCancelled()) return 'cancel';
   movePhase('save', { targetName: spec.targetLabel });
   const answer = await requestSpellTargetSave(spec);
-  if (answer === 'continue') movePhase('dm', { savePassed: true });
+  if (answer !== 'cancel') movePhase('dm', { savePassed: true });
   return answer;
 }
 

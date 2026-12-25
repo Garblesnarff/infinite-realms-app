@@ -900,6 +900,7 @@ describe('the spell-attack option runs the declare pipeline, never DM text (#258
           spell_id: 'sacred-flame',
           slot_level: null,
           movement_feet: 0,
+          action_id: expect.any(String),
         },
         undefined,
         undefined,

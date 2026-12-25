@@ -29,7 +29,7 @@ describe('HeroNameField placeholder contrast (#1974)', () => {
       />,
     );
     const input = screen.getByRole('textbox', { name: 'Name your hero' });
-    expect(input).toHaveAttribute('placeholder', 'Leave empty to keep "Bram"');
+    expect(input).toHaveAttribute('placeholder', 'Type a new name');
     expect(input.className).toContain(`placeholder:text-[${HERO_NAME_FIELD_COLORS.placeholder}]`);
     expect(input).toHaveStyle({
       backgroundColor: HERO_NAME_FIELD_COLORS.background,
