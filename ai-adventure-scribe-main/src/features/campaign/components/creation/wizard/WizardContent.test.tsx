@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -70,6 +70,9 @@ vi.mock('@/contexts/CampaignContext', async (importOriginal) => {
   };
 });
 
+const { signedIn } = vi.hoisted(() => ({ signedIn: { user: { id: 'user-1' } } }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => signedIn }));
+
 describe('WizardContent', () => {
   let WizardContent: React.ComponentType<Record<string, never>>; // To hold the dynamically imported component
 
@@ -83,6 +86,29 @@ describe('WizardContent', () => {
     // Dynamically import WizardContent AFTER constants is mocked
     const module = await import('./WizardContent');
     WizardContent = module.default;
+  });
+
+  it('offers a draft only to the person who typed it (#2313)', () => {
+    vi.useFakeTimers();
+    try {
+      window.localStorage.clear();
+      const first = renderWizardContent();
+      act(() => void vi.advanceTimersByTime(1_000));
+      first.unmount();
+
+      signedIn.user = { id: 'user-2' };
+      const second = renderWizardContent();
+      expect(screen.queryByRole('button', { name: 'Restore draft' })).toBeNull();
+      second.unmount();
+
+      signedIn.user = { id: 'user-1' };
+      renderWizardContent();
+      expect(screen.getByRole('button', { name: 'Restore draft' })).toBeInTheDocument();
+    } finally {
+      signedIn.user = { id: 'user-1' };
+      window.localStorage.clear();
+      vi.useRealTimers();
+    }
   });
 
   // Setup function - defined inside describe or passed WizardContent

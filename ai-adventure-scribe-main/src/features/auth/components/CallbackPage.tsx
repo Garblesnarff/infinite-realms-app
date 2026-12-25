@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 
 import { finishSignIn } from './finish-sign-in';
 import { safeReturnTo } from './safe-return-to';
+import { SIGN_IN_PATH, type SignInErrorCode } from '../../../../shared/auth/sign-in-errors';
 
 import { fetchWithTimeout } from '@/infrastructure/api/fetch-with-timeout';
 import logger from '@/lib/logger';
@@ -20,7 +21,6 @@ import logger from '@/lib/logger';
  *  page on "Completing sign-in…" forever (#565). */
 const AUTH_EXCHANGE_TIMEOUT_MS = 15_000;
 const RATE_LIMIT_MESSAGE = 'Too many sign-ins at once. Wait a minute, then try again.';
-const MISSING_TOKEN_MESSAGE = 'We could not complete your sign-in. Please try again.';
 
 /** Our exchange limiter answers 429 with `{ error: { code: 'RATE_LIMIT_EXCEEDED' } }`
  *  (`server-bun/src/middleware/rate-limit.ts`). A provider `too_many_requests` never
@@ -42,11 +42,19 @@ export default function CallbackPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    const callbackParams = new URLSearchParams(window.location.search);
+    const returnTo = safeReturnTo(callbackParams.get('returnTo'));
+    // #2313: a sign-in that fails here ends where all others do. `replace` takes the spent code out
+    // of the history, so Back does not send it again.
+    const endOnSignInPage = (code: SignInErrorCode): void => {
+      const params = new URLSearchParams({ error: code });
+      if (returnTo) params.set('returnTo', returnTo);
+      navigate(`${SIGN_IN_PATH}?${params.toString()}`, { replace: true });
+    };
+
     const handleCallback = async () => {
       try {
-        const callbackParams = new URLSearchParams(window.location.search);
         const exchangeCode = callbackParams.get('code');
-        const returnTo = safeReturnTo(callbackParams.get('returnTo'));
         let accessToken: string | null = null;
         let refreshToken: string | null = null;
 
@@ -67,7 +75,10 @@ export default function CallbackPage() {
               setError(RATE_LIMIT_MESSAGE);
               return;
             }
-            throw new Error(`Token exchange failed (${response.status})`);
+            logger.error('Token exchange failed', { status: response.status });
+            // 401 is the answer for a code that is too old or was used before.
+            endOnSignInPage(response.status === 401 ? 'sign_in_expired' : 'auth_failed');
+            return;
           }
 
           const tokens = await response.json();
@@ -83,8 +94,7 @@ export default function CallbackPage() {
 
         if (!accessToken) {
           logger.error('No auth token received from callback');
-          setError(MISSING_TOKEN_MESSAGE);
-          setTimeout(() => navigate('/'), 3000);
+          endOnSignInPage('sign_in_not_finished');
           return;
         }
 
@@ -113,8 +123,7 @@ export default function CallbackPage() {
         if (signedInEmail) toast.success(`Signed in as ${signedInEmail}`);
       } catch (err) {
         logger.error('Error processing callback:', err);
-        setError('An error occurred during authentication');
-        setTimeout(() => navigate('/'), 3000);
+        endOnSignInPage('auth_failed');
       }
     };
 
@@ -128,17 +137,13 @@ export default function CallbackPage() {
           <>
             <h1 className="text-2xl font-bold text-destructive mb-4">Authentication Error</h1>
             <p className="text-muted-foreground">{error}</p>
-            {error === RATE_LIMIT_MESSAGE ? (
-              <button
-                type="button"
-                className="mt-4 inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
-                onClick={() => navigate('/')}
-              >
-                Try again
-              </button>
-            ) : (
-              <p className="text-sm text-muted-foreground mt-4">Redirecting...</p>
-            )}
+            <button
+              type="button"
+              className="mt-4 inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+              onClick={() => navigate('/')}
+            >
+              Try again
+            </button>
           </>
         ) : (
           <>

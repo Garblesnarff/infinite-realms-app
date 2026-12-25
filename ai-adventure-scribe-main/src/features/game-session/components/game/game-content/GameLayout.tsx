@@ -203,7 +203,7 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
         )}
 
         <div
-          className="w-full h-[calc(100dvh-var(--top-offset,0px))] mobile-bottom-safe overflow-hidden relative flex flex-col"
+          className="w-full h-[calc(100dvh-var(--top-offset,0px)-var(--notice-height,0px))] mobile-bottom-safe overflow-hidden relative flex flex-col"
           style={{ zIndex: Z_INDEX.DROPDOWN }}
         >
           {!isFallen && (
