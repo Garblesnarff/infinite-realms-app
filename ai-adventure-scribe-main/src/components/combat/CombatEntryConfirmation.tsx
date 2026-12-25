@@ -107,8 +107,9 @@ export const CombatEntryConfirmation: React.FC<CombatEntryConfirmationProps> = (
   useEffect(() => {
     if (!confirmation) return;
     const onKeyDown = (event: KeyboardEvent): void => {
-      // A die in the air has answered the card.
-      if (event.defaultPrevented || confirmation.rolling) return;
+      // A die in the air has answered the card. A held key that closed the number entry says no
+      // more than that.
+      if (event.defaultPrevented || event.repeat || confirmation.rolling) return;
       if (event.key === 'Escape') confirmation.decline();
     };
     document.addEventListener('keydown', onKeyDown);

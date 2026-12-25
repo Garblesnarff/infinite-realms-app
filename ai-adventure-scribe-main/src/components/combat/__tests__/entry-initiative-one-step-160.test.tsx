@@ -5,6 +5,7 @@
  * the dice animation (a button that lands it) and the server calls.
  */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CombatEntryConfirmation } from '../CombatEntryConfirmation';
@@ -136,6 +137,32 @@ describe('one step into a fight (#160)', () => {
       expect(userDataApi.declinePendingCombatEntry).not.toHaveBeenCalled();
     },
   );
+
+  it.each([
+    ['one press of Escape', 0],
+    ['a held Escape', 5],
+  ])('opens the number box with the focus in it, and %s only goes back', async (_name, repeats) => {
+    const user = userEvent.setup();
+    render(<Table />);
+    void deliver(next());
+    await user.click(await screen.findByRole('button', { name: /Enter my own roll/ }));
+    expect(screen.getByRole('spinbutton')).toHaveFocus();
+
+    // Each event goes to the element with the focus, as in a browser. user-event does not mark the
+    // repeats of a held key.
+    for (let press = 0; press <= repeats; press += 1) {
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape', repeat: press > 0 });
+    }
+
+    expect(screen.queryByRole('spinbutton')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Roll initiative' })).toBeInTheDocument();
+    expect(hasPendingCombatEntryConfirmation()).toBe(true);
+    expect(userDataApi.declinePendingCombatEntry).not.toHaveBeenCalled();
+
+    // A new press is the card's no again.
+    await user.keyboard('{Escape}');
+    expect(hasPendingCombatEntryConfirmation()).toBe(false);
+  });
 
   it('offers a die in the air to no other dice host ("Show target numbers" makes a new one)', async () => {
     const before = { present: secondDialog };
