@@ -26,8 +26,10 @@ import { isFinishedOneShotSession } from '../../../../shared/one-shot-completion
 
 import type { TrackerPhaseState } from '../dm/story-tracker.js';
 
-/** How many player and DM lines of the old session the opening request can get. */
+/** How many player and DM lines of the old session the opening request gets. */
 const LAST_LINES = 12;
+/** With a recap, which can miss the end of the session, as the scene text can. */
+const LAST_LINES_WITH_RECAP = 6;
 
 /** What a session holds before anything happened in it. */
 const NO_SCENE = new Set(['', 'The adventure begins...', 'Continuing your adventure...']);
@@ -156,7 +158,7 @@ export interface StoryToContinue {
   scene: string | null;
   /** The "Previously on" text of the chronicle, when the last session has one. */
   recap: string | null;
-  /** The last player and DM lines, oldest first; empty when there is a recap. */
+  /** The last player and DM lines, oldest first; fewer when there is a recap. */
   lines: Array<{ speaker: 'player' | 'dm'; text: string }>;
 }
 
@@ -180,14 +182,12 @@ export async function storyToContinue(
     .orderBy(desc(sessionChronicles.createdAt))
     .limit(1);
   const recap = chronicle?.recap?.trim() || null;
-  const rows = recap
-    ? []
-    : await db
-        .select({ speaker: dialogueHistory.speakerType, text: dialogueHistory.message })
-        .from(dialogueHistory)
-        .where(and(eq(dialogueHistory.sessionId, old.id), toldLine))
-        .orderBy(...NEWEST_FIRST)
-        .limit(LAST_LINES);
+  const rows = await db
+    .select({ speaker: dialogueHistory.speakerType, text: dialogueHistory.message })
+    .from(dialogueHistory)
+    .where(and(eq(dialogueHistory.sessionId, old.id), toldLine))
+    .orderBy(...NEWEST_FIRST)
+    .limit(recap ? LAST_LINES_WITH_RECAP : LAST_LINES);
   return {
     scene: sceneOf(old),
     recap,

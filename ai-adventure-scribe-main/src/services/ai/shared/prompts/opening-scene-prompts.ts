@@ -16,11 +16,13 @@ campaign again, and do not go back to its first location. Start where the last
 session stopped: the same place, the same people, the same open question.`,
     scene && `<last_scene>\n${scene}\n</last_scene>`,
     lastLines &&
-      `<last_lines_of_the_last_session>\n${lastLines}\n</last_lines_of_the_last_session>`,
+      `<last_lines_of_the_last_session>\n${lastLines}\n</last_lines_of_the_last_session>
+These lines are the newest: they win over any recap and over the scene text.`,
     `Remind the player in one or two sentences where the hero is and what just
 happened. Do not repeat the last lines word for word. Then go on from that
 moment. What happened stays true: the dead stay dead, and promises, wounds and
-found things stay. If the hero was alone, nobody has to speak; this goes before
+found things stay. No roll and no result of a roll in this first page, unless
+the last lines wait for one. If the hero was alone, nobody has to speak; this goes before
 the NPC rules on this page. Write vividly: sensory detail, and a distinct voice
 for each NPC.`,
   ]

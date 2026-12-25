@@ -39,7 +39,7 @@ export type NarrationSegment = {
 export interface ContinuedStory {
   /** The short text of the last scene. */
   scene?: string;
-  /** The last player and DM lines, when there is no recap. */
+  /** The last player and DM lines. */
   lastLines?: string;
 }
 

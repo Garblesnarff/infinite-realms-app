@@ -246,7 +246,7 @@ describeWithDb('#2336 the next session goes on with the story', () => {
     ).toBe(404);
   });
 
-  it('a recap takes the place of the lines; engine lines and the old recap are never lines', async () => {
+  it('with a recap the last 6 lines, else 12; engine lines and the old recap are never lines', async () => {
     const campaignId = await newCampaign();
     const heroId = await newHero(campaignId);
     const first = await played(campaignId, heroId);

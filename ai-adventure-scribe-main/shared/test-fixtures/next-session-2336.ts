@@ -18,4 +18,9 @@ export const TOLD = Array.from({ length: 8 }, (_, step) => [
 export const STORY_BEFORE_NO_RECAP = { scene: LAST_SCENE, recap: null, lines: TOLD.slice(-12) };
 
 export const RECAP = 'Captain Hale fell at the well, and Mara swore to bring the ledger by dawn.';
-export const STORY_BEFORE_WITH_RECAP = { scene: LAST_SCENE, recap: RECAP, lines: [] };
+/** With a recap: the last 6 lines. */
+export const STORY_BEFORE_WITH_RECAP = {
+  scene: LAST_SCENE,
+  recap: RECAP,
+  lines: TOLD.slice(-6),
+};

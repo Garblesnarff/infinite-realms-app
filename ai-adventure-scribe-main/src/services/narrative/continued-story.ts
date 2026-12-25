@@ -9,8 +9,9 @@ import { formatConversationHistoryMessage } from '@/services/ai/shared/conversat
 import { selectRecentMessagesWithinTokenBudget } from '@/services/ai/shared/token-budget';
 import { userDataApi, type StoryBefore } from '@/services/user-data-api';
 
-/** All the last lines together, about 8,000 letters. */
+/** All the last lines together: about 8,000 letters, and 4,000 beside a recap. */
 const LAST_LINES_TOKENS = 2_000;
+const LAST_LINES_TOKENS_WITH_RECAP = 1_000;
 /** One line. A longer one keeps its end, because the story stopped there. */
 const LINE_LETTERS = 1_500;
 
@@ -43,7 +44,7 @@ export async function fetchContinuedStory(
     const lines = selectRecentMessagesWithinTokenBudget(
       before.lines,
       renderLine,
-      LAST_LINES_TOKENS,
+      before.recap ? LAST_LINES_TOKENS_WITH_RECAP : LAST_LINES_TOKENS,
     );
     return {
       story: {

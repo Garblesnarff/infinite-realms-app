@@ -103,6 +103,8 @@ describe('#2336 the opening request', () => {
     expect(net.asked).toEqual([]);
   });
 
+  const linesIn = (prompt: string): string | undefined =>
+    /<last_lines_of_the_last_session>\n([^]*?)\n<\/last_lines/.exec(prompt)?.[1];
   /** What a later session has in place of the campaign's own opening. */
   const expectNextSession = (prompt: string): void => {
     expect(prompt).not.toMatch(SAME_WAY);
@@ -111,6 +113,9 @@ describe('#2336 the opening request', () => {
     expect(prompt).not.toContain('Begin the adventure.');
     expect(prompt).toContain('<title>NEXT SESSION - THE STORY GOES ON</title>');
     expect(prompt).toContain('do not go back to its first location');
+    expect(prompt).toMatch(
+      /No roll and no result of a roll in this first page, unless\nthe last lines wait/,
+    );
     expect(prompt).toContain('Continue the adventure from the end of the last session.');
   };
 
@@ -122,7 +127,7 @@ describe('#2336 the opening request', () => {
     ]);
     expectNextSession(prompt);
     expect(prompt).toContain(`<last_scene>\n${LAST_SCENE}\n</last_scene>`);
-    const lines = /<last_lines_of_the_last_session>\n([^]*?)\n<\/last_lines/.exec(prompt)?.[1];
+    const lines = linesIn(prompt);
     expect(lines?.split('\n\n')).toEqual(
       STORY_BEFORE_NO_RECAP.lines.map(
         ({ speaker, text }) => `${speaker === 'player' ? 'Player' : 'DM'}: ${text}`,
@@ -136,29 +141,39 @@ describe('#2336 the opening request', () => {
     expect(added).toBeLessThan(40);
   });
 
-  it('the next session with a recap: the recap and the last scene, and no lines', async () => {
+  it('the next session with a recap: the recap, the last scene, then the last 6 lines', async () => {
     net.before = STORY_BEFORE_WITH_RECAP;
     const prompt = await openingOf({ session_number: 2 });
     expectNextSession(prompt);
     expect(prompt).toContain(`<previous_session_recap>\n${RECAP}`);
     expect(prompt).toContain(LAST_SCENE);
-    expect(prompt).not.toContain('<last_lines_of_the_last_session>');
+    expect(prompt.indexOf('</last_lines_of')).toBeGreaterThan(prompt.indexOf(RECAP));
+    const lines = linesIn(prompt)?.split('\n\n');
+    expect(lines).toHaveLength(6);
+    expect(lines?.at(-1)).toBe(`DM: ${STORY_BEFORE_WITH_RECAP.lines.at(-1)?.text}`);
+    expect(prompt).toContain('they win over any recap and over the scene text.');
   });
 
-  it('long lines are cut: the newest stay, and a line keeps its end', async () => {
-    const long = (n: number): string => `start-${n} ${'x'.repeat(6_000)} end-${n}`;
-    net.before = {
-      scene: LAST_SCENE,
-      recap: null,
-      lines: Array.from({ length: 12 }, (_, n) => ({ speaker: 'dm', text: long(n) })),
-    };
-    const prompt = await openingOf({ session_number: 2 });
-    const lines = /<last_lines_of_the_last_session>\n([^]*?)\n<\/last_lines/.exec(prompt)?.[1];
-    expect(lines?.length).toBeLessThan(8_100);
-    expect(lines).toContain('end-11');
-    expect(lines).not.toContain('start-11');
-    expect(lines).not.toContain('end-0');
-  });
+  it.each([
+    [null, 12, 8_100],
+    [RECAP, 6, 4_100],
+  ])(
+    'long lines are cut (recap: %s): the newest stay, with their end',
+    async (recap, count, most) => {
+      const long = (n: number): string => `start-${n} ${'x'.repeat(6_000)} end-${n}`;
+      net.before = {
+        scene: LAST_SCENE,
+        recap,
+        lines: Array.from({ length: count }, (_, n) => ({ speaker: 'dm', text: long(n) })),
+      };
+      const prompt = await openingOf({ session_number: 2 });
+      const lines = linesIn(prompt);
+      expect(lines?.length).toBeLessThan(most);
+      expect(lines).toContain(`end-${count - 1}`);
+      expect(lines).not.toContain(`start-${count - 1}`);
+      expect(lines).not.toContain('end-0');
+    },
+  );
 
   it('a later number that the server calls a start from the beginning opens the campaign', async () => {
     const prompt = await openingOf({ session_number: 2 });
