@@ -786,6 +786,10 @@ export class CombatEncounterService {
               participant.characterId ?? participant.npcId ?? participant.name,
             ) ?? participant.maxHp,
           maxHp: participant.maxHp,
+          // Temporary hit points last until a long rest, so they come into the fight (#2261).
+          tempHp:
+            characterRows.find((row) => row.character.id === participant.characterId)?.stats
+              ?.temporaryHitPoints ?? 0,
         })),
       );
       // Ensure participants are sorted by turnOrder to match getCombatState behavior

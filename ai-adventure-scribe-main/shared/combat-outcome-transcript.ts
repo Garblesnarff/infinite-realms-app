@@ -150,6 +150,8 @@ export interface CombatEngineResult {
   hpMaximum?: number;
   /** A melee blow within 5 ft on an unconscious target: an automatic critical hit (#2518). */
   autoCritOnDowned?: boolean;
+  /** What a class feature did on this hit or save (#2261). */
+  featureLine?: string;
   /** Why a non-natural-20 hit is critical: the target's condition (#2640). */
   autoCritReason?: 'unconscious' | 'paralyzed';
   /** The feature that made a hit critical on a die below 20 (#2261). */
@@ -358,6 +360,7 @@ export function formatCombatEngineParts(
   } else if (state) {
     line += ` ${target} is ${state}.`;
   }
+  if (result.featureLine) line += ` ${result.featureLine}`;
   const terminal = state === 'dead' || state === 'unconscious' ? state : null;
   // With HP on the card, the HP line already names the target, so the status line
   // under it does not name them again: "The Scholar · HP 0 of 7" then "Unconscious.",
@@ -369,6 +372,10 @@ export function formatCombatEngineParts(
     : state
       ? `${target} is ${state}.`
       : undefined;
+  const detail = [
+    ...(result.criticalBy ? [`Critical on ${result.d20}: ${result.criticalBy}`] : []),
+    ...(result.featureLine ? [result.featureLine] : []),
+  ].join('. ');
   const attackCard: EngineResultCard = {
     kind: 'attack',
     side,
@@ -397,7 +404,7 @@ export function formatCombatEngineParts(
       : {}),
     ...damageRollCardFields(result),
     effect: damageEffectText(result),
-    ...(result.criticalBy ? { detail: `Critical on ${result.d20}: ${result.criticalBy}` } : {}),
+    ...(detail ? { detail } : {}),
     ...(hp ? { hp } : {}),
     ...(status ? { status } : {}),
   };

@@ -105,6 +105,7 @@ import { markSpellThisTurn, readSpellsThisTurn } from './spell-turn-store.js';
 import { loadActiveTacticalMap } from './tactical-map-store.js';
 import { UNARMED_STRIKE } from './weapon-catalog.js';
 import { abilityModifier } from '../../../../shared/ability-modifier';
+import { POTENT_CANTRIP, hasPotentCantrip } from '../../../../shared/class-damage-features';
 import {
   greatWeaponFightingApplies,
   rerollGreatWeaponFace,
@@ -1550,6 +1551,7 @@ export class CombatAttackService {
           round: attackRound,
           ...(concentration ? { concentration } : {}),
           ...(transcriptLines.length ? { transcriptLines } : {}),
+          ...(hpResult.darkOnesBlessingLine ? { featureLine: hpResult.darkOnesBlessingLine } : {}),
         };
         await markResolvedBarbarianAttack();
         await markLightAttackAction();
@@ -2136,6 +2138,16 @@ export class CombatAttackService {
         slotLevel ?? undefined,
         casterProfile.level,
       );
+      // Lazy, as in prepareAttack: unit tests that mock the database never load it.
+      const cantripCasterId =
+        spell.level === 0 && spell.saveAbility ? casterData.participant.characterId : null;
+      const potentCantrip =
+        !!cantripCasterId &&
+        hasPotentCantrip(
+          await import('../character/subclass-level.js').then(({ subclassLevelOf }) =>
+            subclassLevelOf(cantripCasterId, 'Wizard', 'School of Evocation'),
+          ),
+        );
       const damageType = spell.damageType as DamageType | undefined;
       const effectiveSlotLevel = Math.max(spell.level, slotLevel || spell.level);
       const damageProfile = spellDamageProfile(spell.id, rawDamageDice, effectiveSlotLevel);
@@ -2430,6 +2442,9 @@ export class CombatAttackService {
               ...attackResult,
               ...(concentration ? { concentration } : {}),
               ...(transcriptLines.length ? { transcriptLines } : {}),
+              ...(hpResult.darkOnesBlessingLine
+                ? { featureLine: hpResult.darkOnesBlessingLine }
+                : {}),
             };
           } catch (error) {
             logger.error({ msg: 'Failed to apply Magic Missile damage to HP', error });
@@ -2608,6 +2623,9 @@ export class CombatAttackService {
                 ...attackResult,
                 ...(concentration ? { concentration } : {}),
                 ...(transcriptLines.length ? { transcriptLines } : {}),
+                ...(hpResult.darkOnesBlessingLine
+                  ? { featureLine: hpResult.darkOnesBlessingLine }
+                  : {}),
               };
             } catch (error) {
               logger.error({ msg: 'Failed to apply spell attack damage to HP', error });
@@ -2662,11 +2680,13 @@ export class CombatAttackService {
             saveBlessDie;
           const savedSuccessfully = saveRoll >= saveDC;
 
+          const halfOnSave = spell.saveSuccess === 'half' || potentCantrip;
+
           if (damageProfile && damageType) {
             const damageCalc = calculateDamage({
               ...damageProfile,
               // A save that leaves no damage leaves nothing to roll again, and no point to pay.
-              ...(savedSuccessfully && spell.saveSuccess !== 'half' ? {} : empowered),
+              ...(savedSuccessfully && !halfOnSave ? {} : empowered),
               damageType,
               isCritical: false, // Spells with saves don't crit
               resistances: defenses.resistances,
@@ -2676,7 +2696,7 @@ export class CombatAttackService {
 
             // Half damage on successful save
             const finalDamage = savedSuccessfully
-              ? spell.saveSuccess === 'half'
+              ? halfOnSave
                 ? Math.floor(damageCalc.finalDamage / 2)
                 : 0
               : damageCalc.finalDamage;
@@ -2767,10 +2787,17 @@ export class CombatAttackService {
               if (hpResult.relentlessEnduranceLine)
                 transcriptLines.push(hpResult.relentlessEnduranceLine);
               transcriptLines.push(...concentrationLines);
+              const featureLine = [
+                ...(potentCantrip && savedSuccessfully && finalDamage > 0
+                  ? [`Half damage on a save (${POTENT_CANTRIP}).`]
+                  : []),
+                ...(hpResult.darkOnesBlessingLine ? [hpResult.darkOnesBlessingLine] : []),
+              ].join(' ');
               return {
                 ...saveResult,
                 ...(concentration ? { concentration } : {}),
                 ...(transcriptLines.length ? { transcriptLines } : {}),
+                ...(featureLine ? { featureLine } : {}),
               };
             } catch (error) {
               logger.error({ msg: 'Failed to apply spell save damage to HP', error });
