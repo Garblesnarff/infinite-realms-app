@@ -1,7 +1,7 @@
 /* eslint-disable max-lines */
 /* eslint-disable import/order */
 import { randomBytes } from 'crypto';
-import { and, asc, eq, exists, or } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, or } from 'drizzle-orm';
 
 import { db } from '../../../db/client';
 import {
@@ -77,6 +77,8 @@ const IMAGE_TIMEOUT_MS = 120_000;
 
 // Row cap applied at the DB query level — keeps the query cheap even for very
 // long sessions; sampling/truncation below decides what actually makes the cut.
+// #2336: these are the newest rows. A longer story also gets its first
+// TRANSCRIPT_FIRST_N rows, so the recap knows how it began and how it stands.
 const TRANSCRIPT_ROW_LIMIT = 400;
 
 // Overall character budget for the sampled transcript fed into the prompt.
@@ -229,32 +231,10 @@ class ChronicleGenerator {
     // messages (issue #1681), bounded by TRANSCRIPT_ROW_LIMIT rows — the
     // budget-based selection in `sampleTranscript` decides what actually gets
     // used, so we don't need to fetch more than that cap.
-    const [sessionRows, transcriptRows] = await Promise.all([
+    const turns = (order: typeof asc | typeof desc, limit: number) =>
       db
         .select({
-          sessionNumber: gameSessions.sessionNumber,
-          currentSceneDescription: gameSessions.currentSceneDescription,
-          campaignName: campaigns.name,
-          characterName: characters.name,
-          characterRace: characters.race,
-          characterClass: characters.class,
-        })
-        .from(gameSessions)
-        .leftJoin(campaigns, eq(gameSessions.campaignId, campaigns.id))
-        .leftJoin(characters, eq(gameSessions.characterId, characters.id))
-        .where(
-          and(
-            eq(gameSessions.id, sessionId),
-            or(
-              eq(campaigns.userId, userId),
-              eq(characters.userId, userId),
-              eq(characters.ownerId, userId),
-            ),
-          ),
-        )
-        .limit(1),
-      db
-        .select({
+          id: dialogueHistory.id,
           message: dialogueHistory.message,
           speakerType: dialogueHistory.speakerType,
           createdAt: dialogueHistory.createdAt,
@@ -288,8 +268,33 @@ class ChronicleGenerator {
             ),
           ),
         )
-        .orderBy(asc(dialogueHistory.createdAt))
-        .limit(TRANSCRIPT_ROW_LIMIT),
+        .orderBy(order(dialogueHistory.createdAt), order(dialogueHistory.sequenceNumber))
+        .limit(limit);
+    const [sessionRows, newestRows] = await Promise.all([
+      db
+        .select({
+          sessionNumber: gameSessions.sessionNumber,
+          currentSceneDescription: gameSessions.currentSceneDescription,
+          campaignName: campaigns.name,
+          characterName: characters.name,
+          characterRace: characters.race,
+          characterClass: characters.class,
+        })
+        .from(gameSessions)
+        .leftJoin(campaigns, eq(gameSessions.campaignId, campaigns.id))
+        .leftJoin(characters, eq(gameSessions.characterId, characters.id))
+        .where(
+          and(
+            eq(gameSessions.id, sessionId),
+            or(
+              eq(campaigns.userId, userId),
+              eq(characters.userId, userId),
+              eq(characters.ownerId, userId),
+            ),
+          ),
+        )
+        .limit(1),
+      turns(desc, TRANSCRIPT_ROW_LIMIT),
     ]);
 
     const session = sessionRows[0];
@@ -299,7 +304,13 @@ class ChronicleGenerator {
       throw new NotFoundError('Session', sessionId);
     }
 
-    const keyMoments = sampleTranscript(transcriptRows);
+    const firstRows =
+      newestRows.length < TRANSCRIPT_ROW_LIMIT ? [] : await turns(asc, TRANSCRIPT_FIRST_N);
+    const newestIds = new Set(newestRows.map((row) => row.id));
+    const keyMoments = sampleTranscript([
+      ...firstRows.filter((row) => !newestIds.has(row.id)),
+      ...[...newestRows].reverse(),
+    ]);
 
     return {
       sessionNumber: session?.sessionNumber ?? null,
