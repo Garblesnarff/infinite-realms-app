@@ -5,7 +5,6 @@
  * one completion state.
  */
 import { act, render } from '@testing-library/react';
-import React from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { MessageHandler } from '../MessageHandler';
