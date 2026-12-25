@@ -83,11 +83,8 @@ export async function maybeStartConcentrationFromSpellCast(
     if (await hasActiveRage(combatant.encounterId, combatant.participantId)) return false;
   }
 
-  // The character must actually be able to cast the tagged spell. The #2718
-  // gate reads cast claims by name from the player's words, and its phrase
-  // parser cannot see a claim inside a [spell_id=...] tag, so a tag-only cast
-  // is never refused by the gate — the hook checks the spell itself against
-  // the same castable list the gate uses.
+  // The character must actually be able to cast the tagged spell. The #2718 gate reads the tag
+  // outside a fight only (#2291), so the hook checks the spell itself against the same list.
   if (allowedCasts?.character.id === characterId) {
     if (!allowedCasts.spells.some((name) => spellKey(name) === spellKey(spell.name))) return false;
   } else {

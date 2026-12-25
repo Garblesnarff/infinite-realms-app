@@ -122,7 +122,9 @@ class CharacterSpellService {
     spellId: string,
     isPrepared: boolean,
   ): Promise<void> {
-    await this.fetchWithAuth(`/v1/characters/${characterId}/spells/${spellId}/preparation`, {
+    // The id can be a stored name with a slash ("Blindness/Deafness").
+    const spell = encodeURIComponent(spellId);
+    await this.fetchWithAuth(`/v1/characters/${characterId}/spells/${spell}/preparation`, {
       method: 'PATCH',
       body: JSON.stringify({ is_prepared: isPrepared }),
     });
