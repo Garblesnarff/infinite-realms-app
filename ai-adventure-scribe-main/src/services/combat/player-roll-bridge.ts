@@ -345,8 +345,9 @@ function rollLabelOf(spec: PlayerRollSpec): string {
 function requestPlayerRoll(
   spec: PlayerRollSpec,
   timeoutMs: number | undefined,
+  rollHost: PlayerRollHost | null = host,
 ): Promise<PlayerRollOutcome> {
-  if (!host) {
+  if (!rollHost) {
     logger.warn(
       `[PlayerRoll] no dice host mounted; the engine will roll this ${rollLabelOf(spec)}`,
     );
@@ -408,7 +409,7 @@ function requestPlayerRoll(
     };
     // A new prompt supersedes any dismissed state from the previous one.
     dismissedDeathSave = false;
-    const hostHandle = presentTo(host!);
+    const hostHandle = presentTo(rollHost);
 
     if (settled) {
       // A synchronous host settlement happened before the real dismiss function was returned.
@@ -441,7 +442,27 @@ export function requestPlayerAttackRoll(spec: PlayerAttackRollSpec): Promise<Pla
 }
 
 /**
- * Asks for the player's initiative before `/enter` seats the encounter.
+ * #160: the entry card asks for the fight and the initiative die in one step. The die thrown there
+ * waits here until the entry flow asks for it, and the card stays up as its host until it lands.
+ */
+let entryDie: { landed: Promise<number | null>; close: () => void } | null = null;
+
+/** The player threw the die on the entry card. Returns the call that hands over its face. */
+export function throwEntryInitiative(close: () => void): (d20: number | null) => void {
+  let land: (d20: number | null) => void = () => {};
+  entryDie = { landed: new Promise((resolve) => (land = resolve)), close };
+  return land;
+}
+
+/** A die for a fight that was never asked for must not start a later one. */
+export function dropEntryInitiative(): void {
+  entryDie?.close();
+  entryDie = null;
+}
+
+/**
+ * Asks for the player's initiative before `/enter` seats the encounter. A die already thrown on
+ * the entry card is used, so no second prompt opens.
  *
  * A missing roll is deliberate: it tells the server to roll the player's initiative and the
  * seating transcript marks that seat `(auto-rolled)`. The bounded timer makes that fallback
@@ -450,7 +471,15 @@ export function requestPlayerAttackRoll(spec: PlayerAttackRollSpec): Promise<Pla
 export function requestPlayerInitiativeRoll(
   spec: PlayerInitiativeRollSpec,
 ): Promise<PlayerRollOutcome> {
-  return requestPlayerRoll(spec, PLAYER_INITIATIVE_ROLL_TIMEOUT_MS);
+  const die = entryDie;
+  entryDie = null;
+  if (!die) return requestPlayerRoll(spec, PLAYER_INITIATIVE_ROLL_TIMEOUT_MS);
+  return requestPlayerRoll(spec, PLAYER_INITIATIVE_ROLL_TIMEOUT_MS, {
+    present: (_spec, settle) => {
+      void die.landed.then((d20) => settle({ d20 }));
+      return { rollId: 'combat-entry-initiative', dismiss: die.close };
+    },
+  });
 }
 
 /**

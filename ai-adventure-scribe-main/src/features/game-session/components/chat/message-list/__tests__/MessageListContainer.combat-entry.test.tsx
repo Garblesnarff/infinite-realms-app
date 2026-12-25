@@ -18,6 +18,12 @@ vi.mock('@/contexts/CombatContext', () => ({
   }),
 }));
 
+// The roll prompt on the card reads the hero; this card needs none.
+vi.mock('@/contexts/CharacterContext', () => ({
+  useCharacter: () => ({ state: { character: null }, dispatch: vi.fn() }),
+  useOptionalCharacter: () => undefined,
+}));
+
 vi.mock('@/contexts/GameContext', () => ({
   useGame: () => ({
     state: { diceRollQueue: { pendingRolls: [] } },
@@ -53,7 +59,7 @@ describe('MessageListContainer combat entry hit testing', () => {
     Reflect.deleteProperty(document, 'elementFromPoint');
   });
 
-  it('keeps the Start the fight hit target above the composer and dice popup anchor', async () => {
+  it('keeps the Roll initiative hit target above the composer and dice popup anchor', async () => {
     let confirmationPromise: Promise<CombatEntryOutcome> | undefined;
 
     render(
@@ -84,7 +90,7 @@ describe('MessageListContainer combat entry hit testing', () => {
 
     const overlay = await screen.findByTestId('combat-entry-confirmation-overlay');
     const composer = screen.getByTestId('composer');
-    const start = screen.getByRole('button', { name: 'Start the fight' });
+    const start = screen.getByRole('button', { name: 'Roll initiative' });
     vi.spyOn(overlay, 'getBoundingClientRect').mockReturnValue({
       top: 100,
       right: 700,
@@ -122,7 +128,7 @@ describe('MessageListContainer combat entry hit testing', () => {
     );
 
     if (!elementAtStart)
-      throw new Error('No element found at the Start the fight button coordinates');
+      throw new Error('No element found at the Roll initiative button coordinates');
     fireEvent.click(elementAtStart);
     if (!confirmationPromise) throw new Error('Combat entry confirmation was not requested');
     await expect(confirmationPromise).resolves.toBe('confirmed');
