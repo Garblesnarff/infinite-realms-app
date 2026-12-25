@@ -70,6 +70,8 @@ interface MessageListContainerProps {
   onRetryFailed?: (message: ChatMessage) => void | Promise<void>;
   /** #88: the DM is composing; show the writing row at the stream's bottom. */
   isDmWriting?: boolean;
+  /** #2320: the story has ended, so no choice is the current one any more. */
+  storyEnded?: boolean;
   /** #1315: the last turn timed out after a pending combat entry arrived. */
   timedOutWithPendingEntry?: boolean;
   sessionId?: string;
@@ -103,6 +105,7 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
     failedMessages = [],
     onRetryFailed,
     isDmWriting = false,
+    storyEnded = false,
     timedOutWithPendingEntry = false,
     retryInFlight = false,
     sessionId,
@@ -443,7 +446,9 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
                       onSendMessage={onSendMessage}
                       onRetryFailed={onRetryFailed}
                       encounterActive={combatState.isInCombat}
-                      isLatestMessage={isLastMessage || message === latestDmMessage}
+                      isLatestMessage={
+                        !storyEnded && (isLastMessage || message === latestDmMessage)
+                      }
                       isLatestDmMessage={message === latestDmMessageForBand}
                       refusedPayments={refusedPayments.get(message)}
                       rollTrayOpen={Boolean(currentRoll && rollRequest)}

@@ -129,7 +129,9 @@ vi.mock('../../chat/MessageList', () => ({
     containerRef,
     isDmWriting,
     barActions,
+    storyEnded,
   }: {
+    storyEnded?: boolean;
     suppressEmptyState: boolean;
     containerRef?: React.RefObject<HTMLDivElement>;
     isDmWriting?: boolean;
@@ -140,6 +142,7 @@ vi.mock('../../chat/MessageList', () => ({
       data-testid="message-list"
       data-suppress-empty={suppressEmptyState}
       data-bar-actions={barActions || undefined}
+      data-story-ended={storyEnded || undefined}
     >
       streamed DM narrative
       {isDmWriting && <div>Dungeon Master is writing…</div>}
@@ -264,11 +267,16 @@ let mockTerminalDeathState: {
   encounterId: string | null;
   receivedAt: number;
 } | null = null;
+/** #2320: the ending the handler reports; `endStory` makes it land on a mounted screen. */
+let mockEnding: { summary: string; sessionId: string; receivedAt: number } | null = null;
+let endStory: (ending: NonNullable<typeof mockEnding>) => void = () => {};
 vi.mock('../message/MessageHandler', () => ({
   MessageHandler: ({
     children,
     onTerminalDeathStateChange,
+    onCampaignCompletedStateChange,
   }: {
+    onCampaignCompletedStateChange?: (state: typeof mockEnding) => void;
     children: (args: {
       handleSendMessage: typeof sendMessage;
       isProcessing: boolean;
@@ -286,6 +294,10 @@ vi.mock('../message/MessageHandler', () => ({
     React.useEffect(() => {
       onTerminalDeathStateChange?.(mockTerminalDeathState);
     }, [onTerminalDeathStateChange]);
+    React.useEffect(() => {
+      endStory = (ending) => onCampaignCompletedStateChange?.(ending);
+      onCampaignCompletedStateChange?.(mockEnding);
+    }, [onCampaignCompletedStateChange]);
     return children({
       handleSendMessage: sendMessage,
       isProcessing: false,
@@ -871,6 +883,68 @@ describe('GameMainContent overhaul behavior contract', () => {
     expect(state.lastChapterLabel).toBe('Chapter 1');
     expect(screen.getByTestId('scene-header')).not.toHaveTextContent('Chapter 15');
   });
+  describe('the last page of a finished one-shot (#2320)', () => {
+    const ending = { summary: 'The garden is safe.', sessionId: 'session-1', receivedAt: 1 };
+    afterEach(() => {
+      mockEnding = null;
+      mockCharacterRecord = { id: 'test-char-id', name: 'Test Character' };
+    });
+
+    it('stays until the player asks how it ended, and nothing more can be typed', () => {
+      const onFallenChange = vi.fn();
+      render(<GameMainContent {...baseProps} onFallenChange={onFallenChange} />, {
+        wrapper: MemoryRouter,
+      });
+      expect(screen.getByTestId('chat-input')).toBeInTheDocument();
+
+      act(() => endStory(ending));
+
+      expect(screen.getByTestId('message-list')).toHaveTextContent('streamed DM narrative');
+      expect(screen.getByTestId('message-list')).toHaveAttribute('data-story-ended', 'true');
+      expect(screen.getByText('The adventure is complete.')).toHaveAttribute('role', 'status');
+      expect(screen.queryByTestId('chat-input')).toBeNull();
+      expect(screen.queryByTestId('completion-screen')).toBeNull();
+      const button = screen.getByRole('button', { name: 'See how it ended' });
+      // A space bar pressed to scroll must not take the page away.
+      expect(button).not.toHaveFocus();
+      expect(onFallenChange).not.toHaveBeenCalledWith(true);
+
+      fireEvent.click(button);
+      expect(screen.getByTestId('completion-screen')).toBeInTheDocument();
+      expect(screen.getByTestId('completion-screen-summary')).toHaveTextContent(ending.summary);
+      expect(screen.queryByTestId('message-list')).toBeNull();
+      expect(onFallenChange).toHaveBeenLastCalledWith(true);
+    });
+
+    it('shows the XP of the ending when the sheet was read again before the press', () => {
+      mockCharacterRecord = { id: 'test-char-id', name: 'Test Character', experience: 900 };
+      const { rerender } = render(<GameMainContent {...baseProps} />, { wrapper: MemoryRouter });
+      act(() => endStory(ending));
+
+      // The refresh after the ending turn puts a new character object in the context.
+      mockCharacterRecord = { ...mockCharacterRecord, experience: 1350 };
+      rerender(<GameMainContent {...baseProps} showTracker />);
+      fireEvent.click(screen.getByRole('button', { name: 'See how it ended' }));
+
+      expect(screen.getByTestId('completion-screen-experience')).toHaveTextContent('1,350 XP');
+    });
+
+    it('shows no XP while the sheet is still the one from before the ending', () => {
+      mockCharacterRecord = { id: 'test-char-id', name: 'Test Character', experience: 900 };
+      render(<GameMainContent {...baseProps} />, { wrapper: MemoryRouter });
+      act(() => endStory(ending));
+      fireEvent.click(screen.getByRole('button', { name: 'See how it ended' }));
+      expect(screen.queryByTestId('completion-screen-experience')).toBeNull();
+    });
+
+    it('an ending of another session changes nothing', () => {
+      render(<GameMainContent {...baseProps} />, { wrapper: MemoryRouter });
+      act(() => endStory({ ...ending, sessionId: 'session-9' }));
+      expect(screen.getByTestId('chat-input')).toBeInTheDocument();
+      expect(screen.queryByTestId('story-end-bar')).toBeNull();
+    });
+  });
+
   describe('roll tray and tactical map placement (#2252)', () => {
     it('portals the roll into the table roll slot, not into the stream or the composer', () => {
       state.currentRoll = {
