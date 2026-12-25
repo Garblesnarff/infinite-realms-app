@@ -54,7 +54,7 @@ describe('CombatRulesPrompts', () => {
       const section = CombatRulesPrompts.buildCombatRollRequirementsSection();
 
       expect(section).toContain('<combat_roll_requirements>');
-      expect(flat(section)).toContain('the engine resolves attacks, spells and saves');
+      expect(flat(section)).toContain('the rules resolve attacks, spells and saves');
       expect(section).toContain('`combat_actions`');
       expect(section).toContain(
         '{"actor_id": "the-seeker", "action_type": "attack", "target_ids": ["shadow-roach-1"]',
@@ -86,12 +86,12 @@ describe('CombatRulesPrompts', () => {
 
       expect(section).toContain('<spatial_turn_contract>');
       expect(section).toContain('as a `combat_actions` entry');
-      expect(section).toContain('walks the attacker');
+      expect(section).toContain('walk the attacker');
       // The old instruction — emit a move yourself before attacking — is what the model
       // ignored for thirty turns. It must not survive anywhere in this section.
       expect(section).not.toContain('you MUST emit a `map_actions` move');
-      expect(section).toContain('Approach before a strike is the engine');
-      expect(section).toContain('NPC turns are already resolved by the engine');
+      expect(section).toContain('Approach before a strike is done for you');
+      expect(section).toContain('NPC turns are already resolved before');
       expect(section).toContain('do not declare or repair an NPC action');
       expect(section).toContain('</spatial_turn_contract>');
     });
@@ -99,7 +99,7 @@ describe('CombatRulesPrompts', () => {
     it('says the engine resolves attacks, spells and saves and carries no roll instruction', () => {
       const section = CombatRulesPrompts.buildSpatialTurnContractSection();
 
-      expect(flat(section)).toContain('The engine resolves attacks, spells and saves');
+      expect(flat(section)).toContain('The rules resolve attacks, spells and saves');
       expect(section).toContain('`roll_requests` stays empty');
       expect(section).not.toContain('"type": "attack"');
       expect(section).not.toContain('"type":"attack"');
@@ -285,7 +285,7 @@ describe('CombatRulesPrompts', () => {
       });
 
       expect(result).toContain('as a `combat_actions` entry');
-      expect(flat(result)).toContain('The engine resolves attacks, spells and saves');
+      expect(flat(result)).toContain('The rules resolve attacks, spells and saves');
       expect(result).not.toContain('"type": "attack"');
       expect(result).not.toMatch(/entry in `roll_requests`/);
     });
@@ -323,10 +323,10 @@ describe('CombatRulesPrompts', () => {
 
     it('says the PLAYER rolls the death save, once per turn, and the DM never requests it', () => {
       expect(inCombat).toContain(
-        "the player rolls a death save (d20, DC 10, no modifiers) through the engine's prompt, once per turn; the turn ends with it",
+        'the player rolls a death save (d20, DC 10, no modifiers) when prompted, once per turn; the turn ends with it',
       );
       expect(inCombat).toContain(
-        'Do not request the death save; the player rolls it on their turn and the engine reports it',
+        'Do not request the death save; the player rolls it on their turn and it is reported',
       );
       expect(inCombat).not.toContain('the engine rolls a death save');
     });

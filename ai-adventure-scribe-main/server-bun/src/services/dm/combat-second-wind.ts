@@ -48,12 +48,9 @@ export async function resolveCombatSecondWind(input: {
     const character = await ownedSessionCharacter(sessionId, userId);
     if (!character) return null;
 
-    const { SECOND_WIND_NAME, FIGHTER_CLASS } = await import(
-      '../combat/fighter-features-service.js'
-    );
-    const { featureSpentSinceMessage } = await import(
-      '../progression/paladin-features-service.js'
-    );
+    const { SECOND_WIND_NAME, FIGHTER_CLASS } =
+      await import('../combat/fighter-features-service.js');
+    const { featureSpentSinceMessage } = await import('../progression/paladin-features-service.js');
     const { playerMessage } = await import('./story-spell-slots.js');
     // A Retry replays the same saved player message without saving a new
     // one. A Second Wind usage-log row at or after that message means this
@@ -118,7 +115,7 @@ export async function resolveCombatSecondWind(input: {
         return null;
       }
       return secondWindDirective(
-        `The engine has already resolved it: ${character.name || 'The fighter'} used Second Wind and regained ${result.healed} HP (now ${result.newHp}/${result.maxHp}). Do NOT invent a different amount of healing. Narrate the recovery truthfully as part of the turn.`,
+        `It is already resolved: ${character.name || 'The fighter'} used Second Wind and regained ${result.healed} HP (now ${result.newHp}/${result.maxHp}). Do NOT invent a different amount of healing. Narrate the recovery truthfully as part of the turn.`,
       );
     } catch (error) {
       const { BusinessLogicError } = await import('../../lib/errors.js');
@@ -132,7 +129,7 @@ export async function resolveCombatSecondWind(input: {
           return null;
         }
         return secondWindDirective(
-          `The engine refused it: ${error.message} Narrate the failure clearly. Do NOT narrate any healing from Second Wind this turn.`,
+          `It was refused: ${error.message} Narrate the failure clearly. Do NOT narrate any healing from Second Wind this turn.`,
         );
       }
       throw error;

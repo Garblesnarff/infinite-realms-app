@@ -7,6 +7,7 @@
  */
 import { afterAll, beforeAll, expect, mock, spyOn, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
+import { Elysia } from 'elysia';
 
 import {
   closeRealDb,
@@ -49,6 +50,7 @@ mock.module('../../lib/auth.js', () => ({
 
 const { createRequestPipelineApp } = await importWithRealDb(() => import('../../http-pipeline.js'));
 const { llmRoutes } = await importWithRealDb(() => import('../../routes/v1/llm.js'));
+const { intentRoutes } = await importWithRealDb(() => import('../../routes/v1/combat/intents.js'));
 const { createTacticalMapRoutes } = await importWithRealDb(
   () => import('../../routes/v1/tactical-maps.js'),
 );
@@ -168,6 +170,7 @@ describeWithDb('one typed attack comes back as one (#2236)', () => {
   const request = async (path: string, body?: unknown): Promise<Record<string, unknown>> => {
     const response = await createRequestPipelineApp()
       .use(llmRoutes)
+      .use(new Elysia({ prefix: '/v1/combat' }).use(intentRoutes))
       .use(createTacticalMapRoutes())
       .handle(
         new Request(`http://localhost${path}`, {
@@ -250,5 +253,72 @@ describeWithDb('one typed attack comes back as one (#2236)', () => {
     } finally {
       await setLevel(1);
     }
+  });
+
+  /** What the model gets for one telling: everything the generate route gives the provider. */
+  const tellingRequest = async (): Promise<string> => {
+    const { tacticalContext } = await request(
+      `/v1/sessions/${sessionId}/tactical-map/context/${heroId}?telling=1`,
+    );
+    let sent = '';
+    const model = spyOn(LLMProviderService, 'generate').mockImplementation((async (
+      ...args: unknown[]
+    ) => {
+      sent = JSON.stringify(args);
+      return {
+        text: JSON.stringify({ text: 'Mud flies.', options: [], roll_requests: [] }),
+        provider: 'openrouter',
+        model: 't/m',
+      };
+    }) as never);
+    try {
+      await request('/v1/llm/generate', {
+        prompt:
+          `<tactical_context>\n${String(tacticalContext)}\n</tactical_context>\n` +
+          `<immutable_game_state>${JSON.stringify({ isInCombat: true, encounterId, resolutionOnly: true })}</immutable_game_state>`,
+        sessionId,
+        provider: 'openrouter',
+        requestType: 'user',
+      });
+    } finally {
+      model.mockRestore();
+    }
+    return sent;
+  };
+  const act = async (intent: Record<string, unknown>) => {
+    const [{ version }] = await db
+      .select({ version: combatEncounters.version })
+      .from(combatEncounters)
+      .where(eq(combatEncounters.id, encounterId));
+    const { result } = (await request(`/v1/combat/${encounterId}/intent`, {
+      intent: { ...intent, actorId: heroId, expectedVersion: version },
+    })) as { result: Record<string, unknown> };
+    return result;
+  };
+  /** `<engine_resolved_outcomes>` is a code name. */
+  const engineWords = (text: string) =>
+    text.replace(/<\/?engine_resolved_outcomes>/g, '').match(/.{0,40}\bengine.{0,40}/gi) ?? [];
+
+  test('the board of a telling never says "engine": shove, attack, creature round', async () => {
+    const shove = await act({ type: 'check', checkKind: 'shove', targetId: goblinId, d20: 15 });
+    expect(String(shove.dmFact)).toContain('Tell this result; never contradict it.');
+    expect(engineWords(String(shove.dmFact))).toEqual([]);
+    const afterShove = await tellingRequest();
+    expect(afterShove).toContain('TACTICAL DIGEST');
+    expect(afterShove).toContain('it IS the player');
+    expect(engineWords(afterShove)).toEqual([]);
+
+    // The creature acts in the same request that ends the hero's turn.
+    const { npcTurns } = await act({ type: 'end_turn' });
+    expect((npcTurns as { results: unknown[] }).results).toHaveLength(1);
+    const creatureRound = await tellingRequest();
+    expect(creatureRound).toMatch(/- attack x1 \((HIT|MISS)\) by goblin/);
+    expect(creatureRound).toContain('the fight is HERE');
+    expect(engineWords(creatureRound)).toEqual([]);
+
+    await act({ type: 'attack', targetId: goblinId, d20: 15 });
+    const afterAttack = await tellingRequest();
+    expect(afterAttack).toMatch(/- attack x\d .*marta/);
+    expect(engineWords(afterAttack)).toEqual([]);
   });
 });

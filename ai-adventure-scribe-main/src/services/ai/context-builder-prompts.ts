@@ -102,11 +102,11 @@ Use narrator for DM narration and unknown speakers. Do not invent free-text voic
 
     const combatDeclarationFormat = `<combat_declaration_format>
 <title>MANDATORY: DECLARE, DO NOT ROLL</title>
-While combat is active the engine resolves attacks, spells and saves. Do not request rolls: leave
+While combat is active the rules resolve attacks, spells and saves. Do not request rolls: leave
 \`roll_requests\` as an empty array \`[]\`. Declare the current player's attack in the \`combat_actions\`
-array field of your JSON response (see <combat_roll_requirements>); the engine rolls it and reports
+array field of your JSON response (see <combat_roll_requirements>); it is rolled for you and reported
 back in \`<engine_resolved_outcomes>\` on your next turn.
-**Do NOT narrate the outcome of a declared attack in \`text\` - set it up and stop; narrate what the engine reports next turn.**
+**Do NOT narrate the outcome of a declared attack in \`text\` - set it up and stop; narrate the reported result next turn.**
 </combat_declaration_format>`;
 
     const diceFormat = `<dice_roll_format>
@@ -205,7 +205,7 @@ omit it.
 `;
 
     const principlesRules = inCombat
-      ? `- Use D&D 5e mechanics when appropriate. The engine resolves attacks, spells and saves during
+      ? `- Use D&D 5e mechanics when appropriate. The rules resolve attacks, spells and saves during
   combat: declare the player's attack in \`combat_actions\` and do not request rolls.`
       : `- Use D&D 5e mechanics when appropriate (ask for ability checks and saving throws; declare
   attacks as \`"type": "attack"\` roll requests, which the engine resolves during active combat).`;
@@ -267,9 +267,9 @@ Keep responses engaging, 1-3 paragraphs, and always end with a clear prompt for 
   static buildFinalRemindersSection({ inCombat = false }: { inCombat?: boolean } = {}): string {
     const reminderBlockInCombat = `**RESPONSE ORDER: Narrative (text) → combat_actions field → \`options\` field → VISUAL PROMPT (optional)**
 
-**THE ENGINE RESOLVES ATTACKS, SPELLS AND SAVES. DO NOT REQUEST ROLLS:** leave \`roll_requests\` as \`[]\`.
+**THE RULES RESOLVE ATTACKS, SPELLS AND SAVES. DO NOT REQUEST ROLLS:** leave \`roll_requests\` as \`[]\`.
 **EVERY COMBAT ATTACK MUST BE DECLARED** in \`combat_actions\` naming attacker and target; the
-engine resolves it. An attack you only narrate never happens.
+rules resolve it. An attack you only narrate never happens.
 
 **OPTIONS**: Populate the \`options\` JSON field; each element must use the \`A. **Bold Action**, description\` format. Keep options out of the \`text\` field.`;
 

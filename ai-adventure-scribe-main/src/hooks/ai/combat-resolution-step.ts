@@ -1547,7 +1547,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
               ? String(refusal.spell ?? 'spell')
               : String(refusal.action ?? 'action');
           return (
-            `${String(refusal.actor)}'s ${what} was NOT resolved by the engine ` +
+            `${String(refusal.actor)}'s ${what} was NOT resolved ` +
             `(${String(refusal.engineRefusal)}). Do not narrate its effect, any damage, or any ` +
             'reaction to it, and do not narrate any other spell or attack in its place.'
           );
@@ -1575,18 +1575,18 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
    */
   const setupText = declaredDeathSave
     ? 'The player character is unconscious and dying; their turn was a death saving throw, ' +
-      'rolled by the player and resolved by the engine. Narrate only the authoritative ' +
+      'rolled by the player and already resolved. Narrate only the authoritative ' +
       'results supplied. The character cannot act, speak or decide anything.'
     : playerDeclarationWasRefused
-      ? 'The declaration for this turn was refused by the engine and is void. Narrate only the ' +
+      ? 'The declaration for this turn was refused and is void. Narrate only the ' +
         'authoritative results supplied, and state whose turn it is.'
       : pendingPlayerAreaSpells.length
         ? 'The declared area spell has not been cast yet; it waits for the player to confirm it on ' +
           'the map. Narrate only the authoritative results supplied, and state whose turn it is.'
         : resolvedPlayerCheck
-          ? "The player's declared ability check was resolved by the engine. Narrate only the " +
+          ? "The player's declared ability check is already resolved. Narrate only the " +
             'authoritative check result supplied and any authoritative combat results; do not ' +
-            'add or change an outcome, and state whose turn it is.'
+            'add or change an outcome.'
           : silentTurn
             ? SILENT_PLAYER_TURN_SETUP
             : encounterAlreadyConcluded
@@ -1634,7 +1634,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
           ? {
               refusedActions,
               refusedActionsNote:
-                'These were REJECTED by the engine. They did not happen: no roll was made, no ' +
+                'These were REJECTED. They did not happen: no roll was made, no ' +
                 'damage was dealt, no condition changed. Never narrate an outcome for them. ' +
                 (playerKeepsTurn
                   ? "If a refused action was the player's, say plainly that it did not happen " +
@@ -1647,7 +1647,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
           ? {
               withheldPlayerActions,
               withheldPlayerActionsNote:
-                'The player did NOT declare these; the engine did not resolve them. They did not ' +
+                'The player did NOT declare these; they were not resolved. They did not ' +
                 'happen. Never narrate the player doing anything the player did not say.',
             }
           : {}),
@@ -1669,7 +1669,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
               turnHandoff:
                 `${playerName} is unconscious and dying. Do not ask what they do and do not ` +
                 'give them anything to decide: end on the state of the scene around them. Their ' +
-                'next turn is a death saving throw the engine will prompt for.',
+                'next turn is a death saving throw they are prompted for.',
             }
           : {}),
       }),

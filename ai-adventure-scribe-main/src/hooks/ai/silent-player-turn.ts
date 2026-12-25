@@ -22,7 +22,7 @@ export const SILENT_PLAYER_TURN_NOTE =
 export const SILENT_PLAYER_TURN_NOTE_WITH_ENGINE_LINES =
   "The player's own action had no mechanical effect this turn: the player cast no spell and made " +
   'no attack. Describe the attempt without any hit, damage, wound or spell from the player. The ' +
-  "authoritative engine results supplied stand as written. It is still the player's turn.";
+  "authoritative results supplied stand as written. It is still the player's turn.";
 
 /**
  * The narration pass's setup line. The DM's first-pass prose is withheld here for the reason the
@@ -30,7 +30,7 @@ export const SILENT_PLAYER_TURN_NOTE_WITH_ENGINE_LINES =
  * as established fact.
  */
 export const SILENT_PLAYER_TURN_SETUP =
-  "The player's message declared no combat action, so the engine resolved nothing for it. Narrate " +
+  "The player's message declared no combat action, so nothing was resolved for it. Narrate " +
   'only the attempt described in the player message and any authoritative results supplied; ' +
   "state that it is still the player's turn.";
 

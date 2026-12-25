@@ -135,9 +135,7 @@ export function buildNarrationContract(input: NarrationContractInput): string {
   const { currentTurn, sceneAnchor, sceneDescription } = input;
   const aggregated = aggregateContractActions(input.actions);
   const lines: string[] = ['<narration_contract>'];
-  lines.push(
-    "<!-- ENGINE-AUTHORITATIVE. These facts are the engine's ground truth for this turn. -->",
-  );
+  lines.push('<!-- AUTHORITATIVE. These facts are the ground truth for this turn. -->');
   if (currentTurn) {
     lines.push(
       `Turn: ${currentTurn.label} (${currentTurn.slug}) — ` +
@@ -161,7 +159,7 @@ export function buildNarrationContract(input: NarrationContractInput): string {
     );
   }
   if (sceneAnchor) {
-    lines.push(`Scene anchor (engine geometry — the fight is HERE): ${sceneAnchor}.`);
+    lines.push(`Scene anchor (the fight is HERE): ${sceneAnchor}.`);
   }
   if (sceneDescription) {
     lines.push(
@@ -189,7 +187,7 @@ export function buildNarrationContract(input: NarrationContractInput): string {
     );
   } else {
     lines.push(
-      '3. Describe each outcome exactly as the engine resolved it: HIT means it landed, MISS means it did not.',
+      '3. Describe each outcome exactly as it was resolved: HIT means it landed, MISS means it did not.',
     );
   }
   lines.push(
@@ -198,7 +196,7 @@ export function buildNarrationContract(input: NarrationContractInput): string {
       'rooms the anchor does not name.',
   );
   lines.push(
-    '5. Never leak engine or authoring notes into prose (no "carries no contractions", ' +
+    '5. Never leak rules or authoring notes into prose (no "carries no contractions", ' +
       'no stat-block jargon, no doubled articles).',
   );
   const envelope = {

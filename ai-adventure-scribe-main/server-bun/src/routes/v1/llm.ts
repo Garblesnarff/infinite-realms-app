@@ -360,7 +360,7 @@ export const appendDeclaredAttackDirective = (
 ): string => {
   const escapedActor = escapeXmlAttribute(actorName);
   const size = encounterDirective ? ` ${encounterDirective}` : '';
-  return `${prompt}\n\n<declared_attack actor="${escapedActor}">The player has declared an attack on ${escapedActor}. It has NOT been resolved: the engine has not rolled, so nothing has hit, missed, or dealt damage, and ${escapedActor} has not reacted or moved. Do NOT resolve it. Emit combat_transition:'start' with ${escapedActor} in combatants and describe only the moment before the roll.${size}</declared_attack>`;
+  return `${prompt}\n\n<declared_attack actor="${escapedActor}">The player has declared an attack on ${escapedActor}. It has NOT been resolved: no die has been rolled, so nothing has hit, missed, or dealt damage, and ${escapedActor} has not reacted or moved. Do NOT resolve it. Emit combat_transition:'start' with ${escapedActor} in combatants and describe only the moment before the roll.${size}</declared_attack>`;
 };
 
 /**
@@ -378,7 +378,7 @@ export const appendUntargetedSpellDirective = (prompt: string, spellName: string
   const escapedSpell = escapeXmlAttribute(spellName);
   return (
     `${prompt}\n\n<untargeted_spell name="${escapedSpell}">The player has cast ${escapedSpell} ` +
-    `at a hostile creature. It has NOT been resolved: the engine has not rolled, so nothing ` +
+    `at a hostile creature. It has NOT been resolved: no die has been rolled, so nothing ` +
     `has hit, missed, or dealt damage, and no creature has reacted or moved. Do NOT resolve ` +
     `it and do NOT narrate it as already done. Name the hostile creature the spell is aimed ` +
     `at in combatants and emit combat_transition:'start'; describe only the moment before ` +
@@ -453,13 +453,13 @@ export const appendDeclaredDefenseDirective = (
         : defense === 'dash'
           ? 'Dash (gain extra movement this turn)'
           : defense === 'yield'
-            ? 'Yield (surrender: the engine ends the fight with the surrender recorded)'
-            : 'Flee (leave the fight: the engine records the exit, and a hostile in reach gets one attack as you turn)';
+            ? 'Yield (surrender: the fight ends with the surrender recorded)'
+            : 'Flee (leave the fight: the exit is recorded, and a hostile in reach gets one attack as you turn)';
   return (
     `${prompt}\n\n<declared_defense type="${defense}">The player has declared a defensive ` +
-    `action: ${actionLabel}. It has NOT been resolved by the engine. Do NOT just narrate it. ` +
-    `Emit a combat_action of type '${defense}' for the current player character so the engine ` +
-    `applies it, then narrate the result.</declared_defense>`
+    `action: ${actionLabel}. It has NOT been resolved. Do NOT just narrate it. ` +
+    `Emit a combat_action of type '${defense}' for the current player character so that it ` +
+    `is applied, then narrate the result.</declared_defense>`
   );
 };
 

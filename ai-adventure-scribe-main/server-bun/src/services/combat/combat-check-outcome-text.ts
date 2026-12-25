@@ -44,8 +44,8 @@ export function describeOutcome(params: {
   const dmFact = isParley
     ? `${actorLabel} ${resolution.definition.skill} check ${resolution.actor.total}` +
       `${showTargetNumbers ? ` against DC ${parleyDc ?? DEFAULT_PARLEY_DC}` : ''}: ${resolution.success ? 'success' : 'failure'}. ${parleyClause}` +
-      `Restate the engine line; never invent a surrender or a recruitment.`
+      `Tell this result; never invent a surrender or a recruitment.`
     : `${actorLabel} ${resolution.definition.label}: ${dmEngineLine}. ` +
-      `Restate the engine numbers exactly; never contradict the outcome.`;
+      `Tell this result; never contradict it.`;
   return { engineLine, dmEngineLine, dmFact };
 }

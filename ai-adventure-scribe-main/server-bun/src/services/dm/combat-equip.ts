@@ -47,12 +47,9 @@ export async function resolveCombatEquip(input: {
     const character = await ownedSessionCharacter(sessionId, userId);
     if (!character) return null;
 
-    const { listCarriedWeaponProfiles, listEquippedWeaponProfiles } = await import(
-      '../combat/data-access.js'
-    );
-    const { catalogWeaponNames, normalizeWeaponName } = await import(
-      '../combat/weapon-catalog.js'
-    );
+    const { listCarriedWeaponProfiles, listEquippedWeaponProfiles } =
+      await import('../combat/data-access.js');
+    const { catalogWeaponNames, normalizeWeaponName } = await import('../combat/weapon-catalog.js');
     const { resolveWeaponName } = await import('../../../../shared/equipment-weapon-resolver');
     const [carried, equipped] = await Promise.all([
       listCarriedWeaponProfiles({ characterId: character.id }),
@@ -73,12 +70,12 @@ export async function resolveCombatEquip(input: {
     const characterName = character.name || 'The character';
     if (!declared.carried) {
       return equipDirective(
-        `The engine refused it: ${characterName} is not carrying a ${declared.name}. Narrate the failure clearly. Do NOT narrate them equipping or using a ${declared.name} this turn.`,
+        `It was refused: ${characterName} is not carrying a ${declared.name}. Narrate the failure clearly. Do NOT narrate them equipping or using a ${declared.name} this turn.`,
       );
     }
     if (equipped.some((profile) => sameWeapon(profile.name, declared.name))) {
       return equipDirective(
-        `The engine's truth: the ${declared.name} is already equipped — ${characterName} has it in hand. Narrate accordingly. Do NOT narrate them drawing a weapon they already hold as if it were stowed.`,
+        `The fact: the ${declared.name} is already equipped — ${characterName} has it in hand. Narrate accordingly. Do NOT narrate them drawing a weapon they already hold as if it were stowed.`,
       );
     }
 
@@ -112,7 +109,7 @@ export async function resolveCombatEquip(input: {
     }
 
     return equipDirective(
-      `The engine has already resolved it: ${characterName} has equipped the ${declared.name}. Drawing a weapon is the turn's free object interaction, so it costs neither their action nor their bonus action, and the ${declared.name} is now equipped for their attacks. Narrate the draw truthfully as part of the turn.`,
+      `It is already resolved: ${characterName} has equipped the ${declared.name}. Drawing a weapon is the turn's free object interaction, so it costs neither their action nor their bonus action, and the ${declared.name} is now equipped for their attacks. Narrate the draw truthfully as part of the turn.`,
     );
   } catch (error) {
     logger.warn({ msg: 'COMBAT_EQUIP_FAILED', sessionId, error });

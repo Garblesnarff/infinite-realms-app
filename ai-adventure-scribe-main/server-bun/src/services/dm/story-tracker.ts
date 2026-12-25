@@ -584,7 +584,7 @@ export function trackerDirectiveText(input: {
   if (lines.length === 0) return null;
   return (
     '<story_clock>\n' +
-    'Engine story clock state (server truth — never from your own count). The game UI ' +
+    'Story clock state (server truth — never from your own count). The game UI ' +
     'shows the tracker line from these values (#1062), so do NOT render a tracker line ' +
     'in your prose. When the story ticks a clock, report it in tracker_changes. ' +
     'If one reply moves a clock by more than one segment — two tracker_changes ' +

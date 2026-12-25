@@ -844,7 +844,7 @@ const storyDamageProperty = {
   // the model when to populate the field inside the structured-output contract.
   description:
     "#610 story damage: when the story hurts the player's character this turn (a failed " +
-    "check's consequence, a hazard, a trap — anything the engine did not already resolve), " +
+    "check's consequence, a hazard, a trap — anything not already resolved), " +
     'set this field to `{"amount": <whole number of hit points>, "source": "<short source, ' +
     'e.g. rope burn>"}` and narrate the hurt in `text`. The game subtracts the amount from ' +
     "the character's hit points and posts a damage line in chat; do not narrate the " +
