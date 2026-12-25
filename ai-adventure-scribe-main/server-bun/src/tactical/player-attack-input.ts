@@ -26,11 +26,14 @@ export const WEAPON_NOUN =
 export const UNARMED_INTENT =
   /\b(?:punch(?:es|ing|ed)?|kick(?:s|ing|ed)?|fists?|head-?butt(?:s|ing|ed)?|elbow(?:ing|ed)|knee(?:ing|d)|i\s+(?:\w+ly\s+)?(?:elbow|knee)|unarmed(?:\s+strike)?)\b/i;
 
-/**
- * A longer message is a story, and no typed action is read from it: the readers go through the text
- * many times, and at the cap of the route (20,000 characters) that held the server for seconds.
- */
-export const MAX_TYPED_ACTION_LENGTH = 2000;
+/** The readers go through the text many times, so they get the end of a very long message (#2253). */
+const MAX_TYPED_LENGTH = 2000;
+export function endOfMessage(playerInput: string): string {
+  if (playerInput.length <= MAX_TYPED_LENGTH) return playerInput;
+  const end = playerInput.slice(-MAX_TYPED_LENGTH);
+  // From the start of a sentence, or else of a word.
+  return end.replace(/^[^.!?\n]*[.!?\n]+\s*(?=\S)|^\S*\s+/, '');
+}
 
 /** Where one thing the player says ends and the next begins (a refusal's span ends here too). */
 const HARD_BREAK = String.raw`[,.;!?|]`;
@@ -81,8 +84,13 @@ const MELEE = lead(MELEE_CONTEXTUAL);
 const RANGED = lead(RANGED_CONTEXTUAL);
 
 /** Whether a clause starts with the player's strike: "attack the wolf", "I shoot it" (#2271). */
-export const startsStrike = (clause: string): boolean =>
-  [STRONG, MELEE, RANGED].some((verb) => verb.test(clause));
+export const startsStrike = (clause: string): boolean => wordsAfterStrike(clause) !== null;
+
+/** What stands after the verb of the player's strike, or null when the clause is none (#2253). */
+export function wordsAfterStrike(clause: string): string | null {
+  const verb = STRONG.exec(clause) ?? MELEE.exec(clause) ?? RANGED.exec(clause);
+  return verb ? clause.slice(verb[0].length) : null;
+}
 
 /** Dodging, blocking or bracing against an attack is not making one. */
 const DEFENSIVE =

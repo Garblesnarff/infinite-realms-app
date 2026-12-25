@@ -80,7 +80,15 @@ const combineUsage = (first: LLMResponse, second: LLMResponse): LLMResponse['usa
   if (!first.usage && !second.usage) return undefined;
   const inputTokens = (first.usage?.inputTokens || 0) + (second.usage?.inputTokens || 0);
   const outputTokens = (first.usage?.outputTokens || 0) + (second.usage?.outputTokens || 0);
-  return { inputTokens, outputTokens, totalTokens: inputTokens + outputTokens };
+  return {
+    inputTokens,
+    outputTokens,
+    totalTokens: inputTokens + outputTokens,
+    // #2267: the first call is usually a cache read; without these the pair is priced in full.
+    cachedInputTokens:
+      (first.usage?.cachedInputTokens || 0) + (second.usage?.cachedInputTokens || 0),
+    cacheWriteTokens: (first.usage?.cacheWriteTokens || 0) + (second.usage?.cacheWriteTokens || 0),
+  };
 };
 
 /**

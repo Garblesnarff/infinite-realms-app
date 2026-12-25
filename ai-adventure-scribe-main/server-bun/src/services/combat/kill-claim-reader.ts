@@ -187,7 +187,7 @@ type Kind = 'state' | 'act' | 'blow';
 
 /** "X is dead": the victim stands before the words. */
 const STATE =
-  /\b(?:(?:is|are|was|were|lies?|lay|falls?|fell|drops?|dropped|collapses?|collapsed|now|already|both|struck|shot|slumps?|goes|went)\s+(?:(?:now|already|both|all|also|down|over|stone|quite|truly|finally)\s+)*dead|dead\s+at\s+(?:your|his|her|their)\s+feet|dead\s+before\s+(?:it|he|she|they)\s+hits?|(?<=[,;—–]\s{0,3})dead(?=\s*(?:$|[.!,;]|before\b|on\b|at\b|upon\b))|lifeless|dies|died|(?:is|are|was|were|be|been|lies?|lay)\s+(?:\w+ly\s+|now\s+|already\s+)?(?:slain|killed|finished|dispatched)|dissipat\w*|disintegrat\w*)\b/gi;
+  /\b(?:(?:is|are|was|were|lies?|lay|falls?|fell|drops?|dropped|collapses?|collapsed|now|already|both|struck|shot|slumps?|goes|went)\s+(?:(?:now|already|both|all|also|down|over|stone|quite|truly|finally)\s+)*dead|dead\s+at\s+(?:your|his|her|their)\s+feet|dead\s+before\s+(?:it|he|she|they)\s+hits?|(?<=^|[,;—–]\s{0,3})dead(?=\s*(?:$|[.!,;]|before\b|on\b|at\b|upon\b))|lifeless|dies|died|(?:is|are|was|were|be|been|lies?|lay)\s+(?:\w+ly\s+|now\s+|already\s+)?(?:slain|killed|finished|dispatched)|dissipat\w*|disintegrat\w*)\b/gi;
 /** "You kill X": the victim stands after the words. */
 const ACT =
   /\b(?:kill(?:s|ed|ing)?|slays?|slain|slew|finish(?:es|ed|ing)?(?:\s+off)?|cleav(?:e|es|ed|ing)|cleft)\b/gi;
@@ -432,6 +432,17 @@ export function victimsOf(
     }
     const subject = before.at(-1);
     const dissolves = /^dis(?:sipat|integrat)/.test(text);
+    const target = after[0];
+    // "Your spell disintegrates the Ogre": the one verb of these that has a victim after it.
+    if (
+      /^disintegrat(?:es|ed|ing)$/.test(text) &&
+      target &&
+      /^\s*(?:the\s+(?:\w+\s+)?)?$/i.test(sentence.slice(word.end, target.start))
+    ) {
+      const isThing = target.possessive && !BODY.test(sentence.slice(target.end));
+      if (!target.isPlayer && !isThing) victims.add(target);
+      continue;
+    }
     if (subject) {
       const gap = sentence.slice(subject.end, word.start);
       if (subject.isPlayer) continue;
@@ -460,6 +471,18 @@ export function victimsOf(
       const first = foes.find((name) => name.start >= previous.start && !name.possessive);
       if (first && first.end <= clause.start) victims.add(first);
       else pointBack(word.start);
+      continue;
+    }
+    // "Slain, the Ogre topples", "Killed by a single arrow, Goblin 2 drops": the next part's subject.
+    const next = all.find((name) => name.start >= clause.end);
+    if (
+      clause.start === 0 &&
+      next &&
+      SUBJECTLESS.test(head) &&
+      /^(?:and\s+\w+)?,\s*(?:the\s+(?:\w+\s+)?)?$/i.test(sentence.slice(clause.end, next.start))
+    ) {
+      const isThing = next.possessive && !BODY.test(sentence.slice(next.end));
+      if (!next.isPlayer && !isThing) victims.add(next);
       continue;
     }
     if (

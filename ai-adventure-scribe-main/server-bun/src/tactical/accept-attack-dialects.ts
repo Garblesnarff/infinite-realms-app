@@ -16,26 +16,22 @@
  * so an attack that was translated already counts as declared and cannot be read a second time
  * out of the paragraph that describes it — one swing, one roll.
  */
-import { collectEntityMentions, deadNamedIn } from './attack-pair.js';
-import { nameTheDead } from './dead-names.js';
 import { parseTacticalDigest } from './digest-parse.js';
 import { translateLegacyAttackRolls } from './legacy-attack-translation.js';
-import {
-  MAX_TYPED_ACTION_LENGTH,
-  playerAffirmedText,
-  startsStrike,
-} from './player-attack-input.js';
+import { endOfMessage, playerAffirmedText, wordsAfterStrike } from './player-attack-input.js';
 import {
   attackIn,
   groundPlayerDeclaredAction,
   requestPlayerAim,
 } from './player-declared-action.js';
 import { applyProseAttackIntent, inferProseAttackIntent } from './prose-attack-intent.js';
+import { targetAfterVerb } from './typed-target.js';
 import { findPlayerCombatSpellInText } from '../data/spellData.js';
 
 import type { TacticalDigest } from './digest-parse.js';
 import type { LegacyAttackTranslationResult } from './legacy-attack-translation.js';
 import type { ProseAttackInference } from './prose-attack-intent.js';
+import type { TypedTarget } from './typed-target.js';
 import type { DMCombatAction, DMResponse } from '../services/dm/dm-response-schema.js';
 
 export type AcceptedResponse = {
@@ -49,30 +45,6 @@ export type AcceptedResponse = {
   awaitingTarget?: boolean;
 };
 
-/** "I cast Hex on Dutch": a spell without damage is no attack to the readers, and has a target too. */
-const CASTS = /^(?:i(?:'ll| will)?\s+)?cast\b/i;
-
-interface Strikes {
-  clauses: string[];
-  declared: boolean;
-}
-
-/** The clauses that declare the player's attack: "I draw my sword and attack Dutch" is one too. */
-function strikeClauses(
-  digest: TacticalDigest,
-  playerInput: string,
-  heldSpells: readonly string[],
-): Strikes {
-  const { declared, source } = attackIn(playerInput, digest, heldSpells);
-  // `source` joins the clauses with a comma, and no clause holds one.
-  if (declared) return { clauses: source.split(', '), declared };
-  const clauses = playerAffirmedText(playerInput)
-    .split(/[,.;!?|]+|\s+(?:and|then|but)\s+/i)
-    .map((clause) => clause.trim())
-    .filter((clause) => startsStrike(clause) || CASTS.test(clause));
-  return { clauses, declared };
-}
-
 /** The hero's own attack or spell, with a creature as its target. */
 const actsOnCreature = (
   action: DMCombatAction,
@@ -83,49 +55,42 @@ const actsOnCreature = (
   (action.action_type === 'attack' || action.action_type === 'cast_spell') &&
   action.target_ids.length > 0;
 
-/**
- * The dead creature the player means to strike, when the declaring words name no living one
- * (#2253). Only those words count: "Dutch is dead. I swing my sword." is an attack on whoever is
- * nearest. Without this, a strike at a dead creature would fall to the nearest living one.
- */
-function deadTargetOf(
-  response: DMResponse,
-  digest: TacticalDigest,
-  { clauses, declared }: Strikes,
-  grounded: { awaitingTarget?: boolean } | null,
-): string | null {
-  // Words that no reader takes for an attack keep what the model wrote for the hero. A cast that is
-  // grounded has no rule in a fight: Revivify is meant for the dead.
-  const strikes = declared || !grounded ? clauses : clauses.filter((clause) => !CASTS.test(clause));
-  const isModels =
-    response.combat_actions.some((action) => actsOnCreature(action, digest)) ||
-    response.roll_requests.some((request) => request.type === 'attack');
-  if (declared ? grounded && !grounded.awaitingTarget : !isModels) return null;
-  return deadNamedIn(digest, strikes.join(', '), true);
+const isAlly = (digest: TacticalDigest, id: string): boolean =>
+  !digest.dead.has(id) && !digest.entities.get(digest.activeId ?? '')?.relations.has(id);
+
+interface TypedAim {
+  target: TypedTarget;
+  /** The older readers take the words for an attack. */
+  declared: boolean;
+  isCast: boolean;
 }
 
-/**
- * "I draw my sword and attack the wolf": no reader takes these words for a declared attack, so the
- * attack that the model wrote stays. It goes to the one creature that the words name (#2253).
- */
-function atTheNamedOne(
-  response: DMResponse,
+/** Whom the player's words aim at, on a board with a dead creature (#2253). */
+function readAim(
   digest: TacticalDigest,
-  { clauses, declared }: Strikes,
-): DMResponse {
-  const hostiles = digest.entities.get(digest.activeId ?? '')?.relations;
-  const named = collectEntityMentions(digest, clauses.join(', ')).filter(({ ids }) =>
-    ids.some((id) => hostiles?.has(id)),
-  );
-  if (declared || named.length !== 1 || named[0]!.ids.length !== 1) return response;
-  return {
-    ...response,
-    combat_actions: response.combat_actions.map((action) =>
-      actsOnCreature(action, digest) && action.target_ids.every((id) => hostiles?.has(id))
-        ? { ...action, target_ids: named[0]!.ids }
-        : action,
-    ),
-  };
+  playerInput: string,
+  heldSpells: readonly string[],
+): TypedAim | null {
+  const { declared, source } = attackIn(playerInput, digest, heldSpells);
+  // "I draw my sword and attack Dutch" is no declaration to that reader, nor is a spell with no
+  // damage, but the DM can write an attack for both.
+  const clauses = declared
+    ? source.split(', ')
+    : playerAffirmedText(playerInput).split(/[,.;!?|]+|\s+(?:and|then|but)\s+/i);
+  const aims = [...new Set(clauses)].flatMap((clause) => {
+    const spell = findPlayerCombatSpellInText(clause, heldSpells)?.name;
+    const isCast = !!spell || /^\s*(?:i(?:'ll)?\s+)?cast\b/i.test(clause);
+    const after = spell
+      ? clause.slice(clause.toLowerCase().indexOf(spell.toLowerCase()) + spell.length)
+      : isCast
+        ? /\s(?:at|on)\s.*/is.exec(clause)?.[0]
+        : wordsAfterStrike(clause.trim());
+    const target = after ? targetAfterVerb(after, digest) : null;
+    return target ? [{ target, isCast }] : [];
+  });
+  // "I attack Dutch, then I attack the orc": the living one is still attacked.
+  const aim = aims.find(({ target }) => 'living' in target) ?? aims[0];
+  return aim ? { ...aim, declared } : null;
 }
 
 export function acceptWhateverWasEmitted(
@@ -136,35 +101,47 @@ export function acceptWhateverWasEmitted(
   heldSpells: readonly string[] = [],
 ): AcceptedResponse {
   // "I attack him to avenge Dutch": the avenged is not the one attacked (#2253).
-  const isStory = (playerMessage?.length ?? 0) > MAX_TYPED_ACTION_LENGTH;
-  const words = isStory ? undefined : playerMessage?.replace(/\bto avenge\b[^,.;!?|]*/gi, '');
-  const digest = combatActive && words ? parseTacticalDigest(prompt) : null;
-  const named =
-    words && digest?.dead.size
-      ? nameTheDead(words, digest, {
-          strikes: (text) => strikeClauses(digest, text, heldSpells).clauses,
-          spellName: (clause) => findPlayerCombatSpellInText(clause, heldSpells)?.name,
-        })
-      : null;
-  const playerInput = named?.text ?? words;
-  const strikes = named && digest ? strikeClauses(digest, named.text, heldSpells) : null;
-  const parsed = strikes && digest ? atTheNamedOne(emitted, digest, strikes) : emitted;
+  const playerInput =
+    playerMessage && endOfMessage(playerMessage).replace(/\bto avenge\b[^,.;!?|]*/gi, '');
+  const digest = combatActive && playerInput ? parseTacticalDigest(prompt) : null;
+  const aim = playerInput && digest?.dead.size ? readAim(digest, playerInput, heldSpells) : null;
+  const aimedAt = aim ? ('living' in aim.target ? aim.target.living : []) : undefined;
+  // The attack that the DM wrote goes to the one creature that the words name.
+  const only = !aim?.declared && aimedAt?.length === 1 && aimedAt[0]!.length === 1 && aimedAt[0]!;
+  const parsed =
+    only && digest
+      ? {
+          ...emitted,
+          combat_actions: emitted.combat_actions.map((action) =>
+            actsOnCreature(action, digest) && action.target_ids.every((id) => !isAlly(digest, id))
+              ? { ...action, target_ids: only }
+              : action,
+          ),
+        }
+      : emitted;
   const grounded = combatActive
-    ? groundPlayerDeclaredAction(parsed, prompt, playerInput, heldSpells)
+    ? groundPlayerDeclaredAction(parsed, prompt, playerInput, heldSpells, aimedAt)
     : null;
-  // A cone with a clear aim is grounded already, also when the player says that it goes over a body.
-  const deadTarget = strikes && digest ? deadTargetOf(parsed, digest, strikes, grounded) : null;
-  if (deadTarget)
-    return {
-      response: requestPlayerAim(
-        parsed,
-        `${named?.isNameless ? 'That creature' : deadTarget} is already dead. Who do you aim at?`,
-      ).response,
-      translation: null,
-      inference: null,
-      rewritten: true,
-      awaitingTarget: true,
-    };
+  if (aim && digest && 'dead' in aim.target) {
+    // An area can go off over a body. Revivify, which has no rule in a fight, is meant for the dead.
+    const isPlaced = grounded?.response.combat_actions.some((action) => 'origin' in action);
+    const isAttack = aim.declared
+      ? !isPlaced
+      : !(aim.isCast && grounded) &&
+        (parsed.combat_actions.some((action) => actsOnCreature(action, digest)) ||
+          parsed.roll_requests.some((request) => request.type === 'attack'));
+    if (isAttack)
+      return {
+        response: requestPlayerAim(
+          parsed,
+          `${aim.target.dead ?? 'That creature'} is already dead. Who do you aim at?`,
+        ).response,
+        translation: null,
+        inference: null,
+        rewritten: true,
+        awaitingTarget: true,
+      };
+  }
   if (grounded)
     return {
       response: grounded.response,
@@ -175,10 +152,14 @@ export function acceptWhateverWasEmitted(
     };
   const translation = translateLegacyAttackRolls(parsed, prompt, combatActive, heldSpells);
   const translated = translation?.response ?? parsed;
-  // With no player words the narration would be read, and a story message is not that case.
-  const inference = isStory
-    ? null
-    : inferProseAttackIntent(translated, prompt, combatActive, playerInput, heldSpells);
+  const inference = inferProseAttackIntent(
+    translated,
+    prompt,
+    combatActive,
+    playerInput,
+    heldSpells,
+    aimedAt,
+  );
   return {
     response: inference ? applyProseAttackIntent(translated, inference) : translated,
     translation,

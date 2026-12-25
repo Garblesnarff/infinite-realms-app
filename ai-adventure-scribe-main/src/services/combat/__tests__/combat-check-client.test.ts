@@ -78,6 +78,10 @@ describe('which creature a check sentence names (#2420)', () => {
     ['I shove the goblin so that it falls into the pit', 'push'],
     ['I push the goblin and draw my sword', 'push'],
     ['I bull rush the goblin', 'push'],
+    ['I barge into the goblin and knock it back', 'push'],
+    ['I ram the goblin into the wall behind it', 'push'],
+    ['I knock back the goblin', 'push'],
+    ['I knock her back', 'push'],
     ['I bull-rush the goblin', 'push'],
     ['I knock the goblin back', 'push'],
     // Prone is the engine's own answer, so the wire stays as it was.
@@ -89,6 +93,14 @@ describe('which creature a check sentence names (#2420)', () => {
     ['I shove the goblin, stepping back', undefined],
     ['I bull rush the goblin to the ground', undefined],
     ['I knock it down', undefined],
+    ['I barge into the goblin', undefined],
+    ['I ram into the goblin with my shoulder', undefined],
+    ['I push the goblin and trip it', undefined],
+    ['I knock down the goblin', undefined],
+    ['I knock over the goblin', undefined],
+    ['I trip her', undefined],
+    ['I trip up the goblin', undefined],
+    ['I draw my sword, knock it down', undefined],
     ['I knock the goblin prone', undefined],
     ['I knock the goblin over with my shield', undefined],
     ['I trip the goblin', undefined],
@@ -119,7 +131,17 @@ describe('which creature a check sentence names (#2420)', () => {
 
   it.each([
     'I knock on the door',
+    'I knock her sword away',
+    'I knock that lantern down',
+    'I trip her friend',
+    'I stab the goblin, knock it down',
+    'I hit the goblin with my axe, then knock it back',
+    'I knock down the door',
+    'I knock over the table',
     'I trip over the root',
+    'I trip over the goblin',
+    'I run, trip over it and fall',
+    'I trip back over the goblin',
     'I knock the goblin out',
     'Knock it off!',
     'I knock it down with my sword',
@@ -152,6 +174,7 @@ describe('which creature a check sentence names (#2420)', () => {
     ['I shove goblin 1', 'Goblin 1', 'Goblin 10'],
     ['I tackle Captain Dutch', 'Captain Dutch', 'Dutch'],
     ['I shove the dead goblin', 'Goblin', 'Goblin'],
+    ['I shove one of the dead goblins', 'Goblin', 'Goblin'],
   ])('#2253 "%s" with %s dead does not go to the living %s', async (words, dead, living) => {
     const outcome = await run(words, [PLAYER, beast('l', living), beast('d', dead, true)]);
     expect(executeAuthoritativeCombatIntent).not.toHaveBeenCalled();
@@ -170,6 +193,8 @@ describe('which creature a check sentence names (#2420)', () => {
     ['I shove the dire wolf', 'Wolf', 'Dire Wolf'],
     ['I shove goblin 10', 'Goblin 1', 'Goblin 10'],
     ['I shove the orc onto the corpse', 'Goblin', 'Orc'],
+    ['I shove the orc next to the dire wolf', 'Dire Wolf', 'Orc'],
+    ['I push the wolf over the dire wolf', 'Dire Wolf', 'Wolf'],
     ['I shove it', 'Goblin', 'Orc'],
   ])('#2253 "%s" with %s dead goes to the living %s', async (words, dead, living) => {
     await run(words, [PLAYER, beast('d', dead, true), beast('l', living)]);

@@ -13,7 +13,13 @@
 import { beforeEach, describe, expect, it, mock } from 'bun:test';
 import { Elysia, status } from 'elysia';
 
-const noopLogger = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {}, child: () => noopLogger };
+const noopLogger = {
+  debug: () => {},
+  info: () => {},
+  warn: () => {},
+  error: () => {},
+  child: () => noopLogger,
+};
 
 Object.assign(process.env, {
   DATABASE_URL: process.env.DATABASE_URL ?? 'postgres://test:test@localhost:5432/test',
@@ -98,16 +104,21 @@ mock.module('../../../services/llm-provider-service.js', () => ({
         text: providerResponseText,
         provider: 'openrouter',
         model: 'test-model',
-        usage: { inputTokens: 12, outputTokens: 24, totalTokens: 36 },
+        usage: {
+          inputTokens: 12,
+          outputTokens: 24,
+          totalTokens: 36,
+          cachedInputTokens: 6,
+          cacheWriteTokens: 3,
+        },
       };
     },
   },
 }));
 
 const { createTacticalMapRoutes } = await import('../tactical-maps.js');
-const { recordDmTurnActions, __resetDmTurnActionRegistryForTests } = await import(
-  '../../../services/dm/dm-turn-action-registry.js'
-);
+const { recordDmTurnActions, __resetDmTurnActionRegistryForTests } =
+  await import('../../../services/dm/dm-turn-action-registry.js');
 
 import type { TacticalMap } from '../../../tactical/types.js';
 import type { TacticalMapRouteOptions } from '../tactical-maps.js';
@@ -314,6 +325,8 @@ describe('POST /v1/sessions/:id/tactical-map/dm-actions corrective call (#841)',
         model: 'test-model',
         inputTokens: 12,
         outputTokens: 24,
+        cachedInputTokens: 6,
+        cacheWriteTokens: 3,
         sessionId: 'session-1',
       }),
     ]);
