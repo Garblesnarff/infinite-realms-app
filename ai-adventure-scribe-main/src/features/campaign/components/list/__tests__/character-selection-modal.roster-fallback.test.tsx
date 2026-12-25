@@ -16,6 +16,7 @@ import { userDataApi } from '@/services/user-data-api';
 
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'user-1' } }),
+  useOptionalAuth: () => ({ user: { id: 'user-1' } }),
 }));
 
 vi.mock('@/hooks/use-toast', () => ({

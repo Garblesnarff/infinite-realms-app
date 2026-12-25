@@ -29,6 +29,8 @@ export interface Character {
   race: string;
   class: string;
   level: number;
+  /** The campaign the hero was made for. */
+  campaign_id?: string | null;
   avatar_url?: string | null;
   background_image?: string | null;
   character_stats?: {

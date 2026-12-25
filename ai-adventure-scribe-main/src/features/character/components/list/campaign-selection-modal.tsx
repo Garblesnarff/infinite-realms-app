@@ -2,7 +2,9 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import CampaignCard from './campaign-card';
+import { isAnotherAdventure } from '../../../../../shared/hero-adventure-rule';
 
+import { KeepHeroLegendNotice } from '@/components/character-creation/KeepHeroLegendNotice';
 import {
   Dialog,
   DialogContent,
@@ -21,8 +23,13 @@ import {
   loadPairSessionStart,
   sessionStartGameTarget,
 } from '@/features/session-start/session-start-decision';
+import {
+  useIsFreePlan,
+  useSessionsForFreeRule,
+} from '@/features/session-start/use-free-hero-adventures';
 import { useToast } from '@/hooks/use-toast';
 import logger from '@/lib/logger';
+import { isLegendRequiredError } from '@/services/legend-gate';
 import { userDataApi } from '@/services/user-data-api';
 
 const selectActiveCampaigns = (campaigns: CampaignListRow[]): CampaignListRow[] =>
@@ -32,6 +39,8 @@ interface CampaignSelectionModalProps {
   isOpen: boolean;
   onClose: () => void;
   characterId: string;
+  /** The campaign the hero was made for. On Free he plays only there (#2314). */
+  homeCampaignId?: string | null;
 }
 
 /**
@@ -39,11 +48,13 @@ interface CampaignSelectionModalProps {
  * @param isOpen - Controls modal visibility
  * @param onClose - Callback to close modal
  * @param characterId - ID of the selected character
+ * @param homeCampaignId - The hero's own campaign
  */
 const CampaignSelectionModal: React.FC<CampaignSelectionModalProps> = ({
   isOpen,
   onClose,
   characterId,
+  homeCampaignId,
 }) => {
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -57,6 +68,25 @@ const CampaignSelectionModal: React.FC<CampaignSelectionModalProps> = ({
     refetch,
     isFetching,
   } = useCampaignsList({ enabled: isOpen, select: selectActiveCampaigns });
+
+  // #2314: a Free player reads what Legend gives here, before he chooses a campaign.
+  const [refused, setRefused] = React.useState(false);
+  const isFree = useIsFreePlan();
+  const { rows: heroSessions, isLoading: heroSessionsLoading } = useSessionsForFreeRule(
+    { characterId },
+    isOpen && isFree,
+  );
+  const isLocked = (campaignId: string): boolean =>
+    heroSessions !== null &&
+    isAnotherAdventure(
+      {
+        homeCampaignId,
+        playedCampaignIds: heroSessions.map((row) => row.campaign_id),
+      },
+      campaignId,
+    );
+  const open = campaigns?.filter((campaign) => !isLocked(campaign.id)) ?? [];
+  const locked = campaigns?.filter((campaign) => isLocked(campaign.id)) ?? [];
 
   /**
    * Handles starting a game session.
@@ -107,6 +137,10 @@ const CampaignSelectionModal: React.FC<CampaignSelectionModalProps> = ({
       navigate(`/app/campaigns/${campaignId}?session=${session.id}&character=${characterId}`);
     } catch (error) {
       logger.error('Error starting session:', error);
+      if (isLegendRequiredError(error)) {
+        setRefused(true);
+        return;
+      }
       toast({
         title: 'Error',
         description: 'Failed to start game session',
@@ -123,7 +157,7 @@ const CampaignSelectionModal: React.FC<CampaignSelectionModalProps> = ({
           <DialogDescription>Select an active campaign to begin your adventure</DialogDescription>
         </DialogHeader>
         <div className="py-2">
-          {isLoading ? (
+          {isLoading || heroSessionsLoading ? (
             <div className="space-y-3">
               <Skeleton className="h-24 w-full" />
               <Skeleton className="h-24 w-full" />
@@ -133,8 +167,18 @@ const CampaignSelectionModal: React.FC<CampaignSelectionModalProps> = ({
             <CampaignsLoadError onRetry={() => void refetch()} isRetrying={isFetching} />
           ) : campaigns?.length ? (
             <div className="flex flex-col gap-3 max-h-[60vh] overflow-y-auto">
-              {campaigns.map((campaign) => (
+              {refused && <KeepHeroLegendNotice />}
+              {open.map((campaign) => (
                 <CampaignCard key={campaign.id} campaign={campaign} onSelect={handleStartSession} />
+              ))}
+              {locked.length > 0 && !refused && <KeepHeroLegendNotice />}
+              {locked.map((campaign) => (
+                <CampaignCard
+                  key={campaign.id}
+                  campaign={campaign}
+                  onSelect={handleStartSession}
+                  locked
+                />
               ))}
             </div>
           ) : (

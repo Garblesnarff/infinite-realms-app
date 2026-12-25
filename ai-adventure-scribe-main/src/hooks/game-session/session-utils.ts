@@ -38,7 +38,9 @@ export type SessionState =
   | 'error'
   | 'idle'
   // #1669: the hero has sessions that can be resumed; the player chooses (see EndedSessionChoice).
-  | 'choosing';
+  | 'choosing'
+  // #2314: a Free player opened a game of this hero in another campaign; the server refused it.
+  | 'legend_required';
 
 /**
  * Session expiry configuration

@@ -10,6 +10,7 @@ import {
 } from './session-utils';
 
 import logger from '@/lib/logger';
+import { isLegendRequiredError } from '@/services/legend-gate';
 import { userDataApi } from '@/services/user-data-api';
 
 interface UseSessionManagementProps {
@@ -81,6 +82,8 @@ export const useSessionManagement = ({
         return data.id;
       } catch (error) {
         logger.error('[createGameSession] Error creating game session:', error);
+        // #2314: not a fault. The session init shows what Legend gives.
+        if (isLegendRequiredError(error)) throw error;
         setSessionState('error');
         toastRef.current({
           title: 'Error',

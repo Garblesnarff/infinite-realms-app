@@ -24,7 +24,10 @@ vi.mock('@/services/auth/TokenService', () => ({
   getAuthHeaders: vi.fn(() => ({ Authorization: 'Bearer access-token' })),
   loadCachedSession: vi.fn(() => ({ access_token: 'access-token' })),
 }));
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'u1' } }),
+  useOptionalAuth: () => ({ user: { id: 'u1' } }),
+}));
 
 const template = vi.hoisted(() => ({
   id: 'tpl-1',

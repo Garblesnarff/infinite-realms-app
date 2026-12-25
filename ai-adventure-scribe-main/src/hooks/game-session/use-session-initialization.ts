@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { type ExtendedGameSession, type SessionState, isSessionExpired } from './session-utils';
 
 import logger from '@/lib/logger';
+import { isLegendRequiredError } from '@/services/legend-gate';
 import { userDataApi } from '@/services/user-data-api';
 
 interface UseSessionInitializationProps {
@@ -320,10 +321,14 @@ export const useSessionInitialization = ({
           // the resumed session.
           let completionState = null;
           try {
-            completionState =
-              await userDataApi.fetchSessionCompletionState(lastCompletedSession.id);
+            completionState = await userDataApi.fetchSessionCompletionState(
+              lastCompletedSession.id,
+            );
           } catch (error) {
-            logger.warn('[Session Init] Completion-state check failed, continuing normally:', error);
+            logger.warn(
+              '[Session Init] Completion-state check failed, continuing normally:',
+              error,
+            );
           }
           if (abortSignal.aborted || !mountedRef.current) {
             logger.info('[Session Init] Aborted after completion-state check');
@@ -428,6 +433,11 @@ export const useSessionInitialization = ({
           handleSessionCreationFailure('initial session creation');
         }
       } catch (error) {
+        if (isLegendRequiredError(error)) {
+          if (mountedRef.current) setSessionState('legend_required');
+          sessionInitializedRef.current = true;
+          return;
+        }
         logger.error('[Session Init] Error in session initialization:', error);
         if (mountedRef.current) {
           setSessionState('error');

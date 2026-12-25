@@ -3,7 +3,9 @@ import React from 'react';
 
 import { PlayableCharacterCard } from './character-selection/PlayableCharacterCard';
 import { StarterTemplateCard } from './character-selection/StarterTemplateCard';
+import { isAnotherAdventure } from '../../../../../shared/hero-adventure-rule';
 
+import { KeepHeroLegendNotice } from '@/components/character-creation/KeepHeroLegendNotice';
 import { CharacterSelectionSkeleton } from '@/components/skeletons/CharacterSelectionSkeleton';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,7 +15,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { useCharacterSelection } from '@/features/campaign/hooks/use-character-selection';
+import {
+  type Character,
+  useCharacterSelection,
+} from '@/features/campaign/hooks/use-character-selection';
+import {
+  useIsFreePlan,
+  useSessionsForFreeRule,
+} from '@/features/session-start/use-free-hero-adventures';
 import { ContinueOrStartOverDialog } from '@/pages/ContinueOrStartOverDialog';
 import { SAVED_GAME_DIALOG } from '@/pages/saved-game-dialog';
 import { SavedPlaythroughList } from '@/pages/SavedPlaythroughList';
@@ -69,6 +78,24 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
     campaignName,
   });
 
+  // #2314: on Free a hero of another campaign cannot come here, unless he has played here before.
+  const offersRoster = !isStarterCampaign && Boolean(accountCharacters?.length);
+  const { rows: sessionsHere, isLoading: sessionsHereLoading } = useSessionsForFreeRule(
+    { campaignId },
+    useIsFreePlan() && isOpen && offersRoster,
+  );
+  const isLocked = (character: Character): boolean =>
+    sessionsHere !== null &&
+    isAnotherAdventure(
+      {
+        homeCampaignId: character.campaign_id,
+        playedCampaignIds: sessionsHere
+          .filter((row) => row.character_id === character.id)
+          .map((row) => row.campaign_id),
+      },
+      campaignId,
+    );
+
   // Templates successfully loaded on a starter campaign. (A failed or empty
   // template load keeps the #2193 failure state.) Typed as T[] | undefined
   // (not boolean) so the ternary below narrows it for TS.
@@ -91,7 +118,7 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
           </DialogHeader>
 
           <div className="mt-4">
-            {isLoading ? (
+            {isLoading || sessionsHereLoading ? (
               <CharacterSelectionSkeleton />
             ) : loadError ? (
               <div className="text-center py-8" role="alert">
@@ -134,6 +161,11 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
                   No characters are linked to this campaign yet. Use one of your characters here, or
                   create a new one.
                 </p>
+                {accountCharacters.some(isLocked) && (
+                  <div className="mb-4">
+                    <KeepHeroLegendNotice />
+                  </div>
+                )}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {accountCharacters.map((character) => (
                     <PlayableCharacterCard
@@ -142,6 +174,7 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
                       onSelect={startGameWithCharacter}
                       getModifier={getModifier}
                       actionLabel="Use here"
+                      locked={isLocked(character)}
                     />
                   ))}
                 </div>

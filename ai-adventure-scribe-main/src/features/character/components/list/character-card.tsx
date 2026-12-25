@@ -391,6 +391,7 @@ const CharacterCardComponent = ({
         isOpen={showCampaignModal}
         onClose={() => setShowCampaignModal(false)}
         characterId={character.id}
+        homeCampaignId={character.campaign_id}
       />
 
       <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>

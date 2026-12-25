@@ -18,6 +18,7 @@ import type { SpellCastHandlerRef } from './spell-cast-handler';
 import type { ExtendedGameSession, SessionStateUpdater } from '@/hooks/game-session/session-utils';
 import type { ChatMessage } from '@/types/game';
 
+import { KeepHeroLegendNotice } from '@/components/character-creation/KeepHeroLegendNotice';
 import { Button } from '@/components/ui/button';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useCharacter } from '@/contexts/CharacterContext';
@@ -191,6 +192,16 @@ const GameContent: React.FC = () => {
         <div className="text-center p-10 max-w-md">
           <div className="text-destructive mb-4">{combinedError}</div>
           <Button onClick={() => window.location.reload()}>Retry</Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (sessionState === 'legend_required') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background p-6">
+        <div className="max-w-lg">
+          <KeepHeroLegendNotice />
         </div>
       </div>
     );
