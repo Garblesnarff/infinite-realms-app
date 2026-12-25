@@ -26,6 +26,8 @@ import {
   classFeaturesLibrary,
   type FeatureUsageLog,
 } from '../../../../db/schema/index';
+import { ELDRITCH_INVOCATIONS, invocationById } from '../../../../shared/eldritch-invocations';
+import { HUNTERS_PREY, huntersPreyOption } from '../../../../shared/hunters-prey';
 import {
   divineSmiteDice,
   divineSmiteLine,
@@ -872,11 +874,27 @@ export class ClassFeatureUsageService {
       ),
     );
 
-    if (!recovers) return { features, usesRemaining };
-    const { slotRecoveryBlocked } = await import('./slot-recovery-service.js');
-    return {
+    const picks: Record<string, string[]> = {};
+    if (features.some((row) => row.feature?.featureName === HUNTERS_PREY)) {
+      const { huntersPreyOf } = await import('../character/hunters-prey.js');
+      const picked = huntersPreyOption((await huntersPreyOf(characterId)).held);
+      if (picked) picks[HUNTERS_PREY] = [picked.name];
+    }
+    if (features.some((row) => row.feature?.featureName === ELDRITCH_INVOCATIONS)) {
+      const { invocationsOf } = await import('../character/eldritch-invocations.js');
+      const { held } = await invocationsOf(characterId);
+      if (held.length)
+        picks[ELDRITCH_INVOCATIONS] = held.flatMap((id) => invocationById(id)?.name ?? []);
+    }
+    const result = {
       features,
       usesRemaining,
+      ...(Object.keys(picks).length ? { picks } : {}),
+    };
+    if (!recovers) return result;
+    const { slotRecoveryBlocked } = await import('./slot-recovery-service.js');
+    return {
+      ...result,
       slotRecoveryBlocked: await slotRecoveryBlocked(characterId),
     };
   }

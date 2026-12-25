@@ -1179,6 +1179,35 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
           subclassName: t.String({ minLength: 1, maxLength: 100 }),
         }),
         t.Object({
+          kind: t.Literal('hunters-prey'),
+          level: t.Integer(),
+          option: t.Union([
+            t.Literal('colossus-slayer'),
+            t.Literal('giant-killer'),
+            t.Literal('horde-breaker'),
+          ]),
+        }),
+        t.Object({
+          kind: t.Literal('invocations'),
+          level: t.Integer(),
+          options: t.Array(t.String({ maxLength: 64 }), { minItems: 1, maxItems: 8 }),
+        }),
+        t.Object({
+          kind: t.Literal('fighting-style'),
+          level: t.Integer(),
+          style: t.String({ maxLength: 64 }),
+        }),
+        t.Object({
+          kind: t.Literal('expertise'),
+          level: t.Integer(),
+          skills: t.Array(t.String({ maxLength: 64 }), { minItems: 1, maxItems: 8 }),
+        }),
+        t.Object({
+          kind: t.Literal('metamagic'),
+          level: t.Integer(),
+          options: t.Array(t.String({ maxLength: 64 }), { minItems: 1, maxItems: 4 }),
+        }),
+        t.Object({
           kind: t.Literal('ability-score'),
           level: t.Integer(),
           increases: t.Partial(

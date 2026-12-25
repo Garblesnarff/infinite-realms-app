@@ -23,6 +23,9 @@ describe('levelUpOwesChoice (#2213)', () => {
     ['Sorcerer', 5, 'Wild Magic', true],
     ['Cleric', 5, 'Life Domain', false],
     ['Cleric', 10, 'Life Domain', true],
+    ['Paladin', 2, null, true],
+    ['Rogue', 6, 'Thief', true],
+    ['Rogue', 7, 'Thief', false],
     ['', 5, null, false],
   ])('%s reaching level %i (%s) → %s', (className, level, subclass, owes) => {
     expect(levelUpOwesChoice(className, level, subclass)).toBe(owes);
