@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
 
-import { type ExtendedGameSession, type SessionState } from './session-utils';
+import { type ExtendedGameSession, runningSession, type SessionState } from './session-utils';
 
 import logger from '@/lib/logger';
-import { isLegendRequiredError } from '@/services/legend-gate';
+import { isHeroFallenError, isLegendRequiredError } from '@/services/legend-gate';
 import { userDataApi } from '@/services/user-data-api';
 
 interface UseSessionInitializationProps {
@@ -244,7 +244,7 @@ export const useSessionInitialization = ({
         }
 
         // #2326: an active session is opened, however old it is. Only the player ends a story.
-        const sessionToResume = existingSessions?.find((s) => s.status === 'active');
+        const sessionToResume = runningSession(existingSessions);
         if (sessionToResume) {
           logger.info('[Session Init] Resuming active session:', sessionToResume.id);
           setSessionData(sessionToResume);
@@ -392,6 +392,7 @@ export const useSessionInitialization = ({
             }
             return;
           } catch (error) {
+            if (isLegendRequiredError(error) || isHeroFallenError(error)) throw error;
             logger.error('[Session Init] Error creating continuation session:', error);
             setSessionState('error');
             toastRef.current({
@@ -412,8 +413,10 @@ export const useSessionInitialization = ({
           handleSessionCreationFailure('initial session creation');
         }
       } catch (error) {
-        if (isLegendRequiredError(error)) {
-          if (mountedRef.current) setSessionState('legend_required');
+        if (isLegendRequiredError(error) || isHeroFallenError(error)) {
+          if (mountedRef.current) {
+            setSessionState(isHeroFallenError(error) ? 'hero_fallen' : 'legend_required');
+          }
           sessionInitializedRef.current = true;
           return;
         }

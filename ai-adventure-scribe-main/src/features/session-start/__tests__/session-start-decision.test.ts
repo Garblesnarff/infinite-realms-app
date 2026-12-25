@@ -141,4 +141,19 @@ describe('sessionStartGameTarget', () => {
       }),
     ).toBeNull();
   });
+
+  it('resumes the running session that was played last, not the one with the highest number (#2326)', () => {
+    const running = (id: string, session_number: number, updated_at: string): unknown => ({
+      id,
+      session_number,
+      updated_at,
+      status: 'active',
+    });
+    expect(
+      decidePairSessionStart([
+        running('high', 9, '2026-01-01T00:00:00Z'),
+        running('played', 2, '2026-06-01T00:00:00Z'),
+      ]),
+    ).toEqual({ kind: 'resume', sessionId: 'played' });
+  });
 });

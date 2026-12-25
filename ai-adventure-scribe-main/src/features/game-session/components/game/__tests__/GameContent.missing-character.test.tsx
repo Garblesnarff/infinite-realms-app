@@ -47,11 +47,11 @@ vi.mock('@/utils/error-handler', () => ({ handleAsyncError: vi.fn() }));
 // it is given one, exactly as use-session-initialization does.
 vi.mock('@/hooks/use-game-session', () => ({
   useGameSession: (_campaignId: string, characterId?: string) =>
-    characterId === 'hero-of-another-campaign'
+    characterId === 'hero-of-another-campaign' || characterId === 'dead-hero'
       ? {
           sessionId: null,
           sessionData: null,
-          sessionState: 'legend_required',
+          sessionState: characterId === 'dead-hero' ? 'hero_fallen' : 'legend_required',
           updateGameSessionState: vi.fn(),
         }
       : characterId
@@ -141,6 +141,19 @@ describe('GameContent without ?character', () => {
       '/app/account',
     );
     expect(screen.queryByTestId('game-open')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  it('a dead hero: the sentence of the server and a way out, no Retry (#2326)', async () => {
+    renderRoute('/game/camp-1?character=dead-hero');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This hero has fallen. Choose another hero.',
+    );
+    expect(screen.getByRole('link', { name: 'Choose another hero' })).toHaveAttribute(
+      'href',
+      '/app/campaigns/camp-1?startSession=true',
+    );
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 

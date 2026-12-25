@@ -15,6 +15,7 @@
 import { Elysia, t } from 'elysia';
 import { and, eq } from 'drizzle-orm';
 
+import { HERO_FALLEN } from '../../../../shared/hero-fallen.js';
 import { planHasPaidFeatures } from '../../../../shared/plan-features.js';
 import { logger } from '../../lib/logger.js';
 import { resolveUserPlanStrict } from '../../lib/user-plan.js';
@@ -242,7 +243,7 @@ export const sessionsRoutes = new Elysia({ prefix: '/v1/sessions' })
           }
           if (await heroIsDead(character_id, userId)) {
             set.status = 409;
-            return { error: 'This hero has fallen. Choose another hero.', code: 'HERO_FALLEN' };
+            return HERO_FALLEN;
           }
         }
         const session = await SessionService.createSession(
