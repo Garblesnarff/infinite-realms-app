@@ -1,12 +1,15 @@
 import { Check, Users, Zap, ArrowRight } from 'lucide-react';
 import React from 'react';
 
+import { subraceChange } from '../wizard/changed-choice';
+
 import type { CharacterRace, Subrace } from '@/types/character';
 
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { useToast } from '@/components/ui/use-toast';
 import { useCharacter } from '@/contexts/CharacterContext';
+import { offeredSubraces } from '@/data/races/offered-subraces';
 import { useAutoScroll } from '@/hooks/use-auto-scroll';
 import logger from '@/lib/logger';
 
@@ -43,7 +46,7 @@ const SubraceSelection: React.FC = () => {
     logger.info('Selecting subrace:', subrace);
     dispatch({
       type: 'UPDATE_CHARACTER',
-      payload: { subrace },
+      payload: subraceChange(character, subrace),
     });
 
     toast({
@@ -90,7 +93,7 @@ const SubraceSelection: React.FC = () => {
 
       {/* Subrace Options */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {currentRace.subraces.map((subrace) => {
+        {offeredSubraces(currentRace).map((subrace) => {
           const isSelected = state.character?.subrace?.id === subrace.id;
 
           return (

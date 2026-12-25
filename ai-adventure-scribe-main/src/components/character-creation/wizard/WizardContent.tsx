@@ -345,8 +345,13 @@ const WizardContent: React.FC = () => {
         }
 
         // Enhanced save with better error handling
+        // #2327: the hero has his id before the first try, and the draft keeps it for the next one.
+        const newHeroId = state.character.newHeroId ?? crypto.randomUUID();
+        if (!state.character.newHeroId) {
+          dispatch({ type: 'UPDATE_CHARACTER', payload: { newHeroId } });
+        }
         await saveCharacterAndNavigate({
-          character: state.character,
+          character: { ...state.character, newHeroId },
           saveCharacter,
           navigate,
           searchParams,

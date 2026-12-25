@@ -310,10 +310,12 @@ async function createCharacterFromBody(
   userId: string,
   body: typeof characterSchema.static,
   created: CreateOrigin,
+  heroId?: string,
 ): Promise<Character> {
   const character = await CharacterService.create(
     userId,
     {
+      ...(heroId ? { id: heroId } : {}),
       origin: created.origin,
       // #1741: only a verified premade start records its template and title.
       starterTemplateId: created.template?.id ?? null,
@@ -416,6 +418,23 @@ const characterImportSchema = t.Object({
 });
 
 const updateCharacterSchema = t.Partial(characterSchema);
+
+/**
+ * #2327: the wizard names the id of its new hero, and sends the same one again when the answer was
+ * lost. The second request then gets the hero that the first one made.
+ */
+const createCharacterSchema = t.Composite([
+  characterSchema,
+  t.Object({ hero_id: t.Optional(t.String({ format: 'uuid' })) }),
+]);
+
+/** Whether the database refused an insert because the row is there. Drizzle wraps the error. */
+function rowIsThere(error: unknown): boolean {
+  for (let current = error; current instanceof Error; current = current.cause) {
+    if ((current as { code?: unknown }).code === '23505') return true;
+  }
+  return false;
+}
 
 const omitUndefined = <T extends Record<string, unknown>>(record: T): Partial<T> =>
   Object.fromEntries(
@@ -657,10 +676,23 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
           return refusal.body;
         }
 
-        const character = await createCharacterFromBody(user!.userId, body, origin);
-
-        set.status = 201;
-        return mapCharacterToApi(character as Character & { stats?: CharacterStats });
+        const { hero_id: heroId, ...hero } = body;
+        const alreadySaved = async () => {
+          const saved = heroId && (await CharacterService.getById(heroId, user!.userId));
+          return saved ? { ...mapCharacterToApi(saved), already_saved: true } : null;
+        };
+        const before = await alreadySaved();
+        if (before) return before;
+        try {
+          const character = await createCharacterFromBody(user!.userId, hero, origin, heroId);
+          set.status = 201;
+          return mapCharacterToApi(character as Character & { stats?: CharacterStats });
+        } catch (error) {
+          // The first request was still at work when this one came.
+          const first = rowIsThere(error) ? await alreadySaved() : null;
+          if (!first) throw error;
+          return first;
+        }
       } catch (error) {
         logger.error({ msg: 'CHARACTER_CREATE error', error });
         // #1233: a stored Metamagic list the Sorcerer level cannot hold is a 400, with the rule.
@@ -672,7 +704,7 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
       }
     },
     {
-      body: characterSchema,
+      body: createCharacterSchema,
     },
   )
 

@@ -37,6 +37,18 @@ import { convertSpellIdsToDatabase } from '@/utils/spell-id-mapping';
  */
 const LOCAL_USER_ID = '00000000-0000-0000-0000-000000000000';
 
+/** What tells a hero from the one that an earlier try saved. The server stores each as it came. */
+const SHOWN_ON_THE_HERO = [
+  'name',
+  'race',
+  'subrace',
+  'class',
+  'background',
+  'alignment',
+  'cantrips',
+  'skill_proficiencies',
+] as const;
+
 /**
  * #2710: Maps the wizard's equipment (string[]) to inventory form.
  * The wizard writes equipment as string[]; the save path expects inventory.
@@ -186,6 +198,7 @@ export const useCharacterSave = (): {
             user_id: user?.id || LOCAL_USER_ID,
           }),
           ...transformMulticlassingForStorage(character),
+          name: (character.name ?? '').trim(),
         };
 
         logger.info('Saving character data:', characterData);
@@ -273,6 +286,7 @@ export const useCharacterSave = (): {
 
           const createdCharacter = await userDataApi.createCharacter({
             ...characterData,
+            ...(character.newHeroId ? { hero_id: character.newHeroId } : {}),
             stats: {
               strength: statsData.strength,
               dexterity: statsData.dexterity,
@@ -292,8 +306,24 @@ export const useCharacterSave = (): {
             abilityScores: finalAbilityScores,
           };
 
-          // Save spells after creation (needs the new ID)
-          await saveSpells(newCharacterId);
+          // #2327: an earlier try made this hero, and only its answer was lost. The hero is as he
+          // was then, so a change after that is not in him.
+          const changed =
+            createdCharacter.already_saved === true &&
+            SHOWN_ON_THE_HERO.some(
+              (field) => (createdCharacter[field] ?? '') !== (characterData[field] ?? ''),
+            );
+          if (changed) {
+            toast({
+              title: 'Your hero was saved before',
+              description:
+                'The first try worked, but the answer did not come back. The changes after that are not in your hero.',
+              variant: 'destructive',
+            });
+          } else {
+            // Save spells after creation (needs the new ID)
+            await saveSpells(newCharacterId);
+          }
         } else {
           // Check authentication for updates
           if (!user) {

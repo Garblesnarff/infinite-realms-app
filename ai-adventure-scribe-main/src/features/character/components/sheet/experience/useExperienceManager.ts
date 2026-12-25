@@ -43,30 +43,8 @@ export const useExperienceManager = ({ character, onUpdate }: UseExperienceManag
 
   const experienceNeeded = Math.max(0, nextLevelXP - currentExperience);
 
-  // Mock experience history - in full implementation, this would be stored
-  const experienceHistory: ExperienceEntry[] = [
-    {
-      id: '1',
-      amount: 300,
-      source: 'Defeated goblin patrol',
-      date: '2024-01-15',
-      type: 'gain',
-    },
-    {
-      id: '2',
-      amount: 150,
-      source: 'Solved riddle puzzle',
-      date: '2024-01-16',
-      type: 'gain',
-    },
-    {
-      id: '3',
-      amount: 450,
-      source: 'Completed quest: Save the Village',
-      date: '2024-01-18',
-      type: 'gain',
-    },
-  ];
+  // The game stores no history yet, so the card says that there is none (#2327).
+  const experienceHistory: ExperienceEntry[] = [];
 
   // #2701: the write happens inside onUpdate; the success toast fires only
   // after it lands. On failure the inputs stay so the user can retry, and the
