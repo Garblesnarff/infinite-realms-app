@@ -1,5 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, max-lines */
-import { isPlayerCombatHealingSpellId } from '../../../shared/player-combat-spells.js';
+import {
+  isPlayerCombatHealingSpellId,
+  PLAYER_COMBAT_DAMAGE_SPELLS,
+} from '../../../shared/player-combat-spells.js';
 import { canonicalSpellId } from '../../../shared/spell-aliases.js';
 import { FULL_CASTER_SLOTS, WARLOCK_PACT_MAGIC } from '../../../shared/spell-slot-tables.js';
 import nonSrdSupplement from '../../../src/data/spells/non-srd-supplement.json';
@@ -30,6 +33,20 @@ export interface Spell {
   attackType?: 'melee' | 'ranged';
   saveAbility?: string;
   saveSuccess?: string;
+  /** How far an attack with a "Self" spell reaches (Produce Flame is thrown 30 feet). */
+  attackRangeFeet?: number;
+  /** How many creatures a spell without an area hits. Absent: one, or its beams or darts. */
+  maxTargets?: number;
+  /** How near to each other they must be, in feet (Acid Splash). */
+  targetsWithinFeet?: number;
+  /** What the spell does beside its damage when it lands (`spell-rider.ts`). */
+  rider?:
+    | 'next-attack-against-advantage'
+    | 'next-attack-by-disadvantage'
+    | 'no-reactions'
+    | 'drain-half';
+  /** Creature types that save with disadvantage and take the most damage (Blight on plants). */
+  weakTypes?: string[];
   /** An attack spell that still does half its damage on a miss. */
   missDamage?: 'half';
   /** Beams or darts, by slot level, or for a cantrip by the caster's level. */
@@ -53,29 +70,10 @@ export interface Spell {
   noEffectOn?: string[];
 }
 
-/**
- * The deliberately narrow player-combat spell surface for issue #2085.
- *
- * Keep this list server-owned and explicit: the combat resolver must not silently grow to
- * whatever happens to be present in the full SRD table, and an unlisted spell must be refused
- * rather than narrated as though it resolved.
- */
-export const PLAYER_COMBAT_SPELL_IDS = [
-  'acid-splash',
-  'fire-bolt',
-  'ray-of-frost',
-  'chill-touch',
-  'eldritch-blast',
-  'sacred-flame',
-  'magic-missile',
-  // #2233: the premade Wizard and Sorcerer carry it as their one damaging leveled spell. A DEX
-  // save for half, resolved by the same save branch as Acid Splash and spending a slot.
-  'burning-hands',
-  // #1185: a prepared leveled attack spell, resolved by the attack branch with a slot of its
-  // own level. The lingering 2d4 at the end of the next turn has no engine support; the
-  // immediate damage resolves and the rest is DM narration.
-  'acid-arrow',
-] as const;
+/** The damaging spells that a fight resolves. The list and its rule are in the shared file. */
+export const PLAYER_COMBAT_SPELL_IDS: readonly string[] = PLAYER_COMBAT_DAMAGE_SPELLS.map(
+  (spell) => spell.id,
+);
 
 const PLAYER_COMBAT_SPELL_ID_SET = new Set<string>(PLAYER_COMBAT_SPELL_IDS);
 
@@ -181,8 +179,11 @@ export function twinnedAllowed(spell: Spell): boolean {
   );
 }
 
+/** Self spells that act on every attack or spell around the hero, with no rule in a fight yet (#2271). */
+const SELF_SPELLS_WITHOUT_RULE = new Set(['holy-aura', 'globe-of-invulnerability']);
+
 export function isSelfCastSpell(spell: Spell | undefined): boolean {
-  if (!spell) return false;
+  if (!spell || SELF_SPELLS_WITHOUT_RULE.has(spell.id)) return false;
   return (
     /^self\b/i.test(spell.range.trim()) &&
     spell.concentration === true &&
@@ -221,6 +222,11 @@ export const allSpells: Spell[] = sourceSpells.map((spell) => ({
   attackType: spell.attack_type as 'melee' | 'ranged' | undefined,
   saveAbility: spell.save_ability,
   saveSuccess: spell.save_success,
+  attackRangeFeet: spell.attack_range_feet,
+  maxTargets: spell.max_targets,
+  targetsWithinFeet: spell.targets_within_feet,
+  rider: spell.rider,
+  weakTypes: spell.weak_types,
   missDamage: spell.miss_damage,
   strikesByLevel: spell.strikes_by_level,
   strikeName: spell.strike_name,
@@ -303,16 +309,52 @@ export function resolveCatalogSpell(
 }
 
 /**
+ * Two spell names are also ordinary words: "I attack the twig blight", "I inflict wounds on the wolf
+ * with my sword" (#2271). They are the spell after "cast" or "use". When the hero has the spell, also
+ * after "with", "spell" or a level, or at the start: "Inflict Wounds against the wolf".
+ */
+const NAMES_THAT_ARE_WORDS = new Set(['blight', 'inflict-wounds']);
+
+const wordsOf = (text: string): string =>
+  ` ${text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()} `;
+
+function namesWordSpell(text: string, spellName: string, isHeld: boolean): boolean {
+  const words = wordsOf(text);
+  const name = wordsOf(spellName).trim();
+  const level = '(?:\\w+ level |level \\w+ )?';
+  const cast = `cast(?:s|ing)? |use(?:s|d)? |using `;
+  if (new RegExp(` (?:${cast})(?:(?:a|an|my|the) )?(?:spell )?${level}${name} `).test(words)) {
+    return true;
+  }
+  if (!isHeld) return false;
+  // A name of two words with both capitals is the spell. "Twig Blight" is a creature.
+  if (spellName.includes(' ') && text.includes(spellName)) return true;
+  return new RegExp(
+    `(?:^ | with (?:(?:a|an|my) |the spell )?| spell | \\w+ level | level \\w+ )${level}${name} (?:$|(?:at|on|against|vs|versus|and|spell|attack|damage|for|from|as|then|to) )`,
+  ).test(words);
+}
+
+/**
  * The catalog spell a piece of prose names, when it names exactly one player combat spell.
  *
  * Used by the dialect translators so a sentence like "Chill Touch spell attack vs the elemental"
  * is read as the spell it names rather than as a weapon attack with no weapon (#2233).
  */
-export function findPlayerCombatSpellInText(text: string): Spell | undefined {
-  const normalized = ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
+export function findPlayerCombatSpellInText(
+  text: string,
+  heldSpells: readonly string[] = [],
+): Spell | undefined {
+  const words = wordsOf(text);
   const named = PLAYER_COMBAT_SPELL_IDS.map((id) => getSpellById(id)).filter(
-    (spell): spell is Spell =>
-      !!spell && normalized.includes(` ${spell.name.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `),
+    (spell): spell is Spell => {
+      if (!spell) return false;
+      return NAMES_THAT_ARE_WORDS.has(spell.id)
+        ? namesWordSpell(text, spell.name, heldSpells.includes(spell.id))
+        : words.includes(wordsOf(spell.name));
+    },
   );
   return named.length === 1 ? named[0] : undefined;
 }

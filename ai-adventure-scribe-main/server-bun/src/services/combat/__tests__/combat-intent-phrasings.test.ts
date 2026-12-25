@@ -90,6 +90,11 @@ describe('spell and missile phrasings, and the verb governing the actor (#2341)'
 
   it('does not treat other spells or other targets as an untargeted attack', () => {
     expect(detectUntargetedAttackSpell('I cast Light')).toBeNull();
+    // #2271: a flame in the hand is a light. Thrown at somebody, it is an attack.
+    expect(detectUntargetedAttackSpell('I cast Produce Flame')).toBeNull();
+    expect(detectUntargetedAttackSpell('I cast Produce Flame at him')).toMatchObject({
+      id: 'produce-flame',
+    });
     expect(detectUntargetedAttackSpell('I cast Fire Bolt at the lantern')).toBeNull();
     expect(detectUntargetedAttackSpell('I do not cast Fire Bolt at him')).toBeNull();
     expect(detectUntargetedAttackSpell('I ask him about Fire Bolt')).toBeNull();

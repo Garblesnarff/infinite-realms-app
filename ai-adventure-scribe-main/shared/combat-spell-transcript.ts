@@ -105,7 +105,7 @@ function formatSpellPart(
     engineLine: string,
     parts: Pick<EngineResultCard, 'badge' | 'math' | 'effect'> & { title?: string },
   ): EngineTranscriptPart => {
-    const extra = [result.metamagicLine, result.featureLine, result.strikeNote]
+    const extra = [result.metamagicLine, result.featureLine, result.spellNote]
       .filter(Boolean)
       .join(' ');
     const line = extra ? `${engineLine} ${extra}` : engineLine;
