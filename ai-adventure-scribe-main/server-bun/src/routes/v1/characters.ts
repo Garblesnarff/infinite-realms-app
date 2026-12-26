@@ -17,7 +17,7 @@
 
 /* eslint-disable max-lines */
 import { TRPCError } from '@trpc/server';
-import { and, eq, inArray, or } from 'drizzle-orm';
+import { and, eq, or } from 'drizzle-orm';
 import { Elysia, t } from 'elysia';
 
 import {
@@ -33,7 +33,6 @@ import {
   combatEncounters,
   combatParticipants,
   inventoryItems,
-  spells,
 } from '../../../../db/schema/index';
 import { checkHeroName } from '../../../../shared/hero-name';
 import { preparesFromClassList } from '../../../../shared/prepared-spells';
@@ -47,7 +46,10 @@ import {
 import { logger } from '../../lib/logger.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { CampaignService } from '../../services/campaign-service.js';
-import { CharacterSpellService } from '../../services/character/character-spell-service.js';
+import {
+  CharacterSpellService,
+  spellListReader,
+} from '../../services/character/character-spell-service.js';
 import { envelopeInspiration } from '../../services/character-envelope.js';
 import { CharacterService } from '../../services/character-service.js';
 import { preparedToday } from '../../services/dm/castable-spells.js';
@@ -1511,19 +1513,10 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
         preparedSpellCount: preparedSpells.length,
       });
 
-      // ⚡ Bolt: Use a Set for O(1) lookup complexity instead of O(N) array includes.
-      // This reduces overall mapping complexity from O(M*N) to O(M+N).
-      const preparedSet = new Set(preparedSpells);
-      const spellNames = [...new Set([...cantrips, ...knownSpells])];
-      const spellRows = spellNames.length
-        ? await db
-            .select({ id: spells.id, name: spells.name })
-            .from(spells)
-            .where(inArray(spells.name, spellNames))
-        : [];
-      const spellIdsByName = new Map(
-        spellRows.map((spell) => [spell.name.toLowerCase(), spell.id]),
-      );
+      const read = await spellListReader();
+      const heroCantrips = read(cantrips);
+      const heroSpells = read(knownSpells);
+      const prepared = read(preparedSpells);
 
       const response = {
         character: {
@@ -1531,17 +1524,12 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
           class: character.class,
           level: character.level,
         },
-        cantrips: cantrips.map((name) => ({
-          id: spellIdsByName.get(name.toLowerCase()) || name,
-          name,
-          level: 0,
+        cantrips: [...heroCantrips.values()].map((spell) => ({ ...spell, level: 0 })),
+        spells: [...heroSpells].map(([key, spell]) => ({
+          ...spell,
+          is_prepared: prepared.has(key),
         })),
-        spells: knownSpells.map((name) => ({
-          id: spellIdsByName.get(name.toLowerCase()) || name,
-          name,
-          is_prepared: preparedSet.has(name),
-        })),
-        total_spells: cantrips.length + knownSpells.length,
+        total_spells: heroCantrips.size + heroSpells.size,
       };
 
       logger.info({

@@ -6,7 +6,8 @@
  * but the database uses UUIDs for spell references.
  */
 import { THAUMATURGY_SPELL_ID } from '../../shared/racial-spell-ids';
-import { canonicalSpellId, RETIRED_SPELL_UUIDS } from '../../shared/spell-aliases';
+import { slugForLookup } from '../../shared/slug-for-lookup';
+import { canonicalSpellId, isSpellUuid, RETIRED_SPELL_UUIDS } from '../../shared/spell-aliases';
 
 import { getSpellById } from '@/data/spells/api';
 import logger from '@/lib/logger';
@@ -111,8 +112,9 @@ export function convertSpellIdsToDatabase(spellIds: string[]): string[] {
 }
 
 /**
- * Convert database spell identifiers to frontend spell IDs
- * @param spellIds Array of UUIDs or canonical frontend spell slugs
+ * Convert database spell identifiers to frontend spell IDs. #2373: a name or a slug that the
+ * catalog does not have stays as it is; only a uuid that nobody can read is left out.
+ * @param spellIds Array of canonical frontend spell slugs, spell names, or UUIDs of older records
  * @returns Array of kebab-case spell IDs for frontend
  */
 export function convertSpellIdsToFrontend(spellIds: string[]): string[] {
@@ -126,10 +128,11 @@ export function convertSpellIdsToFrontend(spellIds: string[]): string[] {
       const kebabId =
         REVERSE_SPELL_ID_MAPPING[spellId] ??
         RETIRED_SPELL_UUIDS[spellId] ??
-        getSpellById(spellId)?.id;
+        getSpellById(spellId)?.id ??
+        getSpellById(slugForLookup(canonicalSpellId(spellId)))?.id;
       if (!kebabId) {
         logger.warn(`No frontend mapping found for spell identifier: ${spellId}`);
-        return null;
+        return isSpellUuid(spellId) ? null : spellId;
       }
       return kebabId;
     })
