@@ -1,6 +1,5 @@
 /** #2373: at the daily limit the story offers no Retry, because it cannot work. */
 import { render, screen } from '@testing-library/react';
-import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 
