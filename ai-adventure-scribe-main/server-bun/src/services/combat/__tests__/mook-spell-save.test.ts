@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 
+import { noSpellEffects, noSpellEffectStore } from '../../__tests__/fixtures/no-spell-effects.js';
+
 /**
  * #728 / #810: the mook no-drop rule on the spell save path, end to end.
  *
@@ -47,14 +49,14 @@ function selectChain(): any {
   chain.limit = () => Promise.resolve([]);
   return chain;
 }
-
+mock.module('../spell-effect-store.js', noSpellEffectStore);
+mock.module('../spell-effects.js', noSpellEffects);
 mock.module('../../../../../db/client', () => ({
   db: {
     update: () => updateChain(),
     insert: () => ({ values: async () => {} }),
     select: () => selectChain(),
-    transaction: async (fn: (tx: unknown) => Promise<void>) =>
-      fn({ update: () => updateChain() }),
+    transaction: async (fn: (tx: unknown) => Promise<void>) => fn({ update: () => updateChain() }),
   },
 }));
 
@@ -214,8 +216,7 @@ beforeEach(() => {
   hpPatches.length = 0;
   randomQueue = [];
   randomFallback = 0;
-  Math.random = () =>
-    randomQueue.length > 0 ? (randomQueue.shift() as number) : randomFallback;
+  Math.random = () => (randomQueue.length > 0 ? (randomQueue.shift() as number) : randomFallback);
 });
 
 afterEach(() => {

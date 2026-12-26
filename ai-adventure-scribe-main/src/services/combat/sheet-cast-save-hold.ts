@@ -27,6 +27,13 @@ export const standingHostiles = <P extends HoldParticipant>(participants: readon
       (participant.currentHitPoints ?? 1) > 0,
   );
 
+/** The party members that a help is for (Shield of Faith, #2271). */
+export const standingPartyMembers = <P extends HoldParticipant>(participants: readonly P[]): P[] =>
+  participants.filter(
+    ({ participantType, isDead, currentHitPoints }) =>
+      participantType === 'player' && !isDead && (currentHitPoints ?? 1) > 0,
+  );
+
 /** The party members a healing spell is for: hurt and not dead, the lowest first (#2271). */
 export const hurtPartyMembers = <P extends HoldParticipant & { maxHitPoints?: number }>(
   participants: readonly P[],

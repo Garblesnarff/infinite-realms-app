@@ -18,6 +18,10 @@ import {
 } from '../../../../../../shared/test-fixtures/combat-action-bar-intent';
 import { QUICKENED_SPELL_PROPOSAL } from '../../../../../../shared/test-fixtures/quickened-spell-proposal';
 import { setRngSeed } from '../../../../lib/rng.js';
+import {
+  noSpellEffects,
+  noSpellEffectStore,
+} from '../../../../services/__tests__/fixtures/no-spell-effects.js';
 
 import type { MapEntity, TacticalMap } from '../../../../tactical/types.js';
 
@@ -112,6 +116,8 @@ const narrationCalls: Array<Record<string, unknown>> = [];
 const serverLog = (level: string) => (data: unknown, msg?: unknown) => {
   serverLogs.push({ level, data, msg });
 };
+mock.module('../../../../services/combat/spell-effect-store.js', noSpellEffectStore);
+mock.module('../../../../services/combat/spell-effects.js', noSpellEffects);
 // The Hide and Rage marks live in the session row, which this harness does not model: nothing is hidden
 // or raging. The stub keeps every export the engine imports, so the module graph still links. (A spread
 // of the real module would load the database client, which needs DATABASE_URL.)

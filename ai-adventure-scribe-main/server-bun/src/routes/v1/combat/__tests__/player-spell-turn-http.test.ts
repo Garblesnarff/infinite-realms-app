@@ -4,6 +4,10 @@ import { beforeEach, describe, expect, it, mock } from 'bun:test';
 import { Elysia } from 'elysia';
 
 import { buildNpcEngineMessage } from '../../../../../../shared/npc-engine-message';
+import {
+  noSpellEffects,
+  noSpellEffectStore,
+} from '../../../../services/__tests__/fixtures/no-spell-effects.js';
 
 import type { MapEntity, TacticalMap } from '../../../../tactical/types.js';
 
@@ -64,6 +68,8 @@ let proposeThrows: Error | null = null;
 const serverLog = (level: string) => (data: unknown, msg?: unknown) => {
   serverLogs.push({ level, data, msg });
 };
+mock.module('../../../../services/combat/spell-effect-store.js', noSpellEffectStore);
+mock.module('../../../../services/combat/spell-effects.js', noSpellEffects);
 mock.module('../../../../../../db/client', () => ({
   withNpcActionTransaction: async (_id: string, work: () => Promise<unknown>) => work(),
   db: {},

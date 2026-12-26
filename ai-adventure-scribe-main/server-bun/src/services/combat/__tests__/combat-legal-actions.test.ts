@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, mock, test } from 'bun:test';
 
 import { LEGAL_ACTION_TYPES } from '../../../../../shared/combat-legal-action-types';
+import { noSpellEffects, noSpellEffectStore } from '../../__tests__/fixtures/no-spell-effects.js';
 
 import type { WeaponRuleProfile } from '../combat-rules.js';
 
@@ -10,6 +11,8 @@ process.env.DATABASE_URL ??= 'postgres://test.invalid/unused';
 // database, so the read is answered here (no mark), and every other export stays the real one.
 const realTurnFlags = await import('../combat-turn-flags.js');
 let isHiddenAttackerResult = false;
+mock.module('../spell-effect-store.js', noSpellEffectStore);
+mock.module('../spell-effects.js', noSpellEffects);
 mock.module('../spell-turn-store.js', () => ({
   SPELL_TURN_KEY: 'spellsThisTurn',
   readSpellsThisTurn: async () => ({ bonusAction: false, action: false }),

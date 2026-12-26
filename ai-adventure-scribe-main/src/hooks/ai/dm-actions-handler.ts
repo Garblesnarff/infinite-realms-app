@@ -43,7 +43,11 @@ import {
   trackPlayerRollDismissal,
 } from '@/services/combat/player-roll-bridge';
 import { askPlayerForSpellCast } from '@/services/combat/player-spell-cast';
-import { hurtPartyMembers, standingHostiles } from '@/services/combat/sheet-cast-save-hold';
+import {
+  hurtPartyMembers,
+  standingHostiles,
+  standingPartyMembers,
+} from '@/services/combat/sheet-cast-save-hold';
 import { buildCombatEntryPlayer } from '@/services/combat/structured-combat-payload';
 import { type UntoldTurn } from '@/services/combat/untold-turn';
 import { userDataApi } from '@/services/user-data-api';
@@ -784,14 +788,16 @@ export async function handleDmActionsAndTransitions(
       participant.participantType === 'player' &&
       (!params.characterRecord?.id || participant.characterId === params.characterRecord.id),
   );
-  // #2271: the sheet names no target. A healing spell goes to a hurt party member and a self spell to
-  // the hero, and the DM's own pick of a target is not the player's.
+  // #2271: the sheet names no target. A healing spell goes to a hurt party member, a help (Shield of
+  // Faith) to any of them and a self spell to the hero, and the DM's own pick of a target is not the player's.
   const partyTargets =
     sheetSpell?.kind === 'heal'
       ? hurtPartyMembers(activeEncounter?.participants ?? [])
-      : sheetSpell?.kind === 'self'
-        ? [sheetCaster]
-        : null;
+      : sheetSpell?.kind === 'help'
+        ? standingPartyMembers(activeEncounter?.participants ?? [])
+        : sheetSpell?.kind === 'self'
+          ? [sheetCaster]
+          : null;
   const alreadyDeclared = result.combat_actions?.some(
     (action: StructuredCombatAction) =>
       isPlayerActor(action.actor_id, activeEncounter?.participants) &&

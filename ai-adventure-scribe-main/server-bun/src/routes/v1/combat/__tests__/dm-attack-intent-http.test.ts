@@ -4,6 +4,10 @@ import { beforeEach, describe, expect, it, mock } from 'bun:test';
 import { Elysia } from 'elysia';
 
 import { formatCombatEngineParts } from '../../../../../../shared/combat-outcome-transcript.js';
+import {
+  noSpellEffects,
+  noSpellEffectStore,
+} from '../../../../services/__tests__/fixtures/no-spell-effects.js';
 
 import type {
   DMResponse,
@@ -137,7 +141,8 @@ const carriedByActor: Record<string, Array<(typeof SEEKER_WEAPONS)[number] | typ
   'the-seeker': [...SEEKER_WEAPONS, GREATAXE],
   'the-void-maw': [CLAWS],
 };
-
+mock.module('../../../../services/combat/spell-effect-store.js', noSpellEffectStore);
+mock.module('../../../../services/combat/spell-effects.js', noSpellEffects);
 // This wire-contract suite replaces database-bound leaves; the real ammunition
 // claim and rollback are covered through the real route in the real-DB suite.
 mock.module('../../../../services/combat/ammunition-spend.js', () => ({

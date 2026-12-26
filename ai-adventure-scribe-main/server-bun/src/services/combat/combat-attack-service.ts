@@ -121,6 +121,7 @@ import {
   effectTargetsRefusal,
   isOutlined,
   isUnderMinusDie,
+  saveConditionWords,
   saveUnderConditions,
   unaffectedBecause,
 } from './spell-effect-rules.js';
@@ -2987,10 +2988,8 @@ export class CombatAttackService {
             save.words,
             spell.saveDisadvantageTypes && hasTypeDisadvantage ? 'disadvantage: a construct' : null,
             coverBonus ? `${cover === 1 ? 'half' : 'three-quarters'} cover +${coverBonus}` : null,
-            under.autoFail ? `fails: ${under.autoFail}` : null,
-            under.disadvantage ? `disadvantage: ${under.disadvantage}` : null,
-            saveBaneDie ? `-${saveBaneDie} Bane` : null,
           ].filter(Boolean);
+          const conditionWords = saveConditionWords(under, saveBaneDie);
           const saveRoll =
             (await rollCombatSavingThrow(
               encounterId,
@@ -3094,6 +3093,7 @@ export class CombatAttackService {
                 saveRoll,
                 ...(saveBlessDie > 0 ? { blessDie: saveBlessDie } : {}),
                 ...(saveWords.length ? { saveFeatures: saveWords.join(', ') } : {}),
+                ...(conditionWords ? { saveConditions: conditionWords } : {}),
                 saveDC,
                 saved: savedSuccessfully,
               };

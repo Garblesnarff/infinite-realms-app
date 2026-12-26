@@ -173,7 +173,11 @@ describeWithDb('effect spells on named creatures (#2271)', () => {
       await fights.patchSeat(fight, '@', { actionUsed: false });
       dice(d20(20));
       const [burnt] = resultsOf(await fights.cast(fight, 'sacred-flame', 'A', { slotLevel: null }));
-      expect(burnt).toMatchObject({ saveRoll: 20, saved: false, saveFeatures: 'fails: paralyzed' });
+      expect(burnt).toMatchObject({
+        saveRoll: 20,
+        saved: false,
+        saveConditions: 'fails: paralyzed',
+      });
     });
 
     test('only humanoids, only in reach and in sight: refused at no cost', async () => {
@@ -230,7 +234,9 @@ describeWithDb('effect spells on named creatures (#2271)', () => {
       expect((await fights.seat(fight, '@')).status.currentHp).toBe(37);
       expect(await fights.concentration(fight)).toBeNull();
       expect(await fights.conditions(fight, 'A')).toEqual([]);
-      expect(await fights.transcript(fight)).toContain('A is no longer held.');
+      expect(await fights.transcript(fight)).toContain(
+        'Adda no longer concentrates on Hold Person. A is no longer held.',
+      );
     });
 
     test('a hero at 0 hit points holds nobody', async () => {
@@ -316,7 +322,7 @@ describeWithDb('effect spells on named creatures (#2271)', () => {
       await fights.patchSeat(fight, '@', { actionUsed: false });
       dice([2, 4], d20(14));
       const [burnt] = resultsOf(await fights.cast(fight, 'sacred-flame', 'A', { slotLevel: null }));
-      expect(burnt).toMatchObject({ saved: false, saveFeatures: '-2 Bane' });
+      expect(burnt).toMatchObject({ saved: false, saveConditions: '-2 Bane' });
       // A strikes: 13 + 3 is a hit on AC 15, and 4 less is not.
       dice(d20(13), [4, 4]);
       await fights.endTurn(fight);
@@ -362,7 +368,7 @@ describeWithDb('effect spells on named creatures (#2271)', () => {
       dice(d20(3));
       const [cast] = resultsOf(await command(fight, 'A', 'halt'));
       expect(cast!.spellNote).toBe('A hears "Halt" and must obey on its next turn.');
-      expect(await fights.marks(fight, 'A')).toEqual(['Command: Halt']);
+      expect(await fights.marks(fight, 'A')).toEqual(['Must halt']);
       await fights.endTurn(fight);
       expect(await fights.transcript(fight)).toContain(
         'A obeys and halts. It does not move or act.',
@@ -528,7 +534,7 @@ describeWithDb('effect spells on named creatures (#2271)', () => {
     });
     const answer = await fights.send('POST', `/v1/combat/${fight.encounterId}/intent`, body);
     expect(answer.status, JSON.stringify(answer.json)).toBe(200);
-    expect(await fights.marks(fight, 'A')).toEqual(['Command: Halt']);
+    expect(await fights.marks(fight, 'A')).toEqual(['Must halt']);
   });
 
   test('a companion who is held cannot act either', async () => {

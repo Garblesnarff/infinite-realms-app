@@ -9,6 +9,10 @@ import {
   UNSEATED_TARGET_TOKEN,
   unresolvedTargetRefusalBody,
 } from '../../../../../../shared/test-fixtures/unresolved-target-refusal';
+import {
+  noSpellEffects,
+  noSpellEffectStore,
+} from '../../../../services/__tests__/fixtures/no-spell-effects.js';
 
 import type { MapEntity, TacticalMap } from '../../../../tactical/types.js';
 import type { AttackRollInput } from '../../../../types/combat.js';
@@ -67,7 +71,8 @@ let activeEncounter: { id: string; sessionId: string } | null = {
   id: ENCOUNTER_ID,
   sessionId: SESSION_ID,
 };
-
+mock.module('../../../../services/combat/spell-effect-store.js', noSpellEffectStore);
+mock.module('../../../../services/combat/spell-effects.js', noSpellEffects);
 mock.module('../../../../services/combat/npc-engine-row.js', () => ({
   writeNpcEngineRow: async () => [],
   readNpcEngineResult: async () => undefined,

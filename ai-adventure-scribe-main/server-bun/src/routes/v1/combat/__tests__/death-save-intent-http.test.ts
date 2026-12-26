@@ -6,6 +6,10 @@ import {
   deathSaveIntentWire,
   deathSaveIntentWireAutoRolled,
 } from '../../../../../../shared/test-fixtures/death-save-intent';
+import {
+  noSpellEffects,
+  noSpellEffectStore,
+} from '../../../../services/__tests__/fixtures/no-spell-effects.js';
 import { vitalStateOf } from '../../../../services/combat/vital-state.js';
 
 /**
@@ -85,7 +89,8 @@ const stateNow = () => {
     participantSizes: {},
   };
 };
-
+mock.module('../../../../services/combat/spell-effect-store.js', noSpellEffectStore);
+mock.module('../../../../services/combat/spell-effects.js', noSpellEffects);
 mock.module('../../../../../../db/client', () => ({
   db: {},
   withNpcActionTransaction: async (_encounterId: string, run: () => Promise<unknown>) => run(),

@@ -11,6 +11,8 @@
  */
 import { describe, expect, it, mock } from 'bun:test';
 
+import { noSpellEffects } from '../../__tests__/fixtures/no-spell-effects.js';
+
 import type { TacticalMap } from '../../../tactical/types.js';
 
 let savedMap: TacticalMap | null = null;
@@ -23,6 +25,7 @@ mock.module('../tactical-map-store.js', () => ({
   },
   deactivateTacticalMap: async (): Promise<void> => {},
 }));
+mock.module('../spell-effects.js', noSpellEffects);
 mock.module('../../collaboration/room-manager.js', () => ({
   broadcastToRoom: (): void => {},
 }));

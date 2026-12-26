@@ -4,7 +4,7 @@
  *
  * Requires TEST_DATABASE_URL or DATABASE_URL — see services/__tests__/fixtures/real-db.ts.
  */
-import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { afterAll, afterEach, expect, mock, setDefaultTimeout, test } from 'bun:test';
 
 import { d20, dice, effectFights, type Json } from './fixtures/effect-fight.js';
 import {
@@ -21,6 +21,8 @@ process.env.WORKOS_CLIENT_ID ??= 'test-workos-client';
 process.env.NODE_ENV ??= 'test';
 process.env.OPENROUTER_API_KEY ??= 'test-openrouter-key';
 
+// A test here plays up to ten rounds.
+setDefaultTimeout(30_000);
 const USER_PREFIX = 'effect-areas-user-';
 const userId = `${USER_PREFIX}${process.pid}`;
 
@@ -188,7 +190,7 @@ describeWithDb('effect spells in an area (#2271)', () => {
     await fights.endTurn(fight);
     expect(await fights.marks(fight, 'A')).toEqual([]);
     expect(await fights.transcript(fight)).toContain('A wakes up.');
-  }, 30_000);
+  });
 
   test('Entangle: a STR save or restrained, slow ground, and a check to break free', async () => {
     const fight = await fights.seedFight(['@.....A...', '........B.', '..........'], druid);

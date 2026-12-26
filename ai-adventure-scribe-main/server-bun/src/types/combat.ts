@@ -748,6 +748,8 @@ export interface AttackResult {
   saveRoll?: number;
   /** The class features inside the save: "+3 Aura of Protection; advantage: Danger Sense" (#2261). */
   saveFeatures?: string;
+  /** What a condition or Bane does to the save (#2271). */
+  saveConditions?: string;
   saveDC?: number;
   saved?: boolean;
   autoHit?: boolean;

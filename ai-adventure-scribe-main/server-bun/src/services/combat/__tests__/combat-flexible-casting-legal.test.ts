@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 
+import { noSpellEffects, noSpellEffectStore } from '../../__tests__/fixtures/no-spell-effects.js';
+
 import type { WeaponRuleProfile } from '../combat-rules.js';
 
 process.env.DATABASE_URL ??= 'postgres://test.invalid/unused';
@@ -47,7 +49,8 @@ const monster = {
 // #1148: the participants the mocked `getCombatState` returns. Defaults to the
 // original pair; a test that needs more hands the holder a longer list.
 let participants = [player, monster];
-
+mock.module('../spell-effect-store.js', noSpellEffectStore);
+mock.module('../spell-effects.js', noSpellEffects);
 mock.module('../combat-encounter-service.js', () => ({
   CombatEncounterService: {
     getCombatState: async () => ({

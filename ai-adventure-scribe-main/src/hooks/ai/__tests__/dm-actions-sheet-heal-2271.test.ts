@@ -213,4 +213,26 @@ describe("the sheet's Cast on a healing spell (#2271)", () => {
       '⚙️ Engine: Adda casts Blur. The action is spent. No roll, no damage, no wound. Note.',
     );
   });
+
+  it('a help goes to the hero alone in the party, and else the player picks (Shield of Faith)', async () => {
+    const shield = { name: 'Shield of Faith', id: 'shield-of-faith', level: 1 };
+    vi.mocked(executeStructuredCombatActionWithBoundary).mockResolvedValue({
+      outcomes: [],
+      boundary: null,
+      result: { results: [{ hit: true, spellName: 'Shield of Faith', spellNote: 'Note.' }] },
+    } as any);
+    await pressCast([person('adda-1', 'Adda', 20)], shield);
+    expect(requestCombatEntryAnswer).not.toHaveBeenCalled();
+    expect(sentActions().map((action) => action.target_ids)).toEqual([['adda-1']]);
+
+    vi.mocked(requestCombatEntryAnswer).mockResolvedValue({
+      confirmed: true,
+      target: 'Bram',
+    } as any);
+    await pressCast([person('adda-1', 'Adda', 20), person('bram-1', 'Bram', 20)], shield);
+    expect(vi.mocked(requestCombatEntryAnswer).mock.calls[0][0]).toMatchObject({
+      targetChoices: ['Adda', 'Bram'],
+    });
+    expect(sentActions().map((action) => action.target_ids)).toEqual([['adda-1'], ['bram-1']]);
+  });
 });

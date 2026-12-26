@@ -124,6 +124,8 @@ export interface CombatEngineResult {
   saveRoll?: number;
   /** The class features inside the save (#2261). */
   saveFeatures?: string;
+  /** What a condition or Bane does to the save (#2271). */
+  saveConditions?: string;
   saveDC?: number;
   saved?: boolean;
   autoHit?: boolean;

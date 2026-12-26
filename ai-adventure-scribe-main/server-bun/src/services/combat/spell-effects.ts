@@ -19,6 +19,7 @@ import {
   incapacitatedBy,
   isUnderMinusDie,
   resistsMagic,
+  saveConditionWords,
   saveUnderConditions,
   type EffectCreature,
 } from './spell-effect-rules.js';
@@ -273,10 +274,8 @@ export async function rollSpellSave(input: {
     words: [
       hero?.words,
       resists ? 'advantage: Magic Resistance' : null,
-      under.autoFail ? `fails: ${under.autoFail}` : null,
-      under.disadvantage ? `disadvantage: ${under.disadvantage}` : null,
       input.bonus ? input.bonus.words : null,
-      baneDie ? `-${baneDie} Bane` : null,
+      saveConditionWords(under, baneDie),
     ].filter((word): word is string => !!word),
   };
 }
@@ -550,8 +549,13 @@ export async function endConcentrationSpells(
     live.concentratorId === characterId && live.spellId !== keepSpellId;
   if (!state.effects.some(hangsOnIt)) return;
   const sessionId = await sessionOf(fightId);
+  const lost = state.effects.filter(hangsOnIt).map((live) => fightEffectSpell(live.spellId)?.name);
+  const hero = [...(await creaturesOf(fightId)).values()].find(
+    (creature) => creature.characterId === characterId,
+  );
   const sentences = await takeOff(state, sessionId, hangsOnIt);
-  if (sentences.length) await say(state, sessionId, sentences.join(' '));
+  sentences.unshift(`${nameOf(hero)} no longer concentrates on ${lost.join(' and ')}.`);
+  await say(state, sessionId, sentences.join(' '));
   await writeSpellEffects(state);
 }
 
@@ -707,7 +711,14 @@ const HELPLESS_WORDS: Record<string, string> = {
 /** Why nobody can act with this creature now, or null. */
 export async function cannotActBecause(participantId: string): Promise<string | null> {
   const word = incapacitatedBy(await getActiveConditionNames(participantId));
-  return word ? HELPLESS_WORDS[word] : null;
+  if (!word) return null;
+  // A creature at 0 hit points is unconscious too, and the rules for the dying say what it can do.
+  const [status] = await db
+    .select({ currentHp: combatParticipantStatus.currentHp })
+    .from(combatParticipantStatus)
+    .where(eq(combatParticipantStatus.participantId, participantId))
+    .limit(1);
+  return status && status.currentHp <= 0 ? null : HELPLESS_WORDS[word];
 }
 
 /**

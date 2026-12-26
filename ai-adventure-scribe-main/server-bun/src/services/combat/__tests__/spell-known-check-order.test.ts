@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, mock } from 'bun:test';
 
+import { noSpellEffects, noSpellEffectStore } from '../../__tests__/fixtures/no-spell-effects.js';
+
 import type { TacticalMap } from '../../../tactical/types.js';
 
 /**
@@ -16,7 +18,8 @@ import type { TacticalMap } from '../../../tactical/types.js';
  * `assessPlayerCombatSpell` are the real producers, so the refusal reasons are the real
  * ones.
  */
-
+mock.module('../spell-effect-store.js', noSpellEffectStore);
+mock.module('../spell-effects.js', noSpellEffects);
 // The Hide and Rage marks live in the session row, which this harness does not model: nothing is hidden
 // or raging. The stub keeps every export the engine imports, so the module graph still links.
 mock.module('../spell-turn-store.js', () => ({

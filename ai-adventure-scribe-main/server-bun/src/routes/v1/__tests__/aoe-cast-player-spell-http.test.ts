@@ -6,6 +6,10 @@ import {
   cantripAoECastWireBody,
   productionRefusedCantripBody,
 } from '../../../../../shared/test-fixtures/cantrip-aoe-cast';
+import {
+  noSpellEffects,
+  noSpellEffectStore,
+} from '../../../services/__tests__/fixtures/no-spell-effects.js';
 
 import type { MapEntity, TacticalMap } from '../../../tactical/types.js';
 
@@ -51,38 +55,8 @@ mock.module('../../../services/combat/spell-turn-store.js', () => ({
   readSpellsThisTurn: async () => ({ bonusAction: false, action: false }),
   markSpellThisTurn: async () => {},
 }));
-// #2271: nor are the spells that hold a creature; no effect is live here.
-const noSpellEffects = async () => ({
-  encounterId: ENCOUNTER_ID,
-  effects: [],
-  lines: [],
-  stoodUp: [],
-});
-mock.module('../../../services/combat/spell-effect-store.js', () => ({
-  SPELL_EFFECTS_KEY: 'spellEffects',
-  spellEffectsIn: () => ({ encounterId: ENCOUNTER_ID, effects: [], lines: [], stoodUp: [] }),
-  readSpellEffects: noSpellEffects,
-  writeSpellEffects: async () => {},
-  takeSpellLines: async () => [],
-  withSpellLines: (result: unknown) => result,
-  withTurnNotes: (result: unknown) => result,
-}));
-mock.module('../../../services/combat/spell-effects.js', () => ({
-  breakFree: async () => {},
-  cannotActBecause: async () => null,
-  castFightEffect: async () => [],
-  endConcentrationSpells: async () => {},
-  endFightSpells: async () => {},
-  holdsFightEffect: async () => false,
-  movementAtTurnStart: async (_id: string, movement: number) => movement,
-  peopleOfCharacters: async () => new Map(),
-  playSpellTurn: async () => null,
-  rollSpellSave: async () => ({}),
-  settleSpellsBetweenTurns: async () => {},
-  speedIsZero: async () => false,
-  spellHoldOn: async () => null,
-  spellsAfterDamage: async () => {},
-}));
+mock.module('../../../services/combat/spell-effect-store.js', noSpellEffectStore);
+mock.module('../../../services/combat/spell-effects.js', noSpellEffects);
 mock.module('../../../services/combat/combat-turn-flags.js', () => ({
   markHiddenAttacker: async () => {},
   isHiddenAttacker: async () => false,

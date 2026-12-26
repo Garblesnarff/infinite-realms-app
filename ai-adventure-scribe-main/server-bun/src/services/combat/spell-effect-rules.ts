@@ -51,6 +51,19 @@ export function saveUnderConditions(
   return restrained ? { disadvantage: restrained } : {};
 }
 
+/** "fails: paralyzed", "disadvantage: restrained, -2 Bane", or nothing. */
+export const saveConditionWords = (
+  under: ReturnType<typeof saveUnderConditions>,
+  baneDie: number,
+): string =>
+  [
+    under.autoFail ? `fails: ${under.autoFail}` : null,
+    under.disadvantage ? `disadvantage: ${under.disadvantage}` : null,
+    baneDie ? `-${baneDie} Bane` : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
+
 const liveOn = (
   effects: readonly LiveSpellEffect[],
   participantId: string,
@@ -81,7 +94,8 @@ export function spellMarksOf(
     const word = COMMAND_WORDS.find(({ id }) => id === live.option)?.name;
     return {
       spellId: effect.id,
-      label: word ? `${effect.mark}: ${word}` : effect.mark,
+      // The word is what matters, and a card in the turn order has room for some twelve letters.
+      label: word ? `Must ${word.toLowerCase()}` : effect.mark,
       text: effect.starts,
     };
   });
