@@ -5,6 +5,8 @@ import { isMultiplayerInvitesEnabled } from '@/config/featureFlags';
 
 interface CampaignOverviewSidebarProps {
   hasActiveSession: boolean;
+  /** The player ended the last session; the story goes on from there (#2383). */
+  onContinueStory?: () => void;
   isLoadingActiveSession: boolean;
   onResumeSession: () => void;
   onStartNewSession?: () => void;
@@ -12,6 +14,7 @@ interface CampaignOverviewSidebarProps {
 
 export const CampaignOverviewSidebar: React.FC<CampaignOverviewSidebarProps> = ({
   hasActiveSession,
+  onContinueStory,
   isLoadingActiveSession,
   onResumeSession,
   onStartNewSession,
@@ -56,6 +59,14 @@ export const CampaignOverviewSidebar: React.FC<CampaignOverviewSidebarProps> = (
               className="w-full px-4 py-3 bg-infinite-teal text-white rounded-lg hover:bg-infinite-teal/90 transition-all duration-300 hover-lift font-medium disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Resume Session
+            </button>
+          )}
+          {!hasActiveSession && onContinueStory && (
+            <button
+              onClick={onContinueStory}
+              className="w-full px-4 py-3 bg-infinite-teal text-white rounded-lg hover:bg-infinite-teal/90 transition-all duration-300 hover-lift font-medium"
+            >
+              Continue your story
             </button>
           )}
           <button

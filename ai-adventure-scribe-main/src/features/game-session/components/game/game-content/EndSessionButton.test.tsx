@@ -57,6 +57,8 @@ it('asks before ending when Confirm before leaving is on, and Cancel stays in th
   );
   fireEvent.click(screen.getByRole('button', { name: 'End session' }));
   expect(await screen.findByText('End this session? Your game is saved.')).toBeInTheDocument();
+  // #2383: it says where the story is.
+  expect(screen.getByText(/“Continue your story” in your adventures/)).toBeInTheDocument();
   expect(mocks.complete).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(mocks.complete).not.toHaveBeenCalled();

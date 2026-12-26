@@ -9,41 +9,64 @@ import { userDataApi } from '@/services/user-data-api';
 
 const isOfAHero = (row: SessionListApiRow): boolean => Boolean(row.campaign_id && row.character_id);
 
-/** The running story that was played last, of a hero who lives. Null when there is none. */
-export async function loadLastStory(): Promise<SessionListApiRow | null> {
-  let running = await userDataApi.listSessions({ status: 'active', limit: 100 });
-  for (;;) {
-    const last = runningSession(running.filter(isOfAHero));
-    if (!last) return null;
-    // A dead hero's story has no next turn.
-    if (!(await userDataApi.fetchSessionFallenState(last.id))) return last;
-    running = running.filter((row) => row.id !== last.id);
+const isRunning = (row: SessionListApiRow): boolean => row.status === 'active';
+
+/**
+ * One row for each hero in each campaign, the last played first: his running session, else his
+ * latest session, which was ended by hand (#2383).
+ */
+async function loadRows(campaignId?: string): Promise<SessionListApiRow[]> {
+  const pages = await Promise.all(
+    ['active', 'completed'].map((status) =>
+      userDataApi.listSessions({ ...(campaignId ? { campaignId } : {}), status, limit: 100 }),
+    ),
+  );
+  const stories = new Map<string, SessionListApiRow[]>();
+  for (const row of (pages.flat() as SessionListApiRow[]).filter(isOfAHero)) {
+    const key = `${row.campaign_id} ${row.character_id}`;
+    stories.set(key, [...(stories.get(key) ?? []), row]);
   }
+  const played = (row: SessionListApiRow): number => lastSessionActivity(row) ?? 0;
+  const latest = (a: SessionListApiRow, b: SessionListApiRow): number =>
+    (b.session_number ?? 0) - (a.session_number ?? 0) || played(b) - played(a);
+  return [...stories.values()]
+    .flatMap((rows) => runningSession(rows) ?? [...rows].sort(latest)[0] ?? [])
+    .sort((a, b) => played(b) - played(a));
 }
 
-/** The running stories in one campaign, one for each hero who lives, the last played first (#2344). */
-export async function loadRunningStories(campaignId: string): Promise<SessionListApiRow[]> {
-  const rows = (
-    await userDataApi.listSessions({ campaignId, status: 'active', limit: 100 })
-  ).filter(isOfAHero);
-  const stories = [...new Set(rows.map((row) => row.character_id))].flatMap(
-    (hero) => runningSession(rows.filter((row) => row.character_id === hero)) ?? [],
-  );
-  const fallen = await Promise.all(
-    stories.map((story) => userDataApi.fetchSessionFallenState(story.id)),
-  );
-  return stories
-    .filter((_, index) => !fallen[index])
-    .sort((a, b) => (lastSessionActivity(b) ?? 0) - (lastSessionActivity(a) ?? 0));
+/** A dead hero's story has no next turn, and a finished one-shot has no next session. */
+async function goesOn(story: SessionListApiRow): Promise<boolean> {
+  if (await userDataApi.fetchSessionFallenState(story.id)) return false;
+  // Without a stored ending the adventure is not finished, so there is nothing to ask.
+  if (isRunning(story) || !story.summary?.trim()) return true;
+  return !(await userDataApi.fetchSessionCompletionState(story.id));
 }
 
-/** The page of the game that opens this running session. */
+/** The story that was played last, of a hero who lives. Null when there is none. */
+export async function loadLastStory(): Promise<SessionListApiRow | null> {
+  for (const story of await loadRows()) if (await goesOn(story)) return story;
+  return null;
+}
+
+/** The stories in one campaign that go on, one for each hero, the last played first (#2344). */
+export async function loadStories(campaignId: string): Promise<SessionListApiRow[]> {
+  const stories = await loadRows(campaignId);
+  const open = await Promise.all(stories.map(goesOn));
+  return stories.filter((_, index) => open[index]);
+}
+
+/**
+ * The page that goes on with this story: the game for a running session, "Choose how to continue"
+ * for an ended one. The game route shows that choice itself (#1669).
+ */
 export const storyTarget = (story: SessionListApiRow): string | null =>
   story.campaign_id && story.character_id
     ? sessionStartGameTarget({
         campaignId: story.campaign_id,
         characterId: story.character_id,
-        decision: { kind: 'resume', sessionId: story.id },
+        decision: isRunning(story)
+          ? { kind: 'resume', sessionId: story.id }
+          : { kind: 'continue', starterCampaignId: story.starter_campaign_id },
       })
     : null;
 

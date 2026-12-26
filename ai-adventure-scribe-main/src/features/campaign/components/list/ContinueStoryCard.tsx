@@ -12,8 +12,8 @@ import { stripAssetTags } from '@/lib/utils';
 
 /**
  * #2336: the first page opens the story that was played last. It opens the running session
- * (#2326) and never makes one. With no running story, or when the read fails, there is no card
- * and the page is as before.
+ * (#2326), or the choice for a session that the player ended (#2383), and never makes one. With no
+ * story, or when the read fails, there is no card and the page is as before.
  */
 export const ContinueStoryCard: React.FC = () => {
   const { data: campaigns } = useCampaignsList();

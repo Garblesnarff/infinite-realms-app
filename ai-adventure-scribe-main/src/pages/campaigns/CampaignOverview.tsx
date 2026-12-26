@@ -7,6 +7,7 @@ import { CampaignOverviewSkeleton } from './CampaignOverviewSkeleton';
 
 import CampaignGallery from '@/components/gallery/CampaignGallery';
 import { Badge } from '@/components/ui/badge';
+import { loadStories, storyTarget } from '@/features/campaign/running-stories';
 import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 import { lastSessionActivity } from '@/hooks/game-session/session-utils';
 import { wholePremise } from '@/pages/campaign-story-preview';
@@ -63,6 +64,17 @@ const CampaignOverview: React.FC<CampaignOverviewProps> = ({ campaign, onStartNe
   );
 
   const hasActiveSession = resumableSession !== null;
+
+  // #2383: with no running session, the story that the player ended by hand.
+  const { data: stories = [] } = useQuery({
+    queryKey: ['campaign', campaignId, 'stories'],
+    queryFn: () => loadStories(campaignId as string),
+    enabled: Boolean(campaignId) && !isLoadingActiveSession && !hasActiveSession,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    retry: false,
+  });
+  const endedStory = stories[0] ? storyTarget(stories[0]) : null;
 
   const handleResumeSession = React.useCallback(() => {
     if (!campaignId) return;
@@ -183,6 +195,7 @@ const CampaignOverview: React.FC<CampaignOverviewProps> = ({ campaign, onStartNe
           hasActiveSession={hasActiveSession}
           isLoadingActiveSession={isLoadingActiveSession}
           onResumeSession={handleResumeSession}
+          onContinueStory={endedStory ? () => navigate(endedStory) : undefined}
           onStartNewSession={onStartNewSession}
         />
       </div>

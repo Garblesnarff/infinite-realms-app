@@ -87,7 +87,10 @@ export function EndSessionButton({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>End this session? Your game is saved.</AlertDialogTitle>
-            <AlertDialogDescription>Cancel keeps you in this session.</AlertDialogDescription>
+            <AlertDialogDescription>
+              To play on another day, press “Continue your story” in your adventures. Cancel keeps
+              you in this session.
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
