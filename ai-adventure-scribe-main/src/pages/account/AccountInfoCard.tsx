@@ -49,6 +49,17 @@ export const AccountInfoCard: React.FC<AccountInfoCardProps> = ({
           </div>
         )}
       </dl>
+      <p className="mt-4 text-sm text-muted-foreground">
+        To delete your account, email us (there is no self-serve delete button yet). See{' '}
+        <a className="text-infinite-gold underline" href="/contact">
+          Contact
+        </a>{' '}
+        and{' '}
+        <a className="text-infinite-gold underline" href="/privacy">
+          Privacy
+        </a>
+        .
+      </p>
       {/* Compare with https://api.infiniterealms.app/version before a playtest (#2293). */}
       <p className="mt-4 text-xs text-muted-foreground" data-testid="app-build">
         {APP_RELEASE_VERSION} · build {APP_BUILD_SHORT}

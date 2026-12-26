@@ -7,6 +7,7 @@ import { isAboutThePlayersOwnLife } from '../../../../../shared/player-in-danger
 import { PLAYER_INPUT_MAX_CHARS } from '../../../../../shared/player-input-cap';
 import { ATTACK_WAIT_RESOLVING } from '../game/message/turn-wait-copy';
 
+import { SendFeedbackModal } from '@/components/feedback/SendFeedbackModal';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -84,6 +85,7 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
   const [diceSuggestions, setDiceSuggestions] = useState<string[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [isRetrying, setIsRetrying] = useState(false);
+  const [isReporting, setIsReporting] = useState(false);
   const retryErrorRef = useRef<string | undefined>(sendError);
   useEffect(() => {
     if (sendError || !retryInFlight) retryErrorRef.current = sendError;
@@ -332,6 +334,12 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
         onGoBack={() => setAskedBefore(null)}
         onClosed={() => textareaRef.current?.focus()}
       />
+      <SendFeedbackModal
+        open={isReporting}
+        onOpenChange={setIsReporting}
+        page={window.location.pathname}
+        sessionId={sessionId}
+      />
       <div className="ir-ts-composer-wrap px-4 pb-4">
         <div className="chat-composer transition-all duration-300 focus-within:ring-2 focus-within:ring-infinite-purple/30 focus-within:ring-offset-2 focus-within:ring-offset-background rounded-2xl bg-card/90 border border-border/60 hover:border-border hover:shadow-lg">
           {/* First in the box: under it, a small phone cut it off with its Retry (#2160). */}
@@ -342,15 +350,25 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
             >
               <span>{visibleSendError}</span>
               {onRetry && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleRetry}
-                  disabled={isRetrying || retryInFlight || isOverCap}
-                >
-                  {isRetrying || retryInFlight ? 'Retrying…' : 'Retry'}
-                </Button>
+                <div className="flex shrink-0 items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setIsReporting(true)}
+                  >
+                    Report this
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleRetry}
+                    disabled={isRetrying || retryInFlight || isOverCap}
+                  >
+                    {isRetrying || retryInFlight ? 'Retrying…' : 'Retry'}
+                  </Button>
+                </div>
               )}
             </div>
           )}

@@ -14,8 +14,17 @@ mock.module('../../../lib/logger.js', () => ({
     error: () => {},
   },
 }));
+// The answer of the ownership read: the caller's session, or nothing.
+let ownRows: Array<{ id: string; campaignSlug: string | null }> = [];
+const ownershipRead = {
+  from: () => ownershipRead,
+  leftJoin: () => ownershipRead,
+  where: () => ownershipRead,
+  limit: async () => ownRows,
+};
 mock.module('../../../../../db/client', () => ({
   db: {
+    select: () => ownershipRead,
     insert: () => ({
       values: async (row: Record<string, unknown>) => {
         if (insertShouldFail) throw new Error('relation "feedback" does not exist');
@@ -55,6 +64,7 @@ beforeEach(() => {
   logged.length = 0;
   inserted.length = 0;
   insertShouldFail = false;
+  ownRows = [];
 });
 
 describe('POST /v1/feedback validation', () => {
@@ -67,12 +77,24 @@ describe('POST /v1/feedback validation', () => {
         page: validBody.page,
         build: validBody.build,
         campaignSlug: validBody.campaignSlug,
-        sessionId: validBody.sessionId,
+        // #2354: nobody is signed in, so the session is not known to be the caller's own.
+        sessionId: null,
         userId: null,
       },
     ]);
     const entry = logged.find((e) => e.msg === 'ANALYTICS_FEEDBACK');
     expect(entry).toMatchObject({ page: validBody.page, userId: null, message: validBody.message });
+  });
+
+  it('keeps the session of the player who sends it (#2354)', async () => {
+    ownRows = [{ id: validBody.sessionId, campaignSlug: 'abyssal-descent' }];
+    const res = await post(validBody, { authorization: 'Bearer good' });
+    expect(res.status).toBe(201);
+    expect(inserted[0]).toMatchObject({
+      sessionId: validBody.sessionId,
+      campaignSlug: 'abyssal-descent',
+      userId: 'user_abc',
+    });
   });
 
   it('attaches the user id when a valid token is sent', async () => {
