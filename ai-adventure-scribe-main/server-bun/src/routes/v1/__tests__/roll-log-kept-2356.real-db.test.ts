@@ -37,7 +37,8 @@ const userId = testId('2356-user');
 let reply = '';
 mock.module('../../../lib/auth.js', () => ({
   authenticateRequest: async () => ({
-    user: { userId, email: 'x@example.test', plan: 'free' },
+    // The suite makes more calls in a minute than the free plan may.
+    user: { userId, email: 'x@example.test', plan: 'enterprise' },
     error: null,
   }),
 }));
