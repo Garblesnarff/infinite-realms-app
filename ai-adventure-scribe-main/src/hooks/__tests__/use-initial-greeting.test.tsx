@@ -40,6 +40,8 @@ vi.mock('@/services/user-data-api', () => ({
     listSessionMessages: vi.fn(),
     getCharacter: vi.fn(),
     getCampaign: vi.fn(),
+    getStoryBefore: vi.fn(),
+    reportClientFailure: vi.fn(),
   },
 }));
 
@@ -254,16 +256,16 @@ describe('useInitialGreeting', () => {
     expect(AIService.generateOpeningMessage).not.toHaveBeenCalled();
   });
 
-  it('should handle continuation session recap with Auth token', async () => {
-    localStorage.setItem('workos_access_token', 'fake-token');
+  it('shows the recap of the last session before the opening', async () => {
     const props = {
       ...defaultProps,
       sessionData: { turn_count: 0, session_number: 2 },
     };
     const recapText = 'Previously on...';
-    (global.fetch as any).mockResolvedValue({
-      ok: true,
-      json: vi.fn().mockResolvedValue({ result: { data: { previouslyOn: recapText } } }),
+    (userDataApi.getStoryBefore as any).mockResolvedValue({
+      scene: null,
+      recap: recapText,
+      lines: [],
     });
     (AIService.generateOpeningMessage as any).mockResolvedValue(
       'Opening message: the ruined watchtower rises above the valley while morning fog curls around its stones.',
@@ -273,12 +275,7 @@ describe('useInitialGreeting', () => {
 
     await waitFor(() => expect(onGreetingGenerated).toHaveBeenCalledTimes(2), { timeout: 2000 });
 
-    expect(global.fetch).toHaveBeenCalledWith(
-      expect.stringContaining('chronicles.getPreviouslyOn'),
-      expect.objectContaining({
-        headers: { Authorization: 'Bearer fake-token' },
-      }),
-    );
+    expect(userDataApi.getStoryBefore).toHaveBeenCalledWith(props.sessionId);
 
     expect(onGreetingGenerated).toHaveBeenNthCalledWith(
       1,
@@ -294,9 +291,10 @@ describe('useInitialGreeting', () => {
       ...defaultProps,
       sessionData: { turn_count: 0, session_number: 2 },
     };
-    (global.fetch as any).mockResolvedValue({
-      ok: true,
-      json: vi.fn().mockResolvedValue({ result: { data: { previouslyOn: PREVIOUSLY_ON_TEXT } } }),
+    (userDataApi.getStoryBefore as any).mockResolvedValue({
+      scene: null,
+      recap: PREVIOUSLY_ON_TEXT,
+      lines: [],
     });
     (AIService.generateOpeningMessage as any).mockResolvedValue(
       'Opening message: the ruined watchtower rises above the valley while morning fog curls around its stones.',
@@ -319,7 +317,7 @@ describe('useInitialGreeting', () => {
       ...defaultProps,
       sessionData: { turn_count: 0, session_number: 2 },
     };
-    (global.fetch as any).mockRejectedValue(new Error('Fetch failed'));
+    (userDataApi.getStoryBefore as any).mockRejectedValue(new Error('Fetch failed'));
     (AIService.generateOpeningMessage as any).mockResolvedValue(
       'Opening message: the ruined watchtower rises above the valley while morning fog curls around its stones.',
     );

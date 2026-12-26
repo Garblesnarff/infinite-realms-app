@@ -374,7 +374,10 @@ export class AIService {
           ...(latestRollOutcome ? { lastRollOutcome: latestRollOutcome } : {}),
         });
         const playerInput =
-          params.message || 'Begin the adventure. Generate the opening scene for this campaign.';
+          params.message ||
+          (params.context.continuedStory
+            ? 'Continue the adventure from the end of the last session.'
+            : 'Begin the adventure. Generate the opening scene for this campaign.');
         // #2341: the player named an attack, was asked, and chose not to strike.
         const combatEntryDeclined =
           typeof params.context.gameState?.combatEntryDeclined === 'string'

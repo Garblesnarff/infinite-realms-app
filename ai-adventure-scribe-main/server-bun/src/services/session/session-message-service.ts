@@ -193,7 +193,7 @@ const OLDEST_FIRST = [
   asc(dialogueHistory.createdAt),
   asc(dialogueHistory.id),
 ];
-const NEWEST_FIRST = [
+export const NEWEST_FIRST = [
   sql`${rowPlace} DESC`,
   sql`${isPlacedStory} DESC`,
   sql`${dialogueHistory.sequenceNumber} DESC NULLS FIRST`,
