@@ -10,7 +10,10 @@ import { beforeEach, describe, expect, it, mock } from 'bun:test';
  * client's save-queue test asserts it sends.
  */
 
-import { DAMAGE_ROLL_PLAYER_SAVE } from '../../../../../shared/test-fixtures/dice-roll-player-save';
+import {
+  DAMAGE_ROLL_PLAYER_SAVE,
+  OWN_ROLL_PLAYER_SAVE,
+} from '../../../../../shared/test-fixtures/dice-roll-player-save';
 import { DM_OPTIONS_RELOAD } from '../../../../../shared/test-fixtures/dm-options-reload';
 import {
   DECLINED_ROLL_BODY,
@@ -127,6 +130,15 @@ describe('POST /v1/sessions/:id/messages — narrative roll replies (#2280)', ()
     expect(row?.context).toEqual(DAMAGE_ROLL_PLAYER_SAVE.context);
     expect(row?.message).toBe(DAMAGE_ROLL_PLAYER_SAVE.message);
     expect(row?.id).toBe(DAMAGE_ROLL_PLAYER_SAVE.id);
+  });
+
+  it("keeps the dice of a player's own roll exactly as the client posts them (#2383)", async () => {
+    const response = await post(OWN_ROLL_PLAYER_SAVE);
+
+    expect(response.status).toBe(200);
+    const [row] = saved[0] ?? [];
+    expect(row?.context).toEqual(JSON.parse(JSON.stringify(OWN_ROLL_PLAYER_SAVE.context)));
+    expect(row?.message).toBe(OWN_ROLL_PLAYER_SAVE.message);
   });
 
   it('retains the exact client spell-save answer identity through the real route', async () => {
