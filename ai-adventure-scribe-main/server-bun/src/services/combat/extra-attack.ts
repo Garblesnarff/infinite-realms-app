@@ -51,14 +51,16 @@ export function planAttackSwing(input: {
     budget?.encounterId === encounterId &&
     budget.participantId === participantId &&
     budget.round === round;
+  // Attacks of the first Attack action that are left stay after an Action Surge gave the action back
+  // (#2236): they pay before the new action does.
+  if (matching && budget.remaining > 0) {
+    return { budget: { ...budget, remaining: budget.remaining - 1 }, payment: 'remaining' };
+  }
   if (!actionUsed) {
     return {
       budget: { encounterId, participantId, round, capacity, remaining: capacity - 1 },
       payment: 'action',
     };
-  }
-  if (matching && budget.remaining > 0) {
-    return { budget: { ...budget, remaining: budget.remaining - 1 }, payment: 'remaining' };
   }
   if (surgeArmed) {
     return {

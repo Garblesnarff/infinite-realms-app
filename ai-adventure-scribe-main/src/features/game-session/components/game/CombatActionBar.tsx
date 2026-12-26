@@ -565,7 +565,10 @@ const CombatActionBarInCombat: React.FC<CombatActionBarLiveProps> = ({
   // With a bow or a thrown axe it can be a wall or total cover, so the line stays general.
   const actionSpent = encounter.participants.some(
     (participant) =>
-      participant.id === encounter.currentTurnParticipantId && participant.actionTaken === true,
+      participant.id === encounter.currentTurnParticipantId &&
+      participant.actionTaken === true &&
+      // #2236: with an attack left (Extra Attack), the action is not the reason.
+      !participant.attackSwingsRemaining,
   );
   const listReady = actions.length > 0 && !isRefreshing;
   const attackOffReason =

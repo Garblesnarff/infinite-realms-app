@@ -15,7 +15,12 @@ export async function heroAttacksLeft(sessionId: string, userId: string): Promis
     const hero = state.currentParticipant;
     if (hero?.participantType !== 'player') return null;
     const { attackBudgetPlan } = await import('../combat/attack-budget-service.js');
-    const { plan, round, state: sessionState } = await attackBudgetPlan(encounter.id, hero.id);
+    const {
+      plan,
+      round,
+      actionUsed,
+      state: sessionState,
+    } = await attackBudgetPlan(encounter.id, hero.id);
     if (!plan) return 0;
     const surge = (
       sessionState as {
@@ -24,7 +29,10 @@ export async function heroAttacksLeft(sessionId: string, userId: string): Promis
     )?.actionSurgeArmed;
     const surged =
       plan.payment !== 'surge' && surge?.participantId === hero.id && surge.round === round;
-    return plan.budget.remaining + 1 + (surged ? plan.budget.capacity : 0);
+    // After an Action Surge the action is free again beside the attacks that are left.
+    const actionIsFree = plan.payment === 'remaining' && !actionUsed;
+    const wholeActions = Number(surged) + Number(actionIsFree);
+    return plan.budget.remaining + 1 + wholeActions * plan.budget.capacity;
   } catch (error) {
     logger.warn({ msg: 'DM_HERO_ATTACKS_LEFT_FAILED', sessionId, error });
     return null;
