@@ -448,7 +448,8 @@ const WizardContent: React.FC = () => {
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
           {/* Main Character Creation Area */}
           <div className="xl:col-span-2">
-            <Card className="p-6 glass-strong rounded-2xl hover-lift shadow-xl border-2 border-white/20">
+            {/* A tap leaves the hover on. A card that grows moves the Continue row away (#2337). */}
+            <Card className="p-6 glass-strong rounded-2xl hover-lift shadow-xl border-2 border-white/20 max-sm:hover:!transform-none">
               <h1 className="text-3xl font-bold text-center mb-8 bg-gradient-to-r from-infinite-purple via-infinite-gold to-infinite-teal bg-clip-text text-transparent">
                 Create Your Character
               </h1>

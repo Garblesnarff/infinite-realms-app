@@ -101,6 +101,26 @@ for (const { width, height } of [
       }
     });
 
+    test('Continue stays in view after a tap on a choice', async ({ page }) => {
+      test.setTimeout(240_000);
+      // A finger leaves the hover on, so nothing round the row may move with it.
+      for (const { step, choice } of [
+        { step: 7, choice: 'Noble' },
+        { step: 11, choice: 'Mage Hand' },
+      ]) {
+        await openStep(page, step);
+        await page.getByText(choice, { exact: true }).first().tap();
+        for (const part of [0, 0.4, 0.8]) {
+          await page.evaluate((y) => window.scrollTo(0, y * document.body.scrollHeight), part);
+          await expect
+            .poll(() => isWhole(continueButton(page)), { message: `${choice} at ${part}` })
+            .toBe(true);
+          const row = (await page.locator('[data-continue-row]').boundingBox())!;
+          expect(row.y + row.height, `${choice} at ${part}`).toBeCloseTo(height, 0);
+        }
+      }
+    });
+
     test('the Continue row covers no field, and an open keyboard does not hide it', async ({
       page,
     }) => {
