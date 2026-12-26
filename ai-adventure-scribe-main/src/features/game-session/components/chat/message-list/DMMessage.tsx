@@ -17,6 +17,7 @@ import { STORY_CLOCK_HELP } from '../../game/game-content/story-clock-help';
 import { useShowTargetNumbers } from '../../../hooks/use-show-target-numbers';
 import { useShowNPCRolls } from '@/features/settings/useShowNPCRolls';
 import { slugForLookup } from '../../../../../../shared/slug-for-lookup';
+import type { PictureTrouble } from '@/services/picture-request';
 import type { ChatMessage } from '@/types/game';
 
 import { Button } from '@/components/ui/button';
@@ -46,7 +47,7 @@ interface DMMessageProps {
   onToggleExpanded: () => void;
   imageUrl?: string;
   isGeneratingImage: boolean;
-  imageError?: string;
+  imageError?: PictureTrouble;
   onGenerateImage: () => void;
   /** The divider key of the last engine block printed before this message (#2417). */
   previousEngineKey?: string;
@@ -515,23 +516,25 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
 
           {isLastInGroup && (!imageUrl || brokenImageUrl === imageUrl) && (
             <div aria-live="polite">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="ir-hit-slop px-3 text-xs text-white/70 hover:text-white [body.ir-table-look_&]:!text-[#2a1a0c]"
-                onClick={onGenerateImage}
-                disabled={isGeneratingImage}
-              >
-                {isGeneratingImage
-                  ? 'Illustrating…'
-                  : imageError
-                    ? 'Couldn’t illustrate · Retry'
-                    : 'Illustrate this scene'}
-              </Button>
+              {(!imageError || imageError.canRetry || isGeneratingImage) && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="ir-hit-slop px-3 text-xs text-white/70 hover:text-white [body.ir-table-look_&]:!text-[#2a1a0c]"
+                  onClick={onGenerateImage}
+                  disabled={isGeneratingImage}
+                >
+                  {isGeneratingImage
+                    ? 'Illustrating…'
+                    : imageError
+                      ? 'Couldn’t illustrate · Retry'
+                      : 'Illustrate this scene'}
+                </Button>
+              )}
               {imageError && !isGeneratingImage && (
                 <p className="px-3 pt-1 text-xs text-white/60 [body.ir-table-look_&]:!text-[#2a1a0c]">
-                  {imageError}
+                  {imageError.text}
                 </p>
               )}
             </div>

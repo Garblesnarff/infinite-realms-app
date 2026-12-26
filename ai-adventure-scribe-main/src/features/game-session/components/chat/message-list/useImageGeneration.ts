@@ -15,6 +15,7 @@ import type { ChatMessage } from '@/types/game';
 
 import { llmApiClient } from '@/infrastructure/api';
 import logger from '@/lib/logger';
+import { pictureTrouble, type PictureTrouble } from '@/services/picture-request';
 import { generateSceneImage } from '@/services/scene-image-generator';
 import { parseBoundedInteger } from '@/utils/bounded-integer';
 import { handleAsyncError } from '@/utils/error-handler';
@@ -54,7 +55,7 @@ export const useImageGeneration = ({
   const [imageByMessage, setImageByMessage] = useState<
     Record<string, { url: string; prompt: string }>
   >({});
-  const [genErrorByMessage, setGenErrorByMessage] = useState<Record<string, string>>({});
+  const [genErrorByMessage, setGenErrorByMessage] = useState<Record<string, PictureTrouble>>({});
   const lastGenRef = useRef<number>(0);
 
   // Env flags
@@ -68,12 +69,15 @@ export const useImageGeneration = ({
       if (sessionId && getImageGenerationCap(sessionId) >= IMAGE_MAX) {
         setGenErrorByMessage((prev) => ({
           ...prev,
-          [messageId]: 'This session has used all of its scene images.',
+          [messageId]: {
+            text: 'This session has used all of its scene images.',
+            canRetry: false,
+          },
         }));
         return;
       }
       try {
-        setGenErrorByMessage((prev) => ({ ...prev, [messageId]: '' }));
+        setGenErrorByMessage(({ [messageId]: _last, ...others }) => others);
         setGeneratingFor((prev) => new Set(prev).add(messageId));
 
         // #1371: a scene image must have a saved message row to attach to.
@@ -82,7 +86,7 @@ export const useImageGeneration = ({
         if (!message.id) {
           setGenErrorByMessage((prev) => ({
             ...prev,
-            [messageId]: 'This message is not saved yet.',
+            [messageId]: { text: 'This message is not saved yet.', canRetry: true },
           }));
           return;
         }
@@ -153,7 +157,10 @@ export const useImageGeneration = ({
           });
           setGenErrorByMessage((prev) => ({
             ...prev,
-            [messageId]: 'Failed to save generated image',
+            [messageId]: {
+              text: 'The picture came, but it could not be saved. It counts as one of your pictures today.',
+              canRetry: true,
+            },
           }));
           return;
         }
@@ -175,10 +182,11 @@ export const useImageGeneration = ({
           model: res.model,
         });
       } catch (e: unknown) {
-        const msg = e instanceof Error ? e.message : 'Failed to generate image';
-        setGenErrorByMessage((prev) => ({ ...prev, [messageId]: msg }));
+        const trouble = pictureTrouble(e);
+        setGenErrorByMessage((prev) => ({ ...prev, [messageId]: trouble }));
         handleAsyncError(e, {
-          userMessage: 'Failed to generate scene image',
+          userMessage: trouble.text,
+          showToast: false,
           context: { location: 'useImageGeneration', messageId },
         });
       } finally {

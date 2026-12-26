@@ -209,7 +209,7 @@ export const imageRoutes = new Elysia({ prefix: '/v1/images' })
       } catch (err) {
         logger.error({ msg: 'IMAGES_PLAN_LOOKUP_ERROR', error: err });
         set.status = 503;
-        return { error: 'Plan lookup unavailable' };
+        return { error: 'Plan lookup unavailable', counted: false };
       }
 
       // Nothing to count when no call can be made.
@@ -219,12 +219,12 @@ export const imageRoutes = new Elysia({ prefix: '/v1/images' })
         if (!(e instanceof CircuitOpenError)) throw e;
         set.status = 503;
         set.headers['Retry-After'] = String(Math.max(1, e.retryAfterSec));
-        return { error: 'Provider temporarily unavailable' };
+        return { error: 'Provider temporarily unavailable', counted: false };
       }
       const apiKey = process.env.OPENROUTER_API_KEY;
       if (!apiKey) {
         set.status = 500;
-        return { error: 'Service unavailable' };
+        return { error: 'Service unavailable', counted: false };
       }
 
       // The picture is counted before the provider call, so requests at the same time cannot pass
@@ -235,22 +235,35 @@ export const imageRoutes = new Elysia({ prefix: '/v1/images' })
         type: 'image',
         units: 1,
       });
+      if (quota.failuresReached) {
+        logger.warn({ msg: 'IMAGE_FAILURES_REACHED', userId });
+        set.status = 429;
+        return { error: 'Too many pictures failed today', counted: false };
+      }
       if (!quota.allowed) {
         set.status = 402;
         set.headers['Retry-After'] = String(
           Math.max(1, Math.ceil((new Date(quota.resetAt).getTime() - Date.now()) / 1000)),
         );
-        return { error: 'AI quota exceeded', remaining: quota.remaining, resetAt: quota.resetAt };
+        return {
+          error: 'AI quota exceeded',
+          remaining: quota.remaining,
+          resetAt: quota.resetAt,
+          counted: false,
+        };
       }
-      // A picture that never came is given back, as a DM turn is: a dead provider key always, any
-      // other failure up to the daily limit of refundOutage (#46, #2676).
-      const giveBack = async (keyLimit = false): Promise<void> => {
+      // A picture that never came is always given back (#2676, #2373). The answer says so in
+      // `counted`, because only the server knows. A dead provider key costs nothing, so it is not
+      // one of the player's failed calls.
+      const giveBack = async (keyLimit = false): Promise<{ counted: boolean }> => {
         const unit = { userId, plan, type: 'image' as const, periodStart: quota.periodStart };
         try {
           if (keyLimit) await AIUsageService.refundQuota(unit);
           else await AIUsageService.refundOutage(unit);
+          return { counted: false };
         } catch (error) {
           logger.error({ msg: 'IMAGE_REFUND_FAILED', userId, error });
+          return { counted: true };
         }
       };
 
@@ -305,9 +318,9 @@ export const imageRoutes = new Elysia({ prefix: '/v1/images' })
           const upstreamError = createUpstreamModelErrorBody('openrouter', imageModel, status);
           logger.error({ msg: 'IMAGE_OPENROUTER_ERROR', ...upstreamError, errText });
           breaker.onFailure();
-          await giveBack(isProviderKeyLimitError({ upstreamStatus: status }));
+          const given = await giveBack(isProviderKeyLimitError({ upstreamStatus: status }));
           set.status = 502;
-          return upstreamError;
+          return { ...upstreamError, ...given };
         }
 
         breaker.onSuccess();
@@ -339,9 +352,9 @@ export const imageRoutes = new Elysia({ prefix: '/v1/images' })
             msg: 'IMAGE_NO_DATA',
             details: 'OpenRouter parsing found no image fields',
           });
-          await giveBack();
+          const given = await giveBack();
           set.status = 502;
-          return { error: 'No image data in provider response' };
+          return { error: 'No image data in provider response', ...given };
         }
 
         // Normalize to base64
@@ -356,36 +369,36 @@ export const imageRoutes = new Elysia({ prefix: '/v1/images' })
             });
             if (!r2.ok) {
               logger.warn({ msg: 'IMAGE_FETCH_FAILED', url: imageRef, status: r2.status });
-              await giveBack();
+              const given = await giveBack();
               set.status = 502;
-              return { error: 'Failed to fetch image from provider' };
+              return { error: 'Failed to fetch image from provider', ...given };
             }
             image = Buffer.from(await r2.arrayBuffer()).toString('base64');
           } catch (fetchErr) {
             logger.error({ msg: 'IMAGE_FETCH_ERROR', url: imageRef, error: fetchErr });
-            await giveBack();
+            const given = await giveBack();
             set.status = 502;
-            return { error: 'Error retrieving image from provider' };
+            return { error: 'Error retrieving image from provider', ...given };
           }
         }
       } catch (e) {
         logger.error({ msg: 'IMAGE_ERROR', error: e });
-        await giveBack();
+        const given = await giveBack();
         if (e instanceof DOMException && e.name === 'TimeoutError') {
           getCircuitBreaker('images:openrouter').onFailure();
           set.status = 503;
           set.headers['Retry-After'] = '1';
-          return { error: 'Image provider timed out; retry the request' };
+          return { error: 'Image provider timed out; retry the request', ...given };
         }
         set.status = 500;
-        return { error: 'Image generation failed' };
+        return { error: 'Image generation failed', ...given };
       }
 
       // An empty image is not a usable result (#2676).
       if (!image) {
-        await giveBack();
+        const given = await giveBack();
         set.status = 502;
-        return { error: 'No image data in provider response' };
+        return { error: 'No image data in provider response', ...given };
       }
 
       // Recording is not part of the provider try. A thrown insert must not turn a
