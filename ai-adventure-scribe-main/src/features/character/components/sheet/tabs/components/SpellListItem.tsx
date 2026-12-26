@@ -3,6 +3,7 @@ import React from 'react';
 
 import type { CharacterSpellDisplay } from '@/utils/spell-lookup';
 
+import { FightNote } from '@/components/spells/FightNote';
 import { Badge } from '@/components/ui/badge';
 import logger from '@/lib/logger';
 
@@ -71,6 +72,7 @@ const SpellListItem: React.FC<SpellListItemProps> = ({
               {' '}
               {spell.description || 'No description available.'}
             </div>
+            <FightNote spell={spell} />
           </div>
         </div>
       );
@@ -123,6 +125,7 @@ const SpellListItem: React.FC<SpellListItemProps> = ({
               {' '}
               {spell.description || 'No description available.'}
             </div>
+            <FightNote spell={spell} />
           </div>
         </div>
       </div>

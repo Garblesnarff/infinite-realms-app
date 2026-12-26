@@ -5,6 +5,7 @@ import { isMilestoneCampaign } from '../../../../../../shared/leveling-mode';
 
 import type { CharacterSheetVM, InventoryItemVM, SpellVM } from './types';
 
+import { FightNote } from '@/components/spells/FightNote';
 import { Button } from '@/components/ui/button';
 import {
   IRBar,
@@ -176,6 +177,10 @@ const SpellEntry: React.FC<{
         {spell.description}
       </p>
     )}
+    <FightNote
+      spell={{ id: spell.id, casting_time: spell.castingTime }}
+      className="mt-1 ir-text-min"
+    />
   </div>
 );
 

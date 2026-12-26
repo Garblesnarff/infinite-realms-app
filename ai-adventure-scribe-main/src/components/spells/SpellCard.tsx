@@ -1,6 +1,8 @@
 import { Eye, Hand, Gem, Clock, Target, Timer, Zap, RotateCcw } from 'lucide-react';
 import React from 'react';
 
+import { FightNote } from './FightNote';
+
 import type { Spell } from '@/types/character';
 
 import { Card, CardContent } from '@/components/ui/card';
@@ -320,6 +322,7 @@ const SpellCard: React.FC<SpellCardProps> = ({
 
               {/* Description */}
               <p className="text-sm text-foreground leading-relaxed">{spell.description}</p>
+              <FightNote spell={spell} className="text-sm" />
             </div>
           </div>
         </CardContent>

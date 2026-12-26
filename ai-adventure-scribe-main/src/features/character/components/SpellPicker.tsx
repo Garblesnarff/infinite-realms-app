@@ -5,6 +5,7 @@ import { spellLine } from '../../../../shared/spell-lines';
 
 import type { SpellOffer } from '../../../../shared/level-up-choices';
 
+import { FightNote } from '@/components/spells/FightNote';
 import { Input } from '@/components/ui/input';
 import { getSpellById } from '@/utils/spell-lookup';
 
@@ -30,6 +31,7 @@ export const SpellSummary: React.FC<{ name: string }> = ({ name }) => (
       {spellLine(name, getSpellById(name, false)?.description)}
     </span>
     <span className="block text-xs text-muted-foreground">{facts(name)}</span>
+    <FightNote spell={getSpellById(name, false)} />
   </span>
 );
 

@@ -2,6 +2,7 @@ import React from 'react';
 
 import type { Spell } from '@/types/character';
 
+import { FightNote } from '@/components/spells/FightNote';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 
@@ -57,6 +58,7 @@ export const SpellCard: React.FC<SpellCardProps> = ({
           {spell.school} • {spell.casting_time} • {spell.range_text}
         </p>
         <p className="text-sm">{spell.description}</p>
+        <FightNote spell={spell} className="mt-1 text-sm" />
       </div>
       <Checkbox
         checked={isSelected}
