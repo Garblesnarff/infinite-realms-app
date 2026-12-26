@@ -321,8 +321,9 @@ describe('Spell Selection Accessibility Tests', () => {
       await waitForCantrips();
 
       // Page-level heading plus one heading per spell card
-      expect(screen.getByRole('heading', { level: 2, name: 'Choose Your Starting Spells' }))
-        .toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { level: 2, name: 'Choose Your Starting Spells' }),
+      ).toBeInTheDocument();
       const spellHeadings = screen.getAllByRole('heading', { level: 4 });
       expect(spellHeadings.length).toBeGreaterThan(0);
     });
@@ -397,9 +398,16 @@ describe('Spell Selection Accessibility Tests', () => {
       //    always present, but the "1st Level Spells" section never appears).
       renderSpellSelection(buildClericCharacter('Dropped Cleric'));
       await screen.findByRole('heading', { name: 'Guidance' });
+      expect(screen.queryByRole('heading', { name: '1st Level Spells' })).not.toBeInTheDocument();
+      // #2383: the tab says where a cleric chooses them.
+      await userEvent.click(screen.getByRole('tab', { name: /1st Level/ }));
       expect(
-        screen.queryByRole('heading', { name: '1st Level Spells' }),
-      ).not.toBeInTheDocument();
+        screen.getByText(
+          'Your class prepares its 1st level spells. You choose them in the next step.',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/doesn't learn 1st level spells/)).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('tab', { name: /Cantrips/ }));
 
       // 2. "should handle validation errors gracefully" (old: mocked validator
       //    throws -> "Failed to validate spell"). Dropped: that tested the

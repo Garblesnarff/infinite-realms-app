@@ -4,7 +4,12 @@ import type { RollRequest } from '@/types/roll-request';
 
 import { useCharacter } from '@/contexts/CharacterContext';
 import { useInspirationSpend } from '@/features/game-session/hooks/use-inspiration-spend';
-import { isNumericFormula, resolveDialogRollFormula } from '@/hooks/game/resolve-dialog-roll';
+import {
+  isBareD20,
+  isNumericFormula,
+  resolveDialogRollFormula,
+  rollTotalRange,
+} from '@/hooks/game/resolve-dialog-roll';
 import logger from '@/lib/logger';
 import { isSingleD20Formula } from '@/utils/roll-request/single-d20';
 
@@ -254,13 +259,22 @@ export function useDiceRollRequest({ request, onResult, onRollCommit }: UseDiceR
       setManualError('Enter the number the d20 shows, from 1 to 20.');
       return;
     }
+    // #2383: a total that these dice cannot give (57 on 1d20+4) is a typing error.
+    const range = resolvedFormula === null ? null : rollTotalRange(resolvedFormula);
+    if (resolvedFormula && range && (result < range.min || result > range.max)) {
+      const roll = isBareD20(resolvedFormula)
+        ? `${resolvedFormula} and your bonus`
+        : resolvedFormula;
+      setManualError(`Your roll is ${roll}. Enter a total from ${range.min} to ${range.max}.`);
+      return;
+    }
     if (!isNaN(result) && result >= 1) {
       // #1414: a typed number takes no advantage — disarm without spending. The flag
       // stays for a later roll.
       if (armed) disarm();
       void submitResult(result);
     }
-  }, [armed, disarm, manualResult, request.engineOwned, submitResult]);
+  }, [armed, disarm, manualResult, request.engineOwned, resolvedFormula, submitResult]);
 
   const toggleAdvantage = useCallback(() => {
     if (armed) {

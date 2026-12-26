@@ -18,6 +18,46 @@ export function isNumericFormula(formula: string): boolean {
   return !/\b(cha|int|wis|str|dex|con|mod|modifier)\b/i.test(formula);
 }
 
+/** A d20 roll with no bonus in its formula. */
+export function isBareD20(formula: string): boolean {
+  return /^(?:1?d20|2d20k[hl]?1?)$/i.test(formula.trim());
+}
+
+/** The highest bonus on a d20 roll: ability +5 and a doubled proficiency bonus of +12 (2014 5e). */
+const HIGHEST_D20_BONUS = 17;
+
+/**
+ * The lowest and the highest total that a player can type for a formula of dice and numbers
+ * (`1d20+4`: 5 to 24). A bare d20 is what the dialog shows when it does not know the bonus, so
+ * there the player's own bonus has room. Null when the formula has no dice or a part that is not
+ * read here. The dialog takes no total below 1, so the lowest is at least 1.
+ */
+export function rollTotalRange(formula: string): { min: number; max: number } | null {
+  let min = 0;
+  let max = 0;
+  let hasDice = false;
+  for (const part of formula.replace(/\s+/g, '').replace(/-/g, '+-').split('+')) {
+    if (part === '') continue;
+    const die = /^(-?)(\d*)d(\d+)(?:k[hl]?(\d*))?$/i.exec(part);
+    if (die) {
+      const rolled = Number(die[2] || 1);
+      const count = die[4] === undefined ? rolled : Math.min(rolled, Number(die[4] || 1));
+      const most = count * Number(die[3]);
+      hasDice = true;
+      min += die[1] ? -most : count;
+      max += die[1] ? -count : most;
+    } else if (/^-?\d+$/.test(part)) {
+      min += Number(part);
+      max += Number(part);
+    } else {
+      return null;
+    }
+  }
+  if (!hasDice || max < 1) return null;
+  if (isBareD20(formula)) max += HIGHEST_D20_BONUS;
+  return { min: Math.max(1, min), max };
+}
+
 export interface DialogRollFormula extends RollCalculation {
   modifierUnknown: boolean;
 }

@@ -575,4 +575,24 @@ describe('combat weapon option builder', () => {
     // is shown only when that list has more than one row.
     expect(options.map((option) => option.label)).toEqual(['Attack with Javelin']);
   });
+
+  test('#2383: a weapon without ammunition comes last, so a plain Attack takes a usable one', () => {
+    const crossbow = { ...profileFor('crossbow-light'), missingAmmunition: 'bolts' as const };
+    const labels = (weapons: WeaponRuleProfile[]): string[] =>
+      buildCombatWeaponOptions(weapons, () => [{ targetId: 'foe', legal: true }]).map(
+        (option) => option.label,
+      );
+
+    expect(labels([crossbow, profileFor('longsword'), profileFor('javelin')])).toEqual([
+      'Attack with Longsword',
+      'Attack with Javelin',
+      `Attack with ${crossbow.name}`,
+    ]);
+    // With bolts the order of the sheet stays.
+    const loaded = profileFor('crossbow-light');
+    expect(labels([loaded, profileFor('longsword')])).toEqual([
+      `Attack with ${loaded.name}`,
+      'Attack with Longsword',
+    ]);
+  });
 });

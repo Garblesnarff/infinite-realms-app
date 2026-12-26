@@ -84,7 +84,8 @@ const HpLine: React.FC<{ hp: NonNullable<EngineResultCard['hp']> }> = ({ hp }) =
   // The payload carries the damage, not the old HP: from = to + damage, capped at the maximum.
   // When that adds nothing (temporary HP absorbed the hit), keep the plain wording.
   const from = max ? Math.min(max, hp.newHp + hp.lost) : hp.newHp + hp.lost;
-  const dropped = from > hp.newHp;
+  // At 0 the damage can be more than the hero had, so the old HP is not known (#2383).
+  const dropped = hp.newHp > 0 && from > hp.newHp;
   return (
     <div className="mt-2" data-testid="engine-card-hp">
       <div className="flex items-baseline justify-between gap-2 text-sm text-white/90">

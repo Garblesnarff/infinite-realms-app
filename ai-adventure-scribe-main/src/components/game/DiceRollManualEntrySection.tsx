@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { rollTotalRange } from '@/hooks/game/resolve-dialog-roll';
 
 interface DiceRollManualEntrySectionProps {
   manualMode: boolean;
@@ -29,6 +30,7 @@ export const DiceRollManualEntrySection: React.FC<DiceRollManualEntrySectionProp
   }) => {
     const manualInputId = useId();
     const errorId = useId();
+    const range = resolvedFormula === null ? null : rollTotalRange(resolvedFormula);
     const inputRef = useRef<HTMLInputElement>(null);
 
     // The button that opened this is gone and had the focus. In the box, the player can type at
@@ -57,9 +59,9 @@ export const DiceRollManualEntrySection: React.FC<DiceRollManualEntrySectionProp
             value={manualResult}
             onChange={(e) => onManualResultChange(e.target.value)}
             placeholder={faceOnly ? 'd20 face, 1–20' : 'Enter total result...'}
-            className="text-center text-lg font-mono"
-            min="1"
-            max={faceOnly ? '20' : '100'}
+            className="text-center text-lg font-mono [body.ir-table-look_&]:!border-[#6b4a24] [body.ir-table-look_&]:!bg-[#fffaf0] [body.ir-table-look_&]:!text-[#2a1a0c] [body.ir-table-look_&]:placeholder:!text-[#5a4028]"
+            min={faceOnly ? 1 : (range?.min ?? 1)}
+            max={faceOnly ? 20 : (range?.max ?? 100)}
             aria-describedby={error ? errorId : undefined}
             aria-invalid={error ? true : undefined}
           />
@@ -89,7 +91,7 @@ export const DiceRollManualEntrySection: React.FC<DiceRollManualEntrySectionProp
               type="button"
               variant="outline"
               onClick={onBackToRoll}
-              className="min-h-11 flex-1"
+              className="min-h-11 flex-1 border-white/20 bg-white/[0.03] text-foreground hover:bg-white/10 [body.ir-table-look_&]:!text-[#2a1a0c]"
             >
               Back to Roll
             </Button>
