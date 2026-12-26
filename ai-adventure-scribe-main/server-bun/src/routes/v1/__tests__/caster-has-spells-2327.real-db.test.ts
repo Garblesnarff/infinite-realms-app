@@ -437,8 +437,12 @@ describeWithDb('#2327 a caster has his spells', () => {
       const { encounterId } = await fight(id);
       const { json } = await call('GET', `/combat/${encounterId}/legal-actions`);
       const bar: string[] = JSON.stringify(json).match(/(?<=Cast )[A-Z][A-Za-z ]+/g) ?? [];
+      const { cast: now } = await today(id);
       const onBar = ['Cure Wounds', 'Detect Magic', 'Guiding Bolt', 'Healing Word'];
       expect(bar.sort()).toEqual([
+        // #2271: Bane is cast in a fight now, and Command has a row for each of its three words.
+        ...(now.includes('bane') ? ['Bane'] : []),
+        ...(now.includes('command') ? ['Command ', 'Command ', 'Command '] : []),
         ...onBar.filter((name) => known.some((had) => had === name)),
         'Inflict Wounds',
       ]);

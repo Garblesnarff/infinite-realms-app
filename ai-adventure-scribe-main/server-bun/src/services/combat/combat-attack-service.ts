@@ -3252,7 +3252,19 @@ export class CombatAttackService {
       const castEffect = async (table: FightEffectSpell): Promise<AttackResult[]> => {
         const { castFightEffect } = await import('./spell-effects.js');
         const { encounter } = casterData.participant;
+        const board = input.areaOrigin && (await loadActiveTacticalMap(encounter.sessionId));
+        const cells =
+          board && spell.areaOfEffect && input.areaOrigin
+            ? (await import('../../tactical/aoe.js')).calculateAoECast(
+                board,
+                casterId,
+                spell.areaOfEffect,
+                input.areaOrigin,
+                null,
+              ).geometry.cells
+            : [];
         return castFightEffect({
+          cells,
           effect: table,
           spellLevel: spell.level,
           slotLevel: effectiveSlotLevel,

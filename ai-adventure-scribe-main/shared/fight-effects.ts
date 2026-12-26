@@ -20,7 +20,7 @@ export interface FightEffectSpell {
   /** Who it is for: foes the player names, friends, or everybody in an area. */
   aim: 'foe' | 'friend' | 'area';
   saveAbility?: 'STR' | 'DEX' | 'CON' | 'WIS' | 'CHA';
-  /** Creatures at the spell's own level. One more for each slot level above it, where `grows`. */
+  /** Creatures at the spell's own level. 0 for an area: the board counts them. One more for each slot level above it, where `grows`. */
   targets: number;
   grows?: true;
   /** The named creatures must stand this near to each other. */
@@ -41,8 +41,6 @@ export interface FightEffectSpell {
   outlines?: true;
   /** The ground of the area is difficult terrain while the spell lasts. */
   difficultGround?: true;
-  /** A creature that comes in, or ends its turn there, saves again (Grease). */
-  savesInArea?: true;
   /** Hit points that it can reach, lowest first, with no save (Sleep). */
   hitPointDice?: { count: number; perSlot: number; sides: number };
   /** Creature types it works on. Absent: all. */
@@ -144,6 +142,48 @@ const FIGHT_EFFECT_TABLE = [
     mark: 'Command',
     starts: 'must obey on its next turn.',
     ends: 'is free of the command.',
+  },
+  {
+    id: 'faerie-fire',
+    name: 'Faerie Fire',
+    aim: 'area',
+    saveAbility: 'DEX',
+    targets: 0,
+    rounds: 10,
+    outlines: true,
+    mark: 'Outlined',
+    starts: 'glows. Attacks against it have advantage.',
+    ends: 'glows no more.',
+  },
+  {
+    id: 'sleep',
+    name: 'Sleep',
+    aim: 'area',
+    targets: 0,
+    rounds: 10,
+    condition: 'Unconscious',
+    endsOnDamage: true,
+    hitPointDice: { count: 5, perSlot: 2, sides: 8 },
+    notTypes: ['undead'],
+    immunities: ['charmed', 'unconscious'],
+    mark: 'Asleep',
+    starts: 'falls asleep. It cannot act, and damage wakes it.',
+    ends: 'wakes up.',
+  },
+  {
+    id: 'entangle',
+    name: 'Entangle',
+    aim: 'area',
+    saveAbility: 'STR',
+    targets: 0,
+    rounds: 10,
+    condition: 'Restrained',
+    breaksFree: true,
+    difficultGround: true,
+    immunities: ['restrained'],
+    mark: 'Entangled',
+    starts: 'is caught in vines. It cannot move, and attacks against it have advantage.',
+    ends: 'is free of the vines.',
   },
 ] as const satisfies readonly FightEffectSpell[];
 

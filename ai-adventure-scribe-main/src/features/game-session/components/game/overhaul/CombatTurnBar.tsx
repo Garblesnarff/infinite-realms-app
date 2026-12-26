@@ -153,6 +153,12 @@ const hpSentenceOf = (hp: TurnBarHitPoints | undefined): string | null => {
     : `HP ${hp.current} of ${hp.maximum}`;
 };
 
+/** "Goblin: Held": the marks for a screen reader, which does not get the tokens. */
+const markSentences = (summary: CombatTurnSummary): string[] =>
+  summary.actors.flatMap(({ name, marks }) =>
+    marks?.length ? `${name}: ${marks.join(', ')}` : [],
+  );
+
 export interface CombatTurnBarProps {
   summary: CombatTurnSummary;
   busy: CombatTurnBusy;
@@ -193,7 +199,7 @@ export const CombatTurnBar: React.FC<CombatTurnBarProps> = ({
     <TurnBarShell
       title={title}
       sub={sub}
-      hpSentence={hpSentenceOf(hp)}
+      hpSentence={[hpSentenceOf(hp), ...markSentences(summary)].filter(Boolean).join('. ') || null}
       next={summary.nextLine}
       edge={edge}
       titleClassName={titleClassName}
@@ -252,6 +258,15 @@ export const CombatTurnBar: React.FC<CombatTurnBarProps> = ({
                 ) : (
                   actor.state === 'now' && <span>{actor.isPlayer ? 'Your turn' : 'Now'}</span>
                 )}
+                {actor.marks?.map((mark) => (
+                  <span
+                    key={mark}
+                    data-testid="combat-turn-mark"
+                    className="mt-0.5 max-w-full truncate rounded bg-[#3b2a63] px-1 text-xs font-bold leading-tight text-[#f3ecff] max-[699px]:text-sm"
+                  >
+                    {mark}
+                  </span>
+                ))}
               </>
             ) : (
               actor.initials

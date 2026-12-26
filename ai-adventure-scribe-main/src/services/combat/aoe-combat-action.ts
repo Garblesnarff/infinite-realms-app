@@ -120,7 +120,7 @@ function areaCardOf(
     actorLabel: 'You',
     targetLabel: targets.map(({ name }) => name).join(', '),
     spellName: playerCombatSpellLabel(action.spell_id, action.spell_id),
-    saveAbility: spell?.saveAbility ?? 'DEX',
+    ...(spell && !spell.saveAbility ? {} : { saveAbility: spell?.saveAbility ?? 'DEX' }),
     area: {
       origin: preview.geometry.origin,
       foes: targets.filter(({ isFoe }) => isFoe).map(({ name }) => name),

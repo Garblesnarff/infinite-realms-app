@@ -37,8 +37,15 @@ const inBounds = (map: TacticalMap, p: Point) =>
   p.x >= 0 && p.y >= 0 && p.x < map.width && p.y < map.height;
 const getEntity = (map: TacticalMap, id: string) => map.entities.find((e) => e.id === id);
 const chebyshev = (a: Point, b: Point) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
-const terrainCost = (cell: Cell) =>
-  cell.terrain === 'difficult' || cell.terrain === 'water' ? 2 : 1;
+/** Difficult terrain costs double, and two reasons for it do not add up (SRD 5.1). */
+const terrainCost = (map: TacticalMap, { x, y }: Point): number => {
+  const { terrain } = map.cells[y][x];
+  const isDifficult =
+    terrain === 'difficult' ||
+    terrain === 'water' ||
+    map.spellGround?.some(({ cells }) => cells.some((cell) => cell.x === x && cell.y === y));
+  return isDifficult ? 2 : 1;
+};
 
 export function getDistance(a: MapEntity, b: MapEntity): number {
   let nearest = Infinity;
@@ -262,7 +269,7 @@ function stepCost(map: TacticalMap, entity: MapEntity, x: number, y: number): nu
   const n = sizeCells[entity.size];
   let max = 1;
   for (let cy = y; cy < y + n; cy++)
-    for (let cx = x; cx < x + n; cx++) max = Math.max(max, terrainCost(map.cells[cy][cx]));
+    for (let cx = x; cx < x + n; cx++) max = Math.max(max, terrainCost(map, { x: cx, y: cy }));
   return max * CELL_FEET;
 }
 /** Diagonal movement (and LoS) through diagonal wall gaps is permitted; there is no corner-cutting rule. */

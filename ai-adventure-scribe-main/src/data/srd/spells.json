@@ -2169,7 +2169,11 @@
     "save_ability": "str",
     "save_success": "none",
     "damage_by_level": {},
-    "classes": ["druid"]
+    "classes": ["druid"],
+    "area_of_effect": {
+      "shape": "cube",
+      "size_feet": 20
+    }
   },
   {
     "id": "enthrall",
@@ -5854,7 +5858,11 @@
     "damage_by_level": {
       "1": "5d8"
     },
-    "classes": ["bard", "sorcerer", "wizard"]
+    "classes": ["bard", "sorcerer", "wizard"],
+    "area_of_effect": {
+      "shape": "sphere",
+      "size_feet": 20
+    }
   },
   {
     "id": "sleet-storm",

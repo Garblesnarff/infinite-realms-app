@@ -21,6 +21,7 @@ import {
   CombatIntentRefusedError,
   executeAuthoritativeCombatIntent,
 } from '@/services/combat/combat-action-executor';
+import { participantMarks } from '@/services/combat/participant-marks';
 import { confirmPendingSpellArea } from '@/services/combat/spell-target-save-bridge';
 
 type Props = {
@@ -56,6 +57,12 @@ function BoardLegend({ map }: { map: TacticalMap }): JSX.Element {
           {label}
         </li>
       ))}
+      {[...new Set((map.spellGround ?? []).map(({ name }) => name))].map((name) => (
+        <li key={name} className="flex items-center gap-1.5">
+          <span aria-hidden="true" className="inline-block h-2.5 w-2.5 bg-[rgb(86,150,84)]" />
+          {name}: slow ground
+        </li>
+      ))}
       {map.cells.some((row) => row.some((cell) => cell.decoration)) && (
         <li className="flex items-center gap-1.5">
           <span aria-hidden="true" className="text-infinite-gold">
@@ -83,6 +90,17 @@ function TacticalMapBoardView({
   const { map, animation, request, degradeLine, aoeTemplate, setAoeTemplate } = tactical;
   const { state: combatState } = useCombat();
   const currentTurnId = combatState.activeEncounter?.currentTurnParticipantId;
+  const participants = combatState.activeEncounter?.participants;
+  const marks = useMemo(
+    () =>
+      new Map(
+        (participants ?? []).flatMap((participant) => {
+          const labels = participantMarks(participant).map(({ label }) => label);
+          return labels.length ? [[participant.id, labels.join(', ')] as const] : [];
+        }),
+      ),
+    [participants],
+  );
   const [collapsed, setCollapsed] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [moves, setMoves] = useState<Point[]>([]);
@@ -302,6 +320,7 @@ function TacticalMapBoardView({
           <TacticalMapCanvas
             className={canvasClassName}
             map={map}
+            marks={marks}
             reachable={moves}
             path={previewPath}
             animation={animation}

@@ -1,5 +1,6 @@
 import { createCombatParticipant } from './participant-factory';
 
+import type { SpellMark } from '../../../shared/fight-effects';
 import type { CombatEncounter, PendingSmiteChoice } from '@/types/combat';
 
 type ServerStatus = {
@@ -29,6 +30,7 @@ type ServerParticipant = {
   speed: number;
   actionUsed?: boolean;
   raging?: boolean;
+  spellMarks?: SpellMark[];
   attackSwingsRemaining?: number;
   bonusActionUsed?: boolean;
   reactionUsed?: boolean;
@@ -81,6 +83,7 @@ export function mapAuthoritativeCombat(payload: AuthoritativeCombatPayload): Com
       speed: participant.speed,
       actionTaken: participant.actionUsed ?? false,
       ...(participant.raging ? { raging: true } : {}),
+      spellMarks: participant.spellMarks,
       ...(participant.disposition ? { disposition: participant.disposition } : {}),
       attackSwingsRemaining: participant.attackSwingsRemaining,
       bonusActionTaken: participant.bonusActionUsed ?? false,

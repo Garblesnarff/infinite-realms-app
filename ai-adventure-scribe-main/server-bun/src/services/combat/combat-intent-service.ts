@@ -28,7 +28,12 @@ import { chooseSpellSlotLevel } from '../../../../shared/spell-slot-choice';
 import { logger } from '../../lib/logger.js';
 import { checkLineOfSight, getCover, getDistance } from '../../tactical/engine.js';
 import { CombatInitiativeService } from '../combat-initiative-service.js';
-import { resolveAttackRules, weaponAtDistance, type WeaponRuleProfile } from './combat-rules.js';
+import {
+  abilityModifier,
+  resolveAttackRules,
+  weaponAtDistance,
+  type WeaponRuleProfile,
+} from './combat-rules.js';
 import { publishCombatState } from './combat-sync-service.js';
 import { hasAttackedThisTurn, isHiddenAttacker, readLightAttackMark } from './combat-turn-flags.js';
 import {
@@ -82,7 +87,7 @@ import { loadSessionEntityIndex, type SessionEntityIndex } from './session-entit
 import { showTargetNumbersForSession } from './session-target-numbers.js';
 import { SmiteChoiceRequired, type ConfirmedSmiteHit } from './smite-choice.js';
 import { fightEffectChips } from './spell-effect-chips.js';
-import { takeSpellLines, withSpellLines } from './spell-effect-store.js';
+import { takeSpellLines, withSpellLines, withTurnNotes } from './spell-effect-store.js';
 import { spellTurnRefusal } from './spell-turn-rule.js';
 import { readSpellsThisTurn } from './spell-turn-store.js';
 import { applyTacticalMapAction, recordDmTacticalFact } from './tactical-action-service.js';
@@ -2643,6 +2648,7 @@ export async function executeCombatIntent(
         intent.type,
         index,
       );
+      if (advanced) result = withTurnNotes(result, await takeSpellLines(encounterId));
       // The advance settles death saves for anyone the order reaches on the floor, and a third
       // failure ends a campaign without a point of damage being dealt. Same reason `end_turn`
       // triggers the check above.
@@ -3170,6 +3176,17 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
             CHECK_DEFINITIONS.shove,
             isProficientIn(checkProfile, CHECK_DEFINITIONS.shove.skill),
           ),
+        });
+      }
+      // #2271: a hero in the vines of Entangle breaks free with a Strength check.
+      const { spellHoldOn } = await import('./spell-effects.js');
+      const caught = actor.actionUsed ? null : await spellHoldOn(encounterId, actor.id);
+      if (caught) {
+        actions.push({
+          type: 'check',
+          checkKind: 'escape',
+          label: `Break free of ${caught.spellName}`,
+          checkModifier: abilityModifier(profile.scores.str ?? 10),
         });
       }
       // No Hide chip while already hidden: a hidden attacker gains nothing from re-hiding.

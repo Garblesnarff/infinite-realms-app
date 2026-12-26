@@ -53,6 +53,8 @@ export interface TacticalMap {
   entities: MapEntity[];
   round: number;
   sceneDescription: string;
+  /** Ground that a live spell changes (Entangle). The spell takes it away again (#2271). */
+  spellGround?: Array<{ effectId: string; name: string; cells: Point[] }>;
   /**
    * Participants the generator could not fit anywhere on the board (#2016). The fight-entry
    * transcript names them, so the player is told rather than meeting a creature with no token.

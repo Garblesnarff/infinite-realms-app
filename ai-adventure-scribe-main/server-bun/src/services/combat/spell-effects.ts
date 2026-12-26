@@ -55,7 +55,7 @@ import {
 import { rollDie } from '../../lib/rng.js';
 import { getDistance, getReachableMoves } from '../../tactical/engine.js';
 
-import type { MapEntity, TacticalMap } from '../../tactical/types.js';
+import type { MapEntity, Point, TacticalMap } from '../../tactical/types.js';
 import type { AttackResult } from '../../types/combat.js';
 import type { VitalsTx } from '../character-vitals-service.js';
 
@@ -316,6 +316,8 @@ export interface EffectCast {
   }>;
   heightenedTargetId: string | null;
   option?: CommandWord;
+  /** The squares of an area spell on the board. */
+  cells: Point[];
 }
 
 /** Cast it: roll each save, put the effect on whoever failed, and return one result for each target. */
@@ -333,7 +335,9 @@ export async function castFightEffect(cast: EffectCast): Promise<AttackResult[]>
     lastRound: cast.round + effect.rounds,
     ...(cast.option ? { option: cast.option } : {}),
     targets: [],
+    ...(effect.difficultGround && cast.cells.length ? { holdsArea: true as const } : {}),
   };
+  const asleep = effect.hitPointDice ? await sleepersOf(cast) : null;
   const results: AttackResult[] = [];
   for (const { creature, unaffected, cover } of cast.targets) {
     const name = nameOf(creature);
@@ -343,6 +347,15 @@ export async function castFightEffect(cast: EffectCast): Promise<AttackResult[]>
         hit: false,
         spellEffect: { applied: false },
         spellNote: `${name} is not affected: ${unaffected}.`,
+      });
+      continue;
+    }
+    if (asleep && !asleep.ids.has(creature.id)) {
+      results.push({
+        ...plainResult(effect.name),
+        hit: false,
+        spellEffect: { applied: false },
+        spellNote: `${name} stays awake.`,
       });
       continue;
     }
@@ -381,7 +394,61 @@ export async function castFightEffect(cast: EffectCast): Promise<AttackResult[]>
     const state = await readSpellEffects(encounterId);
     await writeSpellEffects({ ...state, effects: [...state.effects, live] });
   }
+  if (live.holdsArea) await changeGround(cast.sessionId, live.id, effect.name, cast.cells);
+  if (asleep && results[0]) {
+    results[0].spellNote = `It can reach ${asleep.hitPoints} hit points of creatures. ${results[0].spellNote}`;
+  }
+  // SRD 5.1: whoever is incapacitated concentrates on nothing.
+  if (effect.condition && incapacitatedBy([effect.condition])) {
+    const { dropConcentration } = await import('./concentration-service.js');
+    for (const { creature } of cast.targets) {
+      if (creature.characterId && live.targets.some(({ id }) => id === creature.id)) {
+        await dropConcentration(creature.characterId);
+      }
+    }
+  }
   return results;
+}
+
+/**
+ * Sleep: 5d8 hit points and 2d8 for each higher slot. The creature with the fewest goes first, and each
+ * one must fit in what is left. Whoever is unconscious already does not count.
+ */
+async function sleepersOf(cast: EffectCast): Promise<{ hitPoints: number; ids: Set<string> }> {
+  const { count, perSlot, sides } = cast.effect.hitPointDice!;
+  const dice = count + perSlot * (cast.slotLevel - cast.spellLevel);
+  const hitPoints = Array.from({ length: dice }, () => rollDie(sides)).reduce((a, b) => a + b, 0);
+  const awake: Array<{ id: string; hp: number }> = [];
+  for (const { creature, unaffected } of cast.targets) {
+    const hp = creature.status?.currentHp ?? creature.maxHp ?? 0;
+    const conditions = await getActiveConditionNames(creature.id);
+    if (!unaffected && hp > 0 && !conditions.includes('unconscious')) {
+      awake.push({ id: creature.id, hp });
+    }
+  }
+  awake.sort((left, right) => left.hp - right.hp);
+  const ids = new Set<string>();
+  let left = hitPoints;
+  for (const { id, hp } of awake) {
+    if (hp > left) break;
+    left -= hp;
+    ids.add(id);
+  }
+  return { hitPoints, ids };
+}
+
+/** Ground that a spell makes difficult. No squares: the spell is over and the ground is as before. */
+async function changeGround(
+  sessionId: string,
+  effectId: string,
+  name: string,
+  cells: Point[],
+): Promise<void> {
+  const map = await loadActiveTacticalMap(sessionId);
+  if (!map) return;
+  const others = (map.spellGround ?? []).filter((ground) => ground.effectId !== effectId);
+  map.spellGround = cells.length ? [...others, { effectId, name, cells }] : others;
+  await saveTacticalMap(map);
 }
 
 /** Whether this cast left something that its caster concentrates on. */
@@ -404,7 +471,11 @@ async function putOn(
   if (!condition) return { id: participantId, conditionIds: [] };
   const source = `${SPELL_SOURCE}${spellId}:${effectId}`;
   const conditionIds = [await addConditionRow(participantId, condition, source, cast.round)];
-  if (condition === 'Unconscious') await clearRage(cast.encounterId, participantId);
+  if (condition === 'Unconscious') {
+    await clearRage(cast.encounterId, participantId);
+    // SRD 5.1: an unconscious creature falls prone, and it lies there when it wakes.
+    await addConditionRow(participantId, 'Prone', SPELL_PRONE_SOURCE, cast.round);
+  }
   const movementHeld = hasNoSpeed([condition])
     ? await setMovement(cast.sessionId, participantId, 0)
     : undefined;
@@ -443,8 +514,12 @@ async function takeOff(
       }
     }
     const targets = live.targets.filter((target) => !over.includes(target));
-    if (!isWhollyOver && (targets.length || live.holdsArea)) kept.push({ ...live, targets });
-    else if (live.concentratorId) await releaseConcentration(live.concentratorId, live.spellId);
+    if (!isWhollyOver && (targets.length || live.holdsArea)) {
+      kept.push({ ...live, targets });
+      continue;
+    }
+    if (live.holdsArea && sessionId) await changeGround(sessionId, live.id, effect.name, []);
+    if (live.concentratorId) await releaseConcentration(live.concentratorId, live.spellId);
   }
   state.effects = kept;
   return sentences;

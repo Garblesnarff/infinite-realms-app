@@ -39,6 +39,8 @@ export interface TacticalMap {
   entities: TacticalEntity[];
   round: number;
   sceneDescription: string;
+  /** Ground that a live spell changes (Entangle, #2271). */
+  spellGround?: Array<{ effectId: string; name: string; cells: Point[] }>;
 }
 
 export type AoETemplateState = 'player-pending' | 'player-confirmed' | 'hostile-telegraph';

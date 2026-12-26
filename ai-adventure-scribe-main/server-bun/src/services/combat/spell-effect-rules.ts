@@ -102,6 +102,7 @@ export interface EffectCreature {
 }
 
 type StatBlock = {
+  abilities?: Record<string, number>;
   conditionImmunities?: string[];
   languages?: string;
   savingThrows?: Record<string, number>;
@@ -134,7 +135,13 @@ export function creatureSaveBonus(
   if (creature.npcId || Object.keys(profile.scores).length) return saveBonusOf(profile, ability);
   const stored = (creature.monsterAttack as { abilityScores?: Record<string, number> } | null)
     ?.abilityScores;
-  return saveBonusOf({ ...profile, scores: stored ?? {} }, ability);
+  const scores = Object.fromEntries(
+    Object.entries(statBlockOf(creature)?.abilities ?? stored ?? {}).map(([name, score]) => [
+      name.slice(0, 3).toLowerCase(),
+      score,
+    ]),
+  );
+  return saveBonusOf({ ...profile, scores }, ability);
 }
 
 /** Creatures of these kinds speak nothing, unless their stat block says that they do. */

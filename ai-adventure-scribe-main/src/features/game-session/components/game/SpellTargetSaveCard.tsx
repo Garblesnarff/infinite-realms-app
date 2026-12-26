@@ -36,7 +36,7 @@ const listed = (names: readonly string[]): string =>
 
 const sentenceStart = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
-const abilityName = (ability: string): string => ABILITY_NAMES[ability.toUpperCase()] ?? ability;
+const abilityName = (ability = ''): string => ABILITY_NAMES[ability.toUpperCase()] ?? ability;
 
 /**
  * The target-saves card for a save spell: the target rolls, the player does not (#2392, #2418).
@@ -75,9 +75,11 @@ const SaveCard: React.FC<{
   const title = area
     ? `${spec.spellName} hits ${caught.length} creature${caught.length === 1 ? '' : 's'}`
     : `${targetName} must save`;
-  const body = area
-    ? `${sentenceStart(listed(area.foes.length ? area.foes : area.others))} must make a ${abilityName(spec.saveAbility)} saving throw.`
-    : `${targetName} makes a ${abilityName(spec.saveAbility)} saving throw against ${spec.spellName}.`;
+  const body = !spec.saveAbility
+    ? `${sentenceStart(listed(caught))} can be affected. There is no saving throw.`
+    : area
+      ? `${sentenceStart(listed(area.foes.length ? area.foes : area.others))} must make a ${abilityName(spec.saveAbility)} saving throw.`
+      : `${targetName} makes a ${abilityName(spec.saveAbility)} saving throw against ${spec.spellName}.`;
   const youDoNotRoll =
     showTargetNumbers && spec.saveDc !== undefined
       ? `Save DC ${spec.saveDc}. You do not roll.`

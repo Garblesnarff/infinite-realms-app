@@ -65,6 +65,7 @@ export function createCombatParticipant(
     temporaryHitPoints: partial.temporaryHitPoints || 0,
     position: partial.position,
     conditions: partial.conditions || [],
+    ...(partial.spellMarks?.length ? { spellMarks: partial.spellMarks } : {}),
     deathSaves: partial.deathSaves || { successes: 0, failures: 0 },
     isStable: partial.isStable,
     isDead: partial.isDead,

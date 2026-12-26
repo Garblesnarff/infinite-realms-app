@@ -146,7 +146,7 @@ export type LegalAction = {
   /** #2271: why the chat refuses a greyed spell too. */
   refusal?: string;
   /** #1635: a `check` chip's kind. */
-  checkKind?: 'grapple' | 'shove' | 'hide';
+  checkKind?: 'grapple' | 'shove' | 'hide' | 'escape';
   /** #1635: which way a shove lands, carried by a shove chip. */
   shoveOutcome?: 'prone' | 'push';
   /** #1635: display modifier for the check roll popup. */

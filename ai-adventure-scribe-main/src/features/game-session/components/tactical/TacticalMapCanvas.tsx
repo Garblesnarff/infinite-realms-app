@@ -14,6 +14,8 @@ import { cn } from '@/lib/utils';
 
 type Props = {
   map: TacticalMap;
+  /** What lies on a creature, by its id: "Held" (#2271). */
+  marks?: ReadonlyMap<string, string>;
   /** Overrides the default canvas height. */
   className?: string;
   reachable?: Point[];
@@ -79,6 +81,7 @@ const decoration = (
 
 export function TacticalMapCanvas({
   map,
+  marks,
   className,
   reachable = [],
   path = [],
@@ -150,6 +153,11 @@ export function TacticalMapCanvas({
         ctx.fillRect(px + x * size, py + y * size, size, size);
       }),
     );
+    for (const ground of map.spellGround ?? []) {
+      ctx.fillStyle = 'rgba(86,150,84,.42)';
+      for (const cell of ground.cells)
+        ctx.fillRect(px + cell.x * size, py + cell.y * size, size, size);
+    }
     ctx.strokeStyle = 'rgba(255,255,255,.10)';
     ctx.lineWidth = 1;
     for (let x = 0; x <= map.width; x++) {
@@ -277,6 +285,29 @@ export function TacticalMapCanvas({
       ctx.textBaseline = 'middle';
       ctx.fillText(label ?? '', cx, cy);
     });
+    // Over all tokens, so a neighbour never covers a mark.
+    for (const entity of map.entities) {
+      const mark = marks?.get(entity.id);
+      if (!mark || entity.isLiving === false) continue;
+      const step = animation?.entityId === entity.id ? animation.path[animation.step] : null;
+      const at = step ?? entity;
+      const footprint = entityFootprint(entity.size);
+      const text = Math.max(10, Math.min(13, size * 0.3));
+      ctx.font = `bold ${text}px sans-serif`;
+      const width = ctx.measureText(mark).width + text * 0.7;
+      const cx = px + (at.x + footprint / 2) * size;
+      const left = Math.min(Math.max(cx - width / 2, 0), Math.max(0, rect.width - width));
+      const top = py + (at.y + footprint) * size - text * 0.75;
+      ctx.fillStyle = 'rgb(59,42,99)';
+      ctx.fillRect(left, top, width, text * 1.35);
+      ctx.strokeStyle = 'rgb(196,176,240)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(left, top, width, text * 1.35);
+      ctx.fillStyle = 'rgb(243,236,255)';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(mark, left + width / 2, top + text * 0.72);
+    }
     if (los) {
       const from = los.from,
         to = los.to;
@@ -296,7 +327,7 @@ export function TacticalMapCanvas({
         py + (to.y + 0.5) * size - 14,
       );
     }
-  }, [map, reachable, path, animation, los, aoeTemplate, view, boxSize]);
+  }, [map, marks, reachable, path, animation, los, aoeTemplate, view, boxSize]);
 
   return (
     <canvas

@@ -5,7 +5,8 @@ export interface SpellTargetSaveSpec {
   actorLabel: string;
   targetLabel: string;
   spellName: string;
-  saveAbility: string;
+  /** Absent: the spell asks for no save (Sleep). */
+  saveAbility?: string;
   /** The caster's spell save DC from the engine, when it could be asked. Shown only if the player wants target numbers. */
   saveDc?: number;
   /** An area spell: who stands in it. The player confirms it before anything is spent (#2271). */

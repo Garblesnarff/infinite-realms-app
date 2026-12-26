@@ -19,6 +19,7 @@ import type {
   ReactionOpportunity,
   VisionInfo,
 } from './combat-mechanics';
+import type { SpellMark } from '../../shared/fight-effects';
 import type { Equipment } from '@/data/equipmentOptions';
 
 // ===========================
@@ -37,6 +38,8 @@ export interface CombatParticipant {
   healthCondition?: 'unharmed' | 'wounded' | 'bloodied' | 'near death';
   characterId?: string;
   raging?: boolean;
+  /** Live spells on this participant, from the engine (#2271): "Held", "Bane". */
+  spellMarks?: SpellMark[];
   characterClass?: string;
   level?: number;
 

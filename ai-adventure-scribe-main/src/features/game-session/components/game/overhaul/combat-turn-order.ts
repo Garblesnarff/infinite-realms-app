@@ -9,6 +9,7 @@ import type { CombatEncounter } from '@/types/combat-encounter';
 import type { CombatParticipant } from '@/types/combat-participants';
 
 import { isHostileParticipantType } from '@/services/combat/engine-result-card';
+import { participantMarks } from '@/services/combat/participant-marks';
 import { participantVital } from '@/services/combat/participant-vital';
 
 export type TurnActorState = 'acted' | 'now' | 'waiting' | 'down';
@@ -32,6 +33,8 @@ export interface TurnActor {
   /** Whether this actor already spent their action this turn (#85 copy: "action used"). */
   actionTaken: boolean;
   attackSwingsRemaining?: number;
+  /** What lies on this actor: "Held", "Bane", "Prone" (#2271). */
+  marks?: string[];
   state: TurnActorState;
 }
 
@@ -102,6 +105,7 @@ export function summarizeCombatTurn(
       currentHitPoints: participant.currentHitPoints,
       actionTaken: participant.actionTaken === true,
       attackSwingsRemaining: participant.attackSwingsRemaining,
+      marks: participantMarks(participant).map(({ label }) => label),
       state: isDown
         ? 'down'
         : index < activeIndex

@@ -110,8 +110,14 @@ export function withSpellLines(result: unknown, lines: readonly SpellLine[]): un
   if (results?.length)
     return { ...result, results: [...results.slice(0, -1), add(results.at(-1)!)] };
   if (typeof (result as { hit?: unknown }).hit === 'boolean') return add(result);
-  return { ...result, turnNotes: lines.map(({ text }) => text) };
+  return withTurnNotes(result, lines);
 }
+
+/** What the spells did when the turn passed on, as sentences of their own in the row. */
+export const withTurnNotes = (result: unknown, lines: readonly SpellLine[]): unknown =>
+  lines.length && result && typeof result === 'object'
+    ? { ...result, turnNotes: lines.map(({ text }) => text) }
+    : result;
 
 /** Take the sentences that wait for the transcript. A second taker gets none. */
 export async function takeSpellLines(encounterId: string): Promise<SpellLine[]> {

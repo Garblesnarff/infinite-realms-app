@@ -134,7 +134,7 @@ function formatSpellPart(
       },
     };
   };
-  const effect = damageEffectText(result);
+  const effect = result.spellEffect ? undefined : damageEffectText(result);
   // #2271: a spell that gives an effect says what it does, never "0 damage".
   if (result.spellEffect && !result.saveAbility) {
     const cast =
