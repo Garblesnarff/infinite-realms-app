@@ -61,6 +61,7 @@ import {
 } from '../../../../db/schema/index';
 import { classLevelOf } from '../../../../shared/class-level';
 import { jackOfAllTradesBonus } from '../../../../shared/class-roll-features';
+import { racialTraitsOf } from '../../../../shared/racial-traits';
 import {
   applyMovementSpeedModifiers,
   isExplicitStoredSpeed,
@@ -736,7 +737,11 @@ export class CombatEncounterService {
           requestedRoll >= 1 &&
           requestedRoll <= 20
             ? requestedRoll
-            : rollD20();
+            : rollD20(
+                false,
+                false,
+                racialTraitsOf(character?.character?.race, character?.character?.subrace).lucky,
+              );
         const initiative = InitiativeMechanics.calculateInitiative(roll, initiativeModifier);
         return {
           encounterId: encounter.id,

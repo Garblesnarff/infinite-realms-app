@@ -8,6 +8,7 @@
  * owned by an open PR. The default proposal follows 2014 typical Hard DC 15.
  */
 import { abilityModifier } from '../../../../shared/ability-modifier.js';
+import { LUCKY_WORDS } from '../../../../shared/lucky.js';
 import { hideCheckTargetNumbers } from '../../../../shared/show-target-numbers.js';
 import {
   computeVitalsAfterDamage,
@@ -104,6 +105,8 @@ export function resolveLethalAct(input: {
   natural: number;
   /** The campaign's target-number setting (#157). Off, the card carries no DC. */
   showTargetNumbers?: boolean;
+  /** The natural 1 of a Halfling was rolled again (#2327). */
+  lucky?: boolean;
 }): LethalActResolution {
   const modifier = abilityModifier(input.abilityScore);
   const natural = Math.trunc(input.natural);
@@ -128,7 +131,7 @@ export function resolveLethalAct(input: {
       tone: success ? 'gold' : 'red',
       icon: success ? 'check' : 'alert',
     },
-    detail: numbers,
+    detail: input.lucky ? `${numbers}. ${LUCKY_WORDS}.` : numbers,
     ...(damage > 0
       ? {
           effect: `Takes ${damage} damage.`,

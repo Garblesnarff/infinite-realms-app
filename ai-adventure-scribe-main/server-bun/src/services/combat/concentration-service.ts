@@ -12,6 +12,7 @@
 import { and, eq, or, sql } from 'drizzle-orm';
 
 import { appliesBlessDie, BLESS_SPELL_ID, BLESS_SPELL_NAME } from './bless-rider.js';
+import { heroRace } from './hero-race.js';
 import { heroSave, liveSeat } from './hero-save.js';
 import { HEX_SPELL_NAME } from './hex-rider.js';
 import { db } from '../../../../db/client';
@@ -240,9 +241,13 @@ export async function checkConcentrationOnDamage(
     return { hadConcentration: true, saveTriggered: false, spellName: current.spellName };
 
   const dc = concentrationSaveDc(damage);
-  const roll = (opts.rollD20Fn ?? rollD20)();
+  const rollDice = opts.rollD20Fn ?? rollD20;
+  let roll = rollDice();
+  const lucky = roll === 1 && (await heroRace(characterId)).lucky;
+  if (lucky) roll = rollDice();
   const seat = await liveSeat(characterId);
-  const { bonus, auraBonus } = await heroSave(characterId, 'con', seat);
+  // The save is against the damage, and no race has an advantage on that.
+  const { bonus, auraBonus } = await heroSave(characterId, 'con', seat, []);
   const blessDie = await heroBlessDie(characterId, seat?.participantId);
   const total = roll + bonus + blessDie;
   const success = total >= dc;

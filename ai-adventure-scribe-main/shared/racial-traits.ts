@@ -16,30 +16,54 @@ export interface RacialDefense {
   trait: string;
 }
 
+/** What a saving throw is against, as far as a race cares. */
+export type SaveThreat = 'charmed' | 'frightened' | 'paralyzed' | 'poison' | 'spell';
+
+/** Advantage on a save against any of these, with these abilities (all of them when it names none). */
+interface RacialSave {
+  trait: string;
+  against: readonly SaveThreat[];
+  abilities?: readonly string[];
+}
+
 export interface RacialTraits {
   resistances?: RacialDefense[];
   immunities?: RacialDefense[];
+  saves?: RacialSave[];
+  /** Halfling: a natural 1 on an attack, a check or a save is rolled again once. */
+  lucky?: true;
 }
+
+const FEY_ANCESTRY: RacialSave = { trait: 'Fey Ancestry', against: ['charmed'] };
+const MAGIC_RESISTANCE: RacialSave = { trait: 'Magic Resistance', against: ['spell'] };
 
 const RACES: Record<string, RacialTraits> = {
   Astralborn: {},
   Catfolk: {},
   Celestialborn: {},
   Dragonborn: {},
-  Dwarf: { resistances: [{ damageType: 'poison', trait: 'Dwarven Resilience' }] },
+  Dwarf: {
+    resistances: [{ damageType: 'poison', trait: 'Dwarven Resilience' }],
+    saves: [{ trait: 'Dwarven Resilience', against: ['poison'] }],
+  },
   Elementalborn: {},
-  Elf: {},
+  Elf: { saves: [FEY_ANCESTRY] },
   'Forest Giant': {},
-  Gnome: {},
-  'Half-Elf': {},
+  Gnome: {
+    saves: [{ trait: 'Gnome Cunning', against: ['spell'], abilities: ['int', 'wis', 'cha'] }],
+  },
+  'Half-Elf': { saves: [FEY_ANCESTRY] },
   'Half-Orc': {},
-  Halfling: {},
+  Halfling: { saves: [{ trait: 'Brave', against: ['frightened'] }], lucky: true },
   Human: {},
   Lizardfolk: {},
   Ravenfolk: {},
-  Satyr: {},
+  Satyr: { saves: [MAGIC_RESISTANCE] },
   Seaborn: {},
-  Serpentfolk: { immunities: [{ damageType: 'poison', trait: 'Poison Immunity' }] },
+  Serpentfolk: {
+    immunities: [{ damageType: 'poison', trait: 'Poison Immunity' }],
+    saves: [MAGIC_RESISTANCE],
+  },
   'Stone Giant': {},
   Tiefling: { resistances: [{ damageType: 'fire', trait: 'Hellish Resistance' }] },
 };
@@ -53,7 +77,11 @@ const SUBRACES: Record<string, RacialTraits & { of: string }> = {
   'Shadow Celestialborn': { of: 'Celestialborn' },
   'Hill Dwarf': { of: 'Dwarf' },
   'Mountain Dwarf': { of: 'Dwarf' },
-  Duergar: { of: 'Dwarf' },
+  // His stat block in the SRD: poison, spells, illusions, and being charmed or paralyzed.
+  Duergar: {
+    of: 'Dwarf',
+    saves: [{ trait: 'Duergar Resilience', against: ['poison', 'spell', 'charmed', 'paralyzed'] }],
+  },
   'Air Elementalborn': { of: 'Elementalborn' },
   'Earth Elementalborn': { of: 'Elementalborn' },
   'Fire Elementalborn': {
@@ -80,6 +108,7 @@ const SUBRACES: Record<string, RacialTraits & { of: string }> = {
   'Stout Halfling': {
     of: 'Halfling',
     resistances: [{ damageType: 'poison', trait: 'Stout Resilience' }],
+    saves: [{ trait: 'Stout Resilience', against: ['poison'] }],
   },
   'Standard Human': { of: 'Human' },
   'Variant Human': { of: 'Human' },
@@ -112,6 +141,8 @@ export interface HeroRace {
   ancestor?: DragonAncestor;
   resistances: RacialDefense[];
   immunities: RacialDefense[];
+  saves: RacialSave[];
+  lucky: boolean;
 }
 
 /** What the stored race and subrace give. An unknown race gives nothing. */
@@ -137,5 +168,21 @@ export function racialTraitsOf(
       ...(ancestor ? [{ damageType: ancestor.damageType, trait: 'Damage Resistance' }] : []),
     ],
     immunities: rows.flatMap((row) => row.immunities ?? []),
+    saves: rows.flatMap((row) => row.saves ?? []),
+    lucky: rows.some((row) => row.lucky),
   };
 }
+
+/** The traits that give advantage on this save, by name. "wis" and "wisdom" are one ability. */
+export const racialSaveAdvantage = (
+  hero: Pick<HeroRace, 'saves'>,
+  ability: string,
+  against: readonly SaveThreat[],
+): string[] =>
+  hero.saves
+    .filter(
+      (save) =>
+        save.against.some((threat) => against.includes(threat)) &&
+        (!save.abilities || save.abilities.includes(ability.toLowerCase().slice(0, 3))),
+    )
+    .map((save) => save.trait);

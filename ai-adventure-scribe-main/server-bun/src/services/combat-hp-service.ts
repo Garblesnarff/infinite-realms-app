@@ -46,6 +46,7 @@ import {
   isRaging,
   markRageActive,
 } from './combat/combat-turn-flags.js';
+import { heroRace } from './combat/hero-race.js';
 import {
   getParticipantWithFullContext,
   getParticipantStatusScoped,
@@ -828,13 +829,13 @@ export class CombatHPService {
     expectedTallies?: { successes: number; failures: number },
   ): Promise<DeathSaveResult> {
     // The player's own die when they rolled one; the engine rolls only when nobody did.
-    const roll =
+    const engineRoll = (): number => Math.floor(Math.random() * 20) + 1;
+    const provided =
       providedRoll !== undefined &&
       Number.isInteger(providedRoll) &&
       providedRoll >= 1 &&
-      providedRoll <= 20
-        ? providedRoll
-        : Math.floor(Math.random() * 20) + 1;
+      providedRoll <= 20;
+    let roll = provided ? providedRoll : engineRoll();
 
     // ⚡ Bolt: Consolidated authorization and data retrieval into a single query.
     const { participant, status } = await getParticipantWithFullContext(
@@ -855,8 +856,18 @@ export class CombatHPService {
       });
     }
 
+    // #2327: Lucky, for a die that the engine rolled. The player's own number stands as he sent it.
+    const lucky =
+      !provided && roll === 1 && !!participant.characterId
+        ? (await heroRace(participant.characterId)).lucky
+        : false;
+    if (lucky) roll = engineRoll();
+
     // Delegate logic to HPMechanics
-    const result = HPMechanics.resolveDeathSave(participantId, status, roll);
+    const result = {
+      ...HPMechanics.resolveDeathSave(participantId, status, roll),
+      ...(lucky ? { lucky } : {}),
+    };
 
     // 🛡️ Sentinel: Atomic update with ownership check, now carrying the character record with it.
     // The progression rules are untouched: what the character row records is whatever

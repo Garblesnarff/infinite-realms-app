@@ -26,7 +26,8 @@ import {
   combatParticipantStatus,
   gameSessions,
 } from '../../../../db/schema/index';
-import { setRngSeed } from '../../lib/rng.js';
+import { LUCKY_WORDS } from '../../../../shared/lucky';
+import { rollDie, setRngSeed } from '../../lib/rng.js';
 import { resolveMonsterAttackProfile } from '../combat/monster-attack-profile.js';
 
 const userId = `racial-traits-${process.pid}`;
@@ -47,11 +48,24 @@ const { claimRage, markRageActive } = await importWithRealDb(
 );
 const { runBossMoveWindow } = await importWithRealDb(() => import('../combat/boss-move-window.js'));
 
+const { startConcentration, checkConcentrationOnDamage } = await importWithRealDb(
+  () => import('../combat/concentration-service.js'),
+);
+const { rollSavingThrowDice } = await importWithRealDb(
+  () => import('../combat/combat-saving-throw.js'),
+);
+const { heroSave } = await importWithRealDb(() => import('../combat/hero-save.js'));
+const { CombatEncounterService } = await importWithRealDb(
+  () => import('../combat/combat-encounter-service.js'),
+);
+const { deathSaveRoutes } = await importWithRealDb(() => import('../../routes/v1/death-save.js'));
+
 const app = hasRealDb
   ? createRequestPipelineApp()
       .use(new Elysia({ prefix: '/v1/combat' }).use(intentRoutes))
       .use(new Elysia({ prefix: '/v1/combat' }).use(actionRoutes))
       .use(charactersRoutes)
+      .use(new Elysia({ prefix: '/v1/sessions' }).use(deathSaveRoutes))
   : null;
 
 const HP = 900;
@@ -375,8 +389,10 @@ describeWithDb('racial traits in a fight (#2327)', () => {
     kind: 'strike' | 'burst' | 'frighten',
     damageType = 'fire',
     ability = 'dex',
+    seed = 4242,
   ): Promise<{ line: string; lost: number }> {
     await fresh();
+    setRngSeed(seed);
     await db
       .update(combatParticipants)
       .set({
@@ -445,6 +461,284 @@ describeWithDb('racial traits in a fight (#2327)', () => {
       expect(await taken()).toEqual([5, 10, 10]);
       await isOf(['Serpentfolk', null]);
       expect(await hazard('poison')).toBe(0);
+    } finally {
+      await db
+        .update(combatEncounters)
+        .set({ status: 'active' })
+        .where(eq(combatEncounters.id, encounterId));
+    }
+  });
+
+  // ---- Advantage on saves ----
+
+  /** The first dice of a seed, so a test can choose one that starts with a 1. */
+  const seedWith = (test: (faces: number[]) => boolean): number => {
+    for (let seed = 1; ; seed += 1) {
+      setRngSeed(seed);
+      if (test([rollDie(20), rollDie(20), rollDie(20)])) return seed;
+    }
+  };
+
+  const SAVES: Array<[string, Race, 'burst' | 'frighten', string, string, string | null]> = [
+    ['a Dwarf, poison', ['Dwarf', 'Hill Dwarf'], 'burst', 'poison', 'con', 'Dwarven Resilience'],
+    ['a Dwarf, fire', ['Dwarf', 'Hill Dwarf'], 'burst', 'fire', 'con', null],
+    [
+      'a Stout, poison',
+      ['Halfling', 'Stout Halfling'],
+      'burst',
+      'poison',
+      'con',
+      'Stout Resilience',
+    ],
+    ['a Lightfoot, poison', ['Halfling', 'Lightfoot Halfling'], 'burst', 'poison', 'con', null],
+    ['a Halfling, fright', ['Halfling', null], 'frighten', 'fire', 'wis', 'Brave'],
+    ['an Elf, fright', ['Elf', 'High Elf'], 'frighten', 'fire', 'wis', null],
+    // A Boss Move is not said to be magic, so no trait against spells counts.
+    ['a Gnome, fright', ['Gnome', null], 'frighten', 'fire', 'wis', null],
+    ['a Satyr, fright', ['Satyr', null], 'frighten', 'fire', 'wis', null],
+    ['a Duergar, poison', ['Dwarf', 'Duergar'], 'burst', 'poison', 'con', 'Duergar Resilience'],
+  ];
+  test.each(SAVES)('a Boss Move: %s', async (_n, race, kind, type, ability, trait) => {
+    await isOf(race);
+    const [first, second] = [rolled(5)[0]!, rolled(5)[1]!];
+    const { line } = await bossMove(kind, type, ability, 5);
+    if (!trait) {
+      expect(line).toContain(` save ${first} `);
+      expect(line).not.toContain('advantage');
+      return;
+    }
+    const [kept, other] = [Math.max(first, second), Math.min(first, second)];
+    expect(line).toContain(` save ${kept} `);
+    expect(line).toContain(trait);
+    expect(line).toContain(`; rolled ${kept} and ${other})`);
+  });
+
+  const rolled = (seed: number): number[] => {
+    setRngSeed(seed);
+    return [rollDie(20), rollDie(20), rollDie(20)];
+  };
+
+  test.each<[string, Race, string, string | undefined]>([
+    ['a Gnome, Wisdom', ['Gnome', 'Rock Gnome'], 'Vicious Mockery', 'advantage: Gnome Cunning'],
+    ['a Gnome, Dexterity', ['Gnome', 'Rock Gnome'], 'Sacred Flame', undefined],
+    ['a Satyr', ['Satyr', null], 'Sacred Flame', 'advantage: Magic Resistance'],
+    ['a Serpentfolk', ['Serpentfolk', null], 'Sacred Flame', 'advantage: Magic Resistance'],
+    ['a Duergar', ['Dwarf', 'Duergar'], 'Sacred Flame', 'advantage: Duergar Resilience'],
+    ['an Elf', ['Elf', 'Wood Elf'], 'Vicious Mockery', undefined],
+    ['a Human', ['Human', null], 'Vicious Mockery', undefined],
+  ])('a spell: %s', async (_n, race, name, words) => {
+    // The save adds nothing to the d20: every score is 10, and a Fighter has neither save.
+    const seed = seedWith(([first, second]) => first! > 1 && second! > first!);
+    const [first, second] = rolled(seed);
+    await isOf(race);
+    const result = await spell(name, seed, 0);
+    expect(result.saveFeatures).toBe(words);
+    expect(result.saveRoll).toBe(words ? second : first);
+  });
+
+  test('each trait counts for its own threat only', async () => {
+    const seat = { encounterId, participantId: hero };
+    const why = async (race: Race, ability: string, against: Parameters<typeof heroSave>[3]) => {
+      await isOf(race);
+      return (await heroSave(characterId, ability, seat, against)).words;
+    };
+    for (const race of [
+      ['Elf', 'Drow (Dark Elf)'],
+      ['Half-Elf', null],
+      ['High Elf', null],
+    ]) {
+      expect(await why(race as Race, 'wis', ['spell', 'charmed'])).toBe('advantage: Fey Ancestry');
+      expect(await why(race as Race, 'wis', ['spell', 'frightened'])).toBeUndefined();
+    }
+    for (const ability of ['int', 'wis', 'cha', 'wisdom']) {
+      expect(await why(['Gnome', null], ability, ['spell'])).toBe('advantage: Gnome Cunning');
+    }
+    expect(await why(['Gnome', null], 'con', ['spell'])).toBeUndefined();
+    expect(await why(['Gnome', null], 'wis', [])).toBeUndefined();
+    // Two reasons are one advantage.
+    expect(await why(['Dwarf', 'Duergar'], 'con', ['spell', 'poison'])).toBe(
+      'advantage: Dwarven Resilience, Duergar Resilience',
+    );
+  });
+
+  // ---- Lucky ----
+
+  const HALFLING: Race = ['Halfling', 'Lightfoot Halfling'];
+
+  test('Lucky on a save: a 1 is rolled again once, and the line says so', async () => {
+    const seed = seedWith(([first, second]) => first === 1 && second! > 1);
+    const again = rolled(seed)[1];
+    expect((await bossMove('burst', 'fire', 'dex', seed)).line).toContain('(DEX save 1 + 0 = 1)');
+    await isOf(HALFLING);
+    expect((await bossMove('burst', 'fire', 'dex', seed)).line).toContain(
+      `(DEX save ${again} + 0 = ${again}; ${LUCKY_WORDS})`,
+    );
+  });
+
+  test('Lucky with two dice, and a 1 after a 1', async () => {
+    const dice = async (seed: number, disadvantage: boolean, advantage: boolean) => {
+      setRngSeed(seed);
+      return rollSavingThrowDice(encounterId, hero, 'wis', disadvantage, advantage);
+    };
+    await isOf(HALFLING);
+    const twice = seedWith(([first, second]) => first === 1 && second === 1);
+    const third = rolled(twice)[2]!;
+    // The second 1 stands: no third try.
+    expect(await dice(twice, false, false)).toEqual({ kept: 1, again: true });
+    // Two 1s: only one of them is rolled again.
+    expect(await dice(twice, false, true)).toEqual({ kept: third, other: 1, again: true });
+    expect(await dice(twice, true, false)).toEqual({ kept: 1, other: third, again: true });
+    const one = seedWith(([first, second]) => first! > 1 && second === 1);
+    const [kept, , next] = rolled(one) as [number, number, number];
+    expect(await dice(one, true, false)).toEqual({
+      kept: Math.min(kept, next),
+      other: Math.max(kept, next),
+      again: true,
+    });
+    // No 1: the dice of everyone.
+    const none = seedWith((faces) => !faces.includes(1));
+    expect(await dice(none, false, false)).toEqual({ kept: rolled(none)[0]! });
+    // The creature has no luck.
+    setRngSeed(twice);
+    expect(await rollSavingThrowDice(encounterId, foe, 'wis')).toEqual({ kept: 1 });
+  });
+
+  test('Lucky on a concentration save', async () => {
+    const roll = async (): Promise<unknown[]> => {
+      await startConcentration(characterId, { name: 'Fly', id: 'fly' });
+      const faces = [1, 15];
+      const save = await checkConcentrationOnDamage(characterId, 5, {
+        rollD20Fn: () => faces.shift()!,
+      });
+      return [save.roll, save.success];
+    };
+    expect(await roll()).toEqual([1, false]);
+    await isOf(HALFLING);
+    expect(await roll()).toEqual([15, true]);
+  });
+
+  /** The hero at 0 hit points and dying, in the fight and on his sheet. */
+  async function dying(): Promise<void> {
+    await fresh();
+    await db
+      .update(combatParticipantStatus)
+      .set({ currentHp: 0, isConscious: false, deathSavesSuccesses: 0, deathSavesFailures: 0 })
+      .where(eq(combatParticipantStatus.participantId, hero));
+    await db
+      .update(characterStats)
+      .set({
+        currentHitPoints: 0,
+        isConscious: false,
+        vitalState: 'dying',
+        deathSavesSuccesses: 0,
+        deathSavesFailures: 0,
+      })
+      .where(eq(characterStats.characterId, characterId));
+  }
+  async function healed(): Promise<void> {
+    await db
+      .update(combatParticipantStatus)
+      .set({ deathSavesSuccesses: 0, deathSavesFailures: 0 })
+      .where(eq(combatParticipantStatus.participantId, hero));
+    await db
+      .update(characterStats)
+      .set({
+        isConscious: true,
+        vitalState: 'standing',
+        deathSavesSuccesses: 0,
+        deathSavesFailures: 0,
+      })
+      .where(eq(characterStats.characterId, characterId));
+  }
+
+  test('Lucky on a death save out of a fight', async () => {
+    const seed = seedWith(([first, second]) => first === 1 && second! >= 10 && second! < 20);
+    const again = rolled(seed)[1];
+    await db
+      .update(combatEncounters)
+      .set({ status: 'paused' })
+      .where(eq(combatEncounters.id, encounterId));
+    try {
+      const save = async (): Promise<any> => {
+        await dying();
+        setRngSeed(seed);
+        return post(`sessions/${sessionId}/death-save`, {});
+      };
+      expect(await save()).toMatchObject({ roll: 1, failures: 2 });
+      await isOf(HALFLING);
+      expect(await save()).toMatchObject({
+        roll: again,
+        successes: 1,
+        failures: 0,
+        engineLines: [`Death saving throw: ${again} — success (1/3). ${LUCKY_WORDS}.`],
+      });
+    } finally {
+      await healed();
+      await db
+        .update(combatEncounters)
+        .set({ status: 'active' })
+        .where(eq(combatEncounters.id, encounterId));
+    }
+  });
+
+  test("Lucky on a death save in a fight: the engine's 1, not the number that the player sent", async () => {
+    // This path reads Math.random itself: 0 is a 1, 0.7 is a 15.
+    const save = async (d20?: number): Promise<any> => {
+      await dying();
+      // With no other hero on his feet, the fight can end after his turn.
+      await db
+        .update(combatEncounters)
+        .set({ status: 'active' })
+        .where(eq(combatEncounters.id, encounterId));
+      const real = Math.random;
+      const numbers = [0, 0.7];
+      Math.random = () => numbers.shift() ?? real();
+      try {
+        const { result } = await post(`combat/${encounterId}/intent`, {
+          intent: { type: 'death_save', actorId: hero, ...(d20 === undefined ? {} : { d20 }) },
+        });
+        return result.deathSave ?? result.deathSaves?.[0] ?? result;
+      } finally {
+        Math.random = real;
+      }
+    };
+    try {
+      expect(await save()).toMatchObject({ roll: 1, failures: 2 });
+      await isOf(HALFLING);
+      expect(await save()).toMatchObject({ roll: 15, successes: 1, failures: 0, lucky: true });
+      expect(await save(1)).toMatchObject({ roll: 1, failures: 2 });
+    } finally {
+      await healed();
+    }
+  });
+
+  test('Lucky on initiative', async () => {
+    const seed = seedWith(([first, second]) => first === 1 && second! > 1);
+    const again = rolled(seed)[1]!;
+    const initiative = async (): Promise<number> => {
+      setRngSeed(seed);
+      const started = await CombatEncounterService.startCombat(
+        sessionId,
+        [{ characterId, name: 'Bram' }] as never,
+        false,
+        userId,
+      );
+      const id = (started as { encounter: { id: string } }).encounter.id;
+      const [seat] = await db
+        .select({ initiative: combatParticipants.initiative })
+        .from(combatParticipants)
+        .where(eq(combatParticipants.encounterId, id));
+      await db.delete(combatEncounters).where(eq(combatEncounters.id, id));
+      return seat!.initiative;
+    };
+    await db
+      .update(combatEncounters)
+      .set({ status: 'paused' })
+      .where(eq(combatEncounters.id, encounterId));
+    try {
+      const plain = await initiative();
+      await isOf(HALFLING);
+      expect(await initiative()).toBe(plain - 1 + again);
     } finally {
       await db
         .update(combatEncounters)
