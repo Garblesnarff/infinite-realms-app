@@ -8,6 +8,7 @@ import { abilityModifier } from '../../../../../../shared/ability-modifier';
 import { MAX_SESSION_COMPANIONS } from '../../../../../../shared/companion-constants';
 import { isCatalogWeaponName } from '../../../../../../shared/equipment-weapon-resolver';
 import { levelUpOwesChoice } from '../../../../../../shared/level-up-choices';
+import { isMilestoneCampaign } from '../../../../../../shared/leveling-mode';
 import { levelUpReady, nextXpThreshold } from '../../../../../../shared/xp-tables';
 import { useCombatHP } from '../use-combat-hp';
 
@@ -682,6 +683,7 @@ export function useOverhaulViewModel(opts?: {
         combatants,
       },
       character: sheet,
+      canLevelUp: !encounter && !isMilestoneCampaign(campaign?.rules_config),
     };
   }, [
     activeCompanions,

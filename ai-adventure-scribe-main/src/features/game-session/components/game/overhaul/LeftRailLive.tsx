@@ -2,12 +2,10 @@ import React from 'react';
 
 import { LeftRail, TableCharacterCard } from './LeftRail';
 import { useOverhaulViewModel } from './useOverhaulViewModel';
-import { isMilestoneCampaign } from '../../../../../../shared/leveling-mode';
 import { useOpenStoryMapCampaign } from '../../story-map/story-map-state';
 import { StoryMapPanel } from '../../story-map/StoryMapPanel';
 import { RAILS_SIDE_BY_SIDE } from '../game-content/use-game-rails';
 
-import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useOptionalCharacter } from '@/contexts/CharacterContext';
 import { useMessageContext } from '@/contexts/MessageContext';
 import { useMediaQuery } from '@/hooks/use-media-query';
@@ -24,7 +22,6 @@ export const LeftRailLive: React.FC<{
   const { messages } = useMessageContext();
   const vm = useOverhaulViewModel({ sessionId, messages, chapterLabel });
   const character = useOptionalCharacter()?.state.character;
-  const campaign = useOptionalCampaign()?.state.campaign;
   // #1754: the region map opens here when the rail holds the fight board: the same
   // RAILS_SIDE_BY_SIDE query as GameLayout's mapInRail; narrower screens use the sheet.
   const storyMapCampaignId = useOpenStoryMapCampaign();
@@ -50,7 +47,7 @@ export const LeftRailLive: React.FC<{
           characterId={character?.id}
           preferredPortrait={character?.image_url}
           onOpenSheet={onOpenSheet}
-          canLevelUp={!vm.combat.active && !isMilestoneCampaign(campaign?.rules_config)}
+          canLevelUp={vm.canLevelUp}
         />
       </div>
     </>

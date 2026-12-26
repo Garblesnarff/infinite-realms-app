@@ -206,7 +206,6 @@ export const TableCharacterCard: React.FC<{
   characterId?: string;
   onOpenSheet?: () => void;
   preferredPortrait?: string;
-  /** #2373: false in a fight and in a milestone campaign, where the server refuses the button. */
   canLevelUp?: boolean;
 }> = ({ character, characterId, onOpenSheet, preferredPortrait, canLevelUp = false }) => {
   const [expanded, setExpanded] = React.useState(false);
