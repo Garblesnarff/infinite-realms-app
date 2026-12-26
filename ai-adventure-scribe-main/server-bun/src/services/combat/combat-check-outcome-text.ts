@@ -20,7 +20,7 @@ export function describeOutcome(params: {
   targetLabel: string | null;
   parleyDc?: number;
   showTargetNumbers: boolean;
-}): { engineLine: string; dmEngineLine: string; dmFact: string } {
+}): { engineLine: string; dmEngineLine: string; dmFact: string; result?: string } {
   const { resolution, consequence, actorLabel, targetLabel, parleyDc, showTargetNumbers } = params;
   const targetPart = targetLabel ? targetLabel : 'the room';
   // `resolution.line` already ends in the one outcome word ("— success" / "— failure"); what
@@ -44,8 +44,13 @@ export function describeOutcome(params: {
   const dmFact = isParley
     ? `${actorLabel} ${resolution.definition.skill} check ${resolution.actor.total}` +
       `${showTargetNumbers ? ` against DC ${parleyDc ?? DEFAULT_PARLEY_DC}` : ''}: ${resolution.success ? 'success' : 'failure'}. ${parleyClause}` +
-      `Restate the engine line; never invent a surrender or a recruitment.`
+      `Tell this result; never invent a surrender or a recruitment.`
     : `${actorLabel} ${resolution.definition.label}: ${dmEngineLine}. ` +
-      `Restate the engine numbers exactly; never contradict the outcome.`;
-  return { engineLine, dmEngineLine, dmFact };
+      `Tell this result; never contradict it.`;
+  // A Search has no difficulty to beat, so it has no outcome to tell.
+  if (resolution.opposedBy === null) return { engineLine, dmEngineLine, dmFact };
+  // The narration contract says the same outcome as the line, without the roll (#2236).
+  const result =
+    (resolution.success ? 'success' : 'failure') + engineLine.slice(resolution.line.length);
+  return { engineLine, dmEngineLine, dmFact, result };
 }

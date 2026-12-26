@@ -241,6 +241,25 @@ describe('fallback and text helpers', () => {
     ).toBe("The Veteran uses an item. It is still the Vitruvian Spider's turn.");
   });
 
+  it('says no outcome for a search in the fallback (#2236)', () => {
+    expect(
+      buildDeterministicFallback({
+        currentTurn: { slug: 'marta', isPlayer: true, round: 2 },
+        actions: [{ kind: 'search', count: 1, actors: ['marta'], mixed: false }],
+        sceneDescription: null,
+      }),
+    ).toBe('You search. It is your turn.');
+  });
+
+  it('names a lost shove in the fallback (#2236)', () => {
+    const contract = parseContractEnvelope(
+      '<contract_json>{"currentTurn":{"slug":"marta","isPlayer":true,"round":2},"actions":[{"kind":"shove","count":1,"actors":["marta"],"hit":false,"mixed":false,"target":"goblin","result":"failure, nothing changes"}],"sceneDescription":null}</contract_json>',
+    )!;
+    expect(buildDeterministicFallback(contract)).toBe(
+      'Your attempt to shove fails. It is your turn.',
+    );
+  });
+
   it('extracts narration text from a DM JSON response', () => {
     expect(
       narrationTextFromRawResponse(JSON.stringify({ text: 'Hello.', combat_actions: [] })),

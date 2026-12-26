@@ -1067,7 +1067,7 @@ export async function handleDmActionsAndTransitions(
           )
         : undefined,
       declarationText: entryWasSeated
-        ? 'Combat entry was confirmed. Narrate only authoritative engine results; the player declaration itself is not an outcome.'
+        ? 'Combat entry was confirmed. Narrate only authoritative results; the player declaration itself is not an outcome.'
         : result.text,
       participants: activeEncounter.participants,
       playerCharacterId: params.characterRecord?.id as string | undefined,

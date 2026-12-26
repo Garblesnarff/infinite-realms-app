@@ -198,7 +198,7 @@ export function describeResolvedSpell(
       `${actorLabel} casts ${spellName}. ${castCost(outcome)} No roll, no damage, no wound. ` +
       (outcome.metamagicLine ? `${outcome.metamagicLine} ` : '') +
       (outcome.spellNote ? `${outcome.spellNote} ` : '') +
-      'Narrate the spell; the engine does not resolve an attack.'
+      'Narrate the spell; there is no attack to resolve.'
     );
   }
   if (outcome.autoHit) {
@@ -262,5 +262,5 @@ export function describeRefusedSpell(
   spellName: string,
   reason: string,
 ): string {
-  return `Engine: ${actorLabel}'s spell "${spellName}" was refused (${reason}). No roll, no damage, no wound.`;
+  return `${actorLabel}'s spell "${spellName}" was refused (${reason}). No roll, no damage, no wound.`;
 }

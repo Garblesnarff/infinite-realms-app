@@ -67,7 +67,8 @@ describe('mid-combat check (#157)', () => {
       engineLine: 'Hide: 16 (nat 14+2) vs passive Perception 13 — success, Rook is hidden',
       dmEngineLine: 'Hide: 16 (nat 14+2) vs passive Perception 13 — success, Rook is hidden',
       dmFact:
-        'Rook Hide: Hide: 16 (nat 14+2) vs passive Perception 13 — success, Rook is hidden. Restate the engine numbers exactly; never contradict the outcome.',
+        'Rook Hide: Hide: 16 (nat 14+2) vs passive Perception 13 — success, Rook is hidden. Tell this result; never contradict it.',
+      result: 'success, Rook is hidden',
     });
   });
 
@@ -76,7 +77,8 @@ describe('mid-combat check (#157)', () => {
       engineLine: 'Hide: 16 (nat 14+2) vs passive Perception 13 — success, Rook is hidden',
       dmEngineLine: 'Hide: 16 (nat 14+2) — success, Rook is hidden',
       dmFact:
-        'Rook Hide: Hide: 16 (nat 14+2) — success, Rook is hidden. Restate the engine numbers exactly; never contradict the outcome.',
+        'Rook Hide: Hide: 16 (nat 14+2) — success, Rook is hidden. Tell this result; never contradict it.',
+      result: 'success, Rook is hidden',
     });
   });
 

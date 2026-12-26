@@ -115,7 +115,7 @@ export async function resolveCombatLayOnHands(input: {
 
 function layOnHandsDirective(result: LayOnHandsResult): string {
   const truth = result.ok
-    ? `The engine has already resolved it: ${result.message} Do NOT invent a different amount of healing. Narrate the healing truthfully as part of the turn.`
-    : `The engine refused it: ${result.message} Narrate the failure clearly. Do NOT narrate any healing from Lay on Hands this turn.`;
+    ? `It is already resolved: ${result.message} Do NOT invent a different amount of healing. Narrate the healing truthfully as part of the turn.`
+    : `It was refused: ${result.message} Narrate the failure clearly. Do NOT narrate any healing from Lay on Hands this turn.`;
   return `<lay_on_hands>The player declared Lay on Hands. ` + `${truth}</lay_on_hands>`;
 }

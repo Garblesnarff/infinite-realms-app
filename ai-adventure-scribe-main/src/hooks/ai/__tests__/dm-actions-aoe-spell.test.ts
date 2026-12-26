@@ -309,7 +309,7 @@ describe('the sheet-Cast Burning Hands at level 1 (#2304)', () => {
     expect(executeAuthoritativeCombatIntent).not.toHaveBeenCalled();
     const { payload, setup } = narrationCall();
     expect(payload.unresolvedPlayerAction).toContain(
-      "The Apprentice's Burning Hands was NOT resolved by the engine",
+      "The Apprentice's Burning Hands was NOT resolved",
     );
     expect(payload.unresolvedPlayerAction).toContain('Do not narrate its effect');
     expect(payload.unresolvedPlayerAction).toContain("It is still The Apprentice's turn.");
@@ -317,7 +317,7 @@ describe('the sheet-Cast Burning Hands at level 1 (#2304)', () => {
     expect(payload.turnHandoff).toBe('End your response with: "The Apprentice, what do you do?"');
     // The acid-and-blow prose is not handed back as the setup of the narration.
     expect(setup).not.toContain('acidic');
-    expect(setup).toContain('refused by the engine and is void');
+    expect(setup).toContain('refused and is void');
     expect(outcome.responseText).toContain('it is still your turn');
     expect(outcome.responseText.trimEnd().endsWith('The Apprentice, what do you do?')).toBe(true);
   });
