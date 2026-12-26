@@ -20,7 +20,7 @@ import {
   type BossMoveHero,
 } from './boss-moves.js';
 import { resolveAttackRules } from './combat-rules.js';
-import { rollSavingThrowDice } from './combat-saving-throw.js';
+import { rollSavingThrowDice, saveDiceWords } from './combat-saving-throw.js';
 import { isReckless } from './combat-turn-flags.js';
 import { heroBlessDie } from './concentration-service.js';
 import { getActiveConditionNames } from './data-access.js';
@@ -36,7 +36,6 @@ import {
   combatParticipants,
   conditionsLibrary,
 } from '../../../../db/schema/index';
-import { LUCKY_WORDS } from '../../../../shared/lucky';
 import { rollD20, type D20Dice } from '../../lib/dice.js';
 import { logger } from '../../lib/logger.js';
 
@@ -90,12 +89,8 @@ function saveWords(save: {
   dice: D20Dice;
 }): string {
   const bless = save.blessDie ? ` + ${save.blessDie} Bless` : '';
-  const { kept, other, again } = save.dice;
-  const why = [
-    ...(save.words ? [save.words] : []),
-    ...(other === undefined ? [] : [`rolled ${kept} and ${other}`]),
-    ...(!again ? [] : [LUCKY_WORDS]),
-  ].join('; ');
+  const { kept } = save.dice;
+  const why = [...(save.words ? [save.words] : []), ...saveDiceWords(save.dice)].join('; ');
   const sum = `${kept} ${save.bonus < 0 ? '-' : '+'} ${Math.abs(save.bonus)}${bless}`;
   return `(${save.ability.toUpperCase()} save ${sum} = ${kept + save.bonus + save.blessDie}${why ? `; ${why}` : ''})`;
 }

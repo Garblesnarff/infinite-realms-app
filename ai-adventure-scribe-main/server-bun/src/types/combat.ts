@@ -840,6 +840,8 @@ export interface DamageCalculationInput {
   vulnerabilities?: DamageType[];
   immunities?: DamageType[];
   damageRoll?: number;
+  /** Dice of the same size that a critical hit adds beside the doubled ones: Savage Attacks (#2327). */
+  criticalExtraDice?: number;
   /**
    * Called once per weapon damage die, including the extra dice on a critical.
    * Great Weapon Fighting uses it to reroll a 1 or a 2. Absent, the face stands.

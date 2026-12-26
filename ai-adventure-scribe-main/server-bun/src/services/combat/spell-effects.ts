@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 
 import { and, eq, inArray, sql } from 'drizzle-orm';
 
-import { rollCombatSavingThrow } from './combat-saving-throw.js';
+import { rollSavingThrowDice, saveDiceWords } from './combat-saving-throw.js';
 import { clearRage } from './combat-turn-flags.js';
 import { getActiveConditionNames, getParticipantAbilityProfile } from './data-access.js';
 import { showTargetNumbersForSession } from './session-target-numbers.js';
@@ -147,7 +147,9 @@ async function creaturesOf(
 /** Race and languages of the heroes a cast is about. */
 export async function peopleOfCharacters(
   characterIds: readonly string[],
-): Promise<Map<string, { race: string | null; languages: string[] | null }>> {
+): Promise<
+  Map<string, { race: string | null; subrace: string | null; languages: string[] | null }>
+> {
   const rows = await db
     .select({
       id: characters.id,
@@ -158,10 +160,7 @@ export async function peopleOfCharacters(
     .from(characters)
     .where(inArray(characters.id, [...new Set(characterIds)]));
   return new Map(
-    rows.map(({ id, race, subrace, languages }) => [
-      id,
-      { race: [subrace, race].filter(Boolean).join(' ') || null, languages },
-    ]),
+    rows.map(({ id, race, subrace, languages }) => [id, { race, subrace, languages }]),
   );
 }
 
@@ -233,6 +232,8 @@ export async function rollSpellSave(input: {
   target: Creature;
   ability: string;
   dc: number;
+  /** What the spell gives, for the traits of a hero's race (#2327). */
+  condition?: FightEffectCondition;
   effects: readonly LiveSpellEffect[];
   disadvantage?: boolean;
   bonus?: { amount: number; words: string } | null;
@@ -245,7 +246,10 @@ export async function rollSpellSave(input: {
   const hero = target.characterId
     ? await (
         await import('./hero-save.js')
-      ).heroSave(target.characterId, key, { encounterId, participantId: target.id })
+      ).heroSave(target.characterId, key, { encounterId, participantId: target.id }, [
+        'spell',
+        ...(input.condition === 'Paralyzed' ? (['paralyzed'] as const) : []),
+      ])
     : null;
   const conditions = await getActiveConditionNames(target.id);
   const under = saveUnderConditions(conditions, key);
@@ -258,14 +262,14 @@ export async function rollSpellSave(input: {
   const baneDie = isUnderMinusDie(input.effects, target.id) ? rollDie(4) : 0;
   const own =
     hero?.bonus ?? creatureSaveBonus(target, key, await getParticipantAbilityProfile(target));
-  const d20 = await rollCombatSavingThrow(
+  const dice = await rollSavingThrowDice(
     encounterId,
     target.id,
     key,
     input.disadvantage === true || !!under.disadvantage,
     hero?.advantage === true || resists,
   );
-  const total = d20 + own + (input.bonus?.amount ?? 0) + blessDie - baneDie;
+  const total = dice.kept + own + (input.bonus?.amount ?? 0) + blessDie - baneDie;
   return {
     total,
     saved: !under.autoFail && total >= dc,
@@ -274,6 +278,7 @@ export async function rollSpellSave(input: {
     words: [
       hero?.words,
       resists ? 'advantage: Magic Resistance' : null,
+      ...saveDiceWords(dice),
       input.bonus ? input.bonus.words : null,
       saveConditionWords(under, baneDie),
     ].filter((word): word is string => !!word),
@@ -363,6 +368,7 @@ export async function castFightEffect(cast: EffectCast): Promise<AttackResult[]>
           encounterId,
           target: creature,
           ability: effect.saveAbility,
+          condition: effect.condition,
           dc: cast.saveDc,
           effects: before.effects,
           disadvantage: creature.id === cast.heightenedTargetId,
@@ -645,6 +651,7 @@ export async function settleSpellsBetweenTurns(input: {
         encounterId,
         target: ending,
         ability: effect.saveAbility,
+        condition: effect.condition,
         dc: live.saveDc,
         effects: state.effects,
       });

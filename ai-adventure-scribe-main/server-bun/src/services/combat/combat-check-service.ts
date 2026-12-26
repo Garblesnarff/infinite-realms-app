@@ -37,6 +37,7 @@ import {
 import { getParticipantAbilityProfile } from './data-access.js';
 import { CHECK_CONDITION_SOURCE, grappleOf, grappleSource } from './grapple-source.js';
 import { isHoldingSpell, PASS_WITHOUT_TRACE } from './held-self-spell.js';
+import { heroRace, withHeroLuck } from './hero-race.js';
 import { isProvoked, nonHostileDisposition } from './npc-turn-runner.js';
 import { recordParleyHold } from './parley-hold.js';
 import { pushOnBoard } from './push-on-board.js';
@@ -46,7 +47,8 @@ import { recordDmTacticalFact } from './tactical-action-service.js';
 import { loadActiveTacticalMap } from './tactical-map-store.js';
 import { abilityModifier } from '../../../../shared/ability-modifier';
 import { facingName, rosterEntryForParticipant } from '../../../../shared/engine-display-name';
-import { rollD20 } from '../../lib/dice.js';
+import { LUCKY_WORDS } from '../../../../shared/lucky';
+import { rollD20Pair, type D20Dice } from '../../lib/dice.js';
 import { BusinessLogicError, NotFoundError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { getDistance } from '../../tactical/engine.js';
@@ -637,8 +639,15 @@ async function breakSpellHold(
     const actor = fresh.participants.find((participant) => participant.id === actorId);
     const profile = await checkProfileOf(actor);
     const raging = !!actor?.characterId && (await isRaging(encounterId, actorId));
-    const natural =
-      request.d20 ?? roll?.() ?? rollD20(raging, await isExhausted(actor?.characterId));
+    const given = request.d20 ?? roll?.();
+    const engineDice = rollD20Pair(raging, await isExhausted(actor?.characterId));
+    const dice: D20Dice =
+      given !== undefined
+        ? { kept: given }
+        : actor?.characterId
+          ? await withHeroLuck(actor.characterId, engineDice, raging)
+          : engineDice;
+    const natural = dice.kept;
     const modifier = abilityModifier(profile.scores.str ?? 10);
     const total = natural + modifier;
     const success = total >= caught.dc;
@@ -648,7 +657,8 @@ async function breakSpellHold(
     const consequence = success
       ? `${actorLabel} breaks free of ${caught.spellName}`
       : `${actorLabel} stays caught in ${caught.spellName}`;
-    const engineLine = `Break free: STR ${sum}${versus} — ${success ? 'success' : 'failure'}, ${consequence}.`;
+    const lucky = dice.again ? ` (${LUCKY_WORDS})` : '';
+    const engineLine = `Break free: STR ${sum}${lucky}${versus} — ${success ? 'success' : 'failure'}, ${consequence}.`;
     const dmFact = `${consequence}.`;
     await recordDmTacticalFact(sessionId, dmFact);
     return {
@@ -731,6 +741,10 @@ export async function executeCombatCheck(
     }
     actorProfile.exhausted = await isExhausted(actor.characterId);
     if (targetProfile) targetProfile.exhausted = await isExhausted(target?.characterId);
+    if (actor.characterId) actorProfile.lucky = (await heroRace(actor.characterId)).lucky;
+    if (target?.characterId && targetProfile) {
+      targetProfile.lucky = (await heroRace(target.characterId)).lucky;
+    }
     const die = roll ?? (() => Math.floor(Math.random() * 20) + 1);
     const actorD20 = request.d20 !== undefined ? { actorD20: request.d20 } : {};
 

@@ -36,6 +36,7 @@ export function calculateDamage(input: DamageCalculationInput): DamageCalculatio
     vulnerabilities = [],
     immunities = [],
     damageRoll,
+    criticalExtraDice = 0,
     adjustDamageDie,
     adjustDamageDice,
   } = input;
@@ -66,7 +67,7 @@ export function calculateDamage(input: DamageCalculationInput): DamageCalculatio
     }
   } else {
     // Parse dice notation and roll
-    faces = rollDamageFaces(damageDice, isCritical, adjustDamageDie);
+    faces = rollDamageFaces(damageDice, isCritical, adjustDamageDie, criticalExtraDice);
     if (adjustDamageDice) faces = adjustDamageDice(faces, Number(damageDice.split(/d/i)[1]));
     baseDamage = sum(faces) + damageBonus;
   }
@@ -154,6 +155,7 @@ export function rollDamageFaces(
   damageDice: string,
   isCritical: boolean,
   adjustDie?: (face: number, sides: number) => number,
+  criticalExtraDice = 0,
 ): number[] {
   const match = /^(\d+)d(\d+)$/i.exec(damageDice.trim());
   if (!match || !match[1] || !match[2]) {
@@ -164,7 +166,7 @@ export function rollDamageFaces(
   const sides = parseInt(match[2], 10);
 
   // For critical, double the number of dice
-  const diceToRoll = isCritical ? count * 2 : count;
+  const diceToRoll = isCritical ? count * 2 + criticalExtraDice : count;
 
   const faces: number[] = [];
   for (let i = 0; i < diceToRoll; i++) {

@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '../../../../db/client';
 import { characters, combatParticipants } from '../../../../db/schema/index';
 import { racialTraitsOf, type HeroRace } from '../../../../shared/racial-traits';
+import { hasNaturalOne, withLuck, type D20Dice } from '../../lib/dice.js';
 
 export async function heroRace(
   characterId: string,
@@ -25,4 +26,15 @@ export async function isLuckySeat(participantId: string): Promise<boolean> {
     .where(eq(combatParticipants.id, participantId))
     .limit(1);
   return !!seat?.characterId && (await heroRace(seat.characterId)).lucky;
+}
+
+/** The same d20s after Lucky, for a hero who has it. Only a natural 1 asks for his race. */
+export async function withHeroLuck(
+  characterId: string,
+  dice: D20Dice,
+  advantage = false,
+): Promise<D20Dice> {
+  return hasNaturalOne(dice) && (await heroRace(characterId)).lucky
+    ? withLuck(dice, advantage)
+    : dice;
 }

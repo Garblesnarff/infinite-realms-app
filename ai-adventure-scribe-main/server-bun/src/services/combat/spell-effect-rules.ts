@@ -11,6 +11,7 @@ import {
   type FightEffectSpell,
   type SpellMark,
 } from '../../../../shared/fight-effects.js';
+import { racialTraitsOf } from '../../../../shared/racial-traits.js';
 import { saveBonusOf, type SaveProfile } from '../../../../shared/save-bonus.js';
 
 import type { LiveSpellEffect } from './spell-effect-store.js';
@@ -182,7 +183,11 @@ export function understandsCaster(
 export function unaffectedBecause(
   effect: FightEffectSpell,
   creature: EffectCreature,
-  known: { conditionImmunities?: readonly string[] | null; race?: string | null },
+  known: {
+    conditionImmunities?: readonly string[] | null;
+    race?: string | null;
+    subrace?: string | null;
+  },
   casterLanguages: readonly string[],
 ): string | null {
   if (
@@ -203,7 +208,7 @@ export function unaffectedBecause(
   if (met) return `the creature is immune to being ${met}`;
   if (
     effect.hitPointDice &&
-    (/\belf\b|\belven\b/i.test(known.race ?? '') || hasTrait(creature, 'Fey Ancestry'))
+    (racialTraitsOf(known.race, known.subrace).noMagicSleep || hasTrait(creature, 'Fey Ancestry'))
   ) {
     return 'magic does not put an elf to sleep';
   }

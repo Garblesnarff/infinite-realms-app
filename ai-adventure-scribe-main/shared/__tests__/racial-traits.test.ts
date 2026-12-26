@@ -19,7 +19,14 @@ const NO_DAMAGE = ['Magic Resistance', 'Duergar Resilience', 'Psionic Resistance
 /** Traits that speak of a save, or of a die that is rolled again. */
 const ROLL =
   /^(dwarven|duergar|stout) resilience$|^(fey ancestry|brave|gnome cunning|magic resistance|lucky)$/i;
-const NOTHING = { resistances: [], immunities: [], saves: [], lucky: false };
+const NOTHING = {
+  resistances: [],
+  immunities: [],
+  saves: [],
+  lucky: false,
+  savageAttacks: false,
+  noMagicSleep: false,
+};
 
 describe('what a race gives (#2327)', () => {
   it.each(heroes)('$race.name $subrace.name: the table and the race record agree', (hero) => {
@@ -39,6 +46,9 @@ describe('what a race gives (#2327)', () => {
         .filter((trait) => ROLL.test(trait))
         .sort(),
     );
+    const traits = [...hero.race.traits, ...(hero.subrace?.traits ?? [])];
+    expect(found.savageAttacks).toBe(traits.includes('Savage Attacks'));
+    expect(found.noMagicSleep).toBe(traits.includes('Fey Ancestry'));
     // The ids of the game find the same row as its names.
     expect(racialTraitsOf(hero.race.id, hero.subrace?.id)).toEqual(found);
   });

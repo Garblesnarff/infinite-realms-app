@@ -32,8 +32,13 @@ export interface RacialTraits {
   saves?: RacialSave[];
   /** Halfling: a natural 1 on an attack, a check or a save is rolled again once. */
   lucky?: true;
+  /** Half-Orc: one more of the weapon's dice on a critical hit with a melee weapon attack. */
+  savageAttacks?: true;
+  /** Magic cannot put this hero to sleep. */
+  noMagicSleep?: true;
 }
 
+export const SAVAGE_ATTACKS = 'Savage Attacks';
 const FEY_ANCESTRY: RacialSave = { trait: 'Fey Ancestry', against: ['charmed'] };
 const MAGIC_RESISTANCE: RacialSave = { trait: 'Magic Resistance', against: ['spell'] };
 
@@ -47,13 +52,13 @@ const RACES: Record<string, RacialTraits> = {
     saves: [{ trait: 'Dwarven Resilience', against: ['poison'] }],
   },
   Elementalborn: {},
-  Elf: { saves: [FEY_ANCESTRY] },
+  Elf: { saves: [FEY_ANCESTRY], noMagicSleep: true },
   'Forest Giant': {},
   Gnome: {
     saves: [{ trait: 'Gnome Cunning', against: ['spell'], abilities: ['int', 'wis', 'cha'] }],
   },
-  'Half-Elf': { saves: [FEY_ANCESTRY] },
-  'Half-Orc': {},
+  'Half-Elf': { saves: [FEY_ANCESTRY], noMagicSleep: true },
+  'Half-Orc': { savageAttacks: true },
   Halfling: { saves: [{ trait: 'Brave', against: ['frightened'] }], lucky: true },
   Human: {},
   Lizardfolk: {},
@@ -143,6 +148,8 @@ export interface HeroRace {
   immunities: RacialDefense[];
   saves: RacialSave[];
   lucky: boolean;
+  savageAttacks: boolean;
+  noMagicSleep: boolean;
 }
 
 /** What the stored race and subrace give. An unknown race gives nothing. */
@@ -170,6 +177,8 @@ export function racialTraitsOf(
     immunities: rows.flatMap((row) => row.immunities ?? []),
     saves: rows.flatMap((row) => row.saves ?? []),
     lucky: rows.some((row) => row.lucky),
+    savageAttacks: rows.some((row) => row.savageAttacks),
+    noMagicSleep: rows.some((row) => row.noMagicSleep),
   };
 }
 

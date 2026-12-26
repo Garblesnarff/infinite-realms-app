@@ -26,7 +26,7 @@ import {
   type WeaponRuleProfile,
   spellcastingAbilityOf,
 } from './combat-rules.js';
-import { rollCombatSavingThrow } from './combat-saving-throw.js';
+import { rollSavingThrowDice, saveDiceWords } from './combat-saving-throw.js';
 import {
   activeAlliesOf,
   claimSneakAttack,
@@ -155,6 +155,7 @@ import {
   METAMAGIC_COSTS,
   METAMAGIC_OPTION_LABELS,
 } from '../../../../shared/limited-feature-counts';
+import { LUCKY_WORDS } from '../../../../shared/lucky';
 import {
   isEngineMetamagic,
   isMetamagicOptionId,
@@ -162,6 +163,7 @@ import {
 } from '../../../../shared/metamagic-options';
 import { selfSpellNote } from '../../../../shared/player-combat-spells';
 import { proficiencyBonus } from '../../../../shared/proficiency-bonus';
+import { SAVAGE_ATTACKS } from '../../../../shared/racial-traits';
 import { saveBonusOf } from '../../../../shared/save-bonus';
 import { chooseSpellSlotLevel } from '../../../../shared/spell-slot-choice';
 import { weaponCriticalFrom } from '../../../../shared/weapon-critical';
@@ -173,7 +175,7 @@ import {
   isSelfCastSpell,
   resolveCatalogSpell,
 } from '../../data/spellData.js';
-import { rollD20Pair } from '../../lib/dice.js';
+import { hasNaturalOne, rollD20Pair, type D20Dice } from '../../lib/dice.js';
 import { NotFoundError, InternalServerError, BusinessLogicError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { rollDie } from '../../lib/rng.js';
@@ -1010,10 +1012,10 @@ export class CombatAttackService {
     // advantage state by `proposeAttack` and submits the die it kept. Rolling a second die
     // here would apply advantage twice.
     const autoRolled = confirmedSmiteHit?.autoRolled ?? !isProvidedD20(providedD20);
-    const pair = confirmedSmiteHit
+    const pair: D20Dice = confirmedSmiteHit
       ? { kept: confirmedSmiteHit.attackRoll, other: confirmedSmiteHit.bothDice?.[1] }
       : autoRolled
-        ? rollD20Pair(rules.advantage, rules.disadvantage)
+        ? await this.rollHeroD20(attackerData.participant, rules.advantage, rules.disadvantage)
         : { kept: providedD20 as number, other: providedDroppedD20(providedD20, providedD20Rolls) };
     const attackRoll = pair.kept;
     // Both dice when two were rolled, so the log can show them and name the kept one
@@ -1039,7 +1041,20 @@ export class CombatAttackService {
       criticalFrom,
     });
 
-    return { attackRoll, autoRolled, bothDice, blessDie, baneDie, hitCheck };
+    return { attackRoll, autoRolled, bothDice, blessDie, baneDie, hitCheck, again: pair.again };
+  }
+
+  /** The engine's d20 for an attack. A Halfling's natural 1 is rolled again once (#2327). */
+  private async rollHeroD20(
+    attacker: { characterId?: string | null },
+    advantage = false,
+    disadvantage = false,
+  ): Promise<D20Dice> {
+    const dice = rollD20Pair(advantage, disadvantage);
+    if (!attacker.characterId || !hasNaturalOne(dice)) return dice;
+    // Lazy, as in prepareAttack: unit tests that mock the database never load it.
+    const { withHeroLuck } = await import('./hero-race.js');
+    return withHeroLuck(attacker.characterId, dice, advantage);
   }
 
   /**
@@ -1189,7 +1204,7 @@ export class CombatAttackService {
           await markLightAttack(encounterId, attackerId, weapon.id);
         }
       };
-      const { attackRoll, autoRolled, bothDice, blessDie, baneDie, hitCheck } =
+      const { attackRoll, autoRolled, bothDice, blessDie, baneDie, hitCheck, again } =
         await this.rollWeaponAttack(input, {
           rules,
           attackerData,
@@ -1323,6 +1338,7 @@ export class CombatAttackService {
           isNaturalTwenty: hitCheck.isNaturalTwenty,
           autoRolled,
           round: attackRound,
+          ...(again ? { featureLine: `${LUCKY_WORDS}.` } : {}),
         };
       }
 
@@ -1352,11 +1368,21 @@ export class CombatAttackService {
         });
       // An unarmed strike has flat SRD damage. Critical hits have no weapon die to double.
       const unarmed = weapon.id === UNARMED_STRIKE.id;
+      // #2327: Savage Attacks, on a critical hit with a melee weapon attack.
+      const savage =
+        isCrit &&
+        !unarmed &&
+        !!characterId &&
+        weaponInUse.meleeWeapon === true &&
+        attackTypeInUse === 'melee' &&
+        !weaponInUse.ranged &&
+        (await (await import('./hero-race.js')).heroRace(characterId)).savageAttacks;
       const damageCalc = calculateDamage({
         damageDice: unarmed ? '0d1' : weapon.damageDice,
         damageBonus: unarmed ? Math.max(1, 1 + rules.damageBonus) : rules.damageBonus,
         damageType: weapon.damageType as DamageType,
         isCritical: isCrit,
+        ...(savage ? { criticalExtraDice: 1 } : {}),
         resistances: defenses.resistances,
         vulnerabilities: defenses.vulnerabilities,
         immunities: defenses.immunities,
@@ -1533,6 +1559,11 @@ export class CombatAttackService {
           );
         }
 
+        const featureLine = [
+          ...(again ? [`${LUCKY_WORDS}.`] : []),
+          ...(savage ? [`${SAVAGE_ATTACKS}: one more weapon die.`] : []),
+          ...(hpResult.darkOnesBlessingLine ? [hpResult.darkOnesBlessingLine] : []),
+        ].join(' ');
         const attackResult: HexAttackResult = {
           hit: true,
           d20: attackRoll,
@@ -1638,7 +1669,7 @@ export class CombatAttackService {
           round: attackRound,
           ...(concentration ? { concentration } : {}),
           ...(transcriptLines.length ? { transcriptLines } : {}),
-          ...(hpResult.darkOnesBlessingLine ? { featureLine: hpResult.darkOnesBlessingLine } : {}),
+          ...(featureLine ? { featureLine } : {}),
         };
         await markResolvedBarbarianAttack();
         await markLightAttackAction();
@@ -2092,6 +2123,7 @@ export class CombatAttackService {
         {
           conditionImmunities: stats?.conditionImmunities,
           race: people.get(participant.characterId ?? '')?.race,
+          subrace: people.get(participant.characterId ?? '')?.subrace,
         },
         people.get(cast.casterCharacterId)?.languages ?? [],
       ),
@@ -2764,10 +2796,14 @@ export class CombatAttackService {
           // The player's die is the first beam's. The engine rolls the others.
           // Both dice when two were rolled, so the log can show them (#263 CB-028).
           // A player-supplied die without its pair is the single kept face from the popup.
-          const spellPair =
+          const spellPair: D20Dice =
             strike.isFirst && isProvidedD20(d20)
               ? { kept: d20 as number, other: providedDroppedD20(d20, d20Rolls) }
-              : rollD20Pair(attackRules?.advantage, attackRules?.disadvantage);
+              : await this.rollHeroD20(
+                  casterData.participant,
+                  attackRules?.advantage,
+                  attackRules?.disadvantage,
+                );
           const attackRoll = spellPair.kept;
           const spellBothDice =
             spellPair.other === undefined
@@ -2805,6 +2841,7 @@ export class CombatAttackService {
               isNaturalOne: hitCheckResult.isNaturalOne,
               isNaturalTwenty: hitCheckResult.isNaturalTwenty,
               spellName: spell.name,
+              ...(spellPair.again ? { featureLine: `${LUCKY_WORDS}.` } : {}),
             };
           }
 
@@ -2934,13 +2971,15 @@ export class CombatAttackService {
               if (hpResult.relentlessEnduranceLine)
                 transcriptLines.push(hpResult.relentlessEnduranceLine);
               transcriptLines.push(...concentrationLines);
+              const featureLine = [
+                ...(spellPair.again ? [`${LUCKY_WORDS}.`] : []),
+                ...(hpResult.darkOnesBlessingLine ? [hpResult.darkOnesBlessingLine] : []),
+              ].join(' ');
               return {
                 ...attackResult,
                 ...(concentration ? { concentration } : {}),
                 ...(transcriptLines.length ? { transcriptLines } : {}),
-                ...(hpResult.darkOnesBlessingLine
-                  ? { featureLine: hpResult.darkOnesBlessingLine }
-                  : {}),
+                ...(featureLine ? { featureLine } : {}),
               };
             } catch (error) {
               logger.error({ msg: 'Failed to apply spell attack damage to HP', error });
@@ -2972,7 +3011,10 @@ export class CombatAttackService {
           const save: { bonus: number; advantage: boolean; words?: string } = targetCharacterId
             ? // Lazy, as in prepareAttack: unit tests that mock the database never load it.
               await import('./hero-save.js').then(({ heroSave }) =>
-                heroSave(targetCharacterId, ability, { encounterId, participantId: targetId }),
+                heroSave(targetCharacterId, ability, { encounterId, participantId: targetId }, [
+                  'spell',
+                  ...(damageType === 'poison' ? (['poison'] as const) : []),
+                ]),
               )
             : {
                 bonus: saveBonusOf(await getParticipantAbilityProfile(targetParticipant), ability),
@@ -2984,24 +3026,21 @@ export class CombatAttackService {
           const under = saveUnderConditions(await getActiveConditionNames(targetId), ability);
           const cover = seatedAcByTarget.get(targetId)?.cover;
           const coverBonus = ability === 'dex' && !spell.ignoresCover ? coverBonusOf(cover) : 0;
+          const saveDice = await rollSavingThrowDice(
+            encounterId,
+            targetId,
+            ability,
+            targetId === heightenedTargetId || hasTypeDisadvantage || !!under.disadvantage,
+            save.advantage,
+          );
           const saveWords = [
             save.words,
+            ...saveDiceWords(saveDice),
             spell.saveDisadvantageTypes && hasTypeDisadvantage ? 'disadvantage: a construct' : null,
             coverBonus ? `${cover === 1 ? 'half' : 'three-quarters'} cover +${coverBonus}` : null,
           ].filter(Boolean);
           const conditionWords = saveConditionWords(under, saveBaneDie);
-          const saveRoll =
-            (await rollCombatSavingThrow(
-              encounterId,
-              targetId,
-              ability,
-              targetId === heightenedTargetId || hasTypeDisadvantage || !!under.disadvantage,
-              save.advantage,
-            )) +
-            save.bonus +
-            coverBonus +
-            saveBlessDie -
-            saveBaneDie;
+          const saveRoll = saveDice.kept + save.bonus + coverBonus + saveBlessDie - saveBaneDie;
           const savedSuccessfully = !under.autoFail && saveRoll >= saveDC;
 
           const halfOnSave = spell.saveSuccess === 'half' || potentCantrip;
