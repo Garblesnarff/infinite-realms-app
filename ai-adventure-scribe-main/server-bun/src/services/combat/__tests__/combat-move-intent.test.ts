@@ -751,7 +751,7 @@ describe('mid-combat ability checks (#2420)', () => {
       const { result } = await runCheck({ checkKind: 'shove', targetId: golem.id, d20: 11 });
 
       expect(result.engineLine).toBe(
-        'Shove: 14 (nat 11+3) vs Athletics 7 — success, Gravity Golem is prone',
+        'Shove: 14 (nat 11+3) vs Athletics 7 — success, Gravity Golem is prone and does not move',
       );
     });
 
@@ -759,7 +759,7 @@ describe('mid-combat ability checks (#2420)', () => {
       const { result } = await runCheck({ checkKind: 'shove', targetId: golem.id, d20: 1 }, [20]);
 
       expect(result.engineLine).toBe(
-        'Shove: 4 (nat 1+3) vs Athletics 19 — failure, nothing changes',
+        'Shove: 4 (nat 1+3) vs Athletics 19 — failure, nothing changes: Gravity Golem does not move',
       );
     });
 
