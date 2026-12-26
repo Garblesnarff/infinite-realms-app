@@ -387,12 +387,12 @@ export class AIUsageService {
         await tx`SELECT pg_advisory_xact_lock(hashtext(${lockScope}))`;
 
         if (type === 'image') {
-          const [{ failed }] = await tx`
+          const [today] = await tx`
             SELECT COUNT(*) AS failed FROM ai_usage
             WHERE user_id = ${userId} AND period_start = ${pkey}
               AND type = 'image' AND provider = ${OUTAGE_REFUND_MARK}
           `;
-          if (Number(failed) >= FAILED_PICTURES_PER_DAY) {
+          if (Number(today?.failed) >= FAILED_PICTURES_PER_DAY) {
             return { allowed: false, remaining: 0, usageId: null, failuresReached: true as const };
           }
         }
