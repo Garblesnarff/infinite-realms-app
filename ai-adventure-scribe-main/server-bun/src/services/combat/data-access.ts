@@ -47,9 +47,11 @@ import {
 } from '../../../../db/schema/index';
 import { classLevelOf } from '../../../../shared/class-level';
 import { isWeaponProficientWithAny } from '../../../../shared/weapon-proficiency';
+import { resolveCatalogSpell } from '../../data/spellData.js';
 import { BusinessLogicError, NotFoundError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { isAlreadyOnSheet, sheetItemNameSet } from '../character/sheet-item-names.js';
+import { spellsNotPrepared, withSpellNames } from '../dm/castable-spells.js';
 
 import type { WeaponRuleProfile } from './combat-rules.js';
 import type { MonsterAttack } from './monster-attack-profile.js';
@@ -484,7 +486,10 @@ export interface AbilityProfile {
   savingThrowProficiencies: string[];
   scores: Record<string, number>;
   saveBonuses: Record<string, number>;
+  /** What the hero can cast now. A spell that is held but not prepared is in the next list (#2327). */
   spellIds: string[];
+  /** Catalog ids. Optional as below. */
+  unpreparedSpellIds?: string[];
   /**
    * The character's `skill_proficiencies` column, parsed and lowercased (#2420).
    *
@@ -569,6 +574,19 @@ export async function getParticipantAbilityProfile(participant: any): Promise<Ab
       .split(',')
       .map((value) => value.trim().toLowerCase())
       .filter(Boolean);
+    const heldSpells = await withSpellNames(
+      [
+        ...[
+          result.character.cantrips,
+          result.character.knownSpells,
+          result.character.preparedSpells,
+        ]
+          .filter(Boolean)
+          .flatMap((value) => String(value).split(',')),
+        ...spellRows.flatMap((spell) => [spell.id, spell.name]),
+      ].map((value) => value.trim().toLowerCase()),
+    );
+    const unpreparedSpellIds = await spellsNotPrepared(result.character);
     return {
       level: result.character.level,
       className: result.character.class,
@@ -586,16 +604,10 @@ export async function getParticipantAbilityProfile(participant: any): Promise<Ab
         cha: result.stats?.charisma ?? 10,
       },
       saveBonuses: {},
-      spellIds: [
-        ...[
-          result.character.cantrips,
-          result.character.knownSpells,
-          result.character.preparedSpells,
-        ]
-          .filter(Boolean)
-          .flatMap((value) => String(value).split(',')),
-        ...spellRows.flatMap((spell) => [spell.id, spell.name]),
-      ].map((value) => value.trim().toLowerCase()),
+      spellIds: heldSpells.filter(
+        (ref) => !unpreparedSpellIds.includes(resolveCatalogSpell(ref, ref)?.id ?? ref),
+      ),
+      unpreparedSpellIds,
     };
   }
 
