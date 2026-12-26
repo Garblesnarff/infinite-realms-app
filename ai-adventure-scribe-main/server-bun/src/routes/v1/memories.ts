@@ -41,12 +41,6 @@ const isAllowedMemoryType = (value: string) =>
 
 /** The game sends one memory for each request; a DM reply that lists memories sends a few. */
 const MAX_MEMORIES_PER_REQUEST = 10;
-/**
- * Above the longest text a memory is cut from: a player message (20,000 characters) or a whole
- * DM reply (8,192 tokens, about 33,000 characters).
- */
-const MAX_MEMORY_CHARS = 40_000;
-
 // No `embedding` field: the server owns embeddings now (#1822). A client-supplied vector was
 // how the browser was expected to fill this column, and in nine months of production it never
 // once did. Accepting one again would also let a caller write a vector of any width or model
@@ -58,7 +52,7 @@ const memorySchema = t.Object({
   type: t.Optional(t.String({ maxLength: 64 })),
   memory_type: t.Optional(t.String({ maxLength: 64 })),
   subcategory: t.Optional(t.String({ maxLength: 64 })),
-  content: t.String({ minLength: 1, maxLength: MAX_MEMORY_CHARS }),
+  content: t.String({ minLength: 1, maxLength: 100_000 }),
   importance: t.Optional(t.Number({ minimum: 1, maximum: 10 })),
   narrative_weight: t.Optional(t.Number({ minimum: 1, maximum: 10 })),
   context: t.Optional(t.Unknown()),
@@ -127,7 +121,7 @@ export const memoryRoutes = new Elysia({ prefix: '/v1/memories' })
       await MemoryService.updateContent(params.id, user!.userId, body.content);
       return { ok: true };
     },
-    { body: t.Object({ content: t.String({ minLength: 1, maxLength: MAX_MEMORY_CHARS }) }) },
+    { body: t.Object({ content: t.String({ minLength: 1, maxLength: 100_000 }) }) },
   )
   .patch(
     '/:id/scores',

@@ -254,7 +254,7 @@ describeWithDb('a session belongs to its owner', () => {
     it('refuses more than 10 memories, or a text longer than any message', async () => {
       const many = Array.from({ length: 11 }, (_unused, i) => memory(`Memory ${i}.`));
       expect((await post(BERT, '/v1/memories/', many)).status).toBe(422);
-      expect((await post(BERT, '/v1/memories/', memory('x'.repeat(40_001)))).status).toBe(422);
+      expect((await post(BERT, '/v1/memories/', memory('x'.repeat(100_001)))).status).toBe(422);
       expect(calls.embed).toBe(0);
     });
 

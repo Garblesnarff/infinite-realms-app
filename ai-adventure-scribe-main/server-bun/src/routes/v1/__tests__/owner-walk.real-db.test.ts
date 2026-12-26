@@ -3,8 +3,10 @@
  *
  * Anna owns a playthrough with a live fight. Bert calls each route with Anna's ids: the answer is
  * 404 (or 401/403), it holds no text of Anna, and no row of Anna changes. The route list comes from
- * the real app, and a body comes from the route's own schema, so a new route is covered without an
- * edit. A route that rightly answers something else is named in OTHER_ANSWER with the reason.
+ * the real app, and a body comes from the route's own schema. So a new route that uses the id names
+ * of `idFor` is covered without an edit, and one with another id name fails until `idFor` or
+ * NOT_AN_OWNED_ROW names it. A route with no body schema shows only the ids in its path. A route
+ * that rightly answers something else is named in OTHER_ANSWER with the reason.
  */
 import { randomUUID } from 'node:crypto';
 
@@ -431,6 +433,39 @@ const OTHER_ANSWER: Record<string, string> = {
   'POST /v1/feedback/': 'the id is stored as text',
   'POST /v1/ws/ticket': 'the owner is checked when the socket opens',
 };
+/** Names that `idFor` does not know, with the reason why they reach no row of another player. */
+const NOT_AN_OWNED_ROW: Record<string, string> = {
+  className: 'a class of the rules',
+  dmReplyId: 'read inside the session of the path',
+  hero_id: 'a shipped hero',
+  model_id: 'a model of the voice provider',
+  monsterId: 'a monster of the rules',
+  priceId: 'our price at the payment provider',
+  rollRequestId: 'read inside the session of the turn',
+  speaker_id: 'a label on a message of the session of the path',
+  spellIds: 'spells of the rules',
+  starter_campaign_id: 'a shipped campaign',
+  starter_template_id: 'a shipped hero',
+  voiceId: 'a voice of the provider',
+  voice_id: 'a voice of the provider',
+};
+/** Content that is the same for everybody; writing to the blog needs an admin. */
+const PUBLIC_CONTENT =
+  /^\/(v1\/)?(blog|spells|class-features\/subclasses|personality|public)\/|^\/chronicle\//;
+const ID_NAME = /^id$|_ids?$|Ids?$/;
+
+/** The names of the id fields of a schema, at any depth. */
+function idNames(schema: any): string[] {
+  if (!schema || typeof schema !== 'object') return [];
+  return [
+    ...Object.entries<any>(schema.properties ?? {}).flatMap(([name, field]) => [
+      ...(ID_NAME.test(name) ? [name] : []),
+      ...idNames(field),
+    ]),
+    ...(schema.anyOf ?? []).flatMap(idNames),
+    ...idNames(schema.items),
+  ];
+}
 const NO_USER_ID = /\/auth\/|billing\/webhook|internal\//;
 
 describeWithDb('a stranger gets nothing from any route that takes an id', () => {
@@ -471,6 +506,21 @@ describeWithDb('a stranger gets nothing from any route that takes an id', () => 
     const rows = await db.unsafe(each.join(' UNION ALL '));
     return Object.fromEntries(rows.filter((row) => row.h).map((row) => [row.t, row.h]));
   };
+
+  it('knows each id name that a route takes', () => {
+    const unknown = new Set<string>();
+    for (const { method, path, hooks } of app.routes) {
+      if (!/^(GET|POST|PUT|PATCH|DELETE)$/.test(method) || PUBLIC_CONTENT.test(path)) continue;
+      if (NO_USER_ID.test(`${method} ${path}`)) continue;
+      const params = [...path.matchAll(/:(\w+)/g)].map((match) => match[1]!);
+      for (const name of [...params, ...idNames(hooks?.query), ...idNames(hooks?.body)]) {
+        if (idFor(name, path) === null && !(name in NOT_AN_OWNED_ROW)) {
+          unknown.add(`${method} ${path} ${name}`);
+        }
+      }
+    }
+    expect([...unknown]).toEqual([]);
+  });
 
   it('answers 404 to each of them, and changes no row', async () => {
     const own = Object.entries(anna)
