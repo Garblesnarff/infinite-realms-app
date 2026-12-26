@@ -1,4 +1,5 @@
 import { isGoneForGood, storyNameKey, type StoryNames } from './dead-name-kind.js';
+import { isUnmetMonster, saysFullName } from './declared-attack-target.js';
 import { isUnresolvedNpcName } from '../../../../shared/unresolved-creature-name.js';
 import { logger } from '../../lib/logger.js';
 
@@ -352,7 +353,9 @@ export async function loadCombatIntentRoster(
 
     // #2383: the player has met a creature of a declined fight, and can start that fight by name.
     for (const name of declinedNames) {
-      if (actors.has(normalizeName(name))) continue;
+      const known = actors.get(normalizeName(name));
+      if (known?.kind) actors.set(normalizeName(name), { ...known, declined: true });
+      if (known) continue;
       addActor(actors, { name: titleizeCanonicalName(name), source: 'ledger', declined: true });
     }
 
@@ -378,12 +381,40 @@ export async function loadCombatIntentRoster(
   return { actors: [...actors.values()], deadNames, deadExcludedCount: deadNames.length };
 }
 
-/** The live creatures only: the roster the pre-DM detector and the DM-side detector both use. */
+/**
+ * The live creatures only, for the DM-side detector, which takes a creature by one word of its name.
+ * So a monster that nobody met is on this list only when the last DM message names it (#2383).
+ */
 export async function loadCombatIntentActorRoster(
   sessionId: string,
   userId: string,
 ): Promise<CombatIntentActor[]> {
-  return (await loadCombatIntentRoster(sessionId, userId)).actors.filter((actor) => !actor.fallen);
+  const roster = await loadCombatIntentRoster(sessionId, userId);
+  const actors = roster.actors.filter((actor) => !actor.fallen);
+  if (!actors.some(isUnmetMonster)) return actors;
+  const words = await loadLastDmMessage(sessionId);
+  return actors.filter((actor) => !isUnmetMonster(actor) || saysFullName(words, actor.name));
+}
+
+/** The caller has read this session as its owner. A failed read names no monster. */
+async function loadLastDmMessage(sessionId: string): Promise<string> {
+  try {
+    const [{ db }, { dialogueHistory }, { and, desc, eq }] = await Promise.all([
+      import('../../../../db/client.js'),
+      import('../../../../db/schema/index.js'),
+      import('drizzle-orm'),
+    ]);
+    const [last] = await db
+      .select({ text: dialogueHistory.message })
+      .from(dialogueHistory)
+      .where(and(eq(dialogueHistory.sessionId, sessionId), eq(dialogueHistory.speakerType, 'dm')))
+      .orderBy(desc(dialogueHistory.createdAt))
+      .limit(1);
+    return last?.text ?? '';
+  } catch (error) {
+    logger.warn({ msg: 'COMBAT_INTENT_LAST_MESSAGE_UNAVAILABLE', sessionId, error });
+    return '';
+  }
 }
 
 /** #2373: the names on the roster of which one has died and another can come. */

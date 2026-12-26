@@ -38,7 +38,7 @@ const { createDeclaredAttackRoutes } = await import('../entry.js');
 
 let authenticated = true;
 let liveEncounter: unknown;
-let roster: Array<{ name: string; source?: 'ledger' | 'map' | 'campaign' }> = [];
+let roster: Array<{ name: string; source?: 'ledger' | 'map' | 'campaign'; kind?: true }> = [];
 let deadNames: string[] = [];
 const defaultRoster = [{ name: 'Valerius' }, { name: 'Professor Darkwater' }];
 const rosterCalls: Array<{ sessionId: string; userId: string }> = [];
@@ -126,16 +126,17 @@ describe('POST /v1/combat/sessions/:sessionId/declared-attack', () => {
 
   // #2383: one word shared with a name ("glass") opened a fight with another person.
   it.each([
-    ['I attack the Glass Prowler with my longbow!', 'Glass Prowler'],
-    ['I attack the prowler', 'Glass Prowler'],
-    ['I attack the glass window', null],
-    ['I attack the glass spider', null],
-  ])('%s -> %s', async (playerInput, actorName) => {
+    ['I attack the Glass Prowler with my longbow!', 'Glass Prowler', 'The wind blows.'],
+    ['I attack the prowler', 'Glass Prowler', 'A Glass Prowler crouches ahead.'],
+    ['I attack the prowler', null, 'The wind blows.'],
+    ['I attack the glass window', null, 'The wind blows.'],
+    ['I attack the glass spider', null, 'The wind blows.'],
+  ])('%s -> %s', async (playerInput, actorName, recentNarration) => {
     roster = [
       { name: 'The Glass Prophet', source: 'campaign' },
-      { name: 'Glass Prowler', source: 'campaign' },
+      { name: 'Glass Prowler', source: 'campaign', kind: true },
     ];
-    const response = await post({ ...declaredAttackCheckBody, playerInput });
+    const response = await post({ ...declaredAttackCheckBody, playerInput, recentNarration });
     const { pending } = (await response.json()) as {
       pending: { declaredAttack: { actorName: string } } | null;
     };

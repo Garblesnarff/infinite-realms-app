@@ -127,16 +127,22 @@ describe.each(Object.entries(ADVENTURES))('every name of %s (#2383)', (_, [cast,
       const before = being(detectDeclaredAttack(words, persons)?.actorName);
       const now = being(detectNamedAttack(words, everyone)?.actorName);
       if (before === being(name)) expect(now, words).toBe(before);
-      else if (phrasing === 'the last word alone')
-        expect([being(name), before], words).toContain(now);
+      // A monster that nobody met is not called by its last word; main starts nothing there.
+      else if (phrasing === 'the last word alone') expect(now, words).toBe(before);
       else if (kind) expect(now, words).toBe(being(name));
+      const met = detectNamedAttack(words, everyone, { narration: `You see ${name}.` });
+      if (kind) expect([being(name), before], words).toContain(being(met?.actorName));
     }
   });
 });
 
 const garden = [...ADVENTURES.garden![0].map(person), ...ADVENTURES.garden![1].map(monster)];
-const targetOf = (input: string, actors: readonly NamedActor[] = garden): string | null =>
-  detectNamedAttack(input, actors, { antecedentOf: () => null })?.actorName ?? null;
+const targetOf = (
+  input: string,
+  actors: readonly NamedActor[] = garden,
+  narration = '',
+): string | null =>
+  detectNamedAttack(input, actors, { antecedentOf: () => null, narration })?.actorName ?? null;
 
 describe('a word that a name shares with another thing (#2383)', () => {
   it.each([
@@ -154,15 +160,27 @@ describe('a word that a name shares with another thing (#2383)', () => {
 
   it.each([
     ['I attack the Glass Prowler with my longbow!', 'Glass Prowler'],
-    ['I attack the prowler', 'Glass Prowler'],
     ['I attack the prophet', 'The Glass Prophet'],
+    ['I attack the pale prophet', 'The Glass Prophet'],
     ['I attack the glass prophets', 'The Glass Prophet'],
+    ["I go for the prophet's throat", 'The Glass Prophet'],
     ['I swing my glass sword at the prophet', 'The Glass Prophet'],
     ['I attack the factor', 'Factor Ottilie Brandt'],
     ['I attack the factor nearest to me', 'Factor Ottilie Brandt'],
-    ['I attack Ottilie quickly', 'Factor Ottilie Brandt'],
+    ['I shove the factor sword first', 'Factor Ottilie Brandt'],
+    ['I attack Ottilie like a madman', 'Factor Ottilie Brandt'],
+    ['I shove Ines aside', 'Ines Calado'],
+    ['I stab Benedito deep in the gut', 'Benedito Faro'],
+    ['I attack Benedito Smithh', 'Benedito Faro'],
   ])('%s: %s', (input, name) => {
     expect(targetOf(input)).toBe(name);
+  });
+
+  it('reads a name without its accents, and one of a plural name', () => {
+    const cast = [person('Zdena Brožová'), person('Naga Acolytes'), person('Registry Clerks')];
+    expect(targetOf('I attack Zdena Brozova', cast)).toBe('Zdena Brožová');
+    expect(targetOf('I attack the naga acolyte', cast)).toBe('Naga Acolytes');
+    expect(targetOf('I attack the registry clerk', cast)).toBe('Registry Clerks');
   });
 
   it('the bank guard is not the ape on the bank', () => {
@@ -170,6 +188,26 @@ describe('a word that a name shares with another thing (#2383)', () => {
     expect(targetOf('I attack the bank guard', ape)).toBeNull();
     expect(targetOf('I attack the young ape', ape)).toBe('The Young Ape on the Bank');
     expect(targetOf('I attack the Young Ape on the Bank one more time', ape)).toBe(ape[0]!.name);
+  });
+
+  // Main starts no fight for these. The monster's full name does, here or in the last DM message.
+  it.each([
+    ['I grab the blade from the table', 'Bloomhouse Blade'],
+    ['I hit the blade with my shield', 'Bloomhouse Blade'],
+    ['I attack the reed prowler', 'Glass Prowler'],
+    ['I attack the marsh hound', 'Chrono-Hound'],
+    ['I attack the grey weeper', 'Sap Weeper'],
+    ['I attack the prowler', 'Glass Prowler'],
+  ])('%s: not the unmet %s', (input, name) => {
+    const list = [
+      ...garden,
+      monster('Chrono-Hound'),
+      monster('Bloomhouse Blade'),
+      monster('Sap Weeper'),
+    ];
+    expect(targetOf(input, list, 'The wind blows over a table with a rusty blade.')).toBeNull();
+    expect(targetOf(input, list, `The ${name} waits.`)).toBe(name);
+    expect(targetOf(`I attack the ${name}`, list)).toBe(name);
   });
 
   it('a pronoun is who the caller says, also with a word of the name beside it', () => {
@@ -182,10 +220,9 @@ describe('a word that a name shares with another thing (#2383)', () => {
 
   it('a title that fits nobody does not go to a monster', () => {
     const antecedentOf = (list: readonly NamedActor[]) => list.find((actor) => actor.kind) ?? null;
-    expect(detectNamedAttack('I attack the captain', garden, { antecedentOf })).toBeNull();
-    expect(detectNamedAttack('I attack it', garden, { antecedentOf })?.actorName).toBe(
-      'Glass Prowler',
-    );
+    const options = { antecedentOf, narration: 'A Glass Prowler crouches ahead.' };
+    expect(detectNamedAttack('I attack the captain', garden, options)).toBeNull();
+    expect(detectNamedAttack('I attack it', garden, options)?.actorName).toBe('Glass Prowler');
   });
 
   it('stays fast on a long message and a long list', () => {

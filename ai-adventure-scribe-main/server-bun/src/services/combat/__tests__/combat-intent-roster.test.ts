@@ -5,6 +5,7 @@ const dialogueHistory = { table: 'dialogue_history' };
 const npcs = { table: 'npcs' };
 let bestiary: unknown[] = [];
 let declinedKeys: string[] = [];
+let dmMessages: unknown[] = [];
 let campaignNpcs = [{ name: 'Campaign NPC', id: 'npc-1' }];
 
 mock.module('../../../../../db/client.js', () => ({
@@ -23,7 +24,7 @@ const rowsOf = (table: unknown): unknown[] =>
   table === npcs
     ? campaignNpcs
     : table === dialogueHistory
-      ? []
+      ? dmMessages
       : [
           {
             entityName: 'Asset NPC',
@@ -103,23 +104,34 @@ describe('loadCombatIntentActorRoster', () => {
       { entityName: 'Glass Prowler', metadata: {}, type: 'monster' },
       // Also in the cast: a person.
       { entityName: 'Asset NPC', metadata: {}, type: 'monster' },
+      { entityName: 'Bloomhouse Blade', metadata: {}, type: 'monster' },
     ];
     declinedKeys = ['glass prowler', 'goblin|hostile creature'];
     try {
-      const roster = await loadCombatIntentActorRoster('session-1', 'user-1');
-      expect(roster.slice(3) as unknown[]).toEqual([
+      const { actors } = await loadCombatIntentRoster('session-1', 'user-1');
+      expect(actors.slice(3)).toEqual([
         {
           name: 'Asset NPC',
           actorSlug: 'asset-npc',
           monsterId: 'srd:bandit',
           source: 'campaign',
         },
-        { name: 'Glass Prowler', source: 'campaign', kind: true },
+        { name: 'Glass Prowler', source: 'campaign', kind: true, declined: true },
+        { name: 'Bloomhouse Blade', source: 'campaign', kind: true },
         { name: 'Goblin', source: 'ledger', declined: true },
       ]);
+
+      // The DM-side detector takes one word of a name, so an unmet monster is not on its list.
+      const names = async () =>
+        (await loadCombatIntentActorRoster('session-1', 'user-1')).slice(4).map(({ name }) => name);
+      dmMessages = [{ text: 'A rusty blade lies on the table.' }];
+      expect(await names()).toEqual(['Glass Prowler', 'Goblin']);
+      dmMessages = [{ text: 'The Bloomhouse Blade hums.' }];
+      expect(await names()).toEqual(['Glass Prowler', 'Bloomhouse Blade', 'Goblin']);
     } finally {
       bestiary = [];
       declinedKeys = [];
+      dmMessages = [];
     }
   });
 

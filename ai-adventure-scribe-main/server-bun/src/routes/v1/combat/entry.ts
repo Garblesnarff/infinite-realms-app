@@ -553,6 +553,7 @@ export function createDeclaredAttackRoutes({
       );
       let declaredAttack = detectNamedAttack(body.playerInput, actors, {
         antecedentOf: (list) => attackAntecedent(list, body.recentNarration),
+        narration,
       });
       let targetChoice: { spellName: string; candidates: string[] } | undefined;
       if (!declaredAttack) {

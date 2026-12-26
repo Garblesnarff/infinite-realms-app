@@ -126,10 +126,14 @@ describeWithDb('a typed attack fights the creature that the player named (#2383)
   };
 
   /** The fight that opens from the player's own words, before the DM is asked. */
-  const declares = async (playerInput: string): Promise<string | null> => {
+  const declares = async (
+    playerInput: string,
+    recentNarration = 'The wind blows.',
+  ): Promise<string | null> => {
     const { pending } = await send(`/v1/combat/sessions/${sessionId}/declared-attack`, 'POST', {
       playerInput,
       player: player(),
+      recentNarration,
     });
     return pending?.declaredAttack.actorName ?? null;
   };
@@ -202,7 +206,10 @@ describeWithDb('a typed attack fights the creature that the player named (#2383)
 
   test("the adventure's own monster is the foe, not the person with the same word", async () => {
     expect(await declares('I attack the Glass Prowler with my longbow!')).toBe('Glass Prowler');
-    expect(await declares('I attack the prowler')).toBe('Glass Prowler');
+    expect(await declares('I attack the prowler', 'A Glass Prowler crouches ahead.')).toBe(
+      'Glass Prowler',
+    );
+    expect(await declares('I attack the prowler')).toBeNull();
     expect(await declares('I attack the prophet')).toBe('The Glass Prophet');
     expect(await declares('I attack the glass window')).toBeNull();
     // The way without the first question: the DM answers, and brings no fight.
