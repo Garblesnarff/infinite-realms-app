@@ -1014,13 +1014,17 @@ export const persistNewSignIn = (session: WorkOSSession): void => {
  * #2372: a tab sees what another tab stores only some milliseconds later. In that time an old tab can
  * store its refreshed pair, or remove its session, over a new sign-in that it does not know yet. The
  * tab that holds the newer sign-in calls this on each storage event and puts it back.
+ *
+ * A stored pair without `signed_in_at` can come from a tab that still runs the version before this
+ * one. That tab takes over what it sees and stores it again without the time, so putting ours back
+ * would never end, and both tabs would send the same refresh token.
  */
 export const restoreNewerSignIn = (): boolean => {
   if (!ownSession?.signed_in_at) return false;
   const stored = readSharedSession();
   const removedAt = window.localStorage.getItem(SESSION_REMOVED_STORAGE_KEY);
-  if (!stored && removedAt === null) return false;
-  if ((stored ? (stored.signed_in_at ?? 0) : Number(removedAt)) >= ownSession.signed_in_at) {
+  if (stored ? !stored.signed_in_at : removedAt === null) return false;
+  if ((stored?.signed_in_at ?? Number(removedAt)) >= ownSession.signed_in_at) {
     return false;
   }
   persistSession(ownSession);

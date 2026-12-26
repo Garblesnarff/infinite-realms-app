@@ -191,7 +191,6 @@ describe('a newer sign-in always wins (#2372)', () => {
     // The second tab does not know the new sign-in yet, so it still sees the old session as stored.
     it.each([
       ['stores its refreshed pair', false, true],
-      ['stores its refreshed pair, from before this version', true, true],
       ['ends its session', false, false],
       ['ends its session, from before this version', true, false],
     ])('it %s over the new one', async (_name, isLegacy, isRefresh) => {
@@ -221,6 +220,30 @@ describe('a newer sign-in always wins (#2372)', () => {
       expect(isSessionEnded()).toBe(false);
       expect(screen.getByRole('status')).toHaveTextContent('bob');
       expect(reload).not.toHaveBeenCalled();
+    });
+
+    it('a tab that still runs the version before this one is not answered', async () => {
+      persistNewSignIn(pairOf('ann'));
+      await signInHere();
+      const setItem = vi.spyOn(Storage.prototype, 'setItem');
+
+      // The old version takes over what it sees and stores it again, without the time.
+      for (const seconds of [300, 600]) {
+        const { access_token, refresh_token } = pairOf('bob', seconds);
+        const written = JSON.stringify({ access_token, refresh_token });
+        window.localStorage.setItem('workos_access_token', access_token);
+        window.localStorage.setItem(SESSION_STORAGE_KEY, written);
+        setItem.mockClear();
+        await storageEvent(SESSION_STORAGE_KEY, written);
+
+        // A write of another value here is an event there, and so on without end.
+        const answers = setItem.mock.calls.filter(([key]) => key === SESSION_STORAGE_KEY);
+        expect(answers.filter(([, value]) => value !== written)).toEqual([]);
+        expect(loadCachedSession()?.refresh_token).toBe(`bob-${seconds}`);
+      }
+      setItem.mockRestore();
+      expect(screen.getByRole('status')).toHaveTextContent('bob');
+      expect(isSessionEnded()).toBe(false);
     });
 
     it('a sign-out and a later sign-in there still count here', async () => {
