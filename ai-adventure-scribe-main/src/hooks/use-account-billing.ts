@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { useLegendReturnNotice } from './legend-return-poll';
+import { readQuota } from './read-quota';
 import { planHasPaidFeatures } from '../../shared/plan-features';
 
 import type { UserPlan } from '@/contexts/AuthContext';
@@ -52,6 +53,24 @@ export const ACCOUNT_UPGRADE_PRICE = {
   priceId: 'price_1SjvhgAKOXZDug1mTxPZdKnK',
 } as const;
 
+const CHECKOUT_STARTED_KEY = 'ir-checkout-started';
+const CHECKOUT_COUNTED_KEY = 'ir-checkout-counted';
+
+/**
+ * True the first time that a paid checkout comes back to this browser. The address keeps
+ * `?success=true`, so a reload, the back button and a second tab come here again.
+ */
+function isUncountedCheckout(): boolean {
+  try {
+    const checkout = localStorage.getItem(CHECKOUT_STARTED_KEY) ?? 'unknown';
+    if (localStorage.getItem(CHECKOUT_COUNTED_KEY) === checkout) return false;
+    localStorage.setItem(CHECKOUT_COUNTED_KEY, checkout);
+  } catch {
+    // No storage: count it.
+  }
+  return true;
+}
+
 export type QuotaLoad = 'loading' | 'ready' | 'unavailable';
 
 export interface UseAccountBillingReturn {
@@ -92,7 +111,9 @@ export function useAccountBilling(
     const canceled = searchParams.get('canceled');
 
     if (success === 'true') {
-      analytics.track('checkout_completed', { source: 'stripe_redirect' });
+      if (isUncountedCheckout()) {
+        analytics.track('checkout_completed', { source: 'stripe_redirect' });
+      }
       refreshUserPlan();
     } else if (canceled === 'true') {
       toast.info('Subscription checkout was canceled.');
@@ -111,8 +132,22 @@ export function useAccountBilling(
 
   const legendReturnDone = returnedFromStripe && planHasPaidFeatures(userPlan);
 
+  const lastQuota = useRef<{ body: ReturnType<typeof readQuota>; billingReads: number } | null>(
+    null,
+  );
+
   // Fetch subscription and quota status
   useEffect(() => {
+    // The plan of a page load comes from the quota body that is read here already (#2344). Only
+    // another plan, or a new read after a refusal, asks the server again.
+    const quotaOfThisPlan = async (): ReturnType<typeof readQuota> => {
+      const earlier = lastQuota.current;
+      if (earlier?.billingReads === billingReads) {
+        const body = await earlier.body.catch(() => null);
+        if (body && (body.plan ?? 'free') === userPlan) return body;
+      }
+      return readQuota();
+    };
     const fetchData = async (): Promise<void> => {
       try {
         if (!getAccessToken()) {
@@ -122,9 +157,11 @@ export function useAccountBilling(
         }
         // ⚡ Bolt: Parallelize subscription and quota fetching to reduce loading latency
         // on the account page. This executes both requests concurrently.
-        const [subRes, quotaRes] = await Promise.all([
+        const quotaBody = quotaOfThisPlan();
+        lastQuota.current = { body: quotaBody, billingReads };
+        const [subRes, data] = await Promise.all([
           fetchWithAuth('/v1/billing/subscription'),
-          fetchWithAuth('/v1/llm/quota'),
+          quotaBody,
         ]);
 
         if (subRes.ok) {
@@ -132,8 +169,7 @@ export function useAccountBilling(
           setSubscription(data);
         }
 
-        if (quotaRes.ok) {
-          const data = await quotaRes.json();
+        if (data) {
           // The quota endpoint returns { plan, limits: { daily: {...}, monthly: { voice } }, usage,
           // remaining, resetAt, quotas: { llm, image, voice } }; map it onto
           // the client QuotaStatus shape so the usage card shows numbers
@@ -218,9 +254,14 @@ export function useAccountBilling(
         throw new Error(error.error || 'Failed to create checkout session');
       }
 
-      const { url } = await response.json();
+      const { id, url } = await response.json();
       if (url) {
         analytics.track('checkout_redirected', { priceId: ACCOUNT_UPGRADE_PRICE.priceId });
+        try {
+          localStorage.setItem(CHECKOUT_STARTED_KEY, String(id));
+        } catch {
+          // No storage: the return is counted each time that the page loads.
+        }
         window.location.href = url;
       }
     } catch (error) {

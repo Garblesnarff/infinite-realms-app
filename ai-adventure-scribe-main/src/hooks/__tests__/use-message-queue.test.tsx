@@ -504,7 +504,7 @@ describe('useMessageQueue', () => {
     await act(async () => {
       const p = result.current.messageMutation.mutateAsync({
         text: 'Queued',
-        sender: 'player',
+        sender: 'system',
         context: {
           location: 'Cave',
           combat_transition: 'start',
@@ -754,7 +754,7 @@ describe('useMessageQueue', () => {
 
       await act(async () => {
         const p = result.current.messageMutation
-          .mutateAsync({ text: 'Queued', sender: 'player' } as any)
+          .mutateAsync({ text: 'Queued', sender: 'system' } as any)
           .catch(() => undefined);
         await vi.runAllTimersAsync();
         await p;

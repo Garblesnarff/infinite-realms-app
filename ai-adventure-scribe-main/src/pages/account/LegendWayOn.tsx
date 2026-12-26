@@ -13,7 +13,7 @@ import { readLegendGoal } from '@/features/own-hero/legend-goal';
 export const LegendWayOn: React.FC = () => {
   const [goal] = React.useState(readLegendGoal);
   const { data: story, isPending } = useLastStory();
-  const { data: campaigns } = useCampaignsList();
+  const { data: campaigns, isPending: campaignsPending } = useCampaignsList();
   const there = campaigns?.some((campaign) => campaign.id === story?.campaign_id);
   const storyPath = story && there ? storyTarget(story) : null;
   const ways = [
@@ -21,7 +21,7 @@ export const LegendWayOn: React.FC = () => {
     ...(storyPath ? [{ path: storyPath, label: 'Continue your story' }] : []),
   ];
   if (ways.length === 0) {
-    if (isPending) return null;
+    if (isPending || (story && campaignsPending)) return null;
     ways.push({ path: '/explore', label: 'Choose an adventure' });
   }
   return (

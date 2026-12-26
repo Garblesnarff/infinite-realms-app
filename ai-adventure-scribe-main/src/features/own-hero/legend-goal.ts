@@ -27,6 +27,14 @@ export function readLegendGoal(): { path: string; label: string } | null {
   if (!path) return null;
   if (path.startsWith('/explore/')) return { path, label: 'Play with your own hero' };
   if (path.startsWith('/app/characters/create')) return { path, label: 'Make your hero' };
-  if (/^\/app\/game\//.test(path)) return { path, label: 'Go back to the adventure' };
+  if (/^\/app\/game\//.test(path)) {
+    // `new=true` starts a new story each time. This way back opens the one that is there.
+    const url = new URL(path, window.location.origin);
+    url.searchParams.delete('new');
+    return {
+      path: `${url.pathname}${url.search}${url.hash}`,
+      label: 'Go back to the adventure',
+    };
+  }
   return { path, label: 'Go back to where you were' };
 }

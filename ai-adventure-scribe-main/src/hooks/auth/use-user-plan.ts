@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 
 import type { UserPlan } from '../../../shared/plan-features';
 
-import { fetchWithAuth } from '@/infrastructure/api/rest-client';
+import { readQuota } from '@/hooks/read-quota';
 import logger from '@/lib/logger';
 import { getAccessToken } from '@/services/auth/TokenService';
 import { isOffline } from '@/utils/network';
@@ -94,15 +94,11 @@ export function useUserPlan({ user, loading }: UseUserPlanProps): {
       return;
     }
     try {
-      const response = await fetchWithAuth('/v1/llm/quota', {
-        headers: { 'Content-Type': 'application/json' },
-      });
-
-      if (!response.ok) {
+      const data = await readQuota();
+      if (!data) {
         throw new Error('Failed to fetch user plan');
       }
 
-      const data = await response.json();
       if (userIdRef.current !== requestedFor) return;
       clearPendingRetry();
       retryAttemptRef.current = 0;
