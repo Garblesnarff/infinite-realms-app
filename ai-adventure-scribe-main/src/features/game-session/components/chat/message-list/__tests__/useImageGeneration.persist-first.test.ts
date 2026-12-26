@@ -61,7 +61,10 @@ describe('generated scene art is written server-side before it shows (#1371)', (
     expect(generateSceneImage).toHaveBeenCalledTimes(1);
     expect(appendMessageImage).toHaveBeenCalledTimes(1);
     expect(result.current.imageByMessage['dm-1']).toBeUndefined();
-    expect(result.current.genErrorByMessage['dm-1']).toBe('Failed to save generated image');
+    expect(result.current.genErrorByMessage['dm-1']).toEqual({
+      text: 'The picture came, but it could not be saved. It counts as one of your pictures today.',
+      canRetry: true,
+    });
     // A failed persist burns neither a cap charge nor a stuck spinner: the
     // user can Retry without the session reading as out of images.
     expect(getImageGenerationCap(SESSION)).toBe(0);
@@ -71,7 +74,10 @@ describe('generated scene art is written server-side before it shows (#1371)', (
   it('shows the image only after the server persist resolves', async () => {
     let resolveAppend!: () => void;
     appendMessageImage.mockImplementation(
-      () => new Promise<undefined>((resolve) => { resolveAppend = () => resolve(undefined); }),
+      () =>
+        new Promise<undefined>((resolve) => {
+          resolveAppend = () => resolve(undefined);
+        }),
     );
     const { result } = setup();
 
@@ -110,8 +116,9 @@ describe('generated scene art is written server-side before it shows (#1371)', (
     expect(generateSceneImage).not.toHaveBeenCalled();
     expect(appendMessageImage).not.toHaveBeenCalled();
     expect(result.current.imageByMessage).toEqual({});
-    expect(result.current.genErrorByMessage['2026-11-03T00:00:00.000Z']).toBe(
-      'This message is not saved yet.',
-    );
+    expect(result.current.genErrorByMessage['2026-11-03T00:00:00.000Z']).toEqual({
+      text: 'This message is not saved yet.',
+      canRetry: true,
+    });
   });
 });
