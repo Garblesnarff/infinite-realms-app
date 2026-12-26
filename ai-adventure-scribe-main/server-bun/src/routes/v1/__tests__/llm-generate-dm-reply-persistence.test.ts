@@ -15,6 +15,10 @@ let loggedErrors: Record<string, unknown>[] = [];
 let usageCalls: Record<string, unknown>[] = [];
 let addMessageCalls: Array<{ data: Record<string, unknown>; userId: string }> = [];
 
+// The caller owns the session here; session-owner.real-db.test.ts has the owner check itself.
+mock.module('../../../services/session/session-owner.js', () => ({
+  ownsSession: async () => true,
+}));
 mock.module('../../../lib/auth.js', () => ({
   authenticateRequest: async () => ({
     user: { userId: 'stranger-user', email: 'stranger@example.test', plan: 'free' },

@@ -719,6 +719,30 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         openingScene,
         stream,
       } = body || {};
+      // The session of the turn is the caller's, whichever field names it. This runs before any
+      // other read, count or provider call, and before a stream opens. Loaded lazily, as below.
+      const [turnSessionId, otherSessionId] = new Set(
+        [sessionId, combatEntry?.sessionId].filter((id): id is string => Boolean(id)),
+      );
+      if (otherSessionId) {
+        set.status = 400;
+        return { error: 'sessionId and combatEntry.sessionId must be the same session' };
+      }
+      if (turnSessionId) {
+        let owned: boolean;
+        try {
+          const { ownsSession } = await import('../../services/session/session-owner.js');
+          owned = await ownsSession(turnSessionId, user.userId);
+        } catch (err) {
+          logger.error({ msg: 'LLM_GENERATE_SESSION_LOOKUP_ERROR', error: err });
+          set.status = 503;
+          return { error: 'Session lookup unavailable' };
+        }
+        if (!owned) {
+          set.status = 404;
+          return { error: 'Session not found' };
+        }
+      }
       // #1477: the prompt and history can be rewritten to the server's check verdict below.
       let { prompt, history } = body || {};
       // #782 item 3: the DM reply schema is built server-side from the canonical

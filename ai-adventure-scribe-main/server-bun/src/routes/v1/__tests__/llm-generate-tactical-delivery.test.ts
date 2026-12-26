@@ -18,6 +18,10 @@ import { Elysia } from 'elysia';
 
 const confirmCalls: Array<{ sessionId: string; token: string }> = [];
 
+// The caller owns the session here; session-owner.real-db.test.ts has the owner check itself.
+mock.module('../../../services/session/session-owner.js', () => ({
+  ownsSession: async () => true,
+}));
 mock.module('../../../lib/auth.js', () => ({
   authenticateRequest: async () => ({
     user: { userId: 'smoke-user', email: 'smoke@example.test', plan: 'free' },
@@ -137,9 +141,7 @@ const settle = async (): Promise<void> => {
 describe('#849 tactical delivery token on POST /v1/llm/generate', () => {
   it('accepts the body the client sends and confirms the delivery it carries', async () => {
     confirmCalls.length = 0;
-    const response = await postGenerate(
-      dmTurnBody({ tacticalDeliveryToken: DELIVERY_TOKEN }),
-    );
+    const response = await postGenerate(dmTurnBody({ tacticalDeliveryToken: DELIVERY_TOKEN }));
 
     expect(response.status).toBe(200);
     await settle();
@@ -160,9 +162,7 @@ describe('#849 tactical delivery token on POST /v1/llm/generate', () => {
     // turn that never reached the model keeps its facts for the next attempt.
     providerResult = { error: 'model overloaded' };
     confirmCalls.length = 0;
-    const response = await postGenerate(
-      dmTurnBody({ tacticalDeliveryToken: DELIVERY_TOKEN }),
-    );
+    const response = await postGenerate(dmTurnBody({ tacticalDeliveryToken: DELIVERY_TOKEN }));
 
     expect(response.status).toBe(200);
     const body = (await response.json()) as Record<string, unknown>;

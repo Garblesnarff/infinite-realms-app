@@ -33,6 +33,10 @@ const testLogger = {
   error: () => {},
   child: () => testLogger,
 };
+// The caller owns the session here; session-owner.real-db.test.ts has the owner check itself.
+mock.module('../../../services/session/session-owner.js', () => ({
+  ownsSession: async () => true,
+}));
 mock.module('../../../lib/auth.js', () => ({
   authenticateRequest: async () => ({
     user: { userId: 'smoke-user', email: 'smoke@example.test', plan: 'free' },
