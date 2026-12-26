@@ -354,6 +354,15 @@ export const DiceRollEmbed: React.FC<DiceRollEmbedProps> = ({
                   </span>
                   {getCriticalityBadge(result)}
                   {getAdvantageIndicator(result)}
+                  {result.lucky && (
+                    <Badge
+                      variant="default"
+                      className="text-xs bg-green-600"
+                      aria-label={LUCKY_WORDS}
+                    >
+                      Lucky
+                    </Badge>
+                  )}
                 </div>
 
                 <div

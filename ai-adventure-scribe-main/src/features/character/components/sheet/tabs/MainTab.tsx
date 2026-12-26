@@ -2,6 +2,7 @@ import { Shield, Zap, Clock } from 'lucide-react';
 import React, { useId } from 'react';
 
 import CombatVitals from './components/CombatVitals';
+import { racialTraitsOf } from '../../../../../../shared/racial-traits';
 
 import type { Character, CharacterSheetUpdateFn } from '@/types/character';
 
@@ -68,6 +69,7 @@ const MainTab: React.FC<MainTabProps> = React.memo(({ character, onUpdate, onCha
   const armorClass = getCharacterSheetArmorClass(character);
   const initiativeModifier = stats?.initiative ?? 0;
   const passivePerception = stats?.passivePerception ?? 10;
+  const { lucky } = racialTraitsOf(character.race?.name, character.subrace?.name);
 
   // #214 + #264: rests live on the Main tab vitals too, through the shared
   // SheetRestControls (restApi + applyRestResultToCharacter + persist), the same
@@ -126,6 +128,7 @@ const MainTab: React.FC<MainTabProps> = React.memo(({ character, onUpdate, onCha
                   modifier prop — DiceRoller renders label and modifier side
                   by side, so passing both showed "+2 +2". */}
               <DiceRoller
+                lucky={lucky}
                 dice={`1d20${initiativeModifier >= 0 ? '+' : ''}${initiativeModifier}`}
                 label={`${initiativeModifier >= 0 ? '+' : ''}${initiativeModifier}`}
                 className="justify-center [&_button]:h-11 [&_button]:min-w-11 [&_button]:border-0 [&_button]:bg-transparent [&_button]:px-2 [&_button]:text-2xl [&_button]:font-bold [&_button]:shadow-none"
@@ -159,36 +162,42 @@ const MainTab: React.FC<MainTabProps> = React.memo(({ character, onUpdate, onCha
             <h4 className="text-sm font-medium">Quick Rolls</h4>
             <div className="flex flex-wrap gap-2">
               <DiceRoller
+                lucky={lucky}
                 dice="1d20"
                 className="[&_button]:h-11 [&_button]:min-w-11"
                 modifier={character.abilityScores?.strength.modifier ?? 0}
                 label="STR"
               />
               <DiceRoller
+                lucky={lucky}
                 dice="1d20"
                 className="[&_button]:h-11 [&_button]:min-w-11"
                 modifier={character.abilityScores?.dexterity.modifier ?? 0}
                 label="DEX"
               />
               <DiceRoller
+                lucky={lucky}
                 dice="1d20"
                 className="[&_button]:h-11 [&_button]:min-w-11"
                 modifier={character.abilityScores?.constitution.modifier ?? 0}
                 label="CON"
               />
               <DiceRoller
+                lucky={lucky}
                 dice="1d20"
                 className="[&_button]:h-11 [&_button]:min-w-11"
                 modifier={character.abilityScores?.intelligence.modifier ?? 0}
                 label="INT"
               />
               <DiceRoller
+                lucky={lucky}
                 dice="1d20"
                 className="[&_button]:h-11 [&_button]:min-w-11"
                 modifier={character.abilityScores?.wisdom.modifier ?? 0}
                 label="WIS"
               />
               <DiceRoller
+                lucky={lucky}
                 dice="1d20"
                 className="[&_button]:h-11 [&_button]:min-w-11"
                 modifier={character.abilityScores?.charisma.modifier ?? 0}
