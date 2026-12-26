@@ -5,6 +5,8 @@ import logger from '@/lib/logger';
 export interface WorkOSSession {
   access_token: string;
   refresh_token?: string;
+  /** When the person signed in (#2372). A refresh keeps it, so it says which of two sessions is newer. */
+  signed_in_at?: number;
 }
 
 export interface AccessTokenPair {
@@ -14,6 +16,8 @@ export interface AccessTokenPair {
 
 export const SESSION_STORAGE_KEY = 'aas_workos_cached_session';
 export const SESSION_ENDED_STORAGE_KEY = 'aas_workos_session_ended';
+/** `signed_in_at` of the session that a tab removed last, 0 when that session had none (#2372). */
+const SESSION_REMOVED_STORAGE_KEY = 'aas_workos_session_removed';
 export const SESSION_ENDED_EVENT = 'workos-session-ended';
 /** The page is about to leave for a sign-in, or to load again for another person: keep what is typed (#2313). */
 export const SIGN_IN_AGAIN_EVENT = 'workos-sign-in-again';
@@ -48,6 +52,8 @@ export const clearPendingLateWorkForTests = (): void => {
 };
 let sessionEnded = false;
 let headlessSession: WorkOSSession | null = null;
+/** #2372: the session that this tab stored or took over last, to put it back in `restoreNewerSignIn`. */
+let ownSession: WorkOSSession | null = null;
 
 export class TokenRefreshError extends Error {
   readonly status: number;
@@ -307,8 +313,19 @@ export const clearSessionEnded = (): void => {
   }
 };
 
-export const markSessionEnded = (error: unknown): void => {
-  if (isSessionEnded()) return;
+/**
+ * #2372: true when the browser holds another pair than this one: a new sign-in, or a refresh in
+ * another tab. What the server says about the old pair must not touch it.
+ */
+export const isPairReplaced = (accessToken: string | undefined): boolean => {
+  if (accessToken === undefined) return false;
+  const stored = loadCachedSession();
+  return stored !== null && stored.access_token !== accessToken;
+};
+
+/** `accessToken` is the token that the server refused. Without it the stored session ends. */
+export const markSessionEnded = (error: unknown, accessToken?: string): void => {
+  if (restoreNewerSignIn() || isSessionEnded() || isPairReplaced(accessToken)) return;
 
   sessionEnded = true;
   // #1113: a signed-out tab must not grant a grace retry on a later 401.
@@ -784,7 +801,7 @@ export const refreshAccessToken = (
           throw error;
         }
         if (error instanceof TokenRefreshError && isTerminalRefreshFailure(error)) {
-          markSessionEnded(error);
+          markSessionEnded(error, currentAccessToken);
           return null;
         }
         logger.error('Token refresh coordination failed:', { error });
@@ -832,6 +849,7 @@ export const loadCachedSession = (): WorkOSSession | null => {
       return {
         access_token: accessToken,
         refresh_token: shared.refresh_token,
+        ...(shared.signed_in_at ? { signed_in_at: shared.signed_in_at } : {}),
       };
     }
     return {
@@ -955,10 +973,14 @@ export const persistSession = (session: WorkOSSession | null): void => {
     const refreshToken =
       session.refresh_token ??
       (stored && stored.access_token === session.access_token ? stored.refresh_token : undefined);
+    const signedInAt = session.signed_in_at ?? stored?.signed_in_at;
     const merged: WorkOSSession = {
       access_token: session.access_token,
       ...(refreshToken ? { refresh_token: refreshToken } : {}),
+      ...(signedInAt ? { signed_in_at: signedInAt } : {}),
     };
+    ownSession = merged;
+    window.localStorage.removeItem(SESSION_REMOVED_STORAGE_KEY);
     window.localStorage.setItem('workos_access_token', merged.access_token);
     if (merged.refresh_token) {
       // Keep refresh token scoped to browser session to reduce persistence risk.
@@ -970,9 +992,37 @@ export const persistSession = (session: WorkOSSession | null): void => {
     }
     window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(merged));
   } else {
+    ownSession = null;
+    const removed = readSharedSession();
+    if (removed) {
+      window.localStorage.setItem(SESSION_REMOVED_STORAGE_KEY, String(removed.signed_in_at ?? 0));
+    }
     window.localStorage.removeItem('workos_access_token');
     window.localStorage.removeItem('workos_refresh_token');
     window.sessionStorage.removeItem('workos_refresh_token');
     window.localStorage.removeItem(SESSION_STORAGE_KEY);
   }
+};
+
+/** Stores the pair of a new sign-in. It is newer than every session that is stored now (#2372). */
+export const persistNewSignIn = (session: WorkOSSession): void => {
+  const storedAt = loadCachedSession()?.signed_in_at ?? 0;
+  persistSession({ ...session, signed_in_at: Math.max(Date.now(), storedAt + 1) });
+};
+
+/**
+ * #2372: a tab sees what another tab stores only some milliseconds later. In that time an old tab can
+ * store its refreshed pair, or remove its session, over a new sign-in that it does not know yet. The
+ * tab that holds the newer sign-in calls this on each storage event and puts it back.
+ */
+export const restoreNewerSignIn = (): boolean => {
+  if (!ownSession?.signed_in_at) return false;
+  const stored = readSharedSession();
+  const removedAt = window.localStorage.getItem(SESSION_REMOVED_STORAGE_KEY);
+  if (!stored && removedAt === null) return false;
+  if ((stored ? (stored.signed_in_at ?? 0) : Number(removedAt)) >= ownSession.signed_in_at) {
+    return false;
+  }
+  persistSession(ownSession);
+  return true;
 };

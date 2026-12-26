@@ -10,8 +10,8 @@ import {
 } from '../../../../../shared/test-fixtures/password-login-wire-body';
 import TesterLoginPage from '../TesterLoginPage';
 
-const { persistSession, toastSuccess } = vi.hoisted(() => ({
-  persistSession: vi.fn(),
+const { persistNewSignIn, toastSuccess } = vi.hoisted(() => ({
+  persistNewSignIn: vi.fn(),
   toastSuccess: vi.fn(),
 }));
 
@@ -25,7 +25,7 @@ vi.mock('@/lib/logger', () => ({
 
 vi.mock('@/services/auth/TokenService', async (importOriginal) =>
   (await import('@/test/token-service-mock')).createTokenServiceMock(importOriginal, {
-    persistSession,
+    persistNewSignIn,
   }),
 );
 
@@ -97,7 +97,7 @@ describe('TesterLoginPage', () => {
           },
         );
       });
-      expect(persistSession).toHaveBeenCalledWith({
+      expect(persistNewSignIn).toHaveBeenCalledWith({
         access_token: PASSWORD_LOGIN_200_BODY.accessToken,
         refresh_token: PASSWORD_LOGIN_200_BODY.refreshToken,
       });
@@ -133,7 +133,7 @@ describe('TesterLoginPage', () => {
       await fillAndSubmit();
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(persistSession).toHaveBeenCalled();
+    expect(persistNewSignIn).toHaveBeenCalled();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5_000);
@@ -152,7 +152,7 @@ describe('TesterLoginPage', () => {
     await fillAndSubmit();
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Tester sign-in is not enabled');
-    expect(persistSession).not.toHaveBeenCalled();
+    expect(persistNewSignIn).not.toHaveBeenCalled();
     expect(screen.getByTestId('location')).toHaveTextContent('/auth/tester');
   });
 
@@ -169,7 +169,7 @@ describe('TesterLoginPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Sign-in failed. Check your email and password and try again.',
     );
-    expect(persistSession).not.toHaveBeenCalled();
+    expect(persistNewSignIn).not.toHaveBeenCalled();
     expect(screen.getByTestId('location')).toHaveTextContent('/auth/tester');
   });
 
@@ -186,7 +186,7 @@ describe('TesterLoginPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Sign-in failed. Check your email and password and try again.',
     );
-    expect(persistSession).not.toHaveBeenCalled();
+    expect(persistNewSignIn).not.toHaveBeenCalled();
     expect(screen.getByTestId('location')).toHaveTextContent('/auth/tester');
   });
 
@@ -199,7 +199,7 @@ describe('TesterLoginPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Sign-in failed. Check your email and password and try again.',
     );
-    expect(persistSession).not.toHaveBeenCalled();
+    expect(persistNewSignIn).not.toHaveBeenCalled();
     expect(screen.getByTestId('location')).toHaveTextContent('/auth/tester');
   });
 

@@ -3,9 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import CallbackPage from '../CallbackPage';
 
-const { navigate, persistSession, toastSuccess } = vi.hoisted(() => ({
+const { navigate, persistNewSignIn, toastSuccess } = vi.hoisted(() => ({
   navigate: vi.fn(),
-  persistSession: vi.fn(),
+  persistNewSignIn: vi.fn(),
   toastSuccess: vi.fn(),
 }));
 
@@ -23,7 +23,7 @@ vi.mock('@/lib/logger', () => ({
 
 vi.mock('@/services/auth/TokenService', async (importOriginal) =>
   (await import('@/test/token-service-mock')).createTokenServiceMock(importOriginal, {
-    persistSession,
+    persistNewSignIn,
   }),
 );
 
@@ -53,7 +53,7 @@ describe('CallbackPage', () => {
         signal: expect.any(AbortSignal), // 15 s exchange ceiling (#565)
       });
     });
-    expect(persistSession).toHaveBeenCalledWith({
+    expect(persistNewSignIn).toHaveBeenCalledWith({
       access_token: expect.any(String),
       refresh_token: expect.any(String),
     });
@@ -71,7 +71,7 @@ describe('CallbackPage', () => {
     });
 
     render(<CallbackPage />);
-    await waitFor(() => expect(persistSession).toHaveBeenCalled());
+    await waitFor(() => expect(persistNewSignIn).toHaveBeenCalled());
 
     window.dispatchEvent(
       new CustomEvent('auth-ready', { detail: { user: { email: 'player@example.com' } } }),
@@ -92,7 +92,7 @@ describe('CallbackPage', () => {
     });
 
     render(<CallbackPage />);
-    await waitFor(() => expect(persistSession).toHaveBeenCalled());
+    await waitFor(() => expect(persistNewSignIn).toHaveBeenCalled());
     window.dispatchEvent(new CustomEvent('auth-ready'));
 
     // #1122: the return carries `authReturn`, the only signal that resumes a pending hero.
@@ -115,7 +115,7 @@ describe('CallbackPage', () => {
     });
 
     render(<CallbackPage />);
-    await waitFor(() => expect(persistSession).toHaveBeenCalled());
+    await waitFor(() => expect(persistNewSignIn).toHaveBeenCalled());
     window.dispatchEvent(new CustomEvent('auth-ready'));
 
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/app'));
@@ -130,9 +130,9 @@ describe('CallbackPage', () => {
 
     render(<CallbackPage />);
 
-    await waitFor(() => expect(persistSession).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(persistNewSignIn).toHaveBeenCalledTimes(1));
     expect(global.fetch).not.toHaveBeenCalled();
-    expect(persistSession).toHaveBeenCalledWith({
+    expect(persistNewSignIn).toHaveBeenCalledWith({
       access_token: expect.any(String),
       refresh_token: expect.any(String),
     });
@@ -218,7 +218,7 @@ describe('CallbackPage', () => {
 
       await waitFor(() => expect(navigate).toHaveBeenCalled());
       expect(navigate.mock.calls).toEqual([[`/auth/sign-in?${q}`, { replace: true }]]);
-      expect(persistSession).not.toHaveBeenCalled();
+      expect(persistNewSignIn).not.toHaveBeenCalled();
     },
   );
 
