@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file. See [Conventional Commits](https://www.conventionalcommits.org/) for commit guidelines.
 
+## [0.71.1](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.71.0...v0.71.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **combat:** a hero at 0 hit points is seated as dying, stable, or not at all ([#2359](https://github.com/Garblesnarff/infinite-realms-app/issues/2359)) ([c1f9cd7](https://github.com/Garblesnarff/infinite-realms-app/commit/c1f9cd7306ac79a6d8f7ac0b4786b0fda8feb35e))
+* **phone:** Continue stays in view, and six screens fit a phone ([#2337](https://github.com/Garblesnarff/infinite-realms-app/issues/2337)) ([f02b81f](https://github.com/Garblesnarff/infinite-realms-app/commit/f02b81f55abbc2816ef9b3ff6fa72c3fb4c246b2))
+* **play:** a refused attack says why, and a report names its game ([#2354](https://github.com/Garblesnarff/infinite-realms-app/issues/2354)) ([e1368f0](https://github.com/Garblesnarff/infinite-realms-app/commit/e1368f02b1dbf5a6c3bb2f50e7864d9888b4280b))
+* **play:** Retry saves the player's words once, and four faults after payment ([#2344](https://github.com/Garblesnarff/infinite-realms-app/issues/2344)) ([3fc8887](https://github.com/Garblesnarff/infinite-realms-app/commit/3fc8887f4acaf137971df68682313cd95a97ed04))
+* **play:** true words after a death, on a d100 roll and for a refused fight ([#2354](https://github.com/Garblesnarff/infinite-realms-app/issues/2354) [#2107](https://github.com/Garblesnarff/infinite-realms-app/issues/2107)) ([3b212c7](https://github.com/Garblesnarff/infinite-realms-app/commit/3b212c7d79998532c8e3e2779adb8b8f9d1b3a1c))
+* **server:** a slow turn is not cut after 30 seconds ([#2354](https://github.com/Garblesnarff/infinite-realms-app/issues/2354)) ([9a57c85](https://github.com/Garblesnarff/infinite-realms-app/commit/9a57c85244c6cda7cd020e273efecc84c4628715))
+* **session:** a later session that cannot start says why, and Try again starts it ([#2320](https://github.com/Garblesnarff/infinite-realms-app/issues/2320)) ([c8110dc](https://github.com/Garblesnarff/infinite-realms-app/commit/c8110dc6abf42138f41c0cf023802e70e03e9651))
+
+
+### Performance
+
+* **images:** small places load small pictures ([#2357](https://github.com/Garblesnarff/infinite-realms-app/issues/2357)) ([ae494d1](https://github.com/Garblesnarff/infinite-realms-app/commit/ae494d1279f3fe785824c79895e8331f492147ba))
+* **play:** game code comes while the adventure page is read, 3D dice with the first roll ([#2357](https://github.com/Garblesnarff/infinite-realms-app/issues/2357)) ([931d29e](https://github.com/Garblesnarff/infinite-realms-app/commit/931d29e7528c883f17e0a865f86e3748dba47b0c))
+
 ## [0.71.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.70.0...v0.71.0) (2026-12-26)
 
 
