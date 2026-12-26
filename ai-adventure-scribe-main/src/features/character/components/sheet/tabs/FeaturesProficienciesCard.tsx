@@ -1,5 +1,7 @@
 import React from 'react';
 
+import { racialWeaponTraining } from '../../../../../../shared/weapon-proficiency';
+
 import type { Character } from '@/types/character';
 
 import { Badge } from '@/components/ui/badge';
@@ -28,6 +30,7 @@ function uniqueNames(items: string[]): string[] {
  * Proficiencies card rendering the character's actual proficiencies (#214).
  * Armor and weapons come from the character's class, plus any armor the
  * chosen subclass grants (e.g. a Life Domain cleric's heavy armor);
+ * weapons include the training of a race (an elf's bows, a dwarf's axes);
  * languages from the stored character record; tools from the class and
  * the stored record, each name once. Empty sections render "None",
  * never placeholders.
@@ -39,7 +42,12 @@ export const FeaturesProficienciesCard: React.FC<FeaturesProficienciesCardProps>
     ...(character.class?.armorProficiencies ?? []),
     ...getSubclassArmorProficiencies(character),
   ]);
-  const weapons = uniqueNames(character.class?.weaponProficiencies ?? []);
+  const training = racialWeaponTraining(character.race?.name, character.subrace?.name);
+  const weapons = uniqueNames([
+    ...(character.class?.weaponProficiencies ?? []),
+    ...(character.subrace?.weaponProficiencies ?? []),
+    ...training,
+  ]);
   const languages = uniqueNames(character.languages ?? []);
   // Class tools and background tools often both say "Thieves' Tools" with a
   // different apostrophe or capital. One badge is enough.

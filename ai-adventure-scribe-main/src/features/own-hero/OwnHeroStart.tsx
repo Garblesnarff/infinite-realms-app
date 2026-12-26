@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import React from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
+import { HeroBrings } from './HeroBrings';
 import { levelAdvice } from './level-advice';
 import { newHeroHref, ownHeroHref } from './own-hero-links';
 import { isAnotherAdventure } from '../../../shared/hero-adventure-rule';
@@ -40,6 +41,7 @@ interface Hero {
   class: string | null;
   level: number;
   campaign_id: string | null;
+  gold_pieces?: number | null;
   /** The premade that this hero is a copy of. */
   starter_template_id: string | null;
   character_stats?: Array<{ vital_state?: string | null }>;
@@ -223,6 +225,14 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
                 {[raceLabel(chosen.race, chosen.subrace), chosen.class].filter(Boolean).join(' ')} ·
                 Level {chosen.level}
               </p>
+              {decision.kind === 'create' && (
+                <HeroBrings
+                  key={chosen.id}
+                  hero={chosen}
+                  startsRested={played.length === 0 && (sessions !== undefined || !campaignId)}
+                  levelRange={advice ? null : starter.levelRange}
+                />
+              )}
               {advice && <p className="mt-2 font-semibold">{advice}</p>}
               {failed && (
                 <p role="alert" className="mt-2">

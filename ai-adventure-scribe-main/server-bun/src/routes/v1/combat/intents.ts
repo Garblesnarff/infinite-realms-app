@@ -12,6 +12,7 @@ import {
 import { authenticateRequest } from '../../../lib/auth.js';
 import { AppError, BusinessLogicError } from '../../../lib/errors.js';
 import { logger } from '../../../lib/logger.js';
+import { castMenuSlots } from '../../../services/combat/cast-menu-slots.js';
 import { CombatEncounterService } from '../../../services/combat/combat-encounter-service.js';
 import {
   clientRequestIdOf,
@@ -149,12 +150,17 @@ export const intentRoutes = new Elysia()
       }
       try {
         const legalActions = await getLegalCombatActions(params.encounterId, user.userId);
+        const actions: Array<{ type: string } & Record<string, unknown>> = legalActions.actions;
+        // #2373: the spells say how many slots are left, and a spell without a slot stays, greyed.
+        const noSlot = await castMenuSlots(legalActions.actorId, actions);
         // #2327: a spell that is not prepared today stands in the Cast menu, greyed, with the reason.
         // As for the other greyed rows: not when the Action, which Dodge needs too, is gone.
         if (legalActions.actions.some((action) => action.type === 'dodge')) {
-          const actions: Array<{ type: string }> = legalActions.actions;
           const endTurn = actions.findIndex((action) => action.type === 'end_turn');
-          const rows = await unpreparedCastRows(params.encounterId, legalActions.actorId);
+          const rows = [
+            ...noSlot,
+            ...(await unpreparedCastRows(params.encounterId, legalActions.actorId)),
+          ];
           actions.splice(endTurn < 0 ? actions.length : endTurn, 0, ...rows);
         }
         // #2569: one info line per legal-actions response with option-type counts.

@@ -22,6 +22,6 @@ export const FightMarkLine: React.FC<{ className?: string }> = ({ className = 't
       role="img"
       aria-label={MARK}
     />
-    Spells with this mark can be cast in a fight today. The others work in the story.
+    For now, only spells with this mark can be cast in a fight. The others work in the story.
   </p>
 );

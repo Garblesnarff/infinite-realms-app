@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 
+import { CAST_MENU_TWO_SLOTS_LEFT } from '../../../../../../shared/test-fixtures/cast-menu-slots-2373';
 import { ACTION_BAR_CAST_INTENT } from '../../../../../../shared/test-fixtures/combat-action-bar-intent';
 import {
   COMBAT_CHAT_PLACEHOLDER,
@@ -353,6 +354,42 @@ describe('CombatActionBarLive', () => {
     expect(onSendText).not.toHaveBeenCalled();
     expect(executeAuthoritativeCombatIntent).not.toHaveBeenCalled();
     expect(askPlayerForSpellCast).not.toHaveBeenCalled();
+  });
+
+  it('counts the slots that are left, and says why a spell without one is grey (#2373)', async () => {
+    combatHolder.current = {
+      state: { isInCombat: true, activeEncounter: buildEncounter('pc-1') },
+      refreshCombatState: vi.fn(),
+    };
+    pack.spellcasting = { ability: 'INT' };
+    pack.known = [{ id: 'magic-missile', name: 'Magic Missile', range: '120 feet' }];
+    const actions = [
+      ...CAST_MENU_TWO_SLOTS_LEFT,
+      {
+        type: 'spell',
+        label: 'Cast Magic Missile (2nd-level slot)',
+        spellId: 'magic-missile',
+        slotLevel: 2,
+        slotsLeft: 1,
+      },
+    ].map((action) => ('narrated' in action ? action : { ...action, targetIds: ['goblin-1'] }));
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({ actorId: 'pc-1', actions }),
+    } as Response);
+
+    render(<CombatActionBarLive {...defaultProps} />);
+    const cast = await screen.findByRole('button', { name: /^Cast/ });
+    await waitFor(() => expect(cast).not.toBeDisabled());
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(cast);
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Cast Fire Bolt → Goblin',
+      'Cast Magic Missile (2 slots left) → Goblin120 feet · action · 1st-level slot',
+      'Cast Magic Missile (2nd-level slot, 1 left) → Goblin120 feet · action · 2nd-level slot',
+      'FireballIt needs a slot of 3rd level or higher, and you have none left.',
+    ]);
+    expect(items[3]).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('a live server chip is not also greyed from the client spell table (#1171)', async () => {

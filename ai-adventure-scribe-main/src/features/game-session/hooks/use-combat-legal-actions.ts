@@ -118,6 +118,10 @@ export type LegalAction = {
    * `divine_smite` chip, the slot the Smite spends if the attack hits (#1362).
    */
   slotLevel?: number;
+  /** #2373: how many slots of `slotLevel` are left before this cast. */
+  slotsLeft?: number;
+  /** #2373: the server's label, for the chat, where the menu's `label` also counts the slots. */
+  chatLabel?: string;
   /** #1362: the Divine Smite dice for a `divine_smite` chip at its slot level (2d8 at 1st). */
   smiteDice?: number;
   /** #1233: a `flexible_casting` option: convert a slot, or create one. Engine display data. */
@@ -150,6 +154,16 @@ export type LegalAction = {
   /** #1635: display modifier for the check roll popup. */
   checkModifier?: number;
 };
+
+/** #2373: "Cast Bless (2 slots left)"; an upcast names its slot already: "(2nd-level slot, 1 left)". */
+export function withSlotsLeft(action: LegalAction): LegalAction {
+  if (action.type !== 'spell' || !action.slotsLeft) return action;
+  const upcast = / \(\w+-level slot\)/.exec(action.label)?.[0];
+  const label = upcast
+    ? action.label.replace(upcast, `${upcast.slice(0, -1)}, ${action.slotsLeft} left)`)
+    : `${action.label} (${action.slotsLeft} ${action.slotsLeft === 1 ? 'slot' : 'slots'} left)`;
+  return { ...action, label, chatLabel: action.label };
+}
 
 type EngineNotice = {
   text: string;
@@ -312,13 +326,15 @@ export function useCombatLegalActions(input: {
       // chip here would send the label as a typed action to a character who cannot act.
       setLegalState({
         actorId: payload.actorId,
-        actions: (payload.actions ?? []).filter(
-          (action) =>
-            action.type !== 'death_save' &&
-            action.type !== 'divine_smite' &&
-            // #2261: a fight has no disease, so this cure would take 5 points for nothing.
-            action.cure !== 'disease',
-        ),
+        actions: (payload.actions ?? [])
+          .filter(
+            (action) =>
+              action.type !== 'death_save' &&
+              action.type !== 'divine_smite' &&
+              // #2261: a fight has no disease, so this cure would take 5 points for nothing.
+              action.cure !== 'disease',
+          )
+          .map(withSlotsLeft),
       });
     } catch (loadError) {
       if (sequence !== refreshSequence.current) return;
@@ -938,7 +954,7 @@ export function useCombatLegalActions(input: {
           // targets, or narrate them without the engine at all.
           const spell = resolvePlayerCombatSpell(action.spellId, action.spellId);
           if (!spell) {
-            await input.onSendText(action.label);
+            await input.onSendText(action.chatLabel ?? action.label);
           } else {
             // #1185: the engine never guesses a slot level — a leveled spell with no
             // slotLevel is refused (missing_spell_slot_level, pinned by
@@ -1112,9 +1128,9 @@ export function useCombatLegalActions(input: {
             setError('That spell needs a target. Nothing was spent.');
             return;
           }
-          await input.onSendText(action.label);
+          await input.onSendText(action.chatLabel ?? action.label);
         } else {
-          await input.onSendText(action.label);
+          await input.onSendText(action.chatLabel ?? action.label);
         }
       } catch (failure) {
         if (failure instanceof SessionExpiredError) {

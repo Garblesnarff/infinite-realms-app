@@ -24,6 +24,7 @@ import type { StarterCharacterTemplate } from '@/hooks/use-starter-character-tem
 
 import { HeroFan } from '@/features/campaigns/table/HeroFan';
 import { useGameSession } from '@/hooks/use-game-session';
+import { issue1784Api } from '@/services/issue-1784-api';
 import { userDataApi } from '@/services/user-data-api';
 
 const { auth, starter } = vi.hoisted(() => ({
@@ -118,11 +119,14 @@ describe('an own hero on the page of a shipped adventure (#2326)', () => {
   const characters = vi.spyOn(userDataApi, 'listCharacters');
   const campaigns = vi.spyOn(userDataApi, 'listCampaigns');
   const sessions = vi.spyOn(userDataApi, 'listSessions');
+  const gear = vi.spyOn(issue1784Api, 'getCharacterEquipment');
   const createCampaign = vi.spyOn(userDataApi, 'createCampaign');
   const createCharacter = vi.spyOn(userDataApi, 'createCharacter');
 
   beforeEach(() => {
     auth.userPlan = 'pro';
+    starter.levelRange = '1';
+    gear.mockReset().mockResolvedValue([] as never);
     characters
       .mockReset()
       .mockResolvedValue([
@@ -183,6 +187,45 @@ describe('an own hero on the page of a shipped adventure (#2326)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Torven/ }));
     expect(await button('Play as Torven')).toBeVisible();
     expect(screen.queryByText(/is made for/)).toBeNull();
+  });
+
+  it('says what a hero brings to a new adventure, and that the start can be easy (#2373)', async () => {
+    gear.mockResolvedValue([{ item_name: 'Rope' }, { item_name: 'Watch' }] as never);
+    characters.mockResolvedValue([
+      hero('mara', 'Mara', { level: 5, gold_pieces: 340 }),
+      hero('torven', 'Torven'),
+    ] as never);
+    starter.levelRange = '1-8';
+    open('?hero=mara');
+    expect(
+      await screen.findByText(
+        'What comes with Mara: level 5, 2 items and 340 gold. Mara starts rested. ' +
+          'This adventure starts at level 1, so the first fights can be easy.',
+      ),
+    ).toBeVisible();
+    // A failed read of his things says nothing about them, and he can still start.
+    gear.mockRejectedValue(new Error('offline'));
+    fireEvent.click(screen.getByRole('button', { name: /^Torven/ }));
+    expect(
+      await screen.findByText('What comes with Torven: level 1. Torven starts rested.'),
+    ).toBeVisible();
+    expect(await button('Play as Torven')).toBeEnabled();
+  });
+
+  it('a level that does not fit is said once; a story that goes on says nothing of it (#2373)', async () => {
+    gear.mockResolvedValue([] as never);
+    open('?hero=mara');
+    expect(
+      await screen.findByText('What comes with Mara: level 5 and no items. Mara starts rested.'),
+    ).toBeVisible();
+    expect(screen.getAllByText(/easy/)).toHaveLength(1);
+    cleanup();
+
+    campaigns.mockResolvedValue([{ id: 'copy', name: 'The Mill Road' }] as never);
+    sessions.mockResolvedValue([session({})] as never);
+    open('?hero=torven');
+    expect(await button('Continue as Torven')).toBeVisible();
+    expect(screen.queryByText(/What comes with/)).toBeNull();
   });
 
   it.each([
