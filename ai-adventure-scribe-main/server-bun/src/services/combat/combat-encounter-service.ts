@@ -132,12 +132,11 @@ async function deadCharacterIds(inputs: CreateParticipantInput[]): Promise<Set<s
  * saves he already has. A stable one has the full tally of successes, which is how a stable
  * participant reads (`vitalStateOf`).
  */
-function downedSeatStatus(
-  stats: typeof characterStats.$inferSelect | null | undefined,
-): Pick<
-  typeof combatParticipantStatus.$inferInsert,
-  'isConscious' | 'deathSavesSuccesses' | 'deathSavesFailures'
-> {
+function downedSeatStatus(stats: typeof characterStats.$inferSelect | null | undefined): {
+  isConscious: boolean;
+  deathSavesSuccesses: number;
+  deathSavesFailures: number;
+} {
   if (stats?.vitalState === 'stabilized') {
     return {
       isConscious: false,
@@ -828,28 +827,26 @@ export class CombatEncounterService {
           participant.currentHp,
         ]),
       );
-      const statuses = await db
-        .insert(combatParticipantStatus)
-        .values(
-          insertedParticipants.map((participant) => {
-            const stats = characterRows.find(
-              (row) => row.character.id === participant.characterId,
-            )?.stats;
-            const currentHp =
-              currentHpByEntity.get(
-                participant.characterId ?? participant.npcId ?? participant.name,
-              ) ?? participant.maxHp;
-            return {
-              participantId: participant.id,
-              currentHp,
-              maxHp: participant.maxHp,
-              // Temporary hit points last until a long rest, so they come into the fight (#2261).
-              tempHp: stats?.temporaryHitPoints ?? 0,
-              ...(participant.characterId && currentHp <= 0 ? downedSeatStatus(stats) : {}),
-            };
-          }),
-        )
-        .returning();
+      const statuses = insertedParticipants.map((participant) => {
+        const stats = characterRows.find(
+          (row) => row.character.id === participant.characterId,
+        )?.stats;
+        const currentHp =
+          currentHpByEntity.get(participant.characterId ?? participant.npcId ?? participant.name) ??
+          participant.maxHp;
+        return {
+          participantId: participant.id,
+          currentHp,
+          maxHp: participant.maxHp,
+          // Temporary hit points last until a long rest, so they come into the fight (#2261).
+          tempHp: stats?.temporaryHitPoints ?? 0,
+          isConscious: true,
+          deathSavesSuccesses: 0,
+          deathSavesFailures: 0,
+          ...(participant.characterId && currentHp <= 0 ? downedSeatStatus(stats) : {}),
+        };
+      });
+      await db.insert(combatParticipantStatus).values(statuses);
       const statusById = new Map(statuses.map((status) => [status.participantId, status]));
       // Ensure participants are sorted by turnOrder to match getCombatState behavior
       participants = insertedParticipants
