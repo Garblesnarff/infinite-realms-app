@@ -2804,10 +2804,10 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
     !actor.actionUsed ||
     (actor.participantType === 'player' && !!(await attackBudgetPlan(encounterId, actor.id)).plan);
   // #1639: the light weapon that took this turn's Attack action, read before the gate so the
-  // off-hand chip is offered after the Action is spent. An off-hand swing can only follow a spent
-  // Action, so the read waits for that; without a live mark nothing below opens.
+  // off-hand chip is offered after the Action is spent, and also when an Action Surge gave the Action
+  // back (#2236). Without a live mark nothing below opens.
   const lightAttackWeaponId =
-    actor.actionUsed && actor.characterId && !actor.bonusActionUsed
+    actor.characterId && !actor.bonusActionUsed
       ? await readLightAttackMark(encounterId, actor.id)
       : null;
   // #1635: read the hidden mark at most once per request, shared by the Hide check chip below and
@@ -3027,7 +3027,8 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
     // exactly as for a typed check. Display-only checkModifier for the roll popup.
     // Chips are withheld where the engine would refuse for size or reach; the engine still
     // refuses a stale chip exactly as it refuses a typed check.
-    if (!actor.actionUsed && actor.participantType === 'player') {
+    // A grapple or a shove takes one attack, so it is offered while one is left (#2236).
+    if (canAttack && actor.participantType === 'player') {
       const checkProfile = {
         scores: profile.scores,
         level: profile.level,
@@ -3087,7 +3088,7 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
         });
       }
       // No Hide chip while already hidden: a hidden attacker gains nothing from re-hiding.
-      if (!(await isHidden())) {
+      if (!actor.actionUsed && !(await isHidden())) {
         actions.push({
           type: 'check',
           checkKind: 'hide',

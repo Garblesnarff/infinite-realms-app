@@ -898,6 +898,7 @@ export async function handleDmActionsAndTransitions(
     actorId: string;
     engineLine: string;
     dmFact: string;
+    turnStays: boolean;
   } | null = null;
   if (isInCombat && activeEncounter && playerInputOrigin === 'typed' && playerMessage?.trim()) {
     const checkRoster = activeEncounter.participants ?? [];
@@ -949,11 +950,18 @@ export async function handleDmActionsAndTransitions(
           // before the roll and can state a result the engine did not produce, and any action it
           // declared for the player would spend an action the check already used. Narration is
           // rebuilt from the engine line below.
+          const heroNow = activeEncounter?.participants?.find(
+            (participant: any) => participant.id === playerParticipant.id,
+          );
           resolvedCombatCheck = {
             actorId: playerParticipant.id,
             // The DM's copy of the line: the player's own line above keeps a DC the DM must not repeat.
             engineLine: resolved.dmEngineLine ?? resolved.engineLine,
             dmFact: resolved.dmFact ?? '',
+            // #2236: after any typed check, a hero with an attack left is not done. Nor is one whose
+            // action is free: an Action Surge gave it back, and the check took an attack that was
+            // left of the first action. The server sends no count of attacks for that state.
+            turnStays: heroNow?.actionTaken === false || (heroNow?.attackSwingsRemaining ?? 0) > 0,
           };
           result = { ...result, combat_actions: [], text: '' };
           responseText = '';

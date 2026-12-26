@@ -1,8 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { HERO_AFTER_SURGE_SHOVE_WIRE } from '../../../../shared/test-fixtures/hero-after-surge-shove';
 import { handleDmActionsAndTransitions } from '../dm-actions-handler';
 
+import { mapAuthoritativeCombat } from '@/contexts/combat/authoritative-combat-state';
 import { AIService } from '@/services/ai-service';
 import {
   CombatIntentRefusedError,
@@ -10,6 +12,7 @@ import {
   executeStructuredCombatActionWithBoundary,
 } from '@/services/combat/combat-action-executor';
 import { enforceCombatActionOnAttempt } from '@/services/combat/combat-zero-action-guard';
+import { actorMovementRemaining } from '@/services/combat/player-movement-remaining';
 import { requestPlayerCheckRoll } from '@/services/combat/player-roll-bridge';
 import { userDataApi } from '@/services/user-data-api';
 
@@ -45,6 +48,10 @@ vi.mock('@/services/combat/combat-zero-action-guard', async (importOriginal) => 
 vi.mock('@/services/combat/player-roll-bridge', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   requestPlayerCheckRoll: vi.fn(),
+}));
+vi.mock('@/services/combat/player-movement-remaining', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  actorMovementRemaining: vi.fn().mockResolvedValue(null),
 }));
 vi.mock('@/services/user-data-api', () => ({
   userDataApi: {
@@ -243,6 +250,103 @@ describe('a mid-combat check the engine resolved is the whole turn (#2420)', () 
     expect(endTurns).toHaveLength(1);
     // The server's drain handed the turn back, so the player is asked what they do.
     expect(outcome.responseText.trimEnd().endsWith(`${PLAYER.name}, what do you do?`)).toBe(true);
+  });
+
+  it.each(['shove the goblin', 'grapple the goblin'])(
+    '"%s" with an attack left (Extra Attack): the turn stays with the player (#2236)',
+    async (message) => {
+      const after = {
+        ...ENCOUNTER,
+        participants: [{ ...PLAYER, actionTaken: true, attackSwingsRemaining: 1 }, GOBLIN],
+      };
+      const outcome = await invoke(
+        message,
+        {},
+        { refreshCombatState: vi.fn().mockResolvedValue(after) },
+      );
+
+      expect(checkPosts()).toHaveLength(1);
+      expect(executeAuthoritativeCombatIntent).toHaveBeenCalledTimes(1);
+      expect(narrationPayload().authoritativeCheckResult.engineLine).toBe(SHOVE_LINE);
+      expect(outcome.responseText.trimEnd().endsWith(`${PLAYER.name}, what do you do?`)).toBe(true);
+    },
+  );
+
+  /** The encounter the client holds once the server answered with this state of the hero. */
+  const refreshedWith = (hero: Record<string, unknown>) => ({
+    refreshCombatState: vi.fn().mockResolvedValue(
+      mapAuthoritativeCombat({
+        encounter: {
+          id: 'encounter-1',
+          sessionId: 'session-1',
+          status: 'active',
+          currentRound: 2,
+          currentTurnOrder: 0,
+          startedAt: '2026-01-01T00:00:00.000Z',
+        },
+        participants: [PLAYER, GOBLIN].map((participant) => ({
+          initiative: 10,
+          initiativeModifier: 0,
+          armorClass: 12,
+          maxHp: 20,
+          speed: 30,
+          ...participant,
+          ...(participant === PLAYER ? hero : {}),
+        })),
+      }),
+    ),
+  });
+  const endTurns = () =>
+    vi
+      .mocked(executeAuthoritativeCombatIntent)
+      .mock.calls.filter(([, intent]) => (intent as { type: string }).type === 'end_turn');
+
+  it('an attack, Action Surge, "shove the goblin": the whole action is left, so the turn stays (#2236)', async () => {
+    const outcome = await invoke(
+      'shove the goblin',
+      {},
+      refreshedWith(HERO_AFTER_SURGE_SHOVE_WIRE),
+    );
+
+    expect(checkPosts()).toHaveLength(1);
+    expect(endTurns()).toEqual([]);
+    expect(outcome.responseText.trimEnd().endsWith(`${PLAYER.name}, what do you do?`)).toBe(true);
+  });
+
+  it('the action is spent and no attack is left: the shove still ends the turn', async () => {
+    await invoke('shove the goblin', {}, refreshedWith({ actionUsed: true }));
+
+    expect(endTurns()).toHaveLength(1);
+  });
+
+  it('the DM request when the turn stays after a shove (#2236)', async () => {
+    await invoke(
+      'shove the goblin',
+      {},
+      refreshedWith({ actionUsed: true, attackSwingsRemaining: 1 }),
+    );
+    expect(narrationPayload()).toEqual({
+      authoritativeCombatResults: [],
+      authoritativeCheckResult: { engineLine: SHOVE_LINE, fact: SHOVE_RESULT.dmFact },
+      authoritativeCheckResultNote: expect.any(String),
+      currentTurn: PLAYER.name,
+      turnHandoff: `End your response with: "${PLAYER.name}, what do you do?"`,
+    });
+  });
+
+  it('the DM request when the turn stays after a typed attack: the result, and no turn holder', async () => {
+    vi.mocked(actorMovementRemaining).mockResolvedValueOnce(30);
+    vi.mocked(executeStructuredCombatActionWithBoundary).mockResolvedValue({
+      boundary: null,
+      outcomes: [],
+      result: { hit: true, attackRoll: 17, damage: 5 },
+    } as never);
+    await invoke('I attack the goblin', { combat_actions: [ATTACK] });
+    expect(endTurns()).toEqual([]);
+    expect(Object.keys(narrationPayload())).toEqual([
+      'authoritativeCombatResults',
+      'authoritativeCombatResultsNote',
+    ]);
   });
 
   it('on a Hard campaign the DM is sent the line without the DC; the player keeps theirs', async () => {
