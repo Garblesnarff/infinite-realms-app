@@ -13,6 +13,7 @@ import { DiceRollActionButtons } from './DiceRollActionButtons';
 import { DiceRollManualEntrySection } from './DiceRollManualEntrySection';
 import { DiceRollModifierControls } from './DiceRollModifierControls';
 import { targetAcLabel } from '../../../shared/describe-attack-roll';
+import { racialTraitsOf } from '../../../shared/racial-traits';
 
 import type { RollRequest } from '@/types/roll-request';
 
@@ -101,6 +102,12 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
       toggleAdvantage,
       toggleDisadvantage,
     } = useDiceRollRequest({ request, onResult, onRollCommit });
+    // #2327: an attack, a check or a save of a Halfling. Damage has no luck.
+    const rollsLucky =
+      request.type !== 'damage' &&
+      request.type !== 'damage_taken' &&
+      isSingleD20Formula(request.formula) &&
+      racialTraitsOf(character?.race?.name, character?.subrace?.name).lucky;
     const { showTargetNumbers, setShowTargetNumbers } = useShowTargetNumbers();
     const hasInspiration = useOptionalCharacter()?.state.character?.inspiration === true;
     const { armed: inspirationArmed } = useInspirationArmed();
@@ -369,6 +376,7 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
                         showAnimation={true}
                         advantage={hasAdvantage && !hasDisadvantage}
                         disadvantage={hasDisadvantage && !hasAdvantage}
+                        lucky={rollsLucky}
                         isAttack={request.type === 'attack'}
                       />
                     </div>

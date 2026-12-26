@@ -16,6 +16,7 @@ import {
 } from './combat/combat-authorization.js';
 import { settleCheckConditionsForTurn } from './combat/combat-check-conditions.js';
 import { endRageIfIdle } from './combat/combat-turn-flags.js';
+import { heroRace } from './combat/hero-race.js';
 import { InitiativeMechanics, rollD20 } from './combat/initiative-mechanics.js';
 import { db } from '../../../db/client';
 import {
@@ -56,7 +57,8 @@ export class CombatInitiativeService {
     }
 
     // Roll initiative (d20 + modifier)
-    const roll = rollD20();
+    const lucky = !!input.characterId && (await heroRace(input.characterId)).lucky;
+    const roll = rollD20(false, false, lucky);
     const initiative = InitiativeMechanics.calculateInitiative(roll, input.initiativeModifier);
     const participantType = resolveParticipantType(input);
 
@@ -125,7 +127,8 @@ export class CombatInitiativeService {
     }
 
     // Initiative is authoritative: caller-provided values are legacy display hints only.
-    const diceRoll = rollD20();
+    const lucky = !!participant.characterId && (await heroRace(participant.characterId)).lucky;
+    const diceRoll = rollD20(false, false, lucky);
     const initiativeModifier = participant.initiativeModifier;
     const total = InitiativeMechanics.calculateInitiative(diceRoll, initiativeModifier);
 

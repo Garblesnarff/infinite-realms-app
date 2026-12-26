@@ -12,13 +12,11 @@ import { and, desc, eq } from 'drizzle-orm';
 
 import { db } from '../../../../db/client';
 import {
-  characters,
   combatEncounters,
   combatParticipants,
   combatParticipantStatus,
 } from '../../../../db/schema/index';
 import { describeDamageAtZeroHp, describeInstantDeath } from '../../../../shared/death-save-lines';
-import { racialTraitsOf } from '../../../../shared/racial-traits';
 import { CharacterVitalsService, type CharacterVitals } from '../character-vitals-service.js';
 import { CombatHPService } from '../combat-hp-service.js';
 import {
@@ -28,6 +26,7 @@ import {
   type ConcentrationCheckResult,
 } from './concentration-service.js';
 import { describeGoingDown } from './death-saves-service.js';
+import { heroRace } from './hero-race.js';
 import { instantDeathOutcome } from './hp-mechanics.js';
 import {
   showTargetNumbersForCharacter,
@@ -111,12 +110,7 @@ async function resistedByHero(
   amount: number,
   damageType: DamageType,
 ): Promise<number> {
-  const [hero] = await db
-    .select({ race: characters.race, subrace: characters.subrace })
-    .from(characters)
-    .where(eq(characters.id, characterId))
-    .limit(1);
-  const { immunities, resistances } = racialTraitsOf(hero?.race, hero?.subrace);
+  const { immunities, resistances } = await heroRace(characterId);
   if (immunities.some((defense) => defense.damageType === damageType)) return 0;
   return resistances.some((defense) => defense.damageType === damageType)
     ? Math.floor(amount / 2)
