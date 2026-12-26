@@ -230,7 +230,11 @@ export function TacticalMapCanvas({
       ctx.setLineDash([]);
     }
     const tokenLabels = fightTokenLabels(map.entities.map((entity) => entity.name ?? entity.id));
-    map.entities.forEach((entity, index) => {
+    // Bodies first, so a creature that stands on one is drawn over it (#2253).
+    const bodiesFirst = map.entities
+      .map((entity, index) => ({ entity, label: tokenLabels[index] }))
+      .sort((a, b) => Number(b.entity.isLiving === false) - Number(a.entity.isLiving === false));
+    bodiesFirst.forEach(({ entity, label }) => {
       const animated =
         animation && animation.entityId === entity.id ? animation.path[animation.step] : null;
       const pos = animated ?? entity;
@@ -271,7 +275,7 @@ export function TacticalMapCanvas({
       ctx.font = `bold ${Math.max(9, diameter * 0.28)}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(tokenLabels[index] ?? '', cx, cy);
+      ctx.fillText(label ?? '', cx, cy);
     });
     if (los) {
       const from = los.from,
