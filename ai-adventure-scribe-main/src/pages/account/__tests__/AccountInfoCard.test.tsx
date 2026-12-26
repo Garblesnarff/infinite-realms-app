@@ -32,4 +32,15 @@ describe('AccountInfoCard build line (#2293)', () => {
     expect(planRow?.textContent).not.toContain('Free');
     expect(screen.queryByText('Free Tier')).not.toBeInTheDocument();
   });
+
+  it('says how to have the account deleted, with ways to Contact and Privacy (#2354)', () => {
+    render(<AccountInfoCard email="t@example.test" userPlan="free" subscription={null} />);
+    expect(
+      screen.getByText(
+        /To delete your account, email us \(there is no self-serve delete button yet\)/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Contact' })).toHaveAttribute('href', '/contact');
+    expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy');
+  });
 });

@@ -3,6 +3,8 @@ import type { PendingSmiteChoice } from '@/types/combat';
 
 import { SessionExpiredError } from '@/infrastructure/api/rest-client';
 import logger from '@/lib/logger';
+import { attackRefusalText } from '@/services/combat/attack-refusal-text';
+import { CombatIntentRefusedError } from '@/services/combat/combat-action-executor';
 import { proposeAuthoritativeAttack } from '@/services/combat/combat-attack-proposal';
 import {
   requestPlayerAttackRoll,
@@ -72,6 +74,9 @@ export interface PlayerAttackDieParams {
  * fired while the prompt showed "Rolls for you in N s", so the game rolls for the player
  * (#566). The action-bar caller lets a timed-out attack commit with no player die (the engine
  * rolls); a dismissed or refused popup reports plain `autoRolled: true` and still stops there.
+ *
+ * `refusal` says why the engine refused the proposal, in words for the player (#2354). It is
+ * absent when nothing was refused or the reason is not one a player can use.
  */
 export async function askPlayerForAttackDie(params: PlayerAttackDieParams): Promise<{
   d20?: number;
@@ -81,6 +86,7 @@ export async function askPlayerForAttackDie(params: PlayerAttackDieParams): Prom
   movementOnly: boolean;
   timedOut?: boolean;
   smiteChoice?: PendingSmiteChoice;
+  refusal?: string;
 }> {
   const { encounterId, action, actorLabel } = params;
   const targetId = action.target_ids[0];
@@ -105,7 +111,8 @@ export async function askPlayerForAttackDie(params: PlayerAttackDieParams): Prom
     }
     if (proposal.legal === false) {
       logger.info(`[PlayerRoll] proposal illegal (${proposal.refusal}); engine resolves`);
-      return { autoRolled: true, movementOnly: false };
+      const refusal = attackRefusalText({ reason: proposal.refusal ?? undefined });
+      return { autoRolled: true, movementOnly: false, ...(refusal ? { refusal } : {}) };
     }
     const resolvedWeapon = proposal.weaponName ?? 'attack';
     const weaponName =
@@ -162,7 +169,11 @@ export async function askPlayerForAttackDie(params: PlayerAttackDieParams): Prom
     // A failed proposal must not cost the player their turn. The engine rolls it as it always
     // did, which is exactly the behaviour on `main`, so this path can never be a regression.
     logger.warn('[PlayerRoll] proposal failed; the engine rolls this attack', error);
-    return { autoRolled: true, movementOnly: false };
+    const refusal =
+      error instanceof CombatIntentRefusedError
+        ? attackRefusalText(error.details, error.message)
+        : undefined;
+    return { autoRolled: true, movementOnly: false, ...(refusal ? { refusal } : {}) };
   }
 }
 

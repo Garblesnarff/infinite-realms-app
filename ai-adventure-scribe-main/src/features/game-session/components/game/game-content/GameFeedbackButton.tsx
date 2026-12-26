@@ -1,20 +1,21 @@
 import React from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
 
 import { SendFeedbackButton } from '@/components/feedback/SendFeedbackButton';
 
-/**
- * Header "Send feedback" button for the game screen. Reads the campaign and session from the
- * URL (/app/game/:id?session=...), so GameMainContent passes it nothing.
- */
-export const GameFeedbackButton: React.FC = () => {
-  const { id } = useParams<{ id: string }>();
-  const [searchParams] = useSearchParams();
-  return (
-    <SendFeedbackButton
-      className="ir-hit shrink-0"
-      campaignSlug={id}
-      sessionId={searchParams.get('session') ?? undefined}
-    />
-  );
-};
+interface GameFeedbackButtonProps {
+  sessionId?: string | null;
+  /** The shipped adventure this game is a copy of; none for a player's own campaign. */
+  starterCampaignId?: string | null;
+}
+
+/** Table menu "Send feedback" button for the game screen: the report names the game it is about. */
+export const GameFeedbackButton: React.FC<GameFeedbackButtonProps> = ({
+  sessionId,
+  starterCampaignId,
+}) => (
+  <SendFeedbackButton
+    className="ir-hit shrink-0"
+    campaignSlug={starterCampaignId ?? undefined}
+    sessionId={sessionId ?? undefined}
+  />
+);

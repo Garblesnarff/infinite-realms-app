@@ -274,6 +274,8 @@ export interface CombatRefusalDetails {
   resource?: string;
   id?: string;
   reason?: string;
+  /** With `reason: 'no_ammunition'`: what is missing ("bolts"). */
+  ammunition?: string;
   /** The server's machine-readable code, e.g. COMBAT_INTENT_IN_FLIGHT for a 409. */
   code?: string;
   stage?: string;

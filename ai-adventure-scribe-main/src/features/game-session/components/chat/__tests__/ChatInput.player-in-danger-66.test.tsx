@@ -1,13 +1,17 @@
 /** #66: a message about the player's own life opens a card with real help in place of sending. */
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render as renderBare, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ReactElement } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ChatInput } from '../ChatInput';
 import { ComposerDraftProvider, useStageComposerDraft } from '../composer-draft';
 
 import { PENDING_INPUT_STORAGE_KEY, savePendingInput } from '@/services/auth/TokenService';
+
+// "Report this" beside Retry names the page it was pressed on (#2354).
+const render = (ui: ReactElement) => renderBare(ui, { wrapper: MemoryRouter });
 
 vi.mock('@/contexts/AuthContext', () => ({ useOptionalAuth: () => ({ user: { id: 'user-1' } }) }));
 

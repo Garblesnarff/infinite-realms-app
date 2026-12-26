@@ -7,6 +7,7 @@ import { isAboutThePlayersOwnLife } from '../../../../../shared/player-in-danger
 import { PLAYER_INPUT_MAX_CHARS } from '../../../../../shared/player-input-cap';
 import { ATTACK_WAIT_RESOLVING } from '../game/message/turn-wait-copy';
 
+import { SendFeedbackButton } from '@/components/feedback/SendFeedbackButton';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -342,15 +343,18 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
             >
               <span>{visibleSendError}</span>
               {onRetry && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleRetry}
-                  disabled={isRetrying || retryInFlight || isOverCap}
-                >
-                  {isRetrying || retryInFlight ? 'Retrying…' : 'Retry'}
-                </Button>
+                <div className="flex shrink-0 items-center gap-2">
+                  <SendFeedbackButton sessionId={sessionId}>Report this</SendFeedbackButton>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleRetry}
+                    disabled={isRetrying || retryInFlight || isOverCap}
+                  >
+                    {isRetrying || retryInFlight ? 'Retrying…' : 'Retry'}
+                  </Button>
+                </div>
               )}
             </div>
           )}

@@ -847,9 +847,9 @@ export function useCombatLegalActions(input: {
           }
           if (!die.movementOnly && !die.timedOut && (die.autoRolled || die.d20 == null)) {
             setError(
-              action.equipFirst
-                ? 'The attack could not be made. The weapon stays equipped.'
-                : 'The attack could not be made. Nothing was spent.',
+              `${die.refusal ?? 'The attack could not be made.'} ${
+                action.equipFirst ? 'The weapon stays equipped.' : 'Nothing was spent.'
+              }`,
             );
             return;
           }
