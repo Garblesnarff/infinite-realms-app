@@ -227,6 +227,17 @@ function completedPreservingEndTime(clientEndTime: Date | null): SQL {
 }
 
 /**
+ * #2344: a stored summary marks a one-shot as finished (`isFinishedOneShotSession`). An old tab
+ * still sends its whole copy of the session with `summary: null`, so a completed session keeps
+ * what it has, and an empty value never erases a stored one.
+ */
+function storedSummaryPreserving(clientSummary: string | null): SQL {
+  const written = clientSummary?.trim() ? clientSummary : null;
+  return sql`CASE WHEN ${gameSessions.status} = 'completed' THEN ${gameSessions.summary}
+    ELSE COALESCE(${written}::text, ${gameSessions.summary}) END`;
+}
+
+/**
  * Session Service
  * Provides type-safe database operations for game sessions and messages
  */
@@ -703,6 +714,9 @@ export class SessionService {
           : {}),
         ...(updates.endTime !== undefined
           ? { endTime: completedPreservingEndTime(updates.endTime) }
+          : {}),
+        ...(updates.summary !== undefined
+          ? { summary: storedSummaryPreserving(updates.summary) }
           : {}),
         ...(updates.sessionState !== undefined
           ? {
