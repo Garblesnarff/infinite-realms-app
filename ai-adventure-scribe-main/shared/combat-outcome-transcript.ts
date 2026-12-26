@@ -127,6 +127,10 @@ export interface CombatEngineResult {
   saveDC?: number;
   saved?: boolean;
   autoHit?: boolean;
+  /** The spell gives an effect and no damage (#2271). */
+  spellEffect?: { applied: boolean };
+  /** What Bane took off this attack roll (#2271). */
+  baneDie?: number;
   /** A utility cast spends the action and wounds nothing (#715). */
   utilityCast?: boolean;
   /** The cast took the bonus action, not the action. */
@@ -218,6 +222,10 @@ function formatModifier(value: number): string {
 export function damagePartsText(result: CombatEngineResult): string | null {
   return damagePartsSentence(result.damageParts, result.finalDamage);
 }
+
+/** " - 3 Bane", so the sum on the line is right. */
+export const baneText = (result: CombatEngineResult): string =>
+  result.baneDie ? ` - ${result.baneDie} Bane` : '';
 
 function formatD20Roll(result: CombatEngineResult): string {
   const kept = result.d20 as number;
@@ -344,7 +352,7 @@ export function formatCombatEngineParts(
     isFiniteNumber(result.totalAttackRoll) &&
     isFiniteNumber(result.targetAC);
   const roll = hasRoll
-    ? `${formatD20Roll(result)} ${formatModifier(result.attackBonus as number)} = ${result.totalAttackRoll} ${formatVersusArmorClass(result)}`
+    ? `${formatD20Roll(result)} ${formatModifier(result.attackBonus as number)}${baneText(result)} = ${result.totalAttackRoll} ${formatVersusArmorClass(result)}`
     : `resolved an attack against ${target}`;
   const outcome =
     result.isCritical && result.hit ? criticalHitWords(result) : result.hit ? 'HIT' : 'MISS';

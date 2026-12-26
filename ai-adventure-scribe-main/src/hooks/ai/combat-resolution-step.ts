@@ -945,7 +945,7 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
       const playerCastOfKnownSpell =
         (origin === 'sheet_cast' || origin === 'typed') &&
         isPlayerActor(action.actor_id, participants) &&
-        !['heal', 'self', undefined].includes(
+        !['heal', 'help', 'self', undefined].includes(
           resolvePlayerCombatSpell(action.spell_id, action.spell_id)?.kind,
         );
       if (

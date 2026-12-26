@@ -117,6 +117,12 @@ export async function resetTacticalMovementForTurn(
       (marker) => marker.actorId !== entityId,
     );
   const movementReset = resetMovement(map, entityId);
+  const mover = map.entities.find((entity) => entity.id === entityId);
+  if (mover) {
+    // Lazy: this file loads in suites with no database. A held or netted creature has speed 0 (#2271).
+    const { movementAtTurnStart } = await import('./spell-effects.js');
+    mover.movementRemaining = await movementAtTurnStart(entityId, mover.speedFeet);
+  }
   if (!movementReset && !markersCleared) return map;
   await saveTacticalMap(map);
   broadcast(sessionId, { type: 'entity_moved', entityId, path: [], movementReset });
@@ -130,7 +136,9 @@ export async function grantTacticalDash(
   const map = await loadActiveTacticalMap(sessionId);
   const entity = map?.entities.find((candidate) => candidate.id === entityId);
   if (!map || !entity) return map;
-  entity.movementRemaining += entity.speedFeet;
+  const { speedIsZero } = await import('./spell-effects.js');
+  const gained = (await speedIsZero(entityId)) ? 0 : entity.speedFeet;
+  entity.movementRemaining += gained;
   // #1802: fresh movement is a fresh approach — the marker's premise (the movement budget
   // is spent) no longer holds, so the actor's already-resolved unreachable approaches clear
   // here too. Without this, a bonus-action Dash after a failed approach (proposals spend
@@ -151,8 +159,8 @@ export async function grantTacticalDash(
     movementGainedFeet: number;
     engineRows: Array<{ kind: 'dash'; movementGainedFeet: number }>;
   };
-  dashResult.movementGainedFeet = entity.speedFeet;
-  dashResult.engineRows = [{ kind: 'dash', movementGainedFeet: entity.speedFeet }];
+  dashResult.movementGainedFeet = gained;
+  dashResult.engineRows = [{ kind: 'dash', movementGainedFeet: gained }];
   return dashResult;
 }
 

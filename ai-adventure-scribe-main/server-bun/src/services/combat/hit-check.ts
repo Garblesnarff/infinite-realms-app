@@ -28,6 +28,7 @@ export function checkHit(input: HitCheckInput): HitCheckResult {
     advantage: _advantage,
     disadvantage: _disadvantage,
     blessDie = 0,
+    baneDie = 0,
     criticalFrom = 20,
   } = input;
 
@@ -35,8 +36,8 @@ export function checkHit(input: HitCheckInput): HitCheckResult {
   const isNaturalOne = attackRoll === 1;
   const isNaturalTwenty = attackRoll === 20;
 
-  // Calculate total attack roll (Bless's d4 counts toward the total, never toward the face)
-  const totalAttackRoll = attackRoll + attackBonus + blessDie;
+  // Calculate total attack roll (the d4 of Bless and of Bane counts toward the total, never toward the face)
+  const totalAttackRoll = attackRoll + attackBonus + blessDie - baneDie;
 
   // Natural 1 always misses
   if (isNaturalOne) {

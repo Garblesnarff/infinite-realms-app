@@ -728,6 +728,10 @@ export interface AttackResult {
   transcriptLines?: string[];
   /** What a class feature did on this hit or save, in one sentence each (#2261). */
   featureLine?: string;
+  /** What Bane took off this attack roll (#2271). */
+  baneDie?: number;
+  /** The spell gives an effect and no damage (`shared/fight-effects.ts`). */
+  spellEffect?: { applied: boolean };
   /**
    * #709: the concentration check this hit forced on a concentrating target
    * (2014: CON save, DC max(10, half damage)). Present only when the target
@@ -774,6 +778,8 @@ export interface SpellAttackInput {
   d20Rolls?: [number, number];
   /** #1233: a known Metamagic option applied to this cast; the engine spends its points. */
   metamagic?: string;
+  /** What the caster chose for the spell: the word of Command (#2271). */
+  spellOption?: string;
   /** Where an area spell starts on the board. The board chose its targets (#2271). */
   areaOrigin?: { x: number; y: number };
   /** The foes among the targets of that area. Heightened Spell takes one of them. */
@@ -802,6 +808,8 @@ export interface HitCheckInput {
    * a hit or a 19 into a crit (2014).
    */
   blessDie?: number;
+  /** Bane's rolled 1d4, taken off the total (#2271). The face alone still decides a 1 or a 20. */
+  baneDie?: number;
   /** The lowest face that makes a hit critical: 20, or lower for a Champion's weapon (#2261). */
   criticalFrom?: number;
 }

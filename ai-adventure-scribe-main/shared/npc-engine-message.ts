@@ -44,7 +44,9 @@ export function buildNpcEngineMessage(
   const lines = parts.map((part) => part.line);
   if (intent.type === 'death_save' && intent.d20 === undefined)
     lines.unshift(DEATH_SAVE_ENGINE_ROLLED_LINE);
-  const value = result as { engineLine?: string; endedReason?: string };
+  const value = result as { engineLine?: string; endedReason?: string; turnNotes?: string[] };
+  // What a spell made of the turn (#2271): "Goblin is held and cannot act."
+  for (const note of value.turnNotes ?? []) lines.push(`⚙️ Engine: ${note}`);
   if (intent.type === 'check' && value.engineLine) lines.push(`⚙️ Engine: ${value.engineLine}`);
   const endLine = formatCombatEndLine(value.endedReason);
   if (endLine) lines.push(endLine);

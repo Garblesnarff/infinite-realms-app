@@ -41,9 +41,12 @@ import { isProvoked, nonHostileDisposition } from './npc-turn-runner.js';
 import { recordParleyHold } from './parley-hold.js';
 import { pushOnBoard } from './push-on-board.js';
 import { showTargetNumbersForSession } from './session-target-numbers.js';
+import { breakFree, spellHoldOn } from './spell-effects.js';
 import { recordDmTacticalFact } from './tactical-action-service.js';
 import { loadActiveTacticalMap } from './tactical-map-store.js';
+import { abilityModifier } from '../../../../shared/ability-modifier';
 import { facingName, rosterEntryForParticipant } from '../../../../shared/engine-display-name';
+import { rollD20 } from '../../lib/dice.js';
 import { BusinessLogicError, NotFoundError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { getDistance } from '../../tactical/engine.js';
@@ -617,6 +620,51 @@ async function isExhausted(characterId?: string | null): Promise<boolean> {
 }
 
 /**
+ * A Strength check against the save DC of the spell that holds the actor (SRD 5.1, Entangle). It
+ * costs the action. On a success the actor is free.
+ */
+async function breakSpellHold(
+  request: CombatCheckIntentRequest,
+  state: CombatState,
+  caught: { effectId: string; spellName: string; dc: number },
+  roll?: () => number,
+): Promise<CombatCheckResult> {
+  const { encounterId, actorId, userId } = request;
+  const { sessionId } = state.encounter;
+  const actorLabel = labelOf(state, actorId);
+  return claimTurnActionAndResolve(actorId, encounterId, request.expectedVersion, async () => {
+    const fresh = await CombatEncounterService.getCombatState(encounterId, userId);
+    const actor = fresh.participants.find((participant) => participant.id === actorId);
+    const profile = await checkProfileOf(actor);
+    const raging = !!actor?.characterId && (await isRaging(encounterId, actorId));
+    const natural =
+      request.d20 ?? roll?.() ?? rollD20(raging, await isExhausted(actor?.characterId));
+    const modifier = abilityModifier(profile.scores.str ?? 10);
+    const total = natural + modifier;
+    const success = total >= caught.dc;
+    const versus = (await showTargetNumbersForSession(sessionId)) ? ` vs DC ${caught.dc}` : '';
+    const sum = `${total} (nat ${natural}${modifier < 0 ? '-' : '+'}${Math.abs(modifier)})`;
+    if (success) await breakFree(encounterId, actorId, caught.effectId);
+    const consequence = success
+      ? `${actorLabel} breaks free of ${caught.spellName}`
+      : `${actorLabel} stays caught in ${caught.spellName}`;
+    const engineLine = `Break free: STR ${sum}${versus} — ${success ? 'success' : 'failure'}, ${consequence}.`;
+    const dmFact = `${consequence}.`;
+    await recordDmTacticalFact(sessionId, dmFact);
+    return {
+      kind: 'escape',
+      success,
+      engineLine,
+      dmEngineLine: engineLine,
+      dmFact,
+      actorId,
+      actorRoll: { d20: natural, modifier, total },
+      opposedBy: caught.dc,
+    };
+  });
+}
+
+/**
  * Resolve one mid-combat check and write down what happened.
  *
  * `roll` is injected so a test can pin both dice; production leaves it undefined and the engine
@@ -637,6 +685,9 @@ export async function executeCombatCheck(
   if (intent.kind === 'escape') {
     const held = grappleOf(actor);
     if (!held) {
+      // #2271: caught by a spell (Entangle), it breaks free with a Strength check against the DC.
+      const caught = await spellHoldOn(encounterId, actorId);
+      if (caught) return breakSpellHold(request, state, caught, roll);
       throw new BusinessLogicError(
         `${labelOf(state, actorId)} is not grappled, so there is nothing to escape.`,
         { reason: 'not_grappled' },

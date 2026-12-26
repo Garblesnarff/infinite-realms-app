@@ -95,6 +95,13 @@ export type NpcTurnRunnerDependencies = {
   recordTurnFact?: (sessionId: string, fact: string) => Promise<void>;
   /** Tells the DM what a creature chose to do about a downed player instead of attacking. */
   recordDownedChoice?: (sessionId: string, fact: string) => Promise<void>;
+  /**
+   * Plays what a spell makes of this creature's turn (#2271): held, asleep, or under Command. True
+   * when the turn is over with that. Absent: no spell effects.
+   */
+  playSpellTurn?: (state: CombatState, participantId: string) => Promise<boolean>;
+  /** Whether a spell holds it in place in a way that a Strength check can break (Entangle). */
+  isCaughtBySpell?: (state: CombatState, participantId: string) => Promise<boolean>;
   /** Whether a won parley holds this creature's action in this round (#2420). */
   isParleyHeld?: (sessionId: string, participantId: string, round: number) => Promise<boolean>;
   /** The Boss Move window, run once after a hero's turn ends (#728). Absent: no Boss Moves. */
@@ -157,6 +164,14 @@ const defaultDependencies: NpcTurnRunnerDependencies = {
   recordDownedChoice: async (sessionId, fact) => {
     const { recordDmTacticalFact } = await import('./tactical-action-service.js');
     await recordDmTacticalFact(sessionId, fact);
+  },
+  playSpellTurn: async (state, participantId) => {
+    const { playSpellTurn } = await import('./spell-effects.js');
+    return playSpellTurn(state.encounter, participantId);
+  },
+  isCaughtBySpell: async (state, participantId) => {
+    const { spellHoldOn } = await import('./spell-effects.js');
+    return (await spellHoldOn(state.encounter.id, participantId)) !== null;
   },
   isParleyHeld: async (sessionId, participantId, round) => {
     const { isParleyHeld } = await import('./parley-hold.js');
@@ -298,6 +313,26 @@ async function rangedFallbackFor(
   );
 }
 
+/** Whether the creature's own attack reaches somebody without a step. */
+async function strikesFromHere(
+  state: CombatState,
+  actor: NonNullable<CombatState['currentParticipant']>,
+  weapon: WeaponRuleProfile | null,
+  downedTarget: { id: string } | undefined,
+  dependencies: NpcTurnRunnerDependencies,
+): Promise<boolean> {
+  const own = storedMonsterWeapon(actor as unknown as Record<string, unknown>) ?? weapon;
+  const target = chooseTarget(state, actor.id) ?? downedTarget;
+  if (!own || !target) return false;
+  const reach = await dependencies.meleeReachThisTurn?.(
+    state,
+    actor.id,
+    target.id,
+    own.longRange ?? own.normalRange,
+  );
+  return reach?.inReach !== false;
+}
+
 function chooseAction(
   state: CombatState,
   actor: CombatState['currentParticipant'],
@@ -308,6 +343,8 @@ function chooseAction(
   parleyHeld = false,
   /** A ranged stored attack to use instead of a melee one that cannot reach this turn. */
   rangedFallback?: WeaponRuleProfile,
+  /** Caught by a spell with nobody in reach: the action goes on breaking free. */
+  breaksFree = false,
 ): NpcTurnAction {
   if (!actor) throw new Error('Cannot choose an NPC action without a current participant');
 
@@ -338,7 +375,7 @@ function chooseAction(
 
   // A grappled creature spends its action trying to break free (SRD 5.1); it does not strike
   // while the grapple holds it.
-  if (grappleOf(actorRecord)) {
+  if (grappleOf(actorRecord) || breaksFree) {
     return {
       actor_id: actor.id,
       action_type: 'check',
@@ -473,7 +510,9 @@ export async function advanceNpcTurns(
         `${displayNameOf(actor) ?? actor.name} has no place on the battle map, so it cannot reach anyone and takes no action this turn.`,
       );
     }
-    const canAct = standing && actor.actionUsed !== true && !unseated;
+    const spellTurnOver =
+      standing && !unseated && (await dependencies.playSpellTurn?.(state, actor.id)) === true;
+    const canAct = standing && actor.actionUsed !== true && !unseated && !spellTurnOver;
     // Monsters at 0 HP are dead and stat-less NPCs that cannot act must not hold the board.
     const weapon = canAct ? await dependencies.getDefaultWeapon(actor) : null;
     // Nobody standing to fight: a creature may still act on a player on the floor, if that is
@@ -514,6 +553,12 @@ export async function advanceNpcTurns(
       canAct && !parleyHeld
         ? await rangedFallbackFor(state, actor, weapon, downedTarget, dependencies)
         : undefined;
+    const breaksFree =
+      canAct &&
+      !parleyHeld &&
+      !rangedFallback &&
+      (await dependencies.isCaughtBySpell?.(state, actor.id)) === true &&
+      !(await strikesFromHere(state, actor, weapon, downedTarget, dependencies));
     const action = chooseAction(
       state,
       actor,
@@ -522,6 +567,7 @@ export async function advanceNpcTurns(
       downedTarget,
       parleyHeld,
       rangedFallback,
+      breaksFree,
     );
     const turnKey = `${encounterId}:${state.encounter.currentRound}:${actor.id}`;
     const resolved = await dependencies.executeIntent(

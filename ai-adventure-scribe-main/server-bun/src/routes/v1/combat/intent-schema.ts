@@ -81,6 +81,8 @@ const spellFields = {
   // #1233: a known Metamagic option applied to this cast. The engine checks the stored list and
   // spends the sorcery points; the body only names the option.
   metamagic: t.Optional(t.String({ minLength: 1, maxLength: 20 })),
+  // #2271: what the caster chose for the spell, the word of Command. The engine checks it.
+  spellOption: t.Optional(t.String({ minLength: 1, maxLength: 20 })),
 };
 
 const defensiveFields = {

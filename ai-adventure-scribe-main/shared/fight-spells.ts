@@ -2,6 +2,7 @@
  * Which spells can be cast in a fight (#2271). The engine and every screen that shows a spell read
  * this one answer.
  */
+import { FIGHT_EFFECT_SPELLS } from './fight-effects';
 import {
   PLAYER_COMBAT_DAMAGE_SPELLS,
   PLAYER_COMBAT_HEALING_SPELLS,
@@ -37,6 +38,7 @@ const FIGHT_SPELL_IDS = new Set<string>([
     ...PLAYER_COMBAT_DAMAGE_SPELLS,
     ...PLAYER_COMBAT_HEALING_SPELLS,
     ...PLAYER_COMBAT_SELF_SPELLS,
+    ...FIGHT_EFFECT_SPELLS,
   ].map((spell) => spell.id),
   ...PLAYER_COMBAT_CURSE_SPELL_IDS,
   ...PLAYER_COMBAT_BUFF_SPELL_IDS,

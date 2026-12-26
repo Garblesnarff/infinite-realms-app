@@ -74,6 +74,8 @@ export async function startConcentration(
     .insert(characterConcentration)
     .values({ characterId, ...values })
     .onConflictDoUpdate({ target: characterConcentration.characterId, set: values });
+  const { endConcentrationSpells } = await import('./spell-effects.js');
+  await endConcentrationSpells(characterId, undefined, spell.id ?? undefined);
 }
 
 /** The spell the character is concentrating on, or null when they are not. */
@@ -155,6 +157,8 @@ export async function dropConcentration(
           )
         : eq(characterConcentration.characterId, characterId),
     );
+  const { endConcentrationSpells } = await import('./spell-effects.js');
+  await endConcentrationSpells(characterId);
   return current.spellName;
 }
 

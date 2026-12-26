@@ -93,6 +93,7 @@ import {
   type NextAttackMarks,
 } from './next-attack-store.js';
 import { markPlayerDamageProvocation } from './npc-provocation.js';
+import { nonHostileDisposition } from './npc-turn-runner.js';
 import { resolveParticipantArmorClass } from './participant-armor-class.js';
 import { recklessAttackRefusal } from './reckless-attack-rules.js';
 import {
@@ -115,6 +116,15 @@ import {
   sneakAttackWeaponQualifies,
   splitResistedSneakTotal,
 } from './sneak-attack-rider.js';
+import {
+  armorBonusOf,
+  effectTargetsRefusal,
+  isOutlined,
+  isUnderMinusDie,
+  saveUnderConditions,
+  unaffectedBecause,
+} from './spell-effect-rules.js';
+import { readSpellEffects } from './spell-effect-store.js';
 import { applySpellRider } from './spell-rider.js';
 import {
   isDown,
@@ -134,6 +144,7 @@ import { UNARMED_STRIKE } from './weapon-catalog.js';
 import { abilityModifier } from '../../../../shared/ability-modifier';
 import { POTENT_CANTRIP, hasPotentCantrip } from '../../../../shared/class-damage-features';
 import { BLESSED_HEALER, blessedHealerHitPoints } from '../../../../shared/class-healing-features';
+import { fightEffectSpell } from '../../../../shared/fight-effects.js';
 import {
   greatWeaponFightingApplies,
   rerollGreatWeaponFace,
@@ -174,6 +185,7 @@ import { SpellSlotsService } from '../spell-slots-service.js';
 import type { ConcentrationCheckResult } from './concentration-service.js';
 import type { WeaponAttack, CreatureStats } from '../../../../db/schema/index';
 import type { DamageRoll } from '../../../../shared/damage-parts';
+import type { CommandWord, FightEffectSpell } from '../../../../shared/fight-effects.js';
 import type { Spell } from '../../data/spellData.js';
 import type { TacticalMap } from '../../tactical/types.js';
 import type {
@@ -817,6 +829,7 @@ export class CombatAttackService {
       championLevel,
       nextAttack,
       targetBlurred,
+      { effects: spellEffects },
     ] = await Promise.all([
       getEquippedWeaponProfile(attackerData.participant, weaponId),
       getParticipantAbilityProfile(attackerData.participant),
@@ -837,6 +850,7 @@ export class CombatAttackService {
         : 0,
       readNextAttackMarks(encounterId, attackerId, targetId),
       isBlurred(targetData.participant),
+      readSpellEffects(encounterId),
     ]);
     // #1638: Rage's damage follows the attacker's Barbarian level (+2, +3 at 9, +4 at 16; #1654).
     const ragingDamageBonus =
@@ -844,10 +858,11 @@ export class CombatAttackService {
         ? rageDamageBonusAt(await classLevelOfCharacter(attackerCharacterId, 'Barbarian'))
         : 0;
     const { participant: targetParticipant, stats: targetStats } = targetData;
-    const baseTargetAc = resolveParticipantArmorClass(targetParticipant.armorClass, {
-      participantId: targetParticipant.id,
-      encounterId,
-    });
+    const baseTargetAc =
+      resolveParticipantArmorClass(targetParticipant.armorClass, {
+        participantId: targetParticipant.id,
+        encounterId,
+      }) + armorBonusOf(spellEffects, targetId);
     const from = tacticalMap?.entities.find((entity) => entity.id === attackerId);
     const to = tacticalMap?.entities.find((entity) => entity.id === targetId);
     const geometry =
@@ -871,6 +886,7 @@ export class CombatAttackService {
       requestedDisadvantage: disadvantage,
       targetDodging: targetParticipant.isDodging,
       targetBlurred,
+      targetOutlined: isOutlined(spellEffects, targetId),
       nextAttack,
       attackerHidden,
       attackerReckless: attackerReckless || input.reckless === true,
@@ -930,6 +946,7 @@ export class CombatAttackService {
       targetRaging,
       attackerRaging,
       criticalFrom: weaponCriticalFrom(championLevel),
+      attackerUnderBane: isUnderMinusDie(spellEffects, attackerId),
     };
   }
 
@@ -981,9 +998,10 @@ export class CombatAttackService {
       rules,
       attackerData,
       criticalFrom,
+      attackerUnderBane,
     }: Pick<
       Awaited<ReturnType<CombatAttackService['prepareAttack']>>,
-      'rules' | 'attackerData' | 'criticalFrom'
+      'rules' | 'attackerData' | 'criticalFrom' | 'attackerUnderBane'
     >,
   ) {
     // The player's own die when they rolled one, and only then. `rollD20Pair` already applied
@@ -1006,6 +1024,7 @@ export class CombatAttackService {
     // #902: a blessed attacker adds Bless's 1d4 to the roll while concentration holds.
     const blessDie =
       confirmedSmiteHit?.blessDie ?? (await this.blessDieFor(attackerData.participant));
+    const baneDie = attackerUnderBane ? rollDie(4) : 0;
 
     // Check if the attack hits: a natural 1 always misses, a natural 20 always hits.
     const hitCheck = checkHit({
@@ -1015,10 +1034,11 @@ export class CombatAttackService {
       advantage: rules.advantage,
       disadvantage: rules.disadvantage,
       blessDie,
+      baneDie,
       criticalFrom,
     });
 
-    return { attackRoll, autoRolled, bothDice, blessDie, hitCheck };
+    return { attackRoll, autoRolled, bothDice, blessDie, baneDie, hitCheck };
   }
 
   /**
@@ -1050,6 +1070,7 @@ export class CombatAttackService {
       targetRaging,
       attackerRaging,
       criticalFrom,
+      attackerUnderBane,
     } = await this.prepareAttack(encounterId, input, userId);
 
     const weaponInUse = weaponAtDistance(weapon, geometry?.distanceFeet);
@@ -1167,10 +1188,13 @@ export class CombatAttackService {
           await markLightAttack(encounterId, attackerId, weapon.id);
         }
       };
-      const { attackRoll, autoRolled, bothDice, blessDie, hitCheck } = await this.rollWeaponAttack(
-        input,
-        { rules, attackerData, criticalFrom },
-      );
+      const { attackRoll, autoRolled, bothDice, blessDie, baneDie, hitCheck } =
+        await this.rollWeaponAttack(input, {
+          rules,
+          attackerData,
+          criticalFrom,
+          attackerUnderBane,
+        });
       const targetAC = rules.targetAc;
       const characterId = attackerData.participant.characterId;
       if (
@@ -1286,6 +1310,7 @@ export class CombatAttackService {
           attackBonus: rules.attackBonus,
           ...(mookGroupBonus > 0 ? { mookGroupBonus } : {}),
           ...(blessDie > 0 ? { blessDie } : {}),
+          ...(baneDie > 0 ? { baneDie } : {}),
           ...acFacts,
           totalAttackRoll: hitCheck.totalAttackRoll,
           effectiveResistance: false,
@@ -1589,6 +1614,7 @@ export class CombatAttackService {
               }
             : {}),
           ...(blessDie > 0 ? { blessDie } : {}),
+          ...(baneDie > 0 ? { baneDie } : {}),
           targetNewHp: hpResult.newCurrentHp,
           targetIsConscious: hpResult.isConscious,
           targetIsDead: hpResult.isDead,
@@ -1673,7 +1699,14 @@ export class CombatAttackService {
     encounterId: string,
     input: Pick<
       SpellAttackInput,
-      'casterId' | 'targetIds' | 'spellId' | 'spellName' | 'slotLevel' | 'metamagic' | 'areaOrigin'
+      | 'casterId'
+      | 'targetIds'
+      | 'spellId'
+      | 'spellName'
+      | 'slotLevel'
+      | 'metamagic'
+      | 'spellOption'
+      | 'areaOrigin'
     >,
     userId: string,
   ) {
@@ -1728,10 +1761,11 @@ export class CombatAttackService {
       );
       if (available.length === 1) slotLevel = available[0].spellLevel;
     }
-    // #2271: a healing spell with no slot named spends the lowest one that can pay for it.
+    // #2271: a healing spell with no slot named spends the lowest one that can pay for it, and so does
+    // a spell of `shared/fight-effects.ts`.
     if (
       knownSpell &&
-      isPlayerCombatHealingSpell(knownSpell) &&
+      (isPlayerCombatHealingSpell(knownSpell) || fightEffectSpell(knownSpell.id)) &&
       slotLevel == null &&
       casterData.participant.characterId
     ) {
@@ -1793,6 +1827,13 @@ export class CombatAttackService {
       }
     }
     const tacticalMap = await loadActiveTacticalMap(casterData.participant.encounter.sessionId);
+    const effect = fightEffectSpell(spell.id);
+    if (effect && !casterData.participant.characterId) {
+      throw new BusinessLogicError(
+        `Spell refused: ${casterData.participant.name ?? 'the creature'} does not have ${spell.name} — choose one of its own attacks`,
+        { reason: 'spell_not_known', spell: spell.name },
+      );
+    }
     // A stat block here does not say which spells a creature has, so the DM could give any goblin a
     // Fireball. Creatures keep the one area spell they had before #2271.
     if (
@@ -1822,6 +1863,7 @@ export class CombatAttackService {
       input.metamagic === 'distant' ? distantReachFeet(spell.range, statedReach) : statedReach;
     const distanceByTarget = new Map<string, number>();
     const casterConditions = await getActiveConditionNames(casterId);
+    const { effects: spellEffects } = await readSpellEffects(encounterId);
     const spellRules = new Map<string, ReturnType<typeof resolveAttackRules>>();
     // #1651: a hidden caster's attack spell gets the unseen-attacker advantage; a save-only spell
     // gets none. Either kind of spell clears the mark when it is committed (hit or miss).
@@ -1847,10 +1889,11 @@ export class CombatAttackService {
         continue;
       }
       const targetConditions = await getActiveConditionNames(targetId);
-      const targetAc = resolveParticipantArmorClass(targetData.participant.armorClass, {
-        participantId: targetData.participant.id,
-        encounterId,
-      });
+      const targetAc =
+        resolveParticipantArmorClass(targetData.participant.armorClass, {
+          participantId: targetData.participant.id,
+          encounterId,
+        }) + armorBonusOf(spellEffects, targetId);
       const from = tacticalMap?.entities.find((entity) => entity.id === casterId);
       const to = tacticalMap?.entities.find((entity) => entity.id === targetId);
       const geometry =
@@ -1896,6 +1939,7 @@ export class CombatAttackService {
         attackerConditions: casterConditions,
         targetConditions,
         targetBlurred: Boolean(spell.attackType) && (await isBlurred(targetData.participant)),
+        targetOutlined: Boolean(spell.attackType) && isOutlined(spellEffects, targetId),
         nextAttack: nextAttackByTarget.get(targetId),
         attackerHidden: Boolean(spell.attackType) && casterHidden,
         targetReckless:
@@ -1943,6 +1987,15 @@ export class CombatAttackService {
         { reason: 'heal_target_full', spell: spell.name },
       );
     }
+    const unaffected = effect
+      ? await this.refuseEffectCast(effect, spell, input, {
+          casterId,
+          slotLevel,
+          targets: effectiveTargetIds.map((id) => allParticipantDataMap.get(id)!),
+          casterCharacterId: casterData.participant.characterId as string,
+          spreadFeet: tacticalMap ? spreadOf(tacticalMap, effectiveTargetIds) : null,
+        })
+      : new Map<string, string>();
     const spellAbility = this.spellcastingAbility(casterProfile.className);
     const spellModifier = this.abilityModifier(casterProfile.scores[spellAbility]);
     const spellAttackBonus = spellModifier + proficiencyBonus(casterProfile.level);
@@ -2000,7 +2053,66 @@ export class CombatAttackService {
       spellRange,
       distancesFeet,
       distanceByTarget,
+      spellEffects,
+      unaffected,
     };
+  }
+
+  /**
+   * #2271: refuse a spell of `shared/fight-effects.ts` that cannot work, before anything is spent.
+   * Returns why it does nothing to a creature, for each named creature that it does not touch.
+   */
+  private async refuseEffectCast(
+    effect: FightEffectSpell,
+    spell: Spell,
+    input: Pick<SpellAttackInput, 'spellOption'>,
+    cast: {
+      casterId: string;
+      casterCharacterId: string;
+      slotLevel: number | null | undefined;
+
+      targets: ReadonlyArray<{ participant: any; stats: CreatureStats | null }>;
+      spreadFeet: number | null;
+    },
+  ): Promise<Map<string, string>> {
+    // Lazy, as in prepareAttack: unit tests that mock the database never load it.
+    const { peopleOfCharacters } = await import('./spell-effects.js');
+    const people = await peopleOfCharacters([
+      cast.casterCharacterId,
+      ...cast.targets.flatMap(({ participant }) => participant.characterId ?? []),
+    ]);
+    const targets = cast.targets.map(({ participant, stats }) => ({
+      id: participant.id as string,
+      name: (participant.name as string | null) ?? 'the target',
+      isFriend: participant.participantType === 'player' || nonHostileDisposition(participant),
+      unaffected: unaffectedBecause(
+        effect,
+        participant,
+        {
+          conditionImmunities: stats?.conditionImmunities,
+          race: people.get(participant.characterId ?? '')?.race,
+        },
+        people.get(cast.casterCharacterId)?.languages ?? [],
+      ),
+    }));
+    const refusal = effectTargetsRefusal({
+      effect,
+      spellLevel: spell.level,
+      slotLevel: cast.slotLevel,
+      casterId: cast.casterId,
+      targets,
+      spreadFeet: cast.spreadFeet,
+      option: input.spellOption,
+    });
+    if (refusal) {
+      throw new BusinessLogicError(`Spell refused: ${spell.name}: ${refusal.why}`, {
+        reason: refusal.reason,
+        spell: spell.name,
+      });
+    }
+    return new Map(
+      targets.flatMap(({ id, unaffected }) => (unaffected ? [[id, unaffected] as const] : [])),
+    );
   }
 
   /**
@@ -2084,6 +2196,7 @@ export class CombatAttackService {
       | 'spellName'
       | 'slotLevel'
       | 'metamagic'
+      | 'spellOption'
       | 'areaOrigin'
       | 'areaFoeIds'
     >,
@@ -2180,6 +2293,7 @@ export class CombatAttackService {
       casterHidden,
       strikeCount,
       nextAttackByTarget,
+      spellEffects,
     } = prepared;
     if (spell.id === 'mage-armor') {
       const targetCharacterId = allParticipantDataMap.get(targetIds[0] ?? '')?.participant
@@ -2660,11 +2774,13 @@ export class CombatAttackService {
               : ([spellPair.kept, spellPair.other] as [number, number]);
           // #902: a blessed caster adds Bless's 1d4 to the spell attack roll.
           const spellBlessDie = await this.blessDieFor(casterData.participant);
+          const spellBaneDie = isUnderMinusDie(spellEffects, casterId) ? rollDie(4) : 0;
           const hitCheckResult = checkHit({
             attackRoll,
             attackBonus: spellAttackBonus,
             targetAC,
             blessDie: spellBlessDie,
+            baneDie: spellBaneDie,
           });
 
           const isHit = hitCheckResult.hit;
@@ -2677,6 +2793,7 @@ export class CombatAttackService {
               disadvantage: attackRules?.disadvantage,
               attackBonus: spellAttackBonus,
               ...(spellBlessDie > 0 ? { blessDie: spellBlessDie } : {}),
+              ...(spellBaneDie > 0 ? { baneDie: spellBaneDie } : {}),
               ...acFacts,
               totalAttackRoll: hitCheckResult.totalAttackRoll,
               effectiveResistance: false,
@@ -2779,6 +2896,7 @@ export class CombatAttackService {
                 finalDamage: hpResult.damageDealt ?? totalDamage,
                 ...(hexDamage > 0 ? { hexDamage } : {}),
                 ...(spellBlessDie > 0 ? { blessDie: spellBlessDie } : {}),
+                ...(spellBaneDie > 0 ? { baneDie: spellBaneDie } : {}),
                 targetNewHp: hpResult.newCurrentHp,
                 targetIsConscious: hpResult.isConscious,
                 targetIsDead: hpResult.isDead,
@@ -2861,25 +2979,31 @@ export class CombatAttackService {
               };
           // #902: the saving creature adds Bless's 1d4 when a live Bless covers it.
           const saveBlessDie = await this.blessDieFor(targetParticipant);
+          const saveBaneDie = isUnderMinusDie(spellEffects, targetId) ? rollDie(4) : 0;
+          const under = saveUnderConditions(await getActiveConditionNames(targetId), ability);
           const cover = seatedAcByTarget.get(targetId)?.cover;
           const coverBonus = ability === 'dex' && !spell.ignoresCover ? coverBonusOf(cover) : 0;
           const saveWords = [
             save.words,
             spell.saveDisadvantageTypes && hasTypeDisadvantage ? 'disadvantage: a construct' : null,
             coverBonus ? `${cover === 1 ? 'half' : 'three-quarters'} cover +${coverBonus}` : null,
+            under.autoFail ? `fails: ${under.autoFail}` : null,
+            under.disadvantage ? `disadvantage: ${under.disadvantage}` : null,
+            saveBaneDie ? `-${saveBaneDie} Bane` : null,
           ].filter(Boolean);
           const saveRoll =
             (await rollCombatSavingThrow(
               encounterId,
               targetId,
               ability,
-              targetId === heightenedTargetId || hasTypeDisadvantage,
+              targetId === heightenedTargetId || hasTypeDisadvantage || !!under.disadvantage,
               save.advantage,
             )) +
             save.bonus +
             coverBonus +
-            saveBlessDie;
-          const savedSuccessfully = saveRoll >= saveDC;
+            saveBlessDie -
+            saveBaneDie;
+          const savedSuccessfully = !under.autoFail && saveRoll >= saveDC;
 
           const halfOnSave = spell.saveSuccess === 'half' || potentCantrip;
 
@@ -3124,15 +3248,48 @@ export class CombatAttackService {
         }
       };
 
-      const resolutionResults = spell.attackType
-        ? await resolveAttackRolls()
-        : spell.strikesByLevel
-          ? await resolveDarts()
-          : await Promise.all(
-              (spell.damage ? [...new Set(targetIds)] : targetIds).map((targetId) =>
-                resolveOnTarget(targetId),
-              ),
-            );
+      const effect = fightEffectSpell(spell.id);
+      const castEffect = async (table: FightEffectSpell): Promise<AttackResult[]> => {
+        const { castFightEffect } = await import('./spell-effects.js');
+        const { encounter } = casterData.participant;
+        return castFightEffect({
+          effect: table,
+          spellLevel: spell.level,
+          slotLevel: effectiveSlotLevel,
+          encounterId,
+          round: encounter.currentRound,
+          sessionId: encounter.sessionId,
+          casterId,
+          casterCharacterId: casterData.participant.characterId as string,
+          concentration: spell.concentration,
+          saveDc: saveDC,
+          targets: targetIds.map((id) => {
+            const cover = seatedAcByTarget.get(id)?.cover;
+            const amount = coverBonusOf(cover);
+            return {
+              creature: allParticipantDataMap.get(id)!.participant,
+              unaffected: prepared.unaffected.get(id) ?? null,
+              cover: amount
+                ? { amount, words: `${cover === 1 ? 'half' : 'three-quarters'} cover +${amount}` }
+                : null,
+            };
+          }),
+          heightenedTargetId,
+          option: input.spellOption as CommandWord | undefined,
+        });
+      };
+
+      const resolutionResults = effect
+        ? await castEffect(effect)
+        : spell.attackType
+          ? await resolveAttackRolls()
+          : spell.strikesByLevel
+            ? await resolveDarts()
+            : await Promise.all(
+                (spell.damage ? [...new Set(targetIds)] : targetIds).map((targetId) =>
+                  resolveOnTarget(targetId),
+                ),
+              );
       resolutionResults.forEach((res) => {
         if (res) results.push(res);
       });
@@ -3207,9 +3364,22 @@ export class CombatAttackService {
     // #709: a successfully cast concentration spell starts concentration (2014).
     // Hex tracks one cursed creature, while Bless tracks its recipients.
     // Vampiric Touch has no second touch in a fight yet, so it holds no concentration (#2271).
+    // A spell that put nothing on anybody holds no concentration either, but it ended the one before.
+    const casterCharacterId = casterData.participant.characterId;
+    const isSpent =
+      !!fightEffectSpell(spell.id) &&
+      spell.concentration &&
+      !!casterCharacterId &&
+      !(await (
+        await import('./spell-effects.js')
+      ).holdsFightEffect(encounterId, casterCharacterId));
+    if (isSpent) {
+      const { dropConcentration } = await import('./concentration-service.js');
+      await dropConcentration(casterCharacterId);
+    }
     await maybeStartConcentrationOnCast(
       resolution,
-      spell.rider === 'drain-half' ? { ...spell, concentration: false } : spell,
+      spell.rider === 'drain-half' || isSpent ? { ...spell, concentration: false } : spell,
       casterData.participant.characterId,
       isPlayerCombatBuffSpell(spell) ? targetIds : (targetIds[0] ?? null),
     );

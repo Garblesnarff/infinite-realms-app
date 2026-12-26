@@ -339,6 +339,20 @@ export class CombatInitiativeService {
       newRound,
     });
 
+    try {
+      const { settleSpellsBetweenTurns } = await import('./combat/spell-effects.js');
+      await settleSpellsBetweenTurns({
+        encounterId,
+        sessionId: encounter.sessionId,
+        endingId: previousParticipant?.id ?? null,
+        startingId: currentParticipant.id,
+        round: newRoundNumber,
+      });
+    } catch (error) {
+      // The advance is written. A spell that does not settle must not stop the fight.
+      logger.error({ msg: 'SPELL_TURN_SETTLE_FAILED', encounterId, error });
+    }
+
     return {
       previousParticipant,
       currentParticipant,

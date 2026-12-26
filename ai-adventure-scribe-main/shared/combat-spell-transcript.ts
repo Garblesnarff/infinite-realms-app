@@ -92,13 +92,15 @@ function formatSpellPart(
   const strike = result.strikeLabel ? ` (${result.strikeLabel})` : '';
   const side = engineCardSide(action.actor_id, roster, options.targetHp === true);
   const split = damagePartsSentence(result.damageParts, result.finalDamage);
-  const damage = split
-    ? `${split}.`
-    : isFiniteNumber(result.finalDamage)
-      ? `${result.finalDamage}${result.damageType ? ` ${result.damageType}` : ''} damage.`
-      : result.hit === false
-        ? 'No damage.'
-        : '';
+  const damage = result.spellEffect
+    ? ''
+    : split
+      ? `${split}.`
+      : isFiniteNumber(result.finalDamage)
+        ? `${result.finalDamage}${result.damageType ? ` ${result.damageType}` : ''} damage.`
+        : result.hit === false
+          ? 'No damage.'
+          : '';
   const trailer = spellTargetTrailer(target, result, options);
   const hp = playerHpOf(result, target, options);
   const card = (
@@ -133,6 +135,12 @@ function formatSpellPart(
     };
   };
   const effect = damageEffectText(result);
+  // #2271: a spell that gives an effect says what it does, never "0 damage".
+  if (result.spellEffect && !result.saveAbility) {
+    const cast =
+      actor === target ? `${actor} casts ${spell}.` : `${actor} casts ${spell} at ${target}.`;
+    return card(`⚙️ Engine: ${cast}`, { badge: engineBadge('cast', side) });
+  }
   // A self-targeted cast repeats the name in one clause ("The Scholar cast
   // Cure Wounds at The Scholar"); when the target is the actor the cast
   // clause names them once (#2513). The damage and HP sentences that follow
@@ -191,8 +199,8 @@ function formatSpellPart(
     // server, so the omission happens here at the client producer.
     const versus = isFiniteNumber(result.targetAC) ? ` ${formatVersusArmorClass(result)}` : '';
     return card(
-      `⚙️ Engine: ${castClause} — spell attack ${result.d20} + ${result.attackBonus} ` +
-        `= ${result.totalAttackRoll}${versus} — ${outcome}.` +
+      `⚙️ Engine: ${castClause} — spell attack ${result.d20} + ${result.attackBonus}` +
+        `${result.baneDie ? ` - ${result.baneDie} Bane` : ''} = ${result.totalAttackRoll}${versus} — ${outcome}.` +
         `${missDamage ? ` ${missDamage}` : ''}${trailer}`,
       {
         badge: engineBadge(

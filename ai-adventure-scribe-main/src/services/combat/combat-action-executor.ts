@@ -107,6 +107,8 @@ export interface StructuredCombatAction {
   reckless?: boolean;
   /** #1233: a Metamagic option armed for this cast; the server checks it and spends the points. */
   metamagic?: string;
+  /** #2271: what the caster chose for the spell, the word of Command. */
+  spell_option?: string;
   /**
    * The id the server stores the row of a death save (#2178) or of the player's attack or spell
    * (#2160) under, so a repeat post cannot resolve it twice.
@@ -172,6 +174,8 @@ export type ClientCombatIntent =
       d20Rolls?: [number, number];
       /** #1233: a Metamagic option armed for this cast. */
       metamagic?: string;
+      /** #2271: what the caster chose for the spell, the word of Command. */
+      spellOption?: string;
     }
   | { type: 'dash' | 'dodge' | 'disengage'; actorId: string; expectedVersion?: number }
   /** #1635: Cunning Action, a Rogue's bonus action; the server spends it and runs the mode. */
@@ -582,6 +586,7 @@ export async function executeStructuredCombatActionWithBoundary(
         d20: providedD20,
         ...(providedD20Rolls ? { d20Rolls: providedD20Rolls } : {}),
         ...(action.metamagic ? { metamagic: action.metamagic } : {}),
+        ...(action.spell_option ? { spellOption: action.spell_option } : {}),
       },
       'dm',
       dmStartedAt,

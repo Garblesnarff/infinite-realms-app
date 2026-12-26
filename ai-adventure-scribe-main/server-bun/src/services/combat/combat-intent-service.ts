@@ -81,6 +81,8 @@ import { metamagicOptionsLedger, spellSlotLedger, sorceryPointsLedger } from './
 import { loadSessionEntityIndex, type SessionEntityIndex } from './session-entity-index.js';
 import { showTargetNumbersForSession } from './session-target-numbers.js';
 import { SmiteChoiceRequired, type ConfirmedSmiteHit } from './smite-choice.js';
+import { fightEffectChips } from './spell-effect-chips.js';
+import { takeSpellLines, withSpellLines } from './spell-effect-store.js';
 import { spellTurnRefusal } from './spell-turn-rule.js';
 import { readSpellsThisTurn } from './spell-turn-store.js';
 import { applyTacticalMapAction, recordDmTacticalFact } from './tactical-action-service.js';
@@ -107,6 +109,7 @@ import {
   playerFacingWeaponName,
   type EngineRosterEntry,
 } from '../../../../shared/engine-display-name';
+import { fightEffectSpell } from '../../../../shared/fight-effects';
 import {
   divineSmiteDice,
   FLEXIBLE_CASTING_CREATE_COSTS,
@@ -121,6 +124,7 @@ import {
 import { declaresKnockout } from '../../../../shared/player-knockout-wording';
 import {
   assessPlayerCombatSpell,
+  isFightEffectSpell,
   isPlayerCombatHealingSpell,
   isPlayerCombatSpell,
   isSelfCastSpell,
@@ -182,6 +186,8 @@ export type CombatIntent =
       slotLevel?: number | null;
       /** #1233: a known Metamagic option applied to this cast; the engine spends its points. */
       metamagic?: string;
+      /** #2271: what the caster chose for the spell, the word of Command. */
+      spellOption?: string;
       /** The player's own attack die for attack-roll spells, when the popup rolled it. */
       d20?: number;
       /** Both popup dice `[kept, dropped]` when it rolled two for advantage/disadvantage (#263). */
@@ -1318,6 +1324,7 @@ async function proposeCombatSpell(
       spellName: resolved.spellName,
       slotLevel: resolved.slotLevel,
       metamagic: resolved.metamagic,
+      spellOption: resolved.spellOption,
     },
     userId,
   );
@@ -1601,6 +1608,17 @@ export async function executeCombatIntent(
         actorId: resolved.actorId,
         intentType: resolved.type,
       });
+    }
+    // #2271: nor can one that a spell holds or puts to sleep (SRD 5.1, incapacitated).
+    if (resolved.type !== 'end_turn' && resolved.type !== 'death_save') {
+      const { cannotActBecause } = await import('./spell-effects.js');
+      const why = await cannotActBecause(resolved.actorId);
+      if (why) {
+        throw new BusinessLogicError(
+          `${facingName(actor.name, resolved.actorId, rosterFrom(state.participants))} ${why} and cannot act — end the turn`,
+          { reason: 'actor_incapacitated', actorId: resolved.actorId, intentType: resolved.type },
+        );
+      }
     }
     const intent = resolveExpectedVersion(resolved, source, encounter.version);
     if (intent.type === 'attack' || intent.type === 'spell' || intent.type === 'check') {
@@ -1957,6 +1975,7 @@ export async function executeCombatIntent(
           d20: intent.d20,
           d20Rolls: intent.d20Rolls,
           metamagic: intent.metamagic,
+          spellOption: intent.spellOption,
           areaOrigin: intent.areaOrigin,
           areaFoeIds: intent.areaFoeIds,
           knockout:
@@ -2570,6 +2589,10 @@ export async function executeCombatIntent(
       result = settled.turn;
     }
 
+    if (['attack', 'spell', 'end_turn', 'death_save'].includes(intent.type)) {
+      result = withSpellLines(result, await takeSpellLines(encounterId));
+    }
+
     trackCombatEvent('action_accepted', {
       encounterId,
       actorId: intent.actorId,
@@ -2811,6 +2834,18 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
       // return type is a union and callers cannot read per-type fields (#1148's
       // test reads targetIds off the spell/attack actions).
       actions: [{ type: 'death_save', label: 'Death saving throw' }] as Array<
+        { type: LegalActionType } & Record<string, unknown>
+      >,
+    };
+  }
+  // #2271: a sleeping or held hero has one thing to do. The engine refuses everything else.
+  const { cannotActBecause } = await import('./spell-effects.js');
+  if (actor.participantType === 'player' && (await cannotActBecause(actor.id))) {
+    return {
+      encounterId,
+      version: state.encounter.version,
+      actorId: actor.id,
+      actions: [{ type: 'end_turn', label: 'End turn' }] as Array<
         { type: LegalActionType } & Record<string, unknown>
       >,
     };
@@ -3453,6 +3488,7 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
         spell &&
         (isPlayerCombatSpell(spell) ||
           isPlayerCombatHealingSpell(spell) ||
+          isFightEffectSpell(spell) ||
           isSelfCastSpell(spell)) &&
         all.findIndex((candidate) => candidate?.id === spell.id) === index,
     );
@@ -3517,6 +3553,31 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
       }
       continue;
     }
+    // #2271: a spell that gives an effect has its own rows: friends, several foes, a word to choose.
+    const effect = fightEffectSpell(spell?.id);
+    if (spell && effect && actor.participantType === 'player') {
+      const roster = rosterFrom(state.participants);
+      const chips = fightEffectChips({
+        effect,
+        spellLevel: spell.level,
+        slotLevel,
+        rangeFeet: Number(/\d+/.exec(spell.range)?.[0] ?? 0),
+        casterId: actor.id,
+        participants: state.participants as unknown as Parameters<
+          typeof fightEffectChips
+        >[0]['participants'],
+        map: map ?? null,
+        nameOf: (seat) => facingName(undefined, seat.id, roster),
+      });
+      actions.push(
+        ...chips.map(({ suffix, ...chip }) => ({
+          ...action,
+          label: `${action.label as string}${suffix}`,
+          ...chip,
+        })),
+      );
+      continue;
+    }
     // #2581: attack-roll spell chips are attack-shaped — they carry their targets so the
     // client can run the declare → dialog → commit pipeline itself instead of sending chat
     // text for the DM to declare (a Chill Touch narrated as a hit before any roll, run M2).
@@ -3556,6 +3617,7 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
       !spell ||
       isPlayerCombatSpell(spell) ||
       isPlayerCombatHealingSpell(spell) ||
+      isFightEffectSpell(spell) ||
       isSelfCastSpell(spell)
     )
       continue;

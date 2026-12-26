@@ -69,6 +69,13 @@ const deltaFor = (
   return { type: 'entity_removed', entityId: action.entityId! };
 };
 
+/** A creature's movement changed with no step: a spell took its speed, or gave it back (#2271). */
+export const broadcastMovementLeft = (
+  sessionId: string,
+  entityId: string,
+  movementRemaining: number,
+): void => broadcast(sessionId, { type: 'movement_updated', entityId, movementRemaining });
+
 /** Common DM/player mutation path: validate with engine, persist, then publish a delta. */
 export async function applyTacticalMapAction(
   sessionId: string,

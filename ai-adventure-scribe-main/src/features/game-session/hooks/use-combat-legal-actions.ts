@@ -130,6 +130,8 @@ export type LegalAction = {
    */
   pointsCost?: number | null;
   targetIds?: string[];
+  /** #2271: the word of Command that this row casts. */
+  spellOption?: string;
   /** #2271: a healing spell for a group: one cast on every party member listed. */
   groupTargetIds?: string[];
   x?: number;
@@ -959,6 +961,7 @@ export function useCombatLegalActions(input: {
               slot_level: slotLevel,
               movement_feet: 0,
               ...(armedMetamagic ? { metamagic: armedMetamagic } : {}),
+              ...(action.spellOption ? { spell_option: action.spellOption } : {}),
             };
             const chip = JSON.stringify([encounter.id, structuredAction]);
             if (castInFlight.current?.chip !== chip) {

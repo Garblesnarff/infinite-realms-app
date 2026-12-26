@@ -6,13 +6,13 @@
  * data. The lists say which spells are tested in a fight, so that a spell with damage data does not
  * become castable by accident. An unlisted spell is refused, never narrated as if it had worked.
  */
-export type PlayerCombatSpellKind = 'attack' | 'save' | 'auto-hit' | 'heal' | 'self';
+export type PlayerCombatSpellKind = 'attack' | 'save' | 'auto-hit' | 'heal' | 'help' | 'self';
 
 export interface PlayerCombatDamageSpell {
   id: string;
   name: string;
-  kind: Exclude<PlayerCombatSpellKind, 'heal' | 'self'>;
-  saveAbility?: 'DEX' | 'CON' | 'WIS';
+  kind: Exclude<PlayerCombatSpellKind, 'heal' | 'help' | 'self'>;
+  saveAbility?: 'STR' | 'DEX' | 'CON' | 'WIS' | 'CHA';
   /** An area takes its targets from the map. Every other save spell names one creature. */
   areaOfEffect?: true;
 }

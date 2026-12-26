@@ -3,6 +3,7 @@
  * shared with the server (`shared/player-combat-spells.ts`). Resolution belongs to the engine.
  */
 
+import { FIGHT_EFFECT_SPELLS, type FightEffectOption } from '../../../shared/fight-effects';
 import {
   PLAYER_COMBAT_DAMAGE_SPELLS,
   PLAYER_COMBAT_HEALING_SPELLS,
@@ -19,6 +20,8 @@ export interface PlayerCombatSpell extends Omit<PlayerCombatDamageSpell, 'kind'>
   kind: PlayerCombatSpellKind;
   /** A save spell that names one creature: it shows the "target saves" card. */
   singleTarget?: true;
+  /** What the caster must choose first (the word of Command). */
+  options?: readonly FightEffectOption[];
 }
 
 const PLAYER_COMBAT_SPELLS: readonly PlayerCombatSpell[] = [
@@ -31,6 +34,21 @@ const PLAYER_COMBAT_SPELLS: readonly PlayerCombatSpell[] = [
   ...PLAYER_COMBAT_HEALING_SPELLS.map(({ id, name }) => ({ id, name, kind: 'heal' as const })),
   // A self spell names no target and rolls nothing.
   ...PLAYER_COMBAT_SELF_SPELLS.map(({ id, name }) => ({ id, name, kind: 'self' as const })),
+  // #2271: an effect on a foe or in an area asks as a save spell does. A help goes to a friend.
+  ...FIGHT_EFFECT_SPELLS.map(({ id, name, aim, saveAbility, options }) => ({
+    id,
+    name,
+    kind:
+      aim === 'friend'
+        ? ('help' as const)
+        : saveAbility
+          ? ('save' as const)
+          : ('auto-hit' as const),
+    ...(saveAbility ? { saveAbility } : {}),
+    ...(aim === 'area' ? { areaOfEffect: true as const } : {}),
+    ...(aim === 'foe' && saveAbility ? { singleTarget: true as const } : {}),
+    ...(options ? { options } : {}),
+  })),
 ];
 
 const byId = new Map(PLAYER_COMBAT_SPELLS.map((spell) => [spell.id, spell]));

@@ -521,6 +521,10 @@ export class CombatHPService {
     if (final.modifiedDamage > 0 && (await isHiddenAttacker(encounterId, participantId))) {
       await clearHiddenAttacker(encounterId, participantId);
     }
+    if (final.modifiedDamage + final.tempHpLost > 0 || final.isDead) {
+      const { spellsAfterDamage } = await import('./combat/spell-effects.js');
+      await spellsAfterDamage(encounterId, participantId, final.isDead);
+    }
     // #1654: a character's Rage, written after the HP commit. Damage taken (HP or temp HP lost, after
     // resistance) is activity for the turn: it keeps Rage through the turn end. A fall to 0 HP or
     // unconscious ends Rage at once (2014 SRD 5.1). A failed write is logged; the damage already landed.

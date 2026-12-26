@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, max-lines */
+import { fightEffectSpell, FIGHT_EFFECT_SPELLS } from '../../../shared/fight-effects.js';
 import {
   PLAYER_COMBAT_BUFF_SPELL_IDS,
   PLAYER_COMBAT_CURSE_SPELL_IDS,
@@ -110,6 +111,10 @@ export function isPlayerCombatBuffSpell(spell: Spell | undefined): boolean {
 export function isPlayerCombatHealingSpell(spell: Spell | undefined): boolean {
   return !!spell?.healingByLevel && isPlayerCombatHealingSpellId(spell.id);
 }
+
+/** A spell that puts an effect on a creature (`shared/fight-effects.ts`). */
+export const isFightEffectSpell = (spell: Spell | undefined): boolean =>
+  !!fightEffectSpell(spell?.id);
 
 const PLAYER_COMBAT_UTILITY_SPELL_ID_SET = new Set<string>(PLAYER_COMBAT_UTILITY_SPELL_IDS);
 
@@ -330,9 +335,12 @@ export function findPlayerCombatSpellInText(
   return named.length === 1 ? named[0] : undefined;
 }
 
-const FIGHT_SPELL_NAMES = [...PLAYER_COMBAT_DAMAGE_SPELLS, ...PLAYER_COMBAT_HEALING_SPELLS].map(
-  ({ name }) => wordsOf(name),
-);
+const FIGHT_SPELL_NAMES = [
+  ...PLAYER_COMBAT_DAMAGE_SPELLS,
+  ...PLAYER_COMBAT_HEALING_SPELLS,
+  ...FIGHT_EFFECT_SPELLS,
+  { name: 'Blindness' },
+].map(({ name }) => wordsOf(name));
 
 /** Whether a text has the name of a spell that a fight resolves, also when it is an ordinary word. */
 export const namesFightSpell = (text: string): boolean => {
@@ -395,7 +403,8 @@ export function assessPlayerCombatSpell(
     isPlayerCombatBuffSpell(spell) ||
     isPlayerCombatHealingSpell(spell) ||
     isSelfCastSpell(spell) ||
-    isPlayerCombatUtilitySpell(spell)
+    isPlayerCombatUtilitySpell(spell) ||
+    isFightEffectSpell(spell)
   ) {
     if (spell.level >= 1 && (slotLevel === undefined || slotLevel === null)) {
       return {

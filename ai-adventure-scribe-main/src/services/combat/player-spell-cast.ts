@@ -78,7 +78,12 @@ export async function askPlayerForSpellCast(
   let targetLabel = targetId ? labelFor(targetId, participants) : 'the target';
 
   // An area has its own card, which names everybody in it (#2271).
-  if (!spell || spell.areaOfEffect || ['auto-hit', 'heal', 'self'].includes(spell.kind)) {
+  if (!spell || spell.areaOfEffect || ['auto-hit', 'heal', 'help', 'self'].includes(spell.kind)) {
+    return { autoRolled: true, movementOnly: false };
+  }
+
+  // Several creatures at once (Bane) have no card: the player chose the row that names them all.
+  if (spell.kind === 'save' && action.target_ids.length > 1) {
     return { autoRolled: true, movementOnly: false };
   }
 
@@ -126,6 +131,7 @@ export async function askPlayerForSpellCast(
         ...(action.spell_id ? { spellId: action.spell_id } : {}),
         spellName: spell.name,
         ...(action.metamagic ? { metamagic: action.metamagic } : {}),
+        ...(action.spell_option ? { spellOption: action.spell_option } : {}),
         ...(typeof action.slot_level === 'number' && action.slot_level >= 1
           ? { slotLevel: action.slot_level }
           : {}),

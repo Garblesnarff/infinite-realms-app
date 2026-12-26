@@ -1,4 +1,5 @@
 import { collectEntityMentions } from './attack-pair.js';
+import { askForEffect, readDeclaredEffect } from './declared-effect.js';
 import { chooseHealingSpell, readDeclaredHeals } from './declared-heal.js';
 import { parseTacticalDigest, resolveDigestEntity } from './digest-parse.js';
 import { narratedCastInsteadOfWeaponAttack } from './narrated-player-cast.js';
@@ -166,6 +167,15 @@ export function groundPlayerDeclaredAction(
   if (!playerInput || !digest || !actor) {
     return groundPlayerDeclaredStrike(response, prompt, playerInput, heldSpells, aimedAt);
   }
+  const effectCast = groundPlayerDeclaredEffect(
+    response,
+    prompt,
+    playerInput,
+    { digest, actor },
+    heldSpells,
+    aimedAt,
+  );
+  if (effectCast) return effectCast;
   const heldHealingSpells = heldSpells.filter(isPlayerCombatHealingSpellId);
   // The model writes the hero and the spell in several spellings ("Adda", "cure_wounds").
   const isHeroes = (action: DMCombatAction): boolean =>
@@ -258,6 +268,73 @@ export function groundPlayerDeclaredAction(
           ? [...kept.combat_actions, cast]
           : [cast, ...kept.combat_actions],
     },
+    awaitingTarget: false,
+  };
+}
+
+/**
+ * #2271: a typed Hold Person, Bane or Command is the player's spell on the player's creature. An attack
+ * beside it is read as ever, and a bonus-action spell goes before it.
+ */
+function groundPlayerDeclaredEffect(
+  response: DMResponse,
+  prompt: string,
+  playerInput: string,
+  { digest, actor }: { digest: TacticalDigest; actor: DigestEntity },
+  heldSpells: readonly string[],
+  aimedAt: string[][] | undefined,
+): { response: DMResponse; awaitingTarget: boolean } | null {
+  const declared = readDeclaredEffect(playerInput, digest, actor);
+  // Nobody commands with a spell that he does not have: "I command the guard to halt" is talk then.
+  if (!declared || !heldSpells.includes(declared.effect.id)) return null;
+  const { effect, option, slotLevel } = declared;
+  const allies = [...digest.entities.values()].filter(({ id }) => !actor.relations.has(id));
+  const foes = [...actor.relations.keys()].flatMap((id) => digest.entities.get(id) ?? []);
+  // Nobody named, and only one to choose: that one.
+  const only = effect.aim === 'friend' ? allies : foes;
+  const targets = declared.targets?.length
+    ? declared.targets
+    : declared.targets && only.length === 1
+      ? only
+      : null;
+  if (!targets || (effect.options && !option)) {
+    return requestPlayerAim(response, askForEffect(declared));
+  }
+  const isHeroes = (action: DMCombatAction): boolean =>
+    (resolveDigestEntity(digest, action.actor_id)?.id ?? actor.id) === actor.id;
+  const others: DMResponse = {
+    ...response,
+    combat_actions: response.combat_actions.filter(
+      (action) =>
+        !isHeroes(action) ||
+        !(action.action_type === 'cast_spell' || action.action_type === 'attack'),
+    ),
+    roll_requests: response.roll_requests.filter((request) => request.type !== 'attack'),
+  };
+  const strike = declared.rest
+    ? groundPlayerDeclaredStrike(others, prompt, declared.rest, heldSpells, aimedAt, true)
+    : null;
+  if (strike?.awaitingTarget) return strike;
+  const base = {
+    actor_id: actor.id,
+    action_type: 'cast_spell' as const,
+    spell_id: effect.id,
+    // No level named: the engine takes the lowest slot that can pay.
+    slot_level: slotLevel,
+  };
+  const cast: DMCombatAction =
+    effect.aim === 'area'
+      ? { ...base, origin: { x: targets[0].x, y: targets[0].y }, direction: null }
+      : {
+          ...base,
+          target_ids: targets.map(({ id }) => id),
+          weapon_id: null,
+          movement_feet: 0,
+          ...(option ? { spell_option: option } : {}),
+        };
+  const kept = strike?.response ?? others;
+  return {
+    response: { ...kept, combat_actions: [cast, ...kept.combat_actions] },
     awaitingTarget: false,
   };
 }

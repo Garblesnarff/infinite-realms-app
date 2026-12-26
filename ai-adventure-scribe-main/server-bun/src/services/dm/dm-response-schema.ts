@@ -86,6 +86,8 @@ export type DMTargetedCombatAction = {
   weapon_id?: string | null;
   spell_id?: string | null;
   slot_level?: number | null;
+  /** The server's reading of the player's words: the word of Command (#2271). No model writes it. */
+  spell_option?: string;
   movement_feet: number;
 };
 

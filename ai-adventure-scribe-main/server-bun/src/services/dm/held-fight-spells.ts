@@ -1,5 +1,6 @@
 import { ownedSessionCharacter } from './dm-feature-gate.js';
 import {
+  isFightEffectSpell,
   isPlayerCombatHealingSpell,
   isPlayerCombatSpell,
   resolveCatalogSpell,
@@ -18,7 +19,12 @@ export async function heldFightSpells(sessionId: string, userId: string): Promis
     ...new Set(
       [...profile.spellIds, ...(profile.unpreparedSpellIds ?? [])]
         .map((id) => resolveCatalogSpell(id))
-        .filter((spell) => isPlayerCombatHealingSpell(spell) || isPlayerCombatSpell(spell))
+        .filter(
+          (spell) =>
+            isPlayerCombatHealingSpell(spell) ||
+            isPlayerCombatSpell(spell) ||
+            isFightEffectSpell(spell),
+        )
         .map((spell) => spell!.id),
     ),
   ];

@@ -98,6 +98,8 @@ export type ResolvedSpellOutcome = {
   hexCurse?: boolean;
   /** A utility cast: the action is spent and nothing is rolled or wounded (#715). */
   utilityCast?: boolean;
+  /** The spell gives an effect and no damage (`shared/fight-effects.ts`). */
+  spellEffect?: { applied: boolean };
   /** The cast took the bonus action, not the action. */
   bonusActionCast?: boolean;
   /** Extra necrotic from Hex on a spell-attack hit against its cursed target (#754). */
@@ -200,6 +202,10 @@ export function describeResolvedSpell(
       (outcome.spellNote ? `${outcome.spellNote} ` : '') +
       'Narrate the spell; there is no attack to resolve.'
     );
+  }
+  // #2271: Shield of Faith, or a creature that the spell does not touch: no roll to report.
+  if (outcome.spellEffect && !outcome.saveAbility) {
+    return `${actorLabel} cast ${spellName} at ${at}. ${outcome.spellNote ?? ''} Narrate this outcome; it already happened.`;
   }
   if (outcome.autoHit) {
     return resolvedSpellLine(

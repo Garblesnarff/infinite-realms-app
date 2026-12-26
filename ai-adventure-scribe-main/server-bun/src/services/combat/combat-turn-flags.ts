@@ -30,6 +30,7 @@ import { and, eq, ne, sql, type SQL } from 'drizzle-orm';
 
 import { getActiveConditionNames } from './data-access.js';
 import { NEXT_ATTACK_KEY } from './next-attack-store.js';
+import { SPELL_EFFECTS_KEY } from './spell-effect-store.js';
 import { SPELL_TURN_KEY } from './spell-turn-store.js';
 import {
   characters,
@@ -582,7 +583,7 @@ export async function clearFightFlags(
           ${`{${RAGE_KEY}}`}::text[], ${keep(RAGE_KEY)}, true),
         ${`{${LIGHT_ATTACK_KEY}}`}::text[], ${keep(LIGHT_ATTACK_KEY)}, true),
         ${`{${RECKLESS_KEY}}`}::text[], ${keep(RECKLESS_KEY)}, true),
-        ${`{${ATTACK_TURN_KEY}}`}::text[], ${keep(ATTACK_TURN_KEY)}, true) - ${MOOK_ATTACK_KEY} - ${SPELL_TURN_KEY} - ${NEXT_ATTACK_KEY}`,
+        ${`{${ATTACK_TURN_KEY}}`}::text[], ${keep(ATTACK_TURN_KEY)}, true) - ${MOOK_ATTACK_KEY} - ${SPELL_TURN_KEY} - ${NEXT_ATTACK_KEY} - ${SPELL_EFFECTS_KEY}`,
       updatedAt: new Date(),
     })
     .where(eq(gameSessions.id, sessionOfEncounter(encounterId)));
@@ -608,6 +609,7 @@ export function combatTurnFlagsPreservingState(incoming: SQL): SQL {
     MOOK_ATTACK_KEY,
     SPELL_TURN_KEY,
     NEXT_ATTACK_KEY,
+    SPELL_EFFECTS_KEY,
   ];
   const storedObject = (key: string): SQL =>
     sql`CASE WHEN jsonb_typeof(${gameSessions.sessionState} -> ${key}) = 'object'

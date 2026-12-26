@@ -28,9 +28,14 @@ import {
   logNpcStatFallback,
   type NpcStatFallbackSeat,
 } from './npc-stat-fallback.js';
-import { seatParticipantArmorClass } from './participant-armor-class.js';
+import {
+  resolveParticipantArmorClass,
+  seatParticipantArmorClass,
+} from './participant-armor-class.js';
 import { resolveParticipantType } from './participant-type.js';
 import { scaleMonsterForParty } from './party-scaling.js';
+import { armorBonusOf, spellMarksOf } from './spell-effect-rules.js';
+import { spellEffectsIn } from './spell-effect-store.js';
 import { GENERIC_NPC_STATS } from './srd-monster-resolution.js';
 import { loadActiveTacticalMap } from './tactical-map-store.js';
 import {
@@ -915,7 +920,7 @@ export class CombatEncounterService {
     encounterId: string,
     userId: string | undefined,
     reason: CombatEndReason,
-    executor: Pick<VitalsTx, 'update' | 'select'> = db,
+    executor: Pick<VitalsTx, 'update' | 'select' | 'delete'> = db,
   ): Promise<CombatEncounter | null> {
     // 🛡️ Sentinel: Refactored to perform ownership check atomically in the UPDATE query.
     // This ensures that combat encounters can only be ended by authorized users in a single round-trip.
@@ -975,6 +980,9 @@ export class CombatEncounterService {
 
     // #1637: a fight's Hide marks end with the fight, in the same transaction as the claim.
     await clearFightFlags(executor, encounterId);
+    // Lazy: spell-effects reads the board, and the board's service imports this file (#2271).
+    const { endFightSpells } = await import('./spell-effects.js');
+    await endFightSpells(executor, encounterId);
     return updated;
   }
 
@@ -1039,7 +1047,11 @@ export class CombatEncounterService {
             character: { columns: { class: true, level: true, classLevels: true } },
             npc: { columns: { stats: true } },
             status: true,
-            conditions: { with: { condition: true } },
+            // A condition that ended is no condition: the page and the storyteller read this list.
+            conditions: {
+              where: (condition, { eq }) => eq(condition.isActive, true),
+              with: { condition: true },
+            },
           },
         },
       },
@@ -1060,7 +1072,10 @@ export class CombatEncounterService {
     const positions = new Map(
       map?.entities.map((entity) => [entity.id, { x: entity.x, y: entity.y, sceneId: map.id }]),
     );
+    const { effects } = spellEffectsIn(session?.sessionState, encounterId);
     const participants = participantRows.map(({ npc, character, ...participant }) => {
+      const spellMarks = spellMarksOf(effects, participant.id);
+      const armorBonus = armorBonusOf(effects, participant.id);
       const disposition = authoredDisposition(npc?.stats);
       const position = positions.get(participant.id);
       const downedBehavior = authoredDownedBehavior(npc?.stats);
@@ -1076,6 +1091,16 @@ export class CombatEncounterService {
       const view = {
         ...participant,
         ...(raging ? { raging: true } : {}),
+        ...(spellMarks.length ? { spellMarks } : {}),
+        ...(armorBonus
+          ? {
+              armorClass:
+                resolveParticipantArmorClass(participant.armorClass, {
+                  participantId: participant.id,
+                  encounterId,
+                }) + armorBonus,
+            }
+          : {}),
         ...(position ? { position } : {}),
         ...(disposition ? { disposition } : {}),
         ...authored,

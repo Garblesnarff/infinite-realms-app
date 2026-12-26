@@ -81,6 +81,8 @@ export type AttackRuleInput = {
   targetDodging?: boolean;
   /** The target is under Blur: whoever sees it attacks with disadvantage (#2271). */
   targetBlurred?: boolean;
+  /** Faerie Fire is on the target: an attacker who can see it has advantage (#2271). */
+  targetOutlined?: boolean;
   /** Spells that act on this one attack roll (Guiding Bolt, Vicious Mockery), by name (#2271). */
   nextAttack?: { advantage: string | null; disadvantage: string | null };
   attackerConditions?: string[];
@@ -121,7 +123,13 @@ export { abilityModifier };
 export { proficiencyBonus };
 
 /** Conditions that impose disadvantage on the attacker's own attacks (2014 5e). */
-const ATTACKER_DISADVANTAGE_CONDITIONS = ['blinded', 'poisoned', 'frightened', 'restrained'];
+const ATTACKER_DISADVANTAGE_CONDITIONS = [
+  'blinded',
+  'poisoned',
+  'frightened',
+  'restrained',
+  'prone',
+];
 /** Conditions on the target that grant the attacker advantage (2014 5e). */
 const TARGET_ADVANTAGE_CONDITIONS = [
   'blinded',
@@ -189,6 +197,14 @@ export function resolveAttackRules(input: AttackRuleInput): AttackRuleResolution
   for (const condition of TARGET_ADVANTAGE_CONDITIONS) {
     if (includes(targetConditions, [condition])) advantageSources.push(`target is ${condition}`);
   }
+  // SRD 5.1: a prone target helps an attacker within 5 feet, and hinders every other one.
+  if (includes(targetConditions, ['prone'])) {
+    if ((geometry?.distanceFeet ?? weapon.normalRange) <= 5)
+      advantageSources.push('target is prone');
+    else disadvantageSources.push('target is prone');
+  }
+  if (input.targetOutlined && !includes(attackerConditions, ['blinded']))
+    advantageSources.push('Faerie Fire');
   const hasAdvantage = advantageSources.length > 0;
   const hasDisadvantage = disadvantageSources.length > 0;
   // Advantage and disadvantage cancel regardless of how many sources apply.
