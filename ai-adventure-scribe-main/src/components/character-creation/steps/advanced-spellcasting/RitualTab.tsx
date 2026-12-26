@@ -61,7 +61,7 @@ export const RitualTab: React.FC<RitualTabProps> = ({
                   <p className="text-xs text-muted-foreground mb-2">
                     {spell.school} • {spell.casting_time} (+10 min as ritual) • {spell.range_text}
                   </p>
-                  <p className="text-sm">{spell.description}</p>
+                  <p className="whitespace-pre-line text-sm">{spell.description}</p>
                 </div>
               </div>
             </div>

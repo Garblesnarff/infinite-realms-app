@@ -4,6 +4,7 @@ import React from 'react';
 import type { Spell } from '@/types/character';
 
 import { SpellCard } from '@/components/character-creation/steps/advanced-spellcasting/SpellCard';
+import { FightMarkLine } from '@/components/spells/FightMark';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { TabsContent } from '@/components/ui/tabs';
@@ -60,7 +61,7 @@ export const PactMagicTab: React.FC<PactMagicTabProps> = ({
               {pactMagicSpells.length} / {maxPactSpells}
             </Badge>
           </div>
-          <div className="w-full bg-secondary rounded-full h-2 mt-2">
+          <div className="w-full bg-muted rounded-full h-2 mt-2">
             <div
               className="bg-primary h-2 rounded-full transition-all"
               style={{ width: `${(pactMagicSpells.length / maxPactSpells) * 100}%` }}
@@ -68,6 +69,7 @@ export const PactMagicTab: React.FC<PactMagicTabProps> = ({
           </div>
         </div>
 
+        <FightMarkLine className="mb-3 text-sm" />
         <div className="space-y-3 max-h-96 overflow-y-auto">
           {availableSpells
             .filter((spell: Spell) => spell.level <= (pactProgression?.pactSlotLevel || 1))
