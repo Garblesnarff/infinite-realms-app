@@ -41,7 +41,6 @@ const session = (id: string, hero: string, hoursAgo: number, more = {}): never =
 const api = {
   sessions: vi.spyOn(userDataApi, 'listSessions'),
   fallen: vi.spyOn(userDataApi, 'fetchSessionFallenState'),
-  finished: vi.spyOn(userDataApi, 'fetchSessionCompletionState'),
   templates: vi.spyOn(userDataApi, 'listStarterCharacterTemplates'),
   characters: vi.spyOn(userDataApi, 'listCharacters'),
   campaigns: vi.spyOn(userDataApi, 'listCampaigns'),
@@ -84,10 +83,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   auth.userPlan = 'free';
   api.fallen.mockResolvedValue(null);
-  api.finished.mockResolvedValue({} as never);
   api.templates.mockResolvedValue([{ ...veteran, ability_scores: scores }] as never);
   api.characters.mockResolvedValue([]);
-  api.campaigns.mockResolvedValue([]);
+  api.campaigns.mockResolvedValue([{ id: 'garden', campaign_length: 'one-shot' }]);
 });
 
 describe('the running stories behind Play (#2344)', () => {
@@ -158,6 +156,23 @@ describe('the running stories behind Play (#2344)', () => {
       '/app/game/garden?character=ilse&starterCampaign=heir',
     );
     expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it('shows no finished one-shot, also when a later session of it was ended by hand', async () => {
+    serve([
+      session('s-1', 'Edda', 9, { status: 'completed', summary: 'The bells rest.' }),
+      session('s-2', 'Edda', 1, { status: 'completed', session_number: 2 }),
+      session('s-ilse', 'Ilse', 5),
+      session('s-bad', 'Marek', 2, { status: 'completed' }),
+    ]);
+    // One story that cannot be read does not hide the others.
+    api.fallen.mockImplementation(async (id) => {
+      if (id === 's-bad') throw new Error('502');
+      return null;
+    });
+    open();
+    await heroCard();
+    expect(storyButtons()).toEqual(['Continue as IlseSession 1, last played 5 hours ago']);
   });
 
   it('a running session of the hero comes before one that was ended later', async () => {

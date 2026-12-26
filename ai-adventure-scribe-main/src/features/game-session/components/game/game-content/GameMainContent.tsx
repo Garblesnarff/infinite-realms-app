@@ -337,6 +337,8 @@ interface GameMainContentProps {
    * end state is a page state, not an overlay over a live game.
    */
   onFallenChange?: (fallen: boolean) => void;
+  /** #2383: the ending of a one-shot is on the screen, so this story does not go on. */
+  onStoryEndedChange?: (ended: boolean) => void;
 }
 
 /**
@@ -377,6 +379,7 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
     comfortLevel,
     showSafetyInfo,
     onFallenChange,
+    onStoryEndedChange,
   }) => {
     useApplyReduceMotion();
     const chatScrollRef = React.useRef<HTMLDivElement>(null);
@@ -561,6 +564,9 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
     React.useEffect(() => {
       onFallenChange?.(isFallenState);
     }, [onFallenChange, isFallenState]);
+    React.useEffect(() => {
+      onStoryEndedChange?.(storyEnded);
+    }, [onStoryEndedChange, storyEnded]);
     // Queue state, not getCurrentDiceRoll(): that getter reads a ref and lags one render.
     // The queue's current roll is the only request with a visible control (the dice popup in
     // MessageListContainer), so it alone may raise the pill, the banner, and the input lock.

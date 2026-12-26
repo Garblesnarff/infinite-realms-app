@@ -7,6 +7,7 @@ import { CampaignOverviewSkeleton } from './CampaignOverviewSkeleton';
 
 import CampaignGallery from '@/components/gallery/CampaignGallery';
 import { Badge } from '@/components/ui/badge';
+import { useAuth } from '@/contexts/AuthContext';
 import { loadStories, storyTarget } from '@/features/campaign/running-stories';
 import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 import { lastSessionActivity } from '@/hooks/game-session/session-utils';
@@ -40,6 +41,7 @@ function storyText(description: string): string {
 const CampaignOverview: React.FC<CampaignOverviewProps> = ({ campaign, onStartNewSession }) => {
   const { id: campaignId } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   // The Resume button jumps straight into the running session.
   const { data: activeSessions = [], isLoading: isLoadingActiveSession } = useQuery({
@@ -68,7 +70,7 @@ const CampaignOverview: React.FC<CampaignOverviewProps> = ({ campaign, onStartNe
   // #2383: with no running session, the story that the player ended by hand.
   const { data: stories = [] } = useQuery({
     queryKey: ['campaign', campaignId, 'stories'],
-    queryFn: () => loadStories(campaignId as string),
+    queryFn: ({ client }) => loadStories({ client, userId: user?.id }, campaignId as string),
     enabled: Boolean(campaignId) && !isLoadingActiveSession && !hasActiveSession,
     staleTime: 0,
     refetchOnMount: 'always',

@@ -1,6 +1,8 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { StoryEndedContext } from './story-ended-context';
+
 import {
   AlertDialog,
   AlertDialogAction,
@@ -47,6 +49,7 @@ export function EndSessionButton({
 }): React.ReactElement {
   const navigate = useNavigate();
   const { settings } = useTableSettings();
+  const storyEnded = React.useContext(StoryEndedContext);
   const [confirmOpen, setConfirmOpen] = React.useState(false);
   const [ending, setEnding] = React.useState(false);
   const [error, setError] = React.useState(false);
@@ -88,8 +91,9 @@ export function EndSessionButton({
           <AlertDialogHeader>
             <AlertDialogTitle>End this session? Your game is saved.</AlertDialogTitle>
             <AlertDialogDescription>
-              To play on another day, press “Continue your story” in your adventures. Cancel keeps
-              you in this session.
+              {!storyEnded &&
+                'To play on another day, press “Continue your story” in your adventures. '}
+              Cancel keeps you in this session.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -27,6 +27,7 @@ const campaign = (
   name,
   created_at: ago(madeDaysAgo),
   last_played_at: playedDaysAgo === null ? null : ago(playedDaysAgo),
+  campaign_length: 'full',
 });
 
 const running = (id: string, campaignId: string, playedDaysAgo: number, extra = {}): never =>
@@ -50,7 +51,6 @@ const api = {
   campaigns: vi.spyOn(userDataApi, 'listCampaigns'),
   sessions: vi.spyOn(userDataApi, 'listSessions'),
   fallen: vi.spyOn(userDataApi, 'fetchSessionFallenState'),
-  finished: vi.spyOn(userDataApi, 'fetchSessionCompletionState'),
   create: vi.spyOn(userDataApi, 'createSession'),
 };
 
@@ -81,7 +81,6 @@ beforeEach(() => {
   api.campaigns.mockResolvedValue([UNPLAYED, BELLS, GARDEN]);
   api.sessions.mockResolvedValue([]);
   api.fallen.mockResolvedValue(null);
-  api.finished.mockResolvedValue(null);
 });
 
 describe('the last story comes first (#2336)', () => {
@@ -131,8 +130,6 @@ describe('the last story comes first (#2336)', () => {
         '/app/game/garden?character=s-garden-hero&starterCampaign=sc',
       );
       expect(api.create).not.toHaveBeenCalled();
-      // It has no stored ending, so nobody asks whether the adventure is finished.
-      expect(api.finished).not.toHaveBeenCalled();
     });
 
     it('stays behind a story that was played later', async () => {
@@ -141,29 +138,99 @@ describe('the last story comes first (#2336)', () => {
       expect(await screen.findByRole('region', { name: 'Twelve Bells' })).toBeVisible();
     });
 
+    const oneShot = (): void => {
+      api.campaigns.mockResolvedValue([
+        UNPLAYED,
+        BELLS,
+        { ...GARDEN, campaign_length: 'one-shot' },
+      ]);
+    };
+
     it('passes over a finished one-shot and a dead hero', async () => {
+      oneShot();
       api.sessions.mockResolvedValue([
         ended('s-done', 'garden', 1, { summary: 'The garden sleeps.' }),
         ended('s-dead', 'garden', 2),
         ended('s-long', 'bells', 3, { summary: 'A recap of a long campaign.' }),
       ]);
-      api.finished.mockImplementation(async (id) => (id === 's-done' ? ({} as never) : null));
       api.fallen.mockImplementation(async (id) => (id === 's-dead' ? ({} as never) : null));
       open();
       expect(await screen.findByRole('region', { name: 'Twelve Bells' })).toBeVisible();
     });
 
-    it('a finished one-shot does not open an older session of the same hero', async () => {
-      api.finished.mockResolvedValue({} as never);
+    it('asks the server nothing about 30 finished one-shots', async () => {
+      oneShot();
       api.sessions.mockResolvedValue([
-        ended('s-1', 'garden', 9, { character_id: 'h', session_number: 1 }),
-        ended('s-2', 'garden', 1, { character_id: 'h', session_number: 2, summary: 'Over.' }),
+        ...Array.from({ length: 30 }, (_, i) =>
+          ended(`s-${i}`, 'garden', 1, { summary: 'The garden sleeps.' }),
+        ),
+        running('s-bells', 'bells', 9),
       ]);
       open();
-      await listed();
-      await waitFor(() => expect(api.finished).toHaveBeenCalledWith('s-2'));
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      expect(screen.queryByText('Continue your story')).toBeNull();
+      expect(await screen.findByRole('region', { name: 'Twelve Bells' })).toBeVisible();
+      expect(api.fallen.mock.calls).toEqual([['s-bells']]);
+      expect(api.campaigns).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks for a few heroes at the same time when the first ones are dead', async () => {
+      let open_ = 0;
+      let most = 0;
+      api.fallen.mockImplementation(async (id) => {
+        most = Math.max(most, (open_ += 1));
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        open_ -= 1;
+        return id === 's-bells' ? null : ({} as never);
+      });
+      api.sessions.mockResolvedValue([
+        ...Array.from({ length: 12 }, (_, i) => ended(`s-${i}`, 'garden', 1)),
+        running('s-bells', 'bells', 9),
+      ]);
+      open();
+      expect(await screen.findByRole('region', { name: 'Twelve Bells' })).toBeVisible();
+      expect(most).toBe(5);
+    });
+
+    it.each([
+      [
+        'the read of an ended story',
+        () =>
+          api.fallen.mockImplementation(async (id) => {
+            if (id === 's-garden') throw new Error('502');
+            return null;
+          }),
+      ],
+      [
+        'the list of ended stories',
+        () =>
+          api.sessions.mockImplementation(async (filter) => {
+            if (filter?.status === 'completed') throw new Error('502');
+            return [running('s-bells', 'bells', 9)];
+          }),
+      ],
+    ])('a running story shows when %s fails', async (_name, fail) => {
+      api.sessions.mockResolvedValue([
+        ended('s-garden', 'garden', 1),
+        running('s-bells', 'bells', 9),
+      ]);
+      fail();
+      open();
+      expect(await screen.findByRole('region', { name: 'Twelve Bells' })).toBeVisible();
+    });
+
+    it.each([
+      ['the last session has the ending', 2],
+      ['a later session was ended without one', 1],
+    ])('a finished one-shot does not come back: %s', async (_name, finished) => {
+      oneShot();
+      const part = (n: number): never =>
+        ended(`s-${n}`, 'garden', 9 - n, {
+          character_id: 'h',
+          session_number: n,
+          summary: n === finished ? 'Over.' : null,
+        });
+      api.sessions.mockResolvedValue([part(1), part(2), running('s-bells', 'bells', 20)]);
+      open();
+      expect(await screen.findByRole('region', { name: 'Twelve Bells' })).toBeVisible();
     });
   });
 

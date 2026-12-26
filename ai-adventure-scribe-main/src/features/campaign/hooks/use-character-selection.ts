@@ -246,7 +246,7 @@ export function useCharacterSelection({
   // When this read fails the heroes are offered as before, and a pick still asks about a saved game.
   const { data: runningStories, isLoading: storiesLoading } = useQuery({
     queryKey: ['campaign', campaignId, 'runningStories', user?.id],
-    queryFn: () => loadStories(campaignId),
+    queryFn: ({ client }) => loadStories({ client, userId: user?.id }, campaignId),
     enabled: !!user?.id && isOpen,
     staleTime: 0, // The player comes back to this page from the game.
     retry: false,
