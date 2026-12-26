@@ -104,7 +104,14 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
     const hasInspiration = useOptionalCharacter()?.state.character?.inspiration === true;
     const { armed: inspirationArmed } = useInspirationArmed();
     // The hint teaches the coin. It is hidden once the coin is armed, or when advantage is already on.
-    const showInspirationHint = hasInspiration && !inspirationArmed && !hasAdvantage;
+    // Advantage is for a d20 roll only (#2107).
+    const showInspirationHint =
+      hasInspiration &&
+      !inspirationArmed &&
+      !hasAdvantage &&
+      request.type !== 'damage' &&
+      request.type !== 'damage_taken' &&
+      isSingleD20Formula(request.formula);
 
     const config = ROLL_TYPE_CONFIG[request.type] || DEFAULT_TYPE_CONFIG;
     const isRollPending = Boolean(requestId && pendingRollId === requestId);
@@ -260,24 +267,18 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
                 >
                   Show target numbers: {showTargetNumbers ? 'On' : 'Off'}
                 </button>
-                {showInspirationHint &&
-                  request.type !== 'damage' &&
-                  request.type !== 'damage_taken' && (
-                    <span className="text-sm [body.ir-table-look_&]:!text-[#2a1a0c]">
-                      Tap the Inspiration coin to roll with advantage (2d20, keep the higher).
-                    </span>
-                  )}
+                {showInspirationHint && (
+                  <span className="text-sm [body.ir-table-look_&]:!text-[#2a1a0c]">
+                    Tap the Inspiration coin to roll with advantage (2d20, keep the higher).
+                  </span>
+                )}
               </div>
             )}
-            {showInspirationHint &&
-              request.dc == null &&
-              request.ac == null &&
-              request.type !== 'damage' &&
-              request.type !== 'damage_taken' && (
-                <p className={cn('text-sm [body.ir-table-look_&]:!text-[#2a1a0c]', beforeRollOnly)}>
-                  Tap the Inspiration coin to roll with advantage (2d20, keep the higher).
-                </p>
-              )}
+            {showInspirationHint && request.dc == null && request.ac == null && (
+              <p className={cn('text-sm [body.ir-table-look_&]:!text-[#2a1a0c]', beforeRollOnly)}>
+                Tap the Inspiration coin to roll with advantage (2d20, keep the higher).
+              </p>
+            )}
 
             {/* Modifier Breakdown */}
             {rollCalculation.breakdown.length > 1 && (
@@ -357,8 +358,8 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
               ) : (
                 <>
                   {showDiceAnimation && resolvedFormula && (
-                    // The dice card repeats the purpose shown above; on a phone that line goes.
-                    <div className="rounded-lg border border-white/10 p-2 max-[699px]:p-0 max-[699px]:[&_[title^='Purpose:']]:hidden">
+                    // The dice card repeats the purpose shown above, so that line goes (#2107).
+                    <div className="rounded-lg border border-white/10 p-2 max-[699px]:p-0 [&_[title^='Purpose:']]:hidden">
                       <DiceRollEmbed
                         expression={resolvedFormula}
                         purpose={request.purpose}

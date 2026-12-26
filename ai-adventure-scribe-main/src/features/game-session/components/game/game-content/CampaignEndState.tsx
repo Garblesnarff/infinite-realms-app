@@ -54,6 +54,8 @@ export interface CampaignEndStateProps {
    */
   premade?: boolean;
   premadeKept?: boolean;
+  /** #2354: a one-shot does not go on after a death: a new hero starts it from the beginning. */
+  oneShot?: boolean;
   /** A live death fades the screen in over 400 ms. A reload does not. */
   fadeIn?: boolean;
 }
@@ -285,7 +287,7 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
             </div>
             <p className="ir-end-body mt-3.5 text-base leading-normal text-white/75">
               {isFallen
-                ? 'Their story ends here. The adventure continues.'
+                ? `Their story ends here.${props.oneShot ? '' : ' The adventure continues.'}`
                 : `${name} has finished ${campaignName}. The story is complete.`}
             </p>
           </header>
@@ -422,7 +424,9 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
               </button>
               <p className="ir-end-muted mt-2 text-center text-sm leading-snug text-white/60">
                 {isFallen
-                  ? `${title || 'This campaign'} goes on. ${name}’s story is kept.`
+                  ? props.oneShot
+                    ? `A new hero starts ${title || 'this adventure'} from the beginning. ${name}’s story is kept.`
+                    : `${title || 'This campaign'} goes on. ${name}’s story is kept.`
                   : `Begin ${campaignName} again with a new hero. ${name}’s story is kept.`}
               </p>
             </div>

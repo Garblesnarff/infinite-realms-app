@@ -15,6 +15,14 @@ vi.mock('@/contexts/MessageContext', async (importOriginal) => {
   };
 });
 
+const campaignState = vi.hoisted(() => ({ length: undefined as string | undefined }));
+vi.mock('@/contexts/CampaignContext', () => ({
+  useOptionalCampaign: () =>
+    campaignState.length
+      ? { state: { campaign: { campaign_length: campaignState.length } } }
+      : undefined,
+}));
+
 import type { RenderResult } from '@testing-library/react';
 
 // #2456/#2517: the death state must render an end state with clear choices —
@@ -76,6 +84,32 @@ describe('FallenEndState (#2456, #2517)', () => {
     renderEndState({ characterName: null });
 
     expect(screen.getByText('Your character has fallen')).toBeInTheDocument();
+  });
+
+  describe('what comes after a death (#2354)', () => {
+    afterEach(() => {
+      campaignState.length = undefined;
+    });
+
+    it('a one-shot: a new hero starts it from the beginning, and nothing goes on', () => {
+      campaignState.length = 'one-shot';
+      renderEndState({ characterName: 'The Scholar', campaignName: 'Twelve Bells' });
+      expect(screen.getByText('Their story ends here.')).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'A new hero starts Twelve Bells from the beginning. The Scholar’s story is kept.',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/goes on|continues/)).toBeNull();
+    });
+
+    it.each(['short', 'full', undefined])('a campaign of length %s goes on', (length) => {
+      campaignState.length = length;
+      renderEndState({ characterName: 'The Scholar', campaignName: 'Abyssal Descent' });
+      expect(
+        screen.getByText('Their story ends here. The adventure continues.'),
+      ).toBeInTheDocument();
+    });
   });
 
   it('offers clear choices: choose a new hero, explore campaigns, read the story', () => {

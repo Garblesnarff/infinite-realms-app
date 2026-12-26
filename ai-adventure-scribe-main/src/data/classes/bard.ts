@@ -15,7 +15,7 @@ export const bard: CharacterClass = {
   numSkillChoices: 3,
   armorProficiencies: ['Light armor'],
   weaponProficiencies: ['Simple weapons', 'Hand crossbows', 'Longswords', 'Rapiers', 'Shortswords'],
-  toolProficiencies: ['Three musical instruments of your choice'],
+  toolProficiencies: ['Three musical instruments'],
   spellcasting: {
     ability: 'charisma' as keyof AbilityScores,
     cantripsKnown: 2,
