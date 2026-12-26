@@ -5,6 +5,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { withStartingPackageEquipped } from '../../../../shared/creation-armor-class';
+
 import type { Character } from '@/types/character';
 
 import EquipmentSelection from '@/components/character-creation/steps/EquipmentSelection';
@@ -124,6 +126,28 @@ describe('the starting gear of each class (#2373)', () => {
       left = rest ?? left;
     }
     expect(left).toEqual(EXTRA[name] ?? []);
+  });
+
+  // The weapon in hand is the attack of the first fight. A Wizard with Dexterity 16 and Strength 10
+  // hits with the dagger (+5), not with the staff (+2).
+  it.each([
+    ['barbarian', 'Greataxe'],
+    ['bard', 'Rapier'],
+    ['cleric', 'Mace'],
+    ['druid', 'Scimitar'],
+    ['fighter', 'Longsword'],
+    ['monk', 'Shortsword'],
+    ['paladin', 'Longsword'],
+    ['ranger', 'Shortsword'],
+    ['rogue', 'Rapier'],
+    ['sorcerer', 'Dagger'],
+    ['warlock', 'Dagger'],
+    ['wizard', 'Dagger'],
+  ])('%s: has the %s in hand', (name, weapon) => {
+    const worn = withStartingPackageEquipped(
+      getStartingEquipment(name).map((item) => ({ item_name: item.name, equipped: false })),
+    ).filter((item) => item.equipped && resolveEquipmentByName(String(item.item_name))?.weaponType);
+    expect(worn.map((item) => item.item_name)).toEqual([weapon]);
   });
 
   it('gives each thing its weight and a description', () => {

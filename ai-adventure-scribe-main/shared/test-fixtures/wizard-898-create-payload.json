@@ -161,7 +161,7 @@
     },
     {
       "character_id": "00000000-0000-0000-0000-000000000000",
-      "item_name": "Quarterstaff",
+      "item_name": "Dagger",
       "item_type": "equipment",
       "quantity": 1,
       "equipped": false,
@@ -177,7 +177,7 @@
     },
     {
       "character_id": "00000000-0000-0000-0000-000000000000",
-      "item_name": "Dagger",
+      "item_name": "Quarterstaff",
       "item_type": "equipment",
       "quantity": 1,
       "equipped": false,

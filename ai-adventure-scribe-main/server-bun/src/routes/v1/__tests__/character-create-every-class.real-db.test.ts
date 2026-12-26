@@ -207,7 +207,7 @@ const KITS: Record<string, string[]> = {
     'Component pouch',
     "Scholar's Pack",
   ],
-  Wizard: ['Quarterstaff', 'Dagger', 'Spellbook', 'Component pouch', "Scholar's Pack"],
+  Wizard: ['Dagger', 'Quarterstaff', 'Spellbook', 'Component pouch', "Scholar's Pack"],
 };
 
 /** L1 prepared spells the wizard would send (comma-joined names), by class. */

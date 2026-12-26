@@ -113,7 +113,7 @@ export function getStartingEquipment(className: string): Equipment[] {
       'component-pouch',
       'scholars-pack',
     ],
-    wizard: ['quarterstaff', 'dagger', 'spellbook', 'component-pouch', 'scholars-pack'],
+    wizard: ['dagger', 'quarterstaff', 'spellbook', 'component-pouch', 'scholars-pack'],
   };
   const equipmentIds = packages[classId] || [];
 
