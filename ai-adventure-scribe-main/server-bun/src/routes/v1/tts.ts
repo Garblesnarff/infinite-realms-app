@@ -26,6 +26,71 @@ const CONFLICT_WAIT_MS = 250;
  */
 const PROVIDER_STALL_MS = 8_000;
 
+/**
+ * #1941: how long the provider may take over one clip in total. The client drops a clip that is
+ * not complete after 60 s, and nobody hears it.
+ */
+const PROVIDER_SLOW_CLIP_MS = 50_000;
+
+/**
+ * #1941: passes the provider's clip on, and calls `onLost` once when it does not arrive in full
+ * and the provider is the cause: it broke off, sent nothing, fell silent, or was too slow. Only
+ * the time in which this side waits for the provider counts, so a client that reads slowly, or
+ * leaves a healthy clip, does not make a clip lost.
+ */
+function watchClip(
+  body: ReadableStream<Uint8Array>,
+  request: Request,
+  sentAt: number,
+  onLost: (clip: { bytes: number; silentMs: number; waitedMs: number }) => Promise<void>,
+): ReadableStream<Uint8Array> {
+  const reader = body.getReader();
+  let bytes = 0;
+  let waitedMs = 0;
+  // The wait for the first bytes began when the call was sent, as on the client.
+  let waitingSince: number | null = sentAt;
+  let over = false;
+
+  const finish = async (end: 'complete' | 'broken' | 'stopped'): Promise<void> => {
+    if (over) return;
+    over = true;
+    const silentMs = waitingSince === null ? 0 : Date.now() - waitingSince;
+    const lost =
+      end === 'broken' ||
+      (end === 'complete' && bytes === 0) ||
+      (end === 'stopped' &&
+        (silentMs >= PROVIDER_STALL_MS || waitedMs + silentMs >= PROVIDER_SLOW_CLIP_MS));
+    if (lost) await onLost({ bytes, silentMs, waitedMs: waitedMs + silentMs });
+  };
+
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const since = (waitingSince ??= Date.now());
+      try {
+        const { done, value } = await reader.read();
+        waitedMs += Date.now() - since;
+        waitingSince = null;
+        if (done) {
+          await finish('complete');
+          controller.close();
+          return;
+        }
+        bytes += value.byteLength;
+        controller.enqueue(value);
+      } catch (error) {
+        // Our own time limit is not a break: a client that does not read runs into it too.
+        const timedOut = error instanceof Error && error.name === 'TimeoutError';
+        await finish(request.signal.aborted || timedOut ? 'stopped' : 'broken');
+        controller.error(error);
+      }
+    },
+    async cancel(reason) {
+      await finish('stopped');
+      await reader.cancel(reason);
+    },
+  });
+}
+
 async function upstreamExcerpt(
   response: Response,
   secrets: (string | undefined)[],
@@ -374,12 +439,29 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
             return { error: 'Voice request failed', code: failure.code };
           }
 
-          // The clip is usable: the reservation made before the provider call
-          // stands as the charge (#1789). Nothing more to consume here.
+          // The reservation made before the provider call stands as the charge
+          // (#1789), unless the provider does not finish the clip (#1941). The
+          // cost row stays: the provider may bill what it made.
 
           await recordUsage();
 
-          return new Response(upstream.body, {
+          const audio = watchClip(
+            upstream.body ?? new Blob([]).stream(),
+            request,
+            firstSentAt ?? Date.now(),
+            async (clip) => {
+              await releaseReservation();
+              logger.warn({
+                msg: 'TTS_CLIP_LOST',
+                userId: user.userId,
+                voiceId: attemptedVoiceId,
+                characters,
+                ...clip,
+              });
+            },
+          );
+
+          return new Response(audio, {
             status: 200,
             headers: {
               'Content-Type': upstream.headers.get('content-type') || 'audio/mpeg',
