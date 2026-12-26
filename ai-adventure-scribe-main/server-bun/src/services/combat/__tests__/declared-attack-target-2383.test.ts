@@ -218,6 +218,28 @@ describe('a word that a name shares with another thing (#2383)', () => {
     expect(targetOf(`I attack the ${name}`, list)).toBe(name);
   });
 
+  // A new player in the first fight: the DM names the Glass-Hide Ape, he types "the ape", and the page
+  // offered a fight with the friend on the bank.
+  it.each([
+    [
+      'I attack the ape with my greataxe!',
+      'A Glass-Hide Ape drops from the branch.',
+      'Glass-Hide Ape',
+    ],
+    [
+      'I attack the ape',
+      'The Young Ape on the Bank waves. A Glass-Hide Ape roars.',
+      'The Young Ape on the Bank',
+    ],
+    ['I attack the ape', 'The wind blows.', 'The Young Ape on the Bank'],
+    ['I attack the young ape', 'A Glass-Hide Ape roars.', 'The Young Ape on the Bank'],
+    ['I hit the prophet with my glass sword', 'A Glass Prowler crouches.', 'The Glass Prophet'],
+    ['I attack the prophet', 'A Glass Prowler crouches.', 'The Glass Prophet'],
+  ])('%s, after "%s": %s', (input, narration, name) => {
+    const list = [...garden, person('The Young Ape on the Bank')];
+    expect(targetOf(input, list, narration)).toBe(name);
+  });
+
   it('a pronoun is who the caller says, also with a word of the name beside it', () => {
     const [prophet] = garden;
     const hit = detectNamedAttack('I hit him with the glass shard', garden, {
@@ -254,6 +276,22 @@ describe("the DM's reply names the foe (#2383)", () => {
       monsterId: 'srd:panther',
       weaponName: 'longbow',
     });
+  });
+
+  it('a part of a name goes to the creature that the reply puts into the fight (#2396)', () => {
+    const friend = { ...wrong, actorName: 'Head Chef Balthazar' };
+    const chefs = [{ name: 'Chef Mordant' }, { name: 'Kitchen Rat' }];
+    const settle = (input: string, foes: { name: string }[]): string | undefined =>
+      settleDeclaredAttack(friend, input, foes)?.actorName;
+    expect(settle('I attack the rival chef', chefs)).toBe('Chef Mordant');
+    expect(settle('I attack Balthazar', chefs)).toBe('Head Chef Balthazar');
+    expect(settle('I attack the head chef', chefs)).toBe('Head Chef Balthazar');
+    expect(settle('I hit him with the chef knife', chefs)).toBe('Head Chef Balthazar');
+    // The reply puts the friend himself into the fight.
+    expect(settle('I attack the chef', [...chefs, { name: 'Head Chef Balthazar' }])).toBe(
+      'Head Chef Balthazar',
+    );
+    expect(settle('I attack the rival chef', [])).toBe('Head Chef Balthazar');
   });
 
   it('keeps the named creature beside others', () => {

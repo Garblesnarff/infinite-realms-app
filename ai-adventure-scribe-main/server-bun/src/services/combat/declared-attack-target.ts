@@ -44,14 +44,37 @@ const sharesOnlyGenitive = (playerInput: string, name: string): boolean => {
   return shared.length > 0 && shared.every((word) => word === 's');
 };
 
+const PRONOUN = /\b(?:him|her|them|it)\b/i;
+
+const SMALL_WORDS = new Set(['s', 'a', 'an', 'the', 'of', 'on', 'in', 'and', 'with', 'my']);
+
+/** The words of the name that the player said. */
+const saidWords = (playerInput: string, name: string): string[] => {
+  const input = wordsOf(playerInput);
+  return nameWords(name).filter((word) => !SMALL_WORDS.has(word) && input.includes(word));
+};
+
+/**
+ * Of the creatures that the story has here, those that the player's words fit as well as the person
+ * whom main's matcher took by a part of his name. "The prophet with my glass sword" fits the Prophet
+ * and no Glass Prowler; "him" is who the caller says.
+ */
+const fitAsWell = <T extends { name: string }>(
+  playerInput: string,
+  taken: string,
+  here: readonly T[],
+): T[] => {
+  const said = saidWords(playerInput, taken);
+  if (said.length === 0 || PRONOUN.test(playerInput)) return [];
+  return here.filter(({ name }) => said.every((word) => nameWords(name).includes(word)));
+};
+
 /**
  * A monster of the adventure that the player has not met: only its full name calls it, or its name
  * in the DM's last message. "I grab the blade" is no attack on the Bloomhouse Blade.
  */
 export const isUnmetMonster = (actor: NamedActor): boolean =>
   Boolean(actor.kind && actor.source === 'campaign' && !actor.declined);
-
-const PRONOUN = /\b(?:him|her|them|it)\b/i;
 
 export interface NamedAttackOptions {
   /** Who "him" means among these creatures; see `detectDeclaredAttack`. */
@@ -82,21 +105,33 @@ export function detectNamedAttack(
   );
   if (known.length === present.length) return usual;
 
+  // "The ape", when the DM has just named the Glass-Hide Ape, is not The Young Ape on the Bank, whom
+  // the message does not name (#2396).
+  if (
+    usual &&
+    !saysFullName(playerInput, usual.actorName) &&
+    !saysFullName(narration, usual.actorName)
+  ) {
+    const inStory = present.filter((actor) => actor.kind && saysFullName(narration, actor.name));
+    const met = ask(fitAsWell(playerInput, usual.actorName, inStory));
+    if (met) return met;
+  }
+
   const called = present.map((actor) => ({ ...actor, name: calledName(actor.name) }));
   const found = ask(called);
   const target = present[called.findIndex((actor) => actor.name === found?.actorName)];
   if (!found || !target) return usual;
   const attack = { ...found, actorName: target.name.trim() };
   // A title that fits nobody ("the captain") goes to the one creature there is. That is a person.
-  const input = wordsOf(playerInput);
-  const isNamed = nameWords(target.name).some((word) => input.includes(word));
-  if (!isNamed && target.kind && !PRONOUN.test(playerInput)) return usual;
+  if (saidWords(playerInput, target.name).length === 0 && target.kind && !PRONOUN.test(playerInput))
+    return usual;
   return !usual || saysFullName(playerInput, target.name) ? attack : usual;
 }
 
 /**
- * The declared attack of this turn, beside the creatures that the DM's reply names. When the player
- * wrote the full name of one of those, that one is the target.
+ * The declared attack of this turn, beside the creatures that the DM's reply puts into the fight. The
+ * full name of one of those wins. A part of a name ("the rival chef") goes to the DM's Chef Mordant,
+ * not to a Head Chef Balthazar whom the reply does not put there (#2396).
  */
 export function settleDeclaredAttack(
   declaredAttack: DeclaredAttack,
@@ -107,6 +142,11 @@ export function settleDeclaredAttack(
   const named = dmCombatants.filter((combatant) => saysFullName(playerInput, combatant.name));
   const attack = named.length > 0 ? detectDeclaredAttack(playerInput, named) : null;
   if (attack) return attack;
+  if (!dmCombatants.some(({ name }) => saysFullName(name, declaredAttack.actorName))) {
+    const called = fitAsWell(playerInput, declaredAttack.actorName, dmCombatants);
+    const foe = called.length > 0 ? detectDeclaredAttack(playerInput, called) : null;
+    if (foe) return foe;
+  }
   const isNobody = sharesOnlyGenitive(playerInput, declaredAttack.actorName);
   return isNobody && !PRONOUN.test(playerInput) ? null : declaredAttack;
 }
