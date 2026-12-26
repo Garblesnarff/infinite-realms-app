@@ -59,6 +59,12 @@ export function pictureTrouble(error: unknown, now = new Date()): PictureTrouble
           canRetry: false,
         };
   }
+  if (error instanceof ApiClientError && error.status === 429) {
+    return {
+      text: 'That was too fast. Nothing was counted. Wait a minute, then try again.',
+      canRetry: true,
+    };
+  }
   if (wasNotCounted(error)) {
     return { text: 'No picture this time. Nothing was counted.', canRetry: true };
   }

@@ -141,5 +141,8 @@ it('a refusal at the door is not counted: too many requests in a minute', async 
   server.mockImplementation(answer(429, { error: 'Too many requests' }));
   const trouble = pictureTrouble(await press(WAYS[0][1]));
   expect(server).toHaveBeenCalledTimes(1);
-  expect(trouble).toEqual({ text: 'No picture this time. Nothing was counted.', canRetry: true });
+  expect(trouble).toEqual({
+    text: 'That was too fast. Nothing was counted. Wait a minute, then try again.',
+    canRetry: true,
+  });
 });
