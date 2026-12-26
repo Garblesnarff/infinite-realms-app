@@ -85,6 +85,18 @@ describe('SpellTargetSaveCard', () => {
     },
   );
 
+  it('a spell with no save says so (Sleep, #2271)', () => {
+    const area = { origin: { x: 1, y: 1 }, foes: ['Goblin 1', 'Goblin 2'], others: ['you'] };
+    const pending = pendingFor({ spellName: 'Sleep', saveAbility: undefined, saveDc: 14, area });
+    render(<SpellTargetSaveCard pending={pending} />);
+    expect(
+      screen.getByText('Goblin 1 and Goblin 2 can be affected. There is no saving throw.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('It also hits you.')).toBeInTheDocument();
+    expect(screen.queryByText(/Save DC/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/must make/)).not.toBeInTheDocument();
+  });
+
   it('leaves the DC out when "Show target numbers" is off, and when the engine gave none', () => {
     window.localStorage.setItem(STORAGE_KEY, 'off');
     const { rerender } = render(<SpellTargetSaveCard pending={pendingFor({ saveDc: 14 })} />);

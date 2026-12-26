@@ -18,6 +18,15 @@ vi.mock('../combat/spell-turn-store.js', () => ({
   readSpellsThisTurn: async () => ({ bonusAction: false, action: false }),
   markSpellThisTurn: async () => {},
 }));
+// #2271: no spell holds a creature here.
+vi.mock('../combat/spell-effect-store.js', () => ({
+  readSpellEffects: async (encounterId: string) => ({
+    encounterId,
+    effects: [],
+    lines: [],
+    stoodUp: [],
+  }),
+}));
 vi.mock('../combat/next-attack-store.js', () => ({
   NEXT_ATTACK_KEY: 'nextAttackMarks',
   readNextAttackMarks: async () => ({ advantage: null, disadvantage: null }),

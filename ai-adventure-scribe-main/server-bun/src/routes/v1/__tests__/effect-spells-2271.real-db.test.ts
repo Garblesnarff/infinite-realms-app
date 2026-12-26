@@ -9,6 +9,7 @@ import { eq } from 'drizzle-orm';
 
 import { d20, dice, effectFights, type Json } from './fixtures/effect-fight.js';
 import { characters } from '../../../../../db/schema/index';
+import { commandSpellIntentBody } from '../../../../../shared/test-fixtures/effect-spell-intent';
 import {
   closeRealDb,
   describeWithDb,
@@ -514,6 +515,20 @@ describeWithDb('effect spells on named creatures (#2271)', () => {
     }
     // Bless is typed: it has no row of its own yet.
     expect(rows.filter(({ narrated }) => narrated).map(({ label }) => label)).toEqual(['Bless']);
+  });
+
+  test('the exact body of the Command row is taken by the route', async () => {
+    const fight = await fights.seedFight(['@..A..']);
+    dice(d20(2));
+    const body = commandSpellIntentBody({
+      actorId: fight.ids['@']!,
+      targetId: fight.ids.A!,
+      actionId: crypto.randomUUID(),
+      dmStartedAt: Date.now(),
+    });
+    const answer = await fights.send('POST', `/v1/combat/${fight.encounterId}/intent`, body);
+    expect(answer.status, JSON.stringify(answer.json)).toBe(200);
+    expect(await fights.marks(fight, 'A')).toEqual(['Command: Halt']);
   });
 
   test('a companion who is held cannot act either', async () => {

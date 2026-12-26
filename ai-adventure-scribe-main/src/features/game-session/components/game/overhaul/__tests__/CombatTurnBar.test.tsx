@@ -87,6 +87,27 @@ describe('turn bar (#2417, copy #85)', () => {
     document.body.classList.remove('ir-table-look');
   });
 
+  it('marks a creature under a spell, and says so to a screen reader (#2271)', () => {
+    document.body.classList.add('ir-table-look');
+    const state = encounter(2, 0);
+    state.participants[1].spellMarks = [
+      { spellId: 'hold-person', label: 'Held', text: 'is held and cannot move or act.' },
+    ];
+    const { rerender } = render(
+      <CombatTurnBar summary={summarizeCombatTurn(state)!} busy={null} />,
+    );
+    expect(screen.getAllByTestId('combat-turn-mark').map((mark) => mark.textContent)).toEqual([
+      'Held',
+    ]);
+    expect(screen.getByTestId('combat-turn-sentence')).toHaveTextContent(
+      'Captain Sarah Reeves: Held',
+    );
+    state.participants[1].spellMarks = [];
+    rerender(<CombatTurnBar summary={summarizeCombatTurn(state)!} busy={null} />);
+    expect(screen.queryByTestId('combat-turn-mark')).toBeNull();
+    document.body.classList.remove('ir-table-look');
+  });
+
   it('names whose turn it is and the round, and shows the next line', () => {
     bar(2, 0);
 

@@ -108,7 +108,7 @@ describe('a spell that a fight can use has a mark (#2271)', () => {
     expect(screen.getByText(MARK)).toBeInTheDocument();
     cleanup();
 
-    for (const id of ['hold-person', 'alarm']) {
+    for (const id of ['web', 'alarm']) {
       render(show(id));
       expect(screen.getAllByText(getSpellById(id)!.name).length).toBeGreaterThan(0);
       expect(screen.queryByText(MARK)).toBeNull();

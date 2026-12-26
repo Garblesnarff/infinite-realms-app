@@ -65,6 +65,21 @@ afterEach(() => {
 });
 
 describe('the area card (#2271)', () => {
+  it.each([
+    ['sleep', undefined],
+    ['entangle', 'STR'],
+  ])('the card of %s names the save %s', async (spell_id, saveAbility) => {
+    const cast = executeAoECombatAction(
+      'session',
+      { ...FIREBALL, spell_id, slot_level: 1 },
+      'action_bar',
+    );
+    await tick();
+    expect(cards[0].saveAbility).toBe(saveAbility);
+    confirmPendingSpellArea({ x: 5, y: 5 });
+    await cast;
+  });
+
   it('casts at the shown point after a yes', async () => {
     const cast = executeAoECombatAction('session', FIREBALL, 'action_bar');
     await tick();

@@ -1,6 +1,7 @@
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, type MockInstance } from 'vitest';
 
+import { commandSpellIntentBody } from '../../../../../shared/test-fixtures/effect-spell-intent';
 import {
   postHitSmiteBody,
   postHitSmiteDecision,
@@ -464,6 +465,42 @@ describe('useCombatLegalActions spell cast (#1185)', () => {
     // The mocked commit carries no engine lines, so no notice is composed; the turn
     // staying open is the movement read plus the refresh below.
     expect(combatHolder.current.refreshCombatState).toHaveBeenCalled();
+  });
+
+  it('a Command row sends its word with the cast (#2271)', async () => {
+    movementHolder.remaining.mockResolvedValue(5);
+    const row = {
+      type: 'spell',
+      label: 'Cast Command (Halt)',
+      spellId: 'command',
+      spellOption: 'halt',
+      slotLevel: 1,
+      targetIds: ['monster-1'],
+    };
+    const fetchSpy = routeFetch([row]);
+    const { result } = renderHook(() =>
+      useCombatLegalActions({
+        enabled: true,
+        onSendMessage: vi.fn(async (_message: ChatMessage) => {}),
+        onSendText: vi.fn(),
+      }),
+    );
+    await waitFor(() => expect(result.current.actions).toHaveLength(1));
+    await act(async () => {
+      await result.current.runAction(row as never);
+    });
+
+    const [{ body }] = intentCalls(fetchSpy) as unknown as Array<{
+      body: { dmStartedAt: number; intent: { actionId: string } };
+    }>;
+    expect(body).toEqual(
+      commandSpellIntentBody({
+        actorId: 'pc-1',
+        targetId: 'monster-1',
+        actionId: body.intent.actionId,
+        dmStartedAt: body.dmStartedAt,
+      }),
+    );
   });
 
   it('offers the plain attack and asks for Smite only after the hit (#1362)', async () => {

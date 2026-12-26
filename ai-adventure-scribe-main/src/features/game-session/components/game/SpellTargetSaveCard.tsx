@@ -75,13 +75,14 @@ const SaveCard: React.FC<{
   const title = area
     ? `${spec.spellName} hits ${caught.length} creature${caught.length === 1 ? '' : 's'}`
     : `${targetName} must save`;
+  const named = area?.foes.length ? area.foes : (area?.others ?? []);
   const body = !spec.saveAbility
-    ? `${sentenceStart(listed(caught))} can be affected. There is no saving throw.`
+    ? `${sentenceStart(listed(named))} can be affected. There is no saving throw.`
     : area
-      ? `${sentenceStart(listed(area.foes.length ? area.foes : area.others))} must make a ${abilityName(spec.saveAbility)} saving throw.`
+      ? `${sentenceStart(listed(named))} must make a ${abilityName(spec.saveAbility)} saving throw.`
       : `${targetName} makes a ${abilityName(spec.saveAbility)} saving throw against ${spec.spellName}.`;
   const youDoNotRoll =
-    showTargetNumbers && spec.saveDc !== undefined
+    showTargetNumbers && spec.saveAbility && spec.saveDc !== undefined
       ? `Save DC ${spec.saveDc}. You do not roll.`
       : 'You do not roll.';
 
