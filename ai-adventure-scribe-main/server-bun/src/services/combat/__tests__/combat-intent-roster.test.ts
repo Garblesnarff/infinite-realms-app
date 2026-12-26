@@ -1,27 +1,40 @@
 import { describe, expect, it, mock } from 'bun:test';
 
 const campaignChunks = { table: 'campaign_chunks' };
+const dialogueHistory = { table: 'dialogue_history' };
 const npcs = { table: 'npcs' };
+let campaignNpcs = [{ name: 'Campaign NPC', id: 'npc-1' }];
 
 mock.module('../../../../../db/client.js', () => ({
   db: {
     select: () => ({
       from: (table: unknown) => ({
-        where: async () =>
-          table === npcs
-            ? [{ name: 'Campaign NPC', id: 'npc-1' }]
-            : [
-                {
-                  entityName: 'Asset NPC',
-                  metadata: { slug: 'asset-npc', monster_id: 'srd:bandit' },
-                },
-              ],
+        where: () => {
+          const rows = Promise.resolve(rowsOf(table));
+          return Object.assign(rows, { orderBy: () => ({ limit: async () => rows }) });
+        },
       }),
     }),
   },
 }));
-mock.module('../../../../../db/schema/index.js', () => ({ campaignChunks, npcs }));
+const rowsOf = (table: unknown): unknown[] =>
+  table === npcs
+    ? campaignNpcs
+    : table === dialogueHistory
+      ? []
+      : [
+          {
+            entityName: 'Asset NPC',
+            metadata: { slug: 'asset-npc', monster_id: 'srd:bandit' },
+          },
+        ];
+mock.module('../../../../../db/schema/index.js', () => ({
+  campaignChunks,
+  dialogueHistory,
+  npcs,
+}));
 mock.module('drizzle-orm', () => ({
+  desc: (value: unknown) => value,
   and: (...conditions: unknown[]) => conditions,
   eq: (left: unknown, right: unknown) => [left, right],
   inArray: (left: unknown, right: unknown) => [left, right],
@@ -95,14 +108,24 @@ describe('loadCombatIntentActorRoster', () => {
     ledgerFacts = [
       { subjectName: 'professor emil darkwater', value: { state: 'watching' } },
       { subjectName: 'dutch pellam', predicate: 'status', value: { state: 'dead' } },
+      { subjectName: 'knife cook', predicate: 'status', value: { state: 'dead' } },
     ];
+    // #2373: the adventure's cast says that he is one person, and nobody else says so.
+    campaignNpcs = [...campaignNpcs, { name: 'Dutch Pellam', id: 'npc-2' }];
     try {
       const roster = await loadCombatIntentRoster('session-1', 'user-1');
       expect(roster.deadNames).toEqual(['Dutch Pellam']);
       expect(roster.deadExcludedCount).toBe(1);
       expect(roster.actors.map((actor) => actor.name)).not.toContain('Dutch Pellam');
       expect(roster.actors.map((actor) => actor.name)).toContain('Professor Emil Darkwater');
+      // A kind can come again: it stays on the roster, marked.
+      expect(roster.actors).toContainEqual({
+        name: 'Knife Cook',
+        source: 'ledger',
+        fallen: true,
+      });
     } finally {
+      campaignNpcs = campaignNpcs.slice(0, 1);
       ledgerFacts = [{ subjectName: 'professor emil darkwater', value: { state: 'watching' } }];
     }
   });

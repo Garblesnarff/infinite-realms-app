@@ -29,6 +29,7 @@ import {
   loadCombatIntentRoster as defaultLoadCombatIntentRoster,
   type CombatIntentRoster,
 } from '../../../services/combat/combat-intent-roster.js';
+import { kindInNarration, speaksOfBody } from '../../../services/combat/dead-name-kind.js';
 import { buildInitiativeOrder as defaultBuildInitiativeOrder } from '../../../services/combat/initiative-order.js';
 import { runNpcTurnsIfNpcHolds as defaultRunNpcTurns } from '../../../services/combat/npc-turn-drain.js';
 import {
@@ -472,7 +473,7 @@ function enterResponse(
 export const entryRoutes = createCombatEntryRoutes();
 
 /**
- * #1595: the message names a creature the ledger marks dead. Returns that creature's name, or null.
+ * #1595: the message names a person the ledger marks dead. Returns that person's name, or null.
  * The dead roster is only consulted after the live roster found nothing, so a live match always wins.
  * Only an explicit name counts: `antecedent: null` stops a pronoun ("I hit him") from resolving to
  * the dead creature the last narration mentioned.
@@ -485,6 +486,21 @@ function deadFoeNamed(playerInput: string, roster: CombatIntentRoster): string |
   }));
   const attack = detectDeclaredAttack(playerInput, deadActors, { antecedent: null });
   return attack?.actorName ?? null;
+}
+
+/**
+ * #2373: the message names a kind of creature of which one has died ("I attack the goblin"). A new
+ * one may stand there, so the fight is offered, unless the last message knows only the body.
+ */
+function fallenKindNamed(
+  playerInput: string,
+  narration: string,
+  roster: CombatIntentRoster,
+): DeclaredAttack | null {
+  const kinds = roster.actors.filter(
+    (actor) => actor.fallen && kindInNarration(narration, actor.name) !== 'body',
+  );
+  return kinds.length > 0 ? detectDeclaredAttack(playerInput, kinds, { antecedent: null }) : null;
 }
 
 export interface DeclaredAttackRouteOptions {
@@ -527,8 +543,12 @@ export function createDeclaredAttackRoutes({
       }
 
       if (!looksLikeCombatIntent(body.playerInput)) return { pending: null };
-      const roster = await loadCombatIntentRoster(params.sessionId, user.userId);
-      const actors = roster.actors;
+      const roster = await loadCombatIntentRoster(params.sessionId, user.userId, body.playerInput);
+      // #2373: a kind of which one has died counts as present when the last message names it alive.
+      const narration = body.recentNarration ?? '';
+      const actors = roster.actors.filter(
+        (actor) => !actor.fallen || kindInNarration(narration, actor.name) === 'standing',
+      );
       let declaredAttack = detectDeclaredAttack(body.playerInput, actors, {
         antecedent: attackAntecedent(actors, body.recentNarration),
       });
@@ -545,10 +565,16 @@ export function createDeclaredAttackRoutes({
         }
       }
       if (!declaredAttack && !targetChoice) {
-        // #1595: a named creature the ledger marks dead gets a refusal the player can read, not a
+        // #1595: a named person the ledger marks dead gets a refusal the player can read, not a
         // silent `pending: null`. The client shows it as an engine notice and calls no DM.
         const deadName = deadFoeNamed(body.playerInput, roster);
         if (deadName) return { pending: null, refusal: { reason: 'dead', name: deadName } };
+        declaredAttack = fallenKindNamed(body.playerInput, narration, roster);
+      }
+      // #2373: the body that lies there cannot fight. No refusal: the DM answers the act.
+      const target = roster.actors.find((actor) => actor.name === declaredAttack?.actorName);
+      if (target?.fallen && speaksOfBody(body.playerInput, target.name)) return { pending: null };
+      if (!declaredAttack && !targetChoice) {
         logger.info({
           msg: 'DECLARED_ATTACK_NO_ROSTER_MATCH',
           sessionId: params.sessionId,

@@ -1,3 +1,4 @@
+import { isGoneForGood, storyNameKey, type StoryNames } from './dead-name-kind.js';
 import { logger } from '../../lib/logger.js';
 
 import type { CombatIntentActor } from './combat-intent-gate.js';
@@ -45,7 +46,7 @@ function deadSubjectKeys(facts: unknown[]): Set<string> {
  * roster and the DM-started fight. A creature that stands on the active board is present now,
  * so it is not dead (#1086 g). The match is the full name.
  */
-function deadActorCheck(
+function deadNameCheck(
   facts: unknown[],
   mapEntities: ReadonlyArray<{ type?: string; name?: string; slug?: string; id: string }>,
 ): (name: string) => boolean {
@@ -58,11 +59,69 @@ function deadActorCheck(
   return (name) => dead.has(normalizeName(name));
 }
 
-/** #2139: `deadActorCheck` for a session, for callers that do not load the whole roster. */
+/** How many of the last DM messages say how the story speaks of a name. */
+const STORY_MESSAGES = 40;
+
+/**
+ * #2373: what tells a dead person from a kind of creature: whom the adventure names, and the DM's
+ * own words in this session.
+ */
+async function loadStory(session: {
+  id: string;
+  campaignId: string | null;
+  starterCampaignId: string | null;
+}): Promise<{ names: StoryNames; words: string }> {
+  const [{ db }, { campaignChunks, dialogueHistory, npcs }, { and, desc, eq, inArray, isNotNull }] =
+    await Promise.all([
+      import('../../../../db/client.js'),
+      import('../../../../db/schema/index.js'),
+      import('drizzle-orm'),
+    ]);
+  const cast = session.campaignId
+    ? await db.select({ name: npcs.name }).from(npcs).where(eq(npcs.campaignId, session.campaignId))
+    : [];
+  const chunks = session.starterCampaignId
+    ? await db
+        .select({ name: campaignChunks.entityName, type: campaignChunks.chunkType })
+        .from(campaignChunks)
+        .where(
+          and(
+            eq(campaignChunks.campaignId, session.starterCampaignId),
+            inArray(campaignChunks.chunkType, [...NPC_CHUNK_TYPES, 'monster']),
+            isNotNull(campaignChunks.entityName),
+          ),
+        )
+    : [];
+  const messages = await db
+    .select({ text: dialogueHistory.message })
+    .from(dialogueHistory)
+    .where(and(eq(dialogueHistory.sessionId, session.id), eq(dialogueHistory.speakerType, 'dm')))
+    .orderBy(desc(dialogueHistory.createdAt))
+    .limit(STORY_MESSAGES);
+  const keysOf = (rows: Array<{ name: string | null }>): Set<string> =>
+    new Set(rows.map((row) => storyNameKey(row.name ?? '')).filter(Boolean));
+  return {
+    names: {
+      mainCast: keysOf(chunks.filter((row) => row.type === 'npc_tier1')),
+      minorCast: keysOf([
+        ...cast,
+        ...chunks.filter((row) => row.type !== 'npc_tier1' && row.type !== 'monster'),
+      ]),
+      creatures: keysOf(chunks.filter((row) => row.type === 'monster')),
+    },
+    words: messages.map((row) => row.text).join('\n'),
+  };
+}
+
+/**
+ * #2139: whether the ledger's death of this name stops a fight, for callers that do not load the
+ * whole roster. #2373: a dead person does, a kind of creature does not. `words` is what was said
+ * this turn.
+ */
 export async function loadDeadActorCheck(
   sessionId: string,
   userId: string,
-): Promise<(name: string) => boolean> {
+): Promise<(name: string, words?: string) => boolean> {
   const [{ NarrativeLedgerService }, { loadActiveTacticalMap }] = await Promise.all([
     import('../narrative/narrative-ledger-service.js'),
     import('./tactical-map-store.js'),
@@ -71,7 +130,12 @@ export async function loadDeadActorCheck(
     NarrativeLedgerService.currentFacts(sessionId, userId, { subjectType: 'npc' }),
     loadActiveTacticalMap(sessionId),
   ]);
-  return deadActorCheck(facts, tacticalMap?.entities ?? []);
+  if (deadSubjectKeys(facts).size === 0) return () => false;
+  const { SessionService } = await import('../session-service.js');
+  const story = await loadStory(await SessionService.getSessionById(sessionId, userId));
+  const hasDied = deadNameCheck(facts, tacticalMap?.entities ?? []);
+  return (name, words = '') =>
+    hasDied(name) && isGoneForGood(name, story.names, `${words}\n${story.words}`);
 }
 
 function addActor(actors: Map<string, CombatIntentActor>, actor: CombatIntentActor): void {
@@ -110,10 +174,16 @@ function actorsFromFacts(facts: unknown[]): CombatIntentActor[] {
   return actors;
 }
 
+/**
+ * #2373: `fallen` marks a kind of creature of which one has died. Another one can come, so it may be
+ * fought, but nothing says that it stands here.
+ */
+export type RosterActor = CombatIntentActor & { fallen?: true };
+
 export interface CombatIntentRoster {
   /** Creatures a declared attack may name. */
-  actors: CombatIntentActor[];
-  /** Display names the ledger dead filter removed from `actors` (#1595). */
+  actors: RosterActor[];
+  /** Dead persons, which the ledger filter removed from `actors` (#1595). */
   deadNames: string[];
   /** How many names `deadNames` holds. Logged without any player text. */
   deadExcludedCount: number;
@@ -129,8 +199,10 @@ export interface CombatIntentRoster {
 export async function loadCombatIntentRoster(
   sessionId: string,
   userId: string,
+  /** The player's own words tell "attack Jory" from "attack the knife cook" (#2373). */
+  playerInput = '',
 ): Promise<CombatIntentRoster> {
-  const actors = new Map<string, CombatIntentActor>();
+  const actors = new Map<string, RosterActor>();
   const deadNames: string[] = [];
 
   try {
@@ -235,13 +307,18 @@ export async function loadCombatIntentRoster(
       });
     }
 
-    // #1086 (g): a creature the ledger records as dead is not a target, whichever source
-    // named it, unless it stands on the active board (present now).
-    const isDead = deadActorCheck(facts, tacticalMap?.entities ?? []);
-    for (const [key, removed] of actors) {
-      if (!isDead(removed.name)) continue;
-      deadNames.push(removed.name);
-      actors.delete(key);
+    // #1086 (g): a person the ledger records as dead is not a target, whichever source named
+    // them, unless they stand on the active board (present now). #2373: a kind stays, marked.
+    const hasDied = deadNameCheck(facts, tacticalMap?.entities ?? []);
+    const died = [...actors].filter(([, actor]) => hasDied(actor.name));
+    const story = died.length > 0 ? await loadStory(session) : null;
+    for (const [key, actor] of died) {
+      if (story && isGoneForGood(actor.name, story.names, `${playerInput}\n${story.words}`)) {
+        deadNames.push(actor.name);
+        actors.delete(key);
+      } else {
+        actors.set(key, { ...actor, fallen: true });
+      }
     }
   } catch (error) {
     // The gate fails closed when the roster cannot be loaded. The turn itself still reaches the
@@ -257,5 +334,13 @@ export async function loadCombatIntentActorRoster(
   sessionId: string,
   userId: string,
 ): Promise<CombatIntentActor[]> {
-  return (await loadCombatIntentRoster(sessionId, userId)).actors;
+  return (await loadCombatIntentRoster(sessionId, userId)).actors.filter((actor) => !actor.fallen);
+}
+
+/** #2373: the names on the roster of which one has died and another can come. */
+export async function loadFallenKinds(
+  sessionId: string,
+  userId: string,
+): Promise<CombatIntentActor[]> {
+  return (await loadCombatIntentRoster(sessionId, userId)).actors.filter((actor) => actor.fallen);
 }
