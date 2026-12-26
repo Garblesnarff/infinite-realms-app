@@ -1,10 +1,4 @@
-import {
-  deadNameKind,
-  proseBringsAnother,
-  proseNamesOnePerson,
-  storyNameKey,
-  type StoryNames,
-} from './dead-name-kind.js';
+import { isGoneForGood, storyNameKey, type StoryNames } from './dead-name-kind.js';
 import { logger } from '../../lib/logger.js';
 
 import type { CombatIntentActor } from './combat-intent-gate.js';
@@ -65,63 +59,69 @@ function deadNameCheck(
   return (name) => dead.has(normalizeName(name));
 }
 
-/** #2373: who the adventure names, to tell a dead person from a kind of creature. */
-async function loadStoryNames(session: {
+/** How many of the last DM messages say how the story speaks of a name. */
+const STORY_MESSAGES = 40;
+
+/**
+ * #2373: what tells a dead person from a kind of creature: whom the adventure names, and the DM's
+ * own words in this session.
+ */
+async function loadStory(session: {
+  id: string;
   campaignId: string | null;
   starterCampaignId: string | null;
-}): Promise<StoryNames> {
-  const mainCast = new Set<string>();
-  const minorCast = new Set<string>();
-  const creatures = new Set<string>();
-  const add = (to: Set<string>, name: string | null): void => {
-    const key = name ? storyNameKey(name) : '';
-    if (key) to.add(key);
+}): Promise<{ names: StoryNames; words: string }> {
+  const [{ db }, { campaignChunks, dialogueHistory, npcs }, { and, desc, eq, inArray, isNotNull }] =
+    await Promise.all([
+      import('../../../../db/client.js'),
+      import('../../../../db/schema/index.js'),
+      import('drizzle-orm'),
+    ]);
+  const cast = session.campaignId
+    ? await db.select({ name: npcs.name }).from(npcs).where(eq(npcs.campaignId, session.campaignId))
+    : [];
+  const chunks = session.starterCampaignId
+    ? await db
+        .select({ name: campaignChunks.entityName, type: campaignChunks.chunkType })
+        .from(campaignChunks)
+        .where(
+          and(
+            eq(campaignChunks.campaignId, session.starterCampaignId),
+            inArray(campaignChunks.chunkType, [...NPC_CHUNK_TYPES, 'monster']),
+            isNotNull(campaignChunks.entityName),
+          ),
+        )
+    : [];
+  const messages = await db
+    .select({ text: dialogueHistory.message })
+    .from(dialogueHistory)
+    .where(and(eq(dialogueHistory.sessionId, session.id), eq(dialogueHistory.speakerType, 'dm')))
+    .orderBy(desc(dialogueHistory.createdAt))
+    .limit(STORY_MESSAGES);
+  const keysOf = (rows: Array<{ name: string | null }>): Set<string> =>
+    new Set(rows.map((row) => storyNameKey(row.name ?? '')).filter(Boolean));
+  return {
+    names: {
+      mainCast: keysOf(chunks.filter((row) => row.type === 'npc_tier1')),
+      minorCast: keysOf([
+        ...cast,
+        ...chunks.filter((row) => row.type !== 'npc_tier1' && row.type !== 'monster'),
+      ]),
+      creatures: keysOf(chunks.filter((row) => row.type === 'monster')),
+    },
+    words: messages.map((row) => row.text).join('\n'),
   };
-  const [{ db }, { campaignChunks, npcs }, { and, eq, inArray, isNotNull }] = await Promise.all([
-    import('../../../../db/client.js'),
-    import('../../../../db/schema/index.js'),
-    import('drizzle-orm'),
-  ]);
-  if (session.campaignId) {
-    const rows = await db
-      .select({ name: npcs.name })
-      .from(npcs)
-      .where(eq(npcs.campaignId, session.campaignId));
-    for (const row of rows) add(minorCast, row.name);
-  }
-  if (session.starterCampaignId) {
-    const rows = await db
-      .select({ name: campaignChunks.entityName, chunkType: campaignChunks.chunkType })
-      .from(campaignChunks)
-      .where(
-        and(
-          eq(campaignChunks.campaignId, session.starterCampaignId),
-          inArray(campaignChunks.chunkType, [...NPC_CHUNK_TYPES, 'monster']),
-          isNotNull(campaignChunks.entityName),
-        ),
-      );
-    for (const row of rows) {
-      const to =
-        row.chunkType === 'monster'
-          ? creatures
-          : row.chunkType === 'npc_tier1'
-            ? mainCast
-            : minorCast;
-      add(to, row.name);
-    }
-  }
-  return { mainCast, minorCast, creatures };
 }
 
 /**
  * #2139: whether the ledger's death of this name stops a fight, for callers that do not load the
- * whole roster. #2373: a dead person does, a kind of creature does not. `prose` is the DM's text of
- * this turn; it decides for a name that the adventure does not place.
+ * whole roster. #2373: a dead person does, a kind of creature does not. `words` is what was said
+ * this turn.
  */
 export async function loadDeadActorCheck(
   sessionId: string,
   userId: string,
-): Promise<(name: string, prose?: string) => boolean> {
+): Promise<(name: string, words?: string) => boolean> {
   const [{ NarrativeLedgerService }, { loadActiveTacticalMap }] = await Promise.all([
     import('../narrative/narrative-ledger-service.js'),
     import('./tactical-map-store.js'),
@@ -132,19 +132,11 @@ export async function loadDeadActorCheck(
   ]);
   if (deadSubjectKeys(facts).size === 0) return () => false;
   const { SessionService } = await import('../session-service.js');
-  const story = await loadStoryNames(await SessionService.getSessionById(sessionId, userId));
+  const story = await loadStory(await SessionService.getSessionById(sessionId, userId));
   const hasDied = deadNameCheck(facts, tacticalMap?.entities ?? []);
-  return (name, prose = '') => {
-    if (!hasDied(name)) return false;
-    const kind = deadNameKind(name, story);
-    if (kind === 'unsure') return proseNamesOnePerson(prose, name);
-    return kind === 'person' && !(isMinor(name, story) && proseBringsAnother(prose, name));
-  };
+  return (name, words = '') =>
+    hasDied(name) && isGoneForGood(name, story.names, `${words}\n${story.words}`);
 }
-
-/** "Registry Runner" is one cast line, and the story can still have a second runner. */
-const isMinor = (name: string, story: StoryNames): boolean =>
-  !story.mainCast.has(storyNameKey(name));
 
 function addActor(actors: Map<string, CombatIntentActor>, actor: CombatIntentActor): void {
   const name = actor.name.trim();
@@ -183,10 +175,10 @@ function actorsFromFacts(facts: unknown[]): CombatIntentActor[] {
 }
 
 /**
- * #2373: `fallen` marks a name of which one has died, when it is a kind of creature or one that
- * nobody can place. Another one can come, so it may be fought, but nothing says it stands here.
+ * #2373: `fallen` marks a kind of creature of which one has died. Another one can come, so it may be
+ * fought, but nothing says that it stands here.
  */
-export type RosterActor = CombatIntentActor & { fallen?: 'kind' | 'unsure' };
+export type RosterActor = CombatIntentActor & { fallen?: true };
 
 export interface CombatIntentRoster {
   /** Creatures a declared attack may name. */
@@ -207,6 +199,8 @@ export interface CombatIntentRoster {
 export async function loadCombatIntentRoster(
   sessionId: string,
   userId: string,
+  /** The player's own words tell "attack Jory" from "attack the knife cook" (#2373). */
+  playerInput = '',
 ): Promise<CombatIntentRoster> {
   const actors = new Map<string, RosterActor>();
   const deadNames: string[] = [];
@@ -317,14 +311,13 @@ export async function loadCombatIntentRoster(
     // them, unless they stand on the active board (present now). #2373: a kind stays, marked.
     const hasDied = deadNameCheck(facts, tacticalMap?.entities ?? []);
     const died = [...actors].filter(([, actor]) => hasDied(actor.name));
-    const story = died.length > 0 ? await loadStoryNames(session) : null;
+    const story = died.length > 0 ? await loadStory(session) : null;
     for (const [key, actor] of died) {
-      const kind = deadNameKind(actor.name, story!);
-      if (kind === 'person') {
+      if (story && isGoneForGood(actor.name, story.names, `${playerInput}\n${story.words}`)) {
         deadNames.push(actor.name);
         actors.delete(key);
       } else {
-        actors.set(key, { ...actor, fallen: kind });
+        actors.set(key, { ...actor, fallen: true });
       }
     }
   } catch (error) {

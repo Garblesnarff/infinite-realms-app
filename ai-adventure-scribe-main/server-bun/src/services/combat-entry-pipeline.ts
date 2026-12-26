@@ -309,7 +309,7 @@ export async function applyCombatEntryGate(params: {
   deadActorCheck?: (
     sessionId: string,
     userId: string,
-  ) => Promise<(name: string, prose?: string) => boolean>;
+  ) => Promise<(name: string, words?: string) => boolean>;
 }): Promise<LLMResponse> {
   const { combatEntry, declaredAttack, untargetedSpellRoster } = params;
   const sanitizedResult = stripUntargetedInitiativeRollRequests(params.result, declaredAttack);
@@ -486,7 +486,7 @@ export async function applyCombatEntryGate(params: {
 
   // #2139: a person the ledger holds as dead is not a foe, whoever named them. The declared-attack
   // roster applies the same test. A failed read keeps the combatants as they were. #2373: another
-  // creature of a dead one's kind is a foe; the DM's words of this turn help to tell the two apart.
+  // creature of a dead one's kind is a foe; the words of this turn help to tell the two apart.
   let isDead: (name: string) => boolean = () => false;
   let deadDropped = 0;
   const dropDead = (entry: CombatEntryPending): CombatEntryPending => {
@@ -500,8 +500,8 @@ export async function applyCombatEntryGate(params: {
         combatEntry.sessionId,
         params.userId,
       );
-      const prose = typeof envelope.text === 'string' ? envelope.text : '';
-      isDead = (name) => check(name, prose);
+      const said = [envelope.text, params.playerInput].filter((text) => typeof text === 'string');
+      isDead = (name) => check(name, said.join('\n'));
     } catch (error) {
       logger.warn({
         msg: 'COMBAT_ENTRY_DEAD_LEDGER_UNAVAILABLE',
@@ -740,7 +740,7 @@ async function loadDefaultPlaceFightRecipe(
 async function loadDefaultDeadActorCheck(
   sessionId: string,
   userId: string,
-): Promise<(name: string, prose?: string) => boolean> {
+): Promise<(name: string, words?: string) => boolean> {
   const { loadDeadActorCheck } = await import('./combat/combat-intent-roster.js');
   return loadDeadActorCheck(sessionId, userId);
 }

@@ -29,11 +29,7 @@ import {
   loadCombatIntentRoster as defaultLoadCombatIntentRoster,
   type CombatIntentRoster,
 } from '../../../services/combat/combat-intent-roster.js';
-import {
-  kindInNarration,
-  proseNamesOnePerson,
-  speaksOfBody,
-} from '../../../services/combat/dead-name-kind.js';
+import { kindInNarration, speaksOfBody } from '../../../services/combat/dead-name-kind.js';
 import { buildInitiativeOrder as defaultBuildInitiativeOrder } from '../../../services/combat/initiative-order.js';
 import { runNpcTurnsIfNpcHolds as defaultRunNpcTurns } from '../../../services/combat/npc-turn-drain.js';
 import {
@@ -483,11 +479,8 @@ export const entryRoutes = createCombatEntryRoutes();
  * the dead creature the last narration mentioned.
  */
 function deadFoeNamed(playerInput: string, roster: CombatIntentRoster): string | null {
-  // #2373: a name the adventure does not place, written as one person's own name, is a person too.
-  const unplaced = roster.actors
-    .filter((actor) => actor.fallen === 'unsure' && proseNamesOnePerson(playerInput, actor.name))
-    .map((actor) => actor.name);
-  const deadActors: CombatIntentActor[] = [...roster.deadNames, ...unplaced].map((name) => ({
+  if (roster.deadNames.length === 0) return null;
+  const deadActors: CombatIntentActor[] = roster.deadNames.map((name) => ({
     name,
     source: 'ledger',
   }));
@@ -550,7 +543,7 @@ export function createDeclaredAttackRoutes({
       }
 
       if (!looksLikeCombatIntent(body.playerInput)) return { pending: null };
-      const roster = await loadCombatIntentRoster(params.sessionId, user.userId);
+      const roster = await loadCombatIntentRoster(params.sessionId, user.userId, body.playerInput);
       // #2373: a kind of which one has died counts as present when the last message names it alive.
       const narration = body.recentNarration ?? '';
       const actors = roster.actors.filter(

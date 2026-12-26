@@ -17,9 +17,11 @@ import {
   combatEncounters,
   combatParticipants,
   combatParticipantStatus,
+  dialogueHistory,
   gameSessions,
   memories,
   narrativeFacts,
+  npcs,
   starterCampaigns,
   tacticalMaps,
 } from '../../../../../db/schema/index';
@@ -292,12 +294,46 @@ describeWithDb('a dead kind of creature can come again, a dead person cannot (#2
     await closeRealDb();
   });
 
-  test('a goblin dies, a goblin comes again, and both deaths are in the record', async () => {
+  /** What the wins have given so far: the hero's XP and the lines that say so. */
+  const gains = async () => {
+    const db = realDb();
+    const [{ xp }] = await db
+      .select({ xp: characters.experiencePoints })
+      .from(characters)
+      .where(eq(characters.id, characterId));
+    const awards = await db
+      .select({ xp: combatEncounters.experienceAwarded })
+      .from(combatEncounters)
+      .where(eq(combatEncounters.sessionId, sessionId));
+    const lines = await db
+      .select({ message: dialogueHistory.message })
+      .from(dialogueHistory)
+      .where(
+        and(eq(dialogueHistory.sessionId, sessionId), eq(dialogueHistory.speakerType, 'system')),
+      );
+    return {
+      xp: xp ?? 0,
+      awards: awards.map((award) => award.xp),
+      victories: lines.filter(({ message }) => /\bXP\b/.test(message)).length,
+    };
+  };
+
+  test('a goblin dies, a goblin comes again: two wins, two deaths, XP once for each', async () => {
+    const before = await gains();
     expect(await dmStarts('Goblin', 'A goblin drops from the ledge.')).toEqual(['Goblin']);
     const first = await fightAndWin('Goblin');
+    const afterOne = await gains();
+    const goblinXp = afterOne.xp - before.xp;
+    expect(goblinXp).toBeGreaterThan(0);
+    expect(afterOne).toMatchObject({ awards: [goblinXp], victories: 1 });
 
     expect(await dmStarts('Goblin', 'Another goblin steps over the first.')).toEqual(['Goblin']);
     const second = await fightAndWin('Goblin');
+    expect(await gains()).toEqual({
+      xp: before.xp + 2 * goblinXp,
+      awards: [goblinXp, goblinXp],
+      victories: 2,
+    });
 
     const facts = await realDb()
       .select({ value: narrativeFacts.value })
@@ -324,6 +360,10 @@ describeWithDb('a dead kind of creature can come again, a dead person cannot (#2
     expect(
       (await declares('I cast Magic Missile at it!', fresh)).pending?.combatants,
     ).toMatchObject([{ name: 'Goblin' }]);
+    const both = 'The goblin is dead, but another goblin steps out.';
+    expect((await declares('I attack the goblin', both)).pending?.combatants).toMatchObject([
+      { name: 'Goblin' },
+    ]);
     // No refusal line: the turn goes on to the DM.
     expect(await declares('I kick the dead goblin.', fresh)).toEqual({ pending: null });
     expect(await declares("I stab the goblin's corpse.")).toEqual({ pending: null });
@@ -351,22 +391,37 @@ describeWithDb('a dead kind of creature can come again, a dead person cannot (#2
   });
 
   test.each([
-    ['Captain Hale', 'Captain Hale draws his sword.'],
+    ['Captain Hale', 'The rain falls.'],
     ['Dutch Pellam', 'The duelist raises a pistol.'],
     ['Mara Vell', 'Mara Vell smiles and draws her knife.'],
     ['Registry Runner', 'The runner is back at the desk.'],
-  ])('%s stays dead', async (name, text) => {
+    ['Jory', 'The rain falls. Then Jory draws a knife.'],
+    ['Tobias', 'Tobias is on his feet again.'],
+    ['Anna Smith', 'Behind you, Anna Smith draws a knife.'],
+    ['Tom Baker', 'You turn, and Tom Baker lunges.'],
+    ['John Hunter', 'John Hunter lifts his bow.'],
+  ])('%s stays dead, by the words of the DM and of the player', async (name, text) => {
     await hasDied(name);
     expect(await dmStarts(name, text)).toBeNull();
+    expect(await declares(`I attack ${name}`, 'The rain falls.')).toEqual({
+      pending: null,
+      refusal: { reason: 'dead', name },
+    });
   });
 
-  test('a typed attack on a dead person still says so', async () => {
-    await hasDied('Captain Hale');
-    await hasDied('Mara Vell');
-    expect(await declares('I attack Captain Hale!')).toEqual({
-      pending: null,
-      refusal: { reason: 'dead', name: 'Captain Hale' },
+  test("the cast of the player's own campaign, and the story so far, know a person", async () => {
+    await hasDied('Anna Smith');
+    await hasDied('Tom Baker');
+    const db = realDb();
+    await db.insert(npcs).values({ campaignId, name: 'Anna Smith' });
+    await db.insert(dialogueHistory).values({
+      sessionId,
+      speakerType: 'dm',
+      message: 'By the oven, Tom Baker wipes his hands and looks at you.',
     });
-    expect(await declares('I attack Mara Vell!')).toMatchObject({ refusal: { reason: 'dead' } });
+    // Neither name is in the words of this turn.
+    expect(await dmStarts('Anna Smith', 'They square up.')).toBeNull();
+    expect(await dmStarts('Tom Baker', 'They square up.')).toBeNull();
+    expect(await declares('i attack tom baker')).toMatchObject({ refusal: { name: 'Tom Baker' } });
   });
 });

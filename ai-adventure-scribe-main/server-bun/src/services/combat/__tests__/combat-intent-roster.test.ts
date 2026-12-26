@@ -1,6 +1,7 @@
 import { describe, expect, it, mock } from 'bun:test';
 
 const campaignChunks = { table: 'campaign_chunks' };
+const dialogueHistory = { table: 'dialogue_history' };
 const npcs = { table: 'npcs' };
 let campaignNpcs = [{ name: 'Campaign NPC', id: 'npc-1' }];
 
@@ -8,21 +9,32 @@ mock.module('../../../../../db/client.js', () => ({
   db: {
     select: () => ({
       from: (table: unknown) => ({
-        where: async () =>
-          table === npcs
-            ? campaignNpcs
-            : [
-                {
-                  entityName: 'Asset NPC',
-                  metadata: { slug: 'asset-npc', monster_id: 'srd:bandit' },
-                },
-              ],
+        where: () => {
+          const rows = Promise.resolve(rowsOf(table));
+          return Object.assign(rows, { orderBy: () => ({ limit: async () => rows }) });
+        },
       }),
     }),
   },
 }));
-mock.module('../../../../../db/schema/index.js', () => ({ campaignChunks, npcs }));
+const rowsOf = (table: unknown): unknown[] =>
+  table === npcs
+    ? campaignNpcs
+    : table === dialogueHistory
+      ? []
+      : [
+          {
+            entityName: 'Asset NPC',
+            metadata: { slug: 'asset-npc', monster_id: 'srd:bandit' },
+          },
+        ];
+mock.module('../../../../../db/schema/index.js', () => ({
+  campaignChunks,
+  dialogueHistory,
+  npcs,
+}));
 mock.module('drizzle-orm', () => ({
+  desc: (value: unknown) => value,
   and: (...conditions: unknown[]) => conditions,
   eq: (left: unknown, right: unknown) => [left, right],
   inArray: (left: unknown, right: unknown) => [left, right],
@@ -110,7 +122,7 @@ describe('loadCombatIntentActorRoster', () => {
       expect(roster.actors).toContainEqual({
         name: 'Knife Cook',
         source: 'ledger',
-        fallen: 'kind',
+        fallen: true,
       });
     } finally {
       campaignNpcs = campaignNpcs.slice(0, 1);
