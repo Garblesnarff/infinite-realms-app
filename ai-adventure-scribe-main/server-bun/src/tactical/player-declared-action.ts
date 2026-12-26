@@ -1,4 +1,4 @@
-import { collectEntityMentions } from './attack-pair.js';
+import { collectEntityMentions, deadNamedIn } from './attack-pair.js';
 import { chooseHealingSpell, readDeclaredHeals } from './declared-heal.js';
 import { parseTacticalDigest, resolveDigestEntity } from './digest-parse.js';
 import { narratedCastInsteadOfWeaponAttack } from './narrated-player-cast.js';
@@ -110,7 +110,7 @@ function withPlayerOwnWeapon(
   };
 }
 
-function requestPlayerAim(
+export function requestPlayerAim(
   response: DMResponse,
   text = 'Who do you aim at?',
 ): { response: DMResponse; awaitingTarget: boolean } {
@@ -129,7 +129,7 @@ function requestPlayerAim(
   };
 }
 
-const attackIn = (
+export const attackIn = (
   text: string,
   digest: TacticalDigest,
   heldSpells: readonly string[],
@@ -189,7 +189,16 @@ export function groundPlayerDeclaredAction(
     return strike || !hasModelHeal ? strike : askHow();
   }
   const { heal, rest } = declared;
-  if (!heal) return askHow();
+  if (!heal) {
+    // The dead are not on the board, so the form does not read their names (#2253).
+    const dead = deadNamedIn(digest, playerInput, true);
+    return dead
+      ? requestPlayerAim(
+          response,
+          `${dead} is dead, and a healing spell does not bring back the dead. Who do you heal?`,
+        )
+      : askHow();
+  }
   if (!heal.targetIds.length) return requestPlayerAim(response, 'Who do you heal?');
   const strike = groundPlayerDeclaredStrike(withoutHeals, prompt, rest, heldSpells, true);
   if (strike?.awaitingTarget) return strike;
@@ -277,7 +286,13 @@ function groundPlayerDeclaredStrike(
   const splitTargets = spell?.strikesByLevel
     ? readSplitTargets(playerInput, spell.name, digest, actor)
     : null;
-  if (splitTargets && !splitTargets.targetIds.length) return requestPlayerAim(response);
+  if (splitTargets && !splitTargets.targetIds.length) {
+    const dead = deadNamedIn(digest, read.source, false);
+    return requestPlayerAim(
+      response,
+      dead ? `${dead} is already dead. Who do you aim at?` : undefined,
+    );
+  }
   const namedTargets = splitTargets?.targetIds ?? targets;
   const namedTarget =
     splitTargets || namedTargets.length === 1 ? digest.entities.get(namedTargets[0]) : null;

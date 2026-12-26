@@ -16,8 +16,14 @@
  * so an attack that was translated already counts as declared and cannot be read a second time
  * out of the paragraph that describes it — one swing, one roll.
  */
+import { deadNamedIn } from './attack-pair.js';
+import { parseTacticalDigest } from './digest-parse.js';
 import { translateLegacyAttackRolls } from './legacy-attack-translation.js';
-import { groundPlayerDeclaredAction } from './player-declared-action.js';
+import {
+  attackIn,
+  groundPlayerDeclaredAction,
+  requestPlayerAim,
+} from './player-declared-action.js';
 import { applyProseAttackIntent, inferProseAttackIntent } from './prose-attack-intent.js';
 
 import type { LegacyAttackTranslationResult } from './legacy-attack-translation.js';
@@ -35,16 +41,46 @@ export type AcceptedResponse = {
   awaitingTarget?: boolean;
 };
 
+/**
+ * The dead creature the player means to strike, when the declaring words name no living one
+ * (#2253). Only those words count: "Dutch is dead. I swing my sword." is an attack on whoever is
+ * nearest. Without this, a strike at a dead creature would fall to the nearest living one.
+ */
+function deadTargetOf(
+  prompt: string,
+  playerInput: string | undefined,
+  heldSpells: readonly string[],
+): string | null {
+  const digest = playerInput ? parseTacticalDigest(prompt) : null;
+  if (!digest?.dead.size) return null;
+  const { source } = attackIn(playerInput!, digest, heldSpells);
+  return deadNamedIn(digest, source, true);
+}
+
 export function acceptWhateverWasEmitted(
   parsed: DMResponse,
   prompt: string,
   combatActive: boolean,
-  playerInput?: string,
+  playerMessage?: string,
   heldSpells: readonly string[] = [],
 ): AcceptedResponse {
+  // "I attack him to avenge Dutch": the avenged is not the one attacked (#2253).
+  const playerInput = playerMessage?.replace(/\bto avenge\b[^,.;!?|]*/gi, '');
   const grounded = combatActive
     ? groundPlayerDeclaredAction(parsed, prompt, playerInput, heldSpells)
     : null;
+  // A cone with a clear aim is grounded already, also when the player says that it goes over a body.
+  const unaimed = combatActive && (!grounded || grounded.awaitingTarget);
+  const deadTarget = unaimed ? deadTargetOf(prompt, playerInput, heldSpells) : null;
+  if (deadTarget)
+    return {
+      response: requestPlayerAim(parsed, `${deadTarget} is already dead. Who do you aim at?`)
+        .response,
+      translation: null,
+      inference: null,
+      rewritten: true,
+      awaitingTarget: true,
+    };
   if (grounded)
     return {
       response: grounded.response,

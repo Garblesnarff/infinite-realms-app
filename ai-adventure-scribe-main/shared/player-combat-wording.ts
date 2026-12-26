@@ -76,6 +76,7 @@ const REFUSAL_PHRASES: Record<string, string> = {
   no_line_of_sight: 'you have no line of sight',
   out_of_range: 'that target is out of range',
   total_cover: 'that target has total cover',
+  target_dead: 'that creature is already dead',
   no_target: 'no target selected',
   no_target_selected: 'no target selected',
   invalid_target: 'that is not a valid target',

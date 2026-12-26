@@ -34,6 +34,12 @@ export type TacticalDigest = {
    * whole encounter's worth of attacks resolve to an arbitrary roach.
    */
   ambiguousAliases: Map<string, string[]>;
+  /**
+   * The dead, slug to name, from the turn order. The digest lists only the living (#2253), but a dead
+   * creature's name must still read as his name, or "I attack Goblin 1" would fall to whoever is
+   * nearest. They are in `aliases` and never in `entities` or in anyone's relations.
+   */
+  dead: Map<string, string>;
   /** Whose turn it is, from the digest's ACTIVE line; the implied actor of a bare attack. */
   activeId: string | null;
 };
@@ -42,6 +48,8 @@ const ENTITY_LINE =
   /^(?<id>[^|@\s]+)(?:\|(?<name>[^@]*))?@(?<x>-?\d+),(?<y>-?\d+) mv(?<mv>-?\d+)\/(?<speed>-?\d+) vs\[(?<relations>.*)\]$/;
 const RELATION =
   /^(?<id>.+):(?<distance>-?\d+)ft\/(?<los>LoS|noLoS)\/c(?<cover>\d+)\/(?:melee|range)$/;
+/** A dead combatant's line in `<turn_order>`, as `buildTurnOrderBlock` writes it. */
+const DEAD_LINE = /^(?:→ )?\d+\. (?<id>\S+) \| (?<name>.*) \| -?\d+\/\d+ HP \|.* DEAD \| role:\w+$/;
 const ARTICLE = /^(?:the|a|an)[-\s]/;
 
 /**
@@ -63,10 +71,18 @@ export function parseTacticalDigest(prompt: string): TacticalDigest | null {
     else if (!known.includes(id)) known.push(id);
   };
   let activeId: string | null = null;
+  const deadNames = new Map<string, string>();
   for (const line of digestSection.split('\n')) {
     const active = /^ACTIVE\s+(\S+)$/.exec(line.trim());
     if (active) {
       activeId = active[1];
+      continue;
+    }
+    const dead = DEAD_LINE.exec(line.trim())?.groups;
+    if (dead) {
+      deadNames.set(dead.id, dead.name);
+      claim(dead.id.toLowerCase(), dead.id);
+      claim(dead.name.toLowerCase(), dead.id);
       continue;
     }
     const match = ENTITY_LINE.exec(line.trim());
@@ -119,6 +135,7 @@ export function parseTacticalDigest(prompt: string): TacticalDigest | null {
     entities,
     aliases,
     ambiguousAliases,
+    dead: deadNames,
     activeId: activeId && entities.has(activeId) ? activeId : null,
   };
 }
