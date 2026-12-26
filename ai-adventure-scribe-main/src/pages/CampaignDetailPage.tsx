@@ -43,7 +43,7 @@ import {
 } from '@/components/ui/dialog';
 import { useAuth } from '@/contexts/AuthContext';
 import { checkHeroName, heroEpithetName } from '@/data/hero-names';
-import { HeroFan } from '@/features/campaigns/table/HeroFan';
+import { HeroFan, PlayOrStartOver } from '@/features/campaigns/table/HeroFan';
 import { HeroNameField } from '@/features/campaigns/table/HeroNameField';
 import { tableImageUrl } from '@/features/campaigns/table/image-url';
 import { useTableLookActive } from '@/features/campaigns/table/useTableLookActive';
@@ -217,6 +217,7 @@ const HeroCard: React.FC<HeroCardProps> = ({
             Start over from the beginning
           </Button>
         )}
+        {signedIn && canStartFresh && <PlayOrStartOver playName={playName} />}
       </div>
     </article>
   );

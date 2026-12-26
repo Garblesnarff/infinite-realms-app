@@ -916,6 +916,33 @@ describe('DiceRollRequest', () => {
       expect(screen.queryByText(hint)).not.toBeInTheDocument();
     });
 
+    it.each([
+      ['1d100', false],
+      ['d%', false],
+      ['2d6+3', false],
+      ['2d20kh1', false],
+      ['1d10', false],
+      ['1d20+5', true],
+      ['d20', true],
+    ])('#2107: a %s roll shows the d20 hint: %s', (formula, shown) => {
+      withInspiration(true);
+      const { unmount } = render(
+        <DiceRollRequest
+          request={{ ...defaultRequest, formula, dc: undefined, ac: undefined }}
+          onResult={mockOnManualResult}
+        />,
+      );
+      expect(screen.queryAllByText(hint)).toHaveLength(shown ? 1 : 0);
+      unmount();
+      render(
+        <DiceRollRequest
+          request={{ ...defaultRequest, formula, dc: 15 }}
+          onResult={mockOnManualResult}
+        />,
+      );
+      expect(screen.queryAllByText(hint)).toHaveLength(shown ? 1 : 0);
+    });
+
     it('hides the hint without inspiration', () => {
       withInspiration(false);
       render(

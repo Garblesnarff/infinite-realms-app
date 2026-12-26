@@ -225,6 +225,24 @@ describe('Table start screens', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('letters, spaces, apostrophes');
     },
   );
+  it('says what "Play as" and "Start over" do, only when both are there (#2354)', () => {
+    const fan = (played: boolean): React.ReactElement => (
+      <HeroFan
+        vitals={() => ({ hp: 12, ac: 15 })}
+        templates={[hero('one', 'One')]}
+        disabled={false}
+        signedIn
+        canStartFresh={() => played}
+        onPlay={vi.fn()}
+      />
+    );
+    const line =
+      '“Play as One” lets you continue a game in progress. With none, it starts a new one. “Start over” always makes a new game. Your old games are kept.';
+    const { rerender } = render(fan(true));
+    expect(screen.getByText(line)).toBeInTheDocument();
+    rerender(fan(false));
+    expect(screen.queryByText(line)).toBeNull();
+  });
   it('states the real hero count under the fan', () => {
     const render1 = render(
       <HeroFan

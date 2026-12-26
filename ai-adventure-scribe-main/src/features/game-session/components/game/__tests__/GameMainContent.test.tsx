@@ -615,9 +615,7 @@ describe('GameMainContent overhaul behavior contract', () => {
     render(<GameMainContent {...baseProps} />);
 
     expect(screen.getByRole('status')).toHaveTextContent('Your roll: Wisdom saving throw');
-    expect(
-      screen.getByText('Tap the Roll d20 above to complete the Wisdom saving throw roll'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Tap the Roll d20 above')).toBeInTheDocument();
     expect(screen.getByTestId('chat-input')).toBeDisabled();
     expect(screen.getByTestId('chat-input')).toHaveAttribute(
       'data-disabled-reason',
@@ -635,9 +633,7 @@ describe('GameMainContent overhaul behavior contract', () => {
     };
     render(<GameMainContent {...baseProps} />);
 
-    expect(
-      screen.getByText('Tap the Roll d100 above to complete the Wild magic surge roll'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Tap the Roll d100 above')).toBeInTheDocument();
     expect(screen.getByTestId('chat-input')).toHaveAttribute(
       'data-disabled-reason',
       'Tap the Roll d100 above to continue',
@@ -738,9 +734,7 @@ describe('GameMainContent overhaul behavior contract', () => {
     render(<GameMainContent {...baseProps} isCombatDetected />);
 
     expect(screen.getByRole('status')).toHaveTextContent('Your roll: Longsword attack vs …');
-    expect(
-      screen.getByText('Tap the Roll d20 above to complete the Longsword attack vs … roll'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Tap the Roll d20 above')).toBeInTheDocument();
     expect(screen.queryByText('Checking whose turn it is…')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Resume turn' })).not.toBeInTheDocument();
     expect(screen.getByTestId('chat-input')).toBeDisabled();
@@ -759,9 +753,7 @@ describe('GameMainContent overhaul behavior contract', () => {
     render(<GameMainContent {...baseProps} />);
 
     expect(screen.getByRole('status')).toHaveTextContent('Your roll: Longsword attack vs …');
-    expect(
-      screen.getByText('Tap the Roll d20 above to complete the Longsword attack vs … roll'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Tap the Roll d20 above')).toBeInTheDocument();
     expect(screen.queryByText(/Wisdom saving throw/)).not.toBeInTheDocument();
     expect(screen.queryByText(/saving throw roll above/)).not.toBeInTheDocument();
     expect(screen.getByTestId('chat-input')).toBeDisabled();

@@ -9,6 +9,7 @@ import { EngineResultCardView } from '../EngineResultCardView';
 
 import { chronicleRefetchInterval } from '@/components/chronicles/ChronicleViewer';
 import { Button } from '@/components/ui/button';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useMessageContext, useOptionalMessageContext } from '@/contexts/MessageContext';
 import { trpc } from '@/infrastructure/api';
 import { isEngineResultCard, type EngineResultCard } from '@/services/combat/engine-result-card';
@@ -221,6 +222,7 @@ export const FallenEndState: React.FC<FallenEndStateProps> = ({
   fadeIn,
 }) => {
   const messageContext = useOptionalMessageContext();
+  const oneShot = useOptionalCampaign()?.state?.campaign?.campaign_length === 'one-shot';
   const messages = messageContext?.messages;
   const restoredLines = React.useMemo(
     () => (messages ? finalEngineLines(messages) : []),
@@ -252,6 +254,7 @@ export const FallenEndState: React.FC<FallenEndStateProps> = ({
       characterId={characterId}
       premade={premade}
       premadeKept={premadeKept}
+      oneShot={oneShot}
       fadeIn={fadeIn}
     />
   );

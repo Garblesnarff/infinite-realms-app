@@ -566,9 +566,8 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
     // #2134: on a wide Table screen the roll tray is the right column, not above the chat box.
     const wideTable = useMediaQuery(RAILS_SIDE_BY_SIDE);
     const rollWhere = tableRollSlot && wideTable ? 'on the right' : 'above';
-    const completionBanner = rollPillLabel
-      ? `Tap the ${rollButtonName} ${rollWhere} to complete the ${rollPillLabel} roll`
-      : null;
+    // "Your roll: <what for>" stands in front of it, so it does not say that again (#2107).
+    const completionBanner = rollPillLabel ? `Tap the ${rollButtonName} ${rollWhere}` : null;
     // Saved descriptions from before #2256 may still hold "⚙️ Engine:" lines.
     const sceneBlurb = stripEngineGeneratedLines(
       stripAssetTags(sessionData.current_scene_description || ''),
