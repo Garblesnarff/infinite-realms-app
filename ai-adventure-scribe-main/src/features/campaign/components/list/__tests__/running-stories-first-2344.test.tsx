@@ -85,7 +85,7 @@ beforeEach(() => {
   api.fallen.mockResolvedValue(null);
   api.templates.mockResolvedValue([{ ...veteran, ability_scores: scores }] as never);
   api.characters.mockResolvedValue([]);
-  api.campaigns.mockResolvedValue([]);
+  api.campaigns.mockResolvedValue([{ id: 'garden', campaign_length: 'one-shot' }]);
 });
 
 describe('the running stories behind Play (#2344)', () => {
@@ -118,7 +118,7 @@ describe('the running stories behind Play (#2344)', () => {
       session('s-old', 'Ilse', 50),
       session('s-new', 'Ilse', 1),
       session('s-dead', 'Marek', 2),
-      session('s-done', 'Edda', 3, { status: 'completed' }),
+      session('s-done', 'Edda', 3, { status: 'completed', summary: 'The bells rest.' }),
       session('s-nobody', 'X', 1, { character_id: null }),
     ]);
     api.fallen.mockImplementation(async (id) => (id === 's-dead' ? ({} as never) : null));
@@ -128,11 +128,62 @@ describe('the running stories behind Play (#2344)', () => {
   });
 
   it('shows the heroes as before with no running story', async () => {
-    serve([session('s-done', 'Edda', 3, { status: 'completed' })]);
+    serve([session('s-done', 'Edda', 3, { status: 'completed', summary: 'The bells rest.' })]);
     open();
     await heroCard();
     expect(screen.queryByText('Continue your story')).toBeNull();
     expect(screen.queryByText('Start a new story')).toBeNull();
+  });
+
+  // #2383: "End session" hid the story, and Play showed only ready-made heroes.
+  it('shows a story that was ended by hand, and opens the choice how to continue', async () => {
+    serve([
+      session('s-one', 'Ilse', 30, { status: 'completed' }),
+      session('s-two', 'Ilse', 5, { status: 'completed', session_number: 2 }),
+      session('s-marek', 'Marek', 9),
+      session('s-dead', 'Tam', 1, { status: 'completed' }),
+    ]);
+    api.fallen.mockImplementation(async (id) => (id === 's-dead' ? ({} as never) : null));
+    open();
+    await heroCard();
+    expect(storyButtons()).toEqual([
+      'Continue as IlseSession 2, last played 5 hours ago',
+      'Continue as MarekSession 1, last played 9 hours ago',
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Continue as Ilse/ }));
+    expect(screen.getByTestId('where')).toHaveTextContent(
+      '/app/game/garden?character=ilse&starterCampaign=heir',
+    );
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it('shows no finished one-shot, also when a later session of it was ended by hand', async () => {
+    serve([
+      session('s-1', 'Edda', 9, { status: 'completed', summary: 'The bells rest.' }),
+      session('s-2', 'Edda', 1, { status: 'completed', session_number: 2 }),
+      session('s-ilse', 'Ilse', 5),
+      session('s-bad', 'Marek', 2, { status: 'completed' }),
+    ]);
+    // One story that cannot be read does not hide the others.
+    api.fallen.mockImplementation(async (id) => {
+      if (id === 's-bad') throw new Error('502');
+      return null;
+    });
+    open();
+    await heroCard();
+    expect(storyButtons()).toEqual(['Continue as IlseSession 1, last played 5 hours ago']);
+  });
+
+  it('a running session of the hero comes before one that was ended later', async () => {
+    serve([
+      session('s-run', 'Ilse', 9),
+      session('s-end', 'Ilse', 1, { status: 'completed', session_number: 2 }),
+    ]);
+    open();
+    await heroCard();
+    fireEvent.click(screen.getByRole('button', { name: /^Continue as Ilse/ }));
+    expect(screen.getByTestId('where')).toHaveTextContent('&session=s-run');
   });
 
   it('shows the heroes as before when the stories cannot be read', async () => {

@@ -891,12 +891,20 @@ describe('GameMainContent overhaul behavior contract', () => {
 
     it('stays until the player asks how it ended, and nothing more can be typed', () => {
       const onFallenChange = vi.fn();
-      render(<GameMainContent {...baseProps} onFallenChange={onFallenChange} />, {
-        wrapper: MemoryRouter,
-      });
+      const onStoryEndedChange = vi.fn();
+      render(
+        <GameMainContent
+          {...baseProps}
+          onFallenChange={onFallenChange}
+          onStoryEndedChange={onStoryEndedChange}
+        />,
+        { wrapper: MemoryRouter },
+      );
       expect(screen.getByTestId('chat-input')).toBeInTheDocument();
+      expect(onStoryEndedChange).toHaveBeenLastCalledWith(false);
 
       act(() => endStory(ending));
+      expect(onStoryEndedChange).toHaveBeenLastCalledWith(true);
 
       expect(screen.getByTestId('message-list')).toHaveTextContent('streamed DM narrative');
       expect(screen.getByTestId('message-list')).toHaveAttribute('data-story-ended', 'true');

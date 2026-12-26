@@ -8,6 +8,7 @@ import { GameLeftPanel } from './GameLeftPanel';
 import { GameMainContent } from './GameMainContent';
 import { GameRightPanel } from './GameRightPanel';
 import { RailOverStoryLayer } from './RailOverStoryLayer';
+import { StoryEndedContext } from './story-ended-context';
 import { TableContextCard } from './TableContextCard';
 import { RAILS_SIDE_BY_SIDE, RAIL_OVER_STORY } from './use-game-rails';
 import { TacticalMapProvider } from '../../tactical/TacticalMapProvider';
@@ -137,6 +138,7 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
     // #2517: when the character falls, the end state is the whole page — the
     // panels, tracker and floating controls are not rendered at all.
     const [isFallen, setIsFallen] = useState(false);
+    const [storyEnded, setStoryEnded] = useState(false);
     // Below md an open rail has no column. It opens over the story box instead, which ends
     // where the dock (roll tray + chat box) begins, so no panel can cover the composer (#2281).
     // The floating buttons move into the story box too, off the chat box.
@@ -180,7 +182,7 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
       />
     );
 
-    return (
+    const page = (
       <div
         className="ir-table-walnut relative max-w-full overflow-x-hidden bg-background"
         style={{ ['--top-offset' as string]: `${topOffset}px` }}
@@ -288,6 +290,7 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
                 comfortLevel={comfortLevel}
                 showSafetyInfo={showSafetyInfo}
                 onFallenChange={setIsFallen}
+                onStoryEndedChange={setStoryEnded}
               />
 
               {!isFallen && (
@@ -366,6 +369,7 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
         </div>
       </div>
     );
+    return <StoryEndedContext.Provider value={storyEnded}>{page}</StoryEndedContext.Provider>;
   },
 );
 

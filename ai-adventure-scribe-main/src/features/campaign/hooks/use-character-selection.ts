@@ -12,7 +12,7 @@ import {
   type CampaignListRow,
   useCampaignsList,
 } from '@/features/campaign/hooks/use-campaigns-list';
-import { loadRunningStories, storyTarget } from '@/features/campaign/running-stories';
+import { loadStories, storyTarget } from '@/features/campaign/running-stories';
 import { listStartableHeroRows } from '@/features/campaign/start-heroes';
 import {
   loadPairSessionStart,
@@ -246,7 +246,7 @@ export function useCharacterSelection({
   // When this read fails the heroes are offered as before, and a pick still asks about a saved game.
   const { data: runningStories, isLoading: storiesLoading } = useQuery({
     queryKey: ['campaign', campaignId, 'runningStories', user?.id],
-    queryFn: () => loadRunningStories(campaignId),
+    queryFn: ({ client }) => loadStories({ client, userId: user?.id }, campaignId),
     enabled: !!user?.id && isOpen,
     staleTime: 0, // The player comes back to this page from the game.
     retry: false,
