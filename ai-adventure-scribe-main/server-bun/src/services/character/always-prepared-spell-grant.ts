@@ -96,6 +96,42 @@ export async function clearAlwaysPreparedSubclassSpells(
     .where(eq(characters.id, character.id));
 }
 
+type SubclassHolder = Pick<Character, 'id' | 'class' | 'level' | 'classLevels' | 'classFeatures'>;
+
+async function alwaysPreparedBySubclass(
+  character: SubclassHolder,
+): Promise<Array<{ className: string; names: readonly string[] }>> {
+  const recorded = await db
+    .select({
+      className: characterSubclasses.className,
+      subclassName: characterSubclasses.subclassName,
+    })
+    .from(characterSubclasses)
+    .where(eq(characterSubclasses.characterId, character.id));
+
+  const targets = recorded.filter((row) => ALWAYS_PREPARED_SUBCLASS_SPELLS[row.subclassName]);
+  if (targets.length === 0 && character.class) {
+    const fromChoices = subclassFromClassFeatureChoices(
+      character.classFeatures,
+      AVAILABLE_SUBCLASSES[character.class] ?? [],
+    );
+    if (fromChoices && ALWAYS_PREPARED_SUBCLASS_SPELLS[fromChoices]) {
+      targets.push({ className: character.class, subclassName: fromChoices });
+    }
+  }
+  return targets.map(({ className, subclassName }) => ({
+    className,
+    names: alwaysPreparedSpellNames(subclassName, classLevelFor(character, className)),
+  }));
+}
+
+/**
+ * The spells that the hero's domain, circle or oath keeps prepared at this level. An older hero can
+ * have them as plain names, with no row that says so (#2327).
+ */
+export const alwaysPreparedNames = async (character: SubclassHolder): Promise<string[]> =>
+  (await alwaysPreparedBySubclass(character)).flatMap(({ names }) => names);
+
 export async function grantAlwaysPreparedSubclassSpells(
   characterId: string,
   userId: string,
@@ -119,39 +155,15 @@ export async function grantAlwaysPreparedSubclassSpells(
     .limit(1);
   if (!character) return;
 
-  const recorded = await db
-    .select({
-      className: characterSubclasses.className,
-      subclassName: characterSubclasses.subclassName,
-    })
-    .from(characterSubclasses)
-    .where(eq(characterSubclasses.characterId, characterId));
-
-  const targets = recorded.filter((row) => ALWAYS_PREPARED_SUBCLASS_SPELLS[row.subclassName]);
-  if (targets.length === 0 && character.class) {
-    const fromChoices = subclassFromClassFeatureChoices(
-      character.classFeatures,
-      AVAILABLE_SUBCLASSES[character.class] ?? [],
-    );
-    if (fromChoices && ALWAYS_PREPARED_SUBCLASS_SPELLS[fromChoices]) {
-      targets.push({ className: character.class, subclassName: fromChoices });
-    }
-  }
-  if (targets.length === 0) return;
-
   const prepared: PreparedTarget[] = [];
   const namesToAdd: string[] = [];
-  for (const target of targets) {
-    const names = alwaysPreparedSpellNames(
-      target.subclassName,
-      classLevelFor(character, target.className),
-    );
+  for (const { className, names } of await alwaysPreparedBySubclass(character)) {
     if (names.length === 0) continue;
 
     const [classRow] = await db
       .select({ id: classes.id })
       .from(classes)
-      .where(eq(sql`lower(${classes.name})`, target.className.toLowerCase()))
+      .where(eq(sql`lower(${classes.name})`, className.toLowerCase()))
       .limit(1);
     if (!classRow) continue;
 

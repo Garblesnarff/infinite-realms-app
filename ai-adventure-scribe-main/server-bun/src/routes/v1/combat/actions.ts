@@ -7,6 +7,7 @@ import { requireAuth } from '../../../middleware/auth.js';
 import { CharacterService } from '../../../services/character-service.js';
 import { trackCombatEvent } from '../../../services/combat/combat-events.js';
 import { publishCombatState } from '../../../services/combat/combat-sync-service.js';
+import { explainUnprepared } from '../../../services/combat/unprepared-spells.js';
 import { CombatAttackService } from '../../../services/combat-attack-service.js';
 
 import type { SpellAttackInput, CreateWeaponAttackInput } from '../../../types/combat.js';
@@ -129,7 +130,12 @@ export const actionRoutes = new Elysia()
       return result;
     } catch (e) {
       logger.error({ msg: 'Resolve spell attack error', error: e });
-      return mapActionError(set, e, 'Failed to resolve spell attack', 'Combat target not found');
+      return mapActionError(
+        set,
+        await explainUnprepared(e, params.encounterId),
+        'Failed to resolve spell attack',
+        'Combat target not found',
+      );
     }
   })
 

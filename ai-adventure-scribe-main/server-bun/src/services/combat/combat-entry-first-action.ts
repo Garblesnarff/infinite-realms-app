@@ -417,7 +417,9 @@ export async function deriveCombatEntryFirstAction(
         ? 'no such spell was recognized'
         : spellRefusalReason === 'declared_spell_unsupported'
           ? 'the engine cannot open combat with that spell'
-          : 'it is not on your character sheet';
+          : profile.unpreparedSpellIds?.includes(spell!.id)
+            ? 'it is not prepared today, and you prepare it after a long rest'
+            : 'it is not on your character sheet';
     return {
       reason: spellRefusalReason,
       notice: `You declared casting ${declaredSpellLabel}, but ${spellRefusalWhy}, so your opening spell was not queued.`,
