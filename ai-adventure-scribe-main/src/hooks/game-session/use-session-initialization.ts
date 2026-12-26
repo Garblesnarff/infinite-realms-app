@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 
 import { type ExtendedGameSession, runningSession, type SessionState } from './session-utils';
 
-import { noteGoneSession, noteIfSessionIsGone } from '@/hooks/gone-session';
+import { forgetGoneSession, noteGoneSession, noteIfSessionIsGone } from '@/hooks/gone-session';
 import logger from '@/lib/logger';
 import { isHeroFallenError, isLegendRequiredError } from '@/services/legend-gate';
 import { userDataApi } from '@/services/user-data-api';
@@ -134,6 +134,7 @@ export const useSessionInitialization = ({
           return;
         }
 
+        forgetGoneSession();
         if (mountedRef.current) {
           setSessionState('loading');
         }

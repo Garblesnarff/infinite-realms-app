@@ -2,8 +2,8 @@
  * #2320: a story link whose session was deleted, or is another account's. The game screen and the
  * session start are real; only the network is not.
  */
-import { render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 import GameContent from '../GameContent';
@@ -47,11 +47,15 @@ vi.mock('@/lib/logger', () => ({
   default: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
 
-const open = (session: string): void => {
+const open = (session: string, hero = 'hero-1'): void => {
   render(
-    <MemoryRouter initialEntries={[`/game/camp-1?character=hero-1&session=${session}`]}>
+    <MemoryRouter initialEntries={[`/game/camp-1?character=${hero}&session=${session}`]}>
       <Routes>
         <Route path="/game/:id" element={<GameContent />} />
+        <Route
+          path="/app"
+          element={<Link to="/game/camp-1?character=hero-2&session=other">Continue</Link>}
+        />
       </Routes>
     </MemoryRouter>,
   );
@@ -71,7 +75,7 @@ test('a deleted session: the page says so and gives a way on, with no Retry', as
   expect(userDataApi.createSession).not.toHaveBeenCalled();
 });
 
-test('a session of another hero: the same page', async () => {
+test('a session of another hero: the same page, and the right link opens it after that', async () => {
   vi.mocked(userDataApi.getSession).mockResolvedValue({
     id: 'other',
     campaign_id: 'camp-1',
@@ -79,6 +83,15 @@ test('a session of another hero: the same page', async () => {
   });
   open('other');
   expect(await screen.findByText('This story is not here any more')).toBeVisible();
+
+  fireEvent.click(screen.getByRole('link', { name: 'Your adventures' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Continue' }));
+  await waitFor(() => expect(userDataApi.getSession).toHaveBeenCalledTimes(2));
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+  expect(screen.queryByText('This story is not here any more')).toBeNull();
+  expect(screen.queryByText('Loading')).toBeNull();
 });
 
 test('a server that fails: Retry, and a way back', async () => {

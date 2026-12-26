@@ -24,6 +24,13 @@ export function noteGoneSession(sessionId: string): void {
   listeners.forEach((listener) => listener());
 }
 
+/** A game that opens reads its session again, so what an earlier link found is not true any more. */
+export function forgetGoneSession(): void {
+  if (goneSessionId === null) return;
+  goneSessionId = null;
+  listeners.forEach((listener) => listener());
+}
+
 /** The most rows that `GET /v1/sessions` gives. */
 const LIST_LIMIT = 100;
 
