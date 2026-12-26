@@ -29,7 +29,7 @@ const uniqueSpellIds = (ids: readonly string[] | undefined): string[] => {
 const prettifySpellId = (id: string): string =>
   id
     .replace(/[_-]+/g, ' ')
-    .replace(/\b\w/g, (character) => character.toUpperCase())
+    .replace(/(^|[\s/])\w/g, (character) => character.toUpperCase())
     .trim() || 'Unknown Spell';
 
 const formatAbility = (ability: string): string => ability.slice(0, 3).toUpperCase();

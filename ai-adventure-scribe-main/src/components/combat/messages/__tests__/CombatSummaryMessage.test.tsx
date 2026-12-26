@@ -62,6 +62,33 @@ describe('CombatSummaryMessage', () => {
     expect(screen.queryByText(/all combatants/)).toBeNull();
   });
 
+  it('says that a hero hit his own side, and leaves it out of both totals (#2373)', () => {
+    render(
+      <CombatSummaryMessage
+        summary={{
+          rounds: 1,
+          totalDamage: 28,
+          hits: [
+            { round: 1, side: 'player', damage: 28, label: 'R1' },
+            { round: 1, side: 'player', damage: 14, label: 'R1', toOwnSide: true },
+            { round: 1, side: 'npc', damage: 5, label: 'R1' },
+            { round: 1, side: 'npc', damage: 3, label: 'R1', toOwnSide: true },
+          ],
+          participants: [{ name: 'Ilse', damageDealt: 28, damageTaken: 19, status: 'ok' }],
+          outcome: 'Combat concluded',
+        }}
+      />,
+    );
+    const rows = within(screen.getByRole('list', { name: 'Damage by round' }));
+    expect(rows.getAllByRole('listitem').map((row) => row.textContent)).toEqual([
+      'R1 · your side dealt 28',
+      'R1 · your side dealt 14 to itself',
+      'R1 · foes dealt 5',
+      'R1 · foes dealt 3 to themselves',
+    ]);
+    expect(screen.getByText(/Foes' damage:/).closest('div')).toHaveTextContent('5');
+  });
+
   it('tells the fight in round order, with the quiet round and both totals (#2133)', () => {
     // The reported fight: 5 and 15 dealt, 2, 2 and 1 taken, nobody hit in round 4. The rows are
     // newest first, as cards saved before the fix hold them.

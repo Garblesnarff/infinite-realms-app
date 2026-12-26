@@ -7,7 +7,7 @@ import { PreparationTab } from '@/components/character-creation/steps/advanced-s
 import { RitualTab } from '@/components/character-creation/steps/advanced-spellcasting/RitualTab';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { metamagicOptions } from '@/data/spellcastingFeatures';
 import { useAdvancedSpellcasting } from '@/hooks/useAdvancedSpellcasting';
 import { calculateProficiencyBonus } from '@/utils/character/basic-math';
@@ -192,11 +192,16 @@ const AdvancedSpellcastingSelection: React.FC = () => {
         )}
 
         {/* Ritual Casting Tab */}
-        {usesRitualCasting && (
+        {usesRitualCasting && availableRitualSpells.length > 0 && (
           <RitualTab
             characterClassId={characterClass?.id}
             availableRitualSpells={availableRitualSpells}
           />
+        )}
+        {usesRitualCasting && availableRitualSpells.length === 0 && (
+          <TabsContent value="ritual" className="text-sm text-muted-foreground">
+            None of your spells is a ritual.
+          </TabsContent>
         )}
       </Tabs>
 

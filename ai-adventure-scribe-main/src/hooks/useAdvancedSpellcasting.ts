@@ -116,13 +116,19 @@ export function useAdvancedSpellcasting(): UseAdvancedSpellcastingReturn {
     const book = new Set(spellbook.map(canonicalSpellId));
     return preparable.filter((spell) => book.has(canonicalSpellId(spell.id)));
   }, [allSpells, maxPreparableLevel, spellbook]);
-  const availableRitualSpells = useMemo(
-    () =>
-      allSpells.filter(
-        (spell: Spell) => spell.ritual && spell.level >= 1 && spell.level <= maxPreparableLevel,
-      ),
-    [allSpells, maxPreparableLevel],
-  );
+  // #2373: a wizard casts a ritual from his book and a bard one that he knows. A cleric or a druid
+  // can prepare each ritual of the class list.
+  const knownRituals = ['wizard', 'bard'].includes(characterClass?.id ?? '')
+    ? character?.knownSpells
+    : undefined;
+  const availableRitualSpells = useMemo(() => {
+    const rituals = allSpells.filter(
+      (spell: Spell) => spell.ritual && spell.level >= 1 && spell.level <= maxPreparableLevel,
+    );
+    if (!knownRituals?.length) return rituals;
+    const known = new Set(knownRituals.map(canonicalSpellId));
+    return rituals.filter((spell) => known.has(canonicalSpellId(spell.id)));
+  }, [allSpells, maxPreparableLevel, knownRituals]);
 
   // A pick that the hero cannot prepare any more (another book, another class) does not count.
   const stillAvailable = useCallback(

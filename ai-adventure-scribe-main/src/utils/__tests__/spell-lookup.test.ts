@@ -286,5 +286,14 @@ describe('spell-lookup', () => {
       expect(fallback.name).toBe('Magic Missile');
       expect(fallback.level).toBe(0);
     });
+
+    it.each([
+      ["melf's acid arrow", "Melf's Acid Arrow"],
+      ["Bigby's-hand", "Bigby's Hand"],
+      ['blindness/deafness', 'Blindness/Deafness'],
+      ['Leomund’s tiny hut', 'Leomund’s Tiny Hut'],
+    ])('writes %s as %s (#2373)', (id, name) => {
+      expect(createFallbackSpell(id).name).toBe(name);
+    });
   });
 });

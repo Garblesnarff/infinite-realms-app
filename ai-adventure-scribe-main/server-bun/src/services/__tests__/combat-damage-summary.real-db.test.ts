@@ -131,6 +131,30 @@ describeWithDb('combat damage summary aggregation', () => {
     expect(goblin?.damageTaken).toBe(7);
   });
 
+  it('leaves the damage that a hero does to himself out of what he dealt (#2373)', async () => {
+    const { getCombatDamageSummary } = await import('../combat/combat-damage-summary.js');
+    const hit = { encounterId, damageType: 'fire', roundNumber: 1 };
+    const added = await db
+      .insert(combatDamageLog)
+      .values([
+        { ...hit, participantId: heroId, damageAmount: 14, sourceParticipantId: heroId },
+        { ...hit, participantId: heroId, damageAmount: 3, sourceParticipantId: null },
+      ])
+      .returning({ id: combatDamageLog.id });
+    const summary = await getCombatDamageSummary(encounterId, userId);
+    for (const { id } of added) await db.delete(combatDamageLog).where(eq(combatDamageLog.id, id));
+
+    expect(summary.totalDamage).toBe(7);
+    const hero = summary.participants.find((p) => p.participantId === heroId);
+    expect(hero).toMatchObject({ damageDealt: 7, damageTaken: 23 });
+    expect(summary.hits).toEqual(
+      expect.arrayContaining([
+        { round: 1, side: 'player', damage: 14, label: 'R1', toOwnSide: true },
+        { round: 1, side: 'npc', damage: 3, label: 'R1' },
+      ]),
+    );
+  });
+
   it('marks the dead goblin as dead, hero as ok', async () => {
     const { getCombatDamageSummary } = await import('../combat/combat-damage-summary.js');
     const summary = await getCombatDamageSummary(encounterId, userId);

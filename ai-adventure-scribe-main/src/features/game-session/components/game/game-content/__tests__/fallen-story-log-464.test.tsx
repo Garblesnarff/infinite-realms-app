@@ -81,6 +81,16 @@ const renderChatNarrative = (): string => {
   return narrative?.textContent ?? '';
 };
 
+const ENGINE_CARDS = buildNpcEngineMessage(
+  [
+    { id: REEVES.id, name: REEVES.name, participantType: 'monster', maxHp: 12 },
+    { id: SCHOLAR.id, name: SCHOLAR.name, participantType: 'player', maxHp: 7 },
+  ],
+  4,
+  { type: 'attack', actorId: REEVES.id, targetId: SCHOLAR.id },
+  ENEMY_STRIKES_DOWNED_PLAYER,
+).context.engineCards;
+
 describe('FallenStoryLog (#464)', () => {
   it('renders the exact chat display path for a DM message', () => {
     const chatText = renderChatNarrative();
@@ -271,6 +281,34 @@ describe('FallenStoryLog (#464)', () => {
     expect(log).toHaveTextContent('6 slashing damage');
     expect(log).not.toHaveTextContent('The Scholar is unconscious.');
     expect(log.children).toHaveLength(1);
+    state.messages = [{ id: 'm1', sender: 'dm', text: DM_TEXT }];
+  });
+
+  it('a line that is saved without its round does not start "Round 1" again (#2373)', () => {
+    const line = (id: string, context: Record<string, unknown>): ChatMessage => ({
+      id,
+      sender: 'system',
+      text: '',
+      context: { engineCards: ENGINE_CARDS, ...context },
+    });
+    const rounds = (): Array<string | null> =>
+      screen.queryAllByTestId('death-story-round-divider').map((divider) => divider.textContent);
+
+    state.messages = [
+      line('a', { round: 3 }),
+      line('b', { round: 4 }),
+      line('c', {}),
+      line('d', { round: 4 }),
+      line('next fight', { round: 1 }),
+    ];
+    const { unmount } = render(<FallenStoryLog />);
+    expect(rounds()).toEqual(['Round 3', 'Round 4', 'Round 1']);
+    unmount();
+
+    state.messages = [line('only', {})];
+    render(<FallenStoryLog />);
+    expect(rounds()).toEqual([]);
+    expect(screen.getByTestId('death-screen-story-log').children).toHaveLength(1);
     state.messages = [{ id: 'm1', sender: 'dm', text: DM_TEXT }];
   });
 
