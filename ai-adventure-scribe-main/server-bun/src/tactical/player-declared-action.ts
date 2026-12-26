@@ -285,7 +285,7 @@ function groundPlayerDeclaredEffect(
   aimedAt: string[][] | undefined,
 ): { response: DMResponse; awaitingTarget: boolean } | null {
   const declared = readDeclaredEffect(playerInput, digest, actor);
-  // Nobody commands with a spell that he does not have: "I command the guard to halt" is talk then.
+  // Nobody commands with a spell that they do not have: "I command the guard to halt" is talk then.
   if (!declared || !heldSpells.includes(declared.effect.id)) return null;
   const { effect, option, slotLevel } = declared;
   const allies = [...digest.entities.values()].filter(({ id }) => !actor.relations.has(id));
