@@ -34,6 +34,12 @@ import { resolveParticipantType } from './combat/participant-type.js';
 
 import type { CreateParticipantInput, InitiativeRoll, AdvanceTurnResult } from '../types/combat.js';
 
+/** Initiative is a Dexterity check, so a Halfling rolls a 1 again (#2327). */
+async function rollInitiativeDie(characterId: string | null | undefined): Promise<number> {
+  const roll = rollD20();
+  return roll === 1 && characterId && (await heroRace(characterId)).lucky ? rollD20() : roll;
+}
+
 /**
  * Combat Initiative Service
  * Provides type-safe database operations for combat encounters
@@ -57,8 +63,7 @@ export class CombatInitiativeService {
     }
 
     // Roll initiative (d20 + modifier)
-    const lucky = !!input.characterId && (await heroRace(input.characterId)).lucky;
-    const roll = rollD20(false, false, lucky);
+    const roll = await rollInitiativeDie(input.characterId);
     const initiative = InitiativeMechanics.calculateInitiative(roll, input.initiativeModifier);
     const participantType = resolveParticipantType(input);
 
@@ -127,8 +132,7 @@ export class CombatInitiativeService {
     }
 
     // Initiative is authoritative: caller-provided values are legacy display hints only.
-    const lucky = !!participant.characterId && (await heroRace(participant.characterId)).lucky;
-    const diceRoll = rollD20(false, false, lucky);
+    const diceRoll = await rollInitiativeDie(participant.characterId);
     const initiativeModifier = participant.initiativeModifier;
     const total = InitiativeMechanics.calculateInitiative(diceRoll, initiativeModifier);
 

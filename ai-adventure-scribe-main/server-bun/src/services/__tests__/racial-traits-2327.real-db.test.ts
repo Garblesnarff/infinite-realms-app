@@ -746,4 +746,55 @@ describeWithDb('racial traits in a fight (#2327)', () => {
         .where(eq(combatEncounters.id, encounterId));
     }
   });
+
+  // ---- A seat with no hero behind it ----
+
+  test('a seat with no character row is hit as before: a companion, a hero who was deleted', async () => {
+    const [{ id: goneId }] = await db
+      .insert(characters)
+      .values({ userId, campaignId, name: 'Gone', race: 'Tiefling', class: 'Fighter' })
+      .returning({ id: characters.id });
+    const seat = async (values: Record<string, unknown>): Promise<string> => {
+      const [{ id }] = await db
+        .insert(combatParticipants)
+        .values({
+          encounterId,
+          name: 'Seat',
+          participantType: 'npc',
+          turnOrder: 2,
+          initiative: 1,
+          armorClass: 10,
+          maxHp: HP,
+          ...values,
+        } as typeof combatParticipants.$inferInsert)
+        .returning({ id: combatParticipants.id });
+      await db
+        .insert(combatParticipantStatus)
+        .values({ participantId: id, currentHp: HP, maxHp: HP, isConscious: true });
+      return id;
+    };
+    const plain = await seat({});
+    const kept = await seat({ damageResistances: ['fire'] });
+    const deleted = await seat({ characterId: goneId, turnOrder: 3 });
+    const { CombatHPService } = await import('../combat-hp-service.js');
+    const burned = async (id: string): Promise<number> =>
+      (await CombatHPService.applyDamage(id, encounterId, { damageAmount: 10, damageType: 'fire' }))
+        .damageDealt!;
+    try {
+      expect([await burned(plain), await burned(kept), await burned(deleted)]).toEqual([10, 5, 5]);
+      await db.delete(characters).where(eq(characters.id, goneId));
+      const left = await db
+        .select({ characterId: combatParticipants.characterId })
+        .from(combatParticipants)
+        .where(eq(combatParticipants.id, deleted));
+      if (left.length) expect(await burned(deleted)).toBe(10);
+      setRngSeed(seedWith(([first, second]) => first === 1 && second! > 1));
+      expect(await rollSavingThrowDice(encounterId, plain, 'dex')).toEqual({ kept: 1 });
+    } finally {
+      await db
+        .delete(combatParticipants)
+        .where(inArray(combatParticipants.id, [plain, kept, deleted]));
+      await db.delete(characters).where(eq(characters.id, goneId));
+    }
+  });
 });

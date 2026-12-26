@@ -16,6 +16,11 @@ const DEFENSE = /resistance$|resilience$|^poison immunity$/i;
 /** These say "resistance" or "resilience" and speak of saves or of no kind of damage. */
 const NO_DAMAGE = ['Magic Resistance', 'Duergar Resilience', 'Psionic Resistance'];
 
+/** Traits that speak of a save, or of a die that is rolled again. */
+const ROLL =
+  /^(dwarven|duergar|stout) resilience$|^(fey ancestry|brave|gnome cunning|magic resistance|lucky)$/i;
+const NOTHING = { resistances: [], immunities: [], saves: [], lucky: false };
+
 describe('what a race gives (#2327)', () => {
   it.each(heroes)('$race.name $subrace.name: the table and the race record agree', (hero) => {
     const found = racialTraitsOf(hero.race.name, hero.subrace?.name);
@@ -27,6 +32,13 @@ describe('what a race gives (#2327)', () => {
     // A Dragonborn resists only when he has an ancestor.
     const expected = found.race === 'Dragonborn' && !hero.subrace ? [] : named;
     expect(given.sort()).toEqual(expected.sort());
+    expect(
+      [...found.saves.map((save) => save.trait), ...(found.lucky ? ['Lucky'] : [])].sort(),
+    ).toEqual(
+      [...new Set([...hero.race.traits, ...(hero.subrace?.traits ?? [])])]
+        .filter((trait) => ROLL.test(trait))
+        .sort(),
+    );
     // The ids of the game find the same row as its names.
     expect(racialTraitsOf(hero.race.id, hero.subrace?.id)).toEqual(found);
   });
@@ -42,8 +54,8 @@ describe('what a race gives (#2327)', () => {
   it.each([undefined, null, '', '  ', 'Goliath', 'Elf-friend', '(Dwarf)', 'x'.repeat(5000)])(
     'gives nothing to a race that it does not know: %s',
     (race) => {
-      expect(racialTraitsOf(race, undefined)).toEqual({ resistances: [], immunities: [] });
-      expect(racialTraitsOf(race, 'Nobody')).toEqual({ resistances: [], immunities: [] });
+      expect(racialTraitsOf(race, undefined)).toEqual(NOTHING);
+      expect(racialTraitsOf(race, 'Nobody')).toEqual(NOTHING);
     },
   );
 
