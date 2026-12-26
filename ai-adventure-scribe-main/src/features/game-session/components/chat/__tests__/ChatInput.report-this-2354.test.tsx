@@ -1,8 +1,7 @@
 /** #2354: beside Retry a player can report the failed turn, and the report names his session. */
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ChatInput } from '../ChatInput';
 
@@ -14,18 +13,18 @@ vi.mock('@/contexts/AuthContext', () => ({ useOptionalAuth: () => ({ user: { id:
 
 const composer = (sendError?: string) =>
   render(
-    <MemoryRouter initialEntries={['/app/game/camp-7']}>
-      <ChatInput
-        sessionId="s-1"
-        onSendMessage={vi.fn()}
-        isDisabled={false}
-        sendError={sendError}
-        onRetry={vi.fn()}
-      />
-    </MemoryRouter>,
+    <ChatInput
+      sessionId="s-1"
+      onSendMessage={vi.fn()}
+      isDisabled={false}
+      sendError={sendError}
+      onRetry={vi.fn()}
+    />,
   );
 
 describe('"Report this" beside Retry (#2354)', () => {
+  beforeEach(() => window.history.replaceState(null, '', '/app/game/camp-7'));
+
   it('sends the report with the session of the game', async () => {
     composer('The DM did not respond in time. Your message is still here.');
     await userEvent.click(screen.getByRole('button', { name: 'Report this' }));

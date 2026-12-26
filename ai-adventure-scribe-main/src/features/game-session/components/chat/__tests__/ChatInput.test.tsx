@@ -1,17 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { render as renderBare, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
-import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { ChatInput } from '../ChatInput';
 
 import { PENDING_INPUT_STORAGE_KEY, SESSION_ENDED_STORAGE_KEY } from '@/services/auth/TokenService';
 import * as diceParser from '@/utils/diceCommandParser';
-
-// "Report this" beside Retry names the page it was pressed on (#2354).
-const render = (ui: React.ReactElement) => renderBare(ui, { wrapper: MemoryRouter });
 
 // Mock UI components
 vi.mock('@/components/ui/button', () => ({

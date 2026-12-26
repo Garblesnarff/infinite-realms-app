@@ -1,15 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { fireEvent, render as renderBare, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
-import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { ChatInput } from '../ChatInput';
 
 import { SESSION_ENDED_STORAGE_KEY } from '@/services/auth/TokenService';
-
-// "Report this" beside Retry names the page it was pressed on (#2354).
-const render = (ui: React.ReactElement) => renderBare(ui, { wrapper: MemoryRouter });
 
 // Mock UI components (same shape as ChatInput.test.tsx)
 vi.mock('@/components/ui/button', () => ({
