@@ -294,6 +294,15 @@ export async function readDeclinedCombatEntryActorKeys(sessionId: string): Promi
   return (await readDeclined(sessionId)).actorKeys;
 }
 
+/**
+ * #2383: the actor keys of every "no" of this session, also of one that was lifted. The player has
+ * met these creatures, and the line that says how to attack them still stands in the story.
+ */
+export async function readEverDeclinedActorKeys(sessionId: string): Promise<string[]> {
+  const { actorKeys, declineIds } = await readDeclined(sessionId);
+  return [...new Set([...actorKeys, ...Object.keys(declineIds ?? {})])];
+}
+
 /** #2179: the id of this key's "no"; none for one recorded before the id existed. */
 export async function readCombatEntryDeclineId(
   sessionId: string,

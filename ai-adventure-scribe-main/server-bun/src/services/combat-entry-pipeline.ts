@@ -23,6 +23,7 @@ import {
   synthesizeSceneSpec,
 } from './combat/combat-entry-gate.js';
 import { nameUnresolvedCombatants } from './combat/combat-entry-unnamed-hostile.js';
+import { settleDeclaredAttack } from './combat/declared-attack-target.js';
 import { expandDerivedCombatants } from './combat/encounter-sizing.js';
 import {
   actorKeyOf,
@@ -153,6 +154,34 @@ const isDeclaredCombatant = (
     combatantName.endsWith(` ${declaredName}`) ||
     declaredName.endsWith(` ${combatantName}`)
   );
+};
+
+/**
+ * #2383: the caller took the target from the player's words alone. The DM's reply can name the
+ * creature that the player meant.
+ */
+const settledAttack = (params: {
+  result: LLMResponse;
+  declaredAttack?: DeclaredAttack | null;
+  playerInput?: string | null;
+}): DeclaredAttack | null => {
+  const { declaredAttack, playerInput } = params;
+  if (!declaredAttack || !playerInput) return declaredAttack ?? null;
+  const authored = parseEnvelope(params.result.text)?.combatants;
+  const combatants = (Array.isArray(authored) ? authored : []).flatMap((combatant) => {
+    const { name, monster_id: monsterId } = (combatant ?? {}) as Record<string, unknown>;
+    if (typeof name !== 'string' || !name.trim()) return [];
+    return [{ name: name.trim(), ...(typeof monsterId === 'string' ? { monsterId } : {}) }];
+  });
+  const settled = settleDeclaredAttack(declaredAttack, playerInput, combatants);
+  if (settled !== declaredAttack) {
+    logger.info({
+      msg: 'COMBAT_INTENT_TARGET_SETTLED',
+      from: declaredAttack.actorName,
+      to: settled?.actorName ?? null,
+    });
+  }
+  return settled;
 };
 
 /** The DM's reply with every field that could open or resolve a fight removed. */
@@ -311,7 +340,8 @@ export async function applyCombatEntryGate(params: {
     userId: string,
   ) => Promise<(name: string, words?: string) => boolean>;
 }): Promise<LLMResponse> {
-  const { combatEntry, declaredAttack, untargetedSpellRoster } = params;
+  const { combatEntry, untargetedSpellRoster } = params;
+  const declaredAttack = settledAttack(params);
   const sanitizedResult = stripUntargetedInitiativeRollRequests(params.result, declaredAttack);
   if (sanitizedResult.error || !combatEntry?.sessionId || !combatEntry.player) {
     return sanitizedResult;

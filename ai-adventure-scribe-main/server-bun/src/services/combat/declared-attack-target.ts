@@ -1,0 +1,112 @@
+/**
+ * #2383: who a typed attack means. `detectDeclaredAttack` reads the sentence and decides. This
+ * module adds one thing around it, from outside, because an open PR holds its file: the adventure's
+ * monsters and the creatures of declined fights are on the list. A full name among them wins; a part
+ * of a name is theirs only when nobody else on the list has it, and a monster that the player has
+ * not met needs its full name.
+ */
+import { detectDeclaredAttack } from './combat-intent-gate.js';
+
+import type { CombatIntentActor, DeclaredAttack } from './combat-intent-gate.js';
+
+export type NamedActor = CombatIntentActor & {
+  /** A monster of the adventure's bestiary that is nobody of its cast. */
+  kind?: true;
+  /** The player said "no" to a fight with this creature that only the DM or the bestiary knows. */
+  declined?: true;
+};
+
+/** Lower case, no accents, and no plural: "acolyte" is one of the Naga Acolytes. */
+const wordsOf = (text: string): string[] =>
+  text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .split(' ')
+    .filter(Boolean)
+    .map((word) => (word.length > 3 ? word.replace(/s$/, '') : word));
+
+/** "The Pepper King (Crime Lord)" is called the Pepper King. */
+const calledName = (name: string): string => name.replace(/\([^)]*\)/g, ' ').trim();
+const nameWords = (name: string): string[] => wordsOf(calledName(name).replace(/^the\s+/i, ''));
+
+export const saysFullName = (text: string, name: string): boolean => {
+  const full = nameWords(name).join(' ');
+  return full !== '' && ` ${wordsOf(text).join(' ')} `.includes(` ${full} `);
+};
+
+/** "The prophet's throat" has only the "s" of Mother Hen's Boy: no word of that name is there. */
+const sharesOnlyGenitive = (playerInput: string, name: string): boolean => {
+  const input = wordsOf(playerInput);
+  const shared = nameWords(name).filter((word) => input.includes(word));
+  return shared.length > 0 && shared.every((word) => word === 's');
+};
+
+/**
+ * A monster of the adventure that the player has not met: only its full name calls it, or its name
+ * in the DM's last message. "I grab the blade" is no attack on the Bloomhouse Blade.
+ */
+export const isUnmetMonster = (actor: NamedActor): boolean =>
+  Boolean(actor.kind && actor.source === 'campaign' && !actor.declined);
+
+const PRONOUN = /\b(?:him|her|them|it)\b/i;
+
+export interface NamedAttackOptions {
+  /** Who "him" means among these creatures; see `detectDeclaredAttack`. */
+  antecedentOf?: (actors: readonly NamedActor[]) => CombatIntentActor | null;
+  /** The last DM message: a monster that it names can be called by a part of its name. */
+  narration?: string;
+}
+
+/** The attack that the player declared, on the creature that the player named, or null. */
+export function detectNamedAttack(
+  playerInput: string,
+  actors: readonly NamedActor[],
+  { antecedentOf, narration = '' }: NamedAttackOptions = {},
+): DeclaredAttack | null {
+  const ask = (list: readonly NamedActor[]): DeclaredAttack | null =>
+    detectDeclaredAttack(
+      playerInput,
+      list.filter((actor) => !sharesOnlyGenitive(playerInput, actor.name)),
+      antecedentOf ? { antecedent: antecedentOf(list) ?? null } : undefined,
+    );
+  const known = actors.filter((actor) => !actor.kind && !actor.declined);
+  const usual = ask(known);
+  const present = actors.filter(
+    (actor) =>
+      !isUnmetMonster(actor) ||
+      saysFullName(playerInput, actor.name) ||
+      saysFullName(narration, actor.name),
+  );
+  if (known.length === present.length) return usual;
+
+  const called = present.map((actor) => ({ ...actor, name: calledName(actor.name) }));
+  const found = ask(called);
+  const target = present[called.findIndex((actor) => actor.name === found?.actorName)];
+  if (!found || !target) return usual;
+  const attack = { ...found, actorName: target.name.trim() };
+  // A title that fits nobody ("the captain") goes to the one creature there is. That is a person.
+  const input = wordsOf(playerInput);
+  const isNamed = nameWords(target.name).some((word) => input.includes(word));
+  if (!isNamed && target.kind && !PRONOUN.test(playerInput)) return usual;
+  return !usual || saysFullName(playerInput, target.name) ? attack : usual;
+}
+
+/**
+ * The declared attack of this turn, beside the creatures that the DM's reply names. When the player
+ * wrote the full name of one of those, that one is the target.
+ */
+export function settleDeclaredAttack(
+  declaredAttack: DeclaredAttack,
+  playerInput: string,
+  dmCombatants: ReadonlyArray<{ name: string; monsterId?: string }>,
+): DeclaredAttack | null {
+  if (saysFullName(playerInput, declaredAttack.actorName)) return declaredAttack;
+  const named = dmCombatants.filter((combatant) => saysFullName(playerInput, combatant.name));
+  const attack = named.length > 0 ? detectDeclaredAttack(playerInput, named) : null;
+  if (attack) return attack;
+  const isNobody = sharesOnlyGenitive(playerInput, declaredAttack.actorName);
+  return isNobody && !PRONOUN.test(playerInput) ? null : declaredAttack;
+}

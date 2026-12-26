@@ -19,7 +19,6 @@ import { nameUnresolvedCombatants } from '../../../services/combat/combat-entry-
 import {
   actorsMentionedIn,
   declareSpellAttackOn,
-  detectDeclaredAttack,
   detectUntargetedAttackSpell,
   looksLikeCombatIntent,
   type CombatIntentActor,
@@ -30,6 +29,7 @@ import {
   type CombatIntentRoster,
 } from '../../../services/combat/combat-intent-roster.js';
 import { kindInNarration, speaksOfBody } from '../../../services/combat/dead-name-kind.js';
+import { detectNamedAttack } from '../../../services/combat/declared-attack-target.js';
 import { buildInitiativeOrder as defaultBuildInitiativeOrder } from '../../../services/combat/initiative-order.js';
 import { runNpcTurnsIfNpcHolds as defaultRunNpcTurns } from '../../../services/combat/npc-turn-drain.js';
 import {
@@ -484,7 +484,7 @@ function deadFoeNamed(playerInput: string, roster: CombatIntentRoster): string |
     name,
     source: 'ledger',
   }));
-  const attack = detectDeclaredAttack(playerInput, deadActors, { antecedent: null });
+  const attack = detectNamedAttack(playerInput, deadActors, { antecedentOf: () => null });
   return attack?.actorName ?? null;
 }
 
@@ -500,7 +500,9 @@ function fallenKindNamed(
   const kinds = roster.actors.filter(
     (actor) => actor.fallen && kindInNarration(narration, actor.name) !== 'body',
   );
-  return kinds.length > 0 ? detectDeclaredAttack(playerInput, kinds, { antecedent: null }) : null;
+  return kinds.length > 0
+    ? detectNamedAttack(playerInput, kinds, { antecedentOf: () => null })
+    : null;
 }
 
 export interface DeclaredAttackRouteOptions {
@@ -549,8 +551,9 @@ export function createDeclaredAttackRoutes({
       const actors = roster.actors.filter(
         (actor) => !actor.fallen || kindInNarration(narration, actor.name) === 'standing',
       );
-      let declaredAttack = detectDeclaredAttack(body.playerInput, actors, {
-        antecedent: attackAntecedent(actors, body.recentNarration),
+      let declaredAttack = detectNamedAttack(body.playerInput, actors, {
+        antecedentOf: (list) => attackAntecedent(list, body.recentNarration),
+        narration,
       });
       let targetChoice: { spellName: string; candidates: string[] } | undefined;
       if (!declaredAttack) {

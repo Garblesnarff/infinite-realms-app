@@ -1,7 +1,10 @@
 import { isGoneForGood, storyNameKey, type StoryNames } from './dead-name-kind.js';
+import { isUnmetMonster, saysFullName } from './declared-attack-target.js';
+import { isUnresolvedNpcName } from '../../../../shared/unresolved-creature-name.js';
 import { logger } from '../../lib/logger.js';
 
 import type { CombatIntentActor } from './combat-intent-gate.js';
+import type { NamedActor } from './declared-attack-target.js';
 
 const NPC_CHUNK_TYPES = ['npc_tier1', 'npc_tier2', 'npc_tier3'] as const;
 
@@ -138,7 +141,7 @@ export async function loadDeadActorCheck(
     hasDied(name) && isGoneForGood(name, story.names, `${words}\n${story.words}`);
 }
 
-function addActor(actors: Map<string, CombatIntentActor>, actor: CombatIntentActor): void {
+function addActor(actors: Map<string, RosterActor>, actor: RosterActor): void {
   const name = actor.name.trim();
   if (!name) return;
   const key = normalizeName(name);
@@ -155,6 +158,7 @@ function addActor(actors: Map<string, CombatIntentActor>, actor: CombatIntentAct
     actorSlug: previous.actorSlug ?? actor.actorSlug,
     slug: previous.slug ?? actor.slug,
     monsterId: previous.monsterId ?? actor.monsterId,
+    ...(actor.kind ? { kind: true } : {}),
   });
 }
 
@@ -178,7 +182,7 @@ function actorsFromFacts(facts: unknown[]): CombatIntentActor[] {
  * #2373: `fallen` marks a kind of creature of which one has died. Another one can come, so it may be
  * fought, but nothing says that it stands here.
  */
-export type RosterActor = CombatIntentActor & { fallen?: true };
+export type RosterActor = NamedActor & { fallen?: true };
 
 export interface CombatIntentRoster {
   /** Creatures a declared attack may name. */
@@ -187,6 +191,31 @@ export interface CombatIntentRoster {
   deadNames: string[];
   /** How many names `deadNames` holds. Logged without any player text. */
   deadExcludedCount: number;
+}
+
+interface CampaignAsset {
+  entityName: string | null;
+  metadata: unknown;
+  type: string;
+}
+const isPerson = (asset: CampaignAsset): boolean => asset.type !== 'monster';
+const nameOf = (asset: CampaignAsset): string => asset.entityName ?? '';
+
+/** #2383: the creatures of the fights that the player said "no" to in this session. */
+async function loadDeclinedNames(sessionId: string): Promise<string[]> {
+  try {
+    const [{ declinedActorNames }, { readEverDeclinedActorKeys }] = await Promise.all([
+      import('./combat-entry-gate.js'),
+      import('./pending-combat-entry.js'),
+    ]);
+    const keys = await readEverDeclinedActorKeys(sessionId);
+    return [...new Set(keys.flatMap(declinedActorNames))].filter(
+      (name) => !isUnresolvedNpcName(name),
+    );
+  } catch (error) {
+    logger.warn({ msg: 'COMBAT_INTENT_DECLINED_ROSTER_UNAVAILABLE', sessionId, error });
+    return [];
+  }
 }
 
 /**
@@ -214,7 +243,7 @@ export async function loadCombatIntentRoster(
       ]);
 
     const session = await SessionService.getSessionById(sessionId, userId);
-    const [facts, tacticalMap] = await Promise.all([
+    const [facts, tacticalMap, declinedNames] = await Promise.all([
       NarrativeLedgerService.currentFacts(sessionId, userId, { subjectType: 'npc' }).catch(
         (error: unknown) => {
           logger.warn({
@@ -233,6 +262,7 @@ export async function loadCombatIntentRoster(
         });
         return null;
       }),
+      loadDeclinedNames(sessionId),
     ]);
 
     for (const actor of actorsFromFacts(facts)) addActor(actors, actor);
@@ -264,16 +294,20 @@ export async function loadCombatIntentRoster(
     const campaignAssetId = session.starterCampaignId;
     const campaignAssetPromise = campaignAssetId
       ? db
-          .select({ entityName: campaignChunks.entityName, metadata: campaignChunks.metadata })
+          .select({
+            entityName: campaignChunks.entityName,
+            metadata: campaignChunks.metadata,
+            type: campaignChunks.chunkType,
+          })
           .from(campaignChunks)
           .where(
             and(
               eq(campaignChunks.campaignId, campaignAssetId),
-              inArray(campaignChunks.chunkType, [...NPC_CHUNK_TYPES]),
+              inArray(campaignChunks.chunkType, [...NPC_CHUNK_TYPES, 'monster']),
               isNotNull(campaignChunks.entityName),
             ),
           )
-      : Promise.resolve([] as Array<{ entityName: string | null; metadata: unknown }>);
+      : Promise.resolve([] as CampaignAsset[]);
 
     const [campaignNpcs, campaignAssets] = await Promise.all([
       campaignNpcPromise.catch((error: unknown) => {
@@ -282,14 +316,23 @@ export async function loadCombatIntentRoster(
       }),
       campaignAssetPromise.catch((error: unknown) => {
         logger.warn({ msg: 'COMBAT_INTENT_CAMPAIGN_ASSETS_UNAVAILABLE', sessionId, error });
-        return [] as Array<{ entityName: string | null; metadata: unknown }>;
+        return [] as CampaignAsset[];
       }),
     ]);
 
     for (const npc of campaignNpcs) {
       addActor(actors, { name: npc.name, actorSlug: npc.id, source: 'campaign' });
     }
-    for (const asset of campaignAssets) {
+    // #2383: a monster that is also in the cast ("The Faceless Knight") is that person.
+    const cast = new Set(
+      [...campaignNpcs.map((npc) => npc.name), ...campaignAssets.filter(isPerson).map(nameOf)].map(
+        normalizeName,
+      ),
+    );
+    for (const asset of [
+      ...campaignAssets.filter(isPerson),
+      ...campaignAssets.filter((row) => !isPerson(row)),
+    ]) {
       if (!asset.entityName?.trim()) continue;
       const metadata =
         asset.metadata && typeof asset.metadata === 'object'
@@ -298,6 +341,7 @@ export async function loadCombatIntentRoster(
       addActor(actors, {
         name: asset.entityName,
         source: 'campaign',
+        ...(!isPerson(asset) && !cast.has(normalizeName(asset.entityName)) ? { kind: true } : {}),
         ...(stringField(metadata, 'slug', 'actor_slug', 'actorSlug')
           ? { actorSlug: stringField(metadata, 'slug', 'actor_slug', 'actorSlug') }
           : {}),
@@ -305,6 +349,14 @@ export async function loadCombatIntentRoster(
           ? { monsterId: stringField(metadata, 'monster_id', 'monsterId') }
           : {}),
       });
+    }
+
+    // #2383: the player has met a creature of a declined fight, and can start that fight by name.
+    for (const name of declinedNames) {
+      const known = actors.get(normalizeName(name));
+      if (known?.kind) actors.set(normalizeName(name), { ...known, declined: true });
+      if (known) continue;
+      addActor(actors, { name: titleizeCanonicalName(name), source: 'ledger', declined: true });
     }
 
     // #1086 (g): a person the ledger records as dead is not a target, whichever source named
@@ -329,12 +381,40 @@ export async function loadCombatIntentRoster(
   return { actors: [...actors.values()], deadNames, deadExcludedCount: deadNames.length };
 }
 
-/** The live creatures only: the roster the pre-DM detector and the DM-side detector both use. */
+/**
+ * The live creatures only, for the DM-side detector, which takes a creature by one word of its name.
+ * So a monster that nobody met is on this list only when the last DM message names it (#2383).
+ */
 export async function loadCombatIntentActorRoster(
   sessionId: string,
   userId: string,
 ): Promise<CombatIntentActor[]> {
-  return (await loadCombatIntentRoster(sessionId, userId)).actors.filter((actor) => !actor.fallen);
+  const roster = await loadCombatIntentRoster(sessionId, userId);
+  const actors = roster.actors.filter((actor) => !actor.fallen);
+  if (!actors.some(isUnmetMonster)) return actors;
+  const words = await loadLastDmMessage(sessionId);
+  return actors.filter((actor) => !isUnmetMonster(actor) || saysFullName(words, actor.name));
+}
+
+/** The caller has read this session as its owner. A failed read names no monster. */
+async function loadLastDmMessage(sessionId: string): Promise<string> {
+  try {
+    const [{ db }, { dialogueHistory }, { and, desc, eq }] = await Promise.all([
+      import('../../../../db/client.js'),
+      import('../../../../db/schema/index.js'),
+      import('drizzle-orm'),
+    ]);
+    const [last] = await db
+      .select({ text: dialogueHistory.message })
+      .from(dialogueHistory)
+      .where(and(eq(dialogueHistory.sessionId, sessionId), eq(dialogueHistory.speakerType, 'dm')))
+      .orderBy(desc(dialogueHistory.createdAt))
+      .limit(1);
+    return last?.text ?? '';
+  } catch (error) {
+    logger.warn({ msg: 'COMBAT_INTENT_LAST_MESSAGE_UNAVAILABLE', sessionId, error });
+    return '';
+  }
 }
 
 /** #2373: the names on the roster of which one has died and another can come. */
