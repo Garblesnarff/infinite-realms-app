@@ -1,3 +1,5 @@
+import { dragonAncestorIn } from '../../../shared/dragon-ancestors';
+
 /**
  * #2373: what a racial trait does, in one short sentence for the player. The rules are those of the
  * SRD 5.1: the race pages, and the stat blocks for a trait that only a creature has there.
@@ -66,6 +68,7 @@ const TRAIT_LINES: Record<string, string> = {
   // Traits that only creatures have in the SRD
   Amphibious: 'You can breathe air and water.',
   'Fire Resistance': HALF('fire'),
+  'Acid Resistance': HALF('acid'),
   'Necrotic Resistance': HALF('necrotic damage'),
   'Magic Resistance': 'You have advantage on saves against spells and other magic.',
   'Poison Immunity': 'Poison does no damage to you, and you cannot be poisoned.',
@@ -74,24 +77,20 @@ const TRAIT_LINES: Record<string, string> = {
 
 /** These speak of a fight, and the engine does not apply them yet (#2327). */
 const NOT_IN_A_FIGHT = new Set([
-  'Dwarven Resilience',
-  'Duergar Resilience',
   'Sunlight Sensitivity',
   'Fey Ancestry',
-  'Brave',
   'Halfling Nimbleness',
-  'Stout Resilience',
-  'Gnome Cunning',
+  'Stone Camouflage',
   'Savage Attacks',
   'Breath Weapon',
-  'Damage Resistance',
-  'Hellish Resistance',
   'Infernal Legacy',
-  'Fire Resistance',
-  'Necrotic Resistance',
-  'Magic Resistance',
-  'Poison Immunity',
 ]);
+
+/** The engine applies these, but for one part. */
+const PART_IS_MISSING: Record<string, string> = {
+  Lucky: 'An attack or a check in a fight that the game rolls for you does not do it yet.',
+  'Poison Immunity': 'Only the damage has a rule yet.',
+};
 
 const breathDice = (level: number): number =>
   level >= 16 ? 5 : level >= 11 ? 4 : level >= 6 ? 3 : 2;
@@ -108,6 +107,12 @@ const ruleOf = (trait: string, subrace: string | null | undefined, level: number
   }
   if (trait === 'Breath Weapon')
     return `As an action you breathe on your enemies: ${breathDice(level)}d6 damage, half on a save. Once for each rest.`;
+  if (trait === 'Damage Resistance') {
+    const ancestor = dragonAncestorIn(subrace);
+    return ancestor
+      ? HALF(ancestor.damageType)
+      : `${TRAIT_LINES[trait]} No ancestor is saved for this hero, so it does nothing now.`;
+  }
   return TRAIT_LINES[trait] ?? NO_SRD_TRAIT_LINE;
 };
 
@@ -117,6 +122,6 @@ const ruleOf = (trait: string, subrace: string | null | undefined, level: number
  */
 export function racialTraitLine(trait: string, subrace?: string | null, level = 1): string {
   const rule = ruleOf(trait, subrace, level);
-  if (trait === 'Lucky') return `${rule} The dice do not do it by themselves yet.`;
+  if (PART_IS_MISSING[trait]) return `${rule} ${PART_IS_MISSING[trait]}`;
   return NOT_IN_A_FIGHT.has(trait) ? `${rule} A fight has no rule for it yet.` : rule;
 }
