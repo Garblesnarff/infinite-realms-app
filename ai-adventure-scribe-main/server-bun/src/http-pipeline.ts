@@ -282,7 +282,7 @@ export function createRequestPipelineApp() {
     .onAfterResponse(({ request }) => {
       stopWatchingForClientDisconnect(request);
     })
-    .onAfterHandle(({ request, response, set }) => {
+    .onAfterHandle(({ request, response, set, route }) => {
       const start = startTimes.get(request) ?? performance.now();
       const durationMs = performance.now() - start;
       const url = new URL(request.url);
@@ -299,16 +299,18 @@ export function createRequestPipelineApp() {
       // instead of matched by timestamp. (#2050 D)
       set.headers['x-request-id'] = requestId;
 
+      // The route's pattern, not the path: a path holds ids, and each new one is a new series.
+      const routeLabel = route || 'unknown';
       httpRequestCounter.inc({
         method: request.method,
-        route: url.pathname,
+        route: routeLabel,
         status: String(status),
       });
 
       httpRequestDuration.observe(
         {
           method: request.method,
-          route: url.pathname,
+          route: routeLabel,
           status: String(status),
         },
         durationMs / 1000,

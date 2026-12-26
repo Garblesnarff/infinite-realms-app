@@ -18,6 +18,8 @@ export interface RecordedDmTurnActions {
   handoutKeys: Set<string>;
   hasHandoutActions: boolean;
   hasMapActions: boolean;
+  /** The kinds of correction this reply has already had. */
+  corrected: Set<string>;
   recordedAt: number;
 }
 
@@ -55,6 +57,7 @@ export function recordDmTurnActions(params: {
     handoutKeys,
     hasHandoutActions: handoutActions.length > 0,
     hasMapActions: Array.isArray(params.mapActions) && params.mapActions.length > 0,
+    corrected: new Set(),
     recordedAt: Date.now(),
   });
   prune();

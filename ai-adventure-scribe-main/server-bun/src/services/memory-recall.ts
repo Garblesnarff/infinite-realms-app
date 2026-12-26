@@ -7,29 +7,50 @@
 export const RECALL_BUDGET_MS = 300;
 /** One user can embed at most this many queries per minute. */
 const RECALL_PER_MINUTE = 30;
+/**
+ * And this many in a day. A turn recalls once, and the highest plan has 1,000 turns a day
+ * (`DEFAULT_QUOTAS` in ai-usage-service.ts), so no player reaches it by playing.
+ */
+export const RECALL_PER_DAY = 1_000;
+/**
+ * The part of the query that is embedded. The player's message is the query, and a long one is a
+ * few hundred words; the re-rank by shared words still reads all of it.
+ */
+export const RECALL_EMBED_MAX_CHARS = 2_000;
 
-const windows = new Map<string, { count: number; resetAt: number }>();
+const DAY_MS = 24 * 60 * 60_000;
+
+type Window = { count: number; resetAt: number };
+const minutes = new Map<string, Window>();
+const days = new Map<string, Window>();
 
 export function resetRecallRateLimit(): void {
-  windows.clear();
+  minutes.clear();
+  days.clear();
 }
 
-/** True when this call may embed. Over the cap, the caller must not call the model. */
-export function takeRecallSlot(userId: string, now = Date.now()): boolean {
+/** The user's running window, or a new one. */
+function windowOf(windows: Map<string, Window>, userId: string, lengthMs: number, now: number) {
   if (windows.size > 10_000) {
     for (const [key, window] of windows) {
       if (now >= window.resetAt) windows.delete(key);
     }
   }
-  const current = windows.get(userId);
-  if (!current || now >= current.resetAt) {
-    windows.set(userId, { count: 1, resetAt: now + 60_000 });
-    return true;
+  let window = windows.get(userId);
+  if (!window || now >= window.resetAt) {
+    window = { count: 0, resetAt: now + lengthMs };
+    windows.set(userId, window);
   }
-  if (current.count >= RECALL_PER_MINUTE) {
-    return false;
-  }
-  current.count += 1;
+  return window;
+}
+
+/** True when this call may embed. Over a cap, the caller must not call the model. */
+export function takeRecallSlot(userId: string, now = Date.now()): boolean {
+  const minute = windowOf(minutes, userId, 60_000, now);
+  const day = windowOf(days, userId, DAY_MS, now);
+  if (minute.count >= RECALL_PER_MINUTE || day.count >= RECALL_PER_DAY) return false;
+  minute.count += 1;
+  day.count += 1;
   return true;
 }
 
@@ -320,13 +341,19 @@ export function rescueOverlapCandidates<T extends RankableRow>(
     }
   }
 
-  const priority = (row: T): number => importanceScore(row.importance) + recencyScore(row.createdAt, now);
+  const priority = (row: T): number =>
+    importanceScore(row.importance) + recencyScore(row.createdAt, now);
   const candidates = pool
     .filter((row) => !inMerged.has(row.id))
     .map((row) => {
       const words = poolWords.get(row.id) ?? new Set<string>();
       const overlap = tokens.filter((token) => words.has(token));
-      return { row, overlap: overlap.length, rare: overlap.some((t) => (documentFrequency.get(t) ?? 0) <= RARE_TOKEN_MAX_DF), priority: priority(row) };
+      return {
+        row,
+        overlap: overlap.length,
+        rare: overlap.some((t) => (documentFrequency.get(t) ?? 0) <= RARE_TOKEN_MAX_DF),
+        priority: priority(row),
+      };
     })
     .filter((candidate) => candidate.overlap >= 2 || (candidate.overlap >= 1 && candidate.rare))
     .sort((a, b) => b.overlap - a.overlap || b.priority - a.priority);

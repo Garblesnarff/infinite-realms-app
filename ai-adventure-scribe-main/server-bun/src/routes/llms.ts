@@ -18,7 +18,6 @@ Infinite Realms is an AI-powered Dungeons & Dragons game master that enables sol
 ## Documentation
 
 - [Blog](${blogUrl}) - Game tips, updates, D&D guides
-- [API Docs](${siteUrl}/swagger) - REST API documentation
 - [RSS Feed](${siteUrl}/rss.xml) - Latest blog posts
 - [Sitemap](${siteUrl}/sitemap.xml) - All pages index
 

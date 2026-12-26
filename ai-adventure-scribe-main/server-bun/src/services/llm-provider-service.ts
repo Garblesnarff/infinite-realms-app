@@ -143,6 +143,11 @@ export interface LLMResponse {
    * verdict, so they can never disagree about what happened.
    */
   providerKeyLimit?: boolean;
+  /**
+   * More than one attempt, each of them answered, and no answer could be used. The model list has
+   * then had its turn, so a second run of it is not worth its cost.
+   */
+  unusableReply?: boolean;
 }
 
 /**
@@ -1195,6 +1200,7 @@ export class LLMProviderService {
     // #46: attempts that failed because the reply hit its own token limit. That says nothing
     // about the provider, so a chain of only such failures does not count for the breaker.
     let truncatedFailures = 0;
+    let unusableReplies = 0;
 
     for (let index = 0; index < candidateModels.length; index += 1) {
       const candidate = candidateModels[index];
@@ -1491,6 +1497,7 @@ export class LLMProviderService {
                   }
                 }
               } catch (validationError) {
+                unusableReplies += 1;
                 if (isTruncatedFinishReason(finishReason)) truncatedFailures += 1;
                 lastFailure = {
                   status: 502,
@@ -1603,6 +1610,7 @@ export class LLMProviderService {
       upstreamStatus,
       retryable,
       providerKeyLimit: keyLimit,
+      unusableReply: attempts.length > 1 && unusableReplies === attempts.length,
       details: process.env.NODE_ENV !== 'production' ? lastFailure?.details : undefined,
       attempts: process.env.NODE_ENV !== 'production' ? attempts : undefined,
       retryAfter: lastFailure?.retryAfter ?? (retryable ? 2 : undefined),
@@ -1681,6 +1689,7 @@ export class LLMProviderService {
     // #46: attempts that failed because the reply hit its own token limit. That says nothing
     // about the provider, so a chain of only such failures does not count for the breaker.
     let truncatedFailures = 0;
+    let unusableReplies = 0;
 
     for (let index = 0; index < candidateModels.length; index += 1) {
       const candidate = candidateModels[index];
@@ -1751,6 +1760,7 @@ export class LLMProviderService {
                 );
               }
             } catch (validationError) {
+              unusableReplies += 1;
               if (isTruncatedFinishReason(payload?.candidates?.[0]?.finishReason)) {
                 truncatedFailures += 1;
               }
@@ -1855,6 +1865,7 @@ export class LLMProviderService {
         upstreamStatus: status,
         retryable,
         providerKeyLimit: keyLimit,
+        unusableReply: attempts.length > 1 && unusableReplies === attempts.length,
         details: process.env.NODE_ENV !== 'production' ? details : undefined,
         attempts: process.env.NODE_ENV !== 'production' ? attempts : undefined,
         retryAfter: lastFailure?.retryAfter ?? (retryable ? 2 : undefined),

@@ -23,7 +23,6 @@ Object.assign(process.env, {
 // 'throw' makes the users-plan query reject; 'pro' returns a pro row.
 const plan = { mode: 'pro' as 'throw' | 'pro' };
 let providerCalls = 0;
-const quotaStatusCalls: Array<Record<string, unknown>> = [];
 const consumeCalls: Array<Record<string, unknown>> = [];
 
 const planQueryError = (): Error => new Error('plan lookup db unavailable (test injection)');
@@ -56,11 +55,6 @@ mock.module('../../../middleware/rate-limit.js', () => ({
 }));
 mock.module('../../../services/ai-usage-service.js', () => ({
   AIUsageService: {
-    assertUsageStoreAvailable: async () => {},
-    getQuotaStatus: async (opts: Record<string, unknown>) => {
-      quotaStatusCalls.push(opts);
-      return { plan: 'pro', usage: 0, remaining: 10 };
-    },
     checkQuotaAndConsume: async (opts: Record<string, unknown>) => {
       consumeCalls.push(opts);
       return { allowed: true, remaining: 9 };
@@ -96,7 +90,6 @@ const postGenerate = (): Promise<Response> =>
 beforeEach(() => {
   plan.mode = 'pro';
   providerCalls = 0;
-  quotaStatusCalls.length = 0;
   consumeCalls.length = 0;
   UserPlanCache.clear();
   globalThis.fetch = (async () => {
@@ -116,7 +109,6 @@ describe('POST /v1/images/generate plan lookup (#1344)', () => {
     const body = (await response.json()) as Record<string, unknown>;
     expect(body.error).toBe('Plan lookup unavailable');
     expect(providerCalls).toBe(0);
-    expect(quotaStatusCalls).toHaveLength(0);
     expect(consumeCalls).toHaveLength(0);
   });
 
@@ -124,7 +116,6 @@ describe('POST /v1/images/generate plan lookup (#1344)', () => {
     plan.mode = 'pro';
     const response = await postGenerate();
     expect(response.status).toBe(200);
-    expect(quotaStatusCalls[0]?.plan).toBe('pro');
     expect(consumeCalls[0]?.plan).toBe('pro');
     expect(providerCalls).toBe(1);
   });

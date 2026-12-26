@@ -250,7 +250,7 @@ const isKeyLimitResult = (result: LLMResponse): boolean =>
  * timeout, which surfaces as a 503). Anything else (400s, auth, quota) degrades at once.
  */
 const isRetryableGenerateResult = (result: LLMResponse): boolean => {
-  if (!result.error) return false;
+  if (!result.error || result.unusableReply) return false;
   if (result.retryable === true) return true;
   return typeof result.status === 'number' && isRetryableUpstreamStatus(result.status);
 };
@@ -294,6 +294,26 @@ const MAX_GENERATE_TOKENS = 8192;
 // #46: every generate reply is the DM's JSON envelope, so a small limit only cuts it into an
 // invalid one. 2048 is what the client asks for when it wants one narration again.
 const MIN_GENERATE_TOKENS = 2048;
+
+/**
+ * The most text (prompt + system prompt + history) one request may carry. The client builds a DM
+ * turn to a budget of 24,000 tokens, about 96,000 characters. A turn with every part at its limit
+ * (a 20,000-character message, a 40,000-character memory, a full backstory) measured 151,000
+ * characters, and this is more than five times that.
+ */
+const MAX_REQUEST_TEXT_CHARS = 800_000;
+/** The client puts the last 12 messages inside the prompt; only older clients send `history`. */
+const MAX_HISTORY_MESSAGES = 1_000;
+
+const requestTextChars = (body: {
+  prompt: string;
+  systemPrompt?: string;
+  history?: Array<{ content: string }>;
+}): number =>
+  (body.history ?? []).reduce(
+    (sum, message) => sum + message.content.length,
+    body.prompt.length + (body.systemPrompt?.length ?? 0),
+  );
 
 const clampMaxTokens = (value: unknown): number => {
   const n = typeof value === 'number' && Number.isFinite(value) ? Math.floor(value) : 0;
@@ -696,6 +716,10 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
       if (authError || !user) {
         set.status = 401;
         return { error: authError || 'Unauthorized' };
+      }
+      if (requestTextChars(body) > MAX_REQUEST_TEXT_CHARS) {
+        set.status = 422;
+        return { error: 'The request text is too long' };
       }
 
       const {
@@ -2925,10 +2949,10 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
     },
     {
       body: t.Object({
-        prompt: t.String(),
+        prompt: t.String({ maxLength: MAX_REQUEST_TEXT_CHARS }),
         // #352: the stable system block for provider prompt caching. Optional
         // so older clients keep working; absent means the previous behavior.
-        systemPrompt: t.Optional(t.String()),
+        systemPrompt: t.Optional(t.String({ maxLength: MAX_REQUEST_TEXT_CHARS })),
         // #352: where the second cache marker goes in `prompt`. Optional.
         promptCachePrefixChars: t.Optional(t.Number()),
         // #2050 C: correlate the envelope log line to a session on every
@@ -2960,8 +2984,9 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           t.Array(
             t.Object({
               role: t.Union([t.Literal('user'), t.Literal('assistant'), t.Literal('system')]),
-              content: t.String(),
+              content: t.String({ maxLength: MAX_REQUEST_TEXT_CHARS }),
             }),
+            { maxItems: MAX_HISTORY_MESSAGES },
           ),
         ),
         provider: t.Optional(t.Union([t.Literal('openrouter'), t.Literal('gemini')])),
