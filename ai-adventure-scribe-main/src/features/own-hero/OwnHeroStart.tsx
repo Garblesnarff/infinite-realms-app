@@ -3,7 +3,7 @@ import React from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { levelAdvice } from './level-advice';
-import { newHeroHref } from './own-hero-links';
+import { newHeroHref, ownHeroHref } from './own-hero-links';
 import { isAnotherAdventure } from '../../../shared/hero-adventure-rule';
 import { isFinishedOneShotSession } from '../../../shared/one-shot-completion';
 
@@ -151,6 +151,9 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
       ? levelAdvice(chosen.name, chosen.level, starter.levelRange)
       : null;
 
+  // #2344: said before the wizard, not after its 16 steps. The wizard makes heroes of level 1.
+  const newHeroAdvice = advice ? null : levelAdvice('A new hero', 1, starter.levelRange);
+
   const play = async (hero: Hero): Promise<void> => {
     setStarting(true);
     setFailed(false);
@@ -178,7 +181,9 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
 
   return (
     <div className="space-y-4">
-      {isFree && <KeepHeroLegendNotice />}
+      {isFree && (
+        <KeepHeroLegendNotice goal={ownHeroHref(starter.slug, askedHeroId, askedCampaignId)} />
+      )}
       {heroes.length > 0 && (
         <div
           role="group"
@@ -238,6 +243,7 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
               </p>
             </>
           )}
+          {!isFree && newHeroAdvice && <p className="mt-2">{newHeroAdvice}</p>}
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
             {chosen && (
               <button

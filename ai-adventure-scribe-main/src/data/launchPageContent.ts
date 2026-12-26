@@ -5,6 +5,8 @@
  * This ensures consistent messaging and makes updates easy across all components
  */
 
+import { STORY_TURNS_A_DAY } from '../../shared/plan-features';
+
 import { ACCOUNT_UPGRADE_PRICE } from '@/hooks/use-account-billing';
 
 export interface PlannedFeature {
@@ -92,7 +94,7 @@ export const launchPageContent = {
         cadence: 'forever',
         description: 'Everything you need to start your first campaign.',
         features: [
-          'Up to 15 story turns a day',
+          `Up to ${STORY_TURNS_A_DAY.free} story turns a day`,
           '1 AI image a day',
           'Standard narration voices',
           'Characters who remember your choices',
@@ -106,7 +108,7 @@ export const launchPageContent = {
         description:
           'Legend adds custom hero creation, heroes you can keep across adventures, higher daily limits, and premium voices.',
         features: [
-          'Up to 40 story turns a day',
+          `Up to ${STORY_TURNS_A_DAY.pro} story turns a day`,
           'Up to 2 AI images a day',
           'Premium voice narration · 60 minutes a month',
           'Everything in Free',

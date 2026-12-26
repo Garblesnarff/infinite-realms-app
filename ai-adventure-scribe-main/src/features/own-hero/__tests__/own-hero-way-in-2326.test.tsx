@@ -3,12 +3,21 @@
  * real session hook; only the API is fake.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { OWN_HERO_FIRST_SESSION_BODY } from '../../../../shared/test-fixtures/own-hero-first-session';
 import { HeroChoice } from '../HeroChoice';
+import { readLegendGoal } from '../legend-goal';
 
 import type { StarterCampaign } from '@/hooks/use-starter-campaigns';
 import type { StarterCharacterTemplate } from '@/hooks/use-starter-character-templates';
@@ -279,6 +288,40 @@ describe('an own hero on the page of a shipped adventure (#2326)', () => {
     open('', false);
     expect(screen.queryByRole('button', { name: 'Play with your own hero' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Sign in to play as The Miller' })).toBeVisible();
+  });
+
+  it('says before the wizard that a new hero is below the levels of the adventure (#2344)', async () => {
+    const line =
+      'A new hero is level 1 and this adventure is made for levels 3 to 4, so fights can be too hard.';
+    characters.mockResolvedValue([] as never);
+    open('?hero=');
+    await screen.findByRole('link', { name: 'Make a new hero' });
+    expect(screen.queryByText(line)).toBeNull();
+    cleanup();
+
+    starter.levelRange = '3-4';
+    try {
+      open('?hero=');
+      expect(await screen.findByText(line)).toBeInTheDocument();
+      cleanup();
+      // Free makes no hero, so the line would lead nowhere.
+      auth.userPlan = 'free';
+      open('?hero=');
+      await screen.findByText(/no hero of your own|ready-made heroes are free|Legend keeps/);
+      expect(screen.queryByText(line)).toBeNull();
+    } finally {
+      starter.levelRange = '1';
+    }
+  });
+
+  it('keeps the way to the own hero over the plan page (#2344)', async () => {
+    auth.userPlan = 'free';
+    open('?hero=torven&campaignId=copy');
+    fireEvent.click(await screen.findByRole('link', { name: 'See the Legend plan' }));
+    expect(readLegendGoal()).toEqual({
+      path: '/explore/the-mill-road?hero=torven&campaignId=copy#heroes',
+      label: 'Play with your own hero',
+    });
   });
 });
 

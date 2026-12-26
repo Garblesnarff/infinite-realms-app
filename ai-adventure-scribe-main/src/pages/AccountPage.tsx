@@ -5,6 +5,7 @@ import { AccountInfoCard } from './account/AccountInfoCard';
 import { AccountPlanCard } from './account/AccountPlanCard';
 import { AccountUsageCard } from './account/AccountUsageCard';
 import { LegendReturnUnresolvedNote } from './account/LegendReturnUnresolvedNote';
+import { LegendWayOn } from './account/LegendWayOn';
 import { planHasPaidFeatures } from '../../shared/plan-features';
 
 import { SendFeedbackButton } from '@/components/feedback/SendFeedbackButton';
@@ -32,6 +33,7 @@ const AccountPage: React.FC = () => {
     handleManageSubscription,
     legendReturnUnresolved,
     legendReturnWaiting,
+    legendReturnDone,
   } = useAccountBilling(userPlan, refreshUserPlan);
 
   const isPro = planHasPaidFeatures(userPlan);
@@ -87,6 +89,7 @@ const AccountPage: React.FC = () => {
             subscription={subscription}
             loading={loading}
             waitingForLegend={legendReturnWaiting}
+            wayOn={legendReturnDone ? <LegendWayOn /> : null}
             upgradePriceLabel={ACCOUNT_UPGRADE_PRICE.label}
             onUpgrade={handleUpgrade}
             onManageSubscription={handleManageSubscription}

@@ -8,6 +8,7 @@
  */
 
 import { getModelPricing } from './model-pricing.js';
+import { STORY_TURNS_A_DAY } from '../../../shared/plan-features.js';
 import { sql } from '../lib/db.js';
 import { logger } from '../lib/logger.js';
 import { QuotaUnavailableError } from '../lib/quota-errors.js';
@@ -191,14 +192,14 @@ export class AIUsageService {
       // llm_system: Background tasks like memory extraction, world building (500/day - generous for side effects)
       // image 1/day (#2510). voice 0: ElevenLabs is off; browser/Kokoro only (#2178).
       // Voice limits are in units of VOICE_CHARS_PER_UNIT characters (ceil(chars / 100) per call).
-      daily: { llm: 15, llm_system: 500, image: 1 },
+      daily: { llm: STORY_TURNS_A_DAY.free, llm_system: 500, image: 1 },
       monthly: { voice: 0 },
     },
     pro: {
       // Legend (#2510): 40 messages, 2 images a day; 540 voice units
       // (54,000 premium-voice characters = 60 minutes) a month (#58).
       daily: {
-        llm: 40,
+        llm: STORY_TURNS_A_DAY.pro,
         llm_system: 1000,
         image: 2,
       },

@@ -144,7 +144,8 @@ export function useUserPlan({ user, loading }: UseUserPlanProps): {
 
   const refreshUserPlan = useCallback(async () => {
     clearPendingRetry();
-    retryAttemptRef.current = 0;
+    // The backoff goes on from where it was; only a good read resets it. The return from the payment
+    // asks each few seconds, and with a reset each refused read brought two more (#2344).
     await fetchUserPlan();
   }, [clearPendingRetry, fetchUserPlan]);
 

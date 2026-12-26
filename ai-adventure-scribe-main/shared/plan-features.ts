@@ -1,6 +1,9 @@
 /** Plan names the server can put on a user. `tester` is for playtest accounts (#2474). */
 export type UserPlan = 'free' | 'pro' | 'enterprise' | 'tester';
 
+/** Story turns a day. The server's quota, the price page and the account page read it here (#2344). */
+export const STORY_TURNS_A_DAY = { free: 15, pro: 40 } as const;
+
 /** Plans that get the paid feature set. Every plan feature gate goes through planHasPaidFeatures. */
 const PAID_FEATURE_PLANS: ReadonlySet<string> = new Set(['pro', 'enterprise', 'tester']);
 

@@ -1483,6 +1483,27 @@ describe('CampaignDetailPage heroes (#89)', () => {
     expect(screen.queryByText('We could not start the adventure.')).not.toBeInTheDocument();
   });
 
+  it('brings the start-failed message to the player who pressed at the end of the section (#2344)', async () => {
+    const seen: Array<string | null> = [];
+    const scroll = vi.fn(function (this: Element) {
+      seen.push(this.textContent);
+    });
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      state.campaign = campaign({});
+      state.user = { id: 'u1' };
+      state.templates = [template()];
+      state.seed.mockRejectedValue(new Error('nope'));
+      renderPage();
+      fireEvent.click(screen.getByText('Play as Bram'));
+      await screen.findByText('We could not start the adventure.');
+      expect(seen).toEqual([expect.stringContaining('We could not start the adventure.')]);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it('shows the start-failed banner with a retry that succeeds', async () => {
     state.campaign = campaign({});
     state.user = { id: 'u1' };

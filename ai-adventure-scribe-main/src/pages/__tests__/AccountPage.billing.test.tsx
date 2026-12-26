@@ -6,7 +6,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { LEGEND_RETURN_POLL_LIMIT, LEGEND_RETURN_POLL_MS } from '@/hooks/use-account-billing';
+import { LEGEND_RETURN_POLL_WAITS_MS } from '@/hooks/use-account-billing';
 import AccountPage from '@/pages/AccountPage';
 
 const auth = vi.hoisted(() => ({
@@ -83,13 +83,15 @@ describe('AccountPage billing (#2312)', () => {
     try {
       open('/app/account?success=true');
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(LEGEND_RETURN_POLL_MS);
+        await vi.advanceTimersByTimeAsync(LEGEND_RETURN_POLL_WAITS_MS[0]);
       });
       expect(screen.getByText(/Legend starts in a minute/)).toBeInTheDocument();
       expect(button(/Upgrade/)).toBeNull();
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(LEGEND_RETURN_POLL_MS * LEGEND_RETURN_POLL_LIMIT);
+        await vi.advanceTimersByTimeAsync(
+          LEGEND_RETURN_POLL_WAITS_MS.reduce((sum, wait) => sum + wait, 0),
+        );
       });
       expect(screen.queryByText(/Legend starts in a minute/)).not.toBeInTheDocument();
       expect(screen.getByRole('status')).toHaveTextContent('Reload this page.');

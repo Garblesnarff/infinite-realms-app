@@ -22,7 +22,9 @@ describe('AccountPlanCard (#2415)', () => {
 
     expect(screen.getByText('Free Tier')).toBeInTheDocument();
     expect(screen.getByText('Higher daily limits')).toBeInTheDocument();
-    expect(screen.getByText('Take more story turns each day on Legend')).toBeInTheDocument();
+    expect(
+      screen.getByText('Up to 40 story turns a day on Legend. Free has 15.'),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/Unlimited/)).not.toBeInTheDocument();
   });
 
