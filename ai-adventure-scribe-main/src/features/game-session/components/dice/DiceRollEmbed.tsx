@@ -3,7 +3,7 @@ import { Howl } from 'howler';
 import { Dice1, Dice2, Dice3, Dice4, Dice5, Dice6, Play, Volume2, AlertCircle } from 'lucide-react';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 
-import { Dice3DSection } from './Dice3DSection';
+import { useDice3D } from './dice-3d-code';
 import { formatRollBreakdown } from './format-roll-breakdown';
 import { naturalDie } from './naturalDie';
 
@@ -102,6 +102,7 @@ export const DiceRollEmbed: React.FC<DiceRollEmbedProps> = ({
   // Reads the signed-in user's Table > Dice sound setting (default on).
   const diceSoundOn = useDiceSoundEnabled();
   const tableLook = useTableLookActive();
+  const Dice3DSection = useDice3D();
 
   const showNaturalMark = !(tableLook && isAttack);
 
@@ -185,6 +186,14 @@ export const DiceRollEmbed: React.FC<DiceRollEmbedProps> = ({
   useEffect(() => {
     if (result && !showAnimation) handleSettled();
   }, [result, showAnimation, handleSettled]);
+
+  useEffect(() => {
+    // #2357: the 3D dice are not here yet, or did not load. The roll does not wait for them, and
+    // they do not appear any more beside a number that the player already reads.
+    if (!result || Dice3DSection || settledResult.current === result) return;
+    setAnimationTimedOut(true);
+    handleSettled();
+  }, [result, Dice3DSection, handleSettled]);
 
   useEffect(() => {
     diceSound.current = createDiceSound();
@@ -299,7 +308,7 @@ export const DiceRollEmbed: React.FC<DiceRollEmbedProps> = ({
         )}
 
         {/* 3D Dice Animation Section */}
-        {!animationTimedOut && (
+        {Dice3DSection && !animationTimedOut && (
           <Dice3DSection
             result={result}
             isRolling={isRolling}

@@ -6,8 +6,9 @@
 
 import { act, render, screen } from '@testing-library/react';
 import React from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { loadDice3D } from '../dice-3d-code';
 import { DiceRollEmbed } from '../DiceRollEmbed';
 
 type StubProps = {
@@ -51,6 +52,11 @@ vi.mock('@/services/dice/DiceEngine', () => ({
 }));
 
 describe('DiceRollEmbed natural face source (#1423)', () => {
+  // #2357: the 3D dice are their own chunk. Here they are loaded, as they are in play.
+  beforeAll(async () => {
+    await loadDice3D();
+  });
+
   beforeEach(() => {
     recordedProps.length = 0;
     vi.stubEnv('VITE_DISABLE_DICE_3D', 'false');
