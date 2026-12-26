@@ -1,10 +1,11 @@
 /**
- * Vite asks for a style file once in the life of a page. When code that comes early (#2357) fails
- * on one, the page that needs it would open without it: Vite sees that it asked, and goes on.
- * So the failed ones are kept here, and the next load asks for them again first.
+ * Vite asks for a style file once in the life of a page. When code that comes early (#2357) asked
+ * for one, the page that needs it does not wait for it, also when it is still on its way or failed.
+ * So the next load waits here for the running ones and asks for the failed ones again.
  */
 
 const lost = new Set<HTMLLinkElement>();
+let earlyLoads = 0;
 
 function onError(event: Event): void {
   const link = event.target;
@@ -15,10 +16,12 @@ function onError(event: Event): void {
 export async function noteLostStyles<T>(load: () => Promise<T>): Promise<T> {
   // The event does not bubble; the capture phase sees it.
   document.addEventListener('error', onError, true);
+  earlyLoads += 1;
   try {
     return await load();
   } finally {
-    document.removeEventListener('error', onError, true);
+    earlyLoads -= 1;
+    if (earlyLoads === 0) document.removeEventListener('error', onError, true);
   }
 }
 
@@ -36,10 +39,26 @@ function askAgain(old: HTMLLinkElement): Promise<void> {
   });
 }
 
-/** Runs `load` when the lost style files are here. Without any, `load` runs at once. */
+/** The style files that an early load asked for and that are still on their way. */
+function onTheirWay(): HTMLLinkElement[] {
+  if (earlyLoads === 0) return [];
+  const links = document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]');
+  return [...links].filter((link) => link.sheet === null && !lost.has(link));
+}
+
+function settled(link: HTMLLinkElement): Promise<void> {
+  return new Promise((resolve) => {
+    link.addEventListener('load', () => resolve());
+    link.addEventListener('error', () => resolve());
+  });
+}
+
+/** Runs `load` when the style files of early code are here. Without any, `load` runs at once. */
 export function withLostStyles<T>(load: () => Promise<T>): Promise<T> {
-  if (lost.size === 0) return load();
-  return Promise.all([...lost].map(askAgain))
+  const running = onTheirWay();
+  if (running.length === 0 && lost.size === 0) return load();
+  return Promise.all(running.map(settled))
+    .then(() => Promise.all([...lost].map(askAgain)))
     .catch((error: unknown) => {
       // As Vite does: a listener that reloads the page prevents the event.
       const event = new Event('vite:preloadError', { cancelable: true });

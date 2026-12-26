@@ -46,13 +46,16 @@ describe('code that comes early never reloads the page (#2357)', () => {
   });
 
   it('a page that he asked for reloads while an early chunk is still on its way', async () => {
-    void loadChunkQuietly(() => new Promise(() => undefined));
+    let arrive: () => void = () => undefined;
+    const early = loadChunkQuietly(() => new Promise<void>((resolve) => (arrive = resolve)));
     await trackPageChunk(missing).catch(() => undefined);
     await flush();
     expect(reload).toHaveBeenCalledTimes(1);
+    arrive();
+    await early;
   });
 
-  describe('a style file that failed early', () => {
+  describe('a style file of early code', () => {
     const styles = (): HTMLLinkElement[] => [
       ...document.head.querySelectorAll<HTMLLinkElement>('link[href="/assets/game.css"]'),
     ];
@@ -68,14 +71,15 @@ describe('code that comes early never reloads the page (#2357)', () => {
         link.addEventListener('error', () => reject(new Error('Unable to preload CSS')));
       });
     };
-    beforeEach(async () => {
+    const failEarly = async (): Promise<void> => {
       const early = loadChunkQuietly(askOnce);
       styles()[0].dispatchEvent(new Event('error'));
       await early.catch(() => undefined);
-    });
+    };
     afterEach(() => styles().forEach((link) => link.remove()));
 
-    it('comes before the page that needs it opens', async () => {
+    it('that failed comes before the page that needs it opens', async () => {
+      await failEarly();
       const [failed] = styles();
       const load = vi.fn(askOnce);
       const page = trackPageChunk(load);
@@ -94,14 +98,36 @@ describe('code that comes early never reloads the page (#2357)', () => {
       expect(styles()[0]).toBe(here);
     });
 
+    it('is waited for while it is still on its way', async () => {
+      const early = loadChunkQuietly(askOnce);
+      const load = vi.fn(askOnce);
+      const page = trackPageChunk(load);
+      await flush();
+      expect(load).not.toHaveBeenCalled();
+
+      // It fails after he pressed Play: the page asks again and opens with it.
+      const [first] = styles();
+      first.dispatchEvent(new Event('error'));
+      await early.catch(() => undefined);
+      await flush();
+      expect(load).not.toHaveBeenCalled();
+      expect(styles()[0]).not.toBe(first);
+      styles()[0].dispatchEvent(new Event('load'));
+      await expect(page).resolves.toBe('game');
+      expect(reload).not.toHaveBeenCalled();
+    });
+
     it('reloads the page once when it fails again for a page', async () => {
+      await failEarly();
       void trackPageChunk(askOnce).catch(() => undefined);
+      await flush();
       styles()[0].dispatchEvent(new Event('error'));
       await flush();
       expect(reload).toHaveBeenCalledTimes(1);
 
       // Leave nothing for the next test.
       const page = trackPageChunk(askOnce);
+      await flush();
       styles()[0].dispatchEvent(new Event('load'));
       await page;
     });

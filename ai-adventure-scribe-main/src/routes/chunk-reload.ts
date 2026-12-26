@@ -84,7 +84,7 @@ let quietLoads = 0;
 export async function loadChunkQuietly<T>(load: () => Promise<T>): Promise<T> {
   quietLoads += 1;
   try {
-    return await noteLostStyles(() => withLostStyles(load));
+    return await withLostStyles(() => noteLostStyles(load));
   } finally {
     quietLoads -= 1;
   }
