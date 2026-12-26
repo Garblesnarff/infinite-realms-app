@@ -6,6 +6,7 @@ import { vitalStateOf, type VitalsInput } from './death-saves-service.js';
 import { distantReachFeet } from './metamagic-cast.js';
 import { isProvoked, nonHostileDisposition } from './npc-turn-runner.js';
 import { loadActiveTacticalMap } from './tactical-map-store.js';
+import { notPreparedMessage } from './unprepared-spells.js';
 import { facingName, rosterEntryForParticipant } from '../../../../shared/engine-display-name.js';
 import {
   assessPlayerCombatSpell,
@@ -122,11 +123,18 @@ async function assertPcKnowsSpell(
   }
   if (!characterId) return;
   let spellIds: string[];
+  let unprepared: string[];
   try {
     const profile = await getParticipantAbilityProfile({ characterId });
     spellIds = profile.spellIds ?? [];
+    unprepared = profile.unpreparedSpellIds ?? [];
   } catch {
     return;
+  }
+  if (unprepared.includes(spell.id)) {
+    throw new AoECastRefusedError(notPreparedMessage(spell.name), 'spell_not_prepared', {
+      spellId: spell.id,
+    });
   }
   const isKnown = spellIds.some((known) => resolveCatalogSpell(known)?.id === spell.id);
   if (!isKnown) {

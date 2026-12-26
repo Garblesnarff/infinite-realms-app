@@ -24,7 +24,13 @@
  * and nothing is spent. A check that cannot run fails open.
  */
 
-import { castableSpells, castsSpells, spellKey, spellsNamed } from './castable-spells.js';
+import {
+  castableInFight,
+  castableSpells,
+  castsSpells,
+  spellKey,
+  spellsNamed,
+} from './castable-spells.js';
 import { parseLlmEnvelope } from './dm-response-schema.js';
 import { getSpellByName, resolveCatalogSpell } from '../../data/spellData.js';
 import { logger } from '../../lib/logger.js';
@@ -47,6 +53,11 @@ export function featureRefusalLine(characterName: string, claim: string): string
  */
 function sheetCastRefusalLine(characterName: string, spell: string): string {
   return `${characterName} cannot cast ${spell} now. Prepare it on the sheet first.`;
+}
+
+/** #2327: the hero holds the spell, and it is not among those that are prepared today. */
+function notPreparedLine(characterName: string, spell: string): string {
+  return `${characterName} cannot cast ${spell} now: it is not prepared today. Prepare it after a long rest.`;
 }
 
 /** "Action Surge (two uses)" and "Destroy Undead (CR 1)" are the same feature to a player. */
@@ -383,8 +394,13 @@ async function checkClaims(input: FeatureGateInput): Promise<LLMResponse> {
     claimedSpells = claimedSpells.filter((name) => !offCatalog.includes(name));
   }
   let refusedSpells: string[] = [];
+  let notPrepared: string[] = [];
   if (claimedSpells.length) {
-    const castable = new Set((await castableSpells(character)).map(spellKey));
+    const inFight = input.inCombat ? await castableInFight(character) : null;
+    notPrepared = inFight?.notPrepared ?? [];
+    const castable = new Set(
+      (inFight?.castable ?? (await castableSpells(character))).map(spellKey),
+    );
     refusedSpells = claimedSpells.filter((name) => !castable.has(spellKey(name)));
   }
 
@@ -456,7 +472,9 @@ async function checkClaims(input: FeatureGateInput): Promise<LLMResponse> {
         slotLine ??
           (sheetSpell && refused[0] === sheetSpell
             ? sheetCastRefusalLine(character.name, sheetSpell)
-            : featureRefusalLine(character.name, refused[0] ?? '')),
+            : notPrepared.includes(spellKey(refused[0] ?? ''))
+              ? notPreparedLine(character.name, refused[0]!)
+              : featureRefusalLine(character.name, refused[0] ?? '')),
       ),
     ),
   };
