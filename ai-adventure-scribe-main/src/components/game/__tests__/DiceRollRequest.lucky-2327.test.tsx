@@ -72,6 +72,8 @@ describe('Lucky in the dice tray (#2327)', () => {
     fireEvent.click(document.querySelector('[data-roll-button]')!);
     await act(async () => void (await vi.advanceTimersByTimeAsync(1600)));
     const text = screen.queryByTestId('roll-breakdown')?.textContent ?? '';
+    // The badge stands beside the total: the sentence can be below the edge of the tray.
+    expect(screen.queryByLabelText(LUCKY_WORDS) !== null).toBe(text.includes(LUCKY_WORDS));
     await act(async () => void (await vi.advanceTimersByTimeAsync(3000)));
     return { onResult, text };
   };
