@@ -37,6 +37,8 @@ interface DynamicOptionsSectionProps {
    * narration keeps the roleplay delay.
    */
   showImmediately?: boolean;
+  /** A question of the engine: each choice is an answer, so none is left out (#2291). */
+  showAll?: boolean;
 }
 
 /**
@@ -56,6 +58,7 @@ export const DynamicOptionsSection: React.FC<DynamicOptionsSectionProps> = React
     isLatest = true,
     showNoOptionsNotice = false,
     showImmediately = false,
+    showAll = false,
     rollTrayOpen = false,
   }) => {
     const { state: combatState } = useCombat();
@@ -75,13 +78,17 @@ export const DynamicOptionsSection: React.FC<DynamicOptionsSectionProps> = React
     // The same filter feeds the click, so a later chip keeps the action it names.
     const choosableActions = useMemo(() => actions.filter((action) => !action.narrated), [actions]);
     React.useEffect(() => {
-      if (!showCombatMenu && isLatest && options.length > MAX_STORY_OPTIONS) {
+      if (!showCombatMenu && !showAll && isLatest && options.length > MAX_STORY_OPTIONS) {
         logger.info('[DynamicOptionsSection] Extra story options', { count: options.length });
       }
-    }, [showCombatMenu, isLatest, options.length]);
+    }, [showCombatMenu, showAll, isLatest, options.length]);
 
     const renderedOptions = useMemo<ActionOption[]>(() => {
-      if (!showCombatMenu) return options.slice(0, MAX_STORY_OPTIONS).map(playerOptionForDisplay);
+      if (!showCombatMenu) {
+        // The engine's choices stand in the first person already, and a name can hold "You".
+        if (showAll) return options;
+        return options.slice(0, MAX_STORY_OPTIONS).map(playerOptionForDisplay);
+      }
       if (!isPlayerTurn) return [];
       return choosableActions.map((action, index) => ({
         id: `combat-${action.type}-${index}`,
@@ -89,7 +96,7 @@ export const DynamicOptionsSection: React.FC<DynamicOptionsSectionProps> = React
         text: action.label,
         fullText: action.label,
       }));
-    }, [showCombatMenu, isPlayerTurn, choosableActions, options]);
+    }, [showCombatMenu, isPlayerTurn, choosableActions, options, showAll]);
 
     if (!renderedOptions || renderedOptions.length === 0) {
       // GP-015 (#219): a narration turn with no suggested actions says why,

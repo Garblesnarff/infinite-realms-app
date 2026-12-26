@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RightSheet } from './RightSheet';
 import { buildSpellCastContext, buildSpellCastMessage } from './spell-view-model';
 import { useOverhaulViewModel } from './useOverhaulViewModel';
+import { isStoryHealingSpellId } from '../../../../../../shared/player-combat-spells';
 
 import type { SpellCastHandlerRef } from '../spell-cast-handler';
 import type { InventoryItemVM, SpellVM } from './types';
@@ -177,7 +178,7 @@ export const RightSheetLive: React.FC<{
       setCastingSpellId(spell.id);
       setSpellActionError(undefined);
       // Another mount of the sheet is casting: its dock and signal are not this click's to take.
-      if (!beginSheetCast(spell.name)) {
+      if (!beginSheetCast(spell.name, isInCombat || !isStoryHealingSpellId(spell.id))) {
         castInFlightRef.current = false;
         setCastingSpellId(undefined);
         return;
@@ -197,7 +198,7 @@ export const RightSheetLive: React.FC<{
         setCastingSpellId(undefined);
       }
     },
-    [spellCastHandlerRef, onCastStart, vm.character.spellcasting?.slots],
+    [spellCastHandlerRef, onCastStart, vm.character.spellcasting?.slots, isInCombat],
   );
 
   return (

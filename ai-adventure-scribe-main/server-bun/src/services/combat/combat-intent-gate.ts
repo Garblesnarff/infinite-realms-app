@@ -1,3 +1,4 @@
+import { withoutSpellCastTag } from './spell-cast-tag.js';
 import { findCatalogWeapon, isUnarmedAttackVerb, isUnarmedWeaponClaim } from './weapon-catalog.js';
 import {
   COMBAT_INTENT_VERBS,
@@ -326,14 +327,6 @@ export const declareSpellAttackOn = (
   spellId: spell.id,
   spellName: spell.name,
 });
-
-/**
- * The sheet's Cast button appends `[spell_id=chill-touch, spell_level=cantrip]`. Its comma would
- * split the player's one clause in two, and neither half reads as a spell (#2415). The client
- * drops the same tag from the bubble (`withoutSpellCastTag`).
- */
-const withoutSheetSpellTag = (input: string): string =>
-  input.replace(/\s*\[spell_id=[^\]]*\]/g, '');
 
 const splitIntoClauses = (input: string): string[] => {
   const clauses: string[] = [];
@@ -737,7 +730,7 @@ export function detectDeclaredAttack(
   const helpingGrab = isHelpingPurpose(playerInput);
   const antecedentGiven = options != null && Object.hasOwn(options, 'antecedent');
 
-  const clauses = splitIntoClauses(withoutSheetSpellTag(playerInput).trim().replace(/\s+/g, ' '));
+  const clauses = splitIntoClauses(withoutSpellCastTag(playerInput).trim().replace(/\s+/g, ' '));
   let declaredAttack: DeclaredAttack | null = null;
   let previousApproachTarget: CombatIntentActor | null = null;
   let idiom: DeclaredAttack | null = null;
@@ -813,7 +806,7 @@ const UNTARGETED_SPELL_PATTERN = new RegExp(
  */
 export function detectUntargetedAttackSpell(playerInput: string): UntargetedAttackSpell | null {
   if (typeof playerInput !== 'string' || !playerInput.trim()) return null;
-  const input = withoutSheetSpellTag(playerInput).trim().replace(/\s+/g, ' ');
+  const input = withoutSpellCastTag(playerInput).trim().replace(/\s+/g, ' ');
   for (const rawClause of splitIntoClauses(input)) {
     if (isCombatDeescalationSpeech(rawClause)) continue;
     const clause = stripLeadingPlayerIntent(stripTrailingPunctuation(rawClause.trim()));

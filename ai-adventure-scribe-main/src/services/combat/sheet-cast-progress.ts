@@ -69,12 +69,14 @@ export function useSheetCastProgress(): Snapshot {
  * A new sheet cast starts in `dm`, with a signal the DM call listens to. Returns false while another
  * cast is in flight (the sheet is mounted in more than one place): that click is ignored, so one
  * cast never aborts or clears another. Only the caller that got true may call `finishSheetCast`.
+ * `cancellable` is false for a healing spell in the story: the server spends the slot and heals
+ * before it asks the DM, so there is nothing left to cancel (#2291).
  */
-export function beginSheetCast(spellName: string): boolean {
+export function beginSheetCast(spellName: string, cancellable = true): boolean {
   if (snapshot.cast && snapshot.cast.phase !== 'done') return false;
   controller = new AbortController();
   publish({
-    cast: { spellName, phase: 'dm', phaseStartedAt: Date.now(), cancellable: true },
+    cast: { spellName, phase: 'dm', phaseStartedAt: Date.now(), cancellable },
   });
   return true;
 }
