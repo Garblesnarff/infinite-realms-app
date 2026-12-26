@@ -5,7 +5,6 @@
  * character and campaign creation.
  */
 
-import { Sparkles } from 'lucide-react';
 import React from 'react';
 
 import { MechanicalEffectsDisplay } from './MechanicalEffectsDisplay';
@@ -13,11 +12,9 @@ import { OptionInput } from './OptionInput';
 
 import type { EnhancementOption, OptionSelection, OptionType } from '@/types/enhancement-options';
 
-import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import logger from '@/lib/logger';
 import { validateOptionSelection } from '@/types/enhancement-options';
 
 interface OptionSelectorProps<T extends OptionType = OptionType> {
@@ -26,8 +23,8 @@ interface OptionSelectorProps<T extends OptionType = OptionType> {
   onChange: (selection: OptionSelection<T>) => void;
   disabled?: boolean;
   showMechanicalEffects?: boolean;
-  onAIGenerate?: (optionId: string) => Promise<string>;
-  isGenerating?: boolean;
+  /** For an option with `byChance`: one of its ready-made texts, not the one it has now. */
+  onPickByChance?: (optionId: string, current?: unknown) => string;
   compact?: boolean;
   itemLayout?: 'list' | 'cards';
 }
@@ -42,8 +39,7 @@ export function OptionSelector<T extends OptionType = OptionType>({
   onChange,
   disabled = false,
   showMechanicalEffects = true,
-  onAIGenerate,
-  isGenerating = false,
+  onPickByChance,
   compact = false,
   itemLayout = 'list',
 }: OptionSelectorProps<T>) {
@@ -73,21 +69,14 @@ export function OptionSelector<T extends OptionType = OptionType>({
     }
   };
 
-  const handleAIGenerate = async () => {
-    if (onAIGenerate) {
-      try {
-        const generated = await onAIGenerate(option.id);
-        const selection: OptionSelection<T> = {
-          optionId: option.id,
-          value: generated as unknown as OptionSelection<T>['value'],
-          aiGenerated: true,
-          timestamp: new Date().toISOString(),
-        };
-        onChange(selection);
-      } catch (error) {
-        logger.error('Failed to generate AI content:', error);
-      }
-    }
+  const pickByChance = (): void => {
+    if (!onPickByChance) return;
+    onChange({
+      optionId: option.id,
+      value: onPickByChance(option.id, value?.value) as OptionSelection<T>['value'],
+      customValue: customValue || undefined,
+      timestamp: new Date().toISOString(),
+    });
   };
 
   return (
@@ -99,12 +88,6 @@ export function OptionSelector<T extends OptionType = OptionType>({
           <div className="flex items-center gap-2">
             {option.icon && <span className="text-lg">{option.icon}</span>}
             <CardTitle className={compact ? 'text-sm' : 'text-base'}>{option.name}</CardTitle>
-            {option.aiGenerated && (
-              <Badge variant="outline" className="text-xs">
-                <Sparkles className="w-3 h-3 mr-1" />
-                AI
-              </Badge>
-            )}
           </div>
         </div>
         <CardDescription className={compact ? 'text-xs' : 'text-sm'}>
@@ -117,12 +100,11 @@ export function OptionSelector<T extends OptionType = OptionType>({
           option={option}
           value={value}
           disabled={disabled}
-          isGenerating={isGenerating}
           itemLayout={itemLayout}
           compact={compact}
           headerId={headerId}
           handleValueChange={handleValueChange}
-          handleAIGenerate={handleAIGenerate}
+          pickByChance={pickByChance}
         />
 
         {/* Custom value input for additional details */}

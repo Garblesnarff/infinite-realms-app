@@ -1,6 +1,7 @@
 import { Search, Grid, List, Eye, X } from 'lucide-react';
 import React from 'react';
 
+import { StepNeeds } from '../wizard/step-needs';
 import { RaceCardListView, RaceCardCompactView, RaceCardGridView } from './race-selection/RaceCard';
 import { SubraceCard } from './race-selection/SubraceCard';
 import { useRaceSelection } from './race-selection/use-race-selection';
@@ -142,6 +143,13 @@ const RaceSelection: React.FC = () => {
       )}
 
       <div className="space-y-6">
+        <StepNeeds at="race" />
+        <StepNeeds
+          at="subrace"
+          hint={
+            showSubraces ? undefined : `Press ${state.character?.race?.name} to see the subraces.`
+          }
+        />
         {!showSubraces ? (
           <div
             className={

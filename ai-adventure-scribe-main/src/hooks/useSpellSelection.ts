@@ -125,11 +125,45 @@ export function useSpellSelection(): UseSpellSelectionReturn {
     bonusCantripClassName: racialSpells.bonusCantripSource,
   });
 
-  // Selection state
-  const [selectedCantrips, setSelectedCantrips] = useState<string[]>([]);
-  const [selectedSpells, setSelectedSpells] = useState<string[]>([]);
+  /**
+   * The saved picks, one list for each pool.
+   * #212: the saved cantrip list holds all three pools. Split them back: drop automatic racial
+   * cantrips (they rejoin on save), fill the class pool up to cantripsKnown, and put the rest in
+   * the bonus pool.
+   * #320 CR-008/item 4: a non-spellcaster has no spellcastingInfo, so the class pool limit is 0 — a
+   * saved bonus cantrip must land in the bonus pool, not the class pool (the old
+   * `?? selectable.length` fallback put a High Elf Ranger's bonus pick in the class pool).
+   */
+  const savedPicks = (): { cantrips: string[]; bonusCantrips: string[]; spells: string[] } => {
+    const savedCantrips = Array.isArray(character?.cantrips) ? character.cantrips : [];
+    const autoRacial = new Set(racialSpells.cantrips);
+    const selectable = savedCantrips.filter((id) => !autoRacial.has(id));
+    const classLimit = spellcastingInfo?.cantripsKnown ?? 0;
+    // #2327: a pick that this class does not have stays from another class, or it is the bonus
+    // pick of a High Elf. In the class pool it would take a place that no list shows.
+    const ofClass = selectable.filter((id) => !isOffClassList(currentClass?.name, id));
+    const ofOther = selectable.filter((id) => isOffClassList(currentClass?.name, id));
+    const bonusSource = racialSpells.bonusCantripSource;
+    return {
+      cantrips: ofClass.slice(0, classLimit),
+      bonusCantrips: [...ofOther, ...ofClass.slice(classLimit)]
+        .filter((id) => !isOffClassList(bonusSource, id))
+        .slice(0, racialSpells.bonusCantrips),
+      spells: (character?.knownSpells || [])
+        .filter((id) => !isOffClassList(currentClass?.name, id))
+        .slice(0, spellcastingInfo?.spellsKnown ?? 0),
+    };
+  };
+
+  // Selection state. #2373: it starts with the saved picks. An empty first state was auto-saved over
+  // the hero, and a step that closed again at once (a draft that is resumed here) lost them.
+  const [firstPicks] = useState(savedPicks);
+  const [selectedCantrips, setSelectedCantrips] = useState<string[]>(firstPicks.cantrips);
+  const [selectedSpells, setSelectedSpells] = useState<string[]>(firstPicks.spells);
   // #212 QA-042: racial bonus cantrips are picked separately from class cantrips.
-  const [selectedBonusCantrips, setSelectedBonusCantrips] = useState<string[]>([]);
+  const [selectedBonusCantrips, setSelectedBonusCantrips] = useState<string[]>(
+    firstPicks.bonusCantrips,
+  );
   const [isSavingSpells, setIsSavingSpells] = useState(false);
 
   // Initialize from character data
@@ -140,33 +174,10 @@ export function useSpellSelection(): UseSpellSelectionReturn {
         cantrips: character.cantrips,
         knownSpells: character.knownSpells,
       });
-      // #212: the saved cantrip list holds all three pools. Split them back:
-      // drop automatic racial cantrips (they rejoin on save), fill the class
-      // pool up to cantripsKnown, and put the rest in the bonus pool.
-      // #320 CR-008/item 4: a non-spellcaster has no spellcastingInfo, so the
-      // class pool limit is 0 — a saved bonus cantrip must land in the bonus
-      // pool, not the class pool (the old `?? selectable.length` fallback put
-      // a High Elf Ranger's bonus pick in the class pool).
-      const savedCantrips = Array.isArray(character.cantrips) ? character.cantrips : [];
-      const autoRacial = new Set(racialSpells.cantrips);
-      const selectable = savedCantrips.filter((id) => !autoRacial.has(id));
-      const classLimit = spellcastingInfo?.cantripsKnown ?? 0;
-      // #2327: a pick that this class does not have stays from another class, or it is the bonus
-      // pick of a High Elf. In the class pool it would take a place that no list shows.
-      const ofClass = selectable.filter((id) => !isOffClassList(currentClass?.name, id));
-      const ofOther = selectable.filter((id) => isOffClassList(currentClass?.name, id));
-      const bonusSource = racialSpells.bonusCantripSource;
-      setSelectedCantrips(ofClass.slice(0, classLimit));
-      setSelectedBonusCantrips(
-        [...ofOther, ...ofClass.slice(classLimit)]
-          .filter((id) => !isOffClassList(bonusSource, id))
-          .slice(0, racialSpells.bonusCantrips),
-      );
-      setSelectedSpells(
-        (character.knownSpells || [])
-          .filter((id) => !isOffClassList(currentClass?.name, id))
-          .slice(0, spellcastingInfo?.spellsKnown ?? 0),
-      );
+      const picks = savedPicks();
+      setSelectedCantrips(picks.cantrips);
+      setSelectedBonusCantrips(picks.bonusCantrips);
+      setSelectedSpells(picks.spells);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [character?.id]); // Only reset when character changes

@@ -1,6 +1,7 @@
 import { Wand2, Filter, ChevronDown, AlertTriangle, CheckCircle, Info } from 'lucide-react';
 import React, { useState, useEffect, useRef } from 'react';
 
+import { StepNeeds } from '../wizard/step-needs';
 import SpellcastingInfoCard from './spell-selection/SpellcastingInfoCard';
 import SpellSelectionTabs from './spell-selection/SpellSelectionTabs';
 
@@ -249,6 +250,8 @@ const SpellSelection: React.FC = () => {
           </AlertDescription>
         </Alert>
       )}
+
+      <StepNeeds at="spells" />
 
       {/* Enhanced Spell Selection Tabs */}
       <SpellSelectionTabs

@@ -6,7 +6,6 @@
  */
 
 import { Sparkles, Info, CheckCircle } from 'lucide-react';
-import React from 'react';
 
 import type { OptionSelection } from '@/types/enhancement-options';
 
@@ -23,7 +22,6 @@ interface CharacterEnhancementsProps {
 
 export default function CharacterEnhancements({ isOptional = true }: CharacterEnhancementsProps) {
   const { state, dispatch } = useCharacter();
-  const [_isGenerating, setIsGenerating] = React.useState(false);
 
   // #2327: the hero holds the picks, and this step keeps no copy. A copy and the hero wrote to each
   // other without end on the second visit.
@@ -35,34 +33,21 @@ export default function CharacterEnhancements({ isOptional = true }: CharacterEn
       payload: { enhancementSelections: next, enhancementEffects: undefined },
     });
 
-  // Mock AI generation function (replace with actual AI integration)
-  const handleAIGenerate = async (optionId: string): Promise<string> => {
-    setIsGenerating(true);
+  // "Quirk by Chance": one of these, and never the one that is there now.
+  const pickQuirk = (_optionId: string, current?: unknown): string => {
+    const characterClass = state.character?.class?.name || 'Adventurer';
+    const characterRace = state.character?.race?.name || 'Human';
 
-    try {
-      // Simulate AI generation delay
-      await new Promise((resolve) => setTimeout(resolve, 2000));
+    const quirks = [
+      `As ${/^[aeiou]/i.test(characterRace) ? 'an' : 'a'} ${characterRace} ${characterClass}, always adjusts their ${characterClass.toLowerCase()} gear when nervous`,
+      `Has developed a habit of speaking to their ${characterClass.toLowerCase()} tools as if they were alive`,
+      `Collects small tokens from every place they've adventured as a ${characterRace}`,
+      `Always performs a small ritual before using their ${characterClass.toLowerCase()} abilities`,
+      `Has an unusual fear of common objects that reminds them of their first adventure`,
+    ];
 
-      const option = CHARACTER_ENHANCEMENTS.find((o) => o.id === optionId);
-      if (!option) throw new Error('Option not found');
-
-      // Mock AI-generated content based on character
-      const character = state.character;
-      const characterClass = character?.class?.name || 'Adventurer';
-      const characterRace = character?.race?.name || 'Human';
-
-      const mockQuirks = [
-        `As a ${characterRace} ${characterClass}, always adjusts their ${characterClass.toLowerCase()} gear when nervous`,
-        `Has developed a habit of speaking to their ${characterClass.toLowerCase()} tools as if they were alive`,
-        `Collects small tokens from every place they've adventured as a ${characterRace}`,
-        `Always performs a small ritual before using their ${characterClass.toLowerCase()} abilities`,
-        `Has an unusual fear of common objects that reminds them of their first adventure`,
-      ];
-
-      return mockQuirks[Math.floor(Math.random() * mockQuirks.length)];
-    } finally {
-      setIsGenerating(false);
-    }
+    const others = quirks.filter((text) => text !== current);
+    return others[Math.floor(Math.random() * others.length)];
   };
 
   const getRecommendedOptions = () => {
@@ -150,7 +135,7 @@ export default function CharacterEnhancements({ isOptional = true }: CharacterEn
         characterData={state.character}
         selections={selections}
         onSelectionChange={setSelections}
-        onAIGenerate={handleAIGenerate}
+        onPickByChance={pickQuirk}
         className="w-full"
       />
 
@@ -171,12 +156,6 @@ export default function CharacterEnhancements({ isOptional = true }: CharacterEn
                   <div className="flex items-center gap-2 mb-1">
                     <span className="text-lg">{option.icon}</span>
                     <span className="font-medium">{option.name}</span>
-                    {selection.aiGenerated && (
-                      <Badge variant="outline" className="text-xs">
-                        <Sparkles className="w-3 h-3 mr-1" />
-                        AI
-                      </Badge>
-                    )}
                   </div>
                   <div className="text-sm text-muted-foreground space-y-1">
                     {Array.isArray(selection.value) ? (

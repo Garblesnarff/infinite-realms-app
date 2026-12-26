@@ -5,7 +5,7 @@
  * more interesting and unique during the campaign creation process.
  */
 
-import { Sparkles, Info, CheckCircle, Globe } from 'lucide-react';
+import { Info, CheckCircle, Globe } from 'lucide-react';
 import React from 'react';
 
 import type { OptionSelection } from '@/types/enhancement-options';
@@ -15,9 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { EnhancementPanel } from '@/components/ui/enhancement-panel';
 import { useCampaign } from '@/contexts/CampaignContext';
-import {
-  CAMPAIGN_ENHANCEMENTS,
-} from '@/types/enhancement-options';
+import { CAMPAIGN_ENHANCEMENTS } from '@/types/enhancement-options';
 
 interface CampaignEnhancementsProps {
   isOptional?: boolean;
@@ -26,7 +24,6 @@ interface CampaignEnhancementsProps {
 export default function CampaignEnhancements({ isOptional = true }: CampaignEnhancementsProps) {
   const { state, dispatch } = useCampaign();
   const [selections, setSelections] = React.useState<OptionSelection[]>([]);
-  const [_isGenerating, setIsGenerating] = React.useState(false);
 
   // Load existing selections from campaign data
   React.useEffect(() => {
@@ -77,34 +74,21 @@ export default function CampaignEnhancements({ isOptional = true }: CampaignEnha
     });
   }, [selections, dispatch]);
 
-  // Mock AI generation function for campaign mysteries
-  const handleAIGenerate = async (optionId: string): Promise<string> => {
-    setIsGenerating(true);
+  // "Mystery by Chance": one of these, and never the one that is there now.
+  const pickMystery = (_optionId: string, current?: unknown): string => {
+    const campaignGenre = state.campaign?.genre || 'fantasy';
+    const campaignTone = state.campaign?.tone || 'serious';
 
-    try {
-      // Simulate AI generation delay
-      await new Promise((resolve) => setTimeout(resolve, 2000));
+    const mysteries = [
+      `In this ${campaignGenre} world, ancient ${campaignTone === 'serious' ? 'evil' : 'mischievous'} forces have begun awakening, but their true purpose remains hidden`,
+      `A series of seemingly unconnected events across the realm all point to a ${campaignTone === 'gritty' ? 'dark conspiracy' : 'grand mystery'} involving the balance of magic itself`,
+      `The ${campaignGenre === 'horror' ? 'nightmares' : 'dreams'} of the people have started manifesting in reality, but no one knows why or how to stop it`,
+      `Ancient artifacts are appearing in random locations, each containing fragments of a larger truth about the world's ${campaignTone === 'humorous' ? 'absurd' : 'hidden'} history`,
+      `Time itself seems to be fracturing in certain locations, creating ${campaignTone === 'serious' ? 'dangerous temporal anomalies' : 'whimsical chronological hiccups'}`,
+    ];
 
-      const option = CAMPAIGN_ENHANCEMENTS.find((o) => o.id === optionId);
-      if (!option) throw new Error('Option not found');
-
-      // Mock AI-generated content based on campaign
-      const campaign = state.campaign;
-      const campaignGenre = campaign?.genre || 'fantasy';
-      const campaignTone = campaign?.tone || 'serious';
-
-      const mockMysteries = [
-        `In this ${campaignGenre} world, ancient ${campaignTone === 'serious' ? 'evil' : 'mischievous'} forces have begun awakening, but their true purpose remains hidden`,
-        `A series of seemingly unconnected events across the realm all point to a ${campaignTone === 'gritty' ? 'dark conspiracy' : 'grand mystery'} involving the balance of magic itself`,
-        `The ${campaignGenre === 'horror' ? 'nightmares' : 'dreams'} of the people have started manifesting in reality, but no one knows why or how to stop it`,
-        `Ancient artifacts are appearing in random locations, each containing fragments of a larger truth about the world's ${campaignTone === 'humorous' ? 'absurd' : 'hidden'} history`,
-        `Time itself seems to be fracturing in certain locations, creating ${campaignTone === 'serious' ? 'dangerous temporal anomalies' : 'whimsical chronological hiccups'}`,
-      ];
-
-      return mockMysteries[Math.floor(Math.random() * mockMysteries.length)];
-    } finally {
-      setIsGenerating(false);
-    }
+    const others = mysteries.filter((text) => text !== current);
+    return others[Math.floor(Math.random() * others.length)];
   };
 
   const getRecommendedOptions = () => {
@@ -193,7 +177,7 @@ export default function CampaignEnhancements({ isOptional = true }: CampaignEnha
         campaignData={state.campaign}
         selections={selections}
         onSelectionChange={setSelections}
-        onAIGenerate={handleAIGenerate}
+        onPickByChance={pickMystery}
         className="w-full"
       />
 
@@ -216,12 +200,6 @@ export default function CampaignEnhancements({ isOptional = true }: CampaignEnha
                   <div className="flex items-center gap-2 mb-1">
                     <span className="text-lg">{option.icon}</span>
                     <span className="font-medium">{option.name}</span>
-                    {selection.aiGenerated && (
-                      <Badge variant="outline" className="text-xs">
-                        <Sparkles className="w-3 h-3 mr-1" />
-                        AI
-                      </Badge>
-                    )}
                   </div>
                   <div className="text-sm text-muted-foreground space-y-1">
                     {Array.isArray(selection.value) ? (

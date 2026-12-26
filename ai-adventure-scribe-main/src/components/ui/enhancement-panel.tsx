@@ -32,7 +32,7 @@ interface EnhancementPanelProps {
   campaignData?: any;
   selections: OptionSelection[];
   onSelectionChange: (selections: OptionSelection[]) => void;
-  onAIGenerate?: (optionId: string) => Promise<string>;
+  onPickByChance?: (optionId: string, current?: unknown) => string;
   className?: string;
 }
 
@@ -42,13 +42,12 @@ export function EnhancementPanel({
   campaignData,
   selections,
   onSelectionChange,
-  onAIGenerate,
+  onPickByChance,
   className = '',
 }: EnhancementPanelProps) {
   const [searchTerm, setSearchTerm] = React.useState('');
   const [selectedTags, setSelectedTags] = React.useState<string[]>([]);
   const [showOnlyAvailable, setShowOnlyAvailable] = React.useState(true);
-  const [isGenerating, setIsGenerating] = React.useState<string | null>(null);
   const [viewMode, setViewMode] = React.useState<'grid' | 'list' | 'compact'>('grid');
 
   const CARD_TAGS = React.useMemo(
@@ -155,18 +154,6 @@ export function EnhancementPanel({
 
   const handleRemoveSelection = (optionId: string) => {
     onSelectionChange(selections.filter((s) => s.optionId !== optionId));
-  };
-
-  const handleAIGenerate = async (optionId: string): Promise<string> => {
-    if (!onAIGenerate) return '';
-
-    setIsGenerating(optionId);
-    try {
-      const result = await onAIGenerate(optionId);
-      return result;
-    } finally {
-      setIsGenerating(null);
-    }
   };
 
   const handleTagToggle = (tag: string) => {
@@ -376,8 +363,7 @@ export function EnhancementPanel({
                         value={getSelectionValue(option.id)}
                         onChange={handleSelectionChange}
                         disabled={!isAvailable && !isSelected}
-                        onAIGenerate={option.aiGenerated ? handleAIGenerate : undefined}
-                        isGenerating={isGenerating === option.id}
+                        onPickByChance={option.byChance ? onPickByChance : undefined}
                         compact={viewMode === 'compact'}
                         itemLayout={itemLayout}
                       />
