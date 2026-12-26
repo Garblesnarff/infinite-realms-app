@@ -28,10 +28,12 @@ import { useMemoryContext } from '@/contexts/MemoryContext';
 import { useMessageContext } from '@/contexts/MessageContext';
 import { useDeferredCombatSummary } from '@/features/game-session/hooks/use-deferred-combat-summary';
 import { usePublishShowTargetNumbers } from '@/features/game-session/hooks/use-publish-show-target-numbers';
+import { useGoneSessionId } from '@/hooks/gone-session';
 import { useCombatAIIntegration } from '@/hooks/use-combat-ai-integration';
 import { useGameSession } from '@/hooks/use-game-session';
 import { useInitialGreeting } from '@/hooks/use-initial-greeting';
 import { useLocalStorage } from '@/hooks/use-local-storage';
+import { useOpeningSave } from '@/hooks/use-opening-save';
 import { useStaleClientCheck } from '@/hooks/use-stale-client-check';
 import { useStarterCampaigns } from '@/hooks/use-starter-campaigns';
 import logger from '@/lib/logger';
@@ -114,6 +116,7 @@ const GameContent: React.FC = () => {
   // #2517: gate the game screen on the character's vital state, read in the
   // session load payload. Until it is known, nothing of the game renders.
   const vitalGate = useSessionVitalGate(sessionId);
+  const goneSessionId = useGoneSessionId();
   const { campaigns: starterCampaigns, isLoading: starterCampaignsLoading } = useStarterCampaigns();
   const { state: characterState, dispatch: characterDispatch } = useCharacter();
 
@@ -179,6 +182,10 @@ const GameContent: React.FC = () => {
     return <MissingGameTargetPanel target={missingTarget} campaignId={campaignIdFromParams} />;
   }
 
+  if (goneSessionId !== null && [sessionId, specificSessionId].includes(goneSessionId)) {
+    return <MissingGameTargetPanel target="no-session" campaignId={campaignIdFromParams} />;
+  }
+
   // Combine loading states
   const combinedIsLoading = isLoading || sessionState === 'loading';
   const combinedError =
@@ -194,7 +201,12 @@ const GameContent: React.FC = () => {
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center p-10 max-w-md">
           <div className="text-destructive mb-4">{combinedError}</div>
-          <Button onClick={() => window.location.reload()}>Retry</Button>
+          <div className="flex flex-wrap justify-center gap-3">
+            <Button onClick={() => window.location.reload()}>Retry</Button>
+            <Button asChild variant="outline">
+              <Link to="/app">Back to your adventures</Link>
+            </Button>
+          </div>
         </div>
       </div>
     );
@@ -246,8 +258,7 @@ const GameContent: React.FC = () => {
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center p-10 max-w-md">
           <div className="text-muted-foreground mb-4">
-            Initializing your infinite story... If this persists, check campaign/character
-            selection.
+            Your story is not open yet. If nothing changes, press Retry.
           </div>
           <Button onClick={() => window.location.reload()}>Retry</Button>
         </div>
@@ -515,19 +526,8 @@ const GameContentInner: React.FC<GameContentInnerProps> = ({
 
   useStaleClientCheck({ isInCombat: combatState.isInCombat, sessionId });
 
-  const {
-    isGenerating: isGeneratingGreeting,
-    timedOut: greetingTimedOut,
-    retry: retryGreeting,
-  } = useInitialGreeting({
-    sessionId,
-    sessionData: sessionData as unknown as Parameters<typeof useInitialGreeting>[0]['sessionData'],
-    characterId: characterIdForHandler,
-    campaignId: campaignIdForHandler,
-    messages,
-    messagesLoading,
-    onGreetingGenerated: sendMessage,
-    onMemoryCreated: async (memory) => {
+  const onMemoryCreated = useCallback(
+    async (memory: Parameters<typeof createMemory>[0]) => {
       try {
         await createMemory(memory);
       } catch (e) {
@@ -539,7 +539,37 @@ const GameContentInner: React.FC<GameContentInnerProps> = ({
         });
       }
     },
+    [createMemory],
+  );
+  const { saveOpening, retrySave, isSavingEarlierScene } = useOpeningSave({
+    sessionId,
+    messages,
+    messagesLoading,
+    character: useCharacter().state.character,
+    campaign: useCampaign().state.campaign as unknown as Parameters<
+      typeof useOpeningSave
+    >[0]['campaign'],
+    sendMessage,
+    onMemoryCreated,
   });
+  const {
+    isGenerating,
+    timedOut: greetingTimedOut,
+    retry: askForGreeting,
+  } = useInitialGreeting({
+    sessionId,
+    sessionData: sessionData as unknown as Parameters<typeof useInitialGreeting>[0]['sessionData'],
+    characterId: characterIdForHandler,
+    campaignId: campaignIdForHandler,
+    messages,
+    messagesLoading: messagesLoading || isSavingEarlierScene,
+    onGreetingGenerated: saveOpening,
+    onMemoryCreated,
+  });
+  const isGeneratingGreeting = isGenerating || isSavingEarlierScene;
+  const retryGreeting = useCallback(() => {
+    if (!retrySave()) askForGreeting();
+  }, [retrySave, askForGreeting]);
 
   React.useEffect(() => {
     setIsCombatDetected(!!combatAI.isInCombat);

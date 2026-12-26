@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 
 import { type ExtendedGameSession, runningSession, type SessionState } from './session-utils';
 
+import { forgetGoneSession, noteGoneSession, noteIfSessionIsGone } from '@/hooks/gone-session';
 import logger from '@/lib/logger';
 import { isHeroFallenError, isLegendRequiredError } from '@/services/legend-gate';
 import { userDataApi } from '@/services/user-data-api';
@@ -133,6 +134,7 @@ export const useSessionInitialization = ({
           return;
         }
 
+        forgetGoneSession();
         if (mountedRef.current) {
           setSessionState('loading');
         }
@@ -180,15 +182,21 @@ export const useSessionInitialization = ({
           // ⚡ Bolt: Use explicit core columns to avoid over-fetching
           let specificSession: ExtendedGameSession | null = null;
           let specificError: unknown;
+          let gone = false;
           try {
             const candidate = (await userDataApi.getSession(
               specificSessionId,
             )) as ExtendedGameSession;
             if (candidate.campaign_id === campaignId && candidate.character_id === characterId)
               specificSession = candidate;
-            else specificError = new Error('Session does not match campaign and character');
+            else {
+              noteGoneSession(specificSessionId);
+              gone = true;
+              specificError = new Error('Session does not match campaign and character');
+            }
           } catch (error) {
             specificError = error;
+            gone = await noteIfSessionIsGone(error, { sessionId: specificSessionId, campaignId });
           }
 
           if (abortSignal.aborted || !mountedRef.current) {
@@ -201,11 +209,14 @@ export const useSessionInitialization = ({
             // #1669: a link to a session that cannot be opened must not quietly start a different one.
             if (mountedRef.current) {
               setSessionState('error');
-              toastRef.current({
-                title: 'Error',
-                description: 'Could not open that session.',
-                variant: 'destructive',
-              });
+              // The game screen says that a session is gone; for the rest there is this toast.
+              if (!gone) {
+                toastRef.current({
+                  title: 'Error',
+                  description: 'Could not open that session.',
+                  variant: 'destructive',
+                });
+              }
             }
             sessionInitializedRef.current = false;
             return;

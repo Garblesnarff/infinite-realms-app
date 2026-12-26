@@ -1,3 +1,4 @@
+import { noteIfSessionIsGone } from '@/hooks/gone-session';
 import { useToast } from '@/hooks/use-toast';
 import logger from '@/lib/logger';
 import { userDataApi } from '@/services/user-data-api';
@@ -44,7 +45,10 @@ export const useSessionValidator = ({
       logger.error('Session validation failed:', { error });
       // An expired sign-in has its own words in the send handler.
       if ((error as { status?: unknown } | null)?.status === 401) throw error;
-      // #2320: every other failure of this read says nothing about the player's words, a 404
+      // GameContent replaces the game with a page that says so. The send ends here without an error:
+      // "The connection was lost" beside that page is not true.
+      if (await noteIfSessionIsGone(error, { sessionId, campaignId })) return false;
+      // #2320: every other failure of this read says nothing about the player's words, a bare 404
       // included (the server answers 404 when its own read fails). Returning false would end the
       // send as a success and clear the typed text. isNetworkError() reads this shape as a lost
       // connection, so the send handler keeps the text and shows its message and Retry. No toast

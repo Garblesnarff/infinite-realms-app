@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useState } from 'react';
 
 import { useCharacterRefreshOnCombatUpdate } from './use-character-refresh';
@@ -186,12 +185,13 @@ export function useGameData(
         } catch {
           setIsDM(false);
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (cancelled) return;
-        const errorMessage = err.message || 'Failed to load game data';
-        setError(errorMessage);
+        // #2320: the words of the program are for the log.
+        if (isNotFoundError(err)) setMissingTarget('no-adventure');
+        setError('We could not load this adventure and your hero. Please try again.');
         handleAsyncError(err, {
-          userMessage: 'Failed to load game data',
+          userMessage: 'We could not load this adventure and your hero.',
           context: {
             location: 'GameContent.loadGameData',
             campaignId,

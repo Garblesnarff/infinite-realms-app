@@ -251,6 +251,19 @@ export function useHeldEntryRecovery({
 
     void (async () => {
       const combat = await readAuthoritativeCombat(sessionId);
+      if (
+        combat.state === 'combat' &&
+        !turnFailed &&
+        last.id &&
+        replyTimeLeft(last.timestamp) > 0
+      ) {
+        // #2320: the server can still be at work on this turn. A line of the engine or the DM ends
+        // the wait. With neither, nothing came of the message, so it gets the Retry of a story turn.
+        if ((await noReplyComes()) && (await playerMessageIsStillNewest(sessionId, last.id))) {
+          onOrphanedMessage?.(last);
+        }
+        return skip('encounter_active');
+      }
       if (combat.state !== 'none') {
         if (combat.state === 'unknown') {
           if (last.context?.intent !== 'dice_roll') watchTurnForTheEnd();
