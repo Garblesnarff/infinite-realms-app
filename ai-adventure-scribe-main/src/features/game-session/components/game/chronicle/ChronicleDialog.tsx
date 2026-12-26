@@ -10,6 +10,7 @@ import './chronicle.css';
 import { chronicleRefetchInterval } from '@/components/chronicles/ChronicleViewer';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useAuth } from '@/contexts/AuthContext';
+import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 import { trpc } from '@/infrastructure/api';
 
 interface ChronicleDialogProps {
@@ -161,8 +162,10 @@ const ChronicleDialog: React.FC<ChronicleDialogProps> = ({
             <div>
               {chronicle.illustrationUrl ? (
                 <figure className="ir-chronicle-figure mt-4 overflow-hidden rounded-md">
-                  <img
-                    src={chronicle.illustrationUrl}
+                  <SmallPicture
+                    source={chronicle.illustrationUrl}
+                    pixels={[1200, 1200]}
+                    resize="contain"
                     alt={`Illustration for ${title ?? 'Chronicle'}.`}
                     className="block h-auto w-full max-h-[230px] object-cover"
                   />
@@ -198,8 +201,10 @@ const ChronicleDialog: React.FC<ChronicleDialogProps> = ({
           <div>
             {chronicle.illustrationUrl ? (
               <figure className="ir-chronicle-figure mt-4 overflow-hidden rounded-md">
-                <img
-                  src={chronicle.illustrationUrl}
+                <SmallPicture
+                  source={chronicle.illustrationUrl}
+                  pixels={[1200, 1200]}
+                  resize="contain"
                   alt={`Illustration for ${title ?? 'Chronicle'}.`}
                   className="block h-auto w-full max-h-[230px] object-cover"
                 />
@@ -239,8 +244,10 @@ const ChronicleDialog: React.FC<ChronicleDialogProps> = ({
         <div>
           {chronicle.illustrationUrl ? (
             <figure className="ir-chronicle-figure mt-4 overflow-hidden rounded-md">
-              <img
-                src={chronicle.illustrationUrl}
+              <SmallPicture
+                source={chronicle.illustrationUrl}
+                pixels={[1200, 1200]}
+                resize="contain"
                 alt={`Illustration for ${title ?? 'Chronicle'}.`}
                 className="block h-auto w-full max-h-[230px] object-cover"
               />

@@ -9,6 +9,12 @@ import { HandoutCard } from '../HandoutCard';
 
 import type { JournalHandoutEntry } from '@/services/user-data-api';
 
+// #2357: the card asks for a small copy first. The picture cannot be had when the original fails too.
+const failPicture = (name: string): void => {
+  fireEvent.error(screen.getByRole('img', { name }));
+  fireEvent.error(screen.getByRole('img', { name }));
+};
+
 describe('HandoutCard attribution', () => {
   it('identifies the receiving character instead of calling them the giver', () => {
     render(
@@ -61,7 +67,7 @@ describe('HandoutCard missing image (#1192)', () => {
   it('hides the thumbnail when the image fails to load', () => {
     render(<HandoutCard entry={authoredEntry} />);
 
-    fireEvent.error(screen.getByRole('img', { name: 'Toll Receipt' }));
+    failPicture('Toll Receipt');
 
     expect(screen.queryByRole('img', { name: 'Toll Receipt' })).not.toBeInTheDocument();
     expect(screen.getByText('Handout')).toBeInTheDocument();
@@ -70,7 +76,7 @@ describe('HandoutCard missing image (#1192)', () => {
   it('shows the text fallback in the dialog after the thumbnail image fails', () => {
     render(<HandoutCard entry={authoredEntry} />);
 
-    fireEvent.error(screen.getByRole('img', { name: 'Toll Receipt' }));
+    failPicture('Toll Receipt');
     fireEvent.click(screen.getByRole('button'));
 
     expect(screen.queryByRole('img', { name: 'Toll Receipt' })).not.toBeInTheDocument();
@@ -161,7 +167,7 @@ describe('HandoutCard image existence (#2069)', () => {
   it('falls back to text when an image that exists fails to load, and does not ask again', () => {
     const { container, rerender } = render(<HandoutCard entry={withImage} />);
 
-    fireEvent.error(screen.getByRole('img', { name: withImage.title }));
+    failPicture(withImage.title);
     rerender(<HandoutCard entry={{ ...withImage }} />);
     fireEvent.click(screen.getByRole('button'));
 
@@ -175,7 +181,7 @@ describe('HandoutCard image existence (#2069)', () => {
 
   it('tries the image again when the card is given another handout', () => {
     const { rerender } = render(<HandoutCard entry={withImage} />);
-    fireEvent.error(screen.getByRole('img', { name: withImage.title }));
+    failPicture(withImage.title);
     expect(screen.queryByRole('img', { name: withImage.title })).not.toBeInTheDocument();
 
     rerender(<HandoutCard entry={{ ...withImage, id: 'another-handout', title: 'Another' }} />);

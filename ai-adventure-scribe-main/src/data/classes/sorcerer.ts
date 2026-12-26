@@ -8,7 +8,7 @@ export const sorcerer: CharacterClass = {
   name: 'Sorcerer',
   description:
     'A spellcaster who draws on inherent magic from a draconic or other exotic bloodline.',
-  backgroundImage: '/images/classes/sorcerer-class-card-background.png',
+  backgroundImage: '/images/classes/sorcerer-class-card-background.webp',
   hitDie: 6,
   primaryAbility: 'charisma' as keyof AbilityScores,
   savingThrowProficiencies: ['constitution', 'charisma'] as (keyof AbilityScores)[],

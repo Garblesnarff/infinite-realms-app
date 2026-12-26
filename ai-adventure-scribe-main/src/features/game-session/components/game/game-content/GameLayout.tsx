@@ -19,6 +19,7 @@ import type { ExtendedGameSession, SessionStateUpdater } from '@/hooks/game-sess
 
 import { Z_INDEX } from '@/constants/z-index';
 import { useSceneBackground } from '@/contexts/SceneBackgroundContext';
+import { useSmallBackground } from '@/features/campaigns/table/SmallPicture';
 import { useMediaQuery } from '@/hooks/use-media-query';
 
 /**
@@ -124,6 +125,8 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
     }, [tableRollSlot]);
     const [topOffset, setTopOffset] = useState(0);
     const { currentBackgroundUrl, isTransitioning } = useSceneBackground();
+    // The same size as SceneImageBand asks for, so the picture above the story costs no second one.
+    const sceneBackground = useSmallBackground(currentBackgroundUrl, [1200, 1200], 'contain');
 
     const handleRailOverStoryClose = useCallback((): void => {
       setTableDrawerOpen(false);
@@ -186,11 +189,11 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
         <TableDefs />
         <TableBackdrop textured={showTableTexture} />
         {/* Scene background layer */}
-        {currentBackgroundUrl && (
+        {sceneBackground && (
           <div
             className="fixed inset-0 pointer-events-none transition-opacity duration-1000"
             style={{
-              backgroundImage: `url(${currentBackgroundUrl})`,
+              backgroundImage: `url(${sceneBackground})`,
               backgroundSize: 'cover',
               backgroundPosition: 'center',
               opacity: isTransitioning ? 0 : 0.15,

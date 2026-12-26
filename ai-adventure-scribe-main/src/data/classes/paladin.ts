@@ -7,7 +7,7 @@ export const paladin: CharacterClass = {
   id: 'paladin',
   name: 'Paladin',
   description: 'A holy warrior bound to a sacred oath, wielding divine magic and martial prowess.',
-  backgroundImage: '/images/classes/paladin-class-card-background.png',
+  backgroundImage: '/images/classes/paladin-class-card-background.webp',
   hitDie: 10,
   primaryAbility: 'strength' as keyof AbilityScores,
   savingThrowProficiencies: ['wisdom', 'charisma'] as (keyof AbilityScores)[],

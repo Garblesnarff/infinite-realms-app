@@ -6,6 +6,7 @@ import type { CombatParticipant, ConditionName } from '@/types/combat';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 import { cn } from '@/lib/utils';
 import { participantVital } from '@/services/combat/participant-vital';
 import { renderPlayerCombatWording } from '@/services/combat/player-combat-wording';
@@ -153,7 +154,12 @@ export const ParticipantRow: React.FC<ParticipantRowProps> = React.memo(
 
           <div className="flex h-8 w-8 items-center justify-center rounded-full bg-muted text-muted-foreground overflow-hidden">
             {portraitUrl ? (
-              <img src={portraitUrl} alt={label} className="w-full h-full object-cover" />
+              <SmallPicture
+                source={portraitUrl}
+                pixels={[96, 96]}
+                alt={label}
+                className="w-full h-full object-cover"
+              />
             ) : (
               getParticipantTypeIcon()
             )}

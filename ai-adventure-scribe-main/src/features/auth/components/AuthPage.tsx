@@ -33,7 +33,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ notice, returnTo: returnToProp }) =
       {/* The existing campaign art keeps the auth handoff inside the same world as the game. */}
       <div className="absolute inset-0" aria-hidden="true">
         <img
-          src="/hero-bg-v2.jpg"
+          src="/hero-bg-v3.webp"
           alt=""
           className="h-full w-full object-cover object-center opacity-45"
         />

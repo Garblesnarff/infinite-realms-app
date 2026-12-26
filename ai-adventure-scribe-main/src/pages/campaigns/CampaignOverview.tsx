@@ -7,6 +7,7 @@ import { CampaignOverviewSkeleton } from './CampaignOverviewSkeleton';
 
 import CampaignGallery from '@/components/gallery/CampaignGallery';
 import { Badge } from '@/components/ui/badge';
+import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 import { lastSessionActivity } from '@/hooks/game-session/session-utils';
 import { wholePremise } from '@/pages/campaign-story-preview';
 import { userDataApi } from '@/services/user-data-api';
@@ -85,8 +86,10 @@ const CampaignOverview: React.FC<CampaignOverviewProps> = ({ campaign, onStartNe
       {/* Immersive Hero Section - Integrated with Header */}
       <div className="relative h-48 sm:h-64 rounded-2xl overflow-hidden bg-gradient-to-br from-infinite-dark via-infinite-purple/20 to-infinite-dark">
         {campaign.background_image && (
-          <img
-            src={campaign.background_image}
+          <SmallPicture
+            source={campaign.background_image}
+            pixels={[1600, 1600]}
+            resize="contain"
             alt="Campaign background"
             className="absolute inset-0 w-full h-full object-cover"
           />

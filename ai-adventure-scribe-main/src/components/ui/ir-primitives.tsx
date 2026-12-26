@@ -1,5 +1,7 @@
 import React from 'react';
 
+import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
+
 /**
  * Shared presentational primitives for the navy+gold overhaul UI.
  * They lean on the `.ir-panel` / `.ir-panel-h` classes defined in
@@ -87,7 +89,12 @@ export const IRThumb: React.FC<{
     style={{ width: size, height: size }}
   >
     {src ? (
-      <img src={src} alt={alt} className="h-full w-full object-cover" />
+      <SmallPicture
+        source={src}
+        pixels={[size * 3, size * 3]}
+        alt={alt}
+        className="h-full w-full object-cover"
+      />
     ) : (
       <span className="ir-display text-infinite-gold/50" style={{ fontSize: size * 0.4 }}>
         ✦

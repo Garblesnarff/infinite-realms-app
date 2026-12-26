@@ -5,6 +5,7 @@ import React from 'react';
 import type { JournalHandoutEntry } from '@/services/user-data-api';
 
 import { Z_INDEX } from '@/constants/z-index';
+import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 import { getPublicUrl } from '@/infrastructure/storage';
 import { cn } from '@/lib/utils';
 
@@ -22,7 +23,7 @@ const HandoutCardBody: React.FC<{ entry: JournalHandoutEntry; className?: string
   const [open, setOpen] = React.useState(false);
   // #1192: an image that fails to load for any other reason (a deleted object, a network error)
   // hides instead of showing a broken-image icon, and the text rendering is the fallback. The
-  // <img> is gone after the first error, so nothing asks again.
+  // <img> is gone once the small copy and the original failed (#2357), so nothing asks again.
   const [imageFailed, setImageFailed] = React.useState(false);
   const imageUrl = imageUrlFor(entry);
   const showImage = imageUrl !== null && !imageFailed;
@@ -43,8 +44,10 @@ const HandoutCardBody: React.FC<{ entry: JournalHandoutEntry; className?: string
         )}
       >
         {showImage ? (
-          <img
-            src={imageUrl}
+          <SmallPicture
+            source={imageUrl}
+            pixels={[1080, 1080]}
+            resize="contain"
             alt={entry.title}
             className="h-32 w-full object-cover"
             onError={() => setImageFailed(true)}

@@ -7,7 +7,7 @@ export const bard: CharacterClass = {
   id: 'bard',
   name: 'Bard',
   description: 'An inspiring magician whose power echoes the music of creation.',
-  backgroundImage: '/images/classes/bard-class-card-background.png',
+  backgroundImage: '/images/classes/bard-class-card-background.webp',
   hitDie: 8,
   primaryAbility: 'charisma' as keyof AbilityScores,
   savingThrowProficiencies: ['dexterity', 'charisma'] as (keyof AbilityScores)[],
