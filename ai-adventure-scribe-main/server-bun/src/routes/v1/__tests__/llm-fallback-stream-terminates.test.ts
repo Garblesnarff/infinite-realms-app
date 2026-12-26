@@ -261,10 +261,11 @@ describe('POST /v1/llm/generate fallback chain closes the SSE stream (#783)', ()
       }),
     ]).finally(() => clearTimeout(timer));
 
-    // Exact replay count: two provider attempts per generation (the
-    // instructed branch retries a schema mismatch once), and the route
-    // retries the failed generation once (#312): 2 attempts x 2 runs = 4.
-    expect(fetchCalls).toBe(4);
+    // Exact replay count: two provider attempts (the instructed branch retries
+    // a schema mismatch once). Both were answered and neither could be used, so
+    // the route does not run the model list again (its #312 retry is for a
+    // provider that did not answer).
+    expect(fetchCalls).toBe(2);
     expect(loggedErrors.some((e) => e.msg === 'LLM_OPENROUTER_CHAIN_EXHAUSTED')).toBe(true);
     expect(text.includes('"type":"done"') || text.includes('"type":"error"')).toBe(true);
   }, 30_000);
@@ -367,9 +368,7 @@ describe('POST /v1/llm/generate #875 leaks on the strict path', () => {
     });
 
   it('keeps a strict-path options appendix out of the streamed preview and the done payload', async () => {
-    const raw = envelope(story + '\noptions: ["A. Climb down", "B. Call out"]', [
-      'A. Climb down',
-    ]);
+    const raw = envelope(story + '\noptions: ["A. Climb down", "B. Call out"]', ['A. Climb down']);
     // Strict candidates stream content deltas; split the envelope across chunks.
     const thirds = [raw.slice(0, 60), raw.slice(60, 130), raw.slice(130)];
     globalThis.fetch = (async () =>

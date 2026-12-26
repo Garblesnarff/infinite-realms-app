@@ -20,6 +20,7 @@
 import { Elysia } from 'elysia';
 
 import { planHasPaidFeatures } from '../../../shared/plan-features.js';
+import { clientIp } from '../lib/client-ip.js';
 import { logger } from '../lib/logger.js';
 
 export type PlanName = 'free' | 'pro' | 'enterprise' | string;
@@ -286,32 +287,8 @@ export function resetRateLimitWarnForTests(): void {
   lastWarnSweepAt = 0;
 }
 
-/**
- * Extract client IP from request
- */
-function getClientIp(request: Request): string {
-  // Only trust proxy-provided IP headers when explicitly enabled.
-  // This prevents client-side header spoofing in deployments where
-  // proxy sanitization is not guaranteed.
-  const trustProxy =
-    process.env.TRUST_PROXY_HEADERS === 'true' || process.env.TRUST_PROXY_HEADERS === '1';
-
-  if (trustProxy) {
-    const forwardedFor = request.headers.get('x-forwarded-for');
-    if (forwardedFor) {
-      const firstIp = forwardedFor.split(',')[0]?.trim();
-      if (firstIp) return firstIp;
-    }
-
-    const realIp = request.headers.get('x-real-ip');
-    if (realIp) {
-      return realIp;
-    }
-  }
-
-  // Fallback when no trusted proxy metadata is available.
-  return 'unknown';
-}
+/** Requests with no trusted address share one bucket. */
+const getClientIp = (request: Request): string => clientIp(request) ?? 'unknown';
 
 function getUserPlan(user: RateLimitUser | undefined): PlanName {
   return (user?.plan || 'free').toLowerCase();

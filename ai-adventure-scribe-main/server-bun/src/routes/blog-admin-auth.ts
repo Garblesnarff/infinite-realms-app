@@ -9,6 +9,7 @@ import bcrypt from 'bcryptjs';
 import { Elysia, t } from 'elysia';
 import jwt from 'jsonwebtoken';
 
+import { clientIp } from '../lib/client-ip';
 import { logger } from '../lib/logger';
 
 // Environment variables for blog admin auth
@@ -24,14 +25,6 @@ interface LoginBucket {
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_ATTEMPTS = 8;
 const loginBuckets = new Map<string, LoginBucket>();
-
-function getClientIp(request: Request): string {
-  const forwardedFor = request.headers.get('x-forwarded-for');
-  if (forwardedFor) {
-    return forwardedFor.split(',')[0]?.trim() || 'unknown';
-  }
-  return request.headers.get('x-real-ip') || 'unknown';
-}
 
 function consumeLoginAttempt(key: string): { blocked: boolean; retryAfterSec: number } {
   const now = Date.now();
@@ -70,7 +63,7 @@ export const blogAdminAuthRoutes = new Elysia({ prefix: '/v1/blog-admin' })
     async ({ body, request, set }) => {
       try {
         const { username, password } = body;
-        const ip = getClientIp(request);
+        const ip = clientIp(request) ?? 'unknown';
         const bucketKey = `${ip}:${String(username || '').toLowerCase()}`;
 
         const throttleResult = consumeLoginAttempt(bucketKey);
@@ -113,7 +106,7 @@ export const blogAdminAuthRoutes = new Elysia({ prefix: '/v1/blog-admin' })
             iat: Math.floor(Date.now() / 1000),
           },
           BLOG_ADMIN_JWT_SECRET,
-          { expiresIn: '7d' } // Token valid for 7 days
+          { expiresIn: '7d' }, // Token valid for 7 days
         );
 
         logger.info({ value: username }, '[BlogAdminAuth] Successful login for:');
@@ -139,7 +132,7 @@ export const blogAdminAuthRoutes = new Elysia({ prefix: '/v1/blog-admin' })
         tags: ['Blog Admin'],
         description: 'Authenticate as blog admin',
       },
-    }
+    },
   )
   /**
    * Verify Blog Admin Token
@@ -192,7 +185,7 @@ export const blogAdminAuthRoutes = new Elysia({ prefix: '/v1/blog-admin' })
         tags: ['Blog Admin'],
         description: 'Verify blog admin token',
       },
-    }
+    },
   )
   /**
    * Blog Admin Logout
@@ -213,5 +206,5 @@ export const blogAdminAuthRoutes = new Elysia({ prefix: '/v1/blog-admin' })
         tags: ['Blog Admin'],
         description: 'Logout from blog admin',
       },
-    }
+    },
   );

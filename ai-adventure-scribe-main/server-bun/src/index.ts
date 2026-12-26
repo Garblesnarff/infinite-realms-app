@@ -104,9 +104,11 @@ app.listen({ port: PORT, reusePort: true }, () => {
     port: PORT,
     env: process.env.NODE_ENV || 'development',
   });
-  logger.info({
-    msg: `Swagger documentation available at http://localhost:${PORT}/swagger`,
-  });
+  if (process.env.NODE_ENV !== 'production') {
+    logger.info({
+      msg: `Swagger documentation available at http://localhost:${PORT}/swagger`,
+    });
+  }
   logAlertingConfiguration();
   if (IS_STANDBY) {
     logger.info({ msg: 'Standby process (deploy handoff): background sweeps not started' });

@@ -8,6 +8,7 @@ import {
 } from './embedding-service.js';
 import {
   RECALL_BUDGET_MS,
+  RECALL_EMBED_MAX_CHARS,
   recallWithBudget,
   rerankByQueryOverlap,
   rescueOverlapCandidates,
@@ -388,7 +389,7 @@ export class MemoryService {
     if (!query.trim()) {
       return loadImportant();
     }
-    // 30 embeds per user per minute. Over the cap we still return importance,
+    // 30 embeds per user per minute, and a cap for each day. Over a cap we still return importance,
     // and we never answer 402 or 429 — a DM turn must not fail because of recall.
     if (!takeRecallSlot(userId)) {
       logger.warn({ msg: 'MEMORY_RECALL_FALLBACK', sessionId, error: 'rate_limit' });
@@ -408,7 +409,7 @@ export class MemoryService {
           throw new Error('memory_recall_budget');
         }
         const embedded = await generateEmbeddingDetailed(
-          query,
+          query.slice(0, RECALL_EMBED_MAX_CHARS),
           'RETRIEVAL_QUERY',
           AbortSignal.timeout(Math.max(1, remaining)),
         );

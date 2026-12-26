@@ -1,8 +1,8 @@
 /**
  * #841: the tactical-map dm-actions corrective reprompt is a paid model call.
  * It must be bound to a DM reply the session owns and charged through
- * AIUsageService (llm_system): a quota check before the call, a charge after
- * a usable correction. At the quota limit (or without a bound DM reply) the
+ * AIUsageService (llm_system): one unit before the call, one correction
+ * for each reply. At the quota limit (or without a bound DM reply) the
  * refusal degrades and no provider call is made.
  *
  * Real route, real applyDmTacticalActions with the real engine dispatch and
@@ -141,26 +141,15 @@ const quotaConsumes: Array<Parameters<UsageService['checkQuotaAndConsume']>[0]> 
 const providerUsage: Array<Parameters<UsageService['recordProviderUsage']>[0]> = [];
 
 const usageService: UsageService = {
-  assertUsageStoreAvailable: async () => {
-    if (usageStoreDown) throw new Error('usage store unreachable');
-  },
-  getQuotaStatus: async () => ({
-    plan: 'free',
-    limits: {
-      daily: { llm: 15, llm_system: 500, image: 1 },
-      monthly: { voice: 0 },
-    },
-    usage: 0,
-    remaining: quotaRemaining,
-    resetAt: '2026-10-20T00:00:00.000Z',
-  }),
   checkQuotaAndConsume: async (opts) => {
-    quotaConsumes.push(opts);
+    if (usageStoreDown) throw new Error('usage store unreachable');
+    const allowed = quotaRemaining > 0;
+    if (allowed) quotaConsumes.push(opts);
     return {
-      allowed: true,
+      allowed,
       remaining: Math.max(0, quotaRemaining - 1),
       resetAt: '',
-      usageId: 1,
+      usageId: allowed ? 1 : null,
       // #1804: the real service returns the pinned period key; the stub mirrors the shape.
       periodStart: '2026-10-20',
     };

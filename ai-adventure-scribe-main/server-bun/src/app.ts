@@ -5,6 +5,7 @@ import { cors } from '@elysiajs/cors';
 import { staticPlugin } from '@elysiajs/static';
 import { swagger } from '@elysiajs/swagger';
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
+import { clientIp } from './lib/client-ip.js';
 import { logger } from './lib/logger';
 import { register } from './lib/metrics';
 import { createRequestPipelineApp, setSecurityHeaders } from './http-pipeline.js';
@@ -122,21 +123,23 @@ export function createApp() {
         ],
       }),
     )
-    // Swagger documentation
+    // Swagger documentation: a development page, so not mounted in production.
     .use(
-      swagger({
-        documentation: {
-          info: {
-            title: 'InfiniteRealms API',
-            version: '2.0.0',
-            description: 'Elysia-based API for InfiniteRealms',
-          },
-          tags: [
-            { name: 'Health', description: 'Health check endpoints' },
-            { name: 'Metrics', description: 'Prometheus metrics' },
-          ],
-        },
-      }),
+      process.env.NODE_ENV === 'production'
+        ? (app) => app
+        : swagger({
+            documentation: {
+              info: {
+                title: 'InfiniteRealms API',
+                version: '2.0.0',
+                description: 'Elysia-based API for InfiniteRealms',
+              },
+              tags: [
+                { name: 'Health', description: 'Health check endpoints' },
+                { name: 'Metrics', description: 'Prometheus metrics' },
+              ],
+            },
+          }),
     )
     // Static file serving for /dist/assets. Mounted only when the directory exists:
     // the plugin rejects on a missing directory (#1940).
@@ -211,13 +214,8 @@ export function createApp() {
           }
 
           if (allowlist.length > 0) {
-            const trustProxy =
-              process.env.TRUST_PROXY_HEADERS === 'true' || process.env.TRUST_PROXY_HEADERS === '1';
-            const forwardedFor = trustProxy ? request.headers.get('x-forwarded-for') : null;
-            const realIp = trustProxy ? request.headers.get('x-real-ip') : null;
-            const clientIp = forwardedFor ? forwardedFor.split(',')[0].trim() : realIp || '';
-
-            if (!clientIp || !allowlist.includes(clientIp)) {
+            const address = clientIp(request);
+            if (!address || !allowlist.includes(address)) {
               set.status = 403;
               return { error: 'Forbidden' };
             }
