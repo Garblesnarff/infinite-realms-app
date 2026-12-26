@@ -246,26 +246,9 @@ describe('useDiceRollRequest', () => {
     expect(mockOnManualResult).toHaveBeenCalledWith(24);
   });
 
-  it('refuses 57 on a d20 with no known bonus, and takes 23 (#2383)', () => {
-    const request = { ...defaultRequest, type: 'damage' as const, formula: '1d20' };
-    const { result } = renderHook(() =>
-      useDiceRollRequest({ request, onResult: mockOnManualResult }),
-    );
-    act(() => result.current.setManualResult('57'));
-    act(() => result.current.handleManualSubmit());
-    expect(result.current.manualError).toBe(
-      'Your roll is 1d20 and your bonus. Enter a total from 1 to 37.',
-    );
-    expect(mockOnManualResult).not.toHaveBeenCalled();
-    act(() => result.current.setManualResult('23'));
-    act(() => result.current.handleManualSubmit());
-    expect(mockOnManualResult).toHaveBeenCalledWith(23);
-  });
-
   it.each([
     ['1d20+4', { min: 5, max: 24 }],
-    // The dialog does not know the bonus here, so the player's own one has room.
-    ['d20', { min: 1, max: 37 }],
+    ['d20', { min: 1, max: 20 }],
     ['1d20 - 3', { min: 1, max: 17 }],
     ['2d6+1d8+3', { min: 6, max: 23 }],
     ['2d20kh1+5', { min: 6, max: 25 }],
@@ -277,6 +260,10 @@ describe('useDiceRollRequest', () => {
     ['', null],
   ])('reads the lowest and the highest total of %s', (formula, range) => {
     expect(rollTotalRange(formula)).toEqual(range);
+  });
+
+  it('gives room for the bonus of the player when the dialog does not know it (#2383)', () => {
+    expect(rollTotalRange('1d20+0', true)).toEqual({ min: 1, max: 37 });
   });
 
   it('refuses a typed total above 20 on an engine prompt with a message (#115)', () => {

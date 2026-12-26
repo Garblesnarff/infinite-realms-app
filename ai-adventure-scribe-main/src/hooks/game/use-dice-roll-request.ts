@@ -5,7 +5,6 @@ import type { RollRequest } from '@/types/roll-request';
 import { useCharacter } from '@/contexts/CharacterContext';
 import { useInspirationSpend } from '@/features/game-session/hooks/use-inspiration-spend';
 import {
-  isBareD20,
   isNumericFormula,
   resolveDialogRollFormula,
   rollTotalRange,
@@ -135,6 +134,14 @@ export function useDiceRollRequest({ request, onResult, onRollCommit }: UseDiceR
         : rollCalculation.formula,
     [rollCalculation.formula, rollCalculation.modifierUnknown],
   );
+  // The totals that a player can type for this roll (#2383).
+  const totalRange = useMemo(
+    () =>
+      resolvedFormula === null
+        ? null
+        : rollTotalRange(resolvedFormula, rollCalculation.bonusUnknown),
+    [resolvedFormula, rollCalculation.bonusUnknown],
+  );
 
   // Synchronous fallback: character loaded but formula still symbolic → show manual entry immediately.
   const effectiveManualMode =
@@ -260,12 +267,13 @@ export function useDiceRollRequest({ request, onResult, onRollCommit }: UseDiceR
       return;
     }
     // #2383: a total that these dice cannot give (57 on 1d20+4) is a typing error.
-    const range = resolvedFormula === null ? null : rollTotalRange(resolvedFormula);
-    if (resolvedFormula && range && (result < range.min || result > range.max)) {
-      const roll = isBareD20(resolvedFormula)
-        ? `${resolvedFormula} and your bonus`
+    if (resolvedFormula && totalRange && (result < totalRange.min || result > totalRange.max)) {
+      const roll = rollCalculation.bonusUnknown
+        ? `${resolvedFormula.replace(/\s*[+-]\s*0$/, '')} and your bonus`
         : resolvedFormula;
-      setManualError(`Your roll is ${roll}. Enter a total from ${range.min} to ${range.max}.`);
+      setManualError(
+        `Your roll is ${roll}. Enter a total from ${totalRange.min} to ${totalRange.max}.`,
+      );
       return;
     }
     if (!isNaN(result) && result >= 1) {
@@ -274,7 +282,16 @@ export function useDiceRollRequest({ request, onResult, onRollCommit }: UseDiceR
       if (armed) disarm();
       void submitResult(result);
     }
-  }, [armed, disarm, manualResult, request.engineOwned, resolvedFormula, submitResult]);
+  }, [
+    armed,
+    disarm,
+    manualResult,
+    request.engineOwned,
+    resolvedFormula,
+    rollCalculation.bonusUnknown,
+    submitResult,
+    totalRange,
+  ]);
 
   const toggleAdvantage = useCallback(() => {
     if (armed) {
@@ -373,6 +390,7 @@ export function useDiceRollRequest({ request, onResult, onRollCommit }: UseDiceR
       character,
       rollCalculation,
       resolvedFormula,
+      totalRange,
       effectiveManualMode,
       handleAutoRoll,
       handleDiceRollComplete,
@@ -398,6 +416,7 @@ export function useDiceRollRequest({ request, onResult, onRollCommit }: UseDiceR
       character,
       rollCalculation,
       resolvedFormula,
+      totalRange,
       effectiveManualMode,
       handleAutoRoll,
       handleDiceRollComplete,

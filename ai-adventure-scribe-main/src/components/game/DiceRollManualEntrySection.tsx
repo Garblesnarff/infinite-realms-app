@@ -2,12 +2,13 @@ import React, { useEffect, useId, useRef } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { rollTotalRange } from '@/hooks/game/resolve-dialog-roll';
 
 interface DiceRollManualEntrySectionProps {
   manualMode: boolean;
   manualResult: string;
   resolvedFormula: string | null;
+  /** The lowest and the highest total that this roll can give, when they are known. */
+  totalRange?: { min: number; max: number } | null;
   onManualResultChange: (value: string) => void;
   onSubmit: () => void;
   onBackToRoll: () => void;
@@ -21,6 +22,7 @@ export const DiceRollManualEntrySection: React.FC<DiceRollManualEntrySectionProp
     manualMode,
     manualResult,
     resolvedFormula,
+    totalRange,
     onManualResultChange,
     onSubmit,
     onBackToRoll,
@@ -30,7 +32,6 @@ export const DiceRollManualEntrySection: React.FC<DiceRollManualEntrySectionProp
   }) => {
     const manualInputId = useId();
     const errorId = useId();
-    const range = resolvedFormula === null ? null : rollTotalRange(resolvedFormula);
     const inputRef = useRef<HTMLInputElement>(null);
 
     // The button that opened this is gone and had the focus. In the box, the player can type at
@@ -60,8 +61,8 @@ export const DiceRollManualEntrySection: React.FC<DiceRollManualEntrySectionProp
             onChange={(e) => onManualResultChange(e.target.value)}
             placeholder={faceOnly ? 'd20 face, 1–20' : 'Enter total result...'}
             className="text-center text-lg font-mono [body.ir-table-look_&]:!border-[#6b4a24] [body.ir-table-look_&]:!bg-[#fffaf0] [body.ir-table-look_&]:!text-[#2a1a0c] [body.ir-table-look_&]:placeholder:!text-[#5a4028]"
-            min={faceOnly ? 1 : (range?.min ?? 1)}
-            max={faceOnly ? 20 : (range?.max ?? 100)}
+            min={faceOnly ? 1 : (totalRange?.min ?? 1)}
+            max={faceOnly ? 20 : (totalRange?.max ?? 100)}
             aria-describedby={error ? errorId : undefined}
             aria-invalid={error ? true : undefined}
           />
