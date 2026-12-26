@@ -39,10 +39,14 @@ import {
   type CharacterFeature,
 } from '../../../../db/schema/index';
 import { abilityModifier } from '../../../../shared/ability-modifier';
+import { facingName, rosterEntryForParticipant } from '../../../../shared/engine-display-name';
 import { NotFoundError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { CharacterVitalsService } from '../character-vitals-service.js';
+import { vitalStateOf } from '../combat/vital-state.js';
 import { CombatHPService } from '../combat-hp-service.js';
+
+import type { VitalsInput } from '../combat/vital-state.js';
 
 const PALADIN_CLASS = 'Paladin';
 export const DIVINE_SENSE_NAME = 'Divine Sense';
@@ -386,6 +390,7 @@ export type LayOnHandsResult =
         | 'empty_pool'
         | 'insufficient_pool'
         | 'invalid_target'
+        | 'target_dead'
         | 'nothing_to_cure';
       message: string;
       poolRemaining: number;
@@ -599,10 +604,24 @@ async function resolveLayOnHandsAgainstPool(
   const paladinName = pool.character.name || 'The paladin';
   const targetId = targetCharacterId ?? characterId;
 
+  /** #2306: no healing and no cure for the dead, and no point is spent. */
+  const deadRefusal = (name: string | null | undefined): LayOnHandsResult => ({
+    ok: false,
+    reason: 'target_dead',
+    message: `${name || 'The target'} is dead. Lay on Hands cannot bring back the dead.`,
+    poolRemaining: pool.remaining,
+    poolMax: pool.max,
+  });
+
   if (participantId && encounterId) {
     const { CombatEncounterService } = await import('../combat/combat-encounter-service.js');
     const state = await CombatEncounterService.getCombatState(encounterId, userId);
     const target = state.participants.find((participant) => participant.id === participantId);
+    if (target && vitalStateOf(target as unknown as VitalsInput) === 'dead') {
+      return deadRefusal(
+        facingName(target.name, target.id, state.participants.map(rosterEntryForParticipant)),
+      );
+    }
     if (['undead', 'construct'].includes((target?.creatureType ?? '').toLowerCase())) {
       return {
         ok: false,
@@ -660,6 +679,15 @@ async function resolveLayOnHandsAgainstPool(
         poolRemaining: remaining,
         poolMax: pool.max,
       };
+    }
+    if (!participantId) {
+      const [sheet] = await tx
+        .select({ name: characters.name, vitalState: characterStats.vitalState })
+        .from(characterStats)
+        .innerJoin(characters, eq(characterStats.characterId, characters.id))
+        .where(eq(characterStats.characterId, targetId))
+        .limit(1);
+      if (sheet?.vitalState === 'dead') return deadRefusal(sheet.name);
     }
 
     if (cure) {

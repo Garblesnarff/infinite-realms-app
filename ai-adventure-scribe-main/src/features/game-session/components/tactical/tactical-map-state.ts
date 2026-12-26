@@ -128,5 +128,12 @@ export function applyTacticalDelta(
   };
 }
 
+/**
+ * The tokens with the living before the dead (#2253). A creature may stand on a body, so what
+ * reads one token for a square must find the living one first.
+ */
+export const livingFirst = (entities: TacticalEntity[]): TacticalEntity[] =>
+  [...entities].sort((a, b) => Number(a.isLiving === false) - Number(b.isLiving === false));
+
 export const entityFootprint = (size: TacticalEntity['size']) =>
   ({ tiny: 1, small: 1, medium: 1, large: 2, huge: 3, gargantuan: 4 })[size];
