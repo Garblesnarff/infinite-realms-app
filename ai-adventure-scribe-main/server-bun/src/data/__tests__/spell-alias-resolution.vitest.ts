@@ -26,6 +26,31 @@ describe('canonical spell ids (#254)', () => {
     expect(resolveCatalogSpell("Tenser's Floating Disk")?.id).toBe('floating-disk');
   });
 
+  // #2344: a hero with "Melf's Acid Arrow" had a spell that was not Acid Arrow.
+  it.each([
+    ["Bigby's Hand", 'Arcane Hand'],
+    ["Drawmij's Instant Summons", 'Instant Summons'],
+    ["Evard's Black Tentacles", 'Black Tentacles'],
+    ["Leomund's Secret Chest", 'Secret Chest'],
+    ["Leomund's Tiny Hut", 'Tiny Hut'],
+    ["Melf's Acid Arrow", 'Acid Arrow'],
+    ["Mordenkainen's Faithful Hound", 'Faithful Hound'],
+    ["Mordenkainen's Magnificent Mansion", 'Magnificent Mansion'],
+    ["Mordenkainen's Private Sanctum", 'Private Sanctum'],
+    ["Mordenkainen's Sword", 'Arcane Sword'],
+    ["Nystul's Magic Aura", "Arcanist's Magic Aura"],
+    ["Otiluke's Freezing Sphere", 'Freezing Sphere'],
+    ["Otiluke's Resilient Sphere", 'Resilient Sphere'],
+    ["Otto's Irresistible Dance", 'Irresistible Dance'],
+    ["Rary's Telepathic Bond", 'Telepathic Bond'],
+  ])('%s is %s, by name, with a curly apostrophe and by id', (name, srdName) => {
+    expect(getSpellByName(name)?.name).toBe(srdName);
+    expect(getSpellByName(name.replace("'", '’'))?.name).toBe(srdName);
+    expect(getSpellById(name.toLowerCase().replace("'", '').replace(/ /g, '-'))?.name).toBe(
+      srdName,
+    );
+  });
+
   it('counts a possessive display name as on-catalog by name', () => {
     expect(getSpellByName("Tasha's Hideous Laughter")?.id).toBe('hideous-laughter');
     expect(getSpellByName("Tenser's Floating Disk")?.id).toBe('floating-disk');

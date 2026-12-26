@@ -288,7 +288,7 @@ describe('spell-lookup', () => {
     });
 
     it.each([
-      ["melf's acid arrow", "Melf's Acid Arrow"],
+      ["snilloc's snowball swarm", "Snilloc's Snowball Swarm"],
       ["Bigby's-hand", "Bigby's Hand"],
       ['blindness/deafness', 'Blindness/Deafness'],
       ['Leomund’s tiny hut', 'Leomund’s Tiny Hut'],
