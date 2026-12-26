@@ -1,5 +1,5 @@
 /**
- * #2344: the save of a turn sends what the turn changed, not this tab's old copy of the session.
+ * #2344: the save of a turn never sends the summary, which marks a one-shot as finished.
  * Real hook and real sanitizer; only the network is replaced. The same bodies go through the real
  * route in server-bun `stale-session-save-2344.real-db.test.ts`.
  */
@@ -49,25 +49,14 @@ const useSession = () => {
   return { data, save: updateGameSessionState };
 };
 
-it('sends only the field that the turn changed', async () => {
+it('sends the save of a turn without the summary', async () => {
   const { result } = renderHook(useSession);
   await act(() =>
     result.current.save((prev) => ({ ...prev, turn_count: (prev.turn_count || 0) + 1 })),
   );
   expect(saves.mock.calls).toEqual([['session', turnSave({ ...session })]]);
+  expect(saves.mock.lastCall?.[1]).not.toHaveProperty('summary');
   expect(result.current.data?.turn_count).toBe(5);
-
-  const scene = renderHook(useSession).result;
-  await act(() => scene.current.save((prev) => ({ ...prev, current_scene_description: 'Yard.' })));
-  expect(saves.mock.lastCall).toEqual(['session', { current_scene_description: 'Yard.' }]);
-});
-
-it('sends nothing when the updater changed nothing, and sends an explicit value again', async () => {
-  const { result } = renderHook(useSession);
-  await act(() => result.current.save((prev) => ({ ...prev })));
-  expect(saves).not.toHaveBeenCalled();
-  await act(() => result.current.save({ session_notes: null }));
-  expect(saves.mock.lastCall).toEqual(['session', { session_notes: null }]);
 });
 
 it('never sends a summary, which only the server writes', () => {

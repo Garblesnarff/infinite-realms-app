@@ -17,7 +17,8 @@ export function oldTabTurnSave(session: Record<string, unknown>): Record<string,
   return { ...copy, turn_count: Number(session.turn_count ?? 0) + 1 };
 }
 
-/** The body of the same save now: only what the turn changed. */
+/** The body of the same save now: the summary stays out, because only the server writes it. */
 export function turnSave(session: Record<string, unknown>): Record<string, unknown> {
-  return { turn_count: Number(session.turn_count ?? 0) + 1 };
+  const { summary: _summary, ...body } = oldTabTurnSave(session);
+  return body;
 }

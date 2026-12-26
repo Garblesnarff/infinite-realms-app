@@ -188,18 +188,8 @@ export const useSessionManagement = ({
           invalidReason = 'invalid';
           return prev;
         }
-        // #2344: an updater returns `{ ...prev, x }`. Only x is news; the rest is this tab's old copy
-        // (session_state with the roll log, notes, version) and must not go over what is stored.
-        const changed =
-          typeof newStateOrUpdater === 'function'
-            ? Object.fromEntries(
-                Object.entries(candidate).filter(
-                  ([key, value]) => value !== (prev as unknown as Record<string, unknown>)[key],
-                ),
-              )
-            : candidate;
         const { sanitized, removed } = sanitizeSessionPatch(
-          changed as Partial<ExtendedGameSession>,
+          candidate as Partial<ExtendedGameSession>,
         );
         removedImmutableKeys = removed;
 
