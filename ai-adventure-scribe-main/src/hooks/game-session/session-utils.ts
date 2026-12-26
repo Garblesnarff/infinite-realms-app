@@ -74,10 +74,14 @@ export const IMMUTABLE_SESSION_FIELDS = new Set<keyof ExtendedGameSession | stri
  * the server's completed state. Stripping them here stops every such save at
  * the source; the server guard in SessionService.updateSession is the
  * backstop for any other caller.
+ *
+ * #2344: `summary` too. The server writes it when a one-shot ends, and the save of that same turn
+ * sent the old `summary: null` back, so the end screen was gone after a reload.
  */
 export const SERVER_OWNED_SESSION_FIELDS = new Set<keyof ExtendedGameSession | string>([
   'status',
   'end_time',
+  'summary',
 ]);
 
 /**
