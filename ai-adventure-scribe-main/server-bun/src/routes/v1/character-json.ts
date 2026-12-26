@@ -68,6 +68,8 @@ export interface CharacterExportSources {
   /** Keys the import body accepts for the character itself. */
   characterKeys: readonly string[];
   stats?: Row | null;
+  /** #2326: the subclass of the hero's class. It is a row of its own, not a column of the sheet. */
+  subclass?: string | null;
   equipment: Array<{
     itemName: string;
     itemType: string | null;
@@ -97,7 +99,7 @@ export interface CharacterExportSources {
 }
 
 export function buildCharacterExport(sources: CharacterExportSources, exportedAt = new Date()) {
-  const { mapped, characterKeys, stats, equipment, inventory } = sources;
+  const { mapped, characterKeys, stats, subclass, equipment, inventory } = sources;
   const portableKeys = characterKeys.filter(
     (key) =>
       !(NON_PORTABLE_CHARACTER_KEYS as readonly string[]).includes(key) &&
@@ -108,6 +110,7 @@ export function buildCharacterExport(sources: CharacterExportSources, exportedAt
 
   const character: Row = pick(mapped, portableKeys);
   if (stats) character.stats = pick(stats as Row, STAT_KEYS);
+  if (subclass) character.subclass = subclass;
 
   const equipmentRows = equipment.map((item) => {
     const row = {

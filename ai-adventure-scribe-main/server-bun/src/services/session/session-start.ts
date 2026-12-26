@@ -2,7 +2,7 @@
  * #2326: what the server decides when a hero starts a session in a campaign, for `POST /v1/sessions`
  * and `SessionService.createSession`. Every read is limited to the caller's rows.
  */
-import { and, desc, eq, isNotNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, or, sql } from 'drizzle-orm';
 
 import { getOwnershipCondition } from './session-authorization.js';
 import { db } from '../../../../db/client';
@@ -60,6 +60,33 @@ export async function heroIsDead(characterId: string, userId: string): Promise<b
 }
 
 /**
+ * The first session of the campaign was a self-made hero's and had no link, and the campaign does not
+ * tell the story of the adventure that a later session names.
+ */
+async function beganAsOwnStory(
+  campaignId: string,
+  userId: string,
+  linkedId: string | null | undefined,
+): Promise<boolean> {
+  const [first] = await db
+    .select({
+      link: gameSessions.starterCampaignId,
+      template: characters.starterTemplateId,
+      story: campaigns.description,
+      premise: starterCampaigns.premise,
+    })
+    .from(gameSessions)
+    .innerJoin(campaigns, eq(campaigns.id, gameSessions.campaignId))
+    .leftJoin(characters, eq(characters.id, gameSessions.characterId))
+    .leftJoin(starterCampaigns, eq(starterCampaigns.id, linkedId ?? ''))
+    .where(and(eq(gameSessions.campaignId, campaignId), getOwnershipCondition(userId)))
+    .orderBy(asc(gameSessions.createdAt), asc(gameSessions.id))
+    .limit(1);
+  if (!first || first.link || first.template) return false;
+  return !isStoryOfAdventure(first.story, first.premise);
+}
+
+/**
  * The shipped adventure that a campaign is a copy of. Map, lore, creatures, clocks and handouts are
  * read through this link, so it does not depend on who the hero is or on what the client sent.
  *
@@ -67,6 +94,9 @@ export async function heroIsDead(characterId: string, userId: string): Promise<b
  * of a published adventure, and either that adventure's own premise (`resolveOrCreateStarterCampaign`
  * copies both) or the id that the client sent. The title alone is not enough: a player can give his own
  * campaign any name. Last, a premade that was made for this campaign says it. In doubt there is no link.
+ *
+ * A campaign that began as the player's own story (`beganAsOwnStory`) has a link only when the client
+ * asks for it: a premade that was started there later does not make the other heroes' story shipped.
  */
 export async function starterLinkOfCampaign(
   campaignId: string,
@@ -85,7 +115,8 @@ export async function starterLinkOfCampaign(
     )
     .orderBy(desc(gameSessions.createdAt), desc(gameSessions.id))
     .limit(1);
-  if (linked?.id) return linked.id;
+  const ownStory = await beganAsOwnStory(campaignId, userId, linked?.id);
+  if (linked?.id && !ownStory) return linked.id;
 
   const titled = await db
     .select({
@@ -107,6 +138,7 @@ export async function starterLinkOfCampaign(
   if (asked) return asked.id;
   const copied = titled.filter(({ story, premise }) => isStoryOfAdventure(story, premise));
   if (copied.length === 1) return copied[0].id;
+  if (ownStory) return null;
 
   const [premade] = await db.execute<{ id: string }>(sql`
     SELECT t.starter_campaign_id AS id FROM characters c

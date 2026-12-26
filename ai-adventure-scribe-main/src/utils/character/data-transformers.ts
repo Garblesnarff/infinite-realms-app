@@ -1,4 +1,4 @@
-import { parsePersonalityEnvelope, storedGender } from './personality-envelope';
+import { parsePersonalityEnvelope, physicalTraits, storedGender } from './personality-envelope';
 import { parseSpellSlots } from './spell-slots';
 import { abilityModifier } from '../../../shared/ability-modifier';
 
@@ -630,6 +630,7 @@ export const transformCharacterData = (
     metamagicOptions: personalityEnvelope?.metamagicOptions,
     personalityEnvelopeExtras: personalityEnvelope?.extras,
     gender: storedGender(personalityEnvelope?.extras),
+    ...physicalTraits(personalityEnvelope?.extras),
     personality_notes: personalityEnvelope?.legacyNotes,
     personalityIntegration: personalityEnvelope
       ? {

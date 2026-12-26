@@ -29,6 +29,7 @@ import {
 import { db } from '../../../../db/client';
 import {
   characterEquipment,
+  characterSubclasses,
   characters,
   combatEncounters,
   combatParticipants,
@@ -796,12 +797,23 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
       .select()
       .from(inventoryItems)
       .where(eq(inventoryItems.characterId, resolved.id));
+    const [subclass] = await db
+      .select({ name: characterSubclasses.subclassName })
+      .from(characterSubclasses)
+      .where(
+        and(
+          eq(characterSubclasses.characterId, resolved.id),
+          eq(characterSubclasses.className, resolved.class ?? ''),
+        ),
+      )
+      .limit(1);
     const payload = buildCharacterExport({
       mapped: mapCharacterToApi(resolved) ?? {},
       characterKeys: Object.keys(characterSchema.properties),
       stats: resolved.stats
         ? (mapCharacterToApi(resolved)?.stats as Record<string, unknown>)
         : null,
+      subclass: subclass?.name,
       equipment,
       inventory,
     });

@@ -11,6 +11,7 @@ import {
   characterEquipment,
   characterPermissions,
   characterStats,
+  characterSubclasses,
   characters,
   inventoryItems,
 } from '../../../../../db/schema/index';
@@ -79,6 +80,10 @@ const pipeline = await importWithRealDb(async () => {
   const { charactersRoutes } = await import('../characters.js');
   return createRequestPipelineApp().use(charactersRoutes);
 });
+
+const { SubclassService } = await importWithRealDb(
+  () => import('../../../services/subclass-service.js'),
+);
 
 if (!hasRealDb) {
   console.warn(
@@ -211,6 +216,42 @@ describeWithDb('character JSON export and import (#319)', () => {
       .from(characterStats)
       .where(eq(characterStats.characterId, created.id));
     expect(stats[0]?.dexterity).toBe(17);
+  });
+
+  it.each([
+    ['Rogue', 'Assassin'],
+    ['Sorcerer', 'Draconic Bloodline'],
+  ])('keeps the subclass that a %s took at a level: %s (#2326)', async (className, subclass) => {
+    const made = await request('/v1/characters', 'POST', { ...wizardBody, class: className });
+    const { id } = (await made.json()) as { id: string };
+    createdIds.push(id);
+    const plain = await (await request(`/v1/characters/${id}/export`, 'GET')).json();
+    expect(plain.character).not.toHaveProperty('subclass');
+    // As the level-up sheet does it.
+    await SubclassService.setSubclass({
+      characterId: id,
+      className,
+      subclassName: subclass,
+      userId,
+    });
+
+    const file = await (await request(`/v1/characters/${id}/export`, 'GET')).json();
+    expect(file.character.subclass).toBe(subclass);
+    const imported = await request('/v1/characters/import', 'POST', file, 'other');
+    expect(imported.status).toBe(201);
+    const created = (await imported.json()) as { id: string };
+    createdIds.push(created.id);
+
+    const rows = await db
+      .select()
+      .from(characterSubclasses)
+      .where(eq(characterSubclasses.characterId, created.id));
+    expect(rows.map((row) => [row.className, row.subclassName])).toEqual([[className, subclass]]);
+    // The same hero: hit points, armor class and all the rest.
+    const again = await (
+      await request(`/v1/characters/${created.id}/export`, 'GET', undefined, 'other')
+    ).json();
+    expect(again.character).toEqual(file.character);
   });
 
   it('writes default ability scores when an import omits stats', async () => {
