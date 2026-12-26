@@ -87,7 +87,8 @@ for (const { width, height } of [
     const before = await storyTop();
     await openStory(page, false, '?place=Hodinov');
     await expect(page.locator('.ir-ts-place')).toHaveText('Hodinov');
-    expect(await storyTop()).toBeCloseTo(before, 0);
+    // Main moved it by 13 px. The fixture has no map button, so its plaque ends 3 px lower.
+    expect(Math.abs((await storyTop()) - before)).toBeLessThan(4);
   });
 
   test(`the timeline dots cover no text and no control of the story at ${width}x${height}`, async ({

@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { loadDice3D } from '../../../dice/dice-3d-code';
 import { DiceRollEmbed } from '../../../dice/DiceRollEmbed';
 import { RollTray, RollTraySlotProvider, useStableRollTraySlot } from '../roll-tray-slot';
 
@@ -48,6 +49,10 @@ function Fixture({ onRoll }: { onRoll: ReturnType<typeof vi.fn> }): React.JSX.El
 }
 
 describe('stable roll tray', () => {
+  // #2357: the 3D dice are their own chunk. Here they are loaded, as they are in play.
+  beforeAll(async () => {
+    await loadDice3D();
+  });
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
   it('moves an unsettled die without delivering or remounting it', () => {

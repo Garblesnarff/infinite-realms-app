@@ -166,10 +166,8 @@ export const SceneHeader: React.FC<{
 
 // #2137: on a phone the status sits over the place name. Side by side, the name had about 40 px
 // ("Old Toll Bridge" read "O…"); in its own row it has the plaque's width and up to two lines.
-// #2357: the place name comes a moment after the page. The plaque keeps the row of a
-// one-line name, so the story below does not jump down.
 const PLAQUE_CLASS =
-  'ir-ts-panel ir-ts-panel--center relative z-[1] flex min-w-0 flex-col items-center justify-center gap-1 px-3 py-2 text-center text-[#f6e3b8] max-[699px]:min-h-11 max-[699px]:gap-0 max-[699px]:px-2 max-[699px]:py-1 xl:min-h-[170px] xl:w-[340px] xl:shrink xl:p-4';
+  'ir-ts-panel ir-ts-panel--center relative z-[1] flex min-w-0 flex-col items-center justify-center gap-1 px-3 py-2 text-center text-[#f6e3b8] max-[699px]:gap-0 max-[699px]:px-2 max-[699px]:py-1 xl:min-h-[170px] xl:w-[340px] xl:shrink xl:p-4';
 
 /**
  * The middle plaque: `EXPLORING · <place>` or the fight round. #1754: on a starter campaign it
@@ -196,7 +194,9 @@ function PlacePlaque({
   const onOpen = inFight ? onOpenFightBoard : onOpenMap;
   if (!onOpen) {
     return (
-      <section className={PLAQUE_CLASS}>
+      // #2357: the place name comes a moment after the page. Until then the plaque is as tall as
+      // the map button that replaces it, so the story below does not jump down.
+      <section className={`${PLAQUE_CLASS} ${place ? '' : 'max-[699px]:min-h-11'}`}>
         <p className="ir-ts-plaque shrink-0 uppercase max-[699px]:!py-px max-[699px]:!leading-none">
           {status}
         </p>
