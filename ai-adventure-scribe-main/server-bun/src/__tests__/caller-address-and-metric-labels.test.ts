@@ -83,6 +83,34 @@ describe('the address of the caller', () => {
       }));
   }
 
+  it('names the visitor, not the Cloudflare server that all visitors share', () =>
+    withEnv({ TRUST_PROXY_HEADERS: 'true' }, async () => {
+      const { clientIp } = await import('../lib/client-ip.js');
+      const of = (headers: Record<string, string>) =>
+        clientIp(new Request('http://localhost/', { headers }));
+      for (const edge of ['172.68.10.20', '104.23.1.1', '2400:cb00:1055::7']) {
+        const viaCloudflare = {
+          'x-real-ip': edge,
+          'x-forwarded-for': `203.0.113.9, 198.51.100.7, ${edge}`,
+        };
+        expect(of({ ...viaCloudflare, 'cf-connecting-ip': '198.51.100.7' })).toBe('198.51.100.7');
+        expect(of(viaCloudflare)).toBe('198.51.100.7');
+        expect(of({ 'x-forwarded-for': `198.51.100.8, ${edge}` })).toBe('198.51.100.8');
+      }
+      // A caller that goes round Cloudflare names itself in vain.
+      expect(
+        of({
+          'x-real-ip': '198.51.100.66',
+          'cf-connecting-ip': '203.0.113.1',
+          'x-forwarded-for': '203.0.113.2, 172.68.10.20, 198.51.100.66',
+        }),
+      ).toBe('198.51.100.66');
+      for (const odd of ['', 'not an address', '172.68.10.20.5']) {
+        expect(of({ 'x-real-ip': odd })).toBe(odd || null);
+      }
+      expect(of({})).toBeNull();
+    }));
+
   it('the metrics address list reads the same address', () =>
     withEnv({ TRUST_PROXY_HEADERS: 'true', METRICS_ALLOWLIST: '10.0.0.7' }, async () => {
       const statusFor = async (headers: Record<string, string>) =>
