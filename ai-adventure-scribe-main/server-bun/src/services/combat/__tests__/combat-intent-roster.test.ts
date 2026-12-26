@@ -107,7 +107,7 @@ describe('loadCombatIntentActorRoster', () => {
     declinedKeys = ['glass prowler', 'goblin|hostile creature'];
     try {
       const roster = await loadCombatIntentActorRoster('session-1', 'user-1');
-      expect(roster.slice(3)).toEqual([
+      expect(roster.slice(3) as unknown[]).toEqual([
         {
           name: 'Asset NPC',
           actorSlug: 'asset-npc',
