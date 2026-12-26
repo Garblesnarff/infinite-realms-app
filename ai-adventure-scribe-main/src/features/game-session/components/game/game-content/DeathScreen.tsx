@@ -420,7 +420,8 @@ const FallenStoryEntries: React.FC = () => {
             }
           }
         } else {
-          const round = combatRoundFrom(message.context);
+          // A line that is saved without its round belongs to the round before it (#2373).
+          const round = combatRoundFrom(message.context, 0);
           const engineCards = (
             Array.isArray(message.context?.engineCards) ? message.context.engineCards : []
           ).filter(isEngineResultCard);
@@ -461,9 +462,8 @@ const FallenStoryEntries: React.FC = () => {
             {cards.length > 0 && (
               <div className="space-y-2">
                 {cards.map((entry, cardIndex) => {
-                  const showDivider =
-                    lastRenderedRound === undefined || entry.round !== lastRenderedRound;
-                  lastRenderedRound = entry.round;
+                  const showDivider = entry.round > 0 && entry.round !== lastRenderedRound;
+                  if (showDivider) lastRenderedRound = entry.round;
                   const card = cleanEngineCard(entry.card);
                   return (
                     <React.Fragment key={`${message.id ?? index}-${cardIndex}`}>

@@ -79,7 +79,7 @@ interface Hero {
   rows?: Record<string, 'prepared' | 'not prepared' | 'always'>;
 }
 
-const WHY = 'Prepare it after a long rest.';
+const WHY = 'After the fight, prepare it on your sheet, under Spells.';
 
 describeWithDb('prepared spells in a fight (#2327)', () => {
   const app = hasRealDb

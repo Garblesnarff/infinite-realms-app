@@ -29,12 +29,14 @@ import {
   starterCampaignLength,
 } from '@/services/starter-campaign-bootstrap';
 import { userDataApi } from '@/services/user-data-api';
+import { raceLabel } from '@/utils/character/race-label';
 import { isFallenCharacter } from '@/utils/character/vital-state';
 
 interface Hero {
   id: string;
   name: string;
   race: string | null;
+  subrace?: string | null;
   class: string | null;
   level: number;
   campaign_id: string | null;
@@ -203,7 +205,8 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
               >
                 <strong className="block break-words">{hero.name}</strong>
                 <span className="block text-sm">
-                  {[hero.race, hero.class].filter(Boolean).join(' ')} · Level {hero.level}
+                  {[raceLabel(hero.race, hero.subrace), hero.class].filter(Boolean).join(' ')} ·
+                  Level {hero.level}
                 </span>
                 {locked && <span className="block text-sm">Needs Legend</span>}
               </button>
@@ -217,7 +220,8 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
             <>
               <h3 className="break-words text-xl font-bold">{chosen.name}</h3>
               <p>
-                {[chosen.race, chosen.class].filter(Boolean).join(' ')} · Level {chosen.level}
+                {[raceLabel(chosen.race, chosen.subrace), chosen.class].filter(Boolean).join(' ')} ·
+                Level {chosen.level}
               </p>
               {advice && <p className="mt-2 font-semibold">{advice}</p>}
               {failed && (

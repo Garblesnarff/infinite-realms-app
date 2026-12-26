@@ -19,12 +19,31 @@
  * canonical spell. Rewriting those rows is a data migration that needs
  * Rob's line; until then they resolve here, not by rewriting data.
  */
-export const SPELL_ID_ALIASES: Record<string, string> = {
-  'tashas-hideous-laughter': 'hideous-laughter',
-  'tasha-s-hideous-laughter': 'hideous-laughter',
-  'tensers-floating-disk': 'floating-disk',
-  'tenser-s-floating-disk': 'floating-disk',
-};
+export const SPELL_ID_ALIASES: Record<string, string> = Object.fromEntries(
+  // The names that the SRD 5.1 leaves out, each with the id of its SRD spell (#2344).
+  [
+    ['bigby', 'hand', 'arcane-hand'],
+    ['drawmij', 'instant-summons', 'instant-summons'],
+    ['evard', 'black-tentacles', 'black-tentacles'],
+    ['leomund', 'secret-chest', 'secret-chest'],
+    ['leomund', 'tiny-hut', 'tiny-hut'],
+    ['melf', 'acid-arrow', 'acid-arrow'],
+    ['mordenkainen', 'faithful-hound', 'faithful-hound'],
+    ['mordenkainen', 'magnificent-mansion', 'magnificent-mansion'],
+    ['mordenkainen', 'private-sanctum', 'private-sanctum'],
+    ['mordenkainen', 'sword', 'arcane-sword'],
+    ['nystul', 'magic-aura', 'arcanists-magic-aura'],
+    ['otiluke', 'freezing-sphere', 'freezing-sphere'],
+    ['otiluke', 'resilient-sphere', 'resilient-sphere'],
+    ['otto', 'irresistible-dance', 'irresistible-dance'],
+    ['rary', 'telepathic-bond', 'telepathic-bond'],
+    ['tasha', 'hideous-laughter', 'hideous-laughter'],
+    ['tenser', 'floating-disk', 'floating-disk'],
+  ].flatMap(([wizard, spell, id]) => [
+    [`${wizard}s-${spell}`, id],
+    [`${wizard}-s-${spell}`, id],
+  ]),
+);
 
 /**
  * The retired duplicate catalog rows (#254), the one source for both maps below (#1909):

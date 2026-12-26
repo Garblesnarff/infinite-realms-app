@@ -15,7 +15,13 @@ export interface CombatSummaryProps {
   summary: {
     rounds: number;
     totalDamage: number;
-    hits?: Array<{ round: number; side: 'player' | 'npc'; damage: number; label: string }>;
+    hits?: Array<{
+      round: number;
+      side: 'player' | 'npc';
+      damage: number;
+      label: string;
+      toOwnSide?: true;
+    }>;
     participants: Array<{ name: string; damageDealt: number; damageTaken: number; status: string }>;
     outcome: string;
   };
@@ -40,7 +46,7 @@ export const CombatSummaryMessage: React.FC<CombatSummaryProps> = React.memo(
   ({ summary, timestamp }) => {
     const hits = summary.hits ?? [];
     const foeDamage = hits
-      .filter((hit) => hit.side === 'npc')
+      .filter((hit) => hit.side === 'npc' && !hit.toOwnSide)
       .reduce((total, hit) => total + hit.damage, 0);
     return (
       // The card is light in every theme, so its ink is dark in every theme (#2133).
@@ -76,6 +82,8 @@ export const CombatSummaryMessage: React.FC<CombatSummaryProps> = React.memo(
                         <li key={`${round}-${index}`}>
                           <span>{hit.label}</span>
                           {` · ${hit.side === 'player' ? 'your side' : 'foes'} dealt ${hit.damage}`}
+                          {hit.toOwnSide &&
+                            (hit.side === 'player' ? ' to itself' : ' to themselves')}
                         </li>
                       ))
                     ) : (

@@ -52,4 +52,11 @@ describe('CharacterSheetHeader premade title (#1741)', () => {
     renderHeader(hero({ starter_title: null }));
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Mara$/);
   });
+
+  it('names the subrace, not only the race (#2373)', () => {
+    renderHeader(
+      hero({ race: { name: 'Elf' }, subrace: { name: 'High Elf' }, class: { name: 'Wizard' } }),
+    );
+    expect(screen.getByText('Level 3 High Elf Wizard')).toBeInTheDocument();
+  });
 });
