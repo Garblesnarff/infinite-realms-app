@@ -313,9 +313,16 @@ describe('DiceRollRequest', () => {
     ).not.toBeInTheDocument();
 
     const input = screen.getByLabelText(/Enter your roll result:/i);
+    // The highest total of the 1d20+2 on the screen. 23 cannot be rolled with it (#2383).
     fireEvent.change(input, { target: { value: '23' } });
     fireEvent.click(screen.getByRole('button', { name: /Submit/i }));
-    expect(mockOnManualResult).toHaveBeenCalledWith(23);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Your roll is 1d20+2. Enter a total from 3 to 22.',
+    );
+    expect(mockOnManualResult).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: '22' } });
+    fireEvent.click(screen.getByRole('button', { name: /Submit/i }));
+    expect(mockOnManualResult).toHaveBeenCalledWith(22);
   });
 
   it('switches to manual mode, goes back, and submits a result', () => {
