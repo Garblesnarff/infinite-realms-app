@@ -33,7 +33,11 @@ import { resolveParticipantType } from './participant-type.js';
 import { scaleMonsterForParty } from './party-scaling.js';
 import { GENERIC_NPC_STATS } from './srd-monster-resolution.js';
 import { loadActiveTacticalMap } from './tactical-map-store.js';
-import { vitalStateOf, type VitalsInput } from './vital-state.js';
+import {
+  DEATH_SAVE_SUCCESSES_TO_STABILIZE,
+  vitalStateOf,
+  type VitalsInput,
+} from './vital-state.js';
 import { db } from '../../../../db/client';
 import {
   combatEncounters,
@@ -58,7 +62,7 @@ import {
   resolveCharacterCombatSpeed,
 } from '../../../../shared/srd-race-speed-data';
 import { isCompanionsEnabled } from '../../lib/companion-feature.js';
-import { NotFoundError } from '../../lib/errors.js';
+import { BusinessLogicError, NotFoundError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import {
   isPlayerCharacterName,
@@ -111,6 +115,42 @@ function authoredNumbers(stats: unknown): Record<string, number> {
 
 /** The stat-block numbers the engine honours verbatim rather than recomputing (see #2420). */
 const AUTHORED_STAT_NUMBERS = ['passivePerception', 'parleyDc'] as const;
+
+/** Which of the characters about to be seated are dead (`character_stats.vital_state`). */
+async function deadCharacterIds(inputs: CreateParticipantInput[]): Promise<Set<string>> {
+  const ids = inputs.flatMap((input) => (input.characterId ? [input.characterId] : []));
+  if (ids.length === 0) return new Set();
+  const rows = await db
+    .select({ characterId: characterStats.characterId })
+    .from(characterStats)
+    .where(and(inArray(characterStats.characterId, ids), eq(characterStats.vitalState, 'dead')));
+  return new Set(rows.map((row) => row.characterId));
+}
+
+/**
+ * How a character at 0 hit points comes into a fight (#2359): unconscious, and with the death
+ * saves he already has. A stable one has the full tally of successes, which is how a stable
+ * participant reads (`vitalStateOf`).
+ */
+function downedSeatStatus(
+  stats: typeof characterStats.$inferSelect | null | undefined,
+): Pick<
+  typeof combatParticipantStatus.$inferInsert,
+  'isConscious' | 'deathSavesSuccesses' | 'deathSavesFailures'
+> {
+  if (stats?.vitalState === 'stabilized') {
+    return {
+      isConscious: false,
+      deathSavesSuccesses: DEATH_SAVE_SUCCESSES_TO_STABILIZE,
+      deathSavesFailures: 0,
+    };
+  }
+  return {
+    isConscious: false,
+    deathSavesSuccesses: stats?.deathSavesSuccesses ?? 0,
+    deathSavesFailures: stats?.deathSavesFailures ?? 0,
+  };
+}
 
 export class CombatEncounterService {
   /**
@@ -195,6 +235,15 @@ export class CombatEncounterService {
       participantsToSeat = appendActiveCompanionInputs(participantInputs, activeCompanions);
     }
 
+    // #2359: the dead take no seat. Checked before any write, so a refused start leaves nothing.
+    const dead = await deadCharacterIds(participantsToSeat);
+    if (participantInputs.some((input) => input.characterId && dead.has(input.characterId))) {
+      throw new BusinessLogicError('Your hero is dead and cannot fight.', { reason: 'hero_dead' });
+    }
+    participantsToSeat = participantsToSeat.filter(
+      (input) => !input.characterId || !dead.has(input.characterId),
+    );
+
     const [encounter] = await db
       .insert(combatEncounters)
       .values({
@@ -214,6 +263,7 @@ export class CombatEncounterService {
     }
 
     let participants: CombatParticipant[] = [];
+    let openingTurn = 0;
     const participantSizes: Record<string, EntitySize> = {};
 
     // Batch insert all participants (single query instead of N queries)
@@ -778,20 +828,29 @@ export class CombatEncounterService {
           participant.currentHp,
         ]),
       );
-      await db.insert(combatParticipantStatus).values(
-        insertedParticipants.map((participant) => ({
-          participantId: participant.id,
-          currentHp:
-            currentHpByEntity.get(
-              participant.characterId ?? participant.npcId ?? participant.name,
-            ) ?? participant.maxHp,
-          maxHp: participant.maxHp,
-          // Temporary hit points last until a long rest, so they come into the fight (#2261).
-          tempHp:
-            characterRows.find((row) => row.character.id === participant.characterId)?.stats
-              ?.temporaryHitPoints ?? 0,
-        })),
-      );
+      const statuses = await db
+        .insert(combatParticipantStatus)
+        .values(
+          insertedParticipants.map((participant) => {
+            const stats = characterRows.find(
+              (row) => row.character.id === participant.characterId,
+            )?.stats;
+            const currentHp =
+              currentHpByEntity.get(
+                participant.characterId ?? participant.npcId ?? participant.name,
+              ) ?? participant.maxHp;
+            return {
+              participantId: participant.id,
+              currentHp,
+              maxHp: participant.maxHp,
+              // Temporary hit points last until a long rest, so they come into the fight (#2261).
+              tempHp: stats?.temporaryHitPoints ?? 0,
+              ...(participant.characterId && currentHp <= 0 ? downedSeatStatus(stats) : {}),
+            };
+          }),
+        )
+        .returning();
+      const statusById = new Map(statuses.map((status) => [status.participantId, status]));
       // Ensure participants are sorted by turnOrder to match getCombatState behavior
       participants = insertedParticipants
         .sort((a, b) => a.turnOrder - b.turnOrder)
@@ -800,20 +859,37 @@ export class CombatEncounterService {
           const authored = authoredNumbers(npcsById.get(participant.npcId ?? '')?.stats);
           return {
             ...participant,
+            status: statusById.get(participant.id),
             ...(disposition ? { disposition } : {}),
             ...authored,
           };
         });
+
+      // A stable hero has no turn to take (SRD 5.1), so the fight opens on the next in the order,
+      // as `settleDownedTurns` does on every later turn. A dying one keeps his: it is a death save.
+      openingTurn = Math.max(
+        0,
+        participants.findIndex(
+          (participant) => vitalStateOf(participant as unknown as VitalsInput) !== 'stabilized',
+        ),
+      );
+      if (openingTurn > 0) {
+        await db
+          .update(combatEncounters)
+          .set({ currentTurnOrder: openingTurn })
+          .where(eq(combatEncounters.id, encounter.id));
+        encounter.currentTurnOrder = openingTurn;
+      }
     }
 
     // ⚡ Bolt: Construct CombatState in-memory to avoid redundant fetch of just-inserted data.
     // This reduces database round-trips from 6 down to 3.
     const activeParticipants = participants.filter((p) => p.isActive);
-    const currentParticipant = activeParticipants[0] || null;
+    const currentParticipant = activeParticipants[openingTurn] || null;
 
     const turnOrder: TurnOrderEntry[] = InitiativeMechanics.getTurnOrderEntries(
       activeParticipants,
-      0,
+      openingTurn,
       currentParticipant?.id || null,
     );
 

@@ -183,6 +183,9 @@ function isPostgresUniqueViolation(error: unknown): boolean {
   return false;
 }
 
+const isHeroDead = (details: unknown): boolean =>
+  (details as { reason?: unknown } | undefined)?.reason === 'hero_dead';
+
 function mapEntryError(
   set: { status?: number | string },
   error: unknown,
@@ -372,6 +375,10 @@ export function createCombatEntryRoutes({
             ...(npcTurns ? { npcTurns } : {}),
           };
         } catch (error) {
+          // #2359: no fight can come of this offer, so the page must not show it again.
+          if (error instanceof AppError && isHeroDead(error.details)) {
+            await clearPendingCombatEntry(params.sessionId);
+          }
           return mapEntryError(set, error);
         }
       },
