@@ -378,10 +378,21 @@ describeWithDb('racial traits in a fight (#2327)', () => {
     const plain = await spell(name, seed, slot);
     expect(plain).toMatchObject({ damageType, effectiveResistance: false });
     await isOf(race, wizard);
-    const halved = await spell(name, seed, slot);
+    // A Dwarf has advantage on the save against poison, so his failed save can need another seed.
+    let halved = await spell(name, seed, slot);
+    while (!halved.finalDamage) halved = await spell(name, (seed += 1), slot);
     expect(halved.effectiveResistance).toBe(true);
-    expect(halved.damageRolls[0].changes[0]).toBe('halved');
-    expect(halved.finalDamage).toBe(Math.floor(plain.finalDamage / 2));
+    const [{ faces, changes }] = halved.damageRolls;
+    expect(changes[0]).toBe('halved');
+    const rolledDamage = faces.reduce((total: number, face: number) => total + face, 0);
+    expect(halved.finalDamage).toBe(
+      Math.floor((name === 'Poison Spray' ? rolledDamage : plain.finalDamage) / 2),
+    );
+    expect(halved.saveFeatures ?? null).toEqual(
+      name === 'Poison Spray'
+        ? expect.stringMatching(/^advantage: Dwarven Resilience, rolled \d+ and \d+$/)
+        : null,
+    );
   });
 
   /** The Boss Move line, and what the hero lost. */
@@ -532,7 +543,7 @@ describeWithDb('racial traits in a fight (#2327)', () => {
     const [first, second] = rolled(seed);
     await isOf(race);
     const result = await spell(name, seed, 0);
-    expect(result.saveFeatures).toBe(words);
+    expect(result.saveFeatures).toBe(words && `${words}, rolled ${second} and ${first}`);
     expect(result.saveRoll).toBe(words ? second : first);
   });
 

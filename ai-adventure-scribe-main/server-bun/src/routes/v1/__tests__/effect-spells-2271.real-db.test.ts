@@ -442,7 +442,7 @@ describeWithDb('effect spells on named creatures (#2271)', () => {
     // WIS save +6 is printed on the archmage.
     expect(resisted).toMatchObject({
       saveRoll: 23,
-      saveFeatures: 'advantage: Magic Resistance',
+      saveFeatures: 'advantage: Magic Resistance, rolled 17 and 2',
     });
   });
 

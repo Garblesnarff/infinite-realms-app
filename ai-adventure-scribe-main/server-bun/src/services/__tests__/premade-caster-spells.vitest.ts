@@ -105,6 +105,10 @@ vi.mock('../combat-hp-service.js', () => ({
 // db/client, so it is stubbed here like the other database-facing modules.
 // #2261: reads the hero's subclass row. These casters have no Potent Cantrip.
 vi.mock('../character/subclass-level.js', () => ({ subclassLevelOf: async () => 0 }));
+vi.mock('../combat/hero-race.js', () => ({
+  isLuckySeat: async () => false,
+  withHeroLuck: async (_characterId: string, dice: unknown) => dice,
+}));
 vi.mock('../combat/concentration-service.js', () => ({
   getConcentration: vi.fn(async () => null),
   // #902: blessDieFor looks up Bless rows naming the roller as their target.

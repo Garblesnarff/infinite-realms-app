@@ -87,6 +87,10 @@ interface SaveResult {
   saveFeatures?: string;
 }
 
+/** The words of a save with two dice: the reasons, then both dice, the kept one first. */
+const bothDice = (words: string): RegExp =>
+  new RegExp(`^${words.replace(/[+;]/g, '\\$&')}, rolled \\d+ and \\d+$`);
+
 describeWithDb('class features inside a roll (#2261)', () => {
   const db = hasRealDb ? realDb() : (null as never);
   const characterIds: string[] = [];
@@ -356,7 +360,8 @@ describeWithDb('class features inside a roll (#2261)', () => {
     const rolls: number[] = [];
     for (let seed = 1; seed <= 12; seed += 1) {
       const result = await save(seed);
-      expect(result.saveFeatures).toBe(words);
+      if (words) expect(result.saveFeatures).toMatch(bothDice(words));
+      else expect(result.saveFeatures).toBeUndefined();
       rolls.push(result.saveRoll);
     }
     if (!words) {
@@ -372,7 +377,7 @@ describeWithDb('class features inside a roll (#2261)', () => {
     'no Danger Sense while %s',
     async (name) => {
       await sheet('hero', { class: 'Barbarian', level: 5 });
-      expect((await save(3)).saveFeatures).toBe('advantage: Danger Sense');
+      expect((await save(3)).saveFeatures).toMatch(bothDice('advantage: Danger Sense'));
       await condition('hero', name);
       expect((await save(3)).saveFeatures).toBeUndefined();
     },
@@ -691,7 +696,8 @@ describeWithDb('class features inside a roll (#2261)', () => {
         { id: seats.foe, name: 'Cultist' },
       ],
     );
-    const why = '+3 Aura of Protection; advantage: Danger Sense';
+    const why = result.saveFeatures!;
+    expect(why).toMatch(bothDice('+3 Aura of Protection; advantage: Danger Sense'));
     expect(line).toContain(
       `DEX save ${result.saveRoll} vs DC ${result.saveDC} — ${result.saved ? 'PASS' : 'FAIL'} (${why}).`,
     );

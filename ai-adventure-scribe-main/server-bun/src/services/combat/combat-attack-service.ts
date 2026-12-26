@@ -3035,8 +3035,8 @@ export class CombatAttackService {
           );
           const saveWords = [
             save.words,
-            ...saveDiceWords(saveDice),
             spell.saveDisadvantageTypes && hasTypeDisadvantage ? 'disadvantage: a construct' : null,
+            ...saveDiceWords(saveDice),
             coverBonus ? `${cover === 1 ? 'half' : 'three-quarters'} cover +${coverBonus}` : null,
           ].filter(Boolean);
           const conditionWords = saveConditionWords(under, saveBaneDie);

@@ -643,7 +643,7 @@ describeWithDb('area spells through the real route (#2271)', () => {
         results.push(hitBy(fight, await cast(fight, 'shatter', 'A')).A!);
       }
       const [golem, bandit] = results;
-      expect(golem!.saveFeatures).toBe('disadvantage: a construct');
+      expect(golem!.saveFeatures).toMatch(/^disadvantage: a construct, rolled \d+ and \d+$/);
       expect(bandit!.saveFeatures).toBeUndefined();
       expect(golem!.saveRoll).toBeLessThanOrEqual(bandit!.saveRoll);
       if (golem!.saveRoll < bandit!.saveRoll) lower += 1;
