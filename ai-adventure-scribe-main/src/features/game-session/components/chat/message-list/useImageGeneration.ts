@@ -15,6 +15,7 @@ import type { ChatMessage } from '@/types/game';
 
 import { llmApiClient } from '@/infrastructure/api';
 import logger from '@/lib/logger';
+import { NO_MORE_PICTURES, pictureTrouble } from '@/services/picture-request';
 import { generateSceneImage } from '@/services/scene-image-generator';
 import { parseBoundedInteger } from '@/utils/bounded-integer';
 import { handleAsyncError } from '@/utils/error-handler';
@@ -68,12 +69,12 @@ export const useImageGeneration = ({
       if (sessionId && getImageGenerationCap(sessionId) >= IMAGE_MAX) {
         setGenErrorByMessage((prev) => ({
           ...prev,
-          [messageId]: 'This session has used all of its scene images.',
+          [messageId]: NO_MORE_PICTURES.session,
         }));
         return;
       }
       try {
-        setGenErrorByMessage((prev) => ({ ...prev, [messageId]: '' }));
+        setGenErrorByMessage(({ [messageId]: _last, ...others }) => others);
         setGeneratingFor((prev) => new Set(prev).add(messageId));
 
         // #1371: a scene image must have a saved message row to attach to.
@@ -153,7 +154,8 @@ export const useImageGeneration = ({
           });
           setGenErrorByMessage((prev) => ({
             ...prev,
-            [messageId]: 'Failed to save generated image',
+            [messageId]:
+              'The picture came, but it could not be saved. It counts as one of your pictures today.',
           }));
           return;
         }
@@ -175,10 +177,11 @@ export const useImageGeneration = ({
           model: res.model,
         });
       } catch (e: unknown) {
-        const msg = e instanceof Error ? e.message : 'Failed to generate image';
-        setGenErrorByMessage((prev) => ({ ...prev, [messageId]: msg }));
+        const trouble = pictureTrouble(e);
+        setGenErrorByMessage((prev) => ({ ...prev, [messageId]: trouble.text }));
         handleAsyncError(e, {
-          userMessage: 'Failed to generate scene image',
+          userMessage: trouble.text,
+          showToast: false,
           context: { location: 'useImageGeneration', messageId },
         });
       } finally {

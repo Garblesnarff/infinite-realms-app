@@ -64,6 +64,7 @@ import type { AbilityScores, Character } from '@/types/character';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/hooks/use-toast';
+import { ApiClientError } from '@/infrastructure/api/rest-client';
 import { characterBackgroundGenerator } from '@/services/character-background-generator';
 import { characterSpellService } from '@/services/characterSpellApi';
 import { userDataApi } from '@/services/user-data-api';
@@ -354,7 +355,7 @@ describe('useCharacterSave', () => {
   it('should handle background image generation failure', async () => {
     const character = makeCharacter({ id: undefined, name: 'New Hero' });
     (characterBackgroundGenerator.generateCharacterBackground as any).mockRejectedValue(
-      new Error('Generation failed'),
+      Object.assign(new ApiClientError('API 502: No image data', 502, true), { counted: false }),
     );
 
     await save(character);
@@ -362,10 +363,20 @@ describe('useCharacterSave', () => {
     await waitFor(() => {
       expect(mockToast).toHaveBeenCalledWith(
         expect.objectContaining({
-          title: 'Background Image Generation Failed',
+          title: 'Your hero is saved, without a card picture',
+          description: 'No picture this time. Nothing was counted.',
         }),
       );
     });
+    // #2373: no stand-in is asked for, and none is saved as the hero's picture.
+    expect(characterBackgroundGenerator.generateCharacterBackground).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ fallbackToDefault: false }),
+    );
+    expect(userDataApi.updateCharacter).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ background_image: expect.anything() }),
+    );
   });
 
   it('should use existing image as reference for background generation', async () => {

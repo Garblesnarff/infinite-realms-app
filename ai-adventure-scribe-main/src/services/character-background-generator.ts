@@ -9,13 +9,13 @@
  */
 
 import { openRouterService } from './openrouter-service';
+import { requestPicture } from './picture-request';
 
 import type { Character } from '@/types/character';
 
 import logger from '@/lib/logger';
 
 interface ImageGenerationOptions {
-  retryAttempts?: number;
   fallbackToDefault?: boolean;
   referenceImageUrl?: string;
   useSimplifiedPrompt?: boolean;
@@ -25,7 +25,6 @@ interface ImageGenerationOptions {
  * Service class for generating character card backgrounds
  */
 export class CharacterBackgroundGenerator {
-  private maxRetries = 2;
   private defaultFallbackImage = '/card-placeholder.svg';
 
   /**
@@ -38,11 +37,7 @@ export class CharacterBackgroundGenerator {
     character: Character,
     options: ImageGenerationOptions = {},
   ): Promise<string> {
-    const {
-      retryAttempts = this.maxRetries,
-      fallbackToDefault = true,
-      referenceImageUrl,
-    } = options;
+    const { fallbackToDefault = true, referenceImageUrl } = options;
 
     try {
       logger.info(
@@ -68,7 +63,13 @@ export class CharacterBackgroundGenerator {
         }
       }
 
-      const base64Image = await this.generateWithRetry(prompt, retryAttempts, referenceImageBase64);
+      const base64Image = await requestPicture(() =>
+        openRouterService.generateImage({
+          prompt,
+          model: 'google/gemini-2.5-flash-image',
+          ...(referenceImageBase64 ? { referenceImage: referenceImageBase64 } : {}),
+        }),
+      );
       const imageUrl = await openRouterService.uploadImage(base64Image);
 
       logger.info('Successfully generated character card background');
@@ -152,44 +153,6 @@ export class CharacterBackgroundGenerator {
     );
 
     return promptParts.join('\n\n');
-  }
-
-  /**
-   * Generate image with retry logic
-   */
-  private async generateWithRetry(
-    prompt: string,
-    maxAttempts: number,
-    referenceImage?: string,
-  ): Promise<string> {
-    let lastError: Error | null = null;
-    const chosenModel = 'google/gemini-2.5-flash-image';
-
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      try {
-        logger.info(`Card background generation attempt ${attempt}/${maxAttempts}`);
-
-        // Use vision-capable model first; include reference image when available
-        const base64Image = await openRouterService.generateImage({
-          prompt,
-          model: chosenModel,
-          ...(referenceImage ? { referenceImage } : {}),
-        });
-
-        return base64Image;
-      } catch (error) {
-        lastError = error instanceof Error ? error : new Error('Unknown error');
-        logger.warn(`Attempt ${attempt} failed:`, lastError.message);
-
-        if (attempt < maxAttempts) {
-          /* DEPRECATED: Removed fallback to gpt-image-1-mini (using OpenRouter only) */
-          const waitTime = Math.pow(2, attempt - 1) * 1000;
-          await new Promise((resolve) => setTimeout(resolve, waitTime));
-        }
-      }
-    }
-
-    throw lastError || new Error('All generation attempts failed');
   }
 
   /**

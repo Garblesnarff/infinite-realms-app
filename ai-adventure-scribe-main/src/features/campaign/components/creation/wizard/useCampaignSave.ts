@@ -6,6 +6,7 @@ import type { CampaignPayload } from '@/services/user-data-payload-helpers';
 import { useToast } from '@/hooks/use-toast';
 import logger from '@/lib/logger';
 import { campaignImageGenerator } from '@/services/campaign-image-generator';
+import { pictureTrouble } from '@/services/picture-request';
 import { userDataApi } from '@/services/user-data-api';
 
 interface CampaignSaveData {
@@ -91,6 +92,8 @@ export const useCampaignSave = () => {
             entityId: campaignId,
             label: 'background',
           },
+          // #2373: a stand-in is not a picture: it was saved and announced as one.
+          fallbackToDefault: false,
         },
       );
 
@@ -117,10 +120,8 @@ export const useCampaignSave = () => {
 
       // Show user-friendly error notification
       toast({
-        title: 'Image Generation Failed',
-        description:
-          "We couldn't generate a background image for your campaign, but your campaign was created successfully. You can add an image later.",
-        variant: 'destructive',
+        title: 'Your campaign is saved, without a picture',
+        description: pictureTrouble(error).text,
       });
 
       // Don't throw error - campaign creation should still succeed even if image generation fails

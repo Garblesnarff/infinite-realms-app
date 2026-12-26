@@ -31,6 +31,7 @@ import {
 import { useStoryMap } from '../../story-map/useStoryMap';
 import { cn } from '@/lib/utils';
 import { isEngineResultCard } from '@/services/combat/engine-result-card';
+import { canRetryAfter } from '@/services/picture-request';
 import { combatEngineBlocksFromContext, engineBlockDividerKey } from '@/utils/combat-engine-blocks';
 import { resolveNarrationSegments } from '@/utils/narration-segments';
 
@@ -515,20 +516,22 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
 
           {isLastInGroup && (!imageUrl || brokenImageUrl === imageUrl) && (
             <div aria-live="polite">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="ir-hit-slop px-3 text-xs text-white/70 hover:text-white [body.ir-table-look_&]:!text-[#2a1a0c]"
-                onClick={onGenerateImage}
-                disabled={isGeneratingImage}
-              >
-                {isGeneratingImage
-                  ? 'Illustrating…'
-                  : imageError
-                    ? 'Couldn’t illustrate · Retry'
-                    : 'Illustrate this scene'}
-              </Button>
+              {(!imageError || canRetryAfter(imageError) || isGeneratingImage) && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="ir-hit-slop px-3 text-xs text-white/70 hover:text-white [body.ir-table-look_&]:!text-[#2a1a0c]"
+                  onClick={onGenerateImage}
+                  disabled={isGeneratingImage}
+                >
+                  {isGeneratingImage
+                    ? 'Illustrating…'
+                    : imageError
+                      ? 'Couldn’t illustrate · Retry'
+                      : 'Illustrate this scene'}
+                </Button>
+              )}
               {imageError && !isGeneratingImage && (
                 <p className="px-3 pt-1 text-xs text-white/60 [body.ir-table-look_&]:!text-[#2a1a0c]">
                   {imageError}

@@ -48,8 +48,16 @@ export type QuotaConfig = {
 
 export { QuotaUnavailableError } from '../lib/quota-errors.js';
 
-/** #46: how many failed turns, and how many failed pictures, a player gets back each day. */
+/** #46: how many failed turns a player gets back each day. */
 export const OUTAGE_REFUNDS_PER_DAY = 5;
+/**
+ * #2373: a picture that did not come is never counted, so its cost needs another limit: after this
+ * many failed calls in a day no more are made for this player. One press makes at most two calls,
+ * so this is five presses that fail. A refusal without a picture costs less than one cent; a paid
+ * picture that we could not read costs up to 12 cents ($60 for a million image tokens, 2,048 a
+ * call). So one player can cost at most about $1.40 a day with nothing to show for it.
+ */
+export const FAILED_PICTURES_PER_DAY = 10;
 /** `ai_usage.provider` of those refund rows. */
 const OUTAGE_REFUND_MARK = 'outage-refund';
 
@@ -350,6 +358,8 @@ export class AIUsageService {
     usageId: number | null;
     /** Period key the consume was written under. Callers carry it to the refund/record calls so a month rollover cannot split the reservation (#1804). */
     periodStart: string;
+    /** #2373: refused because `FAILED_PICTURES_PER_DAY` pictures did not come today. */
+    failuresReached?: true;
   }> {
     const { userId, orgId, plan, type } = opts;
     const units = Math.max(1, Math.floor(opts.units ?? 1));
@@ -375,6 +385,17 @@ export class AIUsageService {
 
       const outcome = await sql.begin(async (tx) => {
         await tx`SELECT pg_advisory_xact_lock(hashtext(${lockScope}))`;
+
+        if (type === 'image') {
+          const [{ failed }] = await tx`
+            SELECT COUNT(*) AS failed FROM ai_usage
+            WHERE user_id = ${userId} AND period_start = ${pkey}
+              AND type = 'image' AND provider = ${OUTAGE_REFUND_MARK}
+          `;
+          if (Number(failed) >= FAILED_PICTURES_PER_DAY) {
+            return { allowed: false, remaining: 0, usageId: null, failuresReached: true as const };
+          }
+        }
 
         // Voice is a monthly bucket (#58): the SUM counts every voice row from
         // this calendar month, including daily-shaped rows written before the
@@ -506,9 +527,9 @@ export class AIUsageService {
    * `OUTAGE_REFUNDS_PER_DAY` times for each player and day: such a call can cost us
    * model tokens, and a caller can make it fail on purpose. The refund row's
    * `provider` marks it, so key-limit refunds (`refundQuota`) are not counted and
-   * have no limit. Pictures have their own five: a picture that fails must not cost the
-   * player the refund of a message. The count and the insert run under the lock that
-   * checkQuotaAndConsume takes, so parallel requests cannot pass the limit.
+   * have no limit. A picture is always given back (#2373), and does not cost the player the
+   * refund of a message; `checkQuotaAndConsume` limits the calls. The count and the insert run
+   * under the lock that checkQuotaAndConsume takes, so parallel requests cannot pass the limit.
    * Returns false when the limit is reached and the unit stays spent.
    */
   static async refundOutage(opts: {
@@ -525,12 +546,12 @@ export class AIUsageService {
       const rows = await tx`
         INSERT INTO ai_usage (user_id, plan, type, units, period_start, provider)
         SELECT ${userId}, ${plan}, ${type}, -1, ${periodStart}, ${OUTAGE_REFUND_MARK}
-        WHERE (
+        WHERE ${type === 'image'} OR (
           SELECT COUNT(*) FROM ai_usage
           WHERE user_id = ${userId}
             AND period_start = ${periodStart}
             AND provider = ${OUTAGE_REFUND_MARK}
-            AND (type = 'image') = ${type === 'image'}
+            AND type <> 'image'
         ) < ${OUTAGE_REFUNDS_PER_DAY}
         RETURNING id
       `;
