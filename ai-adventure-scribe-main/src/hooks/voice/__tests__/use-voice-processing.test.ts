@@ -63,6 +63,8 @@ describe('useVoiceProcessing', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // jsdom has none, and a run releases the addresses of its clips (#1941).
+    URL.revokeObjectURL = vi.fn();
     clearVoiceSegmentAudioCache();
     resetVoiceCastForTests();
     // Ensure default state for each test
