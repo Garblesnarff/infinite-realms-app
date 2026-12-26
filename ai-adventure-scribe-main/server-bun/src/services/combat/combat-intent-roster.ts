@@ -181,11 +181,7 @@ function actorsFromFacts(facts: unknown[]): CombatIntentActor[] {
  * #2373: `fallen` marks a kind of creature of which one has died. Another one can come, so it may be
  * fought, but nothing says that it stands here.
  */
-export type RosterActor = NamedActor & {
-  fallen?: true;
-  /** #2383: only the DM named this creature, in a fight that the player declined. */
-  declined?: true;
-};
+export type RosterActor = NamedActor & { fallen?: true };
 
 export interface CombatIntentRoster {
   /** Creatures a declared attack may name. */
@@ -207,11 +203,11 @@ const nameOf = (asset: CampaignAsset): string => asset.entityName ?? '';
 /** #2383: the creatures of the fights that the player said "no" to in this session. */
 async function loadDeclinedNames(sessionId: string): Promise<string[]> {
   try {
-    const [{ declinedActorNames }, { readDeclinedCombatEntryActorKeys }] = await Promise.all([
+    const [{ declinedActorNames }, { readEverDeclinedActorKeys }] = await Promise.all([
       import('./combat-entry-gate.js'),
       import('./pending-combat-entry.js'),
     ]);
-    const keys = await readDeclinedCombatEntryActorKeys(sessionId);
+    const keys = await readEverDeclinedActorKeys(sessionId);
     return [...new Set(keys.flatMap(declinedActorNames))].filter(
       (name) => !isUnresolvedNpcName(name),
     );
@@ -356,12 +352,8 @@ export async function loadCombatIntentRoster(
 
     // #2383: the player has met a creature of a declined fight, and can start that fight by name.
     for (const name of declinedNames) {
-      const known = actors.get(normalizeName(name));
-      if (!known) {
-        addActor(actors, { name: titleizeCanonicalName(name), source: 'ledger', declined: true });
-      } else if (known.source === 'campaign') {
-        actors.set(normalizeName(name), { ...known, source: 'ledger' });
-      }
+      if (actors.has(normalizeName(name))) continue;
+      addActor(actors, { name: titleizeCanonicalName(name), source: 'ledger', declined: true });
     }
 
     // #1086 (g): a person the ledger records as dead is not a target, whichever source named

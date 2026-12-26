@@ -484,7 +484,7 @@ function deadFoeNamed(playerInput: string, roster: CombatIntentRoster): string |
     name,
     source: 'ledger',
   }));
-  const attack = detectNamedAttack(playerInput, deadActors, { antecedent: null });
+  const attack = detectNamedAttack(playerInput, deadActors, { antecedentOf: () => null });
   return attack?.actorName ?? null;
 }
 
@@ -501,7 +501,7 @@ function fallenKindNamed(
     (actor) => actor.fallen && kindInNarration(narration, actor.name) !== 'body',
   );
   return kinds.length > 0
-    ? detectNamedAttack(playerInput, kinds, { antecedent: null, narration })
+    ? detectNamedAttack(playerInput, kinds, { antecedentOf: () => null })
     : null;
 }
 
@@ -552,8 +552,7 @@ export function createDeclaredAttackRoutes({
         (actor) => !actor.fallen || kindInNarration(narration, actor.name) === 'standing',
       );
       let declaredAttack = detectNamedAttack(body.playerInput, actors, {
-        antecedent: attackAntecedent(actors, body.recentNarration),
-        narration,
+        antecedentOf: (list) => attackAntecedent(list, body.recentNarration),
       });
       let targetChoice: { spellName: string; candidates: string[] } | undefined;
       if (!declaredAttack) {

@@ -11,19 +11,26 @@ import { logger } from '../../lib/logger.js';
 const PLAIN_NAME = /^[\p{L}\d][\p{L}\d' -]{0,59}$/u;
 
 /**
- * The words that start the declined fight: "the Goblin", "Dutch Pellam". The adventure's own name
- * comes first; the DM's name is used for a creature that only the DM knows (#2383). Null when the
- * detector would not take the sentence.
+ * The words that start the declined fight: "the Goblin", "Dutch Pellam". A person of the adventure
+ * at the end of the DM's words ("Gilded Dutch Pellam") is that person. The DM's own name is used for
+ * a creature that only the DM knows (#2383). Null when the detector would not take the sentence.
  */
 export function declinedTarget(name: string, actors: readonly RosterActor[]): string | null {
-  const known = actors.filter((actor) => !actor.declined);
-  const target = [known, actors.filter((actor) => PLAIN_NAME.test(actor.name))]
-    .map((list) => detectNamedAttack(`I attack ${name}.`, list)?.actorName)
-    .find((rosterName) => rosterName !== undefined);
-  const actor = actors.find((candidate) => candidate.name === target);
-  if (!target || !actor) return null;
-  const isPerson = !actor.kind && nameTakesNoArticle(target, actor.monsterId);
-  return isPerson || /^the\s/i.test(target) ? target : `the ${target}`;
+  const own = name.trim().toLowerCase();
+  const isPerson = (actor: RosterActor): boolean =>
+    !actor.kind && nameTakesNoArticle(actor.name, actor.monsterId);
+  const actor =
+    actors.find((candidate) => !candidate.declined && candidate.name.toLowerCase() === own) ??
+    actors.find(
+      (candidate) =>
+        !candidate.declined &&
+        isPerson(candidate) &&
+        own.endsWith(` ${candidate.name.toLowerCase()}`),
+    ) ??
+    actors.find((candidate) => candidate.name.toLowerCase() === own);
+  if (!actor || (actor.declined && !PLAIN_NAME.test(actor.name))) return null;
+  const words = isPerson(actor) || /^the\s/i.test(actor.name) ? actor.name : `the ${actor.name}`;
+  return detectNamedAttack(`I attack ${words}`, actors) ? words : null;
 }
 
 /**

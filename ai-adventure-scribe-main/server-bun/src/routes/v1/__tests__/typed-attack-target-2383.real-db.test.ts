@@ -229,9 +229,16 @@ describeWithDb('a typed attack fights the creature that the player named (#2383)
     expect(await engineLines()).toEqual([line]);
 
     expect(await declares(`I attack ${words}`)).toBe(foe);
-    // The offer lifted the "no"; a second "no" and a typed attack work the same way.
-    await dmAnswers('I walk on.', foe);
+    // "Do something else" on that card: the DM answers the same words, and the "no" was lifted. The
+    // line still stands in the story, so it must still work, each time.
+    await dmAnswers(`I attack ${words}`, null);
     await saysNo();
     expect(await declares(attack)).toBe(foe);
+    await dmAnswers('I walk on.', foe);
+    await saysNo();
+    // One line for each "no".
+    expect(await engineLines()).toEqual([line, line, line]);
+    expect(await declares(`I attack ${words}`)).toBe(foe);
+    expect(await declares(`I attack ${words}`)).toBe(foe);
   });
 });

@@ -71,7 +71,7 @@ mock.module('../tactical-map-store.js', () => ({
 }));
 
 mock.module('../pending-combat-entry.js', () => ({
-  readDeclinedCombatEntryActorKeys: async () => declinedKeys,
+  readEverDeclinedActorKeys: async () => declinedKeys,
 }));
 
 let ledgerFacts: unknown[] = [
@@ -114,8 +114,7 @@ describe('loadCombatIntentActorRoster', () => {
           monsterId: 'srd:bandit',
           source: 'campaign',
         },
-        // The player has met it: the DM offered that fight.
-        { name: 'Glass Prowler', source: 'ledger', kind: true },
+        { name: 'Glass Prowler', source: 'campaign', kind: true },
         { name: 'Goblin', source: 'ledger', declined: true },
       ]);
     } finally {

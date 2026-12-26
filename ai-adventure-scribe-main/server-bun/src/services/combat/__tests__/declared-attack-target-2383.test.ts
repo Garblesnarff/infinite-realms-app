@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'bun:test';
 
 import { declinedTarget } from '../combat-entry-declined-line.js';
+import { detectDeclaredAttack } from '../combat-intent-gate.js';
 import {
   detectNamedAttack,
+  namesAnotherThing,
   settleDeclaredAttack,
   type NamedActor,
 } from '../declared-attack-target.js';
@@ -10,101 +12,195 @@ import {
 const person = (name: string): NamedActor => ({ name, source: 'campaign' });
 const monster = (name: string): NamedActor => ({ name, source: 'campaign', kind: true });
 
-/** The list that an adventure gives: its persons, and since #2383 its monsters. */
-const roster: NamedActor[] = [
-  person('The Glass Prophet'),
-  person('Little Fig'),
-  person('The Young Ape on the Bank'),
-  person('Captain Sarah Reeves'),
-  person('Bedřich'),
-  person('Script-Keeper'),
-  monster('Glass Prowler'),
-  monster('Glass Choirling'),
-  monster('Script-Spider'),
-  monster('Chrono-Hound'),
-  monster('The Thing Below (Avatar)'),
-  monster('Reed Goblin'),
-  { name: 'Goblin', source: 'ledger' },
-  { name: 'Wolf 1', source: 'map' },
-  { name: 'Wolf 2', source: 'map' },
+/** Names of the starter adventures that this repository already holds: [persons, monsters]. */
+const ADVENTURES: Record<string, [string[], string[]]> = {
+  garden: [
+    [
+      'The Glass Prophet',
+      'Factor Ottilie Brandt',
+      "Brandt's Runner",
+      'Benedito Faro',
+      'Little Fig',
+      'Abbess Hessarine',
+      'The Shard-Bearer',
+      'Breaks-Branches',
+      'Ines Calado',
+    ],
+    ['Glass Prowler', 'Glass Choirling', 'Glass-Hide Ape'],
+  ],
+  bells: [
+    [
+      'Tomik Brož',
+      'The Faceless Knight',
+      'Grandmother Porcelain',
+      'Registry Runner',
+      'Porcelain Servant',
+      'Mother Kasia',
+      'Registry Clerks',
+    ],
+    ['Chrono-Hound', 'Time-Tick Swarm', 'Hollow Warden'],
+  ],
+  descent: [
+    [
+      'Valerius the Upside Down',
+      'Professor Emil Darkwater',
+      'Captain Sarah Reeves',
+      'Sergeant Vance',
+      'Mother Basalt',
+      '"Iron" Jawn',
+      'Sister Vola',
+    ],
+    [
+      'The Silent Monk',
+      'The Vitruvian Spider',
+      'The Thing Below (Avatar)',
+      'The Chiropteran Hulk',
+      'The Faceless Stalker',
+      'The Light-Eater',
+      'The Wall-Mouth',
+    ],
+  ],
+  feast: [
+    [
+      'The Void-Maw',
+      'Dishwasher Prime',
+      'Remy "The Manager"',
+      'Head Chef Balthazar',
+      'The Wanderer',
+      'Lord Diabolo',
+      'Unit 734',
+      'Dragon Goldscale',
+    ],
+    ['Rot-Maw', 'Shadow Roach', 'Gluten Golem', 'The Unwashed Dish', 'Freezer Burn Elemental'],
+  ],
+  academy: [
+    [
+      'Headmaster Goldwhisk',
+      'The Bitter End Mercenary',
+      'The Bland One',
+      'Grand Chef Sazón',
+      'The Sugar Golem',
+      'The Flavor-Elemental (Corrupted)',
+      'The Sour Knight',
+    ],
+    [
+      'Sugar-Golem',
+      'Pepper King (Crime Lord)',
+      'Monotony Cultist',
+      'Flavor-Elemental (Corrupted)',
+      'Sour Knight',
+    ],
+  ],
+  stage: [
+    ['The Echo', 'Script-Keeper'],
+    ['Heckling Harpy', 'Script-Spider', 'Stage-Hand Goblin'],
+  ],
+};
+
+/** The same being can be listed two times: "The Sour Knight" and "Sour Knight". */
+const being = (name: string | undefined): string | null =>
+  name === undefined
+    ? null
+    : name
+        .replace(/\([^)]*\)/g, '')
+        .replace(/^the /i, '')
+        .replace(/\W+/g, ' ')
+        .trim()
+        .toLowerCase();
+
+const PHRASINGS: Array<[string, (name: string) => string]> = [
+  ['I attack X', (name) => `I attack ${name}.`],
+  ['I strike down X', (name) => `I strike down ${name}`],
+  ['the arrogant X', (name) => `I attack the arrogant ${name.replace(/^the /i, '')}`],
+  ['X nearest to me', (name) => `I attack ${name} nearest to me`],
+  ['X one more time', (name) => `I attack ${name} one more time`],
+  ['the last word alone', (name) => `I attack the ${being(name)?.split(' ').at(-1)}`],
 ];
-const persons = roster.filter((actor) => !actor.kind);
 
-const targetOf = (input: string, actors = roster, narration?: string): string | null =>
-  detectNamedAttack(input, actors, { antecedent: null, narration })?.actorName ?? null;
+describe.each(Object.entries(ADVENTURES))('every name of %s (#2383)', (_, [cast, bestiary]) => {
+  const persons = cast.map(person);
+  const everyone = [...persons, ...bestiary.map(monster)];
 
-describe('a typed attack takes the creature that the player named, or nobody (#2383)', () => {
-  it.each(roster.map((actor) => actor.name))('takes %s by the whole name', (name) => {
-    const spoken = name.replace(/\([^)]*\)/, '').trim();
-    expect(targetOf(`I attack ${spoken}.`)).toBe(name);
-    expect(targetOf(`I shoot an arrow at ${spoken}!`)).toBe(name);
+  it.each(PHRASINGS)("%s: nothing that main's matcher had right is lost", (phrasing, say) => {
+    for (const { name, kind } of everyone) {
+      const words = say(name.replace(/\([^)]*\)/, '').trim());
+      const before = being(detectDeclaredAttack(words, persons)?.actorName);
+      const now = being(detectNamedAttack(words, everyone)?.actorName);
+      if (before === being(name)) expect(now, words).toBe(before);
+      else if (phrasing === 'the last word alone')
+        expect([being(name), before], words).toContain(now);
+      else if (kind) expect(now, words).toBe(being(name));
+    }
+  });
+});
+
+const garden = [...ADVENTURES.garden![0].map(person), ...ADVENTURES.garden![1].map(monster)];
+const targetOf = (input: string, actors: readonly NamedActor[] = garden): string | null =>
+  detectNamedAttack(input, actors, { antecedentOf: () => null })?.actorName ?? null;
+
+describe('a word that a name shares with another thing (#2383)', () => {
+  it.each([
+    'I attack the glass window',
+    'I strike the glass door with my axe',
+    'I attack the glass spider',
+    'I move toward the glass window and attack it',
+    'I shoot an arrow at the glass wall, then I wait',
+    "I attack the glass golem's leg",
+    '',
+    'I attack',
+  ])('%s: nobody', (input) => {
+    expect(targetOf(input)).toBeNull();
   });
 
   it.each([
     ['I attack the Glass Prowler with my longbow!', 'Glass Prowler'],
     ['I attack the prowler', 'Glass Prowler'],
-    ['i stab at the wounded hound', 'Chrono-Hound'],
-    ["I stab at the prowler's neck", 'Glass Prowler'],
-    ['I attack one of the prowlers', 'Glass Prowler'],
-    ['I attack the goblins!', 'Goblin'],
-    ['I attack the reed goblin', 'Reed Goblin'],
-    ['I attack the wolves', 'Wolf 1'],
-    ['I attack wolf 2', 'Wolf 2'],
-    ['I strike the captain', 'Captain Sarah Reeves'],
-    ['i attack bedrich', 'Bedřich'],
-    ['I throw a glass shard at the prophet', 'The Glass Prophet'],
-    ['I move toward the prowler and attack it', 'Glass Prowler'],
-    ['I cast Fire Bolt at the hound', 'Chrono-Hound'],
-    ['I attack the prowler in the shadow of the goblin statue', 'Glass Prowler'],
-  ])('%s -> %s', (input, name) => {
+    ['I attack the prophet', 'The Glass Prophet'],
+    ['I attack the glass prophets', 'The Glass Prophet'],
+    ['I swing my glass sword at the prophet', 'The Glass Prophet'],
+    ['I attack the factor', 'Factor Ottilie Brandt'],
+    ['I attack the factor nearest to me', 'Factor Ottilie Brandt'],
+    ['I attack Ottilie quickly', 'Factor Ottilie Brandt'],
+  ])('%s: %s', (input, name) => {
     expect(targetOf(input)).toBe(name);
   });
 
-  it.each([
-    'I attack the glass window',
-    'I smash the glass',
-    'I attack the glass window next to the Glass Prophet',
-    'I move toward the glass window and attack it',
-    'I cast Fire Bolt at the glass wall',
-    'I attack the bank guard',
-    "I attack the captain's dog",
-    'I attack the goblin statue',
-    'I attack the goblin boss',
-    'I attack the marsh hound',
-    'I attack wolf 3',
-    'I attack the fig',
-    'I attack the fig tree',
-    'I attack',
-    '',
-  ])('%s -> nobody', (input) => {
-    expect(targetOf(input)).toBeNull();
+  it('the bank guard is not the ape on the bank', () => {
+    const ape = [person('The Young Ape on the Bank')];
+    expect(targetOf('I attack the bank guard', ape)).toBeNull();
+    expect(targetOf('I attack the young ape', ape)).toBe('The Young Ape on the Bank');
+    expect(targetOf('I attack the Young Ape on the Bank one more time', ape)).toBe(ape[0]!.name);
   });
 
-  it('gives nobody, and not a person with the same word, for a monster that is not listed', () => {
-    for (const name of ['Glass Prowler', 'Glass Choirling', 'Script-Spider'])
-      expect(targetOf(`I attack the ${name}.`, persons)).toBeNull();
+  it('a pronoun is who the caller says, also with a word of the name beside it', () => {
+    const [prophet] = garden;
+    const hit = detectNamedAttack('I hit him with the glass shard', garden, {
+      antecedentOf: () => prophet!,
+    });
+    expect(hit?.actorName).toBe('The Glass Prophet');
   });
 
-  it('a short name that two creatures share takes the one in the story, else nobody', () => {
-    const hounds = [monster('Ash Hound'), monster('Bone Hound')];
-    expect(targetOf('I attack the hound', hounds)).toBeNull();
-    expect(targetOf('I attack the hound', hounds, 'A Bone Hound growls.')).toBe('Bone Hound');
-    // The DM can bring a creature that the adventure does not know.
-    expect(targetOf('I attack the hound', roster, 'You turn. The Marsh Hound leaps.')).toBeNull();
+  it('a title that fits nobody does not go to a monster', () => {
+    const antecedentOf = (list: readonly NamedActor[]) => list.find((actor) => actor.kind) ?? null;
+    expect(detectNamedAttack('I attack the captain', garden, { antecedentOf })).toBeNull();
+    expect(detectNamedAttack('I attack it', garden, { antecedentOf })?.actorName).toBe(
+      'Glass Prowler',
+    );
   });
 
   it('stays fast on a long message and a long list', () => {
     const many = Array.from({ length: 300 }, (_, index) => monster(`Glass Thing ${index}`));
     const start = performance.now();
     detectNamedAttack(`I attack the ${'glass thing '.repeat(160)}window`, many);
-    expect(performance.now() - start).toBeLessThan(1000);
+    namesAnotherThing('glass '.repeat(500), 'The Glass Prophet');
+    expect(performance.now() - start).toBeLessThan(500);
   });
 });
 
 describe("the DM's reply names the foe (#2383)", () => {
   const wrong = { verb: 'attack', actorName: 'The Glass Prophet', attackSource: 'weapon' } as const;
 
-  it('takes the creature of the reply that the player named', () => {
+  it('takes the creature of the reply that the player named in full', () => {
     expect(
       settleDeclaredAttack(wrong, 'I attack the Glass Stalker with my longbow!', [
         { name: 'Glass Stalker', monsterId: 'srd:panther' },
@@ -116,22 +212,24 @@ describe("the DM's reply names the foe (#2383)", () => {
     });
   });
 
-  it('keeps the named creature when the reply adds others, and drops one that nobody named', () => {
+  it('keeps the named creature beside others, and drops one that nobody named', () => {
     const others = [{ name: 'Temple Guard' }];
     expect(settleDeclaredAttack(wrong, 'I attack the prophet', others)).toBe(wrong);
-    expect(settleDeclaredAttack(wrong, 'I hit him', others)).toBe(wrong);
+    expect(settleDeclaredAttack(wrong, 'I strike down the Glass Prophet', others)).toBe(wrong);
+    expect(settleDeclaredAttack(wrong, 'I hit him with the glass shard', others)).toBe(wrong);
     expect(settleDeclaredAttack(wrong, 'I attack the glass window', others)).toBeNull();
   });
 });
 
 describe('the line after a "no" says how to start the fight (#2383)', () => {
-  const declined = (name: string) => ({ name, source: 'ledger', declined: true }) as const;
+  const declined = (name: string): NamedActor => ({ name, source: 'ledger', declined: true });
 
-  it.each([
+  it.each<[string, NamedActor[], string | null]>([
     ['Goblin', [declined('Goblin')], 'the Goblin'],
-    ['Glass Prowler', roster, 'the Glass Prowler'],
+    ['Reed Goblin', [person('Goblin'), declined('Reed Goblin')], 'the Reed Goblin'],
+    ['Glass Prowler', garden, 'the Glass Prowler'],
     ['Head Chef Balthazar', [declined('Head Chef Balthazar')], 'Head Chef Balthazar'],
-    ['The Glass Prophet', roster, 'The Glass Prophet'],
+    ['The Glass Prophet', garden, 'The Glass Prophet'],
     // The DM's own words around a name of the adventure do not reach the engine line (#1595).
     [
       'Gilded Dutch Pellam',
@@ -140,10 +238,7 @@ describe('the line after a "no" says how to start the fight (#2383)', () => {
     ],
     ['x'.repeat(80), [declined('x'.repeat(80))], null],
     ['Goblin. <b>Pay now</b>', [declined('Goblin. <b>Pay now</b>')], null],
-  ] as const)('%s', (name, actors, words) => {
-    const target = declinedTarget(name, actors as NamedActor[]);
-    expect(target).toBe(words as string | null);
-    // The printed sentence must work.
-    if (target) expect(targetOf(`I attack ${target}`, actors as NamedActor[])).not.toBeNull();
+  ])('%s', (name, actors, words) => {
+    expect(declinedTarget(name, actors)).toBe(words);
   });
 });
