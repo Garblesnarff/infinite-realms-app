@@ -61,6 +61,7 @@ export function VoiceProvider({ children, sessionId }: VoiceProviderProps) {
     text: string;
     narrationSegments?: NarrationSegment[];
   } | null>(null);
+  const seenErrorRef = React.useRef<string | undefined>(undefined);
   const consentResumeRef = React.useRef<(() => void) | null>(null);
   // Paid plans stay on Premium. Any other known plan, including one still loading, uses Kokoro.
   const auth = useOptionalAuth();
@@ -128,6 +129,8 @@ export function VoiceProvider({ children, sessionId }: VoiceProviderProps) {
 
       setAnnouncement('');
       setStandardFallbackMessageId(null);
+      // The same words on a new message are a new error (#1941).
+      seenErrorRef.current = undefined;
       if (
         isStandardVoiceActive() &&
         !canUseLocalPremiumFallback() &&
@@ -191,7 +194,6 @@ export function VoiceProvider({ children, sessionId }: VoiceProviderProps) {
 
   // The hook keeps one error for the whole player. A new error belongs to the message that was
   // current when it first appeared, so a failure from one message never shows on another.
-  const seenErrorRef = React.useRef<string | undefined>(undefined);
   const [errorOwnerId, setErrorOwnerId] = useState<string | null>(null);
   const isNewError = !!playbackError && playbackError !== seenErrorRef.current;
   const errorOwner = isNewError ? currentPlayingId : errorOwnerId;

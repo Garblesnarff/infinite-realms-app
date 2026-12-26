@@ -9,10 +9,7 @@
 import { type VoiceSegment, hashCharacterName } from '../voice-routing';
 import { readNarrationSpeed } from './narration-speed';
 import { isPremiumVoiceFallbackActive } from './voice-mode-store';
-import {
-  STANDARD_FALLBACK_PREPARE_TIMEOUT_MS,
-  VOICE_PREPARE_TIMEOUT_MESSAGE,
-} from './voice-prepare';
+import { VOICE_PREPARE_TIMEOUT_MESSAGE, VOICE_START_TIMEOUT_MS } from './voice-prepare';
 
 export function hasSpeechSynthesis(): boolean {
   return (
@@ -47,11 +44,7 @@ export function speakSegment(
   onStart?: () => void,
 ): Promise<void> {
   if (signal?.aborted) return Promise.resolve();
-  if (!hasSpeechSynthesis()) {
-    return segment.premiumFallback
-      ? Promise.reject(new Error('Browser voice is unavailable'))
-      : Promise.resolve();
-  }
+  if (!hasSpeechSynthesis()) return Promise.reject(new Error('Browser voice is unavailable'));
 
   return new Promise<void>((resolve, reject) => {
     const utterance = new SpeechSynthesisUtterance(segment.text);
@@ -63,7 +56,6 @@ export function speakSegment(
     }
     if (voice) utterance.voice = voice;
 
-    let startTimer: ReturnType<typeof setTimeout> | undefined;
     const cleanup = (): void => {
       clearTimeout(startTimer);
       signal?.removeEventListener('abort', onAbort);
@@ -91,13 +83,13 @@ export function speakSegment(
       else reject(new Error(`Browser voice could not play: ${event.error}`));
     };
     signal?.addEventListener('abort', onAbort, { once: true });
-    if (segment.premiumFallback) {
-      startTimer = setTimeout(() => {
-        cleanup();
-        window.speechSynthesis.cancel();
-        reject(new Error(VOICE_PREPARE_TIMEOUT_MESSAGE));
-      }, STANDARD_FALLBACK_PREPARE_TIMEOUT_MS);
-    }
+    const startTimer = setTimeout(() => {
+      cleanup();
+      window.speechSynthesis.cancel();
+      reject(new Error(VOICE_PREPARE_TIMEOUT_MESSAGE));
+    }, VOICE_START_TIMEOUT_MS);
+    // cancel() keeps a pause, and a paused browser voice takes a new line without a sound (#1941).
+    if (window.speechSynthesis.paused) window.speechSynthesis.resume();
     window.speechSynthesis.speak(utterance);
   });
 }

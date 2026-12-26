@@ -13,21 +13,27 @@ import type { ProgressiveVoiceState } from '../use-progressive-voice';
 import type { VoiceProviderId } from '@/services/voice/voice-provider';
 import type { VoiceSegment, AISegment } from '@/services/voice-routing';
 
-import { Issue1784ApiError } from '@/services/issue-1784-api';
 import { campaignIdFromGamePath, rememberVoiceCast } from '@/services/voice/npc-voice-cast-list';
+import { isNpcNarrationMuted } from '@/services/voice/npc-voice-mute';
 import { speakSegment } from '@/services/voice/speech-synthesis-voice';
 import {
+  getVoiceModeStatus,
   isPremiumVoiceFallbackActive,
   isStandardVoiceActive,
 } from '@/services/voice/voice-mode-store';
 import {
+  MINUTES_USED_CONSENT_NOTICE_DESCRIPTION,
+  NOTHING_TO_READ_MESSAGE,
+  PART_NOT_READ_MESSAGE,
   STANDARD_FALLBACK_NOTICE_DESCRIPTION,
   STANDARD_FALLBACK_NOTICE_TITLE,
   standardFallbackNotice,
   STANDARD_VOICE_CONSENT_MESSAGE,
   STANDARD_VOICE_CONSENT_NOTICE_DESCRIPTION,
+  VOICE_CAST_TIMEOUT_MS,
   VOICE_PREPARE_TIMEOUT_MESSAGE,
   VOICE_PREPARE_TIMEOUT_MS,
+  VOICES_MUTED_MESSAGE,
 } from '@/services/voice/voice-prepare';
 import { VoiceDirector } from '@/services/voice-director';
 
@@ -86,6 +92,14 @@ function segmentCacheKey(segment: VoiceSegment, provider: VoiceProviderId): stri
   return `${provider}:${segment.voiceId ?? ''}:${hashSegmentText(segment.text)}`;
 }
 
+/**
+ * An address for one more playing of the same clip. Playback releases the address of each clip that
+ * it ends, so a clip that plays again needs its own (#1941).
+ */
+function playAgainUrl({ audioBlob, audioUrl }: VoiceSegment): string | undefined {
+  return audioBlob ? URL.createObjectURL(audioBlob) : audioUrl;
+}
+
 async function generateWithCache(
   segment: VoiceSegment,
   signal?: AbortSignal,
@@ -102,7 +116,7 @@ async function generateWithCache(
     rememberSegment(key, cached.segment);
     return {
       ...segment,
-      audioUrl: cached.segment.audioUrl,
+      audioUrl: playAgainUrl(cached.segment),
       audioBlob: cached.segment.audioBlob,
       provider: cached.segment.provider,
       premiumFallback: segment.premiumFallback || isPremiumVoiceFallbackActive(),
@@ -171,6 +185,15 @@ function prepareSegment(
       parentSignal?.removeEventListener('abort', abortFromParent);
     },
   );
+}
+
+/** The server says who speaks each line. No answer in time ends the Listen (#1941). */
+function castInTime<T>(cast: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const timedOut = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new VoicePrepareTimeoutError()), VOICE_CAST_TIMEOUT_MS);
+  });
+  return Promise.race([cast, timedOut]).finally(() => clearTimeout(timer));
 }
 
 // Set once per page load: the player hears the Standard voice and is told once, not per clip.
@@ -270,6 +293,10 @@ export const useVoiceProcessing = ({
       const readyFlags = segments.map(() => false);
       let failedGenerations = 0;
       let timedOutGenerations = 0;
+      // One dead voice costs one wait: after the first time limit, a line that is not on its way
+      // from the premium voice is not waited for (#1941).
+      let gaveUp = false;
+      const askedPremium = segments.map(() => false);
       let consentBlocked = 0;
       const timings = segments.map(() => ({ requestMs: 0, readyMs: 0 }));
       const slots = segments.map(() => createDeferred<VoiceSegment>());
@@ -297,9 +324,15 @@ export const useVoiceProcessing = ({
             slots[i].resolve({ ...segments[i], error: 'aborted' });
             continue;
           }
+          if (gaveUp) {
+            readyFlags[i] = true;
+            slots[i].resolve({ ...segments[i], error: VOICE_PREPARE_TIMEOUT_MESSAGE });
+            continue;
+          }
           const requestStartedAt = performance.now();
           try {
             const premiumExpected = !isStandardVoiceActive();
+            askedPremium[i] = premiumExpected;
             const segment = segments[i];
             const key = JSON.stringify([
               segment.voiceId,
@@ -307,14 +340,13 @@ export const useVoiceProcessing = ({
               segment.voiceSettings,
               segment.text,
             ]);
-            let clip = clips.get(key);
-            if (!clip) {
-              clip = prepareSegment(segment, signal, sessionId);
-              clips.set(key, clip);
-            }
+            const shared = clips.get(key);
+            const clip = shared ?? prepareSegment(segment, signal, sessionId);
+            clips.set(key, clip);
             const prepared = await clip;
             const generated = {
               ...prepared,
+              audioUrl: shared ? playAgainUrl(prepared) : prepared.audioUrl,
               id: segment.id,
               character: segment.character,
               type: segment.type,
@@ -323,11 +355,19 @@ export const useVoiceProcessing = ({
             if (premiumExpected && generated.provider && generated.provider !== 'elevenlabs') {
               announceStandardFallbackOnce(
                 toast,
-                standardFallbackNotice(generated.premiumFailureCode),
+                standardFallbackNotice(
+                  generated.premiumFailureCode,
+                  getVoiceModeStatus().fallbackReason === 'quota',
+                ),
               );
             } else if (premiumExpected && generated.error === STANDARD_VOICE_CONSENT_MESSAGE) {
               if (request) request.standardFallback = true;
-              announceStandardFallbackOnce(toast, STANDARD_VOICE_CONSENT_NOTICE_DESCRIPTION);
+              announceStandardFallbackOnce(
+                toast,
+                getVoiceModeStatus().fallbackReason === 'quota'
+                  ? MINUTES_USED_CONSENT_NOTICE_DESCRIPTION
+                  : STANDARD_VOICE_CONSENT_NOTICE_DESCRIPTION,
+              );
             }
             timings[i] = {
               requestMs: performance.now() - requestStartedAt,
@@ -375,7 +415,10 @@ export const useVoiceProcessing = ({
             setStateForRun((prev) => ({ ...prev, isStalled: true }));
           }
 
-          const segmentWithAudio = await slots[i].promise;
+          const segmentWithAudio =
+            gaveUp && !readyFlags[i] && !askedPremium[i]
+              ? { ...segments[i], error: VOICE_PREPARE_TIMEOUT_MESSAGE }
+              : await slots[i].promise;
           if (signal?.aborted) break;
           const waitMs = performance.now() - waitStartedAt;
           if (stalled) {
@@ -395,7 +438,10 @@ export const useVoiceProcessing = ({
             );
             failedGenerations += 1;
             if (segmentWithAudio.error === STANDARD_VOICE_CONSENT_MESSAGE) consentBlocked += 1;
-            if (segmentWithAudio.error === VOICE_PREPARE_TIMEOUT_MESSAGE) timedOutGenerations += 1;
+            if (segmentWithAudio.error === VOICE_PREPARE_TIMEOUT_MESSAGE) {
+              timedOutGenerations += 1;
+              gaveUp = true;
+            }
             continue;
           }
 
@@ -412,6 +458,7 @@ export const useVoiceProcessing = ({
             await playAudioSegment(segmentWithAudio, actualIndex);
           } else if (segmentWithAudio.provider === 'speech-synthesis') {
             // Standard voice on a slow device: no blob, the browser speaks it.
+            if (gaveUp) throw new VoicePrepareTimeoutError();
             await speakSegment(segmentWithAudio, signal, () => {
               if (!signal?.aborted) {
                 setStateForRun((prev) => ({
@@ -426,6 +473,10 @@ export const useVoiceProcessing = ({
           previousEndedAt = performance.now();
         } catch (error) {
           failedGenerations += 1;
+          if (error instanceof Error && error.message === VOICE_PREPARE_TIMEOUT_MESSAGE) {
+            timedOutGenerations += 1;
+            gaveUp = true;
+          }
           logger.error(`❌ Error processing segment ${actualIndex + 1}:`, error);
           continue;
         }
@@ -448,6 +499,8 @@ export const useVoiceProcessing = ({
         let error = 'Voice unavailable for this message';
         if (timedOutGenerations === segments.length) error = VOICE_PREPARE_TIMEOUT_MESSAGE;
         setStateForRun((prev) => ({ ...prev, error }));
+      } else if (!signal?.aborted && failedGenerations > 0 && consentBlocked === 0) {
+        setStateForRun((prev) => ({ ...prev, error: PART_NOT_READ_MESSAGE }));
       }
 
       setStateForRun((prev) => ({
@@ -521,7 +574,7 @@ export const useVoiceProcessing = ({
         const castSegments =
           request?.cast ??
           (sessionId
-            ? await VoiceDirector.castAISegments(validatedSegments, sessionId)
+            ? await castInTime(VoiceDirector.castAISegments(validatedSegments, sessionId))
             : validatedSegments);
         if (controller.signal.aborted || abortController.current !== controller) return;
         if (request) request.cast = castSegments;
@@ -533,11 +586,15 @@ export const useVoiceProcessing = ({
         logger.info('🎵 Voice segments created:', voiceSegments.length);
 
         if (voiceSegments.length === 0) {
-          if (validatedSegments.length > 0 && castSegments.length === 0) {
-            setState((prev) => ({ ...prev, isProcessing: false }));
-            return;
-          }
-          throw new Error('No valid voice segments created');
+          const muted =
+            castSegments.length < validatedSegments.length ||
+            castSegments.some(({ npc_id }) => isNpcNarrationMuted(npc_id));
+          setState((prev) => ({
+            ...prev,
+            isProcessing: false,
+            error: muted ? VOICES_MUTED_MESSAGE : NOTHING_TO_READ_MESSAGE,
+          }));
+          return;
         }
 
         // Step 2: Update state with voice segments
@@ -563,19 +620,11 @@ export const useVoiceProcessing = ({
 
         // A failed cast has no server-side player/mute filtering. Keep Retry on the
         // line instead of speaking unchecked dialogue or toasting the raw API error.
-        if (error instanceof Issue1784ApiError && (error.status === 429 || error.status >= 500))
-          return;
-        toast({
-          title: 'Voice Error',
-          description: errorMessage,
-          variant: 'destructive',
-        });
       }
     },
     [
       state.isProcessing,
       state.isPlaying,
-      toast,
       initializeAudioContext,
       stopPlayback,
       processSegmentsProgressively,
@@ -593,7 +642,7 @@ export const useVoiceProcessing = ({
       // A run already in progress is aborted by speakAISegments, so a stale isProcessing value
       // must not drop a click on another message.
       if (!text?.trim()) {
-        setState((prev) => ({ ...prev, error: 'Voice unavailable for this message' }));
+        setState((prev) => ({ ...prev, error: NOTHING_TO_READ_MESSAGE }));
         return;
       }
 

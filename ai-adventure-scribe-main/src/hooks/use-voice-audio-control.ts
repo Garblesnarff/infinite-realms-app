@@ -16,6 +16,10 @@ import {
   clearNarrationHighlight,
   setNarrationHighlight,
 } from '@/services/voice/narration-highlight';
+import {
+  VOICE_PREPARE_TIMEOUT_MESSAGE,
+  VOICE_START_TIMEOUT_MS,
+} from '@/services/voice/voice-prepare';
 
 export interface AudioControlProps {
   onSegmentStart?: (index: number) => void;
@@ -83,6 +87,7 @@ export const useVoiceAudioControl = (props: AudioControlProps = {}) => {
             .play()
             .then(() => {
               if (currentAudio.current !== audio) return;
+              clearTimeout(startTimer);
               onSegmentStart?.(index);
               logger.info(`🎵 Successfully started playing segment ${index + 1}`);
             })
@@ -128,7 +133,17 @@ export const useVoiceAudioControl = (props: AudioControlProps = {}) => {
           resolve();
         };
 
+        // #1941: some phones neither load nor refuse a clip.
+        const startTimer = setTimeout(() => {
+          if (currentAudio.current !== audio) return;
+          clearNarrationHighlight();
+          cleanup();
+          audio.pause();
+          reject(new Error(VOICE_PREPARE_TIMEOUT_MESSAGE));
+        }, VOICE_START_TIMEOUT_MS);
+
         const cleanup = () => {
+          clearTimeout(startTimer);
           audio.removeEventListener('loadeddata', onLoadedData);
           audio.removeEventListener('ended', onEnded);
           audio.removeEventListener('error', onError);
