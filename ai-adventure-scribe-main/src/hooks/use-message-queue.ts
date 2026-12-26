@@ -1,6 +1,6 @@
 // SDK Imports
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useRef } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 
 // Project Imports
@@ -39,6 +39,13 @@ function isClientRefusal(error: unknown): boolean {
     status !== 429
   );
 }
+
+/**
+ * Words of the player that the server cannot tell apart from the same words sent again. A roll is
+ * not one of them: the server keeps one row for each `rollRequestId`.
+ */
+const isPlayersWords = (message: ChatMessage): boolean =>
+  message.sender === 'player' && !message.context?.rollRequestId;
 
 type QueueStatus = 'idle' | 'processing' | 'error' | 'retrying';
 
@@ -131,6 +138,8 @@ export const useMessageQueue = (sessionId: string | null) => {
   const clearFailedSend = useCallback((message: ChatMessage): void => {
     setFailedSends((prev) => prev.filter((failed) => failed !== message));
   }, []);
+  /** The player's words of the last failed save. Retry sends them again under the same id (#2356). */
+  const unsavedWords = useRef<{ sessionId: string; id: string; text: string } | null>(null);
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -209,6 +218,16 @@ export const useMessageQueue = (sessionId: string | null) => {
   const messageMutation = useMutation({
     onMutate: async (newMessage: ChatMessage) => {
       if (!sessionId) return;
+
+      if (isPlayersWords(newMessage)) {
+        const unsaved = unsavedWords.current;
+        if (unsaved?.sessionId === sessionId && unsaved.text === newMessage.text) {
+          // On the caller's own object: the story of the turn names this row by its id (#2234).
+          newMessage.id = unsaved.id;
+          setFailedSends((prev) => prev.filter((failed) => failed.id !== unsaved.id));
+        }
+        newMessage.id ??= uuidv4();
+      }
 
       // Cancel any outgoing refetches (so they don't overwrite our optimistic update)
       await queryClient.cancelQueries({ queryKey: ['messages', sessionId] });
@@ -319,6 +338,7 @@ export const useMessageQueue = (sessionId: string | null) => {
               );
           }
 
+          if (isPlayersWords(message)) unsavedWords.current = null;
           setQueueStatus('idle');
           return persistedMessage;
         } catch (error) {
@@ -333,7 +353,11 @@ export const useMessageQueue = (sessionId: string | null) => {
             // instead of retrying the same persistence request again from this queue. A request
             // the server refused (4xx) will be refused again, so it is not queued either. Anything
             // queued keeps the id it was tried with, so a later flush cannot duplicate the row.
-            if (!networkError && !refused) {
+            // The player's own words wait for Retry, not in this queue: with both they stood in the
+            // story twice (#2356).
+            if (isPlayersWords(message)) {
+              unsavedWords.current = { sessionId, id: messageId, text: message.text };
+            } else if (!networkError && !refused) {
               setMessageQueue((prev) => [...prev, { ...message, id: messageId, timestamp: now }]);
             }
             throw error;
@@ -388,7 +412,9 @@ export const useMessageQueue = (sessionId: string | null) => {
           ? 'Your turn is still in the composer so you can resend it.'
           : isClientRefusal(error)
             ? 'The server refused to save this message.'
-            : 'Message will be retried automatically',
+            : isPlayersWords(variables)
+              ? 'Your message was not saved. You can send it again.'
+              : 'Message will be retried automatically',
         variant: 'destructive',
       });
     },

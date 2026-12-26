@@ -36,7 +36,15 @@ const READS_A_MINUTE = Number(
   )?.[1],
 );
 
-const net = { legendAt: 0, reads: [] as number[], refused: 0, sessions: [] as unknown[] };
+const net = {
+  legendAt: 0,
+  reads: [] as number[],
+  refused: 0,
+  sessions: [] as unknown[],
+  /** How long the list of campaigns takes. */
+  campaignsMs: 0,
+  checkout: 'cs_1',
+};
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -74,8 +82,16 @@ const where = (): string | null => screen.getByTestId('where').textContent;
 beforeEach(() => {
   vi.useFakeTimers();
   sessionStorage.clear();
+  localStorage.clear();
   auth.value = { user: USER, userPlan: 'free' };
-  Object.assign(net, { legendAt: Date.now(), reads: [], refused: 0, sessions: [] });
+  Object.assign(net, {
+    legendAt: Date.now(),
+    reads: [],
+    refused: 0,
+    sessions: [],
+    campaignsMs: 0,
+    checkout: 'cs_1',
+  });
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
@@ -95,8 +111,12 @@ beforeEach(() => {
         });
       }
       if (url.includes('/v1/billing/subscription')) return json({ status: 'active' });
-      if (url.includes('/v1/campaigns'))
+      if (url.includes('/v1/billing/create-checkout-session'))
+        return json({ id: net.checkout, url: '#stripe' });
+      if (url.includes('/v1/campaigns')) {
+        if (net.campaignsMs) await new Promise((done) => setTimeout(done, net.campaignsMs));
         return json([{ id: 'garden', name: "The Gardener's Heir" }]);
+      }
       if (url.includes('/context')) return json({ character: { character_stats: [] } });
       if (url.includes('/v1/sessions')) return json(net.sessions);
       return json({});
@@ -174,6 +194,32 @@ describe('the way on after the payment (#2344)', () => {
     expect(where()).toBe('/explore/mill?hero=#heroes');
   });
 
+  it('shows no other way while the campaigns of his story load', async () => {
+    net.sessions = [story];
+    net.campaignsMs = 3_000;
+    await afterPayment();
+    expect(screen.getByText('Legend Tier')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Choose an adventure' })).toBeNull();
+    await pass(3_100);
+    expect(screen.getByRole('link', { name: 'Continue your story' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Choose an adventure' })).toBeNull();
+  });
+
+  it.each([
+    [
+      '/app/game/garden?character=h1&starterCampaign=the-heir&new=true',
+      '/app/game/garden?character=h1&starterCampaign=the-heir',
+    ],
+    ['/app/game/garden?new=true&character=h1#log', '/app/game/garden?character=h1#log'],
+    ['/app/game/garden?new=true', '/app/game/garden'],
+  ])('a refused game link does not start the story again: %s', async (refused, kept) => {
+    open(refused, <KeepHeroLegendNotice />);
+    fireEvent.click(screen.getByRole('link', { name: 'See the Legend plan' }));
+    await afterPayment();
+    fireEvent.click(screen.getByRole('link', { name: 'Go back to the adventure' }));
+    expect(where()).toBe(kept);
+  });
+
   it('goes back to the hero wizard, with its adventure', async () => {
     open(
       '/app/characters/create?adventure=mill',
@@ -203,6 +249,91 @@ describe('the way on after the payment (#2344)', () => {
     await pass(100);
     expect(screen.getByText('Legend Tier')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Continue your story' })).toBeNull();
+  });
+});
+
+describe('one load of the account page (#2344)', () => {
+  it.each([
+    ['of a Free player', '/app/account', Number.POSITIVE_INFINITY],
+    ['of a Legend', '/app/account', 0],
+    ['back from the payment', '/app/account?success=true', 0],
+  ])('reads the quota once: %s', async (_name, page, legendAt) => {
+    net.legendAt = legendAt;
+    open(page);
+    await pass(1_000);
+    // The stand-in card says "Loading usage" or "unavailable".
+    expect(screen.queryByTestId('account-usage')).toBeNull();
+    expect(net.reads).toHaveLength(1);
+  });
+
+  it('reads the limits of Legend when Legend comes', async () => {
+    net.legendAt = Date.now() + 1_500;
+    open('/app/account?success=true');
+    await pass(2_500);
+    expect(screen.getByText('Legend Tier')).toBeInTheDocument();
+    // The page load, the first wait, and the new limits.
+    expect(net.reads).toHaveLength(3);
+  });
+});
+
+describe('checkout_completed (#2344)', () => {
+  const capture = vi.fn();
+  const counted = (): unknown[][] =>
+    capture.mock.calls.filter(([event]) => event === 'checkout_completed');
+  const pressUpgrade = async (checkout: string): Promise<void> => {
+    cleanup();
+    Object.assign(net, { checkout, legendAt: Number.POSITIVE_INFINITY });
+    open('/app/account');
+    await pass(100);
+    fireEvent.click(screen.getByRole('button', { name: /Upgrade to Legend/ }));
+    await pass(100);
+  };
+  /** A page load of the return address: the return, a reload, the back button or a second tab. */
+  const comeBack = async (): Promise<void> => {
+    cleanup();
+    net.legendAt = 0;
+    open('/app/account?success=true');
+    await pass(100);
+  };
+  beforeEach(() => {
+    capture.mockClear();
+    vi.stubGlobal('posthog', { capture });
+  });
+
+  it('is counted once for each checkout', async () => {
+    await pressUpgrade('cs_1');
+    expect(counted()).toHaveLength(0);
+    await comeBack();
+    expect(counted()).toHaveLength(1);
+    await comeBack();
+    await comeBack();
+    expect(counted()).toHaveLength(1);
+
+    // A second tab gets the same checkout page from the server.
+    await pressUpgrade('cs_1');
+    await comeBack();
+    expect(counted()).toHaveLength(1);
+
+    await pressUpgrade('cs_2');
+    await comeBack();
+    await comeBack();
+    expect(counted()).toHaveLength(2);
+  });
+
+  it('is counted once when this browser did not see the start', async () => {
+    await comeBack();
+    await comeBack();
+    expect(counted()).toHaveLength(1);
+  });
+
+  it('tells nothing about the player or the payment', async () => {
+    await pressUpgrade('cs_1');
+    await comeBack();
+    expect(Object.keys(counted()[0][1] as object).sort()).toEqual([
+      'featureFlags',
+      'source',
+      'timestamp',
+    ]);
   });
 });
 
