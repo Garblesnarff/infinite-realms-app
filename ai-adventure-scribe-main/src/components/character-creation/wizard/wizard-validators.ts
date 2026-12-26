@@ -138,6 +138,13 @@ function validateAbilityScores(character: Character): ValidationResult {
   return VALID;
 }
 
+/** #2373: the points of a point buy that are not spent yet; 0 for the other two methods. */
+export function pointsLeftToSpend(character: Character | null): number {
+  // The step opens on point buy, and the hero has no method until the player picks a tab.
+  if ((character?.abilityScoreMethod ?? 'pointBuy') !== 'pointBuy') return 0;
+  return Math.max(0, POINT_BUY_TOTAL - calculatePointBuyPoints(character));
+}
+
 // Generic background tool that the gaming-set picker replaces with a concrete set.
 const GENERIC_GAMING_SET = 'One type of gaming set';
 

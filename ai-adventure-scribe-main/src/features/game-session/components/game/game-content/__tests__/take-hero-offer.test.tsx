@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -56,6 +56,27 @@ describe('Take into a new adventure (#1239)', () => {
 
     expect(where()).toBe('/explore?hero=char-mira');
     expect(screen.queryByText(GATE)).not.toBeInTheDocument();
+  });
+
+  it('is the gold button for a Legend, before the new hero; not for a Free player (#2373)', () => {
+    auth.userPlan = 'pro';
+    renderComplete({});
+    const names = (): string[] =>
+      screen.getAllByRole('button').map((button) => button.textContent ?? '');
+    expect(names().slice(0, 2)).toEqual([
+      'Take Mira into a new adventure',
+      'Begin again with a new hero',
+    ]);
+    expect(screen.getByRole('button', { name: /Take Mira/ })).toHaveClass('ir-end-brass');
+    expect(screen.getByRole('button', { name: /Begin again/ })).not.toHaveClass('ir-end-brass');
+    expect(screen.getByText('Mira keeps level, XP, gold, items and spells.')).toBeInTheDocument();
+    cleanup();
+
+    auth.userPlan = 'free';
+    renderComplete({});
+    expect(names()[0]).toBe('Begin again with a new hero');
+    expect(screen.getByRole('button', { name: /Begin again/ })).toHaveClass('ir-end-brass');
+    expect(screen.queryByText(/keeps level/)).not.toBeInTheDocument();
   });
 
   it('shows the Legend gate for a Free hero and does not open the list', () => {

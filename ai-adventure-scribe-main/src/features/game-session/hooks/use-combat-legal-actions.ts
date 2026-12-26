@@ -559,16 +559,22 @@ export function useCombatLegalActions(input: {
             Date.now(),
             'typed',
           );
+          // #2373: a Hide is a check, and its result is the server's one line, as for the Hide action.
+          const { engineLine } = (result ?? {}) as { engineLine?: string };
           const parts = [
-            ...formatCombatActionParts(
-              { actor_id: actorId, action_type: action.mode },
-              result,
-              roster,
-            ),
+            ...(engineLine
+              ? []
+              : formatCombatActionParts(
+                  { actor_id: actorId, action_type: action.mode },
+                  result,
+                  roster,
+                )),
             ...formatWakeParts(result),
           ];
           await sendEngineNotice(input.onSendMessage, {
-            text: parts.map((part) => part.line).join('\n\n'),
+            text: [...(engineLine ? [engineLine] : []), ...parts.map((part) => part.line)].join(
+              '\n\n',
+            ),
             cards: parts.map((part) => part.card),
           });
           await refreshCombatState();

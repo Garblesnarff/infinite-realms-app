@@ -8,6 +8,7 @@ import { useShowTargetNumbers } from '../../../hooks/use-show-target-numbers';
 import { EngineResultCardView } from '../EngineResultCardView';
 
 import type { EngineResultCard } from '@/services/combat/engine-result-card';
+import type { AdventureGains } from '@/services/user-data-api';
 
 import { Button } from '@/components/ui/button';
 import { useOptionalAuth } from '@/contexts/AuthContext';
@@ -41,7 +42,10 @@ export interface CampaignEndStateProps {
   narration?: string | null;
   runSummary?: CampaignRunSummary | null;
   identity?: string | null;
+  /** The hero's XP in all. */
   experience?: number | null;
+  /** #2373: what this adventure gave. */
+  gains?: AdventureGains | null;
   /**
    * #1239: character the "take into a new adventure" offer carries. Legend
    * opens the list of adventures only when this is set (#2326).
@@ -68,27 +72,25 @@ function offerTakeHero(premade: boolean | undefined, premadeKept: boolean | unde
   return premade !== true || premadeKept === true;
 }
 
+/** The main way on: a brass button that stays at the bottom of a phone screen. */
+const MAIN_WAY =
+  'mt-[26px] max-md:sticky max-md:bottom-0 max-md:z-[2] max-md:-mx-4 max-md:mt-[22px] max-md:border-t max-md:border-white/10 max-md:bg-infinite-dark/95 max-md:px-4 max-md:pb-[calc(14px+env(safe-area-inset-bottom,0px))] max-md:pt-3.5 max-md:[body.ir-table-look_&]:border-[rgba(213,176,112,.25)] max-md:[body.ir-table-look_&]:bg-[linear-gradient(to_top,#070b14_80%,rgba(7,11,20,0))]';
+const MAIN_BUTTON =
+  'ir-end-brass ir-display min-h-[52px] w-full rounded-xl border border-infinite-gold bg-infinite-gold text-lg font-bold tracking-wide text-infinite-dark disabled:cursor-not-allowed disabled:opacity-50';
+const SIDE_BUTTON =
+  'ir-end-gbtn min-h-12 w-full rounded-[10px] border border-white/20 bg-transparent text-[15px] font-bold text-white/80 disabled:cursor-not-allowed disabled:opacity-50';
+
 const LEGEND_GATE_SENTENCE =
   'Your hero and their story are saved. Upgrade to the Legend plan to take them into a new adventure.';
 
-function TakeHeroOffer({
-  name,
-  characterId,
-}: {
-  name: string;
-  characterId?: string | null;
-}): React.ReactElement {
+/** For a player without the plan. A Legend has the main button instead (#2373). */
+function TakeHeroOffer({ name }: { name: string }): React.ReactElement {
   const auth = useOptionalAuth();
-  const navigate = useNavigate();
   const [gateOpen, setGateOpen] = React.useState(false);
   const paid = planHasPaidFeatures(auth?.userPlan);
   const planLoading = auth?.userPlanLoading === true;
   const planFailed = auth?.userPlanError === true;
   const onTake = (): void => {
-    if (paid && characterId) {
-      navigate(chooseAdventureHref(characterId));
-      return;
-    }
     // No provider (the end state can render outside auth in tests) and a
     // known free plan show the gate. A plan that is still loading, or a
     // failed plan fetch, must not be painted as Free (#351) and must not
@@ -175,8 +177,41 @@ function Portrait({ name, portraitUrl }: { name: string; portraitUrl?: string | 
   );
 }
 
+function Gains({ gains }: { gains: AdventureGains }): React.ReactElement | null {
+  if (!gains.xp && !gains.gold && gains.items.length === 0) return null;
+  return (
+    <section
+      aria-labelledby="adventure-gains"
+      data-testid="completion-screen-gains"
+      className="mt-[22px] text-left"
+    >
+      <h2
+        id="adventure-gains"
+        className="ir-display ir-end-kicker mb-2 text-xs font-bold tracking-[0.16em] text-infinite-gold max-[700px]:text-sm"
+      >
+        THIS ADVENTURE GAVE
+      </h2>
+      <dl className="ir-end-card grid grid-cols-2 overflow-hidden rounded-[10px] border border-white/10 bg-black/20">
+        <Stat label="XP won" value={gains.xp ? gains.xp.toLocaleString() : null} />
+        <Stat label="Gold found" value={gains.gold ? `${gains.gold.toLocaleString()} gp` : null} />
+        {gains.items.length > 0 && (
+          <div className="col-span-2 min-w-0 px-3 py-2.5 text-left">
+            <dt className="ir-end-muted text-[13px] text-white/65 max-[700px]:text-sm">Items</dt>
+            <dd className="ir-end-body mt-0.5 break-words text-base text-white/90">
+              {gains.items
+                .map((item) => (item.quantity > 1 ? `${item.name} (${item.quantity})` : item.name))
+                .join(', ')}
+            </dd>
+          </div>
+        )}
+      </dl>
+    </section>
+  );
+}
+
 export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
   const navigate = useNavigate();
+  const auth = useOptionalAuth();
   const headingRef = React.useRef<HTMLHeadingElement>(null);
   const [view, setView] = React.useState<'end' | 'story'>('end');
   const { showTargetNumbers } = useShowTargetNumbers();
@@ -199,6 +234,10 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
   const experience = typeof props.experience === 'number' ? props.experience : null;
   const runSummary = isKnownRunSummary(props.runSummary) ? props.runSummary : null;
   const prefix = isFallen ? 'death' : 'completion';
+  // #2326: a fallen hero starts no new adventure (the server refuses it).
+  const offersHero = !isFallen && offerTakeHero(props.premade, props.premadeKept);
+  const heroToTake =
+    offersHero && planHasPaidFeatures(auth?.userPlan) ? (props.characterId ?? null) : null;
 
   React.useEffect(() => {
     document.title = isFallen
@@ -368,12 +407,14 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
             </section>
           )}
 
+          {!isFallen && props.gains && <Gains gains={props.gains} />}
+
           {!isFallen && experience !== null && (
             <p
               data-testid="completion-screen-experience"
               className="ir-display ir-end-title mt-4 text-center text-sm text-infinite-gold-light"
             >
-              {experience.toLocaleString()} XP
+              {experience.toLocaleString()} XP in all
             </p>
           )}
 
@@ -409,12 +450,28 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
             </button>
           )}
 
+          {heroToTake && (
+            <div className={MAIN_WAY}>
+              <button
+                type="button"
+                data-testid="completion-screen-take-hero"
+                className={MAIN_BUTTON}
+                onClick={() => navigate(chooseAdventureHref(heroToTake))}
+              >
+                Take {name} into a new adventure
+              </button>
+              <p className="ir-end-muted mt-2 text-center text-sm leading-snug text-white/60">
+                {name} keeps level, XP, gold, items and spells.
+              </p>
+            </div>
+          )}
+
           {props.chooseHeroHref !== null && (
-            <div className="mt-[26px] max-md:sticky max-md:bottom-0 max-md:z-[2] max-md:-mx-4 max-md:mt-[22px] max-md:border-t max-md:border-white/10 max-md:bg-infinite-dark/95 max-md:px-4 max-md:pb-[calc(14px+env(safe-area-inset-bottom,0px))] max-md:pt-3.5 max-md:[body.ir-table-look_&]:border-[rgba(213,176,112,.25)] max-md:[body.ir-table-look_&]:bg-[linear-gradient(to_top,#070b14_80%,rgba(7,11,20,0))]">
+            <div className={heroToTake ? 'mt-3.5' : MAIN_WAY}>
               <button
                 type="button"
                 data-testid={`${prefix}-screen-new-character`}
-                className="ir-end-brass ir-display min-h-[52px] w-full rounded-xl border border-infinite-gold bg-infinite-gold text-lg font-bold tracking-wide text-infinite-dark disabled:cursor-not-allowed disabled:opacity-50"
+                className={heroToTake ? SIDE_BUTTON : MAIN_BUTTON}
                 onClick={() => {
                   if (props.chooseHeroHref) navigate(props.chooseHeroHref);
                 }}
@@ -450,10 +507,9 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
             </a>
           </div>
 
-          {/* #2326: a fallen hero starts no new adventure (the server refuses it). */}
-          {!isFallen && offerTakeHero(props.premade, props.premadeKept) && (
+          {offersHero && !heroToTake && (
             <div className="mt-4">
-              <TakeHeroOffer name={name} characterId={props.characterId} />
+              <TakeHeroOffer name={name} />
             </div>
           )}
         </div>

@@ -5,7 +5,7 @@ import { wizardSteps } from './constants';
 import { saveCharacterAndNavigate } from './save-character-and-navigate';
 import { useWizardDraft } from './use-wizard-draft';
 import { hasWizardDraftData, withRaceOfToday, type WizardDraft } from './wizard-draft';
-import { validateStep, validateCharacterForSave } from './wizard-validators';
+import { pointsLeftToSpend, validateStep, validateCharacterForSave } from './wizard-validators';
 import CharacterPreview from '../shared/CharacterPreview';
 import ProgressIndicator from '../shared/ProgressIndicator';
 import StepNavigation from '../shared/StepNavigation';
@@ -67,6 +67,9 @@ const WizardContent: React.FC = () => {
   const [legendRequired, setLegendRequired] = React.useState(false);
   // #2313: another person signed in while the wizard was open, and the player stayed on the page.
   const [otherAccount, setOtherAccount] = React.useState(false);
+
+  const [pointsDialogOpen, setPointsDialogOpen] = React.useState(false);
+  const pointsLeft = pointsLeftToSpend(state.character);
 
   const isWizardPath = React.useCallback((pathname: string) => {
     return pathname === '/wizard' || /\/characters\/(?:create|new)$/.test(pathname);
@@ -273,6 +276,12 @@ const WizardContent: React.FC = () => {
             description: validation.message,
             variant: 'destructive',
           });
+          return;
+        }
+
+        // #2373: unspent points are allowed, but not without a word.
+        if (filteredSteps[currentStep]?.label === 'Ability Scores' && pointsLeft > 0) {
+          setPointsDialogOpen(true);
           return;
         }
 
@@ -589,6 +598,25 @@ const WizardContent: React.FC = () => {
           <AlertDialogFooter>
             <AlertDialogCancel>Keep editing</AlertDialogCancel>
             <AlertDialogAction onClick={confirmLeave}>Leave page</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={pointsDialogOpen} onOpenChange={setPointsDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              You have {pointsLeft} {pointsLeft === 1 ? 'point' : 'points'} left to spend
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Spend them to raise your ability scores, or go on without them.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => goToStep(currentStep + 1)}>
+              Go on without them
+            </AlertDialogCancel>
+            <AlertDialogAction>Spend them</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

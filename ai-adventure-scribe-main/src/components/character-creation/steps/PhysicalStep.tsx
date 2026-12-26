@@ -331,8 +331,8 @@ const PhysicalStep: React.FC = () => {
             <div className="flex-1">
               <p className="text-sm text-muted-foreground">
                 <strong>Tip:</strong> Your physical characteristics help bring your character to
-                life. These details will be used for character portraits and descriptions during
-                gameplay.
+                life. These details are used for the portrait and the AI description of your
+                character.
               </p>
             </div>
           </div>
