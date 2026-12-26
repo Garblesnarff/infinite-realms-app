@@ -1,5 +1,5 @@
 import { Loader2, ArrowLeft, ArrowRight, CheckCircle, Sparkles } from 'lucide-react';
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -20,6 +20,28 @@ interface StepNavigationProps {
   skippedSteps?: number[];
 }
 
+/** How much of the page's lower end an open keyboard covers. The page itself keeps its height. */
+function useKeyboardHeight(): number {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    const view = window.visualViewport;
+    if (!view) return;
+    const measure = (): void => {
+      // A page that is zoomed in with two fingers also has a smaller view.
+      const covered = view.scale > 1.01 ? 0 : window.innerHeight - view.height - view.offsetTop;
+      setHeight(Math.max(0, Math.round(covered)));
+    };
+    measure();
+    view.addEventListener('resize', measure);
+    view.addEventListener('scroll', measure);
+    return () => {
+      view.removeEventListener('resize', measure);
+      view.removeEventListener('scroll', measure);
+    };
+  }, []);
+  return height;
+}
+
 /**
  * Enhanced navigation component for the character creation wizard
  * Features smooth animations, better visual feedback, and modern design
@@ -36,11 +58,31 @@ const StepNavigation: React.FC<StepNavigationProps> = ({
   const isFirstStep = currentStep === 0;
   const isLastStep = currentStep === totalSteps - 1;
   const skipped = new Set(skippedSteps);
+  const keyboardHeight = useKeyboardHeight();
+  const continueRow = useRef<HTMLDivElement>(null);
+
+  // On a phone the Continue row stands over the end of the page. The field that the player types in
+  // stays above it (#2337).
+  useEffect(() => {
+    const keepFieldInView = (): void => {
+      const row = continueRow.current;
+      const field = document.activeElement;
+      if (!row || !field?.matches('input, textarea, select')) return;
+      if (getComputedStyle(row).position !== 'sticky') return;
+      const hidden = field.getBoundingClientRect().bottom + 8 - row.getBoundingClientRect().top;
+      const isAboveRow = field.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING;
+      if (isAboveRow && hidden > 0) window.scrollBy({ top: hidden });
+    };
+    keepFieldInView();
+    document.addEventListener('focusin', keepFieldInView);
+    return () => document.removeEventListener('focusin', keepFieldInView);
+  }, [keyboardHeight]);
 
   return (
-    <div className="mt-8 space-y-4" data-testid="step-navigation">
+    // On a phone these rows are children of the card, so the Continue row can stick to its lower end.
+    <div className="mt-8 space-y-4 max-sm:contents" data-testid="step-navigation">
       {/* Progress Summary */}
-      <div className="flex items-center justify-center space-x-4 text-sm text-muted-foreground">
+      <div className="flex items-center justify-center space-x-4 text-sm text-muted-foreground max-sm:mt-8">
         <Badge variant="outline" className="px-3 py-1">
           Step {currentStep + 1} of {totalSteps}
         </Badge>
@@ -57,8 +99,8 @@ const StepNavigation: React.FC<StepNavigationProps> = ({
 
       {/* Navigation Buttons */}
       {/* #2337: one row was wider than a phone, so Continue was cut and the page slid sideways. */}
-      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center justify-between space-x-3 sm:justify-start">
+      <div className="flex gap-3 max-sm:contents sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center justify-between space-x-3 max-sm:mt-4 sm:justify-start">
           <Button
             variant="outline"
             onClick={onPrevious}
@@ -80,7 +122,12 @@ const StepNavigation: React.FC<StepNavigationProps> = ({
           )}
         </div>
 
-        <div className="flex items-center sm:space-x-4">
+        <div
+          ref={continueRow}
+          data-continue-row
+          style={{ bottom: keyboardHeight }}
+          className="flex items-center max-sm:sticky max-sm:z-20 max-sm:-mx-6 max-sm:mt-3 max-sm:border-t max-sm:border-border max-sm:bg-background max-sm:px-6 max-sm:py-2 sm:space-x-4"
+        >
           {/* Step indicators */}
           <div className="hidden sm:flex items-center space-x-2">
             {Array.from({ length: Math.min(totalSteps, 5) }, (_, i) => {

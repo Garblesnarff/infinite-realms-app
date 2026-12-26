@@ -41,7 +41,7 @@ const Navigation: React.FC = () => {
   return (
     <nav
       id="app-nav"
-      className="sticky top-0 w-full border-b border-infinite-purple/30 bg-infinite-dark/95 shadow-nav-panel backdrop-blur supports-[backdrop-filter]:bg-infinite-dark/60"
+      className="sticky top-0 max-sm:relative w-full border-b border-infinite-purple/30 bg-infinite-dark/95 shadow-nav-panel backdrop-blur supports-[backdrop-filter]:bg-infinite-dark/60"
       style={{ zIndex: Z_INDEX.STICKY }}
     >
       <div className="container mx-auto min-w-0 max-w-full px-4">

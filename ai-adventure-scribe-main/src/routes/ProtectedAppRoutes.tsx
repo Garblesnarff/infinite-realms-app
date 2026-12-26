@@ -28,7 +28,9 @@ const AppChrome: React.FC = () => {
  */
 export const ProtectedAppRoutes: React.FC = () => (
   <ProtectedRoute>
-    <div className="ir-app max-w-full overflow-x-hidden">
+    {/* `hidden` makes this box a scroller of its own, and nothing in it can stick to the screen. The
+        hero wizard has a row that must (#2337). */}
+    <div className="ir-app max-w-full overflow-x-hidden max-sm:has-[[data-continue-row]]:overflow-x-clip">
       {/*
         #355: fallback meta set for the authenticated app. No /app/* route renders
         its own Helmet, and react-helmet-async deletes every managed (data-rh)

@@ -251,7 +251,8 @@ for (const { width, height } of [
       expect(box.height, JSON.stringify(box)).toBeLessThanOrEqual(110);
       for (const name of ['OK', 'Not now']) {
         const button = (await alert.getByRole('button', { name, exact: true }).boundingBox())!;
-        expect(button.height).toBeGreaterThanOrEqual(44);
+        // The browser gives 43.99998 for a box of 44 px that starts between two pixels.
+        expect(Math.round(button.height * 100) / 100).toBeGreaterThanOrEqual(44);
       }
       await alert.getByRole('button', { name: 'OK', exact: true }).tap();
       await expect(alert).toHaveCount(0);
