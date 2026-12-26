@@ -4,7 +4,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { characterBackgroundGenerator } from '../character-background-generator';
 import { openRouterService } from '../openrouter-service';
 
+import { ApiClientError } from '@/infrastructure/api/rest-client';
 import logger from '@/lib/logger';
+
+/** #2373: only a failure that the server gave back is asked again. */
+const givenBack = () =>
+  Object.assign(new ApiClientError('Generation failed', 502, true), { counted: false });
 
 // Mock dependencies
 vi.mock('../openrouter-service', () => ({
@@ -98,11 +103,9 @@ describe('CharacterBackgroundGenerator', () => {
     });
 
     it('should use fallback image when generation fails after retries', async () => {
-      vi.mocked(openRouterService.generateImage).mockRejectedValue(new Error('Generation failed'));
+      vi.mocked(openRouterService.generateImage).mockRejectedValue(givenBack());
 
-      const promise = characterBackgroundGenerator.generateCharacterBackground(mockCharacter, {
-        retryAttempts: 2,
-      });
+      const promise = characterBackgroundGenerator.generateCharacterBackground(mockCharacter);
 
       // Advance timers for retries
       await vi.runAllTimersAsync();
@@ -118,28 +121,27 @@ describe('CharacterBackgroundGenerator', () => {
     });
 
     it('should throw error when fallback is disabled', async () => {
-      vi.mocked(openRouterService.generateImage).mockRejectedValue(new Error('Generation failed'));
+      vi.mocked(openRouterService.generateImage).mockRejectedValue(givenBack());
 
       const promise = characterBackgroundGenerator.generateCharacterBackground(mockCharacter, {
-        retryAttempts: 1,
         fallbackToDefault: false,
       });
 
-      await expect(promise).rejects.toThrow('Generation failed');
+      const refused = expect(promise).rejects.toThrow('Generation failed');
+      await vi.runAllTimersAsync();
+      await refused;
     });
 
-    it('should retry with exponential backoff', async () => {
+    it('should ask a second time after one second', async () => {
       vi.mocked(openRouterService.generateImage)
-        .mockRejectedValueOnce(new Error('Fail 1'))
+        .mockRejectedValueOnce(givenBack())
         .mockResolvedValueOnce('success-base64');
 
       vi.mocked(openRouterService.uploadImage).mockResolvedValue('success-url');
 
-      const promise = characterBackgroundGenerator.generateCharacterBackground(mockCharacter, {
-        retryAttempts: 2,
-      });
+      const promise = characterBackgroundGenerator.generateCharacterBackground(mockCharacter);
 
-      // First attempt fails, waits 1000ms (2^0 * 1000)
+      // First attempt fails, waits 1000ms
       await vi.advanceTimersByTimeAsync(1000);
 
       const result = await promise;

@@ -68,6 +68,8 @@ const PICTURE = 'data:image/png;base64,iVBORw0KGgo=';
 let providerStatus = 200;
 let content = envelope();
 let modelCalls = 0;
+/** Holds the provider's answer back, for a player who leaves before it. */
+let providerGate: (() => Promise<void>) | null = null;
 const embedded: string[] = [];
 const realFetch = globalThis.fetch;
 const providers = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
@@ -77,6 +79,7 @@ const providers = async (input: string | URL | Request, init?: RequestInit): Pro
     return Response.json({ embedding: { values: Array.from({ length: 768 }, () => 0.01) } });
   }
   modelCalls += 1;
+  if (providerGate) await providerGate();
   if (providerStatus !== 200) return new Response('provider error', { status: providerStatus });
   return Response.json({
     choices: [{ message: { content } }],
@@ -98,6 +101,10 @@ const app = await importWithRealDb(async () => {
     .use(handoutRoutes)
     .use(tacticalMapRoutes);
 });
+
+const { FAILED_PICTURES_PER_DAY } = await importWithRealDb(
+  () => import('../../../services/ai-usage-service.js'),
+);
 
 const run = randomUUID().slice(0, 8);
 let users = 0;
@@ -137,6 +144,7 @@ describeWithDb('paid calls are counted before they start', () => {
   beforeEach(() => {
     user = `paid-${run}-${(users += 1)}`;
     providerStatus = 200;
+    providerGate = null;
     content = envelope();
     modelCalls = 0;
     embedded.length = 0;
@@ -163,14 +171,81 @@ describeWithDb('paid calls are counted before they start', () => {
       expect(await used('image')).toBe(1);
     });
 
-    it('gives the unit back for an answer without a picture, five times in a day', async () => {
+    // #2373: this case used to expect the sixth failure to use up the picture of the day. A picture
+    // that did not come is never counted; the calls stop after ten.
+    it('never counts an answer without a picture, and stops calling after ten in a day', async () => {
       content = 'I cannot draw that.';
-      for (let i = 0; i < 5; i += 1) expect((await draw()).status).toBe(502);
+      for (let i = 0; i < FAILED_PICTURES_PER_DAY; i += 1) {
+        const answer = await draw();
+        expect([answer.status, await answer.json()]).toEqual([
+          502,
+          { error: 'No image data in provider response', counted: false },
+        ]);
+      }
+      expect(modelCalls).toBe(FAILED_PICTURES_PER_DAY);
       expect(await used('image')).toBe(0);
-      expect((await draw()).status).toBe(502);
+
+      const stopped = await draw();
+      expect([stopped.status, await stopped.json()]).toEqual([
+        429,
+        { error: 'Too many pictures failed today', counted: false },
+      ]);
+      expect(modelCalls).toBe(FAILED_PICTURES_PER_DAY);
+      expect(await used('image')).toBe(0);
+
+      // It is one player and one day.
+      const tired = user;
+      user = `paid-${run}-${(users += 1)}`;
+      content = PICTURE;
+      expect((await draw()).status).toBe(200);
+      user = tired;
+      await sql`UPDATE ai_usage SET period_start = period_start - 1 WHERE user_id = ${tired}`;
+      expect((await draw()).status).toBe(200);
+      expect(await used('image')).toBe(1);
+    });
+
+    it('failures at the same time cannot pass the limit by more than the pictures left', async () => {
+      content = 'I cannot draw that.';
+      for (let round = 0; round < 15; round += 1)
+        await Promise.all(Array.from({ length: 4 }, draw));
+      expect(modelCalls).toBe(FAILED_PICTURES_PER_DAY);
+      expect(await used('image')).toBe(0);
+    });
+
+    it('a refusal at the daily limit says that this press is not counted', async () => {
+      content = PICTURE;
+      await draw();
+      const refused = await draw();
+      expect(refused.status).toBe(402);
+      expect(await refused.json()).toMatchObject({ remaining: 0, counted: false });
+    });
+
+    it('a picture counts when the player closes the page before it comes', async () => {
+      content = PICTURE;
+      let called = () => {};
+      const atProvider = new Promise<void>((resolve) => (called = resolve));
+      let finish = () => {};
+      providerGate = () => {
+        called();
+        return new Promise<void>((resolve) => (finish = resolve));
+      };
+      const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (r) => app.handle(r) });
+      const page = new AbortController();
+      const lost = realFetch(`http://127.0.0.1:${server.port}/v1/images/generate`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-who': user },
+        body: JSON.stringify({ prompt: 'A lantern in the woods' }),
+        signal: page.signal,
+      }).catch((error: Error) => error.name);
+      await atProvider;
+      page.abort();
+      expect(await lost).toBe('AbortError');
+      providerGate = null;
+      finish();
+      await Bun.sleep(200);
+      await server.stop(true);
       expect(await used('image')).toBe(1);
       expect((await draw()).status).toBe(402);
-      expect(modelCalls).toBe(6);
     });
 
     it('a provider error leaves the picture of the day to the player', async () => {

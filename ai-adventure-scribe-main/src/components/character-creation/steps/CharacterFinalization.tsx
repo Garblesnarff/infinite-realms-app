@@ -52,6 +52,8 @@ const CharacterFinalization: React.FC = () => {
     setSelectedTheme,
     generationStep,
     imageQuota,
+    avatarTrouble,
+    sheetTrouble,
     handleDescriptionChange,
     handleGenerateDescription,
     handleGenerateAvatar,
@@ -382,8 +384,9 @@ const CharacterFinalization: React.FC = () => {
             <div className="space-y-1">
               <Label htmlFor={backgroundImageId}>Generate background image</Label>
               <p className="text-xs text-muted-foreground">
-                Uses one daily image generation. Turn off to skip the automatic backdrop when you
-                complete your character.
+                {imageQuota?.remaining === 0
+                  ? 'You have no picture left today, so the hero card will show the avatar.'
+                  : 'Uses one daily image generation. Turn off to skip the automatic backdrop when you complete your character.'}
               </p>
             </div>
             <Switch
@@ -425,6 +428,12 @@ const CharacterFinalization: React.FC = () => {
                 )}
               </Button>
             </div>
+
+            {avatarTrouble && (
+              <p role="status" className="text-sm text-foreground">
+                {avatarTrouble}
+              </p>
+            )}
 
             {/* Avatar Preview */}
             <div className="border-2 border-dashed border-muted-foreground/25 rounded-lg p-4 h-64 flex items-center justify-center bg-muted/20">
@@ -471,6 +480,12 @@ const CharacterFinalization: React.FC = () => {
                 )}
               </Button>
             </div>
+
+            {sheetTrouble && (
+              <p role="status" className="text-sm text-foreground">
+                {sheetTrouble}
+              </p>
+            )}
 
             {/* Image Preview */}
             <div className="border-2 border-dashed border-muted-foreground/25 rounded-lg p-4 h-64 flex items-center justify-center bg-muted/20">

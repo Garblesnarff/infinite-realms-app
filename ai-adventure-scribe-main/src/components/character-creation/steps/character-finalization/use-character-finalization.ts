@@ -13,6 +13,7 @@ import { analytics } from '@/services/analytics';
 import { characterDescriptionGenerator } from '@/services/character-description-generator';
 import { characterImageGenerator } from '@/services/character-image-generator';
 import { openRouterService } from '@/services/openrouter-service';
+import { pictureTrouble } from '@/services/picture-request';
 import { toCharacterPromptData } from '@/services/prompts/characterPrompts';
 
 export type GenerationStep = 'idle' | 'avatar' | 'sheet' | 'background';
@@ -32,6 +33,9 @@ export const useCharacterFinalization = (): {
   setSelectedTheme: (theme: string) => void;
   generationStep: GenerationStep;
   imageQuota: ImageQuotaStatus | null;
+  /** #2373: why the last press brought no picture; it stays beside the button. */
+  avatarTrouble: string | null;
+  sheetTrouble: string | null;
   handleDescriptionChange: (description: string) => void;
   handleGenerateDescription: () => Promise<void>;
   handleGenerateAvatar: () => Promise<void>;
@@ -47,6 +51,8 @@ export const useCharacterFinalization = (): {
   const [generationStep, setGenerationStep] = useState<GenerationStep>('idle');
   const [searchParams] = useSearchParams();
   const [imageQuota, setImageQuota] = useState<ImageQuotaStatus | null>(null);
+  const [avatarTrouble, setAvatarTrouble] = useState<string | null>(null);
+  const [sheetTrouble, setSheetTrouble] = useState<string | null>(null);
 
   const fetchImageQuota = useCallback(async () => {
     try {
@@ -66,11 +72,6 @@ export const useCharacterFinalization = (): {
       setSelectedTheme(campaignState.campaign.defaultArtStyle);
     }
   }, [campaignState.campaign?.defaultArtStyle, state.character?.theme]);
-
-  const isQuotaExceededError = useCallback((error: unknown): boolean => {
-    const message = error instanceof Error ? error.message : String(error);
-    return message.includes('402') || message.toLowerCase().includes('quota exceeded');
-  }, []);
 
   const handleDescriptionChange = useCallback(
     (description: string): void => {
@@ -161,6 +162,7 @@ export const useCharacterFinalization = (): {
     }
 
     setIsGeneratingAvatar(true);
+    setAvatarTrouble(null);
     setGenerationStep('avatar');
     try {
       const characterData = {
@@ -195,34 +197,13 @@ export const useCharacterFinalization = (): {
     } catch (error) {
       logger.error('Failed to generate avatar:', error);
 
-      if (isQuotaExceededError(error)) {
-        toast({
-          title: 'Daily Image Limit Reached',
-          description:
-            "You've used all your image generations for today. Your limit resets at midnight UTC.",
-          variant: 'destructive',
-        });
-        fetchImageQuota();
-      } else {
-        toast({
-          title: 'Avatar Generation Failed',
-          description: 'Failed to generate character avatar. Please try again.',
-          variant: 'destructive',
-        });
-      }
+      setAvatarTrouble(pictureTrouble(error).text);
+      fetchImageQuota();
       setGenerationStep('idle');
     } finally {
       setIsGeneratingAvatar(false);
     }
-  }, [
-    state.character,
-    searchParams,
-    selectedTheme,
-    toast,
-    dispatch,
-    fetchImageQuota,
-    isQuotaExceededError,
-  ]);
+  }, [state.character, searchParams, selectedTheme, toast, dispatch, fetchImageQuota]);
 
   const handleGenerateImage = useCallback(async (): Promise<void> => {
     if (!state.character?.name?.trim()) {
@@ -243,6 +224,7 @@ export const useCharacterFinalization = (): {
     }
 
     setIsGeneratingImage(true);
+    setSheetTrouble(null);
     setGenerationStep('sheet');
     try {
       const characterData = {
@@ -299,34 +281,13 @@ export const useCharacterFinalization = (): {
     } catch (error) {
       logger.error('Failed to generate character design sheet:', error);
 
-      if (isQuotaExceededError(error)) {
-        toast({
-          title: 'Daily Image Limit Reached',
-          description:
-            "You've used all your image generations for today. Your limit resets at midnight UTC.",
-          variant: 'destructive',
-        });
-        fetchImageQuota();
-      } else {
-        toast({
-          title: 'Design Sheet Generation Failed',
-          description: 'Failed to generate character design sheet. Please try again.',
-          variant: 'destructive',
-        });
-      }
+      setSheetTrouble(pictureTrouble(error).text);
+      fetchImageQuota();
       setGenerationStep('idle');
     } finally {
       setIsGeneratingImage(false);
     }
-  }, [
-    state.character,
-    searchParams,
-    selectedTheme,
-    toast,
-    dispatch,
-    fetchImageQuota,
-    isQuotaExceededError,
-  ]);
+  }, [state.character, searchParams, selectedTheme, toast, dispatch, fetchImageQuota]);
 
   return useMemo(
     () => ({
@@ -338,6 +299,8 @@ export const useCharacterFinalization = (): {
       setSelectedTheme,
       generationStep,
       imageQuota,
+      avatarTrouble,
+      sheetTrouble,
       handleDescriptionChange,
       handleGenerateDescription,
       handleGenerateAvatar,
@@ -351,6 +314,8 @@ export const useCharacterFinalization = (): {
       selectedTheme,
       generationStep,
       imageQuota,
+      avatarTrouble,
+      sheetTrouble,
       handleDescriptionChange,
       handleGenerateDescription,
       handleGenerateAvatar,

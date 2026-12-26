@@ -468,6 +468,8 @@ export class ApiClientError extends Error {
   readonly status: number;
   readonly retryable: boolean;
   readonly retryAfterMs?: number;
+  /** #2373: a picture call says whether it used up one of the day's pictures. */
+  counted?: boolean;
 
   constructor(message: string, status: number, retryable: boolean, retryAfterMs?: number) {
     super(message);
@@ -963,6 +965,7 @@ interface LlmApiErrorBody {
   retryable?: boolean;
   retry_after?: number;
   resetAt?: string;
+  counted?: boolean;
 }
 
 class LlmApiClient {
@@ -1035,12 +1038,14 @@ class LlmApiClient {
             retryAfterMs,
           );
         }
-        throw new ApiClientError(
+        const failure = new ApiClientError(
           `API ${res.status}: ${message}`,
           res.status,
           retryable,
           retryAfterMs,
         );
+        failure.counted = body?.counted;
+        throw failure;
       }
       return res;
     } catch (err: unknown) {

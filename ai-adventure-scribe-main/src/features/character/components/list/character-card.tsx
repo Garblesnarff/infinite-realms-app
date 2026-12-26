@@ -172,11 +172,19 @@ const CharacterCardComponent = ({
     () =>
       resolveCharacterCardArtwork({
         backgroundImage: character.background_image,
+        portrait: character.avatar_url || character.image_url,
         hotLoadedImage,
         hasImage,
         imageLoading,
       }),
-    [hotLoadedImage, hasImage, imageLoading, character.background_image],
+    [
+      hotLoadedImage,
+      hasImage,
+      imageLoading,
+      character.background_image,
+      character.avatar_url,
+      character.image_url,
+    ],
   );
   const resolvedBackgroundImage = useSmallBackground(artwork.url, [1080, 1080]);
 
@@ -253,7 +261,7 @@ const CharacterCardComponent = ({
         )}
 
         {/* Error state overlay */}
-        {imageError && !imageLoading && !hasImage && (
+        {imageError && artwork.artworkUnavailable && (
           <div className="absolute inset-0 bg-gradient-to-br from-destructive/20 via-infinite-dark/40 to-destructive/20 backdrop-blur-sm flex items-center justify-center">
             <div className="text-center">
               <div className="text-xs text-destructive font-medium mb-1">
