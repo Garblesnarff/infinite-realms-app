@@ -2,6 +2,7 @@ import { BookOpen, Check, Sparkles, Users, Scroll } from 'lucide-react';
 import React from 'react';
 
 import { backgroundChange } from '../wizard/changed-choice';
+import { StepNeeds } from '../wizard/step-needs';
 
 import type { CharacterBackground } from '@/types/character';
 
@@ -90,6 +91,7 @@ const BackgroundSelection: React.FC = () => {
         (tool) => tool === 'One type of gaming set' || tool.startsWith('Gaming set ('),
       ) && (
         <label className="block">
+          <StepNeeds at="gamingSet" />
           Background gaming set
           <select
             aria-label="Background gaming set"
@@ -125,6 +127,7 @@ const BackgroundSelection: React.FC = () => {
           </select>
         </label>
       )}
+      <StepNeeds at="background" />
       {/* Background Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {backgrounds.map((background) => {

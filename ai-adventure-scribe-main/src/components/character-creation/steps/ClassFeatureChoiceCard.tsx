@@ -1,6 +1,8 @@
 import { Sword, Sparkles, Crown } from 'lucide-react';
 import React, { useId } from 'react';
 
+import { StepNeeds } from '../wizard/step-needs';
+
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -42,6 +44,7 @@ export const ClassFeatureChoiceCard: React.FC<ClassFeatureChoiceCardProps> = ({
         )}
       </CardHeader>
       <CardContent>
+        <StepNeeds at={feature.id} />
         <RadioGroup value={selectedValue} onValueChange={onValueChange} aria-labelledby={titleId}>
           <div className="grid gap-3">
             {feature.choices?.options.map((option, index) => {

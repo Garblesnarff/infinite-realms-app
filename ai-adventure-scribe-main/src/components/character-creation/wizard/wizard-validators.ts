@@ -25,12 +25,14 @@ const ROLLED_SCORE_MIN = 3;
 export interface ValidationResult {
   isValid: boolean;
   message: string;
+  /** The choice that is missing: the name of the step's `StepNeeds` (#2373). */
+  at?: string;
 }
 
 const VALID: ValidationResult = { isValid: true, message: '' };
 
-function invalid(message: string): ValidationResult {
-  return { isValid: false, message };
+function invalid(message: string, at: string): ValidationResult {
+  return { isValid: false, message, at };
 }
 
 // ---------- Individual step validators ----------
@@ -38,31 +40,31 @@ function invalid(message: string): ValidationResult {
 function validateBasicInfo(character: Character): ValidationResult {
   const nameError = getCharacterNameError(character.name || '');
   if (nameError) {
-    return invalid('Name: ' + nameError);
+    return invalid('Name: ' + nameError, 'name');
   }
   return VALID;
 }
 
 function validateRace(character: Character): ValidationResult {
   if (!character.race) {
-    return invalid('Please select a race for your character');
+    return invalid('Please select a race for your character', 'race');
   }
   if (character.race.subraces && character.race.subraces.length > 0 && !character.subrace) {
-    return invalid('Please select a subrace for your character');
+    return invalid('Please select a subrace for your character', 'subrace');
   }
   return VALID;
 }
 
 function validateSubrace(character: Character): ValidationResult {
   if (character.race?.subraces?.length && !character.subrace) {
-    return invalid('Please select a subrace for your character');
+    return invalid('Please select a subrace for your character', 'subrace');
   }
   return VALID;
 }
 
 function validateClass(character: Character): ValidationResult {
   if (!character.class) {
-    return invalid('Please select a class for your character');
+    return invalid('Please select a class for your character', 'class');
   }
   return VALID;
 }
@@ -75,10 +77,10 @@ function validateClass(character: Character): ValidationResult {
 // "not entered" here.
 function validatePhysical(character: Character): ValidationResult {
   if (!character.gender) {
-    return invalid('Please select a gender for your character');
+    return invalid('Please select a gender for your character', 'gender');
   }
   if (!character.age) {
-    return invalid('Please enter an age for your character');
+    return invalid('Please enter an age for your character', 'age');
   }
   return VALID;
 }
@@ -86,9 +88,9 @@ function validatePhysical(character: Character): ValidationResult {
 function validateClassFeatures(character: Character): ValidationResult {
   const classFeatures = character.class?.classFeatures?.filter((f) => f.choices) || [];
   if (classFeatures.length > 0) {
-    const hasAllFeatures = classFeatures.every((feature) => character.classFeatures?.[feature.id]);
-    if (!hasAllFeatures) {
-      return invalid('Please complete your class feature selections');
+    const open = classFeatures.find((feature) => !character.classFeatures?.[feature.id]);
+    if (open) {
+      return invalid('Please complete your class feature selections', open.id);
     }
   }
   return VALID;
@@ -96,7 +98,7 @@ function validateClassFeatures(character: Character): ValidationResult {
 
 function validateAbilityScores(character: Character): ValidationResult {
   if (!character.abilityScores) {
-    return invalid('Please set your ability scores');
+    return invalid('Please set your ability scores', 'abilityScores');
   }
   const abilities = [
     'strength',
@@ -111,7 +113,7 @@ function validateAbilityScores(character: Character): ValidationResult {
     (ability) => (abilityScores?.[ability]?.score as number) >= ROLLED_SCORE_MIN,
   );
   if (!hasAllScores) {
-    return invalid('Please complete your ability score selection');
+    return invalid('Please complete your ability score selection', 'abilityScores');
   }
 
   // Drafts saved before abilityScoreMethod existed have no method. Do not
@@ -124,13 +126,14 @@ function validateAbilityScores(character: Character): ValidationResult {
       return score < POINT_BUY_MIN || score > POINT_BUY_MAX;
     });
     if (hasOutOfRangeScore) {
-      return invalid('Ability Scores: Point Buy scores must be between 8 and 15');
+      return invalid('Ability Scores: Point Buy scores must be between 8 and 15', 'abilityScores');
     }
 
     const pointsUsed = calculatePointBuyPoints(character);
     if (pointsUsed > POINT_BUY_TOTAL) {
       return invalid(
         `Ability Scores: Point Buy allows ${POINT_BUY_TOTAL} points maximum; you have used ${pointsUsed}.`,
+        'abilityScores',
       );
     }
   }
@@ -150,10 +153,10 @@ const GENERIC_GAMING_SET = 'One type of gaming set';
 
 function validateBackground(character: Character): ValidationResult {
   if (!character.background) {
-    return invalid('Please select a background for your character');
+    return invalid('Please select a background for your character', 'background');
   }
   if (character.background.toolProficiencies?.includes(GENERIC_GAMING_SET)) {
-    return invalid('Please choose a gaming set for your background');
+    return invalid('Please choose a gaming set for your background', 'gamingSet');
   }
   return VALID;
 }
@@ -166,13 +169,13 @@ function validateProficiencies(character: Character): ValidationResult {
   const racialChoices =
     character.race?.id === 'half-elf' ? (character.racialSkillChoices ?? []) : [];
   if (character.race?.id === 'half-elf' && new Set(racialChoices).size !== 2) {
-    return invalid('Please choose two Half-Elf Skill Versatility proficiencies');
+    return invalid('Please choose two Half-Elf Skill Versatility proficiencies', 'racialSkills');
   }
   const classChoices = (character.skillProficiencies ?? []).filter(
     (skill) => !fixedSkills.has(skill) && !racialChoices.includes(skill),
   );
   if (new Set(classChoices).size < (character.class?.numSkillChoices ?? 0)) {
-    return invalid('Please complete your skill proficiency selections');
+    return invalid('Please complete your skill proficiency selections', 'skills');
   }
   const classId = character.class?.id.toLowerCase();
   const classLevel =
@@ -192,7 +195,7 @@ function validateProficiencies(character: Character): ValidationResult {
             : 0
         : 0;
   if (new Set(character.expertiseProficiencies ?? []).size < requiredExpertise) {
-    return invalid('Please complete your Expertise selections');
+    return invalid('Please complete your Expertise selections', 'expertise');
   }
   const fixedLanguages = new Set([
     ...raceLanguages(character).fixed,
@@ -205,7 +208,7 @@ function validateProficiencies(character: Character): ValidationResult {
     ),
   );
   if (languageChoices.size < requiredChoices || !character.languages?.length) {
-    return invalid('Please complete your language selections');
+    return invalid('Please complete your language selections', 'languages');
   }
   return VALID;
 }
@@ -216,7 +219,7 @@ function validateProficiencies(character: Character): ValidationResult {
 function validateEquipment(character: Character): ValidationResult {
   const chosen = character.selectedEquipmentOptionIndex;
   if (chosen === undefined || chosen === null) {
-    return invalid('Please choose your starting equipment');
+    return invalid('Please choose your starting equipment', 'equipment');
   }
   return VALID;
 }

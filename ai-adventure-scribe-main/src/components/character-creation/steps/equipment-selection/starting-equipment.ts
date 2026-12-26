@@ -27,6 +27,13 @@ export function splitBareGold(names: string[]): { items: string[]; bareGold: num
   return { items, bareGold };
 }
 
+/** One line for each thing, in the order of the list: ten darts are "Dart ×10" (#2373). */
+export function countedNames(names: string[]): string[] {
+  const counts = new Map<string, number>();
+  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+  return [...counts].map(([name, count]) => (count > 1 ? `${name} ×${count}` : name));
+}
+
 /**
  * The starting gold a wizard choice grants: the rolled or average purse, plus any coins
  * carried in the equipment list (background kit).
@@ -98,7 +105,7 @@ export function describeStartingEquipment(character: Character | null | undefine
     return 'No equipment chosen';
   }
   const gold = startingGoldFor(character);
-  const itemNames = splitBareGold(character.equipment ?? []).items;
+  const itemNames = countedNames(splitBareGold(character.equipment ?? []).items);
   if (character.selectedEquipmentOptionIndex === STARTING_GOLD_OPTION_INDEX) {
     const suffix = itemNames.length ? ` (${itemNames.join(', ')})` : '';
     return `Starting Gold: ${gold} gp, no equipment package${suffix}`;

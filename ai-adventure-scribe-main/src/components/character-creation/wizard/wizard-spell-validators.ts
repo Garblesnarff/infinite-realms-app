@@ -17,8 +17,8 @@ import { getSpellcastingInfo, getRacialSpells } from '@/utils/spell-validation';
 
 const VALID: ValidationResult = { isValid: true, message: '' };
 
-function invalid(message: string): ValidationResult {
-  return { isValid: false, message };
+function invalid(message: string, at: string): ValidationResult {
+  return { isValid: false, message, at };
 }
 
 const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? '' : 's'}`;
@@ -52,7 +52,7 @@ export function validateSpells(character: Character): ValidationResult {
     missing.push(`You need ${plural(spells, 'more spell')}. Pick on the 1st Level tab.`);
   }
 
-  return missing.length ? invalid(missing.join(' ')) : VALID;
+  return missing.length ? invalid(missing.join(' '), 'spells') : VALID;
 }
 
 export function validateAdvancedSpellcasting(character: Character): ValidationResult {
@@ -73,6 +73,7 @@ export function validateAdvancedSpellcasting(character: Character): ValidationRe
         `Please prepare ${plural(needed, 'spell')} for your ${character.class?.name}${
           picked.length ? `. You have ${picked.length}` : ''
         }`,
+        'advancedSpells',
       );
     }
   }
@@ -84,6 +85,7 @@ export function validateAdvancedSpellcasting(character: Character): ValidationRe
     if (metamagicCount < maxMetamagicOptions) {
       return invalid(
         `Please select ${maxMetamagicOptions} metamagic option${maxMetamagicOptions > 1 ? 's' : ''} for your ${character.class?.name}`,
+        'advancedSpells',
       );
     }
   }
@@ -102,6 +104,7 @@ export function validateAdvancedSpellcasting(character: Character): ValidationRe
     if (pactSpellCount < pactProgression.spellsKnown) {
       return invalid(
         `Please select ${pactProgression.spellsKnown} pact magic spell${pactProgression.spellsKnown > 1 ? 's' : ''} for your ${character.class?.name}`,
+        'advancedSpells',
       );
     }
   }

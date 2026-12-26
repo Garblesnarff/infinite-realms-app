@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { wizardSteps } from './constants';
 import { saveCharacterAndNavigate } from './save-character-and-navigate';
+import { WizardNeedsProvider } from './step-needs';
 import { useWizardDraft } from './use-wizard-draft';
 import { hasWizardDraftData, withRaceOfToday, type WizardDraft } from './wizard-draft';
 import { pointsLeftToSpend, validateStep, validateCharacterForSave } from './wizard-validators';
@@ -68,8 +69,15 @@ const WizardContent: React.FC = () => {
   // #2313: another person signed in while the wizard was open, and the player stayed on the page.
   const [otherAccount, setOtherAccount] = React.useState(false);
 
+  // #2373: the step where Continue found a gap, and how often it was pressed there.
+  const [gap, setGap] = React.useState<{ label: string; press: number } | null>(null);
+
   const [pointsDialogOpen, setPointsDialogOpen] = React.useState(false);
   const pointsLeft = pointsLeftToSpend(state.character);
+
+  // #2373: a step keeps the picks it read when it opened. When another hero comes in (a draft that is
+  // resumed, or thrown away), the open step reads again; if not, it saves the old picks over him.
+  const [heroCount, setHeroCount] = React.useState(0);
 
   const isWizardPath = React.useCallback((pathname: string) => {
     return pathname === '/wizard' || /\/characters\/(?:create|new)$/.test(pathname);
@@ -127,6 +135,7 @@ const WizardContent: React.FC = () => {
     onRestore: (draft: WizardDraft) => {
       const hero = withRaceOfToday(draft.character);
       dispatch({ type: 'SET_CHARACTER', payload: hero });
+      setHeroCount((count) => count + 1);
       // #210 QA-026: restore the background-image opt-out too — a resumed
       // draft must not silently switch image generation back on.
       dispatch({
@@ -156,6 +165,7 @@ const WizardContent: React.FC = () => {
     // Reset the form too: otherwise the stale character stays on screen and
     // the next edit would resurrect the "discarded" draft via autosave.
     dispatch({ type: 'SET_CHARACTER', payload: { ...initialCharacterState.character } });
+    setHeroCount((count) => count + 1);
     // #210 QA-026: a discarded draft starts over with image generation on.
     dispatch({ type: 'SET_GENERATE_BACKGROUND_IMAGE', payload: true });
     goToStep(0, { replace: true });
@@ -271,6 +281,8 @@ const WizardContent: React.FC = () => {
         logger.debug('Step validation result:', validation);
 
         if (!validation.isValid) {
+          const label = filteredSteps[currentStep]?.label ?? '';
+          setGap((last) => ({ label, press: (last?.press ?? 0) + 1 }));
           toast({
             title: 'Please Complete This Step',
             description: validation.message,
@@ -444,6 +456,12 @@ const WizardContent: React.FC = () => {
 
   // Get the component for the current step
   const CurrentStepComponent = filteredSteps[currentStep]?.component;
+  // Read again at each change: the line goes away, or names the next gap, as the player chooses.
+  const openStep =
+    gap && state.character && gap.label === filteredSteps[currentStep]?.label
+      ? validateStep(gap.label, state.character)
+      : null;
+  const needs = openStep && !openStep.isValid ? { ...openStep, press: gap?.press ?? 0 } : null;
 
   // Handle case where no steps are available
   if (!CurrentStepComponent) {
@@ -485,7 +503,9 @@ const WizardContent: React.FC = () => {
                   key={currentStep}
                   className="animate-in fade-in slide-in-from-right-4 duration-500"
                 >
-                  <CurrentStepComponent />
+                  <WizardNeedsProvider value={needs}>
+                    <CurrentStepComponent key={heroCount} />
+                  </WizardNeedsProvider>
                 </div>
               </div>
               <StepNavigation

@@ -1,6 +1,8 @@
 import { Sparkles, Crown, Shield } from 'lucide-react';
 import React from 'react';
 
+import { StepNeeds } from '../wizard/step-needs';
+
 import { MetamagicTab } from '@/components/character-creation/steps/advanced-spellcasting/MetamagicTab';
 import { PactMagicTab } from '@/components/character-creation/steps/advanced-spellcasting/PactMagicTab';
 import { PreparationTab } from '@/components/character-creation/steps/advanced-spellcasting/PreparationTab';
@@ -123,6 +125,8 @@ const AdvancedSpellcastingSelection: React.FC = () => {
           </div>
         </CardContent>
       </Card>
+
+      <StepNeeds at="advancedSpells" />
 
       <Tabs
         defaultValue={

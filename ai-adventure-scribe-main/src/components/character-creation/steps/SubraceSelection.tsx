@@ -2,6 +2,7 @@ import { Check, Users, Zap, ArrowRight } from 'lucide-react';
 import React from 'react';
 
 import { subraceChange } from '../wizard/changed-choice';
+import { StepNeeds } from '../wizard/step-needs';
 
 import type { CharacterRace, Subrace } from '@/types/character';
 
@@ -90,6 +91,8 @@ const SubraceSelection: React.FC = () => {
           <span className="text-muted-foreground">Choose subrace for additional bonuses</span>
         </div>
       </Card>
+
+      <StepNeeds at="subrace" />
 
       {/* Subrace Options */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

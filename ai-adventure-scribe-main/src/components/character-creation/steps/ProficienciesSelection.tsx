@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 
+import { StepNeeds } from '../wizard/step-needs';
+
 import type { CharacterClass, CharacterBackground, CharacterRace } from '@/types/character';
 
 import { Button } from '@/components/ui/button';
@@ -258,6 +260,7 @@ const ProficienciesSelection: React.FC<ProficienciesSelectionProps> = ({ effecti
               Your {currentClass?.name} class allows you to choose {numSkillChoices} skill
               {numSkillChoices > 1 ? 's' : ''} from the following:
             </p>
+            <StepNeeds at="skills" />
           </CardHeader>
           <CardContent className="space-y-2">
             <div className="grid grid-cols-2 gap-2 max-h-48 overflow-y-auto">
@@ -303,6 +306,7 @@ const ProficienciesSelection: React.FC<ProficienciesSelectionProps> = ({ effecti
           <CardHeader>
             <CardTitle>Skill Versatility ({selectedRacialSkills.length}/2)</CardTitle>
             <p>Choose two additional skill proficiencies from your Half-Elf heritage.</p>
+            <StepNeeds at="racialSkills" />
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-2">
             {Object.keys(SKILLS_MAP)
@@ -339,6 +343,7 @@ const ProficienciesSelection: React.FC<ProficienciesSelectionProps> = ({ effecti
             <p className="text-sm text-muted-foreground">
               Expertise doubles your proficiency bonus for the selected skills.
             </p>
+            <StepNeeds at="expertise" />
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-2">
             {[...new Set([...fixedSkills, ...selectedSkills, ...selectedRacialSkills])].map(
@@ -380,6 +385,7 @@ const ProficienciesSelection: React.FC<ProficienciesSelectionProps> = ({ effecti
               Your race and background grant {numLanguageChoices} additional language
               {numLanguageChoices > 1 ? 's' : ''}:
             </p>
+            <StepNeeds at="languages" />
           </CardHeader>
           <CardContent className="space-y-2">
             <div className="grid grid-cols-2 gap-2 max-h-48 overflow-y-auto">
