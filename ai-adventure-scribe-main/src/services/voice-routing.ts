@@ -59,6 +59,8 @@ export interface VoiceSegment {
    */
   premiumFallback?: boolean;
   localSpeechOnly?: boolean;
+  /** For the browser voice, which has no audio element to turn down. */
+  volume?: number;
   premiumFailureCode?: 'voice_not_found' | 'provider_unavailable' | 'provider_rejected';
 }
 

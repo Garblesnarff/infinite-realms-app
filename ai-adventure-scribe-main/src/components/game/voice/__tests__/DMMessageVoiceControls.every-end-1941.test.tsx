@@ -137,8 +137,10 @@ function browserVoice(starts: boolean) {
   const synth = {
     paused: false,
     spoken: [] as string[],
-    speak(utterance: { text: string; onstart?: () => void }) {
+    volumes: [] as Array<number | undefined>,
+    speak(utterance: { text: string; volume?: number; onstart?: () => void }) {
       if (!starts || synth.paused) return;
+      synth.volumes.push(utterance.volume);
       synth.spoken.push(utterance.text);
       queueMicrotask(() => utterance.onstart?.());
     },
@@ -396,6 +398,14 @@ describe('one time limit for the whole Listen (#1941)', () => {
     expect(asked).toHaveLength(1);
   });
 
+  it('eight clips are there and the player starts none: one wait, not eight', async () => {
+    audioStarts = false;
+    table([{ id: 'a', text: 'x', segments: eight }]);
+    await listen();
+    expect(await secondsUntilOver()).toBeLessThanOrEqual(20);
+    expect(row().getByRole('alert')).toHaveTextContent(TOO_LONG);
+  });
+
   it('the question who speaks never comes back', async () => {
     cast = never;
     table([{ id: 'a', text: 'x', segments: [says('Come in.')] }]);
@@ -501,6 +511,17 @@ describe('no silence without words (#1941)', () => {
     table([{ id: 'a', text: 'The door creaks open.' }]);
     await listen();
     expect(isPlaying()).toBe(true);
+    expect(row().getByText('Playing. The sound is off.')).toBeInTheDocument();
+  });
+
+  it('the sound is off: the browser voice is silent too', async () => {
+    localStorage.setItem('progressive-voice-muted', '1');
+    premium = () => new Response('boom', { status: 500 });
+    const synth = browserVoice(true);
+    table([{ id: 'a', text: 'The door creaks open.' }]);
+    await listen();
+    expect(isPlaying()).toBe(true);
+    expect(synth.volumes).toEqual([0]);
     expect(row().getByText('Playing. The sound is off.')).toBeInTheDocument();
   });
 });

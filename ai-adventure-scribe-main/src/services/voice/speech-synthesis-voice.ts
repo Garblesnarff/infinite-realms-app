@@ -49,6 +49,7 @@ export function speakSegment(
   return new Promise<void>((resolve, reject) => {
     const utterance = new SpeechSynthesisUtterance(segment.text);
     utterance.rate = readNarrationSpeed();
+    if (segment.volume !== undefined) utterance.volume = segment.volume;
     const voice = pickVoice(segment.voiceCategory ?? 'narrator', segment.localSpeechOnly);
     if (segment.localSpeechOnly && !voice) {
       reject(new Error('The local browser voice is unavailable'));

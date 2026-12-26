@@ -156,6 +156,9 @@ class VoicePrepareTimeoutError extends Error {
   }
 }
 
+const isTimeLimit = (error: unknown): boolean =>
+  error instanceof Error && error.message === VOICE_PREPARE_TIMEOUT_MESSAGE;
+
 /**
  * generateWithCache under the prepare timeout (#1348). At the timeout the
  * request is aborted and the prepare rejects with VOICE_PREPARE_TIMEOUT_MESSAGE.
@@ -302,6 +305,8 @@ export const useVoiceProcessing = ({
       // One dead voice costs one wait: after the first time limit, a line that is not on its way
       // from the premium voice is not waited for (#1941).
       let gaveUp = false;
+      // The same for a player that loads no clip.
+      let clipsDoNotStart = false;
       const askedPremium = segments.map(() => false);
       let consentBlocked = 0;
       const timings = segments.map(() => ({ requestMs: 0, readyMs: 0 }));
@@ -461,11 +466,18 @@ export const useVoiceProcessing = ({
           });
 
           if (segmentWithAudio.audioUrl) {
-            await playAudioSegment(segmentWithAudio, actualIndex);
+            if (clipsDoNotStart) throw new VoicePrepareTimeoutError();
+            try {
+              await playAudioSegment(segmentWithAudio, actualIndex);
+            } catch (error) {
+              clipsDoNotStart = isTimeLimit(error);
+              throw error;
+            }
           } else if (segmentWithAudio.provider === 'speech-synthesis') {
             // Standard voice on a slow device: no blob, the browser speaks it.
             if (gaveUp) throw new VoicePrepareTimeoutError();
-            await speakSegment(segmentWithAudio, signal, () => {
+            const volume = state.isMuted ? 0 : state.volume;
+            await speakSegment({ ...segmentWithAudio, volume }, signal, () => {
               if (!signal?.aborted) {
                 setStateForRun((prev) => ({
                   ...prev,
@@ -479,7 +491,7 @@ export const useVoiceProcessing = ({
           previousEndedAt = performance.now();
         } catch (error) {
           failedGenerations += 1;
-          if (error instanceof Error && error.message === VOICE_PREPARE_TIMEOUT_MESSAGE) {
+          if (isTimeLimit(error)) {
             timedOutGenerations += 1;
             gaveUp = true;
           }
@@ -520,7 +532,7 @@ export const useVoiceProcessing = ({
 
       logger.info('🏁 Progressive processing complete');
     },
-    [playAudioSegment, setState, sessionId, abortController, toast],
+    [playAudioSegment, setState, sessionId, abortController, toast, state.isMuted, state.volume],
   );
 
   /**
