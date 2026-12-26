@@ -5,10 +5,6 @@
  *
  * @module server/services/combat/unprepared-spells
  */
-import { and, eq } from 'drizzle-orm';
-
-import { db } from '../../../../db/client';
-import { characters, combatParticipants } from '../../../../db/schema/index';
 import { resolveCatalogSpell } from '../../data/spellData.js';
 import { BusinessLogicError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
@@ -29,8 +25,12 @@ const orElse = async <T>(read: () => Promise<T>, fallback: T, encounterId: strin
   }
 };
 
-const heroesOf = async (encounterId: string, actorId?: string) =>
-  (
+// Database imports stay inside: route tests load this module without an application database.
+const heroesOf = async (encounterId: string, actorId?: string) => {
+  const { and, eq } = await import('drizzle-orm');
+  const { db } = await import('../../../../db/client');
+  const { characters, combatParticipants } = await import('../../../../db/schema/index');
+  return (
     await db
       .select({ character: characters })
       .from(combatParticipants)
@@ -42,6 +42,7 @@ const heroesOf = async (encounterId: string, actorId?: string) =>
         ),
       )
   ).map((row) => row.character);
+};
 
 /** Greyed rows for the Cast menu. A greyed row shows its reason, and a click on it does nothing. */
 export async function unpreparedCastRows(encounterId: string, actorId: string) {
