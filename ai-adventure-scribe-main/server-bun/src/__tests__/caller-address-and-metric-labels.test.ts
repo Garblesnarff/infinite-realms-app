@@ -73,6 +73,16 @@ describe('the address of the caller', () => {
         expect(other.status).not.toBe(429);
       }));
 
+    it(`${path}: the devices of one IPv6 home are one caller`, () =>
+      withEnv({ TRUST_PROXY_HEADERS: 'true' }, async () => {
+        const refused = await tries(path, (i) => ({
+          'x-real-ip': `2001:db8:${n}:7:${i.toString(16)}::${i + 1}`,
+        }));
+        expect(refused).toBeGreaterThan(0);
+        const neighbour = await signIn(path, { 'x-real-ip': `2001:db8:${n}:8::1` });
+        expect(neighbour.status).not.toBe(429);
+      }));
+
     it(`${path}: with no trusted proxy, no header picks the count`, () =>
       withEnv({ TRUST_PROXY_HEADERS: 'false' }, async () => {
         const refused = await tries(path, (i) => ({
@@ -109,6 +119,77 @@ describe('the address of the caller', () => {
         expect(of({ 'x-real-ip': odd })).toBe(odd || null);
       }
       expect(of({})).toBeNull();
+    }));
+
+  const written: Array<[string, string[], string]> = [
+    [
+      'one address, written in each way',
+      [
+        '2001:db8:0:7::1',
+        '2001:DB8:0:7::1',
+        '2001:0db8:0000:0007:0000:0000:0000:0001',
+        '2001:db8::7:0:0:0:1',
+        '2001:db8:0:7::0.0.0.1',
+        '2001:db8:0:7::1%eth0',
+      ],
+      '2001:db8:0:7::/64',
+    ],
+    ['another device of that home', ['2001:db8:0:7:ffff:ffff:ffff:ffff'], '2001:db8:0:7::/64'],
+    ['the next home', ['2001:db8:0:8::1'], '2001:db8:0:8::/64'],
+    ['a network that ends in zeros', ['2001:db8::1', '2001:db8:0:0:1::'], '2001:db8:0:0::/64'],
+    ['this machine', ['::1', '::'], '0:0:0:0::/64'],
+    [
+      'IPv4, also in IPv6 form',
+      ['198.51.100.7', '::ffff:198.51.100.7', '::FFFF:c633:6407', '0:0:0:0:0:ffff:198.51.100.7'],
+      '198.51.100.7',
+    ],
+    [
+      'IPv4 bytes in a normal IPv6 address',
+      ['2001:db8:0:9::ffff:198.51.100.7'],
+      '2001:db8:0:9::/64',
+    ],
+  ];
+  for (const [name, forms, counted] of written) {
+    it(`counts ${name} as ${counted}`, async () => {
+      const { callerName } = await import('../lib/client-ip.js');
+      expect(forms.map(callerName)).toEqual(forms.map(() => counted));
+    });
+  }
+
+  it('text that is no address is counted as it is written', async () => {
+    const { callerName } = await import('../lib/client-ip.js');
+    const odd = [
+      '',
+      'unknown',
+      'a%b',
+      '%',
+      '1::2::3',
+      '2001:db8',
+      '12345::1',
+      '198.51.100.7:80',
+      '[::1]',
+      '::ffff:999.1.1.1',
+      ':'.repeat(5000),
+    ];
+    expect(odd.map(callerName)).toEqual(odd);
+  });
+
+  it('counts the IPv6 visitor that Cloudflare names, and an address list still reads one address', () =>
+    withEnv({ TRUST_PROXY_HEADERS: 'true', METRICS_ALLOWLIST: '2001:db8:0:7::1' }, async () => {
+      const { countedCaller } = await import('../lib/client-ip.js');
+      const viaCloudflare = {
+        'x-real-ip': '2400:cb00:1055::7',
+        'cf-connecting-ip': '2001:db8:0:7::5',
+      };
+      const of = (headers: Record<string, string>) =>
+        countedCaller(new Request('http://localhost/', { headers }));
+      expect(of(viaCloudflare)).toBe('2001:db8:0:7::/64');
+      expect(of({ 'x-real-ip': '2001:db8:0:9::5', 'cf-connecting-ip': '2001:db8:0:7::5' })).toBe(
+        '2001:db8:0:9::/64',
+      );
+      expect(of({})).toBeNull();
+      expect((await get('/metrics', { 'x-real-ip': '2001:db8:0:7::1' })).status).toBe(200);
+      expect((await get('/metrics', { 'x-real-ip': '2001:db8:0:7::2' })).status).toBe(403);
     }));
 
   it('the metrics address list reads the same address', () =>

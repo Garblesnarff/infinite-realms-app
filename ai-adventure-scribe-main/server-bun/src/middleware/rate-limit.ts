@@ -20,7 +20,7 @@
 import { Elysia } from 'elysia';
 
 import { planHasPaidFeatures } from '../../../shared/plan-features.js';
-import { clientIp } from '../lib/client-ip.js';
+import { countedCaller } from '../lib/client-ip.js';
 import { logger } from '../lib/logger.js';
 
 export type PlanName = 'free' | 'pro' | 'enterprise' | string;
@@ -288,7 +288,7 @@ export function resetRateLimitWarnForTests(): void {
 }
 
 /** Requests with no trusted address share one bucket. */
-const getClientIp = (request: Request): string => clientIp(request) ?? 'unknown';
+const getClientIp = (request: Request): string => countedCaller(request) ?? 'unknown';
 
 function getUserPlan(user: RateLimitUser | undefined): PlanName {
   return (user?.plan || 'free').toLowerCase();

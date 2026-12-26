@@ -9,7 +9,7 @@ import bcrypt from 'bcryptjs';
 import { Elysia, t } from 'elysia';
 import jwt from 'jsonwebtoken';
 
-import { clientIp } from '../lib/client-ip';
+import { countedCaller } from '../lib/client-ip';
 import { logger } from '../lib/logger';
 
 // Environment variables for blog admin auth
@@ -63,7 +63,7 @@ export const blogAdminAuthRoutes = new Elysia({ prefix: '/v1/blog-admin' })
     async ({ body, request, set }) => {
       try {
         const { username, password } = body;
-        const ip = clientIp(request) ?? 'unknown';
+        const ip = countedCaller(request) ?? 'unknown';
         const bucketKey = `${ip}:${String(username || '').toLowerCase()}`;
 
         const throttleResult = consumeLoginAttempt(bucketKey);
