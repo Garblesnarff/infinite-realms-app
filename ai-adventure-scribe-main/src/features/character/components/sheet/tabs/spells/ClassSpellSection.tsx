@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import type { ClassSpellList } from '@/utils/character/class-spell-list';
 import type { CharacterSpellDisplay } from '@/utils/spell-lookup';
 
+import { FightMarkLine } from '@/components/spells/FightMark';
 import { Button } from '@/components/ui/button';
 import { ClassSpellLists } from '@/features/character/components/ClassSpellLists';
 import { FullSpellRule, SpellSummary } from '@/features/character/components/SpellPicker';
@@ -48,6 +49,7 @@ export const ClassSpellSection: React.FC<{
           {refusal}
         </p>
       )}
+      <FightMarkLine />
       <ClassSpellLists
         className={classList.className}
         limit={classList.limit}

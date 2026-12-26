@@ -1,6 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, max-lines */
 import {
-  isTooLongForAFight,
   PLAYER_COMBAT_BUFF_SPELL_IDS,
   PLAYER_COMBAT_CURSE_SPELL_IDS,
   PLAYER_COMBAT_UTILITY_SPELL_IDS,
@@ -343,9 +342,9 @@ export const namesFightSpell = (text: string): boolean => {
 
 /** Why a spell off the lists is not cast in a fight: it takes too long, or it has no rule. */
 export function noFightReason(spell: Spell): string {
-  return isTooLongForAFight(spell.castingTime)
-    ? `takes ${spell.castingTime} to cast, too long for a fight`
-    : 'has no rule in a fight yet';
+  return /action/i.test(spell.castingTime)
+    ? 'has no rule in a fight yet'
+    : `takes ${spell.castingTime} to cast, too long for a fight`;
 }
 
 export type PlayerCombatSpellVerdict =

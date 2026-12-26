@@ -12,6 +12,7 @@ import { logger } from '../../lib/logger';
 import type { Spell } from '@/types/character';
 
 import srdSpellsJson from '@/data/srd/spells.json';
+import { plainSpellText } from '@/utils/spell-text';
 
 type SrdSpell = Spell & { classes: string[]; legacy_ids?: string[] };
 export const normalizeLegacySpellId = (id: string): string =>
@@ -26,6 +27,7 @@ const normalizeSpells = (spells: readonly unknown[]): SrdSpell[] =>
     const spell = rawSpell as SrdSpell;
     return {
       ...spell,
+      description: plainSpellText(spell.description),
       duration:
         spell.concentration && !spell.duration.toLowerCase().includes('concentration')
           ? `Concentration, ${spell.duration}`

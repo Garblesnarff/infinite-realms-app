@@ -5,7 +5,7 @@ import { isMilestoneCampaign } from '../../../../../../shared/leveling-mode';
 
 import type { CharacterSheetVM, InventoryItemVM, SpellVM } from './types';
 
-import { FightNote } from '@/components/spells/FightNote';
+import { FightMark, FightMarkLine } from '@/components/spells/FightMark';
 import { Button } from '@/components/ui/button';
 import {
   IRBar,
@@ -127,7 +127,10 @@ const SpellEntry: React.FC<{
   <div className="rounded border border-white/5 bg-white/[0.02] p-2">
     <div className="flex items-start gap-2">
       <div className="min-w-0 flex-1">
-        <p className="truncate ir-text-min font-medium text-foreground/90">{spell.name}</p>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <p className="truncate ir-text-min font-medium text-foreground/90">{spell.name}</p>
+          <FightMark spell={spell} />
+        </div>
         <p className="ir-text-min text-muted-foreground">
           {spellLevelLabel(spell.level)}
           {spell.school ? ` · ${spell.school}` : ''}
@@ -177,10 +180,6 @@ const SpellEntry: React.FC<{
         {spell.description}
       </p>
     )}
-    <FightNote
-      spell={{ id: spell.id, casting_time: spell.castingTime }}
-      className="mt-1 ir-text-min"
-    />
   </div>
 );
 
@@ -290,6 +289,9 @@ const SpellsSection: React.FC<{
 
       {isInCombat && c.spellcasting && onCastSpell && (
         <p className="text-xs text-muted-foreground">To cast, use Cast in the action bar.</p>
+      )}
+      {c.spells.cantrips.length + c.spells.known.length > 0 && (
+        <FightMarkLine className="ir-text-min" />
       )}
       <SpellGroup
         title="Cantrips"

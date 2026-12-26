@@ -3,7 +3,7 @@ import React from 'react';
 
 import type { CharacterSpellDisplay } from '@/utils/spell-lookup';
 
-import { FightNote } from '@/components/spells/FightNote';
+import { FightMark } from '@/components/spells/FightMark';
 import { Badge } from '@/components/ui/badge';
 import logger from '@/lib/logger';
 
@@ -51,8 +51,9 @@ const SpellListItem: React.FC<SpellListItemProps> = ({
       return (
         <div className="flex items-center justify-between p-3 border rounded-lg">
           <div className="flex-1">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium">{spell.name || 'Unknown Cantrip'}</span>
+              <FightMark spell={spell} />
               {spell.alwaysPrepared && (
                 <Badge variant="secondary" className="text-xs">
                   Always prepared
@@ -68,11 +69,10 @@ const SpellListItem: React.FC<SpellListItemProps> = ({
                 Components: {formatComponents(spell)}
               </div>
             )}
-            <div className="text-sm text-muted-foreground mt-1">
+            <div className="whitespace-pre-line text-sm text-muted-foreground mt-1">
               {' '}
               {spell.description || 'No description available.'}
             </div>
-            <FightNote spell={spell} />
           </div>
         </div>
       );
@@ -94,8 +94,9 @@ const SpellListItem: React.FC<SpellListItemProps> = ({
           </div>
 
           <div className="flex-1">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium">{spell.name || 'Unknown Spell'}</span>
+              <FightMark spell={spell} />
               {(alwaysPrepared || spell.alwaysPrepared) && (
                 <Badge variant="secondary" className="text-xs">
                   Always prepared
@@ -121,11 +122,10 @@ const SpellListItem: React.FC<SpellListItemProps> = ({
                 Components: {formatComponents(spell)}
               </div>
             )}
-            <div className="text-sm text-muted-foreground mt-1">
+            <div className="whitespace-pre-line text-sm text-muted-foreground mt-1">
               {' '}
               {spell.description || 'No description available.'}
             </div>
-            <FightNote spell={spell} />
           </div>
         </div>
       </div>

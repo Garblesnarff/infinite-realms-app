@@ -9,6 +9,7 @@ import { useSpells } from './spells/useSpells';
 
 import type { Character, CharacterSheetUpdateFn } from '@/types/character';
 
+import { FightMarkLine } from '@/components/spells/FightMark';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -149,9 +150,12 @@ const SpellsTab: React.FC<SpellsTabProps> = ({ character, onUpdate, onCharacterU
                         No cantrips learned yet
                       </div>
                     ) : (
-                      cantrips.map((spell) => (
-                        <SpellListItem key={spell.id} spell={spell} isCantrip />
-                      ))
+                      <>
+                        <FightMarkLine />
+                        {cantrips.map((spell) => (
+                          <SpellListItem key={spell.id} spell={spell} isCantrip />
+                        ))}
+                      </>
                     )}
                   </div>
                 </CardContent>
@@ -180,13 +184,16 @@ const SpellsTab: React.FC<SpellsTabProps> = ({ character, onUpdate, onCharacterU
                         No spells learned yet
                       </div>
                     ) : (
-                      leveledSpells.map((spell) => (
-                        <SpellListItem
-                          key={spell.id}
-                          spell={spell}
-                          alwaysPrepared={alwaysPreparedSpells.includes(spell.name)}
-                        />
-                      ))
+                      <>
+                        <FightMarkLine />
+                        {leveledSpells.map((spell) => (
+                          <SpellListItem
+                            key={spell.id}
+                            spell={spell}
+                            alwaysPrepared={alwaysPreparedSpells.includes(spell.name)}
+                          />
+                        ))}
+                      </>
                     )}
                   </div>
                 </CardContent>

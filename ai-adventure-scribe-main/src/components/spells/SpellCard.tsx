@@ -1,7 +1,7 @@
 import { Eye, Hand, Gem, Clock, Target, Timer, Zap, RotateCcw } from 'lucide-react';
 import React from 'react';
 
-import { FightNote } from './FightNote';
+import { FightMark } from './FightMark';
 
 import type { Spell } from '@/types/character';
 
@@ -151,7 +151,10 @@ const SpellCard: React.FC<SpellCardProps> = ({
               {/* Header */}
               <div className="flex items-start justify-between gap-2">
                 <div className="flex-1">
-                  <h4 className="font-semibold text-lg leading-tight">{spell.name}</h4>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <h4 className="font-semibold text-lg leading-tight">{spell.name}</h4>
+                    <FightMark spell={spell} />
+                  </div>
                   <div className="flex items-center gap-2 mt-1 flex-wrap">
                     {/* Level Badge */}
                     {showLevel && (
@@ -321,8 +324,9 @@ const SpellCard: React.FC<SpellCardProps> = ({
               </div>
 
               {/* Description */}
-              <p className="text-sm text-foreground leading-relaxed">{spell.description}</p>
-              <FightNote spell={spell} className="text-sm" />
+              <p className="whitespace-pre-line text-sm text-foreground leading-relaxed">
+                {spell.description}
+              </p>
             </div>
           </div>
         </CardContent>
