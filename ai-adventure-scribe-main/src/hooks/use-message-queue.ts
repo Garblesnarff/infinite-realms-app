@@ -78,7 +78,7 @@ export const persistableStoryTrackers = (
  * The part of a message's context that is saved. One list for both save paths (the mutation and the
  * flush of queued messages), so a key cannot be in only one of them.
  */
-const persistableContext = (message: ChatMessage): Record<string, unknown> => {
+export const persistableContext = (message: ChatMessage): Record<string, unknown> => {
   const narrationSegments = persistableNarrationSegments(message);
   const rollRequests = message.rollRequests ?? message.context?.rollRequests;
   const rolls = Array.isArray(rollRequests) ? { rollRequests } : {};
