@@ -355,6 +355,59 @@ describeWithDb('a hero starts in a shipped adventure (#2326)', () => {
     }
   });
 
+  it('a premade that is started in an own campaign does not make the other stories shipped', async () => {
+    const end = (sessionId: unknown): Promise<unknown> =>
+      db
+        .update(gameSessions)
+        .set({ status: 'completed' })
+        .where(eq(gameSessions.id, sessionId as string));
+    /** The first hero plays without a link; a second one starts from the page of the adventure. */
+    const played = async (story: string, template?: string): Promise<[string, string, string]> => {
+      const campaignId = await copy(title, 'legend', story);
+      const first = await hero({ campaignId });
+      if (template) {
+        await db
+          .update(characters)
+          .set({ starterTemplateId: template })
+          .where(eq(characters.id, first));
+      }
+      await db.insert(gameSessions).values({
+        campaignId,
+        characterId: first,
+        status: 'completed',
+        sessionNumber: 1,
+        createdAt: new Date(Date.now() - 60_000),
+      });
+      const second = await hero({ campaignId });
+      const { json } = await start(campaignId, second);
+      expect(json.starter_campaign_id).toBe(starterId);
+      await end(json.id);
+      return [campaignId, first, second];
+    };
+    const next = async (campaignId: string, characterId: string, extra: Json): Promise<unknown> => {
+      const { json } = await start(campaignId, characterId, extra);
+      await end(json.id);
+      return json.starter_campaign_id;
+    };
+    const noLink = { starter_campaign_id: null };
+
+    const [own, selfMade, fromThePage] = await played('My own mill.');
+    expect(await next(own, selfMade, noLink)).toBeNull();
+    expect(await next(own, await hero({ campaignId: own }), noLink)).toBeNull();
+    expect(await next(own, fromThePage, {})).toBe(starterId);
+
+    // A real copy whose first session lost its link: the story says it, or the premade does.
+    const [realCopy, itsHero] = await played('A fixture.');
+    expect(await next(realCopy, itsHero, noLink)).toBe(starterId);
+    const [oldCopy, premade] = await played('The premise of last year.', crypto.randomUUID());
+    expect(await next(oldCopy, premade, noLink)).toBe(starterId);
+
+    // The premise changed after a self-made hero had gone on in the adventure: he keeps it.
+    const [changed, , ownHero] = await played('The premise of last year.');
+    expect(await next(changed, ownHero, noLink)).toBe(starterId);
+    expect(await next(changed, ownHero, noLink)).toBe(starterId);
+  });
+
   it('a save of an old tab cannot erase the link', async () => {
     const { json } = await start(await copy(), await hero());
     const saved = await call('PATCH', `/v1/sessions/${json.id}`, {

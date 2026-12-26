@@ -73,6 +73,27 @@ const SHEET_OWNED_ENVELOPE_KEYS = new Set([
 export const storedGender = (extras: Record<string, unknown> | undefined): Character['gender'] =>
   extras?.gender === 'male' || extras?.gender === 'female' ? extras.gender : undefined;
 
+type PhysicalTraits = Pick<Character, 'age' | 'height' | 'weight' | 'eyes' | 'skin' | 'hair'>;
+
+/**
+ * #2327: the body of the hero as the wizard asked for it. No column holds it, so it is kept beside the
+ * gender. A value of another shape is left out.
+ */
+export const physicalTraits = (
+  source: Character | Record<string, unknown> | undefined,
+): PhysicalTraits => {
+  const values = (source ?? {}) as Record<string, unknown>;
+  const traits: Record<string, unknown> = {};
+  for (const key of ['age', 'height', 'weight']) {
+    if (Number.isFinite(values[key]) && (values[key] as number) > 0) traits[key] = values[key];
+  }
+  for (const key of ['eyes', 'skin', 'hair']) {
+    const text = values[key];
+    if (typeof text === 'string' && text.trim()) traits[key] = text.trim();
+  }
+  return traits as PhysicalTraits;
+};
+
 const asStringArray = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
 
@@ -173,6 +194,7 @@ export const serializePersonalityEnvelope = (character: Character): string => {
     ...(character.personalityEnvelopeExtras ?? {}),
     // #2327: no column holds it, so the choice of the wizard is kept here.
     ...(character.gender ? { gender: character.gender } : {}),
+    ...physicalTraits(character),
     traits: character.personalityTraits ?? [],
     ideals: character.ideals ?? [],
     bonds: character.bonds ?? [],

@@ -25,10 +25,12 @@ import { Card } from '@/components/ui/card';
 import { useAuth } from '@/contexts/AuthContext';
 import { initialState as initialCharacterState } from '@/contexts/character/character-reducer';
 import { useCharacter } from '@/contexts/CharacterContext';
+import { authLoginUrl } from '@/features/auth/components/auth-login-url';
 import { useAutoScroll } from '@/hooks/use-auto-scroll';
 import { useCharacterSave } from '@/hooks/use-character-save';
 import { useToast } from '@/hooks/use-toast';
 import logger from '@/lib/logger';
+import { getTokenUserId, loadCachedSession, persistSession } from '@/services/auth/TokenService';
 import { storedHeroText } from '@/utils/character/new-hero-inputs';
 
 /** URL param carrying the wizard step, so browser Back/Forward moves one step. */
@@ -63,6 +65,8 @@ const WizardContent: React.FC = () => {
   const [pendingNavigation, setPendingNavigation] = React.useState<string | null>(null);
   // #1344: the server refused a custom hero on a free plan; show the Legend gate.
   const [legendRequired, setLegendRequired] = React.useState(false);
+  // #2313: another person signed in while the wizard was open, and the player stayed on the page.
+  const [otherAccount, setOtherAccount] = React.useState(false);
 
   const isWizardPath = React.useCallback((pathname: string) => {
     return pathname === '/wizard' || /\/characters\/(?:create|new)$/.test(pathname);
@@ -182,13 +186,13 @@ const WizardContent: React.FC = () => {
 
   // Warn before the tab is closed or refreshed while the draft has data.
   React.useEffect(() => {
-    if (!hasWizardDraftData(state.character) || isSaving) return;
+    if (!hasWizardDraftData(state.character) || isSaving || otherAccount) return;
     const handler = (e: BeforeUnloadEvent) => {
       e.preventDefault();
     };
     window.addEventListener('beforeunload', handler);
     return () => window.removeEventListener('beforeunload', handler);
-  }, [state.character, isSaving]);
+  }, [state.character, isSaving, otherAccount]);
 
   // React Router's BrowserRouter does not expose a navigation blocker. Capture
   // in-app links while the wizard has data so the draft is not silently lost.
@@ -309,6 +313,14 @@ const WizardContent: React.FC = () => {
               'Character data appears to be missing. Please restart the character creation process.',
             variant: 'destructive',
           });
+          return;
+        }
+
+        // #2313: requests go out as the person who is signed in now. A hero that was made on the old
+        // person's page is not saved to the new one's account.
+        const signedIn = getTokenUserId(loadCachedSession()?.access_token ?? '');
+        if (user && signedIn && signedIn !== user.id) {
+          setOtherAccount(true);
           return;
         }
 
@@ -501,6 +513,45 @@ const WizardContent: React.FC = () => {
           <AlertDialogFooter>
             <AlertDialogCancel onClick={handleDiscardDraft}>Start over</AlertDialogCancel>
             <AlertDialogAction onClick={resumeDraft}>Resume draft</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={otherAccount} onOpenChange={setOtherAccount}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Another account is signed in now</AlertDialogTitle>
+            <AlertDialogDescription>
+              This hero was made with {user?.email || 'your first account'} and is not saved yet.
+              The draft is kept in this browser for that account. Sign in with it again to save the
+              hero.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            {/* The dialog stays until the page is left, so the browser does not ask once more. */}
+            <AlertDialogCancel
+              onClick={(event) => {
+                event.preventDefault();
+                window.location.assign('/app');
+              }}
+            >
+              Go on with the other account
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(event) => {
+                event.preventDefault();
+                // Without this the callback page can load the other account over the new sign-in.
+                persistSession(null);
+                window.location.assign(
+                  authLoginUrl(
+                    import.meta.env?.VITE_API_URL || '',
+                    `${window.location.pathname}${window.location.search}`,
+                  ),
+                );
+              }}
+            >
+              Sign in again
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
