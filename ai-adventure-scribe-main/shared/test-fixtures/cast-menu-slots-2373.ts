@@ -17,6 +17,6 @@ export const CAST_MENU_TWO_SLOTS_LEFT = [
     label: 'Fireball',
     spellId: 'fireball',
     narrated: true,
-    refusal: 'It needs a slot of 3rd level or higher, and you have none left.',
+    refusal: 'It needs a 3rd-level slot or higher. None is left.',
   },
 ];

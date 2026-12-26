@@ -387,7 +387,7 @@ describe('CombatActionBarLive', () => {
       'Cast Fire Bolt → Goblin',
       'Cast Magic Missile (2 slots left) → Goblin120 feet · action · 1st-level slot',
       'Cast Magic Missile (2nd-level slot, 1 left) → Goblin120 feet · action · 2nd-level slot',
-      'FireballIt needs a slot of 3rd level or higher, and you have none left.',
+      'FireballIt needs a 3rd-level slot or higher. None is left.',
     ]);
     expect(items[3]).toHaveAttribute('aria-disabled', 'true');
   });

@@ -42,7 +42,7 @@ export function noSlotRows(
         spellId: spell.id,
         narrated: true,
         refusal: lowerLeft
-          ? `It needs a slot of ${slotOrdinal(spell.level)} level or higher, and you have none left.`
+          ? `It needs a ${slotOrdinal(spell.level)}-level slot or higher. None is left.`
           : 'You have no spell slot left.',
       },
     ];
