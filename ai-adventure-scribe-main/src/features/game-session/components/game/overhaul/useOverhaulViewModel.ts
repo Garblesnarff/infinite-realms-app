@@ -567,8 +567,8 @@ export function useOverhaulViewModel(opts?: {
 
   const campaign = campaignState?.campaign ?? null;
   const character = (characterState?.character ?? null) as Character | null;
-  const combatHP = useCombatHP(character?.id);
   const encounter = combatState?.activeEncounter ?? null;
+  const combatHP = useCombatHP(character?.id, encounter?.id ?? null);
   const sessionId = opts?.sessionId;
   const messageRevision = opts?.messages
     ? JSON.stringify(

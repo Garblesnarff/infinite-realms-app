@@ -195,6 +195,11 @@ export async function getCombatParticipantStatus(
   return statusView(result.participant, result.status);
 }
 
+/**
+ * The hero's status in the fight that runs now, or null. #2344: `isActive` stays true on the
+ * participants of a finished fight, so the encounter says whether there is one; without it the
+ * table showed the hit points of the last fight after a long rest.
+ */
 export async function getCharacterCombatStatus(
   characterId: string,
   userId: string,
@@ -221,8 +226,13 @@ export async function getCharacterCombatStatus(
       combatParticipantStatus,
       eq(combatParticipantStatus.participantId, combatParticipants.id),
     )
+    .innerJoin(combatEncounters, eq(combatEncounters.id, combatParticipants.encounterId))
     .where(
-      and(eq(combatParticipants.characterId, characterId), eq(combatParticipants.isActive, true)),
+      and(
+        eq(combatParticipants.characterId, characterId),
+        eq(combatParticipants.isActive, true),
+        eq(combatEncounters.status, 'active'),
+      ),
     )
     .orderBy(desc(combatParticipants.createdAt))
     .limit(1);
