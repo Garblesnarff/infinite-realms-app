@@ -51,6 +51,61 @@ describe('code that comes early never reloads the page (#2357)', () => {
     await flush();
     expect(reload).toHaveBeenCalledTimes(1);
   });
+
+  describe('a style file that failed early', () => {
+    const styles = (): HTMLLinkElement[] => [
+      ...document.head.querySelectorAll<HTMLLinkElement>('link[href="/assets/game.css"]'),
+    ];
+    /** What Vite does: it asks for each style file once in the life of the page. */
+    const askOnce = (): Promise<string> => {
+      if (styles().length > 0) return Promise.resolve('game');
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = '/assets/game.css';
+      document.head.appendChild(link);
+      return new Promise((resolve, reject) => {
+        link.addEventListener('load', () => resolve('game'));
+        link.addEventListener('error', () => reject(new Error('Unable to preload CSS')));
+      });
+    };
+    beforeEach(async () => {
+      const early = loadChunkQuietly(askOnce);
+      styles()[0].dispatchEvent(new Event('error'));
+      await early.catch(() => undefined);
+    });
+    afterEach(() => styles().forEach((link) => link.remove()));
+
+    it('comes before the page that needs it opens', async () => {
+      const [failed] = styles();
+      const load = vi.fn(askOnce);
+      const page = trackPageChunk(load);
+      await flush();
+      expect(load).not.toHaveBeenCalled();
+      expect(styles()).toHaveLength(1);
+      expect(styles()[0]).not.toBe(failed);
+
+      styles()[0].dispatchEvent(new Event('load'));
+      await expect(page).resolves.toBe('game');
+      expect(reload).not.toHaveBeenCalled();
+
+      // It is here now: the next page does not ask for it.
+      const [here] = styles();
+      await trackPageChunk(askOnce);
+      expect(styles()[0]).toBe(here);
+    });
+
+    it('reloads the page once when it fails again for a page', async () => {
+      void trackPageChunk(askOnce).catch(() => undefined);
+      styles()[0].dispatchEvent(new Event('error'));
+      await flush();
+      expect(reload).toHaveBeenCalledTimes(1);
+
+      // Leave nothing for the next test.
+      const page = trackPageChunk(askOnce);
+      styles()[0].dispatchEvent(new Event('load'));
+      await page;
+    });
+  });
 });
 
 describe('fetchWhenIdle (#2357)', () => {

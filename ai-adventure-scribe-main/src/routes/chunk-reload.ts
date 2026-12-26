@@ -4,6 +4,7 @@
  * index.html is fetched. The session flag stops a broken chunk from looping.
  */
 
+import { noteLostStyles, withLostStyles } from './lost-styles';
 import { getPendingPageChunkSince } from './route-chunk-progress';
 
 import { APP_BUILD_VERSION } from '@/services/app-version';
@@ -83,7 +84,7 @@ let quietLoads = 0;
 export async function loadChunkQuietly<T>(load: () => Promise<T>): Promise<T> {
   quietLoads += 1;
   try {
-    return await load();
+    return await noteLostStyles(() => withLostStyles(load));
   } finally {
     quietLoads -= 1;
   }

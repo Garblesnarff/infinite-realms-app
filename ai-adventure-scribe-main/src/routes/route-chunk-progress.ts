@@ -1,5 +1,7 @@
 import { lazy } from 'react';
 
+import { withLostStyles } from './lost-styles';
+
 import type { ComponentType, LazyExoticComponent } from 'react';
 
 /**
@@ -39,7 +41,7 @@ export function trackPageChunk<T>(load: () => Promise<T>): Promise<T> {
   if (pendingCount === 0) pendingSince = Date.now();
   pendingCount += 1;
   notify();
-  return load().finally(() => {
+  return withLostStyles(load).finally(() => {
     pendingCount -= 1;
     if (pendingCount === 0) pendingSince = null;
     notify();
