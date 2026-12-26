@@ -29,7 +29,7 @@ function useAdventureGains(sessionId: string | undefined, ready: boolean): Adven
 }
 
 interface CampaignCompleteEndStateProps {
-  /** The finished session, for what the adventure gave. */
+  /** The finished session, for what the adventure gave and its chronicle. */
   sessionId?: string;
   /** Name of the player character who finished the adventure, when known. */
   characterName?: string | null;
@@ -102,6 +102,7 @@ export const CampaignCompleteEndState: React.FC<CampaignCompleteEndStateProps> =
       chooseHeroHref={chooseHeroHref}
       chooseHeroPending={chooseHeroPending}
       storyContent={storyContent}
+      sessionId={sessionId}
       characterId={characterId}
       premade={premade}
       premadeKept={premadeKept}

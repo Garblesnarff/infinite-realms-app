@@ -180,7 +180,10 @@ const CampaignSessions: React.FC = () => {
         onResume={handleResume}
         resumingId={resumingId}
         onViewChronicle={(id) => setChronicleSessionId(id)}
-        onGenerateChronicle={(id) => generateChronicle.mutate({ sessionId: id })}
+        onGenerateChronicle={async (id) => {
+          await generateChronicle.mutateAsync({ sessionId: id });
+          await queryClient.invalidateQueries({ queryKey: ['campaign', campaignId, 'sessions'] });
+        }}
         userPlan={userPlan ?? undefined}
         hasNextPage={hasNextPage}
         isFetchingNextPage={isFetchingNextPage}

@@ -379,6 +379,7 @@ const GameContent: React.FC = () => {
             })}
             chooseHeroPending={Boolean(fallen.starterCampaignId) && starterCampaignsLoading}
             storyContent={<FallenStoryLog sessionId={sessionId} />}
+            sessionId={sessionId}
             characterId={characterState.character?.id ?? characterIdFromParams}
             premade={false}
             premadeKept={false}
