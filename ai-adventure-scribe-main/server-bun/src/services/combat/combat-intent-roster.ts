@@ -1,5 +1,5 @@
 import { isGoneForGood, storyNameKey, type StoryNames } from './dead-name-kind.js';
-import { isUnmetMonster, saysFullName } from './declared-attack-target.js';
+import { isUnmetMonster, saysFullName, storyHasNamesake } from './declared-attack-target.js';
 import { isUnresolvedNpcName } from '../../../../shared/unresolved-creature-name.js';
 import { logger } from '../../lib/logger.js';
 
@@ -383,7 +383,8 @@ export async function loadCombatIntentRoster(
 
 /**
  * The live creatures only, for the DM-side detector, which takes a creature by one word of its name.
- * So a monster that nobody met is on this list only when the last DM message names it (#2383).
+ * So a monster that nobody met is on this list only when the last DM message names it (#2383), and a
+ * person is not when the message has another of his word: "a glass-skinned ape" (#2396).
  */
 export async function loadCombatIntentActorRoster(
   sessionId: string,
@@ -391,9 +392,11 @@ export async function loadCombatIntentActorRoster(
 ): Promise<CombatIntentActor[]> {
   const roster = await loadCombatIntentRoster(sessionId, userId);
   const actors = roster.actors.filter((actor) => !actor.fallen);
-  if (!actors.some(isUnmetMonster)) return actors;
+  if (actors.length === 0) return actors;
   const words = await loadLastDmMessage(sessionId);
-  return actors.filter((actor) => !isUnmetMonster(actor) || saysFullName(words, actor.name));
+  return actors.filter((actor) =>
+    isUnmetMonster(actor) ? saysFullName(words, actor.name) : !storyHasNamesake(actor.name, words),
+  );
 }
 
 /** The caller has read this session as its owner. A failed read names no monster. */

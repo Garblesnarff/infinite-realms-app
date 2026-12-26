@@ -133,6 +133,18 @@ const PLAIN_WORDS = new Set([
   ...['his', 'her', 'your', 'their', 'this', 'that', 'at', 'to', 'from', 'by', 'for', 'is', 'as'],
 ]);
 
+/** The message has the word, and each time it belongs to another: "a glass-skinned ape". */
+const isOfAnother = (word: string, own: readonly string[], narration: string): boolean => {
+  const before = narration.split(/[.!?;:\n]+/).flatMap((sentence) => {
+    const words = wordsOf(sentence);
+    return words.flatMap((one, index) => (one === word ? [words[index - 1] ?? ''] : []));
+  });
+  return (
+    before.length > 0 &&
+    before.every((one) => one !== '' && !PLAIN_WORDS.has(one) && !own.includes(one))
+  );
+};
+
 /**
  * True when the last DM message uses the player's word for somebody else: "a glass-skinned ape" is
  * not The Young Ape on the Bank, "the rival chef" is not Head Chef Balthazar. The page does not know
@@ -142,15 +154,21 @@ const PLAIN_WORDS = new Set([
 export function storyMeansAnother(playerInput: string, taken: string, narration: string): boolean {
   if (saysFullName(playerInput, taken) || saysFullName(narration, taken)) return false;
   const head = PRONOUN.test(playerInput) ? undefined : saidWords(playerInput, taken).at(-1);
-  if (!head) return false;
-  const own = nameWords(taken);
-  const before = narration.split(/[.!?;:\n]+/).flatMap((sentence) => {
-    const words = wordsOf(sentence);
-    return words.flatMap((word, index) => (word === head ? [words[index - 1] ?? ''] : []));
-  });
-  return (
-    before.length > 0 &&
-    before.every((word) => word !== '' && !PLAIN_WORDS.has(word) && !own.includes(word))
+  return head !== undefined && isOfAnother(head, nameWords(taken), narration);
+}
+
+/**
+ * The same for the DM's request, which does not know the player's words here: a word of the person's
+ * own name ("ape", not the "bank" on which he sits) is used for somebody else. The request must not
+ * tell the DM to start a fight with the friend. The page has offered him before, if he was meant.
+ */
+export function storyHasNamesake(name: string, narration: string): boolean {
+  if (saysFullName(narration, name)) return false;
+  const [core = ''] = calledName(name)
+    .replace(/^the\s+/i, '')
+    .split(/\s(?:of|on|in|at|from|with|who)\s/i);
+  return wordsOf(core).some(
+    (word) => !SMALL_WORDS.has(word) && isOfAnother(word, nameWords(name), narration),
   );
 }
 

@@ -135,6 +135,34 @@ describe('loadCombatIntentActorRoster', () => {
     }
   });
 
+  it('leaves out a person when the last DM message uses his word for somebody else (#2396)', async () => {
+    campaignNpcs = [
+      { name: 'The Young Ape on the Bank', id: 'npc-ape' },
+      { name: 'Head Chef Balthazar', id: 'npc-chef' },
+    ];
+    const names = async (text: string) => {
+      dmMessages = [{ text }];
+      const roster = await loadCombatIntentActorRoster('session-1', 'user-1');
+      return roster.filter(({ actorSlug }) => /npc-/.test(actorSlug ?? '')).map((a) => a.actorSlug);
+    };
+    try {
+      expect(await names('A glass-skinned ape drops from the vines.')).toEqual(['npc-chef']);
+      expect(await names('The rival chef raises a cleaver.')).toEqual(['npc-ape']);
+      // The word alone, the full name, another place or no word at all: he stays.
+      for (const text of [
+        'The ape looks at you. The chef nods.',
+        'The Young Ape on the Bank and Head Chef Balthazar watch a glass-skinned ape.',
+        'You stand on the river bank.',
+        'Rain falls.',
+      ]) {
+        expect(await names(text)).toEqual(['npc-ape', 'npc-chef']);
+      }
+    } finally {
+      campaignNpcs = [{ name: 'Campaign NPC', id: 'npc-1' }];
+      dmMessages = [];
+    }
+  });
+
   it('returns an empty roster, not an error, when the session cannot be loaded (fail closed)', async () => {
     sessionLoadFails = true;
     try {
