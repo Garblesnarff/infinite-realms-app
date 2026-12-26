@@ -1915,7 +1915,7 @@ describeWithDb('a typed Second Wind resolves through the DM-route resolver (#975
     });
 
     expect(directive).not.toBeNull();
-    expect(directive).toContain('The engine refused it');
+    expect(directive).toContain('It was refused');
     expect(directive).toContain('no uses remaining');
     expect(await heroHp()).toBe(5);
     expect(await usesRemaining()).toBe(0);
@@ -1942,7 +1942,7 @@ describeWithDb('a typed Second Wind resolves through the DM-route resolver (#975
     });
 
     expect(directive).not.toBeNull();
-    expect(directive).toContain('The engine refused it');
+    expect(directive).toContain('It was refused');
     expect(directive).toContain('full health');
     expect(await heroHp()).toBe(MAX_HP);
     expect(await usesRemaining()).toBe(1);

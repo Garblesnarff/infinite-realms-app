@@ -43,7 +43,7 @@ Give NPCs distinct voices:
 
 /** In combat the engine resolves NPC attacks, spells and saves; the DM only narrates them. */
 const NPC_ROLLS_IN_COMBAT = `<npc_rolls>
-NPC and monster attacks, spells and saves are resolved by the engine, never by you. Do not request
+NPC and monster attacks, spells and saves are resolved by the rules, never by you. Do not request
 them and do not invent numbers: narrate what \`<engine_resolved_outcomes>\` reports.
 ❌ "The orc swings its greataxe (rolled 16, hits AC 13) dealing 12 slashing damage!" - those
 numbers came from nowhere and the target's HP never changed.

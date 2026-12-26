@@ -26,6 +26,8 @@ export type ContractEnvelopeAction = {
   /** True when every resolved instance succeeded, false when every one failed. */
   hit?: boolean;
   mixed?: boolean;
+  /** An ability check: its outcome in words. */
+  result?: string;
 };
 
 export type ContractEnvelope = {
@@ -82,6 +84,7 @@ export function parseContractEnvelope(
           : undefined,
         hit: typeof action.hit === 'boolean' ? action.hit : undefined,
         mixed: action.mixed === true,
+        ...(typeof action.result === 'string' ? { result: action.result } : {}),
       })),
       sceneDescription:
         typeof parsed.sceneDescription === 'string' ? parsed.sceneDescription : null,
@@ -408,10 +411,7 @@ type ActorVoice = {
 };
 
 /** How to address the actor of one resolved action in fallback prose. */
-function actorVoice(
-  actorSlug: string,
-  currentTurn: ContractEnvelope['currentTurn'],
-): ActorVoice {
+function actorVoice(actorSlug: string, currentTurn: ContractEnvelope['currentTurn']): ActorVoice {
   const isPlayer = currentTurn?.isPlayer === true && currentTurn.slug === actorSlug;
   if (isPlayer) return { possessive: 'Your', subject: 'You', isPlayer: true };
   const name = titledName(displayNameForSlug(actorSlug));
@@ -422,13 +422,13 @@ function actorVoice(
  * One plain sentence for a single actor's resolved action. States only what the
  * engine resolved — kind and outcome — with no counts-as-data ("x1") and no slugs.
  */
-function actionSentence(
-  action: ContractEnvelopeAction,
-  voice: ActorVoice,
-): string {
+function actionSentence(action: ContractEnvelopeAction, voice: ActorVoice): string {
   const plural = action.count > 1;
   const s = voice.isPlayer ? '' : 's'; // "You dash" vs "The spider dashes"
   const noun = (word: string): string => `${voice.possessive} ${word}${plural ? 's' : ''}`;
+  if (action.result) {
+    return `${voice.possessive} attempt to ${action.kind} ${action.hit ? 'succeeds' : 'fails'}.`;
+  }
   switch (action.kind) {
     case 'attack':
       if (action.hit === true) return `${noun('attack')} hit${plural ? '' : 's'}.`;
@@ -456,6 +456,8 @@ function actionSentence(
       return `${voice.subject} use${s} Action Surge.`;
     case 'use_item':
       return `${voice.subject} use${s} an item.`;
+    case 'search':
+      return `${voice.subject} search${voice.isPlayer ? '' : 'es'}.`;
     default:
       return `${voice.subject} take${s} an action.`;
   }
@@ -487,7 +489,9 @@ export function buildDeterministicFallback(contract: ContractEnvelope): string {
     const holderName =
       contract.currentTurn.label?.trim() || displayNameForSlug(contract.currentTurn.slug);
     sentences.push(
-      contract.currentTurn.isPlayer ? 'It is your turn.' : `It is still ${turnHolderName(holderName)}'s turn.`,
+      contract.currentTurn.isPlayer
+        ? 'It is your turn.'
+        : `It is still ${turnHolderName(holderName)}'s turn.`,
     );
   }
   return sentences.join(' ');

@@ -328,10 +328,10 @@ export const COMBAT_RULES_IN_COMBAT_TEMPLATE = [
   applies the damage. You never roll it and never write its result.
 - Request saving throws when effects target players
 `,
-    `- Initiative is already set and every saving throw is the engine's; do not request rolls
+    `- Initiative is already set and every saving throw is rolled for you; do not request rolls
 - Declare the current player's attack in \`combat_actions\` with \`actor_id\` and \`target_ids\`. The
-  engine moves the attacker into reach, rolls it against the target's cover-adjusted AC, and
-  applies the damage. You never roll it and never write its result.
+  rules move the attacker into reach, roll it against the target's cover-adjusted AC, and
+  apply the damage. You never roll it and never write its result.
 `,
   ],
   [
@@ -342,7 +342,7 @@ export const COMBAT_RULES_IN_COMBAT_TEMPLATE = [
   [` Make a death saving throw!"`, `"`],
   [
     `- Each turn at 0 HP, roll a death save (d20, DC 10, no modifiers)`,
-    `- Each turn at 0 HP, the player rolls a death save (d20, DC 10, no modifiers) through the engine's prompt, once per turn; the turn ends with it`,
+    `- Each turn at 0 HP, the player rolls a death save (d20, DC 10, no modifiers) when prompted, once per turn; the turn ends with it`,
   ],
   [
     `- Critical hit while at 0 HP = 2 automatic death save failures
@@ -351,30 +351,30 @@ export const COMBAT_RULES_IN_COMBAT_TEMPLATE = [
 - A melee blow within 5 feet of an unconscious character is an automatic critical hit (2 failures)
 - Damage that drops a character to 0 with the overflow at or above their hit point maximum kills them outright: no dying phase
 
-Monsters and a downed character (the engine enforces the consequences; you narrate the choice):
-- A hostile already in melee with a downed character keeps attacking them unless the campaign bible says otherwise: a creature that feeds may keep feeding, a guard may drag them to a cell, a pack may move on. Never invent a blow the engine did not report.
-- The round that kills a character always gets a narration paragraph: the engine's DEAD line is the biggest beat of the run.
+Monsters and a downed character (the rules enforce the consequences; you narrate the choice):
+- A hostile already in melee with a downed character keeps attacking them unless the campaign bible says otherwise: a creature that feeds may keep feeding, a guard may drag them to a cell, a pack may move on. Never invent a blow that no result reports.
+- The round that kills a character always gets a narration paragraph: the DEAD result is the biggest beat of the run.
 `,
   ],
   [
     `2. Add to \`roll_requests\`: \`{"type": "save", "formula": "1d20", "purpose": "Death saving throw", "dc": 10, "ac": null, "advantage": false, "disadvantage": false}\`
 3. Track results in narrative: "You rolled 14 - that's one success. Two more and you stabilize."`,
-    `2. Do not request the death save; the player rolls it on their turn and the engine reports it in \`<engine_resolved_outcomes>\`
-3. Narrate the result the engine reports: "That's one success. Two more and you stabilize."`,
+    `2. Do not request the death save; the player rolls it on their turn and it is reported in \`<engine_resolved_outcomes>\`
+3. Narrate the reported result: "That's one success. Two more and you stabilize."`,
   ],
   [
     `1. Player casts healing spell: Request roll for healing amount
 2. Add to \`roll_requests\`: \`{"type": "damage", "formula": "1d8+3", "purpose": "Cure Wounds healing", "dc": null, "ac": null, "advantage": false, "disadvantage": false}\`
 3. Note: Use "damage" type for healing rolls (positive HP change)
 4. Narrate`,
-    `1. Player casts a healing spell: the engine rolls and applies the healing; do not request a roll
+    `1. Player casts a healing spell: the healing is rolled and applied for you; do not request a roll
 2. Narrate`,
   ],
   [
     `**Advantage and disadvantage on an attack are applied by the engine.** Set \`advantage\`/
 \`disadvantage\` on a \`roll_requests\` entry only for saves and ability checks; for attacks,
 the conditions below are read off the board and applied when the attack is resolved.`,
-    `**Advantage and disadvantage on an attack are applied by the engine.** The conditions below are
+    `**Advantage and disadvantage on an attack are applied by the rules.** The conditions below are
 read off the board and applied when the attack is resolved; you request nothing.`,
   ],
   [
@@ -384,6 +384,40 @@ request - never ask for two separate d20 rolls.**
 `,
     ``,
   ],
+  // #2236: the story repeated the word "engine", so the fight prompt does not teach it.
+  [
+    `resolved by the engine before the player's declaration`,
+    `resolved before the player's declaration`,
+  ],
+  [`the authoritative engine result supplied`, `the authoritative result supplied`],
+  [`private engine/UI state`, `private game state`],
+  [
+    `number from the engine, tactical digest, or a roll result`,
+    `number from a result, the tactical digest, or a roll`,
+  ],
+  [`condition supplied by the engine when`, `condition supplied with the result when`],
+  [
+    `The client asks the engine to resolve every NPC currently holding the board`,
+    `Every NPC currently holding the board is resolved`,
+  ],
+  [
+    `Engine: resolves the attack, applies damage, reports it back`,
+    `Result: the attack is resolved, damage is applied, and it is reported back`,
+  ],
+  [
+    `Engine: resolves NPC turns automatically and reports them in`,
+    `Result: NPC turns are resolved automatically and reported in`,
+  ],
+  [`across your arm! It's your turn. What`, `across your arm! What`],
+  [`so the engine never rolled it, the goblin`, `so it was never rolled, the goblin`],
+  [`The engine then resolves NPCs before`, `NPCs are then resolved before`],
+  [
+    `The engine declares and resolves each one in initiative order`,
+    `Each one is declared and resolved for you in initiative order`,
+  ],
+  [`When the engine reports the character is down`, `When the result says the character is down`],
+  [`(the engine performs all of it; this`, `(the rules do all of it; this`],
+  [`the crit the engine reports`, `the crit the result reports`],
 ].reduce((text, [from, to]) => swapText(text, from, to), COMBAT_RULES_FULL_TEMPLATE);
 
 /**
@@ -498,24 +532,24 @@ Character Level 9+ (60+ HP):
  */
 export const COMBAT_ROLL_REQUIREMENTS_TEMPLATE = `
 <combat_roll_requirements> <!-- INTENTIONAL_ELICITATION_DIALECT -->
-While combat is active, the engine resolves attacks, spells and saves, and applies the damage. Do not
-request rolls, and never write an outcome - the engine resolves each action and reports back in \`<engine_resolved_outcomes>\` on your next turn.
+While combat is active, the rules resolve attacks, spells and saves, and apply the damage. Do not
+request rolls, and never write an outcome - each action is resolved and reported back in \`<engine_resolved_outcomes>\` on your next turn.
 Return \`"roll_requests": []\` for every combat response.
 
 You declare actions. Declare the current player's attack as a \`combat_actions\` entry, naming
-BOTH sides with ids copied verbatim from the tactical digest. The engine walks the attacker into
-reach, rolls against the target's cover-adjusted AC and applies
+BOTH sides with ids copied verbatim from the tactical digest. The rules walk the attacker into
+reach, roll against the target's cover-adjusted AC and apply
 the damage; you supply no \`ac\` or \`dc\`, and you do not emit a move to close the distance first.
 Attack: \`{"actor_id": "the-seeker", "action_type": "attack", "target_ids": ["shadow-roach-1"], "weapon_id": null, "spell_id": null, "slot_level": null, "movement_feet": 0}\`
 Each entry needs actor_id/action_type/target_ids/weapon_id/spell_id/slot_level/movement_feet, in the
 \`combat_actions\` array field of your JSON response - never a text block. NPC/enemy turns are already
-resolved behind the screen by the engine before the player's declaration; actions in this response
+resolved behind the screen before the player's declaration; actions in this response
 must belong to the current player only. Never emit or repair an NPC \`combat_actions\` entry.
 
 What does NOT work is narrating a swing in \`text\` and declaring nothing: an action that appears in
-\`combat_actions\` is the only action the engine rolls, and the creature you described striking
+\`combat_actions\` is the only action that is rolled, and the creature you described striking
 takes no damage from an action that appears nowhere.
 
-A Fighter's Second Wind and Action Surge are engine actions too. When the player declares one,
-emit \`{"actor_id": "the-fighter", "action_type": "second_wind", "target_ids": [], "weapon_id": null, "spell_id": null, "slot_level": null, "movement_feet": 0}\` (or \`"action_type": "action_surge"\`) and narrate no healing or extra action yourself - the engine spends the tracked use, applies the effect, and reports the outcome; a fighter without the use left is refused by the engine.
+A Fighter's Second Wind and Action Surge are declared actions too. When the player declares one,
+emit \`{"actor_id": "the-fighter", "action_type": "second_wind", "target_ids": [], "weapon_id": null, "spell_id": null, "slot_level": null, "movement_feet": 0}\` (or \`"action_type": "action_surge"\`) and narrate no healing or extra action yourself - the tracked use is spent, the effect applied, and the outcome reported for you; a fighter without the use left is refused.
 </combat_roll_requirements>`;
