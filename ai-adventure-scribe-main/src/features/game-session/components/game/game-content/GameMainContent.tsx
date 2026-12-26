@@ -780,6 +780,7 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                         barActions={barActions}
                         suppressEmptyState={isGeneratingGreeting}
                         storyEnded={storyEnded}
+                        holdVoiceNotice={isCombatDetected || isGeneratingGreeting}
                       />
                       <TimelineRail rootRef={chatScrollRef} />
                     </div>

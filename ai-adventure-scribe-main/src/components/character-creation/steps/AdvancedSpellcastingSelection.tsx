@@ -135,11 +135,27 @@ const AdvancedSpellcastingSelection: React.FC = () => {
                 : 'ritual'
         }
       >
-        <TabsList className="grid w-full grid-cols-4">
-          {canPrepareSpells && <TabsTrigger value="preparation">Spell Preparation</TabsTrigger>}
-          {usesPactMagic && <TabsTrigger value="pact">Pact Magic</TabsTrigger>}
-          {usesMetamagic && <TabsTrigger value="metamagic">Metamagic</TabsTrigger>}
-          {usesRitualCasting && <TabsTrigger value="ritual">Ritual Casting</TabsTrigger>}
+        <TabsList className="flex h-auto w-full flex-wrap">
+          {canPrepareSpells && (
+            <TabsTrigger value="preparation" className="flex-1">
+              Spell Preparation
+            </TabsTrigger>
+          )}
+          {usesPactMagic && (
+            <TabsTrigger value="pact" className="flex-1">
+              Pact Magic
+            </TabsTrigger>
+          )}
+          {usesMetamagic && (
+            <TabsTrigger value="metamagic" className="flex-1">
+              Metamagic
+            </TabsTrigger>
+          )}
+          {usesRitualCasting && (
+            <TabsTrigger value="ritual" className="flex-1">
+              Ritual Casting
+            </TabsTrigger>
+          )}
         </TabsList>
 
         {/* Spell Preparation Tab */}

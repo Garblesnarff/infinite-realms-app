@@ -51,6 +51,9 @@ const CharacterPreview: React.FC = () => {
     return 'bg-muted text-muted-foreground border-border';
   };
 
+  const hasTraits = (character.personalityTraits?.length ?? 0) > 0;
+  const hasSkills = (character.skillProficiencies?.length ?? 0) > 0;
+  const hasLanguages = (character.languages?.length ?? 0) > 0;
   const totalLevel = character.level || 1;
   const characterProficiencyBonus = proficiencyBonus(totalLevel);
 
@@ -114,7 +117,7 @@ const CharacterPreview: React.FC = () => {
         </div>
 
         {/* Personality & Alignment */}
-        {(character.alignment || character.personalityTraits?.length) && (
+        {(character.alignment || hasTraits) && (
           <div className="space-y-3">
             <h4 className="font-semibold text-sm text-muted-foreground flex items-center">
               <Crown className="w-4 h-4 mr-2" />
@@ -138,21 +141,21 @@ const CharacterPreview: React.FC = () => {
         )}
 
         {/* Proficiencies Preview */}
-        {(character.skillProficiencies?.length || character.languages?.length) && (
+        {(hasSkills || hasLanguages) && (
           <div className="space-y-3">
             <h4 className="font-semibold text-sm text-muted-foreground flex items-center">
               <Star className="w-4 h-4 mr-2" />
               Proficiencies
             </h4>
             <div className="space-y-2">
-              {character.skillProficiencies?.length && (
+              {hasSkills && (
                 <div className="text-xs">
                   <span className="font-medium">Skills:</span>{' '}
                   {character.skillProficiencies.slice(0, 3).join(', ')}
                   {character.skillProficiencies.length > 3 && '...'}
                 </div>
               )}
-              {character.languages?.length && (
+              {hasLanguages && (
                 <div className="text-xs">
                   <span className="font-medium">Languages:</span>{' '}
                   {character.languages.slice(0, 3).join(', ')}

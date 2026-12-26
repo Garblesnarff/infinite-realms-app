@@ -55,7 +55,7 @@ const SpellSelectionTabs: React.FC<SpellSelectionTabsProps> = ({
         <TabsTrigger
           value="cantrips"
           className={`
-            flex items-center gap-3 px-6 py-4 text-sm font-semibold rounded-lg transition-all duration-300 ease-in-out
+            flex items-center gap-3 px-6 py-4 max-sm:flex-col max-sm:gap-1 max-sm:whitespace-normal max-sm:px-1 max-sm:py-2 text-sm font-semibold rounded-lg transition-all duration-300 ease-in-out
             data-[state=active]:bg-gradient-to-br data-[state=active]:from-infinite-gold/20 data-[state=active]:to-infinite-gold/10
             data-[state=active]:text-infinite-gold data-[state=active]:shadow-lg data-[state=active]:shadow-infinite-gold/25
             data-[state=active]:border-2 data-[state=active]:border-infinite-gold/30 data-[state=active]:transform data-[state=active]:scale-[1.02]
@@ -70,7 +70,7 @@ const SpellSelectionTabs: React.FC<SpellSelectionTabsProps> = ({
             <Badge
               variant="secondary"
               className={`
-                ml-2 px-2 py-1 text-xs font-bold bg-infinite-gold/20 text-infinite-gold border border-infinite-gold/30
+                ml-2 max-sm:ml-0 px-2 py-1 text-xs font-bold bg-infinite-gold/20 text-infinite-gold border border-infinite-gold/30
                 data-[state=active]:bg-infinite-gold/30 data-[state=active]:text-infinite-gold-dark
               `}
             >
@@ -84,7 +84,7 @@ const SpellSelectionTabs: React.FC<SpellSelectionTabsProps> = ({
         <TabsTrigger
           value="spells"
           className={`
-            flex items-center gap-3 px-6 py-4 text-sm font-semibold rounded-lg transition-all duration-300 ease-in-out
+            flex items-center gap-3 px-6 py-4 max-sm:flex-col max-sm:gap-1 max-sm:whitespace-normal max-sm:px-1 max-sm:py-2 text-sm font-semibold rounded-lg transition-all duration-300 ease-in-out
             data-[state=active]:bg-gradient-to-br data-[state=active]:from-infinite-purple/20 data-[state=active]:to-infinite-purple/10
             data-[state=active]:text-infinite-purple data-[state=active]:shadow-lg data-[state=active]:shadow-infinite-purple/25
             data-[state=active]:border-2 data-[state=active]:border-infinite-purple/30 data-[state=active]:transform data-[state=active]:scale-[1.02]
@@ -99,7 +99,7 @@ const SpellSelectionTabs: React.FC<SpellSelectionTabsProps> = ({
             <Badge
               variant="secondary"
               className={`
-                ml-2 px-2 py-1 text-xs font-bold bg-infinite-purple/20 text-infinite-purple border border-infinite-purple/30
+                ml-2 max-sm:ml-0 px-2 py-1 text-xs font-bold bg-infinite-purple/20 text-infinite-purple border border-infinite-purple/30
                 data-[state=active]:bg-infinite-purple/30 data-[state=active]:text-infinite-purple-dark
               `}
             >
@@ -111,7 +111,7 @@ const SpellSelectionTabs: React.FC<SpellSelectionTabsProps> = ({
         <TabsTrigger
           value="racial"
           className={`
-            flex items-center gap-3 px-6 py-4 text-sm font-semibold rounded-lg transition-all duration-300 ease-in-out
+            flex items-center gap-3 px-6 py-4 max-sm:flex-col max-sm:gap-1 max-sm:whitespace-normal max-sm:px-1 max-sm:py-2 text-sm font-semibold rounded-lg transition-all duration-300 ease-in-out
             data-[state=active]:bg-gradient-to-br data-[state=active]:from-infinite-teal/20 data-[state=active]:to-infinite-teal/10
             data-[state=active]:text-infinite-teal data-[state=active]:shadow-lg data-[state=active]:shadow-infinite-teal/25
             data-[state=active]:border-2 data-[state=active]:border-infinite-teal/30 data-[state=active]:transform data-[state=active]:scale-[1.02]
@@ -126,7 +126,7 @@ const SpellSelectionTabs: React.FC<SpellSelectionTabsProps> = ({
             <Badge
               variant="secondary"
               className={`
-                ml-2 px-2 py-1 text-xs font-bold bg-infinite-teal/20 text-infinite-teal border border-infinite-teal/30
+                ml-2 max-sm:ml-0 px-2 py-1 text-xs font-bold bg-infinite-teal/20 text-infinite-teal border border-infinite-teal/30
                 data-[state=active]:bg-infinite-teal/30 data-[state=active]:text-infinite-teal-dark
               `}
             >
