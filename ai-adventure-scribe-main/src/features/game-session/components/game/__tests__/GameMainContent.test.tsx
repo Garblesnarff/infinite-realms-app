@@ -1169,6 +1169,27 @@ describe('GameMainContent dying outside a fight (#1811)', () => {
     expect(screen.getByTestId('dying-status')).toHaveTextContent('You are dying');
   });
 
+  it('rolls one death save for two quick presses of Send', async () => {
+    mockCharacterRecord = {
+      id: 'test-char-id',
+      name: 'Test Character',
+      character_stats: { current_hit_points: 0, vital_state: 'dying' },
+    };
+    let settle = (): void => {};
+    sendMessage.mockClear();
+    sendMessage.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (settle = resolve)) as never,
+    );
+    render(<GameMainContent {...baseProps} isCombatDetected={false} />);
+    fireEvent.click(screen.getByTestId('chat-input'));
+    fireEvent.click(screen.getByTestId('chat-input'));
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+
+    await act(async () => settle());
+    fireEvent.click(screen.getByTestId('chat-input'));
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+  });
+
   it('does not show You are dying while a fight is live', () => {
     mockCharacterRecord = {
       id: 'test-char-id',

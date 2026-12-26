@@ -467,6 +467,11 @@ export interface Character {
         current_hit_points?: number;
         armor_class?: number;
         speed?: number;
+        temporary_hit_points?: number;
+        initiative_bonus?: number;
+        is_conscious?: boolean;
+        death_saves_successes?: number;
+        death_saves_failures?: number;
         /** #2517: the single truth for "dead". */
         vital_state?: string;
         died_at?: string | null;
@@ -482,6 +487,11 @@ export interface Character {
         current_hit_points?: number;
         armor_class?: number;
         speed?: number;
+        temporary_hit_points?: number;
+        initiative_bonus?: number;
+        is_conscious?: boolean;
+        death_saves_successes?: number;
+        death_saves_failures?: number;
         /** #2517: the single truth for "dead". */
         vital_state?: string;
         died_at?: string | null;

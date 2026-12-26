@@ -2,6 +2,7 @@ import React from 'react';
 
 import type { MessageSendContext } from '../../chat/MessageList';
 
+import { useCharacter } from '@/contexts/CharacterContext';
 import logger from '@/lib/logger';
 
 /** #2321: a turn is over: answered, refused or failed. The count of the day's turns is read again. */
@@ -31,6 +32,12 @@ export const useMessageSendQueue = (): {
     (input: string, ctx?: MessageSendContext) => Promise<void>
   >;
 } => {
+  // #1811: the handler that wraps this send keeps the hero of the render it was made in, because
+  // its dependencies do not name him (use-message-handler-logic.ts). This send is one of them, so
+  // it is new when the hero is. Without it the first message after a fall went to the DM, and
+  // after he woke every message was refused until a reload.
+  const hero = useCharacter().state.character;
+
   // Request queue to prevent concurrent message sends
   const sendQueueRef = React.useRef<QueueItem[]>([]);
   const isSendingRef = React.useRef(false);
@@ -114,7 +121,8 @@ export const useMessageSendQueue = (): {
       processSendQueue();
       return settled;
     },
-    [processSendQueue],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `hero`: see above
+    [processSendQueue, hero],
   );
 
   return {

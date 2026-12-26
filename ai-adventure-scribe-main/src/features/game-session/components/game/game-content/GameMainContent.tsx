@@ -487,6 +487,20 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
       !isCombatDetected &&
       dyingCharacterStats?.vital_state === 'dying' &&
       (dyingCharacterStats?.current_hit_points ?? 0) === 0;
+    // #1811: a dying hero's message is one death save. That send does not go through the queue,
+    // which drops a second press of Send (#2305), so a second press would roll a second save.
+    const deathSaveRunningRef = React.useRef(false);
+    const oneDeathSave =
+      (send: (text: string) => Promise<void>) =>
+      async (text: string): Promise<void> => {
+        if (deathSaveRunningRef.current) return;
+        deathSaveRunningRef.current = true;
+        try {
+          await send(text);
+        } finally {
+          deathSaveRunningRef.current = false;
+        }
+      };
     const greetingCampaignName = useOptionalCampaign()?.state?.campaign?.name ?? null;
     // Presses on the action bar. The story follows each one as it does a sent line (#2132).
     const [barActions, setBarActions] = React.useState(0);
@@ -951,7 +965,11 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                               // Text that is typed in one game does not go to the next one (#2313).
                               key={sessionId}
                               sessionId={sessionId}
-                              onSendMessage={handleSendMessage}
+                              onSendMessage={
+                                isDyingOutsideFight
+                                  ? oneDeathSave(handleSendMessage)
+                                  : handleSendMessage
+                              }
                               isReconnecting={isReconnecting}
                               isStillThinking={isStillThinking}
                               attackWaitLabel={rollBlocksInput ? null : attackWaitLabel}
