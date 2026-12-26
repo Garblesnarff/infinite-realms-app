@@ -21,6 +21,8 @@ interface UseSessionManagementProps {
   mountedRef: React.MutableRefObject<boolean>;
   toastRef: React.MutableRefObject<any>;
   starterCampaignId?: string;
+  /** #2344: called with the id of each session that this page started on the server. */
+  onSessionStarted?: (sessionId: string) => void;
 }
 
 /**
@@ -34,6 +36,7 @@ export const useSessionManagement = ({
   mountedRef,
   toastRef,
   starterCampaignId,
+  onSessionStarted,
 }: UseSessionManagementProps) => {
   /**
    * Creates a new game session in Supabase.
@@ -76,6 +79,7 @@ export const useSessionManagement = ({
           return null;
         }
 
+        onSessionStarted?.(data.id);
         setSessionData(data as ExtendedGameSession);
         setSessionState('active');
         logger.info('✅ [createGameSession] Session created successfully:', data.id);
@@ -93,7 +97,7 @@ export const useSessionManagement = ({
         return null;
       }
     },
-    [setSessionData, setSessionState, mountedRef, toastRef, starterCampaignId],
+    [setSessionData, setSessionState, mountedRef, toastRef, starterCampaignId, onSessionStarted],
   );
 
   /**

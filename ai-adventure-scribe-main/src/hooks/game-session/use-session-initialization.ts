@@ -31,6 +31,8 @@ interface UseSessionInitializationProps {
    * new session because `forceNew` stays true forever).
    */
   onForceNewSessionCreated?: () => void;
+  /** #2344: called with the id of each session that this page started on the server. */
+  onSessionStarted?: (sessionId: string) => void;
 }
 
 /**
@@ -51,6 +53,7 @@ export const useSessionInitialization = ({
   toast,
   mountedRef,
   onForceNewSessionCreated,
+  onSessionStarted,
 }: UseSessionInitializationProps): void => {
   // Race condition prevention: track initialization status
   const initializingRef = useRef(false);
@@ -377,6 +380,7 @@ export const useSessionInitialization = ({
               session_notes: `Continuing from Session ${lastCompletedSession.session_number || 1}`,
               starter_campaign_id: starterCampaignId || null,
             });
+            if (mountedRef.current) onSessionStarted?.(data.id);
 
             if (abortSignal.aborted || !mountedRef.current) {
               logger.info('[Session Init] Aborted after continuation session insert');
@@ -459,5 +463,6 @@ export const useSessionInitialization = ({
     setSessionData,
     setSessionState,
     mountedRef,
+    onSessionStarted,
   ]);
 };
