@@ -63,3 +63,7 @@ const slugifySpellRef = (value: string): string =>
 export function canonicalSpellId(ref: string): string {
   return SPELL_ID_ALIASES[ref] ?? SPELL_ID_ALIASES[slugifySpellRef(ref)] ?? ref;
 }
+
+/** A uuid of the `spells` table: it names no spell to a reader that does not have the table. */
+export const isSpellUuid = (ref: string): boolean =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ref);
