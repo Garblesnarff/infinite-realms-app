@@ -56,3 +56,36 @@ export function clientIp(request: Request): string | null {
   }
   return request.headers.get('cf-connecting-ip')?.trim() || forwarded.at(-2) || connection;
 }
+
+/**
+ * The name that a limit counts an address by. A home gets a whole /64 network of IPv6, and its
+ * devices change their address in it, so the network is one caller. All written forms of one address
+ * give one name, and an IPv4 address in IPv6 form is that IPv4 address. Other text stays as it is.
+ */
+export function callerName(address: string): string {
+  const ip = address.replace(/%.*$/, ''); // "fe80::1%eth0": the zone is a name on one machine.
+  if (!isIPv6(ip)) return address;
+  const hex = ip.replace(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/, (_text, ...bytes: string[]) => {
+    const [a = 0, b = 0, c = 0, d = 0] = bytes.map(Number);
+    return `${(a * 256 + b).toString(16)}:${(c * 256 + d).toString(16)}`;
+  });
+  const [left = [], right = []] = hex.split('::').map((half) => (half ? half.split(':') : []));
+  const zeros = Array<string>(8 - left.length - right.length).fill('0');
+  const groups = [...left, ...zeros, ...right].map((group) => parseInt(group, 16));
+  if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
+    return groups
+      .slice(6)
+      .flatMap((group) => [group >> 8, group & 255])
+      .join('.');
+  }
+  return `${groups
+    .slice(0, 4)
+    .map((group) => group.toString(16))
+    .join(':')}::/64`;
+}
+
+/** Whom a limit counts. An address list compares `clientIp`, which is one exact address. */
+export function countedCaller(request: Request): string | null {
+  const address = clientIp(request);
+  return address && callerName(address);
+}
