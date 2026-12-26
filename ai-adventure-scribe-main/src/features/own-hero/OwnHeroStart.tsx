@@ -118,8 +118,13 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
       campaignId ?? '',
     );
   // Also the heroes who were ready-made once: they are the ones that a new Legend knows (#2393).
-  const rank = (hero: Hero): number =>
-    hero.id === askedHeroId ? 0 : hero.starter_template_id ? 2 : 1;
+  // The hero whose story runs here comes first: the button goes on with it, not into a second one.
+  const playsHere = (hero: Hero): boolean => sessionsOf(hero).length > 0;
+  const rank = (hero: Hero): number => {
+    if (hero.id === askedHeroId) return 0;
+    if (playsHere(hero)) return 1;
+    return hero.starter_template_id ? 3 : 2;
+  };
   const heroes = all.filter((hero) => !isFallenCharacter(hero)).sort((a, b) => rank(a) - rank(b));
   const homeOf = (hero: Hero): string | undefined =>
     campaigns?.find((campaign) => campaign.id === hero.campaign_id && campaign.id !== campaignId)
@@ -212,7 +217,8 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
                   {[raceLabel(hero.race, hero.subrace), hero.class].filter(Boolean).join(' ')} ·
                   Level {hero.level}
                 </span>
-                {homeOf(hero) && (
+                {playsHere(hero) && <span className="block text-sm">Plays here</span>}
+                {!playsHere(hero) && homeOf(hero) && (
                   <span className="block break-words text-sm">From {homeOf(hero)}</span>
                 )}
                 {locked && <span className="block text-sm">Needs Legend</span>}

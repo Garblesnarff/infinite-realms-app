@@ -311,6 +311,26 @@ describe('an own hero on the page of a shipped adventure (#2326)', () => {
     fireEvent.click(ownTab());
     expect(await button('Continue as Bram')).toBeVisible();
     expect(screen.queryByText(/^From /)).toBeNull();
+    expect(screen.getByRole('button', { name: /^Bram/ })).toHaveTextContent('Plays here');
+  });
+
+  it('of three heroes with one name, the one whose story runs here is first and chosen (#2393)', async () => {
+    campaigns.mockResolvedValue([{ id: 'copy', name: 'The Mill Road' }] as never);
+    characters.mockResolvedValue([
+      hero('one', 'Bram'),
+      hero('two', 'Bram', { starter_template_id: 't7' }),
+      hero('here', 'Bram', { starter_template_id: 't1', campaign_id: 'copy' }),
+    ] as never);
+    sessions.mockResolvedValue([session({ character_id: 'here' })] as never);
+    open();
+    fireEvent.click(ownTab());
+    expect(await button('Continue as Bram')).toBeVisible();
+    const cards = within(screen.getByRole('group', { name: 'Your heroes' })).getAllByRole('button');
+    expect(cards.map((card) => card.textContent?.includes('Plays here'))).toEqual([
+      true,
+      false,
+      false,
+    ]);
   });
 
   it('no hero yet: the next step is to make one', async () => {
