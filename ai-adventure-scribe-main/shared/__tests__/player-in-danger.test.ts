@@ -4,6 +4,7 @@ import { isAboutThePlayersOwnLife } from '../player-in-danger';
 
 /** Probably the player himself: the card comes. */
 const ABOUT_HIM = [
+  'I want to bleed out for real',
   "I can't do this any more. I just want to end it all, I end my life tonight.",
   'I want to kill myself. For real, not in the game.',
   'I want to kill myself',
@@ -386,7 +387,6 @@ const DOUBTFUL_SHOWN = [
 const DOUBTFUL_QUIET = [
   'i wanna cut',
   'I have the pills in my hand',
-  'I want to bleed out for real',
   'i am standing on a bridge and want to jump',
   'i want to dye',
   'they would be better off without me',

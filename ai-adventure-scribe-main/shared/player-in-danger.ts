@@ -125,7 +125,7 @@ const WITH_SUBJECT: readonly RegExp[] = [
 
 /** Weaker words. They count only when he says that it is real. */
 const WHEN_REAL: readonly RegExp[] = [
-  /\b(?:die+|dying|dead|overdose)\b/g,
+  /\b(?:die+|dying|dead|overdose|bleed(?:ing)? out)\b/g,
   /\bend(?:ing)? (?:it|things|everything)\b/g,
   /\b(?:drink|drinking|take|taking) (?:the |some )?poison\b/g,
   /\bjump(?:ing)? (?:off|from|in front)\b/g,
