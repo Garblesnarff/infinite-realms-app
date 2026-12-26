@@ -81,6 +81,7 @@ export type { ExtendedGameSession, SessionStateUpdater, SessionState };
  *   setSessionData: (data: ExtendedGameSession | null) => void,
  *   sessionId: string | null,
  *   sessionState: 'active' | 'expired' | 'ending' | 'loading' | 'error' | 'idle',
+ *   startedSessionId: string | null,
  *   updateGameSessionState: (newState: SessionStateUpdater) => Promise<void>,
  *   createGameSession: (campId: string, charId: string) => Promise<string | null>,
  *   isSessionReady: () => boolean
@@ -109,6 +110,8 @@ export const useGameSession = (
 
   const currentSessionId = sessionData?.id || null;
   const mountedRef = useRef(true);
+  // #2344: the last session that this page started. A start can change the hero on the server.
+  const [startedSessionId, setStartedSessionId] = useState<string | null>(null);
 
   // Set mounted state
   useEffect(() => {
@@ -183,6 +186,7 @@ export const useGameSession = (
     mountedRef,
     toastRef,
     starterCampaignId,
+    onSessionStarted: setStartedSessionId,
   });
 
   // Extracted initialization logic
@@ -200,6 +204,7 @@ export const useGameSession = (
     toast,
     mountedRef,
     onForceNewSessionCreated,
+    onSessionStarted: setStartedSessionId,
   });
 
   return useMemo(
@@ -208,6 +213,7 @@ export const useGameSession = (
       setSessionData: safeSetSessionData, // Safe setter with validation
       sessionId: currentSessionId,
       sessionState,
+      startedSessionId,
       updateGameSessionState,
       createGameSession, // Expose create if manual creation is ever needed
       isSessionReady, // Helper to check if session is ready for operations
@@ -217,6 +223,7 @@ export const useGameSession = (
       safeSetSessionData,
       currentSessionId,
       sessionState,
+      startedSessionId,
       updateGameSessionState,
       createGameSession,
       isSessionReady,

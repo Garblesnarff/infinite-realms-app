@@ -36,16 +36,22 @@ function isNotFoundError(err: unknown): boolean {
 /**
  * Hook that loads character and campaign data for a game session.
  * Dispatches loaded data into CharacterContext and CampaignContext.
+ *
+ * #2344: `startedSessionId` is the last session that this page started. The start rests a hero who
+ * joins a new adventure, and the first read runs beside it, so the hero is read again after it. Until
+ * that answer is here the game is still loading, and an answer of an older read is not used.
  */
 export function useGameData(
   characterId: string | null,
   campaignId: string | undefined,
+  startedSessionId: string | null = null,
 ): UseGameDataResult {
   const { dispatch: characterDispatch } = useCharacter();
   const { dispatch: campaignDispatch } = useCampaign();
   const { user } = useAuth();
 
   const [isLoading, setIsLoading] = useState(true);
+  const [readAfterStartOf, setReadAfterStartOf] = useState(startedSessionId);
   const [loadingPhase, setLoadingPhase] = useState<LoadingPhase>('initial');
   const [error, setError] = useState<string | null>(null);
   const [isDM, setIsDM] = useState(false);
@@ -122,10 +128,12 @@ export function useGameData(
   }, [characterId, campaignId]);
 
   useEffect(() => {
+    let cancelled = false;
     const loadGameData = async (): Promise<void> => {
       // Without a character the lookup effect above decides what the player sees.
       if (!characterId || !campaignId) {
         setLoadingPhase('initial');
+        setReadAfterStartOf(startedSessionId);
         return;
       }
 
@@ -142,6 +150,7 @@ export function useGameData(
           characterLoaderService.loadCharacterWithSpells(characterId, user?.id),
           userDataApi.getCampaign(campaignId),
         ]);
+        if (cancelled) return;
 
         if (!loadedCharacter) {
           throw new Error('Character not found or failed to load.');
@@ -178,6 +187,7 @@ export function useGameData(
           setIsDM(false);
         }
       } catch (err: any) {
+        if (cancelled) return;
         const errorMessage = err.message || 'Failed to load game data';
         setError(errorMessage);
         handleAsyncError(err, {
@@ -189,15 +199,28 @@ export function useGameData(
           },
         });
       } finally {
-        setIsLoading(false);
-        setLoadingPhase('greeting');
+        if (!cancelled) {
+          setIsLoading(false);
+          setLoadingPhase('greeting');
+          setReadAfterStartOf(startedSessionId);
+        }
       }
     };
 
     loadGameData();
-  }, [characterId, campaignId, characterDispatch, campaignDispatch, user?.id]);
+    return () => {
+      cancelled = true;
+    };
+  }, [characterId, campaignId, startedSessionId, characterDispatch, campaignDispatch, user?.id]);
 
   useCharacterRefreshOnCombatUpdate(characterId, user?.id, characterDispatch);
 
-  return { isLoading, loadingPhase, error, isDM, resolvedCharacterId, missingTarget };
+  return {
+    isLoading: isLoading || readAfterStartOf !== startedSessionId,
+    loadingPhase,
+    error,
+    isDM,
+    resolvedCharacterId,
+    missingTarget,
+  };
 }

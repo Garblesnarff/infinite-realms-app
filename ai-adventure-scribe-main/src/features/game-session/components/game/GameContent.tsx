@@ -86,16 +86,17 @@ const GameContent: React.FC = () => {
   }, [setSearchParams]);
 
   // Initialize game session
-  const { sessionData, sessionId, sessionState, updateGameSessionState } = useGameSession(
-    campaignIdFromParams,
-    characterIdFromParams || undefined,
-    forceNew,
-    specificSessionId,
-    starterCampaignIdFromParams,
-    clearForceNewParam,
-    continueNew,
-    sessionEndedKey,
-  );
+  const { sessionData, sessionId, sessionState, startedSessionId, updateGameSessionState } =
+    useGameSession(
+      campaignIdFromParams,
+      characterIdFromParams || undefined,
+      forceNew,
+      specificSessionId,
+      starterCampaignIdFromParams,
+      clearForceNewParam,
+      continueNew,
+      sessionEndedKey,
+    );
 
   useEffect(() => {
     setActiveClientFailureSessionId(sessionId);
@@ -107,6 +108,7 @@ const GameContent: React.FC = () => {
   const { isLoading, loadingPhase, error, resolvedCharacterId, missingTarget } = useGameData(
     characterIdFromParams,
     campaignIdFromParams,
+    startedSessionId,
   );
 
   // #2517: gate the game screen on the character's vital state, read in the
