@@ -10,7 +10,7 @@ import { BusinessLogicError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { spellsNotPrepared } from '../dm/castable-spells.js';
 
-const WHY = 'Prepare it on your sheet, under Spells.';
+const WHY = 'After the fight, prepare it on your sheet, under Spells.';
 
 export const notPreparedMessage = (spellName: string): string =>
   `Spell refused: ${spellName} is not prepared today. Prepare it after a long rest`;
