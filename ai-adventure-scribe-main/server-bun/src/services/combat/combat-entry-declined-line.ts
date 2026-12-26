@@ -1,5 +1,5 @@
 import { detectDeclaredAttack } from './combat-intent-gate.js';
-import { loadCombatIntentActorRoster } from './combat-intent-roster.js';
+import { loadCombatIntentRoster } from './combat-intent-roster.js';
 import {
   COMBAT_ENTRY_DECLINED_CONTEXT,
   combatEntryDeclinedLine,
@@ -28,7 +28,7 @@ export async function postDeclinedCombatLine({
     const declineId = await readCombatEntryDeclineId(sessionId, actorKey);
     // A "no" from before the ids has had its lines already.
     if (!declineId) return false;
-    const actors = await loadCombatIntentActorRoster(sessionId, userId);
+    const { actors } = await loadCombatIntentRoster(sessionId, userId);
     // The combatant name is the DM's string. An engine line prints the roster's own name only, and
     // only when the detector accepts the sentence, because that sentence must start the fight.
     const target = combatantNames
