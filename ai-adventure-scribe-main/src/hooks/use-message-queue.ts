@@ -4,7 +4,7 @@ import { useState, useCallback, useMemo, useRef } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 
 // Project Imports
-import type { ChatMessage } from '@/types/game';
+import type { ChatMessage, MessageContext } from '@/types/game';
 
 import { useToast } from '@/hooks/use-toast'; // Assuming kebab-case
 import { isNetworkError, SessionExpiredError } from '@/infrastructure/api/rest-client';
@@ -81,6 +81,38 @@ export const persistableStoryTrackers = (
   return trackers.length > 0 ? { storyTrackers: trackers } : {};
 };
 
+type DeclaredKey<T> = keyof { [K in keyof T as string extends K ? never : K]: T[K] };
+
+/**
+ * #2383: what happens to each field of `MessageContext` when its message is saved. The type asks for
+ * every declared field, so a new one does not compile until somebody decides. `diceRoll` was lost in
+ * silence: the row in the story showed "Rolled 1d20+3" with no result.
+ */
+export const CONTEXT_FIELD_ON_SAVE: Record<
+  DeclaredKey<MessageContext>,
+  'saved' | `not saved: ${string}`
+> = {
+  location: 'saved',
+  emotion: 'saved',
+  intent: 'saved',
+  combat_transition: 'saved',
+  combatEngineBlocks: 'saved',
+  engineCards: 'saved',
+  combatEnded: 'saved',
+  tellsThroughRowId: 'saved',
+  storyReplyId: 'not saved: the server writes it',
+  tellsThroughSequence: 'not saved: the server writes it',
+  rollRequests: 'saved',
+  actionOptions: 'saved',
+  narration_segments: 'saved',
+  scene_spec: 'saved',
+  previouslyOn: 'saved',
+  handouts: 'saved',
+  // Only a roll that the player made without a request, see `persistableContext`.
+  diceRoll: 'saved',
+  combatData: 'saved',
+};
+
 /**
  * The part of a message's context that is saved. One list for both save paths (the mutation and the
  * flush of queued messages), so a key cannot be in only one of them.
@@ -120,6 +152,11 @@ export const persistableContext = (message: ChatMessage): Record<string, unknown
     // #570: the Combat Summary card; without it the summary vanishes on the next read.
     ...(context.combatData ? { combatData: context.combatData } : {}),
     ...persistableStoryTrackers(context),
+    // The answer to a roll request stays without its dice: the server's card shows the verdict, and
+    // a retried answer goes to the DM as before (#2356).
+    ...(context.diceRoll && !context.diceRoll.requestType && !context.rollRequestId
+      ? { diceRoll: context.diceRoll }
+      : {}),
   };
 };
 

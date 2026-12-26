@@ -5,7 +5,9 @@ import { isUnansweredReply } from './unanswered-reply';
 
 import type { ExtendedGameSession, SessionStateUpdater } from '../../../types/session';
 import type { TextReadyOptions } from '@/hooks/use-ai-response';
+import type { DiceRoll } from '@/types/combat';
 import type { ChatMessage } from '@/types/game';
+import type { ParsedDiceCommand } from '@/utils/diceCommandParser';
 
 import { useCharacter } from '@/contexts/CharacterContext';
 import { useMemoryContext } from '@/contexts/MemoryContext';
@@ -23,6 +25,25 @@ interface UseMessageCommandHandlerProps {
   sessionId: string;
   updateGameSessionState: (newStateOrUpdater: SessionStateUpdater) => Promise<void>;
   onAIResponse?: (message: ChatMessage) => Promise<void>;
+}
+
+/** More dice than this are not listed one by one. */
+const LISTED_DICE = 10;
+
+/** "Rolled 1d20+3: 17 + 3 = 20". The DM reads these words, so they hold the result (#2383). */
+export function rolledText(command: ParsedDiceCommand, roll: DiceRoll): string {
+  const { keptResults, results, modifier, total } = roll;
+  const dice =
+    keptResults.length <= LISTED_DICE ? keptResults.join(' + ') : String(total - modifier);
+  const bonus = modifier === 0 ? '' : ` ${modifier < 0 ? '-' : '+'} ${Math.abs(modifier)}`;
+  const sum = dice + bonus;
+  // Only a d20 is rolled two times; the engine then keeps one die.
+  const isTwice = keptResults.length < results.length;
+  const twice = isTwice
+    ? ` with ${roll.advantage ? 'advantage' : 'disadvantage'} (${results.join(' and ')})`
+    : '';
+  const result = sum === String(total) ? sum : `${sum} = ${total}`;
+  return `Rolled ${command.formula}${twice}: ${result}${command.label ? ` for ${command.label}` : ''}`;
 }
 
 type TextReadyHandler = (message: ChatMessage, options: TextReadyOptions) => Promise<void> | void;
@@ -130,7 +151,7 @@ export const useMessageCommandHandler = ({
       const diceRollMessage: ChatMessage = {
         id: uuidv4(),
         timestamp: new Date().toISOString(),
-        text: `Rolled ${diceCommand.formula}${diceCommand.label ? ` for ${diceCommand.label}` : ''}`,
+        text: rolledText(diceCommand, rollResult),
         sender: 'player',
         characterName: character?.name,
         characterAvatar: character?.avatar_url,
