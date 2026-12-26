@@ -173,7 +173,7 @@ async function fireMove(params: {
     }
     const damage = bossMoveDamage(attack, move.slot, hero.status?.maxHp ?? hero.participant.maxHp);
     const amount = rollBossMoveDamage(damage);
-    const after = await applyHeroDamage({
+    const { taken, after } = await applyHeroDamage({
       encounterId,
       sessionId,
       userId,
@@ -184,7 +184,7 @@ async function fireMove(params: {
       moveName: move.name,
     });
     return {
-      line: `${header} — hits ${hero.participant.name} for ${amount} ${attack.damageType}${rules.words}${after}`,
+      line: `${header} — hits ${hero.participant.name} for ${taken}${rules.words}${after}`,
       defySpent: defyArmed,
     };
   }
@@ -216,7 +216,7 @@ async function fireMove(params: {
     );
     const full = rollBossMoveDamage(damage);
     const amount = saved ? Math.floor(full / 2) : full;
-    const after =
+    const { taken, after } =
       amount > 0
         ? await applyHeroDamage({
             encounterId,
@@ -228,10 +228,9 @@ async function fireMove(params: {
             damageType: attackDamage.damageType,
             moveName: move.name,
           })
-        : '';
-    const outcome = saved ? `saves, takes ${amount}` : `fails, takes ${amount}`;
+        : { taken: `0 ${attackDamage.damageType}`, after: '' };
     return {
-      line: `${header} — ${hero.participant.name} ${outcome} ${attackDamage.damageType} ${why}${after}`,
+      line: `${header} — ${hero.participant.name} ${saved ? 'saves' : 'fails'}, takes ${taken} ${why}${after}`,
       defySpent: defyArmed,
     };
   }
@@ -264,7 +263,10 @@ async function fireMove(params: {
   };
 }
 
-/** The damage, then the concentration save it asks for. Returns what the save adds to the line. */
+/**
+ * The damage, then the concentration save it asks for. `taken` is what the hero lost, "5 fire, halved"
+ * for one who resists fire (#2327), and `after` is what the save adds to the line.
+ */
 async function applyHeroDamage(hit: {
   encounterId: string;
   sessionId: string;
@@ -274,7 +276,7 @@ async function applyHeroDamage(hit: {
   amount: number;
   damageType: string;
   moveName: string;
-}): Promise<string> {
+}): Promise<{ taken: string; after: string }> {
   const { encounterId, sessionId, userId, hero, boss, amount, damageType, moveName } = hit;
   const result = await CombatHPService.applyDamage(
     hero.participant.id,
@@ -295,7 +297,11 @@ async function applyHeroDamage(hit: {
     targetIsDead: result.isDead,
     sessionId,
   });
-  return lines.length ? `. ${lines.join(' ')}` : '';
+  const why = result.wasImmune ? ', immune' : result.wasResisted ? ', halved' : '';
+  return {
+    taken: `${result.damageDealt ?? amount} ${damageType}${why}`,
+    after: lines.length ? `. ${lines.join(' ')}` : '',
+  };
 }
 
 /**

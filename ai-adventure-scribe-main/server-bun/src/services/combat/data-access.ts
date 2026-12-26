@@ -12,10 +12,12 @@
 /* eslint-disable max-lines */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { and, asc, desc, eq, exists, gt, inArray, or, isNotNull, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 
 import { ammunitionForWeapon, isAmmunition } from './ammunition.js';
 import { parseHealingDice } from './combat-healing-dice.js';
 import { isEquippedWeaponCandidate } from './combat-weapon-options.js';
+import { withRacialDefenses } from './resistance-resolver.js';
 import {
   catalogWeaponIsRanged,
   findCatalogWeapon,
@@ -695,6 +697,9 @@ export async function verifyEncounterAccess(encounterId: string, userId: string)
   }
 }
 
+/** The participant's own character. `characters` in these queries is the one of the session. */
+const heroOfParticipant = () => alias(characters, 'participant_hero');
+
 /**
  * Fetch participant with their base creature stats, status, and encounter
  * in a single joined query. This eliminates redundant database round-trips when
@@ -705,12 +710,14 @@ export async function getParticipantWithStats(
   encounterId: string,
   userId: string,
 ): Promise<{ participant: any; stats: CreatureStats | null } | null> {
+  const hero = heroOfParticipant();
   const [result] = await db
     .select({
       participant: combatParticipants,
       stats: creatureStats,
       status: combatParticipantStatus,
       encounter: combatEncounters,
+      hero: { race: hero.race, subrace: hero.subrace },
     })
     .from(combatParticipants)
     .leftJoin(
@@ -731,6 +738,7 @@ export async function getParticipantWithStats(
     .innerJoin(gameSessions, eq(combatEncounters.sessionId, gameSessions.id))
     .leftJoin(campaigns, eq(gameSessions.campaignId, campaigns.id))
     .leftJoin(characters, eq(gameSessions.characterId, characters.id))
+    .leftJoin(hero, eq(combatParticipants.characterId, hero.id))
     .where(
       and(
         eq(combatParticipants.id, participantId),
@@ -748,7 +756,7 @@ export async function getParticipantWithStats(
 
   return {
     participant: {
-      ...result.participant,
+      ...withRacialDefenses(result.participant, result.hero, result.stats as CreatureStats | null),
       status: result.status,
       encounter: result.encounter,
     },
@@ -768,12 +776,14 @@ export async function getParticipantsWithStatsBatch(
 ): Promise<Map<string, { participant: any; stats: CreatureStats | null }>> {
   if (participantIds.length === 0) return new Map();
 
+  const hero = heroOfParticipant();
   const results = await db
     .select({
       participant: combatParticipants,
       stats: creatureStats,
       status: combatParticipantStatus,
       encounter: combatEncounters,
+      hero: { race: hero.race, subrace: hero.subrace },
     })
     .from(combatParticipants)
     .leftJoin(
@@ -794,6 +804,7 @@ export async function getParticipantsWithStatsBatch(
     .innerJoin(gameSessions, eq(combatEncounters.sessionId, gameSessions.id))
     .leftJoin(campaigns, eq(gameSessions.campaignId, campaigns.id))
     .leftJoin(characters, eq(gameSessions.characterId, characters.id))
+    .leftJoin(hero, eq(combatParticipants.characterId, hero.id))
     .where(
       and(
         inArray(combatParticipants.id, participantIds),
@@ -810,7 +821,7 @@ export async function getParticipantsWithStatsBatch(
   results.forEach((r) => {
     resultMap.set(r.participant.id, {
       participant: {
-        ...r.participant,
+        ...withRacialDefenses(r.participant, r.hero, r.stats as CreatureStats | null),
         status: r.status,
         encounter: r.encounter,
       },

@@ -12,11 +12,13 @@ import { and, desc, eq } from 'drizzle-orm';
 
 import { db } from '../../../../db/client';
 import {
+  characters,
   combatEncounters,
   combatParticipants,
   combatParticipantStatus,
 } from '../../../../db/schema/index';
 import { describeDamageAtZeroHp, describeInstantDeath } from '../../../../shared/death-save-lines';
+import { racialTraitsOf } from '../../../../shared/racial-traits';
 import { CharacterVitalsService, type CharacterVitals } from '../character-vitals-service.js';
 import { CombatHPService } from '../combat-hp-service.js';
 import {
@@ -103,6 +105,24 @@ export function nonAttackDamageLines(name: string, facts: TransitionFacts): stri
   return [];
 }
 
+/** #2327: out of a fight no participant row carries the resistances, so the hero's race is read here. */
+async function resistedByHero(
+  characterId: string,
+  amount: number,
+  damageType: DamageType,
+): Promise<number> {
+  const [hero] = await db
+    .select({ race: characters.race, subrace: characters.subrace })
+    .from(characters)
+    .where(eq(characters.id, characterId))
+    .limit(1);
+  const { immunities, resistances } = racialTraitsOf(hero?.race, hero?.subrace);
+  if (immunities.some((defense) => defense.damageType === damageType)) return 0;
+  return resistances.some((defense) => defense.damageType === damageType)
+    ? Math.floor(amount / 2)
+    : amount;
+}
+
 /**
  * Apply `amount` damage to a character from a source that is not an attack. In a live encounter
  * the participant row is the one written (and mirrored to the sheet); out of a fight the sheet is.
@@ -125,6 +145,7 @@ export async function applyNonAttackDamage(
 
   if (!live) {
     const before = await CharacterVitalsService.getVitals(characterId, userId);
+    if (options.damageType) amount = await resistedByHero(characterId, amount, options.damageType);
     const vitals = await CharacterVitalsService.applyDamage(characterId, userId, amount, options);
     const name = 'The character';
     // The same truncation computeVitalsAfterDamage applies, so the line is judged on the number
