@@ -340,7 +340,19 @@ describeWithDb('combat intent roster and player-intent seating', () => {
   });
 
   test('#2139: a DM start that names a ledger-dead NPC is not offered as a fight', async () => {
-    // Glass-Hide Ape is dead in the ledger from the test above; Ledger Warden is alive.
+    // #2373: a person. The dead Glass-Hide Ape of the test above is a kind, and can come again.
+    await NarrativeLedgerService.assertFact(
+      {
+        sessionId,
+        subjectType: 'npc',
+        subjectName: 'Captain Hale',
+        predicate: 'status',
+        value: { state: 'dead', encounterId: crypto.randomUUID() },
+        knownBy: ['dm'],
+        source: 'engine',
+      },
+      userId,
+    );
     const gate = async (names: string[]) => {
       const gated = await applyCombatEntryGate({
         result: {
@@ -361,9 +373,9 @@ describeWithDb('combat intent roster and player-intent seating', () => {
       };
     };
 
-    // The first test left a live encounter and its board; the Ape is on neither.
-    expect((await gate(['Glass-Hide Ape'])).combat_entry_pending).toBeUndefined();
-    const mixed = await gate(['Glass-Hide Ape', 'Ledger Warden']);
+    // The first test left a live encounter and its board; the Captain is on neither.
+    expect((await gate(['Captain Hale'])).combat_entry_pending).toBeUndefined();
+    const mixed = await gate(['Captain Hale', 'Ledger Warden']);
     expect(mixed.combat_entry_pending?.combatants.map((combatant) => combatant.name)).toEqual([
       'Ledger Warden',
     ]);
