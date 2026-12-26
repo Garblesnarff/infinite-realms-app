@@ -830,4 +830,8 @@ body.ir-table-look .ir-table-menu-row {
   body.ir-table-look #tactical-map-sheet > section {
     margin-top: 0.5rem;
   }
+  /* #2337: and the board's legend starts beside it, not under it. */
+  body.ir-table-look #tactical-map-sheet > section > div:first-child {
+    padding-left: 8.5rem;
+  }
 }

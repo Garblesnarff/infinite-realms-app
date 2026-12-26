@@ -1,14 +1,22 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const authPlan = vi.hoisted(() => ({ plan: null as string | null }));
+const authPlan = vi.hoisted(() => ({
+  plan: null as string | null,
+  user: undefined as { id: string } | undefined,
+}));
 
 vi.mock('@/contexts/AuthContext', () => ({
-  useOptionalAuth: () => ({ userPlan: authPlan.plan, userPlanLoading: false }),
+  useOptionalAuth: () => ({
+    user: authPlan.user,
+    userPlan: authPlan.plan,
+    userPlanLoading: false,
+  }),
 }));
 
 import { AiVoiceNotice } from '../AiVoiceNotice';
 
+import { DEFAULT_TABLE_SETTINGS, writeTableSettings } from '@/features/settings/table-settings';
 import {
   AI_NOTICE_DECLINED_KEY,
   AI_VOICE_NOTICE_KEY,
@@ -21,6 +29,7 @@ import {
 describe('AiVoiceNotice', () => {
   beforeEach(() => {
     authPlan.plan = null;
+    authPlan.user = undefined;
     window.localStorage.clear();
     window.sessionStorage.clear();
     reloadVoiceModeStatus();
@@ -76,6 +85,31 @@ describe('AiVoiceNotice', () => {
     render(<AiVoiceNotice />);
 
     expect(screen.queryByText(/These voices are AI/)).not.toBeInTheDocument();
+  });
+
+  it('waits while a fight or the opening runs, and shows when it is over (#2337)', () => {
+    const { rerender } = render(<AiVoiceNotice hold />);
+    expect(screen.queryByText(/These voices are AI/)).not.toBeInTheDocument();
+
+    rerender(<AiVoiceNotice />);
+    expect(screen.getByText(/These voices are AI/)).toBeInTheDocument();
+    // Waiting stores no answer for the player.
+    expect(window.localStorage.getItem(AI_VOICE_NOTICE_KEY)).toBeNull();
+  });
+
+  it('does not wait when a line asks for the AI voice (#2337)', () => {
+    render(<AiVoiceNotice hold />);
+    act(() => requestStandardVoiceConsent());
+
+    expect(screen.getByText(/These voices are AI/)).toBeInTheDocument();
+  });
+
+  it('does not wait when auto-play speaks the lines (#2337)', () => {
+    authPlan.user = { id: 'player' };
+    writeTableSettings('player', { ...DEFAULT_TABLE_SETTINGS, narrationAutoPlay: true });
+    render(<AiVoiceNotice hold />);
+
+    expect(screen.getByText(/These voices are AI/)).toBeInTheDocument();
   });
 
   it('says voice is off when this browser cannot run Kokoro', () => {

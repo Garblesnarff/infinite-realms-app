@@ -56,8 +56,9 @@ const StepNavigation: React.FC<StepNavigationProps> = ({
       </div>
 
       {/* Navigation Buttons */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center space-x-3">
+      {/* #2337: one row was wider than a phone, so Continue was cut and the page slid sideways. */}
+      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center justify-between space-x-3 sm:justify-start">
           <Button
             variant="outline"
             onClick={onPrevious}
@@ -79,7 +80,7 @@ const StepNavigation: React.FC<StepNavigationProps> = ({
           )}
         </div>
 
-        <div className="flex items-center space-x-4">
+        <div className="flex items-center sm:space-x-4">
           {/* Step indicators */}
           <div className="hidden sm:flex items-center space-x-2">
             {Array.from({ length: Math.min(totalSteps, 5) }, (_, i) => {
@@ -110,7 +111,7 @@ const StepNavigation: React.FC<StepNavigationProps> = ({
           <Button
             onClick={onNext}
             disabled={isLoading}
-            className="transition-all duration-200 hover:scale-105 bg-infinite-gold text-infinite-dark hover:bg-infinite-purple"
+            className="w-full sm:w-auto transition-all duration-200 hover:scale-105 bg-infinite-gold text-infinite-dark hover:bg-infinite-purple"
           >
             {isLoading ? (
               <>

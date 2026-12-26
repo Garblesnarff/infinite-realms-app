@@ -37,7 +37,8 @@ describe('wizard ProgressIndicator (QA-053)', () => {
     const dots = container.querySelectorAll('div.w-2.h-2.rounded-full');
     expect(dots.length).toBe(16);
     // Skipped Subrace (index 2) stays muted; the current step (index 3) fills.
-    expect(dots[2]?.className).toContain('bg-muted-foreground/30');
+    // `bg-muted-foreground/30` made no CSS (the colour is a var with its own alpha), so no dot showed (#2337).
+    expect(dots[2]?.className).toContain('bg-muted-foreground opacity-40');
     expect(dots[3]?.className).toContain('bg-primary');
   });
 });
