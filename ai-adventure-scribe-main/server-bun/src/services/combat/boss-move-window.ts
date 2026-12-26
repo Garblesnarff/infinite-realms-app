@@ -37,7 +37,7 @@ import {
   conditionsLibrary,
 } from '../../../../db/schema/index';
 import { LUCKY_WORDS } from '../../../../shared/lucky';
-import { rollD20 } from '../../lib/dice.js';
+import { rollD20, type D20Dice } from '../../lib/dice.js';
 import { logger } from '../../lib/logger.js';
 
 import type { MonsterAttack, MonsterAttackProfile } from './monster-attack-profile.js';
@@ -87,7 +87,7 @@ function saveWords(save: {
   bonus: number;
   blessDie: number;
   words?: string;
-  dice: Awaited<ReturnType<typeof rollSavingThrowDice>>;
+  dice: D20Dice;
 }): string {
   const bless = save.blessDie ? ` + ${save.blessDie} Bless` : '';
   const { kept, other, again } = save.dice;
@@ -211,7 +211,7 @@ async function fireMove(params: {
             : [],
       )
     : { bonus: 0, advantage: false };
-  const rollSave = (): ReturnType<typeof rollSavingThrowDice> =>
+  const rollSave = (): Promise<D20Dice> =>
     rollSavingThrowDice(encounterId, hero.participant.id, effect.ability, false, save.advantage);
   const first = await rollSave();
   const dice = defyArmed ? await rollSave() : first;

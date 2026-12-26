@@ -8,9 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LUCKY_WORDS } from '../../../../shared/lucky';
 import { DiceRollRequest } from '../DiceRollRequest';
 
+import type { Character } from '@/types/character';
 import type { RollRequest } from '@/types/roll-request';
 
-import { CharacterProvider, useCharacter } from '@/contexts/CharacterContext';
+import { CharacterProvider } from '@/contexts/CharacterContext';
 import { DiceEngine } from '@/services/dice/DiceEngine';
 import { resolveRace } from '@/utils/character/data-transformers';
 
@@ -33,29 +34,20 @@ const fall = (...faces: number[]): void => {
 };
 
 const score = { score: 10, modifier: 0, savingThrow: false };
-const Hero = ({ race }: { race: string }): null => {
-  const { state, dispatch } = useCharacter();
-  if (!state.character) {
-    dispatch({
-      type: 'SET_CHARACTER',
-      character: {
-        id: 'h',
-        name: 'Pip',
-        level: 1,
-        race: resolveRace(race),
-        abilityScores: {
-          strength: score,
-          dexterity: score,
-          constitution: score,
-          intelligence: score,
-          wisdom: score,
-          charisma: score,
-        },
-      },
-    } as never);
-  }
-  return null;
-};
+const hero = (race: string): Partial<Character> => ({
+  id: 'h',
+  name: 'Pip',
+  level: 1,
+  race: resolveRace(race) as Character['race'],
+  abilityScores: {
+    strength: score,
+    dexterity: score,
+    constitution: score,
+    intelligence: score,
+    wisdom: score,
+    charisma: score,
+  },
+});
 
 describe('Lucky in the dice tray (#2327)', () => {
   beforeEach(() => vi.useFakeTimers());
@@ -70,8 +62,7 @@ describe('Lucky in the dice tray (#2327)', () => {
   ): Promise<{ onResult: ReturnType<typeof vi.fn>; text: string }> => {
     const onResult = vi.fn().mockResolvedValue(true);
     render(
-      <CharacterProvider>
-        <Hero race={race} />
+      <CharacterProvider initialCharacter={hero(race)}>
         <DiceRollRequest
           request={{ type: 'check', formula: '1d20', purpose: 'Strength check', ...request }}
           onResult={onResult}
@@ -115,8 +106,7 @@ describe('Lucky in the dice tray (#2327)', () => {
     fall();
     const onResult = vi.fn().mockResolvedValue(true);
     render(
-      <CharacterProvider>
-        <Hero race="Halfling" />
+      <CharacterProvider initialCharacter={hero('Halfling')}>
         <DiceRollRequest
           request={{ type: 'check', formula: '1d20', purpose: 'Strength check' }}
           onResult={onResult}
