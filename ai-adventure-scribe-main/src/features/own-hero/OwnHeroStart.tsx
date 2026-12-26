@@ -117,20 +117,10 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
       },
       campaignId ?? '',
     );
-  // A copy of a premade of this adventure plays on from "Ready-made heroes". From another adventure
-  // he is the player's hero like any other: he is the one that a new Legend knows.
-  const eligible = all.filter(
-    (hero) =>
-      hero.id === askedHeroId ||
-      !hero.starter_template_id ||
-      !campaignId ||
-      hero.campaign_id !== campaignId,
-  );
+  // Also the heroes who were ready-made once: they are the ones that a new Legend knows (#2393).
   const rank = (hero: Hero): number =>
     hero.id === askedHeroId ? 0 : hero.starter_template_id ? 2 : 1;
-  const heroes = eligible
-    .filter((hero) => !isFallenCharacter(hero))
-    .sort((a, b) => rank(a) - rank(b));
+  const heroes = all.filter((hero) => !isFallenCharacter(hero)).sort((a, b) => rank(a) - rank(b));
   const homeOf = (hero: Hero): string | undefined =>
     campaigns?.find((campaign) => campaign.id === hero.campaign_id && campaign.id !== campaignId)
       ?.name;
@@ -144,7 +134,7 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
     else if (isLocked(asked)) askedReason = `${asked.name} needs Legend to come here.`;
   }
   const chosen = askedReason ? undefined : (open.find((hero) => hero.id === chosenId) ?? open[0]);
-  const allFallen = heroes.length === 0 && eligible.length > 0;
+  const allFallen = heroes.length === 0 && all.length > 0;
 
   const played = chosen ? sessionsOf(chosen) : [];
   const decision = decidePairSessionStart(played, starter.id);
@@ -272,7 +262,7 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
               </p>
             </>
           )}
-          {!isFree && newHeroAdvice && <p className="mt-2">{newHeroAdvice}</p>}
+          {!isFree && !chosen && newHeroAdvice && <p className="mt-2">{newHeroAdvice}</p>}
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
             {chosen && (
               <button
@@ -297,6 +287,8 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
               </Link>
             )}
           </div>
+          {/* Below the link: above the button it reads as a word about the chosen hero. */}
+          {!isFree && chosen && newHeroAdvice && <p className="mt-1 text-sm">{newHeroAdvice}</p>}
         </div>
       )}
     </div>
