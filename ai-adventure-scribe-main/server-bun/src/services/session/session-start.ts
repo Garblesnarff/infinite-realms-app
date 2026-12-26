@@ -97,14 +97,17 @@ async function beganAsOwnStory(
  *
  * A campaign that began as the player's own story (`beganAsOwnStory`) has a link only when the client
  * asks for it: a premade that was started there later does not make the other heroes' story shipped.
+ * A hero who has played in the adventure keeps it: a premise can change, so the text alone cannot say
+ * that his copy is not one.
  */
 export async function starterLinkOfCampaign(
   campaignId: string,
   userId: string,
   sent?: string | null,
+  characterId: string | null = null,
 ): Promise<string | null> {
   const [linked] = await db
-    .select({ id: gameSessions.starterCampaignId })
+    .select({ id: gameSessions.starterCampaignId, characterId: gameSessions.characterId })
     .from(gameSessions)
     .where(
       and(
@@ -113,8 +116,14 @@ export async function starterLinkOfCampaign(
         getOwnershipCondition(userId),
       ),
     )
-    .orderBy(desc(gameSessions.createdAt), desc(gameSessions.id))
+    // His own sessions first, then the newest.
+    .orderBy(
+      desc(sql`coalesce(${gameSessions.characterId} = ${characterId}::uuid, false)`),
+      desc(gameSessions.createdAt),
+      desc(gameSessions.id),
+    )
     .limit(1);
+  if (linked?.id && characterId && linked.characterId === characterId) return linked.id;
   const ownStory = await beganAsOwnStory(campaignId, userId, linked?.id);
   if (linked?.id && !ownStory) return linked.id;
 

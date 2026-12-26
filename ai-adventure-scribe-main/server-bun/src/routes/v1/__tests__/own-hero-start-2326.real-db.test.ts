@@ -401,6 +401,11 @@ describeWithDb('a hero starts in a shipped adventure (#2326)', () => {
     expect(await next(realCopy, itsHero, noLink)).toBe(starterId);
     const [oldCopy, premade] = await played('The premise of last year.', crypto.randomUUID());
     expect(await next(oldCopy, premade, noLink)).toBe(starterId);
+
+    // The premise changed after a self-made hero had gone on in the adventure: he keeps it.
+    const [changed, , ownHero] = await played('The premise of last year.');
+    expect(await next(changed, ownHero, noLink)).toBe(starterId);
+    expect(await next(changed, ownHero, noLink)).toBe(starterId);
   });
 
   it('a save of an old tab cannot erase the link', async () => {
