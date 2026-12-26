@@ -8,7 +8,6 @@
 import { Sparkles, Info, CheckCircle } from 'lucide-react';
 import React from 'react';
 
-import type { Character } from '@/types/character';
 import type { OptionSelection } from '@/types/enhancement-options';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -22,30 +21,6 @@ interface CharacterEnhancementsProps {
   isOptional?: boolean;
 }
 
-/** What the picks give together. */
-function effectsOf(selections: OptionSelection[]): NonNullable<Character['enhancementEffects']> {
-  const effects = {
-    traits: [] as string[],
-    skillBonus: [] as string[],
-    abilityBonus: {} as Record<string, number>,
-    languages: [] as string[],
-    equipment: [] as string[],
-  };
-  selections.forEach((selection) => {
-    const mech = CHARACTER_ENHANCEMENTS.find(
-      (option) => option.id === selection.optionId,
-    )?.mechanicalEffects;
-    if (mech?.traits) effects.traits.push(...mech.traits);
-    if (mech?.skillBonus) effects.skillBonus.push(...mech.skillBonus);
-    if (mech?.languages) effects.languages.push(...mech.languages);
-    if (mech?.equipment) effects.equipment.push(...mech.equipment);
-    Object.entries(mech?.abilityBonus ?? {}).forEach(([ability, bonus]) => {
-      effects.abilityBonus[ability] = (effects.abilityBonus[ability] || 0) + bonus;
-    });
-  });
-  return effects;
-}
-
 export default function CharacterEnhancements({ isOptional = true }: CharacterEnhancementsProps) {
   const { state, dispatch } = useCharacter();
   const [_isGenerating, setIsGenerating] = React.useState(false);
@@ -56,7 +31,8 @@ export default function CharacterEnhancements({ isOptional = true }: CharacterEn
   const setSelections = (next: OptionSelection[]): void =>
     dispatch({
       type: 'UPDATE_CHARACTER',
-      payload: { enhancementSelections: next, enhancementEffects: effectsOf(next) },
+      // The picks give no bonuses (#2373); an old draft can still name some.
+      payload: { enhancementSelections: next, enhancementEffects: undefined },
     });
 
   // Mock AI generation function (replace with actual AI integration)
@@ -130,9 +106,8 @@ export default function CharacterEnhancements({ isOptional = true }: CharacterEn
             {isOptional && <Badge variant="secondary">Optional</Badge>}
           </CardTitle>
           <CardDescription>
-            Add unique traits, quirks, and abilities that make your character memorable and provide
-            interesting roleplay opportunities. These enhancements can give mechanical benefits and
-            story hooks for your DM to use.
+            Add quirks, secrets and goals that make your character memorable. They go on the
+            character sheet and into the AI description. They change no numbers.
           </CardDescription>
         </CardHeader>
 
@@ -164,7 +139,7 @@ export default function CharacterEnhancements({ isOptional = true }: CharacterEn
           <AlertDescription>
             <strong>Recommended for your {state.character?.class?.name}:</strong>{' '}
             {recommended.map((opt) => opt.name).join(', ')}. These enhancements complement your
-            character build and provide great roleplay opportunities.
+            character.
           </AlertDescription>
         </Alert>
       )}
@@ -184,9 +159,7 @@ export default function CharacterEnhancements({ isOptional = true }: CharacterEn
         <Card>
           <CardHeader>
             <CardTitle className="text-lg">Your Character's Story</CardTitle>
-            <CardDescription>
-              Here's how your enhancements shape your character's personality and abilities:
-            </CardDescription>
+            <CardDescription>This goes on your character sheet:</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {selections.map((selection) => {
@@ -232,8 +205,7 @@ export default function CharacterEnhancements({ isOptional = true }: CharacterEn
           <Info className="h-4 w-4" />
           <AlertDescription>
             <strong>Optional Step:</strong> You can skip enhancements and create a standard
-            character, or add them later. However, selecting enhancements now will give your DM more
-            material to work with for personalized story moments.
+            character.
           </AlertDescription>
         </Alert>
       )}

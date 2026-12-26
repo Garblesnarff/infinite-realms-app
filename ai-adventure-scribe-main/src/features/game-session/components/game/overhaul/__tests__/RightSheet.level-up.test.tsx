@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LEVEL_UP_BODY } from '../../../../../../../shared/test-fixtures/level-up';
+import { TableCharacterCard } from '../LeftRail';
 import { RightSheet } from '../RightSheet';
 import { buildCharacterSheet } from '../useOverhaulViewModel';
 
@@ -9,6 +10,10 @@ import type { Character } from '@/types/character';
 
 const fetchSpy = vi.hoisted(() => vi.fn());
 const campaign = vi.hoisted(() => ({ current: null as unknown }));
+const toasts = vi.hoisted(() => [] as unknown[]);
+vi.mock('@/hooks/use-toast', () => ({
+  useToast: () => ({ toast: (shown: unknown) => void toasts.push(shown) }),
+}));
 vi.mock('@/infrastructure/api/rest-client', () => ({
   fetchWithAuth: fetchSpy,
   SessionExpiredError: class extends Error {},
@@ -114,5 +119,83 @@ describe('Level Up button on the table sheet (#2213)', () => {
     expect(screen.queryByText(line)).not.toBeInTheDocument();
     render(<RightSheet c={hero(3, 2700)} />);
     expect(screen.getByText(line)).toBeInTheDocument();
+  });
+});
+
+describe('Level Up on the hero card (#2373)', () => {
+  beforeEach(() => {
+    toasts.length = 0;
+    fetchSpy.mockReset();
+  });
+
+  it('is on the card when a level is ready, also while the phone card is closed', () => {
+    render(<TableCharacterCard character={hero(4, 11100)} canLevelUp />);
+    expect(screen.getByText('You have the XP for level 5.')).toBeInTheDocument();
+    const levelUp = screen.getByRole('button', { name: 'Level Up to 5' });
+    // The rest of the card folds away on a phone; this does not.
+    expect(levelUp.closest('.hidden')).toBeNull();
+  });
+
+  it.each([
+    ['a fight is on or levels come at milestones', hero(4, 11100), false],
+    ['the XP is below the next level', hero(4, 6499), true],
+  ])('is not there when %s', (_why, character, canLevelUp) => {
+    render(<TableCharacterCard character={character} canLevelUp={canLevelUp} />);
+    expect(button()).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['opens the sheet for the choice of the level', hero(3, 2700), 1],
+    ['stays on the card when the level has no choice', hero(4, 11100), 0],
+  ])('%s', async (_name, character, opens) => {
+    fetchSpy.mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      json: async () => ({ newLevel: character.level + 1, hpGained: 10 }),
+    });
+    const refreshed = vi.fn();
+    window.addEventListener('character-state-updated', refreshed);
+    const onOpenSheet = vi.fn();
+    render(<TableCharacterCard character={character} canLevelUp onOpenSheet={onOpenSheet} />);
+    expect(screen.queryAllByText(/The sheet opens for it/)).toHaveLength(opens);
+    fireEvent.click(screen.getByRole('button', { name: /Level Up to/ }));
+    await waitFor(() => expect(refreshed).toHaveBeenCalled());
+    window.removeEventListener('character-state-updated', refreshed);
+    expect(onOpenSheet).toHaveBeenCalledTimes(opens);
+  });
+
+  const refuse = (error: string): void => {
+    fetchSpy.mockResolvedValue({
+      ok: false,
+      status: 422,
+      headers: new Headers(),
+      json: async () => ({ error }),
+      text: async () => JSON.stringify({ error }),
+    });
+  };
+
+  it('reads the hero again when he already took the level on another device', async () => {
+    refuse('Not enough XP for the next level');
+    const refreshed = vi.fn();
+    window.addEventListener('character-state-updated', refreshed);
+    render(<TableCharacterCard character={hero(4, 11100)} canLevelUp />);
+    fireEvent.click(screen.getByRole('button', { name: 'Level Up to 5' }));
+    await waitFor(() => expect(refreshed).toHaveBeenCalledTimes(1));
+    window.removeEventListener('character-state-updated', refreshed);
+    expect(toasts).toEqual([expect.objectContaining({ title: 'This page showed old numbers' })]);
+    expect(screen.queryByText(/422/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the words of any other refusal, and reads nothing again', async () => {
+    refuse('Finish the fight first');
+    const refreshed = vi.fn();
+    window.addEventListener('character-state-updated', refreshed);
+    render(<TableCharacterCard character={hero(4, 11100)} canLevelUp />);
+    fireEvent.click(screen.getByRole('button', { name: 'Level Up to 5' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Finish the fight first');
+    window.removeEventListener('character-state-updated', refreshed);
+    expect(refreshed).not.toHaveBeenCalled();
+    expect(toasts).toEqual([]);
   });
 });

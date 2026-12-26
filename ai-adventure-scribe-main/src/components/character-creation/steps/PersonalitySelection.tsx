@@ -274,8 +274,8 @@ const PersonalitySelection: React.FC = () => {
             <h4 className="font-medium text-infinite-gold">Personality Tips</h4>
             <p className="text-sm text-foreground/80">
               Use the randomize buttons to get inspiration from official D&D backgrounds, or write
-              your own unique personality elements. These will shape how your character interacts
-              with the world and other players.
+              your own unique personality elements. They stand on your character sheet, to help you
+              play your character. When one matters in a scene, say it in your message.
             </p>
           </div>
         </div>

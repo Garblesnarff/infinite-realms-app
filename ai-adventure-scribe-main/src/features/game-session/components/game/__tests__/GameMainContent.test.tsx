@@ -921,6 +921,25 @@ describe('GameMainContent overhaul behavior contract', () => {
       expect(screen.getByTestId('completion-screen-experience')).toHaveTextContent('1,350 XP');
     });
 
+    it('has the portrait and who the hero is at once, not only after a reload (#2373)', () => {
+      mockCharacterRecord = {
+        id: 'test-char-id',
+        name: 'Ilse',
+        level: 5,
+        race: { name: 'Elf' },
+        class: { name: 'Wizard' },
+        avatar_url: 'https://pictures.example.test/ilse.png',
+      };
+      render(<GameMainContent {...baseProps} />, { wrapper: MemoryRouter });
+      act(() => endStory(ending));
+      fireEvent.click(screen.getByRole('button', { name: 'See how it ended' }));
+      expect(screen.getByText('Elf · Wizard · Level 5')).toBeInTheDocument();
+      expect(screen.getByRole('img', { name: 'Ilse' })).toHaveAttribute(
+        'src',
+        expect.stringContaining('ilse.png'),
+      );
+    });
+
     it('shows no XP while the sheet is still the one from before the ending', () => {
       mockCharacterRecord = { id: 'test-char-id', name: 'Test Character', experience: 900 };
       render(<GameMainContent {...baseProps} />, { wrapper: MemoryRouter });

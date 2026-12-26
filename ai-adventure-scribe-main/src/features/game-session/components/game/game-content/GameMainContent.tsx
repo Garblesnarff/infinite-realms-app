@@ -43,6 +43,7 @@ import { TimelineRail } from '../TimelineRail';
 import type { SpellCastHandlerRef } from '../spell-cast-handler';
 import type { CombatTurnPreflightStatus } from '@/hooks/ai/combat-turn-preflight';
 import type { ExtendedGameSession, SessionStateUpdater } from '@/hooks/game-session/session-utils';
+import type { Character } from '@/types/character';
 
 import { SafetyBanner } from '@/components/safety/SafetyBanner';
 import { Button } from '@/components/ui/button';
@@ -132,6 +133,16 @@ function TurnStatusLine(props: {
   );
 }
 
+/** The same identity line the restored end screens show (GameContent.tsx). */
+const identityLine = (character: Character | null): string =>
+  [
+    character?.race?.name,
+    character?.class?.name,
+    character?.level ? `Level ${character.level}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
 /**
  * #2517: the fallen end state for the live game screen. Kept as a separate
  * component so GameMainContent itself never calls the character/campaign
@@ -157,19 +168,11 @@ function FallenEndStateWithCharacter({
     ? (starterCampaigns.find((c) => c.id === sessionData.starter_campaign_id)?.slug ?? null)
     : null;
   const character = characterState.character;
-  // The same portrait and identity line the restored end screen shows (GameContent.tsx).
-  const identity = [
-    character?.race?.name,
-    character?.class?.name,
-    character?.level ? `Level ${character.level}` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
   return (
     <FallenEndState
       characterName={character?.name ?? null}
       portraitUrl={character?.image_url ?? character?.avatar_url}
-      identity={identity}
+      identity={identityLine(character)}
       // A death that happens on the live screen fades in; a reload stays still (GameContent.tsx).
       fadeIn
       finalLines={finalLines}
@@ -214,7 +217,10 @@ function CampaignCompleteEndStateWithCharacter({
     : null;
   return (
     <CampaignCompleteEndState
+      sessionId={sessionData.id}
       characterName={characterState.character?.name ?? null}
+      portraitUrl={characterState.character?.image_url ?? characterState.character?.avatar_url}
+      identity={identityLine(characterState.character)}
       campaignName={campaignState.campaign?.name ?? null}
       summary={summary}
       experience={sheetIsCurrent ? (characterState.character?.experience ?? null) : undefined}

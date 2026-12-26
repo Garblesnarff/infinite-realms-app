@@ -5,6 +5,7 @@ import type { CampaignSummaryVM, CharacterSheetVM, CombatantVM, PartyMemberVM } 
 import { IRBar, IRPanel, IRPanelHeader, IRThumb } from '@/components/ui/ir-primitives';
 import { tableImageUrl } from '@/features/campaigns/table/image-url';
 import { TableImage } from '@/features/campaigns/table/TableImage';
+import { LevelUpButton } from '@/features/character/components/LevelUpButton';
 import { formatCharacterSheetHitPoints } from '@/utils/character/character-sheet-hit-points';
 
 import '@/styles/ir-table-parts.css';
@@ -205,7 +206,9 @@ export const TableCharacterCard: React.FC<{
   characterId?: string;
   onOpenSheet?: () => void;
   preferredPortrait?: string;
-}> = ({ character, characterId, preferredPortrait }) => {
+  /** #2373: false in a fight and in a milestone campaign, where the server refuses the button. */
+  canLevelUp?: boolean;
+}> = ({ character, characterId, onOpenSheet, preferredPortrait, canLevelUp = false }) => {
   const [expanded, setExpanded] = React.useState(false);
   const portrait = tableImageUrl(preferredPortrait ?? null, 144, 144);
   const alternatePortrait = tableImageUrl(character.avatarUrl ?? null, 144, 144);
@@ -265,6 +268,26 @@ export const TableCharacterCard: React.FC<{
           </p>
         </div>
       </div>
+      {canLevelUp && character.levelUpCharacterId && (
+        <div className="md:mt-2">
+          {/* On a phone only the button: the words would take the place of the story. */}
+          <p className="hidden font-semibold md:block">
+            You have the XP for level {character.level + 1}.
+          </p>
+          {/* The choice of a level is made on the sheet, so the sheet opens for it. */}
+          <LevelUpButton
+            characterId={character.levelUpCharacterId}
+            newLevel={character.level + 1}
+            choicesLater={false}
+            onLeveledUp={character.levelUpOwesChoice ? onOpenSheet : undefined}
+          />
+          {character.levelUpOwesChoice && (
+            <p className="mt-1 hidden md:block">
+              This level gives you a choice. The sheet opens for it.
+            </p>
+          )}
+        </div>
+      )}
       <div className={expanded ? 'block' : 'hidden md:block'}>
         <dl className="ir-plaques mt-3 grid grid-cols-3 gap-2 text-center">
           <div>

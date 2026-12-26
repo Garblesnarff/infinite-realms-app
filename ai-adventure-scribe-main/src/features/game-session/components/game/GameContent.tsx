@@ -407,6 +407,7 @@ const GameContent: React.FC = () => {
       >
         <div className="h-[calc(100dvh-var(--notice-height,0px))]">
           <CampaignCompleteEndState
+            sessionId={sessionId}
             characterName={completion.characterName}
             campaignName={completion.campaignName}
             portraitUrl={

@@ -179,6 +179,7 @@ const SpellSelection: React.FC = () => {
         currentClass={currentClass}
         spellcastingInfo={spellcastingInfo}
         totalRacialCantrips={totalRacialCantrips}
+        character={character}
       />
 
       {/* Search and Filter Controls */}
