@@ -103,8 +103,6 @@ export function detectNamedAttack(
       saysFullName(playerInput, actor.name) ||
       saysFullName(narration, actor.name),
   );
-  if (known.length === present.length) return usual;
-
   // "The ape", when the DM has just named the Glass-Hide Ape, is not The Young Ape on the Bank, whom
   // the message does not name (#2396).
   if (
@@ -112,10 +110,11 @@ export function detectNamedAttack(
     !saysFullName(playerInput, usual.actorName) &&
     !saysFullName(narration, usual.actorName)
   ) {
-    const inStory = present.filter((actor) => actor.kind && saysFullName(narration, actor.name));
+    const inStory = actors.filter((actor) => saysFullName(narration, actor.name));
     const met = ask(fitAsWell(playerInput, usual.actorName, inStory));
     if (met) return met;
   }
+  if (known.length === present.length) return usual;
 
   const called = present.map((actor) => ({ ...actor, name: calledName(actor.name) }));
   const found = ask(called);
@@ -126,6 +125,33 @@ export function detectNamedAttack(
   if (saidWords(playerInput, target.name).length === 0 && target.kind && !PRONOUN.test(playerInput))
     return usual;
   return !usual || saysFullName(playerInput, target.name) ? attack : usual;
+}
+
+/** Before a noun these do not say who is meant. */
+const PLAIN_WORDS = new Set([
+  ...SMALL_WORDS,
+  ...['his', 'her', 'your', 'their', 'this', 'that', 'at', 'to', 'from', 'by', 'for', 'is', 'as'],
+]);
+
+/**
+ * True when the last DM message uses the player's word for somebody else: "a glass-skinned ape" is
+ * not The Young Ape on the Bank, "the rival chef" is not Head Chef Balthazar. The page does not know
+ * who that is, so it must not offer the person; the DM's reply says it (#2396). Without the word in
+ * the message, or with the person's own name there, the matcher's answer stands.
+ */
+export function storyMeansAnother(playerInput: string, taken: string, narration: string): boolean {
+  if (saysFullName(playerInput, taken) || saysFullName(narration, taken)) return false;
+  const head = PRONOUN.test(playerInput) ? undefined : saidWords(playerInput, taken).at(-1);
+  if (!head) return false;
+  const own = nameWords(taken);
+  const before = narration.split(/[.!?;:\n]+/).flatMap((sentence) => {
+    const words = wordsOf(sentence);
+    return words.flatMap((word, index) => (word === head ? [words[index - 1] ?? ''] : []));
+  });
+  return (
+    before.length > 0 &&
+    before.every((word) => word !== '' && !PLAIN_WORDS.has(word) && !own.includes(word))
+  );
 }
 
 /**

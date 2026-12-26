@@ -142,6 +142,24 @@ describe('POST /v1/combat/sessions/:sessionId/declared-attack', () => {
     expect(pending?.declaredAttack.actorName ?? null).toBe(actorName);
   });
 
+  // #2396: the friend on the bank was offered before the DM was asked who the ape is.
+  it.each([
+    ['A glass-skinned ape drops from the branch.', null],
+    ['A Glass-Hide Ape drops from the branch.', 'Glass-Hide Ape'],
+    ['The Young Ape on the Bank waves at you.', 'The Young Ape on the Bank'],
+  ])('I attack the ape, after "%s" -> %s', async (recentNarration, actorName) => {
+    roster = [
+      { name: 'The Young Ape on the Bank', source: 'campaign' },
+      { name: 'Glass-Hide Ape', source: 'campaign', kind: true },
+    ];
+    const playerInput = 'I attack the ape with my greataxe!';
+    const response = await post({ ...declaredAttackCheckBody, playerInput, recentNarration });
+    const body = (await response.json()) as {
+      pending: { declaredAttack: { actorName: string } } | null;
+    };
+    expect(body.pending?.declaredAttack.actorName ?? null).toBe(actorName);
+  });
+
   // #39: the popup must not open for an idiom; the DM is called as for any other line.
   it.each([
     'i shoot the professor a dirty look',

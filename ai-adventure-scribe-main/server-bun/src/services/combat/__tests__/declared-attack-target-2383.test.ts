@@ -5,6 +5,7 @@ import { detectDeclaredAttack } from '../combat-intent-gate.js';
 import {
   detectNamedAttack,
   settleDeclaredAttack,
+  storyMeansAnother,
   type NamedActor,
 } from '../declared-attack-target.js';
 
@@ -238,6 +239,38 @@ describe('a word that a name shares with another thing (#2383)', () => {
   ])('%s, after "%s": %s', (input, narration, name) => {
     const list = [...garden, person('The Young Ape on the Bank')];
     expect(targetOf(input, list, narration)).toBe(name);
+  });
+
+  it('a person whom the DM has just named in full wins too (#2396)', () => {
+    const chefs = [person('Head Chef Balthazar'), person('Chef Mordant')];
+    const story = 'Chef Mordant, the rival chef, draws a cleaver.';
+    expect(targetOf('I attack the rival chef', chefs, story)).toBe('Chef Mordant');
+    expect(targetOf('I attack Balthazar', chefs, story)).toBe('Head Chef Balthazar');
+    const heirs = [person("Brandt's Runner"), person('Factor Ottilie Brandt')];
+    expect(targetOf('I attack Brandt', heirs, 'Factor Ottilie Brandt sneers at you.')).toBe(
+      'Factor Ottilie Brandt',
+    );
+  });
+
+  // The book's own opening words. The page offered a fight with the friend, before the DM was asked.
+  it.each<[string, string, string, boolean]>([
+    ['I attack the ape', 'The Young Ape on the Bank', 'A glass-skinned ape drops down.', true],
+    ['I attack the rival chef', 'Head Chef Balthazar', 'The rival chef from below grins.', true],
+    ['I attack the ape', 'The Young Ape on the Bank', 'The ape looks at you.', false],
+    [
+      'I attack the ape',
+      'The Young Ape on the Bank',
+      'A glass-skinned ape. The young ape cries.',
+      false,
+    ],
+    ['I attack the ape', 'The Young Ape on the Bank', 'The wind blows.', false],
+    ['I attack the young ape on the bank', 'The Young Ape on the Bank', 'A big ape roars.', false],
+    ['I attack Balthazar', 'Head Chef Balthazar', 'The rival chef grins.', false],
+    ['I attack the prophet', 'The Glass Prophet', 'Your prophet raises a hand.', false],
+    ['I hit him with the chef knife', 'Head Chef Balthazar', 'The rival chef grins.', false],
+    ['I attack the ape', 'The Young Ape on the Bank', '', false],
+  ])('%s, taken as %s, after "%s": another? %p', (input, taken, story, another) => {
+    expect(storyMeansAnother(input, taken, story)).toBe(another);
   });
 
   it('a pronoun is who the caller says, also with a word of the name beside it', () => {
