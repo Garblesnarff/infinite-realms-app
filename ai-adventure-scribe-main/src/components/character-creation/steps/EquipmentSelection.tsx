@@ -359,8 +359,8 @@ const EquipmentSelection: React.FC = () => {
           )}
           <h3 className="text-xl font-semibold mb-2">{characterClass.name} Equipment Package</h3>
           <ul className="list-disc list-inside space-y-1">
-            {countedNames(startingEquipment.map((item) => item.name)).map((line) => (
-              <li key={line} className="text-sm text-muted-foreground">
+            {countedNames(startingEquipment.map((item) => item.name)).map((line, index) => (
+              <li key={index} className="text-sm text-muted-foreground">
                 {line}
               </li>
             ))}

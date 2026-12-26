@@ -8,6 +8,8 @@ export interface WizardNeeds {
   message: string;
   /** Goes up with each press of Continue, so the same gap comes into view again. */
   press: number;
+  /** The press that the page has moved for. */
+  shownFor: React.MutableRefObject<number>;
 }
 
 const WizardNeedsContext = React.createContext<WizardNeeds | null>(null);
@@ -22,11 +24,14 @@ export const StepNeeds: React.FC<{ at: string; hint?: string }> = ({ at, hint })
   const needs = React.useContext(WizardNeedsContext);
   const line = React.useRef<HTMLParagraphElement>(null);
   const press = needs?.at === at ? needs.press : null;
+  // The line can move to the next gap as the player chooses; only a press moves the page.
+  const shownFor = needs?.shownFor;
   React.useEffect(() => {
-    if (press === null) return;
+    if (press === null || !shownFor || shownFor.current === press) return;
+    shownFor.current = press;
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    line.current?.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
-  }, [press]);
+    line.current?.scrollIntoView?.({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+  }, [press, shownFor]);
   if (!needs || press === null) return null;
   return (
     <p

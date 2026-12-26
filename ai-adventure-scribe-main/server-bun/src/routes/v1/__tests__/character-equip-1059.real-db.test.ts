@@ -287,11 +287,11 @@ describeWithDb('in-session weapon equip (#1059)', () => {
 
     const { encounterId, heroId, foeId } = await seat(id);
 
-    // The picker offers the equipped Dagger as a plain attack and the carried
+    // The picker offers the equipped Rapier as a plain attack and the carried
     // Shortbow as an equip-and-attack choice (item 3's 'otherwise' branch).
     const before = await legalActions(encounterId);
     const labels = before.filter((a) => a.type === 'attack').map((a) => a.label ?? '');
-    expect(labels).toContain('Attack with Dagger');
+    expect(labels).toContain('Attack with Rapier');
     expect(labels).toContain('Equip and attack with Shortbow');
     const equipChoice = before.find((a) => a.label === 'Equip and attack with Shortbow');
     expect(equipChoice?.equipFirst).toBe(true);
@@ -618,7 +618,7 @@ describeWithDb('in-session weapon equip (#1059)', () => {
       .where(and(eq(inventoryItems.characterId, id), eq(inventoryItems.name, 'Arrows (20)')));
     const { encounterId } = await seat(id);
     const labels = await attackLabels(encounterId);
-    expect(labels).toContain('Attack with Dagger');
+    expect(labels).toContain('Attack with Rapier');
     expect(labels).not.toContain('Equip and attack with Shortbow');
   });
 });

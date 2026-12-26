@@ -241,13 +241,25 @@ const stepValidators: Record<string, (character: Character) => ValidationResult>
   Equipment: validateEquipment,
 };
 
+/** What is missing on a wizard step, and where (#2373); null when nothing is. */
+export function stepGap(
+  stepLabel: string,
+  character: Character,
+): { message: string; at?: string } | null {
+  const result = stepValidators[stepLabel]?.(character) ?? VALID;
+  return result.isValid ? null : { message: result.message, at: result.at };
+}
+
 /**
  * Validate a wizard step by its label.
  * Returns { isValid: true } for unrecognised steps (optional steps).
  */
-export function validateStep(stepLabel: string, character: Character): ValidationResult {
-  const validator = stepValidators[stepLabel];
-  return validator ? validator(character) : VALID;
+export function validateStep(
+  stepLabel: string,
+  character: Character,
+): Omit<ValidationResult, 'at'> {
+  const gap = stepGap(stepLabel, character);
+  return gap ? { isValid: false, message: gap.message } : VALID;
 }
 
 /**

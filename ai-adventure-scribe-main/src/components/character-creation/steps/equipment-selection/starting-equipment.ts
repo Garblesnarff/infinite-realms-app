@@ -27,11 +27,13 @@ export function splitBareGold(names: string[]): { items: string[]; bareGold: num
   return { items, bareGold };
 }
 
-/** One line for each thing, in the order of the list: ten darts are "Dart ×10" (#2373). */
+/** The names as a player reads them: ten darts are one line, "Dart ×10" (#2373). */
 export function countedNames(names: string[]): string[] {
-  const counts = new Map<string, number>();
-  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
-  return [...counts].map(([name, count]) => (count > 1 ? `${name} ×${count}` : name));
+  return names.flatMap((name, index) => {
+    const count = names.filter((other) => other === name).length;
+    if (count < 3) return [name];
+    return names.indexOf(name) === index ? [`${name} ×${count}`] : [];
+  });
 }
 
 /**

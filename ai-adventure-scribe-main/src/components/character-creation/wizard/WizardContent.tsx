@@ -6,7 +6,12 @@ import { saveCharacterAndNavigate } from './save-character-and-navigate';
 import { WizardNeedsProvider } from './step-needs';
 import { useWizardDraft } from './use-wizard-draft';
 import { hasWizardDraftData, withRaceOfToday, type WizardDraft } from './wizard-draft';
-import { pointsLeftToSpend, validateStep, validateCharacterForSave } from './wizard-validators';
+import {
+  pointsLeftToSpend,
+  stepGap,
+  validateStep,
+  validateCharacterForSave,
+} from './wizard-validators';
 import CharacterPreview from '../shared/CharacterPreview';
 import ProgressIndicator from '../shared/ProgressIndicator';
 import StepNavigation from '../shared/StepNavigation';
@@ -71,6 +76,7 @@ const WizardContent: React.FC = () => {
 
   // #2373: the step where Continue found a gap, and how often it was pressed there.
   const [gap, setGap] = React.useState<{ label: string; press: number } | null>(null);
+  const shownFor = React.useRef(0);
 
   const [pointsDialogOpen, setPointsDialogOpen] = React.useState(false);
   const pointsLeft = pointsLeftToSpend(state.character);
@@ -457,11 +463,11 @@ const WizardContent: React.FC = () => {
   // Get the component for the current step
   const CurrentStepComponent = filteredSteps[currentStep]?.component;
   // Read again at each change: the line goes away, or names the next gap, as the player chooses.
-  const openStep =
+  const missing =
     gap && state.character && gap.label === filteredSteps[currentStep]?.label
-      ? validateStep(gap.label, state.character)
+      ? stepGap(gap.label, state.character)
       : null;
-  const needs = openStep && !openStep.isValid ? { ...openStep, press: gap?.press ?? 0 } : null;
+  const needs = gap && missing ? { ...missing, press: gap.press, shownFor } : null;
 
   // Handle case where no steps are available
   if (!CurrentStepComponent) {

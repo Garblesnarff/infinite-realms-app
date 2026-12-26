@@ -1157,9 +1157,9 @@ describeWithDb('package gear reaches the session (#1007)', () => {
     const carried = await listCarriedWeaponProfiles({ characterId: id });
     expect(carried.map((w) => w.name)).toContain('Shortbow');
 
-    // The legal attack list offers the equipped Dagger, not only fists.
+    // The legal attack list offers the equipped Rapier (the package's first weapon), not only fists.
     const labels = await attackLabels(encounterId);
-    expect(labels).toContain('Attack with Dagger');
+    expect(labels).toContain('Attack with Rapier');
 
     // A shortbow intent is refused as not equipped (the equipped-profile
     // resolver) — on the build Hark played it silently resolved as an
@@ -1186,7 +1186,7 @@ describeWithDb('package gear reaches the session (#1007)', () => {
       userId,
       'dm',
     );
-    expect(outcome.weaponResolution?.resolved).toBe('Dagger');
+    expect(outcome.weaponResolution?.resolved).toBe('Rapier');
     expect(outcome.weaponResolution?.substituted).toBe(false);
   });
 
