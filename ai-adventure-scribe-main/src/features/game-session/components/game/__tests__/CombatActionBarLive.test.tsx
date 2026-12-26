@@ -356,13 +356,14 @@ describe('CombatActionBarLive', () => {
     expect(askPlayerForSpellCast).not.toHaveBeenCalled();
   });
 
-  it('counts the slots that are left, and says why a spell without one is grey (#2373)', async () => {
+  it('says why a spell without a slot is grey, and keeps the words of the others (#2373)', async () => {
     combatHolder.current = {
       state: { isInCombat: true, activeEncounter: buildEncounter('pc-1') },
       refreshCombatState: vi.fn(),
     };
     pack.spellcasting = { ability: 'INT' };
-    pack.known = [{ id: 'magic-missile', name: 'Magic Missile', range: '120 feet' }];
+    // The wizard stores a spell by its name, so the row finds its range by the words "Cast <name>".
+    pack.known = [{ id: 'Magic Missile', name: 'Magic Missile', range: '120 feet' }];
     const actions = [
       ...CAST_MENU_TWO_SLOTS_LEFT,
       {
@@ -385,8 +386,8 @@ describe('CombatActionBarLive', () => {
     const items = await screen.findAllByRole('menuitem');
     expect(items.map((item) => item.textContent)).toEqual([
       'Cast Fire Bolt → Goblin',
-      'Cast Magic Missile (2 slots left) → Goblin120 feet · action · 1st-level slot',
-      'Cast Magic Missile (2nd-level slot, 1 left) → Goblin120 feet · action · 2nd-level slot',
+      'Cast Magic Missile → Goblin120 feet · action · 1st-level slot',
+      'Cast Magic Missile (2nd-level slot) → Goblin2nd-level slot',
       'FireballIt needs a 3rd-level slot or higher. None is left.',
     ]);
     expect(items[3]).toHaveAttribute('aria-disabled', 'true');

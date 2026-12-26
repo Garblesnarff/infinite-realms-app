@@ -55,8 +55,35 @@ describe('racial traits say what they do (#2373)', () => {
       const line = racialTraitLine(trait, subrace?.name);
       expect(line, trait).not.toBe(NO_SRD_TRAIT_LINE);
       expect(line, trait).toMatch(/^[A-Z].*\.$/);
-      expect(line.length, trait).toBeLessThan(125);
+      expect(line.length, trait).toBeLessThan(165);
     }
+  });
+
+  // The reviewer hit a Tiefling with 10 fire in the real engine: 10 were lost.
+  it.each(['Hellish Resistance', 'Dwarven Resilience', 'Savage Attacks', 'Fey Ancestry', 'Brave'])(
+    '%s says that a fight has no rule for it yet',
+    (trait) => {
+      expect(racialTraitLine(trait)).toMatch(/A fight has no rule for it yet\.$/);
+    },
+  );
+
+  it.each(['Relentless Endurance', 'Dwarven Toughness', 'Fleet of Foot', 'Weapon Training'])(
+    '%s works in a fight, so it says only what it does',
+    (trait) => {
+      expect(racialTraitLine(trait)).not.toMatch(/yet/);
+    },
+  );
+
+  it.each([
+    [1, 2],
+    [5, 2],
+    [6, 3],
+    [10, 3],
+    [11, 4],
+    [15, 4],
+    [16, 5],
+  ])('the breath weapon of level %i has %id6', (level, dice) => {
+    expect(racialTraitLine('Breath Weapon', null, level)).toContain(` ${dice}d6 damage`);
   });
 
   it('a trait that the SRD does not have says so', () => {

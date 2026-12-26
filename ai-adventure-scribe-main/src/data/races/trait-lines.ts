@@ -51,8 +51,6 @@ const TRAIT_LINES: Record<string, string> = {
   // Dragonborn and tiefling
   'Draconic Ancestry':
     'Your dragon ancestor decides the damage of your breath, and what you resist.',
-  'Breath Weapon':
-    'As an action you breathe on your enemies: 2d6 damage, half on a save. Once for each rest.',
   'Damage Resistance': HALF("the kind of damage of your dragon ancestor's breath"),
   'Hellish Resistance': HALF('fire'),
   'Infernal Legacy':
@@ -74,16 +72,51 @@ const TRAIT_LINES: Record<string, string> = {
   'Hold Breath': 'You can hold your breath for 15 minutes.',
 };
 
+/** These speak of a fight, and the engine does not apply them yet (#2327). */
+const NOT_IN_A_FIGHT = new Set([
+  'Dwarven Resilience',
+  'Duergar Resilience',
+  'Sunlight Sensitivity',
+  'Fey Ancestry',
+  'Brave',
+  'Halfling Nimbleness',
+  'Stout Resilience',
+  'Gnome Cunning',
+  'Savage Attacks',
+  'Breath Weapon',
+  'Damage Resistance',
+  'Hellish Resistance',
+  'Infernal Legacy',
+  'Fire Resistance',
+  'Necrotic Resistance',
+  'Magic Resistance',
+  'Poison Immunity',
+]);
+
+const breathDice = (level: number): number =>
+  level >= 16 ? 5 : level >= 11 ? 4 : level >= 6 ? 3 : 2;
+
 /** The words for a trait of a race that the SRD does not have. */
 export const NO_SRD_TRAIT_LINE =
   'This trait is not in the free rules. The DM decides what it does in the story.';
 
-/** One sentence on what the trait does. `subrace` is the hero's own, by name. */
-export function racialTraitLine(trait: string, subrace?: string | null): string {
+const ruleOf = (trait: string, subrace: string | null | undefined, level: number): string => {
   if (trait === 'Versatile') {
     if (/variant/i.test(subrace ?? '')) return 'Two of your ability scores go up by 1.';
     if (/lineage/i.test(subrace ?? '')) return 'One of your ability scores goes up by 2.';
     return 'Each of your ability scores goes up by 1.';
   }
+  if (trait === 'Breath Weapon')
+    return `As an action you breathe on your enemies: ${breathDice(level)}d6 damage, half on a save. Once for each rest.`;
   return TRAIT_LINES[trait] ?? NO_SRD_TRAIT_LINE;
+};
+
+/**
+ * What the trait does, and if a fight or the dice do not do it yet. `subrace` is the hero's own, by
+ * name; `level` is his level.
+ */
+export function racialTraitLine(trait: string, subrace?: string | null, level = 1): string {
+  const rule = ruleOf(trait, subrace, level);
+  if (trait === 'Lucky') return `${rule} The dice do not do it by themselves yet.`;
+  return NOT_IN_A_FIGHT.has(trait) ? `${rule} A fight has no rule for it yet.` : rule;
 }

@@ -81,7 +81,7 @@ const FeaturesTab: React.FC<FeaturesTabProps> = ({ character, onUpdate, onServer
     ...racialTraits.map((trait) => ({
       name: trait,
       source: 'race' as const,
-      description: racialTraitLine(trait, character.subrace?.name),
+      description: racialTraitLine(trait, character.subrace?.name, character.level ?? 1),
     })),
     ...getAllClassFeaturesUpToLevel(className, character.level ?? 1).map((feature) => ({
       name: feature.featureName,

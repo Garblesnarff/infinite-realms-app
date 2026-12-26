@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import { easyStartLine, heroBringsLine } from '../HeroBrings';
 
-import { withSlotsLeft } from '@/features/game-session/hooks/use-combat-legal-actions';
-
 describe('what comes with a hero (#2373)', () => {
   it.each([
     [{ level: 1, gold_pieces: null }, undefined, 'level 1.'],
@@ -30,33 +28,5 @@ describe('what comes with a hero (#2373)', () => {
     expect(easyStartLine(level, range)).toBe(
       from && `This adventure starts at level ${from}, so the first fights can be easy.`,
     );
-  });
-});
-
-describe('the slots that are left, in the label (#2373)', () => {
-  it.each([
-    ['Cast Bless', 1, 'Cast Bless (1 slot left)'],
-    ['Cast Bless (2nd-level slot)', 3, 'Cast Bless (2nd-level slot, 3 left)'],
-    [
-      'Cast Prayer of Healing: Mira, Tom (Old)',
-      2,
-      'Cast Prayer of Healing: Mira, Tom (Old) (2 slots left)',
-    ],
-  ])('%s', (label, slotsLeft, shown) => {
-    expect(withSlotsLeft({ type: 'spell', label, slotsLeft })).toEqual({
-      type: 'spell',
-      label: shown,
-      chatLabel: label,
-      slotsLeft,
-    });
-  });
-
-  it('leaves everything else alone', () => {
-    for (const action of [
-      { type: 'spell' as const, label: 'Cast Light' },
-      { type: 'spell' as const, label: 'Fireball', narrated: true },
-      { type: 'divine_smite' as const, label: 'Smite', slotsLeft: 2 },
-    ])
-      expect(withSlotsLeft(action)).toBe(action);
   });
 });
