@@ -1,17 +1,15 @@
 import React from 'react';
 
 import { CampaignEndState } from './CampaignEndState';
+import { StoryChronicle } from './StoryChronicle';
 import { DEATH_SAVE_ENGINE_ROLLED_LINE } from '../../../../../../shared/combat-outcome-transcript';
 import { useShowTargetNumbers } from '../../../hooks/use-show-target-numbers';
 import { formatNarrative } from '../../chat/message-list/formatNarrative';
 import { prepareChatDisplayText } from '../../chat/message-list/prepare-chat-display-text';
 import { EngineResultCardView } from '../EngineResultCardView';
 
-import { chronicleRefetchInterval } from '@/components/chronicles/ChronicleViewer';
-import { Button } from '@/components/ui/button';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useMessageContext, useOptionalMessageContext } from '@/contexts/MessageContext';
-import { trpc } from '@/infrastructure/api';
 import { isEngineResultCard, type EngineResultCard } from '@/services/combat/engine-result-card';
 import { combatEngineBlocksFromContext, combatRoundFrom } from '@/utils/combat-engine-blocks';
 
@@ -192,6 +190,8 @@ interface FallenEndStateProps {
    * live game (#2520 §4).
    */
   storyContent?: React.ReactNode;
+  /** #2373: see CampaignEndState. */
+  chronicleSessionId?: string | null;
   /** #1239: see CampaignEndState. Omitted means the hero is not a premade. */
   characterId?: string | null;
   premade?: boolean;
@@ -216,6 +216,7 @@ export const FallenEndState: React.FC<FallenEndStateProps> = ({
   chooseHeroHref,
   chooseHeroPending,
   storyContent,
+  chronicleSessionId,
   characterId,
   premade,
   premadeKept,
@@ -251,81 +252,13 @@ export const FallenEndState: React.FC<FallenEndStateProps> = ({
       chooseHeroHref={chooseHeroHref}
       chooseHeroPending={chooseHeroPending}
       storyContent={storyContent}
+      chronicleSessionId={chronicleSessionId}
       characterId={characterId}
       premade={premade}
       premadeKept={premadeKept}
       oneShot={oneShot}
       fadeIn={fadeIn}
     />
-  );
-};
-
-/**
- * The chronicle tab of the story view. Reads the session's chronicle and writes one on request;
- * the write is the same `chronicles.generate` the chronicle dialog uses.
- */
-const FallenChronicle: React.FC<{ sessionId: string }> = ({ sessionId }) => {
-  const utils = trpc.useUtils();
-  const { data: chronicle, isLoading } = trpc.chronicles.getBySessionId.useQuery(
-    { sessionId },
-    { refetchInterval: chronicleRefetchInterval },
-  );
-  const generate = trpc.chronicles.generate.useMutation({
-    onSuccess: () => utils.chronicles.getBySessionId.invalidate({ sessionId }),
-  });
-  const write = (): void => {
-    generate.mutate({ sessionId });
-  };
-  const status = chronicle?.status ?? null;
-  if (isLoading) {
-    return <p className="py-5 text-sm text-muted-foreground">Loading the chronicle…</p>;
-  }
-  if (generate.isPending || status === 'generating') {
-    return (
-      <div role="status" className="space-y-3 py-5">
-        <p className="text-base text-white/85">Writing the chronicle…</p>
-        <div aria-hidden="true" className="ir-end-pulse h-1.5 w-full rounded-full bg-white/10" />
-      </div>
-    );
-  }
-  if (generate.isError || status === 'failed') {
-    return (
-      <div role="alert" className="space-y-2 py-5">
-        <p className="text-base font-semibold text-white/90">The chronicle could not be written.</p>
-        <p className="text-sm text-white/65">Your story is safe. Try again in a moment.</p>
-        <Button type="button" variant="outline" className="min-h-11" onClick={write}>
-          Try again
-        </Button>
-      </div>
-    );
-  }
-  if (status === 'ready') {
-    return (
-      <article className="space-y-3 py-5">
-        <p className="ir-display text-xs font-semibold uppercase tracking-[1.5px] text-infinite-gold">
-          Chronicle
-        </p>
-        {chronicle?.chapterTitle && (
-          <h2 className="ir-display text-2xl text-infinite-gold-light">{chronicle.chapterTitle}</h2>
-        )}
-        {chronicle?.chronicleText && (
-          <p className="ir-narr whitespace-pre-wrap text-base leading-relaxed text-white/90">
-            {chronicle.chronicleText}
-          </p>
-        )}
-      </article>
-    );
-  }
-  return (
-    <div className="space-y-3 py-5">
-      <p className="ir-display text-lg text-infinite-gold-light">No chronicle yet</p>
-      <p className="text-base leading-relaxed text-white/75">
-        A chronicle turns the log into a short tale. It takes about half a minute.
-      </p>
-      <Button type="button" className="ir-gold-button min-h-11" onClick={write}>
-        Write the chronicle
-      </Button>
-    </div>
   );
 };
 
@@ -371,7 +304,7 @@ export const FallenStoryLog: React.FC<{ sessionId?: string | null }> = ({ sessio
         </button>
       </div>
       <div role="tabpanel" id="story-tabpanel" aria-labelledby={`story-tab-${tab}`}>
-        {tab === 'log' ? log : <FallenChronicle sessionId={sessionId} />}
+        {tab === 'log' ? log : <StoryChronicle sessionId={sessionId} />}
       </div>
     </div>
   );

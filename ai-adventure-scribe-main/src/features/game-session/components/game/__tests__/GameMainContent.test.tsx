@@ -230,6 +230,13 @@ vi.mock('../../chat/ChatInput', () => ({
   ),
 }));
 vi.mock('../TimelineRail', () => ({ TimelineRail: () => <aside data-testid="timeline-rail" /> }));
+// The chronicle on the end screens (#2373) has its own test; here only which session it reads.
+vi.mock('../game-content/StoryChronicle', () => ({
+  ChronicleWay: ({ sessionId }: { sessionId: string }) => (
+    <p data-testid="chronicle-way">{sessionId}</p>
+  ),
+  StoryChronicle: () => null,
+}));
 vi.mock('../game-content/TableContextCard', () => ({
   TableContextCard: () => <div data-testid="table-context-card" />,
 }));
@@ -904,6 +911,7 @@ describe('GameMainContent overhaul behavior contract', () => {
       fireEvent.click(button);
       expect(screen.getByTestId('completion-screen')).toBeInTheDocument();
       expect(screen.getByTestId('completion-screen-summary')).toHaveTextContent(ending.summary);
+      expect(screen.getByTestId('chronicle-way')).toHaveTextContent(baseProps.sessionData.id);
       expect(screen.queryByTestId('message-list')).toBeNull();
       expect(onFallenChange).toHaveBeenLastCalledWith(true);
     });

@@ -14,7 +14,7 @@ interface CampaignSessionsContentProps {
   handleContinue: (session: SessionListItem) => void;
   continuingId: string | null;
   onViewChronicle: (id: string) => void;
-  onGenerateChronicle: (id: string) => void;
+  onGenerateChronicle: (id: string) => Promise<void>;
   userPlan?: string;
   /** #1669: ids of the sessions the hero can resume. */
   resumableIds?: ReadonlySet<string>;

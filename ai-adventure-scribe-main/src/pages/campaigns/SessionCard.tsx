@@ -45,7 +45,7 @@ interface SessionCardProps {
   onContinue: (session: SessionListItem) => void;
   continuing?: boolean;
   onViewChronicle?: (sessionId: string) => void;
-  onGenerateChronicle?: (sessionId: string) => void;
+  onGenerateChronicle?: (sessionId: string) => Promise<void>;
   userPlan?: string;
   /** #1669: this completed session can be resumed; shows Start new session and Resume session. */
   canResume?: boolean;

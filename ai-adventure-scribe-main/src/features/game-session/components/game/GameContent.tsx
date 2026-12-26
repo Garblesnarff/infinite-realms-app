@@ -379,6 +379,7 @@ const GameContent: React.FC = () => {
             })}
             chooseHeroPending={Boolean(fallen.starterCampaignId) && starterCampaignsLoading}
             storyContent={<FallenStoryLog sessionId={sessionId} />}
+            chronicleSessionId={sessionId}
             characterId={characterState.character?.id ?? characterIdFromParams}
             premade={false}
             premadeKept={false}
@@ -428,6 +429,7 @@ const GameContent: React.FC = () => {
             })}
             chooseHeroPending={Boolean(completion.starterCampaignId) && starterCampaignsLoading}
             storyContent={<FallenStoryLog />}
+            chronicleSessionId={sessionId}
             characterId={characterState.character?.id ?? characterIdFromParams}
             premade={false}
             premadeKept={false}

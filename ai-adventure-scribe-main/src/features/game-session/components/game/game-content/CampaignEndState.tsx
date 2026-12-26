@@ -2,6 +2,7 @@ import { ArrowLeft } from 'lucide-react';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { ChronicleWay, StoryChronicle } from './StoryChronicle';
 import { planHasPaidFeatures } from '../../../../../../shared/plan-features';
 import './campaign-end-state.css';
 import { useShowTargetNumbers } from '../../../hooks/use-show-target-numbers';
@@ -36,6 +37,8 @@ export interface CampaignEndStateProps {
   finalCards?: EngineResultCard[];
   summary?: string | null;
   storyContent?: React.ReactNode;
+  /** #2373: the finished session whose chronicle the screen names. */
+  chronicleSessionId?: string | null;
   portraitUrl?: string | null;
   chapter?: string | null;
   epitaph?: string | null;
@@ -213,7 +216,7 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
   const navigate = useNavigate();
   const auth = useOptionalAuth();
   const headingRef = React.useRef<HTMLHeadingElement>(null);
-  const [view, setView] = React.useState<'end' | 'story'>('end');
+  const [view, setView] = React.useState<'end' | 'story' | 'chronicle'>('end');
   const { showTargetNumbers } = useShowTargetNumbers();
 
   const name = props.characterName?.trim() || 'Your character';
@@ -246,7 +249,13 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
     headingRef.current?.focus();
   }, [isFallen, name]);
 
-  if (view === 'story' && props.storyContent) {
+  const page =
+    view === 'chronicle' && props.chronicleSessionId ? (
+      <StoryChronicle sessionId={props.chronicleSessionId} />
+    ) : view === 'story' ? (
+      props.storyContent
+    ) : null;
+  if (page) {
     return (
       <main
         data-testid={`${prefix}-screen-story`}
@@ -275,9 +284,7 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
           </div>
         </header>
         <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
-          <div className="mx-auto min-w-0 max-w-[640px] break-words px-4 py-4 md:px-0">
-            {props.storyContent}
-          </div>
+          <div className="mx-auto min-w-0 max-w-[640px] break-words px-4 py-4 md:px-0">{page}</div>
         </div>
       </main>
     );
@@ -448,6 +455,12 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
                 />
               </svg>
             </button>
+          )}
+          {props.chronicleSessionId && (
+            <ChronicleWay
+              sessionId={props.chronicleSessionId}
+              onOpen={() => setView('chronicle')}
+            />
           )}
 
           {heroToTake && (
