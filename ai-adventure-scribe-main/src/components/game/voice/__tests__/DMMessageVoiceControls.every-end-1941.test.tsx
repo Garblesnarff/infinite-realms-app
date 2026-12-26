@@ -38,6 +38,7 @@ import {
   resetStandardFallbackAnnouncementForTests,
 } from '@/hooks/voice/use-voice-processing';
 import { resetKokoroForTesting } from '@/services/voice/kokoro-provider';
+import { setNpcNarrationMuted } from '@/services/voice/npc-voice-mute';
 import { VoiceAudioService } from '@/services/voice/voice-audio-service';
 import {
   dismissAiVoiceNotice,
@@ -50,6 +51,8 @@ const CAN_LOAD = 'The voice could not load.';
 const TOO_LONG = 'The voice took too long to prepare.';
 const DOWNLOADING = 'The voice is still downloading. Try again in a minute.';
 const MUTED = 'All voices in this message are muted.';
+const OWN_WORDS = 'This message holds only your own words.';
+const SOUND_OFF = 'Playing. The sound is off.';
 const NOTHING = 'There is nothing to read aloud in this message.';
 const PART = 'Part of this message could not be read aloud.';
 const USED_UP =
@@ -85,6 +88,7 @@ const originalRevoke = URL.revokeObjectURL;
 class FakeAudio {
   src = '';
   volume = 1;
+  muted = false;
   playbackRate = 1;
   currentTime = 0;
   heard = false;
@@ -132,13 +136,22 @@ function fakeWorker() {
   return worker;
 }
 
+type Utterance = {
+  text: string;
+  volume?: number;
+  onstart?: (() => void) | null;
+  onend?: (() => void) | null;
+};
+
 /** A browser voice. `starts` false: it takes the line and never speaks. */
 function browserVoice(starts: boolean) {
   const synth = {
     paused: false,
     spoken: [] as string[],
     volumes: [] as Array<number | undefined>,
-    speak(utterance: { text: string; volume?: number; onstart?: () => void }) {
+    current: undefined as Utterance | undefined,
+    speak(utterance: Utterance) {
+      synth.current = utterance;
       if (!starts || synth.paused) return;
       synth.volumes.push(utterance.volume);
       synth.spoken.push(utterance.text);
@@ -221,6 +234,15 @@ beforeEach(() => {
   resetKokoroForTesting(fakeWorker);
   dismissAiVoiceNotice();
   vi.stubGlobal('Audio', FakeAudio);
+  // The slider of the volume measures itself.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe = () => {};
+      unobserve = () => {};
+      disconnect = () => {};
+    },
+  );
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: unknown, init: RequestInit) => {
@@ -415,6 +437,18 @@ describe('one time limit for the whole Listen (#1941)', () => {
     expect(asked).toEqual([]);
   });
 
+  it('the question who speaks takes 12 s on a slow phone, and the message still plays', async () => {
+    cast = (segments) =>
+      new Promise((resolve) => {
+        const answer = segments.map((s) => ({ ...s, voice_id: 'jessica', voice_muted: false }));
+        setTimeout(() => resolve(Response.json(answer)), 12_000);
+      });
+    table([{ id: 'a', text: 'x', segments: [says('Come in.')] }]);
+    await listen();
+    expect(await secondsUntilOver()).toBe(12);
+    expect(isPlaying()).toBe(true);
+  });
+
   it('paid lines still play when the first one is lost', async () => {
     premium = (text) => (text === 'Line 1.' ? never() : clip());
     kokoro = 'silent';
@@ -445,13 +479,27 @@ describe('one time limit for the whole Listen (#1941)', () => {
 
 describe('no silence without words (#1941)', () => {
   it('all voices are muted', async () => {
-    cast = (segments) => Response.json(segments.map((s) => ({ ...s, voice_muted: true })));
+    setNpcNarrationMuted('campaign-1', 'npc-1', true);
     table([{ id: 'a', text: 'x', segments: [says('Come in.')] }]);
     await listen();
     expect(row().getByText(MUTED)).toBeInTheDocument();
     expect(row().getByRole('button', { name: 'Listen to this message' })).toBeInTheDocument();
     expect(asked).toEqual([]);
     expect(toastSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['alone', [says('I go in.')]],
+    ['with a line that has no words', [says('I go in.'), dm('…')]],
+  ])('the words of the hero, %s: does not say that a voice is muted', async (_name, segments) => {
+    // The server marks the lines of the player's own hero, and no others.
+    cast = (lines) =>
+      Response.json(lines.map((s) => ({ ...s, voice_muted: s.type === 'character' })));
+    table([{ id: 'a', text: 'x', segments }]);
+    await listen();
+    expect(row().getByRole('status')).toHaveTextContent(OWN_WORDS);
+    expect(row().getByRole('button', { name: 'Listen to this message' })).toBeInTheDocument();
+    expect(asked).toEqual([]);
   });
 
   it.each([
@@ -523,6 +571,148 @@ describe('no silence without words (#1941)', () => {
     expect(isPlaying()).toBe(true);
     expect(synth.volumes).toEqual([0]);
     expect(row().getByText('Playing. The sound is off.')).toBeInTheDocument();
+  });
+});
+
+describe('the sound goes off or on in the middle of a Listen (#1941)', () => {
+  const three = [dm('One.'), dm('Two.'), dm('Three.')];
+  const switchSound = async () => {
+    fireEvent.click(row().getByRole('button', { name: /mute/i }));
+    await wait();
+  };
+  const slide = async (key: string) => {
+    fireEvent.focus(row().getByRole('button', { name: /mute/i }));
+    fireEvent.keyDown(row().getByRole('slider'), { key });
+    await wait();
+  };
+  /** What is heard now, and what the control says. */
+  const clipNow = () => {
+    const { volume, muted } = playing.at(-1)!;
+    return { heard: volume > 0 && !muted, saysOff: row().queryByText(SOUND_OFF) !== null };
+  };
+  const ON = { heard: true, saysOff: false };
+  const OFF = { heard: false, saysOff: true };
+
+  it('a clip: this line and each later line follow the player', async () => {
+    table([{ id: 'a', text: 'x', segments: three }]);
+    await listen();
+    expect(clipNow()).toEqual(ON);
+    await switchSound();
+    expect(clipNow()).toEqual(OFF);
+    await endClip();
+    expect(clipNow()).toEqual(OFF);
+    await switchSound();
+    expect(clipNow()).toEqual(ON);
+    await endClip();
+    expect(clipNow()).toEqual(ON);
+    expect(playing).toHaveLength(3);
+  });
+
+  it('the slider at 0 is the same as sound off', async () => {
+    table([{ id: 'a', text: 'x', segments: three }]);
+    await listen();
+    await slide('Home');
+    expect(clipNow()).toEqual(OFF);
+    await endClip();
+    expect(clipNow()).toEqual(OFF);
+    await slide('End');
+    await endClip();
+    expect(clipNow()).toEqual(ON);
+  });
+
+  const withBrowserVoice = () => {
+    plan = 'free';
+    setNarrationAccountPlan('free');
+    localStorage.setItem('progressive-voice-standard-engine', '"speech-synthesis"');
+    reloadVoiceModeStatus();
+    const synth = browserVoice(true);
+    const endLine = async () => {
+      await act(async () => synth.current!.onend?.());
+      await wait();
+    };
+    return { synth, endLine };
+  };
+
+  it('the browser voice: the line that is spoken falls silent, and so does the next one', async () => {
+    const { synth, endLine } = withBrowserVoice();
+    table([{ id: 'a', text: 'x', segments: three }]);
+    await listen();
+    expect(synth.volumes).toEqual([1]);
+    synth.cancel.mockClear();
+    await switchSound();
+    expect(synth.cancel).toHaveBeenCalledTimes(1);
+    expect(synth.current).toMatchObject({ text: 'One.', volume: 0 });
+    expect(row().getByText(SOUND_OFF)).toBeInTheDocument();
+    await endLine();
+    expect(synth.current).toMatchObject({ text: 'Two.', volume: 0 });
+    // On again: the player hears the line that he missed, from its start.
+    await switchSound();
+    expect(synth.current).toMatchObject({ text: 'Two.', volume: 1 });
+    expect(row().queryByText(SOUND_OFF)).toBeNull();
+    await endLine();
+    expect(synth.current).toMatchObject({ text: 'Three.', volume: 1 });
+    await endLine();
+    expect(isPlaying()).toBe(false);
+    expect(row().queryByRole('alert')).toBeNull();
+  });
+
+  it('the browser voice: sound off in a pause keeps the pause', async () => {
+    const { synth } = withBrowserVoice();
+    table([{ id: 'a', text: 'x', segments: three }]);
+    await listen();
+    // The open slider keeps the controls of the sound on the page in a pause.
+    fireEvent.focus(row().getByRole('button', { name: /mute/i }));
+    await press('Pause the voice');
+    await switchSound();
+    await wait(30_000);
+    expect(synth.paused).toBe(true);
+    expect(synth.current).toMatchObject({ text: 'One.', volume: 0 });
+    expect(row().queryByRole('alert')).toBeNull();
+    await listen();
+    expect(synth.paused).toBe(false);
+    expect(isPlaying()).toBe(true);
+  });
+});
+
+describe('the addresses of the clips (#1941)', () => {
+  const messages = Array.from({ length: 10 }, (_, i) => ({
+    id: `m${i}`,
+    text: 'x',
+    segments: [dm(`A${i}.`), dm(`B${i}.`), dm(`A${i}.`)],
+  }));
+
+  it('are all released after ten messages, played to the end or broken off', async () => {
+    table(messages);
+    for (const { id } of [...messages, ...messages]) {
+      await listen(id);
+      await endClip();
+      await endClip();
+      await endClip();
+    }
+    expect(live.size).toBe(0);
+    for (const { id } of [...messages, ...messages]) await listen(id);
+    // Only the last message, which plays now, holds some.
+    expect(live.size).toBeLessThanOrEqual(3);
+    await endClip();
+    await endClip();
+    await endClip();
+    expect(live.size).toBe(0);
+    expect(asked).toHaveLength(20);
+  });
+
+  it('are released when a clip arrives after Cancel', async () => {
+    let secondsAway = 0;
+    premium = () => {
+      secondsAway += 1;
+      return new Promise((resolve) => setTimeout(() => resolve(clip()), secondsAway * 1000));
+    };
+    table([{ id: 'a', text: 'x', segments: [dm('One.'), dm('Two.'), dm('Three.')] }]);
+    await listen();
+    await press('Cancel preparing voice for this message');
+    await wait(10_000);
+    expect(addressCount).toBeGreaterThan(0);
+    expect(live.size).toBe(0);
+    expect(playing).toEqual([]);
   });
 });
 

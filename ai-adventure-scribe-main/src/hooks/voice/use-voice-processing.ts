@@ -10,6 +10,7 @@ import { splitVoiceText } from '../../../shared/voice-request';
 import { logger } from '../../lib/logger';
 
 import type { ProgressiveVoiceState } from '../use-progressive-voice';
+import type { LiveSound } from '@/services/voice/live-sound';
 import type { VoiceProviderId } from '@/services/voice/voice-provider';
 import type { VoiceSegment, AISegment } from '@/services/voice-routing';
 
@@ -24,6 +25,7 @@ import {
 import {
   MINUTES_USED_CONSENT_NOTICE_DESCRIPTION,
   NOTHING_TO_READ_MESSAGE,
+  OWN_WORDS_MESSAGE,
   PART_NOT_READ_MESSAGE,
   STANDARD_FALLBACK_NOTICE_DESCRIPTION,
   STANDARD_FALLBACK_NOTICE_TITLE,
@@ -251,6 +253,7 @@ interface VoiceProcessingProps {
   stopPlayback: () => void;
   baseResumePlayback: () => Promise<boolean>;
   currentAudio: React.MutableRefObject<HTMLAudioElement | null>;
+  sound?: LiveSound;
   /** Game session the voice is played in; absent outside a session. */
   sessionId?: string;
 }
@@ -264,6 +267,7 @@ export const useVoiceProcessing = ({
   stopPlayback,
   baseResumePlayback,
   currentAudio,
+  sound,
   sessionId,
 }: VoiceProcessingProps) => {
   // Audio management
@@ -309,6 +313,9 @@ export const useVoiceProcessing = ({
       let clipsDoNotStart = false;
       const askedPremium = segments.map(() => false);
       let consentBlocked = 0;
+      // Playback releases the address of a clip that it ends. The others are released with the run.
+      const addresses: string[] = [];
+      let runIsOver = false;
       const timings = segments.map(() => ({ requestMs: 0, readyMs: 0 }));
       const slots = segments.map(() => createDeferred<VoiceSegment>());
 
@@ -363,6 +370,8 @@ export const useVoiceProcessing = ({
               type: segment.type,
               source: segment.source,
             };
+            if (generated.audioUrl && runIsOver) URL.revokeObjectURL(generated.audioUrl);
+            else if (generated.audioUrl) addresses.push(generated.audioUrl);
             if (premiumExpected && generated.provider && generated.provider !== 'elevenlabs') {
               announceStandardFallbackOnce(
                 toast,
@@ -476,17 +485,21 @@ export const useVoiceProcessing = ({
           } else if (segmentWithAudio.provider === 'speech-synthesis') {
             // Standard voice on a slow device: no blob, the browser speaks it.
             if (gaveUp) throw new VoicePrepareTimeoutError();
-            const volume = state.isMuted ? 0 : state.volume;
-            await speakSegment({ ...segmentWithAudio, volume }, signal, () => {
-              if (!signal?.aborted) {
-                setStateForRun((prev) => ({
-                  ...prev,
-                  isPlaying: true,
-                  playedPremiumFallback:
-                    prev.playedPremiumFallback || segmentWithAudio.premiumFallback,
-                }));
-              }
-            });
+            await speakSegment(
+              segmentWithAudio,
+              signal,
+              () => {
+                if (!signal?.aborted) {
+                  setStateForRun((prev) => ({
+                    ...prev,
+                    isPlaying: true,
+                    playedPremiumFallback:
+                      prev.playedPremiumFallback || segmentWithAudio.premiumFallback,
+                  }));
+                }
+              },
+              sound,
+            );
           }
           previousEndedAt = performance.now();
         } catch (error) {
@@ -499,6 +512,9 @@ export const useVoiceProcessing = ({
           continue;
         }
       }
+
+      runIsOver = true;
+      addresses.forEach((address) => URL.revokeObjectURL(address));
 
       // Every segment failed to generate: say so, so the message shows Retry instead of Listen.
       // A run that a newer request replaced writes nothing: that run owns the state now.
@@ -532,7 +548,7 @@ export const useVoiceProcessing = ({
 
       logger.info('🏁 Progressive processing complete');
     },
-    [playAudioSegment, setState, sessionId, abortController, toast, state.isMuted, state.volume],
+    [playAudioSegment, setState, sessionId, abortController, toast, sound],
   );
 
   /**
@@ -604,13 +620,12 @@ export const useVoiceProcessing = ({
         logger.info('🎵 Voice segments created:', voiceSegments.length);
 
         if (voiceSegments.length === 0) {
-          const muted =
-            castSegments.length < validatedSegments.length ||
-            castSegments.some(({ npc_id }) => isNpcNarrationMuted(npc_id));
-          setState((prev) => ({
-            ...withError(prev, muted ? VOICES_MUTED_MESSAGE : NOTHING_TO_READ_MESSAGE),
-            isProcessing: false,
-          }));
+          let reason = NOTHING_TO_READ_MESSAGE;
+          // The server leaves out only the lines of the player's own hero.
+          if (castSegments.length < validatedSegments.length) reason = OWN_WORDS_MESSAGE;
+          if (castSegments.some(({ npc_id }) => isNpcNarrationMuted(npc_id)))
+            reason = VOICES_MUTED_MESSAGE;
+          setState((prev) => ({ ...withError(prev, reason), isProcessing: false }));
           return;
         }
 

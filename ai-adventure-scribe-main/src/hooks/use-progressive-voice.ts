@@ -95,6 +95,7 @@ export const useProgressiveVoice = ({ sessionId }: { sessionId?: string } = {}) 
   const {
     volume,
     isMuted,
+    sound,
     currentAudio,
     initializeAudioContext,
     playAudioSegment,
@@ -147,6 +148,7 @@ export const useProgressiveVoice = ({ sessionId }: { sessionId?: string } = {}) 
     stopPlayback: voiceProcessingStopPlayback,
     baseResumePlayback,
     currentAudio,
+    sound,
     sessionId,
   });
 

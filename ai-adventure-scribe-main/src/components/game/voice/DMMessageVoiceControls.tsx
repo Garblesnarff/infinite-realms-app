@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { getVoiceModeStatus } from '@/services/voice/voice-mode-store';
 import {
   NOTHING_TO_READ_MESSAGE,
+  OWN_WORDS_MESSAGE,
   PART_NOT_READ_MESSAGE,
   PREMIUM_MINUTES_USED_INLINE,
   STANDARD_FALLBACK_INLINE,
@@ -81,7 +82,9 @@ export const DMMessageVoiceControls: React.FC<DMMessageVoiceControlsProps> = Rea
     const isPreparing = isThisMessage && isProcessing && !isCurrentlyPlaying && !isPaused;
     // Nothing failed: there is no line to play. Listen stays, with the reason beside it.
     const nothingToPlay =
-      playbackError === VOICES_MUTED_MESSAGE || playbackError === NOTHING_TO_READ_MESSAGE;
+      playbackError === VOICES_MUTED_MESSAGE ||
+      playbackError === OWN_WORDS_MESSAGE ||
+      playbackError === NOTHING_TO_READ_MESSAGE;
     const hasError = isThisMessage && !!playbackError && !isPreparing && !nothingToPlay;
     const isLimit = hasError && /\b(limit|quota)\b/i.test(playbackError ?? '');
     const isSilent = isMuted || volume === 0;

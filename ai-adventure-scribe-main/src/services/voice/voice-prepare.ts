@@ -18,7 +18,7 @@ export const STANDARD_FALLBACK_PREPARE_TIMEOUT_MS = 10_000;
  */
 export const VOICE_START_TIMEOUT_MS = 5_000;
 /** How long the server may take to say who speaks each line. */
-export const VOICE_CAST_TIMEOUT_MS = 10_000;
+export const VOICE_CAST_TIMEOUT_MS = 20_000;
 
 export const STANDARD_FALLBACK_INLINE =
   'Premium voice is not available right now. Playing the standard voice.';
@@ -28,6 +28,7 @@ export const PREMIUM_MINUTES_USED_INLINE = `${PREMIUM_MINUTES_USED} Playing the 
 export const VOICE_PREPARE_TIMEOUT_MESSAGE = 'Voice took too long to prepare';
 /** #1941: a Listen with nothing to play. These are the sentences the player reads. */
 export const VOICES_MUTED_MESSAGE = 'All voices in this message are muted.';
+export const OWN_WORDS_MESSAGE = 'This message holds only your own words.';
 export const NOTHING_TO_READ_MESSAGE = 'There is nothing to read aloud in this message.';
 export const PART_NOT_READ_MESSAGE = 'Part of this message could not be read aloud.';
 
