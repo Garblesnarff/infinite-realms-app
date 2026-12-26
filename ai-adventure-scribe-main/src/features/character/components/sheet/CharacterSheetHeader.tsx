@@ -7,6 +7,7 @@ import CampaignSelectionModal from '../list/campaign-selection-modal';
 
 import type { Character } from '@/types/character';
 
+import { summarizePhysicalTraits } from '@/components/character-creation/steps/character-finalization/summary-sections';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -80,6 +81,12 @@ export const CharacterSheetHeader: React.FC<CharacterSheetHeaderProps> = ({ char
     }
   };
 
+  // #2327: what the player typed in the wizard. The gender stands in the line above it.
+  const body = summarizePhysicalTraits(character)
+    .filter((row) => row.label !== 'Gender')
+    .map((row) => `${row.label} ${row.value}`)
+    .join(' · ');
+
   return (
     <IRPanel className="mb-6 p-4">
       <div className="flex flex-wrap items-center gap-4">
@@ -114,6 +121,7 @@ export const CharacterSheetHeader: React.FC<CharacterSheetHeaderProps> = ({ char
             {character.class?.name || 'Unknown Class'}
             {character.gender && (character.gender === 'female' ? ' · Female' : ' · Male')}
           </p>
+          {body && <p className="break-words text-sm text-muted-foreground">{body}</p>}
         </div>
 
         {/* Actions sit on their own wrapping row. The panel clips overflow,

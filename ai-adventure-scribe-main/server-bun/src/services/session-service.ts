@@ -420,6 +420,7 @@ export class SessionService {
           data.campaignId,
           userId,
           data.starterCampaignId,
+          data.characterId,
         );
         [session] = await db
           .insert(gameSessions)
