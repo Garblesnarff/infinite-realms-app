@@ -1,31 +1,14 @@
-import { useQuery } from '@tanstack/react-query';
 import { formatDistanceToNow } from 'date-fns';
 import React from 'react';
 import { Link } from 'react-router-dom';
 
 import { useCampaignsList } from '../../hooks/use-campaigns-list';
 
-import type { SessionListApiRow } from '../../../../../shared/session-list-contract';
-
 import { Button } from '@/components/ui/button';
 import { IRPanel } from '@/components/ui/ir-primitives';
-import { useAuth } from '@/contexts/AuthContext';
-import { sessionStartGameTarget } from '@/features/session-start/session-start-decision';
-import { lastSessionActivity, runningSession } from '@/hooks/game-session/session-utils';
+import { storyHeroName, storyTarget, useLastStory } from '@/features/campaign/running-stories';
+import { lastSessionActivity } from '@/hooks/game-session/session-utils';
 import { stripAssetTags } from '@/lib/utils';
-import { userDataApi } from '@/services/user-data-api';
-
-/** The running story that was played last, of a hero who lives. Null when there is none. */
-async function loadLastStory(): Promise<SessionListApiRow | null> {
-  let running = await userDataApi.listSessions({ status: 'active', limit: 100 });
-  for (;;) {
-    const last = runningSession(running.filter((row) => row.campaign_id && row.character_id));
-    if (!last) return null;
-    // A dead hero's story has no next turn.
-    if (!(await userDataApi.fetchSessionFallenState(last.id))) return last;
-    running = running.filter((row) => row.id !== last.id);
-  }
-}
 
 /**
  * #2336: the first page opens the story that was played last. It opens the running session
@@ -33,28 +16,16 @@ async function loadLastStory(): Promise<SessionListApiRow | null> {
  * and the page is as before.
  */
 export const ContinueStoryCard: React.FC = () => {
-  const { user } = useAuth();
   const { data: campaigns } = useCampaignsList();
-  const { data: story } = useQuery({
-    queryKey: ['continue-story', user?.id],
-    queryFn: loadLastStory,
-    enabled: Boolean(user?.id),
-    staleTime: 0, // The player comes back to this page from the game.
-    refetchOnMount: 'always',
-    retry: false,
-  });
+  const { data: story } = useLastStory();
 
   const campaign = campaigns?.find((row) => row.id === story?.campaign_id);
-  if (!story?.campaign_id || !story.character_id || !campaign) return null;
+  if (!story || !campaign) return null;
 
-  const target = sessionStartGameTarget({
-    campaignId: story.campaign_id,
-    characterId: story.character_id,
-    decision: { kind: 'resume', sessionId: story.id },
-  });
+  const target = storyTarget(story);
   if (!target) return null;
 
-  const hero = (story.character as { name?: string | null } | null)?.name;
+  const hero = storyHeroName(story);
   const playedAt = lastSessionActivity(story);
   const scene = stripAssetTags(story.current_scene_description ?? '').trim();
 

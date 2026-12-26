@@ -5,11 +5,14 @@ import { useNavigate } from 'react-router-dom';
 import { abilityModifier } from '../../../../shared/ability-modifier';
 import { resolveStarterCampaignIdFromSessionList } from '../../../../shared/session-list-contract';
 
+import type { SessionListApiRow } from '../../../../shared/session-list-contract';
+
 import { useAuth } from '@/contexts/AuthContext';
 import {
   type CampaignListRow,
   useCampaignsList,
 } from '@/features/campaign/hooks/use-campaigns-list';
+import { loadRunningStories, storyTarget } from '@/features/campaign/running-stories';
 import { listStartableHeroRows } from '@/features/campaign/start-heroes';
 import {
   loadPairSessionStart,
@@ -103,6 +106,9 @@ export interface UseCharacterSelectionReturn {
   accountCharacters: Character[] | undefined;
   /** On Free, next to the roster: a hero's own campaign counts only while it exists (#2314). */
   allCampaigns?: CampaignListRow[];
+  /** The stories that go on in this campaign, the last played first (#2344). */
+  runningStories?: SessionListApiRow[];
+  continueStory?: (story: SessionListApiRow) => void;
   loadError: Error | null;
   retryLoad: () => void;
   starterCampaignId: string | null | undefined;
@@ -237,7 +243,23 @@ export function useCharacterSelection({
     enabled: isFreePlan(userPlan) && isOpen && !isStarterCampaign && boundListEmpty,
   });
 
-  const isLoading = boundLoading || (boundListEmpty && (accountLoading || campaignsLoading));
+  // When this read fails the heroes are offered as before, and a pick still asks about a saved game.
+  const { data: runningStories, isLoading: storiesLoading } = useQuery({
+    queryKey: ['campaign', campaignId, 'runningStories', user?.id],
+    queryFn: () => loadRunningStories(campaignId),
+    enabled: !!user?.id && isOpen,
+    staleTime: 0, // The player comes back to this page from the game.
+    retry: false,
+  });
+  const continueStory = (story: SessionListApiRow): void => {
+    const target = storyTarget(story);
+    if (!target) return;
+    onClose();
+    navigate(target);
+  };
+
+  const isLoading =
+    storiesLoading || boundLoading || (boundListEmpty && (accountLoading || campaignsLoading));
   const loadError = boundError || (boundListEmpty ? (accountError as Error | null) : null);
   const retryLoad = (): void => {
     if (starterLinkError) {
@@ -459,6 +481,8 @@ export function useCharacterSelection({
     characters,
     accountCharacters: boundListEmpty ? accountCharacters : undefined,
     allCampaigns,
+    runningStories,
+    continueStory,
     loadError,
     retryLoad,
     starterCampaignId,

@@ -2,6 +2,7 @@ import { Crown, CreditCard, Shield, Zap, Sparkles } from 'lucide-react';
 import React from 'react';
 
 import { subscriptionStatusLabel } from './subscription-status-label';
+import { STORY_TURNS_A_DAY } from '../../../shared/plan-features';
 
 import type { SubscriptionStatus } from '@/hooks/use-account-billing';
 
@@ -15,6 +16,8 @@ interface AccountPlanCardProps {
   loading: boolean;
   /** Back from Stripe with ?success=true, and the plan is not paid yet (#2312). */
   waitingForLegend?: boolean;
+  /** Right after the payment: the buttons back to what the player was doing (#2344). */
+  wayOn?: React.ReactNode;
   upgradePriceLabel: string;
   onUpgrade: () => void;
   onManageSubscription: () => void;
@@ -89,6 +92,7 @@ export const AccountPlanCard: React.FC<AccountPlanCardProps> = ({
   subscription,
   loading,
   waitingForLegend = false,
+  wayOn = null,
   upgradePriceLabel,
   onUpgrade,
   onManageSubscription,
@@ -144,7 +148,8 @@ export const AccountPlanCard: React.FC<AccountPlanCardProps> = ({
               <div>
                 <h4 className="font-medium text-infinite-gold">Higher daily limits</h4>
                 <p className="text-sm text-muted-foreground">
-                  Take more story turns each day on Legend
+                  Up to {STORY_TURNS_A_DAY.pro} story turns a day on Legend. Free has{' '}
+                  {STORY_TURNS_A_DAY.free}.
                 </p>
               </div>
             </div>
@@ -179,6 +184,7 @@ export const AccountPlanCard: React.FC<AccountPlanCardProps> = ({
         </div>
       ) : (
         <div className="space-y-4">
+          {wayOn}
           <p className="text-muted-foreground">
             Thank you for being a Legend! You have full access to all features.
           </p>

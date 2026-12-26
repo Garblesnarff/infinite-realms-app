@@ -12,7 +12,7 @@ import logger from '@/lib/logger';
 import { analytics } from '@/services/analytics';
 import { getAccessToken } from '@/services/auth/TokenService';
 
-export { LEGEND_RETURN_POLL_LIMIT, LEGEND_RETURN_POLL_MS } from './legend-return-poll';
+export { LEGEND_RETURN_POLL_WAITS_MS } from './legend-return-poll';
 
 export interface SubscriptionStatus {
   plan: string;
@@ -66,6 +66,8 @@ export interface UseAccountBillingReturn {
   legendReturnUnresolved: boolean;
   /** True while that poll still runs. The page offers no second purchase then (#2312). */
   legendReturnWaiting: boolean;
+  /** Back from the payment, and Legend is there: the page offers the way on (#2344). */
+  legendReturnDone: boolean;
 }
 
 /**
@@ -106,6 +108,8 @@ export function useAccountBilling(
   );
   const legendReturnWaiting =
     returnedFromStripe && !planHasPaidFeatures(userPlan) && !legendReturnUnresolved;
+
+  const legendReturnDone = returnedFromStripe && planHasPaidFeatures(userPlan);
 
   // Fetch subscription and quota status
   useEffect(() => {
@@ -271,6 +275,7 @@ export function useAccountBilling(
       handleManageSubscription,
       legendReturnUnresolved,
       legendReturnWaiting,
+      legendReturnDone,
     }),
     [
       subscription,
@@ -281,6 +286,7 @@ export function useAccountBilling(
       handleManageSubscription,
       legendReturnUnresolved,
       legendReturnWaiting,
+      legendReturnDone,
     ],
   );
 }

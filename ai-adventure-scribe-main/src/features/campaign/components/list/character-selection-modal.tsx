@@ -19,6 +19,7 @@ import {
   type Character,
   useCharacterSelection,
 } from '@/features/campaign/hooks/use-character-selection';
+import { storyHeroName } from '@/features/campaign/running-stories';
 import {
   existingCampaignId,
   useIsFreePlan,
@@ -26,6 +27,7 @@ import {
 } from '@/features/session-start/use-free-hero-adventures';
 import { ContinueOrStartOverDialog } from '@/pages/ContinueOrStartOverDialog';
 import { SAVED_GAME_DIALOG } from '@/pages/saved-game-dialog';
+import { relativeLastPlayed } from '@/pages/saved-playthroughs';
 import { SavedPlaythroughList } from '@/pages/SavedPlaythroughList';
 import { isFallenCharacter } from '@/utils/character/vital-state';
 
@@ -59,6 +61,8 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
     characters,
     accountCharacters,
     allCampaigns,
+    runningStories = [],
+    continueStory = () => undefined,
     loadError,
     retryLoad,
     handleSelectTemplate,
@@ -105,20 +109,61 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
   const starterTemplates =
     isStarterCampaign && templates && templates.length > 0 ? templates : undefined;
 
+  const hasStories = !isLoading && !sessionsHereLoading && runningStories.length > 0;
+
   return (
     <>
       <Dialog open={isOpen} onOpenChange={onClose}>
         <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
-              {isStarterCampaign ? 'Choose your hero' : 'Choose your character'}
+              {hasStories
+                ? 'Play'
+                : isStarterCampaign
+                  ? 'Choose your hero'
+                  : 'Choose your character'}
             </DialogTitle>
             <DialogDescription>
-              {isStarterCampaign
-                ? `Choose a ready-made hero for "${campaignName}"`
-                : `Select a character to play in "${campaignName}"`}
+              {hasStories
+                ? `Continue your story, or start a new one in "${campaignName}"`
+                : isStarterCampaign
+                  ? `Choose a ready-made hero for "${campaignName}"`
+                  : `Select a character to play in "${campaignName}"`}
             </DialogDescription>
           </DialogHeader>
+
+          {/* #2344: the stories that go on come first; a hero below starts a new one. */}
+          {hasStories && (
+            <section aria-labelledby="running-stories" className="mt-4 space-y-3">
+              <h3 id="running-stories" className="font-semibold text-foreground">
+                Continue your story
+              </h3>
+              <ul className="space-y-2">
+                {runningStories.map((story) => (
+                  <li key={story.id}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={isCreating}
+                      className="h-auto min-h-11 w-full flex-col items-start gap-0 whitespace-normal break-words py-2 text-left"
+                      onClick={() => continueStory(story)}
+                    >
+                      <span className="text-base font-semibold">
+                        {`Continue as ${storyHeroName(story) ?? 'your hero'}`}
+                      </span>
+                      <span className="text-sm">
+                        {`Session ${story.session_number ?? 1}, ${relativeLastPlayed(
+                          story.updated_at ? String(story.updated_at) : null,
+                          Date.now(),
+                        )}`}
+                      </span>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+              <h3 className="pt-3 font-semibold text-foreground">Start a new story</h3>
+            </section>
+          )}
 
           <div className="mt-4">
             {isLoading || sessionsHereLoading ? (

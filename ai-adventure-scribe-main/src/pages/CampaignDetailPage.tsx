@@ -250,6 +250,10 @@ const CampaignDetailPage: React.FC = () => {
     fresh: boolean;
     heroName?: string;
   } | null>(null);
+  // #2344: the button is at the end of a long section, so the page goes to the message.
+  const showFailedStart = React.useCallback((message: HTMLDivElement | null) => {
+    message?.scrollIntoView?.({ block: 'center' });
+  }, []);
   const [sessionExpired, setSessionExpired] = React.useState(false);
   // The hero chosen before sign-in, after the return: shown on the page again, or not here any more.
   const [returned, setReturned] = React.useState<{
@@ -903,6 +907,7 @@ const CampaignDetailPage: React.FC = () => {
             <>
               {failedStart && (
                 <div
+                  ref={showFailedStart}
                   role="alert"
                   className="rounded-[13px] border border-[color:color-mix(in_srgb,var(--ir-hp-bad)_50%,transparent)] bg-[color:color-mix(in_srgb,var(--ir-hp-bad)_7%,transparent)] p-4 mb-4"
                 >

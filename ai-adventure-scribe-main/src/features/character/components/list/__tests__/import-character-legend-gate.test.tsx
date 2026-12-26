@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ImportCharacterButton } from '../ImportCharacterButton';
@@ -39,7 +40,7 @@ describe('Import character shows the Legend gate on LEGEND_REQUIRED (#1344)', ()
         code: 'LEGEND_REQUIRED',
       }),
     );
-    const { container } = render(<ImportCharacterButton />);
+    const { container } = render(<ImportCharacterButton />, { wrapper: MemoryRouter });
     chooseFile(container);
     expect(
       await screen.findByRole('heading', { name: 'Creating your own hero is a Legend feature' }),
@@ -49,7 +50,7 @@ describe('Import character shows the Legend gate on LEGEND_REQUIRED (#1344)', ()
 
   it('still shows a plain error for any other refusal', async () => {
     importCharacterJson.mockRejectedValueOnce(new Error('Request failed (500)'));
-    const { container } = render(<ImportCharacterButton />);
+    const { container } = render(<ImportCharacterButton />, { wrapper: MemoryRouter });
     chooseFile(container);
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent('Request failed (500)'),
