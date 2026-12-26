@@ -88,13 +88,18 @@ export function collectEntityMentions(digest: TacticalDigest, text: string): Men
   };
   for (const [alias, id] of digest.aliases) consider(alias, [id]);
   for (const [alias, ids] of digest.ambiguousAliases) consider(alias, ids);
+  // The Wolf is not named by "the dire wolf", who is dead (#2253).
+  const isInsideDeadName = (match: Mention, other: Mention): boolean =>
+    other.index <= match.index &&
+    other.index + other.length >= match.index + match.length &&
+    other.ids.every((id) => digest.dead.has(id));
   const firstMention = new Map<string, Mention>();
   for (const match of matches) {
     // Two roaches share the name "Shadow Roach", so at a given position only the longest
     // alias counts: "shadow-roach-1" must not lose its mention to the shared name.
     const shadowed = matches.some(
       (other) =>
-        other.index === match.index &&
+        (other.index === match.index || isInsideDeadName(match, other)) &&
         other.length > match.length &&
         other.ids.join() !== match.ids.join(),
     );

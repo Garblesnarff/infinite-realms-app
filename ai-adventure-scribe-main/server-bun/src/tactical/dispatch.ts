@@ -7,6 +7,7 @@ import {
   getValidMoves,
 } from './engine.js';
 import { entitySlug, resolveEntityRef, unknownEntityMessage } from './identity.js';
+import { isDeadCreature } from './living.js';
 
 import type { Cell, MapEntity, TacticalMap } from './types.js';
 import type { DMMapAction, DMResponse } from '../services/dm/dm-response-schema.js';
@@ -23,14 +24,15 @@ export type DispatchResult =
  * — never a silent drop, which is what froze the board for a whole encounter in run 6.
  */
 function unknownEntity(map: TacticalMap, action: MapAction, token: string): DispatchResult {
+  const roster = map.entities.filter((entity) => !isDeadCreature(entity));
   return {
     applied: false,
     action,
     refusal: {
       reason: 'unknown_entity',
       entityId: token,
-      message: unknownEntityMessage(map.entities, token),
-      entities: map.entities.map((entity) => ({
+      message: unknownEntityMessage(roster, token),
+      entities: roster.map((entity) => ({
         entityId: entitySlug(entity),
         x: entity.x,
         y: entity.y,
@@ -72,6 +74,17 @@ export function dispatchMapAction(map: TacticalMap, action: MapAction): Dispatch
     // Downstream deltas and the frontend board key on the internal id, so the resolved
     // action — not the model's spelling — is what the result reports.
     const resolved: MapAction = { ...action, entityId: entity.id };
+    // A body does not walk (#2253). A `forced_move` may still drag or push it.
+    if (isDeadCreature(entity))
+      return {
+        applied: false,
+        action: resolved,
+        refusal: {
+          reason: 'actor_dead',
+          entityId: entitySlug(entity),
+          message: `${entitySlug(entity)} is dead and cannot move`,
+        },
+      };
     const result = moveEntity(map, entity.id, action.x, action.y);
     if (!result.success)
       return {

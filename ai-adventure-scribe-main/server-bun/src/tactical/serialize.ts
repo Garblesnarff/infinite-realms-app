@@ -1,3 +1,5 @@
+import { isDeadCreature } from './living';
+
 import type { Cell, TacticalMap } from './types';
 
 const terrainGlyph: Record<Cell['terrain'], string> = {
@@ -14,6 +16,7 @@ const terrainGlyph: Record<Cell['terrain'], string> = {
 export function mapToAscii(map: TacticalMap): string {
   const occupants = new Map<string, string>();
   map.entities.forEach((entity) => {
+    if (isDeadCreature(entity)) return;
     const glyph =
       entity.type === 'pc'
         ? 'P'

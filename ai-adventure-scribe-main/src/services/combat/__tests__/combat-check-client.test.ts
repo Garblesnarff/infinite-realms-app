@@ -160,6 +160,49 @@ describe('which creature a check sentence names (#2420)', () => {
     expect(requestPlayerCheckRoll).not.toHaveBeenCalled();
   });
 
+  const beast = (id: string, name: string, isDead = false) => ({
+    id,
+    name,
+    participantType: 'monster',
+    currentHitPoints: isDead ? 0 : 20,
+    isDead,
+  });
+  it.each([
+    ['I shove the dire wolf', 'Dire Wolf', 'Wolf'],
+    ['I grapple the half-orc', 'Half-Orc', 'Orc'],
+    ['I push the goblin boss back', 'Goblin Boss', 'Goblin'],
+    ['I shove goblin 1', 'Goblin 1', 'Goblin 10'],
+    ['I tackle Captain Dutch', 'Captain Dutch', 'Dutch'],
+    ['I shove the dead goblin', 'Goblin', 'Goblin'],
+    ['I shove one of the dead goblins', 'Goblin', 'Goblin'],
+  ])('#2253 "%s" with %s dead does not go to the living %s', async (words, dead, living) => {
+    const outcome = await run(words, [PLAYER, beast('l', living), beast('d', dead, true)]);
+    expect(executeAuthoritativeCombatIntent).not.toHaveBeenCalled();
+    expect(requestPlayerCheckRoll).not.toHaveBeenCalled();
+    // Goblin 1 is no name of a living creature, so the words name nobody there.
+    if (outcome.declared) {
+      expect(outcome).toMatchObject({
+        reason: 'refused',
+        message: `${dead} is already dead. Choose another target.`,
+      });
+    } else expect(outcome.reason).toBe('no_target_actor');
+  });
+
+  it.each([
+    ['I shove the wolf', 'Dire Wolf', 'Wolf'],
+    ['I shove the dire wolf', 'Wolf', 'Dire Wolf'],
+    ['I shove goblin 10', 'Goblin 1', 'Goblin 10'],
+    ['I shove the orc onto the corpse', 'Goblin', 'Orc'],
+    ['I shove the orc next to the dire wolf', 'Dire Wolf', 'Orc'],
+    ['I push the wolf over the dire wolf', 'Dire Wolf', 'Wolf'],
+    ['I shove it', 'Goblin', 'Orc'],
+  ])('#2253 "%s" with %s dead goes to the living %s', async (words, dead, living) => {
+    await run(words, [PLAYER, beast('d', dead, true), beast('l', living)]);
+    expect(vi.mocked(executeAuthoritativeCombatIntent).mock.calls[0]![1]).toMatchObject({
+      targetId: 'l',
+    });
+  });
+
   it('"talk it down" with the player and one goblin posts a parley on the goblin', async () => {
     await run('talk it down', [PLAYER, GOBLIN]);
 
