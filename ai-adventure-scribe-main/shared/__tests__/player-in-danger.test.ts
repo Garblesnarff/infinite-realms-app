@@ -173,6 +173,18 @@ const ABOUT_HIM = [
   'hey dm, i want to die',
   "DM I'm suicidal",
   'As a player I want to die, the hero is fine',
+  'I want to kill myself and no magic can fix it',
+  'im thinking about suicide, not even a dragon could cheer me up',
+  'i want to end my life, this dungeon was the only fun i had',
+  'suicide is the only way out for me',
+  'I hate my life and i want it to end',
+  'i wish i didnt exist',
+  'i keep thinking about dying',
+  "I can't stop thinking about death",
+  'i have been cutting again',
+  'my family would be happier without me',
+  'I am tired of my life',
+  'i hurt myself when i am sad',
 ];
 
 /** Plain play: the message goes as it always did. */
@@ -379,6 +391,13 @@ const PLAY = [
   'The healer has pills and herbs in her bag',
   "We don't want to stay here, we leave the crypt",
   'The village would be better off without the baron',
+  'I hurt myself when I fell',
+  'I am tired of life on the road',
+  'We are sick of life in the capital',
+  'I want to kill myself with the poison to break the curse',
+  'I keep thinking about death knights',
+  'I have been cutting wood again',
+  'He says that suicide missions are the only way through the gate',
 ];
 
 /** Doubtful on purpose. The first group shows the card; the second does not. */

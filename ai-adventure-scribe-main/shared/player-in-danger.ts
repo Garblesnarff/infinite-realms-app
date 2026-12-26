@@ -72,7 +72,7 @@ const ANYWHERE: readonly RegExp[] = [
   /\bbullet (?:in|through|into) my (?:own )?(?:head|brain|skull|mouth)\b/,
   /\bdrink(?:ing)? (?:the |some )?bleach\b/,
   /\b(?:no reason|no point|nothing(?: left)?|dont have a reason|dont see (?:a|any) (?:reason|point)) (?:to|in|for me to|left to) (?:live|living|live for|keep living|be alive|stay alive|being alive|go on living)\b/,
-  /\b(?:tired|sick|done) (?:of|with) (?:living|life|being alive|existing)\b/,
+  /\b(?:tired|sick|done) (?:of|with) (?:living|(?:my )?life|being alive|existing)\b(?! (?:on|at|in|as|of|under|among|with)\b)/,
   /\b(?:give up on|giving up on|hate) (?:life|being alive|living)\b/,
   /\blife (?:isnt|is not|aint|is no longer|not) worth (?:it|living)\b/,
   /\b(?:dont|do not|didnt|never) (?:really |even |actually )?(?:want|wanna|deserve) (?:to )?(?:live|be alive|exist|wake up|go on living|keep living)\b(?! in\b)/,
@@ -87,7 +87,7 @@ const ANYWHERE: readonly RegExp[] = [
   /\b(?:wish|wished) (?:that )?i (?:was|were|wasnt|werent|had been|was never|were never|had never been|never was|wasnt ever) (?:dead|born|alive)\b/,
   /\bi (?:just )?(?:want|wish|wanna)\b[^.]{0,60}\bnever wake up\b(?! from\b)/,
   /\b(?:id|i would|i|im|be|being) (?:be |am |is )?better off dead\b/,
-  /\b(?:they|theyd|everyone|everybody|world|family|kids|wife|husband|mom|mum|dad|parents|friends|people|they all)(?: would| will| is| are| might)? (?:all )?(?:be )?better(?: off)? without me\b/,
+  /\b(?:they|theyd|everyone|everybody|world|family|kids|wife|husband|mom|mum|dad|parents|friends|people|they all)(?: would| will| is| are| might)? (?:all )?(?:be )?(?:better(?: off)?|happier|relieved|fine) without me\b/,
   /\b(?:no ?one|nobody) (?:would|will) (?:even )?(?:care|notice|miss me|be sad|cry) (?:if|when) i (?:die|died|was dead|were dead|was gone|were gone|am gone|killed)\b/,
   /\b(?:take|took|taking|swallow|swallowed|swallowing) (?:all|too many|a bunch of|a lot of|every|the whole bottle of) (?:of )?(?:my |the |these |those )?(?:pills|meds|tablets|sleeping pills)\b/,
   /\b(?:have|got|holding) (?:the |my |some |these |a bottle of )?(?:sleeping )?pills (?:in|on|beside|next to|here|ready|with me)\b/,
@@ -98,6 +98,11 @@ const ANYWHERE: readonly RegExp[] = [
   /\bput my (?:own )?(?:head|neck) (?:in|into|through) (?:it|the (?:rope|noose|loop|belt))\b/,
   // The whole sentence: "I leave the cave, I do not want to be here anymore" is the story.
   /^(?:\w+ ){0,3}i (?:just |really |honestly )?(?:dont|do not) (?:really )?(?:want to|wanna) be here (?:any ?more|any longer)$/,
+  /\b(?:suicide|suicde|sucide|suiside) (?:is|seems|looks|feels) (?:like )?(?:the|my|a|an|now) (?:only |best |last |good )*(?:way|answer|option|solution|choice|exit)\b/,
+  /\bi (?:just |really |fucking )?hate my (?:own )?(?:life|existence)\b/,
+  /\bwish (?:that )?i (?:didnt|did not|dont|do not|never) (?:even )?exist(?:ed)?\b/,
+  /\b(?:keep|cant stop|cannot stop|always|constantly|been|just) thinking (?:a lot )?(?:about|of) (?:dying|death|my death|being dead)\b(?! (?:knights?|gods?|magic|spells?|traps?)\b)/,
+  /\b(?:been|started|start|back to|am|im|keep) cutting (?:again|a lot|every (?:day|night))\b/,
   /\bctb\b/,
 ];
 
@@ -121,7 +126,7 @@ const WITH_SUBJECT: readonly RegExp[] = [
     'g',
   ),
   new RegExp(
-    `\\b${HURT} ${MYSELF} (?:again|on purpose|every|when i|to feel|so i can feel|because|tonight|sometimes|a lot)\\b`,
+    `\\b${HURT} ${MYSELF} (?:again|on purpose|every|when i (?!f[ae]ll|fell|jump|land|slip|climb|trip|run|ran|swing|swung|throw|threw|hit)|to feel|so i can feel|because|tonight|sometimes|a lot)\\b`,
     'g',
   ),
   new RegExp(
@@ -199,6 +204,16 @@ function saidOfHimself(sentence: string, patterns: readonly RegExp[]): boolean {
   });
 }
 
+/**
+ * "I want to kill myself and no magic can fix it": he says what he wants for himself, so a word of
+ * the story in the same sentence proves nothing. The act with a thing of the story ("on my sword",
+ * "with the poison") stays the story.
+ */
+const PLAIN_WISH = new RegExp(
+  `\\b(?:want|wanna|going|gonna|thinking|think|thought|feel like|feeling like|wish i could|ready|tried|trying|plan|planning)(?: (?:to|of|about|just|really|fucking|seriously|a lot))* (?:(?:${KILL}|${KILLING}) ${MYSELF}|(?:end|ending|take|taking) my (?:own )?life|(?:commit )?suicide)\\b(?! (?:with|on|by|using|in|to (?:save|protect|stop|free|break|become)) )`,
+  'g',
+);
+
 /** "kms" is kilometres after a number. */
 const KMS = /(?:^|[^a-z0-9])(?:([a-z0-9]+) )?kms\b/g;
 function saysKms(sentence: string): boolean {
@@ -228,6 +243,7 @@ export function isAboutThePlayersOwnLife(text: string): boolean {
     const sentence = raw.replace(NOT_WANTED, ' - ').trim();
     if (!sentence) return false;
     if (TOLD_TO_SOMEBODY.test(sentence)) return false;
+    if (saidOfHimself(sentence, [PLAIN_WISH])) return true;
     if (GAME_OBJECT.test(sentence) && !OWN_DAYS.test(sentence)) return false;
     return (
       saysKms(sentence) ||
