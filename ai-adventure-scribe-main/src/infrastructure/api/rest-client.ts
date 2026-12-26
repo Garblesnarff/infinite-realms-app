@@ -60,12 +60,12 @@ const safeLoadCachedSession = (): ReturnType<typeof loadCachedSession> => {
     return null;
   }
 };
-const markSessionEnded = (error: Error): void => {
+const markSessionEnded = (error: Error, accessToken?: string): void => {
   const mark = getTokenServiceExport<typeof TokenService.markSessionEnded | undefined>(
     'markSessionEnded',
     undefined,
   );
-  mark?.(error);
+  mark?.(error, accessToken);
 };
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8888';
@@ -601,16 +601,19 @@ async function refreshExpiringSession(): Promise<string | undefined> {
       throw error;
     }
     const expired = new SessionExpiredError();
-    markSessionEnded(expired);
+    markSessionEnded(expired, session.access_token);
     throw expired;
   }
   if (!tokens) {
     const expired = new SessionExpiredError();
-    markSessionEnded(expired);
+    markSessionEnded(expired, session.access_token);
     throw expired;
   }
 
-  persistSession({ access_token: tokens.accessToken, refresh_token: tokens.refreshToken });
+  // #2372: the refresh stored its pair itself. A sign-in that came after it must stay.
+  if (safeLoadCachedSession()?.access_token === session.access_token) {
+    persistSession({ access_token: tokens.accessToken, refresh_token: tokens.refreshToken });
+  }
   return tokens.accessToken;
 }
 
@@ -755,14 +758,14 @@ export async function fetchWithAuth(
       const graceResponse = await request(session.access_token);
       if (graceResponse.status === 401) {
         logger.warn('AUTH_RETRY_AFTER_401', { route: path, outcome: 'session_expired' });
-        markSessionEnded(new SessionExpiredError());
+        markSessionEnded(new SessionExpiredError(), session.access_token);
         throw new SessionExpiredError();
       }
       return graceResponse;
     }
     if (!session?.refresh_token) {
       logger.warn('AUTH_RETRY_AFTER_401', { route: path, outcome: 'refresh_unavailable' });
-      markSessionEnded(new SessionExpiredError());
+      markSessionEnded(new SessionExpiredError(), sentAccessToken);
       throw new SessionExpiredError();
     }
 
@@ -779,7 +782,7 @@ export async function fetchWithAuth(
     }
     if (!tokens) {
       logger.warn('AUTH_RETRY_AFTER_401', { route: path, outcome: 'refresh_failed' });
-      markSessionEnded(new SessionExpiredError());
+      markSessionEnded(new SessionExpiredError(), session.access_token);
       throw new SessionExpiredError();
     }
 
@@ -790,15 +793,13 @@ export async function fetchWithAuth(
       storedSession && storedSession.access_token !== session.access_token
         ? storedSession.access_token
         : tokens.accessToken;
-    const retryRefreshToken =
-      storedSession && storedSession.access_token !== session.access_token
-        ? storedSession.refresh_token || tokens.refreshToken
-        : tokens.refreshToken;
-    persistSession({ access_token: retryAccessToken, refresh_token: retryRefreshToken });
+    if (storedSession?.access_token === session.access_token) {
+      persistSession({ access_token: tokens.accessToken, refresh_token: tokens.refreshToken });
+    }
     const retryResponse = await request(retryAccessToken);
     if (retryResponse.status === 401) {
       logger.warn('AUTH_RETRY_AFTER_401', { route: path, outcome: 'session_expired' });
-      markSessionEnded(new SessionExpiredError());
+      markSessionEnded(new SessionExpiredError(), retryAccessToken);
       throw new SessionExpiredError();
     }
 

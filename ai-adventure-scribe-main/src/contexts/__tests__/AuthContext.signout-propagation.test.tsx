@@ -190,6 +190,9 @@ describe('AuthContext sign-out propagation across tabs (#1302 item 2)', () => {
   it('still adopts a new pair published by another tab', async () => {
     await mountSettled();
 
+    // The browser shows the new values before it sends the event.
+    window.localStorage.setItem('workos_access_token', pairB.access_token);
+    window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(pairB));
     dispatchStorageEvent(SESSION_STORAGE_KEY, JSON.stringify(pairB), JSON.stringify(pairA));
 
     await waitFor(() => expect(probeState().accessToken).toBe('pair-b-access'));
