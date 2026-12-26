@@ -38,7 +38,7 @@ export interface CampaignEndStateProps {
   summary?: string | null;
   storyContent?: React.ReactNode;
   /** #2373: the finished session whose chronicle the screen names. */
-  chronicleSessionId?: string | null;
+  sessionId?: string | null;
   portraitUrl?: string | null;
   chapter?: string | null;
   epitaph?: string | null;
@@ -250,8 +250,8 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
   }, [isFallen, name]);
 
   const page =
-    view === 'chronicle' && props.chronicleSessionId ? (
-      <StoryChronicle sessionId={props.chronicleSessionId} />
+    view === 'chronicle' && props.sessionId ? (
+      <StoryChronicle sessionId={props.sessionId} />
     ) : view === 'story' ? (
       props.storyContent
     ) : null;
@@ -456,11 +456,8 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
               </svg>
             </button>
           )}
-          {props.chronicleSessionId && (
-            <ChronicleWay
-              sessionId={props.chronicleSessionId}
-              onOpen={() => setView('chronicle')}
-            />
+          {props.sessionId && (
+            <ChronicleWay sessionId={props.sessionId} onOpen={() => setView('chronicle')} />
           )}
 
           {heroToTake && (

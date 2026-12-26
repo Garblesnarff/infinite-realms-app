@@ -15,6 +15,9 @@ vi.mock('@/services/user-data-api', async (original) => ({
   userDataApi: { adventureGains },
 }));
 
+// #2373: the chronicle has its own test (end-chronicle-2373).
+vi.mock('../StoryChronicle', () => ({ ChronicleWay: () => null, StoryChronicle: () => null }));
+
 // #1020: when the server completes the session at the campaign's ending, the
 // completion end state replaces the game screen — a page state, not a
 // dismissible overlay, like the fallen end state. "Read the full story"

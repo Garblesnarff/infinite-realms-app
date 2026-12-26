@@ -191,7 +191,7 @@ interface FallenEndStateProps {
    */
   storyContent?: React.ReactNode;
   /** #2373: see CampaignEndState. */
-  chronicleSessionId?: string | null;
+  sessionId?: string | null;
   /** #1239: see CampaignEndState. Omitted means the hero is not a premade. */
   characterId?: string | null;
   premade?: boolean;
@@ -216,7 +216,7 @@ export const FallenEndState: React.FC<FallenEndStateProps> = ({
   chooseHeroHref,
   chooseHeroPending,
   storyContent,
-  chronicleSessionId,
+  sessionId,
   characterId,
   premade,
   premadeKept,
@@ -252,7 +252,7 @@ export const FallenEndState: React.FC<FallenEndStateProps> = ({
       chooseHeroHref={chooseHeroHref}
       chooseHeroPending={chooseHeroPending}
       storyContent={storyContent}
-      chronicleSessionId={chronicleSessionId}
+      sessionId={sessionId}
       characterId={characterId}
       premade={premade}
       premadeKept={premadeKept}

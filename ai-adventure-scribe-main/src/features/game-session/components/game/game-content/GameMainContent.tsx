@@ -183,7 +183,7 @@ function FallenEndStateWithCharacter({
       })}
       chooseHeroPending={Boolean(sessionData.starter_campaign_id) && starterCampaignsLoading}
       storyContent={<FallenStoryLog sessionId={sessionData.id} />}
-      chronicleSessionId={sessionData.id}
+      sessionId={sessionData.id}
       characterId={characterState.character?.id ?? null}
       // #1239: "chose to keep" means a copy on the roster. This character is
       // that copy, including a starter run, so the offer shows.
@@ -231,7 +231,6 @@ function CampaignCompleteEndStateWithCharacter({
       })}
       chooseHeroPending={Boolean(sessionData.starter_campaign_id) && starterCampaignsLoading}
       storyContent={<FallenStoryLog />}
-      chronicleSessionId={sessionData.id}
       characterId={characterState.character?.id ?? null}
       // #1239: "chose to keep" means a copy on the roster. This character is
       // that copy, including a starter run, so the offer shows.

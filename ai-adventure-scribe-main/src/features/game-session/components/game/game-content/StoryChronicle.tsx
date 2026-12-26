@@ -1,8 +1,9 @@
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, ScrollText } from 'lucide-react';
 import React from 'react';
 
 import { chronicleRefetchInterval } from '@/components/chronicles/ChronicleViewer';
 import { Button } from '@/components/ui/button';
+import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 import { trpc } from '@/infrastructure/api';
 
 /**
@@ -53,6 +54,15 @@ export const StoryChronicle: React.FC<{ sessionId: string }> = ({ sessionId }) =
         {chronicle?.chapterTitle && (
           <h2 className="ir-display text-2xl text-infinite-gold-light">{chronicle.chapterTitle}</h2>
         )}
+        {chronicle?.illustrationUrl && (
+          <SmallPicture
+            source={chronicle.illustrationUrl}
+            pixels={[1200, 1200]}
+            resize="contain"
+            alt={`Illustration for ${chronicle.chapterTitle ?? 'the chronicle'}`}
+            className="block h-auto w-full rounded-md"
+          />
+        )}
         {chronicle?.chronicleText && (
           <p className="ir-narr whitespace-pre-wrap text-base leading-relaxed text-white/90">
             {chronicle.chronicleText}
@@ -96,7 +106,7 @@ export const ChronicleWay: React.FC<{ sessionId: string; onOpen: () => void }> =
           The chronicle of this story is being written…
         </p>
         <p className="ir-end-muted mt-0.5 text-sm text-white/65">
-          It takes a minute or two. You can leave: it is kept with the session.
+          This can take a minute or two. You can leave: it is kept with the session.
         </p>
         <div
           aria-hidden="true"
@@ -115,10 +125,11 @@ export const ChronicleWay: React.FC<{ sessionId: string; onOpen: () => void }> =
     <button
       type="button"
       data-testid="end-screen-chronicle"
-      className="ir-end-gbtn mt-3 flex min-h-12 w-full items-center justify-between gap-3 rounded-[10px] border border-white/20 bg-transparent px-4 py-2 text-left"
+      className="ir-end-gbtn mt-3 flex min-h-12 w-full items-center gap-2.5 rounded-[10px] border border-white/20 bg-transparent px-4 py-2 text-left"
       onClick={onOpen}
     >
-      <span className="min-w-0">
+      <ScrollText aria-hidden="true" className="h-5 w-5 shrink-0 text-[#d5b070]" />
+      <span className="min-w-0 flex-1">
         <span className="block text-[15px] font-bold text-foreground">{label}</span>
         {detail && (
           <span className="ir-end-muted block break-words text-sm font-normal text-white/65">

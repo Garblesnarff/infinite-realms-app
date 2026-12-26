@@ -29,7 +29,7 @@ function useAdventureGains(sessionId: string | undefined, ready: boolean): Adven
 }
 
 interface CampaignCompleteEndStateProps {
-  /** The finished session, for what the adventure gave. */
+  /** The finished session, for what the adventure gave and its chronicle. */
   sessionId?: string;
   /** Name of the player character who finished the adventure, when known. */
   characterName?: string | null;
@@ -47,8 +47,6 @@ interface CampaignCompleteEndStateProps {
   chooseHeroPending?: boolean;
   /** Read-only session log rendered inside the end state. */
   storyContent?: React.ReactNode;
-  /** #2373: see CampaignEndState. */
-  chronicleSessionId?: string | null;
   /** #1239: see CampaignEndState. Omitted means the hero is not a premade. */
   characterId?: string | null;
   premade?: boolean;
@@ -66,7 +64,6 @@ export const CampaignCompleteEndState: React.FC<CampaignCompleteEndStateProps> =
   chooseHeroHref,
   chooseHeroPending,
   storyContent,
-  chronicleSessionId,
   characterId,
   premade,
   premadeKept,
@@ -105,7 +102,7 @@ export const CampaignCompleteEndState: React.FC<CampaignCompleteEndStateProps> =
       chooseHeroHref={chooseHeroHref}
       chooseHeroPending={chooseHeroPending}
       storyContent={storyContent}
-      chronicleSessionId={chronicleSessionId}
+      sessionId={sessionId}
       characterId={characterId}
       premade={premade}
       premadeKept={premadeKept}

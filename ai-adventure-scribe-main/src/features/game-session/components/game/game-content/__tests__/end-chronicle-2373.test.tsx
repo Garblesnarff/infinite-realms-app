@@ -9,7 +9,17 @@ import type { RenderResult } from '@testing-library/react';
 
 // #2373: the end screens name the chronicle, say how far it is, and lead to it.
 
-type Chronicle = { status: string; chapterTitle?: string | null; chronicleText?: string };
+vi.mock('@/services/user-data-api', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  userDataApi: { adventureGains: async () => ({ xp: 0, gold: 0, items: [] }) },
+}));
+
+type Chronicle = {
+  status: string;
+  chapterTitle?: string | null;
+  chronicleText?: string;
+  illustrationUrl?: string;
+};
 const state = vi.hoisted(() => ({
   data: null as null | Chronicle,
   asked: [] as string[],
@@ -42,7 +52,7 @@ const complete = (): RenderResult =>
         chooseHeroHref="/x"
         experience={50}
         storyContent={<p>the log</p>}
-        chronicleSessionId="session-1"
+        sessionId="session-1"
       />
     </MemoryRouter>,
   );
@@ -69,11 +79,13 @@ describe('the chronicle on the end screen (#2373)', () => {
       status: 'ready',
       chapterTitle: 'The Last Bell',
       chronicleText: 'The hero stopped the bell.',
+      illustrationUrl: 'https://pictures.example.test/bell.png',
     };
     complete();
     fireEvent.click(screen.getByRole('button', { name: /Read the chronicle.*The Last Bell/ }));
     expect(screen.getByRole('heading', { name: 'The Last Bell' })).toBeInTheDocument();
     expect(screen.getByText('The hero stopped the bell.')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Illustration for The Last Bell' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByRole('heading', { name: 'Adventure complete' })).toBeInTheDocument();
   });
@@ -102,7 +114,7 @@ describe('the chronicle on the end screen (#2373)', () => {
           characterName="Ilse"
           chooseHeroHref="/x"
           storyContent={<p>the log</p>}
-          chronicleSessionId="session-1"
+          sessionId="session-1"
         />
       </MemoryRouter>,
     );
