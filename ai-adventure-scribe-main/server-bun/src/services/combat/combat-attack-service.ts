@@ -24,6 +24,7 @@ import {
   weaponAtDistance,
   type AttackRuleResolution,
   type WeaponRuleProfile,
+  spellcastingAbilityOf,
 } from './combat-rules.js';
 import { rollCombatSavingThrow } from './combat-saving-throw.js';
 import {
@@ -494,11 +495,7 @@ export class CombatAttackService {
   }
 
   private spellcastingAbility(className?: string | null): string {
-    const normalized = className?.toLowerCase() || '';
-    if (['bard', 'paladin', 'sorcerer', 'warlock'].some((name) => normalized.includes(name)))
-      return 'cha';
-    if (['cleric', 'druid', 'ranger'].some((name) => normalized.includes(name))) return 'wis';
-    return 'int';
+    return spellcastingAbilityOf(className);
   }
 
   private damageDiceForLevel(

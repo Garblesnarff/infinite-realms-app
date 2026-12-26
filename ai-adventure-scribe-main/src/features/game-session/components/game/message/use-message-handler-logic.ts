@@ -8,6 +8,7 @@ import { isUnansweredReply, NO_DM_REPLY_MESSAGE } from './unanswered-reply';
 import { useHeldEntryRecovery, playerMessageIsStillNewest } from './use-held-entry-recovery';
 import { useMessageCommandHandler } from './use-message-command-handler';
 import { useMessageSendQueue } from './use-message-send-queue';
+import { typedHealingChoice } from '../../../../../../shared/healing-choices';
 import { isClearlyLethalAction } from '../../../../../../shared/lethal-action-detector';
 import { useSessionValidator } from '../session/SessionValidator';
 
@@ -340,7 +341,12 @@ export const useMessageHandlerLogic = ({
   );
   const [retryInFlight, setRetryInFlight] = React.useState(false);
   const handleSendMessage = React.useCallback(
-    async (input: string, context?: MessageSendContext): Promise<void> => {
+    async (typed: string, context?: MessageSendContext): Promise<void> => {
+      // #2291: "Bram" or "1" under the question about a healing spell is the tap on that choice.
+      const newest = messagesRef.current.at(-1);
+      const input =
+        (!context && newest?.sender === 'system' && typedHealingChoice(newest.text, typed)) ||
+        typed;
       // #144: some sends never reach the turn queue. A send queued behind a turn waits.
       if (!isSending) clearEngineLinesPreview();
       // #2160: not an action, so no check on what the player may do applies to it.
