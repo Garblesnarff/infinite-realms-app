@@ -125,7 +125,10 @@ export const persistenceRoutes = new Elysia()
     '/characters/:characterId/combat-status',
     async ({ params, set, user }) => {
       try {
-        return await getCharacterCombatStatus(params.characterId, user.userId);
+        const status = await getCharacterCombatStatus(params.characterId, user.userId);
+        // #2344: Elysia sends a returned null as an empty body, which the client cannot parse: "no
+        // fight" looked like a failed read, and the page kept on asking.
+        return status ?? new Response('null', { headers: { 'content-type': 'application/json' } });
       } catch (error) {
         return mapError(set, error, 'Failed to load character combat status');
       }
