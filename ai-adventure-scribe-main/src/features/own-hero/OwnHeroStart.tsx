@@ -117,11 +117,18 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
       },
       campaignId ?? '',
     );
-  // A copy of a premade is offered where he is: in his own adventure, or when the player brings him.
-  const heroes = all
-    .filter((hero) => !isFallenCharacter(hero))
-    .filter((hero) => hero.id === askedHeroId || !hero.starter_template_id)
-    .sort((a, b) => Number(b.id === askedHeroId) - Number(a.id === askedHeroId));
+  // Also the heroes who were ready-made once: they are the ones that a new Legend knows (#2393).
+  // The hero whose story runs here comes first: the button goes on with it, not into a second one.
+  const playsHere = (hero: Hero): boolean => sessionsOf(hero).length > 0;
+  const rank = (hero: Hero): number => {
+    if (hero.id === askedHeroId) return 0;
+    if (playsHere(hero)) return 1;
+    return hero.starter_template_id ? 3 : 2;
+  };
+  const heroes = all.filter((hero) => !isFallenCharacter(hero)).sort((a, b) => rank(a) - rank(b));
+  const homeOf = (hero: Hero): string | undefined =>
+    campaigns?.find((campaign) => campaign.id === hero.campaign_id && campaign.id !== campaignId)
+      ?.name;
   const open = heroes.filter((hero) => !isLocked(hero));
   // The hero that the player brings, when he cannot play here. No other hero takes his place unasked.
   const asked = all.find((hero) => hero.id === askedHeroId);
@@ -132,7 +139,7 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
     else if (isLocked(asked)) askedReason = `${asked.name} needs Legend to come here.`;
   }
   const chosen = askedReason ? undefined : (open.find((hero) => hero.id === chosenId) ?? open[0]);
-  const allFallen = heroes.length === 0 && all.some((hero) => !hero.starter_template_id);
+  const allFallen = heroes.length === 0 && all.length > 0;
 
   const played = chosen ? sessionsOf(chosen) : [];
   const decision = decidePairSessionStart(played, starter.id);
@@ -210,6 +217,10 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
                   {[raceLabel(hero.race, hero.subrace), hero.class].filter(Boolean).join(' ')} ·
                   Level {hero.level}
                 </span>
+                {playsHere(hero) && <span className="block text-sm">Plays here</span>}
+                {!playsHere(hero) && homeOf(hero) && (
+                  <span className="block break-words text-sm">From {homeOf(hero)}</span>
+                )}
                 {locked && <span className="block text-sm">Needs Legend</span>}
               </button>
             );
@@ -257,7 +268,7 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
               </p>
             </>
           )}
-          {!isFree && newHeroAdvice && <p className="mt-2">{newHeroAdvice}</p>}
+          {!isFree && !chosen && newHeroAdvice && <p className="mt-2">{newHeroAdvice}</p>}
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
             {chosen && (
               <button
@@ -282,6 +293,8 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
               </Link>
             )}
           </div>
+          {/* Below the link: above the button it reads as a word about the chosen hero. */}
+          {!isFree && chosen && newHeroAdvice && <p className="mt-1 text-sm">{newHeroAdvice}</p>}
         </div>
       )}
     </div>

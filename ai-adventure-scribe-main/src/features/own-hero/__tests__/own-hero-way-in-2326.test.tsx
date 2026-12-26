@@ -152,7 +152,12 @@ describe('an own hero on the page of a shipped adventure (#2326)', () => {
       within(list)
         .getAllByRole('button')
         .map((one) => one.textContent),
-    ).toEqual(['TorvenHuman Fighter · Level 1', 'MaraHuman Wizard · Level 5']);
+    ).toEqual([
+      'TorvenHuman Fighter · Level 1',
+      'MaraHuman Wizard · Level 5',
+      // The hero of another adventure, once a premade, is his too. The heroes that he made come first.
+      'The ScholarHuman Fighter · Level 1',
+    ]);
     expect(screen.getByRole('link', { name: 'Make a new hero' })).toHaveAttribute(
       'href',
       '/app/characters/create?adventure=the-mill-road',
@@ -264,6 +269,68 @@ describe('an own hero on the page of a shipped adventure (#2326)', () => {
     expect(screen.getByRole('button', { name: /Mara.*Needs Legend/ })).toBeDisabled();
     expect(screen.queryByRole('button', { name: /^(Play|Continue) as/ })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Make a new hero' })).toBeNull();
+  });
+
+  // The walk of a free player who pays: "With Legend you take your heroes into every other
+  // adventure", and then "You have no hero of your own yet."
+  it.each([
+    ['free', 'Bram stands there, and the page says what he needs'],
+    ['pro', 'Bram is the hero to play with'],
+  ])('%s, with one hero who was a premade: %s', async (plan) => {
+    auth.userPlan = plan;
+    campaigns.mockResolvedValue([
+      { id: 'heir', name: "The Gardener's Heir" },
+      { id: 'copy', name: 'The Mill Road' },
+    ] as never);
+    characters.mockResolvedValue([
+      hero('bram', 'Bram', { starter_template_id: 't7', campaign_id: 'heir', level: 3 }),
+    ] as never);
+    open();
+    fireEvent.click(ownTab());
+
+    const list = await screen.findByRole('group', { name: 'Your heroes' });
+    const [bram] = within(list).getAllByRole('button');
+    expect(bram).toHaveTextContent('Bram');
+    expect(bram).toHaveTextContent("From The Gardener's Heir");
+    expect(screen.queryByText('You have no hero of your own yet.')).toBeNull();
+    if (plan === 'free') {
+      expect(bram).toBeDisabled();
+      expect(bram).toHaveTextContent('Needs Legend');
+    } else {
+      expect(await button('Play as Bram')).toBeVisible();
+    }
+  });
+
+  it('a Legend on the page of the adventure that his hero plays: he goes on with him (#2393)', async () => {
+    campaigns.mockResolvedValue([{ id: 'copy', name: 'The Mill Road' }] as never);
+    characters.mockResolvedValue([
+      hero('bram', 'Bram', { starter_template_id: 't1', campaign_id: 'copy' }),
+    ] as never);
+    sessions.mockResolvedValue([session({ character_id: 'bram' })] as never);
+    open();
+    fireEvent.click(ownTab());
+    expect(await button('Continue as Bram')).toBeVisible();
+    expect(screen.queryByText(/^From /)).toBeNull();
+    expect(screen.getByRole('button', { name: /^Bram/ })).toHaveTextContent('Plays here');
+  });
+
+  it('of three heroes with one name, the one whose story runs here is first and chosen (#2393)', async () => {
+    campaigns.mockResolvedValue([{ id: 'copy', name: 'The Mill Road' }] as never);
+    characters.mockResolvedValue([
+      hero('one', 'Bram'),
+      hero('two', 'Bram', { starter_template_id: 't7' }),
+      hero('here', 'Bram', { starter_template_id: 't1', campaign_id: 'copy' }),
+    ] as never);
+    sessions.mockResolvedValue([session({ character_id: 'here' })] as never);
+    open();
+    fireEvent.click(ownTab());
+    expect(await button('Continue as Bram')).toBeVisible();
+    const cards = within(screen.getByRole('group', { name: 'Your heroes' })).getAllByRole('button');
+    expect(cards.map((card) => card.textContent?.includes('Plays here'))).toEqual([
+      true,
+      false,
+      false,
+    ]);
   });
 
   it('no hero yet: the next step is to make one', async () => {
