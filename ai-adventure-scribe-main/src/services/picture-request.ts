@@ -17,6 +17,17 @@ export interface PictureTrouble {
   canRetry: boolean;
 }
 
+/** The first words of each message after which another press cannot work. */
+export const NO_MORE_PICTURES = {
+  today: 'You have used all your pictures for today.',
+  failures: 'The picture service did not work too many times today.',
+  session: 'This session has used all of its scene images.',
+} as const;
+
+/** The story hands only the words on to its message, so the words say if a retry can work. */
+export const canRetryAfter = (text: string): boolean =>
+  !Object.values(NO_MORE_PICTURES).some((words) => text.startsWith(words));
+
 /** This press did not use up a picture: the server says so, or it refused the call at the door. */
 const wasNotCounted = (error: unknown): boolean =>
   error instanceof ApiClientError &&
@@ -51,11 +62,11 @@ export function pictureTrouble(error: unknown, now = new Date()): PictureTrouble
     const clock = nextDayClock(now);
     return (error as ApiClientError).status === 402
       ? {
-          text: `You have used all your pictures for today. You get new ones at ${clock}.`,
+          text: `${NO_MORE_PICTURES.today} You get new ones at ${clock}.`,
           canRetry: false,
         }
       : {
-          text: `The picture service did not work too many times today. Nothing was counted. You can try again after ${clock}.`,
+          text: `${NO_MORE_PICTURES.failures} Nothing was counted. You can try again after ${clock}.`,
           canRetry: false,
         };
   }

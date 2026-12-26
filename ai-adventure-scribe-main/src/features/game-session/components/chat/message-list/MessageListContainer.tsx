@@ -16,7 +16,6 @@ import {
 } from '../../../../../../shared/engine-display-name';
 
 import type { MessageSendContext } from '../MessageList';
-import type { PictureTrouble } from '@/services/picture-request';
 import type { ChatMessage } from '@/types/game';
 
 import { CombatEntryConfirmation } from '@/components/combat/CombatEntryConfirmation';
@@ -63,7 +62,7 @@ interface MessageListContainerProps {
   setExpandedMessages: React.Dispatch<React.SetStateAction<Set<string>>>;
   imageByMessage: Record<string, { url: string; prompt: string }>;
   generatingFor: Set<string>;
-  genErrorByMessage: Record<string, PictureTrouble>;
+  genErrorByMessage: Record<string, string>;
   onGenerateScene: (message: ChatMessage & { id?: string; timestamp?: string }) => Promise<void>;
   onOptionSelect: (optionText: string) => Promise<void>;
   onSendMessage: (message: ChatMessage) => Promise<void>;

@@ -17,7 +17,6 @@ import { STORY_CLOCK_HELP } from '../../game/game-content/story-clock-help';
 import { useShowTargetNumbers } from '../../../hooks/use-show-target-numbers';
 import { useShowNPCRolls } from '@/features/settings/useShowNPCRolls';
 import { slugForLookup } from '../../../../../../shared/slug-for-lookup';
-import type { PictureTrouble } from '@/services/picture-request';
 import type { ChatMessage } from '@/types/game';
 
 import { Button } from '@/components/ui/button';
@@ -32,6 +31,7 @@ import {
 import { useStoryMap } from '../../story-map/useStoryMap';
 import { cn } from '@/lib/utils';
 import { isEngineResultCard } from '@/services/combat/engine-result-card';
+import { canRetryAfter } from '@/services/picture-request';
 import { combatEngineBlocksFromContext, engineBlockDividerKey } from '@/utils/combat-engine-blocks';
 import { resolveNarrationSegments } from '@/utils/narration-segments';
 
@@ -47,7 +47,7 @@ interface DMMessageProps {
   onToggleExpanded: () => void;
   imageUrl?: string;
   isGeneratingImage: boolean;
-  imageError?: PictureTrouble;
+  imageError?: string;
   onGenerateImage: () => void;
   /** The divider key of the last engine block printed before this message (#2417). */
   previousEngineKey?: string;
@@ -516,7 +516,7 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
 
           {isLastInGroup && (!imageUrl || brokenImageUrl === imageUrl) && (
             <div aria-live="polite">
-              {(!imageError || imageError.canRetry || isGeneratingImage) && (
+              {(!imageError || canRetryAfter(imageError) || isGeneratingImage) && (
                 <Button
                   type="button"
                   variant="ghost"
@@ -534,7 +534,7 @@ export const DMMessage: React.FC<DMMessageProps> = React.memo(
               )}
               {imageError && !isGeneratingImage && (
                 <p className="px-3 pt-1 text-xs text-white/60 [body.ir-table-look_&]:!text-[#2a1a0c]">
-                  {imageError.text}
+                  {imageError}
                 </p>
               )}
             </div>

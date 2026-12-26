@@ -33,7 +33,7 @@ vi.mock('@/lib/auth-gate', () => ({ waitForAuth: vi.fn() }));
 import { campaignImageGenerator } from '@/services/campaign-image-generator';
 import { characterBackgroundGenerator } from '@/services/character-background-generator';
 import { characterImageGenerator } from '@/services/character-image-generator';
-import { pictureTrouble } from '@/services/picture-request';
+import { canRetryAfter, pictureTrouble } from '@/services/picture-request';
 import { generateSceneImage } from '@/services/scene-image-generator';
 
 const HERO = { name: 'Ilse', race: 'Elf', class: 'Wizard', description: 'A quiet elf' };
@@ -122,6 +122,7 @@ describe.each(WAYS)('one press for %s', (_, ask) => {
     const trouble = pictureTrouble(await press(ask));
     expect(server).toHaveBeenCalledTimes(1);
     expect(trouble.canRetry).toBe(false);
+    expect(canRetryAfter(trouble.text)).toBe(false);
     expect(trouble.text).toMatch(words);
     expect(trouble.text).not.toMatch(/API|402|429|quota/i);
   });

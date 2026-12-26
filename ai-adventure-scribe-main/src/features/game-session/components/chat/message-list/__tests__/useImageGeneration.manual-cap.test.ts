@@ -58,10 +58,9 @@ describe('manual scene illustration obeys the per-session cap (#1236 D)', () => 
     });
 
     expect(generateSceneImage).not.toHaveBeenCalled();
-    expect(result.current.genErrorByMessage['dm-1']).toEqual({
-      text: 'This session has used all of its scene images.',
-      canRetry: false,
-    });
+    expect(result.current.genErrorByMessage['dm-1']).toBe(
+      'This session has used all of its scene images.',
+    );
   });
 
   it('generates when under the cap and counts the image', async () => {

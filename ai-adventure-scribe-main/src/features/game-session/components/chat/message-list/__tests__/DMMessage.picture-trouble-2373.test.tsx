@@ -6,8 +6,6 @@ import { expect, it, vi } from 'vitest';
 
 import { DMMessage } from '../DMMessage';
 
-import type { PictureTrouble } from '@/services/picture-request';
-
 vi.mock('@/contexts/CampaignAssetsContext', () => ({
   useCampaignAssetsContext: () => ({ getAsset: () => null, assets: [] }),
 }));
@@ -18,7 +16,7 @@ vi.mock('../MessageVoicePlayer', () => ({ MessageVoicePlayer: () => null }));
 vi.mock('../NarrationSpeedControl', () => ({ NarrationSpeedControl: () => null }));
 vi.mock('../../../story-map/useStoryMap', () => ({ useStoryMap: () => ({ data: null }) }));
 
-const show = (imageError?: PictureTrouble) =>
+const show = (imageError?: string) =>
   render(
     <MemoryRouter>
       <DMMessage
@@ -38,18 +36,19 @@ const show = (imageError?: PictureTrouble) =>
 
 it.each([
   [undefined, 'Illustrate this scene'],
-  [
-    { text: 'No picture this time. Nothing was counted.', canRetry: true },
-    'Couldn’t illustrate · Retry',
-  ],
+  ['No picture this time. Nothing was counted.', 'Couldn’t illustrate · Retry'],
 ])('%o offers "%s"', (trouble, label) => {
   show(trouble);
   expect(screen.getByRole('button', { name: label })).toBeEnabled();
-  if (trouble) expect(screen.getByText(trouble.text)).toBeVisible();
+  if (trouble) expect(screen.getByText(trouble)).toBeVisible();
 });
 
-it('says why and offers nothing when another press cannot work today', () => {
-  show({ text: 'You have used all your pictures for today.', canRetry: false });
-  expect(screen.getByText('You have used all your pictures for today.')).toBeVisible();
+it.each([
+  'You have used all your pictures for today. You get new ones at 6:00 PM.',
+  'The picture service did not work too many times today. Nothing was counted.',
+  'This session has used all of its scene images.',
+])('says "%s" and offers nothing', (words) => {
+  show(words);
+  expect(screen.getByText(words)).toBeVisible();
   expect(screen.queryByRole('button', { name: /illustrate/i })).toBeNull();
 });

@@ -9,7 +9,6 @@ import { NarrationSegmentsProvider } from './narration-read-along';
 import { PlayerMessage } from './PlayerMessage';
 import { SystemMessage } from './SystemMessage';
 
-import type { PictureTrouble } from '@/services/picture-request';
 import type { ChatMessage } from '@/types/game';
 
 import {
@@ -35,7 +34,7 @@ interface MessageRendererProps {
   setExpandedMessages: React.Dispatch<React.SetStateAction<Set<string>>>;
   imageByMessage: Record<string, { url: string; prompt: string }>;
   generatingFor: Set<string>;
-  genErrorByMessage: Record<string, PictureTrouble>;
+  genErrorByMessage: Record<string, string>;
   onGenerateScene: (message: ChatMessage & { id?: string; timestamp?: string }) => Promise<void>;
   onOptionSelect: (optionText: string) => Promise<void>;
   onSendMessage?: (message: ChatMessage) => Promise<void>;

@@ -15,7 +15,7 @@ import type { ChatMessage } from '@/types/game';
 
 import { llmApiClient } from '@/infrastructure/api';
 import logger from '@/lib/logger';
-import { pictureTrouble, type PictureTrouble } from '@/services/picture-request';
+import { NO_MORE_PICTURES, pictureTrouble } from '@/services/picture-request';
 import { generateSceneImage } from '@/services/scene-image-generator';
 import { parseBoundedInteger } from '@/utils/bounded-integer';
 import { handleAsyncError } from '@/utils/error-handler';
@@ -55,7 +55,7 @@ export const useImageGeneration = ({
   const [imageByMessage, setImageByMessage] = useState<
     Record<string, { url: string; prompt: string }>
   >({});
-  const [genErrorByMessage, setGenErrorByMessage] = useState<Record<string, PictureTrouble>>({});
+  const [genErrorByMessage, setGenErrorByMessage] = useState<Record<string, string>>({});
   const lastGenRef = useRef<number>(0);
 
   // Env flags
@@ -69,10 +69,7 @@ export const useImageGeneration = ({
       if (sessionId && getImageGenerationCap(sessionId) >= IMAGE_MAX) {
         setGenErrorByMessage((prev) => ({
           ...prev,
-          [messageId]: {
-            text: 'This session has used all of its scene images.',
-            canRetry: false,
-          },
+          [messageId]: NO_MORE_PICTURES.session,
         }));
         return;
       }
@@ -86,7 +83,7 @@ export const useImageGeneration = ({
         if (!message.id) {
           setGenErrorByMessage((prev) => ({
             ...prev,
-            [messageId]: { text: 'This message is not saved yet.', canRetry: true },
+            [messageId]: 'This message is not saved yet.',
           }));
           return;
         }
@@ -157,10 +154,8 @@ export const useImageGeneration = ({
           });
           setGenErrorByMessage((prev) => ({
             ...prev,
-            [messageId]: {
-              text: 'The picture came, but it could not be saved. It counts as one of your pictures today.',
-              canRetry: true,
-            },
+            [messageId]:
+              'The picture came, but it could not be saved. It counts as one of your pictures today.',
           }));
           return;
         }
@@ -183,7 +178,7 @@ export const useImageGeneration = ({
         });
       } catch (e: unknown) {
         const trouble = pictureTrouble(e);
-        setGenErrorByMessage((prev) => ({ ...prev, [messageId]: trouble }));
+        setGenErrorByMessage((prev) => ({ ...prev, [messageId]: trouble.text }));
         handleAsyncError(e, {
           userMessage: trouble.text,
           showToast: false,
