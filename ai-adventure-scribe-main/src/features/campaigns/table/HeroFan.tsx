@@ -25,10 +25,15 @@ export const HeroFan: React.FC<{
   canStartFresh?: (template: StarterCharacterTemplate) => boolean;
   vitals: (template: StarterCharacterTemplate) => { hp: number; ac: number };
   onPlay: (template: StarterCharacterTemplate, fresh?: boolean, heroName?: string) => void;
-}> = ({ templates, disabled, signedIn, canStartFresh, onPlay, vitals }) => {
-  const [selectedId, setSelectedId] = React.useState(templates[0]?.id);
+  /** The hero and the name that the player chose before sign-in (#2344). Read once, at the mount. */
+  chosen?: { id: string; name: string } | null;
+}> = ({ templates, disabled, signedIn, canStartFresh, onPlay, vitals, chosen }) => {
+  const [selectedId, setSelectedId] = React.useState(chosen?.id ?? templates[0]?.id);
   // #1741: the typed name, kept with the hero it was typed for.
-  const [nameDraft, setNameDraft] = React.useState({ id: '', value: '' });
+  const [nameDraft, setNameDraft] = React.useState({
+    id: chosen?.id ?? '',
+    value: chosen?.name ?? '',
+  });
   const buttons = React.useRef<Array<HTMLButtonElement | null>>([]);
   const selected = templates.find((template) => template.id === selectedId) ?? templates[0];
   if (!selected) return null;

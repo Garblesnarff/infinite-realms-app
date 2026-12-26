@@ -44,6 +44,8 @@ interface UseStarterCampaignResult {
   campaign: StarterCampaign | null;
   isLoading: boolean;
   error: Error | null;
+  /** Runs the read again, for a Try again button after an error. */
+  retry: () => void;
 }
 
 /**
@@ -193,16 +195,19 @@ export async function starterSlugOfCopy(campaign: {
  * Fetch a single starter campaign by slug
  */
 export function useStarterCampaign(slug: string | undefined): UseStarterCampaignResult {
-  const [campaign, setCampaign] = useState<StarterCampaign | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [answer, setAnswer] = useState<{
+    slug: string;
+    attempt: number;
+    campaign: StarterCampaign | null;
+    error: Error | null;
+  } | null>(null);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
   useEffect(() => {
-    if (!slug) {
-      setIsLoading(false);
-      return;
-    }
-    const slugValue = slug;
+    if (!slug) return;
+    const asked = { slug, attempt };
+    let live = true;
 
     async function fetchCampaign(): Promise<void> {
       try {
@@ -211,30 +216,39 @@ export function useStarterCampaign(slug: string | undefined): UseStarterCampaign
           .select(
             'id, slug, title, tagline, genre, tone, difficulty, level_range, estimated_sessions, premise, creative_brief, overview, is_complete, is_published, is_featured, cover_image_url, banner_image_url',
           )
-          .eq('slug', slugValue)
+          .eq('slug', asked.slug)
           .eq('is_published', true)
           .eq('is_complete', true)
           .single();
 
-        if (queryError) {
-          if (queryError.code === 'PGRST116') {
-            // Not found
-            setCampaign(null);
-          } else {
-            throw new Error(queryError.message);
-          }
-        } else {
-          setCampaign(mapCampaignRow(data));
+        // PGRST116: not found
+        if (queryError && queryError.code !== 'PGRST116') {
+          throw new Error(queryError.message);
         }
+        const campaign = queryError ? null : mapCampaignRow(data);
+        if (live) setAnswer({ ...asked, campaign, error: null });
       } catch (err) {
-        setError(err instanceof Error ? err : new Error('Failed to fetch campaign'));
-      } finally {
-        setIsLoading(false);
+        if (!live) return;
+        const error = err instanceof Error ? err : new Error('Failed to fetch campaign');
+        setAnswer({ ...asked, campaign: null, error });
       }
     }
 
-    fetchCampaign();
-  }, [slug]);
+    void fetchCampaign();
+    return () => {
+      live = false;
+    };
+  }, [slug, attempt]);
 
-  return useMemo(() => ({ campaign, isLoading, error }), [campaign, isLoading, error]);
+  // The page stays mounted from one adventure to the next: the answer for the last one is not an
+  // answer for this one (#2344).
+  const current = slug && answer?.slug === slug && answer.attempt === attempt ? answer : null;
+  const isLoading = Boolean(slug) && !current;
+  const campaign = current?.campaign ?? null;
+  const error = current?.error ?? null;
+
+  return useMemo(
+    () => ({ campaign, isLoading, error, retry }),
+    [campaign, isLoading, error, retry],
+  );
 }
