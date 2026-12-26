@@ -51,6 +51,7 @@ import { HeroChoice } from '@/features/own-hero/HeroChoice';
 import { useStarterCampaign } from '@/hooks/use-starter-campaigns';
 import { useStarterCharacterTemplates } from '@/hooks/use-starter-character-templates';
 import logger from '@/lib/logger';
+import { fetchWhenIdle, loadGamePage } from '@/routes/early-code';
 import {
   getAbilityScores,
   seedStarterCharacter,
@@ -281,6 +282,8 @@ const CampaignDetailPage: React.FC = () => {
   const starterTitle = campaign?.title;
   const saveLookupKey = JSON.stringify([saveLookupUserId, starterId, requestedCampaignId]);
   const canChooseHero = templates.length > 0;
+  // #2357: the player reads the page and picks a hero; the game's code (1.1 MB) comes meanwhile.
+  React.useEffect(() => (canChooseHero ? fetchWhenIdle(loadGamePage) : undefined), [canChooseHero]);
   React.useEffect(() => {
     setSavedSessions(null);
     if (!saveLookupUserId || !starterTitle || !canChooseHero) return;

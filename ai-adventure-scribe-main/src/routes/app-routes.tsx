@@ -1,6 +1,7 @@
 import { Navigate, useLocation, useParams, type RouteObject } from 'react-router-dom';
 
 import AppNotFound from './AppNotFound';
+import { loadGamePage } from './early-code';
 import { lazyPage } from './route-chunk-progress';
 import { withRouteSuspense } from './route-suspense';
 
@@ -16,9 +17,7 @@ const CharacterList = lazyPage(() => import('@/features/character/components/lis
 const CampaignWizard = lazyPage(
   () => import('@/features/campaign/components/creation/campaign-wizard'),
 );
-const GameContentWithErrorBoundary = lazyPage(
-  () => import('@/features/game-session/components/game/GameContentWithErrorBoundary'),
-);
+const GameContentWithErrorBoundary = lazyPage(loadGamePage);
 const CharacterCreateEntry = lazyPage(() => import('@/pages/CharacterCreateEntry'));
 const CampaignHubWithErrorBoundary = lazyPage(
   () => import('@/pages/campaigns/CampaignHubWithErrorBoundary'),

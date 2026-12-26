@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { loadDice3D } from '../dice-3d-code';
 import { DiceRollEmbed } from '../DiceRollEmbed';
 
 vi.mock('howler', () => ({
@@ -24,6 +25,11 @@ vi.mock('@/services/dice/DiceEngine', () => ({
 }));
 
 describe('dice result timing', () => {
+  // #2357: the 3D dice are their own chunk. Here they are loaded, as they are in play.
+  beforeAll(async () => {
+    await loadDice3D();
+  });
+
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
   it('keeps the result and callback hidden until the die settles', () => {

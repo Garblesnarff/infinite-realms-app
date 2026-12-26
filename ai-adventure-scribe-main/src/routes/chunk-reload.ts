@@ -4,6 +4,9 @@
  * index.html is fetched. The session flag stops a broken chunk from looping.
  */
 
+import { noteLostStyles, withLostStyles } from './lost-styles';
+import { getPendingPageChunkSince } from './route-chunk-progress';
+
 import { APP_BUILD_VERSION } from '@/services/app-version';
 
 export const CHUNK_RELOAD_FLAG = 'ir-chunk-reload';
@@ -72,7 +75,24 @@ export function reloadOnceForChunkError(error: unknown): boolean {
   return reloadOnce();
 }
 
+let quietLoads = 0;
+
+/**
+ * Load code that the player did not ask for yet. When it fails, the page is not reloaded: he may be
+ * in the middle of a turn (#2357). The caller must handle the rejection.
+ */
+export async function loadChunkQuietly<T>(load: () => Promise<T>): Promise<T> {
+  quietLoads += 1;
+  try {
+    return await withLostStyles(() => noteLostStyles(load));
+  } finally {
+    quietLoads -= 1;
+  }
+}
+
 function onVitePreloadError(event: Event): void {
+  // The event does not say which chunk failed. With a page on its way, the reload stays right.
+  if (quietLoads > 0 && getPendingPageChunkSince() === null) return;
   if (reloadOnce()) event.preventDefault();
 }
 

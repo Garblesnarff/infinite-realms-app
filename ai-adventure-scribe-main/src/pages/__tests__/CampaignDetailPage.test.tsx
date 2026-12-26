@@ -26,6 +26,12 @@ const state = vi.hoisted(() => ({
   listCharacters: vi.fn(),
   fetchSessionCompletionState: vi.fn(),
   fetchSessionFallenState: vi.fn(),
+  fetchWhenIdle: vi.fn(),
+  loadGamePage: vi.fn(),
+}));
+vi.mock('@/routes/early-code', () => ({
+  fetchWhenIdle: state.fetchWhenIdle,
+  loadGamePage: state.loadGamePage,
 }));
 
 vi.mock('@/hooks/use-starter-campaigns', () => ({
@@ -1607,5 +1613,22 @@ describe('CampaignDetailPage document title (#1605)', () => {
       const footerText = screen.getByText(/All rights reserved\./);
       expect(footerText.querySelector('a')).toHaveClass('min-h-11');
     });
+  });
+});
+
+describe("the game's code comes while the page is read (#2357)", () => {
+  it('asks for it once, when the heroes are on the page', () => {
+    state.fetchWhenIdle.mockClear();
+    state.campaign = campaign({});
+    state.templatesLoading = true;
+    const page = renderPage();
+    expect(state.fetchWhenIdle).not.toHaveBeenCalled();
+    page.unmount();
+
+    state.templatesLoading = false;
+    state.templates = [template(), template({ id: 't2', name: 'Ada' })];
+    renderPage();
+    expect(state.fetchWhenIdle).toHaveBeenCalledTimes(1);
+    expect(state.fetchWhenIdle).toHaveBeenCalledWith(state.loadGamePage);
   });
 });

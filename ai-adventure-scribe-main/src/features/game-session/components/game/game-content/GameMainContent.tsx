@@ -15,6 +15,7 @@ import { RAILS_SIDE_BY_SIDE } from './use-game-rails';
 import { ChatInput } from '../../chat/ChatInput';
 import { ComposerDraftProvider } from '../../chat/composer-draft';
 import { MessageList } from '../../chat/MessageList';
+import { useFetchDice3DEarly } from '../../dice/dice-3d-code';
 import { RegionMapOffer } from '../../story-map/RegionMapOffer';
 import {
   closeStoryMap,
@@ -467,6 +468,7 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
       () => [...messages].reverse().find((message) => message.sender === 'dm')?.id,
       [messages],
     );
+    useFetchDice3DEarly(lastDmReplyId !== undefined);
     const seenDmReplyId = React.useRef(lastDmReplyId);
     React.useEffect(() => {
       if (seenDmReplyId.current === lastDmReplyId) return;
