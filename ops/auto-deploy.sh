@@ -469,35 +469,50 @@ fi
 
 # reset --hard can delete untracked paths in the way of incoming files.
 # Check additions and type changes before touching HEAD or the worktree.
+# The untracked list has no --exclude-standard on purpose: reset --hard also
+# overwrites an ignored file when an incoming commit adds its path.
 incoming_paths_clear() {
-  local top path parent untracked paths
+  local top path parent collision paths others
+  local -A blocked=()
+  # Names are bytes. In a UTF-8 locale, `read -d ''` joins a name that ends in
+  # a cut character to the next one, and that next path is lost.
+  local LC_ALL=C
   top=$(git rev-parse --show-toplevel) || return 1
   paths=$(mktemp) || return 1
-  if ! git -C "$top" diff --name-only -z --no-renames --diff-filter=AT "$PREV_HEAD" "$NEW_HEAD" > "$paths"; then
-    rm -f "$paths"
+  others=$(mktemp) || { rm -f "$paths"; return 1; }
+  if ! git -C "$top" diff --name-only -z --no-renames --diff-filter=AT "$PREV_HEAD" "$NEW_HEAD" > "$paths" ||
+     { [ -s "$paths" ] && ! git -C "$top" ls-files --others -z > "$others"; }; then
+    rm -f "$paths" "$others"
     return 1
   fi
+  # Every untracked path and each directory above it, read once. The leading
+  # slash keeps a file named "@" or "*" from being an array subscript.
   while IFS= read -r -d '' path; do
-    untracked=$(git -C "$top" --literal-pathspecs ls-files --others -- "$path") || {
-      rm -f "$paths"
-      return 1
-    }
+    blocked["/$path"]=1
+    while [[ "$path" == */* ]]; do
+      path=${path%/*}
+      [ -z "${blocked["/$path"]+set}" ] || break
+      blocked["/$path"]=1
+    done
+  done < "$others"
+  while IFS= read -r -d '' path; do
+    collision=${blocked["/$path"]+set}
     parent=$path
     while [[ "$parent" == */* ]]; do
       parent=${parent%/*}
       if [[ -L "$top/$parent" || ( -e "$top/$parent" && ! -d "$top/$parent" ) ]] &&
         ! git -C "$top" cat-file -e "$PREV_HEAD:$parent" 2>/dev/null; then
-        untracked=collision
+        collision=set
         break
       fi
     done
-    if [ -n "$untracked" ]; then
+    if [ -n "$collision" ]; then
       printf "Untracked path collision at incoming path %q\n" "$path" >&2
-      rm -f "$paths"
+      rm -f "$paths" "$others"
       return 1
     fi
   done < "$paths"
-  rm -f "$paths"
+  rm -f "$paths" "$others"
 }
 
 if [[ "$PREV_HEAD" != "$NEW_HEAD" ]]; then
