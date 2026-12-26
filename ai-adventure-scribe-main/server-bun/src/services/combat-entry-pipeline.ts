@@ -158,7 +158,7 @@ const isDeclaredCombatant = (
 
 /**
  * #2383: the caller took the target from the player's words alone. The DM's reply can name the
- * creature that the player meant, and a word shared with a name ("the glass window") names nobody.
+ * creature that the player meant.
  */
 const settledAttack = (params: {
   result: LLMResponse;

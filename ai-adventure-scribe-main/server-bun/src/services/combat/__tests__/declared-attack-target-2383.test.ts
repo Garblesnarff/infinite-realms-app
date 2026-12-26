@@ -4,7 +4,6 @@ import { declinedTarget } from '../combat-entry-declined-line.js';
 import { detectDeclaredAttack } from '../combat-intent-gate.js';
 import {
   detectNamedAttack,
-  namesAnotherThing,
   settleDeclaredAttack,
   type NamedActor,
 } from '../declared-attack-target.js';
@@ -145,16 +144,26 @@ const targetOf = (
   detectNamedAttack(input, actors, { antecedentOf: () => null, narration })?.actorName ?? null;
 
 describe('a word that a name shares with another thing (#2383)', () => {
+  // A player calls a person by what he looks like. These start on main, and must not get lost for
+  // the sake of "the glass window", which is as on main.
   it.each([
-    'I attack the glass window',
-    'I strike the glass door with my axe',
-    'I attack the glass spider',
-    'I move toward the glass window and attack it',
-    'I shoot an arrow at the glass wall, then I wait',
-    "I attack the glass golem's leg",
-    '',
-    'I attack',
-  ])('%s: nobody', (input) => {
+    ['I throw my dagger at the glass priest', 'The Glass Prophet'],
+    ['I attack the glass man before he can speak', 'The Glass Prophet'],
+    ['I stab that glass freak', 'The Glass Prophet'],
+    ['I attack the shard lady', 'The Shard-Bearer'],
+    ['I attack the naga priestess', 'Naga Acolytes'],
+    ['I attack the registry man', 'Registry Clerks'],
+    ['I attack the spice trader', 'The Spice Merchant'],
+    ['I attack the spice seller', 'The Spice Merchant'],
+  ])("%s: %s, by a word of the player's own", (input, name) => {
+    const cast = [
+      ...garden,
+      ...['Naga Acolytes', 'Registry Clerks', 'The Spice Merchant'].map(person),
+    ];
+    expect(targetOf(input, cast)).toBe(name);
+  });
+
+  it.each(['', 'I attack'])('"%s": nobody', (input) => {
     expect(targetOf(input)).toBeNull();
   });
 
@@ -183,9 +192,8 @@ describe('a word that a name shares with another thing (#2383)', () => {
     expect(targetOf('I attack the registry clerk', cast)).toBe('Registry Clerks');
   });
 
-  it('the bank guard is not the ape on the bank', () => {
+  it('finds the ape on the bank by a part of its name', () => {
     const ape = [person('The Young Ape on the Bank')];
-    expect(targetOf('I attack the bank guard', ape)).toBeNull();
     expect(targetOf('I attack the young ape', ape)).toBe('The Young Ape on the Bank');
     expect(targetOf('I attack the Young Ape on the Bank one more time', ape)).toBe(ape[0]!.name);
   });
@@ -229,7 +237,6 @@ describe('a word that a name shares with another thing (#2383)', () => {
     const many = Array.from({ length: 300 }, (_, index) => monster(`Glass Thing ${index}`));
     const start = performance.now();
     detectNamedAttack(`I attack the ${'glass thing '.repeat(160)}window`, many);
-    namesAnotherThing('glass '.repeat(500), 'The Glass Prophet');
     expect(performance.now() - start).toBeLessThan(500);
   });
 });
@@ -249,12 +256,12 @@ describe("the DM's reply names the foe (#2383)", () => {
     });
   });
 
-  it('keeps the named creature beside others, and drops one that nobody named', () => {
+  it('keeps the named creature beside others', () => {
     const others = [{ name: 'Temple Guard' }];
     expect(settleDeclaredAttack(wrong, 'I attack the prophet', others)).toBe(wrong);
     expect(settleDeclaredAttack(wrong, 'I strike down the Glass Prophet', others)).toBe(wrong);
     expect(settleDeclaredAttack(wrong, 'I hit him with the glass shard', others)).toBe(wrong);
-    expect(settleDeclaredAttack(wrong, 'I attack the glass window', others)).toBeNull();
+    expect(settleDeclaredAttack(wrong, 'I stab that glass freak', others)).toBe(wrong);
   });
 });
 

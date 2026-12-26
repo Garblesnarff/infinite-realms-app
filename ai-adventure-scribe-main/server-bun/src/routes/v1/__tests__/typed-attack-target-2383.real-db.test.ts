@@ -211,9 +211,7 @@ describeWithDb('a typed attack fights the creature that the player named (#2383)
     );
     expect(await declares('I attack the prowler')).toBeNull();
     expect(await declares('I attack the prophet')).toBe('The Glass Prophet');
-    expect(await declares('I attack the glass window')).toBeNull();
-    // The way without the first question: the DM answers, and brings no fight.
-    expect(await dmAnswers('I attack the glass window', null)).toBeNull();
+    expect(await declares('I stab that glass freak')).toBe('The Glass Prophet');
   });
 
   test("a creature that only the DM's reply knows is the foe when the player named it", async () => {

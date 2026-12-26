@@ -129,8 +129,7 @@ describe('POST /v1/combat/sessions/:sessionId/declared-attack', () => {
     ['I attack the Glass Prowler with my longbow!', 'Glass Prowler', 'The wind blows.'],
     ['I attack the prowler', 'Glass Prowler', 'A Glass Prowler crouches ahead.'],
     ['I attack the prowler', null, 'The wind blows.'],
-    ['I attack the glass window', null, 'The wind blows.'],
-    ['I attack the glass spider', null, 'The wind blows.'],
+    ['I throw my dagger at the glass priest', 'The Glass Prophet', 'The wind blows.'],
   ])('%s -> %s', async (playerInput, actorName, recentNarration) => {
     roster = [
       { name: 'The Glass Prophet', source: 'campaign' },
