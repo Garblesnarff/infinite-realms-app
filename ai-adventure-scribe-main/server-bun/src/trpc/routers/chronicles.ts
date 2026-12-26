@@ -26,6 +26,12 @@ import { logger } from '../../lib/logger.js';
 import { resolveUserPlanStrict } from '../../lib/user-plan.js';
 import { chronicleGenerator } from '../../services/chronicle-generator.js';
 import { getOwnedCampaignSessionNumbers } from '../../services/session/owned-campaign-session-numbers.js';
+import {
+  chosenChronicle,
+  claimAgain,
+  sessionChronicleId,
+  writeFullChronicle,
+} from '../../services/session-chronicle.js';
 import { protectedProcedure, publicProcedure, router } from '../trpc.js';
 
 import type { Context } from '../context.js';
@@ -134,17 +140,16 @@ export const chroniclesRouter = router({
               eq(characters.ownerId, ctx.user.userId),
             ),
           ),
-        )
-        .limit(1);
+        );
 
       if (rows.length === 0) {
         throw new TRPCError({ code: 'NOT_FOUND' });
       }
 
-      const row = rows[0];
       // If the left join resulted in nulls for chronicle columns, then no chronicle exists for this user/session.
       // We check for the presence of the chronicle ID to determine existence.
-      if (!row.id) return null;
+      const row = chosenChronicle(rows);
+      if (!row) return null;
 
       // #1592: the eyebrow shows the same owner-scoped rank the sessions list shows.
       // The stored session_number is never shown.
@@ -175,6 +180,8 @@ export const chroniclesRouter = router({
           id: sessionChronicles.id,
           status: sessionChronicles.status,
           chapterTitle: sessionChronicles.chapterTitle,
+          createdAt: sessionChronicles.createdAt,
+          updatedAt: sessionChronicles.updatedAt,
         })
         .from(sessionChronicles)
         .where(
@@ -182,10 +189,9 @@ export const chroniclesRouter = router({
             eq(sessionChronicles.sessionId, sessionId),
             eq(sessionChronicles.userId, ctx.user.userId),
           ),
-        )
-        .limit(1);
+        );
 
-      const existingRow = existing[0];
+      const existingRow = chosenChronicle(existing);
 
       if (existingRow?.status === 'ready') {
         if (existingRow.chapterTitle != null) {
@@ -216,25 +222,28 @@ export const chroniclesRouter = router({
 
       if (existingRow) {
         // Update failed/pending row back to generating with atomic ownership check
-        await ctx.db
-          .update(sessionChronicles)
-          .set({ status: 'generating', errorMessage: null, updatedAt: new Date() })
-          .where(
-            and(
-              eq(sessionChronicles.id, existingRow.id),
-              eq(sessionChronicles.userId, ctx.user.userId),
-            ),
-          );
         chronicleId = existingRow.id;
+        if (!(await claimAgain(ctx.db, chronicleId, ctx.user.userId))) {
+          return { chronicleId, generating: true };
+        }
       } else {
+        // The id is the claim: a second tab, or the ending itself, finds the row (#2373).
         const [inserted] = await ctx.db
           .insert(sessionChronicles)
           .values({
+            id: sessionChronicleId(sessionId, ctx.user.userId),
             sessionId,
             userId: ctx.user.userId,
             status: 'generating',
           })
+          .onConflictDoNothing()
           .returning({ id: sessionChronicles.id });
+        if (!inserted) {
+          return {
+            chronicleId: sessionChronicleId(sessionId, ctx.user.userId),
+            generating: true,
+          };
+        }
         chronicleId = inserted.id;
       }
 
@@ -279,34 +288,12 @@ export const chroniclesRouter = router({
       (async () => {
         try {
           if (planHasPaidFeatures(userPlan)) {
-            const content = await chronicleGenerator.generateProChronicle(
-              capturedSessionId,
-              capturedUserId,
-              userPlan || 'free',
-            );
-            const illustrationUrl = await chronicleGenerator.generateIllustration(
-              content.illustrationPrompt,
-            );
-            const shareToken = chronicleGenerator.generateShareToken();
-
-            await db
-              .update(sessionChronicles)
-              .set({
-                status: 'ready',
-                chronicleText: content.chronicleText,
-                chapterTitle: content.chapterTitle,
-                previouslyOn: content.previouslyOn,
-                illustrationUrl,
-                shareToken,
-                generatedAt: new Date(),
-                updatedAt: new Date(),
-              })
-              .where(
-                and(
-                  eq(sessionChronicles.id, capturedChronicleId),
-                  eq(sessionChronicles.userId, capturedUserId),
-                ),
-              );
+            await writeFullChronicle({
+              chronicleId: capturedChronicleId,
+              sessionId: capturedSessionId,
+              userId: capturedUserId,
+              plan: userPlan,
+            });
           } else {
             // Free tier: plain summary, no illustration, no shareToken
             const content = await chronicleGenerator.generateFreeChronicle(

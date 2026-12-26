@@ -69,6 +69,7 @@ const authModule = await importWithRealDb(() => import('../../lib/auth.js'));
 const { LLMProviderService, validateToolReplyText } = await importWithRealDb(
   () => import('../llm-provider-service.js'),
 );
+const { chronicleGenerator } = await importWithRealDb(() => import('../chronicle-generator.js'));
 const { dmResponseSchema } = await importWithRealDb(() => import('../dm/dm-response-schema.js'));
 const { createRequestPipelineApp } = await importWithRealDb(() => import('../../http-pipeline.js'));
 const { llmRoutes } = await importWithRealDb(() => import('../../routes/v1/llm.js'));
@@ -224,6 +225,11 @@ describeWithDb('#1020 one-shot ending: the engine fires the ending at Clock 6/6'
 
   beforeAll(async () => {
     if (!hasRealDb) return;
+    // An ending starts the chronicle (#2373, finished-story-chronicle-2373); here the model's
+    // stand-in answers DM turns only.
+    spyOn(chronicleGenerator, 'generateProChronicle').mockRejectedValue(
+      new Error('no chronicle in this suite'),
+    );
     // #1344: the generate handler re-resolves the plan strictly from the DB,
     // so the auth stub's 'tester' plan needs a matching users row — otherwise
     // the strict read returns 'free' and the ending turns 402.

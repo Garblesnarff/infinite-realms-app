@@ -9,8 +9,10 @@ import {
   gameSessions,
   campaigns,
   characters,
+  characterStats,
   sessionChronicles,
 } from '../../../db/schema/index';
+import { isFinishedOneShotSession } from '../../../shared/one-shot-completion.js';
 import { NotFoundError } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 import { AIUsageService } from './ai-usage-service.js';
@@ -25,6 +27,8 @@ interface SessionData {
   characterRace: string;
   characterClass: string;
   sceneDescription: string;
+  /** How a finished story ended; null while it can go on. */
+  ending: string | null;
   keyDialogue: string[];
 }
 
@@ -279,10 +283,15 @@ class ChronicleGenerator {
           characterName: characters.name,
           characterRace: characters.race,
           characterClass: characters.class,
+          status: gameSessions.status,
+          summary: gameSessions.summary,
+          campaignLength: campaigns.campaignLength,
+          vitalState: characterStats.vitalState,
         })
         .from(gameSessions)
         .leftJoin(campaigns, eq(gameSessions.campaignId, campaigns.id))
         .leftJoin(characters, eq(gameSessions.characterId, characters.id))
+        .leftJoin(characterStats, eq(characterStats.characterId, gameSessions.characterId))
         .where(
           and(
             eq(gameSessions.id, sessionId),
@@ -319,8 +328,30 @@ class ChronicleGenerator {
       characterRace: session?.characterRace ?? 'Unknown Race',
       characterClass: session?.characterClass ?? 'Unknown Class',
       sceneDescription: session?.currentSceneDescription ?? '',
+      // The dying blow is an engine line, so no message above tells it (#2373).
+      ending:
+        session.vitalState === 'dead'
+          ? `${session.characterName ?? 'The hero'} died. The story ends here.`
+          : isFinishedOneShotSession(session)
+            ? (session.summary ?? '').trim()
+            : null,
       keyDialogue: keyMoments,
     };
+  }
+
+  /**
+   * #2373: the chronicle of this finished story is there, or in work. "End session" can still be
+   * pressed on the last page, and makes a row of its own first.
+   */
+  private async hasOtherChronicle(sessionId: string, userId: string): Promise<boolean> {
+    const rows = await db
+      .select({ status: sessionChronicles.status, chapterTitle: sessionChronicles.chapterTitle })
+      .from(sessionChronicles)
+      .where(and(eq(sessionChronicles.sessionId, sessionId), eq(sessionChronicles.userId, userId)));
+    return (
+      rows.some((row) => row.status === 'ready' && row.chapterTitle !== null) ||
+      rows.filter((row) => row.status === 'generating').length > 1
+    );
   }
 
   // ── Pro chronicle ──────────────────────────────────────────────────────────
@@ -329,8 +360,13 @@ class ChronicleGenerator {
     sessionId: string,
     userId: string,
     plan = 'free',
+    /** The caller holds the session's one chronicle row (session-chronicle.ts). */
+    claimed = false,
   ): Promise<ProChronicleContent> {
     const data = await this.fetchSessionData(sessionId, userId);
+    if (!claimed && data.ending && (await this.hasOtherChronicle(sessionId, userId))) {
+      throw new Error('The chronicle of this finished story is written already');
+    }
 
     const sessionLabel = data.sessionNumber ? `Session ${data.sessionNumber}` : 'Latest Session';
 
@@ -342,7 +378,7 @@ SESSION DETAILS:
 - Campaign: ${data.campaignName}
 - Session: ${sessionLabel}
 - Hero: ${data.characterName} (${data.characterRace} ${data.characterClass})
-- Scene: ${data.sceneDescription ? data.sceneDescription.slice(0, 400) : 'An adventure unfolds in the realm'}
+- Scene: ${data.sceneDescription ? data.sceneDescription.slice(0, 400) : 'An adventure unfolds in the realm'}${data.ending ? `\n- Ending: ${data.ending}` : ''}
 
 KEY MOMENTS FROM THE SESSION (DM narration and player actions):
 ${data.keyDialogue.length > 0 ? data.keyDialogue.map((d, i) => `${i + 1}. ${d}`).join('\n') : '(No recorded dialogue — conjure a fitting chronicle from the session details above)'}
@@ -391,7 +427,7 @@ SESSION DETAILS:
 - Campaign: ${data.campaignName}
 - Session: ${sessionLabel}
 - Hero: ${data.characterName} (${data.characterRace} ${data.characterClass})
-- Scene: ${data.sceneDescription ? data.sceneDescription.slice(0, 400) : 'An adventure unfolds in the realm'}
+- Scene: ${data.sceneDescription ? data.sceneDescription.slice(0, 400) : 'An adventure unfolds in the realm'}${data.ending ? `\n- Ending: ${data.ending}` : ''}
 
 KEY MOMENTS FROM THE SESSION (DM narration and player actions):
 ${data.keyDialogue.length > 0 ? data.keyDialogue.map((d, i) => `${i + 1}. ${d}`).join('\n') : '(No recorded dialogue — write a fitting summary from the session details above)'}
