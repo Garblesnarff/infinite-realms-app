@@ -115,7 +115,7 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
     <>
       <Dialog open={isOpen} onOpenChange={onClose}>
         <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
-          <DialogHeader>
+          <DialogHeader className="px-12 sm:pl-0">
             <DialogTitle>
               {hasStories
                 ? 'Play'

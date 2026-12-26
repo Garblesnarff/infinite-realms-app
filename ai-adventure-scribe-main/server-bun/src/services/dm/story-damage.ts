@@ -161,9 +161,8 @@ export async function applyStoryDamageOnce(input: {
   const before = await CharacterVitalsService.getVitals(characterId, userId);
   const capped = capStoryDamage(amount, before.currentHitPoints, before.maxHitPoints);
   const sourceText = source.trim();
-  const damageSentence =
-    `⚙️ Engine: story damage — ${sourceText} deals ${capped} damage to ${characterName}` +
-    (capped !== amount ? ` (capped from a claim of ${amount})` : '');
+  // The player reads what the hero lost. The DM's larger number is in the log line below (#2383).
+  const damageSentence = `⚙️ Engine: story damage — ${sourceText} deals ${capped} damage to ${characterName}`;
   const claimed = await claimEngineChatLine({
     sessionId,
     userId,

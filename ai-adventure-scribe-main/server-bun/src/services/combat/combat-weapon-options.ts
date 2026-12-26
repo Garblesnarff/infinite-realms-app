@@ -50,7 +50,12 @@ export function buildCombatWeaponOptions(
   targetIds: string[];
   equipFirst?: boolean;
 }> {
-  return weapons.flatMap((weapon) => {
+  // #2383: the first option is what a plain press on Attack uses. A weapon without ammunition can
+  // only be refused, so it comes last. The sort is stable: the others keep their order.
+  const usableFirst = [...weapons].sort(
+    (a, b) => Number(Boolean(a.missingAmmunition)) - Number(Boolean(b.missingAmmunition)),
+  );
+  return usableFirst.flatMap((weapon) => {
     const resolutions = targetsByWeapon(weapon);
     const legalTargets = resolutions.filter((target) => target.legal);
     const meleeTargetsNeedingMovement = resolutions.filter(

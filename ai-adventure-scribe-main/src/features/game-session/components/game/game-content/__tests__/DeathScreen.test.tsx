@@ -112,6 +112,15 @@ describe('FallenEndState (#2456, #2517)', () => {
     });
   });
 
+  it('opens the full story at its start, not at the place of the end page (#2383)', () => {
+    renderEndState({ characterName: 'The Scholar', storyContent: <p>The log</p> });
+    const scrollBox = (screenId: string): HTMLElement =>
+      screen.getByTestId(screenId).querySelector<HTMLElement>('.overflow-y-auto')!;
+    scrollBox('death-screen').scrollTop = 500;
+    fireEvent.click(screen.getByTestId('death-screen-read-story'));
+    expect(scrollBox('death-screen-story').scrollTop).toBe(0);
+  });
+
   it('offers clear choices: choose a new hero, explore campaigns, read the story', () => {
     renderEndState({
       characterName: 'The Scholar',

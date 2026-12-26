@@ -195,8 +195,14 @@ const SpellSelectionTabs: React.FC<SpellSelectionTabsProps> = ({
           ) : (
             <div className="text-center py-8 text-muted-foreground">
               <Wand2 className="w-12 h-12 mx-auto mb-3 text-muted-foreground/50" />
-              <p>Your class doesn't learn 1st level spells at character creation.</p>
-              <p className="text-sm">You may gain spellcasting abilities at higher levels.</p>
+              {spellcastingInfo?.spellsPrepared ? (
+                <p>Your class prepares its 1st level spells. You choose them in the next step.</p>
+              ) : (
+                <>
+                  <p>Your class doesn't learn 1st level spells at character creation.</p>
+                  <p className="text-sm">You may gain spellcasting abilities at higher levels.</p>
+                </>
+              )}
             </div>
           );
         })()}

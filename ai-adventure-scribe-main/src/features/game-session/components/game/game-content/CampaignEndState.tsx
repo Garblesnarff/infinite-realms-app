@@ -258,6 +258,9 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
   if (page) {
     return (
       <main
+        // The keys make this page and the end page two scroll boxes. With one, the story opened
+        // at the place to which the end page was scrolled (#2383).
+        key={view}
         data-testid={`${prefix}-screen-story`}
         className="ir-end-screen flex h-full min-h-0 w-full flex-col overflow-x-hidden bg-infinite-dark text-foreground"
       >
@@ -292,6 +295,7 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
 
   return (
     <main
+      key="end"
       data-testid={isFallen ? 'death-screen' : 'completion-screen'}
       className={`ir-end-screen relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-infinite-dark text-foreground${props.fadeIn ? ' ir-end-fade-in' : ''}`}
     >

@@ -1193,7 +1193,10 @@ describe('GameMainContent dying outside a fight (#1811)', () => {
       character_stats: { current_hit_points: 0, vital_state: 'dying' },
     };
     render(<GameMainContent {...baseProps} isCombatDetected={false} />);
-    expect(screen.getByTestId('dying-status')).toHaveTextContent('You are dying');
+    // #2383: what to do, and what 10 or more means.
+    expect(screen.getByTestId('dying-status')).toHaveTextContent(
+      'You are dying. Send any message to roll a death save. 10 or more is a success. Three successes save you, three failures kill you.',
+    );
   });
 
   it('rolls one death save for two quick presses of Send', async () => {

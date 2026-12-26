@@ -394,7 +394,7 @@ const EquipmentSelection: React.FC = () => {
             Roll for starting gold instead of taking the equipment package.
           </p>
           <p className="text-xs text-muted-foreground">
-            You can use the gold to buy equipment during character creation.
+            The gold goes to your hero. There is no shop in these steps.
           </p>
         </Card>
       </div>

@@ -199,6 +199,21 @@ describe('engine result cards in the chat (#2417)', () => {
     expect(hp.textContent).toContain('−3');
   });
 
+  it('names no old HP at a fall to 0, because the damage can be more than he had (#2383)', () => {
+    // He had 2 hit points and takes 5: "HP 5 → 0" would be false.
+    const [part] = formatCombatEngineParts(
+      attackAction(REEVES, SCHOLAR),
+      { ...ENEMY_HITS_PLAYER, targetNewHp: 0 },
+      FIGHT_ROSTER,
+      ON_YOU,
+    );
+    render(<EngineResultCardView card={part.card} showTargetNumbers />);
+    const hp = screen.getByTestId('engine-card-hp');
+    expect(hp).toHaveTextContent('The Scholar · HP 0 of 7');
+    expect(hp).not.toHaveTextContent('→');
+    expect(hp).toHaveTextContent('−3');
+  });
+
   it('keeps the engine HP wording when temporary HP absorbs a hit', () => {
     const [part] = formatCombatEngineParts(
       attackAction(REEVES, SCHOLAR),

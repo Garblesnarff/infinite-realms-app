@@ -90,6 +90,7 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
       character,
       rollCalculation,
       resolvedFormula,
+      totalRange,
       effectiveManualMode,
       handleAutoRoll,
       handleDiceRollComplete,
@@ -389,6 +390,7 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
               manualMode={manualMode}
               manualResult={manualResult}
               resolvedFormula={resolvedFormula}
+              totalRange={totalRange}
               onManualResultChange={setManualResult}
               onSubmit={handleManualSubmitClick}
               onBackToRoll={handleBackToRollClick}

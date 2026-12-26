@@ -958,7 +958,8 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                                 data-testid="dying-status"
                                 className="px-3 py-1 text-sm font-semibold text-red-400"
                               >
-                                You are dying
+                                You are dying. Send any message to roll a death save. 10 or more is
+                                a success. Three successes save you, three failures kill you.
                               </div>
                             )}
                             {savedReplyReading && (
@@ -994,7 +995,7 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                               retryInFlight={retryInFlight}
                               placeholder={
                                 isDyingOutsideFight
-                                  ? 'You are dying'
+                                  ? 'Send any message to roll a death save'
                                   : !isCombatDetected
                                     ? 'Speak to the table… “I feint high and cut at its legs”'
                                     : combatChatPlaceholder
