@@ -2,6 +2,8 @@ import { Send, Paperclip, Smile, Dice6, Loader2, Feather } from 'lucide-react';
 import React, { useState, useRef, useEffect, useId } from 'react';
 
 import { useClearComposerDraft, useComposerDraft } from './composer-draft';
+import { PlayerInDangerCard } from './PlayerInDangerCard';
+import { isAboutThePlayersOwnLife } from '../../../../../shared/player-in-danger';
 import { PLAYER_INPUT_MAX_CHARS } from '../../../../../shared/player-input-cap';
 import { ATTACK_WAIT_RESOLVING } from '../game/message/turn-wait-copy';
 
@@ -88,6 +90,11 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
   }, [sendError, retryInFlight]);
   const visibleSendError = sendError ?? (retryInFlight ? retryErrorRef.current : undefined);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // #66: a message that is probably about the player's own life waits here for his answer.
+  const [askedBefore, setAskedBefore] = useState<'send' | 'retry' | null>(null);
+  const meantHeroRef = useRef(new Set<string>());
+  const mustAsk = (text: string): boolean =>
+    !meantHeroRef.current.has(text) && isAboutThePlayersOwnLife(text);
   const draft = useComposerDraft();
   const clearDraft = useClearComposerDraft();
   const baseId = useId();
@@ -116,7 +123,12 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
       });
     // A send request is used one time: a remount must not send a draft that waited in the box.
     if (draft.send) clearDraft?.();
-    if (draft.send && !isDisabled && draft.text.length <= PLAYER_INPUT_MAX_CHARS) {
+    if (
+      draft.send &&
+      !isDisabled &&
+      draft.text.length <= PLAYER_INPUT_MAX_CHARS &&
+      !mustAsk(draft.text)
+    ) {
       if (travelInFlightRef.current) return;
       travelInFlightRef.current = true;
       savePendingInput(draft.text, { userId, sessionId });
@@ -194,6 +206,10 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
     if (!input.trim() || isDisabled || isOverCap) return;
 
     const submittedInput = input.trim();
+    if (mustAsk(submittedInput)) {
+      setAskedBefore('send');
+      return;
+    }
     // Keep the exact text in this tab until the request completes. If the
     // refresh terminal state unmounts the game, the composer can restore it
     // after the player signs in again.
@@ -215,6 +231,10 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
 
   const handleRetry = async (): Promise<void> => {
     if (!onRetry || isRetrying || retryInFlight || isOverCap) return;
+    if (mustAsk(input.trim())) {
+      setAskedBefore('retry');
+      return;
+    }
 
     setIsRetrying(true);
     try {
@@ -228,6 +248,13 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
     } finally {
       setIsRetrying(false);
     }
+  };
+
+  const handleMeantHero = (): void => {
+    if (!askedBefore) return;
+    meantHeroRef.current.add(input.trim());
+    setAskedBefore(null);
+    void (askedBefore === 'retry' ? handleRetry() : handleSubmit());
   };
 
   /**
@@ -299,6 +326,12 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
 
   return (
     <TooltipProvider>
+      <PlayerInDangerCard
+        open={askedBefore !== null}
+        onMeantHero={handleMeantHero}
+        onGoBack={() => setAskedBefore(null)}
+        onClosed={() => textareaRef.current?.focus()}
+      />
       <div className="ir-ts-composer-wrap px-4 pb-4">
         <div className="chat-composer transition-all duration-300 focus-within:ring-2 focus-within:ring-infinite-purple/30 focus-within:ring-offset-2 focus-within:ring-offset-background rounded-2xl bg-card/90 border border-border/60 hover:border-border hover:shadow-lg">
           {/* First in the box: under it, a small phone cut it off with its Retry (#2160). */}
