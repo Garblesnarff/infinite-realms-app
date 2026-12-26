@@ -340,12 +340,15 @@ describe('useVoiceProcessing', () => {
       await result.current.speakAISegments([{ type: 'dm', text: 'test' }] as any);
     });
 
-    expect(mockToast).toHaveBeenCalledWith(
-      expect.objectContaining({
-        title: 'Voice Error',
-        description: 'No valid voice segments created',
-      }),
+    // #1941: the line under the message says it, in words for the player.
+    const updates = mockSetState.mock.calls.map(([update]) =>
+      typeof update === 'function' ? update({ segments: [] }) : update,
     );
+    expect(updates.at(-1)).toMatchObject({
+      isProcessing: false,
+      error: 'There is nothing to read aloud in this message.',
+    });
+    expect(mockToast).not.toHaveBeenCalled();
   });
 
   it('should resume playback from current position', async () => {

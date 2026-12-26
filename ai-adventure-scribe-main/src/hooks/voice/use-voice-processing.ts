@@ -187,6 +187,12 @@ function prepareSegment(
   );
 }
 
+const withError = (state: ProgressiveVoiceState, error: string): ProgressiveVoiceState => ({
+  ...state,
+  error,
+  errorCount: (state.errorCount ?? 0) + 1,
+});
+
 /** The server says who speaks each line. No answer in time ends the Listen (#1941). */
 function castInTime<T>(cast: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
@@ -498,9 +504,9 @@ export const useVoiceProcessing = ({
       ) {
         let error = 'Voice unavailable for this message';
         if (timedOutGenerations === segments.length) error = VOICE_PREPARE_TIMEOUT_MESSAGE;
-        setStateForRun((prev) => ({ ...prev, error }));
+        setStateForRun((prev) => withError(prev, error));
       } else if (!signal?.aborted && failedGenerations > 0 && consentBlocked === 0) {
-        setStateForRun((prev) => ({ ...prev, error: PART_NOT_READ_MESSAGE }));
+        setStateForRun((prev) => withError(prev, PART_NOT_READ_MESSAGE));
       }
 
       setStateForRun((prev) => ({
@@ -590,9 +596,8 @@ export const useVoiceProcessing = ({
             castSegments.length < validatedSegments.length ||
             castSegments.some(({ npc_id }) => isNpcNarrationMuted(npc_id));
           setState((prev) => ({
-            ...prev,
+            ...withError(prev, muted ? VOICES_MUTED_MESSAGE : NOTHING_TO_READ_MESSAGE),
             isProcessing: false,
-            error: muted ? VOICES_MUTED_MESSAGE : NOTHING_TO_READ_MESSAGE,
           }));
           return;
         }
@@ -612,11 +617,7 @@ export const useVoiceProcessing = ({
         const errorMessage =
           error instanceof Error ? error.message : 'Failed to process voice segments';
 
-        setState((prev) => ({
-          ...prev,
-          error: errorMessage,
-          isProcessing: false,
-        }));
+        setState((prev) => ({ ...withError(prev, errorMessage), isProcessing: false }));
 
         // A failed cast has no server-side player/mute filtering. Keep Retry on the
         // line instead of speaking unchecked dialogue or toasting the raw API error.
@@ -642,7 +643,7 @@ export const useVoiceProcessing = ({
       // A run already in progress is aborted by speakAISegments, so a stale isProcessing value
       // must not drop a click on another message.
       if (!text?.trim()) {
-        setState((prev) => ({ ...prev, error: NOTHING_TO_READ_MESSAGE }));
+        setState((prev) => withError(prev, NOTHING_TO_READ_MESSAGE));
         return;
       }
 

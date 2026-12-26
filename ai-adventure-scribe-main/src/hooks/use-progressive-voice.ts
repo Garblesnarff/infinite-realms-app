@@ -33,6 +33,8 @@ export interface ProgressiveVoiceState {
   volume: number;
   isMuted: boolean;
   error?: string;
+  /** Goes up with each error, so the same words twice are two errors. */
+  errorCount?: number;
   playedPremiumFallback?: boolean;
 }
 
@@ -203,6 +205,7 @@ export const useProgressiveVoice = ({ sessionId }: { sessionId?: string } = {}) 
       volume: state.volume,
       isMuted: state.isMuted,
       error: state.error,
+      errorCount: state.errorCount,
       playedPremiumFallback: state.playedPremiumFallback,
 
       // Actions
@@ -233,6 +236,7 @@ export const useProgressiveVoice = ({ sessionId }: { sessionId?: string } = {}) 
       state.volume,
       state.isMuted,
       state.error,
+      state.errorCount,
       state.playedPremiumFallback,
       speakAISegments,
       speakPlainText,

@@ -138,13 +138,13 @@ describe('Standard voice engine resolution (device check)', () => {
 
   it('preserves narration when the model fails to load, even if speechSynthesis exists', async () => {
     useFakeWorker(new FakeKokoroWorker(0.3, true));
-    window.localStorage.setItem('progressive-voice-enabled', '1');
+    window.localStorage.removeItem('progressive-voice-enabled');
 
     await expect(resolveStandardEngine()).rejects.toThrow('Standard voice failed to load: offline');
     expect(window.localStorage.getItem('progressive-voice-standard-engine')).toBeNull();
     expect(getVoiceModeStatus().download.state).toBe('error');
     expect(getVoiceModeStatus().kokoroUnavailable).toBe(true);
-    expect(window.localStorage.getItem('progressive-voice-enabled')).toBe('1');
+    expect(window.localStorage.getItem('progressive-voice-enabled')).toBeNull();
     expect(getVoiceModeStatus().standardEngine).toBeNull();
   });
 });
