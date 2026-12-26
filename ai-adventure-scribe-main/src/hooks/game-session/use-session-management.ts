@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 
 import {
   type ExtendedGameSession,
@@ -13,7 +13,17 @@ import logger from '@/lib/logger';
 import { isHeroFallenError, isLegendRequiredError } from '@/services/legend-gate';
 import { userDataApi } from '@/services/user-data-api';
 
+/**
+ * #2344: a save that the server could take later: too many requests, a server fault, or no answer.
+ * Any other refusal is about the content, so the same content is not added to the next save.
+ */
+const canSaveLater = (error: unknown): boolean => {
+  const status = (error as { status?: unknown } | null)?.status;
+  return typeof status !== 'number' || status === 429 || status >= 500;
+};
+
 interface UseSessionManagementProps {
+  /** Must run an updater function at once: a save reads the session in it (#2344). */
   setSessionData: React.Dispatch<React.SetStateAction<ExtendedGameSession | null>>;
   setSessionState: React.Dispatch<React.SetStateAction<SessionState>>;
   /** #451: current session state, read by the loading/error guards. */
@@ -158,6 +168,12 @@ export const useSessionManagement = ({
     [setSessionData, setSessionState, mountedRef, toastRef],
   );
 
+  // #2344: the saves go to the server one at a time, in the order of the calls.
+  const lastSaveRef = useRef<Promise<void>>(Promise.resolve());
+  const openSavesRef = useRef(0);
+  /** The fields that refused saves changed. The next save of the same session carries them. */
+  const unsavedRef = useRef({ sessionId: '', fields: new Set<string>() });
+
   /**
    * Updates game session state in both local state and Supabase.
    */
@@ -172,6 +188,7 @@ export const useSessionManagement = ({
 
       let resolvedState: Partial<ExtendedGameSession> | null = null;
       let sessId: string | null = null;
+      let changedFields: string[] = [];
       let invalidReason: 'invalid' | 'empty' | null = null;
       let removedImmutableKeys: string[] = [];
 
@@ -199,6 +216,13 @@ export const useSessionManagement = ({
         }
 
         resolvedState = sanitized;
+        changedFields = Object.keys(sanitized).filter(
+          (key) =>
+            !Object.is(
+              (sanitized as Record<string, unknown>)[key],
+              (prev as unknown as Record<string, unknown>)[key],
+            ),
+        );
         return { ...prev, ...sanitized };
       });
 
@@ -264,33 +288,67 @@ export const useSessionManagement = ({
         return;
       }
 
-      let data: ExtendedGameSession | null = null;
-      let saveError: unknown;
-      try {
-        data = (await userDataApi.updateSession(
-          sessId,
-          resolvedState as Record<string, unknown>,
-        )) as ExtendedGameSession;
-      } catch (error) {
-        saveError = error;
-      }
+      const savedId: string = sessId;
+      const body = resolvedState as Record<string, unknown>;
+      const send = async (): Promise<void> => {
+        if (unsavedRef.current.sessionId !== savedId) {
+          unsavedRef.current = { sessionId: savedId, fields: new Set() };
+        }
+        const unsaved = unsavedRef.current.fields;
+        const carried: Record<string, unknown> = {};
+        if (unsaved.size > 0) {
+          setSessionData((prev) => {
+            if (prev?.id === savedId) {
+              for (const key of unsaved) {
+                carried[key] = (prev as unknown as Record<string, unknown>)[key];
+              }
+            }
+            return prev;
+          });
+        }
 
-      if (!mountedRef.current) {
-        logger.warn('⚠️ [updateGameSessionState] Component unmounted during update');
-        return;
-      }
+        let data: ExtendedGameSession | null = null;
+        let saveError: unknown;
+        try {
+          data = (await userDataApi.updateSession(savedId, {
+            ...carried,
+            ...body,
+          })) as ExtendedGameSession;
+          unsaved.clear();
+        } catch (error) {
+          saveError = error;
+          if (canSaveLater(error)) changedFields.forEach((key) => unsaved.add(key));
+          // One field that is never taken would stop every save that carries it.
+          else unsaved.clear();
+        }
+        openSavesRef.current -= 1;
 
-      if (saveError) {
-        logger.error('[updateGameSessionState] Error updating game session state:', saveError);
-        toastRef.current({
-          title: 'Error',
-          description: 'Failed to save game state. Changes may be lost.',
-          variant: 'destructive',
-        });
-      } else if (data) {
-        setSessionData(data as ExtendedGameSession);
-        logger.info('✅ [updateGameSessionState] Session updated successfully:', sessId);
-      }
+        if (!mountedRef.current) {
+          logger.warn('⚠️ [updateGameSessionState] Component unmounted during update');
+          return;
+        }
+
+        if (saveError) {
+          logger.error('[updateGameSessionState] Error updating game session state:', saveError);
+          toastRef.current({
+            title: 'Error',
+            description: 'Failed to save game state. Changes may be lost.',
+            variant: 'destructive',
+          });
+        } else if (data) {
+          // A later save still waits: this answer does not have its change, so it is not shown.
+          if (openSavesRef.current === 0) {
+            const saved = data;
+            setSessionData((prev) => (prev && prev.id !== savedId ? prev : saved));
+          }
+          logger.info('✅ [updateGameSessionState] Session updated successfully:', savedId);
+        }
+      };
+
+      // A save that waits is sent also when the page is left in the meantime.
+      openSavesRef.current += 1;
+      lastSaveRef.current = lastSaveRef.current.then(send);
+      await lastSaveRef.current;
     },
     [setSessionData, setSessionState, sessionStateRef, mountedRef, toastRef],
   );

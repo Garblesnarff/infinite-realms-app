@@ -30,7 +30,7 @@
 // ============================
 // SDK/library imports
 // ============================
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { type SetStateAction, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 
 // ============================
 // External integrations
@@ -96,7 +96,14 @@ export const useGameSession = (
   continueNew?: boolean,
   reinitKey?: string,
 ) => {
-  const [sessionData, setSessionData] = useState<ExtendedGameSession | null>(null);
+  const [sessionData, renderSessionData] = useState<ExtendedGameSession | null>(null);
+  // #2344: React runs a state updater at once only when nothing is queued. A save reads the session
+  // in its updater, so every write goes through this copy, where the updater always runs at once.
+  const sessionDataRef = useRef<ExtendedGameSession | null>(null);
+  const setSessionData = useCallback((next: SetStateAction<ExtendedGameSession | null>): void => {
+    sessionDataRef.current = typeof next === 'function' ? next(sessionDataRef.current) : next;
+    renderSessionData(sessionDataRef.current);
+  }, []);
   const [sessionState, setSessionState] = useState<SessionState>('idle');
   const { toast } = useToast();
 
@@ -127,23 +134,26 @@ export const useGameSession = (
    *
    * @param {ExtendedGameSession | null} data - The session data to set
    */
-  const safeSetSessionData = useCallback((data: ExtendedGameSession | null) => {
-    // Guard: Allow null to clear session
-    if (data === null) {
-      setSessionData(null);
-      return;
-    }
+  const safeSetSessionData = useCallback(
+    (data: ExtendedGameSession | null) => {
+      // Guard: Allow null to clear session
+      if (data === null) {
+        setSessionData(null);
+        return;
+      }
 
-    // Guard: Validate session data before setting
-    if (!isValidSession(data)) {
-      logger.warn('⚠️ [safeSetSessionData] Attempted to set invalid session data', {
-        providedData: data,
-      });
-      return;
-    }
+      // Guard: Validate session data before setting
+      if (!isValidSession(data)) {
+        logger.warn('⚠️ [safeSetSessionData] Attempted to set invalid session data', {
+          providedData: data,
+        });
+        return;
+      }
 
-    setSessionData(data);
-  }, []);
+      setSessionData(data);
+    },
+    [setSessionData],
+  );
 
   /**
    * Helper to check if session is ready for operations.
