@@ -77,6 +77,7 @@ const WizardContent: React.FC = () => {
   // #2373: the step where Continue found a gap, and how often it was pressed there.
   const [gap, setGap] = React.useState<{ label: string; press: number } | null>(null);
   const shownFor = React.useRef(0);
+  const goingToGap = React.useRef(false);
 
   const [pointsDialogOpen, setPointsDialogOpen] = React.useState(false);
   const pointsLeft = pointsLeftToSpend(state.character);
@@ -243,8 +244,12 @@ const WizardContent: React.FC = () => {
     return () => document.removeEventListener('click', handleLinkClick, true);
   }, [isSaving, isWizardPath, state.character]);
 
-  // Scroll to top whenever the step changes
+  // Scroll to top whenever the step changes, but not away from a gap that the player was sent to
   React.useEffect(() => {
+    if (goingToGap.current) {
+      goingToGap.current = false;
+      return;
+    }
     scrollToTop();
   }, [currentStep, scrollToTop]);
 
@@ -362,6 +367,8 @@ const WizardContent: React.FC = () => {
               description: validation.message,
               variant: 'destructive',
             });
+            setGap((last) => ({ label, press: (last?.press ?? 0) + 1 }));
+            goingToGap.current = true;
             goToStep(step);
             return;
           }

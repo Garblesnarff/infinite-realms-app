@@ -39,7 +39,7 @@ export default function CharacterEnhancements({ isOptional = true }: CharacterEn
     const characterRace = state.character?.race?.name || 'Human';
 
     const quirks = [
-      `As a ${characterRace} ${characterClass}, always adjusts their ${characterClass.toLowerCase()} gear when nervous`,
+      `As ${/^[aeiou]/i.test(characterRace) ? 'an' : 'a'} ${characterRace} ${characterClass}, always adjusts their ${characterClass.toLowerCase()} gear when nervous`,
       `Has developed a habit of speaking to their ${characterClass.toLowerCase()} tools as if they were alive`,
       `Collects small tokens from every place they've adventured as a ${characterRace}`,
       `Always performs a small ritual before using their ${characterClass.toLowerCase()} abilities`,

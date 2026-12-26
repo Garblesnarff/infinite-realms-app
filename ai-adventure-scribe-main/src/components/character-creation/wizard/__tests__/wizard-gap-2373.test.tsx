@@ -173,10 +173,25 @@ describe('Continue on a step with a gap (#2373)', { timeout: 15_000 }, () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('sent back from the last step: the page goes to the gap, not to the top', async () => {
+    const top = vi.spyOn(net.scroll, 'scrollToTop');
+    await at('Finalization', { class: heroClass('cleric') });
+    top.mockClear();
+    await act(
+      async () => void fireEvent.click(screen.getByRole('button', { name: 'Complete Character' })),
+    );
+    const line = await screen.findByText(/3 more cantrips/);
+    expect(into).toHaveBeenCalledWith(line.closest('[role=alert]'));
+    expect(top).not.toHaveBeenCalled();
+    top.mockRestore();
+  });
+
   it('a race with subraces that was left open says which card to press', async () => {
     await at('Race', { race: race('elf') });
     await pressContinue();
-    expect(screen.getByRole('alert')).toHaveTextContent('Press Elf to see the subraces.');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Please select a subrace for your character. Press Elf to see the subraces.',
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Select Elf race' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Please select a subrace');
     expect(screen.getByRole('alert')).not.toHaveTextContent('Press Elf');

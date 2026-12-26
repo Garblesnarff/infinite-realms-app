@@ -2063,7 +2063,8 @@ describeWithDb('sheet starting package for a hero with no equipment rows (#1402)
     expect(rows.map((row) => row.itemName).sort()).toEqual(
       sheetStartingPackagePut.equipment.map((row) => row.item_name).sort(),
     );
-    expect(rows.find((row) => row.itemName === 'Dagger')?.equipped).toBe(true);
+    expect(rows.find((row) => row.itemName === 'Shortsword')?.equipped).toBe(true);
+    expect(rows.find((row) => row.itemName === 'Dart')?.quantity).toBe(10);
 
     const [charRow] = await db.select().from(characters).where(eq(characters.id, id));
     expect(charRow?.goldPieces).toBe(sheetStartingPackagePut.gold_pieces);

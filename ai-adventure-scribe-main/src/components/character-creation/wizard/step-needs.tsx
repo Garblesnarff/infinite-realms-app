@@ -37,11 +37,11 @@ export const StepNeeds: React.FC<{ at: string; hint?: string }> = ({ at, hint })
     <p
       ref={line}
       role="alert"
-      className="flex items-start gap-2 rounded-lg border border-amber-500/60 bg-amber-500/10 px-3 py-2.5 text-left text-base font-semibold text-foreground"
+      className="my-2 flex items-start gap-2 rounded-lg border border-amber-500/60 bg-amber-500/10 px-3 py-2.5 text-left text-base font-semibold text-foreground"
     >
       <AlertCircle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-amber-500" />
       <span>
-        {needs.message}
+        {needs.message.replace(/\.?$/, '.')}
         {hint ? ` ${hint}` : ''}
       </span>
     </p>

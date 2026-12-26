@@ -308,21 +308,22 @@ const EquipmentSelection: React.FC = () => {
         </fieldset>
       )}
       {wearsHeavy && (
-        <fieldset className="space-y-2 border rounded-lg p-4">
+        <fieldset className="min-w-0 space-y-2 border rounded-lg p-4">
           <legend>Cleric armor</legend>
           <label className="block">
-            Your domain lets you wear heavy armor
+            Your domain lets you wear heavy armor. The number is your armor class without the
+            shield.
             <select
               aria-label="Cleric armor"
-              className="mt-1 block"
+              className="mt-1 block min-h-11 w-full min-w-0 rounded-md border border-input bg-background px-3 text-foreground"
               value={clericArmor.id}
               onChange={(event) =>
                 handleEquipmentSelect(clericPackage(event.target.value), 0, false)
               }
             >
-              <option value="chain-mail">Chain mail: armor class 16</option>
-              <option value="scale-mail">Scale mail: armor class 14, plus Dexterity up to 2</option>
-              <option value="leather-armor">Leather armor: armor class 11, plus Dexterity</option>
+              <option value="chain-mail">Chain mail: 16</option>
+              <option value="scale-mail">Scale mail: 14 + Dex (max 2)</option>
+              <option value="leather-armor">Leather armor: 11 + Dex</option>
             </select>
           </label>
           {slowedByChainMail && (
