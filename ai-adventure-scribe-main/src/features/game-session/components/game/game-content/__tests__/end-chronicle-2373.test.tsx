@@ -122,6 +122,11 @@ describe('the chronicle on the end screen (#2373)', () => {
     expect(screen.queryByText('The road was long.')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: button }));
     expect(state.mutate).toHaveBeenCalledWith({ sessionId: 'session-1' });
+    // It can still be read, under its own name.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Read the earlier chapter: An Old Chapter' }),
+    );
+    expect(screen.getByText('The road was long.')).toBeInTheDocument();
   });
 
   it('is on the screen of a fallen hero too', () => {

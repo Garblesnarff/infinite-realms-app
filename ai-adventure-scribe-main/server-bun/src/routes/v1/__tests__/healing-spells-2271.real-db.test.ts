@@ -708,6 +708,7 @@ describeWithDb('healing spells in a fight (#2271)', () => {
         label: 'Cast Cure Wounds',
         spellId: 'cure-wounds',
         slotLevel: 1,
+        slotsLeft: 2,
         targetIds: [bramId, addaId],
       },
       {
@@ -715,6 +716,7 @@ describeWithDb('healing spells in a fight (#2271)', () => {
         label: 'Cast Healing Word',
         spellId: 'healing-word',
         slotLevel: 1,
+        slotsLeft: 2,
         targetIds: [bramId, addaId],
       },
       {
@@ -722,6 +724,7 @@ describeWithDb('healing spells in a fight (#2271)', () => {
         label: 'Cast Mass Healing Word: Bram Stone, Adda',
         spellId: 'mass-healing-word',
         slotLevel: 3,
+        slotsLeft: 2,
         groupTargetIds: [bramId, addaId],
       },
       // Bless keeps its old row.

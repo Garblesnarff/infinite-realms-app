@@ -26,14 +26,14 @@ import { planHasPaidFeatures } from '../../../../shared/plan-features.js';
 import { logger } from '../../lib/logger.js';
 import { resolveUserPlanStrict } from '../../lib/user-plan.js';
 import { chronicleGenerator } from '../../services/chronicle-generator.js';
-import { chosenChronicle, chroniclesOfEnd } from '../../services/session/chronicle-rows.js';
+import {
+  chosenChronicle,
+  chroniclesOfEnd,
+  sessionChronicleId,
+} from '../../services/session/chronicle-rows.js';
 import { getOwnedCampaignSessionNumbers } from '../../services/session/owned-campaign-session-numbers.js';
 import { storyEnd, type StoryEndFacts } from '../../services/session/story-end.js';
-import {
-  claimAgain,
-  sessionChronicleId,
-  writeFullChronicle,
-} from '../../services/session-chronicle.js';
+import { claimAgain, writeFullChronicle } from '../../services/session-chronicle.js';
 import { protectedProcedure, publicProcedure, router } from '../trpc.js';
 
 import type { Context } from '../context.js';
@@ -167,9 +167,10 @@ export const chroniclesRouter = router({
       const end = endFacts
         ? await storyEnd(ctx.db, { sessionId: input.sessionId, ...endFacts })
         : null;
-      const ofEnd = chosenChronicle(chroniclesOfEnd(rows, end));
+      const ownId = sessionChronicleId(input.sessionId, ctx.user.userId, end);
+      const ofEnd = chosenChronicle(chroniclesOfEnd(rows, end, ownId));
       // A chapter from before the end can still be read; the end screens then offer a new one.
-      const older = end ? chosenChronicle(chroniclesOfEnd(rows, null)) : null;
+      const older = end ? chosenChronicle(chroniclesOfEnd(rows, null, ownId)) : null;
       const row = ofEnd && (ofEnd.status !== 'failed' || !older) ? ofEnd : (older ?? ofEnd);
       if (!row) return null;
       const olderThanEnd: 'none' | 'failed' | null =
@@ -216,7 +217,8 @@ export const chroniclesRouter = router({
         );
 
       const end = await storyEnd(ctx.db, { ...session, sessionId });
-      const existingRow = chosenChronicle(chroniclesOfEnd(existing, end));
+      const ownId = sessionChronicleId(sessionId, ctx.user.userId, end);
+      const existingRow = chosenChronicle(chroniclesOfEnd(existing, end, ownId));
 
       if (existingRow?.status === 'ready') {
         if (existingRow.chapterTitle != null) {
@@ -253,11 +255,10 @@ export const chroniclesRouter = router({
         }
       } else {
         // The id is the claim: a second tab, or the ending itself, finds the row (#2373).
-        const newId = sessionChronicleId(sessionId, ctx.user.userId, end);
         const [inserted] = await ctx.db
           .insert(sessionChronicles)
           .values({
-            id: newId,
+            id: ownId,
             sessionId,
             userId: ctx.user.userId,
             status: 'generating',
@@ -265,7 +266,7 @@ export const chroniclesRouter = router({
           .onConflictDoNothing()
           .returning({ id: sessionChronicles.id });
         if (!inserted) {
-          return { chronicleId: newId, generating: true };
+          return { chronicleId: ownId, generating: true };
         }
         chronicleId = inserted.id;
       }

@@ -16,6 +16,31 @@ const endStatus = (
       : null
     : (chronicle?.status ?? null);
 
+/** The chapter from before the end, while the end has no chronicle of its own (#2373). */
+const EarlierChapter: React.FC<{ title: string | null; text: string }> = ({ title, text }) => {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <section className="border-t border-white/10 pt-3">
+      <Button
+        type="button"
+        variant="outline"
+        aria-expanded={open}
+        className="h-auto min-h-11 max-w-full whitespace-normal break-words text-left"
+        onClick={() => setOpen(!open)}
+      >
+        {open
+          ? 'Close the earlier chapter'
+          : `Read the earlier chapter${title ? `: ${title}` : ''}`}
+      </Button>
+      {open && (
+        <p className="ir-narr mt-3 whitespace-pre-wrap text-base leading-relaxed text-white/90">
+          {text}
+        </p>
+      )}
+    </section>
+  );
+};
+
 /**
  * The chronicle of a finished story. Reads the session's chronicle and writes one on request;
  * the write is the same `chronicles.generate` the chronicle dialog uses.
@@ -33,6 +58,10 @@ export const StoryChronicle: React.FC<{ sessionId: string }> = ({ sessionId }) =
     generate.mutate({ sessionId });
   };
   const status = endStatus(chronicle);
+  const earlier =
+    chronicle?.olderThanEnd && chronicle.status === 'ready' && chronicle.chronicleText ? (
+      <EarlierChapter title={chronicle.chapterTitle} text={chronicle.chronicleText} />
+    ) : null;
   if (isLoading) {
     return <p className="py-5 text-sm text-muted-foreground">Loading the chronicle…</p>;
   }
@@ -46,12 +75,17 @@ export const StoryChronicle: React.FC<{ sessionId: string }> = ({ sessionId }) =
   }
   if (generate.isError || status === 'failed') {
     return (
-      <div role="alert" className="space-y-2 py-5">
-        <p className="text-base font-semibold text-white/90">The chronicle could not be written.</p>
-        <p className="text-sm text-white/65">Your story is safe. Try again in a moment.</p>
-        <Button type="button" variant="outline" className="min-h-11" onClick={write}>
-          Try again
-        </Button>
+      <div className="space-y-4 py-5">
+        <div role="alert" className="space-y-2">
+          <p className="text-base font-semibold text-white/90">
+            The chronicle could not be written.
+          </p>
+          <p className="text-sm text-white/65">Your story is safe. Try again in a moment.</p>
+          <Button type="button" variant="outline" className="min-h-11" onClick={write}>
+            Try again
+          </Button>
+        </div>
+        {earlier}
       </div>
     );
   }
@@ -90,6 +124,7 @@ export const StoryChronicle: React.FC<{ sessionId: string }> = ({ sessionId }) =
       <Button type="button" className="ir-gold-button min-h-11" onClick={write}>
         Write the chronicle
       </Button>
+      {earlier}
     </div>
   );
 };
