@@ -229,11 +229,18 @@ export async function listEquippedWeaponProfiles(participant: any): Promise<Weap
         quantity: Number(item.quantity ?? 1),
       })),
     ];
-    return noteOtherWeapons(
+    const profiles = noteOtherWeapons(
       candidates
         .filter(isEquippedWeaponCandidate)
         .map((candidate) => candidateToProfile(candidate, character ?? undefined)),
     );
+    if (!profiles.some((profile) => ammunitionForWeapon(profile.name))) return profiles;
+    // #2383: ammunition is carried, not equipped, so the carried list says which weapon has none.
+    const carried = await listCarriedWeaponProfiles(participant);
+    return profiles.map((profile) => {
+      const missingAmmunition = carried.find((row) => row.id === profile.id)?.missingAmmunition;
+      return missingAmmunition ? { ...profile, missingAmmunition } : profile;
+    });
   }
 
   // Scene-grounded attacks are resolved once at seating and stored on the participant. They
