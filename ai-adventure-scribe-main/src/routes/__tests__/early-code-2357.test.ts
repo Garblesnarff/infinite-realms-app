@@ -117,6 +117,22 @@ describe('code that comes early never reloads the page (#2357)', () => {
       expect(reload).not.toHaveBeenCalled();
     });
 
+    it('of another host is neither waited for nor asked for again', async () => {
+      const font = document.createElement('link');
+      font.rel = 'stylesheet';
+      font.href = 'https://fonts.example.test/css2';
+      document.head.appendChild(font);
+      let arrive: () => void = () => undefined;
+      const early = loadChunkQuietly(() => new Promise<void>((resolve) => (arrive = resolve)));
+      font.dispatchEvent(new Event('error'));
+
+      await expect(trackPageChunk(() => Promise.resolve('page'))).resolves.toBe('page');
+      expect(font.isConnected).toBe(true);
+      arrive();
+      await early;
+      font.remove();
+    });
+
     it('reloads the page once when it fails again for a page', async () => {
       await failEarly();
       void trackPageChunk(askOnce).catch(() => undefined);

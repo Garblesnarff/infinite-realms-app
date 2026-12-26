@@ -4,12 +4,15 @@
  * So the next load waits here for the running ones and asks for the failed ones again.
  */
 
+/** Our own built files. A font sheet of another host can be blocked, and is not ours to wait for. */
+const BUILT_STYLES = 'link[rel="stylesheet"][href*="/assets/"]';
+
 const lost = new Set<HTMLLinkElement>();
 let earlyLoads = 0;
 
 function onError(event: Event): void {
   const link = event.target;
-  if (link instanceof HTMLLinkElement && link.rel === 'stylesheet') lost.add(link);
+  if (link instanceof HTMLLinkElement && link.matches(BUILT_STYLES)) lost.add(link);
 }
 
 /** Notes the style files that fail while `load` runs. */
@@ -42,7 +45,7 @@ function askAgain(old: HTMLLinkElement): Promise<void> {
 /** The style files that an early load asked for and that are still on their way. */
 function onTheirWay(): HTMLLinkElement[] {
   if (earlyLoads === 0) return [];
-  const links = document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]');
+  const links = document.querySelectorAll<HTMLLinkElement>(BUILT_STYLES);
   return [...links].filter((link) => link.sheet === null && !lost.has(link));
 }
 
