@@ -13,7 +13,7 @@
  * player their turn.
  */
 
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 
 import { dialogueHistory, gameSessions } from '../../../../db/schema/index';
 import {
@@ -59,17 +59,24 @@ export async function latestRollOutcome(sessionId: string): Promise<RollOutcome 
     .limit(1);
   const log = (row?.state as { combatLog?: unknown } | null)?.combatLog;
   if (!Array.isArray(log)) return null;
-  // The latest DM message marks the start of the current exchange; a roll older than it
-  // belongs to a previous turn. Read its server-side created_at: the timestamp column
+  // The latest DM or player message marks the start of the current exchange; a roll older than it
+  // belongs to a previous turn. The player's counts too (#2356): the log keeps the roll of a turn
+  // that got no reply, and it says nothing about what the player tries next. A roll is logged after
+  // its own player row. Read its server-side created_at: the timestamp column
   // is client-supplied display data, and a skewed client clock must not exile this
   // turn's roll (#266 follow-up; AGENTS.md §4).
-  const [latestDm] = await db
+  const [latestMessage] = await db
     .select({ createdAt: dialogueHistory.createdAt })
     .from(dialogueHistory)
-    .where(and(eq(dialogueHistory.sessionId, sessionId), eq(dialogueHistory.speakerType, 'dm')))
+    .where(
+      and(
+        eq(dialogueHistory.sessionId, sessionId),
+        inArray(dialogueHistory.speakerType, ['dm', 'player']),
+      ),
+    )
     .orderBy(desc(dialogueHistory.createdAt))
     .limit(1);
-  const exchangeStart = latestDm?.createdAt?.getTime() ?? 0;
+  const exchangeStart = latestMessage?.createdAt?.getTime() ?? 0;
   for (let index = log.length - 1; index >= 0; index -= 1) {
     const entry = (log[index] as { entry?: unknown } | null)?.entry;
     if (!entry || typeof entry !== 'object') continue;
@@ -88,7 +95,9 @@ export async function latestRollOutcome(sessionId: string): Promise<RollOutcome 
       if (typeof payload.raw === 'string') continue;
       return null;
     }
-    const timestamp = (log[index] as { timestamp?: unknown })?.timestamp;
+    // #2356: the server's own time when it has one (`session-roll-log.ts`), not the player's clock.
+    const logged = log[index] as { timestamp?: unknown; receivedAt?: unknown };
+    const timestamp = logged.receivedAt ?? logged.timestamp;
     // A missing or malformed timestamp cannot be placed in this turn: fail closed.
     if (typeof timestamp !== 'string') return null;
     const rollTime = new Date(timestamp).getTime();

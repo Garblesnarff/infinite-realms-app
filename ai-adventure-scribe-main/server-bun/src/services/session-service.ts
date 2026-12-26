@@ -20,6 +20,7 @@ import { RestService } from './rest-service.js';
 import { getOwnedCampaignSessionNumbers } from './session/owned-campaign-session-numbers.js';
 import { getOwnershipCondition } from './session/session-authorization.js';
 import { SessionMessageService, type MessagePage } from './session/session-message-service.js';
+import { rollLogPreservingState, withoutRollLog } from './session/session-roll-log.js';
 import { endOldAdventureState, starterLinkOfCampaign } from './session/session-start.js';
 import { storyMapRollPlacePreservingState } from './story-map/story-map-roll-place.js';
 import { db } from '../../../db/client';
@@ -720,14 +721,17 @@ export class SessionService {
           : {}),
         ...(updates.sessionState !== undefined
           ? {
-              sessionState: storyMapRollPlacePreservingState(
-                pendingEndingXpPreservingState(
-                  trackerPreservingState(
-                    ammunitionPreservingSessionState(
-                      enginePreservingSessionState(
-                        combatTurnFlagsPreservingState(
-                          attackBudgetPreservingState(
-                            actionSurgePreservingState(updates.sessionState),
+              sessionState: rollLogPreservingState(
+                updates.sessionState,
+                storyMapRollPlacePreservingState(
+                  pendingEndingXpPreservingState(
+                    trackerPreservingState(
+                      ammunitionPreservingSessionState(
+                        enginePreservingSessionState(
+                          combatTurnFlagsPreservingState(
+                            attackBudgetPreservingState(
+                              actionSurgePreservingState(withoutRollLog(updates.sessionState)),
+                            ),
                           ),
                         ),
                       ),
