@@ -124,6 +124,24 @@ describe('POST /v1/combat/sessions/:sessionId/declared-attack', () => {
     });
   });
 
+  // #2383: one word shared with a name ("glass") opened a fight with another person.
+  it.each([
+    ['I attack the Glass Prowler with my longbow!', 'Glass Prowler'],
+    ['I attack the prowler', 'Glass Prowler'],
+    ['I attack the glass window', null],
+    ['I attack the glass spider', null],
+  ])('%s -> %s', async (playerInput, actorName) => {
+    roster = [
+      { name: 'The Glass Prophet', source: 'campaign' },
+      { name: 'Glass Prowler', source: 'campaign' },
+    ];
+    const response = await post({ ...declaredAttackCheckBody, playerInput });
+    const { pending } = (await response.json()) as {
+      pending: { declaredAttack: { actorName: string } } | null;
+    };
+    expect(pending?.declaredAttack.actorName ?? null).toBe(actorName);
+  });
+
   // #39: the popup must not open for an idiom; the DM is called as for any other line.
   it.each([
     'i shoot the professor a dirty look',

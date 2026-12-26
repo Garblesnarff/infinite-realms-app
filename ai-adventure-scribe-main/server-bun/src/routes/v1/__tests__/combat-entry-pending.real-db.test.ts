@@ -1018,7 +1018,9 @@ describeWithDb('pending combat entry seats, dedupes, and is polled (#913)', () =
 
   test.each([
     ['Dutch Pellam', 'Dutch Pellam'],
-    ['Head Chef Balthazar', null],
+    // #2383: only the DM knows these two. The line still says how to start the fight.
+    ['Head Chef Balthazar', 'Head Chef Balthazar'],
+    ['Goblin', 'the Goblin'],
     // The DM's own words around a roster name must not reach the engine line.
     ['Gilded Dutch Pellam', 'Dutch Pellam'],
   ])('#1595 says a declined fight with %s was not offered again', async (name, target) => {

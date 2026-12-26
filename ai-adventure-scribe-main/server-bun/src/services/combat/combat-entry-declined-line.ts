@@ -1,10 +1,30 @@
-import { detectDeclaredAttack } from './combat-intent-gate.js';
-import { loadCombatIntentRoster } from './combat-intent-roster.js';
+import { loadCombatIntentRoster, type RosterActor } from './combat-intent-roster.js';
+import { detectNamedAttack } from './declared-attack-target.js';
 import {
   COMBAT_ENTRY_DECLINED_CONTEXT,
   combatEntryDeclinedLine,
 } from '../../../../shared/combat-entry-declined-line.js';
+import { nameTakesNoArticle } from '../../../../shared/creature-name-kind.js';
 import { logger } from '../../lib/logger.js';
+
+/** A name that the DM wrote is printed only when it looks like a name. */
+const PLAIN_NAME = /^[\p{L}\d][\p{L}\d' -]{0,59}$/u;
+
+/**
+ * The words that start the declined fight: "the Goblin", "Dutch Pellam". The adventure's own name
+ * comes first; the DM's name is used for a creature that only the DM knows (#2383). Null when the
+ * detector would not take the sentence.
+ */
+export function declinedTarget(name: string, actors: readonly RosterActor[]): string | null {
+  const known = actors.filter((actor) => !actor.declined);
+  const target = [known, actors.filter((actor) => PLAIN_NAME.test(actor.name))]
+    .map((list) => detectNamedAttack(`I attack ${name}.`, list)?.actorName)
+    .find((rosterName) => rosterName !== undefined);
+  const actor = actors.find((candidate) => candidate.name === target);
+  if (!target || !actor) return null;
+  const isPerson = !actor.kind && nameTakesNoArticle(target, actor.monsterId);
+  return isPerson || /^the\s/i.test(target) ? target : `the ${target}`;
+}
 
 /**
  * #2179: one line for one "no". The decline route posts it at the "no"; a later suppressed reply
@@ -29,11 +49,9 @@ export async function postDeclinedCombatLine({
     // A "no" from before the ids has had its lines already.
     if (!declineId) return false;
     const { actors } = await loadCombatIntentRoster(sessionId, userId);
-    // The combatant name is the DM's string. An engine line prints the roster's own name only, and
-    // only when the detector accepts the sentence, because that sentence must start the fight.
     const target = combatantNames
-      .map((name) => detectDeclaredAttack(`I attack ${name}.`, actors)?.actorName)
-      .find((rosterName) => rosterName !== undefined);
+      .map((name) => declinedTarget(name, actors))
+      .find((words) => words !== null);
     const { postEngineChatLine } = await import('../engine-chat-line.js');
     await postEngineChatLine({
       sessionId,

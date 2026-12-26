@@ -3,6 +3,8 @@ import { describe, expect, it, mock } from 'bun:test';
 const campaignChunks = { table: 'campaign_chunks' };
 const dialogueHistory = { table: 'dialogue_history' };
 const npcs = { table: 'npcs' };
+let bestiary: unknown[] = [];
+let declinedKeys: string[] = [];
 let campaignNpcs = [{ name: 'Campaign NPC', id: 'npc-1' }];
 
 mock.module('../../../../../db/client.js', () => ({
@@ -27,6 +29,7 @@ const rowsOf = (table: unknown): unknown[] =>
             entityName: 'Asset NPC',
             metadata: { slug: 'asset-npc', monster_id: 'srd:bandit' },
           },
+          ...bestiary,
         ];
 mock.module('../../../../../db/schema/index.js', () => ({
   campaignChunks,
@@ -67,6 +70,10 @@ mock.module('../tactical-map-store.js', () => ({
   }),
 }));
 
+mock.module('../pending-combat-entry.js', () => ({
+  readDeclinedCombatEntryActorKeys: async () => declinedKeys,
+}));
+
 let ledgerFacts: unknown[] = [
   { subjectName: 'professor emil darkwater', value: { state: 'watching' } },
 ];
@@ -89,6 +96,32 @@ describe('loadCombatIntentActorRoster', () => {
         source: 'campaign',
       },
     ]);
+  });
+
+  it("lists the adventure's monsters, and the creatures of declined fights (#2383)", async () => {
+    bestiary = [
+      { entityName: 'Glass Prowler', metadata: {}, type: 'monster' },
+      // Also in the cast: a person.
+      { entityName: 'Asset NPC', metadata: {}, type: 'monster' },
+    ];
+    declinedKeys = ['glass prowler', 'goblin|hostile creature'];
+    try {
+      const roster = await loadCombatIntentActorRoster('session-1', 'user-1');
+      expect(roster.slice(3)).toEqual([
+        {
+          name: 'Asset NPC',
+          actorSlug: 'asset-npc',
+          monsterId: 'srd:bandit',
+          source: 'campaign',
+        },
+        // The player has met it: the DM offered that fight.
+        { name: 'Glass Prowler', source: 'ledger', kind: true },
+        { name: 'Goblin', source: 'ledger', declined: true },
+      ]);
+    } finally {
+      bestiary = [];
+      declinedKeys = [];
+    }
   });
 
   it('returns an empty roster, not an error, when the session cannot be loaded (fail closed)', async () => {
