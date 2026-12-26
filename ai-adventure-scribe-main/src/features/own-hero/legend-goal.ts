@@ -27,6 +27,6 @@ export function readLegendGoal(): { path: string; label: string } | null {
   if (!path) return null;
   if (path.startsWith('/explore/')) return { path, label: 'Play with your own hero' };
   if (path.startsWith('/app/characters/create')) return { path, label: 'Make your hero' };
-  if (path.startsWith('/app/game/')) return { path, label: 'Go back to the adventure' };
+  if (/^\/app\/game\//.test(path)) return { path, label: 'Go back to the adventure' };
   return { path, label: 'Go back to where you were' };
 }
