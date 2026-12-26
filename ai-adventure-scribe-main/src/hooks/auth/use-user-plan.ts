@@ -23,6 +23,20 @@ interface UseUserPlanProps {
 const PLAN_RETRY_BASE_MS = 1000;
 const PLAN_RETRY_MAX_MS = 30_000;
 
+/**
+ * The last plan that a tab of this browser read, as `<user id>:<plan>`. The tab where he paid writes
+ * it, and the other open tabs hear of it by the `storage` event (#2393).
+ */
+export const PLAN_SEEN_KEY = 'ir-plan-seen';
+
+function tellOtherTabs(seen: string): void {
+  try {
+    if (localStorage.getItem(PLAN_SEEN_KEY) !== seen) localStorage.setItem(PLAN_SEEN_KEY, seen);
+  } catch {
+    // Storage unavailable: the other tabs read their plan when they load.
+  }
+}
+
 const retryDelayMs = (attempt: number): number =>
   Math.min(PLAN_RETRY_BASE_MS * 2 ** attempt, PLAN_RETRY_MAX_MS);
 
@@ -103,7 +117,9 @@ export function useUserPlan({ user, loading }: UseUserPlanProps): {
       clearPendingRetry();
       retryAttemptRef.current = 0;
       setUserPlanError(false);
-      setUserPlan((data.plan as UserPlan) || 'free');
+      const plan = (data.plan as UserPlan) || 'free';
+      setUserPlan(plan);
+      tellOtherTabs(`${requestedFor}:${plan}`);
     } catch (error) {
       if (userIdRef.current !== requestedFor) return;
       // #351: never downgrade the label on a client error. Keep the last
@@ -137,6 +153,17 @@ export function useUserPlan({ user, loading }: UseUserPlanProps): {
     if (!user) return;
     fetchUserPlan();
   }, [user, loading, fetchUserPlan]);
+
+  // Another tab read another plan for this player, so this tab asks the server once (#2393).
+  useEffect(() => {
+    if (!userId || userPlan === null) return;
+    const onSeen = (event: StorageEvent): void => {
+      if (event.key !== PLAN_SEEN_KEY || !event.newValue?.startsWith(`${userId}:`)) return;
+      if (event.newValue !== `${userId}:${userPlan}`) void fetchUserPlan();
+    };
+    window.addEventListener('storage', onSeen);
+    return () => window.removeEventListener('storage', onSeen);
+  }, [userId, userPlan, fetchUserPlan]);
 
   const refreshUserPlan = useCallback(async () => {
     clearPendingRetry();

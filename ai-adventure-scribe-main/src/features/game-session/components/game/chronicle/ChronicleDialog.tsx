@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 
 import { shareChronicle } from './chronicleShareApi';
 import { planHasPaidFeatures } from '../../../../../../shared/plan-features';
@@ -11,6 +11,8 @@ import { chronicleRefetchInterval } from '@/components/chronicles/ChronicleViewe
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useAuth } from '@/contexts/AuthContext';
 import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
+import { CHRONICLE_PARAM } from '@/features/own-hero/legend-goal';
+import { LegendPlanLink } from '@/features/own-hero/LegendPlanLink';
 import { trpc } from '@/infrastructure/api';
 
 interface ChronicleDialogProps {
@@ -37,7 +39,8 @@ const ChronicleDialog: React.FC<ChronicleDialogProps> = ({
   isFallen,
 }) => {
   const { userPlan } = useAuth();
-  const navigate = useNavigate();
+  const { pathname, search } = useLocation();
+  const { id: campaignId } = useParams();
   const [shareStatus, setShareStatus] = useState('');
   const [sharing, setSharing] = useState(false);
   const [upgrading, setUpgrading] = useState(false);
@@ -264,13 +267,15 @@ const ChronicleDialog: React.FC<ChronicleDialogProps> = ({
                 lets you share it.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => navigate('/account')}
-              className="ir-chronicle-upgrade-button inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-60"
-            >
-              Upgrade to Legend
-            </button>
+            <LegendPlanLink
+              // After the payment, the Sessions tab opens this chronicle again (#2393).
+              goal={
+                campaignId && sessionId
+                  ? `/app/campaigns/${campaignId}/sessions?${CHRONICLE_PARAM}=${sessionId}`
+                  : `${pathname}${search}`
+              }
+              className="ir-chronicle-upgrade-button inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-5 text-sm font-semibold text-primary-foreground"
+            />
           </div>
         </div>
       );

@@ -1,7 +1,7 @@
 import { Zap } from 'lucide-react';
 import React, { useId } from 'react';
 
-import { voiceCharsToMinutes } from '../../../shared/voice-request';
+import { voiceCharsToMinutes, voiceMinutesLeft } from '../../../shared/voice-request';
 
 import type { QuotaEntry, QuotaStatus } from '@/hooks/use-account-billing';
 
@@ -77,13 +77,7 @@ export const AccountUsageCard: React.FC<AccountUsageCardProps> = ({ quota }) => 
               entry={{
                 used: voiceCharsToMinutes(quota.quotas.voice.used),
                 limit: voiceCharsToMinutes(quota.quotas.voice.limit),
-                // Minutes are floored from chars independently, so remaining
-                // from chars can read 0 while ~a minute is left (53,101 used
-                // -> 59 used, 0 remaining from 899 chars). Derive it so
-                // used + remaining = limit; the server still enforces in chars.
-                remaining:
-                  voiceCharsToMinutes(quota.quotas.voice.limit) -
-                  voiceCharsToMinutes(quota.quotas.voice.used),
+                remaining: voiceMinutesLeft(quota.quotas.voice),
               }}
               unit="minutes"
             />

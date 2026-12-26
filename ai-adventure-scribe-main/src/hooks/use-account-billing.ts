@@ -48,8 +48,13 @@ export interface QuotaStatus {
   };
 }
 
+const LEGEND_PRICE = '$15';
+
+/** The one place of the price in the client. It is the price of `priceId` in Stripe. */
 export const ACCOUNT_UPGRADE_PRICE = {
-  label: '$15/month',
+  label: `${LEGEND_PRICE}/month`,
+  /** For a sentence. */
+  words: `${LEGEND_PRICE} a month`,
   priceId: 'price_1SjvhgAKOXZDug1mTxPZdKnK',
 } as const;
 
@@ -132,6 +137,10 @@ export function useAccountBilling(
 
   const legendReturnDone = returnedFromStripe && planHasPaidFeatures(userPlan);
 
+  // A renewed sign-in gives a new refresh function. It must not read the billing again.
+  const refreshPlan = useRef(refreshUserPlan);
+  refreshPlan.current = refreshUserPlan;
+
   const lastQuota = useRef<{ body: ReturnType<typeof readQuota>; billingReads: number } | null>(
     null,
   );
@@ -168,6 +177,9 @@ export function useAccountBilling(
           const data = await subRes.json();
           setSubscription(data);
         }
+
+        // This page asks for the numbers when it opens; the plan in them can be a new one (#2393).
+        if (data && userPlan && (data.plan ?? 'free') !== userPlan) refreshPlan.current();
 
         if (data) {
           // The quota endpoint returns { plan, limits: { daily: {...}, monthly: { voice } }, usage,

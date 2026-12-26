@@ -1,9 +1,17 @@
 import { ChevronRight, ScrollText } from 'lucide-react';
 import React from 'react';
+import { useLocation } from 'react-router-dom';
+
+import { END_LEGEND_BUTTON } from './TakeHeroOffer';
+import { planHasPaidFeatures } from '../../../../../../shared/plan-features';
 
 import { chronicleRefetchInterval } from '@/components/chronicles/ChronicleViewer';
 import { Button } from '@/components/ui/button';
+import { useOptionalAuth } from '@/contexts/AuthContext';
 import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
+import { END_CHRONICLE_HASH } from '@/features/own-hero/legend-goal';
+import { LegendPlanLink } from '@/features/own-hero/LegendPlanLink';
+import { isFreePlan } from '@/features/session-start/use-free-hero-adventures';
 import { trpc } from '@/infrastructure/api';
 
 /** How far the chronicle of the end is. A chapter from before the end does not count (#2373). */
@@ -38,6 +46,41 @@ const EarlierChapter: React.FC<{ title: string | null; text: string }> = ({ titl
         </p>
       )}
     </section>
+  );
+};
+
+/**
+ * Under the short chronicle, which was written while the player was on Free (#2393). A Legend writes
+ * the full one, as in the Sessions tab: one press is one call. A Free player reads that there is one.
+ */
+const AfterShortChronicle: React.FC<{ onWrite: () => void }> = ({ onWrite }) => {
+  const plan = useOptionalAuth()?.userPlan;
+  const { pathname, search } = useLocation();
+  if (planHasPaidFeatures(plan)) {
+    return (
+      <div className="border-t border-white/10 pt-4">
+        <p className="ir-end-body mb-3 text-[15px] leading-relaxed text-white/75">
+          This is the short chronicle. The full one tells the whole tale, with a picture. It takes a
+          minute or two.
+        </p>
+        <Button type="button" className="ir-gold-button min-h-11" onClick={onWrite}>
+          Write the full chronicle
+        </Button>
+      </div>
+    );
+  }
+  if (!isFreePlan(plan)) return null;
+  return (
+    <div className="border-t border-white/10 pt-4">
+      <p className="ir-end-body text-[15px] leading-relaxed text-white/75">
+        This is the short chronicle. Legend writes the whole tale, with a picture and a link that
+        you can share.
+      </p>
+      <LegendPlanLink
+        goal={`${pathname}${search}${END_CHRONICLE_HASH}`}
+        className={`${END_LEGEND_BUTTON} mt-3 md:w-auto md:px-6`}
+      />
+    </div>
   );
 };
 
@@ -86,6 +129,12 @@ export const StoryChronicle: React.FC<{ sessionId: string }> = ({ sessionId }) =
           </Button>
         </div>
         {earlier}
+        {/* The short one stays when the full one could not be written (#2393). */}
+        {!chronicle?.olderThanEnd && chronicle?.chronicleText && (
+          <p className="ir-narr whitespace-pre-wrap text-base leading-relaxed text-white/90">
+            {chronicle.chronicleText}
+          </p>
+        )}
       </div>
     );
   }
@@ -112,6 +161,7 @@ export const StoryChronicle: React.FC<{ sessionId: string }> = ({ sessionId }) =
             {chronicle.chronicleText}
           </p>
         )}
+        {!chronicle?.chapterTitle && <AfterShortChronicle onWrite={write} />}
       </article>
     );
   }
@@ -138,6 +188,7 @@ export const ChronicleWay: React.FC<{ sessionId: string; onOpen: () => void }> =
     { sessionId },
     { refetchInterval: chronicleRefetchInterval },
   );
+  const paid = planHasPaidFeatures(useOptionalAuth()?.userPlan);
   if (isLoading) return null;
   const status = endStatus(chronicle);
   if (status === 'generating') {
@@ -162,7 +213,11 @@ export const ChronicleWay: React.FC<{ sessionId: string; onOpen: () => void }> =
   }
   const [label, detail] =
     status === 'ready'
-      ? ['Read the chronicle', chronicle?.chapterTitle]
+      ? [
+          'Read the chronicle',
+          chronicle?.chapterTitle ??
+            (paid ? 'This is the short one. You can write the full one there.' : null),
+        ]
       : status === 'failed'
         ? ['The chronicle could not be written', 'Open it to try again.']
         : ['Write the chronicle', 'It turns your story into a short tale.'];

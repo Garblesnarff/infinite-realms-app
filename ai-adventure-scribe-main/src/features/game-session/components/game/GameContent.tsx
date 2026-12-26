@@ -421,6 +421,7 @@ const GameContent: React.FC = () => {
             ]
               .filter(Boolean)
               .join(' · ')}
+            level={characterState.character?.level ?? null}
             experience={characterState.character?.experience ?? null}
             summary={completion.summary}
             chooseHeroHref={buildChooseHeroHref({

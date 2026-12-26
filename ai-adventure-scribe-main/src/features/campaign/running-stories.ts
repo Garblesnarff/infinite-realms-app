@@ -99,6 +99,34 @@ export async function loadLastStory(reader: StoryReader): Promise<SessionListApi
   return null;
 }
 
+/**
+ * The hero of the one-shot that was finished last, when he lives (#2393). Null when there is none.
+ * A finished story has no next turn, so its hero needs another adventure.
+ */
+export async function loadFinishedHero(
+  reader: StoryReader,
+): Promise<{ id: string; name: string } | null> {
+  const [lengths, ended] = await Promise.all([
+    campaignLengths(reader),
+    userDataApi.listSessions({ status: 'completed', limit: 100 }),
+  ]);
+  const finished = (ended as SessionListApiRow[])
+    .filter(isOfAHero)
+    .filter((row) =>
+      isFinishedOneShotSession({
+        ...row,
+        campaignLength: lengths.get(row.campaign_id ?? '') as string | null | undefined,
+      }),
+    )
+    .sort((a, b) => (lastSessionActivity(b) ?? 0) - (lastSessionActivity(a) ?? 0));
+  for (let from = 0; from < finished.length; from += READS_AT_ONCE) {
+    const [last] = await goOn(finished.slice(from, from + READS_AT_ONCE));
+    const name = last && storyHeroName(last);
+    if (last?.character_id && name) return { id: last.character_id, name };
+  }
+  return null;
+}
+
 /** The stories in one campaign that go on, one for each hero, the last played first (#2344). */
 export async function loadStories(
   reader: StoryReader,
@@ -136,6 +164,21 @@ export function useLastStory(): UseQueryResult<SessionListApiRow | null> {
     queryFn: ({ client }) => loadLastStory({ client, userId: user?.id }),
     enabled: Boolean(user?.id),
     staleTime: 0, // The player comes back to this page from the game.
+    refetchOnMount: 'always',
+    retry: false,
+  });
+}
+
+/** Asked for only when no story goes on. */
+export function useFinishedHero(
+  enabled: boolean,
+): UseQueryResult<{ id: string; name: string } | null> {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ['finished-hero', user?.id],
+    queryFn: ({ client }) => loadFinishedHero({ client, userId: user?.id }),
+    enabled: enabled && Boolean(user?.id),
+    staleTime: 0,
     refetchOnMount: 'always',
     retry: false,
   });

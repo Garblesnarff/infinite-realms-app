@@ -1,5 +1,6 @@
 import { Settings } from 'lucide-react';
 import React from 'react';
+import { Link } from 'react-router-dom';
 
 import { AccountInfoCard } from './account/AccountInfoCard';
 import { AccountPlanCard } from './account/AccountPlanCard';
@@ -13,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Z_INDEX } from '@/constants/z-index';
 import { useAuth } from '@/contexts/AuthContext';
+import { readLegendGoal, readWayBack } from '@/features/own-hero/legend-goal';
 import { ACCOUNT_UPGRADE_PRICE, useAccountBilling } from '@/hooks/use-account-billing';
 
 /**
@@ -39,6 +41,8 @@ const AccountPage: React.FC = () => {
   const isPro = planHasPaidFeatures(userPlan);
   const isTester = userPlan === 'tester';
   const planUnknown = userPlan === null;
+  const [wish] = React.useState(() => readLegendGoal()?.wish ?? null);
+  const [back] = React.useState(readWayBack);
 
   return (
     <div className="min-h-screen bg-[image:var(--gradient-cosmic)]">
@@ -90,6 +94,17 @@ const AccountPage: React.FC = () => {
             loading={loading}
             waitingForLegend={legendReturnWaiting}
             wayOn={legendReturnDone ? <LegendWayOn /> : null}
+            wish={wish}
+            wayBack={
+              <Button
+                asChild
+                variant="outline"
+                className="h-auto min-h-12 whitespace-normal px-6 py-3 text-base"
+              >
+                <Link to={back.path}>{back.label}</Link>
+              </Button>
+            }
+            quota={quota}
             upgradePriceLabel={ACCOUNT_UPGRADE_PRICE.label}
             onUpgrade={handleUpgrade}
             onManageSubscription={handleManageSubscription}

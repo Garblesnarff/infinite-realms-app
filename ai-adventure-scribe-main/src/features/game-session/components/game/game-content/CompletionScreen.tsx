@@ -36,6 +36,7 @@ interface CampaignCompleteEndStateProps {
   /** Trusted character presentation data from the owning game route. */
   portraitUrl?: string | null;
   identity?: string | null;
+  level?: number | null;
   experience?: number | null;
   /** Campaign display name. */
   campaignName?: string | null;
@@ -58,6 +59,7 @@ export const CampaignCompleteEndState: React.FC<CampaignCompleteEndStateProps> =
   characterName,
   portraitUrl,
   identity,
+  level,
   experience,
   campaignName,
   summary,
@@ -95,6 +97,7 @@ export const CampaignCompleteEndState: React.FC<CampaignCompleteEndStateProps> =
       characterName={characterName}
       portraitUrl={portraitUrl}
       identity={identity}
+      level={level}
       experience={displayExperience}
       gains={gains}
       campaignName={campaignName}

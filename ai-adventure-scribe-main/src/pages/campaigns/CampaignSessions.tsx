@@ -14,6 +14,7 @@ import type { SessionListItem } from './SessionCard';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import ChronicleDialog from '@/features/game-session/components/game/chronicle/ChronicleDialog';
+import { CHRONICLE_PARAM } from '@/features/own-hero/legend-goal';
 import { useToast } from '@/hooks/use-toast';
 import { trpc } from '@/infrastructure/api';
 import logger from '@/lib/logger';
@@ -30,7 +31,10 @@ const CampaignSessions: React.FC = () => {
   const { userPlan, user } = useAuth();
   const [continuingId, setContinuingId] = React.useState<string | null>(null);
   const [resumingId, setResumingId] = React.useState<string | null>(null);
-  const [chronicleSessionId, setChronicleSessionId] = React.useState<string | null>(null);
+  const [chronicleSessionId, setChronicleSessionId] = React.useState<string | null>(
+    // The way back from the plan page opens the chronicle that he was reading (#2393).
+    () => new URLSearchParams(location.search).get(CHRONICLE_PARAM),
+  );
 
   const generateChronicle = trpc.chronicles.generate.useMutation();
 

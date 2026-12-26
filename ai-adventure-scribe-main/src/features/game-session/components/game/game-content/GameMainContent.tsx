@@ -224,6 +224,7 @@ function CampaignCompleteEndStateWithCharacter({
       identity={identityLine(characterState.character)}
       campaignName={campaignState.campaign?.name ?? null}
       summary={summary}
+      level={characterState.character?.level ?? null}
       experience={sheetIsCurrent ? (characterState.character?.experience ?? null) : undefined}
       chooseHeroHref={buildChooseHeroHref({
         starterSlug,
