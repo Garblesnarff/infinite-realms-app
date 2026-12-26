@@ -11,6 +11,7 @@ import type { EngineResultCard } from '@/services/combat/engine-result-card';
 
 import { Button } from '@/components/ui/button';
 import { useOptionalAuth } from '@/contexts/AuthContext';
+import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 import { chooseAdventureHref } from '@/features/own-hero/own-hero-links';
 
 export type CampaignEndMode = 'fallen' | 'complete';
@@ -162,8 +163,9 @@ function Portrait({ name, portraitUrl }: { name: string; portraitUrl?: string | 
     );
   }
   return (
-    <img
-      src={portraitUrl}
+    <SmallPicture
+      source={portraitUrl}
+      pixels={[384, 384]}
       alt={name}
       onError={() => setHasError(true)}
       className="ir-end-portrait h-24 w-24 shrink-0 rounded-full border-2 border-infinite-gold/55 object-cover md:h-32 md:w-32 [body.ir-table-look_&]:h-32 [body.ir-table-look_&]:w-32 [body.ir-table-look_&]:border-transparent [body.ir-table-look_&]:grayscale-[.85] [body.ir-table-look_&]:brightness-90"

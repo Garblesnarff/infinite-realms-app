@@ -27,6 +27,7 @@ import { NpcVoiceCastList } from '@/components/game/voice/NpcVoiceCastList';
 import { Button } from '@/components/ui/button';
 import { useCombat } from '@/contexts/CombatContext';
 import { isEngineTaggedRoll } from '@/contexts/game/dice-queue-visibility';
+import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 import { RollTray } from '@/features/game-session/components/game/game-content/roll-tray-slot';
 import { SpellTargetSaveCard } from '@/features/game-session/components/game/SpellTargetSaveCard';
 import { useCombatEntryConfirmationHost } from '@/hooks/combat/use-combat-entry-confirmation-host';
@@ -400,8 +401,9 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
               ) : (
                 <div className="ir-ts-avatar flex-shrink-0 ml-3 mb-2">
                   {group.messages[0].characterAvatar ? (
-                    <img
-                      src={group.messages[0].characterAvatar}
+                    <SmallPicture
+                      source={group.messages[0].characterAvatar}
+                      pixels={[144, 144]}
                       alt="Character avatar"
                       className="w-10 h-10 rounded-full object-cover border-2 border-card"
                     />

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import React from 'react';
 import { Link, useParams } from 'react-router-dom';
 
+import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 import { fetchPublicChronicle } from '@/features/game-session/components/game/chronicle/chronicleShareApi';
 
 import '@/features/game-session/components/game/chronicle/chronicle.css';
@@ -159,8 +160,10 @@ const PublicChroniclePage: React.FC = () => {
           </h1>
           {chronicle.illustrationUrl ? (
             <figure className="ir-chronicle-article-figure m-0 mt-6 w-full overflow-hidden rounded-[14px]">
-              <img
-                src={chronicle.illustrationUrl}
+              <SmallPicture
+                source={chronicle.illustrationUrl}
+                pixels={[1200, 1200]}
+                resize="contain"
                 alt={`Illustration for ${chronicle.title}.`}
                 className="block h-auto w-full max-h-[230px] object-cover"
               />
@@ -181,7 +184,13 @@ const PublicChroniclePage: React.FC = () => {
         >
           {asideImage ? (
             <div className="ir-chronicle-aside-image relative h-48 overflow-hidden md:h-[200px]">
-              <img src={asideImage} alt="" className="block h-full w-full object-cover" />
+              <SmallPicture
+                source={asideImage}
+                pixels={[1200, 1200]}
+                resize="contain"
+                alt=""
+                className="block h-full w-full object-cover"
+              />
             </div>
           ) : null}
           <div className={`ir-chronicle-aside-body px-6 pb-6${asideImage ? '' : ' pt-6'}`}>

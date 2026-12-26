@@ -7,7 +7,7 @@ export const wizard: CharacterClass = {
   id: 'wizard',
   name: 'Wizard',
   description: 'A scholarly magic-user capable of manipulating the structures of reality.',
-  backgroundImage: '/images/classes/wizard-class-card-background.png',
+  backgroundImage: '/images/classes/wizard-class-card-background.webp',
   hitDie: 6,
   primaryAbility: 'intelligence' as keyof AbilityScores,
   savingThrowProficiencies: ['intelligence', 'wisdom'] as (keyof AbilityScores)[],

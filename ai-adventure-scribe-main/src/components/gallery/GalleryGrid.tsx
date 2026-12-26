@@ -8,6 +8,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { Z_INDEX } from '@/constants/z-index';
+import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 
 export interface GalleryItem {
   url: string;
@@ -69,8 +70,9 @@ const GalleryGrid: React.FC<GalleryGridProps> = ({ title, images, emptyMessage }
             }}
           >
             <div className="relative overflow-hidden rounded-xl bg-gradient-to-br from-slate-800 to-slate-900 aspect-[4/3]">
-              <img
-                src={img.url}
+              <SmallPicture
+                source={img.url}
+                pixels={[960, 720]}
                 alt={img.label || img.name || 'image'}
                 className="w-full h-full object-cover transition-all duration-500 group-hover:scale-110 group-hover:brightness-110"
               />

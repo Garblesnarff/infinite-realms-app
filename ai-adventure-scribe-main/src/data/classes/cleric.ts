@@ -7,7 +7,7 @@ export const cleric: CharacterClass = {
   id: 'cleric',
   name: 'Cleric',
   description: 'A priestly champion who wields divine magic in service of a higher power.',
-  backgroundImage: '/images/classes/cleric-class-card-background.png',
+  backgroundImage: '/images/classes/cleric-class-card-background.webp',
   hitDie: 8,
   primaryAbility: 'wisdom' as keyof AbilityScores,
   savingThrowProficiencies: ['wisdom', 'charisma'] as (keyof AbilityScores)[],

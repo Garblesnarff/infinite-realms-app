@@ -23,6 +23,7 @@ import {
 import { Card } from '@/components/ui/card';
 import { Z_INDEX } from '@/constants/z-index';
 import { useAuth } from '@/contexts/AuthContext';
+import { useSmallBackground } from '@/features/campaigns/table/SmallPicture';
 import { useCharacterImageHotLoading } from '@/hooks/use-image-hot-loading';
 import { useToast } from '@/hooks/use-toast';
 import logger from '@/lib/logger';
@@ -177,7 +178,7 @@ const CharacterCardComponent = ({
       }),
     [hotLoadedImage, hasImage, imageLoading, character.background_image],
   );
-  const resolvedBackgroundImage = artwork.url;
+  const resolvedBackgroundImage = useSmallBackground(artwork.url, [1080, 1080]);
 
   return (
     <Card

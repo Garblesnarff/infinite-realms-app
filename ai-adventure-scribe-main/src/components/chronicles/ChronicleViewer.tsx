@@ -6,6 +6,7 @@ import { planHasPaidFeatures } from '../../../shared/plan-features';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useAuth } from '@/contexts/AuthContext';
+import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 import { useToast } from '@/hooks/use-toast';
 import { trpc } from '@/infrastructure/api';
 
@@ -81,8 +82,10 @@ const ChronicleViewer: React.FC<ChronicleViewerProps> = ({ sessionId, open, onCl
         return (
           <div className="space-y-4">
             {chronicle.illustrationUrl && (
-              <img
-                src={chronicle.illustrationUrl}
+              <SmallPicture
+                source={chronicle.illustrationUrl}
+                pixels={[1200, 1200]}
+                resize="contain"
                 alt={chronicle.chapterTitle ?? 'Chronicle illustration'}
                 className="w-full rounded-lg object-cover"
                 style={{ maxHeight: '250px' }}

@@ -16,6 +16,7 @@ import {
 import { CampaignTitleOverlay } from '@/components/campaigns/CampaignTitleOverlay';
 import { Card } from '@/components/ui/card';
 import { Z_INDEX } from '@/constants/z-index';
+import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 import { useCampaignImageHotLoading } from '@/hooks/use-image-hot-loading';
 import { useToast } from '@/hooks/use-toast';
 import logger from '@/lib/logger';
@@ -180,8 +181,10 @@ const CampaignCardComponent = ({
         }}
         style={{ backgroundColor: '#6b7280' }}
       >
-        <img
-          src={displayedImage}
+        <SmallPicture
+          source={displayedImage}
+          pixels={[1080, 1080]}
+          resize="contain"
           alt=""
           aria-hidden="true"
           className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"

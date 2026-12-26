@@ -115,7 +115,7 @@ const LaunchPage: React.FC = () => {
           <section aria-labelledby="landing-hero" className="relative overflow-hidden">
             <div className="absolute inset-x-0 top-0 h-[980px] overflow-hidden" aria-hidden="true">
               <img
-                src="/hero-bg-v2.jpg"
+                src="/hero-bg-v3.webp"
                 alt=""
                 className="absolute inset-0 h-full w-full object-cover opacity-40 saturate-[.6]"
               />

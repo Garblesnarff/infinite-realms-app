@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 
+import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 import { cn } from '@/lib/utils';
 
 export interface StarterCharacterPortraitProps {
@@ -50,8 +51,9 @@ export const StarterCharacterPortrait: React.FC<StarterCharacterPortraitProps> =
   }
 
   return (
-    <img
-      src={portraitUrl}
+    <SmallPicture
+      source={portraitUrl}
+      pixels={[288, 288]}
       alt={name}
       className={cn('object-cover', className, imageClassName)}
       onError={() => setHasError(true)}

@@ -7,6 +7,7 @@ import type { Character, CharacterSheetUpdateFn } from '@/types/character';
 
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 
 interface CharacterOverviewProps {
   character: Character;
@@ -36,8 +37,9 @@ const CharacterOverview: React.FC<CharacterOverviewProps> = ({ character, onUpda
             <div className="text-center">
               {character.image_url ? (
                 <div className="w-48 h-48 mx-auto rounded-lg overflow-hidden border">
-                  <img
-                    src={character.image_url}
+                  <SmallPicture
+                    source={character.image_url}
+                    pixels={[576, 576]}
                     alt={`${character.name} portrait`}
                     className="w-full h-full object-cover"
                   />
@@ -129,8 +131,9 @@ const CharacterOverview: React.FC<CharacterOverviewProps> = ({ character, onUpda
           </CardHeader>
           <CardContent>
             <div className="w-full max-w-md mx-auto rounded-lg overflow-hidden border aspect-video">
-              <img
-                src={character.background_image}
+              <SmallPicture
+                source={character.background_image}
+                pixels={[1344, 756]}
                 alt={`${character.name} background`}
                 className="w-full h-full object-cover object-center"
               />

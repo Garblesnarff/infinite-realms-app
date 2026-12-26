@@ -1,5 +1,6 @@
 import React from 'react';
 
+import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 import { cn } from '@/lib/utils';
 
 interface SceneImageBandProps {
@@ -30,8 +31,10 @@ export const SceneImageBand: React.FC<SceneImageBandProps> = ({ url, caption, on
         aria-label={`Open ${caption} full size`}
         className="block"
       >
-        <img
-          src={url}
+        <SmallPicture
+          source={url}
+          pixels={[1200, 1200]}
+          resize="contain"
           alt={caption}
           loading="lazy"
           onLoad={() => setLoaded(true)}

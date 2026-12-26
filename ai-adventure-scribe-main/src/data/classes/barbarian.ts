@@ -7,7 +7,7 @@ export const barbarian: CharacterClass = {
   id: 'barbarian',
   name: 'Barbarian',
   description: 'A fierce warrior of primitive background who can enter a battle rage.',
-  backgroundImage: '/images/classes/barbarian-class-card-background.png',
+  backgroundImage: '/images/classes/barbarian-class-card-background.webp',
   hitDie: 12,
   primaryAbility: 'strength' as keyof AbilityScores,
   savingThrowProficiencies: ['strength', 'constitution'] as (keyof AbilityScores)[],

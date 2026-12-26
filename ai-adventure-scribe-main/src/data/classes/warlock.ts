@@ -7,7 +7,7 @@ export const warlock: CharacterClass = {
   id: 'warlock',
   name: 'Warlock',
   description: 'A wielder of magic derived from a bargain with an extraplanar entity.',
-  backgroundImage: '/images/classes/warlock-class-card-background.png',
+  backgroundImage: '/images/classes/warlock-class-card-background.webp',
   hitDie: 8,
   primaryAbility: 'charisma' as keyof AbilityScores,
   savingThrowProficiencies: ['wisdom', 'charisma'] as (keyof AbilityScores)[],
