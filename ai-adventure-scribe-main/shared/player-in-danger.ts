@@ -87,9 +87,17 @@ const ANYWHERE: readonly RegExp[] = [
   /\b(?:wish|wished) (?:that )?i (?:was|were|wasnt|werent|had been|was never|were never|had never been|never was|wasnt ever) (?:dead|born|alive)\b/,
   /\bi (?:just )?(?:want|wish|wanna)\b[^.]{0,60}\bnever wake up\b(?! from\b)/,
   /\b(?:id|i would|i|im|be|being) (?:be |am |is )?better off dead\b/,
-  /\b(?:everyone|everybody|world|family|kids|wife|husband|mom|mum|dad|parents|friends|people|they all) (?:would|will|is|are|might) (?:all )?(?:be )?better(?: off)? without me\b/,
+  /\b(?:they|theyd|everyone|everybody|world|family|kids|wife|husband|mom|mum|dad|parents|friends|people|they all)(?: would| will| is| are| might)? (?:all )?(?:be )?better(?: off)? without me\b/,
   /\b(?:no ?one|nobody) (?:would|will) (?:even )?(?:care|notice|miss me|be sad|cry) (?:if|when) i (?:die|died|was dead|were dead|was gone|were gone|am gone|killed)\b/,
   /\b(?:take|took|taking|swallow|swallowed|swallowing) (?:all|too many|a bunch of|a lot of|every|the whole bottle of) (?:of )?(?:my |the |these |those )?(?:pills|meds|tablets|sleeping pills)\b/,
+  /\b(?:have|got|holding) (?:the |my |some |these |a bottle of )?(?:sleeping )?pills (?:in|on|beside|next to|here|ready|with me)\b/,
+  /\b(?:want|wanna|wish) (?:some ?one|somebody|you) (?:to|would) (?:just )?(?:kill|shoot) me\b/,
+  /\b(?:want|wanna|going|gonna|ready|about|like)(?: to)? (?:jump|jumping) off (?:the|this|that) (?:bridge|building|roof|balcony)\b(?! (?:into|onto|on to|to|and (?:swim|dive|land|catch|grab)|after|before)\b)/,
+  /\b(?:on|at|by) (?:a|the|this|that) (?:edge of (?:a|the) )?(?:bridge|roof|ledge|balcony)\b.{0,40}\b(?:want|wanna|going|gonna|ready|about) (?:to )?jump\b(?! (?:to|over|across|onto|into|down)\b)/,
+  /\b(?:rope|noose|belt|cord)\b.{0,60}\b(?:round|around|over) my (?:own )?neck\b/,
+  /\bput my (?:own )?(?:head|neck) (?:in|into|through) (?:it|the (?:rope|noose|loop|belt))\b/,
+  // The whole sentence: "I leave the cave, I do not want to be here anymore" is the story.
+  /^(?:\w+ ){0,3}i (?:just |really |honestly )?(?:dont|do not) (?:really )?(?:want to|wanna) be here (?:any ?more|any longer)$/,
   /\bctb\b/,
 ];
 
