@@ -3,6 +3,7 @@ import React from 'react';
 
 import type { Spell } from '@/types/character';
 
+import { FightMark, FightMarkLine } from '@/components/spells/FightMark';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { TabsContent } from '@/components/ui/tabs';
@@ -44,13 +45,16 @@ export const RitualTab: React.FC<RitualTabProps> = ({
           </p>
         </div>
 
+        <FightMarkLine className="mb-3 text-sm" />
+
         <div className="space-y-3 max-h-96 overflow-y-auto">
           {availableRitualSpells.map((spell: Spell) => (
             <div key={spell.id} className="p-3 border rounded-lg">
               <div className="flex items-start justify-between">
                 <div className="flex-1">
-                  <div className="flex items-center gap-2 mb-1">
+                  <div className="flex flex-wrap items-center gap-2 mb-1">
                     <span className="font-medium">{spell.name}</span>
+                    <FightMark spell={spell} />
                     <Badge variant="outline" className="text-xs">
                       Level {spell.level}
                     </Badge>

@@ -66,8 +66,9 @@ describe('FeaturesTab racial traits (#389)', () => {
       }),
     );
 
-    // One feature card for Darkvision (title + description = 2 nodes), not two cards.
-    expect(screen.getAllByText('Darkvision')).toHaveLength(2);
+    // One feature card for Darkvision, not two: its name, and one sentence (#2373).
+    expect(screen.getAllByText('Darkvision')).toHaveLength(1);
+    expect(screen.getAllByText(/^Within 60 feet you see in dim light/)).toHaveLength(1);
   });
 
   it('renders with no subrace', () => {

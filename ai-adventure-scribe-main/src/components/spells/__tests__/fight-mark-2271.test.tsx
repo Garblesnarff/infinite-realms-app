@@ -14,9 +14,11 @@ import type {
   CharacterSheetVM,
   SpellVM,
 } from '@/features/game-session/components/game/overhaul/types';
+import type { Spell } from '@/types/character';
 
 import { PactMagicTab } from '@/components/character-creation/steps/advanced-spellcasting/PactMagicTab';
 import { PreparationTab } from '@/components/character-creation/steps/advanced-spellcasting/PreparationTab';
+import { RitualTab } from '@/components/character-creation/steps/advanced-spellcasting/RitualTab';
 import { SpellCard as AdvancedSpellCard } from '@/components/character-creation/steps/advanced-spellcasting/SpellCard';
 import { Tabs } from '@/components/ui/tabs';
 import SpellListItem from '@/features/character/components/sheet/tabs/components/SpellListItem';
@@ -31,7 +33,7 @@ vi.mock('@/contexts/CampaignContext', () => ({
 
 const MARK = 'Works in a fight';
 const LINE =
-  /^Spells with this mark can be cast in a fight today\. The others work in the story\.$/;
+  /^For now, only spells with this mark can be cast in a fight\. The others work in the story\.$/;
 const nothing = vi.fn();
 
 const gameSheet = (id: string): CharacterSheetVM => {
@@ -75,6 +77,12 @@ const gameSheet = (id: string): CharacterSheetVM => {
   };
 };
 
+const tab = (value: string, content: React.ReactElement): React.ReactElement => (
+  <Tabs value={value}>{content}</Tabs>
+);
+const rituals = (spells: Spell[]): React.ReactElement =>
+  tab('ritual', <RitualTab characterClassId="wizard" availableRitualSpells={spells} />);
+
 const places: Array<[string, (id: string) => React.ReactElement]> = [
   [
     'the first spell step of the wizard',
@@ -97,6 +105,7 @@ const places: Array<[string, (id: string) => React.ReactElement]> = [
     'the level-up picker and the class list',
     (id) => <SpellSummary name={getSpellById(id)!.name} />,
   ],
+  ['the ritual step of the wizard', (id) => rituals([getSpellById(id)!])],
   ['the character page', (id) => <SpellListItem spell={getSpellById(id)!} />],
   ['the character page, a cantrip', (id) => <SpellListItem spell={getSpellById(id)!} isCantrip />],
   ['the sheet in the game', (id) => <RightSheet c={gameSheet(id)} />],
@@ -119,9 +128,6 @@ describe('a spell that a fight can use has a mark (#2271)', () => {
 });
 
 const both = ['fireball', 'hold-person'].map((id) => getSpellById(id)!);
-const tab = (value: string, content: React.ReactElement): React.ReactElement => (
-  <Tabs value={value}>{content}</Tabs>
-);
 const preparation = (prepared: string[]): React.ReactElement =>
   tab(
     'preparation',
@@ -149,6 +155,7 @@ const lists: Array<[string, () => React.ReactElement]> = [
     ),
   ],
   ['the preparation step of the wizard', () => preparation([])],
+  ['the ritual step of the wizard', () => rituals(both)],
   [
     'the pact step of the wizard',
     () =>

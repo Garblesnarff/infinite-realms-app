@@ -16,7 +16,7 @@ import { NotFoundError } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 import { AIUsageService } from './ai-usage-service.js';
 import { LLMProviderService } from './llm-provider-service.js';
-import { chroniclesOfEnd } from './session/chronicle-rows.js';
+import { chroniclesOfEnd, sessionChronicleId } from './session/chronicle-rows.js';
 import { storyEnd, type StoryEnd } from './session/story-end.js';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
@@ -357,7 +357,7 @@ class ChronicleGenerator {
       .select()
       .from(sessionChronicles)
       .where(and(eq(sessionChronicles.sessionId, sessionId), eq(sessionChronicles.userId, userId)));
-    const ofEnd = chroniclesOfEnd(rows, end);
+    const ofEnd = chroniclesOfEnd(rows, end, sessionChronicleId(sessionId, userId, end));
     return (
       ofEnd.some((row) => row.status === 'ready' && row.chapterTitle !== null) ||
       ofEnd.filter((row) => row.status === 'generating').length > 1

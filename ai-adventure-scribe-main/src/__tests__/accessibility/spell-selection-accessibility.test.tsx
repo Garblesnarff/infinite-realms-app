@@ -163,18 +163,17 @@ describe('Spell Selection Accessibility Tests', () => {
       expect(card).toHaveAttribute('aria-checked', 'false');
     });
 
-    it('should announce errors via role="alert"', async () => {
+    it('should not announce a pick that is still to make as an error', async () => {
       renderSpellSelection(buildWizardCharacter('Error Wizard'));
 
       await waitForCantrips();
 
-      // An incomplete selection is invalid per the real validator; the
-      // destructive Alert (implicit aria-live="assertive" via role="alert")
-      // is the real announcement mechanism.
-      await waitFor(() => {
-        const alert = screen.getByText(/Expected 3 cantrips \(3 class \+ 0 racial\), but got 0/);
-        expect(alert.closest('[role="alert"]')).not.toBeNull();
-      });
+      // #2373: the step opened with a red alert, "Expected 3 cantrips (3 class + 0 racial), but got
+      // 0", before the player had done anything. Continue announces what is missing.
+      for (const alert of screen.queryAllByRole('alert')) {
+        expect(alert).not.toHaveTextContent(/Expected|but got/);
+      }
+      expect(screen.getByRole('tab', { name: /Cantrips/ })).toHaveAccessibleName(/0\/3/);
     });
   });
 
@@ -224,30 +223,23 @@ describe('Spell Selection Accessibility Tests', () => {
   });
 
   describe('Error Accessibility', () => {
-    it('should surface validation errors in an alert', async () => {
+    it('should count the picks that are still to make on the tabs', async () => {
       renderSpellSelection(buildWizardCharacter('Error Association Wizard'));
 
       await waitForCantrips();
 
-      // The real validator reports the incomplete selection; the message is
-      // specific and actionable.
-      await waitFor(() => {
-        expect(
-          screen.getByText(/Expected 3 cantrips \(3 class \+ 0 racial\), but got 0/),
-        ).toBeInTheDocument();
-      });
-      expect(screen.getByText(/Expected 6 spells known, but got 0/)).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /Cantrips/ })).toHaveTextContent('0/3');
+      expect(screen.getByRole('tab', { name: /1st Level/ })).toHaveTextContent('0/6');
+      expect(screen.queryByText(/Expected|but got/)).not.toBeInTheDocument();
     });
 
-    it('should clear the alert once the selection is valid', async () => {
+    it('should say when the selection is valid', async () => {
       const user = userEvent.setup();
       renderSpellSelection(buildWizardCharacter('Error Clear Wizard'));
 
       await waitForCantrips();
 
-      await waitFor(() => {
-        expect(screen.getByText(/Expected 3 cantrips/)).toBeInTheDocument();
-      });
+      expect(screen.queryByText(/Spell selection is valid/)).not.toBeInTheDocument();
 
       // Select a fully valid set: 3 cantrips + 6 first-level spells.
       // Each 1st-level pick goes through the production search. The search
@@ -274,10 +266,8 @@ describe('Spell Selection Accessibility Tests', () => {
       }
       fireEvent.change(search, { target: { value: '' } });
 
-      // The validation alert clears once the selection satisfies the rules
       await waitFor(() => {
-        expect(screen.queryByText(/Expected 3 cantrips/)).not.toBeInTheDocument();
-        expect(screen.queryByText(/Expected 6 spells/)).not.toBeInTheDocument();
+        expect(screen.getByText(/Spell selection is valid/)).toBeInTheDocument();
       });
     });
   });
@@ -321,8 +311,9 @@ describe('Spell Selection Accessibility Tests', () => {
       await waitForCantrips();
 
       // Page-level heading plus one heading per spell card
-      expect(screen.getByRole('heading', { level: 2, name: 'Choose Your Starting Spells' }))
-        .toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { level: 2, name: 'Choose Your Starting Spells' }),
+      ).toBeInTheDocument();
       const spellHeadings = screen.getAllByRole('heading', { level: 4 });
       expect(spellHeadings.length).toBeGreaterThan(0);
     });
@@ -397,9 +388,7 @@ describe('Spell Selection Accessibility Tests', () => {
       //    always present, but the "1st Level Spells" section never appears).
       renderSpellSelection(buildClericCharacter('Dropped Cleric'));
       await screen.findByRole('heading', { name: 'Guidance' });
-      expect(
-        screen.queryByRole('heading', { name: '1st Level Spells' }),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: '1st Level Spells' })).not.toBeInTheDocument();
 
       // 2. "should handle validation errors gracefully" (old: mocked validator
       //    throws -> "Failed to validate spell"). Dropped: that tested the

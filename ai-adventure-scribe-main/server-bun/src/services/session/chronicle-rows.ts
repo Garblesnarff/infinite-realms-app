@@ -1,7 +1,16 @@
+import { engineLineUuid } from '../engine-chat-line.js';
+
 import type { StoryEnd } from './story-end.js';
 
 /** The text and the picture take a minute or two. After this the server that wrote it is gone. */
 export const CHRONICLE_WRITING_MS = 10 * 60_000;
+
+/** One id for each end of a session: the ending, the death, or none yet (the player asked for it). */
+export const sessionChronicleId = (
+  sessionId: string,
+  userId: string,
+  end: StoryEnd | null,
+): string => engineLineUuid(`chronicle:${sessionId}:${userId}${end ? `:${end.kind}` : ''}`);
 
 export type ChronicleRow = {
   /** Null: the empty side of a left join. */
@@ -20,14 +29,19 @@ const withReadStatus = <Row extends ChronicleRow>(row: Row): Row =>
 
 /**
  * The chronicles of this end (#2373). A session that was ended by hand, resumed and then finished
- * has an older chapter too; that one does not tell the end.
+ * has an older chapter too; that one does not tell the end. The row with the end's own id (`ownId`)
+ * always counts: its time is the database's clock, and the end's time can be the application's.
  */
 export const chroniclesOfEnd = <Row extends ChronicleRow>(
   rows: Row[],
   end: StoryEnd | null,
+  ownId: string,
 ): Row[] =>
   rows
-    .filter((row) => row.id && (!end || (row.createdAt?.getTime() ?? 0) >= end.at.getTime()))
+    .filter(
+      (row) =>
+        row.id && (!end || row.id === ownId || (row.createdAt?.getTime() ?? 0) >= end.at.getTime()),
+    )
     .map(withReadStatus);
 
 /**

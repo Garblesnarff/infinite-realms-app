@@ -13,6 +13,7 @@ import FightingStylesDisplay from '../sections/FightingStylesDisplay';
 import type { Character, CharacterSheetUpdateFn } from '@/types/character';
 
 import { getAllClassFeaturesUpToLevel } from '@/data/levelProgression';
+import { racialTraitLine } from '@/data/races/trait-lines';
 import { getCharacterClassFeatures } from '@/services/class-features-api';
 
 interface FeaturesTabProps {
@@ -80,7 +81,7 @@ const FeaturesTab: React.FC<FeaturesTabProps> = ({ character, onUpdate, onServer
     ...racialTraits.map((trait) => ({
       name: trait,
       source: 'race' as const,
-      description: trait,
+      description: racialTraitLine(trait, character.subrace?.name, character.level ?? 1),
     })),
     ...getAllClassFeaturesUpToLevel(className, character.level ?? 1).map((feature) => ({
       name: feature.featureName,

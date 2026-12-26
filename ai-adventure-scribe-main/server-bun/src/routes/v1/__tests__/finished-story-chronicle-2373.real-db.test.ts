@@ -440,6 +440,32 @@ describeWithDb('#2373 the chronicle of a finished story', () => {
     expect(prompts[0]).toContain('- Ending: Ilse died. The story ends here.');
   });
 
+  test('the row of the end counts as its own, also when its time is before the end', async () => {
+    const { sessionId, characterId } = await oneShot(LEGEND, 'full');
+    const diedAt = new Date();
+    await database
+      .update(characterStats)
+      .set({ vitalState: 'dead', currentHitPoints: 0, diedAt })
+      .where(eq(characterStats.characterId, characterId));
+    await router(LEGEND).generate({ sessionId });
+    await settled(sessionId);
+    // The two times come from two clocks: the end is 1 ms later than its own chronicle.
+    await database
+      .update(sessionChronicles)
+      .set({ createdAt: new Date(diedAt.getTime() - 1) })
+      .where(eq(sessionChronicles.sessionId, sessionId));
+
+    expect(await router(LEGEND).getBySessionId({ sessionId })).toMatchObject({
+      status: 'ready',
+      olderThanEnd: null,
+    });
+    expect(await router(LEGEND).generate({ sessionId })).toMatchObject({ alreadyExists: true });
+    expect((await pressEndSession(sessionId, LEGEND)).status).toBe(200);
+    await quiet();
+    expect(prompts).toHaveLength(1);
+    expect((await rowsOf(sessionId)).filter((row) => row.status === 'ready')).toHaveLength(1);
+  });
+
   test('an older session, in which he lived, does not say that he died', async () => {
     const { sessionId, characterId } = await oneShot(LEGEND, 'full');
     const [{ campaignId }] = await database

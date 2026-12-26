@@ -208,7 +208,7 @@ describe('Spell Selection Component Tests', () => {
       await waitForCantrips();
 
       await waitFor(() => {
-        expect(screen.getByText('Expected 6 spells known, but got 0')).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: /1st Level/ })).toHaveTextContent('0/6');
       });
       expect(
         screen.queryByText('cure-wounds is not available as a 1st level spell for Wizard'),
@@ -263,31 +263,24 @@ describe('Spell Selection Component Tests', () => {
   });
 
   describe('Error Handling and Display', () => {
-    it('should display validation errors clearly', async () => {
+    it('should not call a pick that is still to make an error (#2373)', async () => {
       renderSpellSelection(buildWizardCharacter('Test Wizard'));
 
       await waitForCantrips();
 
-      // Empty selection is invalid per the real validator: the destructive
-      // alert (role="alert") surfaces the first errors.
-      await waitFor(() => {
-        expect(
-          screen.getByText(/Expected 3 cantrips \(3 class \+ 0 racial\), but got 0/),
-        ).toBeInTheDocument();
-      });
+      // The tabs count the picks, and Continue says what is missing. The red alert said "Expected 3
+      // cantrips (3 class + 0 racial), but got 0" before the player had done anything.
+      expect(screen.getByRole('tab', { name: /Cantrips/ })).toHaveTextContent('0/3');
+      expect(screen.queryByText(/Expected|but got/)).not.toBeInTheDocument();
     });
 
-    it('should clear errors when making valid selections', async () => {
+    it('should say when the selections are valid', async () => {
       const user = userEvent.setup();
       renderSpellSelection(buildWizardCharacter('Test Wizard'));
 
       await waitForCantrips();
 
-      await waitFor(() => {
-        expect(
-          screen.getByText(/Expected 3 cantrips \(3 class \+ 0 racial\), but got 0/),
-        ).toBeInTheDocument();
-      });
+      expect(screen.queryByText(/Spell selection is valid/)).not.toBeInTheDocument();
 
       // Select a fully valid set: 3 cantrips + 6 first-level spells
       for (const name of ['Mage Hand', 'Prestidigitation', 'Light']) {
@@ -315,8 +308,7 @@ describe('Spell Selection Component Tests', () => {
       fireEvent.change(search, { target: { value: '' } });
 
       await waitFor(() => {
-        expect(screen.queryByText(/Expected 3 cantrips/)).not.toBeInTheDocument();
-        expect(screen.queryByText(/Expected 6 spells/)).not.toBeInTheDocument();
+        expect(screen.getByText(/Spell selection is valid/)).toBeInTheDocument();
       });
     });
 

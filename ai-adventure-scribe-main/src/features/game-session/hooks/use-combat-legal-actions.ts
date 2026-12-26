@@ -118,6 +118,8 @@ export type LegalAction = {
    * `divine_smite` chip, the slot the Smite spends if the attack hits (#1362).
    */
   slotLevel?: number;
+  /** #2373: how many slots of `slotLevel` are left before this cast. */
+  slotsLeft?: number;
   /** #1362: the Divine Smite dice for a `divine_smite` chip at its slot level (2d8 at 1st). */
   smiteDice?: number;
   /** #1233: a `flexible_casting` option: convert a slot, or create one. Engine display data. */

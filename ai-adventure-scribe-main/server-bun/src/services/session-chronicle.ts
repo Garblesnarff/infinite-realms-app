@@ -10,9 +10,12 @@
 import { and, eq, lt, ne, or } from 'drizzle-orm';
 
 import { chronicleGenerator, persistChronicleFailure } from './chronicle-generator.js';
-import { engineLineUuid } from './engine-chat-line.js';
-import { CHRONICLE_WRITING_MS, chroniclesOfEnd } from './session/chronicle-rows.js';
-import { storyEnd, type StoryEnd } from './session/story-end.js';
+import {
+  CHRONICLE_WRITING_MS,
+  chroniclesOfEnd,
+  sessionChronicleId,
+} from './session/chronicle-rows.js';
+import { storyEnd } from './session/story-end.js';
 import { db } from '../../../db/client';
 import {
   campaigns,
@@ -24,13 +27,6 @@ import { deferUntilCommit } from '../../../db/transaction-context';
 import { planHasPaidFeatures } from '../../../shared/plan-features.js';
 import { logger } from '../lib/logger.js';
 import { resolveUserPlanStrict } from '../lib/user-plan.js';
-
-/** One id for each end of a session: the ending, the death, or none yet (the player asked for it). */
-export const sessionChronicleId = (
-  sessionId: string,
-  userId: string,
-  end: StoryEnd | null,
-): string => engineLineUuid(`chronicle:${sessionId}:${userId}${end ? `:${end.kind}` : ''}`);
 
 /** Takes a row that nobody is writing back to 'generating'. False: another request has it. */
 export async function claimAgain(
@@ -117,8 +113,8 @@ export async function writeFinishedStoryChronicle(input: {
       .select()
       .from(sessionChronicles)
       .where(and(eq(sessionChronicles.sessionId, sessionId), eq(sessionChronicles.userId, userId)));
-    if (chroniclesOfEnd(rows, end).length > 0) return;
     const chronicleId = sessionChronicleId(sessionId, userId, end);
+    if (chroniclesOfEnd(rows, end, chronicleId).length > 0) return;
     const claimed = await db
       .insert(sessionChronicles)
       .values({ id: chronicleId, sessionId, userId, status: 'generating' })

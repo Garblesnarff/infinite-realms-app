@@ -138,6 +138,17 @@ const SRD_SUBRACE_WEAPON_TRAINING: Record<string, readonly string[]> = {
   highelf: ['Longswords', 'Shortswords', 'Shortbows', 'Longbows'],
 };
 
+/** The weapons that a race and a subrace train, by the hero's stored names. */
+export function racialWeaponTraining(
+  raceName?: string | null,
+  subraceName?: string | null,
+): string[] {
+  return [
+    ...(SRD_RACE_WEAPON_TRAINING[normalize(raceName ?? '')] ?? []),
+    ...(SRD_SUBRACE_WEAPON_TRAINING[normalize(subraceName ?? '')] ?? []),
+  ];
+}
+
 // ====================================
 // The one question both callers ask
 // ====================================
@@ -162,12 +173,9 @@ export interface WeaponProficiencySubject {
 /** The class grant plus anything the record adds: what this character actually has. */
 function proficienciesFor(subject: WeaponProficiencySubject): string[] {
   const classId = findSrdClass(subject.className)?.id ?? '';
-  const raceTraining = SRD_RACE_WEAPON_TRAINING[normalize(subject.raceName ?? '')];
-  const subraceTraining = SRD_SUBRACE_WEAPON_TRAINING[normalize(subject.subraceName ?? '')];
   return [
     ...(SRD_CLASS_WEAPON_PROFICIENCIES[classId] ?? []),
-    ...(raceTraining ?? []),
-    ...(subraceTraining ?? []),
+    ...racialWeaponTraining(subject.raceName, subject.subraceName),
     ...(subject.carriedProficiencies ?? []),
   ];
 }

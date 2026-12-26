@@ -266,6 +266,7 @@ describeWithDb('save, auto-hit and area spell chips through the real routes (#12
       label: 'Cast Burning Hands (2nd-level slot)',
       spellId: 'burning-hands',
       slotLevel: 2,
+      slotsLeft: 2,
       targetIds: [sentinelId],
     });
 
