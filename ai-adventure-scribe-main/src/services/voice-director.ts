@@ -74,7 +74,8 @@ export class VoiceDirector {
       try {
         // Clean and validate text
         const cleanText = cleanSegmentText(segment.text);
-        if (!cleanText) {
+        // Quote marks or dots alone have no sound, and the premium voice bills them (#1941).
+        if (!/[\p{L}\p{N}]/u.test(cleanText)) {
           logger.warn(`⚠️ Skipping empty segment ${i + 1}`);
           continue;
         }

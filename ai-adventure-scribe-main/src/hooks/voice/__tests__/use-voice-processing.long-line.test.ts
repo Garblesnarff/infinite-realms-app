@@ -100,6 +100,8 @@ describe('a long line on the premium voice (#1941)', () => {
     VoiceAudioService.clearAudioCache();
     resetStandardFallbackAnnouncementForTests();
     URL.createObjectURL = vi.fn(() => 'blob:premium');
+    // jsdom has none, and a run releases the addresses of its clips (#1941).
+    URL.revokeObjectURL = vi.fn();
     vi.mocked(fetchWithAuth).mockImplementation(async () => new Response(new Uint8Array([1, 2])));
   });
 

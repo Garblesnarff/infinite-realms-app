@@ -72,6 +72,7 @@ export function VoiceProvider({ children, sessionId }: VoiceProviderProps) {
     isPaused,
     isProcessing,
     error: playbackError,
+    errorCount,
     playedPremiumFallback,
     volume,
     isMuted,
@@ -192,19 +193,24 @@ export function VoiceProvider({ children, sessionId }: VoiceProviderProps) {
   // The hook keeps one error for the whole player. A new error belongs to the message that was
   // current when it first appeared, so a failure from one message never shows on another.
   const seenErrorRef = React.useRef<string | undefined>(undefined);
+  // The same words on two messages are two errors (#1941).
+  const seenCountRef = React.useRef<number | undefined>(undefined);
   const [errorOwnerId, setErrorOwnerId] = useState<string | null>(null);
-  const isNewError = !!playbackError && playbackError !== seenErrorRef.current;
+  const isNewError =
+    !!playbackError &&
+    (playbackError !== seenErrorRef.current || errorCount !== seenCountRef.current);
   const errorOwner = isNewError ? currentPlayingId : errorOwnerId;
   React.useEffect(() => {
     if (!playbackError) {
       seenErrorRef.current = undefined;
       return;
     }
-    if (playbackError !== seenErrorRef.current) {
+    if (playbackError !== seenErrorRef.current || errorCount !== seenCountRef.current) {
       seenErrorRef.current = playbackError;
+      seenCountRef.current = errorCount;
       setErrorOwnerId(errorOwner);
     }
-  }, [playbackError, errorOwner]);
+  }, [playbackError, errorCount, errorOwner]);
   const ownedError = playbackError && errorOwner === currentPlayingId ? playbackError : null;
 
   // Handle when playback ends naturally (but not when paused). A failed clip keeps its

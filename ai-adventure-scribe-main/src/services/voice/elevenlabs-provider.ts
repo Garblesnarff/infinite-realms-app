@@ -90,8 +90,10 @@ function readWithDeadline<T>(read: Promise<T>, controller: AbortController): Pro
 
 async function voiceFailureCode(response: Response): Promise<string | undefined> {
   try {
-    const body = (await response.json()) as { code?: unknown };
-    return typeof body.code === 'string' ? body.code : undefined;
+    const body = (await response.json()) as { code?: unknown; error?: { code?: unknown } };
+    // The rate limiter puts its code inside `error`.
+    const code = body.code ?? body.error?.code;
+    return typeof code === 'string' ? code : undefined;
   } catch {
     return undefined;
   }
