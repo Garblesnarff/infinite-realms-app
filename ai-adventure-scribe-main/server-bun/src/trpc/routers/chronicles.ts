@@ -20,14 +20,16 @@ import {
   gameSessions,
   campaigns,
   characters,
+  characterStats,
 } from '../../../../db/schema/index';
 import { planHasPaidFeatures } from '../../../../shared/plan-features.js';
 import { logger } from '../../lib/logger.js';
 import { resolveUserPlanStrict } from '../../lib/user-plan.js';
 import { chronicleGenerator } from '../../services/chronicle-generator.js';
+import { chosenChronicle, chroniclesOfEnd } from '../../services/session/chronicle-rows.js';
 import { getOwnedCampaignSessionNumbers } from '../../services/session/owned-campaign-session-numbers.js';
+import { storyEnd, type StoryEndFacts } from '../../services/session/story-end.js';
 import {
-  chosenChronicle,
   claimAgain,
   sessionChronicleId,
   writeFullChronicle,
@@ -35,6 +37,16 @@ import {
 import { protectedProcedure, publicProcedure, router } from '../trpc.js';
 
 import type { Context } from '../context.js';
+
+/** What `storyEnd` reads. */
+const END_FACTS = {
+  characterId: gameSessions.characterId,
+  status: gameSessions.status,
+  summary: gameSessions.summary,
+  campaignLength: campaigns.campaignLength,
+  vitalState: characterStats.vitalState,
+  diedAt: characterStats.diedAt,
+};
 
 // ─── Ownership helper ────────────────────────────────────────────────────────
 
@@ -46,28 +58,29 @@ import type { Context } from '../context.js';
 export async function verifySessionOwnership(
   ctx: Context & { user: NonNullable<Context['user']> },
   sessionId: string,
-): Promise<{
-  sessionId: string;
-  campaignId: string | null;
-  characterId: string | null;
-  sessionNumber: number | null;
-  campaignUserId: string | null;
-  characterUserId: string | null;
-  characterOwnerId: string | null;
-}> {
+): Promise<
+  {
+    campaignId: string | null;
+    sessionNumber: number | null;
+    campaignUserId: string | null;
+    characterUserId: string | null;
+    characterOwnerId: string | null;
+  } & StoryEndFacts
+> {
   const rows = await ctx.db
     .select({
       sessionId: gameSessions.id,
       campaignId: gameSessions.campaignId,
-      characterId: gameSessions.characterId,
       sessionNumber: gameSessions.sessionNumber,
       campaignUserId: campaigns.userId,
       characterUserId: characters.userId,
       characterOwnerId: characters.ownerId,
+      ...END_FACTS,
     })
     .from(gameSessions)
     .leftJoin(campaigns, eq(gameSessions.campaignId, campaigns.id))
     .leftJoin(characters, eq(gameSessions.characterId, characters.id))
+    .leftJoin(characterStats, eq(characterStats.characterId, gameSessions.characterId))
     .where(
       and(
         eq(gameSessions.id, sessionId),
@@ -120,6 +133,7 @@ export const chroniclesRouter = router({
           errorMessage: sessionChronicles.errorMessage,
           createdAt: sessionChronicles.createdAt,
           updatedAt: sessionChronicles.updatedAt,
+          endFacts: END_FACTS,
         })
         .from(gameSessions)
         .leftJoin(
@@ -131,6 +145,7 @@ export const chroniclesRouter = router({
         )
         .leftJoin(campaigns, eq(gameSessions.campaignId, campaigns.id))
         .leftJoin(characters, eq(gameSessions.characterId, characters.id))
+        .leftJoin(characterStats, eq(characterStats.characterId, gameSessions.characterId))
         .where(
           and(
             eq(gameSessions.id, input.sessionId),
@@ -148,8 +163,17 @@ export const chroniclesRouter = router({
 
       // If the left join resulted in nulls for chronicle columns, then no chronicle exists for this user/session.
       // We check for the presence of the chronicle ID to determine existence.
-      const row = chosenChronicle(rows);
+      const { endFacts } = rows[0];
+      const end = endFacts
+        ? await storyEnd(ctx.db, { sessionId: input.sessionId, ...endFacts })
+        : null;
+      const ofEnd = chosenChronicle(chroniclesOfEnd(rows, end));
+      // A chapter from before the end can still be read; the end screens then offer a new one.
+      const older = end ? chosenChronicle(chroniclesOfEnd(rows, null)) : null;
+      const row = ofEnd && (ofEnd.status !== 'failed' || !older) ? ofEnd : (older ?? ofEnd);
       if (!row) return null;
+      const olderThanEnd: 'none' | 'failed' | null =
+        row.id === ofEnd?.id || !end ? null : ofEnd ? 'failed' : 'none';
 
       // #1592: the eyebrow shows the same owner-scoped rank the sessions list shows.
       // The stored session_number is never shown.
@@ -158,8 +182,8 @@ export const chroniclesRouter = router({
         : new Map<string, number>();
       const sessionNumber = numbers.get(input.sessionId) ?? null;
 
-      const { campaignId: _campaignId, ...chronicle } = row;
-      return { ...chronicle, sessionNumber };
+      const { campaignId: _campaignId, endFacts: _endFacts, ...chronicle } = row;
+      return { ...chronicle, sessionNumber, olderThanEnd };
     }),
 
   /**
@@ -172,7 +196,7 @@ export const chroniclesRouter = router({
     .mutation(async ({ input, ctx }) => {
       const { sessionId } = input;
 
-      await verifySessionOwnership(ctx, sessionId);
+      const session = await verifySessionOwnership(ctx, sessionId);
 
       // Check for an existing chronicle for THIS user
       const existing = await ctx.db
@@ -191,7 +215,8 @@ export const chroniclesRouter = router({
           ),
         );
 
-      const existingRow = chosenChronicle(existing);
+      const end = await storyEnd(ctx.db, { ...session, sessionId });
+      const existingRow = chosenChronicle(chroniclesOfEnd(existing, end));
 
       if (existingRow?.status === 'ready') {
         if (existingRow.chapterTitle != null) {
@@ -228,10 +253,11 @@ export const chroniclesRouter = router({
         }
       } else {
         // The id is the claim: a second tab, or the ending itself, finds the row (#2373).
+        const newId = sessionChronicleId(sessionId, ctx.user.userId, end);
         const [inserted] = await ctx.db
           .insert(sessionChronicles)
           .values({
-            id: sessionChronicleId(sessionId, ctx.user.userId),
+            id: newId,
             sessionId,
             userId: ctx.user.userId,
             status: 'generating',
@@ -239,10 +265,7 @@ export const chroniclesRouter = router({
           .onConflictDoNothing()
           .returning({ id: sessionChronicles.id });
         if (!inserted) {
-          return {
-            chronicleId: sessionChronicleId(sessionId, ctx.user.userId),
-            generating: true,
-          };
+          return { chronicleId: newId, generating: true };
         }
         chronicleId = inserted.id;
       }

@@ -106,6 +106,24 @@ describe('the chronicle on the end screen (#2373)', () => {
     expect(state.mutate).toHaveBeenCalledWith({ sessionId: 'session-1' });
   });
 
+  it.each([
+    ['none', /Write the chronicle/, 'Write the chronicle'],
+    ['failed', /The chronicle could not be written/, 'Try again'],
+  ])('does not offer a chapter from before the end as its chronicle (%s)', (older, way, button) => {
+    state.data = {
+      status: 'ready',
+      chapterTitle: 'An Old Chapter',
+      chronicleText: 'The road was long.',
+      olderThanEnd: older,
+    };
+    complete();
+    expect(screen.queryByText(/An Old Chapter/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: way }));
+    expect(screen.queryByText('The road was long.')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: button }));
+    expect(state.mutate).toHaveBeenCalledWith({ sessionId: 'session-1' });
+  });
+
   it('is on the screen of a fallen hero too', () => {
     state.data = { status: 'ready', chapterTitle: 'The Fall of Ilse', chronicleText: 'She fell.' };
     render(

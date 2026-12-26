@@ -1,58 +1,36 @@
 /**
- * #2373: one session has one chronicle for its owner, and a finished story gets it by itself.
+ * #2373: each end of a session has one chronicle for its owner, and a finished story gets it by itself.
  *
  * "End session" (POST /v1/sessions/:id/complete) made one; the real ending and a death did not.
  * The rules are the ones of that button: a paid plan only, the same generator, one `llm_system`
- * unit, no refund, one picture. The row's id comes from the session and the user, so its primary
- * key is the claim: two tabs, or a tab and the ending, write one chronicle.
+ * unit, no refund, one picture. The row's id comes from the session, the user and the end, so its
+ * primary key is the claim: two tabs, or a tab and the ending, write one chronicle.
  */
 
 import { and, eq, lt, ne, or } from 'drizzle-orm';
 
 import { chronicleGenerator, persistChronicleFailure } from './chronicle-generator.js';
 import { engineLineUuid } from './engine-chat-line.js';
+import { CHRONICLE_WRITING_MS, chroniclesOfEnd } from './session/chronicle-rows.js';
+import { storyEnd, type StoryEnd } from './session/story-end.js';
 import { db } from '../../../db/client';
-import { sessionChronicles } from '../../../db/schema/index';
+import {
+  campaigns,
+  characterStats,
+  gameSessions,
+  sessionChronicles,
+} from '../../../db/schema/index';
 import { deferUntilCommit } from '../../../db/transaction-context';
 import { planHasPaidFeatures } from '../../../shared/plan-features.js';
 import { logger } from '../lib/logger.js';
 import { resolveUserPlanStrict } from '../lib/user-plan.js';
 
-/** The text and the picture take a minute or two. After this the server that wrote it is gone. */
-const WRITING_MS = 10 * 60_000;
-
-export const sessionChronicleId = (sessionId: string, userId: string): string =>
-  engineLineUuid(`chronicle:${sessionId}:${userId}`);
-
-type ChronicleRow = {
-  id: string | null;
-  status: string | null;
-  chapterTitle: string | null;
-  createdAt: Date | null;
-  updatedAt: Date | null;
-};
-
-/** A chronicle that was being written when the server stopped reads as failed: "Try again" works. */
-const withReadStatus = <Row extends ChronicleRow>(row: Row): Row =>
-  row.status === 'generating' && (row.updatedAt?.getTime() ?? 0) < Date.now() - WRITING_MS
-    ? { ...row, status: 'failed' }
-    : row;
-
-/**
- * The one chronicle to show when a session has more than one row (a session that was ended twice):
- * the one in work, then the full one, then the short one; the newest of a kind. A row without an
- * id is the empty side of a left join.
- */
-export function chosenChronicle<Row extends ChronicleRow>(rows: Row[]): Row | null {
-  const rank = (row: Row): number =>
-    row.status === 'generating' ? 0 : row.status === 'ready' ? (row.chapterTitle ? 1 : 2) : 3;
-  const made = (row: Row): number => row.createdAt?.getTime() ?? 0;
-  const [first] = rows
-    .filter((row) => row.id)
-    .map(withReadStatus)
-    .sort((a, b) => rank(a) - rank(b) || made(b) - made(a));
-  return first ?? null;
-}
+/** One id for each end of a session: the ending, the death, or none yet (the player asked for it). */
+export const sessionChronicleId = (
+  sessionId: string,
+  userId: string,
+  end: StoryEnd | null,
+): string => engineLineUuid(`chronicle:${sessionId}:${userId}${end ? `:${end.kind}` : ''}`);
 
 /** Takes a row that nobody is writing back to 'generating'. False: another request has it. */
 export async function claimAgain(
@@ -69,7 +47,7 @@ export async function claimAgain(
         eq(sessionChronicles.userId, userId),
         or(
           ne(sessionChronicles.status, 'generating'),
-          lt(sessionChronicles.updatedAt, new Date(Date.now() - WRITING_MS)),
+          lt(sessionChronicles.updatedAt, new Date(Date.now() - CHRONICLE_WRITING_MS)),
         ),
       ),
     )
@@ -108,7 +86,6 @@ export async function writeFinishedStoryChronicle(input: {
   userId: string;
 }): Promise<void> {
   const { sessionId, userId } = input;
-  const chronicleId = sessionChronicleId(sessionId, userId);
   try {
     let plan: string | null = null;
     let planError: unknown;
@@ -119,12 +96,29 @@ export async function writeFinishedStoryChronicle(input: {
     }
     if (plan !== null && !planHasPaidFeatures(plan)) return;
 
-    const existing = await db
-      .select({ id: sessionChronicles.id })
-      .from(sessionChronicles)
-      .where(and(eq(sessionChronicles.sessionId, sessionId), eq(sessionChronicles.userId, userId)))
+    const [facts] = await db
+      .select({
+        sessionId: gameSessions.id,
+        characterId: gameSessions.characterId,
+        status: gameSessions.status,
+        summary: gameSessions.summary,
+        campaignLength: campaigns.campaignLength,
+        vitalState: characterStats.vitalState,
+        diedAt: characterStats.diedAt,
+      })
+      .from(gameSessions)
+      .leftJoin(campaigns, eq(campaigns.id, gameSessions.campaignId))
+      .leftJoin(characterStats, eq(characterStats.characterId, gameSessions.characterId))
+      .where(eq(gameSessions.id, sessionId))
       .limit(1);
-    if (existing.length > 0) return;
+    const end = facts ? await storyEnd(db, facts) : null;
+    if (!end) return;
+    const rows = await db
+      .select()
+      .from(sessionChronicles)
+      .where(and(eq(sessionChronicles.sessionId, sessionId), eq(sessionChronicles.userId, userId)));
+    if (chroniclesOfEnd(rows, end).length > 0) return;
+    const chronicleId = sessionChronicleId(sessionId, userId, end);
     const claimed = await db
       .insert(sessionChronicles)
       .values({ id: chronicleId, sessionId, userId, status: 'generating' })

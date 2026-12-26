@@ -49,6 +49,9 @@ const {
 const { applyStoryEnding, placeEndingLineAfterReply } = await importWithRealDb(
   () => import('../../../services/dm/story-ending.js'),
 );
+const { SessionService } = await importWithRealDb(
+  () => import('../../../services/session-service.js'),
+);
 const { concludeEncounter } = await importWithRealDb(
   () => import('../../../services/combat/combat-ending.js'),
 );
@@ -72,6 +75,7 @@ describeWithDb('#2373 the chronicle of a finished story', () => {
   /** The model answers when this resolves; it throws when `modelFails` is set. */
   let modelGate: Promise<void> = Promise.resolve();
   let modelFails = false;
+  let modelTitle = 'The Last Bell';
 
   beforeAll(async () => {
     for (const [id, plan] of [
@@ -86,7 +90,7 @@ describeWithDb('#2373 the chronicle of a finished story', () => {
       if (modelFails) return { text: '', error: 'provider down' } as never;
       return {
         text: JSON.stringify({
-          chapterTitle: 'The Last Bell',
+          chapterTitle: modelTitle,
           chronicleText: 'The hero stopped the bell.',
           previouslyOn: 'Previously, the bell rang.',
           illustrationPrompt: 'a silent bell',
@@ -99,6 +103,7 @@ describeWithDb('#2373 the chronicle of a finished story', () => {
     prompts.length = 0;
     modelGate = Promise.resolve();
     modelFails = false;
+    modelTitle = 'The Last Bell';
   });
 
   afterAll(async () => {
@@ -258,7 +263,9 @@ describeWithDb('#2373 the chronicle of a finished story', () => {
     expect((await pressEndSession(sessionId, LEGEND)).status).toBe(200);
     open();
     await settled(sessionId);
-    // And after it: once more each.
+    // And after it: once more each. (The row that "End session" makes is refused a moment later.)
+    await quiet();
+    await settled(sessionId);
     expect(await router(LEGEND).generate({ sessionId })).toMatchObject({ alreadyExists: true });
     expect((await pressEndSession(sessionId, LEGEND)).status).toBe(200);
     await endStory(sessionId, LEGEND);
@@ -320,7 +327,7 @@ describeWithDb('#2373 the chronicle of a finished story', () => {
       .returning({ id: combatEncounters.id });
     await database
       .update(characterStats)
-      .set({ vitalState: 'dead', currentHitPoints: 0 })
+      .set({ vitalState: 'dead', currentHitPoints: 0, diedAt: new Date() })
       .where(eq(characterStats.characterId, characterId));
     await concludeEncounter(encounter.id, sessionId, LEGEND, 'party_defeated');
     await concludeEncounter(encounter.id, sessionId, LEGEND, 'party_defeated');
@@ -349,6 +356,138 @@ describeWithDb('#2373 the chronicle of a finished story', () => {
     expect(dead).toBe(true);
     await settled(sessionId);
     expect(await rowsOf(sessionId)).toHaveLength(1);
+    expect(prompts).toHaveLength(1);
+  });
+
+  /** "End session", its chronicle, and "Resume session". */
+  const endByHandAndResume = async (sessionId: string): Promise<void> => {
+    expect((await pressEndSession(sessionId, LEGEND)).status).toBe(200);
+    await settled(sessionId);
+    expect((await post(`${sessionId}/resume`, LEGEND)).status).toBe(200);
+    prompts.length = 0;
+  };
+  const titles = ['The Road So Far', 'The Last Bell'];
+
+  test('a story that was ended by hand, resumed and finished gets the chronicle of its ending', async () => {
+    const { sessionId } = await oneShot(LEGEND);
+    modelTitle = titles[0];
+    await endByHandAndResume(sessionId);
+    modelTitle = titles[1];
+
+    // While it is written, after it, and after "End session" again: one more call, not two.
+    await endStory(sessionId, LEGEND);
+    await endStory(sessionId, LEGEND);
+    await router(LEGEND).generate({ sessionId });
+    await until(async () => (await rowsOf(sessionId)).length === 2);
+    await settled(sessionId);
+    expect((await pressEndSession(sessionId, LEGEND)).status).toBe(200);
+    await quiet();
+    await settled(sessionId);
+    expect(await router(LEGEND).generate({ sessionId })).toMatchObject({ alreadyExists: true });
+
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toContain(`- Ending: ${SUMMARY}`);
+    expect(await router(LEGEND).getBySessionId({ sessionId })).toMatchObject({
+      chapterTitle: titles[1],
+      olderThanEnd: null,
+    });
+  });
+
+  test('when the chronicle of the ending fails, the old chapter does not take its place', async () => {
+    const { sessionId } = await oneShot(LEGEND);
+    modelTitle = titles[0];
+    await endByHandAndResume(sessionId);
+    modelFails = true;
+    await endStory(sessionId, LEGEND);
+    await until(async () => (await rowsOf(sessionId)).some((row) => row.status === 'failed'));
+    expect(await router(LEGEND).getBySessionId({ sessionId })).toMatchObject({
+      chapterTitle: titles[0],
+      olderThanEnd: 'failed',
+    });
+
+    // "Try again", from two tabs; "End session" is a later try as well, but not a second one.
+    modelFails = false;
+    modelTitle = titles[1];
+    await Promise.all([1, 2].map(() => router(LEGEND).generate({ sessionId })));
+    await settled(sessionId);
+    expect((await pressEndSession(sessionId, LEGEND)).status).toBe(200);
+    await quiet();
+    expect(prompts).toHaveLength(2);
+    expect(await router(LEGEND).getBySessionId({ sessionId })).toMatchObject({
+      status: 'ready',
+      chapterTitle: titles[1],
+      olderThanEnd: null,
+    });
+  });
+
+  test('a death after "End session" and "Resume" gets its own chronicle, once', async () => {
+    const { sessionId, characterId } = await oneShot(LEGEND, 'full');
+    await endByHandAndResume(sessionId);
+    const [encounter] = await database
+      .insert(combatEncounters)
+      .values({ sessionId, status: 'active', currentRound: 2, currentTurnOrder: 0 })
+      .returning({ id: combatEncounters.id });
+    await database
+      .update(characterStats)
+      .set({ vitalState: 'dead', currentHitPoints: 0, diedAt: new Date() })
+      .where(eq(characterStats.characterId, characterId));
+    await concludeEncounter(encounter.id, sessionId, LEGEND, 'party_defeated');
+    await until(async () => (await rowsOf(sessionId)).length === 2);
+    await settled(sessionId);
+    expect((await pressEndSession(sessionId, LEGEND)).status).toBe(200);
+    await quiet();
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toContain('- Ending: Ilse died. The story ends here.');
+  });
+
+  test('an older session, in which he lived, does not say that he died', async () => {
+    const { sessionId, characterId } = await oneShot(LEGEND, 'full');
+    const [{ campaignId }] = await database
+      .select({ campaignId: gameSessions.campaignId })
+      .from(gameSessions)
+      .where(eq(gameSessions.id, sessionId));
+    await SessionService.completeSession(sessionId, LEGEND);
+    const [later] = await database
+      .insert(gameSessions)
+      .values({ campaignId, characterId, sessionNumber: 2, status: 'active', turnCount: 1 })
+      .returning({ id: gameSessions.id });
+    await database.insert(dialogueHistory).values({
+      sessionId: later.id,
+      speakerType: 'player',
+      message: 'I step onto the bridge.',
+      sequenceNumber: 1,
+    });
+    await database
+      .update(characterStats)
+      .set({ vitalState: 'dead', currentHitPoints: 0, diedAt: new Date(Date.now() + 1000) })
+      .where(eq(characterStats.characterId, characterId));
+
+    await router(LEGEND).generate({ sessionId });
+    await settled(sessionId);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).not.toContain('died');
+    // The end time moves with each "End session"; the answer does not.
+    expect((await pressEndSession(sessionId, LEGEND)).status).toBe(200);
+    await until(() => prompts.length === 2);
+    await settled(sessionId);
+    expect(prompts[1]).not.toContain('died');
+
+    await router(LEGEND).generate({ sessionId: later.id });
+    await settled(later.id);
+    expect(prompts[2]).toContain('- Ending: Ilse died. The story ends here.');
+  });
+
+  test('a finished one-shot keeps its ending when the hero dies in a later adventure', async () => {
+    const { sessionId, characterId } = await oneShot(LEGEND);
+    await endStory(sessionId, LEGEND);
+    await settled(sessionId);
+    await database
+      .update(characterStats)
+      .set({ vitalState: 'dead', currentHitPoints: 0, diedAt: new Date() })
+      .where(eq(characterStats.characterId, characterId));
+    expect(await router(LEGEND).generate({ sessionId })).toMatchObject({ alreadyExists: true });
+    expect((await pressEndSession(sessionId, LEGEND)).status).toBe(200);
+    await quiet();
     expect(prompts).toHaveLength(1);
   });
 

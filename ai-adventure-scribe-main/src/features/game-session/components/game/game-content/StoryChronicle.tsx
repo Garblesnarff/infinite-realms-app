@@ -6,6 +6,16 @@ import { Button } from '@/components/ui/button';
 import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 import { trpc } from '@/infrastructure/api';
 
+/** How far the chronicle of the end is. A chapter from before the end does not count (#2373). */
+const endStatus = (
+  chronicle: { status: string | null; olderThanEnd?: 'none' | 'failed' | null } | null | undefined,
+): string | null =>
+  chronicle?.olderThanEnd
+    ? chronicle.olderThanEnd === 'failed'
+      ? 'failed'
+      : null
+    : (chronicle?.status ?? null);
+
 /**
  * The chronicle of a finished story. Reads the session's chronicle and writes one on request;
  * the write is the same `chronicles.generate` the chronicle dialog uses.
@@ -22,7 +32,7 @@ export const StoryChronicle: React.FC<{ sessionId: string }> = ({ sessionId }) =
   const write = (): void => {
     generate.mutate({ sessionId });
   };
-  const status = chronicle?.status ?? null;
+  const status = endStatus(chronicle);
   if (isLoading) {
     return <p className="py-5 text-sm text-muted-foreground">Loading the chronicle…</p>;
   }
@@ -94,7 +104,7 @@ export const ChronicleWay: React.FC<{ sessionId: string; onOpen: () => void }> =
     { refetchInterval: chronicleRefetchInterval },
   );
   if (isLoading) return null;
-  const status = chronicle?.status ?? null;
+  const status = endStatus(chronicle);
   if (status === 'generating') {
     return (
       <div

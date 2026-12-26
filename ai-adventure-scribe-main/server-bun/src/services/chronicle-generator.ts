@@ -12,11 +12,12 @@ import {
   characterStats,
   sessionChronicles,
 } from '../../../db/schema/index';
-import { isFinishedOneShotSession } from '../../../shared/one-shot-completion.js';
 import { NotFoundError } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 import { AIUsageService } from './ai-usage-service.js';
 import { LLMProviderService } from './llm-provider-service.js';
+import { chroniclesOfEnd } from './session/chronicle-rows.js';
+import { storyEnd, type StoryEnd } from './session/story-end.js';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -27,8 +28,8 @@ interface SessionData {
   characterRace: string;
   characterClass: string;
   sceneDescription: string;
-  /** How a finished story ended; null while it can go on. */
-  ending: string | null;
+  /** When and how the story ended for good; null while it can go on. */
+  end: (StoryEnd & { words: string }) | null;
   keyDialogue: string[];
 }
 
@@ -286,7 +287,9 @@ class ChronicleGenerator {
           status: gameSessions.status,
           summary: gameSessions.summary,
           campaignLength: campaigns.campaignLength,
+          characterId: gameSessions.characterId,
           vitalState: characterStats.vitalState,
+          diedAt: characterStats.diedAt,
         })
         .from(gameSessions)
         .leftJoin(campaigns, eq(gameSessions.campaignId, campaigns.id))
@@ -313,6 +316,7 @@ class ChronicleGenerator {
       throw new NotFoundError('Session', sessionId);
     }
 
+    const end = await storyEnd(db, { sessionId, ...session });
     const firstRows =
       newestRows.length < TRANSCRIPT_ROW_LIMIT ? [] : await turns(asc, TRANSCRIPT_FIRST_N);
     const newestIds = new Set(newestRows.map((row) => row.id));
@@ -328,29 +332,35 @@ class ChronicleGenerator {
       characterRace: session?.characterRace ?? 'Unknown Race',
       characterClass: session?.characterClass ?? 'Unknown Class',
       sceneDescription: session?.currentSceneDescription ?? '',
-      // The dying blow is an engine line, so no message above tells it (#2373).
-      ending:
-        session.vitalState === 'dead'
-          ? `${session.characterName ?? 'The hero'} died. The story ends here.`
-          : isFinishedOneShotSession(session)
-            ? (session.summary ?? '').trim()
-            : null,
+      end: end && {
+        ...end,
+        // The dying blow is an engine line, so no message above tells it (#2373).
+        words:
+          end.kind === 'death'
+            ? `${session.characterName ?? 'The hero'} died. The story ends here.`
+            : (session.summary ?? '').trim(),
+      },
       keyDialogue: keyMoments,
     };
   }
 
   /**
-   * #2373: the chronicle of this finished story is there, or in work. "End session" can still be
-   * pressed on the last page, and makes a row of its own first.
+   * #2373: the chronicle of this end is there, or in work. "End session" can still be pressed on the
+   * last page, and makes a row of its own first.
    */
-  private async hasOtherChronicle(sessionId: string, userId: string): Promise<boolean> {
+  private async hasOtherChronicle(
+    sessionId: string,
+    userId: string,
+    end: StoryEnd,
+  ): Promise<boolean> {
     const rows = await db
-      .select({ status: sessionChronicles.status, chapterTitle: sessionChronicles.chapterTitle })
+      .select()
       .from(sessionChronicles)
       .where(and(eq(sessionChronicles.sessionId, sessionId), eq(sessionChronicles.userId, userId)));
+    const ofEnd = chroniclesOfEnd(rows, end);
     return (
-      rows.some((row) => row.status === 'ready' && row.chapterTitle !== null) ||
-      rows.filter((row) => row.status === 'generating').length > 1
+      ofEnd.some((row) => row.status === 'ready' && row.chapterTitle !== null) ||
+      ofEnd.filter((row) => row.status === 'generating').length > 1
     );
   }
 
@@ -364,7 +374,7 @@ class ChronicleGenerator {
     claimed = false,
   ): Promise<ProChronicleContent> {
     const data = await this.fetchSessionData(sessionId, userId);
-    if (!claimed && data.ending && (await this.hasOtherChronicle(sessionId, userId))) {
+    if (!claimed && data.end && (await this.hasOtherChronicle(sessionId, userId, data.end))) {
       throw new Error('The chronicle of this finished story is written already');
     }
 
@@ -378,7 +388,7 @@ SESSION DETAILS:
 - Campaign: ${data.campaignName}
 - Session: ${sessionLabel}
 - Hero: ${data.characterName} (${data.characterRace} ${data.characterClass})
-- Scene: ${data.sceneDescription ? data.sceneDescription.slice(0, 400) : 'An adventure unfolds in the realm'}${data.ending ? `\n- Ending: ${data.ending}` : ''}
+- Scene: ${data.sceneDescription ? data.sceneDescription.slice(0, 400) : 'An adventure unfolds in the realm'}${data.end ? `\n- Ending: ${data.end.words}` : ''}
 
 KEY MOMENTS FROM THE SESSION (DM narration and player actions):
 ${data.keyDialogue.length > 0 ? data.keyDialogue.map((d, i) => `${i + 1}. ${d}`).join('\n') : '(No recorded dialogue — conjure a fitting chronicle from the session details above)'}
@@ -427,7 +437,7 @@ SESSION DETAILS:
 - Campaign: ${data.campaignName}
 - Session: ${sessionLabel}
 - Hero: ${data.characterName} (${data.characterRace} ${data.characterClass})
-- Scene: ${data.sceneDescription ? data.sceneDescription.slice(0, 400) : 'An adventure unfolds in the realm'}${data.ending ? `\n- Ending: ${data.ending}` : ''}
+- Scene: ${data.sceneDescription ? data.sceneDescription.slice(0, 400) : 'An adventure unfolds in the realm'}${data.end ? `\n- Ending: ${data.end.words}` : ''}
 
 KEY MOMENTS FROM THE SESSION (DM narration and player actions):
 ${data.keyDialogue.length > 0 ? data.keyDialogue.map((d, i) => `${i + 1}. ${d}`).join('\n') : '(No recorded dialogue — write a fitting summary from the session details above)'}
