@@ -21,6 +21,7 @@ import {
   AI_NOTICE_DECLINED_KEY,
   AI_VOICE_NOTICE_KEY,
   NARRATION_ENABLED_KEY,
+  STANDARD_ENGINE_KEY,
   reloadVoiceModeStatus,
   requestStandardVoiceConsent,
   setKokoroUnavailable,
@@ -110,6 +111,16 @@ describe('AiVoiceNotice', () => {
     render(<AiVoiceNotice hold />);
 
     expect(screen.getByText(/These voices are AI/)).toBeInTheDocument();
+  });
+
+  it('does not wait on a device that has the voice and no OK (#2337)', () => {
+    window.localStorage.setItem(STANDARD_ENGINE_KEY, JSON.stringify('kokoro'));
+    reloadVoiceModeStatus();
+    render(<AiVoiceNotice hold />);
+    expect(screen.getByText(/These voices are AI/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+    expect(screen.queryByText(/These voices are AI/)).not.toBeInTheDocument();
   });
 
   it('says voice is off when this browser cannot run Kokoro', () => {

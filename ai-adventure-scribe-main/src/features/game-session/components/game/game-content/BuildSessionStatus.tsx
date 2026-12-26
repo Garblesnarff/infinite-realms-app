@@ -61,7 +61,9 @@ export const BuildSessionStatus: React.FC<BuildSessionStatusProps> = memo(({ ses
       data-testid="build-session-status"
       aria-label={`Copy build and session id: ${summary}`}
       title="Copy build and session id"
-      className="ir-hit-slop ir-text-min rounded px-1.5 py-0.5 font-mono leading-tight text-white/40 transition-colors hover:bg-white/5 hover:text-white/70"
+      // Its tap room goes up only: below the chip it made the game screen 13 px too high, and the
+      // browser pushed the top buttons off the screen by that much (#2337).
+      className="ir-hit-slop [@media(pointer:coarse)]:before:!top-auto [@media(pointer:coarse)]:before:![transform:translateX(-50%)] ir-text-min rounded px-1.5 py-0.5 font-mono leading-tight text-white/40 transition-colors hover:bg-white/5 hover:text-white/70"
     >
       {copyStatus === 'idle' ? summary : copyStatus === 'copied' ? 'Copied' : 'Copy failed'}
     </button>

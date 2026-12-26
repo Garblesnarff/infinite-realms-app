@@ -31,11 +31,13 @@ export const CampaignCardHoverPopup: React.FC<CampaignCardHoverPopupProps> = ({
   <div
     className={cn(
       'hover-popup absolute left-1/2 top-1/2 w-80 max-w-full filter drop-shadow-popup transition-all duration-200',
+      // Play and Enter of a narrow card stay below it (CampaignCardMobileActions, #2344).
+      'max-md:!top-2 max-md:bottom-16 max-md:![transform:translateX(-50%)]',
       isHovered ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none',
     )}
     style={{ zIndex: isHovered ? Z_INDEX.CARD_HOVER : undefined }}
   >
-    <div className="bg-white/95 backdrop-blur-sm p-4 rounded-lg shadow-xl border border-border">
+    <div className="bg-white/95 backdrop-blur-sm p-4 rounded-lg shadow-xl border border-border max-md:max-h-full max-md:overflow-y-auto">
       <div className="text-xl font-bold text-foreground mb-2 leading-tight break-words">
         {imageLoading ? <Skeleton className="h-6 w-48" /> : campaign.name}
       </div>
@@ -87,7 +89,7 @@ export const CampaignCardHoverPopup: React.FC<CampaignCardHoverPopupProps> = ({
               <Button
                 type="button"
                 size="sm"
-                className="bg-infinite-gold text-infinite-dark flex items-center gap-2 hover:bg-infinite-purple"
+                className="bg-infinite-gold text-infinite-dark flex items-center gap-2 hover:bg-infinite-purple max-md:hidden"
                 aria-label={`Play campaign: ${campaign.name}`}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -109,7 +111,7 @@ export const CampaignCardHoverPopup: React.FC<CampaignCardHoverPopupProps> = ({
                 type="button"
                 size="sm"
                 variant="outline"
-                className="border-infinite-teal text-infinite-teal hover:bg-infinite-teal hover:text-infinite-dark"
+                className="border-infinite-teal text-infinite-teal hover:bg-infinite-teal hover:text-infinite-dark max-md:hidden"
                 aria-label={`View campaign overview: ${campaign.name}`}
                 onClick={(e) => {
                   e.stopPropagation();
