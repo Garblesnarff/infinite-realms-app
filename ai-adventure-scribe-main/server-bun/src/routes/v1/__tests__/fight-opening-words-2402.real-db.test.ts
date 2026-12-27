@@ -109,11 +109,11 @@ describeWithDb('the words that open a fight stay in the story (#2402)', () => {
   };
 
   /** A turn whose reply offers a fight. Returns the id that the client reserved for the reply. */
-  const dmOffersFight = async (text: string): Promise<string> => {
+  const dmOffersFight = async (text: string, rollRequests: unknown[] = []): Promise<string> => {
     dmReply = {
       text,
       narration_segments: [],
-      roll_requests: [],
+      roll_requests: rollRequests,
       combat_transition: 'start',
       scene_spec: { environment: 'ship_deck', size: 'medium', sceneDescription: 'A barge.' },
       map_actions: [],
@@ -210,6 +210,23 @@ describeWithDb('the words that open a fight stay in the story (#2402)', () => {
     expect(saved.length).toBeGreaterThan(1);
     expect(saved.slice(1).every((row) => row.speakerType === 'system')).toBe(true);
     expect(await recordState(id)).toBe('persisted');
+  });
+
+  // #1390 saved these only for `fromPending`, which the page does not send.
+  test('they are saved also when the reply asks for the initiative roll', async () => {
+    const id = await dmOffersFight(WORDS, [
+      {
+        type: 'initiative',
+        formula: '1d20+2',
+        purpose: 'Initiative',
+        dc: null,
+        ac: null,
+        advantage: false,
+        disadvantage: false,
+      },
+    ]);
+    await enter();
+    expect((await rows())[0]).toEqual({ id, speakerType: 'dm', message: WORDS });
   });
 
   test('they are not saved for a fight with another creature', async () => {
