@@ -21,10 +21,8 @@ describe('AccountPlanCard (#2415)', () => {
     renderCard(false);
 
     expect(screen.getByText('Free Tier')).toBeInTheDocument();
-    expect(screen.getByText('Higher daily limits')).toBeInTheDocument();
-    expect(
-      screen.getByText('Up to 40 story turns a day on Legend. Free has 15.'),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Legend adds' })).toBeInTheDocument();
+    expect(screen.getByText('Up to 40 story turns a day')).toBeInTheDocument();
     expect(screen.queryByText(/Unlimited/)).not.toBeInTheDocument();
   });
 
@@ -33,7 +31,7 @@ describe('AccountPlanCard (#2415)', () => {
 
     expect(screen.getByText('Legend Tier')).toBeInTheDocument();
     expect(screen.queryByText(/Unlimited/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Higher daily limits/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Legend adds')).not.toBeInTheDocument();
   });
 
   it('labels a tester account Tester and offers neither Upgrade nor Manage Subscription (#2474)', () => {

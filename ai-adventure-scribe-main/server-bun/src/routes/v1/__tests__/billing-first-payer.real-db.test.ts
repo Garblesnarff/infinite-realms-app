@@ -26,6 +26,7 @@ type Sub = {
   status: string;
   items: { data: { price: { id: string } }[] };
   cancel_at?: number | null;
+  ended_at?: number | null;
   latest_invoice?: { payment_intent: { status: string } | null } | null;
 };
 type Session = {
@@ -124,9 +125,10 @@ class StripeMock {
       return answer(sub);
     },
     // Like Stripe with no status filter: everything that is not canceled.
-    list: async (params: { customer: string }) => {
+    list: async (params: { customer: string; status?: string }) => {
       const data = [...stripeAccount.subscriptions.values()]
-        .filter((s) => s.customer === params.customer && s.status !== 'canceled')
+        .filter((s) => s.customer === params.customer)
+        .filter((s) => (s.status === 'canceled') === (params.status === 'canceled'))
         .map((s) => structuredClone(s));
       await stripeAccount.onList();
       return answer({ data });
@@ -626,6 +628,34 @@ describeWithDb('billing before the first stranger pays (#2312)', () => {
     await ended;
 
     expect(await row(id)).toEqual({ plan: 'free', cus, sub: null, status: 'canceled' });
+  });
+
+  test('after the end the account page gets the date of the last end (#2393)', async () => {
+    const cus = `cus_${testId('ended')}`;
+    const end = (year: number): number => Date.UTC(year, 0, 25) / 1000;
+    subscribe(cus, 'canceled', { ended_at: end(2027) });
+    subscribe(cus, 'canceled', { ended_at: end(2026) });
+    const { id } = await addUser({ cus, status: 'canceled' });
+
+    const { body } = await asUser(id, 'subscription');
+    expect(body).toMatchObject({ plan: 'free', status: 'canceled', subscriptionId: null });
+    expect(body.endedAt).toBe('2027-01-25T00:00:00.000Z');
+
+    // The page works without the date.
+    stripeAccount.down = true;
+    const reply = await asUser(id, 'subscription');
+    expect(reply.status).toBe(200);
+    expect(reply.body).toMatchObject({ status: 'canceled', endedAt: null });
+  });
+
+  test('no end date for a player who never had Legend, or who has it (#2393)', async () => {
+    const visitor = await addUser({ cus: `cus_${testId('never')}` });
+    expect((await asUser(visitor.id, 'subscription')).body.endedAt).toBeNull();
+    const cus = `cus_${testId('back')}`;
+    subscribe(cus, 'canceled', { ended_at: 1_700_000_000 });
+    const again = subscribe(cus, 'active');
+    const back = await addUser({ plan: 'pro', cus, sub: again.id, status: 'active' });
+    expect((await asUser(back.id, 'subscription')).body.endedAt).toBeNull();
   });
 
   test('two first clicks at once make one Stripe customer', async () => {

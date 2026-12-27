@@ -247,6 +247,19 @@ describe('ChronicleDialog', () => {
     expect(writeTextMock).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['pro', 'Your chronicle is written when you end the session.'],
+    [
+      'free',
+      'When the session has ended, you can get a short chronicle of it: open your campaign, then Sessions, and press “Generate Summary”.',
+    ],
+  ])('says what is true for the plan before there is a chronicle: %s (#2393)', (plan, words) => {
+    mockUseAuth.mockReturnValue({ userPlan: plan });
+    vi.mocked(trpc.chronicles.getBySessionId.useQuery).mockReturnValue(mockSuccessResult(null));
+    renderComponent();
+    expect(screen.getByText(words)).toBeInTheDocument();
+  });
+
   it('free plan shows only first paragraph, upgrade card and no Share button', () => {
     mockUseAuth.mockReturnValue({ user: { id: 'u1' }, userPlan: 'free' });
     vi.mocked(trpc.chronicles.getBySessionId.useQuery).mockReturnValue(

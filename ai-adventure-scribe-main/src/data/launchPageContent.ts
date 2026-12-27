@@ -5,7 +5,8 @@
  * This ensures consistent messaging and makes updates easy across all components
  */
 
-import { STORY_TURNS_A_DAY } from '../../shared/plan-features';
+import { LEGEND_ADDS } from './legend-adds';
+import { PICTURES_A_DAY, STORY_TURNS_A_DAY } from '../../shared/plan-features';
 
 import { ACCOUNT_UPGRADE_PRICE } from '@/hooks/use-account-billing';
 
@@ -82,8 +83,7 @@ export const launchPageContent = {
   },
 
   // Pricing Section
-  // Limits mirror AIUsageService.DEFAULT_QUOTAS (server-bun/src/services/ai-usage-service.ts):
-  // free.daily { llm, image } + free.monthly { voice }, pro.daily { llm, image } + pro.monthly { voice }. Update both together.
+  // The numbers come from shared/plan-features.ts, where the server's quotas read them too.
   pricing: {
     headline: 'Play free. Upgrade when you want more.',
     subtitle: 'No credit card to start. Cancel Legend any time.',
@@ -95,7 +95,7 @@ export const launchPageContent = {
         description: 'Everything you need to start your first campaign.',
         features: [
           `Up to ${STORY_TURNS_A_DAY.free} story turns a day`,
-          '1 AI image a day',
+          `${PICTURES_A_DAY.free} AI ${PICTURES_A_DAY.free === 1 ? 'picture' : 'pictures'} a day`,
           'Standard narration voices',
           'Characters who remember your choices',
           'D&D rules and combat tracker',
@@ -105,15 +105,8 @@ export const launchPageContent = {
         name: 'Legend',
         price: ACCOUNT_UPGRADE_PRICE.label,
         cadence: '',
-        description:
-          'Legend adds custom hero creation, heroes you can keep across adventures, higher daily limits, and premium voices.',
-        features: [
-          `Up to ${STORY_TURNS_A_DAY.pro} story turns a day`,
-          'Up to 2 AI images a day',
-          'Premium voice narration · 60 minutes a month',
-          'Everything in Free',
-          'Cancel any time',
-        ],
+        description: 'For a hero that you want to keep.',
+        features: [...LEGEND_ADDS, 'Everything in Free', 'Cancel any time'],
         highlighted: true,
       },
     ] as PricingPlan[],
@@ -176,7 +169,7 @@ export const launchPageContent = {
       },
       {
         question: 'How much does it cost?',
-        answer: `You can play free. The Free plan has daily limits on messages and images. Legend costs ${ACCOUNT_UPGRADE_PRICE.label} and raises those limits. See the pricing section.`,
+        answer: `You can play free. The Free plan has daily limits on story turns and pictures. Legend costs ${ACCOUNT_UPGRADE_PRICE.label} and raises those limits. See the pricing section.`,
       },
       {
         question: 'Do I need an account?',

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 
+import { GENERATE_SUMMARY } from './chronicle-words';
 import { ShareChronicle } from './ShareChronicle';
 import { planHasPaidFeatures } from '../../../../../../shared/plan-features';
 import { EndSessionButton, type EndSessionTarget } from '../game-content/EndSessionButton';
@@ -86,7 +87,11 @@ const ChronicleDialog: React.FC<ChronicleDialogProps> = ({
 
   const renderEmptyState = (): React.ReactNode => (
     <div className="ir-chronicle-state">
-      <p>Your chronicle is written when you end the session.</p>
+      <p>
+        {isPro
+          ? 'Your chronicle is written when you end the session.'
+          : `When the session has ended, you can get a short chronicle of it: open your campaign, then Sessions, and press “${GENERATE_SUMMARY}”.`}
+      </p>
       {endSession && sessionId && !isFallen ? (
         <div className="mt-3">
           <EndSessionButton

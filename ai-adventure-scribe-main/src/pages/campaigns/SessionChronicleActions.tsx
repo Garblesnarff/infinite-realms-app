@@ -5,6 +5,7 @@ import { type SessionListItem } from './SessionCard';
 import { planHasPaidFeatures } from '../../../shared/plan-features';
 
 import { Button } from '@/components/ui/button';
+import { GENERATE_SUMMARY } from '@/features/game-session/components/game/chronicle/chronicle-words';
 import {
   shareChronicle,
   unshareChronicle,
@@ -146,7 +147,7 @@ export const SessionChronicleActions: React.FC<SessionChronicleActionsProps> = (
             onClick={handleGenerate}
             disabled={isMutating}
           >
-            {isPro ? '✨ Generate Chronicle' : '📝 Generate Summary'}
+            {isPro ? '✨ Generate Chronicle' : `📝 ${GENERATE_SUMMARY}`}
           </Button>
           {couldNotWrite && !isMutating && (
             <span role="alert" className="text-sm text-foreground">

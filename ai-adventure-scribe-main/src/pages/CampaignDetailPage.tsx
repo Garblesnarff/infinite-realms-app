@@ -28,6 +28,7 @@ import {
   withStartingPackageEquipped,
 } from '../../shared/creation-armor-class';
 import { computeMaxHitPointsForLevel } from '../../shared/level-1-hit-points';
+import { STORY_TURNS_A_DAY } from '../../shared/plan-features';
 
 import type { StarterCharacterTemplate } from '@/hooks/use-starter-character-templates';
 
@@ -48,6 +49,7 @@ import { HeroNameField } from '@/features/campaigns/table/HeroNameField';
 import { tableImageUrl } from '@/features/campaigns/table/image-url';
 import { useTableLookActive } from '@/features/campaigns/table/useTableLookActive';
 import { HeroChoice } from '@/features/own-hero/HeroChoice';
+import { isFreePlan } from '@/features/session-start/use-free-hero-adventures';
 import { useStarterCampaign } from '@/hooks/use-starter-campaigns';
 import { useStarterCharacterTemplates } from '@/hooks/use-starter-character-templates';
 import logger from '@/lib/logger';
@@ -226,7 +228,7 @@ const HeroCard: React.FC<HeroCardProps> = ({
 const CampaignDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, userPlan } = useAuth();
   const tableLook = useTableLookActive();
   const [searchParams] = useSearchParams();
   // The death screen's "Choose a new hero" names the campaign it came from.
@@ -846,6 +848,13 @@ const CampaignDetailPage: React.FC = () => {
           <p className="mb-4 text-[13px] text-muted-foreground max-[700px]:text-sm">
             You can view your hero’s full stats, abilities, and gear after you start.
           </p>
+          {/* Said before he starts, not at the last turn (#2393). */}
+          {(!user || isFreePlan(userPlan)) && (
+            <p className="mb-4 text-[15px] text-[#d4dbef]">
+              Free: up to {STORY_TURNS_A_DAY.free} story turns a day. You can go on tomorrow, right
+              where you stopped.
+            </p>
+          )}
 
           {templatesLoading ? (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4" aria-busy="true">

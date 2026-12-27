@@ -23,7 +23,7 @@ describe('launch page copy (#1131)', () => {
   });
 
   it('takes a signed-in Free player to account from the Legend card', () => {
-    withRouter(<PricingSection canUpgrade />);
+    withRouter(<PricingSection viewer="free" />);
     expect(screen.getByRole('link', { name: 'Upgrade to Legend' })).toHaveAttribute(
       'href',
       '/app/account',

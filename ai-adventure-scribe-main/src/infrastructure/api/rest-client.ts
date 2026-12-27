@@ -470,6 +470,8 @@ export class ApiClientError extends Error {
   readonly retryAfterMs?: number;
   /** #2373: a picture call says whether it used up one of the day's pictures. */
   counted?: boolean;
+  /** #2393: the plan whose daily pictures are used up. */
+  plan?: string;
 
   constructor(message: string, status: number, retryable: boolean, retryAfterMs?: number) {
     super(message);
@@ -966,6 +968,7 @@ interface LlmApiErrorBody {
   retry_after?: number;
   resetAt?: string;
   counted?: boolean;
+  plan?: string;
 }
 
 class LlmApiClient {
@@ -1045,6 +1048,7 @@ class LlmApiClient {
           retryAfterMs,
         );
         failure.counted = body?.counted;
+        failure.plan = body?.plan;
         throw failure;
       }
       return res;

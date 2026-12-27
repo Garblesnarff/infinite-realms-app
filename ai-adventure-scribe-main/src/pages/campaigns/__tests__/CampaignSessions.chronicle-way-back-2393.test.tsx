@@ -83,6 +83,21 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it('asks one time for a page of the list that cannot be read', async () => {
+  const first = Array.from({ length: 10 }, (_, i) => session(`s1${i}`));
+  list.mockImplementation(async ({ offset = 0 } = {}) => {
+    if (offset > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      throw new Error('no connection');
+    }
+    return first as never;
+  });
+  open('/app/campaigns/camp/sessions?chronicle=s7');
+  await screen.findAllByRole('button', { name: /Read Chronicle/ });
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  expect(list.mock.calls.filter(([page]) => (page?.offset ?? 0) > 0)).toHaveLength(1);
+});
+
 it('opens no dialog for an id that is not in the list, and stops asking', async () => {
   has([session('s1')]);
   open('/app/campaigns/camp/sessions?chronicle=s7');

@@ -17,6 +17,7 @@ import { withRouteSuspense } from './routes/route-suspense';
 import { RoutePendingIndicator } from './routes/RoutePendingIndicator';
 import { installGlobalClientFailureReporting } from './services/client-failure-reporting';
 import { isSignInErrorCode, SIGN_IN_PATH } from '../shared/auth/sign-in-errors';
+import { planHasPaidFeatures } from '../shared/plan-features';
 import { ErrorBoundary } from './shared/components/error/ErrorBoundary';
 
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -49,7 +50,8 @@ function LaunchRoute(): React.ReactElement {
 
 function PricingRoute(): React.ReactElement {
   const { user, userPlan } = useAuth();
-  return <PricingPage canUpgrade={Boolean(user) && userPlan === 'free'} />;
+  if (!user || !userPlan) return <PricingPage />;
+  return <PricingPage viewer={planHasPaidFeatures(userPlan) ? 'legend' : 'free'} />;
 }
 const PublicChroniclePage = lazyPage(() => import('./pages/PublicChroniclePage'));
 

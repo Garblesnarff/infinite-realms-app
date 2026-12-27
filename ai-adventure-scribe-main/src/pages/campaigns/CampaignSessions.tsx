@@ -38,31 +38,38 @@ const CampaignSessions: React.FC = () => {
 
   const generateChronicle = trpc.chronicles.generate.useMutation();
 
-  const { data, isLoading, isFetchingNextPage, fetchNextPage, hasNextPage, error } =
-    useInfiniteQuery({
-      queryKey: ['campaign', campaignId, 'sessions'],
-      queryFn: async ({ pageParam = 0 }): Promise<SessionListItem[]> => {
-        if (!campaignId) return [];
-        const rows = await userDataApi.listSessions({
-          campaignId,
-          limit: PAGE_SIZE,
-          offset: pageParam * PAGE_SIZE,
-        });
+  const {
+    data,
+    isLoading,
+    isFetchingNextPage,
+    fetchNextPage,
+    hasNextPage,
+    error,
+    isFetchNextPageError,
+  } = useInfiniteQuery({
+    queryKey: ['campaign', campaignId, 'sessions'],
+    queryFn: async ({ pageParam = 0 }): Promise<SessionListItem[]> => {
+      if (!campaignId) return [];
+      const rows = await userDataApi.listSessions({
+        campaignId,
+        limit: PAGE_SIZE,
+        offset: pageParam * PAGE_SIZE,
+      });
 
-        logger.debug('[CampaignSessions] Query results', {
-          campaignId,
-          pageParam,
-          rowCount: rows?.length ?? 0,
-        });
+      logger.debug('[CampaignSessions] Query results', {
+        campaignId,
+        pageParam,
+        rowCount: rows?.length ?? 0,
+      });
 
-        return (rows ?? []) as SessionListItem[];
-      },
-      initialPageParam: 0,
-      getNextPageParam: (lastPage, pages) =>
-        lastPage.length === PAGE_SIZE ? pages.length : undefined,
-      enabled: Boolean(campaignId),
-      refetchInterval: 10_000,
-    });
+      return (rows ?? []) as SessionListItem[];
+    },
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, pages) =>
+      lastPage.length === PAGE_SIZE ? pages.length : undefined,
+    enabled: Boolean(campaignId),
+    refetchInterval: 10_000,
+  });
 
   // #1856: the campaign's length decides whether a finished session shows its ending. Same key as the hub's campaign query.
   const { data: campaign } = useQuery({
@@ -99,9 +106,18 @@ const CampaignSessions: React.FC = () => {
   const isKnownChronicle = sessions.some((session) => session.id === chronicleSessionId);
   React.useEffect(() => {
     if (!chronicleSessionId || isKnownChronicle || !data || isFetchingNextPage) return;
-    if (hasNextPage) void fetchNextPage();
+    // A page that cannot be read is not asked for again and again: the list has its own button.
+    if (hasNextPage && !isFetchNextPageError) void fetchNextPage();
     else setChronicleSessionId(null);
-  }, [chronicleSessionId, isKnownChronicle, data, isFetchingNextPage, hasNextPage, fetchNextPage]);
+  }, [
+    chronicleSessionId,
+    isKnownChronicle,
+    data,
+    isFetchingNextPage,
+    hasNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+  ]);
 
   const openStartSession = React.useCallback(() => {
     if (!campaignId) {

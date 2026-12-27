@@ -351,7 +351,7 @@ describe('the end of a story, the plan page and the way on (#2393)', () => {
     const back = screen.getByRole('link', { name: 'Back to your story' });
     const pay = screen.getByRole('button', { name: /Upgrade to Legend/ });
     expect(back.parentElement).toBe(pay.parentElement);
-    expect(back.compareDocumentPosition(screen.getByText('Higher daily limits'))).toBe(
+    expect(back.compareDocumentPosition(screen.getByText('Legend adds'))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
     fireEvent.click(back);
@@ -389,7 +389,7 @@ describe('the end of a story, the plan page and the way on (#2393)', () => {
     open('/app/account?success=true');
     await pass(100);
     expect(screen.getByText(/Payment received\. Legend starts in a minute/)).toBeInTheDocument();
-    expect(screen.queryByText('Higher daily limits')).toBeNull();
+    expect(screen.queryByText('Legend adds')).toBeNull();
     expect(screen.queryByRole('button', { name: /Upgrade/ })).toBeNull();
   });
 
@@ -510,8 +510,6 @@ describe('the upgrade card (#2344)', () => {
     net.legendAt = Number.POSITIVE_INFINITY;
     open('/app/account');
     await pass(100);
-    expect(
-      screen.getByText('Up to 40 story turns a day on Legend. Free has 15.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Up to 40 story turns a day')).toBeInTheDocument();
   });
 });

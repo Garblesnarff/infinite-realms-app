@@ -249,6 +249,7 @@ export const imageRoutes = new Elysia({ prefix: '/v1/images' })
           error: 'AI quota exceeded',
           remaining: quota.remaining,
           resetAt: quota.resetAt,
+          plan,
           counted: false,
         };
       }

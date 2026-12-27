@@ -2,7 +2,8 @@ import React from 'react';
 
 import { LegalLayout, LegalSection, SupportEmail } from './LegalLayout';
 
-import { LEGAL_LAST_UPDATED } from '@/config/legal';
+import { LEGAL_LAST_UPDATED, REFUND_DAYS } from '@/config/legal';
+import { ACCOUNT_UPGRADE_PRICE } from '@/hooks/use-account-billing';
 
 const TermsPage: React.FC = () => (
   <LegalLayout title="Terms of Service" path="/terms" lastUpdated={LEGAL_LAST_UPDATED}>
@@ -23,15 +24,15 @@ const TermsPage: React.FC = () => (
 
     <LegalSection title="Legend subscription">
       <p>
-        The Legend plan costs $15 per month, billed monthly in advance through Stripe. It renews
-        automatically until you cancel. You can cancel any time from your account; you keep access
-        until the end of the period you already paid for.
+        The Legend plan costs {ACCOUNT_UPGRADE_PRICE.amount} per month, billed monthly in advance
+        through Stripe. It renews automatically until you cancel. You can cancel any time from your
+        account; you keep access until the end of the period you already paid for.
       </p>
       <p>
-        If you cancel within 7 days of your first charge, email us and we refund that charge in
-        full. After that there are no refunds; you can cancel any time and keep access until the end
-        of the period you already paid for. We may change prices or plan features with notice before
-        your next billing date.
+        If you cancel within {REFUND_DAYS} days of your first charge, email us and we refund that
+        charge in full. After that there are no refunds; you can cancel any time and keep access
+        until the end of the period you already paid for. We may change prices or plan features with
+        notice before your next billing date.
       </p>
     </LegalSection>
 

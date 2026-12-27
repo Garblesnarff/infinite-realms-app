@@ -1,15 +1,16 @@
-import { Crown, CreditCard, Shield, Zap, Sparkles } from 'lucide-react';
+import { Check, Crown, CreditCard, Shield } from 'lucide-react';
 import React from 'react';
 
 import { LegendNow } from './LegendNow';
 import { LegendReturnUnresolvedNote } from './LegendReturnUnresolvedNote';
 import { subscriptionStatusLabel } from './subscription-status-label';
-import { STORY_TURNS_A_DAY } from '../../../shared/plan-features';
 
 import type { PaymentCheck, QuotaStatus, SubscriptionStatus } from '@/hooks/use-account-billing';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { REFUND_WORDS } from '@/config/legal';
+import { LEGEND_ADDS } from '@/data/legend-adds';
 import { legendStanding } from '@/hooks/use-legend-standing';
 
 interface AccountPlanCardProps {
@@ -117,7 +118,18 @@ const FreePlanAction: React.FC<
         </Button>
         {wayBack}
       </div>
-      <p className="text-sm text-muted-foreground mt-2">Cancel anytime. No commitments.</p>
+      <p className="mt-3 max-w-xl text-center text-sm text-foreground/80">
+        Cancel any time.{' '}
+        {/* The Terms refund the first charge, so a player who comes back does not read it. */}
+        {subscription?.status === 'none' && (
+          <>
+            {REFUND_WORDS}{' '}
+            <a href="/terms" className="text-infinite-gold underline">
+              Terms of Service
+            </a>
+          </>
+        )}
+      </p>
     </div>
   );
 };
@@ -156,6 +168,12 @@ export const AccountPlanCard: React.FC<AccountPlanCardProps> = ({
       onManageSubscription={onManageSubscription}
     />
   );
+  // He had Legend, and it is over (#2393). A payment on its way is not an end.
+  const hasEnded =
+    canBuy &&
+    subscription !== null &&
+    !subscription.subscriptionId &&
+    ['canceled', 'refunded'].includes(subscription.status);
   return (
     <Card className="mb-8 shadow-lg border-2 border-infinite-purple/20">
       <CardHeader>
@@ -186,9 +204,9 @@ export const AccountPlanCard: React.FC<AccountPlanCardProps> = ({
                   ? 'Thank you for being a Legend.'
                   : waitingForLegend || paymentNotSeen
                     ? null // The sentence below says how his payment stands.
-                    : !canBuy
-                      ? 'Legend is not active now.'
-                      : 'Legend adds custom hero creation, heroes you can keep across adventures, higher daily limits, and premium voices.'}
+                    : canBuy
+                      ? 'You play for free.'
+                      : 'Legend is not active now.'}
             </CardDescription>
           </div>
           {isPro && !isTester && subscription?.status && (
@@ -221,44 +239,44 @@ export const AccountPlanCard: React.FC<AccountPlanCardProps> = ({
                 before you pay again.
               </p>
             )}
+            {hasEnded && (
+              <div className="space-y-3">
+                <p>
+                  {subscription.endedAt
+                    ? `Your Legend ended on ${longDate(subscription.endedAt)}.`
+                    : 'Your Legend has ended.'}{' '}
+                  Your heroes and stories are kept. You can go on with each story that you have
+                  started.
+                </p>
+                {subscription.stripeCustomerId && (
+                  <Button
+                    onClick={onManageSubscription}
+                    disabled={loading}
+                    variant="outline"
+                    className="min-h-11"
+                  >
+                    <CreditCard className="h-4 w-4" />
+                    {loading ? 'Loading...' : 'Your bills'}
+                  </Button>
+                )}
+              </div>
+            )}
             {canBuy && wish && (
               <p className="break-words text-lg text-foreground" data-testid="legend-wish">
                 {wish}
               </p>
             )}
-            {/* Benefits List */}
             {canBuy && (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="flex items-start gap-3 p-4 rounded-lg bg-infinite-gold/10 border border-infinite-gold/30">
-                  <Zap className="h-5 w-5 text-infinite-gold mt-0.5" />
-                  <div>
-                    <h4 className="font-medium text-infinite-gold">Higher daily limits</h4>
-                    <p className="text-sm text-muted-foreground">
-                      Up to {STORY_TURNS_A_DAY.pro} story turns a day on Legend. Free has{' '}
-                      {STORY_TURNS_A_DAY.free}.
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-start gap-3 p-4 rounded-lg bg-infinite-purple/10 border border-infinite-purple/30">
-                  <Sparkles className="h-5 w-5 text-infinite-purple mt-0.5" />
-                  <div>
-                    <h4 className="font-medium text-infinite-purple">
-                      Custom and persistent heroes
-                    </h4>
-                    <p className="text-sm text-muted-foreground">
-                      Create a hero and keep them across adventures
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-start gap-3 p-4 rounded-lg bg-infinite-teal/10 border border-infinite-teal/30">
-                  <Crown className="h-5 w-5 text-infinite-teal mt-0.5" />
-                  <div>
-                    <h4 className="font-medium text-infinite-teal">Premium voices</h4>
-                    <p className="text-sm text-muted-foreground">
-                      Hear your adventures in premium voices
-                    </p>
-                  </div>
-                </div>
+              <div>
+                <h3 className="mb-3 text-lg font-semibold text-foreground">Legend adds</h3>
+                <ul className="space-y-2.5">
+                  {LEGEND_ADDS.map((line) => (
+                    <li key={line} className="flex items-start gap-3">
+                      <Check className="mt-1 h-4 w-4 shrink-0 text-infinite-gold" />
+                      <span>{line}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
 
