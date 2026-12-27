@@ -447,6 +447,7 @@ describe('getLegalCombatActions', () => {
         magicBonus: 0,
         finesse: false,
         ranged: true,
+        rangedWeapon: true,
         proficient: true,
       },
     ];
@@ -473,6 +474,18 @@ describe('getLegalCombatActions', () => {
     expect(
       beside.actions.filter((action) => action.type === 'attack').map((action) => action.label),
     ).toEqual(['Attack with Quarterstaff', 'Attack with Longbow', 'Attack with Moonblade']);
+
+    // At 30 feet a handaxe flies with disadvantage: the better weapon walks up instead.
+    const handaxe = {
+      ...{ ...equippedWeapons[0], id: 'handaxe', name: 'Handaxe', normalRange: 20, longRange: 60 },
+      ...{ rangedWeapon: false, meleeWeapon: true },
+    };
+    equippedWeapons = [equippedWeapons[1], handaxe];
+    map.entities[1].x = 6;
+    const far = await getLegalCombatActions('encounter-1', 'user-1');
+    expect(
+      far.actions.filter((action) => action.type === 'attack').map((action) => action.label),
+    ).toEqual(['Attack with Quarterstaff (move closer first)', 'Attack with Handaxe']);
   });
 
   test('does not offer Move after a full-speed entry approach reaches zero', async () => {

@@ -56,7 +56,11 @@ export function buildCombatWeaponOptions(
   // The first option is what a plain press on Attack uses. It is the weapon that a typed "I attack"
   // takes at this distance (#2396): no bow at 5 feet. A weapon without ammunition can only be refused,
   // so it comes last (#2383). The sort is stable: the others keep their order.
-  const usual = defaultWeapon(weapons, weapons, options?.nearestTargetFeet);
+  // A throw at long range has disadvantage: there the best weapon walks up instead.
+  const feet = options?.nearestTargetFeet;
+  const typed = defaultWeapon(weapons, weapons, feet);
+  const isLongShot = typed && feet !== undefined && feet > Math.max(5, typed.normalRange);
+  const usual = isLongShot ? weapons.find((weapon) => !weapon.missingAmmunition) : typed;
   const rank = (weapon: WeaponRuleProfile): number =>
     weapon.missingAmmunition ? 2 : weapon.id === usual?.id ? 0 : 1;
   const usableFirst = [...weapons].sort((a, b) => rank(a) - rank(b));

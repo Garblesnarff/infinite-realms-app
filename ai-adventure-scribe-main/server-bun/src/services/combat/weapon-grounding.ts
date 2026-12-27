@@ -92,10 +92,11 @@ export function bestWeaponFirst(
 }
 
 /**
- * The weapon of an attack that names none (#2236). With the target in melee reach, a melee weapon
- * that is not a thrown one goes first. With the target farther away, a ranged or thrown weapon that
- * can reach it goes first, at normal range before long range. Then the first equipped weapon. One
- * without ammunition is taken only when there is no other. With no known distance, the first one.
+ * The weapon of an attack that names none (#2236). The hero's list has his best weapon first. Beside
+ * the target the first one that is no bow is taken; at a reach of 10 feet a melee weapon that is not a
+ * thrown one. With the target farther away, a ranged or thrown weapon that can reach it goes first, at
+ * normal range before long range. Then the first equipped weapon. One without ammunition is taken
+ * only when there is no other. With no known distance, the first one.
  */
 export function defaultWeapon(
   equipped: WeaponRuleProfile[],
@@ -107,6 +108,8 @@ export function defaultWeapon(
     (weapon) => !carried.some((row) => row.id === weapon.id && row.missingAmmunition),
   );
   const fallback = loaded[0] ?? equipped[0];
+  // Beside the target the best one that is no bow, a dagger too: it is a melee attack there (#2396).
+  if (targetDistanceFeet <= 5) return loaded.find((weapon) => !weapon.rangedWeapon) ?? fallback;
   // A thrown weapon has a long range; a reach weapon (glaive, 10 ft) does not.
   const melee = loaded.find(
     (weapon) =>
@@ -115,7 +118,6 @@ export function defaultWeapon(
       targetDistanceFeet <= Math.max(5, weapon.normalRange),
   );
   if (melee) return melee;
-  if (targetDistanceFeet <= 5) return fallback;
   const missiles = loaded.filter((weapon) => weapon.rangedWeapon || weapon.longRange !== undefined);
   return (
     missiles.find((weapon) => targetDistanceFeet <= weapon.normalRange) ??
