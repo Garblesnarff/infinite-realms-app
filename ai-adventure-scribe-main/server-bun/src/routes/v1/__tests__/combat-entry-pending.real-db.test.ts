@@ -15,7 +15,7 @@
  * `headlessEntryEnterBody.player` shape (`buildCombatEntryPlayer`).
  */
 import { afterAll, beforeAll, beforeEach, expect, mock, spyOn, test } from 'bun:test';
-import { asc, eq, like, sql } from 'drizzle-orm';
+import { and, asc, eq, like, sql } from 'drizzle-orm';
 
 import {
   dmReplyRecords,
@@ -640,6 +640,16 @@ describeWithDb('pending combat entry seats, dedupes, and is polled (#913)', () =
         .update(characterStats)
         .set({ strength })
         .where(eq(characterStats.characterId, characterId));
+      // An earlier case readies the longsword. In hand it is the better weapon (#2396).
+      await database
+        .update(characterEquipment)
+        .set({ equipped: false })
+        .where(
+          and(
+            eq(characterEquipment.characterId, characterId),
+            eq(characterEquipment.itemName, 'Longsword'),
+          ),
+        );
       const attackBonus = Math.floor((strength - 10) / 2) + 2;
       const generated = await generate(input);
       expect(generated.combat_entry_pending).toMatchObject({

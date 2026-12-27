@@ -1,6 +1,6 @@
 import ROT from 'rot-js';
 
-import { entityFootprint, getDistance, placeEntity } from './engine';
+import { checkLineOfSight, entityFootprint, getDistance, placeEntity } from './engine';
 import { assignEntitySlugs } from './identity';
 
 import type { Cell, MapEntity, Point, SceneSpec, TacticalMap } from './types';
@@ -178,6 +178,41 @@ function ensureMeleeSquare(map: TacticalMap, enemy: MapEntity): void {
   }
 }
 
+/**
+ * #2396: the first "I attack" of a fight was refused, "you have no line of sight", because the
+ * template's one tree stood on the line between the hero's corner and the foe. A thing that stands
+ * alone and hides a foe from the first hero moves up to two squares aside; it goes when no such
+ * square is free. The walls of a cave and a corridor stay: there the foe is behind a corner.
+ */
+function openFirstSight(map: TacticalMap, loneBlockers: Point[]): void {
+  const hero = map.entities.find((e) => e.type === 'pc');
+  const foes = map.entities.filter((e) => e.type !== 'pc');
+  if (!hero) return;
+  const hidden = () => foes.filter((foe) => !checkLineOfSight(map, hero.id, foe.id)).length;
+  const allReached = () => {
+    const reach = reachable(map, hero);
+    return foes.every((foe) => reach.has(pointKey(foe)));
+  };
+  if (hidden() === 0) return;
+  // All out first, then each one back: on its own square when that hides nobody, else beside it.
+  const blockers = loneBlockers.map((at) => ({ at, cell: map.cells[at.y][at.x] }));
+  for (const { at } of blockers) map.cells[at.y][at.x] = floor();
+  const least = hidden();
+  const taken = new Set(map.entities.flatMap(entityFootprint).map(pointKey));
+  for (const { at, cell } of blockers) {
+    const steps = (p: Point): number => Math.max(Math.abs(p.x - at.x), Math.abs(p.y - at.y));
+    const spots: Point[] = [];
+    for (let y = Math.max(1, at.y - 2); y <= Math.min(map.height - 2, at.y + 2); y++)
+      for (let x = Math.max(1, at.x - 2); x <= Math.min(map.width - 2, at.x + 2); x++)
+        if (map.cells[y][x].terrain === 'floor' && !taken.has(`${x},${y}`)) spots.push({ x, y });
+    for (const p of spots.sort((one, two) => steps(one) - steps(two))) {
+      map.cells[p.y][p.x] = cell;
+      if (hidden() === least && allReached()) break;
+      map.cells[p.y][p.x] = floor();
+    }
+  }
+}
+
 function tacticalElements(map: TacticalMap) {
   return map.cells.flat().filter((c) => c.decoration || c.terrain !== 'floor').length;
 }
@@ -254,8 +289,11 @@ export function generateMap(spec: SceneSpec): TacticalMap {
     });
     map.cells[1][1] = floor();
   }
+  const loneBlockers: Point[] = [];
   const add = (x: number, y: number, c: Cell) => {
-    if (x > 0 && y > 0 && x < width - 1 && y < height - 1) map.cells[y][x] = c;
+    if (!(x > 0 && y > 0 && x < width - 1 && y < height - 1)) return;
+    map.cells[y][x] = c;
+    if (c.blocksSight && spec.environment !== 'corridor') loneBlockers.push({ x, y });
   };
   const templates: Record<string, () => void> = {
     dungeon_room: () => {
@@ -389,6 +427,7 @@ export function generateMap(spec: SceneSpec): TacticalMap {
   for (const enemy of map.entities.filter((e) => e.type !== 'pc'))
     if (!reachable(map, entry).has(pointKey({ x: enemy.x, y: enemy.y })))
       carveTo(map, entry, { x: enemy.x, y: enemy.y });
+  openFirstSight(map, loneBlockers);
   for (const enemy of map.entities.filter((e) => e.type !== 'pc')) ensureMeleeSquare(map, enemy);
   if (tacticalElements(map) < 2) {
     add(2, 2, feature('difficult', 'cover'));

@@ -27,6 +27,7 @@ import {
   UNARMED_STRIKE,
   weaponProfileMatches,
 } from './weapon-catalog.js';
+import { bestWeaponFirst } from './weapon-grounding.js';
 import { db } from '../../../../db/client';
 import {
   combatEncounters,
@@ -177,8 +178,8 @@ function candidateToProfile(
  * The ordering is explicit because callers pick `[0]` when nothing was requested, and an
  * unordered `SELECT` makes that pick whatever the heap happened to hand back — a character
  * with a bow and a sword would get a different "default weapon" depending on which row was
- * last rewritten. `created_at` first means the default is the oldest equipped weapon, and the
- * row id breaks ties so it never moves on its own.
+ * last rewritten. The better weapon of a hero comes first (#2396); equal ones keep the order of the
+ * rows (age or name, then the id), so the default never moves on its own.
  */
 export async function listEquippedWeaponProfiles(participant: any): Promise<WeaponRuleProfile[]> {
   if (participant.characterId) {
@@ -208,6 +209,7 @@ export async function listEquippedWeaponProfiles(participant: any): Promise<Weap
       db.query.characters.findFirst({
         where: eq(characters.id, participant.characterId),
         columns: { class: true, race: true, subrace: true },
+        with: { stats: { columns: { strength: true, dexterity: true } } },
       }),
     ]);
     const sheetNames = sheetItemNameSet(legacy.map((item) => item.itemName));
@@ -232,9 +234,12 @@ export async function listEquippedWeaponProfiles(participant: any): Promise<Weap
       })),
     ];
     const profiles = noteOtherWeapons(
-      candidates
-        .filter(isEquippedWeaponCandidate)
-        .map((candidate) => candidateToProfile(candidate, character ?? undefined)),
+      bestWeaponFirst(
+        candidates
+          .filter(isEquippedWeaponCandidate)
+          .map((candidate) => candidateToProfile(candidate, character ?? undefined)),
+        character?.stats,
+      ),
     );
     if (!profiles.some((profile) => ammunitionForWeapon(profile.name))) return profiles;
     // #2383: ammunition is carried, not equipped, so the carried list says which weapon has none.
