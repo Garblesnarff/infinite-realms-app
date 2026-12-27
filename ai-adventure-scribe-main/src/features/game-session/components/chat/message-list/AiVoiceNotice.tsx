@@ -20,12 +20,13 @@ import {
  * the scrolling transcript, so the log's pin to the newest line cannot hide it.
  * A browser that cannot run Kokoro gets a separate note and stays silent.
  *
- * `hold` is a fight or the opening scene (#2337): on a phone the note left no line of the story, so
- * it waits for the next quiet moment. It is a disclosure, so it does not wait when a voice is
- * wanted: the player pressed Listen, or auto-play speaks the lines. Nor does it wait on a device
- * that has the voice already, because Listen speaks there without asking.
+ * It takes no room before a voice is wanted (#2402): on a phone it left no line of the story
+ * (#2337). It is a disclosure, so it always comes before the first sound: the first Listen or voice
+ * preview asks for it and stays silent until OK (`needsStandardVoiceConsent`), auto-play shows it
+ * from the start, and so does a device that has the voice already, because Listen speaks there
+ * without asking.
  */
-export const AiVoiceNotice: React.FC<{ hold?: boolean }> = ({ hold = false }) => {
+export const AiVoiceNotice: React.FC = () => {
   const {
     kokoroUnavailable,
     mode,
@@ -67,7 +68,7 @@ export const AiVoiceNotice: React.FC<{ hold?: boolean }> = ({ hold = false }) =>
   if (dismissed && !standardConsentPending) return null;
   // "Not now" hides the notice until a Listen or Preview needs the download again.
   if (noticeDeclined && !standardConsentPending) return null;
-  if (hold && !standardConsentPending && !narrationAutoPlay && standardEngine === null) return null;
+  if (!standardConsentPending && !narrationAutoPlay && standardEngine === null) return null;
 
   return (
     <Alert className="relative z-20 mx-4 mt-3 w-auto max-[699px]:mx-2 max-[699px]:mt-2 max-[699px]:p-2 md:mx-6">

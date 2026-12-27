@@ -27,6 +27,12 @@ import {
   setKokoroUnavailable,
 } from '@/services/voice/voice-mode-store';
 
+/** The first press on Listen, as VoiceContext reports it: nothing sounds before the answer. */
+const renderAfterListen = () => {
+  render(<AiVoiceNotice />);
+  act(() => requestStandardVoiceConsent());
+};
+
 describe('AiVoiceNotice', () => {
   beforeEach(() => {
     authPlan.plan = null;
@@ -37,14 +43,14 @@ describe('AiVoiceNotice', () => {
   });
 
   it('says the voices are AI and names the one-time download', () => {
-    render(<AiVoiceNotice />);
+    renderAfterListen();
 
     expect(screen.getByText(/These voices are AI/)).toBeInTheDocument();
     expect(screen.getByText(/about 90 MB/)).toBeInTheDocument();
   });
 
   it('stays dismissed after OK', () => {
-    render(<AiVoiceNotice />);
+    renderAfterListen();
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
 
     expect(screen.queryByText(/These voices are AI/)).not.toBeInTheDocument();
@@ -52,7 +58,7 @@ describe('AiVoiceNotice', () => {
   });
 
   it('remembers "Not now" for this session only, and stores nothing for good (#1941)', () => {
-    render(<AiVoiceNotice />);
+    renderAfterListen();
     fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
 
     // The old rule wrote the same key as OK and turned narration off for good.
@@ -61,14 +67,15 @@ describe('AiVoiceNotice', () => {
     expect(window.sessionStorage.getItem(AI_NOTICE_DECLINED_KEY)).toBe('true');
     expect(screen.queryByText(/These voices are AI/)).not.toBeInTheDocument();
 
-    // A new session (nothing in sessionStorage) shows the notice again.
+    // A new session (nothing in sessionStorage) shows the notice again at the next Listen.
     window.sessionStorage.clear();
     act(() => reloadVoiceModeStatus());
+    act(() => requestStandardVoiceConsent());
     expect(screen.getByText(/These voices are AI/)).toBeInTheDocument();
   });
 
   it('shows again when a line needs the download after "Not now", and OK ends the decline', () => {
-    render(<AiVoiceNotice />);
+    renderAfterListen();
     fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
     expect(screen.queryByText(/These voices are AI/)).not.toBeInTheDocument();
 
@@ -88,27 +95,20 @@ describe('AiVoiceNotice', () => {
     expect(screen.queryByText(/These voices are AI/)).not.toBeInTheDocument();
   });
 
-  it('waits while a fight or the opening runs, and shows when it is over (#2337)', () => {
-    const { rerender } = render(<AiVoiceNotice hold />);
-    expect(screen.queryByText(/These voices are AI/)).not.toBeInTheDocument();
-
-    rerender(<AiVoiceNotice />);
-    expect(screen.getByText(/These voices are AI/)).toBeInTheDocument();
+  it('takes no room before a voice is wanted, and shows at the first Listen (#2402)', () => {
+    const { container } = render(<AiVoiceNotice />);
+    expect(container).toBeEmptyDOMElement();
     // Waiting stores no answer for the player.
     expect(window.localStorage.getItem(AI_VOICE_NOTICE_KEY)).toBeNull();
-  });
 
-  it('does not wait when a line asks for the AI voice (#2337)', () => {
-    render(<AiVoiceNotice hold />);
     act(() => requestStandardVoiceConsent());
-
     expect(screen.getByText(/These voices are AI/)).toBeInTheDocument();
   });
 
   it('does not wait when auto-play speaks the lines (#2337)', () => {
     authPlan.user = { id: 'player' };
     writeTableSettings('player', { ...DEFAULT_TABLE_SETTINGS, narrationAutoPlay: true });
-    render(<AiVoiceNotice hold />);
+    render(<AiVoiceNotice />);
 
     expect(screen.getByText(/These voices are AI/)).toBeInTheDocument();
   });
@@ -116,7 +116,7 @@ describe('AiVoiceNotice', () => {
   it('does not wait on a device that has the voice and no OK (#2337)', () => {
     window.localStorage.setItem(STANDARD_ENGINE_KEY, JSON.stringify('kokoro'));
     reloadVoiceModeStatus();
-    render(<AiVoiceNotice hold />);
+    render(<AiVoiceNotice />);
     expect(screen.getByText(/These voices are AI/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));

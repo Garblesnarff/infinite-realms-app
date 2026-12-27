@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react';
 import React from 'react';
 
 import { HeroNameField } from './HeroNameField';
@@ -90,7 +91,7 @@ export const HeroFan: React.FC<{
               aria-label={`Choose ${template.name}`}
               onClick={() => setSelectedId(template.id)}
               onKeyDown={(event) => move(event, index)}
-              className="ir-action-card min-h-11 w-full min-w-0 overflow-hidden rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#f6e3b8]"
+              className="ir-action-card relative min-h-11 w-full min-w-0 overflow-hidden rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#f6e3b8]"
             >
               <TableImage
                 src={image}
@@ -104,6 +105,16 @@ export const HeroFan: React.FC<{
                   </span>
                 }
               />
+              {active && (
+                // `aria-pressed` tells a screen reader the same.
+                <span
+                  aria-hidden="true"
+                  className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-[#f6e3b8] px-2.5 py-1 text-sm font-bold text-[#2a1a0c] shadow"
+                >
+                  <Check className="h-4 w-4" />
+                  Chosen
+                </span>
+              )}
               <span className="block p-2">
                 <strong className="block">{template.name}</strong>
                 <span className="block text-xs max-[699px]:text-sm">

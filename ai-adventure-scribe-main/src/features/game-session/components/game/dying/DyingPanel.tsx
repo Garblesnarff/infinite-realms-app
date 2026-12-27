@@ -11,6 +11,8 @@ export interface DyingPanelProps {
   state: 'dying' | 'stable';
   successes: number;
   failures: number;
+  /** What the last save did, in words (#2402). */
+  lastSave?: string | null;
   /** The dying character's turn: the roll prompt is open (or about to be) and the save is theirs. */
   isOwnTurn: boolean;
   /** Re-opens the death save when a turn did not start on its own (a refused or failed send). */
@@ -47,6 +49,7 @@ export const DyingPanel: React.FC<DyingPanelProps> = ({
   state,
   successes,
   failures,
+  lastSave = null,
   isOwnTurn,
   onRoll,
   lastSaveNotCounted = false,
@@ -110,6 +113,14 @@ export const DyingPanel: React.FC<DyingPanelProps> = ({
             <div className="mt-2">
               <SavePips successes={saved} failures={failed} />
               <span className="sr-only">{tally}</span>
+              {/* Always there, so a screen reader hears the words that come into it. */}
+              <p
+                aria-live="polite"
+                data-testid="dying-panel-last-save"
+                className="mt-1.5 text-[15px] font-bold empty:hidden"
+              >
+                {lastSave}
+              </p>
             </div>
             {isOwnTurn ? (
               <>

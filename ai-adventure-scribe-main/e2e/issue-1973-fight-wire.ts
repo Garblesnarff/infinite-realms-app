@@ -87,12 +87,27 @@ const map = {
   ],
 };
 
-export async function stubFight(page: Page): Promise<void> {
+/** #2402: the same fight with the warlock at 0 hit points on their turn, one save failed. */
+const dyingCombat = {
+  ...combat,
+  participants: combat.participants.map((row) =>
+    row.id === 'hero'
+      ? {
+          ...row,
+          status: { ...row.status, currentHp: 0, isConscious: false, deathSavesFailures: 1 },
+          vitalState: DYING_SCHOLAR_PARTICIPANT.vitalState,
+        }
+      : row,
+  ),
+};
+
+export async function stubFight(page: Page, { dying = false } = {}): Promise<void> {
   await page.route('**/v1/**', (route) => {
     const path = new URL(route.request().url()).pathname;
     const json = (body: unknown) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
-    if (path.endsWith(`/combat/sessions/${FIGHT_SESSION}/active`)) return json({ combat });
+    if (path.endsWith(`/combat/sessions/${FIGHT_SESSION}/active`))
+      return json({ combat: dying ? dyingCombat : combat });
     if (path.endsWith('/tactical-map')) return json({ map });
     if (path.endsWith('/messages')) return json({ messages: [], total: 0 });
     return route.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
