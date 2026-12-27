@@ -1,7 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
-import { keepLegendGoal } from '@/features/own-hero/legend-goal';
+import { LegendPlanLink } from '@/features/own-hero/LegendPlanLink';
 
 /**
  * What Legend gives for a hero (#1239, #2314). A Free player reads it in the picker, next to the
@@ -25,15 +25,10 @@ export const KeepHeroLegendNotice: React.FC<{
         for free.
       </p>
       <div className="mt-3 flex flex-wrap gap-3">
-        <Button asChild size="sm">
-          <Link
-            to="/app/account"
-            onClick={() => keepLegendGoal(goal ?? `${pathname}${search}${hash}`)}
-          >
-            See the Legend plan
-          </Link>
+        <Button asChild size="sm" className="min-h-11">
+          <LegendPlanLink goal={goal ?? `${pathname}${search}${hash}`} />
         </Button>
-        <Button asChild size="sm" variant="outline">
+        <Button asChild size="sm" variant="outline" className="min-h-11">
           <Link to="/explore">Browse premade heroes</Link>
         </Button>
       </div>

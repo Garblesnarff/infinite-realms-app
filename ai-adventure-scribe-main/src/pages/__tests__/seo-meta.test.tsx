@@ -34,6 +34,7 @@ vi.mock('@/hooks/use-starter-campaigns', () => ({
 }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: null, loading: false }),
+  useOptionalAuth: () => undefined,
 }));
 
 /** The data-rh managed tags from the real index.html, as raw tag strings. */

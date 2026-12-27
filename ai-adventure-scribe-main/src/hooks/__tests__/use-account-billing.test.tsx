@@ -14,7 +14,6 @@ import {
 import { useAccountBilling, ACCOUNT_UPGRADE_PRICE } from '../use-account-billing';
 
 import { AccountPlanCard } from '@/pages/account/AccountPlanCard';
-import { LegendReturnUnresolvedNote } from '@/pages/account/LegendReturnUnresolvedNote';
 import { analytics } from '@/services/analytics';
 
 // Mock react-router-dom
@@ -163,17 +162,15 @@ describe('useAccountBilling', () => {
     function UnpaidReturnHarness(): JSX.Element {
       const billing = useAccountBilling('free', refreshUserPlan);
       return (
-        <>
-          {billing.legendReturnUnresolved && <LegendReturnUnresolvedNote />}
-          <AccountPlanCard
-            isPro={false}
-            subscription={billing.subscription}
-            loading={billing.loading}
-            upgradePriceLabel={ACCOUNT_UPGRADE_PRICE.label}
-            onUpgrade={() => {}}
-            onManageSubscription={() => {}}
-          />
-        </>
+        <AccountPlanCard
+          isPro={false}
+          subscription={billing.subscription}
+          loading={billing.loading}
+          paymentNotSeen={billing.legendReturnUnresolved}
+          upgradePriceLabel={ACCOUNT_UPGRADE_PRICE.label}
+          onUpgrade={() => {}}
+          onManageSubscription={() => {}}
+        />
       );
     }
 
@@ -193,8 +190,10 @@ describe('useAccountBilling', () => {
         await vi.advanceTimersByTimeAsync(REST_OF_POLL);
       });
 
-      expect(screen.getByRole('status').textContent?.replace(/\s+/g, ' ').trim()).toBe(
-        'Reload this page. If it still says Free, contact us.',
+      const note = screen.getByRole('status');
+      expect(note).toHaveTextContent('Thank you for your payment. Legend has not started yet.');
+      expect(note).toHaveTextContent(
+        'You do not need to pay again. Press the button, and we ask Stripe for your payment. If it takes long, contact us.',
       );
       expect(screen.getByRole('link', { name: 'contact us' })).toHaveAttribute('href', '/contact');
       expect(screen.getByText('Free Tier')).toBeInTheDocument();
@@ -208,9 +207,10 @@ describe('useAccountBilling', () => {
 
   it('should handle canceled redirect param', () => {
     mockSearchParams.set('canceled', 'true');
-    renderHook(() => useAccountBilling('free', refreshUserPlan));
+    const { result } = renderHook(() => useAccountBilling('free', refreshUserPlan));
 
-    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('canceled'));
+    // The page says it, beside the way back (#2393).
+    expect(result.current.checkoutCanceled).toBe(true);
     expect(analytics.track).toHaveBeenCalledWith('checkout_canceled', {
       source: 'stripe_redirect',
     });

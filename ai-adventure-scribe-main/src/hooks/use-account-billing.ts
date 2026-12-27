@@ -48,8 +48,13 @@ export interface QuotaStatus {
   };
 }
 
+const LEGEND_PRICE = '$15';
+
+/** The one place of the price in the client. It is the price of `priceId` in Stripe. */
 export const ACCOUNT_UPGRADE_PRICE = {
-  label: '$15/month',
+  label: `${LEGEND_PRICE}/month`,
+  /** For a sentence. */
+  words: `${LEGEND_PRICE} a month`,
   priceId: 'price_1SjvhgAKOXZDug1mTxPZdKnK',
 } as const;
 
@@ -71,6 +76,12 @@ function isUncountedCheckout(): boolean {
   return true;
 }
 
+/**
+ * What Stripe said when a player who has paid pressed "Check my payment" (#2393). `none`: Stripe
+ * has no payment of him. `processing`: it is on its way. `failed`: Stripe could not be asked.
+ */
+export type PaymentCheck = 'none' | 'processing' | 'failed';
+
 export type QuotaLoad = 'loading' | 'ready' | 'unavailable';
 
 export interface UseAccountBillingReturn {
@@ -87,7 +98,24 @@ export interface UseAccountBillingReturn {
   legendReturnWaiting: boolean;
   /** Back from the payment, and Legend is there: the page offers the way on (#2344). */
   legendReturnDone: boolean;
+  /** Back from Checkout without paying: the page says so, with the way back (#2393). */
+  checkoutCanceled: boolean;
+  /** Asks the server for a payment whose message did not come. It never opens a page to pay. */
+  handleCheckPayment: () => Promise<void>;
+  /** Null: not asked yet, or Legend is there. */
+  paymentCheck: PaymentCheck | null;
 }
+
+const askForCheckout = (): Promise<Response> =>
+  fetchWithAuth('/v1/billing/create-checkout-session', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      priceId: ACCOUNT_UPGRADE_PRICE.priceId,
+    }),
+  });
 
 /**
  * Handles Stripe checkout/portal actions and loads subscription + quota
@@ -104,6 +132,7 @@ export function useAccountBilling(
   const [quota, setQuota] = useState<QuotaStatus | null>(null);
   const [quotaLoad, setQuotaLoad] = useState<QuotaLoad>('loading');
   const [billingReads, setBillingReads] = useState(0);
+  const [paymentCheck, setPaymentCheck] = useState<PaymentCheck | null>(null);
 
   // Check for success/cancel params from Stripe redirect
   useEffect(() => {
@@ -116,7 +145,6 @@ export function useAccountBilling(
       }
       refreshUserPlan();
     } else if (canceled === 'true') {
-      toast.info('Subscription checkout was canceled.');
       analytics.track('checkout_canceled', { source: 'stripe_redirect' });
     }
   }, [searchParams, refreshUserPlan]);
@@ -131,6 +159,11 @@ export function useAccountBilling(
     returnedFromStripe && !planHasPaidFeatures(userPlan) && !legendReturnUnresolved;
 
   const legendReturnDone = returnedFromStripe && planHasPaidFeatures(userPlan);
+  const checkoutCanceled = searchParams.get('canceled') === 'true';
+
+  // A renewed sign-in gives a new refresh function. It must not read the billing again.
+  const refreshPlan = useRef(refreshUserPlan);
+  refreshPlan.current = refreshUserPlan;
 
   const lastQuota = useRef<{ body: ReturnType<typeof readQuota>; billingReads: number } | null>(
     null,
@@ -168,6 +201,9 @@ export function useAccountBilling(
           const data = await subRes.json();
           setSubscription(data);
         }
+
+        // This page asks for the numbers when it opens; the plan in them can be a new one (#2393).
+        if (data && userPlan && (data.plan ?? 'free') !== userPlan) refreshPlan.current();
 
         if (data) {
           // The quota endpoint returns { plan, limits: { daily: {...}, monthly: { voice } }, usage,
@@ -233,15 +269,7 @@ export function useAccountBilling(
         toast.error('Please sign in to upgrade');
         return;
       }
-      const response = await fetchWithAuth('/v1/billing/create-checkout-session', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          priceId: ACCOUNT_UPGRADE_PRICE.priceId,
-        }),
-      });
+      const response = await askForCheckout();
 
       if (!response.ok) {
         const error = await response.json();
@@ -267,6 +295,37 @@ export function useAccountBilling(
     } catch (error) {
       logger.error('Upgrade error:', { error });
       toast.error(error instanceof Error ? error.message : 'Failed to start upgrade');
+    } finally {
+      setLoading(false);
+    }
+  }, [refreshUserPlan]);
+
+  /**
+   * The Checkout route asks Stripe first. When the player has a subscription there, it repairs his
+   * plan and answers 409 (#2312). A page to pay in the answer means that Stripe has no payment.
+   */
+  const handleCheckPayment = useCallback(async (): Promise<void> => {
+    setLoading(true);
+    setPaymentCheck(null);
+    try {
+      const response = await askForCheckout();
+      if (response.ok) {
+        setPaymentCheck('none');
+        return;
+      }
+      const { code } = await response.json();
+      if (code === 'PAYMENT_PROCESSING') {
+        setPaymentCheck('processing');
+        return;
+      }
+      if (code !== 'ALREADY_LEGEND' && code !== 'PAYMENT_PAST_DUE') {
+        throw new Error(`Checkout answered ${response.status}`);
+      }
+      refreshUserPlan();
+      setBillingReads((reads) => reads + 1);
+    } catch (error) {
+      logger.error('Payment check failed:', { error });
+      setPaymentCheck('failed');
     } finally {
       setLoading(false);
     }
@@ -317,6 +376,9 @@ export function useAccountBilling(
       legendReturnUnresolved,
       legendReturnWaiting,
       legendReturnDone,
+      checkoutCanceled,
+      handleCheckPayment,
+      paymentCheck,
     }),
     [
       subscription,
@@ -328,6 +390,9 @@ export function useAccountBilling(
       legendReturnUnresolved,
       legendReturnWaiting,
       legendReturnDone,
+      checkoutCanceled,
+      handleCheckPayment,
+      paymentCheck,
     ],
   );
 }

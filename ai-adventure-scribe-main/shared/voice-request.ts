@@ -77,3 +77,11 @@ export function buildVoiceRequestBodies(
     sessionId: options.sessionId,
   }));
 }
+
+/**
+ * Whole premium minutes that are left. The minutes are floored from characters independently, so
+ * `remaining` can read 0 while about a minute is left (53,101 used -> 59 used, 0 remaining from 899
+ * characters). This way used + remaining = limit; the server still enforces in characters.
+ */
+export const voiceMinutesLeft = (voice: { limit: number; used: number }): number =>
+  voiceCharsToMinutes(voice.limit) - voiceCharsToMinutes(voice.used);

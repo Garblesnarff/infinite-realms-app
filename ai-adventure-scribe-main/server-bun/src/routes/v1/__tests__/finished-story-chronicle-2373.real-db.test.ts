@@ -285,6 +285,30 @@ describeWithDb('#2373 the chronicle of a finished story', () => {
     expect(prompts).toHaveLength(1);
   });
 
+  // #2393: the end screen has the button "Write the full chronicle" under a short one.
+  test('the short one of a player who was on Free becomes the full one with one paid call', async () => {
+    const { sessionId } = await oneShot(LEGEND);
+    await endStory(sessionId, LEGEND);
+    await settled(sessionId);
+    // The row as the short one leaves it: text, and no title.
+    await database
+      .update(sessionChronicles)
+      .set({ chapterTitle: null, chronicleText: 'The bell was quiet.' })
+      .where(eq(sessionChronicles.sessionId, sessionId));
+    prompts.length = 0;
+
+    await Promise.all([1, 2, 3].map(() => router(LEGEND).generate({ sessionId })));
+    await settled(sessionId);
+    expect(await router(LEGEND).generate({ sessionId })).toMatchObject({ alreadyExists: true });
+    await quiet();
+    expect(prompts).toHaveLength(1);
+    expect(await router(LEGEND).getBySessionId({ sessionId })).toMatchObject({
+      status: 'ready',
+      chapterTitle: 'The Last Bell',
+      chronicleText: 'The hero stopped the bell.',
+    });
+  });
+
   test('a failed one says so, is not tried again by itself, and works on the next press', async () => {
     const { sessionId } = await oneShot(LEGEND);
     modelFails = true;

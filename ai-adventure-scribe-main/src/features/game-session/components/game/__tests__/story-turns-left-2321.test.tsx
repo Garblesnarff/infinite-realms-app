@@ -50,11 +50,21 @@ const harness = vi.hoisted(() => ({
   getAIResponse: vi.fn(),
   sendMessage: vi.fn(),
   currentRoll: null as string | null,
+  /** The plan of the sign-in: the voice, the heroes and the chronicle follow it. */
+  userPlan: 'free',
+  refreshUserPlan: vi.fn(),
 }));
 
 vi.mock('@/contexts/AuthContext', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useOptionalAuth: () => (harness.userId ? { user: { id: harness.userId } } : undefined),
+  useOptionalAuth: () =>
+    harness.userId
+      ? {
+          user: { id: harness.userId },
+          userPlan: harness.userPlan,
+          refreshUserPlan: harness.refreshUserPlan,
+        }
+      : undefined,
 }));
 vi.mock('@/lib/auth-gate', () => ({ waitForAuth: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('@/hooks/use-ai-response', () => ({
@@ -289,6 +299,27 @@ describe('the game says how many story turns are left today (#2321)', () => {
     });
     expect(line()).toContain('1 story turn left today');
     expect(server.reads).toBe(2);
+  });
+
+  it('reads the plan of the sign-in again when he paid on another device, and only then (#2393)', async () => {
+    harness.refreshUserPlan.mockReset().mockImplementation(async () => {
+      harness.userPlan = server.plan;
+    });
+    const comeBack = (): Promise<void> =>
+      act(async () => {
+        window.dispatchEvent(new Event('focus'));
+        await vi.advanceTimersByTimeAsync(FOCUS_READ_GAP_MS);
+      });
+    await openGame('free', 3);
+    await comeBack();
+    expect(harness.refreshUserPlan).not.toHaveBeenCalled();
+    server.plan = 'pro';
+    await comeBack();
+    expect(harness.refreshUserPlan).toHaveBeenCalledTimes(1);
+    await write('I open the door');
+    await comeBack();
+    expect(harness.refreshUserPlan).toHaveBeenCalledTimes(1);
+    harness.userPlan = 'free';
   });
 
   it('takes the line away at the reset', async () => {

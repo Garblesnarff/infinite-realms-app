@@ -3,6 +3,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { ChronicleWay, StoryChronicle } from './StoryChronicle';
+import { TakeHeroOffer } from './TakeHeroOffer';
 import { planHasPaidFeatures } from '../../../../../../shared/plan-features';
 import './campaign-end-state.css';
 import { useShowTargetNumbers } from '../../../hooks/use-show-target-numbers';
@@ -14,6 +15,7 @@ import type { AdventureGains } from '@/services/user-data-api';
 import { Button } from '@/components/ui/button';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
+import { END_CHRONICLE_HASH } from '@/features/own-hero/legend-goal';
 import { chooseAdventureHref } from '@/features/own-hero/own-hero-links';
 
 export type CampaignEndMode = 'fallen' | 'complete';
@@ -45,6 +47,8 @@ export interface CampaignEndStateProps {
   narration?: string | null;
   runSummary?: CampaignRunSummary | null;
   identity?: string | null;
+  /** The level on the hero's sheet, for the offer to take him on (#2393). */
+  level?: number | null;
   /** The hero's XP in all. */
   experience?: number | null;
   /** #2373: what this adventure gave. */
@@ -82,49 +86,6 @@ const MAIN_BUTTON =
   'ir-end-brass ir-display min-h-[52px] w-full rounded-xl border border-infinite-gold bg-infinite-gold text-lg font-bold tracking-wide text-infinite-dark disabled:cursor-not-allowed disabled:opacity-50';
 const SIDE_BUTTON =
   'ir-end-gbtn min-h-12 w-full rounded-[10px] border border-white/20 bg-transparent text-[15px] font-bold text-white/80 disabled:cursor-not-allowed disabled:opacity-50';
-
-const LEGEND_GATE_SENTENCE =
-  'Your hero and their story are saved. Upgrade to the Legend plan to take them into a new adventure.';
-
-/** For a player without the plan. A Legend has the main button instead (#2373). */
-function TakeHeroOffer({ name }: { name: string }): React.ReactElement {
-  const auth = useOptionalAuth();
-  const [gateOpen, setGateOpen] = React.useState(false);
-  const paid = planHasPaidFeatures(auth?.userPlan);
-  const planLoading = auth?.userPlanLoading === true;
-  const planFailed = auth?.userPlanError === true;
-  const onTake = (): void => {
-    // No provider (the end state can render outside auth in tests) and a
-    // known free plan show the gate. A plan that is still loading, or a
-    // failed plan fetch, must not be painted as Free (#351) and must not
-    // open the list.
-    if (auth == null || (!planLoading && !planFailed && !paid)) {
-      setGateOpen(true);
-    }
-  };
-  return (
-    <div className="space-y-2">
-      <Button
-        type="button"
-        data-testid="completion-screen-take-hero"
-        variant="outline"
-        className="min-h-11 w-full border-white/20 bg-transparent text-foreground hover:border-infinite-gold/60 hover:bg-infinite-gold/10 hover:text-infinite-gold-light"
-        onClick={onTake}
-      >
-        Take {name} into a new adventure
-      </Button>
-      {gateOpen ? (
-        <p
-          role="status"
-          data-testid="take-hero-legend-gate"
-          className="text-center text-sm leading-relaxed text-white/75"
-        >
-          {LEGEND_GATE_SENTENCE}
-        </p>
-      ) : null}
-    </div>
-  );
-}
 
 function isKnownRunSummary(
   summary: CampaignRunSummary | null | undefined,
@@ -216,7 +177,10 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
   const navigate = useNavigate();
   const auth = useOptionalAuth();
   const headingRef = React.useRef<HTMLHeadingElement>(null);
-  const [view, setView] = React.useState<'end' | 'story' | 'chronicle'>('end');
+  const [view, setView] = React.useState<'end' | 'story' | 'chronicle'>(
+    // The way back from the plan page opens the chronicle (#2393).
+    window.location.hash === END_CHRONICLE_HASH ? 'chronicle' : 'end',
+  );
   const { showTargetNumbers } = useShowTargetNumbers();
 
   const name = props.characterName?.trim() || 'Your character';
@@ -463,6 +427,14 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
           {props.sessionId && (
             <ChronicleWay sessionId={props.sessionId} onOpen={() => setView('chronicle')} />
           )}
+          {offersHero && (
+            <TakeHeroOffer
+              name={name}
+              characterId={props.characterId ?? null}
+              level={props.level ?? null}
+              experience={experience}
+            />
+          )}
 
           {heroToTake && (
             <div className={MAIN_WAY}>
@@ -520,12 +492,6 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
               Back to your adventures
             </a>
           </div>
-
-          {offersHero && !heroToTake && (
-            <div className="mt-4">
-              <TakeHeroOffer name={name} />
-            </div>
-          )}
         </div>
       </div>
     </main>

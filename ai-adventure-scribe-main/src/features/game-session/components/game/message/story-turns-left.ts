@@ -84,22 +84,35 @@ export function refusalUnderLine(
  * player comes back to this tab, and at the reset. Null while the count is not known.
  */
 export function useStoryTurnsLeft(openingScene: boolean): StoryTurnsLeft | null {
-  const userId = useOptionalAuth()?.user?.id;
+  const auth = useOptionalAuth();
+  const userId = auth?.user?.id;
   const [turns, setTurns] = useState<StoryTurnsLeft | null>(null);
   const lastRead = useRef({ number: 0, at: 0 });
+  const authNow = useRef(auth);
+  authNow.current = auth;
 
   const read = useCallback(async (): Promise<void> => {
     const number = lastRead.current.number + 1;
     lastRead.current = { number, at: Date.now() };
     let next: StoryTurnsLeft | null = null;
+    let plan: unknown;
     try {
       const response = await fetchWithAuth('/v1/llm/quota', { retryBudgetMs: 0 });
-      if (response.ok) next = storyTurnsFromQuota(await response.json());
+      if (response.ok) {
+        const body = await response.json();
+        next = storyTurnsFromQuota(body);
+        plan = body?.plan;
+      }
     } catch (error) {
       logger.warn('STORY_TURNS_LEFT_READ_FAILED', { error });
     }
     // An older answer can come after a newer one.
-    if (lastRead.current.number === number) setTurns(next);
+    if (lastRead.current.number !== number) return;
+    setTurns(next);
+    // #2393: he paid on another device, or Legend ended. The voice and the gates follow the plan of
+    // the sign-in, so that one is read again, only when it is another one.
+    const known = authNow.current?.userPlan;
+    if (plan && known && plan !== known) void authNow.current?.refreshUserPlan();
   }, []);
 
   useEffect(() => {

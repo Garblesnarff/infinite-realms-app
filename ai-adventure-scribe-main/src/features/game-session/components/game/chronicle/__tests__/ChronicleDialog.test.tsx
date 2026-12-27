@@ -70,6 +70,7 @@ vi.mock('@/infrastructure/api/rest-client', () => ({
   fetchWithAuth: (...args: unknown[]) => mockFetchWithAuth(...args),
 }));
 
+import { readLegendGoal } from '@/features/own-hero/legend-goal';
 import { trpc } from '@/infrastructure/api';
 
 type GetBySessionIdOutput = inferRouterOutputs<AppRouter>['chronicles']['getBySessionId'];
@@ -185,7 +186,7 @@ describe('ChronicleDialog', () => {
     expect(screen.getByRole('button', { name: 'Share this chronicle' })).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Anyone with the link can read this chronicle. They see the story and the art. They do not see your notes or your sheet. You can turn the link off in the campaign menu.',
+        'Anyone with the link can read this chronicle. They see the story and the art. They do not see your notes or your sheet. You can turn the link off in your campaign, under Sessions.',
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole('status')).toBeInTheDocument();
@@ -247,7 +248,7 @@ describe('ChronicleDialog', () => {
   });
 
   it('free plan shows only first paragraph, upgrade card and no Share button', () => {
-    mockUseAuth.mockReturnValue({ userPlan: 'free' });
+    mockUseAuth.mockReturnValue({ user: { id: 'u1' }, userPlan: 'free' });
     vi.mocked(trpc.chronicles.getBySessionId.useQuery).mockReturnValue(
       mockSuccessResult(mockFreeChronicle),
     );
@@ -262,11 +263,14 @@ describe('ChronicleDialog', () => {
         'The Legend plan writes the full story of each session, with an illustration, and lets you share it.',
       ),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Upgrade to Legend' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Share this chronicle' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Upgrade to Legend' }));
-    expect(mockNavigate).toHaveBeenCalledWith('/account');
+    expect(screen.getByRole('link', { name: 'See the Legend plan' })).toHaveAttribute(
+      'href',
+      '/app/account',
+    );
+    fireEvent.click(screen.getByRole('link', { name: 'See the Legend plan' }));
+    expect(readLegendGoal('u1')).not.toBeNull();
   });
 
   it('eyebrow shows session number from the typed query', () => {

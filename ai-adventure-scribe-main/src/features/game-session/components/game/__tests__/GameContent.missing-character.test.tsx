@@ -15,7 +15,10 @@ const stable = vi.hoisted(() => ({
   characterValue: { state: { character: null }, dispatch: () => undefined },
 }));
 
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: stable.user }) }));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: stable.user }),
+  useOptionalAuth: () => ({ user: stable.user }),
+}));
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => stable.campaignValue,
   useOptionalCampaign: () => undefined,

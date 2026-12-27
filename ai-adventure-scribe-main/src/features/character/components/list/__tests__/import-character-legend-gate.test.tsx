@@ -45,7 +45,7 @@ describe('Import character shows the Legend gate on LEGEND_REQUIRED (#1344)', ()
     expect(
       await screen.findByRole('heading', { name: 'Creating your own hero is a Legend feature' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Upgrade to Legend' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See the Legend plan' })).toBeInTheDocument();
   });
 
   it('still shows a plain error for any other refusal', async () => {

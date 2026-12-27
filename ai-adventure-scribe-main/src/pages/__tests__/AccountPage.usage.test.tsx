@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { QuotaStatus } from '@/hooks/use-account-billing';
@@ -58,7 +59,7 @@ describe('AccountPage usage (#1974)', () => {
     billing.quotaLoad = 'loading';
     billing.quota = null;
 
-    render(<AccountPage />);
+    render(<AccountPage />, { wrapper: MemoryRouter });
 
     expect(screen.getByTestId('account-usage')).toHaveTextContent('Loading usage…');
     expect(screen.queryByText("Today's Usage")).not.toBeInTheDocument();
@@ -68,7 +69,7 @@ describe('AccountPage usage (#1974)', () => {
     billing.quotaLoad = 'ready';
     billing.quota = readyQuota();
 
-    render(<AccountPage />);
+    render(<AccountPage />, { wrapper: MemoryRouter });
 
     expect(screen.getByText("Today's Usage")).toBeInTheDocument();
     expect(screen.getByText('3 / 15 — 12 remaining')).toBeInTheDocument();
@@ -80,7 +81,7 @@ describe('AccountPage usage (#1974)', () => {
     billing.quotaLoad = 'unavailable';
     billing.quota = null;
 
-    render(<AccountPage />);
+    render(<AccountPage />, { wrapper: MemoryRouter });
 
     expect(screen.getByTestId('account-usage')).toHaveTextContent(
       'Usage is unavailable right now.',

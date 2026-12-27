@@ -50,6 +50,17 @@ const button = (name: RegExp): HTMLElement | null => screen.queryByRole('button'
 const free = { plan: 'free', stripeCustomerId: 'cus_1', subscriptionId: null, status: 'none' };
 
 describe('AccountPage billing (#2312)', () => {
+  it.each(['past_due', 'unpaid'])(
+    'sells nothing to a Legend whose renewal is %s (#2393)',
+    async (status) => {
+      api.subscription = { ...free, subscriptionId: 'sub_1', status };
+      open();
+      expect(await screen.findByRole('button', { name: /Update your card/ })).toBeInTheDocument();
+      expect(button(/Upgrade/)).toBeNull();
+      expect(screen.queryByText('Higher daily limits')).toBeNull();
+    },
+  );
+
   beforeEach(() => {
     auth.userPlan = 'free';
     auth.refreshUserPlan = vi.fn();
@@ -78,7 +89,7 @@ describe('AccountPage billing (#2312)', () => {
     expect(button(/Update your card|Manage/)).toBeNull();
   });
 
-  it('offers no upgrade while the return from Stripe is waited for, and offers it after', async () => {
+  it('offers no upgrade while the return from Stripe is waited for, and none after (#2393)', async () => {
     vi.useFakeTimers();
     try {
       open('/app/account?success=true');
@@ -86,6 +97,7 @@ describe('AccountPage billing (#2312)', () => {
         await vi.advanceTimersByTimeAsync(LEGEND_RETURN_POLL_WAITS_MS[0]);
       });
       expect(screen.getByText(/Legend starts in a minute/)).toBeInTheDocument();
+      expect(screen.queryByText(/not active/)).toBeNull();
       expect(button(/Upgrade/)).toBeNull();
 
       await act(async () => {
@@ -94,11 +106,57 @@ describe('AccountPage billing (#2312)', () => {
         );
       });
       expect(screen.queryByText(/Legend starts in a minute/)).not.toBeInTheDocument();
-      expect(screen.getByRole('status')).toHaveTextContent('Reload this page.');
-      expect(button(/Upgrade to Legend/)).toBeInTheDocument();
+      const note = screen.getByRole('status');
+      expect(note).toHaveTextContent('Thank you for your payment. Legend has not started yet.');
+      expect(note).toHaveTextContent(
+        'You do not need to pay again. Press the button, and we ask Stripe for your payment. If it takes long, contact us.',
+      );
+      expect(button(/Upgrade/)).toBeNull();
+      expect(screen.queryByText(/\$|Higher daily limits|not active/)).toBeNull();
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('"Check my payment", when the message of Stripe never comes (#2393)', () => {
+    const press = async (status: number, body: Record<string, unknown>): Promise<void> => {
+      vi.useFakeTimers();
+      open('/app/account?success=true');
+      await act(() => vi.advanceTimersByTimeAsync(130_000));
+      vi.useRealTimers();
+      auth.refreshUserPlan.mockClear();
+      api.checkout = { status, body };
+      fireEvent.click(screen.getByRole('button', { name: 'Check my payment' }));
+      await waitFor(() => expect(button(/Asking Stripe/)).toBeNull());
+    };
+
+    it('reads the plan again when the server found the payment', async () => {
+      await press(409, { error: 'x', code: 'ALREADY_LEGEND' });
+      expect(auth.refreshUserPlan).toHaveBeenCalledTimes(1);
+    });
+
+    it('says that the payment is on its way', async () => {
+      await press(409, { error: 'x', code: 'PAYMENT_PROCESSING' });
+      expect(screen.getByRole('status')).toHaveTextContent('Your payment is still on its way.');
+      expect(button(/Upgrade/)).toBeNull();
+    });
+
+    it('says when Stripe could not be asked, and can be pressed again', async () => {
+      await press(500, { error: 'Failed to create checkout session' });
+      expect(screen.getByRole('status')).toHaveTextContent('We could not ask Stripe now.');
+      expect(button(/Check my payment/)).toBeEnabled();
+      expect(button(/Upgrade/)).toBeNull();
+    });
+
+    it('opens no page to pay when Stripe has no payment, and says so', async () => {
+      const before = window.location.href;
+      await press(200, { id: 'cs_1', url: '#stripe' });
+      expect(window.location.href).toBe(before);
+      expect(
+        screen.getByText(/We asked Stripe, and it has no payment from you/),
+      ).toBeInTheDocument();
+      expect(button(/Upgrade to Legend/)).toBeInTheDocument();
+    });
   });
 
   it('reads the plan and the subscription again when the server refuses a second Checkout', async () => {

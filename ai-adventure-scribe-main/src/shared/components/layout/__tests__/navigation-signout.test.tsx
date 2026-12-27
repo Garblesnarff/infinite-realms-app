@@ -18,6 +18,7 @@ const authState = vi.hoisted(() => ({
 
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => authState.value,
+  useOptionalAuth: () => authState.value,
 }));
 
 function LocationProbe() {
