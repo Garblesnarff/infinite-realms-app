@@ -5,6 +5,7 @@ import { detectDeclaredAttack } from '../combat-intent-gate.js';
 import {
   detectNamedAttack,
   settleDeclaredAttack,
+  storyMeansAnother,
   type NamedActor,
 } from '../declared-attack-target.js';
 
@@ -218,6 +219,72 @@ describe('a word that a name shares with another thing (#2383)', () => {
     expect(targetOf(`I attack the ${name}`, list)).toBe(name);
   });
 
+  // A new player in the first fight: the DM names the Glass-Hide Ape, he types "the ape", and the page
+  // offered a fight with the friend on the bank.
+  it.each([
+    [
+      'I attack the ape with my greataxe!',
+      'A Glass-Hide Ape drops from the branch.',
+      'Glass-Hide Ape',
+    ],
+    [
+      'I attack the ape',
+      'The Young Ape on the Bank waves. A Glass-Hide Ape roars.',
+      'The Young Ape on the Bank',
+    ],
+    ['I attack the ape', 'The wind blows.', 'The Young Ape on the Bank'],
+    ['I attack the young ape', 'A Glass-Hide Ape roars.', 'The Young Ape on the Bank'],
+    ['I hit the prophet with my glass sword', 'A Glass Prowler crouches.', 'The Glass Prophet'],
+    ['I attack the prophet', 'A Glass Prowler crouches.', 'The Glass Prophet'],
+  ])('%s, after "%s": %s', (input, narration, name) => {
+    const list = [...garden, person('The Young Ape on the Bank')];
+    expect(targetOf(input, list, narration)).toBe(name);
+  });
+
+  it('a person whom the DM has just named in full wins too (#2396)', () => {
+    const chefs = [person('Head Chef Balthazar'), person('Chef Mordant')];
+    const story = 'Chef Mordant, the rival chef, draws a cleaver.';
+    expect(targetOf('I attack the rival chef', chefs, story)).toBe('Chef Mordant');
+    expect(targetOf('I attack Balthazar', chefs, story)).toBe('Head Chef Balthazar');
+    const heirs = [person("Brandt's Runner"), person('Factor Ottilie Brandt')];
+    expect(targetOf('I attack Brandt', heirs, 'Factor Ottilie Brandt sneers at you.')).toBe(
+      'Factor Ottilie Brandt',
+    );
+  });
+
+  // The book's own opening words. The page offered a fight with the friend, before the DM was asked.
+  it.each<[string, string, string, boolean]>([
+    ['I attack the ape', 'The Young Ape on the Bank', 'A glass-skinned ape drops down.', true],
+    ['I attack the rival chef', 'Head Chef Balthazar', 'The rival chef from below grins.', true],
+    ['I attack the ape', 'The Young Ape on the Bank', 'The ape looks at you.', false],
+    [
+      'I attack the ape',
+      'The Young Ape on the Bank',
+      'A glass-skinned ape. The young ape cries.',
+      false,
+    ],
+    ['I attack the ape', 'The Young Ape on the Bank', 'The wind blows.', false],
+    ['I attack the young ape on the bank', 'The Young Ape on the Bank', 'A big ape roars.', false],
+    ['I attack Balthazar', 'Head Chef Balthazar', 'The rival chef grins.', false],
+    ['I attack the prophet', 'The Glass Prophet', 'Your prophet raises a hand.', false],
+    ['I hit him with the chef knife', 'Head Chef Balthazar', 'The rival chef grins.', false],
+    ['I attack the ape', 'The Young Ape on the Bank', '', false],
+  ])('%s, taken as %s, after "%s": another? %p', (input, taken, story, another) => {
+    const cast = [person(taken), monster('Glass-Hide Ape'), person('Chef Mordant')];
+    expect(storyMeansAnother(input, taken, story, cast)).toBe(another);
+  });
+
+  // A name with a capital is his own, whatever word stands before it, and a word that nobody else on
+  // the list has is his too.
+  it.each([
+    ['I attack Darkwater with my longsword!', 'Behind the desk Darkwater laughs.'],
+    ['I attack the professor', 'The tall professor looks at you.'],
+  ])('%s, after "%s": the one person there is', (input, story) => {
+    const taken = 'Professor Emil Darkwater';
+    const cast = [person(taken), person('Agnes Darkwater'), monster('Glass-Hide Ape')];
+    expect(storyMeansAnother(input, taken, story, cast)).toBe(false);
+  });
+
   it('a pronoun is who the caller says, also with a word of the name beside it', () => {
     const [prophet] = garden;
     const hit = detectNamedAttack('I hit him with the glass shard', garden, {
@@ -254,6 +321,22 @@ describe("the DM's reply names the foe (#2383)", () => {
       monsterId: 'srd:panther',
       weaponName: 'longbow',
     });
+  });
+
+  it('a part of a name goes to the creature that the reply puts into the fight (#2396)', () => {
+    const friend = { ...wrong, actorName: 'Head Chef Balthazar' };
+    const chefs = [{ name: 'Chef Mordant' }, { name: 'Kitchen Rat' }];
+    const settle = (input: string, foes: { name: string }[]): string | undefined =>
+      settleDeclaredAttack(friend, input, foes)?.actorName;
+    expect(settle('I attack the rival chef', chefs)).toBe('Chef Mordant');
+    expect(settle('I attack Balthazar', chefs)).toBe('Head Chef Balthazar');
+    expect(settle('I attack the head chef', chefs)).toBe('Head Chef Balthazar');
+    expect(settle('I hit him with the chef knife', chefs)).toBe('Head Chef Balthazar');
+    // The reply puts the friend himself into the fight.
+    expect(settle('I attack the chef', [...chefs, { name: 'Head Chef Balthazar' }])).toBe(
+      'Head Chef Balthazar',
+    );
+    expect(settle('I attack the rival chef', [])).toBe('Head Chef Balthazar');
   });
 
   it('keeps the named creature beside others', () => {

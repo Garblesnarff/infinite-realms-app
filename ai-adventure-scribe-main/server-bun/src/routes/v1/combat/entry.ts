@@ -29,7 +29,10 @@ import {
   type CombatIntentRoster,
 } from '../../../services/combat/combat-intent-roster.js';
 import { kindInNarration, speaksOfBody } from '../../../services/combat/dead-name-kind.js';
-import { detectNamedAttack } from '../../../services/combat/declared-attack-target.js';
+import {
+  detectNamedAttack,
+  storyMeansAnother,
+} from '../../../services/combat/declared-attack-target.js';
 import { buildInitiativeOrder as defaultBuildInitiativeOrder } from '../../../services/combat/initiative-order.js';
 import { runNpcTurnsIfNpcHolds as defaultRunNpcTurns } from '../../../services/combat/npc-turn-drain.js';
 import {
@@ -555,6 +558,13 @@ export function createDeclaredAttackRoutes({
         antecedentOf: (list) => attackAntecedent(list, body.recentNarration),
         narration,
       });
+      if (
+        declaredAttack &&
+        storyMeansAnother(body.playerInput, declaredAttack.actorName, narration, actors)
+      ) {
+        logger.info({ msg: 'DECLARED_ATTACK_LEFT_TO_DM', sessionId: params.sessionId });
+        return { pending: null };
+      }
       let targetChoice: { spellName: string; candidates: string[] } | undefined;
       if (!declaredAttack) {
         const spell = detectUntargetedAttackSpell(body.playerInput);
