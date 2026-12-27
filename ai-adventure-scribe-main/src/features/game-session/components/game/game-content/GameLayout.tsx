@@ -150,13 +150,20 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
 
     // Below lg every panel lies over the story, so the phone's Back closes it first (#2402).
     const storyMapOpen = useOpenStoryMapCampaign() !== null;
+    const [closeFightMap, setCloseFightMap] = useState<(() => void) | null>(null);
+    const onMapSheetChange = useCallback((close: (() => void) | null): void => {
+      setCloseFightMap(() => close);
+    }, []);
     const closePanels = useCallback((): void => {
       setTableDrawerOpen(false);
       setShowTracker(false);
       closeStoryMap();
-    }, [setShowTracker]);
+      closeFightMap?.();
+    }, [setShowTracker, closeFightMap]);
     useBackClosesPanel(
-      !tableDesktop && !isFallen && (tableDrawerOpen || showTracker || storyMapOpen),
+      !tableDesktop &&
+        !isFallen &&
+        (tableDrawerOpen || showTracker || storyMapOpen || closeFightMap !== null),
       closePanels,
     );
 
@@ -291,6 +298,7 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
                 onLeftToggle={() => setTableLeftHidden((hidden) => !hidden)}
                 onRightToggle={() => setTableDrawerOpen((open) => !open)}
                 storyBoxRef={setStoryBox}
+                onMapSheetChange={onMapSheetChange}
                 showTracker={showTracker}
                 setShowTracker={setShowTracker}
                 isCombatDetected={isCombatDetected}

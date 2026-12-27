@@ -33,7 +33,12 @@ import { fetchWithAuth, SessionExpiredError } from '@/infrastructure/api/rest-cl
  */
 export type AuthoritativeCombatRead =
   | { state: 'combat'; combat: AuthoritativeCombatPayload }
-  | { state: 'none'; pending?: DeliverableCombatEntry }
+  | {
+      state: 'none';
+      pending?: DeliverableCombatEntry;
+      /** The row of the DM's words that offer this fight (#2402). */
+      pendingWordsId?: string;
+    }
   | { state: 'unknown' };
 
 export async function readAuthoritativeCombat(
@@ -50,13 +55,18 @@ export async function readAuthoritativeCombat(
       combat?: AuthoritativeCombatPayload;
       smiteChoice?: AuthoritativeCombatPayload['smiteChoice'];
       combatEntryPending?: DeliverableCombatEntry;
+      combatEntryWordsId?: string;
     };
     if (payload.combat) {
       const { combat, smiteChoice } = payload;
       return { state: 'combat', combat: smiteChoice ? { ...combat, smiteChoice } : combat };
     }
     return payload.combatEntryPending
-      ? { state: 'none', pending: payload.combatEntryPending }
+      ? {
+          state: 'none',
+          pending: payload.combatEntryPending,
+          pendingWordsId: payload.combatEntryWordsId,
+        }
       : { state: 'none' };
   } catch (error) {
     if (

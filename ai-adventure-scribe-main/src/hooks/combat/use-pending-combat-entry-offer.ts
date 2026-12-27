@@ -7,7 +7,7 @@
  * socket's `combat_state_updated` frame, then seats it through the one
  * delivery the generate handler also uses.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { readAuthoritativeCombat } from '@/contexts/combat/use-authoritative-combat-sync';
 import { useCombat } from '@/contexts/CombatContext';
@@ -52,6 +52,7 @@ function offer(sessionId: string, pending: DeliverableCombatEntry): void {
 export function usePendingCombatEntryOffer(sessionId: string | undefined): void {
   const { state } = useCombat();
   const encounterId = state.activeEncounter?.id ?? null;
+  const readWordsId = useRef<string | null>(null);
   const [playerReady, setPlayerReady] = useState(() => currentCombatEntryPlayer() != null);
 
   useEffect(
@@ -73,7 +74,13 @@ export function usePendingCombatEntryOffer(sessionId: string | undefined): void 
     const poll = (): void => {
       void readAuthoritativeCombat(sessionId)
         .then((read) => {
-          if (read.state === 'none') deliver(read.pending);
+          if (read.state !== 'none') return;
+          // #2402: a page that was loaded again does not have the words that offer this fight.
+          if (!cancelled && read.pendingWordsId && read.pendingWordsId !== readWordsId.current) {
+            readWordsId.current = read.pendingWordsId;
+            window.dispatchEvent(new CustomEvent('session-story-row-saved'));
+          }
+          deliver(read.pending);
         })
         .catch((error: unknown) => {
           if (error instanceof SessionExpiredError) {
