@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'bun:test';
 
-import { describeRefusedSpell, describeResolvedAttack, describeResolvedSpell } from '../attack-narration.js';
+import {
+  describeRefusedSpell,
+  describeResolvedAttack,
+  describeResolvedSpell,
+} from '../attack-narration.js';
 
 describe('spell engine narration', () => {
   it('reports a saving-throw cantrip hit with the save and damage', () => {
@@ -177,13 +181,13 @@ describe('spell engine narration', () => {
         true,
       ),
     ).toBe(
-      'The Apprentice casts Dancing Lights. The action is spent. No roll, no damage, no wound. Narrate the spell; the engine does not resolve an attack.',
+      'The Apprentice casts Dancing Lights. The action is spent. No roll, no damage, no wound. Narrate the spell; there is no attack to resolve.',
     );
   });
 
   it('reports a clear refusal for an unknown spell', () => {
     expect(describeRefusedSpell('Rook', 'Meteor Swarm', 'unknown spell')).toBe(
-      'Engine: Rook\'s spell "Meteor Swarm" was refused (unknown spell). No roll, no damage, no wound.',
+      'Rook\'s spell "Meteor Swarm" was refused (unknown spell). No roll, no damage, no wound.',
     );
   });
 
@@ -293,7 +297,9 @@ describe('spell engine narration', () => {
 it('an opportunity-attack miss names the attack and reports the automatic roll', () => {
   expect(
     `Opportunity attack: ${describeResolvedAttack('Dutch Pellam', 'Mara', { hit: false, autoRolled: true }, 'strike')}`,
-  ).toBe('Opportunity attack: Dutch Pellam attacked Mara with Strike and MISSED (auto-rolled). No damage.');
+  ).toBe(
+    'Opportunity attack: Dutch Pellam attacked Mara with Strike and MISSED (auto-rolled). No damage.',
+  );
 });
 
 it('an opportunity-attack hit names the attack and keeps the damage details', () => {

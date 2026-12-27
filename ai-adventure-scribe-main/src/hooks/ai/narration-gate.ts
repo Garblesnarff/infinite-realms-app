@@ -55,7 +55,7 @@ export const EXTRA_STRIKE_REJECTED_REASON = 'invented_extra_strike';
 /** What the DM is told about the reply it just wrote. */
 export function narrationViolationNote(claims: string[]): string {
   return (
-    'Your previous reply for this turn was rejected. The engine resolved nothing for it: no roll, ' +
+    'Your previous reply for this turn was rejected. Nothing was resolved for it: no roll, ' +
     `no attack, no damage, no condition. It claimed ${claims.map((claim) => `"${claim}"`).join(', ')}. ` +
     'Nothing hit, wounded, damaged or afflicted the player, and no creature attacked. Write the ' +
     'reply again without any strike, hit, blow, damage, wound, HP change, condition or creature ' +
@@ -66,9 +66,9 @@ export function narrationViolationNote(claims: string[]): string {
 /** What the DM is told when its reply contradicted the engine's verdict (#266). */
 export function engineOutcomeViolationNote(outcome: EngineOutcome, claims: string[]): string {
   return (
-    'Your previous reply for this turn was rejected. The engine already resolved the roll: it ' +
+    'Your previous reply for this turn was rejected. The roll is already resolved: it ' +
     `${outcome.success ? 'SUCCEEDED' : 'FAILED'}. It claimed ${claims.map((claim) => `"${claim}"`).join(', ')}, ` +
-    'which contradicts the engine result. Narrate the turn following the engine result — ' +
+    'which contradicts the result. Narrate the turn following the result — ' +
     (outcome.success
       ? 'the attempt came off; do not describe it failing, missing, or falling short.'
       : 'the attempt failed; do not describe it succeeding.') +
@@ -78,7 +78,7 @@ export function engineOutcomeViolationNote(outcome: EngineOutcome, claims: strin
 
 /** What the DM is told when it invented a second strike against the player. */
 export function extraStrikeViolationNote(engineHits: number, claims: string[]): string {
-  return `Your previous reply for this turn was rejected. The engine resolved exactly ${engineHits} hit(s) on the player this turn. It claimed ${claims
+  return `Your previous reply for this turn was rejected. Exactly ${engineHits} hit(s) landed on the player this turn. It claimed ${claims
     .map((claim) => `"${claim}"`)
     .join(', ')}. No second strike landed. Rewrite without it. Do not mention this correction.`;
 }

@@ -22,7 +22,7 @@ import { hideCheckTargetNumbers } from '../../../shared/show-target-numbers';
 
 /** Sits next to `authoritativeCombatResults` whenever an entry carries an `engineFact`. */
 export const ENGINE_FACT_NOTE =
-  'Each engineFact is what the engine resolved. It already happened; restate it in the fiction: ' +
+  'Each result here already happened; restate it in the fiction: ' +
   'the outcome (a hit or a miss, or a saving throw passed or failed), the damage, and how the ' +
   'target is left. Never contradict it. A failed save that dealt damage is not a fizzle, a miss, ' +
   'or "no effect". A saving-throw spell has no attack roll, so it has no hit or miss: its ' +

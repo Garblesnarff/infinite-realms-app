@@ -1634,7 +1634,7 @@ export async function executeCombatIntent(
       if (destination) {
         await recordDmTacticalFact(
           encounter.sessionId,
-          `${actor.name ?? 'The player'} moved to (${destination.x}, ${destination.y}) by the engine. Describe the movement and keep the action unused.`,
+          `${actor.name ?? 'The player'} moved to (${destination.x}, ${destination.y}). Describe the movement and keep the action unused.`,
         );
         // #2580 option 2: a Disengage that actually leaves the board records the same exit the
         // Flee chip would, with no chip. The inline Disengage + move is an explicit player action
@@ -2708,7 +2708,7 @@ export async function executeCombatIntent(
               sessionId,
               submitted.type === 'spell'
                 ? describeRefusedSpell(actorLabel, spellName!, reason)
-                : `Engine: ${actorLabel}'s attack was refused (${reason}). No roll, no damage, no wound.`,
+                : `${actorLabel}'s attack was refused (${reason}). No roll, no damage, no wound.`,
             );
         } catch (factError) {
           logger.warn({

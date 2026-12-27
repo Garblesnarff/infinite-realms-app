@@ -1341,3 +1341,119 @@ describe('#2160 an invented strike is counted from every result of the turn', ()
     expect(dmRow().text).toContain('second strike');
   });
 });
+
+describe('#2236 the words that the model reads in a telling', () => {
+  const LINE = 'Shove: 20 (nat 15+5) vs Acrobatics 13 — success, Ape is prone';
+  const SHOVE = {
+    kind: 'shove',
+    success: true,
+    engineLine: LINE,
+    dmEngineLine: LINE,
+    dmFact: `The Scholar Shove: ${LINE}. Tell this result; never contradict it.`,
+  };
+  /** A creature's turn, as `end_turn` answers it. */
+  const CREATURE_ROUND = {
+    npcTurns: {
+      results: [
+        {
+          action: act_('attack', { actor_id: APE, target_ids: [HERO.id], weapon_id: 'fist' }),
+          round: 3,
+          outcomes: [{ participantId: HERO.id, hit: false }],
+          engineResult: {
+            ...HIT,
+            actorId: APE,
+            targetId: HERO.id,
+            actorName: 'Ape',
+            targetName: 'The Scholar',
+            hit: false,
+            finalDamage: 0,
+          },
+          actorIsPlayer: false,
+          transcriptLines: [],
+        },
+      ],
+      engineRows: [],
+      currentParticipant: { id: HERO.id, name: 'The Scholar', participantType: 'player' },
+      round: 4,
+      combatEnded: false,
+      transcriptLines: [],
+    },
+  };
+  const CASES: Array<[string, string, (intent: any) => any, string]> = [
+    ['shove', 'I shove the ape.', (i) => (i.type === 'check' ? SHOVE : {}), 'Ape is prone'],
+    ['attack', WORDS, (i) => (i.type === 'attack' ? HIT : {}), '5 bludgeoning damage'],
+    [
+      'creature round',
+      'I shove the ape.',
+      (i) => {
+        if (i.type === 'end_turn') return CREATURE_ROUND;
+        // The shove takes the action, so the turn goes on to the creature.
+        h.store.set(board('hero', { ...standing, actionUsed: true }));
+        return SHOVE;
+      },
+      'against The Scholar with',
+    ],
+  ];
+
+  it.each(CASES)('%s: no "engine", no order to name the turn', async (_name, words, on, fact) => {
+    await mount(board('hero'));
+    onIntent = on;
+    if (words === WORDS) h.generateText.mockImplementationOnce(swing);
+    await send(words);
+    const telling = h.generateText.mock.calls.at(-1)![0] as any;
+    const read = `${telling.systemPrompt}\n${telling.prompt}`;
+
+    expect(read).toContain('resolved-result narration pass');
+    expect(read).toContain(fact);
+    expect(read).toContain("never name the game's software, a dice total or whose turn it is");
+    expect(read).toContain(
+      'A creature with no result here stays where it is: it may speak or react, but it does not move, aim or attack.',
+    );
+    expect(read).not.toMatch(/and state whose turn it is/);
+    // Left on purpose: the tag, the JSON keys, and the player's own lines in the history.
+    const words_ = read
+      .replace(/<engine_resolved_outcomes>/g, '')
+      .replace(/"engine(?:Fact|Line|Result)":/g, '')
+      .replace(/⚙️ Engine: /g, '');
+    expect(words_.match(/.{0,40}engine.{0,40}/gi) ?? []).toEqual([]);
+  });
+
+  const STAYS = 'A creature with no result here stays where it is';
+  const lastFlags = () =>
+    /<turn_flags>[\s\S]*<\/turn_flags>/.exec(
+      (h.generateText.mock.calls.at(-1)![0] as any).prompt,
+    )![0];
+
+  it('the creature of this round puts the hero down: the others may drag him off', async () => {
+    const [hit] = CREATURE_ROUND.npcTurns.results;
+    const down = {
+      ...hit,
+      outcomes: [{ participantId: HERO.id, hit: true, newHp: 0 }],
+      engineResult: { ...hit.engineResult, hit: true, finalDamage: 7, targetNewHp: 0 },
+    };
+    const { currentParticipant: _holder, ...npcTurns } = CREATURE_ROUND.npcTurns;
+    await mount(board('hero'));
+    onIntent = (i) => {
+      if (i.type === 'end_turn') return { npcTurns: { ...npcTurns, results: [down] } };
+      h.store.set(board('hero', { ...standing, actionUsed: true }));
+      return SHOVE;
+    };
+    await send('I shove the ape.');
+    expect(lastFlags()).toContain("never name the game's software");
+    expect(lastFlags()).not.toContain(STAYS);
+  });
+
+  it('the fight is over: the rule for creatures goes, after a retry too', async () => {
+    await mount(board('hero'));
+    onIntent = (i) =>
+      i.type === 'attack'
+        ? (h.store.set(null), { ...KILL, combatEnded: true, endedReason: 'last_hostile_defeated' })
+        : {};
+    failTelling();
+    await send();
+    expect(lastFlags()).not.toContain(STAYS);
+    await retry();
+    expect(lastFlags()).toContain('resolved-result narration pass');
+    expect(lastFlags()).not.toContain(STAYS);
+  });
+});

@@ -402,6 +402,8 @@ describe('useAIResponse: the dying player’s turn (#2518)', () => {
     // The player is on the floor again: no "what do you do?", the narration is told why.
     expect(payload.turnHandoff).toContain('unconscious and dying');
     expect(payload.turnHandoff).not.toContain('what do you do?"');
+    // #2236: a creature may drag the fallen hero away, so it is not told to stay in place.
+    expect(asked.creaturesMayMove).toBe(true);
     expect(response.text).not.toContain('what do you do?');
     // The DM's setup line says the turn was a death save, not an action it declared.
     expect(JSON.stringify(asked.conversationHistory)).toContain('death saving throw');

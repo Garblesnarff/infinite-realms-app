@@ -1285,7 +1285,7 @@ describe('authoritative Move intent', () => {
       round: 1,
     });
     expect(await consumeDmTacticalFacts(encounter.sessionId)).toEqual([
-      'The Scholar moved to (7, 7) by the engine. Describe the movement and keep the action unused.',
+      'The Scholar moved to (7, 7). Describe the movement and keep the action unused.',
     ]);
     const firstLegal = await getLegalCombatActions(encounter.id, 'user-1');
     // #259: with no movement left, "(move closer first)" is not offered — the engine would

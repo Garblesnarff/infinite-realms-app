@@ -48,7 +48,7 @@ export class CharacterContextPrompts {
 <equipment>
 UNKNOWN — the character's equipment could not be read from their sheet.
 Do not name specific weapons, damage dice, or armour class. Describe attacks in the fiction and
-let the engine resolve them.
+let the rules resolve them.
 </equipment>`;
     }
 

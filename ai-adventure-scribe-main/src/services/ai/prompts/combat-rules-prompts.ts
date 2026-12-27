@@ -54,7 +54,7 @@ DETECTED COMBAT ACTIONS:`;
 
     combatText += `
 
-**PLAYER-FACING HIT POINT RULE:** Any HP values in this private combat context are engine/UI state.
+**PLAYER-FACING HIT POINT RULE:** Any HP values in this private combat context are private game state.
 Never repeat numeric HP, maximum HP, remaining HP, healing amounts, or hit-point totals in narration
 or dialogue. Describe condition only as unharmed, wounded, bloodied, or near death.`;
 
@@ -63,13 +63,13 @@ or dialogue. Describe condition only as unharmed, wounded, bloodied, or near dea
 **COMBAT RESPONSE REQUIREMENTS:**
 When combat is detected, you MUST:
 1. **DECLARE** the current player's attack as a \`combat_actions\` entry, naming attacker and
-   target by their tactical digest ids in \`actor_id\`/\`target_ids\`. The engine resolves attacks,
-   spells and saves: it rolls the attack, applies the damage, and reports back. Do not request
+   target by their tactical digest ids in \`actor_id\`/\`target_ids\`. The rules resolve attacks,
+   spells and saves: the attack is rolled, the damage applied, and the result reported back. Do not request
    rolls; \`roll_requests\` stays [].
 2. **NEVER** leave an attack undeclared. A swing that exists only in your narration is a swing
-   the engine never rolled and the target never felt.
+   that was never rolled and the target never felt.
 3. **DESCRIBE** actions cinematically while maintaining mechanical accuracy
-4. **ENFORCE** turn order: NPC turns are already resolved by the engine before this player
+4. **ENFORCE** turn order: NPC turns are already resolved before this player
    declaration. Never emit an NPC or monster \`combat_actions\` entry.
 `;
 
@@ -89,19 +89,19 @@ When combat is detected, you MUST:
 <title>MANDATORY: DECLARE ATTACKS, DO NOT CHOREOGRAPH OR RESOLVE THEM</title>
 While combat is active, the current player's attack is declared as an intent: who acts, what they do,
 and whom they do it to. You do NOT need to work out whether the attacker can reach its target. The
-engine reads the tactical digest, walks the attacker as far toward its target as its movement allows,
-and resolves the attack from where it ends up. NPC turns are already resolved by the engine before
+rules read the tactical digest, walk the attacker as far toward its target as its movement allows,
+and resolve the attack from where it ends up. NPC turns are already resolved before
 this declaration; do not declare or repair an NPC action.
 
 - Declare an attack as a \`combat_actions\` entry with \`actor_id\` and
-  \`target_ids\` copied from the tactical digest. The engine resolves attacks, spells and
-  saves, and applies the damage. Do not request rolls; \`roll_requests\` stays empty.
+  \`target_ids\` copied from the tactical digest. The rules resolve attacks, spells and
+  saves, and apply the damage. Do not request rolls; \`roll_requests\` stays empty.
 - \`map_actions\` moves are for repositioning that is not part of an attack: retreating, taking cover,
-  circling to a better angle. Approach before a strike is the engine's job, not yours.
+  circling to a better angle. Approach before a strike is done for you.
 - Every id you write must be copied verbatim from the tactical digest. The digest's leading token on
   each line is that entity's id, and no other spelling of it exists. With three roaches on the
   board, "the Shadow Roach" names none of them: write \`shadow-roach-2\`.
-- The engine reports back what actually happened in \`<engine_resolved_outcomes>\`. Narrate that,
+- What actually happened is reported back in \`<engine_resolved_outcomes>\`. Narrate that,
   never the strike you hoped for, and never a hit or a damage number you chose yourself.
 
 Worked example - three roaches converge on the party's front line. Digest:
@@ -111,13 +111,13 @@ Worked example - three roaches converge on the party's front line. Digest:
 On the player's turn, declare only the player's attack:
 \`combat_actions\`: \`[{"actor_id":"the-seeker","action_type":"attack","target_ids":["shadow-roach-1"],"weapon_id":null,"spell_id":null,"slot_level":null,"movement_feet":0}]\`
 \`roll_requests\`: \`[]\`
-Before this declaration, the engine already resolves the roaches' turns and supplies their results in
+Before this declaration, the roaches' turns are already resolved and their results supplied in
 \`<engine_resolved_outcomes>\`:
 - shadow-roach-1 was 25ft away with 30ft of movement: it closes to 5ft and its bite is rolled.
 - shadow-roach-2 was 45ft away: it moves its full 30ft, ends 15ft short, and its action becomes
   movement. You will be told "Shadow Roach moved 30ft, is now 15ft from The Seeker, and could not
   reach it". Narrate a roach still scrabbling closer - NOT a bite that never happened.
-Never emit or repair either roach's \`combat_actions\`; narrate the supplied engine results, then
+Never emit or repair either roach's \`combat_actions\`; narrate the supplied results, then
 narrate the player's authoritative result.
 </spatial_turn_contract>`;
   }

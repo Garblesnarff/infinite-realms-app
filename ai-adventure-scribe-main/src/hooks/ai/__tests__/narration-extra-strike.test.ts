@@ -69,15 +69,13 @@ describe('narration-extra-strike', () => {
       const cards = [...companionHitCards(), ...playerHitCards()];
       // One hit landed on the player; the companion's card must not make it two.
       expect(engineHitsOnPlayer(cards, SCHOLAR.name)).toBe(1);
-      expect(
-        inventedExtraStrikeClaims('A second strike lands across your ribs.', 1),
-      ).toHaveLength(1);
+      expect(inventedExtraStrikeClaims('A second strike lands across your ribs.', 1)).toHaveLength(
+        1,
+      );
       // Without the name there is nothing to check the block against: the legacy count
       // trusts the flag, reaches 2, and the same prose passes — the bug being fixed.
       expect(engineHitsOnPlayer(cards)).toBe(2);
-      expect(inventedExtraStrikeClaims('A second strike lands across your ribs.', 2)).toEqual(
-        [],
-      );
+      expect(inventedExtraStrikeClaims('A second strike lands across your ribs.', 2)).toEqual([]);
     });
 
     it('two companion hits leave the count at 0 for the player', () => {
@@ -173,7 +171,7 @@ describe('narration-extra-strike', () => {
 
       expect(regenerate).toHaveBeenCalledTimes(1);
       const violation = regenerate.mock.calls[0][0] as string;
-      expect(violation).toContain('engine resolved exactly 1 hit(s) on the player');
+      expect(violation).toContain('Exactly 1 hit(s) landed on the player');
       expect(violation).toContain('No second strike landed');
       expect(result).toBe(retry);
       expect(logger.warn).toHaveBeenCalledWith(
