@@ -106,6 +106,14 @@ describe('the page of an adventure that the player is in (#2402)', () => {
     );
   });
 
+  it('offers a game that started after the list of campaigns was read', async () => {
+    api.campaigns.mockResolvedValue([]);
+    api.sessions.mockResolvedValue([story('s1', 'sc-bells', 0)]);
+    open();
+    await screen.findByText('Continue your story');
+    expect(screen.getByRole('region', { name: 'Twelve Bells' })).toBeVisible();
+  });
+
   it('does not offer the story of another adventure, though it was played last', async () => {
     api.sessions.mockResolvedValue([story('s2', 'sc-heir', 1), story('s1', 'sc-bells', 9)]);
     open();

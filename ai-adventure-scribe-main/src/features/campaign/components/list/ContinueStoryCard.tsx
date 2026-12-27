@@ -16,14 +16,15 @@ import { stripAssetTags } from '@/lib/utils';
  * story, or when the read fails, there is no card and the page is as before. The page of an
  * adventure shows the last story of that adventure (#2402).
  */
-export const ContinueStoryCard: React.FC<{ starterCampaignId?: string }> = ({
-  starterCampaignId,
-}) => {
+export const ContinueStoryCard: React.FC<{
+  /** The name comes with it: the list of campaigns can be older than a game that just started. */
+  adventure?: { id: string; title: string };
+}> = ({ adventure }) => {
   const { data: campaigns } = useCampaignsList();
-  const { data: story } = useLastStory(starterCampaignId);
+  const { data: story } = useLastStory(adventure?.id);
 
-  const campaign = campaigns?.find((row) => row.id === story?.campaign_id);
-  if (!story || !campaign) return null;
+  const name = adventure?.title ?? campaigns?.find((row) => row.id === story?.campaign_id)?.name;
+  if (!story || !name) return null;
 
   const target = storyTarget(story);
   if (!target) return null;
@@ -44,7 +45,7 @@ export const ContinueStoryCard: React.FC<{ starterCampaignId?: string }> = ({
             id="continue-story"
             className="line-clamp-2 break-words text-xl font-bold text-foreground sm:text-2xl"
           >
-            {campaign.name}
+            {name}
           </h2>
           <p className="break-words text-sm text-muted-foreground">
             {hero ? `${hero}. ` : ''}

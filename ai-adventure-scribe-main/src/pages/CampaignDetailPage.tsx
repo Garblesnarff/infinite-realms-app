@@ -846,7 +846,7 @@ const CampaignDetailPage: React.FC = () => {
         {/* Heroes */}
         <section id="heroes" className="mb-12">
           {/* In this section, because the way back from the game lands on it (#2402). */}
-          {user && <ContinueStoryCard starterCampaignId={campaign.id} />}
+          {user && <ContinueStoryCard adventure={campaign} />}
           <h2 className="font-heading text-xl text-infinite-gold mb-1">Choose your hero</h2>
           <p className="mb-4 text-[13px] text-muted-foreground max-[700px]:text-sm">
             You can view your hero’s full stats, abilities, and gear after you start.
