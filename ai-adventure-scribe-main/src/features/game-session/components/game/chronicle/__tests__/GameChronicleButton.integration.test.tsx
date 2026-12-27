@@ -201,7 +201,7 @@ describe('GameChronicleButton integration', () => {
     expect(await screen.findByText('First paragraph only.')).toBeInTheDocument();
     expect(screen.queryByText('Second paragraph hidden.')).not.toBeInTheDocument();
     expect(screen.getByText('Read the full chronicle')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Upgrade to Legend' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See the Legend plan' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Share this chronicle' })).not.toBeInTheDocument();
     expect(vi.mocked(trpc.chronicles.getBySessionId.useQuery)).toHaveBeenCalledWith(
       { sessionId: SESSION_ID },

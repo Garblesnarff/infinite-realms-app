@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
 import AccountPage from '@/pages/AccountPage';
@@ -52,7 +53,7 @@ describe('AccountPage plan states (#351)', () => {
   it('shows a neutral loading state — never "Free Tier" — while the plan loads', () => {
     setPlanState({ userPlan: null, userPlanLoading: true });
 
-    render(<AccountPage />);
+    render(<AccountPage />, { wrapper: MemoryRouter });
 
     expect(screen.getByTestId('plan-loading')).toBeInTheDocument();
     expect(screen.getByText('Loading plan…')).toBeInTheDocument();
@@ -62,7 +63,7 @@ describe('AccountPage plan states (#351)', () => {
   it('shows "Plan unavailable — retry" when the fetch failed with no known plan', () => {
     setPlanState({ userPlan: null, userPlanError: true });
 
-    render(<AccountPage />);
+    render(<AccountPage />, { wrapper: MemoryRouter });
 
     expect(screen.getByTestId('plan-unavailable')).toBeInTheDocument();
     expect(screen.getByText('Plan unavailable — retry')).toBeInTheDocument();
@@ -75,7 +76,7 @@ describe('AccountPage plan states (#351)', () => {
   it('never renders the plan card for an indeterminate plan (not loading, no error)', () => {
     setPlanState({ userPlan: null, userPlanLoading: false, userPlanError: false });
 
-    render(<AccountPage />);
+    render(<AccountPage />, { wrapper: MemoryRouter });
 
     expect(screen.getByTestId('plan-loading')).toBeInTheDocument();
     expect(screen.queryByText('Free Tier')).not.toBeInTheDocument();
@@ -84,7 +85,7 @@ describe('AccountPage plan states (#351)', () => {
   it('shows Free Tier for a real free response', () => {
     setPlanState({ userPlan: 'free' });
 
-    render(<AccountPage />);
+    render(<AccountPage />, { wrapper: MemoryRouter });
 
     expect(screen.getByText('Free Tier')).toBeInTheDocument();
     expect(screen.queryByTestId('plan-loading')).not.toBeInTheDocument();
@@ -96,7 +97,7 @@ describe('AccountPage plan states (#351)', () => {
     setPlanState({ userPlan: 'free' });
     billingState.legendReturnUnresolved = true;
 
-    render(<AccountPage />);
+    render(<AccountPage />, { wrapper: MemoryRouter });
 
     expect(screen.getByText('Free Tier')).toBeInTheDocument();
     expect(screen.getByRole('status').textContent?.replace(/\s+/g, ' ').trim()).toBe(
@@ -108,7 +109,7 @@ describe('AccountPage plan states (#351)', () => {
   it('shows the tester label once a tester plan is known', () => {
     setPlanState({ userPlan: 'tester' });
 
-    render(<AccountPage />);
+    render(<AccountPage />, { wrapper: MemoryRouter });
 
     expect(screen.getByRole('heading', { name: 'Tester' })).toBeInTheDocument();
     expect(screen.queryByText('Free Tier')).not.toBeInTheDocument();

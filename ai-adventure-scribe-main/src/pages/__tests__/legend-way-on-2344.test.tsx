@@ -12,6 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { KeepHeroLegendNotice } from '@/components/character-creation/KeepHeroLegendNotice';
 import { LegendGateCard } from '@/components/character-creation/LegendGateCard';
+import { TakeHeroOffer } from '@/features/game-session/components/game/game-content/TakeHeroOffer';
+import { keepLegendGoal, readWayBack } from '@/features/own-hero/legend-goal';
 import { useUserPlan } from '@/hooks/auth/use-user-plan';
 import AccountPage from '@/pages/AccountPage';
 
@@ -41,6 +43,8 @@ const net = {
   reads: [] as number[],
   refused: 0,
   sessions: [] as unknown[],
+  /** Sessions of heroes who have fallen. */
+  dead: [] as string[],
   /** How long the list of campaigns takes. */
   campaignsMs: 0,
   checkout: 'cs_1',
@@ -89,6 +93,7 @@ beforeEach(() => {
     reads: [],
     refused: 0,
     sessions: [],
+    dead: [],
     campaignsMs: 0,
     checkout: 'cs_1',
   });
@@ -115,10 +120,19 @@ beforeEach(() => {
         return json({ id: net.checkout, url: '#stripe' });
       if (url.includes('/v1/campaigns')) {
         if (net.campaignsMs) await new Promise((done) => setTimeout(done, net.campaignsMs));
-        return json([{ id: 'garden', name: "The Gardener's Heir" }]);
+        return json([
+          { id: 'garden', name: "The Gardener's Heir", campaign_length: 'one-shot' },
+          { id: 'mill', name: 'The Mill Road', campaign_length: 'full' },
+        ]);
       }
-      if (url.includes('/context')) return json({ character: { character_stats: [] } });
-      if (url.includes('/v1/sessions')) return json(net.sessions);
+      if (url.includes('/context')) {
+        const dead = net.dead.some((id) => url.includes(id));
+        return json({ character: { character_stats: dead ? [{ vital_state: 'dead' }] : [] } });
+      }
+      if (url.includes('/v1/sessions')) {
+        const status = new URL(url, 'http://x.test').searchParams.get('status');
+        return json(net.sessions.filter((row) => (row as { status: string }).status === status));
+      }
       return json({});
     }),
   );
@@ -178,6 +192,8 @@ describe('the way on after the payment (#2344)', () => {
     cleanup();
     open('/app/account?success=true');
     await pass(100);
+    // The hero of a finished story is asked for only when no story runs (#2393).
+    await pass(100);
   };
 
   it('goes back to the adventure that he wanted his own hero for, and offers the story', async () => {
@@ -186,7 +202,7 @@ describe('the way on after the payment (#2344)', () => {
     fireEvent.click(screen.getByRole('link', { name: 'See the Legend plan' }));
     await afterPayment();
 
-    expect(screen.getByRole('link', { name: 'Continue your story' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Continue the story of Ilse' })).toHaveAttribute(
       'href',
       '/app/game/garden?character=h1&session=s1',
     );
@@ -201,7 +217,7 @@ describe('the way on after the payment (#2344)', () => {
     expect(screen.getByText('Legend Tier')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Choose an adventure' })).toBeNull();
     await pass(3_100);
-    expect(screen.getByRole('link', { name: 'Continue your story' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Continue the story of Ilse' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Choose an adventure' })).toBeNull();
   });
 
@@ -225,7 +241,7 @@ describe('the way on after the payment (#2344)', () => {
       '/app/characters/create?adventure=mill',
       <LegendGateCard backTarget="/explore/mill" backLabel="Back" />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Upgrade to Legend' }));
+    fireEvent.click(screen.getByRole('link', { name: 'See the Legend plan' }));
     expect(where()).toBe('/app/account');
     await afterPayment();
     fireEvent.click(screen.getByRole('link', { name: 'Make your hero' }));
@@ -248,7 +264,129 @@ describe('the way on after the payment (#2344)', () => {
     open('/app/account');
     await pass(100);
     expect(screen.getByText('Legend Tier')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Continue your story' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Continue/ })).toBeNull();
+  });
+});
+
+describe('the end of a story, the plan page and the way on (#2393)', () => {
+  const finished = (id: string, name: string, hour: number, more = {}): unknown => ({
+    id,
+    campaign_id: 'garden',
+    character_id: `hero-${id}`,
+    status: 'completed',
+    summary: `${name} gave the hour back.`,
+    updated_at: `2026-12-25T${hour}:00:00.000Z`,
+    character: { id: `hero-${id}`, name },
+    ...more,
+  });
+  const EndScreen = ({ name = 'Marek' }: { name?: string }): React.ReactElement => (
+    <TakeHeroOffer name={name} characterId="hero-1" level={3} experience={900} />
+  );
+  const END = '/app/game/garden?character=hero-1&session=s1&new=true';
+  const free = async (): Promise<void> => {
+    net.legendAt = Number.POSITIVE_INFINITY;
+    await pass(100);
+  };
+  const paid = async (): Promise<void> => {
+    cleanup();
+    net.legendAt = 0;
+    open('/app/account?success=true');
+    await pass(100);
+    await pass(100);
+  };
+
+  it('keeps the hero over the plan page and the payment', async () => {
+    open(END, <EndScreen />);
+    await free();
+    fireEvent.click(screen.getByRole('link', { name: 'See the Legend plan' }));
+    await pass(100);
+    expect(
+      screen.getByText('With Legend you can take Marek into a new adventure.'),
+    ).toBeInTheDocument();
+
+    await paid();
+    const [first] = screen
+      .getAllByRole('link')
+      .filter((link) => link.getAttribute('href') !== '/contact');
+    expect(first).toHaveTextContent('Take Marek into a new adventure');
+    fireEvent.click(first);
+    expect(where()).toBe('/explore?hero=hero-1');
+  });
+
+  it('goes back to the end screen when he does not pay, and starts no new story', async () => {
+    open(END, <EndScreen />);
+    await free();
+    fireEvent.click(screen.getByRole('link', { name: 'See the Legend plan' }));
+    cleanup();
+    open('/app/account?canceled=true');
+    await pass(100);
+    expect(screen.getByText('You did not pay, and nothing has changed.')).toBeInTheDocument();
+    // One beside that line, one beside the button to pay.
+    const back = screen.getAllByRole('link', { name: 'Back to your story' });
+    expect(back).toHaveLength(2);
+    fireEvent.click(back[0]);
+    expect(where()).toBe('/app/game/garden?character=hero-1&session=s1');
+  });
+
+  it('has a way back beside the button to pay also without a kept page', async () => {
+    net.legendAt = Number.POSITIVE_INFINITY;
+    open('/app/account');
+    await pass(100);
+    expect(screen.getByRole('link', { name: 'Back to your adventures' })).toHaveAttribute(
+      'href',
+      '/app',
+    );
+  });
+
+  it('the menu keeps the last wish, and the page that he was on', async () => {
+    open(END, <EndScreen />);
+    await free();
+    fireEvent.click(screen.getByRole('link', { name: 'See the Legend plan' }));
+    await pass(100);
+    keepLegendGoal({ back: '/app/characters' });
+    // "Upgrade" pressed on the plan page itself is no way back.
+    keepLegendGoal({ back: '/app/account?canceled=true' });
+    expect(readWayBack()).toEqual({ path: '/app/characters', label: 'Back to where you were' });
+    await paid();
+    expect(
+      screen.getByRole('link', { name: 'Take Marek into a new adventure' }),
+    ).toBeInTheDocument();
+  });
+
+  it('offers nothing to sell while the paid Legend is on its way', async () => {
+    net.legendAt = Number.POSITIVE_INFINITY;
+    keepLegendGoal({ path: '/explore?hero=hero-1', heroName: 'Marek', back: '/app' });
+    open('/app/account?success=true');
+    await pass(100);
+    expect(screen.getByText(/Payment received\. Legend starts in a minute/)).toBeInTheDocument();
+    expect(screen.queryByText('Higher daily limits')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Upgrade/ })).toBeNull();
+  });
+
+  it.each<[string, unknown[], string[], string | null]>([
+    ['the last of two', [finished('a', 'Runa', 18), finished('b', 'Marek', 20)], [], 'Marek'],
+    ['who lives', [finished('a', 'Runa', 18), finished('b', 'Marek', 20)], ['b'], 'Runa'],
+    ['none who lives', [finished('b', 'Marek', 20)], ['b'], null],
+    ['none of a story ended by hand', [finished('b', 'Marek', 20, { summary: '' })], [], 'story'],
+    [
+      'none of a long campaign that goes on',
+      [finished('b', 'Marek', 20, { campaign_id: 'mill' })],
+      [],
+      'story',
+    ],
+  ])('without a wish: the hero of a finished one-shot, %s', async (_name, sessions, dead, who) => {
+    Object.assign(net, { sessions, dead });
+    await paid();
+    if (who === 'story') {
+      expect(screen.getByRole('link', { name: 'Continue the story of Marek' })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /into a new adventure/ })).toBeNull();
+    } else if (who) {
+      expect(
+        screen.getByRole('link', { name: `Take ${who} into a new adventure` }),
+      ).toHaveAttribute('href', `/explore?hero=hero-${who === 'Marek' ? 'b' : 'a'}`);
+    } else {
+      expect(screen.getByRole('link', { name: 'Choose an adventure' })).toBeInTheDocument();
+    }
   });
 });
 

@@ -20,6 +20,8 @@ interface AccountPlanCardProps {
   waitingForLegend?: boolean;
   /** Right after the payment: the buttons back to what the player was doing (#2344). */
   wayOn?: React.ReactNode;
+  /** Back from Checkout without paying (#2393). */
+  checkoutCanceled?: boolean;
   /** What he wanted when he came here, with the name of his hero (#2393). */
   wish?: string | null;
   /** The way back without Legend. It stands beside the button to pay (#2393). */
@@ -32,7 +34,7 @@ interface AccountPlanCardProps {
 }
 
 const ACTION_BUTTON_CLASS =
-  'px-8 py-6 text-lg font-bold max-[699px]:h-auto max-[699px]:min-h-12 max-[699px]:max-w-full max-[699px]:whitespace-normal max-[699px]:px-4 max-[699px]:py-3 bg-infinite-gold hover:bg-infinite-purple text-infinite-dark shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 transition-all';
+  'px-8 py-6 text-lg font-bold max-[699px]:text-base max-[699px]:h-auto max-[699px]:min-h-12 max-[699px]:max-w-full max-[699px]:whitespace-normal max-[699px]:px-4 max-[699px]:py-3 bg-infinite-gold hover:bg-infinite-purple text-infinite-dark shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 transition-all';
 
 const longDate = (iso: string): string =>
   new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
@@ -105,6 +107,7 @@ export const AccountPlanCard: React.FC<AccountPlanCardProps> = ({
   loading,
   waitingForLegend = false,
   wayOn = null,
+  checkoutCanceled = false,
   wish = null,
   wayBack = null,
   quota = null,
@@ -156,42 +159,50 @@ export const AccountPlanCard: React.FC<AccountPlanCardProps> = ({
         </p>
       ) : !isPro ? (
         <div className="space-y-6">
-          {wish && (
+          {checkoutCanceled && (
+            <div role="status" className="space-y-3">
+              <p>You did not pay, and nothing has changed.</p>
+              {wayBack}
+            </div>
+          )}
+          {!waitingForLegend && wish && (
             <p className="break-words text-lg text-foreground" data-testid="legend-wish">
               {wish}
             </p>
           )}
-          {/* Benefits List */}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex items-start gap-3 p-4 rounded-lg bg-infinite-gold/10 border border-infinite-gold/30">
-              <Zap className="h-5 w-5 text-infinite-gold mt-0.5" />
-              <div>
-                <h4 className="font-medium text-infinite-gold">Higher daily limits</h4>
-                <p className="text-sm text-muted-foreground">
-                  Up to {STORY_TURNS_A_DAY.pro} story turns a day on Legend. Free has{' '}
-                  {STORY_TURNS_A_DAY.free}.
-                </p>
+          {/* Benefits List. Who has paid already reads only that Legend comes. */}
+          {!waitingForLegend && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="flex items-start gap-3 p-4 rounded-lg bg-infinite-gold/10 border border-infinite-gold/30">
+                <Zap className="h-5 w-5 text-infinite-gold mt-0.5" />
+                <div>
+                  <h4 className="font-medium text-infinite-gold">Higher daily limits</h4>
+                  <p className="text-sm text-muted-foreground">
+                    Up to {STORY_TURNS_A_DAY.pro} story turns a day on Legend. Free has{' '}
+                    {STORY_TURNS_A_DAY.free}.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 p-4 rounded-lg bg-infinite-purple/10 border border-infinite-purple/30">
+                <Sparkles className="h-5 w-5 text-infinite-purple mt-0.5" />
+                <div>
+                  <h4 className="font-medium text-infinite-purple">Custom and persistent heroes</h4>
+                  <p className="text-sm text-muted-foreground">
+                    Create a hero and keep them across adventures
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 p-4 rounded-lg bg-infinite-teal/10 border border-infinite-teal/30">
+                <Crown className="h-5 w-5 text-infinite-teal mt-0.5" />
+                <div>
+                  <h4 className="font-medium text-infinite-teal">Premium voices</h4>
+                  <p className="text-sm text-muted-foreground">
+                    Hear your adventures in premium voices
+                  </p>
+                </div>
               </div>
             </div>
-            <div className="flex items-start gap-3 p-4 rounded-lg bg-infinite-purple/10 border border-infinite-purple/30">
-              <Sparkles className="h-5 w-5 text-infinite-purple mt-0.5" />
-              <div>
-                <h4 className="font-medium text-infinite-purple">Custom and persistent heroes</h4>
-                <p className="text-sm text-muted-foreground">
-                  Create a hero and keep them across adventures
-                </p>
-              </div>
-            </div>
-            <div className="flex items-start gap-3 p-4 rounded-lg bg-infinite-teal/10 border border-infinite-teal/30">
-              <Crown className="h-5 w-5 text-infinite-teal mt-0.5" />
-              <div>
-                <h4 className="font-medium text-infinite-teal">Premium voices</h4>
-                <p className="text-sm text-muted-foreground">
-                  Hear your adventures in premium voices
-                </p>
-              </div>
-            </div>
-          </div>
+          )}
 
           <FreePlanAction
             subscription={subscription}

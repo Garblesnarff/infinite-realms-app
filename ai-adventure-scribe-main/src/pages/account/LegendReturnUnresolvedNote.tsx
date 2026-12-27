@@ -5,7 +5,10 @@ export function LegendReturnUnresolvedNote(): React.ReactElement {
   return (
     <p role="status" className="mb-4 text-sm text-muted-foreground">
       Reload this page. If it still says Free,{' '}
-      <a href="/contact" className="text-infinite-gold underline">contact us</a>.
+      <a href="/contact" className="text-infinite-gold underline">
+        contact us
+      </a>
+      .
     </p>
   );
 }

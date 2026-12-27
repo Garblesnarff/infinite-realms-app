@@ -74,36 +74,42 @@ function sameStory(path: string): string {
 const isChronicle = (path: string): boolean =>
   path.endsWith(END_CHRONICLE_HASH) || new RegExp(`[?&]${CHRONICLE_PARAM}=`).test(path);
 
-export interface LegendGoal {
-  path: string;
-  /** The button after the payment. */
-  label: string;
-  /** The sentence on the plan page before the payment. */
-  wish: string;
-}
-
-export function readLegendGoal(): LegendGoal | null {
-  const kept = readKept();
-  if (!kept?.path) return null;
-  const path = sameStory(kept.path);
+/** What he wanted, in words: the button after the payment, and the sentence before it. */
+function wishWords(path: string, heroName: string | null): { label: string; wish: string } {
   if (isChronicle(path)) {
     return {
-      path,
       label: 'Go to your chronicle',
       wish: 'With Legend you get the full chronicle of your story.',
     };
   }
   if (/^\/explore(\?|$)/.test(path)) {
-    const label = `Take ${kept.heroName ?? 'your hero'} into a new adventure`;
-    return { path, label, wish: `With Legend you can ${label[0].toLowerCase()}${label.slice(1)}.` };
+    const hero = heroName ?? 'your hero';
+    return {
+      label: `Take ${hero} into a new adventure`,
+      wish: `With Legend you can take ${hero} into a new adventure.`,
+    };
   }
   if (path.startsWith('/app/characters/create')) {
-    return { path, label: 'Make your hero', wish: 'With Legend you can make your own hero.' };
+    return { label: 'Make your hero', wish: 'With Legend you can make your own hero.' };
   }
   const wish = 'With Legend you can take your heroes into every adventure.';
-  if (path.startsWith('/explore/')) return { path, label: 'Play with your own hero', wish };
-  if (path.startsWith('/app/game/')) return { path, label: 'Go back to the adventure', wish };
-  return { path, label: 'Go back to where you were', wish };
+  if (path.startsWith('/explore/')) return { label: 'Play with your own hero', wish };
+  if (path.startsWith('/app/game/')) return { label: 'Go back to the adventure', wish };
+  return { label: 'Go back to where you were', wish };
+}
+
+/** The way on after the payment. */
+export function readLegendGoal(): { path: string; label: string } | null {
+  const kept = readKept();
+  if (!kept?.path) return null;
+  const path = sameStory(kept.path);
+  return { path, label: wishWords(path, kept.heroName).label };
+}
+
+/** The sentence on the plan page before the payment. */
+export function readLegendWish(): string | null {
+  const kept = readKept();
+  return kept?.path ? wishWords(kept.path, kept.heroName).wish : null;
 }
 
 /** The page that he came from. There is always one, so "not now" is always possible. */

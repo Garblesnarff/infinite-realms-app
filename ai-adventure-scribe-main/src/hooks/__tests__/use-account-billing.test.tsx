@@ -208,9 +208,10 @@ describe('useAccountBilling', () => {
 
   it('should handle canceled redirect param', () => {
     mockSearchParams.set('canceled', 'true');
-    renderHook(() => useAccountBilling('free', refreshUserPlan));
+    const { result } = renderHook(() => useAccountBilling('free', refreshUserPlan));
 
-    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('canceled'));
+    // The page says it, beside the way back (#2393).
+    expect(result.current.checkoutCanceled).toBe(true);
     expect(analytics.track).toHaveBeenCalledWith('checkout_canceled', {
       source: 'stripe_redirect',
     });

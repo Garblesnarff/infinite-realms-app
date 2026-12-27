@@ -70,6 +70,7 @@ vi.mock('@/infrastructure/api/rest-client', () => ({
   fetchWithAuth: (...args: unknown[]) => mockFetchWithAuth(...args),
 }));
 
+import { readLegendGoal } from '@/features/own-hero/legend-goal';
 import { trpc } from '@/infrastructure/api';
 
 type GetBySessionIdOutput = inferRouterOutputs<AppRouter>['chronicles']['getBySessionId'];
@@ -262,11 +263,14 @@ describe('ChronicleDialog', () => {
         'The Legend plan writes the full story of each session, with an illustration, and lets you share it.',
       ),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Upgrade to Legend' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Share this chronicle' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Upgrade to Legend' }));
-    expect(mockNavigate).toHaveBeenCalledWith('/account');
+    expect(screen.getByRole('link', { name: 'See the Legend plan' })).toHaveAttribute(
+      'href',
+      '/app/account',
+    );
+    fireEvent.click(screen.getByRole('link', { name: 'See the Legend plan' }));
+    expect(readLegendGoal()).not.toBeNull();
   });
 
   it('eyebrow shows session number from the typed query', () => {

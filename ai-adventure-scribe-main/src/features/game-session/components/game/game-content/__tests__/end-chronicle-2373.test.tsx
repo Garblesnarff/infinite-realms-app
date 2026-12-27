@@ -7,6 +7,8 @@ import { FallenEndState } from '../DeathScreen';
 
 import type { RenderResult } from '@testing-library/react';
 
+import { readLegendGoal } from '@/features/own-hero/legend-goal';
+
 // #2373: the end screens name the chronicle, say how far it is, and lead to it.
 
 vi.mock('@/services/user-data-api', async (original) => ({
@@ -20,6 +22,9 @@ type Chronicle = {
   chronicleText?: string;
   illustrationUrl?: string;
 };
+const auth = vi.hoisted(() => ({ userPlan: null as string | null }));
+vi.mock('@/contexts/AuthContext', () => ({ useOptionalAuth: () => auth }));
+
 const state = vi.hoisted(() => ({
   data: null as null | Chronicle,
   asked: [] as string[],
@@ -59,6 +64,7 @@ const complete = (): RenderResult =>
 
 describe('the chronicle on the end screen (#2373)', () => {
   beforeEach(() => {
+    auth.userPlan = null;
     state.data = null;
     state.asked = [];
     state.mutate.mockReset();
@@ -143,5 +149,74 @@ describe('the chronicle on the end screen (#2373)', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: /Read the chronicle.*The Fall of Ilse/ }));
     expect(screen.getByText('She fell.')).toBeInTheDocument();
+  });
+
+  // #2393: a chronicle that was written on Free is the short one: it has no title.
+  describe('the short chronicle', () => {
+    const SHORT = { status: 'ready', chapterTitle: null, chronicleText: 'The bell was quiet.' };
+    const read = (plan: string | null): void => {
+      auth.userPlan = plan;
+      state.data = SHORT;
+      complete();
+      fireEvent.click(screen.getByRole('button', { name: /Read the chronicle/ }));
+      expect(screen.getByText('The bell was quiet.')).toBeInTheDocument();
+    };
+
+    it('says to a Free player that there is a full one, and keeps the way back to it', () => {
+      read('free');
+      expect(screen.queryByRole('button', { name: /full chronicle/ })).toBeNull();
+      expect(
+        screen.getByText(
+          'This is the short chronicle. Legend writes the whole tale, with a picture and a link that you can share.',
+        ),
+      ).toBeInTheDocument();
+      // One offer on a screen: the one for his hero is on the other page.
+      fireEvent.click(screen.getByRole('link', { name: 'See the Legend plan' }));
+      expect(readLegendGoal()).toEqual({ path: '/#chronicle', label: 'Go to your chronicle' });
+    });
+
+    it.each(['pro', 'tester'])(
+      'lets a %s player write the full one, once for each press',
+      (plan) => {
+        read(plan);
+        expect(screen.queryByText(/See the Legend plan/)).toBeNull();
+        expect(state.mutate).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Write the full chronicle' }));
+        expect(state.mutate).toHaveBeenCalledTimes(1);
+        expect(state.mutate).toHaveBeenCalledWith({ sessionId: 'session-1' });
+      },
+    );
+
+    it('offers neither while the plan is not known', () => {
+      read(null);
+      expect(screen.queryByText(/full chronicle|Legend/)).toBeNull();
+    });
+
+    it('has no such button under the full one', () => {
+      auth.userPlan = 'pro';
+      state.data = { ...SHORT, chapterTitle: 'The Last Bell' };
+      complete();
+      fireEvent.click(screen.getByRole('button', { name: /Read the chronicle/ }));
+      expect(screen.queryByRole('button', { name: /Write/ })).toBeNull();
+    });
+
+    it('stays readable when the full one could not be written', () => {
+      auth.userPlan = 'pro';
+      state.data = { ...SHORT, status: 'failed' };
+      complete();
+      fireEvent.click(screen.getByRole('button', { name: /could not be written/ }));
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+      expect(screen.getByText('The bell was quiet.')).toBeInTheDocument();
+    });
+
+    it('is open at once on the way back from the plan page', () => {
+      state.data = SHORT;
+      render(
+        <MemoryRouter initialEntries={['/app/game/camp?session=session-1#chronicle']}>
+          <CampaignCompleteEndState chooseHeroHref="/x" sessionId="session-1" />
+        </MemoryRouter>,
+      );
+      expect(screen.getByText('The bell was quiet.')).toBeInTheDocument();
+    });
   });
 });

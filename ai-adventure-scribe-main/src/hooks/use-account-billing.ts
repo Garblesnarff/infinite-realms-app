@@ -92,6 +92,8 @@ export interface UseAccountBillingReturn {
   legendReturnWaiting: boolean;
   /** Back from the payment, and Legend is there: the page offers the way on (#2344). */
   legendReturnDone: boolean;
+  /** Back from Checkout without paying: the page says so, with the way back (#2393). */
+  checkoutCanceled: boolean;
 }
 
 /**
@@ -121,7 +123,6 @@ export function useAccountBilling(
       }
       refreshUserPlan();
     } else if (canceled === 'true') {
-      toast.info('Subscription checkout was canceled.');
       analytics.track('checkout_canceled', { source: 'stripe_redirect' });
     }
   }, [searchParams, refreshUserPlan]);
@@ -136,6 +137,7 @@ export function useAccountBilling(
     returnedFromStripe && !planHasPaidFeatures(userPlan) && !legendReturnUnresolved;
 
   const legendReturnDone = returnedFromStripe && planHasPaidFeatures(userPlan);
+  const checkoutCanceled = searchParams.get('canceled') === 'true';
 
   // A renewed sign-in gives a new refresh function. It must not read the billing again.
   const refreshPlan = useRef(refreshUserPlan);
@@ -329,6 +331,7 @@ export function useAccountBilling(
       legendReturnUnresolved,
       legendReturnWaiting,
       legendReturnDone,
+      checkoutCanceled,
     }),
     [
       subscription,
@@ -340,6 +343,7 @@ export function useAccountBilling(
       legendReturnUnresolved,
       legendReturnWaiting,
       legendReturnDone,
+      checkoutCanceled,
     ],
   );
 }

@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Z_INDEX } from '@/constants/z-index';
 import { useAuth } from '@/contexts/AuthContext';
-import { readLegendGoal, readWayBack } from '@/features/own-hero/legend-goal';
+import { readLegendWish, readWayBack } from '@/features/own-hero/legend-goal';
 import { ACCOUNT_UPGRADE_PRICE, useAccountBilling } from '@/hooks/use-account-billing';
 
 /**
@@ -36,12 +36,13 @@ const AccountPage: React.FC = () => {
     legendReturnUnresolved,
     legendReturnWaiting,
     legendReturnDone,
+    checkoutCanceled,
   } = useAccountBilling(userPlan, refreshUserPlan);
 
   const isPro = planHasPaidFeatures(userPlan);
   const isTester = userPlan === 'tester';
   const planUnknown = userPlan === null;
-  const [wish] = React.useState(() => readLegendGoal()?.wish ?? null);
+  const [wish] = React.useState(readLegendWish);
   const [back] = React.useState(readWayBack);
 
   return (
@@ -94,6 +95,7 @@ const AccountPage: React.FC = () => {
             loading={loading}
             waitingForLegend={legendReturnWaiting}
             wayOn={legendReturnDone ? <LegendWayOn /> : null}
+            checkoutCanceled={checkoutCanceled}
             wish={wish}
             wayBack={
               <Button

@@ -84,14 +84,14 @@ describe('CharacterCreateEntry Legend gate (#1239 item 4)', () => {
     renderEntry();
 
     expect(screen.getByText(GATE_HEADING)).toBeInTheDocument();
-    expect(screen.getByText('Upgrade to Legend')).toBeInTheDocument();
+    expect(screen.getByText('See the Legend plan')).toBeInTheDocument();
     expect(screen.queryByText('Wizard stub')).not.toBeInTheDocument();
   });
 
-  it('free plan Upgrade button goes to the account page', () => {
+  it('free plan Legend button goes to the account page', () => {
     renderEntry();
 
-    fireEvent.click(screen.getByText('Upgrade to Legend'));
+    fireEvent.click(screen.getByText('See the Legend plan'));
     expect(screen.getByText('Account page')).toBeInTheDocument();
   });
 
