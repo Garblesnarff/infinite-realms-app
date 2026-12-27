@@ -2888,6 +2888,6 @@ describeWithDb('starter template spells (#1025)', () => {
     createdIds.push(id);
 
     const [row] = await db.select().from(characters).where(eq(characters.id, id));
-    expect(row.knownSpells).toBe('alarm, animal-friendship, cure-wounds');
+    expect(row.knownSpells).toBe('cure-wounds, goodberry, speak-with-animals');
   });
 });

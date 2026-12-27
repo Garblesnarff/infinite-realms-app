@@ -52,8 +52,8 @@ export const creationBardSpells: CreationWizardSpells = {
 /**
  * The Herbalist, the Academy of Arcane Gastronomy's level-1 Druid (WIS 16), as the starter seeder
  * writes them. Producer: `buildStarterCharacterSeed()` in
- * `src/services/character/starter-character-seeding.ts`. A prepared caster's seed has no known
- * list: the prepared list is all there is.
+ * `src/services/character/starter-character-seeding.ts`, as it picked before #1025. A prepared
+ * caster's seed has no known list: the prepared list is all there is.
  */
 export const herbalistSpellLists = {
   cantrips: 'druidcraft, guidance',

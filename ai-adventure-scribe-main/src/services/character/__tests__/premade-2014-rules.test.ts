@@ -255,17 +255,17 @@ describe('premade starter templates follow 2014 rules (#2483)', () => {
   });
 
   describe('a caster premade is unchanged', () => {
-    it('The Scholar (Wizard) keeps its spells, attack and save DC (#617: no spell_slots)', () => {
+    it('The Scholar (Wizard) takes the starter spell order (#1025), attack and save DC (#617: no spell_slots)', () => {
       const row = premade('the-scholar');
       const { seed, sheet } = sheetFor(row);
 
       expect(seed.spell_slots).toBeUndefined();
-      expect(seed.cantrips).toBe('acid-splash, chill-touch, dancing-lights');
+      expect(seed.cantrips).toBe('fire-bolt, shocking-grasp, light');
       expect(seed.known_spells).toBe(
-        'alarm, burning-hands, charm-person, color-spray, comprehend-languages, detect-magic',
+        'magic-missile, mage-armor, burning-hands, thunderwave, charm-person, detect-magic',
       );
       expect(seed.prepared_spells).toBe(
-        'alarm, burning-hands, charm-person, color-spray, comprehend-languages',
+        'magic-missile, mage-armor, burning-hands, thunderwave, charm-person',
       );
       expect(sheet.spellcasting).toEqual({
         ability: 'INT',
