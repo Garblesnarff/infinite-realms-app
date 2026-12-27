@@ -209,6 +209,42 @@ describe('nameJournal', () => {
     ]);
   });
 
+  /** The People list for the Academy when the DM labels its speakers so (#2079). */
+  const peopleFor = (speakers: string[], rows: ReturnType<typeof row>[] = []) =>
+    nameJournal(rows, {
+      cast: ['Chef Ambrosius', 'Grand Chef Sazón', 'Head Chef Balthazar', 'Headmaster Goldwhisk'],
+      placeNames: ['The Grand Kitchen'],
+      knownPlaces: [],
+      heroName: 'The Apprentice',
+      messages: speakers.map((speaker, index) => ({
+        text: '',
+        speakers: [speaker],
+        createdAt: speakers.length - index,
+      })),
+    });
+
+  test('a title alone is the one person in the story who holds it', () => {
+    const names = peopleFor(
+      ['Chef', 'Headmaster Goldwhisk', 'Chef Ambrosius'],
+      [row('1', 'npc', 'Chef, a stern man with flour on his sleeves.')],
+    );
+    expect(names.people.map(({ name }) => name)).toEqual([
+      'Chef Ambrosius',
+      'Headmaster Goldwhisk',
+    ]);
+    expect([...names.entries.values()].map(({ name }) => name)).toEqual(['Chef Ambrosius']);
+  });
+
+  test.each([
+    ['two people hold it', ['Chef', 'Chef Ambrosius', 'Grand Chef Sazón'], 3],
+    // The Journal must not give away a name that the story has not told yet.
+    ['its holder has not been named yet', ['The Chef', 'Headmaster Goldwhisk'], 2],
+    ['it is a word of a name and no title', ['Vess', 'Vess Aldane', 'Chef Ambrosius'], 3],
+    ['it is a longer word', ['Chefling', 'Chef Ambrosius'], 2],
+  ])('a label stays as it is when %s', (_why, speakers, count) => {
+    expect(peopleFor(speakers).people).toHaveLength(count);
+  });
+
   test('no names at all is an empty result', () => {
     const names = nameJournal([], {
       cast: [],
