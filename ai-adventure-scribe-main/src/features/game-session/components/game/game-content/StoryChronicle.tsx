@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom';
 
 import { END_LEGEND_BUTTON } from './TakeHeroOffer';
 import { planHasPaidFeatures } from '../../../../../../shared/plan-features';
+import { ShareChronicle } from '../chronicle/ShareChronicle';
 
 import { chronicleRefetchInterval } from '@/components/chronicles/ChronicleViewer';
 import { Button } from '@/components/ui/button';
@@ -90,6 +91,7 @@ const AfterShortChronicle: React.FC<{ onWrite: () => void }> = ({ onWrite }) => 
  */
 export const StoryChronicle: React.FC<{ sessionId: string }> = ({ sessionId }) => {
   const utils = trpc.useUtils();
+  const paid = planHasPaidFeatures(useOptionalAuth()?.userPlan);
   const { data: chronicle, isLoading } = trpc.chronicles.getBySessionId.useQuery(
     { sessionId },
     { refetchInterval: chronicleRefetchInterval },
@@ -162,6 +164,9 @@ export const StoryChronicle: React.FC<{ sessionId: string }> = ({ sessionId }) =
           </p>
         )}
         {!chronicle?.chapterTitle && <AfterShortChronicle onWrite={write} />}
+        {chronicle?.id && chronicle.chapterTitle && paid && (
+          <ShareChronicle chronicleId={chronicle.id} />
+        )}
       </article>
     );
   }

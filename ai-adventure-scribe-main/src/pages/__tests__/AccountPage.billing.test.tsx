@@ -97,6 +97,7 @@ describe('AccountPage billing (#2312)', () => {
         await vi.advanceTimersByTimeAsync(LEGEND_RETURN_POLL_WAITS_MS[0]);
       });
       expect(screen.getByText(/Legend starts in a minute/)).toBeInTheDocument();
+      expect(screen.queryByText(/not active/)).toBeNull();
       expect(button(/Upgrade/)).toBeNull();
 
       await act(async () => {
@@ -111,7 +112,7 @@ describe('AccountPage billing (#2312)', () => {
         'You do not need to pay again. Press the button, and we ask Stripe for your payment. If it takes long, contact us.',
       );
       expect(button(/Upgrade/)).toBeNull();
-      expect(screen.queryByText(/\$|Higher daily limits/)).toBeNull();
+      expect(screen.queryByText(/\$|Higher daily limits|not active/)).toBeNull();
     } finally {
       vi.useRealTimers();
     }

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -17,6 +17,7 @@ vi.mock('@/services/user-data-api', async (original) => ({
 }));
 
 type Chronicle = {
+  id?: string;
   status: string;
   chapterTitle?: string | null;
   chronicleText?: string;
@@ -31,6 +32,14 @@ const state = vi.hoisted(() => ({
   mutate: vi.fn(),
 }));
 
+const share = vi.hoisted(() => vi.fn());
+vi.mock('@/infrastructure/api/rest-client', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  fetchWithAuth: async (path: string, options?: { method?: string }) =>
+    path.includes('/chronicles/')
+      ? share(path, options?.method)
+      : Response.json({ subscriptionId: null, status: 'none' }),
+}));
 vi.mock('@/infrastructure/api', () => ({
   trpc: {
     useUtils: () => ({ chronicles: { getBySessionId: { invalidate: vi.fn() } } }),
@@ -198,6 +207,31 @@ describe('the chronicle on the end screen (#2373)', () => {
       complete();
       fireEvent.click(screen.getByRole('button', { name: /Read the chronicle/ }));
       expect(screen.queryByRole('button', { name: /Write/ })).toBeNull();
+    });
+
+    it('gives the link that Legend sells under the full one, and only to a Legend', async () => {
+      const writeText = vi.fn(async () => undefined);
+      Object.assign(navigator, { clipboard: { writeText } });
+      share.mockResolvedValue(Response.json({ shareToken: 'tok', shareEnabled: true }));
+      state.data = { ...SHORT, id: 'c1', chapterTitle: 'The Last Bell' };
+      auth.userPlan = 'pro';
+      complete();
+      fireEvent.click(screen.getByRole('button', { name: /Read the chronicle/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Share this chronicle' }));
+      expect(await screen.findByText('Link copied!')).toBeInTheDocument();
+      expect(share).toHaveBeenCalledWith('/v1/chronicles/c1/share', 'POST');
+      expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/chronicle/tok`);
+      cleanup();
+
+      auth.userPlan = 'free';
+      complete();
+      fireEvent.click(screen.getByRole('button', { name: /Read the chronicle/ }));
+      expect(screen.queryByRole('button', { name: /Share/ })).toBeNull();
+    });
+
+    it('has no link under the short one', () => {
+      read('pro');
+      expect(screen.queryByRole('button', { name: /Share/ })).toBeNull();
     });
 
     it('stays readable when the full one could not be written', () => {

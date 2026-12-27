@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 
-import { shareChronicle } from './chronicleShareApi';
+import { ShareChronicle } from './ShareChronicle';
 import { planHasPaidFeatures } from '../../../../../../shared/plan-features';
 import { EndSessionButton, type EndSessionTarget } from '../game-content/EndSessionButton';
 
@@ -41,8 +41,7 @@ const ChronicleDialog: React.FC<ChronicleDialogProps> = ({
   const { userPlan } = useAuth();
   const { pathname, search } = useLocation();
   const { id: campaignId } = useParams();
-  const [shareStatus, setShareStatus] = useState('');
-  const [sharing, setSharing] = useState(false);
+  const [writeStatus, setWriteStatus] = useState('');
   const [upgrading, setUpgrading] = useState(false);
 
   const {
@@ -68,8 +67,7 @@ const ChronicleDialog: React.FC<ChronicleDialogProps> = ({
   const utils = trpc.useUtils();
 
   useEffect(() => {
-    setShareStatus('');
-    setSharing(false);
+    setWriteStatus('');
     setUpgrading(false);
   }, [sessionId, open]);
 
@@ -102,41 +100,16 @@ const ChronicleDialog: React.FC<ChronicleDialogProps> = ({
     </div>
   );
 
-  const handleShare = async (): Promise<void> => {
-    if (!chronicle?.id || sharing) return;
-    setSharing(true);
-    setShareStatus('');
-    try {
-      const token = await shareChronicle(chronicle.id);
-      const url = `${window.location.origin}/chronicle/${token}`;
-      try {
-        await navigator.clipboard.writeText(url);
-        setShareStatus('Link copied!');
-      } catch {
-        setShareStatus(`Copy this link: ${url}`);
-      }
-      void refetch();
-    } catch (error) {
-      if ((error as { status?: number } | undefined)?.status === 409) {
-        setShareStatus('Write the full chronicle before sharing.');
-      } else {
-        setShareStatus('Could not share. Try again.');
-      }
-    } finally {
-      setSharing(false);
-    }
-  };
-
   const handleWriteFull = async (): Promise<void> => {
     const targetSessionId = sessionId ?? chronicle?.sessionId;
     if (!targetSessionId) return;
-    setShareStatus('Writing the full chronicle…');
+    setWriteStatus('Writing the full chronicle…');
     setUpgrading(true);
     try {
       await generateMutation.mutateAsync({ sessionId: targetSessionId });
       await utils.chronicles.getBySessionId.invalidate({ sessionId: targetSessionId });
     } catch {
-      setShareStatus('Could not write the full chronicle. Try again.');
+      setWriteStatus('Could not write the full chronicle. Try again.');
       setUpgrading(false);
     }
   };
@@ -193,7 +166,7 @@ const ChronicleDialog: React.FC<ChronicleDialogProps> = ({
                   aria-live="polite"
                   className="ir-chronicle-status text-sm font-semibold"
                 >
-                  {shareStatus}
+                  {writeStatus}
                 </span>
               </div>
             </div>
@@ -218,27 +191,13 @@ const ChronicleDialog: React.FC<ChronicleDialogProps> = ({
                 {paragraph}
               </p>
             ))}
-            <div className="ir-chronicle-share-row">
-              <button
-                type="button"
-                onClick={handleShare}
-                disabled={sharing}
-                className="ir-chronicle-share inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-60"
-              >
-                Share this chronicle
-              </button>
-              <span
-                role="status"
-                aria-live="polite"
-                className="ir-chronicle-status text-sm font-semibold"
-              >
-                {shareStatus}
-              </span>
-            </div>
-            <div className="ir-chronicle-privacy mt-3 rounded-md border border-border bg-muted p-3 text-sm text-muted-foreground">
-              Anyone with the link can read this chronicle. They see the story and the art. They do
-              not see your notes or your sheet. You can turn the link off in the campaign menu.
-            </div>
+            {chronicle.id && (
+              <ShareChronicle
+                key={chronicle.id}
+                chronicleId={chronicle.id}
+                onShared={() => void refetch()}
+              />
+            )}
           </div>
         );
       }

@@ -184,9 +184,11 @@ export const AccountPlanCard: React.FC<AccountPlanCardProps> = ({
                 ? 'Playtest account with raised daily limits'
                 : isPro
                   ? 'Thank you for being a Legend.'
-                  : !canBuy
-                    ? 'Legend is not active now.'
-                    : 'Legend adds custom hero creation, heroes you can keep across adventures, higher daily limits, and premium voices.'}
+                  : waitingForLegend || paymentNotSeen
+                    ? null // The sentence below says how his payment stands.
+                    : !canBuy
+                      ? 'Legend is not active now.'
+                      : 'Legend adds custom hero creation, heroes you can keep across adventures, higher daily limits, and premium voices.'}
             </CardDescription>
           </div>
           {isPro && !isTester && subscription?.status && (

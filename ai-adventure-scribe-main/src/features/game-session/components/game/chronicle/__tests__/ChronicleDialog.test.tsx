@@ -186,7 +186,7 @@ describe('ChronicleDialog', () => {
     expect(screen.getByRole('button', { name: 'Share this chronicle' })).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Anyone with the link can read this chronicle. They see the story and the art. They do not see your notes or your sheet. You can turn the link off in the campaign menu.',
+        'Anyone with the link can read this chronicle. They see the story and the art. They do not see your notes or your sheet. You can turn the link off in your campaign, under Sessions.',
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole('status')).toBeInTheDocument();
