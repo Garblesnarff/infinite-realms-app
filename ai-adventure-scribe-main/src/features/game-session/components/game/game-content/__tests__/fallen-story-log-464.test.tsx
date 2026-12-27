@@ -193,6 +193,20 @@ describe('FallenStoryLog (#464)', () => {
     state.messages = [{ id: 'm1', sender: 'dm', text: DM_TEXT }];
   });
 
+  it('sets the words of the hero apart from the words of the DM (#2402)', () => {
+    state.messages = [
+      { id: 'd1', sender: 'dm', text: 'The door opens.' },
+      { id: 'p1', sender: 'player', text: 'I raise my lantern.', characterName: 'Tavo' },
+    ];
+    render(<FallenStoryLog />);
+    const heroWords = screen.getAllByRole('group', { name: 'Your words' });
+    expect(heroWords).toHaveLength(1);
+    expect(heroWords[0]).toHaveTextContent('Tavo');
+    expect(heroWords[0]).toHaveTextContent('I raise my lantern.');
+    expect(heroWords[0]).not.toHaveTextContent('The door opens.');
+    state.messages = [{ id: 'm1', sender: 'dm', text: DM_TEXT }];
+  });
+
   it('omits dice results and includes combat rounds through the fatal result', () => {
     const participants = [
       { id: 'hero', name: 'The Apprentice', participantType: 'player', maxHp: 7 },

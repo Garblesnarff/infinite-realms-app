@@ -88,7 +88,9 @@ function databaseReachable(): boolean {
 }
 
 /** Sorted creature names, including the declared target. Empty when nothing was named. */
-export function actorKeyOf(pending: CombatEntryPending): string {
+export function actorKeyOf(
+  pending: Pick<CombatEntryPending, 'combatants' | 'declaredAttack'>,
+): string {
   const names = new Set<string>();
   for (const combatant of pending.combatants) {
     const name = combatant.name.trim().toLocaleLowerCase();
