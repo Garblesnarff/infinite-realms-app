@@ -80,6 +80,29 @@ const offer = async (name = 'Mira'): Promise<HTMLElement> => {
 };
 
 describe('Take into a new adventure (#1239)', () => {
+  it('on Free the bar at the bottom of a phone leads to the offer, and starts nothing (#2402)', async () => {
+    renderComplete({});
+    const card = await offer();
+    const bar = screen.getByTestId('completion-screen-new-character').parentElement!;
+    const way = within(bar).getByRole('button', { name: 'Take Mira into a new adventure' });
+    const seen = vi.fn();
+    card.parentElement!.scrollIntoView = seen;
+    fireEvent.click(way);
+    expect(seen).toHaveBeenCalled();
+    expect(card.parentElement).toHaveFocus();
+    expect(where()).toBe('/');
+    cleanup();
+
+    // A plan that is not known is never shown as Free, and a hero who is not his has no offer.
+    auth.userPlan = null;
+    renderComplete({});
+    expect(screen.queryByTestId('completion-screen-see-offer')).toBeNull();
+    cleanup();
+    auth.userPlan = 'free';
+    renderComplete({ premade: true });
+    expect(screen.queryByTestId('completion-screen-see-offer')).toBeNull();
+  });
+
   it('opens the list of adventures, with this hero, for a Legend (#2326)', () => {
     auth.userPlan = 'pro';
     auth.userPlanLoading = false;

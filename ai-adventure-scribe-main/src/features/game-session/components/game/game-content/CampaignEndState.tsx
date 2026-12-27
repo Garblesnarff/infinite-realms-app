@@ -17,6 +17,7 @@ import { useOptionalAuth } from '@/contexts/AuthContext';
 import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 import { END_CHRONICLE_HASH } from '@/features/own-hero/legend-goal';
 import { chooseAdventureHref } from '@/features/own-hero/own-hero-links';
+import { isFreePlan } from '@/features/session-start/use-free-hero-adventures';
 
 export type CampaignEndMode = 'fallen' | 'complete';
 
@@ -205,6 +206,11 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
   const offersHero = !isFallen && offerTakeHero(props.premade, props.premadeKept);
   const heroToTake =
     offersHero && planHasPaidFeatures(auth?.userPlan) ? (props.characterId ?? null) : null;
+
+  // On a phone the main button stays at the bottom, and it was the only way on that the first screen
+  // showed. On Free the way to the offer stands under it (#2402).
+  const showsOffer = offersHero && isFreePlan(auth?.userPlan);
+  const offerRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
     document.title = isFallen
@@ -428,12 +434,14 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
             <ChronicleWay sessionId={props.sessionId} onOpen={() => setView('chronicle')} />
           )}
           {offersHero && (
-            <TakeHeroOffer
-              name={name}
-              characterId={props.characterId ?? null}
-              level={props.level ?? null}
-              experience={experience}
-            />
+            <div ref={offerRef} tabIndex={-1} className="scroll-mt-4 !outline-none">
+              <TakeHeroOffer
+                name={name}
+                characterId={props.characterId ?? null}
+                level={props.level ?? null}
+                experience={experience}
+              />
+            </div>
           )}
 
           {heroToTake && (
@@ -472,6 +480,19 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
                     : `${title || 'This campaign'} goes on. ${name}’s story is kept.`
                   : `Begin ${campaignName} again with a new hero. ${name}’s story is kept.`}
               </p>
+              {showsOffer && (
+                <button
+                  type="button"
+                  data-testid="completion-screen-see-offer"
+                  className={`${SIDE_BUTTON} mt-2.5 break-words px-3 md:hidden max-md:!bg-[#0c1220]`}
+                  onClick={() => {
+                    offerRef.current?.scrollIntoView({ block: 'start' });
+                    offerRef.current?.focus({ preventScroll: true });
+                  }}
+                >
+                  Take {name} into a new adventure
+                </button>
+              )}
             </div>
           )}
 

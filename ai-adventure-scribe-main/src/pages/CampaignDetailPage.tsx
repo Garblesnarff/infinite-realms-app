@@ -44,6 +44,7 @@ import {
 } from '@/components/ui/dialog';
 import { useAuth } from '@/contexts/AuthContext';
 import { checkHeroName, heroEpithetName } from '@/data/hero-names';
+import { ContinueStoryCard } from '@/features/campaign/components/list/ContinueStoryCard';
 import { HeroFan, PlayOrStartOver } from '@/features/campaigns/table/HeroFan';
 import { HeroNameField } from '@/features/campaigns/table/HeroNameField';
 import { tableImageUrl } from '@/features/campaigns/table/image-url';
@@ -843,7 +844,10 @@ const CampaignDetailPage: React.FC = () => {
         )}
 
         {/* Heroes */}
-        <section id="heroes" className="mb-12">
+        {/* No scroll anchor: a "Continue your story" card that comes late pushed itself out of view. */}
+        <section id="heroes" className="mb-12 [overflow-anchor:none]">
+          {/* In this section, because the way back from the game lands on it (#2402). */}
+          {user && <ContinueStoryCard adventure={campaign} />}
           <h2 className="font-heading text-xl text-infinite-gold mb-1">Choose your hero</h2>
           <p className="mb-4 text-[13px] text-muted-foreground max-[700px]:text-sm">
             You can view your hero’s full stats, abilities, and gear after you start.

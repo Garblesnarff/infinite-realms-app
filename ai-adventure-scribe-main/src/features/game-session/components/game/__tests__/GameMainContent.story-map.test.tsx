@@ -124,7 +124,8 @@ vi.mock('../overhaul/useOverhaulViewModel', () => ({
 }));
 vi.mock('../../tactical/TacticalMapProvider', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  useTacticalMapContext: () => (harness.tacticalMap ? { map: harness.tacticalMap } : null),
+  useTacticalMapContext: () =>
+    harness.tacticalMap ? { map: { entities: [], ...harness.tacticalMap } } : null,
 }));
 vi.mock('../overhaul/CombatTurnBar', () => ({ CombatTurnBarLive: () => null }));
 vi.mock('../game-content/TableContextCard', () => ({
