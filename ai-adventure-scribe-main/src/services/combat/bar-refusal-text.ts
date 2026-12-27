@@ -63,5 +63,8 @@ export function barRefusalText(failure: unknown): string {
   };
   if (details?.reason === 'encounter_ended') return FIGHT_OVER;
   if ((status ?? 0) >= 500 || details?.reason === 'COMBAT_INTENT_SCHEMA_REJECTED') return TRY_AGAIN;
+  // Its message has the id of the caster and the list of the board.
+  if (details?.reason === 'caster_not_on_map')
+    return 'The board does not show you now. Reload the page, then cast it again.';
   return plainRefusal(failure.message);
 }

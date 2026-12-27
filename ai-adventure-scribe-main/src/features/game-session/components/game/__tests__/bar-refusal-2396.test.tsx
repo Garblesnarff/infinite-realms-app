@@ -84,6 +84,7 @@ const PROPOSAL = {
   targetAc: 12,
 };
 
+let page: ReturnType<typeof render> | null = null;
 let throwDie: ((outcome: PlayerRollOutcome) => void) | null = null;
 const onSendMessage = vi.fn(async () => {});
 
@@ -125,7 +126,7 @@ async function press(path: string[], answer: () => Response | Promise<Response>)
       ? Response.json({ accepted: true, proposal: PROPOSAL })
       : answer();
   });
-  render(<BarSlot />);
+  page = render(<BarSlot key="same" />);
   const user = userEvent.setup();
   for (const name of path) {
     const button = await screen.findByRole(path.indexOf(name) ? 'menuitem' : 'button', {
@@ -200,6 +201,32 @@ describe('every refused press leaves words at the bar (#2396)', () => {
     await userEvent.setup().click(attack);
     await rollTheDie();
     await screen.findByTestId('combat-action-bar');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('the words of one turn stay while the foe acts and do not stand in the next turn', async () => {
+    await press(['Dodge'], refuse('Action already used this turn'));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    const turnOf = async (round: number, participantId: string): Promise<void> => {
+      const value = combat.value as { state: { activeEncounter: object } };
+      const { state } = value;
+      combat.value = {
+        ...value,
+        state: {
+          ...state,
+          activeEncounter: {
+            ...state.activeEncounter,
+            currentRound: round,
+            currentTurnParticipantId: participantId,
+          },
+        },
+      };
+      page!.rerender(<BarSlot key="same" />);
+      await act(async () => {});
+    };
+    await turnOf(1, 'goblin-1');
+    await turnOf(2, 'pc-1');
+    await screen.findByRole('button', { name: /^Attack/ });
     expect(screen.queryByRole('alert')).toBeNull();
   });
 

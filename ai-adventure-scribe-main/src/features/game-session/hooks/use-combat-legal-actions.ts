@@ -277,11 +277,18 @@ export function useCombatLegalActions(input: {
   const encounterId = encounter?.id;
   // Outside this hook, because the bar leaves the page while the player rolls (#2396).
   const refusal = useSyncExternalStore(subscribeBarRefusal, readBarRefusal);
-  const error = refusal && refusal.encounterId === encounterId ? refusal.text : null;
+  const turn = `${encounter?.currentRound}:${encounter?.currentTurnParticipantId}`;
+  const isHeroTurn =
+    encounter?.participants.find((one) => one.id === encounter.currentTurnParticipantId)
+      ?.participantType === 'player';
+  // The words of one turn do not stand in the hero's next turn. They stay while a foe acts.
+  const isOfThisTurn = refusal?.turn === turn || !isHeroTurn;
+  const error =
+    refusal && refusal.encounterId === encounterId && isOfThisTurn ? refusal.text : null;
   const setError = useCallback(
     (text: string | null) =>
-      text && encounterId ? showBarRefusal(encounterId, text) : clearBarRefusal(),
-    [encounterId],
+      text && encounterId ? showBarRefusal(encounterId, turn, text) : clearBarRefusal(),
+    [encounterId, turn],
   );
   const { onSendMessage } = input;
   /** A press that the game refused, or that failed, always leaves words (#2396). */

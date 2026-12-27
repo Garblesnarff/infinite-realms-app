@@ -3,12 +3,13 @@
  * leaves the page while the player rolls a die: a refusal that came after the die was written to a bar
  * that was gone, and the player saw nothing (#2396).
  */
-let refusal: { encounterId: string; text: string } | null = null;
+let refusal: { encounterId: string; turn: string; text: string } | null = null;
 let actionsRunning = 0;
 const listeners = new Set<() => void>();
 
-export function showBarRefusal(encounterId: string, text: string): void {
-  refusal = { encounterId, text };
+/** `turn` is the round and the creature whose turn it was at the press. */
+export function showBarRefusal(encounterId: string, turn: string, text: string): void {
+  refusal = { encounterId, turn, text };
   listeners.forEach((listener) => listener());
 }
 

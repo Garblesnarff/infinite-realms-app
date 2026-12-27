@@ -52,6 +52,13 @@ describe('barRefusalText (#2396)', () => {
       /could not/,
     ],
     ['a thrown string', 'boom', /could not/],
+    [
+      'a hero who is not on the board',
+      refused("The caster 'f862e650' is not on the tactical map (on the map: goblin@7,5).", 422, {
+        reason: 'caster_not_on_map',
+      }),
+      /^The board does not show you now\. Reload the page, then cast it again\.$/,
+    ],
   ])('%s has words of its own', (_name, failure, words) => {
     expect(barRefusalText(failure)).toMatch(words);
   });
