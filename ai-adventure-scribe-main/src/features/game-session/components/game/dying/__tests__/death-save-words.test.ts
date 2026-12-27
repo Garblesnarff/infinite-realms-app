@@ -24,6 +24,11 @@ describe('lastDeathSaveWords (#2402)', () => {
     );
   });
 
+  it('says nothing after a natural 20: the hero is up', () => {
+    const up = last(20, true, 0, 0);
+    expect(lastDeathSaveWords(up, { successes: 0, failures: 0 })).toBeNull();
+  });
+
   it('says nothing before the first save, or when the count is of another fall', () => {
     expect(lastDeathSaveWords(undefined, { successes: 0, failures: 0 })).toBeNull();
     expect(lastDeathSaveWords(last(7, false, 1, 2), { successes: 0, failures: 0 })).toBeNull();

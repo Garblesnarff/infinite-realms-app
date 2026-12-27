@@ -75,11 +75,25 @@ export function combatReducer(state: CombatState, action: ReducerAction): Combat
         deathSaveTallies: undefined,
       };
 
-    case 'RECORD_DEATH_SAVE_TALLY':
+    case 'RECORD_DEATH_SAVE_TALLY': {
+      // The board can be ahead of this answer (a hit after the save), and a count falls only to
+      // zero, when the hero is up again.
+      const { successes, failures } = action.tally;
+      const board = state.activeEncounter?.participants.find(
+        (p) => p.id === action.participantId,
+      )?.deathSaves;
+      const isUpAgain = successes === 0 && failures === 0;
+      const tally = isUpAgain
+        ? action.tally
+        : {
+            successes: Math.max(successes, board?.successes ?? 0),
+            failures: Math.max(failures, board?.failures ?? 0),
+          };
       return {
         ...state,
-        deathSaveTallies: { ...state.deathSaveTallies, [action.participantId]: action.tally },
+        deathSaveTallies: { ...state.deathSaveTallies, [action.participantId]: tally },
       };
+    }
 
     case 'START_COMBAT':
       return {

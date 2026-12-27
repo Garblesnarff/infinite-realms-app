@@ -8,7 +8,8 @@ export function lastDeathSaveWords(
   last: DeathSaveOutcome | undefined,
   now: { successes: number; failures: number },
 ): string | null {
-  if (!last || last.successes !== now.successes || last.failures > now.failures) return null;
+  if (!last || last.roll === 20 || last.successes !== now.successes || last.failures > now.failures)
+    return null;
   const said = last.saved
     ? `Saved. ${last.successes} of 3.`
     : last.roll === 1
