@@ -12,6 +12,7 @@ import {
 import { authenticateRequest } from '../../../lib/auth.js';
 import { AppError, BusinessLogicError } from '../../../lib/errors.js';
 import { logger } from '../../../lib/logger.js';
+import { greyOutOfReach } from '../../../services/combat/cast-menu-reach.js';
 import { castMenuSlots } from '../../../services/combat/cast-menu-slots.js';
 import { CombatEncounterService } from '../../../services/combat/combat-encounter-service.js';
 import {
@@ -151,6 +152,8 @@ export const intentRoutes = new Elysia()
       try {
         const legalActions = await getLegalCombatActions(params.encounterId, user.userId);
         const actions: Array<{ type: string } & Record<string, unknown>> = legalActions.actions;
+        // #2396: a spell that reaches no foe from here says so before the press.
+        await greyOutOfReach(access.encounter?.sessionId, legalActions.actorId, actions);
         // #2373: the spells say how many slots are left, and a spell without a slot stays, greyed.
         const noSlot = await castMenuSlots(legalActions.actorId, actions);
         // #2327: a spell that is not prepared today stands in the Cast menu, greyed, with the reason.

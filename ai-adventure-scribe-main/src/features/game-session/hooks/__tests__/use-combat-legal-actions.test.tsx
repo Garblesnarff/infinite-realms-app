@@ -739,7 +739,7 @@ describe('useCombatLegalActions inspiration (#1414)', () => {
     await act(async () => {
       await result.current.runAction(result.current.actions[0]);
     });
-    expect(result.current.error).toBe('Action already used this turn');
+    expect(result.current.error).toBe('You have already used your action this turn.');
     expect(engineRollWasRefused('refused-test-roll')).toBe(true);
   });
 

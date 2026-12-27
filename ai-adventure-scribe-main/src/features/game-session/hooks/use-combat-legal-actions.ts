@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 
 import { createThrottledTrigger } from './legal-actions-refresh-throttle';
@@ -14,6 +14,15 @@ import { fetchWithAuth, SessionExpiredError } from '@/infrastructure/api/rest-cl
 import logger from '@/lib/logger';
 import { equipCharacterItem } from '@/services/character-equipment-api';
 import { executeAoECombatAction as sendAoECombatAction } from '@/services/combat/aoe-combat-action';
+import {
+  beginBarAction,
+  clearBarRefusal,
+  endBarAction,
+  readBarRefusal,
+  showBarRefusal,
+  subscribeBarRefusal,
+} from '@/services/combat/bar-refusal-store';
+import { barRefusalText, FIGHT_OVER, plainRefusal } from '@/services/combat/bar-refusal-text';
 import {
   combatBoundaryFromResult,
   endedReasonFromResult,
@@ -204,11 +213,22 @@ function createFightEndWatch(onFightEnded: ((endLine: string) => void) | undefin
     watch: async (call) => {
       const value = await call;
       // The executors wrap the server's result: `{ result }`, or `{ execution: { result } }`.
-      const wrapped = value as { result?: unknown; execution?: { result?: unknown } } | undefined;
+      type Execution = { result?: unknown; boundary?: unknown };
+      const wrapped = value as (Execution & { execution?: Execution }) | undefined;
+      const results = [value, wrapped?.result, wrapped?.execution?.result];
+      // Something else had ended the fight, so the engine did nothing with this action (#2396).
+      // An executor names that end in `boundary` and leaves the result out.
+      const ends = [
+        wrapped?.boundary,
+        wrapped?.execution?.boundary,
+        ...results.map(combatBoundaryFromResult),
+      ];
+      if (ends.includes('encounter_already_concluded'))
+        throw new CombatIntentRefusedError(FIGHT_OVER, 409, { reason: 'encounter_ended' });
       reason ??=
-        endedReasonFromResult(value) ??
-        endedReasonFromResult(wrapped?.result) ??
-        endedReasonFromResult(wrapped?.execution?.result);
+        endedReasonFromResult(results[0]) ??
+        endedReasonFromResult(results[1]) ??
+        endedReasonFromResult(results[2]);
       return value;
     },
     announce: () => {
@@ -250,11 +270,35 @@ export function useCombatLegalActions(input: {
 } {
   const { state: combatState, refreshCombatState } = useCombat();
   const showCombatMenu = input.enabled;
-  const [error, setError] = useState<string | null>(null);
   // #1233: the Metamagic option armed for the next spell cast. Armed locally (like Inspiration);
   // the cast carries it and the server spends the points then.
   const [armedMetamagic, setArmedMetamagic] = useState<string | null>(null);
   const encounter = combatState.activeEncounter;
+  const encounterId = encounter?.id;
+  // Outside this hook, because the bar leaves the page while the player rolls (#2396).
+  const refusal = useSyncExternalStore(subscribeBarRefusal, readBarRefusal);
+  const error = refusal && refusal.encounterId === encounterId ? refusal.text : null;
+  const setError = useCallback(
+    (text: string | null) =>
+      text && encounterId ? showBarRefusal(encounterId, text) : clearBarRefusal(),
+    [encounterId],
+  );
+  const { onSendMessage } = input;
+  /** A press that the game refused, or that failed, always leaves words (#2396). */
+  const showFailure = useCallback(
+    async (failure: unknown) => {
+      const text = barRefusalText(failure);
+      if (text !== FIGHT_OVER) {
+        setError(text);
+        return;
+      }
+      // The bar goes with the fight, so these words stand in the story. They are saved: a row that is
+      // not saved leaves the page with the next read of the story.
+      await sendEngineNotice(onSendMessage, { text, cards: [] });
+      await refreshCombatState();
+    },
+    [setError, refreshCombatState, onSendMessage],
+  );
   const [localSmite, setLocalSmite] = useState<{
     encounterId: string;
     choice: NonNullable<typeof encounter>['smiteChoice'];
@@ -430,6 +474,7 @@ export function useCombatLegalActions(input: {
         fightEnd.watch(sendEndTurn(...args));
       const runCombatCheck: typeof sendCombatCheck = (...args) =>
         fightEnd.watch(sendCombatCheck(...args));
+      beginBarAction();
       try {
         if (action.type === 'metamagic') {
           // #1233: arm (or disarm) a known option. No intent: the next spell cast carries it.
@@ -604,7 +649,7 @@ export function useCombatLegalActions(input: {
             },
           );
           if (outcome.reason === 'refused') {
-            setError(outcome.message ?? 'The engine refused that check. Nothing was spent.');
+            setError(plainRefusal(outcome.message));
           } else if (outcome.result) {
             const result = outcome.result as { engineLine?: string };
             const engineLine = typeof result.engineLine === 'string' ? result.engineLine : '';
@@ -1033,7 +1078,7 @@ export function useCombatLegalActions(input: {
               ) {
                 setError(
                   cast.refusal
-                    ? `${cast.refusal}. Nothing was spent.`
+                    ? `${plainRefusal(cast.refusal)} Nothing was spent.`
                     : 'The spell could not be cast. Nothing was spent.',
                 );
                 return;
@@ -1126,15 +1171,12 @@ export function useCombatLegalActions(input: {
           setLegalState((previous) => ({ actorId: previous.actorId, actions: [] }));
           return;
         }
-        setError(
-          failure instanceof Error
-            ? failure.message
-            : 'The action could not be completed. You can end your turn.',
-        );
+        await showFailure(failure);
       } finally {
         if (action.type === 'spell') castInFlight.current = null;
         fightEnd.announce();
         await refreshLegalActions();
+        endBarAction();
       }
     },
     [
@@ -1148,6 +1190,8 @@ export function useCombatLegalActions(input: {
       arm,
       disarm,
       armedMetamagic,
+      setError,
+      showFailure,
     ],
   );
 
@@ -1176,7 +1220,7 @@ export function useCombatLegalActions(input: {
       setLocalSmite(undefined);
       await refreshLegalActions();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Could not resolve Divine Smite.');
+      await showFailure(failure);
     } finally {
       fightEnd.announce();
     }
