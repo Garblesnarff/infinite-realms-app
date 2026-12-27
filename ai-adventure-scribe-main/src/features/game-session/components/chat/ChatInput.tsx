@@ -340,7 +340,7 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
         page={window.location.pathname}
         sessionId={sessionId}
       />
-      <div className="ir-ts-composer-wrap px-4 pb-4">
+      <div className="ir-ts-composer-wrap px-4 pb-4 max-[699px]:px-2">
         <div className="chat-composer transition-all duration-300 focus-within:ring-2 focus-within:ring-infinite-purple/30 focus-within:ring-offset-2 focus-within:ring-offset-background rounded-2xl bg-card/90 border border-border/60 hover:border-border hover:shadow-lg">
           {/* First in the box: under it, a small phone cut it off with its Retry (#2160). */}
           {visibleSendError && (
@@ -373,7 +373,7 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
             </div>
           )}
 
-          <div className="ir-ts-composer-row flex items-end gap-3 p-3 max-[699px]:flex-wrap max-[699px]:gap-1">
+          <div className="ir-ts-composer-row flex items-end gap-3 p-3 max-[699px]:flex-wrap max-[699px]:gap-x-1 max-[699px]:gap-y-0 max-[699px]:py-1">
             {/* Enhanced Quick action buttons with better touch targets */}
             <div className="flex items-center gap-1 pb-1 max-[699px]:order-2 max-[699px]:flex-1">
               <Tooltip delayDuration={300}>
@@ -441,7 +441,7 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
                     ? disabledReason
                     : (placeholder ?? 'Describe what your character would like to do...')
                 }
-                className="min-h-[20px] max-h-28 resize-none border-0 shadow-none focus:ring-0 focus:border-0 p-0 text-base leading-snug placeholder:text-gray-600 bg-transparent lg:text-sm lg:leading-relaxed"
+                className="min-h-[20px] max-h-28 resize-none border-0 shadow-none focus:ring-0 focus:border-0 p-0 text-base leading-snug placeholder:text-gray-600 max-lg:placeholder:text-sm bg-transparent lg:text-sm lg:leading-relaxed"
                 disabled={isDisabled}
                 rows={1}
                 aria-label="Describe what your character would like to do"
