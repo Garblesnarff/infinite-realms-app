@@ -15,6 +15,7 @@ import type { ReactElement } from 'react';
 const state = vi.hoisted(() => ({
   campaign: null as StarterCampaign | null,
   user: null as { id: string } | null,
+  userPlan: null as string | null,
   templates: [] as StarterCharacterTemplate[],
   templatesLoading: false,
   templatesError: null as Error | null,
@@ -45,7 +46,9 @@ vi.mock('@/hooks/use-starter-character-templates', () => ({
     retry: state.retry,
   }),
 }));
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: state.user }) }));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: state.user, userPlan: state.userPlan }),
+}));
 vi.mock('@/services/starter-campaign-bootstrap', () => ({
   resolveOrCreateStarterCampaign: state.resolveOrCreate,
 }));
@@ -175,6 +178,7 @@ beforeEach(() => {
   document.body.classList.remove('ir-table-look');
   state.campaign = null;
   state.user = null;
+  state.userPlan = null;
   state.templates = [];
   state.templatesLoading = false;
   state.templatesError = null;
@@ -195,6 +199,23 @@ beforeEach(() => {
   navTarget.pathname = '';
   navTarget.search = '';
   navTarget.hash = '';
+});
+
+// #2393: the page says "Single session"; a Free player learns the size of a day before he starts.
+describe('CampaignDetailPage: the size of Free', () => {
+  it.each([
+    ['a visitor', null, null, true],
+    ['a Free player', { id: 'u1' }, 'free', true],
+    ['a Legend', { id: 'u1' }, 'pro', false],
+    ['a player whose plan is not known', { id: 'u1' }, null, false],
+  ])('is told to the right reader: %s', (_name, user, plan, told) => {
+    Object.assign(state, { user, userPlan: plan, campaign: campaign({}) });
+    renderPage();
+    const line = screen.queryByText(
+      'Free: up to 15 story turns a day. You can go on tomorrow, right where you stopped.',
+    );
+    expect(Boolean(line)).toBe(told);
+  });
 });
 
 describe('CampaignDetailPage "The story" Read more (#2281, #89, #1432 item 2)', () => {

@@ -50,6 +50,37 @@ const button = (name: RegExp): HTMLElement | null => screen.queryByRole('button'
 const free = { plan: 'free', stripeCustomerId: 'cus_1', subscriptionId: null, status: 'none' };
 
 describe('AccountPage billing (#2312)', () => {
+  it('says beside the pay button what the Terms say about the first charge (#2393)', async () => {
+    open();
+    const terms = await screen.findByRole('link', { name: 'Terms of Service' });
+    expect(terms).toHaveAttribute('href', '/terms');
+    expect(terms.parentElement).toHaveTextContent(
+      'Cancel any time. If you cancel in the first 7 days and email us, we refund your first charge in full. Terms of Service',
+    );
+    expect(screen.queryByText(/Legend (has )?ended/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Your bills' })).toBeNull();
+  });
+
+  it('after the end: the date, what he keeps, his bills, and no refund of a first charge (#2393)', async () => {
+    api.subscription = { ...free, status: 'canceled', endedAt: '2027-01-25T18:00:00.000Z' };
+    open();
+    expect(
+      await screen.findByText(
+        'Your Legend ended on January 25, 2027. Your heroes and stories are kept. You can go on with each story that you have started.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Cancel any time.')).toBeInTheDocument();
+    expect(screen.queryByText(/refund/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Your bills' }));
+    await waitFor(() => expect(api.calls).toContain('/v1/billing/portal-session'));
+  });
+
+  it('after the end, when Stripe does not say the day (#2393)', async () => {
+    api.subscription = { ...free, status: 'refunded', endedAt: null };
+    open();
+    expect(await screen.findByText(/^Your Legend has ended\. Your heroes/)).toBeInTheDocument();
+  });
+
   it.each(['past_due', 'unpaid'])(
     'sells nothing to a Legend whose renewal is %s (#2393)',
     async (status) => {
@@ -57,7 +88,7 @@ describe('AccountPage billing (#2312)', () => {
       open();
       expect(await screen.findByRole('button', { name: /Update your card/ })).toBeInTheDocument();
       expect(button(/Upgrade/)).toBeNull();
-      expect(screen.queryByText('Higher daily limits')).toBeNull();
+      expect(screen.queryByText('Legend adds')).toBeNull();
     },
   );
 

@@ -26,6 +26,7 @@ type Sub = {
   status: string;
   items: { data: { price: { id: string } }[] };
   cancel_at?: number | null;
+  ended_at?: number | null;
   latest_invoice?: { payment_intent: { status: string } | null } | null;
 };
 type Session = {

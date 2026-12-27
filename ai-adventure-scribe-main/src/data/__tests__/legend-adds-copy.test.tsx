@@ -3,6 +3,7 @@
  * are written out here, so a change of a number in the code stops at this test.
  */
 import { cleanup, render, screen, within } from '@testing-library/react';
+import { HelmetProvider } from 'react-helmet-async';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -15,6 +16,9 @@ import { launchPageContent } from '@/data/launchPageContent';
 import { ACCOUNT_UPGRADE_PRICE } from '@/hooks/use-account-billing';
 import { AccountPlanCard } from '@/pages/account/AccountPlanCard';
 import TermsPage from '@/pages/legal/TermsPage';
+
+// The Terms page has the menu of the site, for a visitor here.
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: null, userPlan: null }) }));
 
 const ADDS = [
   'Make your own heroes',
@@ -98,7 +102,12 @@ describe('the price page for each reader (#2393)', () => {
 
 describe('the Terms (#2393)', () => {
   it('have the price and the days of the short sentence', () => {
-    const { container } = render(<TermsPage />, { wrapper: MemoryRouter });
+    const { container } = render(
+      <HelmetProvider>
+        <TermsPage />
+      </HelmetProvider>,
+      { wrapper: MemoryRouter },
+    );
     const text = container.textContent?.replace(/\s+/g, ' ');
     expect(ACCOUNT_UPGRADE_PRICE.words).toBe('$15 a month');
     expect(text).toContain('The Legend plan costs $15 per month, billed monthly in advance');
