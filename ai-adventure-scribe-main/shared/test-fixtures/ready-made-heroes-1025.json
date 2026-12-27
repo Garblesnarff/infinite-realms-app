@@ -1,0 +1,1765 @@
+[
+  {
+    "template": {
+      "starter_campaign_id": "a-midsummer-nights-chaos",
+      "template_key": "the-thespian",
+      "name": "The Thespian",
+      "race": "Human",
+      "subrace": null,
+      "class": "Bard",
+      "subclass": null,
+      "background": "Entertainer",
+      "level": 1,
+      "ability_scores": {
+        "wisdom": 10,
+        "charisma": 16,
+        "strength": 10,
+        "dexterity": 14,
+        "constitution": 12,
+        "intelligence": 12
+      },
+      "skills": ["acrobatics", "deception", "performance", "persuasion"],
+      "languages": ["Common", "Elvish"],
+      "equipment": ["rapier", "lute", "diplomat's pack", "leather armor"],
+      "spells": null
+    },
+    "payload": {
+      "name": "The Thespian",
+      "race": "Human",
+      "subrace": null,
+      "class": "Bard",
+      "subclass": null,
+      "level": 1,
+      "background": "Entertainer",
+      "backstory_elements": null,
+      "description": null,
+      "skill_proficiencies": "acrobatics, deception, performance, persuasion",
+      "languages": ["Common", "Elvish"],
+      "image_url": null,
+      "avatar_url": null,
+      "background_image": null,
+      "cantrips": "vicious-mockery, minor-illusion",
+      "known_spells": "healing-word, thunderwave, charm-person, detect-magic",
+      "prepared_spells": "",
+      "total_level": 1,
+      "stats": {
+        "wisdom": 10,
+        "charisma": 16,
+        "strength": 10,
+        "dexterity": 14,
+        "constitution": 12,
+        "intelligence": 12
+      },
+      "equipment": [
+        {
+          "item_name": "Rapier",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Lute",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Diplomat's Pack",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Leather Armor",
+          "item_type": "armor",
+          "quantity": 1,
+          "equipped": true
+        }
+      ],
+      "gold_pieces": 15
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "a-midsummer-nights-chaos",
+      "template_key": "the-lovesick",
+      "name": "The Lovesick",
+      "race": "Half-Elf",
+      "subrace": null,
+      "class": "Sorcerer",
+      "subclass": "Draconic Bloodline",
+      "background": "Noble",
+      "level": 1,
+      "ability_scores": {
+        "wisdom": 10,
+        "charisma": 16,
+        "strength": 8,
+        "dexterity": 14,
+        "constitution": 14,
+        "intelligence": 12
+      },
+      "skills": ["history", "persuasion", "arcana", "deception"],
+      "languages": ["Common", "Elvish", "Sylvan", "Draconic"],
+      "equipment": [
+        "light crossbow",
+        "crossbow bolts (20)",
+        "component pouch",
+        "fine clothes",
+        "signet ring"
+      ],
+      "spells": null
+    },
+    "payload": {
+      "name": "The Lovesick",
+      "race": "Half-Elf",
+      "subrace": null,
+      "class": "Sorcerer",
+      "subclass": "Draconic Bloodline",
+      "level": 1,
+      "background": "Noble",
+      "backstory_elements": null,
+      "description": null,
+      "skill_proficiencies": "history, persuasion, arcana, deception",
+      "languages": ["Common", "Elvish", "Sylvan", "Draconic"],
+      "image_url": null,
+      "avatar_url": null,
+      "background_image": null,
+      "cantrips": "fire-bolt, shocking-grasp, light, minor-illusion",
+      "known_spells": "burning-hands, magic-missile",
+      "prepared_spells": "",
+      "total_level": 1,
+      "stats": {
+        "wisdom": 10,
+        "charisma": 16,
+        "strength": 8,
+        "dexterity": 14,
+        "constitution": 14,
+        "intelligence": 12
+      },
+      "equipment": [
+        {
+          "item_name": "Crossbow, light",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Crossbow Bolts (20)",
+          "item_type": "gear",
+          "quantity": 20,
+          "equipped": false
+        },
+        {
+          "item_name": "Component pouch",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Clothes, fine",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Signet ring",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        }
+      ],
+      "gold_pieces": 25
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "a-midsummer-nights-chaos",
+      "template_key": "the-woodsman",
+      "name": "The Woodsman",
+      "race": "Elf",
+      "subrace": "Wood Elf",
+      "class": "Ranger",
+      "subclass": null,
+      "background": "Outlander",
+      "level": 1,
+      "ability_scores": {
+        "wisdom": 14,
+        "charisma": 10,
+        "strength": 12,
+        "dexterity": 16,
+        "constitution": 12,
+        "intelligence": 10
+      },
+      "skills": ["athletics", "nature", "perception", "survival"],
+      "languages": ["Common", "Elvish", "Sylvan"],
+      "equipment": [
+        "longbow",
+        "quiver with 20 arrows",
+        "two shortswords",
+        "leather armor",
+        "explorer's pack",
+        "hunting trap"
+      ],
+      "spells": null
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "a-midsummer-nights-chaos",
+      "template_key": "the-runaway",
+      "name": "The Runaway",
+      "race": "Halfling",
+      "subrace": "Lightfoot",
+      "class": "Rogue",
+      "subclass": null,
+      "background": "Urchin",
+      "level": 1,
+      "ability_scores": {
+        "wisdom": 12,
+        "charisma": 14,
+        "strength": 8,
+        "dexterity": 16,
+        "constitution": 12,
+        "intelligence": 12
+      },
+      "skills": ["acrobatics", "perception", "sleight_of_hand", "stealth"],
+      "languages": ["Common", "Halfling", "Thieves' Cant"],
+      "equipment": [
+        "shortsword",
+        "shortbow",
+        "quiver with 20 arrows",
+        "leather armor",
+        "thieves' tools",
+        "burglar's pack"
+      ],
+      "spells": null
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "a-midsummer-nights-chaos",
+      "template_key": "the-hedgewitch",
+      "name": "The Hedgewitch",
+      "race": "Gnome",
+      "subrace": "Forest Gnome",
+      "class": "Druid",
+      "subclass": null,
+      "background": "Hermit",
+      "level": 1,
+      "ability_scores": {
+        "wisdom": 16,
+        "charisma": 10,
+        "strength": 8,
+        "dexterity": 12,
+        "constitution": 14,
+        "intelligence": 12
+      },
+      "skills": ["medicine", "religion", "arcana", "nature"],
+      "languages": ["Common", "Gnomish", "Druidic", "Sylvan"],
+      "equipment": [
+        "quarterstaff",
+        "herbalism kit",
+        "leather armor",
+        "explorer's pack",
+        "sprig of mistletoe"
+      ],
+      "spells": null
+    },
+    "payload": {
+      "name": "The Hedgewitch",
+      "race": "Gnome",
+      "subrace": "Forest Gnome",
+      "class": "Druid",
+      "subclass": null,
+      "level": 1,
+      "background": "Hermit",
+      "backstory_elements": null,
+      "description": null,
+      "skill_proficiencies": "medicine, religion, arcana, nature",
+      "languages": ["Common", "Gnomish", "Druidic", "Sylvan"],
+      "image_url": null,
+      "avatar_url": null,
+      "background_image": null,
+      "cantrips": "produce-flame, guidance, minor-illusion",
+      "known_spells": "",
+      "prepared_spells": "healing-word, thunderwave, cure-wounds, speak-with-animals",
+      "total_level": 1,
+      "stats": {
+        "wisdom": 16,
+        "charisma": 10,
+        "strength": 8,
+        "dexterity": 12,
+        "constitution": 14,
+        "intelligence": 12
+      },
+      "equipment": [
+        {
+          "item_name": "Quarterstaff",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Herbalism Kit",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Leather Armor",
+          "item_type": "armor",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Explorer's Pack",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Sprig of mistletoe",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        }
+      ],
+      "gold_pieces": 5
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "abyssal-descent",
+      "template_key": "the-veteran",
+      "name": "The Veteran",
+      "race": "Human",
+      "subrace": null,
+      "class": "Fighter",
+      "subclass": "Champion",
+      "background": "Soldier",
+      "level": 7,
+      "ability_scores": {
+        "wisdom": 13,
+        "charisma": 10,
+        "strength": 20,
+        "dexterity": 12,
+        "constitution": 14,
+        "intelligence": 10
+      },
+      "skills": ["athletics", "intimidation", "perception", "survival"],
+      "languages": ["Common", "Undercommon"],
+      "equipment": [
+        "longsword",
+        "shield",
+        "splint armor",
+        "light crossbow",
+        "case with 20 crossbow bolts",
+        "dungeoneer's pack",
+        "potion of healing",
+        "potion of healing"
+      ],
+      "spells": null
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "abyssal-descent",
+      "template_key": "the-scholar",
+      "name": "The Scholar",
+      "race": "Human",
+      "subrace": null,
+      "class": "Wizard",
+      "subclass": "School of Evocation",
+      "background": "Sage",
+      "level": 7,
+      "ability_scores": {
+        "wisdom": 14,
+        "charisma": 10,
+        "strength": 8,
+        "dexterity": 12,
+        "constitution": 12,
+        "intelligence": 20
+      },
+      "skills": ["arcana", "history", "investigation", "religion"],
+      "languages": ["Common", "Draconic", "Deep Speech", "Abyssal"],
+      "equipment": [
+        "quarterstaff",
+        "spellbook",
+        "component pouch",
+        "scholar's pack",
+        "potion of healing",
+        "potion of healing"
+      ],
+      "spells": {
+        "cantrips": ["fire-bolt", "light", "mage-hand", "message"],
+        "knownSpells": [
+          "magic-missile",
+          "shield",
+          "mage-armor",
+          "detect-magic",
+          "identify",
+          "comprehend-languages",
+          "feather-fall",
+          "misty-step",
+          "invisibility",
+          "detect-thoughts",
+          "see-invisibility",
+          "counterspell",
+          "dispel-magic",
+          "fireball",
+          "magic-circle",
+          "tongues",
+          "banishment",
+          "dimension-door"
+        ],
+        "preparedSpells": [
+          "magic-missile",
+          "shield",
+          "mage-armor",
+          "detect-magic",
+          "feather-fall",
+          "misty-step",
+          "see-invisibility",
+          "counterspell",
+          "dispel-magic",
+          "fireball",
+          "banishment",
+          "dimension-door"
+        ]
+      }
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "abyssal-descent",
+      "template_key": "the-hunter",
+      "name": "The Hunter",
+      "race": "Human",
+      "subrace": null,
+      "class": "Ranger",
+      "subclass": "Hunter",
+      "background": "Outlander",
+      "level": 7,
+      "ability_scores": {
+        "wisdom": 14,
+        "charisma": 8,
+        "strength": 14,
+        "dexterity": 18,
+        "constitution": 14,
+        "intelligence": 12
+      },
+      "skills": ["athletics", "perception", "stealth", "survival"],
+      "languages": ["Common", "Undercommon", "Goblin"],
+      "equipment": [
+        "longbow",
+        "quiver with 20 arrows",
+        "shortsword",
+        "shortsword",
+        "studded leather",
+        "explorer's pack",
+        "hunting trap",
+        "potion of healing",
+        "potion of healing"
+      ],
+      "spells": {
+        "cantrips": [],
+        "knownSpells": [
+          "hunters-mark",
+          "cure-wounds",
+          "goodberry",
+          "pass-without-trace",
+          "silence"
+        ],
+        "preparedSpells": []
+      }
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "abyssal-descent",
+      "template_key": "the-pact-bound",
+      "name": "The Pact-Bound",
+      "race": "Tiefling",
+      "subrace": null,
+      "class": "Warlock",
+      "subclass": "The Fiend",
+      "background": "Haunted One",
+      "level": 7,
+      "ability_scores": {
+        "wisdom": 10,
+        "charisma": 20,
+        "strength": 8,
+        "dexterity": 14,
+        "constitution": 14,
+        "intelligence": 12
+      },
+      "skills": ["arcana", "deception", "intimidation", "investigation"],
+      "languages": ["Common", "Infernal", "Abyssal"],
+      "equipment": [
+        "studded leather",
+        "light crossbow",
+        "case with 20 crossbow bolts",
+        "scholar's pack",
+        "potion of healing",
+        "potion of healing"
+      ],
+      "spells": {
+        "cantrips": ["eldritch-blast", "mage-hand", "minor-illusion"],
+        "knownSpells": [
+          "hellish-rebuke",
+          "charm-person",
+          "misty-step",
+          "hold-person",
+          "counterspell",
+          "fly",
+          "dimension-door",
+          "banishment"
+        ],
+        "preparedSpells": []
+      }
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "abyssal-descent",
+      "template_key": "the-exile",
+      "name": "The Exile",
+      "race": "Elf",
+      "subrace": "Drow",
+      "class": "Ranger",
+      "subclass": "Hunter",
+      "background": "Outlander",
+      "level": 7,
+      "ability_scores": {
+        "wisdom": 14,
+        "charisma": 10,
+        "strength": 10,
+        "dexterity": 20,
+        "constitution": 12,
+        "intelligence": 12
+      },
+      "skills": ["perception", "stealth", "nature", "survival", "athletics"],
+      "languages": ["Common", "Elvish", "Undercommon", "Deep Speech"],
+      "equipment": [
+        "hand crossbow",
+        "case with 20 crossbow bolts",
+        "rapier",
+        "studded leather",
+        "potion of healing",
+        "potion of healing"
+      ],
+      "spells": {
+        "cantrips": [],
+        "knownSpells": [
+          "hunters-mark",
+          "cure-wounds",
+          "fog-cloud",
+          "pass-without-trace",
+          "spike-growth"
+        ],
+        "preparedSpells": []
+      }
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "academy-of-arcane-gastronomy",
+      "template_key": "the-apprentice",
+      "name": "The Apprentice",
+      "race": "Human",
+      "subrace": null,
+      "class": "Wizard",
+      "subclass": "School of Evocation",
+      "background": "Sage",
+      "level": 3,
+      "ability_scores": {
+        "CHA": 10,
+        "CON": 12,
+        "DEX": 12,
+        "INT": 16,
+        "STR": 8,
+        "WIS": 12
+      },
+      "skills": ["Arcana", "History", "Investigation", "Insight"],
+      "languages": [],
+      "equipment": ["quarterstaff", "dagger", "component pouch", "scholar's pack", "spellbook"],
+      "spells": {
+        "cantrips": ["fire-bolt", "light", "mage-hand"],
+        "knownSpells": [
+          "magic-missile",
+          "shield",
+          "mage-armor",
+          "sleep",
+          "detect-magic",
+          "identify",
+          "find-familiar",
+          "comprehend-languages",
+          "misty-step",
+          "scorching-ray"
+        ],
+        "preparedSpells": [
+          "magic-missile",
+          "shield",
+          "mage-armor",
+          "sleep",
+          "misty-step",
+          "scorching-ray"
+        ]
+      }
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "academy-of-arcane-gastronomy",
+      "template_key": "the-gourmand",
+      "name": "The Gourmand",
+      "race": "Dwarf",
+      "subrace": "Hill Dwarf",
+      "class": "Fighter",
+      "subclass": "Champion",
+      "background": "Folk Hero",
+      "level": 3,
+      "ability_scores": {
+        "CHA": 10,
+        "CON": 16,
+        "DEX": 12,
+        "INT": 8,
+        "STR": 16,
+        "WIS": 11
+      },
+      "skills": ["Athletics", "Survival", "Intimidation", "Perception"],
+      "languages": [],
+      "equipment": [
+        "handaxe",
+        "chain mail",
+        "longsword",
+        "shield",
+        "light crossbow",
+        "crossbow bolts (20)",
+        "dungeoneer's pack",
+        "shovel"
+      ],
+      "spells": null
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "academy-of-arcane-gastronomy",
+      "template_key": "the-herbalist",
+      "name": "The Herbalist",
+      "race": "Half-Elf",
+      "subrace": null,
+      "class": "Druid",
+      "subclass": "Circle of the Land",
+      "background": "Hermit",
+      "level": 3,
+      "ability_scores": {
+        "CHA": 12,
+        "CON": 12,
+        "DEX": 12,
+        "INT": 12,
+        "STR": 10,
+        "WIS": 16
+      },
+      "skills": ["Nature", "Medicine", "Survival", "Perception"],
+      "languages": [],
+      "equipment": [
+        "leather armor",
+        "shield",
+        "scimitar",
+        "explorer's pack",
+        "herbalism kit",
+        "dagger"
+      ],
+      "spells": {
+        "cantrips": ["produce-flame", "guidance", "druidcraft"],
+        "knownSpells": [],
+        "preparedSpells": [
+          "healing-word",
+          "entangle",
+          "faerie-fire",
+          "thunderwave",
+          "flaming-sphere",
+          "lesser-restoration"
+        ]
+      }
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "academy-of-arcane-gastronomy",
+      "template_key": "the-kitchen-hand",
+      "name": "The Kitchen Hand",
+      "race": "Halfling",
+      "subrace": null,
+      "class": "Rogue",
+      "subclass": "Thief",
+      "background": "Urchin",
+      "level": 3,
+      "ability_scores": {
+        "CHA": 14,
+        "CON": 12,
+        "DEX": 16,
+        "INT": 12,
+        "STR": 8,
+        "WIS": 10
+      },
+      "skills": ["Stealth", "Sleight of Hand", "Acrobatics", "Perception"],
+      "languages": [],
+      "equipment": [
+        "leather armor",
+        "dagger",
+        "dagger",
+        "dagger",
+        "shortbow",
+        "quiver with 20 arrows",
+        "shortsword",
+        "thieves' tools",
+        "dungeoneer's pack"
+      ],
+      "spells": null
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "academy-of-arcane-gastronomy",
+      "template_key": "the-sous-chef",
+      "name": "The Sous Chef",
+      "race": "Tiefling",
+      "subrace": null,
+      "class": "Sorcerer",
+      "subclass": "Draconic Bloodline",
+      "background": "Entertainer",
+      "level": 3,
+      "ability_scores": {
+        "CHA": 16,
+        "CON": 14,
+        "DEX": 12,
+        "INT": 10,
+        "STR": 8,
+        "WIS": 10
+      },
+      "skills": ["Arcana", "Persuasion", "Deception", "Performance"],
+      "languages": ["Draconic"],
+      "equipment": [
+        "dagger",
+        "dagger",
+        "dagger",
+        "light crossbow",
+        "crossbow bolts (20)",
+        "explorer's pack",
+        "disguise kit"
+      ],
+      "spells": {
+        "cantrips": ["fire-bolt", "light", "mage-hand", "prestidigitation"],
+        "knownSpells": ["burning-hands", "magic-missile", "shield", "scorching-ray"],
+        "preparedSpells": []
+      }
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "academy-of-arcane-gastronomy",
+      "template_key": "the-oathbound",
+      "name": "The Oathbound",
+      "race": "Human",
+      "subrace": null,
+      "class": "Paladin",
+      "subclass": "Oath of Devotion",
+      "background": "Acolyte",
+      "level": 3,
+      "ability_scores": {
+        "wisdom": 12,
+        "charisma": 14,
+        "strength": 16,
+        "dexterity": 10,
+        "constitution": 14,
+        "intelligence": 10
+      },
+      "skills": ["insight", "religion", "athletics", "persuasion"],
+      "languages": ["Common", "Celestial", "Dwarvish", "Elvish"],
+      "equipment": ["chain mail", "longsword", "shield", "holy symbol", "priest's pack"],
+      "spells": {
+        "cantrips": [],
+        "knownSpells": [],
+        "preparedSpells": ["bless", "cure-wounds", "divine-favor"]
+      }
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "the-eternal-feast",
+      "template_key": "the-storyteller",
+      "name": "The Storyteller",
+      "race": "Half-Elf",
+      "subrace": null,
+      "class": "Bard",
+      "subclass": null,
+      "background": "Entertainer",
+      "level": 1,
+      "ability_scores": {
+        "wisdom": 12,
+        "charisma": 18,
+        "strength": 8,
+        "dexterity": 14,
+        "constitution": 12,
+        "intelligence": 14
+      },
+      "skills": ["history", "performance", "persuasion", "insight", "acrobatics"],
+      "languages": ["Common", "Elvish", "Sylvan", "Primordial"],
+      "equipment": ["lute", "rapier", "diplomat's pack", "leather armor", "costume collection"],
+      "spells": null
+    },
+    "payload": {
+      "name": "The Storyteller",
+      "race": "Half-Elf",
+      "subrace": null,
+      "class": "Bard",
+      "subclass": null,
+      "level": 1,
+      "background": "Entertainer",
+      "backstory_elements": null,
+      "description": null,
+      "skill_proficiencies": "history, performance, persuasion, insight, acrobatics",
+      "languages": ["Common", "Elvish", "Sylvan", "Primordial"],
+      "image_url": null,
+      "avatar_url": null,
+      "background_image": null,
+      "cantrips": "vicious-mockery, minor-illusion",
+      "known_spells": "healing-word, thunderwave, charm-person, detect-magic",
+      "prepared_spells": "",
+      "total_level": 1,
+      "stats": {
+        "wisdom": 12,
+        "charisma": 18,
+        "strength": 8,
+        "dexterity": 14,
+        "constitution": 12,
+        "intelligence": 14
+      },
+      "equipment": [
+        {
+          "item_name": "Lute",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Rapier",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Diplomat's Pack",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Leather Armor",
+          "item_type": "armor",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Clothes, costume",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        }
+      ],
+      "gold_pieces": 15
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "the-eternal-feast",
+      "template_key": "the-faithful",
+      "name": "The Faithful",
+      "race": "Human",
+      "subrace": null,
+      "class": "Cleric",
+      "subclass": null,
+      "background": "Acolyte",
+      "level": 1,
+      "ability_scores": {
+        "wisdom": 18,
+        "charisma": 12,
+        "strength": 14,
+        "dexterity": 10,
+        "constitution": 14,
+        "intelligence": 10
+      },
+      "skills": ["insight", "medicine", "persuasion", "religion"],
+      "languages": ["Common", "Celestial", "Elvish"],
+      "equipment": ["mace", "scale mail", "shield", "holy symbol", "priest's pack"],
+      "spells": null
+    },
+    "payload": {
+      "name": "The Faithful",
+      "race": "Human",
+      "subrace": null,
+      "class": "Cleric",
+      "subclass": null,
+      "level": 1,
+      "background": "Acolyte",
+      "backstory_elements": null,
+      "description": null,
+      "skill_proficiencies": "insight, medicine, persuasion, religion",
+      "languages": ["Common", "Celestial", "Elvish"],
+      "image_url": null,
+      "avatar_url": null,
+      "background_image": null,
+      "cantrips": "sacred-flame, guidance, light",
+      "known_spells": "",
+      "prepared_spells": "guiding-bolt, cure-wounds, healing-word, bless, detect-magic",
+      "total_level": 1,
+      "stats": {
+        "wisdom": 18,
+        "charisma": 12,
+        "strength": 14,
+        "dexterity": 10,
+        "constitution": 14,
+        "intelligence": 10
+      },
+      "equipment": [
+        {
+          "item_name": "Mace",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Scale Mail",
+          "item_type": "armor",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Shield",
+          "item_type": "shield",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Amulet",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Priest's Pack",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        }
+      ],
+      "gold_pieces": 15
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "the-eternal-feast",
+      "template_key": "the-lucky-one",
+      "name": "The Lucky One",
+      "race": "Halfling",
+      "subrace": null,
+      "class": "Rogue",
+      "subclass": null,
+      "background": "Charlatan",
+      "level": 1,
+      "ability_scores": {
+        "wisdom": 10,
+        "charisma": 16,
+        "strength": 8,
+        "dexterity": 16,
+        "constitution": 12,
+        "intelligence": 12
+      },
+      "skills": ["deception", "sleight_of_hand", "persuasion", "performance"],
+      "languages": ["Common", "Halfling", "Thieves' Cant"],
+      "equipment": ["shortsword", "shortbow", "leather armor", "thieves' tools", "fine clothes"],
+      "spells": null
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "the-eternal-feast",
+      "template_key": "the-reveler",
+      "name": "The Reveler",
+      "race": "Satyr",
+      "subrace": null,
+      "class": "Barbarian",
+      "subclass": null,
+      "background": "Entertainer",
+      "level": 1,
+      "ability_scores": {
+        "wisdom": 10,
+        "charisma": 16,
+        "strength": 14,
+        "dexterity": 14,
+        "constitution": 14,
+        "intelligence": 10
+      },
+      "skills": ["acrobatics", "performance", "persuasion", "athletics"],
+      "languages": ["Common", "Sylvan"],
+      "equipment": [
+        "greataxe",
+        "pan pipes",
+        "handaxes",
+        "entertainer's pack",
+        "fine clothes",
+        "wine flask"
+      ],
+      "spells": null
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "the-eternal-feast",
+      "template_key": "the-seeker",
+      "name": "The Seeker",
+      "race": "Catfolk",
+      "subrace": null,
+      "class": "Ranger",
+      "subclass": null,
+      "background": "Anthropologist",
+      "level": 1,
+      "ability_scores": {
+        "wisdom": 16,
+        "charisma": 10,
+        "strength": 10,
+        "dexterity": 16,
+        "constitution": 12,
+        "intelligence": 14
+      },
+      "skills": ["nature", "survival", "perception", "insight", "religion"],
+      "languages": ["Common", "Feline", "Primordial", "Celestial"],
+      "equipment": [
+        "longbow",
+        "quiver with 20 arrows",
+        "shortsword",
+        "leather armor",
+        "journal",
+        "ranger's pack",
+        "hunting traps"
+      ],
+      "spells": null
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "the-gardeners-heir",
+      "template_key": "dulce-penedo",
+      "name": "Dulce Penedo",
+      "race": "Stone Giant",
+      "subrace": null,
+      "class": "Barbarian",
+      "subclass": "Path of the Berserker",
+      "background": "Soldier",
+      "level": 3,
+      "ability_scores": {
+        "wisdom": 12,
+        "charisma": 10,
+        "strength": 17,
+        "dexterity": 13,
+        "constitution": 15,
+        "intelligence": 8
+      },
+      "skills": ["athletics", "intimidation", "animal_handling", "perception"],
+      "languages": ["Common", "Giant"],
+      "equipment": ["greataxe", "handaxe", "handaxe", "explorer's pack"],
+      "spells": null
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "the-gardeners-heir",
+      "template_key": "rainmoss",
+      "name": "Rainmoss",
+      "race": "Elf",
+      "subrace": "Wood Elf",
+      "class": "Druid",
+      "subclass": "Circle of the Land",
+      "background": "Sage",
+      "level": 3,
+      "ability_scores": {
+        "wisdom": 17,
+        "charisma": 10,
+        "strength": 8,
+        "dexterity": 13,
+        "constitution": 15,
+        "intelligence": 12
+      },
+      "skills": ["arcana", "history", "medicine", "nature", "perception"],
+      "languages": ["Common", "Elvish", "Druidic", "Sylvan"],
+      "equipment": ["leather armor", "shield", "quarterstaff", "herbalism kit"],
+      "spells": null
+    },
+    "payload": {
+      "name": "Rainmoss",
+      "race": "Elf",
+      "subrace": "Wood Elf",
+      "class": "Druid",
+      "subclass": "Circle of the Land",
+      "level": 3,
+      "background": "Sage",
+      "backstory_elements": null,
+      "description": null,
+      "skill_proficiencies": "arcana, history, medicine, nature, perception",
+      "languages": ["Common", "Elvish", "Druidic", "Sylvan"],
+      "image_url": null,
+      "avatar_url": null,
+      "background_image": null,
+      "cantrips": "produce-flame, guidance, poison-spray",
+      "known_spells": "",
+      "prepared_spells": "healing-word, thunderwave, cure-wounds, speak-with-animals, detect-magic, pass-without-trace",
+      "total_level": 3,
+      "stats": {
+        "wisdom": 17,
+        "charisma": 10,
+        "strength": 8,
+        "dexterity": 13,
+        "constitution": 15,
+        "intelligence": 12
+      },
+      "equipment": [
+        {
+          "item_name": "Leather Armor",
+          "item_type": "armor",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Shield",
+          "item_type": "shield",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Quarterstaff",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Herbalism Kit",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        }
+      ],
+      "gold_pieces": 10
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "the-gardeners-heir",
+      "template_key": "tavo-brejo",
+      "name": "Tavo Brejo",
+      "race": "Half-Orc",
+      "subrace": null,
+      "class": "Ranger",
+      "subclass": "Hunter",
+      "background": "Criminal",
+      "level": 3,
+      "ability_scores": {
+        "wisdom": 13,
+        "charisma": 8,
+        "strength": 12,
+        "dexterity": 17,
+        "constitution": 15,
+        "intelligence": 10
+      },
+      "skills": ["deception", "nature", "perception", "stealth", "survival"],
+      "languages": ["Common", "Orc", "Sylvan"],
+      "equipment": [
+        "studded leather armor",
+        "longbow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "shortsword",
+        "shortsword",
+        "thieves' tools"
+      ],
+      "spells": null
+    },
+    "payload": {
+      "name": "Tavo Brejo",
+      "race": "Half-Orc",
+      "subrace": null,
+      "class": "Ranger",
+      "subclass": "Hunter",
+      "level": 3,
+      "background": "Criminal",
+      "backstory_elements": null,
+      "description": null,
+      "skill_proficiencies": "deception, nature, perception, stealth, survival",
+      "languages": ["Common", "Orc", "Sylvan"],
+      "image_url": null,
+      "avatar_url": null,
+      "background_image": null,
+      "cantrips": "",
+      "known_spells": "cure-wounds, goodberry, speak-with-animals",
+      "prepared_spells": "",
+      "total_level": 3,
+      "stats": {
+        "wisdom": 13,
+        "charisma": 8,
+        "strength": 12,
+        "dexterity": 17,
+        "constitution": 15,
+        "intelligence": 10
+      },
+      "equipment": [
+        {
+          "item_name": "Studded Leather Armor",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Longbow",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Arrow",
+          "item_type": "gear",
+          "quantity": 20,
+          "equipped": false
+        },
+        {
+          "item_name": "Shortsword",
+          "item_type": "weapon",
+          "quantity": 2,
+          "equipped": true
+        },
+        {
+          "item_name": "Thieves' Tools",
+          "item_type": "tool",
+          "quantity": 1,
+          "equipped": false
+        }
+      ],
+      "gold_pieces": 15
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "the-gardeners-heir",
+      "template_key": "clarice-faro",
+      "name": "Clarice Faro",
+      "race": "Dragonborn",
+      "subrace": null,
+      "class": "Sorcerer",
+      "subclass": "Draconic Bloodline",
+      "background": "Acolyte",
+      "level": 3,
+      "ability_scores": {
+        "wisdom": 13,
+        "charisma": 17,
+        "strength": 8,
+        "dexterity": 13,
+        "constitution": 14,
+        "intelligence": 10
+      },
+      "skills": ["insight", "intimidation", "persuasion", "religion"],
+      "languages": ["Common", "Draconic", "Celestial"],
+      "equipment": ["dagger", "explorer's pack"],
+      "spells": null
+    },
+    "payload": {
+      "name": "Clarice Faro",
+      "race": "Dragonborn",
+      "subrace": null,
+      "class": "Sorcerer",
+      "subclass": "Draconic Bloodline",
+      "level": 3,
+      "background": "Acolyte",
+      "backstory_elements": null,
+      "description": null,
+      "skill_proficiencies": "insight, intimidation, persuasion, religion",
+      "languages": ["Common", "Draconic", "Celestial"],
+      "image_url": null,
+      "avatar_url": null,
+      "background_image": null,
+      "cantrips": "fire-bolt, shocking-grasp, light, minor-illusion",
+      "known_spells": "burning-hands, magic-missile, thunderwave, scorching-ray",
+      "prepared_spells": "",
+      "total_level": 3,
+      "stats": {
+        "wisdom": 13,
+        "charisma": 17,
+        "strength": 8,
+        "dexterity": 13,
+        "constitution": 14,
+        "intelligence": 10
+      },
+      "equipment": [
+        {
+          "item_name": "Dagger",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Explorer's Pack",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        }
+      ],
+      "gold_pieces": 15
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "the-gardeners-heir",
+      "template_key": "iolanda-of-the-coil",
+      "name": "Iolanda of the Coil",
+      "race": "Human",
+      "subrace": null,
+      "class": "Paladin",
+      "subclass": "Oath of Devotion",
+      "background": "Soldier",
+      "level": 3,
+      "ability_scores": {
+        "wisdom": 12,
+        "charisma": 14,
+        "strength": 17,
+        "dexterity": 10,
+        "constitution": 14,
+        "intelligence": 8
+      },
+      "skills": ["athletics", "insight", "intimidation", "persuasion"],
+      "languages": ["Common", "Draconic"],
+      "equipment": [
+        "chain mail",
+        "shield",
+        "longsword",
+        "javelin",
+        "javelin",
+        "javelin",
+        "javelin"
+      ],
+      "spells": null
+    },
+    "payload": {
+      "name": "Iolanda of the Coil",
+      "race": "Human",
+      "subrace": null,
+      "class": "Paladin",
+      "subclass": "Oath of Devotion",
+      "level": 3,
+      "background": "Soldier",
+      "backstory_elements": null,
+      "description": null,
+      "skill_proficiencies": "athletics, insight, intimidation, persuasion",
+      "languages": ["Common", "Draconic"],
+      "image_url": null,
+      "avatar_url": null,
+      "background_image": null,
+      "cantrips": "",
+      "known_spells": "",
+      "prepared_spells": "cure-wounds, bless, detect-magic",
+      "total_level": 3,
+      "stats": {
+        "wisdom": 12,
+        "charisma": 14,
+        "strength": 17,
+        "dexterity": 10,
+        "constitution": 14,
+        "intelligence": 8
+      },
+      "equipment": [
+        {
+          "item_name": "Chain Mail",
+          "item_type": "armor",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Shield",
+          "item_type": "shield",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Longsword",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Javelin",
+          "item_type": "weapon",
+          "quantity": 4,
+          "equipped": true
+        }
+      ],
+      "gold_pieces": 10
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "twelve-bells",
+      "template_key": "marta-ondrova",
+      "name": "Marta Ondrová",
+      "race": "Human",
+      "subrace": null,
+      "class": "Fighter",
+      "subclass": "Champion",
+      "background": "Soldier",
+      "level": 3,
+      "ability_scores": {
+        "wisdom": 12,
+        "charisma": 10,
+        "strength": 17,
+        "dexterity": 13,
+        "constitution": 15,
+        "intelligence": 8
+      },
+      "skills": ["athletics", "intimidation", "animal_handling", "perception"],
+      "languages": ["Common", "Dwarvish"],
+      "equipment": [
+        "chain mail",
+        "shield",
+        "longsword",
+        "javelin",
+        "javelin",
+        "javelin",
+        "handaxe",
+        "explorer's pack"
+      ],
+      "spells": null
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "twelve-bells",
+      "template_key": "lida-kovarova",
+      "name": "Lída Kovářová",
+      "race": "Halfling",
+      "subrace": "Lightfoot Halfling",
+      "class": "Rogue",
+      "subclass": "Thief",
+      "background": "Criminal",
+      "level": 3,
+      "ability_scores": {
+        "wisdom": 12,
+        "charisma": 10,
+        "strength": 8,
+        "dexterity": 17,
+        "constitution": 14,
+        "intelligence": 14
+      },
+      "skills": [
+        "acrobatics",
+        "deception",
+        "investigation",
+        "perception",
+        "sleight_of_hand",
+        "stealth"
+      ],
+      "languages": ["Common", "Halfling"],
+      "equipment": [
+        "leather armor",
+        "shortsword",
+        "shortbow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "Arrow",
+        "thieves' tools",
+        "tinker's tools"
+      ],
+      "spells": null
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "twelve-bells",
+      "template_key": "hedvika-ticha",
+      "name": "Hedvika Tichá",
+      "race": "Elf",
+      "subrace": "High Elf",
+      "class": "Wizard",
+      "subclass": "School of Evocation",
+      "background": "Sage",
+      "level": 3,
+      "ability_scores": {
+        "wisdom": 12,
+        "charisma": 10,
+        "strength": 8,
+        "dexterity": 14,
+        "constitution": 14,
+        "intelligence": 17
+      },
+      "skills": ["arcana", "history", "insight", "investigation", "perception"],
+      "languages": ["Common", "Elvish", "Dwarvish", "Draconic"],
+      "equipment": ["spellbook", "quarterstaff", "scholar's pack", "component pouch"],
+      "spells": null
+    },
+    "payload": {
+      "name": "Hedvika Tichá",
+      "race": "Elf",
+      "subrace": "High Elf",
+      "class": "Wizard",
+      "subclass": "School of Evocation",
+      "level": 3,
+      "background": "Sage",
+      "backstory_elements": null,
+      "description": null,
+      "skill_proficiencies": "arcana, history, insight, investigation, perception",
+      "languages": ["Common", "Elvish", "Dwarvish", "Draconic"],
+      "image_url": null,
+      "avatar_url": null,
+      "background_image": null,
+      "cantrips": "fire-bolt, shocking-grasp, light, mage-hand",
+      "known_spells": "magic-missile, mage-armor, burning-hands, thunderwave, charm-person, detect-magic, identify, comprehend-languages, scorching-ray, invisibility",
+      "prepared_spells": "magic-missile, mage-armor, burning-hands, thunderwave, charm-person, scorching-ray",
+      "total_level": 3,
+      "stats": {
+        "wisdom": 12,
+        "charisma": 10,
+        "strength": 8,
+        "dexterity": 14,
+        "constitution": 14,
+        "intelligence": 17
+      },
+      "equipment": [
+        {
+          "item_name": "Spellbook",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Quarterstaff",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Scholar's Pack",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Component pouch",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        }
+      ],
+      "gold_pieces": 10
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "twelve-bells",
+      "template_key": "vojtech-zvonar",
+      "name": "Vojtěch Zvonař",
+      "race": "Dwarf",
+      "subrace": "Hill Dwarf",
+      "class": "Cleric",
+      "subclass": "Life Domain",
+      "background": "Acolyte",
+      "level": 3,
+      "ability_scores": {
+        "wisdom": 17,
+        "charisma": 13,
+        "strength": 13,
+        "dexterity": 10,
+        "constitution": 14,
+        "intelligence": 8
+      },
+      "skills": ["history", "insight", "medicine", "religion"],
+      "languages": ["Common", "Dwarvish", "Celestial", "Elvish"],
+      "equipment": ["chain mail", "shield", "mace", "priest's pack"],
+      "spells": null
+    },
+    "payload": {
+      "name": "Vojtěch Zvonař",
+      "race": "Dwarf",
+      "subrace": "Hill Dwarf",
+      "class": "Cleric",
+      "subclass": "Life Domain",
+      "level": 3,
+      "background": "Acolyte",
+      "backstory_elements": null,
+      "description": null,
+      "skill_proficiencies": "history, insight, medicine, religion",
+      "languages": ["Common", "Dwarvish", "Celestial", "Elvish"],
+      "image_url": null,
+      "avatar_url": null,
+      "background_image": null,
+      "cantrips": "sacred-flame, guidance, light",
+      "known_spells": "",
+      "prepared_spells": "guiding-bolt, healing-word, detect-magic, inflict-wounds, command, augury",
+      "total_level": 3,
+      "stats": {
+        "wisdom": 17,
+        "charisma": 13,
+        "strength": 13,
+        "dexterity": 10,
+        "constitution": 14,
+        "intelligence": 8
+      },
+      "equipment": [
+        {
+          "item_name": "Chain Mail",
+          "item_type": "armor",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Shield",
+          "item_type": "shield",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Mace",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Priest's Pack",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        }
+      ],
+      "gold_pieces": 15
+    }
+  },
+  {
+    "template": {
+      "starter_campaign_id": "twelve-bells",
+      "template_key": "rozalie-cerna",
+      "name": "Rozálie Černá",
+      "race": "Tiefling",
+      "subrace": "Standard Tiefling",
+      "class": "Bard",
+      "subclass": "College of Lore",
+      "background": "Acolyte",
+      "level": 3,
+      "ability_scores": {
+        "wisdom": 13,
+        "charisma": 17,
+        "strength": 8,
+        "dexterity": 14,
+        "constitution": 13,
+        "intelligence": 10
+      },
+      "skills": [
+        "deception",
+        "history",
+        "insight",
+        "investigation",
+        "perception",
+        "performance",
+        "persuasion",
+        "religion"
+      ],
+      "languages": ["Common", "Infernal", "Celestial", "Dwarvish"],
+      "equipment": ["leather armor", "dagger", "lute", "entertainer's pack"],
+      "spells": null
+    },
+    "payload": {
+      "name": "Rozálie Černá",
+      "race": "Tiefling",
+      "subrace": "Standard Tiefling",
+      "class": "Bard",
+      "subclass": "College of Lore",
+      "level": 3,
+      "background": "Acolyte",
+      "backstory_elements": null,
+      "description": null,
+      "skill_proficiencies": "deception, history, insight, investigation, perception, performance, persuasion, religion",
+      "languages": ["Common", "Infernal", "Celestial", "Dwarvish"],
+      "image_url": null,
+      "avatar_url": null,
+      "background_image": null,
+      "cantrips": "vicious-mockery, minor-illusion, thaumaturgy",
+      "known_spells": "healing-word, thunderwave, charm-person, detect-magic, disguise-self, shatter",
+      "prepared_spells": "",
+      "total_level": 3,
+      "stats": {
+        "wisdom": 13,
+        "charisma": 17,
+        "strength": 8,
+        "dexterity": 14,
+        "constitution": 13,
+        "intelligence": 10
+      },
+      "equipment": [
+        {
+          "item_name": "Leather Armor",
+          "item_type": "armor",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Dagger",
+          "item_type": "weapon",
+          "quantity": 1,
+          "equipped": true
+        },
+        {
+          "item_name": "Lute",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        },
+        {
+          "item_name": "Entertainer's Pack",
+          "item_type": "gear",
+          "quantity": 1,
+          "equipped": false
+        }
+      ],
+      "gold_pieces": 15
+    }
+  }
+]

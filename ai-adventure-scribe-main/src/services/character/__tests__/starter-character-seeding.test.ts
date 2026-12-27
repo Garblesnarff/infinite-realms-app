@@ -535,9 +535,20 @@ describe('starter-character-seeding', () => {
     });
   });
 
+  // The heroes of the #217 gate tests were made before the starter spell order (#1025), so their
+  // lists go in as authored ones here. What this pins is the wire form that the seeder writes.
+  const asAuthored = (lists: Record<string, string>) => ({
+    cantrips: lists.cantrips.split(', '),
+    knownSpells: lists.known_spells.split(', ').filter(Boolean),
+    preparedSpells: lists.prepared_spells.split(', '),
+  });
+
   it("emits The Apprentice's cantrips, spellbook and prepared list exactly as the #217 gate tests seed them", () => {
     const seed = buildStarterCharacterSeed(
-      academyTemplates[0] as unknown as StarterCharacterTemplateLike,
+      {
+        ...academyTemplates[0],
+        spells: asAuthored(apprenticeSpellLists),
+      } as unknown as StarterCharacterTemplateLike,
       'academy-of-arcane-gastronomy',
     );
 
@@ -548,7 +559,11 @@ describe('starter-character-seeding', () => {
     }).toEqual(apprenticeSpellLists);
 
     const level2 = buildStarterCharacterSeed(
-      { ...academyTemplates[0], level: 2 } as unknown as StarterCharacterTemplateLike,
+      {
+        ...academyTemplates[0],
+        level: 2,
+        spells: asAuthored(apprenticeLevel2SpellLists),
+      } as unknown as StarterCharacterTemplateLike,
       'academy-of-arcane-gastronomy',
     );
     expect({
@@ -561,7 +576,10 @@ describe('starter-character-seeding', () => {
   it("emits The Herbalist's cantrips and prepared list exactly as the #217 step d2 gate tests seed them", () => {
     // The Herbalist (academyTemplates[3]) is a level-1 Druid.
     const seed = buildStarterCharacterSeed(
-      academyTemplates[3] as unknown as StarterCharacterTemplateLike,
+      {
+        ...academyTemplates[3],
+        spells: asAuthored(herbalistSpellLists),
+      } as unknown as StarterCharacterTemplateLike,
       'academy-of-arcane-gastronomy',
     );
 
@@ -1143,7 +1161,7 @@ describe('starter spell picker respects the 2014 slot rules (#1025)', () => {
     expect(seed.cantrips).toEqual([]);
   });
 
-  it('Clarice Faro (Sorcerer 3) fills her lower slots first', () => {
+  it('Clarice Faro (Sorcerer 3) fills her lower slots first, and has one spell for the new ones', () => {
     const seed = buildStarterSpellSeed({
       name: 'Clarice Faro',
       race: 'Human',
@@ -1161,6 +1179,6 @@ describe('starter spell picker respects the 2014 slot rules (#1025)', () => {
     } as unknown as StarterCharacterTemplateLike);
 
     expect(seed.knownSpells).toHaveLength(4);
-    expect(seed.knownSpells.map(spellLevel)).toEqual([1, 1, 1, 1]);
+    expect(seed.knownSpells.map(spellLevel)).toEqual([1, 1, 1, 2]);
   });
 });
