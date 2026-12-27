@@ -24,6 +24,7 @@ import {
   UNARMED_STRIKE,
   weaponProfileMatches,
 } from './weapon-catalog.js';
+import { abilityModifier } from '../../../../shared/ability-modifier.js';
 
 import type { WeaponRuleProfile } from './combat-rules.js';
 
@@ -65,6 +66,29 @@ export function nameLooseWeapon(
     return claim ?? undefined;
   }
   return equipped.find((profile) => looseWeaponNounMatches(profile, claim))?.name ?? claim;
+}
+
+/**
+ * The hero's better weapon first (#2396). The rows come in the order of the alphabet, so a Veteran
+ * with a longsword at +8 drew his bow at +4. The value of a swing is the chance to hit AC 14 times the
+ * average damage; weapons of the same value keep their order.
+ */
+export function bestWeaponFirst(
+  weapons: WeaponRuleProfile[],
+  scores: { strength: number | null; dexterity: number | null } | null | undefined,
+): WeaponRuleProfile[] {
+  if (!scores || weapons.length < 2) return weapons;
+  const strength = scores.strength ?? 10;
+  const dexterity = scores.dexterity ?? 10;
+  const value = (weapon: WeaponRuleProfile): number => {
+    const byDexterity = weapon.rangedWeapon || (weapon.finesse && dexterity > strength);
+    const bonus = abilityModifier(byDexterity ? dexterity : strength) + weapon.magicBonus;
+    const [count = 0, sides = 0] = weapon.damageDice.split(/d/i).map(Number);
+    const average = weapon.damageDice.includes('d') ? (count * (sides + 1)) / 2 : count;
+    const toHit = Math.min(19, Math.max(1, 7 + bonus + (weapon.proficient ? 2 : 0))) / 20;
+    return toHit * Math.max(0, average + bonus);
+  };
+  return [...weapons].sort((a, b) => value(b) - value(a));
 }
 
 /**

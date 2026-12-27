@@ -2871,8 +2871,16 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
         });
         return { targetId: target.id, legal: rules.legal, refusal: rules.refusal };
       });
+    const targetFeet = opposingTargets.flatMap((target) => {
+      const entity = map?.entities.find((one) => one.id === target.id);
+      return mapActor && entity ? [getDistance(mapActor, entity)] : [];
+    });
+    const weaponChoice = {
+      canCloseDistance,
+      nearestTargetFeet: targetFeet.length > 0 ? Math.min(...targetFeet) : undefined,
+    };
     if (canAttack) {
-      actions.push(...buildCombatWeaponOptions(weapons, targetsForWeapon, { canCloseDistance }));
+      actions.push(...buildCombatWeaponOptions(weapons, targetsForWeapon, weaponChoice));
       if (
         actor.characterId &&
         classLevelOf(
@@ -2894,7 +2902,7 @@ export async function getLegalCombatActions(encounterId: string, userId: string)
               (!weapon.finesse || (profile.scores.str ?? 10) >= (profile.scores.dex ?? 10)),
           );
         actions.push(
-          ...buildCombatWeaponOptions(recklessWeapons, targetsForWeapon, { canCloseDistance }).map(
+          ...buildCombatWeaponOptions(recklessWeapons, targetsForWeapon, weaponChoice).map(
             (option) => ({
               ...option,
               type: 'reckless_attack' as const,

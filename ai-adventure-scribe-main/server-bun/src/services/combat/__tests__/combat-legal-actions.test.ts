@@ -459,11 +459,20 @@ describe('getLegalCombatActions', () => {
     const result = await getLegalCombatActions('encounter-1', 'user-1');
     const attacks = result.actions.filter((action) => action.type === 'attack');
 
+    // The first one is a plain press on Attack. At 30 feet it is the bow, as for a typed "I attack".
     expect(attacks.map((action) => action.label)).toEqual([
+      'Attack with Longbow',
       'Attack with Quarterstaff (move closer first)',
       'Attack with Moonblade (move closer first)',
-      'Attack with Longbow',
     ]);
+
+    // #2396: beside the target the first one is not the bow, also when the bow is the first row.
+    equippedWeapons = [equippedWeapons[2], equippedWeapons[0], equippedWeapons[1]];
+    map.entities[1].x = 1;
+    const beside = await getLegalCombatActions('encounter-1', 'user-1');
+    expect(
+      beside.actions.filter((action) => action.type === 'attack').map((action) => action.label),
+    ).toEqual(['Attack with Quarterstaff', 'Attack with Longbow', 'Attack with Moonblade']);
   });
 
   test('does not offer Move after a full-speed entry approach reaches zero', async () => {
