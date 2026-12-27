@@ -245,6 +245,20 @@ export function journalPeople(castNames: string[], placeNames: string[]): Journa
   });
 }
 
+/**
+ * The one person of `named` who holds a label that is a title alone: "Chef" is Chef Ambrosius while
+ * the story has named no other chef (#2079). Null for any other name, and when two people hold it.
+ */
+function holderOfTitle(label: string, named: JournalPerson[]): JournalPerson | null {
+  const title = bare(label).toLocaleLowerCase();
+  if (!TITLES.has(title)) return null;
+  // "The Chef's Assistant" is no chef, so the possessive stays.
+  const holders = named.filter(({ name }) =>
+    (name.match(WORD) ?? []).slice(0, -1).some((word) => word.toLocaleLowerCase() === title),
+  );
+  return holders.length === 1 ? holders[0] : null;
+}
+
 const POSSESSIVE = /^['\u2019]/u;
 
 /** The person a People row is about: the longest name or part that leads it. */
@@ -371,6 +385,23 @@ export function nameJournal(rows: JournalRow[], sources: JournalNameSources): Jo
       if (!person) continue;
       entries.set(row.id, { key: person.key, name: person.name, type: 'npc' });
       name(person, row.createdAt ? new Date(row.createdAt).getTime() : 0);
+    }
+  }
+
+  const named = people.filter((person) => lastNamed.has(person.key));
+  // A cast can hold "Balthazar" and "Head Chef Balthazar": the story that named one named a chef.
+  const told = people.filter(
+    ({ key, name: full }) => lastNamed.has(key) || lastNamed.has(nameKey(withoutTitle(full))),
+  );
+  for (const person of named) {
+    const holder = holderOfTitle(person.name, told);
+    if (!holder || !lastNamed.has(holder.key)) continue;
+    name(holder, lastNamed.get(person.key)!);
+    lastNamed.delete(person.key);
+    for (const [id, entry] of entries) {
+      if (entry.type === 'npc' && entry.key === person.key) {
+        entries.set(id, { key: holder.key, name: holder.name, type: 'npc' });
+      }
     }
   }
 
