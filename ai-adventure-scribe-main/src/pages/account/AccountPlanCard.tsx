@@ -118,7 +118,7 @@ const FreePlanAction: React.FC<
         </Button>
         {wayBack}
       </div>
-      <p className="mt-3 max-w-xl text-center text-sm text-muted-foreground">
+      <p className="mt-3 max-w-xl text-center text-sm text-foreground/80">
         Cancel any time.{' '}
         {/* The Terms refund the first charge, so a player who comes back does not read it. */}
         {subscription?.status === 'none' && (
