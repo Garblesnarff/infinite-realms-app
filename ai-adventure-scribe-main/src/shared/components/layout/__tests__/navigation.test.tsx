@@ -18,6 +18,7 @@ const authState = vi.hoisted(() => ({
 
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => authState.value,
+  useOptionalAuth: () => authState.value,
 }));
 
 function renderNav(at = '/app') {
@@ -46,9 +47,9 @@ describe('Navigation (#2292)', () => {
     sessionStorage.clear();
     const { unmount } = renderNav('/app/campaigns/camp-1/sessions?x=1');
     fireEvent.click(screen.getByRole('link', { name: 'Upgrade' }));
-    expect(readWayBack().path).toBe('/app/campaigns/camp-1/sessions?x=1');
+    expect(readWayBack('user-1').path).toBe('/app/campaigns/camp-1/sessions?x=1');
     // The menu has no wish, so there is no way on for it after the payment.
-    expect(readLegendGoal()).toBeNull();
+    expect(readLegendGoal('user-1')).toBeNull();
     unmount();
     renderNav('/app/account');
     expect(screen.queryByText('Upgrade')).not.toBeInTheDocument();

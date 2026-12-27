@@ -53,9 +53,12 @@ const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 const USER = { id: 'u1', email: 'player@example.test' };
+/** Who is signed in. */
+const player = { current: USER };
 /** The account page inside the real plan hook, as AuthContext wires it. */
 const Account = (): React.ReactElement => {
-  Object.assign(auth.value, { user: USER }, useUserPlan({ user: USER, loading: false }));
+  const user = player.current;
+  Object.assign(auth.value, { user }, useUserPlan({ user, loading: false }));
   return <AccountPage />;
 };
 const Where = (): React.ReactElement => {
@@ -85,6 +88,7 @@ const where = (): string | null => screen.getByTestId('where').textContent;
 
 beforeEach(() => {
   vi.useFakeTimers();
+  player.current = USER;
   sessionStorage.clear();
   localStorage.clear();
   auth.value = { user: USER, userPlan: 'free' };
@@ -175,7 +179,7 @@ describe('the plan after the payment (#2344)', () => {
       ...net.reads.map((from) => net.reads.filter((at) => at >= from && at < from + 60_000).length),
     );
     expect(busiest).toBeLessThanOrEqual(READS_A_MINUTE - 5);
-    expect(screen.getByText(/Reload this page/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check my payment' })).toBeInTheDocument();
   });
 });
 
@@ -253,7 +257,7 @@ describe('the way on after the payment (#2344)', () => {
     ['another site', { path: 'https://evil.example/explore/', at: Date.now() }],
     ['not a path', { path: 7, at: Date.now() }],
   ])('does not use a kept goal that is %s', async (_name, kept) => {
-    sessionStorage.setItem('ir-legend-goal', JSON.stringify(kept));
+    sessionStorage.setItem('ir-legend-goal', JSON.stringify({ userId: 'u1', ...kept }));
     await afterPayment();
     expect(screen.queryByRole('link', { name: 'Play with your own hero' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Choose an adventure' })).toBeInTheDocument();
@@ -313,6 +317,28 @@ describe('the end of a story, the plan page and the way on (#2393)', () => {
     expect(where()).toBe('/explore?hero=hero-1');
   });
 
+  it('shows the wish and the hero of one player to nobody else in the same tab', async () => {
+    open(END, <EndScreen name="Marta" />);
+    await free();
+    fireEvent.click(screen.getByRole('link', { name: 'See the Legend plan' }));
+    await pass(100);
+    expect(screen.getByText(/you can take Marta/)).toBeInTheDocument();
+
+    // He signs out, and another player signs in to the same tab.
+    cleanup();
+    player.current = { id: 'u2', email: 'other@example.test' };
+    open('/app/account');
+    await pass(100);
+    expect(screen.getByRole('button', { name: /Upgrade to Legend/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Marta/)).toBeNull();
+    expect(screen.getByRole('link', { name: 'Back to your adventures' })).toBeInTheDocument();
+    // "Upgrade" in the menu keeps his page, and not the wish of the first player.
+    keepLegendGoal({ userId: 'u2', back: '/app/characters' });
+    await paid();
+    expect(screen.getByRole('link', { name: 'Choose an adventure' })).toBeInTheDocument();
+    expect(screen.queryByText(/Marta/)).toBeNull();
+  });
+
   it('goes back to the end screen when he does not pay, and starts no new story', async () => {
     open(END, <EndScreen />);
     await free();
@@ -321,10 +347,14 @@ describe('the end of a story, the plan page and the way on (#2393)', () => {
     open('/app/account?canceled=true');
     await pass(100);
     expect(screen.getByText('You did not pay, and nothing has changed.')).toBeInTheDocument();
-    // One beside that line, one beside the button to pay.
-    const back = screen.getAllByRole('link', { name: 'Back to your story' });
-    expect(back).toHaveLength(2);
-    fireEvent.click(back[0]);
+    // Once, beside the button to pay, and both above the list.
+    const back = screen.getByRole('link', { name: 'Back to your story' });
+    const pay = screen.getByRole('button', { name: /Upgrade to Legend/ });
+    expect(back.parentElement).toBe(pay.parentElement);
+    expect(back.compareDocumentPosition(screen.getByText('Higher daily limits'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    fireEvent.click(back);
     expect(where()).toBe('/app/game/garden?character=hero-1&session=s1');
   });
 
@@ -343,10 +373,10 @@ describe('the end of a story, the plan page and the way on (#2393)', () => {
     await free();
     fireEvent.click(screen.getByRole('link', { name: 'See the Legend plan' }));
     await pass(100);
-    keepLegendGoal({ back: '/app/characters' });
+    keepLegendGoal({ userId: 'u1', back: '/app/characters' });
     // "Upgrade" pressed on the plan page itself is no way back.
-    keepLegendGoal({ back: '/app/account?canceled=true' });
-    expect(readWayBack()).toEqual({ path: '/app/characters', label: 'Back to where you were' });
+    keepLegendGoal({ userId: 'u1', back: '/app/account?canceled=true' });
+    expect(readWayBack('u1')).toEqual({ path: '/app/characters', label: 'Back to where you were' });
     await paid();
     expect(
       screen.getByRole('link', { name: 'Take Marek into a new adventure' }),
@@ -355,7 +385,7 @@ describe('the end of a story, the plan page and the way on (#2393)', () => {
 
   it('offers nothing to sell while the paid Legend is on its way', async () => {
     net.legendAt = Number.POSITIVE_INFINITY;
-    keepLegendGoal({ path: '/explore?hero=hero-1', heroName: 'Marek', back: '/app' });
+    keepLegendGoal({ userId: 'u1', path: '/explore?hero=hero-1', heroName: 'Marek', back: '/app' });
     open('/app/account?success=true');
     await pass(100);
     expect(screen.getByText(/Payment received\. Legend starts in a minute/)).toBeInTheDocument();

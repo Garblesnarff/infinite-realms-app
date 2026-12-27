@@ -5,7 +5,6 @@ import { Link } from 'react-router-dom';
 import { AccountInfoCard } from './account/AccountInfoCard';
 import { AccountPlanCard } from './account/AccountPlanCard';
 import { AccountUsageCard } from './account/AccountUsageCard';
-import { LegendReturnUnresolvedNote } from './account/LegendReturnUnresolvedNote';
 import { LegendWayOn } from './account/LegendWayOn';
 import { planHasPaidFeatures } from '../../shared/plan-features';
 
@@ -37,13 +36,15 @@ const AccountPage: React.FC = () => {
     legendReturnWaiting,
     legendReturnDone,
     checkoutCanceled,
+    handleCheckPayment,
+    paymentCheck,
   } = useAccountBilling(userPlan, refreshUserPlan);
 
   const isPro = planHasPaidFeatures(userPlan);
   const isTester = userPlan === 'tester';
   const planUnknown = userPlan === null;
-  const [wish] = React.useState(readLegendWish);
-  const [back] = React.useState(readWayBack);
+  const wish = React.useMemo(() => readLegendWish(user?.id), [user?.id]);
+  const back = React.useMemo(() => readWayBack(user?.id), [user?.id]);
 
   return (
     <div className="min-h-screen bg-[image:var(--gradient-cosmic)]">
@@ -62,8 +63,6 @@ const AccountPage: React.FC = () => {
         className="max-w-4xl mx-auto px-4 py-8 -mt-6 relative"
         style={{ zIndex: Z_INDEX.DROPDOWN }}
       >
-        {legendReturnUnresolved && <LegendReturnUnresolvedNote />}
-
         {planUnknown ? (
           userPlanError ? (
             <Card
@@ -94,6 +93,9 @@ const AccountPage: React.FC = () => {
             subscription={subscription}
             loading={loading}
             waitingForLegend={legendReturnWaiting}
+            paymentNotSeen={legendReturnUnresolved && paymentCheck !== 'none'}
+            paymentCheck={paymentCheck}
+            onCheckPayment={handleCheckPayment}
             wayOn={legendReturnDone ? <LegendWayOn /> : null}
             checkoutCanceled={checkoutCanceled}
             wish={wish}

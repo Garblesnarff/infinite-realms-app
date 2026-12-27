@@ -22,7 +22,7 @@ type Chronicle = {
   chronicleText?: string;
   illustrationUrl?: string;
 };
-const auth = vi.hoisted(() => ({ userPlan: null as string | null }));
+const auth = vi.hoisted(() => ({ user: { id: 'u1' }, userPlan: null as string | null }));
 vi.mock('@/contexts/AuthContext', () => ({ useOptionalAuth: () => auth }));
 
 const state = vi.hoisted(() => ({
@@ -172,7 +172,7 @@ describe('the chronicle on the end screen (#2373)', () => {
       ).toBeInTheDocument();
       // One offer on a screen: the one for his hero is on the other page.
       fireEvent.click(screen.getByRole('link', { name: 'See the Legend plan' }));
-      expect(readLegendGoal()).toEqual({ path: '/#chronicle', label: 'Go to your chronicle' });
+      expect(readLegendGoal('u1')).toEqual({ path: '/#chronicle', label: 'Go to your chronicle' });
     });
 
     it.each(['pro', 'tester'])(

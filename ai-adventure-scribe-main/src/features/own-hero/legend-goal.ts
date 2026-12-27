@@ -17,6 +17,8 @@ export const CHRONICLE_PARAM = 'chronicle';
 
 interface Kept {
   at: number;
+  /** Whose wish it is. Another player can sign in to the same tab. */
+  userId: string;
   /** The way on with Legend. Null: he pressed "Upgrade" in the menu, with no wish. */
   path: string | null;
   heroName: string | null;
@@ -25,12 +27,14 @@ interface Kept {
 
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 
-function readKept(): Kept | null {
+function readKept(userId: string | undefined): Kept | null {
   try {
     const kept = JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as Record<string, unknown>;
     if (typeof kept?.at !== 'number' || Date.now() - kept.at > MAX_AGE_MS) return null;
+    if (!userId || kept.userId !== userId) return null;
     return {
       at: kept.at,
+      userId,
       path: safeReturnTo(text(kept.path)),
       heroName: text(kept.heroName),
       back: safeReturnTo(text(kept.back)),
@@ -50,13 +54,17 @@ function write(kept: Omit<Kept, 'at'>): void {
 
 /** The player goes to the plan page from `back`. Without a `path` his last wish stays. */
 export function keepLegendGoal(goal: {
+  /** The signed-in player. Nothing is kept without him. */
+  userId: string | undefined;
   back: string;
   path?: string | null;
   heroName?: string | null;
 }): void {
-  const earlier = readKept();
+  if (!goal.userId) return;
+  const earlier = readKept(goal.userId);
   const wish = goal.path ? { path: goal.path, heroName: goal.heroName ?? null } : earlier;
   write({
+    userId: goal.userId,
     path: wish?.path ?? null,
     heroName: wish?.heroName ?? null,
     // "Upgrade" in the menu of the plan page itself leads nowhere, so there is no way back to it.
@@ -100,22 +108,22 @@ function wishWords(path: string, heroName: string | null): { label: string; wish
 }
 
 /** The way on after the payment. */
-export function readLegendGoal(): { path: string; label: string } | null {
-  const kept = readKept();
+export function readLegendGoal(userId: string | undefined): { path: string; label: string } | null {
+  const kept = readKept(userId);
   if (!kept?.path) return null;
   const path = sameStory(kept.path);
   return { path, label: wishWords(path, kept.heroName).label };
 }
 
 /** The sentence on the plan page before the payment. */
-export function readLegendWish(): string | null {
-  const kept = readKept();
+export function readLegendWish(userId: string | undefined): string | null {
+  const kept = readKept(userId);
   return kept?.path ? wishWords(kept.path, kept.heroName).wish : null;
 }
 
 /** The page that he came from. There is always one, so "not now" is always possible. */
-export function readWayBack(): { path: string; label: string } {
-  const kept = readKept();
+export function readWayBack(userId: string | undefined): { path: string; label: string } {
+  const kept = readKept(userId);
   const back = kept?.back ? sameStory(kept.back) : null;
   if (!back || back === '/app') return { path: '/app', label: 'Back to your adventures' };
   if (isChronicle(back)) return { path: back, label: 'Back to your chronicle' };

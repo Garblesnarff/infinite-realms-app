@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 
 import { keepLegendGoal } from './legend-goal';
 
+import { useOptionalAuth } from '@/contexts/AuthContext';
 import { useLegendStanding, type LegendStanding } from '@/hooks/use-legend-standing';
 
 const WORDS: Record<Exclude<LegendStanding, 'buy'>, string> = {
@@ -24,6 +25,7 @@ interface LegendPlanLinkProps extends Omit<React.ComponentPropsWithoutRef<'a'>, 
 export const LegendPlanLink = React.forwardRef<HTMLAnchorElement, LegendPlanLinkProps>(
   ({ goal, heroName, onClick, children = 'See the Legend plan', ...rest }, ref) => {
     const { pathname, search, hash } = useLocation();
+    const userId = useOptionalAuth()?.user?.id;
     const standing = useLegendStanding();
     return (
       <Link
@@ -31,7 +33,7 @@ export const LegendPlanLink = React.forwardRef<HTMLAnchorElement, LegendPlanLink
         {...rest}
         to="/app/account"
         onClick={(event) => {
-          keepLegendGoal({ back: `${pathname}${search}${hash}`, path: goal, heroName });
+          keepLegendGoal({ userId, back: `${pathname}${search}${hash}`, path: goal, heroName });
           onClick?.(event);
         }}
       >

@@ -9,11 +9,13 @@ import { Check } from 'lucide-react';
 import React from 'react';
 import { Link } from 'react-router-dom';
 
+import { useOptionalAuth } from '@/contexts/AuthContext';
 import { launchPageContent } from '@/data/launchPageContent';
 import { keepLegendGoal } from '@/features/own-hero/legend-goal';
 
 export const PricingSection: React.FC<{ canUpgrade?: boolean }> = ({ canUpgrade = false }) => {
   const { pricing } = launchPageContent;
+  const userId = useOptionalAuth()?.user?.id;
 
   return (
     <section id="pricing" className="relative py-24">
@@ -50,7 +52,7 @@ export const PricingSection: React.FC<{ canUpgrade?: boolean }> = ({ canUpgrade 
               <Link
                 to={plan.highlighted && canUpgrade ? '/app/account' : '/explore'}
                 onClick={() => {
-                  if (plan.highlighted && canUpgrade) keepLegendGoal({ back: '/pricing' });
+                  if (plan.highlighted && canUpgrade) keepLegendGoal({ userId, back: '/pricing' });
                 }}
                 data-track-cta={`pricing_${plan.name.toLowerCase()}`}
                 className="block text-center px-6 py-3 rounded-lg font-bold bg-gradient-to-b from-[#f6e3b8] via-[#d5b070] to-[#c69d57] text-[#1a1206] border border-[#f3deb0] hover:brightness-110 transition-all"

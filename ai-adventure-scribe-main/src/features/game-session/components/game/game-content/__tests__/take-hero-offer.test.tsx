@@ -9,6 +9,7 @@ import { readLegendGoal, readWayBack } from '@/features/own-hero/legend-goal';
 import { ACCOUNT_UPGRADE_PRICE } from '@/hooks/use-account-billing';
 
 const auth = vi.hoisted(() => ({
+  user: { id: 'u1' },
   userPlan: 'free' as string | null,
   userPlanLoading: false,
   userPlanError: false,
@@ -128,11 +129,11 @@ describe('Take into a new adventure (#1239)', () => {
 
     fireEvent.click(within(card).getByRole('link', { name: 'See the Legend plan' }));
     expect(where()).toBe('/app/account');
-    expect(readLegendGoal()).toEqual({
+    expect(readLegendGoal('u1')).toEqual({
       path: '/explore?hero=char-mira',
       label: 'Take Mira into a new adventure',
     });
-    expect(readWayBack()).toEqual({ path: '/', label: 'Back to where you were' });
+    expect(readWayBack('u1')).toEqual({ path: '/', label: 'Back to where you were' });
   });
 
   it.each([

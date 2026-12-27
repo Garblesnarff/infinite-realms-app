@@ -428,7 +428,7 @@ describe('an own hero on the page of a shipped adventure (#2326)', () => {
     auth.userPlan = 'free';
     open('?hero=torven&campaignId=copy');
     fireEvent.click(await screen.findByRole('link', { name: 'See the Legend plan' }));
-    expect(readLegendGoal()).toEqual({
+    expect(readLegendGoal(auth.user.id)).toEqual({
       path: '/explore/the-mill-road?hero=torven&campaignId=copy#heroes',
       label: 'Play with your own hero',
     });

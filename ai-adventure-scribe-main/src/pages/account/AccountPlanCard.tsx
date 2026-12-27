@@ -2,10 +2,11 @@ import { Crown, CreditCard, Shield, Zap, Sparkles } from 'lucide-react';
 import React from 'react';
 
 import { LegendNow } from './LegendNow';
+import { LegendReturnUnresolvedNote } from './LegendReturnUnresolvedNote';
 import { subscriptionStatusLabel } from './subscription-status-label';
 import { STORY_TURNS_A_DAY } from '../../../shared/plan-features';
 
-import type { QuotaStatus, SubscriptionStatus } from '@/hooks/use-account-billing';
+import type { PaymentCheck, QuotaStatus, SubscriptionStatus } from '@/hooks/use-account-billing';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -18,6 +19,10 @@ interface AccountPlanCardProps {
   loading: boolean;
   /** Back from Stripe with ?success=true, and the plan is not paid yet (#2312). */
   waitingForLegend?: boolean;
+  /** He has paid, and the message of Stripe did not come in two minutes (#2393). */
+  paymentNotSeen?: boolean;
+  paymentCheck?: PaymentCheck | null;
+  onCheckPayment?: () => void;
   /** Right after the payment: the buttons back to what the player was doing (#2344). */
   wayOn?: React.ReactNode;
   /** Back from Checkout without paying (#2393). */
@@ -46,6 +51,9 @@ const FreePlanAction: React.FC<
     | 'subscription'
     | 'loading'
     | 'waitingForLegend'
+    | 'paymentNotSeen'
+    | 'paymentCheck'
+    | 'onCheckPayment'
     | 'wayBack'
     | 'upgradePriceLabel'
     | 'onUpgrade'
@@ -55,6 +63,9 @@ const FreePlanAction: React.FC<
   subscription,
   loading,
   waitingForLegend,
+  paymentNotSeen,
+  paymentCheck,
+  onCheckPayment,
   wayBack,
   upgradePriceLabel,
   onUpgrade,
@@ -86,6 +97,17 @@ const FreePlanAction: React.FC<
       </div>
     );
   }
+  if (paymentNotSeen) {
+    return (
+      <div className="flex flex-col items-center gap-4 pt-2 text-center">
+        <LegendReturnUnresolvedNote check={paymentCheck ?? null} />
+        <Button onClick={onCheckPayment} disabled={loading} className={ACTION_BUTTON_CLASS}>
+          {loading ? 'Asking Stripe...' : 'Check my payment'}
+        </Button>
+        {wayBack}
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col items-center pt-4">
       <div className="flex flex-col items-stretch gap-3 min-[700px]:flex-row">
@@ -106,6 +128,9 @@ export const AccountPlanCard: React.FC<AccountPlanCardProps> = ({
   subscription,
   loading,
   waitingForLegend = false,
+  paymentNotSeen = false,
+  paymentCheck = null,
+  onCheckPayment,
   wayOn = null,
   checkoutCanceled = false,
   wish = null,
@@ -116,7 +141,21 @@ export const AccountPlanCard: React.FC<AccountPlanCardProps> = ({
   onManageSubscription,
 }) => {
   // Who has paid, or has a plan whose payment failed, is not told what to buy (#2393).
-  const canBuy = !waitingForLegend && legendStanding(subscription) === 'buy';
+  const canBuy = !waitingForLegend && !paymentNotSeen && legendStanding(subscription) === 'buy';
+  const action = (
+    <FreePlanAction
+      subscription={subscription}
+      loading={loading}
+      waitingForLegend={waitingForLegend}
+      paymentNotSeen={paymentNotSeen}
+      paymentCheck={paymentCheck}
+      onCheckPayment={onCheckPayment}
+      wayBack={wayBack}
+      upgradePriceLabel={upgradePriceLabel}
+      onUpgrade={onUpgrade}
+      onManageSubscription={onManageSubscription}
+    />
+  );
   return (
     <Card className="mb-8 shadow-lg border-2 border-infinite-purple/20">
       <CardHeader>
@@ -145,7 +184,9 @@ export const AccountPlanCard: React.FC<AccountPlanCardProps> = ({
                 ? 'Playtest account with raised daily limits'
                 : isPro
                   ? 'Thank you for being a Legend.'
-                  : 'Legend adds custom hero creation, heroes you can keep across adventures, higher daily limits, and premium voices.'}
+                  : !canBuy
+                    ? 'Legend is not active now.'
+                    : 'Legend adds custom hero creation, heroes you can keep across adventures, higher daily limits, and premium voices.'}
             </CardDescription>
           </div>
           {isPro && !isTester && subscription?.status && (
@@ -163,10 +204,20 @@ export const AccountPlanCard: React.FC<AccountPlanCardProps> = ({
         ) : !isPro ? (
           <div className="space-y-6">
             {checkoutCanceled && (
-              <div role="status" className="space-y-3">
-                <p>You did not pay, and nothing has changed.</p>
-                {wayBack}
+              // The buttons stand here, so that the way back is there at once, and once.
+              <div>
+                <p role="status">You did not pay, and nothing has changed.</p>
+                {action}
               </div>
+            )}
+            {paymentCheck === 'none' && canBuy && (
+              <p role="status">
+                We asked Stripe, and it has no payment from you. If you have paid,{' '}
+                <a href="/contact" className="text-infinite-gold underline">
+                  contact us
+                </a>{' '}
+                before you pay again.
+              </p>
             )}
             {canBuy && wish && (
               <p className="break-words text-lg text-foreground" data-testid="legend-wish">
@@ -209,15 +260,7 @@ export const AccountPlanCard: React.FC<AccountPlanCardProps> = ({
               </div>
             )}
 
-            <FreePlanAction
-              subscription={subscription}
-              loading={loading}
-              waitingForLegend={waitingForLegend}
-              wayBack={wayBack}
-              upgradePriceLabel={upgradePriceLabel}
-              onUpgrade={onUpgrade}
-              onManageSubscription={onManageSubscription}
-            />
+            {!checkoutCanceled && action}
           </div>
         ) : (
           <div className="space-y-4">

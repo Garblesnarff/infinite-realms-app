@@ -100,8 +100,10 @@ describe('AccountPage plan states (#351)', () => {
     render(<AccountPage />, { wrapper: MemoryRouter });
 
     expect(screen.getByText('Free Tier')).toBeInTheDocument();
-    expect(screen.getByRole('status').textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'Reload this page. If it still says Free, contact us.',
+    const note = screen.getByRole('status');
+    expect(note).toHaveTextContent('Thank you for your payment. Legend has not started yet.');
+    expect(note).toHaveTextContent(
+      'You do not need to pay again. Press the button, and we ask Stripe for your payment. If it takes long, contact us.',
     );
     expect(screen.getByRole('link', { name: 'contact us' })).toHaveAttribute('href', '/contact');
   });

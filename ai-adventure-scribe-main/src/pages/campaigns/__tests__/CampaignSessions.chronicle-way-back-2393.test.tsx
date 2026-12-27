@@ -5,7 +5,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import CampaignSessions from '../CampaignSessions';
 
@@ -59,23 +59,52 @@ const open = (at: string): void => {
   );
 };
 
-it('comes back to the chronicle that he was reading', async () => {
+const session = (id: string): object => ({
+  id,
+  status: 'completed',
+  session_number: 1,
+  session_chronicles: [{ id: 'c1', status: 'ready' }],
+});
+/** The server's list: ten on a page. */
+const list = vi.spyOn(userDataApi, 'listSessions');
+const has = (sessions: object[]): void => {
+  list.mockImplementation(
+    async ({ offset = 0, limit = 10 } = {}) => sessions.slice(offset, offset + limit) as never,
+  );
+};
+
+beforeEach(() => {
+  auth.userPlan = 'free';
+  write.mockClear();
+  list.mockClear();
   vi.spyOn(userDataApi, 'listResumableSessions').mockResolvedValue([]);
   vi.spyOn(userDataApi, 'getCampaign').mockResolvedValue({ id: 'camp' } as never);
-  vi.spyOn(userDataApi, 'listSessions').mockResolvedValue([
-    {
-      id: 's7',
-      status: 'completed',
-      session_number: 1,
-      session_chronicles: [{ id: 'c1', status: 'ready' }],
-    },
-  ] as never);
+  has([session('s7')]);
+});
+afterEach(cleanup);
 
+it('opens no dialog for an id that is not in the list, and stops asking', async () => {
+  has([session('s1')]);
+  open('/app/campaigns/camp/sessions?chronicle=s7');
+  expect(await screen.findByRole('button', { name: /Read Chronicle/ })).toBeInTheDocument();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(list).toHaveBeenCalledTimes(1);
+});
+
+it('finds the chronicle of an older session on a later page', async () => {
+  const newer = Array.from({ length: 14 }, (_, index) => session(`n${index}`));
+  has([...newer, session('s7')]);
+  open('/app/campaigns/camp/sessions?chronicle=s7');
+  expect(await screen.findByText('The bell was quiet.')).toBeInTheDocument();
+  expect(list).toHaveBeenCalledTimes(2);
+});
+
+it('comes back to the chronicle that he was reading', async () => {
   open('/app/campaigns/camp/sessions');
   fireEvent.click(await screen.findByRole('button', { name: /Read Chronicle/ }));
   fireEvent.click(await screen.findByRole('link', { name: 'See the Legend plan' }));
-  expect(readWayBack().path).toBe('/app/campaigns/camp/sessions');
-  const goal = readLegendGoal();
+  expect(readWayBack('u1').path).toBe('/app/campaigns/camp/sessions');
+  const goal = readLegendGoal('u1');
   expect(goal?.label).toBe('Go to your chronicle');
   cleanup();
 

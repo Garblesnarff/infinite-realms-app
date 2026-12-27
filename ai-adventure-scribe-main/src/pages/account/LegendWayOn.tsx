@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCampaignsList } from '@/features/campaign/hooks/use-campaigns-list';
 import {
   storyHeroName,
@@ -20,7 +21,8 @@ const CREATE_HERO = '/app/characters/create';
  * finished one goes into a new adventure (#2393).
  */
 export const LegendWayOn: React.FC = () => {
-  const [goal] = React.useState(readLegendGoal);
+  const userId = useAuth().user?.id;
+  const goal = React.useMemo(() => readLegendGoal(userId), [userId]);
   const { data: story, isPending } = useLastStory();
   const { data: campaigns, isPending: campaignsPending } = useCampaignsList();
   const there = campaigns?.some((campaign) => campaign.id === story?.campaign_id);

@@ -11,6 +11,7 @@ const mine = vi.hoisted(() => ({
   hero: null as { id: string; name: string } | null,
   campaigns: [] as { id: string }[],
 }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
 vi.mock('@/features/campaign/hooks/use-campaigns-list', () => ({
   useCampaignsList: () => ({ data: mine.campaigns, isPending: false }),
 }));
@@ -73,7 +74,12 @@ describe('the ways on after the payment (#2344, #2373)', () => {
 
   it('puts the hero that he left the end screen with first (#2393)', () => {
     mine.hero = { id: 'h2', name: 'Marek' };
-    keepLegendGoal({ path: '/explore?hero=h1', heroName: 'Runa', back: '/app/game/camp-1' });
+    keepLegendGoal({
+      userId: 'u1',
+      path: '/explore?hero=h1',
+      heroName: 'Runa',
+      back: '/app/game/camp-1',
+    });
     show();
     expect(ways()).toEqual([
       ['Take Runa into a new adventure', '/explore?hero=h1'],
@@ -83,6 +89,7 @@ describe('the ways on after the payment (#2344, #2373)', () => {
 
   it('does not offer it twice to a player who came from the wizard', () => {
     keepLegendGoal({
+      userId: 'u1',
       path: '/app/characters/create?adventure=twelve-bells',
       back: '/explore/twelve-bells',
     });

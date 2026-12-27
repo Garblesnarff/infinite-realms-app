@@ -94,6 +94,15 @@ const CampaignSessions: React.FC = () => {
     return flattened;
   }, [data?.pages]);
 
+  // An address can name a session that is not in this campaign. The one that he was reading can be
+  // on a later page (#2393).
+  const isKnownChronicle = sessions.some((session) => session.id === chronicleSessionId);
+  React.useEffect(() => {
+    if (!chronicleSessionId || isKnownChronicle || !data || isFetchingNextPage) return;
+    if (hasNextPage) void fetchNextPage();
+    else setChronicleSessionId(null);
+  }, [chronicleSessionId, isKnownChronicle, data, isFetchingNextPage, hasNextPage, fetchNextPage]);
+
   const openStartSession = React.useCallback(() => {
     if (!campaignId) {
       toast({
@@ -159,7 +168,7 @@ const CampaignSessions: React.FC = () => {
     <div className="mt-4 space-y-4">
       <ChronicleDialog
         sessionId={chronicleSessionId}
-        open={!!chronicleSessionId}
+        open={isKnownChronicle}
         onClose={() => setChronicleSessionId(null)}
       />
       <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">

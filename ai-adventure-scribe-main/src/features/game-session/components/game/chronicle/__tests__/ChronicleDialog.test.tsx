@@ -248,7 +248,7 @@ describe('ChronicleDialog', () => {
   });
 
   it('free plan shows only first paragraph, upgrade card and no Share button', () => {
-    mockUseAuth.mockReturnValue({ userPlan: 'free' });
+    mockUseAuth.mockReturnValue({ user: { id: 'u1' }, userPlan: 'free' });
     vi.mocked(trpc.chronicles.getBySessionId.useQuery).mockReturnValue(
       mockSuccessResult(mockFreeChronicle),
     );
@@ -270,7 +270,7 @@ describe('ChronicleDialog', () => {
       '/app/account',
     );
     fireEvent.click(screen.getByRole('link', { name: 'See the Legend plan' }));
-    expect(readLegendGoal()).not.toBeNull();
+    expect(readLegendGoal('u1')).not.toBeNull();
   });
 
   it('eyebrow shows session number from the typed query', () => {
