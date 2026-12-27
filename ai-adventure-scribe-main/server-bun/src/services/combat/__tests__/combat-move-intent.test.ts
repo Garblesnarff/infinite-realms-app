@@ -134,10 +134,25 @@ const matches = (table: any, condition: SQL | undefined, row: Row): boolean => {
     return row[key] === query.params[Number(match[2]) - 1];
   });
 };
+/** The selected columns of a joined read: the first row of each joined table beside the base row. */
+const joinedRow = (fields: Row, table: any, base: Row): Row =>
+  Object.fromEntries(
+    Object.entries(fields).map(([alias, column]) => {
+      const row = column.table === table ? base : rows.get(getTableName(column.table))?.[0];
+      const columns = getTableColumns(column.table);
+      const key = Object.keys(columns).find((name) => columns[name].name === column.name)!;
+      return [alias, row?.[key] ?? null];
+    }),
+  );
 const db: any = {
-  select: () => {
+  select: (fields?: Row) => {
     let table: any;
     let condition: SQL | undefined;
+    let joined = false;
+    const join = (): any => {
+      joined = true;
+      return query;
+    };
     const query: any = {
       from: (value: any) => {
         table = value;
@@ -147,12 +162,16 @@ const db: any = {
         condition = value;
         return query;
       },
+      innerJoin: join,
+      leftJoin: join,
       orderBy: () => query,
       limit: () => query,
       then: (resolve: (value: Row[]) => unknown) =>
         resolve(
           structuredClone(
-            (rows.get(getTableName(table)) ?? []).filter((row) => matches(table, condition, row)),
+            (rows.get(getTableName(table)) ?? [])
+              .filter((row) => matches(table, condition, row))
+              .map((row) => (joined && fields ? joinedRow(fields, table, row) : row)),
           ),
         ),
     };

@@ -224,10 +224,16 @@ export interface CombatResolutionParams {
   silentPlayerTurn?: { playerMessage: string };
   /**
    * The player's mid-combat ability check the engine already resolved before this pass (#2420).
-   * It spent the player's action, so the turn ends here like any other accepted player action,
-   * and the narration is told the engine line rather than the DM's first-pass prose.
+   * The turn ends here like any other accepted player action, unless the hero has an attack or the
+   * action left (`turnStays`, #2236). The narration is told the engine line rather than the DM's
+   * first-pass prose.
    */
-  resolvedPlayerCheck?: { actorId: string; engineLine: string; dmFact: string };
+  resolvedPlayerCheck?: {
+    actorId: string;
+    engineLine: string;
+    dmFact: string;
+    turnStays?: boolean;
+  };
   /** What the caller still does after the telling, kept for a retry of the telling (#2160). */
   untoldRemainder?: UntoldTurnRemainder;
   /** Names the last row that the telling tells, at the moment it is asked for (#2234). */
@@ -1415,7 +1421,14 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
     }
   }
 
-  if (resolvedPlayerCheck && preflightBoundary !== 'combat_ended' && !encounterAlreadyConcluded) {
+  if (resolvedPlayerCheck?.turnStays) {
+    const holder = participants?.find((entry) => entry.id === resolvedPlayerCheck.actorId);
+    if (holder) turnHolder = withCardName(holder);
+  } else if (
+    resolvedPlayerCheck &&
+    preflightBoundary !== 'combat_ended' &&
+    !encounterAlreadyConcluded
+  ) {
     try {
       await crossTurnBoundary(resolvedPlayerCheck.actorId);
     } catch (error) {

@@ -74,6 +74,14 @@ describe('Attack action budget', () => {
       planAttackSwing({ ...turn, actionUsed: true, surgeArmed: false, budget: fourth.budget }),
     ).toBeNull();
   });
+  it('keeps the attacks that are left when an Action Surge gives the action back (#2236)', () => {
+    const left = { ...turn, remaining: 1 };
+    const next = planAttackSwing({ ...turn, actionUsed: false, surgeArmed: false, budget: left })!;
+    expect(next).toEqual({ payment: 'remaining', budget: { ...left, remaining: 0 } });
+    expect(
+      planAttackSwing({ ...turn, actionUsed: false, surgeArmed: false, budget: next.budget }),
+    ).toMatchObject({ payment: 'action', budget: { remaining: 1 } });
+  });
   it('does not grant a swing after another Action or from a stale turn or actor', () => {
     const old = { ...turn, remaining: 1, round: 1 };
     expect(
