@@ -241,8 +241,24 @@ describe('nameJournal', () => {
     ['its holder has not been named yet', ['The Chef', 'Headmaster Goldwhisk'], 2],
     ['it is a word of a name and no title', ['Vess', 'Vess Aldane', 'Chef Ambrosius'], 3],
     ['it is a longer word', ['Chefling', 'Chef Ambrosius'], 2],
+    ['it is only the master of the one named', ['Chef', "The Chef's Assistant"], 2],
   ])('a label stays as it is when %s', (_why, speakers, count) => {
     expect(peopleFor(speakers).people).toHaveLength(count);
+  });
+
+  test('a chef whom the story calls by his own name alone is a chef too', () => {
+    const names = nameJournal([], {
+      cast: ['Balthazar', 'Head Chef Balthazar', 'Chef Mordant'],
+      placeNames: [],
+      knownPlaces: [],
+      heroName: 'The Seeker',
+      messages: [{ text: 'Chef Mordant grins.', speakers: ['Chef', 'Balthazar'], createdAt: 1 }],
+    });
+    expect(names.people.map(({ name }) => name).sort()).toEqual([
+      'Balthazar',
+      'Chef',
+      'Chef Mordant',
+    ]);
   });
 
   test('no names at all is an empty result', () => {

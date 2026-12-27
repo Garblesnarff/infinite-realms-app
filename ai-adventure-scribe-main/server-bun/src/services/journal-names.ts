@@ -252,10 +252,9 @@ export function journalPeople(castNames: string[], placeNames: string[]): Journa
 function holderOfTitle(label: string, named: JournalPerson[]): JournalPerson | null {
   const title = bare(label).toLocaleLowerCase();
   if (!TITLES.has(title)) return null;
+  // "The Chef's Assistant" is no chef, so the possessive stays.
   const holders = named.filter(({ name }) =>
-    wordsOf(name)
-      .slice(0, -1)
-      .some((word) => word.toLocaleLowerCase() === title),
+    (name.match(WORD) ?? []).slice(0, -1).some((word) => word.toLocaleLowerCase() === title),
   );
   return holders.length === 1 ? holders[0] : null;
 }
@@ -390,9 +389,13 @@ export function nameJournal(rows: JournalRow[], sources: JournalNameSources): Jo
   }
 
   const named = people.filter((person) => lastNamed.has(person.key));
+  // A cast can hold "Balthazar" and "Head Chef Balthazar": the story that named one named a chef.
+  const told = people.filter(
+    ({ key, name: full }) => lastNamed.has(key) || lastNamed.has(nameKey(withoutTitle(full))),
+  );
   for (const person of named) {
-    const holder = holderOfTitle(person.name, named);
-    if (!holder) continue;
+    const holder = holderOfTitle(person.name, told);
+    if (!holder || !lastNamed.has(holder.key)) continue;
     name(holder, lastNamed.get(person.key)!);
     lastNamed.delete(person.key);
     for (const [id, entry] of entries) {
