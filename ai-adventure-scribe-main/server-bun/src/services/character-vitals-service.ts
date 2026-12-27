@@ -36,6 +36,7 @@ import {
   type CombatResolvedVitals,
   type VitalsWrite,
 } from './character-vitals-math.js';
+import { heroRace } from './combat/hero-race.js';
 import {
   relentlessEnduranceLine,
   spendRelentlessEndurance,
@@ -410,11 +411,13 @@ export class CharacterVitalsService {
         charName = row?.name ?? 'You';
       }
 
-      const natural = rollDie(20);
-      let resolution = resolveDeathSave({ vitals: current, name: charName, natural });
+      let natural = rollDie(20);
+      const lucky = natural === 1 && (await heroRace(characterId, tx)).lucky;
+      if (lucky) natural = rollDie(20);
+      let resolution = resolveDeathSave({ vitals: current, name: charName, natural, lucky });
       if (resolution.isStabilized) {
         const d4 = rollDie(4);
-        resolution = resolveDeathSave({ vitals: current, name: charName, natural, d4 });
+        resolution = resolveDeathSave({ vitals: current, name: charName, natural, d4, lucky });
       }
 
       const diedAt = resolution.isDead

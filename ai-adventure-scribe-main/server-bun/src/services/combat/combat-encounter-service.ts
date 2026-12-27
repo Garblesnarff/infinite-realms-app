@@ -56,6 +56,7 @@ import {
 } from '../../../../db/schema/index';
 import { classLevelOf } from '../../../../shared/class-level';
 import { jackOfAllTradesBonus } from '../../../../shared/class-roll-features';
+import { racialTraitsOf } from '../../../../shared/racial-traits';
 import {
   applyMovementSpeedModifiers,
   isExplicitStoredSpeed,
@@ -80,6 +81,14 @@ import type {
   TurnOrderEntry,
 } from '../../types/combat.js';
 import type { VitalsTx } from '../character-vitals-service.js';
+
+/** Initiative is a Dexterity check, so a Halfling rolls a 1 again (#2327). */
+function rollInitiativeDie(
+  hero: { race: string | null; subrace: string | null } | null | undefined,
+): number {
+  const roll = rollD20();
+  return roll === 1 && racialTraitsOf(hero?.race, hero?.subrace).lucky ? rollD20() : roll;
+}
 
 function authoredDisposition(stats: unknown): string | undefined {
   if (!stats || typeof stats !== 'object' || Array.isArray(stats)) return undefined;
@@ -731,7 +740,7 @@ export class CombatEncounterService {
           requestedRoll >= 1 &&
           requestedRoll <= 20
             ? requestedRoll
-            : rollD20();
+            : rollInitiativeDie(character?.character);
         const initiative = InitiativeMechanics.calculateInitiative(roll, initiativeModifier);
         return {
           encounterId: encounter.id,

@@ -1,3 +1,5 @@
+import { DRAGON_ANCESTORS } from '../../../shared/dragon-ancestors';
+
 import type { CharacterRace } from '@/types/character';
 
 import { getHeightWeightRange } from '@/data/appearance/physicalTraits';
@@ -22,5 +24,12 @@ export const dragonborn: CharacterRace = {
   heightRange,
   weightRange,
   backgroundImage: '/images/races/base/dragonborn-class-card-background.png',
-  subraces: [],
+  // #2327: the ancestor is chosen and stored like a subrace, so it needs no column of its own.
+  subraces: DRAGON_ANCESTORS.map(({ dragon, damageType, breath, save }) => ({
+    id: `${dragon.toLowerCase()}-dragonborn`,
+    name: `${dragon} Dragonborn`,
+    description: `Your ancestor was a ${dragon.toLowerCase()} dragon. You take half damage from ${damageType}. Your breath is a ${breath} of ${damageType}, with a ${save} save.`,
+    abilityScoreIncrease: {},
+    traits: [],
+  })),
 };

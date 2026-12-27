@@ -6,6 +6,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useDice3D } from './dice-3d-code';
 import { formatRollBreakdown } from './format-roll-breakdown';
 import { naturalDie } from './naturalDie';
+import { LUCKY_WORDS } from '../../../../../shared/lucky';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -25,6 +26,8 @@ interface DiceRollEmbedProps {
   showAnimation?: boolean;
   advantage?: boolean;
   disadvantage?: boolean;
+  /** The hero is a Halfling: a natural 1 is rolled again once (#2327). */
+  lucky?: boolean;
   /**
    * Whether this roll is an attack. Only attacks can critically hit; a natural
    * 20 on a check or save is a "Natural 20", not a "Critical Hit!" (#2343 item 9).
@@ -71,6 +74,7 @@ export const DiceRollEmbed: React.FC<DiceRollEmbedProps> = ({
   showAnimation = true,
   advantage = false,
   disadvantage = false,
+  lucky = false,
   isAttack = false,
 }) => {
   const [result, setResult] = useState<DiceRollResult | null>(null);
@@ -135,6 +139,7 @@ export const DiceRollEmbed: React.FC<DiceRollEmbedProps> = ({
             purpose,
             advantage,
             disadvantage,
+            lucky,
           });
           resultRef.current = rollResult;
           if (!mountedRef.current) {
@@ -159,6 +164,7 @@ export const DiceRollEmbed: React.FC<DiceRollEmbedProps> = ({
     purpose,
     advantage,
     disadvantage,
+    lucky,
     onRoll,
     isRolling,
     showAnimation,
@@ -348,6 +354,15 @@ export const DiceRollEmbed: React.FC<DiceRollEmbedProps> = ({
                   </span>
                   {getCriticalityBadge(result)}
                   {getAdvantageIndicator(result)}
+                  {result.lucky && (
+                    <Badge
+                      variant="default"
+                      className="text-xs bg-green-600"
+                      aria-label={LUCKY_WORDS}
+                    >
+                      Lucky
+                    </Badge>
+                  )}
                 </div>
 
                 <div
@@ -399,7 +414,7 @@ export const DiceRollEmbed: React.FC<DiceRollEmbedProps> = ({
               >
                 {/* A separator before the breakdown, so the badge's face value does
                     not run straight into it: "Natural 1 — Natural 1 + Modifier +3 = Total 4" (#2513). */}
-                {`— ${formatRollBreakdown(result)}`}
+                {`— ${formatRollBreakdown(result)}${result.lucky ? `. ${LUCKY_WORDS}.` : ''}`}
               </motion.div>
             </motion.div>
           )}

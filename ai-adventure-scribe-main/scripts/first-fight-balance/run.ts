@@ -33,6 +33,7 @@ import {
 import { attackActionSwings } from '../../server-bun/src/services/combat/extra-attack.js';
 import { UNARMED_STRIKE } from '../../server-bun/src/services/combat/weapon-catalog.js';
 import { abilityModifier } from '../../shared/ability-modifier';
+import { racialTraitsOf } from '../../shared/racial-traits';
 import { saveBonusOf } from '../../shared/save-bonus';
 import { buildStarterCharacterSeed } from '../../src/services/character/starter-character-seeding';
 import { chunkCampaignFiles } from '../../tools/lore-keeper-ingest/src/chunker.js';
@@ -169,8 +170,10 @@ async function buildHero(template: any): Promise<HeroSheet> {
       cantrips,
       fightingStyles: profile.fightingStyles,
       swings: attackActionSwings({ class: body.class, level: body.level, classLevels: null }),
-      // Combat seats a player character with no damage resistances.
-      resistances: [],
+      // As in combat: a hero resists what his race resists (#2327).
+      resistances: racialTraitsOf(body.race, body.subrace).resistances.map(
+        (defense) => defense.damageType,
+      ),
       saves: Object.fromEntries(
         BOSS_MOVE_ABILITIES.map((ability) => [ability, saveBonusOf(profile, ability)]),
       ),

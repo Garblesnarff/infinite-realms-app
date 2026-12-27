@@ -1214,6 +1214,8 @@ export interface DeathSaveResult {
   isDead: boolean;
   wasRevived: boolean;
   newCurrentHp: number;
+  /** A Halfling's natural 1 that the engine rolled again (#2327). */
+  lucky?: boolean;
 }
 
 /**

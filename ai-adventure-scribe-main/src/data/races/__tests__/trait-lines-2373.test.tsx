@@ -59,20 +59,37 @@ describe('racial traits say what they do (#2373)', () => {
     }
   });
 
-  // The reviewer hit a Tiefling with 10 fire in the real engine: 10 were lost.
-  it.each(['Hellish Resistance', 'Dwarven Resilience', 'Savage Attacks', 'Fey Ancestry', 'Brave'])(
-    '%s says that a fight has no rule for it yet',
-    (trait) => {
-      expect(racialTraitLine(trait)).toMatch(/A fight has no rule for it yet\.$/);
-    },
-  );
+  it.each([
+    'Sunlight Sensitivity',
+    'Fey Ancestry',
+    'Halfling Nimbleness',
+    'Stone Camouflage',
+    'Savage Attacks',
+    'Breath Weapon',
+    'Infernal Legacy',
+  ])('%s says that a fight has no rule for it yet', (trait) => {
+    expect(racialTraitLine(trait)).toMatch(/A fight has no rule for it yet\.$/);
+  });
 
-  it.each(['Relentless Endurance', 'Dwarven Toughness', 'Fleet of Foot', 'Weapon Training'])(
-    '%s works in a fight, so it says only what it does',
-    (trait) => {
-      expect(racialTraitLine(trait)).not.toMatch(/yet/);
-    },
-  );
+  // #2327: racial-traits-2327.real-db.test.ts proves the traits of the shared table in the engine.
+  it.each([
+    'Relentless Endurance',
+    'Dwarven Toughness',
+    'Fleet of Foot',
+    'Weapon Training',
+    'Hellish Resistance',
+    'Fire Resistance',
+    'Acid Resistance',
+    'Necrotic Resistance',
+    'Dwarven Resilience',
+    'Stout Resilience',
+    'Duergar Resilience',
+    'Brave',
+    'Gnome Cunning',
+    'Magic Resistance',
+  ])('%s works in a fight, so it says only what it does', (trait) => {
+    expect(racialTraitLine(trait)).not.toMatch(/yet/);
+  });
 
   it.each([
     [1, 2],
@@ -84,6 +101,22 @@ describe('racial traits say what they do (#2373)', () => {
     [16, 5],
   ])('the breath weapon of level %i has %id6', (level, dice) => {
     expect(racialTraitLine('Breath Weapon', null, level)).toContain(` ${dice}d6 damage`);
+  });
+
+  it('a Dragonborn reads what his own ancestor gives, or that he has none', () => {
+    expect(racialTraitLine('Damage Resistance', 'Green Dragonborn')).toBe(
+      'You take half damage from poison.',
+    );
+    expect(racialTraitLine('Damage Resistance', null)).toMatch(
+      /No ancestor is saved for this hero, so it does nothing now\.$/,
+    );
+  });
+
+  it.each([
+    ['Lucky', /that the game rolls for you does not do it yet\.$/],
+    ['Poison Immunity', /Only the damage has a rule yet\.$/],
+  ])('%s says which part is missing', (trait, words) => {
+    expect(racialTraitLine(trait)).toMatch(words);
   });
 
   it('a trait that the SRD does not have says so', () => {

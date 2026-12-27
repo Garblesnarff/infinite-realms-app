@@ -11,8 +11,10 @@
  * instruction text: the DM is already told to narrate `<engine_resolved_outcomes>`
  * facts, and the player reads the sentence as an engine line.
  *
- * Pure text in, a sentence out; no imports.
+ * Pure text in, a sentence out.
  */
+
+import { LUCKY_WORDS } from './lucky';
 
 /**
  * The chat line the dying tray sends for the death-save turn (#261). The
@@ -31,6 +33,8 @@ export interface DeathSaveFacts {
   isStabilized?: boolean;
   isDead?: boolean;
   wasRevived?: boolean;
+  /** A Halfling's natural 1 that the engine rolled again (#2327). */
+  lucky?: boolean;
 }
 
 /**
@@ -39,6 +43,11 @@ export interface DeathSaveFacts {
  * roll and the running tally.
  */
 export function describeDeathSave(name: string, result: DeathSaveFacts): string {
+  const sentence = deathSaveSentence(name, result);
+  return result.lucky ? `${sentence} ${LUCKY_WORDS}.` : sentence;
+}
+
+function deathSaveSentence(name: string, result: DeathSaveFacts): string {
   const roll = result.roll ?? 0;
   const successes = result.successes ?? 0;
   const failures = result.failures ?? 0;
@@ -82,9 +91,10 @@ export function describeDeathSaveRollLine(result: DeathSaveFacts): string | null
   // A save with no rolled die has no line: never print a fabricated roll.
   if (typeof result.roll !== 'number' || !Number.isFinite(result.roll)) return null;
   const roll = result.roll;
+  const lucky = result.lucky ? `. ${LUCKY_WORDS}.` : '';
   return result.isSuccess
-    ? `Death saving throw: ${roll} — success (${result.successes ?? 0}/3)`
-    : `Death saving throw: ${roll} — failure (${result.failures ?? 0}/3)`;
+    ? `Death saving throw: ${roll} — success (${result.successes ?? 0}/3)${lucky}`
+    : `Death saving throw: ${roll} — failure (${result.failures ?? 0}/3)${lucky}`;
 }
 
 /**
