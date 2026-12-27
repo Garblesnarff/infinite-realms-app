@@ -388,9 +388,25 @@ const FallenStoryEntries: React.FC = () => {
         {visible.map(({ message, text, cards }, index) => (
           <div key={message.id ?? index}>
             {text.trim() ? (
-              <div className="whitespace-pre-wrap text-sm leading-relaxed text-card-foreground">
-                {formatNarrative(text).content}
-              </div>
+              message.sender === 'player' ? (
+                // #2402: the hero's words are set apart, so they do not read as the DM's.
+                <div
+                  role="group"
+                  aria-label="Your words"
+                  className="ml-4 border-l-2 border-infinite-gold pl-3 text-sm leading-relaxed text-infinite-gold-light"
+                >
+                  {message.characterName && (
+                    <div className="text-xs font-semibold uppercase tracking-[.1em]">
+                      {message.characterName}
+                    </div>
+                  )}
+                  <div className="whitespace-pre-wrap">{formatNarrative(text).content}</div>
+                </div>
+              ) : (
+                <div className="whitespace-pre-wrap text-sm leading-relaxed text-card-foreground">
+                  {formatNarrative(text).content}
+                </div>
+              )
             ) : null}
             {cards.length > 0 && (
               <div className="space-y-2">

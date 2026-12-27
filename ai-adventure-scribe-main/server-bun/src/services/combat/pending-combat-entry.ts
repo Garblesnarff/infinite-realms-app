@@ -88,7 +88,9 @@ function databaseReachable(): boolean {
 }
 
 /** Sorted creature names, including the declared target. Empty when nothing was named. */
-export function actorKeyOf(pending: CombatEntryPending): string {
+export function actorKeyOf(
+  pending: Pick<CombatEntryPending, 'combatants' | 'declaredAttack'>,
+): string {
   const names = new Set<string>();
   for (const combatant of pending.combatants) {
     const name = combatant.name.trim().toLocaleLowerCase();
@@ -355,6 +357,24 @@ async function postExpiredLine(
   }
 }
 
+/** #2402: the DM's words that offered the fight stay in the story when nobody took the offer in time. */
+async function saveHeldWords(
+  sessionId: string,
+  userId: string,
+  heldReply: StoredCombatEntry['heldReply'],
+): Promise<void> {
+  if (!heldReply) return;
+  try {
+    const { publishHeldReplyAtSeating } = await import('../dm/dm-reply-persistence.js');
+    await publishHeldReplyAtSeating({ sessionId, userId, ...heldReply });
+  } catch (error) {
+    logger.warn({ msg: 'COMBAT_ENTRY_EXPIRED_WORDS_FAILED', sessionId, error });
+  }
+}
+
+/** #2402: the stored proposal of any age. The card can stand longer than the proposal lives. */
+export const readCombatEntryOfAnyAge = readStored;
+
 /**
  * The unexpired proposal for this session, or null. An expired proposal is
  * cleared and, when the caller knows the owner, announced in chat.
@@ -367,7 +387,10 @@ export async function readPendingCombatEntry(
   if (!stored) return null;
   if (!expired(stored)) return stored;
   await deleteStored(sessionId);
-  if (userId) await postExpiredLine(sessionId, userId, stored.proposedAt);
+  if (userId) {
+    await saveHeldWords(sessionId, userId, stored.heldReply);
+    await postExpiredLine(sessionId, userId, stored.proposedAt);
+  }
   return null;
 }
 

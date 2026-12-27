@@ -24,6 +24,7 @@ import { dedupeDmOptions, stripOptionsRepeatedInText } from './dm-response-schem
 import { suspectsFabricatedOutcome } from '../../../../shared/narration-harm.js';
 import { logger } from '../../lib/logger.js';
 
+import type { CombatEntryPending } from '../combat/combat-entry-gate.js';
 import type { SQL } from 'drizzle-orm';
 
 // Database imports stay inside the functions, as in combat-intent-roster.ts: /v1/llm/generate
@@ -119,6 +120,47 @@ export interface PersistDmReplyResult {
 }
 
 /**
+ * #2402: the DM's words that offer a fight, with no roll asked for. The client shows them, and drops
+ * them once the fight is seated, so without this they are in no row and leave the player's page.
+ * They wait on the stored offer: seating writes them before the first combat row, a decline cancels
+ * them. The generate route does the same for a reply that also asks for a roll (#1390).
+ */
+async function holdFightOpening(params: PersistDmReplyParams): Promise<void> {
+  if (!params.envelope) return;
+  const text = provisionalDmText(params.envelope);
+  try {
+    const { attachHeldReplyToPendingEntry } = await import('../combat/pending-combat-entry.js');
+    await postgresDmReplyRecordStore.insertHeld({
+      id: params.messageId,
+      sessionId: params.sessionId,
+      userId: params.userId,
+      text,
+      envelope: params.envelope,
+    });
+    const attach = await attachHeldReplyToPendingEntry(
+      params.sessionId,
+      params.envelope.combat_entry_pending as CombatEntryPending,
+      { messageId: params.messageId, text },
+    );
+    if (!attach.attached) {
+      logger.info({
+        msg: 'DM_REPLY_HELD_NOT_ATTACHED',
+        sessionId: params.sessionId,
+        messageId: params.messageId,
+        reason: attach.reason,
+      });
+    }
+  } catch (error) {
+    logger.warn({
+      msg: 'DM_REPLY_HELD_ATTACH_FAILED',
+      sessionId: params.sessionId,
+      messageId: params.messageId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+/**
  * Write the provisional DM row for a turn, or say why not. Never throws: a failed write must not
  * cost the player the reply the route is about to return.
  */
@@ -130,6 +172,7 @@ export async function persistGeneratedDmReply(
     : params.clientInCombat
       ? 'client_in_combat'
       : dmReplySkipReason(params.envelope, { narrationGated: params.narrationGated });
+  if (reason === 'combat_entry_pending') await holdFightOpening(params);
   if (reason || !params.envelope)
     return { persisted: false, reason: reason ?? 'unparsed_envelope' };
 
