@@ -373,7 +373,9 @@ describe('Listen with narration turned off (#1954)', () => {
     first.unmount();
     expect(getVoiceModeStatus().standardConsentPending).toBe(false);
     renderLine('Another line.');
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'OK' })));
+    await act(async () => undefined);
+    // The note went with the request that asked for it, so no OK can play the old line (#2402).
+    expect(screen.queryByRole('button', { name: 'OK' })).toBeNull();
     expect(workerMessages).toEqual([]);
   });
 });

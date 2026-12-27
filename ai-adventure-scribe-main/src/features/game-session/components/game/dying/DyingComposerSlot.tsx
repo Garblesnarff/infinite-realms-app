@@ -1,6 +1,7 @@
 import React from 'react';
 
 import { DyingPanel } from './DyingPanel';
+import { useDyingHero } from './use-dying-hero';
 import { ownDeathSaveTally } from '../../../../../../shared/death-save-lines';
 
 import type { EngineDeathSave } from '../../../../../../shared/combat-outcome-transcript';
@@ -15,6 +16,7 @@ import {
 } from '@/services/combat/combat-action-boundary';
 import {
   deathSaveTurnForKey,
+  forgetDeathSaveOutcomes,
   latestDeathSaveTurn,
   startDeathSaveTurn,
   untoldDeathSaveTurns,
@@ -59,20 +61,9 @@ export const DyingComposerSlot: React.FC<DyingComposerSlotProps> = ({
   children,
 }) => {
   const combat = useOptionalCombat();
-  const encounter =
-    combat?.state.isInCombat && combat.state.activeEncounter?.phase === 'active'
-      ? combat.state.activeEncounter
-      : null;
-  const player = encounter?.participants.find(
-    (participant) => participant.participantType === 'player',
-  );
+  const { encounter, player, successes, failures, lastSave } = useDyingHero();
   const vital = player ? participantVital(player) : 'standing';
   const isOwnTurn = Boolean(player && encounter?.currentTurnParticipantId === player.id);
-  // #906: the tally the engine printed on this player's last death-save card. The snapshot
-  // catches up on the next refresh; until then the pips agree with the card on screen.
-  const printedTally = player ? combat?.state.deathSaveTallies?.[player.id] : undefined;
-  const successes = printedTally?.successes ?? player?.deathSaves.successes ?? 0;
-  const failures = printedTally?.failures ?? player?.deathSaves.failures ?? 0;
 
   // The key reads the snapshot, not the printed tally. Recording a tally must not look like a new
   // turn: the start below fires once per key, so a changed key before the refresh moves the
@@ -156,6 +147,10 @@ export const DyingComposerSlot: React.FC<DyingComposerSlotProps> = ({
 
   // A panel that went away before the chat was free left its tellings to this one.
   const encounterId = encounter?.id;
+  const onHisFeet = Boolean(player) && vital === 'standing';
+  React.useEffect(() => {
+    if (encounterId && onHisFeet) forgetDeathSaveOutcomes(encounterId);
+  }, [encounterId, onHisFeet]);
   React.useEffect(() => {
     if (encounterId) oweTellings(untoldDeathSaveTurns(encounterId));
   }, [encounterId]);
@@ -266,6 +261,7 @@ export const DyingComposerSlot: React.FC<DyingComposerSlotProps> = ({
       state={vital === 'stable' ? 'stable' : 'dying'}
       successes={successes}
       failures={failures}
+      lastSave={lastSave}
       isOwnTurn={isOwnTurn}
       promptOpen={promptOpen}
       onRoll={onRoll}

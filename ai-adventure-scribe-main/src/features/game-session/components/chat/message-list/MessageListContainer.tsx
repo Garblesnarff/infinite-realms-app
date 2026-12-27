@@ -44,6 +44,7 @@ import {
   previousEngineDividerKeys,
 } from '@/utils/combat-engine-blocks';
 import { withheldDmRollReplies } from '@/utils/dm-roll-recovery';
+import { repeatedDeathSaveRows } from '@/utils/repeated-death-save-rows';
 
 // #2132: text within this distance of the bottom counts as seen.
 const MORE_BELOW_PX = 24;
@@ -288,8 +289,10 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
       // answered (#2280); the roll tray is what the player sees for that turn.
       const withheld = withheldDmRollReplies(messages);
       const shownWithReply = new Set([...refusedPayments.values()].flat());
+      const repeated = repeatedDeathSaveRows(messages);
       const transcriptMessages = messages.filter(
-        (message) => !withheld.has(message) && !shownWithReply.has(message),
+        (message) =>
+          !withheld.has(message) && !shownWithReply.has(message) && !repeated.has(message),
       );
       // #88: failed sends render after the real transcript. They join grouping
       // only — the dice, recovery, and engine hooks above still see real

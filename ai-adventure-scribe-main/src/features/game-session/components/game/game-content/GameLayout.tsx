@@ -10,7 +10,9 @@ import { GameRightPanel } from './GameRightPanel';
 import { RailOverStoryLayer } from './RailOverStoryLayer';
 import { StoryEndedContext } from './story-ended-context';
 import { TableContextCard } from './TableContextCard';
+import { useBackClosesPanel } from './use-back-closes-panel';
 import { RAILS_SIDE_BY_SIDE, RAIL_OVER_STORY } from './use-game-rails';
+import { closeStoryMap, useOpenStoryMapCampaign } from '../../story-map/story-map-state';
 import { TacticalMapProvider } from '../../tactical/TacticalMapProvider';
 import { resolveCampaignChapterLabel } from '../overhaul/campaign-chapter';
 import { TableBackdrop, TableDefs, TableFelt } from '../table/TableMaterials';
@@ -145,6 +147,18 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
     const overStory = useMediaQuery(RAIL_OVER_STORY);
     const [storyBox, setStoryBox] = useState<HTMLDivElement | null>(null);
     const portalToStory = overStory ? storyBox : null;
+
+    // Below lg every panel lies over the story, so the phone's Back closes it first (#2402).
+    const storyMapOpen = useOpenStoryMapCampaign() !== null;
+    const closePanels = useCallback((): void => {
+      setTableDrawerOpen(false);
+      setShowTracker(false);
+      closeStoryMap();
+    }, [setShowTracker]);
+    useBackClosesPanel(
+      !tableDesktop && !isFallen && (tableDrawerOpen || showTracker || storyMapOpen),
+      closePanels,
+    );
 
     // Measure sticky nav + breadcrumbs height to constrain viewport
     useLayoutEffect(() => {

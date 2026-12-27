@@ -206,7 +206,7 @@ for (const { width, height } of [
       expect(legend.x + legend.width, seen).toBeLessThanOrEqual(width);
     });
 
-    test('the AI-voice note waits for the end of a fight', async ({ page }) => {
+    test('the AI-voice note does not come by itself, in a fight or after it', async ({ page }) => {
       test.setTimeout(180_000);
       await stubFight(page);
       await open(page, 'issue-1973-fight-layout.html?note=true');
@@ -216,7 +216,8 @@ for (const { width, height } of [
       ).toBeVisible();
       await expect(page.getByText(note)).toHaveCount(0);
       await page.evaluate(() => window.dispatchEvent(new Event('fixture-fight-over')));
-      await expect(page.getByText(note)).toBeVisible();
+      await expect(page.getByTestId('combat-turn-bar')).toHaveCount(0);
+      await expect(page.getByText(note)).toHaveCount(0);
     });
 
     test('Listen in a fight shows the AI-voice note before any voice', async ({ page }) => {
@@ -243,6 +244,10 @@ for (const { width, height } of [
       test.setTimeout(180_000);
       await noServer(page);
       await open(page, 'issue-1973-fight-layout.html?mode=explore&note=true');
+      await page
+        .getByRole('button', { name: 'Listen to this message' })
+        .last()
+        .click({ timeout: 120_000 });
       const alert = page.getByRole('alert').filter({ hasText: note });
       await expect(alert).toBeVisible({ timeout: 120_000 });
       await expect(alert).toContainText('downloads about 90 MB. It stays on this device.');

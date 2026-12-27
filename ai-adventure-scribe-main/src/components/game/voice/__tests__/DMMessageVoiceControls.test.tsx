@@ -100,6 +100,13 @@ describe('DMMessageVoiceControls', () => {
     });
   });
 
+  it('says before the first sound that the voice is AI (#2402)', () => {
+    render(<DMMessageVoiceControls {...defaultProps} />);
+    const listen = screen.getByRole('button', { name: /listen to this message/i });
+    expect(listen).toHaveTextContent('AI voice');
+    expect(listen).toHaveAccessibleDescription('AI voice');
+  });
+
   it('still renders the Listen control when speechSynthesis is missing (ElevenLabs audio)', () => {
     // Clips play through an audio element, so the browser's speech API is not the gate (#1236 C).
     const originalSpeechSynthesis = window.speechSynthesis;

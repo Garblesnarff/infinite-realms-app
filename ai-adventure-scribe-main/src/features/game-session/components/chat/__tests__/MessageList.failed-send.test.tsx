@@ -5,6 +5,8 @@ import { MessageList } from '../MessageList';
 
 import type { ChatMessage } from '@/types/game';
 
+import { requestStandardVoiceConsent } from '@/services/voice/voice-mode-store';
+
 // Both live in the hoisted block: the mock factory runs before the module
 // body, so a factory referencing a body-level const hits the TDZ.
 const { failedMessage, mockContext } = vi.hoisted(() => {
@@ -72,6 +74,8 @@ describe('MessageList failed-send wiring (#88)', () => {
   it('shows the AI voice notice outside the scrolling log', () => {
     window.localStorage.removeItem('progressive-voice-ai-notice-dismissed');
     const view = render(<MessageList />);
+    // The note comes with the first Listen (#2402).
+    act(() => requestStandardVoiceConsent());
     const notice = view.getByText(/These voices are AI/);
     expect(view.getByRole('log').contains(notice)).toBe(false);
   });

@@ -255,6 +255,7 @@ export const DMMessageVoiceControls: React.FC<DMMessageVoiceControlsProps> = Rea
             )}
             onClick={handlePlay}
             aria-label={isCurrentlyPlaying ? 'Pause the voice' : 'Listen to this message'}
+            aria-description={isCurrentlyPlaying ? undefined : 'AI voice'}
           >
             {isCurrentlyPlaying ? (
               <Pause className="h-4 w-4" aria-hidden="true" />
@@ -262,6 +263,8 @@ export const DMMessageVoiceControls: React.FC<DMMessageVoiceControlsProps> = Rea
               <Play className="h-4 w-4" aria-hidden="true" />
             )}
             {isCurrentlyPlaying ? 'Pause' : 'Listen'}
+            {/* #2402: told before the first sound on every plan; the first-run note waits for a press. */}
+            {!isCurrentlyPlaying && <span className="font-normal">AI voice</span>}
           </Button>
         )}
 

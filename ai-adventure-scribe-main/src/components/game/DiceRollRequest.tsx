@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useOptionalCharacter } from '@/contexts/CharacterContext';
 import { DiceRollEmbed } from '@/features/game-session/components';
+import { DeathSaveStanding } from '@/features/game-session/components/game/dying/DeathSaveStanding';
 import { useInspirationArmed } from '@/features/game-session/contexts/inspiration-armed-context';
 import { useShowTargetNumbers } from '@/features/game-session/hooks/use-show-target-numbers';
 import { useDiceRollRequest, type RollResultHandler } from '@/hooks/game/use-dice-roll-request';
@@ -252,7 +253,10 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
               )}
             </div>
 
-            {(request.dc != null || request.ac != null) && (
+            {request.type === 'death_save' && <DeathSaveStanding />}
+
+            {/* A death save has no hidden number: 10 is the rule for everybody. */}
+            {request.type !== 'death_save' && (request.dc != null || request.ac != null) && (
               <div
                 className={cn(
                   'flex flex-wrap items-center gap-2 text-sm [body.ir-table-look_&]:!text-[#2a1a0c]',

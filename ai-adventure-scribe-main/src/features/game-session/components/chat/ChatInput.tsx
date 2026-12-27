@@ -441,7 +441,7 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
                     ? disabledReason
                     : (placeholder ?? 'Describe what your character would like to do...')
                 }
-                className="min-h-[20px] max-h-28 resize-none border-0 shadow-none focus:ring-0 focus:border-0 p-0 text-sm leading-relaxed placeholder:text-gray-600 bg-transparent"
+                className="min-h-[20px] max-h-28 resize-none border-0 shadow-none focus:ring-0 focus:border-0 p-0 text-base leading-snug placeholder:text-gray-600 bg-transparent lg:text-sm lg:leading-relaxed"
                 disabled={isDisabled}
                 rows={1}
                 aria-label="Describe what your character would like to do"
