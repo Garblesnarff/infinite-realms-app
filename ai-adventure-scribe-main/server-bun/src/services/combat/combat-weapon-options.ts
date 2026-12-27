@@ -1,4 +1,5 @@
 import { findCatalogWeapon } from './weapon-catalog.js';
+import { defaultWeapon } from './weapon-grounding.js';
 
 import type { WeaponRuleProfile } from './combat-rules.js';
 import type { LegalActionType } from '../../../../shared/combat-legal-action-types';
@@ -42,6 +43,8 @@ export function buildCombatWeaponOptions(
      * attack intent finds the weapon equipped.
      */
     equipFirst?: boolean;
+    /** The distance to the nearest target, when there is a board. */
+    nearestTargetFeet?: number;
   },
 ): Array<{
   type: LegalActionType;
@@ -50,11 +53,17 @@ export function buildCombatWeaponOptions(
   targetIds: string[];
   equipFirst?: boolean;
 }> {
-  // #2383: the first option is what a plain press on Attack uses. A weapon without ammunition can
-  // only be refused, so it comes last. The sort is stable: the others keep their order.
-  const usableFirst = [...weapons].sort(
-    (a, b) => Number(Boolean(a.missingAmmunition)) - Number(Boolean(b.missingAmmunition)),
-  );
+  // The first option is what a plain press on Attack uses. It is the weapon that a typed "I attack"
+  // takes at this distance (#2396): no bow at 5 feet. A weapon without ammunition can only be refused,
+  // so it comes last (#2383). The sort is stable: the others keep their order.
+  // A throw at long range has disadvantage: there the best weapon walks up instead.
+  const feet = options?.nearestTargetFeet;
+  const typed = defaultWeapon(weapons, weapons, feet);
+  const isLongShot = typed && feet !== undefined && feet > Math.max(5, typed.normalRange);
+  const usual = isLongShot ? weapons.find((weapon) => !weapon.missingAmmunition) : typed;
+  const rank = (weapon: WeaponRuleProfile): number =>
+    weapon.missingAmmunition ? 2 : weapon.id === usual?.id ? 0 : 1;
+  const usableFirst = [...weapons].sort((a, b) => rank(a) - rank(b));
   return usableFirst.flatMap((weapon) => {
     const resolutions = targetsByWeapon(weapon);
     const legalTargets = resolutions.filter((target) => target.legal);

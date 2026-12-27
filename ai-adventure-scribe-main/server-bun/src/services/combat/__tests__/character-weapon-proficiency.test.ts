@@ -152,3 +152,42 @@ describe('engine weapon proficiency resolves magic weapons through their base we
     expect(proficient).toEqual({ 'Flame Tongue': false });
   });
 });
+
+// #2396: a plain press on Attack takes the first weapon. It was the first of the alphabet.
+describe('the better weapon of the hero comes first (#2396)', () => {
+  const order = async (
+    who: { class: string; strength: number | null; dexterity: number | null } | null,
+    weaponNames: string[],
+  ): Promise<string[]> => {
+    selectCall = 0;
+    equippedRows = [weaponNames.map(equipped), []];
+    characterRow = who && {
+      ...{ class: who.class, race: 'Human', subrace: '' },
+      stats: { strength: who.strength, dexterity: who.dexterity },
+    };
+    const profiles = await listEquippedWeaponProfiles({ characterId: 'character-2396' });
+    return profiles.map((profile) => profile.name);
+  };
+
+  it.each([
+    ['Fighter', 18, 10, ['Longsword', 'Handaxe', 'Dagger']],
+    ['Rogue', 8, 17, ['Rapier', 'Dagger', 'Mace']],
+    // A staff in a weak hand is worse than a finesse dagger.
+    ['Wizard', 8, 14, ['Dagger', 'Quarterstaff']],
+    ['Druid', 10, 10, ['Quarterstaff', 'Sickle']],
+    // No proficiency: the greatsword of a Wizard misses more, but hits so much harder.
+    ['Wizard', 10, 10, ['Greatsword', 'Dagger']],
+  ])('%s, STR %i, DEX %i: %p', async (name, strength, dexterity, best) => {
+    const who = { class: name, strength, dexterity };
+    expect(await order(who, [...best].sort())).toEqual(best);
+    expect(await order(who, [...best].reverse())).toEqual(best);
+  });
+
+  it('keeps the order of the rows with no scores, and for weapons of the same value', async () => {
+    expect(await order(null, ['Dagger', 'Greatsword'])).toEqual(['Dagger', 'Greatsword']);
+    const fighter = { class: 'Fighter', strength: 14, dexterity: 10 };
+    expect(await order(fighter, ['Longsword', 'Battleaxe'])).toEqual(['Longsword', 'Battleaxe']);
+    const unknown = { class: 'Fighter', strength: null, dexterity: null };
+    expect(await order(unknown, ['Battleaxe', 'Longsword'])).toEqual(['Battleaxe', 'Longsword']);
+  });
+});

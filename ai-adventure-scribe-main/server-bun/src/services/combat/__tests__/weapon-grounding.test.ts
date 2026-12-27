@@ -264,8 +264,10 @@ describe('the weapon of an attack that names none (#2236)', () => {
   });
 
   test.each([
-    // In melee reach: a melee weapon that is not thrown.
-    [5, [javelin, longsword], 'longsword'],
+    // Beside the target: the first that is no bow. The list has the hero's best weapon first (#2396).
+    [5, [longsword, javelin], 'longsword'],
+    [5, [dagger, longsword], 'dagger'],
+    [5, [longbow, dagger, longsword], 'dagger'],
     [5, [longbow, longsword], 'longsword'],
     [10, [javelin, glaive], 'glaive'],
     // Not in reach: a weapon that can reach.
