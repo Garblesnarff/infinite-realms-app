@@ -844,7 +844,8 @@ const CampaignDetailPage: React.FC = () => {
         )}
 
         {/* Heroes */}
-        <section id="heroes" className="mb-12">
+        {/* No scroll anchor: a "Continue your story" card that comes late pushed itself out of view. */}
+        <section id="heroes" className="mb-12 [overflow-anchor:none]">
           {/* In this section, because the way back from the game lands on it (#2402). */}
           {user && <ContinueStoryCard adventure={campaign} />}
           <h2 className="font-heading text-xl text-infinite-gold mb-1">Choose your hero</h2>
