@@ -140,6 +140,10 @@ describe('loadCombatIntentActorRoster', () => {
       { name: 'The Young Ape on the Bank', id: 'npc-ape' },
       { name: 'Head Chef Balthazar', id: 'npc-chef' },
     ];
+    bestiary = [
+      { entityName: 'Glass-Hide Ape', metadata: {}, type: 'monster' },
+      { entityName: 'Chef Mordant', metadata: {}, type: 'monster' },
+    ];
     const names = async (text: string) => {
       dmMessages = [{ text }];
       const roster = await loadCombatIntentActorRoster('session-1', 'user-1');
@@ -152,6 +156,7 @@ describe('loadCombatIntentActorRoster', () => {
       for (const text of [
         'The ape looks at you. The chef nods.',
         'The Young Ape on the Bank and Head Chef Balthazar watch a glass-skinned ape.',
+        'Beside the bench Balthazar smiles at you.',
         'You stand on the river bank.',
         'Rain falls.',
       ]) {
@@ -159,6 +164,7 @@ describe('loadCombatIntentActorRoster', () => {
       }
     } finally {
       campaignNpcs = [{ name: 'Campaign NPC', id: 'npc-1' }];
+      bestiary = [];
       dmMessages = [];
     }
   });

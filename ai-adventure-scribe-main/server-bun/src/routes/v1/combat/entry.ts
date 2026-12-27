@@ -560,7 +560,7 @@ export function createDeclaredAttackRoutes({
       });
       if (
         declaredAttack &&
-        storyMeansAnother(body.playerInput, declaredAttack.actorName, narration)
+        storyMeansAnother(body.playerInput, declaredAttack.actorName, narration, actors)
       ) {
         logger.info({ msg: 'DECLARED_ATTACK_LEFT_TO_DM', sessionId: params.sessionId });
         return { pending: null };

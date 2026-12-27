@@ -395,7 +395,9 @@ export async function loadCombatIntentActorRoster(
   if (actors.length === 0) return actors;
   const words = await loadLastDmMessage(sessionId);
   return actors.filter((actor) =>
-    isUnmetMonster(actor) ? saysFullName(words, actor.name) : !storyHasNamesake(actor.name, words),
+    isUnmetMonster(actor)
+      ? saysFullName(words, actor.name)
+      : !storyHasNamesake(actor.name, words, actors),
   );
 }
 

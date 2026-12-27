@@ -270,7 +270,19 @@ describe('a word that a name shares with another thing (#2383)', () => {
     ['I hit him with the chef knife', 'Head Chef Balthazar', 'The rival chef grins.', false],
     ['I attack the ape', 'The Young Ape on the Bank', '', false],
   ])('%s, taken as %s, after "%s": another? %p', (input, taken, story, another) => {
-    expect(storyMeansAnother(input, taken, story)).toBe(another);
+    const cast = [person(taken), monster('Glass-Hide Ape'), person('Chef Mordant')];
+    expect(storyMeansAnother(input, taken, story, cast)).toBe(another);
+  });
+
+  // A name with a capital is his own, whatever word stands before it, and a word that nobody else on
+  // the list has is his too.
+  it.each([
+    ['I attack Darkwater with my longsword!', 'Behind the desk Darkwater laughs.'],
+    ['I attack the professor', 'The tall professor looks at you.'],
+  ])('%s, after "%s": the one person there is', (input, story) => {
+    const taken = 'Professor Emil Darkwater';
+    const cast = [person(taken), person('Agnes Darkwater'), monster('Glass-Hide Ape')];
+    expect(storyMeansAnother(input, taken, story, cast)).toBe(false);
   });
 
   it('a pronoun is who the caller says, also with a word of the name beside it', () => {

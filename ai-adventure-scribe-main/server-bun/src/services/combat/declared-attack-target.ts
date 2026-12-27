@@ -16,17 +16,22 @@ export type NamedActor = CombatIntentActor & {
   declined?: true;
 };
 
-/** Lower case, no accents, and no plural: "acolyte" is one of the Naga Acolytes. */
-const wordsOf = (text: string): string[] =>
+/** The words as they are written, without accents. */
+const tokensOf = (text: string): string[] =>
   text
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/[^a-z0-9]+/gi, ' ')
     .trim()
     .split(' ')
-    .filter(Boolean)
-    .map((word) => (word.length > 3 ? word.replace(/s$/, '') : word));
+    .filter(Boolean);
+
+/** Lower case and no plural: "acolyte" is one of the Naga Acolytes. */
+const stem = (token: string): string => {
+  const word = token.toLowerCase();
+  return word.length > 3 ? word.replace(/s$/, '') : word;
+};
+const wordsOf = (text: string): string[] => tokensOf(text).map(stem);
 
 /** "The Pepper King (Crime Lord)" is called the Pepper King. */
 const calledName = (name: string): string => name.replace(/\([^)]*\)/g, ' ').trim();
@@ -133,28 +138,54 @@ const PLAIN_WORDS = new Set([
   ...['his', 'her', 'your', 'their', 'this', 'that', 'at', 'to', 'from', 'by', 'for', 'is', 'as'],
 ]);
 
-/** The message has the word, and each time it belongs to another: "a glass-skinned ape". */
+/**
+ * The message has the word, each time in lower case and after a word that is not his: "a
+ * glass-skinned ape". "Behind the desk Darkwater laughs" is Darkwater.
+ */
 const isOfAnother = (word: string, own: readonly string[], narration: string): boolean => {
-  const before = narration.split(/[.!?;:\n]+/).flatMap((sentence) => {
-    const words = wordsOf(sentence);
-    return words.flatMap((one, index) => (one === word ? [words[index - 1] ?? ''] : []));
+  const uses = narration.split(/[.!?;:\n]+/).flatMap((sentence) => {
+    const tokens = tokensOf(sentence);
+    const words = tokens.map(stem);
+    return words.flatMap((one, index) =>
+      one === word ? [{ asWritten: tokens[index]!, before: words[index - 1] ?? '' }] : [],
+    );
   });
   return (
-    before.length > 0 &&
-    before.every((one) => one !== '' && !PLAIN_WORDS.has(one) && !own.includes(one))
+    uses.length > 0 &&
+    uses.every(
+      ({ asWritten, before }) =>
+        /^[a-z]/.test(asWritten) &&
+        before !== '' &&
+        !PLAIN_WORDS.has(before) &&
+        !own.includes(before),
+    )
   );
 };
+
+/** Somebody else on the list has the word in his name: the Glass-Hide Ape, Chef Mordant. */
+const hasNamesake = (word: string, taken: string, list: ReadonlyArray<{ name: string }>): boolean =>
+  list.some(({ name }) => name !== taken && nameWords(name).includes(word));
 
 /**
  * True when the last DM message uses the player's word for somebody else: "a glass-skinned ape" is
  * not The Young Ape on the Bank, "the rival chef" is not Head Chef Balthazar. The page does not know
- * who that is, so it must not offer the person; the DM's reply says it (#2396). Without the word in
- * the message, or with the person's own name there, the matcher's answer stands.
+ * who that is, so it must not offer the person; the DM's reply says it (#2396). Without a namesake on
+ * the list or the word in the message, or with the person's own name there, the matcher's answer
+ * stands: "the tall professor" is the one professor there is.
  */
-export function storyMeansAnother(playerInput: string, taken: string, narration: string): boolean {
+export function storyMeansAnother(
+  playerInput: string,
+  taken: string,
+  narration: string,
+  list: ReadonlyArray<{ name: string }>,
+): boolean {
   if (saysFullName(playerInput, taken) || saysFullName(narration, taken)) return false;
   const head = PRONOUN.test(playerInput) ? undefined : saidWords(playerInput, taken).at(-1);
-  return head !== undefined && isOfAnother(head, nameWords(taken), narration);
+  return (
+    head !== undefined &&
+    hasNamesake(head, taken, list) &&
+    isOfAnother(head, nameWords(taken), narration)
+  );
 }
 
 /**
@@ -162,13 +193,20 @@ export function storyMeansAnother(playerInput: string, taken: string, narration:
  * own name ("ape", not the "bank" on which he sits) is used for somebody else. The request must not
  * tell the DM to start a fight with the friend. The page has offered him before, if he was meant.
  */
-export function storyHasNamesake(name: string, narration: string): boolean {
+export function storyHasNamesake(
+  name: string,
+  narration: string,
+  list: ReadonlyArray<{ name: string }>,
+): boolean {
   if (saysFullName(narration, name)) return false;
   const [core = ''] = calledName(name)
     .replace(/^the\s+/i, '')
     .split(/\s(?:of|on|in|at|from|with|who)\s/i);
   return wordsOf(core).some(
-    (word) => !SMALL_WORDS.has(word) && isOfAnother(word, nameWords(name), narration),
+    (word) =>
+      !SMALL_WORDS.has(word) &&
+      hasNamesake(word, name, list) &&
+      isOfAnother(word, nameWords(name), narration),
   );
 }
 
