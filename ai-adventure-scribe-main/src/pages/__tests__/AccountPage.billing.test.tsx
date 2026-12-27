@@ -50,6 +50,17 @@ const button = (name: RegExp): HTMLElement | null => screen.queryByRole('button'
 const free = { plan: 'free', stripeCustomerId: 'cus_1', subscriptionId: null, status: 'none' };
 
 describe('AccountPage billing (#2312)', () => {
+  it.each(['past_due', 'unpaid'])(
+    'sells nothing to a Legend whose renewal is %s (#2393)',
+    async (status) => {
+      api.subscription = { ...free, subscriptionId: 'sub_1', status };
+      open();
+      expect(await screen.findByRole('button', { name: /Update your card/ })).toBeInTheDocument();
+      expect(button(/Upgrade/)).toBeNull();
+      expect(screen.queryByText('Higher daily limits')).toBeNull();
+    },
+  );
+
   beforeEach(() => {
     auth.userPlan = 'free';
     auth.refreshUserPlan = vi.fn();

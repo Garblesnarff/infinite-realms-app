@@ -114,127 +114,133 @@ export const AccountPlanCard: React.FC<AccountPlanCardProps> = ({
   upgradePriceLabel,
   onUpgrade,
   onManageSubscription,
-}) => (
-  <Card className="mb-8 shadow-lg border-2 border-infinite-purple/20">
-    <CardHeader>
-      <div className="flex items-center justify-between">
-        <div>
-          <CardTitle className="text-2xl flex items-center gap-2">
-            {isTester ? (
-              <>
-                <Crown className="h-6 w-6 text-amber-500" />
-                Tester
-              </>
-            ) : isPro ? (
-              <>
-                <Crown className="h-6 w-6 text-amber-500" />
-                Legend Tier
-              </>
-            ) : (
-              <>
-                <Shield className="h-6 w-6 text-muted-foreground" />
-                Free Tier
-              </>
+}) => {
+  // Who has paid, or has a plan whose payment failed, is not told what to buy (#2393).
+  const canBuy = !waitingForLegend && legendStanding(subscription) === 'buy';
+  return (
+    <Card className="mb-8 shadow-lg border-2 border-infinite-purple/20">
+      <CardHeader>
+        <div className="flex items-center justify-between">
+          <div>
+            <CardTitle className="text-2xl flex items-center gap-2">
+              {isTester ? (
+                <>
+                  <Crown className="h-6 w-6 text-amber-500" />
+                  Tester
+                </>
+              ) : isPro ? (
+                <>
+                  <Crown className="h-6 w-6 text-amber-500" />
+                  Legend Tier
+                </>
+              ) : (
+                <>
+                  <Shield className="h-6 w-6 text-muted-foreground" />
+                  Free Tier
+                </>
+              )}
+            </CardTitle>
+            <CardDescription>
+              {isTester
+                ? 'Playtest account with raised daily limits'
+                : isPro
+                  ? 'Thank you for being a Legend.'
+                  : 'Legend adds custom hero creation, heroes you can keep across adventures, higher daily limits, and premium voices.'}
+            </CardDescription>
+          </div>
+          {isPro && !isTester && subscription?.status && (
+            <span className="px-3 py-1 text-sm rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
+              {subscriptionStatusLabel(subscription.status)}
+            </span>
+          )}
+        </div>
+      </CardHeader>
+      <CardContent>
+        {isTester ? (
+          <p className="text-muted-foreground">
+            This account is billed internally. There is no subscription to manage.
+          </p>
+        ) : !isPro ? (
+          <div className="space-y-6">
+            {checkoutCanceled && (
+              <div role="status" className="space-y-3">
+                <p>You did not pay, and nothing has changed.</p>
+                {wayBack}
+              </div>
             )}
-          </CardTitle>
-          <CardDescription>
-            {isTester
-              ? 'Playtest account with raised daily limits'
-              : isPro
-                ? 'Thank you for being a Legend.'
-                : 'Legend adds custom hero creation, heroes you can keep across adventures, higher daily limits, and premium voices.'}
-          </CardDescription>
-        </div>
-        {isPro && !isTester && subscription?.status && (
-          <span className="px-3 py-1 text-sm rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
-            {subscriptionStatusLabel(subscription.status)}
-          </span>
-        )}
-      </div>
-    </CardHeader>
-    <CardContent>
-      {isTester ? (
-        <p className="text-muted-foreground">
-          This account is billed internally. There is no subscription to manage.
-        </p>
-      ) : !isPro ? (
-        <div className="space-y-6">
-          {checkoutCanceled && (
-            <div role="status" className="space-y-3">
-              <p>You did not pay, and nothing has changed.</p>
-              {wayBack}
-            </div>
-          )}
-          {!waitingForLegend && wish && (
-            <p className="break-words text-lg text-foreground" data-testid="legend-wish">
-              {wish}
-            </p>
-          )}
-          {/* Benefits List. Who has paid already reads only that Legend comes. */}
-          {!waitingForLegend && (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="flex items-start gap-3 p-4 rounded-lg bg-infinite-gold/10 border border-infinite-gold/30">
-                <Zap className="h-5 w-5 text-infinite-gold mt-0.5" />
-                <div>
-                  <h4 className="font-medium text-infinite-gold">Higher daily limits</h4>
-                  <p className="text-sm text-muted-foreground">
-                    Up to {STORY_TURNS_A_DAY.pro} story turns a day on Legend. Free has{' '}
-                    {STORY_TURNS_A_DAY.free}.
-                  </p>
+            {canBuy && wish && (
+              <p className="break-words text-lg text-foreground" data-testid="legend-wish">
+                {wish}
+              </p>
+            )}
+            {/* Benefits List */}
+            {canBuy && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="flex items-start gap-3 p-4 rounded-lg bg-infinite-gold/10 border border-infinite-gold/30">
+                  <Zap className="h-5 w-5 text-infinite-gold mt-0.5" />
+                  <div>
+                    <h4 className="font-medium text-infinite-gold">Higher daily limits</h4>
+                    <p className="text-sm text-muted-foreground">
+                      Up to {STORY_TURNS_A_DAY.pro} story turns a day on Legend. Free has{' '}
+                      {STORY_TURNS_A_DAY.free}.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-3 p-4 rounded-lg bg-infinite-purple/10 border border-infinite-purple/30">
+                  <Sparkles className="h-5 w-5 text-infinite-purple mt-0.5" />
+                  <div>
+                    <h4 className="font-medium text-infinite-purple">
+                      Custom and persistent heroes
+                    </h4>
+                    <p className="text-sm text-muted-foreground">
+                      Create a hero and keep them across adventures
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-3 p-4 rounded-lg bg-infinite-teal/10 border border-infinite-teal/30">
+                  <Crown className="h-5 w-5 text-infinite-teal mt-0.5" />
+                  <div>
+                    <h4 className="font-medium text-infinite-teal">Premium voices</h4>
+                    <p className="text-sm text-muted-foreground">
+                      Hear your adventures in premium voices
+                    </p>
+                  </div>
                 </div>
               </div>
-              <div className="flex items-start gap-3 p-4 rounded-lg bg-infinite-purple/10 border border-infinite-purple/30">
-                <Sparkles className="h-5 w-5 text-infinite-purple mt-0.5" />
-                <div>
-                  <h4 className="font-medium text-infinite-purple">Custom and persistent heroes</h4>
-                  <p className="text-sm text-muted-foreground">
-                    Create a hero and keep them across adventures
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3 p-4 rounded-lg bg-infinite-teal/10 border border-infinite-teal/30">
-                <Crown className="h-5 w-5 text-infinite-teal mt-0.5" />
-                <div>
-                  <h4 className="font-medium text-infinite-teal">Premium voices</h4>
-                  <p className="text-sm text-muted-foreground">
-                    Hear your adventures in premium voices
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
+            )}
 
-          <FreePlanAction
-            subscription={subscription}
-            loading={loading}
-            waitingForLegend={waitingForLegend}
-            wayBack={wayBack}
-            upgradePriceLabel={upgradePriceLabel}
-            onUpgrade={onUpgrade}
-            onManageSubscription={onManageSubscription}
-          />
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {wayOn}
-          <LegendNow quota={quota} />
-          {subscription?.cancelAt && (
-            <p>
-              Your subscription is canceled. You keep Legend until {longDate(subscription.cancelAt)}
-              .
-            </p>
-          )}
-          <Button
-            onClick={onManageSubscription}
-            disabled={loading}
-            variant="outline"
-            className="flex items-center gap-2"
-          >
-            <CreditCard className="h-4 w-4" />
-            {loading ? 'Loading...' : 'Manage Subscription'}
-          </Button>
-        </div>
-      )}
-    </CardContent>
-  </Card>
-);
+            <FreePlanAction
+              subscription={subscription}
+              loading={loading}
+              waitingForLegend={waitingForLegend}
+              wayBack={wayBack}
+              upgradePriceLabel={upgradePriceLabel}
+              onUpgrade={onUpgrade}
+              onManageSubscription={onManageSubscription}
+            />
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {wayOn}
+            <LegendNow quota={quota} />
+            {subscription?.cancelAt && (
+              <p>
+                Your subscription is canceled. You keep Legend until{' '}
+                {longDate(subscription.cancelAt)}.
+              </p>
+            )}
+            <Button
+              onClick={onManageSubscription}
+              disabled={loading}
+              variant="outline"
+              className="flex items-center gap-2"
+            >
+              <CreditCard className="h-4 w-4" />
+              {loading ? 'Loading...' : 'Manage Subscription'}
+            </Button>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+};
