@@ -703,7 +703,7 @@ describe('CombatActionBarLive', () => {
       render(<CombatActionBarLive {...defaultProps} />);
       await chooseChillTouch();
       expect(await screen.findByRole('alert')).toHaveTextContent(
-        'Spell refused: Chill Touch: Goblin is out of its 120-foot reach — move closer and cast it again. Nothing was spent.',
+        'Chill Touch: Goblin is out of its 120-foot reach. Move closer and cast it again. Nothing was spent.',
       );
       expect(executeStructuredCombatActionWithBoundary).not.toHaveBeenCalled();
       await waitFor(() =>

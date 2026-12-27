@@ -94,7 +94,7 @@ const isSelfRange = (spell: Spell): boolean => /^self\b/i.test(spell.range.trim(
 function aimFor(
   spell: Spell,
   actor: MapEntity,
-  request: AoECastRequest,
+  request: Pick<AoECastRequest, 'origin' | 'direction'>,
 ): { origin: Point; direction: Point | null } {
   if (!isSelfRange(spell)) return { origin: request.origin, direction: request.direction };
   const origin = { x: actor.x, y: actor.y };
@@ -161,6 +161,26 @@ function refuseEmptyArea(spell: Spell, isWalledOff: boolean): never {
 }
 
 /** SRD 5.1: the point of a burst is within the spell's range, with a clear path from the caster. */
+function whyOriginIsUnreachable(
+  map: TacticalMap,
+  spell: Spell,
+  actor: MapEntity,
+  origin: Point,
+  metamagic: string | undefined,
+): string | null {
+  const stated = Number(/^\d+/.exec(spell.range)?.[0] ?? 0);
+  const reach = metamagic === 'distant' ? distantReachFeet(spell.range, stated) : stated;
+  const { distanceFeet, hasLineOfSight } = seenFromPoint(map, origin, actor);
+  const cell = map.cells[origin.y]?.[origin.x];
+  return !cell
+    ? 'that point is off the board'
+    : distanceFeet > reach
+      ? `that point is out of its ${reach}-foot reach — move closer, or aim nearer`
+      : !hasLineOfSight || cell.blocksSight || cell.cover === 3
+        ? 'a wall stands between you and that point — move, or aim at another one'
+        : null;
+}
+
 function refuseUnreachableOrigin(
   map: TacticalMap,
   spell: Spell,
@@ -168,22 +188,40 @@ function refuseUnreachableOrigin(
   origin: Point,
   metamagic: string | undefined,
 ): void {
-  const stated = Number(/^\d+/.exec(spell.range)?.[0] ?? 0);
-  const reach = metamagic === 'distant' ? distantReachFeet(spell.range, stated) : stated;
-  const { distanceFeet, hasLineOfSight } = seenFromPoint(map, origin, actor);
-  const cell = map.cells[origin.y]?.[origin.x];
-  const why = !cell
-    ? 'that point is off the board'
-    : distanceFeet > reach
-      ? `that point is out of its ${reach}-foot reach — move closer, or aim nearer`
-      : !hasLineOfSight || cell.blocksSight || cell.cover === 3
-        ? 'a wall stands between you and that point — move, or aim at another one'
-        : null;
+  const why = whyOriginIsUnreachable(map, spell, actor, origin, metamagic);
   if (why)
     throw new AoECastRefusedError(
       `Spell refused: ${spell.name}: ${why}; no slot was spent`,
       'aoe_origin_unreachable',
     );
+}
+
+/**
+ * Whether this area, aimed at a creature the way a press in the Cast menu aims it, catches that
+ * creature. The menu asks before the press; `prepare` below refuses by the same rules after it (#2396).
+ */
+export function areaCatches(
+  map: TacticalMap,
+  spell: Spell,
+  actor: MapEntity,
+  target: MapEntity,
+  metamagic?: string,
+): boolean {
+  if (!spell.areaOfEffect) return false;
+  const isAtADistance = !isSelfRange(spell);
+  const { origin, direction } = aimFor(spell, actor, {
+    origin: { x: target.x, y: target.y },
+    direction: null,
+  });
+  if (isAtADistance && whyOriginIsUnreachable(map, spell, actor, origin, metamagic)) return false;
+  return calculateAoECast(
+    map,
+    actor.id,
+    spell.areaOfEffect,
+    origin,
+    direction,
+    isAtADistance,
+  ).targets.some(({ id }) => id === target.id);
 }
 
 async function prepare(sessionId: string, request: AoECastRequest, userId: string) {
