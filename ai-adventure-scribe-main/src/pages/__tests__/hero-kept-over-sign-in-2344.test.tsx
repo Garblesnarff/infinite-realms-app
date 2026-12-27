@@ -14,6 +14,10 @@ import type { ReactElement } from 'react';
  * tests of #1122 mock both hooks and could not see the render between the two reads.
  */
 const auth = vi.hoisted(() => ({ user: null as { id: string } | null }));
+// The card has its own reads and its own test: campaign-page-continue-2402.test.tsx.
+vi.mock('@/features/campaign/components/list/ContinueStoryCard', () => ({
+  ContinueStoryCard: () => null,
+}));
 vi.mock('@/lib/auth-gate', () => ({ waitForAuth: vi.fn() }));
 vi.mock('@/services/auth/TokenService', () => ({
   getAuthHeaders: vi.fn(() => ({ Authorization: 'Bearer access-token' })),

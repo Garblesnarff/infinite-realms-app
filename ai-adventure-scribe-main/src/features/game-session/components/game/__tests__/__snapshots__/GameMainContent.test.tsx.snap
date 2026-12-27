@@ -41,9 +41,6 @@ exports[`GameMainContent overhaul behavior contract > keeps the live message, di
         >
           Map unavailable
         </span>
-        <div
-          data-testid="table-context-card"
-        />
       </div>
       <div
         class="shrink-0"

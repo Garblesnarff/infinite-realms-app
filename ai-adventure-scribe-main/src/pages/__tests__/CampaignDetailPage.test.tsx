@@ -49,6 +49,10 @@ vi.mock('@/hooks/use-starter-character-templates', () => ({
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: state.user, userPlan: state.userPlan }),
 }));
+// The card has its own reads and its own test: campaign-page-continue-2402.test.tsx.
+vi.mock('@/features/campaign/components/list/ContinueStoryCard', () => ({
+  ContinueStoryCard: () => null,
+}));
 vi.mock('@/services/starter-campaign-bootstrap', () => ({
   resolveOrCreateStarterCampaign: state.resolveOrCreate,
 }));

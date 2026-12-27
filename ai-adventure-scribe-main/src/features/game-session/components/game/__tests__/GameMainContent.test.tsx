@@ -158,7 +158,8 @@ vi.mock('../../chat/MessageList', () => ({
   ),
 }));
 vi.mock('../../tactical/TacticalMapProvider', () => ({
-  useTacticalMapContext: () => (state.tacticalMap ? { map: state.tacticalMap } : null),
+  useTacticalMapContext: () =>
+    state.tacticalMap ? { map: { entities: [], ...state.tacticalMap } } : null,
 }));
 // #1431: the live end screen reads the hero's portrait and identity from this record.
 let mockCharacterRecord: Record<string, unknown> = {

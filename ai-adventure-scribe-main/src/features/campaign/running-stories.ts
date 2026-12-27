@@ -88,9 +88,17 @@ async function goOn(stories: SessionListApiRow[]): Promise<SessionListApiRow[]> 
   });
 }
 
-/** The story that was played last, of a hero who lives. Null when there is none. */
-export async function loadLastStory(reader: StoryReader): Promise<SessionListApiRow | null> {
-  const stories = await loadRows(reader);
+/**
+ * The story that was played last, of a hero who lives. Null when there is none. With an adventure,
+ * only the stories of that one count (#2402).
+ */
+export async function loadLastStory(
+  reader: StoryReader,
+  starterCampaignId?: string,
+): Promise<SessionListApiRow | null> {
+  const stories = (await loadRows(reader)).filter(
+    (row) => !starterCampaignId || row.starter_campaign_id === starterCampaignId,
+  );
   // Most often the first one goes on, so it is asked for alone.
   for (let from = 0, count = 1; from < stories.length; from += count, count = READS_AT_ONCE) {
     const [last] = await goOn(stories.slice(from, from + count));
@@ -157,11 +165,11 @@ export const storyTarget = (story: SessionListApiRow): string | null =>
 export const storyHeroName = (story: SessionListApiRow): string | null =>
   (story.character as { name?: string | null } | null)?.name ?? null;
 
-export function useLastStory(): UseQueryResult<SessionListApiRow | null> {
+export function useLastStory(starterCampaignId?: string): UseQueryResult<SessionListApiRow | null> {
   const { user } = useAuth();
   return useQuery({
-    queryKey: ['continue-story', user?.id],
-    queryFn: ({ client }) => loadLastStory({ client, userId: user?.id }),
+    queryKey: ['continue-story', user?.id, ...(starterCampaignId ? [starterCampaignId] : [])],
+    queryFn: ({ client }) => loadLastStory({ client, userId: user?.id }, starterCampaignId),
     enabled: Boolean(user?.id),
     staleTime: 0, // The player comes back to this page from the game.
     refetchOnMount: 'always',

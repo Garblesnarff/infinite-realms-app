@@ -12,6 +12,7 @@ import { RollTraySlotProvider, useStableRollTraySlot } from './roll-tray-slot';
 import { TableContextCard } from './TableContextCard';
 import { TargetNumbersToggle } from './TargetNumbersToggle';
 import { RAILS_SIDE_BY_SIDE } from './use-game-rails';
+import { useMapClosesAfterMove } from './use-map-closes-after-move';
 import { ChatInput } from '../../chat/ChatInput';
 import { ComposerDraftProvider } from '../../chat/composer-draft';
 import { MessageList } from '../../chat/MessageList';
@@ -388,8 +389,11 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
     const [tableTurnSlot, setTableTurnSlot] = React.useState<HTMLDivElement | null>(null);
     // The tactical map never sits in this column. When the rail is not showing it, a Map
     // button opens it in a sheet over the stream only, so it can't cover the tray or input.
-    const hasTacticalMap = Boolean(useTacticalMapContext()?.map);
+    const tactical = useTacticalMapContext();
+    const hasTacticalMap = Boolean(tactical?.map);
     const [mapSheetOpen, setMapSheetOpen] = React.useState(false);
+    const closeMapSheet = React.useCallback(() => setMapSheetOpen(false), []);
+    useMapClosesAfterMove(tactical, closeMapSheet);
     const showMapButton = hasTacticalMap && !mapInRail;
     const showMapSheet = showMapButton && mapSheetOpen;
     // #1754: the region map opens where the fight board does: the rail when it shows the
@@ -891,12 +895,16 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                         !showMapButton && mapUnavailableTile
                       ) : (
                         <RegionMapOffer
+                          oneLine
                           campaignId={mapCampaignId ?? null}
                           characterId={mapCharacterId}
                           fallback={showMapButton ? null : mapUnavailableTile}
                         />
                       )}
-                      <TableContextCard sessionId={sessionId} compact />
+                      {/* Out of a fight it only said the adventure's name, which the header has (#2402). */}
+                      {overhaul.combat?.active && (
+                        <TableContextCard sessionId={sessionId} compact />
+                      )}
                     </div>
                     {/* The dock: roll status and chat box. The roll itself is portaled into the table column. */}
                     <div ref={dockRef} className="shrink-0">

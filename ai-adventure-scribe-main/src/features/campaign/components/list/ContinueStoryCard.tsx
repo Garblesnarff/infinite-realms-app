@@ -13,11 +13,14 @@ import { stripAssetTags } from '@/lib/utils';
 /**
  * #2336: the first page opens the story that was played last. It opens the running session
  * (#2326), or the choice for a session that the player ended (#2383), and never makes one. With no
- * story, or when the read fails, there is no card and the page is as before.
+ * story, or when the read fails, there is no card and the page is as before. The page of an
+ * adventure shows the last story of that adventure (#2402).
  */
-export const ContinueStoryCard: React.FC = () => {
+export const ContinueStoryCard: React.FC<{ starterCampaignId?: string }> = ({
+  starterCampaignId,
+}) => {
   const { data: campaigns } = useCampaignsList();
-  const { data: story } = useLastStory();
+  const { data: story } = useLastStory(starterCampaignId);
 
   const campaign = campaigns?.find((row) => row.id === story?.campaign_id);
   if (!story || !campaign) return null;

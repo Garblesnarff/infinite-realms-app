@@ -88,16 +88,20 @@ const lines: Array<[string, string]> = [
     'The bolt takes The Gaunt Figure 1 high in the chest. It rocks back a step and looks down at the shaft, then up at you, and for the first time it makes a sound: a dry click from somewhere deep in its throat.',
   ],
 ];
-const story = (OPENING ? [] : lines).map(([speaker_type, message], index) => ({
-  id: `message-${index}`,
-  speaker_type,
-  message,
-  timestamp: `2026-12-13T05:00:${String(index).padStart(2, '0')}.000Z`,
-  sequence_number: index + 1,
-  // ?place=<name>: the DM's last words carry the place, which the plaque shows out of a fight.
-  context:
-    index === lines.length - 1 && params.get('place') ? { location: params.get('place') } : {},
-}));
+// ?story=first: the first page of a new game, one DM text and nothing else (#2402).
+const FIRST_PAGE = params.get('story') === 'first';
+const story = (OPENING ? [] : FIRST_PAGE ? lines.slice(0, 1) : lines).map(
+  ([speaker_type, message], index) => ({
+    id: `message-${index}`,
+    speaker_type,
+    message,
+    timestamp: `2026-12-13T05:00:${String(index).padStart(2, '0')}.000Z`,
+    sequence_number: index + 1,
+    // ?place=<name>: the DM's last words carry the place, which the plaque shows out of a fight.
+    context:
+      index === lines.length - 1 && params.get('place') ? { location: params.get('place') } : {},
+  }),
+);
 userDataApi.listSessionMessages = async () => ({
   messages: story,
   total: story.length,
@@ -117,7 +121,7 @@ function Fixture(): React.JSX.Element {
     campaignDispatch({
       type: 'UPDATE_CAMPAIGN',
       payload: {
-        name: 'Abyssal Descent',
+        name: params.get('adventure') ?? 'Abyssal Descent',
         // ?objective=long: a starter copy's stored story, about 500 characters (#1974): the
         // Journal Objective must be readable in full.
         description:
