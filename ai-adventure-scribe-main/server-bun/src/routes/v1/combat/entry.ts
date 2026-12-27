@@ -39,6 +39,7 @@ import {
   actorKeyOf,
   clearPendingCombatEntry,
   liftCombatEntryDecline,
+  readCombatEntryOfAnyAge,
   readPendingCombatEntry,
   recordCombatEntryDecline,
 } from '../../../services/combat/pending-combat-entry.js';
@@ -324,7 +325,7 @@ export function createCombatEntryRoutes({
 
         // #2402: the page posts the offer it holds, not `fromPending`, so the DM's words that wait
         // on the stored offer are looked up by its actors.
-        const offer = stored ?? (await readPendingCombatEntry(params.sessionId));
+        const offer = stored ?? (await readCombatEntryOfAnyAge(params.sessionId));
         const takesOffer =
           Boolean(stored) || offer?.actorKey === actorKeyOf({ combatants: posted, declaredAttack });
         const heldReply = takesOffer ? offer?.heldReply : undefined;

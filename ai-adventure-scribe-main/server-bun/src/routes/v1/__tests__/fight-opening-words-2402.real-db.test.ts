@@ -8,7 +8,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { afterAll, beforeAll, beforeEach, expect, mock, test } from 'bun:test';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 
 import {
   campaigns,
@@ -227,6 +227,35 @@ describeWithDb('the words that open a fight stay in the story (#2402)', () => {
     ]);
     await enter();
     expect((await rows())[0]).toEqual({ id, speakerType: 'dm', message: WORDS });
+  });
+
+  // An offer lives 90 seconds, and the card on the page stays longer.
+  const waits = (seconds: number) =>
+    realDb().execute(sql`
+      UPDATE game_sessions SET session_state = jsonb_set(session_state,
+        '{combatEntryPending,proposedAt}', to_jsonb(${Date.now() - seconds * 1000}::bigint))
+      WHERE id = ${sessionId}`);
+
+  test('a player who rolls after 100 seconds keeps them', async () => {
+    const id = await dmOffersFight(WORDS);
+    await waits(100);
+    await enter();
+    const saved = await rows();
+    expect(saved[0]).toEqual({ id, speakerType: 'dm', message: WORDS });
+    expect(saved.filter((row) => row.speakerType === 'dm')).toHaveLength(1);
+    // The fight starts, so nothing says that its moment passed.
+    expect(saved.some((row) => row.message.startsWith('The moment to start'))).toBe(false);
+  });
+
+  test('they are saved once when the page finds that the offer is over', async () => {
+    const id = await dmOffersFight(WORDS);
+    await waits(100);
+    await request('GET', `/v1/combat/sessions/${sessionId}/active`);
+    await enter();
+    const saved = await rows();
+    expect(saved[0]).toEqual({ id, speakerType: 'dm', message: WORDS });
+    expect(saved[1]?.message).toStartWith('The moment to start the fight passed.');
+    expect(saved.filter((row) => row.speakerType === 'dm')).toHaveLength(1);
   });
 
   test('they are not saved for a fight with another creature', async () => {
