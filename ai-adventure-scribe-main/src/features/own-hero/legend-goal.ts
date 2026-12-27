@@ -7,6 +7,7 @@ import { safeReturnTo } from '@/features/auth/components/safe-return-to';
  */
 const KEY = 'ir-legend-goal';
 const MAX_AGE_MS = 2 * 60 * 60 * 1000;
+const GAME_PAGE = /^\/app\/game\//;
 const PLAN_PAGE = /^(\/app)?\/account(?![^/?#])/;
 
 /** The hash that opens the chronicle on the end screen of a story. */
@@ -65,7 +66,7 @@ export function keepLegendGoal(goal: {
 
 /** `new=true` starts a new story each time. A way back opens the one that is there. */
 function sameStory(path: string): string {
-  if (!path.startsWith('/app/game/')) return path;
+  if (!GAME_PAGE.test(path)) return path;
   const url = new URL(path, window.location.origin);
   url.searchParams.delete('new');
   return `${url.pathname}${url.search}${url.hash}`;
@@ -94,7 +95,7 @@ function wishWords(path: string, heroName: string | null): { label: string; wish
   }
   const wish = 'With Legend you can take your heroes into every adventure.';
   if (path.startsWith('/explore/')) return { label: 'Play with your own hero', wish };
-  if (path.startsWith('/app/game/')) return { label: 'Go back to the adventure', wish };
+  if (GAME_PAGE.test(path)) return { label: 'Go back to the adventure', wish };
   return { label: 'Go back to where you were', wish };
 }
 
@@ -118,7 +119,7 @@ export function readWayBack(): { path: string; label: string } {
   const back = kept?.back ? sameStory(kept.back) : null;
   if (!back || back === '/app') return { path: '/app', label: 'Back to your adventures' };
   if (isChronicle(back)) return { path: back, label: 'Back to your chronicle' };
-  if (back.startsWith('/app/game/')) return { path: back, label: 'Back to your story' };
+  if (GAME_PAGE.test(back)) return { path: back, label: 'Back to your story' };
   if (back.startsWith('/explore/')) return { path: back, label: 'Back to the adventure' };
   return { path: back, label: 'Back to where you were' };
 }

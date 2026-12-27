@@ -1,6 +1,6 @@
 import { ArrowLeft } from 'lucide-react';
 import React from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 
 import { ChronicleWay, StoryChronicle } from './StoryChronicle';
 import { TakeHeroOffer } from './TakeHeroOffer';
@@ -175,12 +175,11 @@ function Gains({ gains }: { gains: AdventureGains }): React.ReactElement | null 
 
 export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
   const navigate = useNavigate();
-  const { hash } = useLocation();
   const auth = useOptionalAuth();
   const headingRef = React.useRef<HTMLHeadingElement>(null);
   const [view, setView] = React.useState<'end' | 'story' | 'chronicle'>(
     // The way back from the plan page opens the chronicle (#2393).
-    hash === END_CHRONICLE_HASH ? 'chronicle' : 'end',
+    window.location.hash === END_CHRONICLE_HASH ? 'chronicle' : 'end',
   );
   const { showTargetNumbers } = useShowTargetNumbers();
 

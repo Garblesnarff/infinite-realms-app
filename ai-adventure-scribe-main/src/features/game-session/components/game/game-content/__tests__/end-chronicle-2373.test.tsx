@@ -211,12 +211,14 @@ describe('the chronicle on the end screen (#2373)', () => {
 
     it('is open at once on the way back from the plan page', () => {
       state.data = SHORT;
+      window.history.replaceState(null, '', '#chronicle');
       render(
-        <MemoryRouter initialEntries={['/app/game/camp?session=session-1#chronicle']}>
+        <MemoryRouter>
           <CampaignCompleteEndState chooseHeroHref="/x" sessionId="session-1" />
         </MemoryRouter>,
       );
       expect(screen.getByText('The bell was quiet.')).toBeInTheDocument();
+      window.history.replaceState(null, '', '/');
     });
   });
 });
