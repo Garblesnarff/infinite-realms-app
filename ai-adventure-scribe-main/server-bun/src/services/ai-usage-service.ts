@@ -8,7 +8,12 @@
  */
 
 import { getModelPricing } from './model-pricing.js';
-import { STORY_TURNS_A_DAY } from '../../../shared/plan-features.js';
+import {
+  PICTURES_A_DAY,
+  PREMIUM_VOICE_MINUTES_A_MONTH,
+  STORY_TURNS_A_DAY,
+} from '../../../shared/plan-features.js';
+import { VOICE_CHARS_PER_MINUTE } from '../../../shared/voice-request.js';
 import { sql } from '../lib/db.js';
 import { logger } from '../lib/logger.js';
 import { QuotaUnavailableError } from '../lib/quota-errors.js';
@@ -24,7 +29,11 @@ export const VOICE_CHARS_PER_UNIT = 100;
  * old daily caps scaled ×30, so their monthly spend ceiling is unchanged.
  * Free voice stays 0 (#2178).
  */
-const VOICE_MONTHLY_UNIT_LIMITS = { pro: 540, tester: 6000, enterprise: 60000 } as const;
+const VOICE_MONTHLY_UNIT_LIMITS = {
+  pro: (PREMIUM_VOICE_MINUTES_A_MONTH * VOICE_CHARS_PER_MINUTE) / VOICE_CHARS_PER_UNIT,
+  tester: 6000,
+  enterprise: 60000,
+} as const;
 
 /** ElevenLabs Flash/Turbo list price. cost_usd = characters * this / 1000. */
 export const ELEVENLABS_USD_PER_1K_CHARS = 0.05;
@@ -200,7 +209,7 @@ export class AIUsageService {
       // llm_system: Background tasks like memory extraction, world building (500/day - generous for side effects)
       // image 1/day (#2510). voice 0: ElevenLabs is off; browser/Kokoro only (#2178).
       // Voice limits are in units of VOICE_CHARS_PER_UNIT characters (ceil(chars / 100) per call).
-      daily: { llm: STORY_TURNS_A_DAY.free, llm_system: 500, image: 1 },
+      daily: { llm: STORY_TURNS_A_DAY.free, llm_system: 500, image: PICTURES_A_DAY.free },
       monthly: { voice: 0 },
     },
     pro: {
@@ -209,7 +218,7 @@ export class AIUsageService {
       daily: {
         llm: STORY_TURNS_A_DAY.pro,
         llm_system: 1000,
-        image: 2,
+        image: PICTURES_A_DAY.pro,
       },
       monthly: { voice: VOICE_MONTHLY_UNIT_LIMITS.pro },
     },

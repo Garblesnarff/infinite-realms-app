@@ -9,13 +9,59 @@ import { Check } from 'lucide-react';
 import React from 'react';
 import { Link } from 'react-router-dom';
 
-import { useOptionalAuth } from '@/contexts/AuthContext';
+import { REFUND_WORDS } from '@/config/legal';
 import { launchPageContent } from '@/data/launchPageContent';
-import { keepLegendGoal } from '@/features/own-hero/legend-goal';
+import { LegendPlanLink } from '@/features/own-hero/LegendPlanLink';
 
-export const PricingSection: React.FC<{ canUpgrade?: boolean }> = ({ canUpgrade = false }) => {
+const PLAN_BUTTON =
+  'block min-h-11 text-center px-6 py-3 rounded-lg font-bold bg-gradient-to-b from-[#f6e3b8] via-[#d5b070] to-[#c69d57] text-[#1a1206] border border-[#f3deb0] hover:brightness-110 transition-all';
+
+/** The button of a plan, for a visitor, a Free player and a Legend (#2393). */
+const PlanButton: React.FC<{ name: string; isLegendCard: boolean; plan: PricingViewer }> = ({
+  name,
+  isLegendCard,
+  plan,
+}) => {
+  const track = { 'data-track-cta': `pricing_${name.toLowerCase()}` };
+  if (!isLegendCard) {
+    return (
+      <Link to="/explore" {...track} className={PLAN_BUTTON}>
+        {plan === 'legend' ? 'Choose an adventure' : 'Play free'}
+      </Link>
+    );
+  }
+  if (plan === 'free') {
+    return (
+      <LegendPlanLink {...track} className={PLAN_BUTTON}>
+        Upgrade to Legend
+      </LegendPlanLink>
+    );
+  }
+  if (plan === 'legend') {
+    return (
+      <div className="space-y-3 text-center">
+        <p className="font-bold text-[#f3deb0]">This is your plan.</p>
+        <Link to="/app/account" {...track} className={PLAN_BUTTON}>
+          See your plan
+        </Link>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-3 text-center">
+      <Link to="/explore" {...track} className={PLAN_BUTTON}>
+        Start free, upgrade later
+      </Link>
+      <p className="text-sm text-gray-400">{REFUND_WORDS}</p>
+    </div>
+  );
+};
+
+/** Who reads the prices: a visitor without an account, a Free player, or a Legend. */
+export type PricingViewer = 'visitor' | 'free' | 'legend';
+
+export const PricingSection: React.FC<{ viewer?: PricingViewer }> = ({ viewer = 'visitor' }) => {
   const { pricing } = launchPageContent;
-  const userId = useOptionalAuth()?.user?.id;
 
   return (
     <section id="pricing" className="relative py-24">
@@ -49,20 +95,7 @@ export const PricingSection: React.FC<{ canUpgrade?: boolean }> = ({ canUpgrade 
                   </li>
                 ))}
               </ul>
-              <Link
-                to={plan.highlighted && canUpgrade ? '/app/account' : '/explore'}
-                onClick={() => {
-                  if (plan.highlighted && canUpgrade) keepLegendGoal({ userId, back: '/pricing' });
-                }}
-                data-track-cta={`pricing_${plan.name.toLowerCase()}`}
-                className="block text-center px-6 py-3 rounded-lg font-bold bg-gradient-to-b from-[#f6e3b8] via-[#d5b070] to-[#c69d57] text-[#1a1206] border border-[#f3deb0] hover:brightness-110 transition-all"
-              >
-                {plan.highlighted
-                  ? canUpgrade
-                    ? 'Upgrade to Legend'
-                    : 'Start free, upgrade later'
-                  : 'Play free'}
-              </Link>
+              <PlanButton name={plan.name} isLegendCard={plan.highlighted === true} plan={viewer} />
             </div>
           ))}
         </div>

@@ -6,6 +6,8 @@
  * one failed and was not counted: with a lost connection the picture can still come and be counted,
  * and then a second call would use up a second one.
  */
+import { PICTURES_A_DAY } from '../../shared/plan-features';
+
 import { ApiClientError } from '@/infrastructure/api/rest-client';
 import logger from '@/lib/logger';
 
@@ -62,7 +64,11 @@ export function pictureTrouble(error: unknown, now = new Date()): PictureTrouble
     const clock = nextDayClock(now);
     return (error as ApiClientError).status === 402
       ? {
-          text: `${NO_MORE_PICTURES.today} You get new ones at ${clock}.`,
+          text: `${NO_MORE_PICTURES.today} You get new ones at ${clock}.${
+            (error as ApiClientError).plan === 'free'
+              ? ` Legend has ${PICTURES_A_DAY.pro} a day.`
+              : ''
+          }`,
           canRetry: false,
         }
       : {

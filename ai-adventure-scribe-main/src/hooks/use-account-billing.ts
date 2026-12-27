@@ -22,6 +22,8 @@ export interface SubscriptionStatus {
   status: string;
   /** The day a canceled subscription ends; null or absent when it renews. */
   cancelAt?: string | null;
+  /** The day his last subscription ended; null or absent while he has one, or when it is not known. */
+  endedAt?: string | null;
 }
 
 export interface QuotaEntry {
@@ -52,6 +54,7 @@ const LEGEND_PRICE = '$15';
 
 /** The one place of the price in the client. It is the price of `priceId` in Stripe. */
 export const ACCOUNT_UPGRADE_PRICE = {
+  amount: LEGEND_PRICE,
   label: `${LEGEND_PRICE}/month`,
   /** For a sentence. */
   words: `${LEGEND_PRICE} a month`,

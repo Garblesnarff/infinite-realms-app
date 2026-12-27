@@ -59,13 +59,13 @@ export const AccountUsageCard: React.FC<AccountUsageCardProps> = ({ quota }) => 
         Today's Usage
       </CardTitle>
       <CardDescription>
-        Messages and images reset daily; premium voice resets monthly
+        Story turns and pictures reset daily; premium voice resets monthly
       </CardDescription>
     </CardHeader>
     <CardContent>
       <div className="space-y-4">
-        <QuotaRow label="AI Messages" entry={quota.quotas.llm} />
-        <QuotaRow label="AI Images" entry={quota.quotas.image} />
+        <QuotaRow label="Story turns" entry={quota.quotas.llm} />
+        <QuotaRow label="AI pictures" entry={quota.quotas.image} />
         {quota.quotas.voice.limit === 0 ? (
           // No premium voice on this plan; a character count would read as
           // a broken quota, so say what unlocks it instead (#2510).

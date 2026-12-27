@@ -576,6 +576,24 @@ async function readCancelDate(subscriptionId: string): Promise<string | null> {
   }
 }
 
+/**
+ * The day that his last subscription ended (#2393), read from Stripe for the same reason. The row
+ * holds no subscription then, only the customer.
+ */
+async function readEndDate(customerId: string): Promise<string | null> {
+  try {
+    const { data } = await getStripe().subscriptions.list(
+      { customer: customerId, status: 'canceled', limit: 100 },
+      { timeout: 3000, maxNetworkRetries: 0 },
+    );
+    const end = Math.max(0, ...data.map((subscription) => subscription.ended_at ?? 0));
+    return end ? new Date(end * 1000).toISOString() : null;
+  } catch (err) {
+    logger.warn({ msg: 'BILLING_END_DATE_UNAVAILABLE', error: err });
+    return null;
+  }
+}
+
 // The parent billingRoutes already prefixes /v1/billing. A prefix here is
 // concatenated again, so the client path 404s (#1832).
 const billingUserRoutes = new Elysia()
@@ -730,6 +748,12 @@ const billingUserRoutes = new Elysia()
         cancelAt:
           userData?.stripe_subscription_id && planHasPaidFeatures(userData.plan)
             ? await readCancelDate(userData.stripe_subscription_id)
+            : null,
+        endedAt:
+          userData?.stripe_customer_id &&
+          !userData.stripe_subscription_id &&
+          ['canceled', 'refunded'].includes(userData.subscription_status)
+            ? await readEndDate(userData.stripe_customer_id)
             : null,
       };
     } catch (err) {

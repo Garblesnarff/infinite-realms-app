@@ -111,6 +111,20 @@ describe.each(WAYS)('one press for %s', (_, ask) => {
   });
 
   it.each([
+    ['free', 'today. You get new ones at TIME. Legend has 2 a day.'],
+    ['pro', 'today. You get new ones at TIME.'],
+    [undefined, 'today. You get new ones at TIME.'],
+  ])('names the number of Legend to a Free player only: %s (#2393)', async (plan, words) => {
+    server.mockImplementation(answer(402, { error: 'AI quota exceeded', plan, counted: false }));
+    const { text, canRetry } = pictureTrouble(await press(ask));
+    expect(text.replace(/at \d+:\d+.[AP]M/, 'at TIME')).toBe(
+      `You have used all your pictures for ${words}`,
+    );
+    expect(canRetry).toBe(false);
+    expect(canRetryAfter(text)).toBe(false);
+  });
+
+  it.each([
     ['the pictures of the day are used', DAY_OVER, /^You have used all your pictures for today/],
     [
       'too many calls failed today',

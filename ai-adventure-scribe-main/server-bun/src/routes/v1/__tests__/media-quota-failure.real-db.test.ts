@@ -337,7 +337,10 @@ describeWithDb('fix #2676: media calls and quota today (real routes, real ai_usa
     expect(await chargedUnits(user, 'image')).toBe(1);
 
     // At the limit the call is refused before any provider call.
-    expect((await postImage(user)).status).toBe(402);
+    const refused = await postImage(user);
+    expect(refused.status).toBe(402);
+    // The page says to a Free player what Legend has (#2393).
+    expect(await refused.json()).toMatchObject({ plan: 'free', counted: false });
     expect(providerCalls).toHaveLength(1);
   });
 
