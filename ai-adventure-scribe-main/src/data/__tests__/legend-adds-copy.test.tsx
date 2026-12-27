@@ -18,7 +18,10 @@ import { AccountPlanCard } from '@/pages/account/AccountPlanCard';
 import TermsPage from '@/pages/legal/TermsPage';
 
 // The Terms page has the menu of the site, for a visitor here.
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: null, userPlan: null }) }));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: null, userPlan: null }),
+  useOptionalAuth: () => undefined,
+}));
 
 const ADDS = [
   'Make your own heroes',

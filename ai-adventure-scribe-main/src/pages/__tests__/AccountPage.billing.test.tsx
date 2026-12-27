@@ -143,7 +143,7 @@ describe('AccountPage billing (#2312)', () => {
         'You do not need to pay again. Press the button, and we ask Stripe for your payment. If it takes long, contact us.',
       );
       expect(button(/Upgrade/)).toBeNull();
-      expect(screen.queryByText(/\$|Higher daily limits|not active/)).toBeNull();
+      expect(screen.queryByText(/\$|Legend adds|not active/)).toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -164,6 +164,14 @@ describe('AccountPage billing (#2312)', () => {
     it('reads the plan again when the server found the payment', async () => {
       await press(409, { error: 'x', code: 'ALREADY_LEGEND' });
       expect(auth.refreshUserPlan).toHaveBeenCalledTimes(1);
+    });
+
+    it('says nothing of an ended plan, a refund or a price to one who came back and paid again', async () => {
+      api.subscription = { ...free, status: 'canceled', endedAt: '2027-01-25T18:00:00.000Z' };
+      await press(500, { error: 'Failed to create checkout session' });
+      expect(screen.getByRole('status')).toHaveTextContent('Legend has not started yet.');
+      expect(screen.queryByText(/ended|refund|You play for free|\$/)).toBeNull();
+      expect(button(/Your bills|Upgrade/)).toBeNull();
     });
 
     it('says that the payment is on its way', async () => {

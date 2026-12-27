@@ -351,7 +351,7 @@ describe('the end of a story, the plan page and the way on (#2393)', () => {
     const back = screen.getByRole('link', { name: 'Back to your story' });
     const pay = screen.getByRole('button', { name: /Upgrade to Legend/ });
     expect(back.parentElement).toBe(pay.parentElement);
-    expect(back.compareDocumentPosition(screen.getByText('Higher daily limits'))).toBe(
+    expect(back.compareDocumentPosition(screen.getByText('Legend adds'))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
     fireEvent.click(back);
