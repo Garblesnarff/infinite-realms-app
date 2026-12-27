@@ -3,6 +3,7 @@ import { normalizeAbilityScores } from './ability-score-normalization';
 import { inStarterOrder, learnedSpellIds } from './starter-spell-order';
 import { abilityModifier } from '../../../shared/ability-modifier';
 import { alwaysPreparedSpellNames } from '../../../shared/always-prepared-subclass-spells';
+import { dragonAncestorIn } from '../../../shared/dragon-ancestors';
 import { racialSpellsOf } from '../../../shared/racial-spells';
 import { highestSpellLevel } from '../../../shared/spell-slot-tables';
 import {
@@ -483,6 +484,21 @@ export function starterBackgroundGold(template: StarterCharacterTemplateLike): n
   return goldInKit(background?.equipment ?? []);
 }
 
+/**
+ * A Dragonborn keeps the ancestor as the subrace (#2327). For a template that names none, the kit
+ * can: a "bronze dragon scale" makes a Bronze Dragonborn. With neither, the hero has no ancestor.
+ */
+function starterSubrace(template: StarterCharacterTemplateLike): string | null {
+  if (template.subrace || template.race.trim().toLowerCase() !== 'dragonborn') {
+    return template.subrace || null;
+  }
+  const colors = (template.equipment ?? [])
+    .filter(Boolean)
+    .map((entry) => /(\w+) dragon/i.exec(templateEquipmentItem(entry).name)?.[1]);
+  const ancestor = dragonAncestorIn(...colors);
+  return ancestor ? `${ancestor.dragon} Dragonborn` : null;
+}
+
 export function buildStarterCharacterSeed(
   template: StarterCharacterTemplateLike,
   campaignId: string,
@@ -502,7 +518,7 @@ export function buildStarterCharacterSeed(
   return {
     name: template.name,
     race: template.race,
-    subrace: template.subrace || null,
+    subrace: starterSubrace(template),
     class: template.class,
     subclass: template.subclass || null,
     level,

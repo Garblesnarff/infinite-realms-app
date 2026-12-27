@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
+import { racialTraitsOf } from '../../../../shared/racial-traits';
 import fixture from '../../../../shared/test-fixtures/ready-made-heroes-1025.json';
 import { buildStarterCharacterSeed, buildStarterSpellSeed } from '../starter-character-seeding';
 import { STARTER_SPELL_ORDER } from '../starter-spell-order';
@@ -224,13 +225,22 @@ describe('every caster class at levels 1 to 5 (#1025)', () => {
   });
 });
 
+const EVEN_SCORES = {
+  strength: 10,
+  dexterity: 10,
+  constitution: 10,
+  intelligence: 10,
+  wisdom: 10,
+  charisma: 10,
+};
+
 describe('templates that a picker can trip over (#1025)', () => {
   const picks = (template: Partial<StarterCharacterTemplateLike>) =>
     buildStarterSpellSeed({
       name: 'Probe',
       race: 'Human',
       class: 'Cleric',
-      ability_scores: { strength: 10, dexterity: 10, constitution: 10, intelligence: 10, wisdom: 10, charisma: 10 }, // prettier-ignore
+      ability_scores: EVEN_SCORES,
       ...template,
     });
 
@@ -265,5 +275,41 @@ describe('templates that a picker can trip over (#1025)', () => {
       spells: { cantrips: ['guidance', 'light', 'mending'] },
     });
     expect(seed.cantrips).toEqual(['guidance', 'light', 'mending']);
+  });
+});
+
+describe('the ancestor of a ready-made Dragonborn (#2327)', () => {
+  const subraceOf = (template: Partial<StarterCharacterTemplateLike>) =>
+    buildStarterCharacterSeed(
+      {
+        name: 'Probe',
+        race: 'Dragonborn',
+        class: 'Sorcerer',
+        ability_scores: EVEN_SCORES,
+        ...template,
+      },
+      'x',
+    ).subrace;
+
+  it('comes from the dragon that the kit names', () => {
+    expect(subraceOf({ equipment: ['dagger', 'Bronze dragon tooth'] })).toBe('Bronze Dragonborn');
+    const { resistances } = racialTraitsOf('Dragonborn', 'Bronze Dragonborn');
+    expect(resistances.map(({ damageType }) => damageType)).toEqual(['lightning']);
+  });
+
+  it.each([
+    ['no kit', {}],
+    [
+      'a dragon of no color',
+      { equipment: ['a small dragon figure', "dragon's gold", 'red cloak'] },
+    ],
+    ['another race', { race: 'Tiefling', equipment: ['red dragon tooth'] }],
+  ])('stays empty for %s', (_label, template) => {
+    expect(subraceOf(template)).toBeNull();
+  });
+
+  it('is the one of the template when it has one', () => {
+    const template = { subrace: 'Silver Dragonborn', equipment: ['red dragon tooth'] };
+    expect(subraceOf(template)).toBe('Silver Dragonborn');
   });
 });
