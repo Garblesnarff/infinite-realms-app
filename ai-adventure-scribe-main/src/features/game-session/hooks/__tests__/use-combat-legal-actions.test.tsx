@@ -11,7 +11,7 @@ import { useCombatLegalActions } from '../use-combat-legal-actions';
 import type { ChatMessage } from '@/types/game';
 
 import { requestPlayerAttackRoll } from '@/services/combat/player-roll-bridge';
-import { engineRollWasRefused } from '@/services/combat/roll-outcome-display';
+import { engineRollOutcome, engineRollWasRefused } from '@/services/combat/roll-outcome-display';
 import { requestSpellTargetSave } from '@/services/combat/spell-target-save-bridge';
 
 vi.mock('@/services/combat/player-roll-bridge', () => ({
@@ -360,6 +360,7 @@ describe('useCombatLegalActions spell cast (#1185)', () => {
   function routeFetch(
     legalActions: Array<Record<string, unknown>> = [castAction],
     smiteChoice?: { id: string; slotLevels: number[]; targetId: string },
+    committed: Record<string, unknown> = {},
   ): MockInstance<typeof fetch> {
     return vi
       .spyOn(globalThis, 'fetch')
@@ -399,7 +400,10 @@ describe('useCombatLegalActions spell cast (#1185)', () => {
           if (body.intent?.type === 'attack' && smiteChoice && !('smiteChoiceId' in body.intent)) {
             return { ok: true, json: async () => ({ result: { smiteChoice } }) } as Response;
           }
-          return { ok: true, json: async () => ({ accepted: true, result: {} }) } as Response;
+          return {
+            ok: true,
+            json: async () => ({ accepted: true, result: committed }),
+          } as Response;
         }
         return { ok: false, status: 404 } as Response;
       });
@@ -475,7 +479,7 @@ describe('useCombatLegalActions spell cast (#1185)', () => {
       targetIds: ['monster-1'],
     };
     const smiteChoice = { id: 'confirmed-hit', slotLevels: [1, 2], targetId: 'monster-1' };
-    routeFetch([attack], smiteChoice);
+    routeFetch([attack], smiteChoice, { hit: true, d20: 17, attackBonus: 5, totalAttackRoll: 22 });
     const before = combatHolder.current;
     const encounter = before.state.activeEncounter;
     const refreshCombatState = vi.fn(async () => {
@@ -496,7 +500,7 @@ describe('useCombatLegalActions spell cast (#1185)', () => {
       // GameMainContent shows no bar while a die is open.
       vi.mocked(requestPlayerAttackRoll).mockImplementationOnce(async () => {
         first.unmount();
-        return { d20: 17 };
+        return { d20: 17, rollId: 'roll-smite' };
       });
       await act(async () => {
         await first.result.current.runAction(attack as never);
@@ -505,6 +509,12 @@ describe('useCombatLegalActions spell cast (#1185)', () => {
       const second = bar();
       expect(second.result.current.smiteChoice).toEqual(smiteChoice);
       await waitFor(() => expect(second.result.current.actions).toEqual([attack]));
+      expect(engineRollOutcome('roll-smite')).toBeUndefined();
+      await act(async () => {
+        await second.result.current.chooseSmite(1);
+      });
+      // The dice tray waits for this: without it "Resolving…" stays.
+      expect(engineRollOutcome('roll-smite')).toMatchObject({ d20: 17, total: 22, hit: true });
     } finally {
       combatHolder.current = before;
     }
