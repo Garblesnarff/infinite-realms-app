@@ -8,6 +8,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import {
   CAMPAIGNS_LIST_STALE_TIME_MS,
   campaignsListQueryKey,
+  type CampaignListRow,
 } from '@/features/campaign/hooks/use-campaigns-list';
 import { sessionStartGameTarget } from '@/features/session-start/session-start-decision';
 import { lastSessionActivity, runningSession } from '@/hooks/game-session/session-utils';
@@ -26,15 +27,18 @@ export interface StoryReader {
   userId: string | undefined;
 }
 
-/** The length of each campaign of the player. Empty when the list cannot be read. */
-async function campaignLengths({ client, userId }: StoryReader): Promise<Map<string, unknown>> {
+/** The length of each campaign of the player. When the list cannot be read, the older one, or none. */
+async function campaignLengths(
+  { client, userId }: StoryReader,
+  staleTime = CAMPAIGNS_LIST_STALE_TIME_MS,
+): Promise<Map<string, unknown>> {
   const campaigns = await client
     .fetchQuery({
       queryKey: campaignsListQueryKey(userId),
       queryFn: () => userDataApi.listCampaigns(),
-      staleTime: CAMPAIGNS_LIST_STALE_TIME_MS,
+      staleTime,
     })
-    .catch(() => []);
+    .catch(() => client.getQueryData<CampaignListRow[]>(campaignsListQueryKey(userId)) ?? []);
   return new Map(campaigns.map((row) => [row.id, row.campaign_length]));
 }
 
@@ -46,12 +50,17 @@ async function campaignLengths({ client, userId }: StoryReader): Promise<Map<str
 async function loadRows(reader: StoryReader, campaignId?: string): Promise<SessionListApiRow[]> {
   const list = (status: string): Promise<SessionListApiRow[]> =>
     userDataApi.listSessions({ ...(campaignId ? { campaignId } : {}), status, limit: 100 });
-  const [lengths, active, ended] = await Promise.all([
+  const [known, active, ended] = await Promise.all([
     campaignLengths(reader),
     list('active'),
     // Without the ended ones, the running stories still show.
     list('completed').catch(() => []),
   ]);
+  // A game that has just begun is in a campaign that the shared list does not have yet (#2393).
+  const isListOld = [...active, ...ended].some(
+    (row) => isOfAHero(row) && !known.has(row.campaign_id ?? ''),
+  );
+  const lengths = isListOld ? await campaignLengths(reader, 0) : known;
   const stories = new Map<string, SessionListApiRow[]>();
   for (const row of [...active, ...ended].filter(isOfAHero)) {
     const key = `${row.campaign_id} ${row.character_id}`;

@@ -16,7 +16,14 @@ import { LegendPlanLink } from '@/features/own-hero/LegendPlanLink';
 const PLAN_BUTTON =
   'block min-h-11 text-center px-6 py-3 rounded-lg font-bold bg-gradient-to-b from-[#f6e3b8] via-[#d5b070] to-[#c69d57] text-[#1a1206] border border-[#f3deb0] hover:brightness-110 transition-all';
 
-/** The button of a plan, for a visitor, a Free player and a Legend (#2393). */
+/** What the Legend card says to a player who buys nothing here. Nothing while his plan is not known. */
+const YOUR_PLAN = {
+  legend: 'This is your plan.',
+  tester: 'You have a tester account. It plays as Legend, with higher limits.',
+  unknown: null,
+} as const;
+
+/** The button of a plan, for each reader of the page (#2393). */
 const PlanButton: React.FC<{ name: string; isLegendCard: boolean; plan: PricingViewer }> = ({
   name,
   isLegendCard,
@@ -26,7 +33,7 @@ const PlanButton: React.FC<{ name: string; isLegendCard: boolean; plan: PricingV
   if (!isLegendCard) {
     return (
       <Link to="/explore" {...track} className={PLAN_BUTTON}>
-        {plan === 'legend' ? 'Choose an adventure' : 'Play free'}
+        {plan === 'visitor' || plan === 'free' ? 'Play free' : 'Choose an adventure'}
       </Link>
     );
   }
@@ -37,10 +44,11 @@ const PlanButton: React.FC<{ name: string; isLegendCard: boolean; plan: PricingV
       </LegendPlanLink>
     );
   }
-  if (plan === 'legend') {
+  if (plan !== 'visitor') {
+    const words = YOUR_PLAN[plan];
     return (
       <div className="space-y-3 text-center">
-        <p className="font-bold text-[#f3deb0]">This is your plan.</p>
+        {words && <p className="font-bold text-[#f3deb0]">{words}</p>}
         <Link to="/app/account" {...track} className={PLAN_BUTTON}>
           See your plan
         </Link>
@@ -57,8 +65,11 @@ const PlanButton: React.FC<{ name: string; isLegendCard: boolean; plan: PricingV
   );
 };
 
-/** Who reads the prices: a visitor without an account, a Free player, or a Legend. */
-export type PricingViewer = 'visitor' | 'free' | 'legend';
+/**
+ * Who reads the prices: a visitor without an account, a Free player, a Legend, or a tester, who has
+ * the features of Legend and limits of his own. `unknown`: signed in, and his plan is not read yet.
+ */
+export type PricingViewer = 'visitor' | 'free' | 'legend' | 'tester' | 'unknown';
 
 export const PricingSection: React.FC<{ viewer?: PricingViewer }> = ({ viewer = 'visitor' }) => {
   const { pricing } = launchPageContent;
