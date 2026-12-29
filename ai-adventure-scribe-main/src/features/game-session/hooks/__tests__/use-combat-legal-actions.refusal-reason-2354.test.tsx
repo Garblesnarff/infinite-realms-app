@@ -37,11 +37,24 @@ const CROSSBOW = {
   targetIds: ['ape-1'],
 } as LegalAction;
 
-async function errorAfter(status: number, answer: unknown): Promise<string | null> {
+const FIRE_BOLT = {
+  type: 'spell',
+  label: 'Cast Fire Bolt',
+  spellId: 'fire-bolt',
+  targetIds: ['ape-1'],
+} as LegalAction;
+
+const errorAfter = (status: number, answer: unknown): Promise<string | null> =>
+  errorOf(CROSSBOW, async () => new Response(JSON.stringify(answer), { status }));
+
+async function errorOf(
+  action: LegalAction,
+  answer: () => Promise<Response>,
+): Promise<string | null> {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) =>
     String(url).includes('/legal-actions')
-      ? new Response(JSON.stringify({ actorId: 'pc-1', actions: [CROSSBOW] }))
-      : new Response(JSON.stringify(answer), { status }),
+      ? new Response(JSON.stringify({ actorId: 'pc-1', actions: [action] }))
+      : answer(),
   );
   const hook = renderHook(() =>
     useCombatLegalActions({
@@ -52,9 +65,14 @@ async function errorAfter(status: number, answer: unknown): Promise<string | nul
     }),
   );
   await waitFor(() => expect(hook.result.current.actions).toHaveLength(1));
+  vi.useFakeTimers();
   await act(async () => {
-    await hook.result.current.runAction(CROSSBOW);
+    const run = hook.result.current.runAction(action);
+    // A request without an answer is sent again for some seconds.
+    await vi.advanceTimersByTimeAsync(60_000);
+    await run;
   });
+  vi.useRealTimers();
   return hook.result.current.error;
 }
 
@@ -82,6 +100,18 @@ describe('the attack button says why the attack was refused (#2354)', () => {
       }),
     ).toBe('The target is behind full cover. Nothing was spent.');
   });
+
+  it.each([CROSSBOW, FIRE_BOLT])(
+    '$label: says that the connection was lost (#2396)',
+    async (action) => {
+      const noConnection = async () => {
+        throw new TypeError('Failed to fetch');
+      };
+      expect(await errorOf(action, noConnection)).toBe(
+        'The connection was lost. Check it, then try again. Nothing was spent.',
+      );
+    },
+  );
 
   it('keeps the general line for a reason that is not written for players', async () => {
     expect(

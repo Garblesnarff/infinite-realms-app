@@ -42,11 +42,29 @@ export const saysFullName = (text: string, name: string): boolean => {
   return full !== '' && ` ${wordsOf(text).join(' ')} `.includes(` ${full} `);
 };
 
-/** "The prophet's throat" has only the "s" of Mother Hen's Boy: no word of that name is there. */
+/**
+ * The words of the name that call this creature. The owner in Brandt's Runner is somebody else: his
+ * name calls the Runner only when the player says it as an owner too, "Brandt's man" (#2396).
+ */
+const callingWords = (playerInput: string, name: string): string[] => {
+  const words = nameWords(name);
+  const genitive = /['’]s\b/i.test(name) ? words.lastIndexOf('s') : -1;
+  if (genitive <= 0) return words;
+  const isOwnerSaid = ` ${wordsOf(playerInput).join(' ')} `.includes(` ${words[genitive - 1]} s `);
+  return isOwnerSaid ? words : words.slice(genitive);
+};
+
+/**
+ * "The prophet's throat" has only the "s" of Mother Hen's Boy, and "Brandt" only the owner of Brandt's
+ * Runner: no word that calls that creature is there.
+ */
 const sharesOnlyGenitive = (playerInput: string, name: string): boolean => {
   const input = wordsOf(playerInput);
-  const shared = nameWords(name).filter((word) => input.includes(word));
-  return shared.length > 0 && shared.every((word) => word === 's');
+  const isSaid = (word: string): boolean => input.includes(word);
+  return (
+    nameWords(name).some(isSaid) &&
+    !callingWords(playerInput, name).some((word) => word !== 's' && isSaid(word))
+  );
 };
 
 const PRONOUN = /\b(?:him|her|them|it)\b/i;
@@ -71,7 +89,10 @@ const fitAsWell = <T extends { name: string }>(
 ): T[] => {
   const said = saidWords(playerInput, taken);
   if (said.length === 0 || PRONOUN.test(playerInput)) return [];
-  return here.filter(({ name }) => said.every((word) => nameWords(name).includes(word)));
+  return here.filter(({ name }) => {
+    const calling = callingWords(playerInput, name);
+    return said.every((word) => calling.includes(word));
+  });
 };
 
 /**

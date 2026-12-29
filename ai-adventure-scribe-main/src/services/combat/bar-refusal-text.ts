@@ -3,6 +3,8 @@ import { renderPlayerCombatWording } from '../../../shared/player-combat-wording
 import { isNetworkError } from '@/infrastructure/api/rest-client';
 
 const TRY_AGAIN = 'The game could not do that. Try again.';
+/** The request did not reach the game, or its answer did not come back (#2396). */
+export const CONNECTION_LOST = 'The connection was lost. Check it, then try again.';
 export const FIGHT_OVER = 'The fight is already over.';
 
 /** Messages of the engine that are written for a developer, in words for the player (#2396). */
@@ -49,7 +51,7 @@ export function plainRefusal(message: string | undefined): string {
 
 /** Why a press in a fight did nothing, as one plain text for the player. Never empty. */
 export function barRefusalText(failure: unknown): string {
-  if (isNetworkError(failure)) return 'The connection was lost. Check it, then try again.';
+  if (isNetworkError(failure)) return CONNECTION_LOST;
   // A browser's DOMException is not always an `Error`.
   if ((failure as { name?: unknown } | null | undefined)?.name === 'AbortError')
     return 'The game took too long to answer. Try again.';

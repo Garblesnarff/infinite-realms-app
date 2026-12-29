@@ -183,6 +183,48 @@ describe('the 31 shipped ready-made heroes (#1025)', () => {
   });
 });
 
+describe('the kit of a hero who is not shipped yet (#1025)', () => {
+  const seedOf = (equipment: string[]) =>
+    buildStarterCharacterSeed(
+      {
+        ...HEROES[0].template,
+        name: 'Probe',
+        race: 'Dragonborn',
+        subrace: null,
+        class: 'Fighter',
+        equipment,
+      } as unknown as StarterCharacterTemplateLike,
+      'x',
+    ) as unknown as Record<'equipment' | 'inventory_items', Array<Record<string, unknown>>> & {
+      subrace: string | null;
+    };
+
+  it.each([
+    ['blue dragonfly brooch', null],
+    ['Green Dragonflies in a jar', null],
+    ['blue dragon scale', 'Blue Dragonborn'],
+    ["bronze dragon's tooth", 'Bronze Dragonborn'],
+    ['silver dragonscale cloak pin', 'Silver Dragonborn'],
+  ])('%s: ancestor %s', (item, subrace) => {
+    expect(seedOf([item]).subrace).toBe(subrace);
+  });
+
+  it('counts "two" the same in both lists', () => {
+    // The catalog's name has no number, so the row has it.
+    expect(seedOf(['two shortswords']).equipment).toEqual([
+      expect.objectContaining({ item_name: 'Shortsword', quantity: 2 }),
+    ]);
+    // These words already say two, so each list has them once.
+    const own = seedOf(['two torches']);
+    expect(own.equipment).toEqual([
+      expect.objectContaining({ item_name: 'two torches', quantity: 1 }),
+    ]);
+    expect(own.inventory_items).toEqual([
+      expect.objectContaining({ name: 'two torches', quantity: 1 }),
+    ]);
+  });
+});
+
 describe('every caster class at levels 1 to 5 (#1025)', () => {
   const cases = Object.keys(RULES).flatMap((className) =>
     [1, 2, 3, 4, 5].map((level) => [className, level] as const),
@@ -210,6 +252,13 @@ describe('every caster class at levels 1 to 5 (#1025)', () => {
     // The highest slots have a spell of their own, and nothing is above them.
     expect(Math.max(...leveled.map((id) => srd(id).level))).toBe(rules.top[at]);
     expectGoodPicks(className, seed);
+  });
+
+  it('names no spell that is meant for a fight and has no rule there', () => {
+    const named = Object.values(STARTER_SPELL_ORDER).flatMap((levels) =>
+      Object.values(levels).flat(),
+    );
+    for (const id of ['shield', 'sleep', 'misty-step']) expect(named).not.toContain(id);
   });
 
   it('names only SRD spells of the class and the level', () => {

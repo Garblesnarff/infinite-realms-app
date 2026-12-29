@@ -164,6 +164,28 @@ describe('a word that a name shares with another thing (#2383)', () => {
     expect(targetOf(input, cast)).toBe(name);
   });
 
+  // The owner in a name is somebody else (#2396).
+  it.each([
+    ['I attack Brandt', '', 'Factor Ottilie Brandt'],
+    ['I attack Brandt', "Brandt's Runner steps off the boat.", 'Factor Ottilie Brandt'],
+    ['I stab brandt with my dagger', '', 'Factor Ottilie Brandt'],
+    ["I attack Brandt's Runner", '', "Brandt's Runner"],
+    ['I attack Brandt’s runner', '', "Brandt's Runner"],
+    ['I attack the runner', '', "Brandt's Runner"],
+    ["I attack Brandt's man", '', "Brandt's Runner"],
+  ])('%s (%s): %s', (input, narration, name) => {
+    expect(targetOf(input, garden, narration)).toBe(name);
+    expect(targetOf(input, [...garden].reverse(), narration)).toBe(name);
+  });
+
+  it('does not take the Runner for a Brandt who is not on the list', () => {
+    const runner = [person("Brandt's Runner"), person('Little Fig')];
+    expect(targetOf('I attack Brandt', runner)).toBeNull();
+    expect(targetOf('I attack Mother Hen', [person("Mother Hen's Boy")])).toBeNull();
+    // The initial of a name is no owner.
+    expect(targetOf('I attack the captain', [person('Captain S. Vale')])).toBe('Captain S. Vale');
+  });
+
   it.each(['', 'I attack'])('"%s": nobody', (input) => {
     expect(targetOf(input)).toBeNull();
   });
