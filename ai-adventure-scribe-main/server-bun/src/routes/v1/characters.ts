@@ -725,19 +725,26 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
         return refusal.body;
       }
       // Whatever the schema let through, a file never links a campaign or sets slot state.
-      const character = await createCharacterFromBody(
-        user!.userId,
-        {
-          ...body.character,
-          campaign_id: undefined,
-          spell_slots: undefined,
-          pact_slots: undefined,
-          starter_template_id: undefined,
-        },
-        { origin: 'import', template: null },
-      );
-      set.status = 201;
-      return mapCharacterToApi(character as Character & { stats?: CharacterStats });
+      try {
+        const character = await createCharacterFromBody(
+          user!.userId,
+          {
+            ...body.character,
+            campaign_id: undefined,
+            spell_slots: undefined,
+            pact_slots: undefined,
+            starter_template_id: undefined,
+          },
+          { origin: 'import', template: null },
+        );
+        set.status = 201;
+        return mapCharacterToApi(character as Character & { stats?: CharacterStats });
+      } catch (error) {
+        // A rule that the file breaks is the player's to read, not a server fault.
+        if (!(error instanceof ValidationError)) throw error;
+        set.status = 400;
+        return { error: error.message, code: 'VALIDATION_ERROR' };
+      }
     },
     { body: characterImportSchema },
   )

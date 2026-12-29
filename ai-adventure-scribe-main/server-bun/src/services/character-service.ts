@@ -52,6 +52,7 @@ import { ALWAYS_PREPARED_SUBCLASS_SPELLS } from '../../../shared/always-prepared
 import { computeArmorClass, type ArmorClassEquipmentItem } from '../../../shared/armor-class';
 import {
   isDraconicBloodline,
+  firstLevelSubclassRefusal,
   subclassFromClassFeatureChoices,
 } from '../../../shared/class-feature-choices';
 import {
@@ -515,6 +516,9 @@ export class CharacterService {
     );
     const createdMetamagic = checkEnvelopeMetamagic(data.personalityNotes, createdSorcererLevel);
     if (!createdMetamagic.ok) throw new ValidationError(createdMetamagic.reason);
+    // #2413: a new Cleric, Sorcerer or Warlock takes the one subclass the game has whole.
+    const subclassRefusal = firstLevelSubclassRefusal(data.class, subclassName, data.classFeatures);
+    if (subclassRefusal) throw new ValidationError(subclassRefusal);
     // #1019: a create body can carry the character's subclass — the starter
     // template seeder sends the template's subclass column this way (the
     // wizard stores its pick in the classFeatures JSON instead). Resolve it

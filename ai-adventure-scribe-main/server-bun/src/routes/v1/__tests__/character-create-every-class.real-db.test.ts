@@ -1133,8 +1133,7 @@ describeWithDb('character create every class (#388)', () => {
     expect(stats.armorClass).toBe(15);
   });
 
-  it('gives a Wild Magic sorcerer no Draconic Resilience on create (#899)', async () => {
-    // Same body, other origin: HP = 6 + 3 + 1 = 10; AC = 10 + DEX (+2) = 12.
+  it('refuses a Wild Magic sorcerer, which has nothing in the game (#2413)', async () => {
     const res = await request(
       '/v1/characters',
       'POST',
@@ -1143,18 +1142,8 @@ describeWithDb('character create every class (#388)', () => {
         'L1 Wild Magic Sorcerer 899',
       ),
     );
-    const text = await res.text();
-    expect(res.status, text.slice(0, 300)).toBe(201);
-    const { id } = JSON.parse(text) as { id: string };
-    createdIds.push(id);
-
-    const [stats] = await db
-      .select()
-      .from(characterStats)
-      .where(eq(characterStats.characterId, id));
-    expect(stats.maxHitPoints).toBe(10);
-    expect(stats.currentHitPoints).toBe(10);
-    expect(stats.armorClass).toBe(12);
+    expect(res.status, await res.clone().text()).toBe(400);
+    expect(await res.text()).toContain('can only take Draconic Bloodline');
   });
 
   it('creates a level-3 Fighter with level-3 HP, not level-1 HP (#829)', async () => {

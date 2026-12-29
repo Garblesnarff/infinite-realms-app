@@ -113,10 +113,10 @@ describe('Continue on a step with a gap (#2373)', { timeout: 15_000 }, () => {
     ['Class', 'class', 'Please select a class', '[role=button]', {}],
     [
       'Class Features',
-      'domain',
+      'fighting style',
       'your class feature selections',
       '[role=radio]',
-      { class: heroClass('cleric') },
+      { class: heroClass('fighter') },
     ],
     ['Background', 'background', 'a background', '[aria-label="Select Acolyte background"]', {}],
     [

@@ -7,6 +7,7 @@
 
 import { getCharacterNameError } from './validation-rules';
 import { validateSpells, validateAdvancedSpellcasting } from './wizard-spell-validators';
+import { firstLevelSubclassRefusal } from '../../../../shared/class-feature-choices';
 
 import type { Character } from '@/types/character';
 
@@ -92,6 +93,16 @@ function validateClassFeatures(character: Character): ValidationResult {
     if (open) {
       return invalid('Please complete your class feature selections', open.id);
     }
+  }
+  // #2413: a draft saved before can hold a subclass that the server now refuses.
+  const refusal = firstLevelSubclassRefusal(
+    character.class?.name,
+    undefined,
+    character.classFeatures,
+  );
+  if (refusal) {
+    const own = classFeatures.find((feature) => feature.choices?.options.length === 1);
+    return invalid(refusal, own?.id ?? '');
   }
   return VALID;
 }

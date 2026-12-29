@@ -62,7 +62,8 @@ export function abilityScoreLevels(className: string | null | undefined): number
 
 /** One choice that a hero's levels give and that the player has not made (#2232). */
 export type OwedLevelChoice =
-  | { kind: 'subclass'; level: number }
+  /** #2413. `held` is a subclass that gives nothing, which the hero can change one time. */
+  | { kind: 'subclass'; level: number; held?: string }
   | { kind: 'ability-score'; level: number }
   /** #2261. `held` is a pick that the game does not have, which the hero can change one time. */
   | { kind: 'hunters-prey'; level: number; held?: HuntersPreyId }
@@ -84,6 +85,8 @@ export function owedLevelChoices(hero: {
   hasSubclass: boolean;
   abilityScoreLevelsDone: readonly number[];
   subclassName?: string | null;
+  /** #2413: the subclass the hero holds, when it gives nothing. */
+  emptySubclass?: string;
   /** Class spells the hero has. Absent for a hero whose spells this cannot count. */
   spellsHeld?: { cantrips: number; spells: number };
   /** Absent for a caller that does not count the picks inside class features. */
@@ -93,8 +96,9 @@ export function owedLevelChoices(hero: {
   if (!name) return [];
   const owed: OwedLevelChoice[] = [];
   const subclassLevel = SUBCLASS_CHOICE_LEVELS[name];
-  if (!hero.hasSubclass && hero.level >= subclassLevel) {
-    owed.push({ kind: 'subclass', level: subclassLevel });
+  const held = hero.emptySubclass;
+  if ((!hero.hasSubclass || held) && hero.level >= subclassLevel) {
+    owed.push({ kind: 'subclass', level: subclassLevel, ...(held ? { held } : {}) });
   }
   for (const level of abilityScoreLevels(name)) {
     if (level <= hero.level && !hero.abilityScoreLevelsDone.includes(level)) {

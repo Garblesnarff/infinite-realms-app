@@ -15,6 +15,7 @@
 import { Elysia, t } from 'elysia';
 
 import { verifySessionOwnership } from './combat/helpers.js';
+import { firstLevelSubclassRefusal } from '../../../../shared/class-feature-choices';
 import { mapAppRouteError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { requireAuth } from '../../middleware/auth.js';
@@ -300,6 +301,11 @@ export const classFeaturesRoutes = new Elysia({ prefix: '/v1/class-features' })
     async ({ params, body, set, user }) => {
       try {
         const { className, subclassName, level } = body;
+        const refusal = firstLevelSubclassRefusal(className, subclassName, null);
+        if (refusal) {
+          set.status = 400;
+          return { error: refusal };
+        }
 
         if (!className || !subclassName || !level) {
           set.status = 400;
