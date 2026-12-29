@@ -5,7 +5,7 @@
  * Requires TEST_DATABASE_URL or DATABASE_URL — see fixtures/real-db.ts.
  */
 import { afterAll, beforeAll, expect, it, mock, test } from 'bun:test';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 
 import {
   characterFeatures,
@@ -20,6 +20,7 @@ import { SRD_SUBCLASSES } from '../../../../../shared/level-up-choices';
 import { WIZARD_SUBCLASS_FEATURES } from '../../../../../shared/test-fixtures/first-level-subclass-2413';
 import { SUBCLASS_CHOICE_BODY } from '../../../../../shared/test-fixtures/level-choice';
 import { LEVEL_UP_BODY } from '../../../../../shared/test-fixtures/level-up';
+import { premadeCreateBody } from '../../../../../shared/test-fixtures/premade-create-body';
 import wizardBody from '../../../../../shared/test-fixtures/sorcerer-898-create-payload.json';
 import {
   closeRealDb,
@@ -209,15 +210,49 @@ describeWithDb('the subclass of a level-1 hero (#2413)', () => {
     },
   );
 
-  it('an import and the old subclass route refuse an empty subclass with the same sentence', async () => {
-    const id = await oldHero('Cleric', 'Light Domain', true);
+  it.each<[Caster, string, boolean, string | undefined]>([
+    ['Sorcerer', 'Wild Magic', true, 'Wild Magic'],
+    ['Cleric', 'Light Domain', false, 'Light Domain'],
+    ['Cleric', 'War Domain', true, undefined],
+  ])('an exported old %s with %s comes back after he is deleted', async (cls, name, row, held) => {
+    const id = await oldHero(cls, name, row);
     const file = await (await request(`/v1/characters/${id}/export`)).json();
-    const before = await heroesOfUser();
-    const imported = await request('/v1/characters/import', file);
-    expect(imported.status, await imported.clone().text()).toBe(400);
-    expect(await imported.text()).toContain('can only take Life Domain');
-    expect(await heroesOfUser()).toBe(before);
+    await db.delete(characters).where(eq(characters.id, id));
 
+    const imported = await request('/v1/characters/import', file);
+    expect(imported.status, await imported.clone().text()).toBe(201);
+    const back = ((await imported.json()) as { id: string }).id;
+    expect((await sheet(back)).classFeatures[FEATURE_ID[cls]].choice).toStartWith(name);
+    expect(await subclassRows(back)).toEqual([name]);
+    expect(await owed(back)).toEqual(held ? [{ kind: 'subclass', level: 1, held }] : []);
+  });
+
+  it('a premade whose row spells the subclass another way still starts', async () => {
+    const campaignId = testId('subclass-2413-camp');
+    const templateId = crypto.randomUUID();
+    await db.execute(sql`INSERT INTO starter_campaigns
+        (id, slug, title, genre, tone, difficulty, premise, is_complete, is_published)
+      VALUES (${campaignId}, ${campaignId}, 'Subclass 2413', ARRAY['fantasy']::text[],
+        ARRAY['heroic']::text[], 'medium', 'Fixture.', false, false)`);
+    await db.execute(sql`INSERT INTO starter_character_templates
+        (id, starter_campaign_id, template_key, name, race, class, background, level,
+         ability_scores, skills, languages, equipment)
+      VALUES (${templateId}, ${campaignId}, 'healer', 'Healer', 'Human', 'Cleric', 'Acolyte', 1,
+        '{}'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb)`);
+
+    const made = await request('/v1/characters', {
+      ...premadeCreateBody(templateId, 'Healer'),
+      class: 'Cleric',
+      subclass: 'Life domain',
+      level: 1,
+      total_level: 1,
+    });
+    expect(made.status, await made.clone().text()).toBe(201);
+    await db.execute(sql`DELETE FROM starter_character_templates WHERE id = ${templateId}`);
+    await db.execute(sql`DELETE FROM starter_campaigns WHERE id = ${campaignId}`);
+  });
+
+  it('the old subclass route refuses an empty subclass', async () => {
     const bare = await create('Warlock');
     await db.delete(characterSubclasses).where(eq(characterSubclasses.characterId, bare));
     const taken = await request(`/v1/class-features/characters/${bare}/subclass`, {
