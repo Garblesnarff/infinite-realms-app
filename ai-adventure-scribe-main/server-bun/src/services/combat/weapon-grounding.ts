@@ -97,11 +97,15 @@ export function bestWeaponFirst(
  * thrown one. With the target farther away, a ranged or thrown weapon that can reach it goes first, at
  * normal range before long range. Then the first equipped weapon. One without ammunition is taken
  * only when there is no other. With no known distance, the first one.
+ *
+ * A shot or a throw at long range has disadvantage. When the caller says that the hero can walk to
+ * the target with his best weapon, he takes that one instead, as the Attack button does (#2396).
  */
 export function defaultWeapon(
   equipped: WeaponRuleProfile[],
   carried: WeaponRuleProfile[],
   targetDistanceFeet: number | undefined,
+  canWalkTo?: (weapon: WeaponRuleProfile) => boolean,
 ): WeaponRuleProfile | undefined {
   if (targetDistanceFeet === undefined) return equipped[0];
   const loaded = equipped.filter(
@@ -119,8 +123,10 @@ export function defaultWeapon(
   );
   if (melee) return melee;
   const missiles = loaded.filter((weapon) => weapon.rangedWeapon || weapon.longRange !== undefined);
+  const inNormalRange = missiles.find((weapon) => targetDistanceFeet <= weapon.normalRange);
+  if (!inNormalRange && fallback && !fallback.ranged && canWalkTo?.(fallback)) return fallback;
   return (
-    missiles.find((weapon) => targetDistanceFeet <= weapon.normalRange) ??
+    inNormalRange ??
     missiles.find((weapon) => targetDistanceFeet <= (weapon.longRange ?? 0)) ??
     fallback
   );
@@ -135,13 +141,14 @@ export function defaultWeapon(
  * When the claimed name is not in the SRD catalog at all there is no type to match, so the
  * default equipped weapon stands in.
  *
- * `targetDistanceFeet` serves only an attack that names no weapon: see `defaultWeapon`.
+ * `targetDistanceFeet` and `canWalkTo` serve only an attack that names no weapon: see `defaultWeapon`.
  */
 export function groundRequestedWeapon(
   requestedWeaponId: string | null | undefined,
   equipped: WeaponRuleProfile[],
   carried: WeaponRuleProfile[] = [],
   targetDistanceFeet?: number,
+  canWalkTo?: (weapon: WeaponRuleProfile) => boolean,
 ): GroundedWeapon {
   const fallback = equipped[0];
   const asProfile = (weapon: WeaponRuleProfile | undefined): WeaponRuleProfile =>
@@ -150,7 +157,7 @@ export function groundRequestedWeapon(
 
   // Nothing was claimed, so nothing can be ungrounded. The default weapon is the answer.
   if (!requestedWeaponId || !normalizeWeaponName(requestedWeaponId)) {
-    const weapon = defaultWeapon(equipped, carried, targetDistanceFeet);
+    const weapon = defaultWeapon(equipped, carried, targetDistanceFeet, canWalkTo);
     return {
       weapon: asProfile(weapon),
       weaponId: idFor(weapon),

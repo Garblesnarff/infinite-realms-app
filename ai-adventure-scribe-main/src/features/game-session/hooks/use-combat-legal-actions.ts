@@ -22,7 +22,12 @@ import {
   showBarRefusal,
   subscribeBarRefusal,
 } from '@/services/combat/bar-refusal-store';
-import { barRefusalText, FIGHT_OVER, plainRefusal } from '@/services/combat/bar-refusal-text';
+import {
+  barRefusalText,
+  CONNECTION_LOST,
+  FIGHT_OVER,
+  plainRefusal,
+} from '@/services/combat/bar-refusal-text';
 import {
   combatBoundaryFromResult,
   endedReasonFromResult,
@@ -909,9 +914,11 @@ export function useCombatLegalActions(input: {
             return;
           }
           if (!die.movementOnly && !die.timedOut && (die.autoRolled || die.d20 == null)) {
+            // The server can have moved the hero to the target before the connection was lost.
+            const nothingSpent = die.refusal === CONNECTION_LOST ? '' : ' Nothing was spent.';
             setError(
-              `${die.refusal ?? 'The attack could not be made.'} ${
-                action.equipFirst ? 'The weapon stays equipped.' : 'Nothing was spent.'
+              `${die.refusal ?? 'The attack could not be made.'}${
+                action.equipFirst ? ' The weapon stays equipped.' : nothingSpent
               }`,
             );
             return;

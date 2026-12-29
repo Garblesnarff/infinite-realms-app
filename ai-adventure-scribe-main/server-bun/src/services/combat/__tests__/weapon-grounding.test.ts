@@ -305,6 +305,18 @@ describe('the weapon of an attack that names none (#2236)', () => {
     expect(result.weaponId).toBe(expected);
   });
 
+  // The best weapon is first on the list. The Attack button walks up with it (#2396).
+  test.each([
+    ['walks up, no long throw', [longsword, dagger], 30, true, 'longsword'],
+    ['throws when he cannot get there', [longsword, dagger], 30, false, 'dagger'],
+    ['throws at normal range', [longsword, javelin], 30, true, 'javelin'],
+    ['throws his best weapon, which is a thrown one', [dagger, longsword], 30, true, 'dagger'],
+    ['shoots a bow at normal range', [longsword, longbow], 30, true, 'longbow'],
+  ] as const)('%s', (_name, equipped, distance, canWalk, expected) => {
+    const result = groundRequestedWeapon(null, [...equipped], [], distance, () => canWalk);
+    expect(result.weaponId).toBe(expected);
+  });
+
   test('a named weapon is never changed by the distance', () => {
     const result = groundRequestedWeapon('javelin', [javelin, longsword], [], 5);
     expect(result.weaponId).toBe('javelin');

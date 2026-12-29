@@ -451,6 +451,10 @@ export async function deriveCombatEntryFirstAction(
             ? []
             : await deps.listCarriedWeaponProfiles(playerParticipant),
           targetDistanceFeet,
+          (weapon) =>
+            (map &&
+              planApproach(map, playerParticipant.id, targetParticipant.id, weapon.normalRange)
+                ?.inReach) === true,
         );
   const weaponStated =
     params.declaredAttack.weaponStated ?? Boolean(params.declaredAttack.weaponName?.trim());

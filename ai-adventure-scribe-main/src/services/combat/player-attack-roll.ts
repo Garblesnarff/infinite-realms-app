@@ -1,9 +1,10 @@
 import type { StructuredCombatAction } from '@/services/combat/combat-action-executor';
 import type { PendingSmiteChoice } from '@/types/combat';
 
-import { SessionExpiredError } from '@/infrastructure/api/rest-client';
+import { isNetworkError, SessionExpiredError } from '@/infrastructure/api/rest-client';
 import logger from '@/lib/logger';
 import { attackRefusalText } from '@/services/combat/attack-refusal-text';
+import { CONNECTION_LOST } from '@/services/combat/bar-refusal-text';
 import { CombatIntentRefusedError } from '@/services/combat/combat-action-executor';
 import { proposeAuthoritativeAttack } from '@/services/combat/combat-attack-proposal';
 import {
@@ -75,7 +76,8 @@ export interface PlayerAttackDieParams {
  * (#566). The action-bar caller lets a timed-out attack commit with no player die (the engine
  * rolls); a dismissed or refused popup reports plain `autoRolled: true` and still stops there.
  *
- * `refusal` says why the engine refused the proposal, in words for the player (#2354). It is
+ * `refusal` says why the engine refused the proposal, in words for the player (#2354), or that the
+ * connection was lost (#2396). It is
  * absent when nothing was refused or the reason is not one a player can use.
  */
 export async function askPlayerForAttackDie(params: PlayerAttackDieParams): Promise<{
@@ -172,7 +174,9 @@ export async function askPlayerForAttackDie(params: PlayerAttackDieParams): Prom
     const refusal =
       error instanceof CombatIntentRefusedError
         ? attackRefusalText(error.details, error.message)
-        : undefined;
+        : isNetworkError(error)
+          ? CONNECTION_LOST
+          : undefined;
     return { autoRolled: true, movementOnly: false, ...(refusal ? { refusal } : {}) };
   }
 }

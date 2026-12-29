@@ -3,7 +3,7 @@
  *
  * One order for each class and spell level, SRD 5.1 spells only. First what a hero alone needs and a
  * fight resolves (`worksInAFight`): an attack, a heal, a defence. Then spells for the story. A spell
- * that is meant for a fight but has no rule there yet, such as Shield or Sleep, is left out, so it
+ * that is meant for a fight but has no rule there yet, such as Shield, Sleep or Misty Step, is left out, so it
  * comes after all of these. A class spell that is not named here follows in catalog order, the ones
  * that a fight resolves first.
  */
@@ -83,7 +83,7 @@ export const STARTER_SPELL_ORDER: Record<string, Record<number, readonly string[
   warlock: {
     0: ['eldritch-blast', 'minor-illusion', 'mage-hand', 'poison-spray', 'prestidigitation'],
     1: ['expeditious-retreat', 'charm-person', 'comprehend-languages', 'unseen-servant'],
-    2: ['shatter', 'invisibility', 'suggestion', 'misty-step'],
+    2: ['shatter', 'invisibility', 'suggestion'],
     3: ['vampiric-touch', 'dispel-magic', 'fly', 'tongues'],
   },
   wizard: {
@@ -100,7 +100,7 @@ export const STARTER_SPELL_ORDER: Record<string, Record<number, readonly string[
       'disguise-self',
       'find-familiar',
     ],
-    2: ['scorching-ray', 'invisibility', 'shatter', 'detect-thoughts', 'knock', 'misty-step'],
+    2: ['scorching-ray', 'invisibility', 'shatter', 'detect-thoughts', 'knock'],
     3: ['fireball', 'fly', 'lightning-bolt', 'dispel-magic', 'tongues'],
   },
 };

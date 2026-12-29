@@ -399,9 +399,14 @@ function ammunitionBundleQuantity(
   return Number.isSafeInteger(quantity) && quantity > 0 ? quantity : undefined;
 }
 
-/** "two shortswords" is the pair of the 2014 kits, not one weapon (#1025). */
-const weaponPairQuantity = (item: StarterTemplateEquipment): number | undefined =>
-  /^\s*two\s/i.test(item.name) ? 2 : undefined;
+/**
+ * "two shortswords" is the pair of the 2014 kits, not one weapon (#1025): the row has the name of the
+ * catalog. An item that is not in the catalog keeps its words, "two torches", and is one row.
+ */
+const pairQuantity = (
+  item: StarterTemplateEquipment,
+  equipment: ReturnType<typeof resolveEquipmentByName>,
+): number | undefined => (equipment && /^\s*two\s/i.test(item.name) ? 2 : undefined);
 
 /** Transform template items into the validated character_equipment shape. */
 export function transformStarterEquipment(
@@ -415,7 +420,7 @@ export function transformStarterEquipment(
     const contributed =
       explicitEntryQuantity(item) ??
       ammunitionBundleQuantity(equipment) ??
-      weaponPairQuantity(item) ??
+      pairQuantity(item, equipment) ??
       1;
     const existing = records.get(key);
     if (existing) {
@@ -486,7 +491,7 @@ export function starterBackgroundGold(template: StarterCharacterTemplateLike): n
 
 /**
  * A Dragonborn keeps the ancestor as the subrace (#2327). For a template that names none, the kit
- * can: a "bronze dragon scale" makes a Bronze Dragonborn. With neither, the hero has no ancestor.
+ * can: a "bronze dragon scale" makes a Bronze Dragonborn, a "blue dragonfly brooch" nothing. With neither, the hero has no ancestor.
  */
 function starterSubrace(template: StarterCharacterTemplateLike): string | null {
   if (template.subrace || template.race.trim().toLowerCase() !== 'dragonborn') {
@@ -494,7 +499,7 @@ function starterSubrace(template: StarterCharacterTemplateLike): string | null {
   }
   const colors = (template.equipment ?? [])
     .filter(Boolean)
-    .map((entry) => /(\w+) dragon/i.exec(templateEquipmentItem(entry).name)?.[1]);
+    .map((entry) => /(\w+) dragon(?!fl)/i.exec(templateEquipmentItem(entry).name)?.[1]);
   const ancestor = dragonAncestorIn(...colors);
   return ancestor ? `${ancestor.dragon} Dragonborn` : null;
 }
