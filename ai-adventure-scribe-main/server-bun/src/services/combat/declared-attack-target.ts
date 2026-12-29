@@ -44,14 +44,19 @@ export const saysFullName = (text: string, name: string): boolean => {
 
 /**
  * The words of the name that call this creature. The owner in Brandt's Runner is somebody else: his
- * name calls the Runner only when the player says it as an owner too, "Brandt's man" (#2396).
+ * name calls the Runner only when the player says it as an owner too, "Brandt's man" (#2396). What
+ * stands before the owner is the creature's own: "Jory" is Jory the Baker's Son.
  */
 const callingWords = (playerInput: string, name: string): string[] => {
-  const words = nameWords(name);
-  const genitive = /['’]s\b/i.test(name) ? words.lastIndexOf('s') : -1;
-  if (genitive <= 0) return words;
-  const isOwnerSaid = ` ${wordsOf(playerInput).join(' ')} `.includes(` ${words[genitive - 1]} s `);
-  return isOwnerSaid ? words : words.slice(genitive);
+  const [, before, after] =
+    /^(.*)['’]s\b(.*)$/i.exec(calledName(name).replace(/^the\s+/i, '')) ?? [];
+  if (!before) return nameWords(name);
+  const isOwnerSaid = ` ${wordsOf(playerInput).join(' ')} `.includes(
+    ` ${wordsOf(before).at(-1)} s `,
+  );
+  if (isOwnerSaid) return nameWords(name);
+  const own = /^(.+?)(?:,|\s(?:the|of))\s/i.exec(before)?.[1] ?? '';
+  return wordsOf(`${own} s ${after}`);
 };
 
 /**

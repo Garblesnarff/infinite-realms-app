@@ -178,6 +178,23 @@ describe('a word that a name shares with another thing (#2383)', () => {
     expect(targetOf(input, [...garden].reverse(), narration)).toBe(name);
   });
 
+  // Invented names: the DM can give a creature a name like these.
+  it.each([
+    ['I attack Jory', "Jory the Baker's Son"],
+    ['I attack Tamsin', "Tamsin of Widow's Walk"],
+    ['I attack Pell', "Old Pell, the King's Jester"],
+    ['I attack the keeper', "Keeper of Saint Anne's Bell"],
+    ['I attack the jester', "Old Pell, the King's Jester"],
+  ])('%s: the words before the owner are the own name of %s', (input, name) => {
+    expect(targetOf(input, [person(name), person('Little Fig')])).toBe(name);
+  });
+
+  it('does not take the Son for the baker', () => {
+    expect(
+      targetOf('I attack the baker', [person("Jory the Baker's Son"), person('Odo the Baker')]),
+    ).toBe('Odo the Baker');
+  });
+
   it('does not take the Runner for a Brandt who is not on the list', () => {
     const runner = [person("Brandt's Runner"), person('Little Fig')];
     expect(targetOf('I attack Brandt', runner)).toBeNull();

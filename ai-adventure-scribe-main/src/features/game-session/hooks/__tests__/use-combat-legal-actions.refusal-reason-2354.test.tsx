@@ -101,17 +101,16 @@ describe('the attack button says why the attack was refused (#2354)', () => {
     ).toBe('The target is behind full cover. Nothing was spent.');
   });
 
-  it.each([CROSSBOW, FIRE_BOLT])(
-    '$label: says that the connection was lost (#2396)',
-    async (action) => {
-      const noConnection = async () => {
-        throw new TypeError('Failed to fetch');
-      };
-      expect(await errorOf(action, noConnection)).toBe(
-        'The connection was lost. Check it, then try again. Nothing was spent.',
-      );
-    },
-  );
+  // An attack can walk before it is lost, so its line does not say that nothing was spent.
+  it.each([
+    [CROSSBOW, 'The connection was lost. Check it, then try again.'],
+    [FIRE_BOLT, 'The connection was lost. Check it, then try again. Nothing was spent.'],
+  ])('says that the connection was lost (#2396, %#)', async (action, line) => {
+    const noConnection = async () => {
+      throw new TypeError('Failed to fetch');
+    };
+    expect(await errorOf(action, noConnection)).toBe(line);
+  });
 
   it('keeps the general line for a reason that is not written for players', async () => {
     expect(
