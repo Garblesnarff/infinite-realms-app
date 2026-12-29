@@ -1,6 +1,7 @@
 import { irVoice } from '../../../shared/npc-voices';
 import { buildVoiceRequestBodies } from '../../../shared/voice-request';
 import { ELEVENLABS_MODEL } from '../voice-routing';
+import { joinSignals } from './join-signals';
 import { PREMIUM_FIRST_BYTE_TIMEOUT_MS } from './voice-prepare';
 import { type VoiceProvider, VoiceProviderError, voiceErrorForStatus } from './voice-provider';
 
@@ -28,7 +29,7 @@ export const ElevenLabsProvider: VoiceProvider = {
       sessionId,
     })) {
       const deadline = new AbortController();
-      const requestSignal = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
+      const requestSignal = joinSignals(signal, deadline.signal);
       const responsePromise = fetchWithAuth(path, {
         method: 'POST',
         headers: {

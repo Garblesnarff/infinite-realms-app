@@ -1,5 +1,6 @@
 import { type VoiceSegment } from '../voice-routing';
 import { ElevenLabsProvider } from './elevenlabs-provider';
+import { joinSignals } from './join-signals';
 import { KokoroProvider, resolveStandardEngine } from './kokoro-provider';
 import { canUseLocalPremiumFallback } from './speech-synthesis-voice';
 import { getVoiceCategoryKey } from './voice-classification';
@@ -185,7 +186,7 @@ export class VoiceAudioService {
     }
 
     const deadline = new AbortController();
-    const fallbackSignal = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
+    const fallbackSignal = joinSignals(signal, deadline.signal);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(
