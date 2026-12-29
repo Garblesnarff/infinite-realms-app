@@ -7,6 +7,10 @@
 
 import { getCharacterNameError } from './validation-rules';
 import { validateSpells, validateAdvancedSpellcasting } from './wizard-spell-validators';
+import {
+  firstLevelSubclassRefusal,
+  storedFirstLevelSubclass,
+} from '../../../../shared/class-feature-choices';
 
 import type { Character } from '@/types/character';
 
@@ -92,6 +96,17 @@ function validateClassFeatures(character: Character): ValidationResult {
     if (open) {
       return invalid('Please complete your class feature selections', open.id);
     }
+  }
+  // #2413: a draft saved before can hold a subclass that the server now refuses.
+  const className = character.class?.name;
+  if (firstLevelSubclassRefusal(className, undefined, character.classFeatures)) {
+    const old = storedFirstLevelSubclass(character.classFeatures, className);
+    const own = classFeatures.find((feature) => feature.choices?.options.length === 1);
+    const name = own?.choices?.options[0].split(':')[0];
+    return invalid(
+      `A ${className} in this game takes ${name}, not ${old}. Read it, then go on.`,
+      own?.id ?? '',
+    );
   }
   return VALID;
 }

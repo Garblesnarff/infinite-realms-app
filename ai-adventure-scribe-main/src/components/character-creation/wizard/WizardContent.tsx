@@ -12,6 +12,7 @@ import {
   validateStep,
   validateCharacterForSave,
 } from './wizard-validators';
+import { firstLevelSubclassRefusal } from '../../../../shared/class-feature-choices';
 import CharacterPreview from '../shared/CharacterPreview';
 import ProgressIndicator from '../shared/ProgressIndicator';
 import StepNavigation from '../shared/StepNavigation';
@@ -149,10 +150,26 @@ const WizardContent: React.FC = () => {
         type: 'SET_GENERATE_BACKGROUND_IMAGE',
         payload: draft.generateBackgroundImage ?? true,
       });
+      const steps = wizardSteps.filter((step) => !step.skipCondition?.(hero));
+      // #2413: a draft past the class step can hold a subclass that the server refuses. The step
+      // takes the one the game has.
+      const featuresStep = steps.findIndex((step) => step.label === 'Class Features');
+      const oldSubclass = firstLevelSubclassRefusal(
+        hero.class?.name,
+        undefined,
+        hero.classFeatures,
+      );
+      if (oldSubclass && featuresStep >= 0 && draft.step > featuresStep) {
+        toast({
+          title: 'Your class feature changed',
+          description: validateStep('Class Features', hero).message,
+          variant: 'default',
+        });
+        goToStep(featuresStep, { replace: true });
+        return;
+      }
       // #2327: the race of an old draft can now give one more pick, after the player passed the step.
-      const picksStep = wizardSteps
-        .filter((step) => !step.skipCondition?.(hero))
-        .findIndex((step) => step.label === 'Proficiencies & Languages');
+      const picksStep = steps.findIndex((step) => step.label === 'Proficiencies & Languages');
       const picks = validateStep('Proficiencies & Languages', hero);
       const goBack = picksStep >= 0 && draft.step > picksStep && !picks.isValid;
       if (goBack) {
