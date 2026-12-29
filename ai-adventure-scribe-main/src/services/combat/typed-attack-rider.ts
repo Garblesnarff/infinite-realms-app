@@ -20,7 +20,7 @@ const NUMBER_WORDS = ['one', 'two', 'three', 'four', 'five'];
  * Reckless Attack helps his foes, so with one of these words the attack stays a plain one.
  */
 const NOT_THIS_ATTACK =
-  /\b(?:not|never|without|no|but|if|when|unless|until|before|after|once|soon|next|later|instead|would|could|should|might|may|almost|save|saving|keep|hold|wait|tell|ask|order|beg|urge|shout|say|yell|cry|scream|whisper|pray|hope|wish|let|think|threaten|pretend)\b|n't\b|["“”?]/;
+  /\b(?:not|never|without|no|but|if|when|unless|until|before|after|once|soon|next|later|instead|would|could|should|might|may|almost|save|saving|keep|hold|wait|tell|ask|order|beg|urge|shout|say|yell|cry|scream|whisper|pray|hope|wish|let|think|threaten|pretend|only|crits?|critical|(?:second|third|last) (?:hit|attack|swing|strike))\b|n't\b|["“”?]/;
 const LEAD = /^(?:then |and )?(?:i(?:'ll| will|'m going to| am going to| want to| try to)? )?/;
 const STRIKE =
   '(?:attack|strike|hit|stab|slash|slice|swing|cut|chop|hack|cleave|smash|bash|lunge|charge|thrust|fight)';
@@ -38,7 +38,8 @@ const SMITE = [
   /^(?:divine )?smiting\b/,
 ];
 const RECKLESS = [
-  new RegExp(`^recklessly ${STRIKE}\\b`),
+  new RegExp(`^reckless(?:ly)? ${STRIKE}\\b`),
+  /^recklessly$/,
   // "the goblin charging recklessly" is the foe's as well.
   new RegExp(`^${STRIKE}\\b${NOT_THE_FOES}(?!.*ing recklessly).* recklessly(?: with\\b.*)?$`),
   new RegExp(`^${STRIKE} recklessly\\b`),

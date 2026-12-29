@@ -95,6 +95,7 @@ describe('Reckless Attack and Divine Smite in typed words (#2261)', () => {
     'I rage and recklessly attack the goblin',
     'I attack the goblin recklessly with my greataxe.',
     'I use Reckless Attack on it',
+    'I attack the goblin, recklessly',
     'Recklessly, I attack the goblin.',
   ])('"%s" is reckless', async (message) => {
     const { committed } = await commit(message, [RECKLESS]);
@@ -128,6 +129,9 @@ describe('Reckless Attack and Divine Smite in typed words (#2261)', () => {
     ['a Smite for later', 'I attack it and save my smite for the boss.', [smite(1)], null],
     ['the smite of a foe', 'I attack the goblin before he can smite me.', [smite(1)], null],
     ['the smite of a friend', 'I attack it and tell Mira to smite the orc.', [smite(1)], null],
+    ['a Smite for a critical hit', 'I attack the goblin, smite on crit', [smite(1)], null],
+    ['only a critical hit', 'I attack it and smite only on a critical', [smite(1)], null],
+    ['the second hit', 'I attack twice, smite on the second hit', [smite(1)], null],
     ['an order', 'I attack the goblin. Mira, smite the orc!', [smite(1)], null],
     ['a Smite of the next turn', 'I attack it now and smite him next turn', [smite(1)], null],
     ['a foe who did it', 'I attack the one who hit me with divine smite', [smite(1)], null],
