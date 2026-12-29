@@ -11,6 +11,7 @@ import {
   requestPlayerAttackRoll,
   requestPlayerDeathSaveRoll,
 } from '@/services/combat/player-roll-bridge';
+import { applyTypedAttackRider } from '@/services/combat/typed-attack-rider';
 import { slugify } from '@/utils/slug';
 
 /**
@@ -93,6 +94,8 @@ export async function askPlayerForAttackDie(params: PlayerAttackDieParams): Prom
   const { encounterId, action, actorLabel } = params;
   const targetId = action.target_ids[0];
   if (!targetId) return { autoRolled: true, movementOnly: false };
+  // Before the proposal: the popup rolls two dice for a Reckless Attack.
+  await applyTypedAttackRider(encounterId, action);
   try {
     const proposal = await proposeAuthoritativeAttack(encounterId, {
       type: 'attack',
