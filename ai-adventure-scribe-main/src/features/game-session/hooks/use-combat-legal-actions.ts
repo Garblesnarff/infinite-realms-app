@@ -240,6 +240,9 @@ function createFightEndWatch(onFightEnded: ((endLine: string) => void) | undefin
   };
 }
 
+/** The die of a hit that waits for the Smite answer. The bar that asks is not the one that rolled (#2261). */
+const smiteRollIds = new Map<string, string>();
+
 /** The window in which map changes share one weapon-list read (#1797). */
 const BOARD_REFRESH_WINDOW_MS = 150;
 
@@ -933,7 +936,11 @@ export function useCombatLegalActions(input: {
           }
           const choice = (execution.result as { smiteChoice?: typeof smiteChoice })?.smiteChoice;
           if (choice) {
+            if (die.rollId) smiteRollIds.set(choice.id, die.rollId);
             setLocalSmite({ encounterId: encounter.id, choice });
+            // #2261: the page takes this bar away while the die is open, so the state set here can
+            // be on a bar that is gone. The new bar reads the question from the fight.
+            await refreshCombatState();
             return;
           }
           publishEngineRollOutcome(die.rollId, execution.result);
@@ -1208,7 +1215,7 @@ export function useCombatLegalActions(input: {
     try {
       setError(null);
       if (!input.turnInFlight) clearEngineLinesPreview();
-      await fightEnd.watch(
+      const result = await fightEnd.watch(
         sendCombatIntent(
           encounter.id,
           {
@@ -1223,6 +1230,8 @@ export function useCombatLegalActions(input: {
           'action_bar',
         ),
       );
+      publishEngineRollOutcome(smiteRollIds.get(smiteChoice.id), result);
+      smiteRollIds.delete(smiteChoice.id);
       await refreshCombatState();
       setLocalSmite(undefined);
       await refreshLegalActions();
