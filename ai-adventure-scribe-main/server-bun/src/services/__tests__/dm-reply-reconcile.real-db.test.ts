@@ -4197,7 +4197,8 @@ ${playerInput}
       'story damage — rockslide deals 1 damage',
     );
     // #2383: the player reads what the hero lost, not the DM's larger number.
-    expect((await rockslideLines()).join('\n')).not.toMatch(/capped|claim|25|999/);
+    // The hero's name has random digits, so the numbers are read where the damage stands.
+    expect((await rockslideLines()).join('\n')).not.toMatch(/capped|claim|deals (?:25|999)\b/);
   });
 
   test('#610 (#768 FIX round 4): a damage claim the server does not apply is nulled in the response envelope, so the client gate cannot treat it as engine-applied', async () => {
