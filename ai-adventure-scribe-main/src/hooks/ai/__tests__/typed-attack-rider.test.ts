@@ -108,6 +108,12 @@ describe('Reckless Attack and Divine Smite in typed words (#2261)', () => {
     ['I smite the goblin with a 2nd-level slot.', 2],
     ['I attack the goblin with a divine smite!', 1],
     ['I swing at it, then smite', 1],
+    ['I use my highest slot to smite the goblin', 2],
+    ['I smite the level 2 goblin', 1],
+    ['I smite the goblin at 2nd level.', 2],
+    ['I attack the goblin with my longsword, using divine smite', 1],
+    ['I swing my sword to smite the goblin', 1],
+    ['Smite the goblin!', 1],
   ])('"%s" sends the slot of level %i', async (message, level) => {
     const { committed } = await commit(message, [smite(2), smite(1)]);
     expect(committed).toMatchObject({ weaponId: 'sword-1', divineSmiteSlotLevel: level });
@@ -122,6 +128,11 @@ describe('Reckless Attack and Divine Smite in typed words (#2261)', () => {
     ['a Smite for later', 'I attack it and save my smite for the boss.', [smite(1)], null],
     ['the smite of a foe', 'I attack the goblin before he can smite me.', [smite(1)], null],
     ['the smite of a friend', 'I attack it and tell Mira to smite the orc.', [smite(1)], null],
+    ['an order', 'I attack the goblin. Mira, smite the orc!', [smite(1)], null],
+    ['a Smite of the next turn', 'I attack it now and smite him next turn', [smite(1)], null],
+    ['a foe who did it', 'I attack the one who hit me with divine smite', [smite(1)], null],
+    ['a foe who tries it', 'I hit the goblin trying to smite me', [smite(1)], null],
+    ['a foe who charges', 'I attack the goblin charging recklessly', [RECKLESS], null],
     ['a cry', 'I attack it and shout "Torm will smite you!"', [smite(1)], null],
     ['another spell', 'I cast branding smite and attack the goblin.', [smite(1)], null],
     ['a reckless foe', 'I attack it as he recklessly charges me.', [RECKLESS], null],

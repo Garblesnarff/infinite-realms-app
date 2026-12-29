@@ -24,7 +24,7 @@ const MAX_LENGTH = 160;
 
 /** "I rage, if he moves", "I want to rage, but I hold it back", "I rage. No, wait": nothing is declared. */
 const TAKEN_BACK =
-  /\b(?:not|never|no|but|if|when|unless|until|before|later|instead|would|could|should|might|almost|hold|wait)\b|n't\b|["“”?]/;
+  /\b(?:not|never|no|but|if|when|unless|until|before|after|once|soon|next|later|kidding|joking|instead|would|could|should|might|almost|hold|wait)\b|n't\b|["“”?]/;
 
 const LEAD = /^i(?:'ll| will|'m going to| am going to| want to| try to)? /;
 const RAGE =
@@ -77,6 +77,8 @@ function readIntent(said: string): TypedFeatureIntent | null {
 export function readTypedFeature(playerInput: string): TypedFeature | null {
   const text = playerInput.toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
   if (!text || text.length > MAX_LENGTH || TAKEN_BACK.test(text)) return null;
+  // "Rage, Mira!" is an order to a friend.
+  if (!/^i\b/.test(text) && text.includes(',')) return null;
   const [first] = text.split(/[.!;,]| and | then /);
   const intent = readIntent(first.replace(LEAD, '').trim());
   if (!intent) return null;
