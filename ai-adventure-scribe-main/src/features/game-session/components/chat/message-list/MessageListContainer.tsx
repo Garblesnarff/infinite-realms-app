@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { DmLineAutoplay } from './DmLineAutoplay';
 import { isEngineRow } from './engine-line-model';
+import { foesRoundLine } from './foes-round';
 import { MessageRenderer } from './MessageRenderer';
 import { refusedPaymentsByReply } from './refused-payments';
 import { RollAutoCountdown } from './RollAutoCountdown';
@@ -149,6 +150,7 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
     // because this is where the queue is already rendered; see use-player-roll-host.
     usePlayerRollHost();
 
+    const foesRound = useMemo(() => foesRoundLine(messages), [messages]);
     const previousEngineKeys = useMemo(() => previousEngineDividerKeys(messages), [messages]);
 
     // Options saved with a message from before a combat end are stale once that fight is
@@ -474,6 +476,12 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
             </div>
           </div>
         ))}
+
+        {foesRound && (
+          <p className="hidden text-[15px] font-semibold leading-snug text-card-foreground max-[699px]:block [body.ir-table-look_&]:!text-[#2a1a0c]">
+            {foesRound}
+          </p>
+        )}
 
         <CombatEntryConfirmation confirmation={entryConfirmation} />
         <LethalActionConfirmation confirmation={lethalActionConfirmation} />

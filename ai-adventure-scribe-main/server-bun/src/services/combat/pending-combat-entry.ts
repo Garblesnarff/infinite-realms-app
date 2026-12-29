@@ -357,18 +357,24 @@ async function postExpiredLine(
   }
 }
 
-/** #2402: the DM's words that offered the fight stay in the story when nobody took the offer in time. */
-async function saveHeldWords(
+/**
+ * #2402: the DM's words that offered the fight get their row before the offer is answered: when the
+ * page asks for the offer, so a reload shows them, and when nobody took it in time. The page that
+ * holds the reply saves it under the same id, so there is one row. Returns the id of that row.
+ */
+export async function saveHeldWords(
   sessionId: string,
   userId: string,
   heldReply: StoredCombatEntry['heldReply'],
-): Promise<void> {
-  if (!heldReply) return;
+): Promise<string | null> {
+  if (!heldReply) return null;
   try {
     const { publishHeldReplyAtSeating } = await import('../dm/dm-reply-persistence.js');
-    await publishHeldReplyAtSeating({ sessionId, userId, ...heldReply });
+    const outcome = await publishHeldReplyAtSeating({ sessionId, userId, ...heldReply });
+    return outcome === 'persisted' ? heldReply.messageId : null;
   } catch (error) {
-    logger.warn({ msg: 'COMBAT_ENTRY_EXPIRED_WORDS_FAILED', sessionId, error });
+    logger.warn({ msg: 'COMBAT_ENTRY_WORDS_SAVE_FAILED', sessionId, error });
+    return null;
   }
 }
 

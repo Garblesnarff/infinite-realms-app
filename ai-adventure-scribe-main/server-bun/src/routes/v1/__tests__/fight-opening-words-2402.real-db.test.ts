@@ -75,6 +75,10 @@ const { resetPendingCombatEntries } = await importWithRealDb(
   () => import('../../../services/combat/pending-combat-entry.js'),
 );
 
+const { SessionMessageService } = await importWithRealDb(
+  () => import('../../../services/session/session-message-service.js'),
+);
+
 const WORDS =
   'The bank answers. Something low and long, made of green glass, slides into the water.';
 
@@ -256,6 +260,57 @@ describeWithDb('the words that open a fight stay in the story (#2402)', () => {
     expect(saved[0]).toEqual({ id, speakerType: 'dm', message: WORDS });
     expect(saved[1]?.message).toStartWith('The moment to start the fight passed.');
     expect(saved.filter((row) => row.speakerType === 'dm')).toHaveLength(1);
+  });
+
+  // A page that was loaded again asks for the offer first (`GET /active`).
+  const loadPage = async () =>
+    JSON.parse(await request('GET', `/v1/combat/sessions/${sessionId}/active`));
+
+  test('a page that is loaded again gets them with the offer, once', async () => {
+    const id = await dmOffersFight(WORDS);
+    const page = await loadPage();
+    expect(page.combatEntryPending.combatants[0].name).toBe('Glass Prowler');
+    expect(page.combatEntryWordsId).toBe(id);
+    expect((await loadPage()).combatEntryWordsId).toBe(id);
+    expect(await rows()).toEqual([{ id, speakerType: 'dm', message: WORDS }]);
+    await enter();
+    const saved = await rows();
+    expect(saved[0]?.id).toBe(id);
+    expect(saved.filter((row) => row.speakerType === 'dm')).toHaveLength(1);
+  });
+
+  test('a fight that is refused after a reload keeps them, before the line of the refusal', async () => {
+    const id = await dmOffersFight(WORDS);
+    await loadPage();
+    await request('DELETE', `/v1/combat/sessions/${sessionId}/pending`);
+    const saved = await rows();
+    expect(saved).toHaveLength(2);
+    expect(saved[0]).toEqual({ id, speakerType: 'dm', message: WORDS });
+    expect(saved[1]?.speakerType).toBe('system');
+  });
+
+  test('the page that holds the reply saves over the same row after a refusal', async () => {
+    const id = await dmOffersFight(WORDS);
+    await loadPage();
+    await request('DELETE', `/v1/combat/sessions/${sessionId}/pending`);
+    await SessionMessageService.addMessages(
+      [{ id, sessionId, speakerType: 'dm', message: `${WORDS} It waits.` }],
+      userId,
+    );
+    const saved = await rows();
+    expect(saved).toHaveLength(2);
+    expect(saved[0]).toEqual({ id, speakerType: 'dm', message: `${WORDS} It waits.` });
+  });
+
+  test('words that claim a wound without a die are not shown after a reload', async () => {
+    const id = await dmOffersFight(
+      'The glass prowler rakes its claws across your chest and you take 7 damage.',
+    );
+    const page = await loadPage();
+    expect(page.combatEntryPending).toBeTruthy();
+    expect(page.combatEntryWordsId).toBeUndefined();
+    expect(await rows()).toEqual([]);
+    expect(await recordState(id)).toBe('cancelled');
   });
 
   test('they are not saved for a fight with another creature', async () => {

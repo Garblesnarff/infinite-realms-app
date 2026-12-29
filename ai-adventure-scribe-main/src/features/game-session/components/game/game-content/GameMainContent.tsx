@@ -315,6 +315,8 @@ interface GameMainContentProps {
    * roll tray and the chat box instead of covering them (#2281).
    */
   storyBoxRef?: (el: HTMLDivElement | null) => void;
+  /** #2402: the fight map lies over the story, and the function that closes it; null when not. */
+  onMapSheetChange?: (close: (() => void) | null) => void;
   showTracker: boolean;
   setShowTracker: (v: boolean) => void;
   isCombatDetected: boolean;
@@ -368,6 +370,7 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
     onLeftToggle,
     onRightToggle,
     storyBoxRef,
+    onMapSheetChange,
     showTracker,
     setShowTracker,
     isCombatDetected,
@@ -396,6 +399,9 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
     useMapClosesAfterMove(tactical, closeMapSheet);
     const showMapButton = hasTacticalMap && !mapInRail;
     const showMapSheet = showMapButton && mapSheetOpen;
+    React.useEffect(() => {
+      onMapSheetChange?.(showMapSheet ? closeMapSheet : null);
+    }, [showMapSheet, closeMapSheet, onMapSheetChange]);
     // #1754: the region map opens where the fight board does: the rail when it shows the
     // board, else a sheet in this column with the same bounds.
     const storyMapCampaignId = useOpenStoryMapCampaign();
@@ -813,7 +819,6 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                         barActions={barActions}
                         suppressEmptyState={isGeneratingGreeting}
                         storyEnded={storyEnded}
-                        holdVoiceNotice={isCombatDetected || isGeneratingGreeting}
                       />
                       <TimelineRail rootRef={chatScrollRef} />
                     </div>

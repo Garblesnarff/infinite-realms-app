@@ -86,6 +86,31 @@ describe('MessageListContainer writing row and new-message pill (#88)', () => {
     expect(screen.queryByTestId('dm-writing-row')).not.toBeInTheDocument();
   });
 
+  it('ends the story with one line for the turns of two foes, on a phone only (#2402)', () => {
+    const foe = (actor: string): ChatMessage =>
+      ({
+        id: actor,
+        text: `${actor} acted.`,
+        sender: 'system',
+        context: {
+          combatEngineBlocks: [
+            {
+              actor,
+              source: 'npc',
+              round: 1,
+              sequence: 0,
+              lines: ['x'],
+              cards: [{ kind: 'move', side: 'enemy', line: 'x', title: 'x' }],
+            },
+          ],
+        },
+      }) as unknown as ChatMessage;
+    renderContainer({ messages: [dm('m1', 'Hello'), foe('Iron Dog'), foe('Glass Crow')] });
+
+    const line = screen.getByText('Foes: Iron Dog moves. Glass Crow moves.');
+    expect(line).toHaveClass('hidden', 'max-[699px]:block');
+  });
+
   it('raises the pill when a new message lands while scrolled up, and the pill scrolls to it', () => {
     const { rerender, scrollEl, scrollRef } = renderContainer({ messages: [dm('m1', 'Hello')] });
 
