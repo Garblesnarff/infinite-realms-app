@@ -131,6 +131,7 @@ describe('Reckless Attack and Divine Smite in typed words (#2261)', () => {
     ['the smite of a friend', 'I attack it and tell Mira to smite the orc.', [smite(1)], null],
     ['a Smite for a critical hit', 'I attack the goblin, smite on crit', [smite(1)], null],
     ['only a critical hit', 'I attack it and smite only on a critical', [smite(1)], null],
+    ['a natural 20', 'I attack the goblin and smite on a nat 20', [smite(1)], null],
     ['the second hit', 'I attack twice, smite on the second hit', [smite(1)], null],
     ['an order', 'I attack the goblin. Mira, smite the orc!', [smite(1)], null],
     ['a Smite of the next turn', 'I attack it now and smite him next turn', [smite(1)], null],
