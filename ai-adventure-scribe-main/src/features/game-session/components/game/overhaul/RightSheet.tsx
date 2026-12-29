@@ -23,6 +23,7 @@ import { ResourceSection } from '@/features/character/components/sheet/sections/
 import { INSPIRATION_HELP } from '@/features/game-session/components/game/InspirationCoin';
 import { MISSING_ARMOR_CLASS_LABEL } from '@/utils/character/character-sheet-armor-class';
 import { formatCharacterSheetHitPoints } from '@/utils/character/character-sheet-hit-points';
+import { fightRuleNote } from '@/utils/character/fight-rule-notes';
 import { CompanionPartyStrip } from '@/webmcp/CompanionPartyStrip';
 
 const SheetHeader: React.FC<{ c: CharacterSheetVM; isInCombat: boolean }> = ({ c, isInCombat }) => {
@@ -416,9 +417,12 @@ export const RightSheet: React.FC<{
         <IRPanelHeader title="Features" />
         <div className="space-y-1.5 p-2.5">
           {c.features.map((name, index) => (
-            <p key={`${name}-${index}`} className="ir-text-min text-foreground/90">
-              {name}
-            </p>
+            <div key={`${name}-${index}`}>
+              <p className="ir-text-min text-foreground/90">{name}</p>
+              {fightRuleNote(name) && (
+                <p className="ir-text-min text-muted-foreground">{fightRuleNote(name)}</p>
+              )}
+            </div>
           ))}
         </div>
       </IRPanel>

@@ -40,6 +40,7 @@ import { participantVital } from '@/services/combat/participant-vital';
 import { getCharacterSheetHitPoints } from '@/utils/character/character-sheet-hit-points';
 import { formatClassWithSubclass } from '@/utils/character/class-with-subclass';
 import { resolvePlayerHitPoints } from '@/utils/character/player-hit-points';
+import { SERVER_COUNTS, withServerCounts } from '@/utils/character/server-counts';
 import { getWeaponAttackBonus } from '@/utils/character/weapon-attack-bonus';
 import { getWeaponDamageText } from '@/utils/character/weapon-damage-text';
 import { calculateAllCharacterStats } from '@/utils/character-calculations';
@@ -226,6 +227,10 @@ function trackedUses(
 function sheetClassResources(character: Character, level: number): CharacterResources | undefined {
   if (!character.class?.name) return undefined;
   const resources = getCharacterResources(character.class.name, level);
+  // #2261: with the server's counts, a count is the server's or it is not shown.
+  if (trackedUses(character.classFeatures, SERVER_COUNTS)) {
+    return withServerCounts(resources, (key) => trackedUses(character.classFeatures, key));
+  }
   const lay = trackedUses(character.classFeatures, 'lay_on_hands');
   if (lay?.currentUses !== undefined) {
     resources.layOnHands = {
