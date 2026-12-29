@@ -346,6 +346,34 @@ describe('useAccountBilling', () => {
     );
   });
 
+  it("shows no numbers of the old plan while the new plan's numbers load (#2393)", async () => {
+    window.localStorage.setItem('workos_access_token', 'test-token');
+    const answers: Array<(plan: string) => void> = [];
+    (global.fetch as any).mockImplementation((url: string) =>
+      url.endsWith('/v1/llm/quota')
+        ? new Promise((resolve) => {
+            answers.push((plan) =>
+              resolve({ ok: true, json: () => Promise.resolve({ plan, usage: 1, remaining: 14 }) }),
+            );
+          })
+        : Promise.resolve({ ok: true, json: () => Promise.resolve({ status: 'none' }) }),
+    );
+    const { result, rerender } = renderHook(
+      ({ userPlan }) => useAccountBilling(userPlan, refreshUserPlan),
+      { initialProps: { userPlan: 'free' as any } },
+    );
+    await act(async () => answers[0]('free'));
+    await waitFor(() => expect(result.current.quota?.plan).toBe('free'));
+
+    rerender({ userPlan: 'pro' as any });
+    await waitFor(() => expect(answers).toHaveLength(2));
+    expect(result.current).toMatchObject({ quota: null, subscription: null, quotaLoad: 'loading' });
+
+    await act(async () => answers[1]('pro'));
+    await waitFor(() => expect(result.current.quota?.plan).toBe('pro'));
+    expect(result.current.quotaLoad).toBe('ready');
+  });
+
   it('should handle handleUpgrade successfully', async () => {
     window.localStorage.setItem('workos_access_token', 'test-token');
     const checkoutUrl = 'https://stripe.com/checkout';

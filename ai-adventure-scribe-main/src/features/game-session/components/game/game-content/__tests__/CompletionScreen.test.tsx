@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -112,6 +112,26 @@ describe('CampaignCompleteEndState (#1020)', () => {
     fireEvent.click(screen.getByTestId('completion-screen-story-back'));
 
     expect(screen.getByTestId('completion-screen')).toBeInTheDocument();
+  });
+
+  it("the phone's Back leaves the story for the end page, and the next Back leaves (#2402)", async () => {
+    window.history.pushState({ idx: 1 }, '', '/app/campaigns');
+    window.history.pushState({ idx: 2 }, '', '/app/game/1');
+    renderEndState({ characterName: 'Tavo Brejo', storyContent: <p>The log</p> });
+
+    for (const close of [
+      () => window.history.back(),
+      () => fireEvent.click(screen.getByTestId('completion-screen-story-back')),
+    ]) {
+      fireEvent.click(screen.getByTestId('completion-screen-read-story'));
+      close();
+      expect(await screen.findByTestId('completion-screen')).toBeInTheDocument();
+      expect(window.location.pathname).toBe('/app/game/1');
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 60)));
+    }
+
+    window.history.back();
+    await waitFor(() => expect(window.location.pathname).toBe('/app/campaigns'));
   });
 });
 

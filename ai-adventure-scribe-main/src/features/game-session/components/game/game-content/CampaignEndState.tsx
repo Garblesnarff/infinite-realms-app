@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { ChronicleWay, StoryChronicle } from './StoryChronicle';
 import { TakeHeroOffer } from './TakeHeroOffer';
+import { useBackClosesPanel } from './use-back-closes-panel';
 import { planHasPaidFeatures } from '../../../../../../shared/plan-features';
 import './campaign-end-state.css';
 import { useShowTargetNumbers } from '../../../hooks/use-show-target-numbers';
@@ -182,6 +183,8 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
     // The way back from the plan page opens the chronicle (#2393).
     window.location.hash === END_CHRONICLE_HASH ? 'chronicle' : 'end',
   );
+  // The phone's Back leaves the story or the chronicle for the end page, not the game (#2402).
+  useBackClosesPanel(view !== 'end', () => setView('end'));
   const { showTargetNumbers } = useShowTargetNumbers();
 
   const name = props.characterName?.trim() || 'Your character';
