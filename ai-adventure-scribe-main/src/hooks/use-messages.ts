@@ -220,9 +220,11 @@ export const useMessages = (
     };
     window.addEventListener('session-engine-rows', receive);
     window.addEventListener('session-engine-rows-saved', readAgain);
+    window.addEventListener('session-story-row-saved', readAgain);
     return () => {
       window.removeEventListener('session-engine-rows', receive);
       window.removeEventListener('session-engine-rows-saved', readAgain);
+      window.removeEventListener('session-story-row-saved', readAgain);
     };
   }, [queryClient, sessionId]);
 

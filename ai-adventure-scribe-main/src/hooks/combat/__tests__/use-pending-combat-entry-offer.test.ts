@@ -1,10 +1,13 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { readAuthoritativeCombatMock, useCombatMock } = vi.hoisted(() => ({
-  readAuthoritativeCombatMock: vi.fn(),
-  useCombatMock: vi.fn(),
-}));
+const { readAuthoritativeCombatMock, startCombatEntryDeliveryMock, useCombatMock } = vi.hoisted(
+  () => ({
+    readAuthoritativeCombatMock: vi.fn(),
+    startCombatEntryDeliveryMock: vi.fn(),
+    useCombatMock: vi.fn(),
+  }),
+);
 
 vi.mock('@/contexts/combat/use-authoritative-combat-sync', () => ({
   readAuthoritativeCombat: readAuthoritativeCombatMock,
@@ -18,7 +21,7 @@ vi.mock('@/services/combat/combat-entry-delivery', () => ({
   combatEntryTurnConfirmed: vi.fn(() => false),
   currentCombatEntryPlayer: vi.fn(() => ({ id: 'player-1' })),
   onCombatEntryPlayerSourceChange: vi.fn(() => () => undefined),
-  startCombatEntryDelivery: vi.fn(),
+  startCombatEntryDelivery: startCombatEntryDeliveryMock,
 }));
 
 vi.mock('@/infrastructure/api/rest-client', () => ({
@@ -102,5 +105,33 @@ describe('usePendingCombatEntryOffer session end (#1200)', () => {
 
     expect(readAuthoritativeCombatMock).toHaveBeenCalledTimes(3);
     unmount();
+  });
+
+  // #2402: a page that was loaded again has the card and not the DM's words that offer the fight.
+  it('asks once for the row of the words that offer the fight', async () => {
+    const read = vi.fn();
+    window.addEventListener('session-story-row-saved', read);
+    const answer = { state: 'none', pending: { combatants: [] } };
+    startCombatEntryDeliveryMock.mockReturnValue(new Promise(() => undefined));
+    readAuthoritativeCombatMock.mockResolvedValue({ ...answer, pendingWordsId: 'reply-1' });
+    const { unmount } = renderHook(() => usePendingCombatEntryOffer('session-1'));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(read).toHaveBeenCalledTimes(1);
+
+    readAuthoritativeCombatMock.mockResolvedValue({ ...answer, pendingWordsId: 'reply-2' });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(read).toHaveBeenCalledTimes(2);
+
+    readAuthoritativeCombatMock.mockResolvedValue(answer);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(read).toHaveBeenCalledTimes(2);
+    unmount();
+    window.removeEventListener('session-story-row-saved', read);
   });
 });

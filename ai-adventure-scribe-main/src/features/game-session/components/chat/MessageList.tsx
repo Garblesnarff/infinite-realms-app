@@ -113,8 +113,6 @@ interface MessageListProps {
   barActions?: number;
   /** #2320: the story has ended, so the choices of the last page cannot be taken. */
   storyEnded?: boolean;
-  /** Not read since #2402: the AI-voice note always waits for the first Listen. */
-  holdVoiceNotice?: boolean;
 }
 
 /**

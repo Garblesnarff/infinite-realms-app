@@ -32,7 +32,10 @@ import {
 import { healthConditionForCombat } from '../../../services/combat/health-condition.js';
 import { buildInitiativeOrder } from '../../../services/combat/initiative-order.js';
 import { runNpcTurnsIfNpcHolds } from '../../../services/combat/npc-turn-drain.js';
-import { readPendingCombatEntry } from '../../../services/combat/pending-combat-entry.js';
+import {
+  readPendingCombatEntry,
+  saveHeldWords,
+} from '../../../services/combat/pending-combat-entry.js';
 import { SmiteChoiceRequired } from '../../../services/combat/smite-choice.js';
 import { loadActiveTacticalMap } from '../../../services/combat/tactical-map-store.js';
 import {
@@ -535,11 +538,14 @@ export const intentRoutes = new Elysia()
         // #913: the open tab polls this route. A generate body that never
         // arrived is still offered here until the player confirms or it expires.
         const pending = await readPendingCombatEntry(params.sessionId, user.userId);
+        // #2402: a page that was loaded again shows the DM's words beside the offer.
+        const wordsId = await saveHeldWords(params.sessionId, user.userId, pending?.heldReply);
         return {
           combat: null,
           initiativeOrder: [],
           tacticalMap: null,
           ...(pending ? { combatEntryPending: pending.pending } : {}),
+          ...(wordsId ? { combatEntryWordsId: wordsId } : {}),
         };
       }
       const state = await CombatEncounterService.getCombatState(encounter.id, user.userId);
