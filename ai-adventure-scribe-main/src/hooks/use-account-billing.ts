@@ -172,6 +172,9 @@ export function useAccountBilling(
     null,
   );
 
+  /** The plan of the numbers on the page. */
+  const shownPlan = useRef<string | null>(null);
+
   // Fetch subscription and quota status
   useEffect(() => {
     // The plan of a page load comes from the quota body that is read here already (#2344). Only
@@ -184,6 +187,14 @@ export function useAccountBilling(
       }
       return readQuota();
     };
+    // Right after a payment the numbers of the old plan stood on the Legend card.
+    let isCurrent = true;
+    if (userPlan && shownPlan.current && shownPlan.current !== userPlan) {
+      shownPlan.current = null;
+      setQuota(null);
+      setSubscription(null);
+      setQuotaLoad('loading');
+    }
     const fetchData = async (): Promise<void> => {
       try {
         if (!getAccessToken()) {
@@ -199,11 +210,10 @@ export function useAccountBilling(
           fetchWithAuth('/v1/billing/subscription'),
           quotaBody,
         ]);
+        const subscriptionBody = subRes.ok ? await subRes.json() : null;
+        if (!isCurrent) return;
 
-        if (subRes.ok) {
-          const data = await subRes.json();
-          setSubscription(data);
-        }
+        if (subscriptionBody) setSubscription(subscriptionBody);
 
         // This page asks for the numbers when it opens; the plan in them can be a new one (#2393).
         if (data && userPlan && (data.plan ?? 'free') !== userPlan) refreshPlan.current();
@@ -231,6 +241,7 @@ export function useAccountBilling(
           });
           const llmEntry = entry(data.quotas?.llm, daily.llm ?? -1);
           setQuotaLoad('ready');
+          shownPlan.current = data.plan ?? 'free';
           setQuota({
             plan: data.plan ?? 'free',
             type: 'llm',
@@ -252,6 +263,7 @@ export function useAccountBilling(
           setQuotaLoad('unavailable');
         }
       } catch (error) {
+        if (!isCurrent) return;
         setQuota(null);
         setQuotaLoad('unavailable');
         logger.error('Failed to fetch account billing data:', { error });
@@ -259,6 +271,9 @@ export function useAccountBilling(
     };
 
     fetchData();
+    return () => {
+      isCurrent = false;
+    };
   }, [userPlan, billingReads]);
 
   const handleUpgrade = useCallback(async (): Promise<void> => {
