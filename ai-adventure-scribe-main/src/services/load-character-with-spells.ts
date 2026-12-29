@@ -27,6 +27,7 @@ import {
   parseOptionalProficiencyList,
   parseSavingThrowProficiencies,
 } from '@/utils/character/parse-proficiency-list';
+import { parsePersonalityEnvelope } from '@/utils/character/personality-envelope';
 import { parseSpellSlots } from '@/utils/character/spell-slots';
 import { convertSpellIdsToFrontend } from '@/utils/spell-id-mapping';
 
@@ -314,6 +315,8 @@ export async function loadCharacterWithSpells(
         characterData.saving_throw_proficiencies,
       ),
       languages: parseOptionalProficiencyList(characterData.languages),
+      // #2261: a typed "quickened fire bolt" in a fight needs the options that the hero knows.
+      metamagicOptions: parsePersonalityEnvelope(characterData.personality_notes)?.metamagicOptions,
       personalityTraits: [],
       ideals: [],
       bonds: [],

@@ -83,6 +83,23 @@ describe('loadCharacterWithSpells API spell shape', () => {
     expect(result?.preparedSpells).toEqual(prepared);
   });
 
+  it('reads the Metamagic options that the hero knows, for a typed cast in a fight (#2261)', async () => {
+    getCharacter.mockResolvedValue({
+      id: 'character-id',
+      name: 'Quick Sorcerer',
+      race: 'Human',
+      class: 'Sorcerer',
+      level: 3,
+      personality_notes: JSON.stringify({ traits: [], metamagicOptions: ['quickened'] }),
+      character_stats: [{ charisma: 16 }],
+    });
+    getCharacterSpells.mockResolvedValue({ cantrips: [], spells: [] });
+
+    const result = await loadCharacterWithSpells('character-id');
+
+    expect(result?.metamagicOptions).toEqual(['quickened']);
+  });
+
   it('hydrates stored spell slots without recomputing them', async () => {
     getCharacter.mockResolvedValue({
       id: 'character-id',
