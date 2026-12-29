@@ -212,6 +212,17 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
   const showsOffer = offersHero && isFreePlan(auth?.userPlan);
   const offerRef = React.useRef<HTMLDivElement>(null);
 
+  // With two buttons these words stand under the bar, which hid the way to the story (#2393).
+  const newHeroWords = (
+    <p className="ir-end-muted mt-2 text-center text-sm leading-snug text-white/60">
+      {isFallen
+        ? props.oneShot
+          ? `A new hero starts ${title || 'this adventure'} from the beginning. ${name}’s story is kept.`
+          : `${title || 'This campaign'} goes on. ${name}’s story is kept.`
+        : `Begin ${campaignName} again with a new hero. ${name}’s story is kept.`}
+    </p>
+  );
+
   React.useEffect(() => {
     document.title = isFallen
       ? `${name} has fallen — Infinite Realms`
@@ -461,39 +472,46 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
           )}
 
           {props.chooseHeroHref !== null && (
-            <div className={heroToTake ? 'mt-3.5' : MAIN_WAY}>
-              <button
-                type="button"
-                data-testid={`${prefix}-screen-new-character`}
-                className={heroToTake ? SIDE_BUTTON : MAIN_BUTTON}
-                onClick={() => {
-                  if (props.chooseHeroHref) navigate(props.chooseHeroHref);
-                }}
-                disabled={props.chooseHeroPending}
+            <>
+              <div
+                className={
+                  heroToTake
+                    ? 'mt-3.5'
+                    : `${MAIN_WAY}${showsOffer ? ' max-md:flex max-md:gap-2.5' : ''}`
+                }
               >
-                {isFallen ? 'Choose a new hero' : 'Begin again with a new hero'}
-              </button>
-              <p className="ir-end-muted mt-2 text-center text-sm leading-snug text-white/60">
-                {isFallen
-                  ? props.oneShot
-                    ? `A new hero starts ${title || 'this adventure'} from the beginning. ${name}’s story is kept.`
-                    : `${title || 'This campaign'} goes on. ${name}’s story is kept.`
-                  : `Begin ${campaignName} again with a new hero. ${name}’s story is kept.`}
-              </p>
-              {showsOffer && (
                 <button
                   type="button"
-                  data-testid="completion-screen-see-offer"
-                  className={`${SIDE_BUTTON} mt-2.5 break-words px-3 md:hidden max-md:!bg-[#0c1220]`}
+                  data-testid={`${prefix}-screen-new-character`}
+                  className={
+                    heroToTake
+                      ? SIDE_BUTTON
+                      : `${MAIN_BUTTON}${showsOffer ? ' max-md:min-w-0 max-md:flex-1 max-md:px-2 max-md:text-base max-md:leading-tight' : ''}`
+                  }
                   onClick={() => {
-                    offerRef.current?.scrollIntoView({ block: 'start' });
-                    offerRef.current?.focus({ preventScroll: true });
+                    if (props.chooseHeroHref) navigate(props.chooseHeroHref);
                   }}
+                  disabled={props.chooseHeroPending}
                 >
-                  Take {name} into a new adventure
+                  {isFallen ? 'Choose a new hero' : 'Begin again with a new hero'}
                 </button>
-              )}
-            </div>
+                {!showsOffer && newHeroWords}
+                {showsOffer && (
+                  <button
+                    type="button"
+                    data-testid="completion-screen-see-offer"
+                    className={`${SIDE_BUTTON} min-w-0 flex-1 break-words px-2 leading-tight md:hidden max-md:!bg-[#0c1220]`}
+                    onClick={() => {
+                      offerRef.current?.scrollIntoView({ block: 'start' });
+                      offerRef.current?.focus({ preventScroll: true });
+                    }}
+                  >
+                    Take {name} into a new adventure
+                  </button>
+                )}
+              </div>
+              {showsOffer && newHeroWords}
+            </>
           )}
 
           <button

@@ -452,3 +452,33 @@ test('dying turn bar shows initials in plain look and Unconscious chip only in t
   // FIX4: plain header is unchanged.
   await expect(page.getByTestId('combat-turn-text')).toHaveText('You are down');
 });
+
+// #2393: the bar of the Free end page took 186 of 664 px and covered the way to the story.
+for (const longName of ['', '&longName=1']) {
+  test(`the Free end page shows the way to the story at 390x664${longName}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    await page.addInitScript(() => {
+      localStorage.setItem('workos_access_token', 'access');
+      localStorage.setItem('workos_refresh_token', 'refresh');
+    });
+    await page.route('**/v1/**', (route) => route.fulfill({ status: 404, json: {} }));
+    await page.route('**/v1/llm/quota', (route) => route.fulfill({ json: { plan: 'free' } }));
+    await page.route('**/api/trpc/auth.me', (route) =>
+      route.fulfill({ json: { result: { data: { id: 'u1', email: 'a@example.test' } } } }),
+    );
+    await page.goto(`${origin}/e2e/death-end-layout.html?view=complete${longName}`);
+    const offer = page.getByTestId('completion-screen-see-offer');
+    await expect(offer).toBeVisible();
+    const again = page.getByRole('button', { name: 'Begin again with a new hero' });
+    for (const button of [offer, again]) {
+      expect((await button.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    }
+    const bar = (await again.locator('..').boundingBox())!;
+    expect(bar.height).toBeLessThanOrEqual(110);
+    expect(Math.abs(bar.y + bar.height - 664)).toBeLessThanOrEqual(2);
+    const story = page.getByRole('button', { name: 'Read the full story' });
+    const box = (await story.boundingBox())!;
+    expect(box.y + 44).toBeLessThanOrEqual(bar.y);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  });
+}

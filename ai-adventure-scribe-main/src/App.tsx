@@ -49,8 +49,11 @@ function LaunchRoute(): React.ReactElement {
 }
 
 function PricingRoute(): React.ReactElement {
-  const { user, userPlan } = useAuth();
-  if (!user || !userPlan) return <PricingPage />;
+  const { user, userPlan, loading, connectionError } = useAuth();
+  // With no connection the session stays, so the reader has an account (#2393).
+  if (!user && !loading && !connectionError) return <PricingPage />;
+  if (!user || !userPlan) return <PricingPage viewer="unknown" />;
+  if (userPlan === 'tester') return <PricingPage viewer="tester" />;
   return <PricingPage viewer={planHasPaidFeatures(userPlan) ? 'legend' : 'free'} />;
 }
 const PublicChroniclePage = lazyPage(() => import('./pages/PublicChroniclePage'));
