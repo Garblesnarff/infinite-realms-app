@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { useState } from 'react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useBackClosesPanel } from '../use-back-closes-panel';
 
@@ -118,5 +118,36 @@ describe('useBackClosesPanel (#2402)', () => {
     expect(window.history.length).toBe(steps);
     await back();
     expect(at()).toBe('/explore/twelve-bells');
+  });
+
+  it('the end page inside the game page: Back, Forward and Back again stay one step each (#2402)', async () => {
+    const outer = mount();
+    view = mount();
+    await wait();
+    await open('story');
+    await back();
+    expect([at(), panel()]).toEqual(['/app/game/1', null]);
+    // Two steps back would throw him out of the game. jsdom makes one of them, so they are counted.
+    const stepBack = vi.spyOn(window.history, 'back');
+    await forward();
+    expect(stepBack).toHaveBeenCalledTimes(1);
+    stepBack.mockRestore();
+    expect([at(), panel()]).toEqual(['/app/game/1', null]);
+    await back();
+    expect(at()).toBe('/explore/twelve-bells');
+    outer.unmount();
+  });
+
+  it('a panel of the game page that closes as the end page comes takes one step back', async () => {
+    const outer = mount();
+    act(() => outer.result.current.setPanel('journal'));
+    await wait();
+    view = mount();
+    act(() => outer.result.current.setPanel(null));
+    await wait();
+    expect(at()).toBe('/app/game/1');
+    await back();
+    expect(at()).toBe('/explore/twelve-bells');
+    outer.unmount();
   });
 });
