@@ -185,6 +185,11 @@ describe('a word that a name shares with another thing (#2383)', () => {
     ['I attack Pell', "Old Pell, the King's Jester"],
     ['I attack the keeper', "Keeper of Saint Anne's Bell"],
     ['I attack the jester', "Old Pell, the King's Jester"],
+    ['I attack Pell', "Old Pell,the King's Jester"],
+    ['I attack the warden', "Ysa, Warden of the Queen's Gate"],
+    ['I attack Ysa', "Ysa, Warden of the Queen's Gate"],
+    ['I attack Cael', "Brother Cael at Saint Anne's"],
+    ['I attack Tamsin', "Tamsin from Widow's Walk"],
   ])('%s: the words before the owner are the own name of %s', (input, name) => {
     expect(targetOf(input, [person(name), person('Little Fig')])).toBe(name);
   });

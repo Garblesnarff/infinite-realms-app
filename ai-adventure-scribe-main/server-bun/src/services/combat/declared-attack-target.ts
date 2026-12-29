@@ -42,6 +42,8 @@ export const saysFullName = (text: string, name: string): boolean => {
   return full !== '' && ` ${wordsOf(text).join(' ')} `.includes(` ${full} `);
 };
 
+const SMALL_WORDS = new Set(['s', 'a', 'an', 'the', 'of', 'on', 'in', 'and', 'with', 'my']);
+
 /**
  * The words of the name that call this creature. The owner in Brandt's Runner is somebody else: his
  * name calls the Runner only when the player says it as an owner too, "Brandt's man" (#2396). What
@@ -55,8 +57,8 @@ const callingWords = (playerInput: string, name: string): string[] => {
     ` ${wordsOf(before).at(-1)} s `,
   );
   if (isOwnerSaid) return nameWords(name);
-  const own = /^(.+?)(?:,|\s(?:the|of))\s/i.exec(before)?.[1] ?? '';
-  return wordsOf(`${own} s ${after}`);
+  const own = /^(.+)(?:,|\s(?:the|of|at|from|in|on)\s)/i.exec(before)?.[1] ?? '';
+  return [...wordsOf(own).filter((word) => !SMALL_WORDS.has(word)), ...wordsOf(`s ${after}`)];
 };
 
 /**
@@ -73,8 +75,6 @@ const sharesOnlyGenitive = (playerInput: string, name: string): boolean => {
 };
 
 const PRONOUN = /\b(?:him|her|them|it)\b/i;
-
-const SMALL_WORDS = new Set(['s', 'a', 'an', 'the', 'of', 'on', 'in', 'and', 'with', 'my']);
 
 /** The words of the name that the player said. */
 const saidWords = (playerInput: string, name: string): string[] => {
