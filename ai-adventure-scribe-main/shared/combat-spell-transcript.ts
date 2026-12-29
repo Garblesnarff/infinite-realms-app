@@ -146,6 +146,11 @@ function formatSpellPart(
       { badge: engineBadge('cast', side) },
     );
   }
+  if (result.blessed === true || result.hexCurse === true) {
+    return card(`⚙️ Engine: ${castClause}. No roll, no damage.`, {
+      badge: engineBadge('cast', side),
+    });
+  }
   if (result.autoHit === true) {
     return card(`⚙️ Engine: ${castClause} — AUTO-HIT.${damage ? ` ${damage}` : ''}${trailer}`, {
       badge: engineBadge('auto-hit', side),

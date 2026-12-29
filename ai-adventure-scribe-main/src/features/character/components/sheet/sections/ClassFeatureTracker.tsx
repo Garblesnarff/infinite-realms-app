@@ -11,6 +11,7 @@ import type { ClassFeature } from '@/types/combat';
 import { useToast } from '@/hooks/use-toast';
 import logger from '@/lib/logger';
 import { userDataApi } from '@/services/user-data-api';
+import { withServerCounts } from '@/utils/character/server-counts';
 import { getClassFeatures, getCharacterResources } from '@/utils/classFeatures';
 
 interface ClassFeatureTrackerProps {
@@ -18,6 +19,8 @@ interface ClassFeatureTrackerProps {
   onUpdate: CharacterSheetUpdateFn;
   /** Reloads the saved character after a server-side feature use (#1576). Makes no write. */
   onServerStateChanged?: () => Promise<void> | void;
+  /** #2261: the server's counts by feature name. Given, they are the only counts shown. */
+  counts?: Record<string, { currentUses: number; maxUses: number }>;
 }
 
 /**
@@ -28,24 +31,38 @@ const ClassFeatureTracker: React.FC<ClassFeatureTrackerProps> = ({
   character,
   onUpdate,
   onServerStateChanged,
+  counts,
 }) => {
   const { toast } = useToast();
   // Get class features for the character
-  const classFeatures = character.class
-    ? getClassFeatures(character.class.name, character.level || 1)
-    : [];
+  const classFeatures = (
+    character.class ? getClassFeatures(character.class.name, character.level || 1) : []
+  ).filter(
+    // #2261: a Bard has Expertise only when the two skills were picked.
+    (feature) =>
+      feature.className !== 'bard' ||
+      feature.name !== 'expertise' ||
+      Boolean(character.expertiseProficiencies?.length),
+  );
   const trackedClassFeatures = classFeatures.map((feature) => {
     const tracked =
       character.classFeatures?.[feature.name] ??
       character.classFeatures?.[feature.name.replace(/_/g, '-')] ??
       character.classFeatures?.[feature.name.replace(/_/g, ' ')];
-    return tracked && typeof tracked === 'object' ? { ...feature, ...tracked } : feature;
+    const merged = tracked && typeof tracked === 'object' ? { ...feature, ...tracked } : feature;
+    if (!counts) return merged;
+    const { currentUses: _current, maxUses: _max, ...uncounted } = merged;
+    return { ...uncounted, ...counts[feature.name] };
   });
 
   // Get character resources
-  const characterResources = character.class
+  const tableResources = character.class
     ? getCharacterResources(character.class.name, character.level || 1)
     : null;
+  const characterResources =
+    tableResources && counts
+      ? withServerCounts(tableResources, (key) => counts[key])
+      : tableResources;
 
   // #712: the Lay on Hands bar reads static level x 5 values. When the
   // server has mirrored the real pool into the sheet JSON (a spend or a

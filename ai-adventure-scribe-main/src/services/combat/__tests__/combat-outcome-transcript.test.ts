@@ -268,6 +268,29 @@ describe('spell engine lines', () => {
     );
   });
 
+  it.each([
+    ['Bless', 'blessed'],
+    ['Hex', 'hexCurse'],
+  ])('says %s was cast, not that it hit for 0', (spellName, flag) => {
+    const line = formatCombatEngineOutcome(spell, {
+      results: [
+        {
+          actorName: 'Rook',
+          targetName: 'Professor Umeboshi',
+          spellName,
+          autoHit: true,
+          hit: true,
+          finalDamage: 0,
+          [flag]: true,
+        },
+      ],
+    });
+
+    expect(line).toBe(
+      `⚙️ Engine: Rook cast ${spellName} at Professor Umeboshi. No roll, no damage.`,
+    );
+  });
+
   /**
    * Fixtures follow the producer, `CombatAttackService` save-spell branch: every field it always
    * sets, including the attack-shaped ones (`hit` is `!saved`, `targetAC` 0, the save roll in

@@ -127,6 +127,9 @@ export interface CombatEngineResult {
   saveDC?: number;
   saved?: boolean;
   autoHit?: boolean;
+  /** Bless and Hex: the engine marks the cast `autoHit`, but the cast itself deals nothing. */
+  blessed?: boolean;
+  hexCurse?: boolean;
   /** A utility cast spends the action and wounds nothing (#715). */
   utilityCast?: boolean;
   /** The cast took the bonus action, not the action. */

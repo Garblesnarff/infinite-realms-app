@@ -15,6 +15,7 @@ import type { Character, CharacterSheetUpdateFn } from '@/types/character';
 import { getAllClassFeaturesUpToLevel } from '@/data/levelProgression';
 import { racialTraitLine } from '@/data/races/trait-lines';
 import { getCharacterClassFeatures } from '@/services/class-features-api';
+import { fightRuleNote } from '@/utils/character/fight-rule-notes';
 
 interface FeaturesTabProps {
   character: Character;
@@ -48,7 +49,11 @@ const FeaturesTab: React.FC<FeaturesTabProps> = ({ character, onUpdate, onServer
   const racialTraits = [
     ...new Set([...(character.race?.traits ?? []), ...(character.subrace?.traits ?? [])]),
   ];
-  const { data: classFeatures, refetch } = useQuery({
+  const {
+    data: classFeatures,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ['class-features', character.id],
     queryFn: () => getCharacterClassFeatures(character.id ?? ''),
     enabled: Boolean(character.id),
@@ -70,7 +75,9 @@ const FeaturesTab: React.FC<FeaturesTabProps> = ({ character, onUpdate, onServer
         name: picks ? `${feature.featureName}: ${picks.join(', ')}` : feature.featureName,
         source: 'class' as const,
         level: feature.levelAcquired,
-        description: feature.description,
+        description: [feature.description, fightRuleNote(feature.featureName)]
+          .filter(Boolean)
+          .join(' '),
       },
     ];
   });
@@ -129,7 +136,13 @@ const FeaturesTab: React.FC<FeaturesTabProps> = ({ character, onUpdate, onServer
       <ClassFeatureTracker
         character={character}
         onUpdate={onUpdate}
-        onServerStateChanged={onServerStateChanged}
+        onServerStateChanged={async () => {
+          await refetch();
+          await onServerStateChanged?.();
+        }}
+        // While the server is asked, no count is shown: the level table's is not the hero's.
+        // A failed read leaves the sheet as it was before (#224's Second Wind stays usable).
+        counts={classFeatures ? classFeatures.counts : isError ? undefined : {}}
       />
 
       <SlotRecoveryPanel
@@ -137,6 +150,7 @@ const FeaturesTab: React.FC<FeaturesTabProps> = ({ character, onUpdate, onServer
         rows={classFeatures?.features ?? []}
         blocked={classFeatures?.slotRecoveryBlocked ?? null}
         onRecovered={() => {
+          void refetch();
           void onUpdate(character);
         }}
       />
@@ -150,6 +164,7 @@ const FeaturesTab: React.FC<FeaturesTabProps> = ({ character, onUpdate, onServer
           // A save with no changed fields skips the write and runs the sheet's silent
           // reload, so the slot counts come from the server after the spend.
           onSpent={() => {
+            void refetch();
             void onUpdate(character);
           }}
           // #1233: the known options come from the stored envelope; the picker saves them there.
