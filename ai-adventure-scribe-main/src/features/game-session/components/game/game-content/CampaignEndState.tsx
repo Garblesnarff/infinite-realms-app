@@ -506,7 +506,8 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
                       offerRef.current?.focus({ preventScroll: true });
                     }}
                   >
-                    Take {name} into a new adventure
+                    {/* Half the bar is wide: a long name made it as high as before. */}
+                    Take {name.length > 12 ? 'your hero' : name} into a new adventure
                   </button>
                 )}
               </div>

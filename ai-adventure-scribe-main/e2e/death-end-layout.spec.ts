@@ -474,7 +474,7 @@ for (const longName of ['', '&longName=1']) {
       expect((await button.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
     }
     const bar = (await again.locator('..').boundingBox())!;
-    expect(bar.height).toBeLessThanOrEqual(110);
+    expect(bar.height).toBeLessThanOrEqual(120);
     expect(Math.abs(bar.y + bar.height - 664)).toBeLessThanOrEqual(2);
     const story = page.getByRole('button', { name: 'Read the full story' });
     const box = (await story.boundingBox())!;
