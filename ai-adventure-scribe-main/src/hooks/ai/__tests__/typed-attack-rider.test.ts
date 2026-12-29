@@ -92,8 +92,22 @@ describe('Reckless Attack and Divine Smite in typed words (#2261)', () => {
   });
 
   it.each([
+    'I rage and recklessly attack the goblin',
+    'I attack the goblin recklessly with my greataxe.',
+    'I use Reckless Attack on it',
+    'Recklessly, I attack the goblin.',
+  ])('"%s" is reckless', async (message) => {
+    const { committed } = await commit(message, [RECKLESS]);
+    expect(committed).toMatchObject({ reckless: true });
+  });
+
+  it.each([
     ['I smite the goblin with my sword.', 1],
     ['I attack and use a second level slot to smite it', 2],
+    ['I smite the goblin with a level 2 slot.', 2],
+    ['I smite the goblin with a 2nd-level slot.', 2],
+    ['I attack the goblin with a divine smite!', 1],
+    ['I swing at it, then smite', 1],
   ])('"%s" sends the slot of level %i', async (message, level) => {
     const { committed } = await commit(message, [smite(2), smite(1)]);
     expect(committed).toMatchObject({ weaponId: 'sword-1', divineSmiteSlotLevel: level });
@@ -105,6 +119,12 @@ describe('Reckless Attack and Divine Smite in typed words (#2261)', () => {
     ['a slot that is spent', 'I smite it with a third level slot', [smite(1)], null],
     ['words that say no', 'I attack, but I do not smite', [smite(1)], null],
     ['ordinary words', 'I attack the smith', [smite(1), RECKLESS], null],
+    ['a Smite for later', 'I attack it and save my smite for the boss.', [smite(1)], null],
+    ['the smite of a foe', 'I attack the goblin before he can smite me.', [smite(1)], null],
+    ['the smite of a friend', 'I attack it and tell Mira to smite the orc.', [smite(1)], null],
+    ['a cry', 'I attack it and shout "Torm will smite you!"', [smite(1)], null],
+    ['another spell', 'I cast branding smite and attack the goblin.', [smite(1)], null],
+    ['a reckless foe', 'I attack it as he recklessly charges me.', [RECKLESS], null],
   ])('%s attacks as before', async (_case, message, menu, weapon) => {
     const { committed } = await commit(message, menu, attack(weapon));
     expect(committed.reckless).toBeUndefined();

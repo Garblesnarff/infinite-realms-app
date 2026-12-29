@@ -11,22 +11,61 @@ export interface TypedAttackRider {
 }
 
 const SLOT_WORDS = ['first', 'second', 'third', 'fourth', 'fifth'];
-const NOT_ASKED = /\b(?:not|never|without)\b|n't\b|\?/;
+const NUMBER_WORDS = ['one', 'two', 'three', 'four', 'five'];
+
+/**
+ * The player says "smite" about later, about somebody else, or in speech. A Smite costs a slot and a
+ * Reckless Attack helps his foes, so with one of these words the attack stays a plain one.
+ */
+const NOT_THIS_ATTACK =
+  /\b(?:not|never|without|no|but|if|when|unless|until|before|after|later|instead|would|could|should|might|may|almost|save|saving|keep|hold|wait|tell|ask|order|beg|urge|shout|say|yell|cry|scream|whisper|pray|hope|wish|let|think|threaten|pretend)\b|n't\b|["“”?]/;
+const LEAD = /^(?:then |and )?(?:i(?:'ll| will|'m going to| am going to| want to| try to)? )?/;
+const STRIKE =
+  '(?:attack|strike|hit|stab|slash|slice|swing|cut|chop|hack|cleave|smash|bash|lunge|charge|thrust|fight)';
+const SPEND =
+  '(?:(?:use|spend|burn|expend) (?:my |a |an |one )?[a-z0-9 -]{0,30}(?:slot|smite) (?:to |on |and ))?';
+const SMITE = [
+  new RegExp(`^${SPEND}(?:divine )?smite\\b`),
+  new RegExp(
+    `^${STRIKE}\\b.* (?:with|using) (?:a |my )?(?:[a-z0-9]+[ -]level |level [a-z0-9]+ )?(?:divine )?smite\\b`,
+  ),
+  /^(?:use|add) (?:a |my )?(?:divine )?smite\b/,
+  /^(?:divine )?smiting\b/,
+];
+const RECKLESS = [
+  new RegExp(`^recklessly ${STRIKE}\\b`),
+  new RegExp(
+    `^${STRIKE}\\b(?!.*\\b(?:as|while|who|which|that)\\b.*reckless).* recklessly(?: with\\b.*)?$`,
+  ),
+  new RegExp(`^${STRIKE} recklessly\\b`),
+  /^(?:use|make) (?:a |my )?reckless attack\b/,
+  new RegExp(`^${STRIKE}\\b.* (?:with|using) (?:a )?reckless attack\\b`),
+];
+
+/** "a second level slot", "a 2nd-level slot", "a level 2 slot", "a level two slot". */
+function namedSlotLevel(text: string): number | undefined {
+  const before =
+    /\b(first|second|third|fourth|fifth|\d(?=(?:st|nd|rd|th)))(?:st|nd|rd|th)?[ -]level\b/;
+  const after = /\blevel[ -](\d|one|two|three|four|five)\b/;
+  const word = (before.exec(text) ?? after.exec(text))?.[1];
+  if (!word) return undefined;
+  return SLOT_WORDS.indexOf(word) + 1 || NUMBER_WORDS.indexOf(word) + 1 || Number(word);
+}
 
 export function readTypedAttackRider(message: string | undefined): TypedAttackRider | null {
-  const text = (message ?? '').toLowerCase().replace(/’/g, "'");
-  if (NOT_ASKED.test(text)) return null;
-  if (/\bsmit(?:e|ing)\b/.test(text)) {
-    const named = /\b(first|second|third|fourth|fifth|\d(?:st|nd|rd|th))[ -]level\b/.exec(
-      text,
-    )?.[1];
-    if (!named) return { kind: 'divine_smite' };
-    return {
-      kind: 'divine_smite',
-      slotLevel: SLOT_WORDS.indexOf(named) + 1 || Number.parseInt(named, 10),
-    };
+  const text = (message ?? '').toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
+  if (NOT_THIS_ATTACK.test(text)) return null;
+  const clauses = text
+    .replace(/\brecklessly, i /, 'recklessly ')
+    .split(/[.!;,]+ ?| and | then /)
+    .map((clause) => clause.trim().replace(LEAD, '').trim());
+  const says = (patterns: RegExp[]): boolean =>
+    clauses.some((clause) => patterns.some((pattern) => pattern.test(clause)));
+  if (says(SMITE)) {
+    const slotLevel = namedSlotLevel(text);
+    return { kind: 'divine_smite', ...(slotLevel ? { slotLevel } : {}) };
   }
-  return /\breckless(?:ly)?\b/.test(text) ? { kind: 'reckless_attack' } : null;
+  return says(RECKLESS) ? { kind: 'reckless_attack' } : null;
 }
 
 interface MenuAttack {

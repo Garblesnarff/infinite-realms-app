@@ -22,17 +22,23 @@ export interface TypedFeature {
 /** No declaration of one feature is longer. */
 const MAX_LENGTH = 160;
 
+/** "I rage, if he moves", "I want to rage, but I hold it back", "I rage. No, wait": nothing is declared. */
+const TAKEN_BACK =
+  /\b(?:not|never|no|but|if|when|unless|until|before|later|instead|would|could|should|might|almost|hold|wait)\b|n't\b|["“”?]/;
+
 const LEAD = /^i(?:'ll| will|'m going to| am going to| want to| try to)? /;
 const RAGE =
   /^(?:rage|start raging|start to rage|use (?:my )?rage|(?:enter|fly into|go into) (?:a |my )?rage)$/;
 const NAMED = /^(?:use (?:my )?)?(action surge|divine sense)$/;
-const CUNNING = [
-  /^use (?:my )?(?:cunning|bonus) action to (dash|disengage|hide)$/,
-  /^(dash|disengage|hide) (?:as a|with my|using my) (?:bonus|cunning) action$/,
-];
 /** Movement words after Dash or Disengage: the turn stays open, and the player moves. */
-const PLACE = "(?:back|away|forward|ahead|onward|off|(?:to|towards?|behind|past) [a-z0-9' -]+)";
-const MOVE_ACTION = new RegExp(`^(dash|disengage)(?: ${PLACE})?$`);
+const PLACE =
+  "(?:back|away|forward|ahead|onward|off|(?:to|towards?|behind|past) [a-z0-9' -]{1,60})";
+const MOVE_ACTION = new RegExp(
+  `^(?:(?:take|use) (?:the |my )?)?(dash|disengage)(?: action)?(?: ${PLACE})?$`,
+);
+const BONUS_FIRST = /^use (?:my )?(?:cunning|bonus) action to /;
+const BONUS_LAST = / (?:as a|with a|with my|using my) (?:bonus|cunning) action$/;
+const BONUS_MODE = new RegExp(`^(dash|disengage|hide)(?: ${PLACE})?$`);
 const THEN_MOVES = new RegExp(`^(?:step|move|walk|run|back|go) ${PLACE}$`);
 
 const SLOT =
@@ -47,14 +53,15 @@ const CONVERT = new RegExp(
 const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth'];
 const levelOf = (word: string): number => ORDINALS.indexOf(word) + 1 || Number.parseInt(word, 10);
 
-function readIntent(clause: string): TypedFeatureIntent | null {
+function readIntent(said: string): TypedFeatureIntent | null {
+  const clause = said.replace(BONUS_FIRST, '').replace(BONUS_LAST, '');
   if (RAGE.test(clause)) return { type: 'rage' };
+  if (clause !== said) {
+    const mode = BONUS_MODE.exec(clause)?.[1];
+    return mode ? { type: 'cunning_action', mode: mode as 'dash' | 'disengage' | 'hide' } : null;
+  }
   const named = NAMED.exec(clause)?.[1];
   if (named) return { type: named === 'action surge' ? 'action_surge' : 'divine_sense' };
-  for (const pattern of CUNNING) {
-    const mode = pattern.exec(clause)?.[1];
-    if (mode) return { type: 'cunning_action', mode: mode as 'dash' | 'disengage' | 'hide' };
-  }
   const moveAction = MOVE_ACTION.exec(clause)?.[1];
   if (moveAction) return { type: moveAction as 'dash' | 'disengage' };
   for (const pattern of CREATE) {
@@ -69,7 +76,7 @@ function readIntent(clause: string): TypedFeatureIntent | null {
 
 export function readTypedFeature(playerInput: string): TypedFeature | null {
   const text = playerInput.toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
-  if (!text || text.length > MAX_LENGTH || /["“”?]/.test(text)) return null;
+  if (!text || text.length > MAX_LENGTH || TAKEN_BACK.test(text)) return null;
   const [first] = text.split(/[.!;,]| and | then /);
   const intent = readIntent(first.replace(LEAD, '').trim());
   if (!intent) return null;
