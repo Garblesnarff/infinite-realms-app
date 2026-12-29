@@ -466,6 +466,50 @@ describe('useCombatLegalActions spell cast (#1185)', () => {
     expect(combatHolder.current.refreshCombatState).toHaveBeenCalled();
   });
 
+  it('asks for Smite on the new bar when the page took the first one away for the die (#2261)', async () => {
+    movementHolder.remaining.mockResolvedValue(0);
+    const attack = {
+      type: 'attack',
+      label: 'Attack with Quarterstaff',
+      weaponId: 'quarterstaff',
+      targetIds: ['monster-1'],
+    };
+    const smiteChoice = { id: 'confirmed-hit', slotLevels: [1, 2], targetId: 'monster-1' };
+    routeFetch([attack], smiteChoice);
+    const before = combatHolder.current;
+    const encounter = before.state.activeEncounter;
+    const refreshCombatState = vi.fn(async () => {
+      // What the read of the fight gives after the server kept the question.
+      combatHolder.current = {
+        ...before,
+        state: { ...before.state, activeEncounter: { ...encounter, smiteChoice } as never },
+      };
+    });
+    combatHolder.current = { ...before, refreshCombatState };
+    const bar = () =>
+      renderHook(() =>
+        useCombatLegalActions({ enabled: true, onSendMessage: vi.fn(), onSendText: vi.fn() }),
+      );
+    try {
+      const first = bar();
+      await waitFor(() => expect(first.result.current.actions).toEqual([attack]));
+      // GameMainContent shows no bar while a die is open.
+      vi.mocked(requestPlayerAttackRoll).mockImplementationOnce(async () => {
+        first.unmount();
+        return { d20: 17 };
+      });
+      await act(async () => {
+        await first.result.current.runAction(attack as never);
+      });
+
+      const second = bar();
+      expect(second.result.current.smiteChoice).toEqual(smiteChoice);
+      await waitFor(() => expect(second.result.current.actions).toEqual([attack]));
+    } finally {
+      combatHolder.current = before;
+    }
+  });
+
   it('offers the plain attack and asks for Smite only after the hit (#1362)', async () => {
     movementHolder.remaining.mockResolvedValue(0);
     const attack = {

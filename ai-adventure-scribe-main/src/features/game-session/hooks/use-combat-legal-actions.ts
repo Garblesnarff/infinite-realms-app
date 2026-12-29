@@ -934,6 +934,9 @@ export function useCombatLegalActions(input: {
           const choice = (execution.result as { smiteChoice?: typeof smiteChoice })?.smiteChoice;
           if (choice) {
             setLocalSmite({ encounterId: encounter.id, choice });
+            // #2261: the page takes this bar away while the die is open, so the state set here can
+            // be on a bar that is gone. The new bar reads the question from the fight.
+            await refreshCombatState();
             return;
           }
           publishEngineRollOutcome(die.rollId, execution.result);
