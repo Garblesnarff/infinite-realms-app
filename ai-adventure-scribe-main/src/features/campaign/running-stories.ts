@@ -8,6 +8,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import {
   CAMPAIGNS_LIST_STALE_TIME_MS,
   campaignsListQueryKey,
+  type CampaignListRow,
 } from '@/features/campaign/hooks/use-campaigns-list';
 import { sessionStartGameTarget } from '@/features/session-start/session-start-decision';
 import { lastSessionActivity, runningSession } from '@/hooks/game-session/session-utils';
@@ -26,7 +27,7 @@ export interface StoryReader {
   userId: string | undefined;
 }
 
-/** The length of each campaign of the player. Empty when the list cannot be read. */
+/** The length of each campaign of the player. When the list cannot be read, the older one, or none. */
 async function campaignLengths(
   { client, userId }: StoryReader,
   staleTime = CAMPAIGNS_LIST_STALE_TIME_MS,
@@ -37,7 +38,7 @@ async function campaignLengths(
       queryFn: () => userDataApi.listCampaigns(),
       staleTime,
     })
-    .catch(() => []);
+    .catch(() => client.getQueryData<CampaignListRow[]>(campaignsListQueryKey(userId)) ?? []);
   return new Map(campaigns.map((row) => [row.id, row.campaign_length]));
 }
 

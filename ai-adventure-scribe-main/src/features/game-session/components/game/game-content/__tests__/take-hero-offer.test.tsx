@@ -93,13 +93,6 @@ describe('Take into a new adventure (#1239)', () => {
     expect(where()).toBe('/');
     cleanup();
 
-    // Half the bar is no place for a long name (#2393).
-    renderComplete({ name: 'Bartholomew the Unbroken' });
-    expect(screen.getByTestId('completion-screen-see-offer')).toHaveTextContent(
-      'Take your hero into a new adventure',
-    );
-    cleanup();
-
     // A plan that is not known is never shown as Free, and a hero who is not his has no offer.
     auth.userPlan = null;
     renderComplete({});

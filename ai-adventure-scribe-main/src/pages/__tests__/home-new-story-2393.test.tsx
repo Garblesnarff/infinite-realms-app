@@ -70,3 +70,20 @@ it('asks once, and shows no card without a name, when the campaign is gone', asy
   expect(campaigns).toHaveBeenCalledTimes(1);
   expect(screen.queryByText('Continue your story')).toBeNull();
 });
+
+it('keeps the older list when the second read fails', async () => {
+  campaigns.mockRejectedValue(new Error('503'));
+  const ended = {
+    ...(story('old', 'my-long', 5) as object),
+    status: 'completed',
+    summary: 'The gate is shut.',
+  } as never;
+  const dead = story('new', 'my-heir', 0);
+  sessions.mockImplementation(async (query) => (query?.status === 'active' ? [dead] : [ended]));
+  vi.mocked(userDataApi.fetchSessionFallenState).mockImplementation(async (id) =>
+    id === 'new' ? ({} as never) : null,
+  );
+  home([{ id: 'my-long', name: 'The Eternal Feast', campaign_length: 'full' }]);
+  // In a long campaign an ending is not the last one, so this story goes on.
+  expect(await screen.findByRole('heading', { name: 'The Eternal Feast' })).toBeVisible();
+});

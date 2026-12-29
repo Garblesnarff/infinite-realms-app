@@ -477,7 +477,7 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
                 className={
                   heroToTake
                     ? 'mt-3.5'
-                    : `${MAIN_WAY}${showsOffer ? ' max-md:flex max-md:gap-2.5' : ''}`
+                    : `${MAIN_WAY}${showsOffer ? ' max-md:grid max-md:grid-cols-2 max-md:gap-2.5' : ''}`
                 }
               >
                 <button
@@ -486,7 +486,7 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
                   className={
                     heroToTake
                       ? SIDE_BUTTON
-                      : `${MAIN_BUTTON}${showsOffer ? ' max-md:min-w-0 max-md:flex-1 max-md:px-2 max-md:text-base max-md:leading-tight' : ''}`
+                      : `${MAIN_BUTTON}${showsOffer ? ' max-md:px-2 max-md:text-base max-md:leading-tight' : ''}`
                   }
                   onClick={() => {
                     if (props.chooseHeroHref) navigate(props.chooseHeroHref);
@@ -500,14 +500,13 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
                   <button
                     type="button"
                     data-testid="completion-screen-see-offer"
-                    className={`${SIDE_BUTTON} min-w-0 flex-1 break-words px-2 leading-tight md:hidden max-md:!bg-[#0c1220]`}
+                    className={`${SIDE_BUTTON} break-words px-2 leading-tight md:hidden max-md:!bg-[#0c1220]`}
                     onClick={() => {
                       offerRef.current?.scrollIntoView({ block: 'start' });
                       offerRef.current?.focus({ preventScroll: true });
                     }}
                   >
-                    {/* Half the bar is wide: a long name made it as high as before. */}
-                    Take {name.length > 12 ? 'your hero' : name} into a new adventure
+                    Take {name} into a new adventure
                   </button>
                 )}
               </div>
