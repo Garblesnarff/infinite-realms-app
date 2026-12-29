@@ -1,5 +1,4 @@
 /* eslint-disable max-lines -- one client seam owns authoritative intents and their DM adapter. */
-import type { TypedAttackRider } from '@/services/combat/typed-attack-rider';
 import {
   combatBoundaryFromResult,
   isEngineRowReplay,
@@ -20,6 +19,7 @@ export {
 } from './combat-action-boundary';
 
 import type { CombatActionOrigin } from './combat-action-origin';
+import type { TypedAttackRider } from '@/services/combat/typed-attack-rider';
 import type { DamageType } from '@/types/combat';
 
 import { logServerRequestId } from '@/infrastructure/api/request-id-log';
