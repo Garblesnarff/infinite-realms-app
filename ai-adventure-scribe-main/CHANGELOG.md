@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file. See [Conventional Commits](https://www.conventionalcommits.org/) for commit guidelines.
 
+## [0.72.1](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.72.0...v0.72.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **combat:** Brandt is not his Runner, a typed attack walks up, small hero rows ([#2396](https://github.com/Garblesnarff/infinite-realms-app/issues/2396) [#1025](https://github.com/Garblesnarff/infinite-realms-app/issues/1025)) ([b0b0380](https://github.com/Garblesnarff/infinite-realms-app/commit/b0b0380a437090ea316f215e90417a5d609f6851))
+* **combat:** the Divine Smite question shows after a hit from the Attack button ([#2261](https://github.com/Garblesnarff/infinite-realms-app/issues/2261)) ([92b5f0d](https://github.com/Garblesnarff/infinite-realms-app/commit/92b5f0d60107eeed05061ccdf6e1283b3ebb271d))
+* **combat:** typed Rage, Cunning Action, Dash, Reckless Attack and smite do what their buttons do ([#2261](https://github.com/Garblesnarff/infinite-realms-app/issues/2261)) ([0035f9a](https://github.com/Garblesnarff/infinite-realms-app/commit/0035f9a6cd1930f97eaf0046e8c3e0c2d283ec6d))
+* **heroes:** a new caster takes the subclass the game has whole ([#2413](https://github.com/Garblesnarff/infinite-realms-app/issues/2413)) ([5ec2e50](https://github.com/Garblesnarff/infinite-realms-app/commit/5ec2e50174d875d27cdd2ec4e10e9265485d23cd))
+* **legend:** the price page waits for the plan, a low end bar, a new story on Home ([#2393](https://github.com/Garblesnarff/infinite-realms-app/issues/2393)) ([7ec46c4](https://github.com/Garblesnarff/infinite-realms-app/commit/7ec46c493d7d23dcad3128abde50917d9d2484d7))
+* **phone:** Back on the end page, and the right numbers after a payment ([#2402](https://github.com/Garblesnarff/infinite-realms-app/issues/2402)) ([ccc3be2](https://github.com/Garblesnarff/infinite-realms-app/commit/ccc3be263b138e7f86811506b6831c65a15a508e))
+* **sheet:** the server's counts, the features that work, and where a fight has no rule ([#2261](https://github.com/Garblesnarff/infinite-realms-app/issues/2261)) ([922dd85](https://github.com/Garblesnarff/infinite-realms-app/commit/922dd85b321f5786c4f2b9a506fe9b4706084a9a))
+* **story:** the words of a fight offer survive a reload, and three foes show on a phone ([#2402](https://github.com/Garblesnarff/infinite-realms-app/issues/2402)) ([885e4e8](https://github.com/Garblesnarff/infinite-realms-app/commit/885e4e8ef8cb07ae1383a0de82aa274fcde0face))
+* **voice:** one player for every spoken line, and settings that scroll ([#1941](https://github.com/Garblesnarff/infinite-realms-app/issues/1941)) ([8440303](https://github.com/Garblesnarff/infinite-realms-app/commit/8440303e0d03247ef46c899fab58a978e85e5f4f))
+
+
+### Tests
+
+* **combat:** a random hero name with 25 in it does not fail the damage test ([#2383](https://github.com/Garblesnarff/infinite-realms-app/issues/2383)) ([dbe840b](https://github.com/Garblesnarff/infinite-realms-app/commit/dbe840b886272b2748924e1365ed47a952f439a7))
+
 ## [0.72.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.71.0...v0.72.0) (2026-12-27)
 
 
