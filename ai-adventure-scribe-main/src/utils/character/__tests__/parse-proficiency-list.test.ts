@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
 
+import { bard } from '@/data/classes/bard';
 import {
   parseProficiencyList,
   parseOptionalProficiencyList,
   parseSavingThrowProficiencies,
+  uniqueToolProficiencies,
 } from '@/utils/character/parse-proficiency-list';
 
 describe('parseProficiencyList', () => {
@@ -59,10 +61,7 @@ describe('parseSavingThrowProficiencies', () => {
   });
 
   it('normalises case', () => {
-    expect(parseSavingThrowProficiencies('Strength, DEXTERITY')).toEqual([
-      'strength',
-      'dexterity',
-    ]);
+    expect(parseSavingThrowProficiencies('Strength, DEXTERITY')).toEqual(['strength', 'dexterity']);
   });
 
   it('drops values that are not ability names', () => {
@@ -72,5 +71,13 @@ describe('parseSavingThrowProficiencies', () => {
   it('returns undefined when nothing survives, so the class fallback applies', () => {
     expect(parseSavingThrowProficiencies(null)).toBeUndefined();
     expect(parseSavingThrowProficiencies('Athletics')).toBeUndefined();
+  });
+});
+
+describe('a bard who was made before #2327', () => {
+  it('holds the same tool line as the class, so the sheet shows it once', () => {
+    const saved = parseProficiencyList('Three musical instruments of your choice,Disguise kit');
+    expect(saved).toEqual(['Three musical instruments', 'Disguise kit']);
+    expect(uniqueToolProficiencies(bard.toolProficiencies, saved)).toEqual(saved);
   });
 });

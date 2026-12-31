@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 
-import { getAccessToken } from '@/services/auth/TokenService';
+import { getAccessToken, TokenRefreshTransientError } from '@/services/auth/TokenService';
 import {
   createMalformedPeerFrameReportState,
   reportMalformedPeerFrame,
@@ -56,7 +56,11 @@ export function useSessionStorySocket(sessionId: string | null, onRemoteMessage:
         const ticket = await mintWsTicket({ sessionId });
         if (cancelled) return;
         socket = new WebSocket(buildSessionStoryWsUrl(ticket, sessionId));
-      } catch {
+      } catch (error) {
+        // #2313: the sign-in service is down and the player is still signed in. Keep trying at the
+        // slowest pace instead of giving up until a reload.
+        if (error instanceof TokenRefreshTransientError)
+          failures = Math.min(failures, RECONNECT_MAX_FAILURES - 1);
         // Ticket mint failed; retry with backoff.
         scheduleRetry(undefined);
         return;

@@ -68,7 +68,7 @@ export const backgrounds: CharacterBackground[] = [
     skillProficiencies: ['Deception', 'Sleight of Hand'],
     toolProficiencies: ['Disguise kit', 'Forgery kit'],
     languages: 0,
-    equipment: ['Fine clothes', 'Disguise kit', 'Tools of the con of your choice', '15 gp'],
+    equipment: ['Fine clothes', 'Disguise kit', 'Tools of the con', '15 gp'],
     feature: {
       name: 'False Identity',
       description:
@@ -207,13 +207,7 @@ export const backgrounds: CharacterBackground[] = [
     skillProficiencies: ['Acrobatics', 'Performance'],
     toolProficiencies: ['Disguise kit', 'One type of musical instrument'],
     languages: 0,
-    equipment: [
-      'Musical instrument of your choice',
-      'Costume',
-      'Disguise kit',
-      "Traveler's clothes",
-      '15 gp',
-    ],
+    equipment: ['Musical instrument', 'Costume', 'Disguise kit', "Traveler's clothes", '15 gp'],
     feature: {
       name: 'By Popular Demand',
       description:

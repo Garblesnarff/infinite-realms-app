@@ -1390,6 +1390,23 @@
     .engine-card-head {
     padding-right: 8rem;
   }
+  /* #2402: on a phone the card is about 220 px wide inside, so 8rem left one word on each line. The
+     seal is narrower there, and the hidden badge under it takes no row of its own. */
+  @media (max-width: 699px) {
+    body.ir-table-look
+      .relative:has(> [aria-hidden='true'] [data-testid='engine-roll-seal'])
+      .engine-card-head {
+      padding-right: 5rem;
+    }
+    body.ir-table-look
+      .relative:has(> [aria-hidden='true'] [data-testid='engine-roll-seal'])
+      [data-testid='engine-card-badge'] {
+      display: none;
+    }
+    body.ir-table-look .relative > [aria-hidden='true'] > [data-testid='engine-roll-seal'] {
+      max-width: 5rem;
+    }
+  }
   .timeline-rail .timeline-track {
     position: sticky;
     top: 12px;

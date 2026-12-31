@@ -234,22 +234,35 @@ describe('useGameData', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    expect(result.current.error).toBe('Character not found or failed to load.');
+    expect(result.current.error).toBe(
+      'We could not load this adventure and your hero. Please try again.',
+    );
   });
 
   it('should handle campaign load failure', async () => {
     (characterLoaderService.loadCharacterWithSpells as any).mockResolvedValue({ id: 'char-1' });
-    // userDataApi.getCampaign() rethrows the server error verbatim (see request() in
-    // src/services/user-data-api.ts) rather than returning a {data,error} shape, and
-    // useGameData no longer wraps it with a "Failed to load campaign: ..." prefix - it
-    // just surfaces err.message directly (useGameData.ts line 98).
+    // #2320: the server's words are for the log, not for the player.
     (userDataApi.getCampaign as any).mockRejectedValue(new Error('DB Error'));
 
     const { result } = renderHook(() => useGameData('char-1', 'camp-1'));
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    expect(result.current.error).toBe('DB Error');
+    expect(result.current.error).toBe(
+      'We could not load this adventure and your hero. Please try again.',
+    );
+  });
+
+  it('#2320: says that the adventure is not there when it was deleted', async () => {
+    (characterLoaderService.loadCharacterWithSpells as any).mockResolvedValue({ id: 'char-1' });
+    (userDataApi.getCampaign as any).mockRejectedValue(
+      Object.assign(new Error('Campaign not found (404)'), { status: 404 }),
+    );
+
+    const { result } = renderHook(() => useGameData('char-1', 'camp-1'));
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.missingTarget).toBe('no-adventure');
   });
 
   it('should handle campaign not found (no error, no data)', async () => {
@@ -260,7 +273,9 @@ describe('useGameData', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    expect(result.current.error).toBe('Campaign not found.');
+    expect(result.current.error).toBe(
+      'We could not load this adventure and your hero. Please try again.',
+    );
   });
 
   it('should identify user as not DM if they are not the owner', async () => {
@@ -303,6 +318,8 @@ describe('useGameData', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    expect(result.current.error).toBe('Unknown Error');
+    expect(result.current.error).toBe(
+      'We could not load this adventure and your hero. Please try again.',
+    );
   });
 });

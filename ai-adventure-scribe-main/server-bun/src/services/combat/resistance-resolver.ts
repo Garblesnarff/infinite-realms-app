@@ -12,6 +12,8 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+import { racialTraitsOf } from '../../../../shared/racial-traits';
+
 import type { CreatureStats } from '../../../../db/schema/index';
 import type { DamageType } from '../../types/combat.js';
 
@@ -53,6 +55,36 @@ export function aggregateResistances(
   ) as DamageType[];
 
   return { resistances, vulnerabilities, immunities };
+}
+
+/**
+ * #2327: a participant with what the hero's race resists. It is read from the character each time, so
+ * a hero who is in a fight already has it too. A creature comes back unchanged.
+ */
+export function withRacialDefenses<T>(
+  participant: T,
+  hero: { race: string | null; subrace: string | null } | null | undefined,
+  stats?: Pick<CreatureStats, 'resistances' | 'immunities'> | null,
+): T {
+  const { resistances, immunities } = racialTraitsOf(hero?.race, hero?.subrace);
+  if (!resistances.length && !immunities.length) return participant;
+  const row = participant as { damageResistances?: string[]; damageImmunities?: string[] };
+  // A filled list on the participant hides the one of the stats, so both go in.
+  const merged = (
+    stored: string[] | null | undefined,
+    base: unknown,
+    racial: typeof resistances,
+  ): string[] => [
+    ...new Set([
+      ...(stored?.length ? stored : ((base as string[] | null | undefined) ?? [])),
+      ...racial.map((defense) => defense.damageType),
+    ]),
+  ];
+  return {
+    ...participant,
+    damageResistances: merged(row.damageResistances, stats?.resistances, resistances),
+    damageImmunities: merged(row.damageImmunities, stats?.immunities, immunities),
+  };
 }
 
 /** The three damage types Rage resists (2014 SRD 5.1). */

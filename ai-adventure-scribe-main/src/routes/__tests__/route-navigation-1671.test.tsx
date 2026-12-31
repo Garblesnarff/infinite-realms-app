@@ -27,6 +27,7 @@ const authState = vi.hoisted(() => ({
 
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => authState.value,
+  useOptionalAuth: () => authState.value,
 }));
 
 // Breadcrumbs need CampaignProvider; they are not part of the routing path under test.

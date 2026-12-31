@@ -7,6 +7,9 @@ import { resolveCampaignArtwork } from '@/components/campaigns/campaign-artwork'
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Z_INDEX } from '@/constants/z-index';
+import { SmallPicture, useSmallBackground } from '@/features/campaigns/table/SmallPicture';
+import { cn } from '@/lib/utils';
+import { isFallenCharacter } from '@/utils/character/vital-state';
 
 interface PlayableCharacterCardProps {
   character: Character;
@@ -14,6 +17,8 @@ interface PlayableCharacterCardProps {
   getModifier: (score?: number) => string;
   /** Label on the card's button; the account-roster fallback uses "Use here". */
   actionLabel?: string;
+  /** Shown, but the hero cannot come here on this plan (#2314). */
+  locked?: boolean;
 }
 
 /**
@@ -25,6 +30,7 @@ export const PlayableCharacterCard: React.FC<PlayableCharacterCardProps> = ({
   onSelect,
   getModifier,
   actionLabel = 'Start Adventure',
+  locked = false,
 }) => {
   // normalizeCharacter wraps stats in an array; older payloads still send an object.
   const cs = character.character_stats as
@@ -32,23 +38,41 @@ export const PlayableCharacterCard: React.FC<PlayableCharacterCardProps> = ({
     | NonNullable<Character['character_stats']>[]
     | undefined;
   const stats = Array.isArray(cs) ? cs[0] : cs;
-  const backgroundImage = resolveCampaignArtwork(character.background_image);
-  const cardTitle = `Select character: ${character.name}, Level ${character.level} ${character.race} ${character.class}`;
+  const backgroundImage = useSmallBackground(
+    resolveCampaignArtwork(character.background_image),
+    [1080, 1080],
+    'contain',
+  );
+  const summary = `${character.name}, Level ${character.level} ${character.race} ${character.class}`;
+  const fallen = isFallenCharacter(character);
+  const reason = fallen ? 'Fallen' : locked ? 'Needs Legend' : null;
+  const off = reason !== null;
+  const cardTitle = fallen
+    ? `${summary}, fallen`
+    : locked
+      ? `${summary}, needs Legend`
+      : `Select character: ${summary}`;
 
   return (
     <Card
       role="button"
-      tabIndex={0}
-      onClick={() => onSelect(character)}
+      tabIndex={off ? -1 : 0}
+      aria-disabled={off || undefined}
+      onClick={() => !off && onSelect(character)}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
+        if (!off && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault();
           onSelect(character);
         }
       }}
       aria-label={cardTitle}
       title={cardTitle}
-      className="group cursor-pointer hover:shadow-2xl hover:shadow-infinite-purple/40 transition-all duration-500 overflow-hidden border-2 border-border/60 hover:border-infinite-gold/90 hover:scale-[1.02] relative focus-visible:ring-2 focus-visible:ring-infinite-purple focus-visible:outline-none"
+      className={cn(
+        'group transition-all duration-500 overflow-hidden border-2 border-border/60 relative focus-visible:ring-2 focus-visible:ring-infinite-purple focus-visible:outline-none',
+        off
+          ? 'cursor-not-allowed opacity-60'
+          : 'cursor-pointer hover:shadow-2xl hover:shadow-infinite-purple/40 hover:border-infinite-gold/90 hover:scale-[1.02]',
+      )}
     >
       {/* Glow effect on hover */}
       <div
@@ -71,8 +95,9 @@ export const PlayableCharacterCard: React.FC<PlayableCharacterCardProps> = ({
         <div className="absolute inset-0 bg-gradient-to-b from-transparent via-background/80 to-background" />
         {character.avatar_url && (
           <div className="absolute -bottom-8 left-4" style={{ zIndex: Z_INDEX.DROPDOWN }}>
-            <img
-              src={character.avatar_url}
+            <SmallPicture
+              source={character.avatar_url}
+              pixels={[192, 192]}
               alt=""
               className="w-16 h-16 rounded-full object-cover border-4 border-infinite-gold/80 shadow-lg shadow-infinite-gold/50 transition-all duration-300 group-hover:scale-110 group-hover:border-infinite-purple group-hover:shadow-infinite-purple/70"
             />
@@ -185,9 +210,10 @@ export const PlayableCharacterCard: React.FC<PlayableCharacterCardProps> = ({
             className="w-full bg-infinite-gold text-infinite-dark hover:bg-infinite-purple"
             tabIndex={-1}
             aria-hidden="true"
+            disabled={off}
           >
             <Play className="h-4 w-4 mr-2" />
-            {actionLabel}
+            {reason ?? actionLabel}
           </Button>
         </div>
       </CardContent>

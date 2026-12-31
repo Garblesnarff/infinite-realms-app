@@ -9,6 +9,7 @@ import { showTargetNumbersByDefault } from '../../../../shared/show-target-numbe
 import type { StarterCampaign } from '@/hooks/use-starter-campaigns';
 
 import { exploreCardLevel, exploreCardPremise } from '@/features/explore/explore-card-copy';
+import { adventureWithHeroHref } from '@/features/own-hero/own-hero-links';
 
 /** Boxed-set tilt from the Campaigns board: left, straight, right. */
 const TILTS = [-2.5, 0, 2.5];
@@ -38,7 +39,9 @@ export const BoxedCampaign: React.FC<{
   isFirst?: boolean;
   /** Position in the shelf; sets the tilt (-2.5°, 0°, +2.5°). Falls back to a stable slug hash. */
   index?: number;
-}> = ({ campaign, isFirst = false, index }) => {
+  /** The hero that the player brings; the adventure page opens with him chosen (#2326). */
+  heroId?: string | null;
+}> = ({ campaign, isFirst = false, index, heroId }) => {
   const cover = tableImageUrl(campaign.coverImageUrl, 640, 800);
   const shown = showTargetNumbersByDefault(campaign.difficulty);
   const difficulty = campaign.difficulty?.trim().toLowerCase() ?? '';
@@ -60,7 +63,7 @@ export const BoxedCampaign: React.FC<{
   return (
     <article className="flex min-w-0 flex-col">
       <Link
-        to={`/explore/${campaign.slug}`}
+        to={heroId ? adventureWithHeroHref(campaign.slug, heroId) : `/explore/${campaign.slug}`}
         aria-label={`Explore ${campaign.title} campaign`}
         style={{ '--tilt': `${tilt}deg` } as React.CSSProperties}
         className="flex h-full min-w-0 flex-col rounded-md [transform:rotate(var(--tilt))] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#f6e3b8] motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out motion-safe:hover:[transform:translateY(-8px)_rotate(0deg)]"

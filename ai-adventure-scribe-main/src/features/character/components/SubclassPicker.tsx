@@ -10,8 +10,8 @@ import type { LevelChoices } from '../../../../shared/level-up-choices';
 
 /** #2232: the subclass. The 2014 SRD has one for each class, so the player reads it and takes it. */
 export const SubclassPicker: React.FC<
-  LevelPickerProps & { subclass: NonNullable<LevelChoices['subclass']> }
-> = ({ level, subclass, ...form }) => (
+  LevelPickerProps & { subclass: NonNullable<LevelChoices['subclass']>; held?: string }
+> = ({ level, subclass, held, ...form }) => (
   <LevelChoiceForm
     {...form}
     choice={{ kind: 'subclass', level, subclassName: subclass.name }}
@@ -19,8 +19,9 @@ export const SubclassPicker: React.FC<
     resultLine={() => `Your subclass is now ${subclass.name}.`}
   >
     <p className="text-sm text-foreground/90">
-      Your class gets a subclass at level {level}. It gives your hero new features now and at later
-      levels. The game has one subclass for your class, so read it and take it.
+      {held
+        ? `Your hero has ${held}, which gives nothing in this game. You can take ${subclass.name} in its place. You keep everything else.`
+        : `Your class gets a subclass at level ${level}. It gives your hero new features now and at later levels. The game has one subclass for your class, so read it and take it.`}
     </p>
     <p className="mt-2 text-base font-semibold text-infinite-gold">{subclass.name}</p>
     <ul className="mt-1 space-y-2">

@@ -20,15 +20,33 @@ import {
   gameSessions,
   campaigns,
   characters,
+  characterStats,
 } from '../../../../db/schema/index';
 import { planHasPaidFeatures } from '../../../../shared/plan-features.js';
 import { logger } from '../../lib/logger.js';
 import { resolveUserPlanStrict } from '../../lib/user-plan.js';
 import { chronicleGenerator } from '../../services/chronicle-generator.js';
+import {
+  chosenChronicle,
+  chroniclesOfEnd,
+  sessionChronicleId,
+} from '../../services/session/chronicle-rows.js';
 import { getOwnedCampaignSessionNumbers } from '../../services/session/owned-campaign-session-numbers.js';
+import { storyEnd, type StoryEndFacts } from '../../services/session/story-end.js';
+import { claimAgain, writeFullChronicle } from '../../services/session-chronicle.js';
 import { protectedProcedure, publicProcedure, router } from '../trpc.js';
 
 import type { Context } from '../context.js';
+
+/** What `storyEnd` reads. */
+const END_FACTS = {
+  characterId: gameSessions.characterId,
+  status: gameSessions.status,
+  summary: gameSessions.summary,
+  campaignLength: campaigns.campaignLength,
+  vitalState: characterStats.vitalState,
+  diedAt: characterStats.diedAt,
+};
 
 // ─── Ownership helper ────────────────────────────────────────────────────────
 
@@ -40,28 +58,29 @@ import type { Context } from '../context.js';
 export async function verifySessionOwnership(
   ctx: Context & { user: NonNullable<Context['user']> },
   sessionId: string,
-): Promise<{
-  sessionId: string;
-  campaignId: string | null;
-  characterId: string | null;
-  sessionNumber: number | null;
-  campaignUserId: string | null;
-  characterUserId: string | null;
-  characterOwnerId: string | null;
-}> {
+): Promise<
+  {
+    campaignId: string | null;
+    sessionNumber: number | null;
+    campaignUserId: string | null;
+    characterUserId: string | null;
+    characterOwnerId: string | null;
+  } & StoryEndFacts
+> {
   const rows = await ctx.db
     .select({
       sessionId: gameSessions.id,
       campaignId: gameSessions.campaignId,
-      characterId: gameSessions.characterId,
       sessionNumber: gameSessions.sessionNumber,
       campaignUserId: campaigns.userId,
       characterUserId: characters.userId,
       characterOwnerId: characters.ownerId,
+      ...END_FACTS,
     })
     .from(gameSessions)
     .leftJoin(campaigns, eq(gameSessions.campaignId, campaigns.id))
     .leftJoin(characters, eq(gameSessions.characterId, characters.id))
+    .leftJoin(characterStats, eq(characterStats.characterId, gameSessions.characterId))
     .where(
       and(
         eq(gameSessions.id, sessionId),
@@ -114,6 +133,7 @@ export const chroniclesRouter = router({
           errorMessage: sessionChronicles.errorMessage,
           createdAt: sessionChronicles.createdAt,
           updatedAt: sessionChronicles.updatedAt,
+          endFacts: END_FACTS,
         })
         .from(gameSessions)
         .leftJoin(
@@ -125,6 +145,7 @@ export const chroniclesRouter = router({
         )
         .leftJoin(campaigns, eq(gameSessions.campaignId, campaigns.id))
         .leftJoin(characters, eq(gameSessions.characterId, characters.id))
+        .leftJoin(characterStats, eq(characterStats.characterId, gameSessions.characterId))
         .where(
           and(
             eq(gameSessions.id, input.sessionId),
@@ -134,17 +155,26 @@ export const chroniclesRouter = router({
               eq(characters.ownerId, ctx.user.userId),
             ),
           ),
-        )
-        .limit(1);
+        );
 
       if (rows.length === 0) {
         throw new TRPCError({ code: 'NOT_FOUND' });
       }
 
-      const row = rows[0];
       // If the left join resulted in nulls for chronicle columns, then no chronicle exists for this user/session.
       // We check for the presence of the chronicle ID to determine existence.
-      if (!row.id) return null;
+      const { endFacts } = rows[0];
+      const end = endFacts
+        ? await storyEnd(ctx.db, { sessionId: input.sessionId, ...endFacts })
+        : null;
+      const ownId = sessionChronicleId(input.sessionId, ctx.user.userId, end);
+      const ofEnd = chosenChronicle(chroniclesOfEnd(rows, end, ownId));
+      // A chapter from before the end can still be read; the end screens then offer a new one.
+      const older = end ? chosenChronicle(chroniclesOfEnd(rows, null, ownId)) : null;
+      const row = ofEnd && (ofEnd.status !== 'failed' || !older) ? ofEnd : (older ?? ofEnd);
+      if (!row) return null;
+      const olderThanEnd: 'none' | 'failed' | null =
+        row.id === ofEnd?.id || !end ? null : ofEnd ? 'failed' : 'none';
 
       // #1592: the eyebrow shows the same owner-scoped rank the sessions list shows.
       // The stored session_number is never shown.
@@ -153,8 +183,8 @@ export const chroniclesRouter = router({
         : new Map<string, number>();
       const sessionNumber = numbers.get(input.sessionId) ?? null;
 
-      const { campaignId: _campaignId, ...chronicle } = row;
-      return { ...chronicle, sessionNumber };
+      const { campaignId: _campaignId, endFacts: _endFacts, ...chronicle } = row;
+      return { ...chronicle, sessionNumber, olderThanEnd };
     }),
 
   /**
@@ -167,7 +197,7 @@ export const chroniclesRouter = router({
     .mutation(async ({ input, ctx }) => {
       const { sessionId } = input;
 
-      await verifySessionOwnership(ctx, sessionId);
+      const session = await verifySessionOwnership(ctx, sessionId);
 
       // Check for an existing chronicle for THIS user
       const existing = await ctx.db
@@ -175,6 +205,8 @@ export const chroniclesRouter = router({
           id: sessionChronicles.id,
           status: sessionChronicles.status,
           chapterTitle: sessionChronicles.chapterTitle,
+          createdAt: sessionChronicles.createdAt,
+          updatedAt: sessionChronicles.updatedAt,
         })
         .from(sessionChronicles)
         .where(
@@ -182,10 +214,11 @@ export const chroniclesRouter = router({
             eq(sessionChronicles.sessionId, sessionId),
             eq(sessionChronicles.userId, ctx.user.userId),
           ),
-        )
-        .limit(1);
+        );
 
-      const existingRow = existing[0];
+      const end = await storyEnd(ctx.db, { ...session, sessionId });
+      const ownId = sessionChronicleId(sessionId, ctx.user.userId, end);
+      const existingRow = chosenChronicle(chroniclesOfEnd(existing, end, ownId));
 
       if (existingRow?.status === 'ready') {
         if (existingRow.chapterTitle != null) {
@@ -216,25 +249,25 @@ export const chroniclesRouter = router({
 
       if (existingRow) {
         // Update failed/pending row back to generating with atomic ownership check
-        await ctx.db
-          .update(sessionChronicles)
-          .set({ status: 'generating', errorMessage: null, updatedAt: new Date() })
-          .where(
-            and(
-              eq(sessionChronicles.id, existingRow.id),
-              eq(sessionChronicles.userId, ctx.user.userId),
-            ),
-          );
         chronicleId = existingRow.id;
+        if (!(await claimAgain(ctx.db, chronicleId, ctx.user.userId))) {
+          return { chronicleId, generating: true };
+        }
       } else {
+        // The id is the claim: a second tab, or the ending itself, finds the row (#2373).
         const [inserted] = await ctx.db
           .insert(sessionChronicles)
           .values({
+            id: ownId,
             sessionId,
             userId: ctx.user.userId,
             status: 'generating',
           })
+          .onConflictDoNothing()
           .returning({ id: sessionChronicles.id });
+        if (!inserted) {
+          return { chronicleId: ownId, generating: true };
+        }
         chronicleId = inserted.id;
       }
 
@@ -279,34 +312,12 @@ export const chroniclesRouter = router({
       (async () => {
         try {
           if (planHasPaidFeatures(userPlan)) {
-            const content = await chronicleGenerator.generateProChronicle(
-              capturedSessionId,
-              capturedUserId,
-              userPlan || 'free',
-            );
-            const illustrationUrl = await chronicleGenerator.generateIllustration(
-              content.illustrationPrompt,
-            );
-            const shareToken = chronicleGenerator.generateShareToken();
-
-            await db
-              .update(sessionChronicles)
-              .set({
-                status: 'ready',
-                chronicleText: content.chronicleText,
-                chapterTitle: content.chapterTitle,
-                previouslyOn: content.previouslyOn,
-                illustrationUrl,
-                shareToken,
-                generatedAt: new Date(),
-                updatedAt: new Date(),
-              })
-              .where(
-                and(
-                  eq(sessionChronicles.id, capturedChronicleId),
-                  eq(sessionChronicles.userId, capturedUserId),
-                ),
-              );
+            await writeFullChronicle({
+              chronicleId: capturedChronicleId,
+              sessionId: capturedSessionId,
+              userId: capturedUserId,
+              plan: userPlan,
+            });
           } else {
             // Free tier: plain summary, no illustration, no shareToken
             const content = await chronicleGenerator.generateFreeChronicle(

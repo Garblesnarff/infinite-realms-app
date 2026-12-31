@@ -7,6 +7,7 @@ import type { getRacialSpells, getSpellcastingInfo } from '@/utils/spell-validat
 import SpellCategorySection from '@/components/spells/SpellCategorySection';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { getSpellById } from '@/data/spellOptions';
 
 interface SpellSelectionTabsProps {
   activeTab: string;
@@ -23,7 +24,6 @@ interface SpellSelectionTabsProps {
   // #320 CR-008: options for the racial bonus-cantrip pick, drawn from the
   // bonus source list (e.g. wizard) rather than the class list.
   bonusCantripOptions: Spell[];
-  availableCantrips: Spell[];
   racialSpells: ReturnType<typeof getRacialSpells>;
   hasRacialSpells: boolean;
   toggleCantrip: (cantripId: string) => void;
@@ -43,7 +43,6 @@ const SpellSelectionTabs: React.FC<SpellSelectionTabsProps> = ({
   filteredCantrips,
   filteredSpells,
   bonusCantripOptions,
-  availableCantrips,
   racialSpells,
   hasRacialSpells,
   toggleCantrip,
@@ -56,7 +55,7 @@ const SpellSelectionTabs: React.FC<SpellSelectionTabsProps> = ({
         <TabsTrigger
           value="cantrips"
           className={`
-            flex items-center gap-3 px-6 py-4 text-sm font-semibold rounded-lg transition-all duration-300 ease-in-out
+            flex items-center gap-3 px-6 py-4 max-sm:flex-col max-sm:gap-1 max-sm:whitespace-normal max-sm:px-1 max-sm:py-2 text-sm font-semibold rounded-lg transition-all duration-300 ease-in-out
             data-[state=active]:bg-gradient-to-br data-[state=active]:from-infinite-gold/20 data-[state=active]:to-infinite-gold/10
             data-[state=active]:text-infinite-gold data-[state=active]:shadow-lg data-[state=active]:shadow-infinite-gold/25
             data-[state=active]:border-2 data-[state=active]:border-infinite-gold/30 data-[state=active]:transform data-[state=active]:scale-[1.02]
@@ -71,7 +70,7 @@ const SpellSelectionTabs: React.FC<SpellSelectionTabsProps> = ({
             <Badge
               variant="secondary"
               className={`
-                ml-2 px-2 py-1 text-xs font-bold bg-infinite-gold/20 text-infinite-gold border border-infinite-gold/30
+                ml-2 max-sm:ml-0 px-2 py-1 text-xs font-bold bg-infinite-gold/20 text-infinite-gold border border-infinite-gold/30
                 data-[state=active]:bg-infinite-gold/30 data-[state=active]:text-infinite-gold-dark
               `}
             >
@@ -85,7 +84,7 @@ const SpellSelectionTabs: React.FC<SpellSelectionTabsProps> = ({
         <TabsTrigger
           value="spells"
           className={`
-            flex items-center gap-3 px-6 py-4 text-sm font-semibold rounded-lg transition-all duration-300 ease-in-out
+            flex items-center gap-3 px-6 py-4 max-sm:flex-col max-sm:gap-1 max-sm:whitespace-normal max-sm:px-1 max-sm:py-2 text-sm font-semibold rounded-lg transition-all duration-300 ease-in-out
             data-[state=active]:bg-gradient-to-br data-[state=active]:from-infinite-purple/20 data-[state=active]:to-infinite-purple/10
             data-[state=active]:text-infinite-purple data-[state=active]:shadow-lg data-[state=active]:shadow-infinite-purple/25
             data-[state=active]:border-2 data-[state=active]:border-infinite-purple/30 data-[state=active]:transform data-[state=active]:scale-[1.02]
@@ -100,7 +99,7 @@ const SpellSelectionTabs: React.FC<SpellSelectionTabsProps> = ({
             <Badge
               variant="secondary"
               className={`
-                ml-2 px-2 py-1 text-xs font-bold bg-infinite-purple/20 text-infinite-purple border border-infinite-purple/30
+                ml-2 max-sm:ml-0 px-2 py-1 text-xs font-bold bg-infinite-purple/20 text-infinite-purple border border-infinite-purple/30
                 data-[state=active]:bg-infinite-purple/30 data-[state=active]:text-infinite-purple-dark
               `}
             >
@@ -112,7 +111,7 @@ const SpellSelectionTabs: React.FC<SpellSelectionTabsProps> = ({
         <TabsTrigger
           value="racial"
           className={`
-            flex items-center gap-3 px-6 py-4 text-sm font-semibold rounded-lg transition-all duration-300 ease-in-out
+            flex items-center gap-3 px-6 py-4 max-sm:flex-col max-sm:gap-1 max-sm:whitespace-normal max-sm:px-1 max-sm:py-2 text-sm font-semibold rounded-lg transition-all duration-300 ease-in-out
             data-[state=active]:bg-gradient-to-br data-[state=active]:from-infinite-teal/20 data-[state=active]:to-infinite-teal/10
             data-[state=active]:text-infinite-teal data-[state=active]:shadow-lg data-[state=active]:shadow-infinite-teal/25
             data-[state=active]:border-2 data-[state=active]:border-infinite-teal/30 data-[state=active]:transform data-[state=active]:scale-[1.02]
@@ -127,7 +126,7 @@ const SpellSelectionTabs: React.FC<SpellSelectionTabsProps> = ({
             <Badge
               variant="secondary"
               className={`
-                ml-2 px-2 py-1 text-xs font-bold bg-infinite-teal/20 text-infinite-teal border border-infinite-teal/30
+                ml-2 max-sm:ml-0 px-2 py-1 text-xs font-bold bg-infinite-teal/20 text-infinite-teal border border-infinite-teal/30
                 data-[state=active]:bg-infinite-teal/30 data-[state=active]:text-infinite-teal-dark
               `}
             >
@@ -196,8 +195,14 @@ const SpellSelectionTabs: React.FC<SpellSelectionTabsProps> = ({
           ) : (
             <div className="text-center py-8 text-muted-foreground">
               <Wand2 className="w-12 h-12 mx-auto mb-3 text-muted-foreground/50" />
-              <p>Your class doesn't learn 1st level spells at character creation.</p>
-              <p className="text-sm">You may gain spellcasting abilities at higher levels.</p>
+              {spellcastingInfo?.spellsPrepared ? (
+                <p>Your class prepares its 1st level spells. You choose them in the next step.</p>
+              ) : (
+                <>
+                  <p>Your class doesn't learn 1st level spells at character creation.</p>
+                  <p className="text-sm">You may gain spellcasting abilities at higher levels.</p>
+                </>
+              )}
             </div>
           );
         })()}
@@ -212,12 +217,12 @@ const SpellSelectionTabs: React.FC<SpellSelectionTabsProps> = ({
               <SpellCategorySection
                 title="Racial Cantrips"
                 description={`Cantrips granted by your ${character?.subrace?.name || character?.race?.name} heritage.`}
-                spells={availableCantrips.filter((cantrip) =>
-                  racialSpells.cantrips.includes(cantrip.id),
-                )}
-                selectedSpells={selectedCantrips}
+                // #2327: from the catalog, not the class list, which can lack them. The hero has them
+                // already, so there is nothing to pick or to take off.
+                spells={racialSpells.cantrips.flatMap((id) => getSpellById(id) ?? [])}
+                selectedSpells={racialSpells.cantrips}
                 maxSpells={racialSpells.cantrips.length}
-                onToggleSpell={toggleCantrip}
+                onToggleSpell={() => undefined}
                 icon="racial"
                 showProgress={false}
                 colorTheme="teal"

@@ -1,4 +1,5 @@
 import { classSubclasses } from './subclasses';
+import { FIRST_LEVEL_SUBCLASSES } from '../../../shared/class-feature-choices';
 
 import type { CharacterClass, AbilityScores } from '@/types/character';
 
@@ -7,7 +8,7 @@ export const warlock: CharacterClass = {
   id: 'warlock',
   name: 'Warlock',
   description: 'A wielder of magic derived from a bargain with an extraplanar entity.',
-  backgroundImage: '/images/classes/warlock-class-card-background.png',
+  backgroundImage: '/images/classes/warlock-class-card-background.webp',
   hitDie: 8,
   primaryAbility: 'charisma' as keyof AbilityScores,
   savingThrowProficiencies: ['wisdom', 'charisma'] as (keyof AbilityScores)[],
@@ -33,17 +34,11 @@ export const warlock: CharacterClass = {
     {
       id: 'otherworldly-patron',
       name: 'Otherworldly Patron',
-      description: 'You have struck a pact with an otherworldly being.',
+      description:
+        'You have struck a pact with an otherworldly being. A Warlock serves The Fiend here, which gives you a feature from 1st level.',
       choices: {
         name: 'Otherworldly Patron',
-        options: [
-          'The Archfey: Your patron is a lord or lady of the fey',
-          'The Fiend: Your patron is a fiend from the lower planes',
-          'The Great Old One: Your patron is a mysterious entity whose nature is alien to the fabric of reality',
-          'The Celestial: Your patron is a powerful being of the Upper Planes',
-          'The Bladebound: Your patron is a mysterious entity from the Shadow Realm',
-        ],
-        description: 'Your choice of patron influences which spells you have access to.',
+        options: [FIRST_LEVEL_SUBCLASSES.Warlock.option],
       },
     },
     {

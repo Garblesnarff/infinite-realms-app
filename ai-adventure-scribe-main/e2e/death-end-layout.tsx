@@ -16,12 +16,14 @@ import {
   REEVES,
   SCHOLAR,
 } from '../shared/test-fixtures/engine-results';
+import { AuthProvider } from '../src/contexts/AuthContext';
 import {
   mapAuthoritativeCombat,
   type AuthoritativeCombatPayload,
 } from '../src/contexts/combat/authoritative-combat-state';
 import { DyingPanel } from '../src/features/game-session/components/game/dying/DyingPanel';
 import { EngineResultCardView } from '../src/features/game-session/components/game/EngineResultCardView';
+import { CampaignCompleteEndState } from '../src/features/game-session/components/game/game-content/CompletionScreen';
 import { FallenEndState } from '../src/features/game-session/components/game/game-content/DeathScreen';
 import { summarizeCombatTurn } from '../src/features/game-session/components/game/overhaul/combat-turn-order';
 import { CombatTurnBar } from '../src/features/game-session/components/game/overhaul/CombatTurnBar';
@@ -237,6 +239,21 @@ createRoot(root).render(
         autoRollSecondsLeft={38}
         waitingOn={null}
       />
+    ) : view === 'complete' ? (
+      <AuthProvider>
+        <MemoryRouter>
+          <CampaignCompleteEndState
+            characterName={characterName}
+            characterId="char-1"
+            campaignName="The Somnolent Oracle: Twelve Bells"
+            identity="Human Fighter"
+            level={3}
+            experience={900}
+            chooseHeroHref="/explore/twelve-bells#heroes"
+            storyContent={<p>The saved log</p>}
+          />
+        </MemoryRouter>
+      </AuthProvider>
     ) : view === 'cards' ? (
       <CardsView />
     ) : view === 'turnbar' ? (

@@ -23,6 +23,7 @@ import { Elysia } from 'elysia';
 
 import {
   closeRealDb,
+  grantLegendPlan,
   describeWithDb,
   hasRealDb,
   importWithRealDb,
@@ -103,6 +104,8 @@ describeWithDb('session new-campaign join rest (#1239 item 2)', () => {
     if (!hasRealDb) return;
     const db = realDb();
     userId = testId('new-camp-rest-user');
+    // #2314: a hero goes to another campaign only with Legend.
+    await grantLegendPlan(userId);
 
     [{ id: campaignA }] = await db
       .insert(campaigns)
@@ -277,6 +280,14 @@ describeWithDb('session new-campaign join rest (#1239 item 2)', () => {
       }),
     );
 
+  /** #2326: a running session is opened again, so a restart needs the old one to be over. */
+  const endSessions = async (characterId: string): Promise<void> => {
+    await realDb()
+      .update(gameSessions)
+      .set({ status: 'completed' })
+      .where(eq(gameSessions.characterId, characterId));
+  };
+
   const currentHp = async (characterId: string): Promise<number> => {
     const [row] = await realDb()
       .select()
@@ -343,6 +354,7 @@ describeWithDb('session new-campaign join rest (#1239 item 2)', () => {
       .set({ currentHitPoints: 20 })
       .where(eq(characterStats.characterId, heroId));
 
+    await endSessions(heroId);
     // The naive session_number === 1 gate would rest here. Rule (A) must not.
     const res = await createSession({
       campaign_id: campaignA,
@@ -357,6 +369,7 @@ describeWithDb('session new-campaign join rest (#1239 item 2)', () => {
   });
 
   it('second session in the same campaign does NOT re-rest', async () => {
+    await endSessions(heroId);
     const res = await createSession({
       campaign_id: campaignA,
       character_id: heroId,
@@ -414,14 +427,14 @@ describeWithDb('session new-campaign join rest (#1239 item 2)', () => {
     expect((await restEventsFor(dyingHeroId)).length).toBe(0);
   });
 
-  it('a dead hero joins a new campaign unrested, but the session is still created', async () => {
+  it('a dead hero joins no new campaign, and stays as he is (#2326)', async () => {
     const res = await createSession({
       campaign_id: campaignD,
       character_id: deadHeroId,
       session_number: 1,
       status: 'active',
     });
-    expect(res.status).toBe(201);
+    expect(res.status).toBe(409);
 
     expect(await currentHp(deadHeroId)).toBe(0);
     expect((await restEventsFor(deadHeroId)).length).toBe(0);

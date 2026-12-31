@@ -13,7 +13,6 @@
  * Cleanup Strategy:
  * - AbortController: Tracks and cancels in-flight async operations on unmount
  * - mountedRef: Prevents state updates on unmounted components
- * - Cleanup intervals: Properly cleared on unmount to prevent memory leaks
  * - Refs: Reset on unmount to prevent stale closures
  * - Toast ref: Stored to avoid dependency changes and stale closures
  * - React StrictMode compatible: Lock mechanism prevents duplicate session creation
@@ -31,7 +30,7 @@
 // ============================
 // SDK/library imports
 // ============================
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { type SetStateAction, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 
 // ============================
 // External integrations
@@ -40,10 +39,7 @@ import {
   type ExtendedGameSession,
   type SessionStateUpdater,
   type SessionState,
-  CLEANUP_INTERVAL,
   isValidSession,
-  isSessionExpired,
-  fetchSessionById,
 } from './game-session/session-utils';
 import { useSessionInitialization } from './game-session/use-session-initialization';
 import { useSessionManagement } from './game-session/use-session-management';
@@ -85,6 +81,7 @@ export type { ExtendedGameSession, SessionStateUpdater, SessionState };
  *   setSessionData: (data: ExtendedGameSession | null) => void,
  *   sessionId: string | null,
  *   sessionState: 'active' | 'expired' | 'ending' | 'loading' | 'error' | 'idle',
+ *   startedSessionId: string | null,
  *   updateGameSessionState: (newState: SessionStateUpdater) => Promise<void>,
  *   createGameSession: (campId: string, charId: string) => Promise<string | null>,
  *   isSessionReady: () => boolean
@@ -100,12 +97,21 @@ export const useGameSession = (
   continueNew?: boolean,
   reinitKey?: string,
 ) => {
-  const [sessionData, setSessionData] = useState<ExtendedGameSession | null>(null);
+  const [sessionData, renderSessionData] = useState<ExtendedGameSession | null>(null);
+  // #2344: React runs a state updater at once only when nothing is queued. A save reads the session
+  // in its updater, so every write goes through this copy, where the updater always runs at once.
+  const sessionDataRef = useRef<ExtendedGameSession | null>(null);
+  const setSessionData = useCallback((next: SetStateAction<ExtendedGameSession | null>): void => {
+    sessionDataRef.current = typeof next === 'function' ? next(sessionDataRef.current) : next;
+    renderSessionData(sessionDataRef.current);
+  }, []);
   const [sessionState, setSessionState] = useState<SessionState>('idle');
   const { toast } = useToast();
 
   const currentSessionId = sessionData?.id || null;
   const mountedRef = useRef(true);
+  // #2344: the last session that this page started. A start can change the hero on the server.
+  const [startedSessionId, setStartedSessionId] = useState<string | null>(null);
 
   // Set mounted state
   useEffect(() => {
@@ -131,23 +137,26 @@ export const useGameSession = (
    *
    * @param {ExtendedGameSession | null} data - The session data to set
    */
-  const safeSetSessionData = useCallback((data: ExtendedGameSession | null) => {
-    // Guard: Allow null to clear session
-    if (data === null) {
-      setSessionData(null);
-      return;
-    }
+  const safeSetSessionData = useCallback(
+    (data: ExtendedGameSession | null) => {
+      // Guard: Allow null to clear session
+      if (data === null) {
+        setSessionData(null);
+        return;
+      }
 
-    // Guard: Validate session data before setting
-    if (!isValidSession(data)) {
-      logger.warn('⚠️ [safeSetSessionData] Attempted to set invalid session data', {
-        providedData: data,
-      });
-      return;
-    }
+      // Guard: Validate session data before setting
+      if (!isValidSession(data)) {
+        logger.warn('⚠️ [safeSetSessionData] Attempted to set invalid session data', {
+          providedData: data,
+        });
+        return;
+      }
 
-    setSessionData(data);
-  }, []);
+      setSessionData(data);
+    },
+    [setSessionData],
+  );
 
   /**
    * Helper to check if session is ready for operations.
@@ -170,13 +179,14 @@ export const useGameSession = (
   }, [sessionData, sessionState]);
 
   // Extract session management operations
-  const { createGameSession, cleanupSession, updateGameSessionState } = useSessionManagement({
+  const { createGameSession, updateGameSessionState } = useSessionManagement({
     setSessionData,
     setSessionState,
     sessionStateRef,
     mountedRef,
     toastRef,
     starterCampaignId,
+    onSessionStarted: setStartedSessionId,
   });
 
   // Extracted initialization logic
@@ -191,71 +201,11 @@ export const useGameSession = (
     setSessionData,
     setSessionState,
     createGameSession,
-    cleanupSession,
     toast,
     mountedRef,
     onForceNewSessionCreated,
+    onSessionStarted: setStartedSessionId,
   });
-
-  // Periodic cleanup check with stable references
-  // This effect runs every CLEANUP_INTERVAL (15 minutes) to check for expired sessions
-  useEffect(() => {
-    const cleanupIntervalId = setInterval(async () => {
-      // Guard: Check if component is still mounted before running cleanup check
-      if (!mountedRef.current) {
-        logger.info('[Periodic Cleanup] Component unmounted, skipping check');
-        return;
-      }
-
-      // Use functional state read to avoid stale closure
-      setSessionData((currentSession) => {
-        // Guard: Validate session exists with required properties
-        if (!isValidSession(currentSession)) {
-          return currentSession;
-        }
-
-        // Guard: Only check sessions that are marked as active
-        if (currentSession.status !== 'active') {
-          return currentSession;
-        }
-
-        // Guard: Additional session state validation - must be in 'active' state
-        setSessionState((state) => {
-          if (state !== 'active') {
-            logger.info('[Periodic Cleanup] Session not in active state, skipping:', state);
-            return state;
-          }
-          return state;
-        });
-
-        // Check if session has expired
-        // #2028: the copy in memory keeps the updated_at it was loaded with, so a long game
-        // can look idle here. Close only when the server row agrees: still active, idle 7 days.
-        if (isSessionExpired(currentSession)) {
-          const sessionId = currentSession.id;
-          // Don't await here to avoid blocking the interval
-          fetchSessionById(sessionId)
-            .then((fresh) => {
-              if (!fresh || fresh.status !== 'active' || !isSessionExpired(fresh)) return;
-              if (!mountedRef.current) return;
-              logger.info('[Periodic Cleanup] Session expired, cleaning up:', sessionId);
-              return cleanupSession(sessionId);
-            })
-            .catch((err) => {
-              logger.error('[Periodic Cleanup] Error in cleanup:', err);
-            });
-        }
-
-        return currentSession; // Return unchanged
-      });
-    }, CLEANUP_INTERVAL);
-
-    // Cleanup: Clear interval on unmount to prevent memory leaks and operations on unmounted component
-    return () => {
-      logger.info('[Periodic Cleanup] Clearing interval on unmount');
-      clearInterval(cleanupIntervalId);
-    };
-  }, [cleanupSession]); // Only depends on stable cleanupSession
 
   return useMemo(
     () => ({
@@ -263,6 +213,7 @@ export const useGameSession = (
       setSessionData: safeSetSessionData, // Safe setter with validation
       sessionId: currentSessionId,
       sessionState,
+      startedSessionId,
       updateGameSessionState,
       createGameSession, // Expose create if manual creation is ever needed
       isSessionReady, // Helper to check if session is ready for operations
@@ -272,6 +223,7 @@ export const useGameSession = (
       safeSetSessionData,
       currentSessionId,
       sessionState,
+      startedSessionId,
       updateGameSessionState,
       createGameSession,
       isSessionReady,

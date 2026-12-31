@@ -264,8 +264,10 @@ describe('the weapon of an attack that names none (#2236)', () => {
   });
 
   test.each([
-    // In melee reach: a melee weapon that is not thrown.
-    [5, [javelin, longsword], 'longsword'],
+    // Beside the target: the first that is no bow. The list has the hero's best weapon first (#2396).
+    [5, [longsword, javelin], 'longsword'],
+    [5, [dagger, longsword], 'dagger'],
+    [5, [longbow, dagger, longsword], 'dagger'],
     [5, [longbow, longsword], 'longsword'],
     [10, [javelin, glaive], 'glaive'],
     // Not in reach: a weapon that can reach.
@@ -300,6 +302,18 @@ describe('the weapon of an attack that names none (#2236)', () => {
   ] as const)('a first bow with no arrows: %s', (_name, equipped, distance, expected) => {
     const empty = { ...longbow, missingAmmunition: 'arrows' as const };
     const result = groundRequestedWeapon(null, [...equipped], [empty], distance);
+    expect(result.weaponId).toBe(expected);
+  });
+
+  // The best weapon is first on the list. The Attack button walks up with it (#2396).
+  test.each([
+    ['walks up, no long throw', [longsword, dagger], 30, true, 'longsword'],
+    ['throws when he cannot get there', [longsword, dagger], 30, false, 'dagger'],
+    ['throws at normal range', [longsword, javelin], 30, true, 'javelin'],
+    ['throws his best weapon, which is a thrown one', [dagger, longsword], 30, true, 'dagger'],
+    ['shoots a bow at normal range', [longsword, longbow], 30, true, 'longbow'],
+  ] as const)('%s', (_name, equipped, distance, canWalk, expected) => {
+    const result = groundRequestedWeapon(null, [...equipped], [], distance, () => canWalk);
     expect(result.weaponId).toBe(expected);
   });
 

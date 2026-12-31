@@ -2,12 +2,12 @@
  * Session resume/continue logic, split out of CampaignSessions.tsx's
  * handleContinue.
  *
- * RESUME (active sessions that are not expired):
+ * RESUME (active sessions, however old they are, #2326):
  * - Simply navigates to the game with the existing session
  * - No new session is created
  * - User picks up exactly where they left off
  *
- * CONTINUE (completed or expired sessions):
+ * CONTINUE (ended sessions):
  * - Creates a NEW continuation session
  * - Increments session_number
  * - Carries over scene description from previous session
@@ -27,7 +27,6 @@ import { userDataApi } from '@/services/user-data-api';
 interface ContinueOrResumeSessionParams {
   session: SessionListItem;
   campaignId: string;
-  isExpired: boolean;
   navigate: NavigateFunction;
   queryClient: QueryClient;
   toast: ReturnType<typeof useToast>['toast'];
@@ -37,7 +36,6 @@ interface ContinueOrResumeSessionParams {
 export async function continueOrResumeSession({
   session,
   campaignId,
-  isExpired,
   navigate,
   queryClient,
   toast,
@@ -57,20 +55,18 @@ export async function continueOrResumeSession({
     sessionId: session.id,
     sessionNumber: session.session_number,
     status: session.status,
-    expired: isExpired,
-    shouldResume: session.status === 'active' && !isExpired,
   });
 
-  // RESUME: Active session that is not expired
+  // RESUME: Active session
   // Navigate to game without creating a new session
   // Pass sessionId to ensure we load THIS specific session, not just the most recent one
-  if (session.status === 'active' && !isExpired) {
+  if (session.status === 'active') {
     logger.info('[CampaignSessions] RESUMING - navigating without creating new session');
     navigate(`/app/game/${campaignId}?character=${session.character.id}&session=${session.id}`);
     return;
   }
 
-  // CONTINUE: Completed or expired session
+  // CONTINUE: Ended session
   // Create a new continuation session with incremented session_number
   logger.info('[CampaignSessions] CONTINUING - creating new session');
   setContinuingId(session.id);
@@ -94,8 +90,8 @@ export async function continueOrResumeSession({
     toast({
       title: 'Session ready',
       description: createdSession.session_number
-        ? `Session ${createdSession.session_number} created.`
-        : 'New session created.',
+        ? `Session ${createdSession.session_number} is open.`
+        : 'Your session is open.',
     });
 
     await queryClient.invalidateQueries({ queryKey: ['campaign', campaignId, 'sessions'] });

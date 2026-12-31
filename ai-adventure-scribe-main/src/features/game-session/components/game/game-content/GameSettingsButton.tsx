@@ -29,7 +29,7 @@ export const GameSettingsButton: React.FC = () => {
       {open ? (
         <SheetContent
           side="right"
-          className="max-[699px]:w-full max-[699px]:max-w-none max-[699px]:border-l-0 min-[700px]:w-[420px] min-[700px]:max-w-[420px]"
+          className="overflow-y-auto overscroll-contain max-[699px]:w-full max-[699px]:max-w-none max-[699px]:border-l-0 min-[700px]:w-[420px] min-[700px]:max-w-[420px]"
         >
           <SheetHeader>
             <div className="flex items-start justify-between gap-3">

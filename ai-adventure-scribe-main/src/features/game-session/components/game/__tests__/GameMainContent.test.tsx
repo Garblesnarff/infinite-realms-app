@@ -15,6 +15,7 @@ import { RollTray } from '../game-content/roll-tray-slot';
 
 import type { SpellCastHandlerRef } from '../../game/spell-cast-handler';
 
+import { setOpeningFailure } from '@/hooks/opening-failure';
 import { trackDmWait } from '@/services/ai/dm-wait';
 import { formatCombatEngineParts } from '@/services/combat/combat-outcome-transcript';
 import {
@@ -128,7 +129,9 @@ vi.mock('../../chat/MessageList', () => ({
     containerRef,
     isDmWriting,
     barActions,
+    storyEnded,
   }: {
+    storyEnded?: boolean;
     suppressEmptyState: boolean;
     containerRef?: React.RefObject<HTMLDivElement>;
     isDmWriting?: boolean;
@@ -139,6 +142,7 @@ vi.mock('../../chat/MessageList', () => ({
       data-testid="message-list"
       data-suppress-empty={suppressEmptyState}
       data-bar-actions={barActions || undefined}
+      data-story-ended={storyEnded || undefined}
     >
       streamed DM narrative
       {isDmWriting && <div>Dungeon Master is writing…</div>}
@@ -154,7 +158,8 @@ vi.mock('../../chat/MessageList', () => ({
   ),
 }));
 vi.mock('../../tactical/TacticalMapProvider', () => ({
-  useTacticalMapContext: () => (state.tacticalMap ? { map: state.tacticalMap } : null),
+  useTacticalMapContext: () =>
+    state.tacticalMap ? { map: { entities: [], ...state.tacticalMap } } : null,
 }));
 // #1431: the live end screen reads the hero's portrait and identity from this record.
 let mockCharacterRecord: Record<string, unknown> = {
@@ -226,6 +231,13 @@ vi.mock('../../chat/ChatInput', () => ({
   ),
 }));
 vi.mock('../TimelineRail', () => ({ TimelineRail: () => <aside data-testid="timeline-rail" /> }));
+// The chronicle on the end screens (#2373) has its own test; here only which session it reads.
+vi.mock('../game-content/StoryChronicle', () => ({
+  ChronicleWay: ({ sessionId }: { sessionId: string }) => (
+    <p data-testid="chronicle-way">{sessionId}</p>
+  ),
+  StoryChronicle: () => null,
+}));
 vi.mock('../game-content/TableContextCard', () => ({
   TableContextCard: () => <div data-testid="table-context-card" />,
 }));
@@ -263,11 +275,16 @@ let mockTerminalDeathState: {
   encounterId: string | null;
   receivedAt: number;
 } | null = null;
+/** #2320: the ending the handler reports; `endStory` makes it land on a mounted screen. */
+let mockEnding: { summary: string; sessionId: string; receivedAt: number } | null = null;
+let endStory: (ending: NonNullable<typeof mockEnding>) => void = () => {};
 vi.mock('../message/MessageHandler', () => ({
   MessageHandler: ({
     children,
     onTerminalDeathStateChange,
+    onCampaignCompletedStateChange,
   }: {
+    onCampaignCompletedStateChange?: (state: typeof mockEnding) => void;
     children: (args: {
       handleSendMessage: typeof sendMessage;
       isProcessing: boolean;
@@ -285,6 +302,10 @@ vi.mock('../message/MessageHandler', () => ({
     React.useEffect(() => {
       onTerminalDeathStateChange?.(mockTerminalDeathState);
     }, [onTerminalDeathStateChange]);
+    React.useEffect(() => {
+      endStory = (ending) => onCampaignCompletedStateChange?.(ending);
+      onCampaignCompletedStateChange?.(mockEnding);
+    }, [onCampaignCompletedStateChange]);
     return children({
       handleSendMessage: sendMessage,
       isProcessing: false,
@@ -437,6 +458,23 @@ describe('GameMainContent overhaul behavior contract', () => {
     expect(onRetryGreeting).toHaveBeenCalledTimes(1);
   });
 
+  it('says why the opening scene did not come, with Try again (#2320)', () => {
+    const onRetryGreeting = vi.fn();
+    setOpeningFailure('The connection was lost. Your hero is saved.');
+    render(
+      <GameMainContent {...baseProps} isGeneratingGreeting onRetryGreeting={onRetryGreeting} />,
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent('The connection was lost.');
+    expect(screen.getByText('Your story has not started yet')).toBeInTheDocument();
+    expect(screen.queryByText(/ten seconds/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(onRetryGreeting).toHaveBeenCalledTimes(1);
+
+    act(() => setOpeningFailure(null));
+    expect(screen.getByText('Your story is starting')).toBeInTheDocument();
+  });
+
   it('shows no retry control while the opening scene is within its deadline', () => {
     render(<GameMainContent {...baseProps} isGeneratingGreeting />);
 
@@ -585,9 +623,7 @@ describe('GameMainContent overhaul behavior contract', () => {
     render(<GameMainContent {...baseProps} />);
 
     expect(screen.getByRole('status')).toHaveTextContent('Your roll: Wisdom saving throw');
-    expect(
-      screen.getByText('Tap the Roll d20 above to complete the Wisdom saving throw roll'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Tap the Roll d20 above')).toBeInTheDocument();
     expect(screen.getByTestId('chat-input')).toBeDisabled();
     expect(screen.getByTestId('chat-input')).toHaveAttribute(
       'data-disabled-reason',
@@ -605,9 +641,7 @@ describe('GameMainContent overhaul behavior contract', () => {
     };
     render(<GameMainContent {...baseProps} />);
 
-    expect(
-      screen.getByText('Tap the Roll d100 above to complete the Wild magic surge roll'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Tap the Roll d100 above')).toBeInTheDocument();
     expect(screen.getByTestId('chat-input')).toHaveAttribute(
       'data-disabled-reason',
       'Tap the Roll d100 above to continue',
@@ -708,9 +742,7 @@ describe('GameMainContent overhaul behavior contract', () => {
     render(<GameMainContent {...baseProps} isCombatDetected />);
 
     expect(screen.getByRole('status')).toHaveTextContent('Your roll: Longsword attack vs …');
-    expect(
-      screen.getByText('Tap the Roll d20 above to complete the Longsword attack vs … roll'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Tap the Roll d20 above')).toBeInTheDocument();
     expect(screen.queryByText('Checking whose turn it is…')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Resume turn' })).not.toBeInTheDocument();
     expect(screen.getByTestId('chat-input')).toBeDisabled();
@@ -729,9 +761,7 @@ describe('GameMainContent overhaul behavior contract', () => {
     render(<GameMainContent {...baseProps} />);
 
     expect(screen.getByRole('status')).toHaveTextContent('Your roll: Longsword attack vs …');
-    expect(
-      screen.getByText('Tap the Roll d20 above to complete the Longsword attack vs … roll'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Tap the Roll d20 above')).toBeInTheDocument();
     expect(screen.queryByText(/Wisdom saving throw/)).not.toBeInTheDocument();
     expect(screen.queryByText(/saving throw roll above/)).not.toBeInTheDocument();
     expect(screen.getByTestId('chat-input')).toBeDisabled();
@@ -801,7 +831,7 @@ describe('GameMainContent overhaul behavior contract', () => {
     expect(state.resumeCombatTurn).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the reconciliation error when combat turn recovery fails', () => {
+  it('says in plain words that combat turn recovery failed (#2320)', () => {
     state.combatTurnUiState = {
       holder: 'npc-1',
       pendingIntent: null,
@@ -811,9 +841,8 @@ describe('GameMainContent overhaul behavior contract', () => {
 
     render(<GameMainContent {...baseProps} isCombatDetected />);
 
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Combat turn refresh failed: NPC turn runner unavailable',
-    );
+    expect(screen.getByRole('status')).toHaveTextContent('We could not load whose turn it is.');
+    expect(screen.queryByText(/NPC turn runner unavailable/)).toBeNull();
     expect(screen.getByTestId('chat-input')).toBeDisabled();
   });
 
@@ -854,6 +883,96 @@ describe('GameMainContent overhaul behavior contract', () => {
     expect(state.lastChapterLabel).toBe('Chapter 1');
     expect(screen.getByTestId('scene-header')).not.toHaveTextContent('Chapter 15');
   });
+  describe('the last page of a finished one-shot (#2320)', () => {
+    const ending = { summary: 'The garden is safe.', sessionId: 'session-1', receivedAt: 1 };
+    afterEach(() => {
+      mockEnding = null;
+      mockCharacterRecord = { id: 'test-char-id', name: 'Test Character' };
+    });
+
+    it('stays until the player asks how it ended, and nothing more can be typed', () => {
+      const onFallenChange = vi.fn();
+      const onStoryEndedChange = vi.fn();
+      render(
+        <GameMainContent
+          {...baseProps}
+          onFallenChange={onFallenChange}
+          onStoryEndedChange={onStoryEndedChange}
+        />,
+        { wrapper: MemoryRouter },
+      );
+      expect(screen.getByTestId('chat-input')).toBeInTheDocument();
+      expect(onStoryEndedChange).toHaveBeenLastCalledWith(false);
+
+      act(() => endStory(ending));
+      expect(onStoryEndedChange).toHaveBeenLastCalledWith(true);
+
+      expect(screen.getByTestId('message-list')).toHaveTextContent('streamed DM narrative');
+      expect(screen.getByTestId('message-list')).toHaveAttribute('data-story-ended', 'true');
+      expect(screen.getByText('The adventure is complete.')).toHaveAttribute('role', 'status');
+      expect(screen.queryByTestId('chat-input')).toBeNull();
+      expect(screen.queryByTestId('completion-screen')).toBeNull();
+      const button = screen.getByRole('button', { name: 'See how it ended' });
+      // A space bar pressed to scroll must not take the page away.
+      expect(button).not.toHaveFocus();
+      expect(onFallenChange).not.toHaveBeenCalledWith(true);
+
+      fireEvent.click(button);
+      expect(screen.getByTestId('completion-screen')).toBeInTheDocument();
+      expect(screen.getByTestId('completion-screen-summary')).toHaveTextContent(ending.summary);
+      expect(screen.getByTestId('chronicle-way')).toHaveTextContent(baseProps.sessionData.id);
+      expect(screen.queryByTestId('message-list')).toBeNull();
+      expect(onFallenChange).toHaveBeenLastCalledWith(true);
+    });
+
+    it('shows the XP of the ending when the sheet was read again before the press', () => {
+      mockCharacterRecord = { id: 'test-char-id', name: 'Test Character', experience: 900 };
+      const { rerender } = render(<GameMainContent {...baseProps} />, { wrapper: MemoryRouter });
+      act(() => endStory(ending));
+
+      // The refresh after the ending turn puts a new character object in the context.
+      mockCharacterRecord = { ...mockCharacterRecord, experience: 1350 };
+      rerender(<GameMainContent {...baseProps} showTracker />);
+      fireEvent.click(screen.getByRole('button', { name: 'See how it ended' }));
+
+      expect(screen.getByTestId('completion-screen-experience')).toHaveTextContent('1,350 XP');
+    });
+
+    it('has the portrait and who the hero is at once, not only after a reload (#2373)', () => {
+      mockCharacterRecord = {
+        id: 'test-char-id',
+        name: 'Ilse',
+        level: 5,
+        race: { name: 'Elf' },
+        class: { name: 'Wizard' },
+        avatar_url: 'https://pictures.example.test/ilse.png',
+      };
+      render(<GameMainContent {...baseProps} />, { wrapper: MemoryRouter });
+      act(() => endStory(ending));
+      fireEvent.click(screen.getByRole('button', { name: 'See how it ended' }));
+      expect(screen.getByText('Elf · Wizard · Level 5')).toBeInTheDocument();
+      expect(screen.getByRole('img', { name: 'Ilse' })).toHaveAttribute(
+        'src',
+        expect.stringContaining('ilse.png'),
+      );
+    });
+
+    it('shows no XP while the sheet is still the one from before the ending', () => {
+      mockCharacterRecord = { id: 'test-char-id', name: 'Test Character', experience: 900 };
+      render(<GameMainContent {...baseProps} />, { wrapper: MemoryRouter });
+      act(() => endStory(ending));
+      fireEvent.click(screen.getByRole('button', { name: 'See how it ended' }));
+      expect(screen.queryByTestId('completion-screen-experience')).toBeNull();
+    });
+
+    it('an ending of another session changes nothing', () => {
+      render(<GameMainContent {...baseProps} />, { wrapper: MemoryRouter });
+      act(() => endStory({ ...ending, sessionId: 'session-9' }));
+      expect(screen.getByTestId('chat-input')).toBeInTheDocument();
+      expect(screen.queryByTestId('story-end-bar')).toBeNull();
+    });
+  });
+
   describe('roll tray and tactical map placement (#2252)', () => {
     it('portals the roll into the table roll slot, not into the stream or the composer', () => {
       state.currentRoll = {
@@ -1075,7 +1194,31 @@ describe('GameMainContent dying outside a fight (#1811)', () => {
       character_stats: { current_hit_points: 0, vital_state: 'dying' },
     };
     render(<GameMainContent {...baseProps} isCombatDetected={false} />);
-    expect(screen.getByTestId('dying-status')).toHaveTextContent('You are dying');
+    // #2383: what to do, and what 10 or more means.
+    expect(screen.getByTestId('dying-status')).toHaveTextContent(
+      'You are dying. Send any message to roll a death save. 10 or more is a success. Three successes save you, three failures kill you.',
+    );
+  });
+
+  it('rolls one death save for two quick presses of Send', async () => {
+    mockCharacterRecord = {
+      id: 'test-char-id',
+      name: 'Test Character',
+      character_stats: { current_hit_points: 0, vital_state: 'dying' },
+    };
+    let settle = (): void => {};
+    sendMessage.mockClear();
+    sendMessage.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (settle = resolve)) as never,
+    );
+    render(<GameMainContent {...baseProps} isCombatDetected={false} />);
+    fireEvent.click(screen.getByTestId('chat-input'));
+    fireEvent.click(screen.getByTestId('chat-input'));
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+
+    await act(async () => settle());
+    fireEvent.click(screen.getByTestId('chat-input'));
+    expect(sendMessage).toHaveBeenCalledTimes(2);
   });
 
   it('does not show You are dying while a fight is live', () => {

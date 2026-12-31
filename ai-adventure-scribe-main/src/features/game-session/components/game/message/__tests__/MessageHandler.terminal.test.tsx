@@ -19,6 +19,9 @@ vi.mock('../use-message-handler-logic', () => ({
   useMessageHandlerLogic: () => logic.state,
 }));
 
+const mockToast = vi.hoisted(() => vi.fn());
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: mockToast }) }));
+
 const terminalState = {
   state: 'party_defeated',
   encounterId: null,
@@ -99,5 +102,49 @@ describe('MessageHandler terminal report (#2517)', () => {
     renderHandler(onChange);
 
     expect(onChange).toHaveBeenCalledWith(null);
+  });
+});
+
+describe('MessageHandler after the story has ended (#2320)', () => {
+  const ending = { summary: 'The garden is safe.', sessionId: 'session-1', receivedAt: 1 };
+  const send = async (overrides: Record<string, unknown>): Promise<any> => {
+    logic.state = baseLogic(overrides);
+    let handle: (text: string) => Promise<void> = async () => {};
+    render(
+      <MessageHandler
+        sessionId="session-1"
+        campaignId="camp-1"
+        characterId="char-1"
+        turnCount={3}
+        updateGameSessionState={vi.fn(async () => {})}
+      >
+        {(handler) => {
+          handle = handler.handleSendMessage;
+          return null;
+        }}
+      </MessageHandler>,
+    );
+    await handle('I cast Light');
+    return logic.state.handleSendMessage;
+  };
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it('sends nothing more, and says so: the last page is still on the screen', async () => {
+    const sent = await send({ campaignCompletedState: ending });
+    expect(sent).not.toHaveBeenCalled();
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'The adventure is complete' }),
+    );
+  });
+
+  it.each([
+    ['no story has ended', { campaignCompletedState: null }],
+    ['another session has ended', { campaignCompletedState: { ...ending, sessionId: 'other' } }],
+    ['the ending turn still runs', { campaignCompletedState: ending, isProcessing: true }],
+  ])('sends as before when %s', async (_name, overrides) => {
+    const sent = await send(overrides);
+    expect(sent).toHaveBeenCalledTimes(1);
+    expect(mockToast).not.toHaveBeenCalled();
   });
 });

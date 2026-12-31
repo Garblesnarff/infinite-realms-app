@@ -18,15 +18,17 @@ if (!layoutUrl) throw new Error('The layout web server is not configured');
 // A phone's pointer: the 44 px tap box around a dot exists only there (ir-overhaul.css).
 test.use({ hasTouch: true, isMobile: true });
 
-async function openStory(page: Page, fight: boolean): Promise<void> {
+async function openStory(
+  page: Page,
+  fight: boolean,
+  query = '?place=Old+Toll+Bridge',
+): Promise<void> {
   if (fight) await stubFight(page);
   else
     await page.route('**/v1/**', (route) =>
       route.fulfill({ status: 404, contentType: 'application/json', body: '{}' }),
     );
-  await page.goto(
-    new URL('/e2e/issue-1973-fight-layout.html?place=Old+Toll+Bridge', layoutUrl).toString(),
-  );
+  await page.goto(new URL(`/e2e/issue-1973-fight-layout.html${query}`, layoutUrl).toString());
   await expect(page.locator('.timeline-dot').first()).toBeAttached({ timeout: 120_000 });
   await page.evaluate(async () => {
     await document.fonts.ready;
@@ -70,6 +72,24 @@ for (const { width, height } of [
       expect(seen.inPanel, text).toBe(true);
     });
   }
+
+  // #2357: the name comes a moment after the page. Its row is there before it, so nothing jumps.
+  // A name of two lines still needs one more line: that room is not kept under every short name.
+  test(`the story keeps its place when the place name arrives at ${width}x${height}`, async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width, height });
+    const storyTop = () =>
+      page.getByTestId('story-box').evaluate((el) => el.getBoundingClientRect().top);
+    await openStory(page, false, '');
+    await expect(page.locator('.ir-ts-place')).toHaveCount(0);
+    const before = await storyTop();
+    await openStory(page, false, '?place=Hodinov');
+    await expect(page.locator('.ir-ts-place')).toHaveText('Hodinov');
+    // Main moved it by 13 px. The fixture has no map button, so its plaque ends 3 px lower.
+    expect(Math.abs((await storyTop()) - before)).toBeLessThan(4);
+  });
 
   test(`the timeline dots cover no text and no control of the story at ${width}x${height}`, async ({
     page,

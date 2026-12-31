@@ -18,6 +18,10 @@ import { Elysia } from 'elysia';
 let generatedCalls = 0;
 let rollTurnPlayerInputs: Array<string | undefined> = [];
 
+// The caller owns the session here; session-owner.real-db.test.ts has the owner check itself.
+mock.module('../../../services/session/session-owner.js', () => ({
+  ownsSession: async () => true,
+}));
 mock.module('../../../lib/auth.js', () => ({
   authenticateRequest: async () => ({
     user: { userId: 'narration-user', email: 'narration@example.test', plan: 'free' },

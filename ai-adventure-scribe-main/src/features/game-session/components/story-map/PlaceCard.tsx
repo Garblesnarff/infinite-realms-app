@@ -3,6 +3,7 @@ import React from 'react';
 import { canTravelTo, PLACE_STATE_WORDS, type StoryMapPlaceView } from './useStoryMap';
 
 import { useOptionalCombat } from '@/contexts/CombatContext';
+import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 
 export const TravelButton: React.FC<{
   place: StoryMapPlaceView;
@@ -47,8 +48,9 @@ export const PlaceCard: React.FC<{
     >
       <div className="flex items-start gap-3">
         {place.state === 'visited' && place.thumbnailUrl && (
-          <img
-            src={place.thumbnailUrl}
+          <SmallPicture
+            source={place.thumbnailUrl}
+            pixels={[168, 168]}
             alt=""
             width={56}
             height={56}

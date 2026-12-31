@@ -1,6 +1,11 @@
 /* eslint-disable max-lines -- the boundary, the written text, the never-throw contract and the watchdog. */
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
 
+import {
+  lastPages,
+  WITHHELD_WITHOUT_EVENT,
+} from '../../../../../shared/test-fixtures/last-pages-2320.js';
+
 // #2218: the server keeps the DM reply it generated. These cover the boundary (which turns the
 // server may write), the text it writes, the never-throw contract, and the watchdog line.
 
@@ -173,6 +178,59 @@ describe('dmReplySkipReason — the same boundary as the client early render', (
   test('an unparsed or empty completion is not written', () => {
     expect(dmReplySkipReason(null)).toBe('unparsed_envelope');
     expect(dmReplySkipReason(explorationEnvelope({ text: '   ' }))).toBe('empty_text');
+  });
+});
+
+/** The 1-based numbers of the #2320 last pages that the server does not write for these fields. */
+const withheldPages = (fields: Record<string, unknown>): number[] =>
+  lastPages.flatMap(([, text], index) =>
+    dmReplySkipReason(explorationEnvelope({ text, options: [], ...fields }), {
+      narrationGated: true,
+    }) === null
+      ? []
+      : [index + 1],
+  );
+
+describe('a last page the engine backs is written (#2320)', () => {
+  const ending = { summary: 'The bells ring again and the road home is open.' };
+  const damage = { amount: 9, source: 'the falling roof' };
+
+  test('0 of 40 pages are withheld when the engine applied the ending', () => {
+    expect(lastPages).toHaveLength(40);
+    expect(withheldPages({ campaign_ending: ending, damage: null })).toEqual([]);
+  });
+
+  test('0 of 40 pages are withheld when the engine applied story damage', () => {
+    expect(withheldPages({ campaign_ending: null, damage })).toEqual([]);
+  });
+
+  test('the same 11 pages are still withheld when neither was applied', () => {
+    // /generate sets a refused ending and refused damage to null before the save.
+    expect(withheldPages({ campaign_ending: null, damage: null })).toEqual([
+      ...WITHHELD_WITHOUT_EVENT,
+    ]);
+    expect(withheldPages({})).toEqual([...WITHHELD_WITHOUT_EVENT]);
+  });
+
+  test.each(['You die.', 'You fall and die.', 'You are dead.', 'Your story ends here.'])(
+    'an invented death with no ending and no damage is withheld: %s',
+    (text) => {
+      const fields = { text, campaign_ending: null, damage: null };
+      expect(dmReplySkipReason(explorationEnvelope(fields))).toBe('unverified_harm_claim');
+    },
+  );
+
+  test('an ending does not open the other boundaries', () => {
+    const page = { text: 'Your story ends here.', campaign_ending: ending };
+    expect(
+      dmReplySkipReason(explorationEnvelope({ ...page, roll_requests: [{ type: 'save' }] })),
+    ).toBe('roll_requests');
+    expect(dmReplySkipReason(explorationEnvelope({ ...page, combat_transition: 'start' }))).toBe(
+      'combat_start',
+    );
+    expect(
+      dmReplySkipReason(explorationEnvelope({ ...page, combat_actions: [{ type: 'attack' }] })),
+    ).toBe('combat_actions');
   });
 });
 

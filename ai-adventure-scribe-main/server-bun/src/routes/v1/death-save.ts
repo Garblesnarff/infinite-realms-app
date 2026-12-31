@@ -117,6 +117,12 @@ export const deathSaveRoutes = new Elysia()
         });
       }
 
+      // #2373: the story is over with the hero.
+      if (resolution.isDead) {
+        const { startFinishedStoryChronicle } = await import('../../services/session-chronicle.js');
+        startFinishedStoryChronicle({ sessionId, userId });
+      }
+
       return {
         roll: resolution.natural,
         successes: resolution.successes,

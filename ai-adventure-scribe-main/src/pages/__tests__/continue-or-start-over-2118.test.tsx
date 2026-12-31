@@ -19,12 +19,19 @@ import type { ReactElement } from 'react';
  * saved-playthrough rules, seeding and dialog; only fetch is stubbed, with the #2080 fixture's
  * list row and session context (plus the list row's `updated_at` and `character.name`).
  */
+// The card has its own reads and its own test: campaign-page-continue-2402.test.tsx.
+vi.mock('@/features/campaign/components/list/ContinueStoryCard', () => ({
+  ContinueStoryCard: () => null,
+}));
 vi.mock('@/lib/auth-gate', () => ({ waitForAuth: vi.fn() }));
 vi.mock('@/services/auth/TokenService', () => ({
   getAuthHeaders: vi.fn(() => ({ Authorization: 'Bearer access-token' })),
   loadCachedSession: vi.fn(() => ({ access_token: 'access-token' })),
 }));
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'u1' } }),
+  useOptionalAuth: () => ({ user: { id: 'u1' } }),
+}));
 
 const template = vi.hoisted(() => ({
   id: 'tpl-1',

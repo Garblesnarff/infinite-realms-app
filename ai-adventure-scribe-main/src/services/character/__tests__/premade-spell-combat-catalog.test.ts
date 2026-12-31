@@ -175,12 +175,11 @@ describe('premade spells through the combat resolver (#2233)', () => {
     );
   });
 
+  // An Apprentice made before #1025 has these spells. A new one starts with Fire Bolt.
   it("resolves The Apprentice's M4 spells: Chill Touch, Acid Splash, and Burning Hands", () => {
     const apprentice = PREMADES.find((premade) => premade.name === 'The Apprentice')!;
     const spellIds = premadeSpellIds(apprentice);
-    expect(spellIds).toEqual(
-      expect.arrayContaining(['chill-touch', 'acid-splash', 'burning-hands']),
-    );
+    expect(spellIds).toEqual(expect.arrayContaining(['fire-bolt', 'burning-hands']));
 
     const chillTouch = assessPlayerCombatSpell('chill_touch', 'Chill Touch');
     expect(chillTouch).toMatchObject({ castable: true, spell: { id: 'chill-touch' } });

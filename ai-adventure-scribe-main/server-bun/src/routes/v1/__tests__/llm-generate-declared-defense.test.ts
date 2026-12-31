@@ -11,6 +11,10 @@ let generatedPrompts: string[] = [];
 // before each request; undefined means no fight is active.
 let mockActiveEncounter: { id: string } | undefined;
 
+// The caller owns the session here; session-owner.real-db.test.ts has the owner check itself.
+mock.module('../../../services/session/session-owner.js', () => ({
+  ownsSession: async () => true,
+}));
 mock.module('../../../lib/auth.js', () => ({
   authenticateRequest: async () => ({
     user: { userId: 'defense-user', email: 'defense@example.test', plan: 'free' },

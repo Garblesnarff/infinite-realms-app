@@ -5,6 +5,7 @@ import { useSessionValidator } from './SessionValidator';
 
 import type * as UserDataApiModule from '@/services/user-data-api';
 
+import { useGoneSessionId } from '@/hooks/gone-session';
 import { isNetworkError, SessionExpiredError } from '@/infrastructure/api/rest-client';
 import logger from '@/lib/logger';
 import {
@@ -33,6 +34,7 @@ vi.mock('@/services/user-data-api', async (importOriginal) => {
     ...actual,
     userDataApi: {
       getSession: vi.fn(),
+      listSessions: vi.fn(),
     },
   };
 });
@@ -55,7 +57,7 @@ describe('useSessionValidator', () => {
     );
 
     await act(async () => {
-      await result.current();
+      await expect(result.current()).rejects.toSatisfy(isNetworkError);
     });
 
     expect(logger.error).toHaveBeenCalledWith('Session validation failed:', { error });
@@ -72,16 +74,24 @@ describe('useSessionValidator', () => {
       }),
     );
 
+    // The send handler has the words for it, and the composer keeps the text.
     await act(async () => {
-      await result.current();
+      await expect(result.current()).rejects.toBeInstanceOf(SessionExpiredError);
     });
 
     expect(toast).not.toHaveBeenCalled();
   });
 
-  it('keeps the invalid-session message for a missing session', async () => {
+  // #2320: false ended the send as a success and deleted the typed text.
+  it.each([
+    ['a 404, which the server also sends when its own read fails', 404],
+    ['a 403', 403],
+    ['a 429', 429],
+    ['a 500', 500],
+    ['a 502', 502],
+  ])('fails the send on %s, so the text stays', async (_name, status) => {
     vi.mocked(userDataApi.getSession).mockRejectedValueOnce(
-      new UserDataApiRequestError('Not found', 404, {}),
+      new UserDataApiRequestError('No session', status, {}),
     );
 
     const { result } = renderHook(() =>
@@ -93,14 +103,9 @@ describe('useSessionValidator', () => {
     );
 
     await act(async () => {
-      await result.current();
+      await expect(result.current()).rejects.toSatisfy(isNetworkError);
     });
-
-    expect(toast).toHaveBeenCalledWith(
-      expect.objectContaining({
-        description: 'Invalid game session. Please try starting a new game.',
-      }),
-    );
+    expect(toast).not.toHaveBeenCalled();
   });
 
   it('fails the send as a lost connection when the refresh endpoint fails transiently (#1113)', async () => {
@@ -144,7 +149,7 @@ describe('useSessionValidator', () => {
     expect(toast).not.toHaveBeenCalled();
   });
 
-  it('keeps the retry message when the session belongs to another campaign or character (#1113)', async () => {
+  it('fails the send when the session belongs to another campaign or character (#1113, #2320)', async () => {
     vi.mocked(userDataApi.getSession).mockResolvedValueOnce({
       campaign_id: 'campaign-2',
       character_id: 'character-1',
@@ -158,21 +163,49 @@ describe('useSessionValidator', () => {
       }),
     );
 
-    let isValid = true;
     await act(async () => {
-      isValid = await result.current();
+      await expect(result.current()).rejects.toSatisfy(isNetworkError);
+    });
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  describe('a session that is not there any more (#2320)', () => {
+    const IDS = { sessionId: 'session-1', campaignId: 'campaign-1', characterId: 'character-1' };
+    const notFound = (): Error => new UserDataApiRequestError('Not found (404)', 404, {});
+    const other = (id: string): never => ({ id }) as never;
+
+    it.each<[string, () => Promise<never[]>]>([
+      ['the list still holds it', async () => [other('session-1')]],
+      ['the list cannot be read either', async () => Promise.reject(new Error('500'))],
+      [
+        'the list is full, so an older session can be missing from it',
+        async () => Array.from({ length: 100 }, (_, index) => other(`s-${index}`)),
+      ],
+    ])('a 404 alone is no proof: %s', async (_name, list) => {
+      vi.mocked(userDataApi.getSession).mockRejectedValueOnce(notFound());
+      vi.mocked(userDataApi.listSessions).mockImplementationOnce(list);
+      const { result } = renderHook(() => ({
+        validate: useSessionValidator(IDS),
+        gone: useGoneSessionId(),
+      }));
+      await act(async () => {
+        await expect(result.current.validate()).rejects.toSatisfy(isNetworkError);
+      });
+      expect(result.current.gone).toBeNull();
     });
 
-    expect(isValid).toBe(false);
-    expect(toast).toHaveBeenCalledWith(
-      expect.objectContaining({
-        description: 'Unable to verify this game session. Please try again.',
-      }),
-    );
-    expect(toast).not.toHaveBeenCalledWith(
-      expect.objectContaining({
-        description: 'Invalid game session. Please try starting a new game.',
-      }),
-    );
+    it('a 404 with a list that does not hold it: the session is gone', async () => {
+      vi.mocked(userDataApi.getSession).mockRejectedValueOnce(notFound());
+      vi.mocked(userDataApi.listSessions).mockResolvedValueOnce([other('session-9')]);
+      const { result } = renderHook(() => ({
+        validate: useSessionValidator(IDS),
+        gone: useGoneSessionId(),
+      }));
+      // Nothing is sent, and no "connection was lost" stands beside the page that says so.
+      await act(async () => {
+        await expect(result.current.validate()).resolves.toBe(false);
+      });
+      expect(result.current.gone).toBe('session-1');
+    });
   });
 });

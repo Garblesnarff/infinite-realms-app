@@ -5,12 +5,7 @@ import type { Subrace } from '@/types/character';
 
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Z_INDEX } from '@/constants/z-index';
 
 interface SubraceCardProps {
@@ -56,10 +51,7 @@ export const SubraceCard: React.FC<SubraceCardProps> = ({ subrace, isSelected, o
           />
         )}
         {isSelected && (
-          <div
-            className="absolute top-3 right-3"
-            style={{ zIndex: Z_INDEX.CARD_HOVER }}
-          >
+          <div className="absolute top-3 right-3" style={{ zIndex: Z_INDEX.CARD_HOVER }}>
             <div className="bg-primary text-primary-foreground rounded-full p-1">
               <Check className="w-4 h-4" aria-hidden="true" />
             </div>
@@ -72,21 +64,14 @@ export const SubraceCard: React.FC<SubraceCardProps> = ({ subrace, isSelected, o
               className={`w-5 h-5 ${subrace.backgroundImage ? 'text-yellow-400' : 'text-primary'}`}
               aria-hidden="true"
             />
-            <h3
-              className={`text-2xl font-bold ${subrace.backgroundImage ? 'text-white' : ''}`}
-            >
+            <h3 className={`text-2xl font-bold ${subrace.backgroundImage ? 'text-white' : ''}`}>
               {subrace.name}
             </h3>
           </div>
         </CardHeader>
 
-        <CardContent
-          className="space-y-4 relative"
-          style={{ zIndex: Z_INDEX.OVERLAY_EFFECT }}
-        >
-          <p
-            className={`${subrace.backgroundImage ? 'text-gray-200' : 'text-muted-foreground'}`}
-          >
+        <CardContent className="space-y-4 relative" style={{ zIndex: Z_INDEX.OVERLAY_EFFECT }}>
+          <p className={`${subrace.backgroundImage ? 'text-gray-200' : 'text-muted-foreground'}`}>
             {subrace.description}
           </p>
 
@@ -105,27 +90,27 @@ export const SubraceCard: React.FC<SubraceCardProps> = ({ subrace, isSelected, o
                 </h4>
               </div>
               <div className="flex flex-wrap gap-1">
-                {Object.entries(subrace.abilityScoreIncrease).map(
-                  ([ability, bonus]) => (
-                    <Tooltip key={ability} delayDuration={300}>
-                      <TooltipTrigger asChild>
-                        <Badge
-                          variant="secondary"
-                          tabIndex={0}
-                          className={`capitalize focus-visible:ring-2 focus-visible:ring-infinite-purple outline-none ${
-                            subrace.backgroundImage ? 'bg-black/60 text-white border-white/20 backdrop-blur-sm' : ''
-                          }`}
-                          aria-label={`${ability} increase of ${bonus}`}
-                        >
-                          {ability.substring(0, 3)} +{bonus}
-                        </Badge>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        <p>{ability} increase</p>
-                      </TooltipContent>
-                    </Tooltip>
-                  ),
-                )}
+                {Object.entries(subrace.abilityScoreIncrease).map(([ability, bonus]) => (
+                  <Tooltip key={ability} delayDuration={300}>
+                    <TooltipTrigger asChild>
+                      <Badge
+                        variant="secondary"
+                        tabIndex={0}
+                        className={`capitalize focus-visible:ring-2 focus-visible:ring-infinite-purple outline-none ${
+                          subrace.backgroundImage
+                            ? 'bg-black/60 text-white border-white/20 backdrop-blur-sm'
+                            : ''
+                        }`}
+                        aria-label={`${ability} increase of ${bonus}`}
+                      >
+                        {ability.substring(0, 3)} +{bonus}
+                      </Badge>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>{ability} increase</p>
+                    </TooltipContent>
+                  </Tooltip>
+                ))}
               </div>
             </div>
           )}
@@ -140,28 +125,30 @@ export const SubraceCard: React.FC<SubraceCardProps> = ({ subrace, isSelected, o
           )}
 
           {/* Subrace Traits */}
-          <div>
-            <h4
-              className={`font-semibold mb-2 ${subrace.backgroundImage ? 'text-white drop-shadow' : ''}`}
-            >
-              Subrace Traits
-            </h4>
-            <div className="space-y-1">
-              {subrace.traits.map((trait: string, index: number) => (
-                <div
-                  key={index}
-                  className={`text-sm p-2 rounded ${subrace.backgroundImage ? 'bg-white/20 text-white' : 'bg-muted/30'}`}
-                >
-                  <span className="font-medium">{trait.split(':')[0]}:</span>
-                  <span
-                    className={`${subrace.backgroundImage ? 'text-gray-100' : 'text-muted-foreground'} ml-1`}
+          {subrace.traits.length > 0 && (
+            <div>
+              <h4
+                className={`font-semibold mb-2 ${subrace.backgroundImage ? 'text-white drop-shadow' : ''}`}
+              >
+                Subrace Traits
+              </h4>
+              <div className="space-y-1">
+                {subrace.traits.map((trait: string, index: number) => (
+                  <div
+                    key={index}
+                    className={`text-sm p-2 rounded ${subrace.backgroundImage ? 'bg-white/20 text-white' : 'bg-muted/30'}`}
                   >
-                    {trait.split(':')[1] || trait}
-                  </span>
-                </div>
-              ))}
+                    <span className="font-medium">{trait.split(':')[0]}:</span>
+                    <span
+                      className={`${subrace.backgroundImage ? 'text-gray-100' : 'text-muted-foreground'} ml-1`}
+                    >
+                      {trait.split(':')[1] || trait}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </CardContent>
       </Card>
     </TooltipProvider>

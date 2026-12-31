@@ -22,7 +22,8 @@
 
 import { ownedSessionCharacter } from './dm-feature-gate.js';
 import { playerMessage } from './story-spell-slots.js';
-import { typedRestType } from './typed-rest.js';
+import { endedText } from './timed-conditions.js';
+import { typedRest } from './typed-rest.js';
 import { BusinessLogicError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { StoryRestAlreadyRecorded } from '../story-rest-already-recorded.js';
@@ -60,14 +61,20 @@ export async function applyStoryRest(input: {
   // player typed a long rest, and the old DM-wins rule silently applied the
   // short rest and left the spent slot unrestored. When both agree, or only
   // one is present, this changes nothing.
-  const typedType = typedRestType(message?.message ?? '');
+  // #2336: "I rest." names no length, so there the DM's length counts.
+  const typed = typedRest(message?.message ?? '');
+  const typedType = typed ? (typed.unsure && dmRestType) || typed.type : null;
   const restType = typedType ?? dmRestType;
   const restSource = typedType ? 'typed' : dmRestType ? 'dm' : null;
   let outcome: StoryRestOutcome;
   if (!character) outcome = 'no_character';
   // The rest belongs to the roll's result, which arrives as its own player message.
-  else if (input.rollRequested) outcome = 'roll_pending';
-  else if (!restType) outcome = 'invalid_rest';
+  else if (input.rollRequested) {
+    outcome = 'roll_pending';
+    if (typed && message?.createdAt) {
+      await sayNoRest({ sessionId, userId, since: message.createdAt, why: 'roll' });
+    }
+  } else if (!restType) outcome = 'invalid_rest';
   // No saved player message, no key to apply once against: the turn answers nothing the player did.
   else if (!message?.createdAt) outcome = 'no_player_message';
   else {
@@ -165,10 +172,16 @@ export async function applyStoryRest(input: {
         (error.details as { reason?: string } | undefined)?.reason === 'in_combat'
       ) {
         outcome = 'in_fight';
-        await postRestRefusedInFight({ sessionId, userId, since: message.createdAt });
+        await sayNoRest({ sessionId, userId, since: message.createdAt, why: 'in-fight' });
       } else {
         logger.warn({ msg: 'DM_STORY_REST_FAILED', sessionId, characterId: character.id, error });
         outcome = 'rest_failed';
+        await sayNoRest({
+          sessionId,
+          userId,
+          since: message.createdAt,
+          why: error instanceof BusinessLogicError ? { refused: error.message } : 'failed',
+        });
       }
     }
     // A retry of a rest whose line never landed (the first attempt threw after
@@ -202,15 +215,45 @@ export async function applyStoryRest(input: {
   return outcome;
 }
 
+type NoRestReason = 'in-fight' | 'fight-starts' | 'roll' | 'failed' | { refused: string };
+
+const NO_REST_TEXT = {
+  'in-fight': 'You cannot rest in a fight. You did not get a rest.',
+  'fight-starts': 'You did not get a rest. A fight is about to start.',
+  roll: 'No rest yet. The roll comes first.',
+  failed: 'The rest could not be saved. Try it again.',
+};
+
+/**
+ * #2336: a typed rest in a reply that applies no rest: a fight runs, or this reply opens one.
+ * Any other message is not a rest and costs no read.
+ */
+export async function sayTypedRestStopped(input: {
+  sessionId: string;
+  userId: string;
+  playerInput: string;
+  why: 'in-fight' | 'fight-starts';
+}): Promise<void> {
+  if (!typedRest(input.playerInput)) return;
+  if (!(await ownedSessionCharacter(input.sessionId, input.userId))) return;
+  const message = await playerMessage(input.sessionId);
+  if (!message?.createdAt || !typedRest(message.message)) return;
+  await sayNoRest({ ...input, since: message.createdAt });
+}
+
 /** #2261: the story told a rest, so the chat says that the hero did not get one. Never throws. */
-async function postRestRefusedInFight(input: {
+async function sayNoRest(input: {
   sessionId: string;
   userId: string;
   since: Date;
+  why: NoRestReason;
 }): Promise<void> {
-  const { sessionId, userId, since } = input;
+  const { sessionId, userId, since, why } = input;
+  const key = typeof why === 'string' ? why : 'refused';
+  const text =
+    typeof why === 'string' ? NO_REST_TEXT[why] : `You did not get a rest. ${why.refused}`;
   // Its own seed: the line of a rest that works on a later try must still post.
-  const idSeed = `story-rest-in-fight:${sessionId}:${since.getTime()}`;
+  const idSeed = `story-rest-${key}:${sessionId}:${since.getTime()}`;
   try {
     const { engineChatLineExists, postEngineChatLine } = await import('../engine-chat-line.js');
     if (await engineChatLineExists(idSeed)) return;
@@ -218,7 +261,7 @@ async function postRestRefusedInFight(input: {
       sessionId,
       userId,
       idSeed,
-      text: '⚙️ Engine: You cannot rest in a fight. You did not get a rest.',
+      text: `⚙️ Engine: ${text}`,
       context: { intent: 'story_rest' },
     });
   } catch (error) {
@@ -259,19 +302,7 @@ async function ensureStoryRestNotice(input: {
     if (await engineChatLineExists(idSeed)) return;
     let text: string;
     if (input.result) {
-      const { hitDieRolls, hpRestored, hitDiceRemaining } = input.result;
-      const remainingText = hitDiceRemainingText(hitDiceRemaining);
-      text =
-        hitDieRolls.length > 0
-          ? `⚙️ Engine: Short rest — Hit Dice: ${hitDieRolls
-              .map((die) => `${die.dieType} rolled ${die.roll} (+${die.hpGained} HP)`)
-              .join(', ')}. ${hpRestored} HP restored. ${remainingText}`
-          : `⚙️ Engine: Short rest — no hit dice spent. ${remainingText}`;
-      const { readySlotRecovery } = await import('../progression/slot-recovery-service.js');
-      const ready = await readySlotRecovery(characterId, userId).catch(() => null);
-      if (ready) {
-        text += ` ${ready} is ready: choose the spell slots to bring back on your sheet, under Features.`;
-      }
+      text = await shortRestLineText(input.result, userId);
     } else {
       const { db } = await import('../../../../db/client');
       const { and, eq, gte } = await import('drizzle-orm');
@@ -319,8 +350,26 @@ async function ensureStoryRestNotice(input: {
   }
 }
 
+/** The short-rest line, with every Hit Die roll. The sheet's button writes the same one (#2336). */
+export async function shortRestLineText(result: ShortRestResult, userId: string): Promise<string> {
+  const { hitDieRolls, hpRestored, hitDiceRemaining } = result;
+  const remainingText = hitDiceRemainingText(hitDiceRemaining);
+  let text =
+    hitDieRolls.length > 0
+      ? `⚙️ Engine: Short rest — Hit Dice: ${hitDieRolls
+          .map((die) => `${die.dieType} rolled ${die.roll} (+${die.hpGained} HP)`)
+          .join(', ')}. ${hpRestored} HP restored. ${remainingText}`
+      : `⚙️ Engine: Short rest — no hit dice spent. ${remainingText}`;
+  const { readySlotRecovery } = await import('../progression/slot-recovery-service.js');
+  const ready = await readySlotRecovery(result.characterId, userId).catch(() => null);
+  if (ready) {
+    text += ` ${ready} is ready: choose the spell slots to bring back on your sheet, under Features.`;
+  }
+  return text;
+}
+
 /** Total used spell slots across all levels — the before/after snapshot for the long-rest line. */
-async function usedSpellSlots(characterId: string): Promise<number> {
+export async function usedSpellSlots(characterId: string): Promise<number> {
   const { db } = await import('../../../../db/client');
   const { eq } = await import('drizzle-orm');
   const { characterSpellSlots } = await import('../../../../db/schema/index');
@@ -331,15 +380,18 @@ async function usedSpellSlots(characterId: string): Promise<number> {
   return rows.reduce((sum, row) => sum + (row.usedSlots ?? 0), 0);
 }
 
-function longRestLineText(input: {
+export function longRestLineText(input: {
   hpRestored: number;
   hitDiceRestored: number;
+  /** Absent on the result of a stand-in service in older tests. */
+  conditionsEnded?: string[];
   spellSlotsRestored: boolean;
 }): string {
   const parts: string[] = [];
   if (input.hpRestored > 0) parts.push(`${input.hpRestored} HP restored`);
   if (input.spellSlotsRestored) parts.push('spell slots restored');
   if (input.hitDiceRestored > 0) parts.push(`${input.hitDiceRestored} hit dice regained`);
+  if (input.conditionsEnded?.length) parts.push(endedText(input.conditionsEnded));
   return parts.length === 0
     ? '⚙️ Engine: Long rest — HP and spell slots restored (nothing to restore)'
     : `⚙️ Engine: Long rest — ${parts.join(', ')}.`;
@@ -391,6 +443,7 @@ async function ensureStoryLongRestNotice(input: {
       text = longRestLineText({
         hpRestored: input.result.hpRestored,
         hitDiceRestored: input.result.hitDiceRestored,
+        conditionsEnded: input.result.conditionsEnded,
         spellSlotsRestored: input.spellSlotsRestored ?? false,
       });
     } else {

@@ -7,6 +7,8 @@ import { characterSpellService } from './characterSpellApi';
 import { hydrateCharacterStats } from './hydrate-character-stats';
 import { loadGrantedClassIdentity } from './load-granted-class-identity';
 import { limitedFeatureRule } from '../../shared/limited-feature-counts';
+import { preparesFromClassList } from '../../shared/prepared-spells';
+import { isSpellUuid } from '../../shared/spell-aliases';
 
 import type { CharacterSpellData } from './characterSpellApi';
 import type { Character, CharacterClass, CharacterBackground } from '@/types/character';
@@ -25,6 +27,7 @@ import {
   parseOptionalProficiencyList,
   parseSavingThrowProficiencies,
 } from '@/utils/character/parse-proficiency-list';
+import { parsePersonalityEnvelope } from '@/utils/character/personality-envelope';
 import { parseSpellSlots } from '@/utils/character/spell-slots';
 import { convertSpellIdsToFrontend } from '@/utils/spell-id-mapping';
 
@@ -153,11 +156,15 @@ export async function loadCharacterWithSpells(
 
         // Normalize API spell identifiers to frontend kebab-case IDs. Current
         // responses use canonical slugs in `id`; legacy records may use UUIDs
-        // or either of the older field aliases.
-        const getApiSpellId = (spell: CharacterSpellData): string | undefined =>
-          spell.id ||
-          (spell as CharacterSpellData & { spell_id?: string }).spell_id ||
-          (spell as CharacterSpellData & { spellId?: string }).spellId;
+        // or either of the older field aliases. #2373: a UUID names no spell
+        // here, so the name that came with it is used.
+        const getApiSpellId = (spell: CharacterSpellData): string | undefined => {
+          const id =
+            spell.id ||
+            (spell as CharacterSpellData & { spell_id?: string }).spell_id ||
+            (spell as CharacterSpellData & { spellId?: string }).spellId;
+          return id && isSpellUuid(id) && spell.name ? spell.name : id;
+        };
         const cantripIds = spellData.cantrips
           .map(getApiSpellId)
           .filter((id): id is string => Boolean(id));
@@ -176,8 +183,20 @@ export async function loadCharacterWithSpells(
         if (apiKnownSpells.length > 0) {
           logger.info(`🔄 [CharacterLoader] Using API spells instead of database spells`);
           knownSpells = apiKnownSpells;
-          // Update prepared spells if we got new known spells
-          if (preparedSpells.length === 0) {
+          // #2373: an old hero can have UUIDs in the prepared list. The API has read them.
+          if (preparedSpells.some(isSpellUuid)) {
+            preparedSpells = [
+              ...preparedSpells.filter((ref) => !isSpellUuid(ref)),
+              ...convertSpellIdsToFrontend(
+                spellData.spells
+                  .filter((spell) => spell.is_prepared)
+                  .flatMap((spell) => getApiSpellId(spell) ?? []),
+              ),
+            ];
+          }
+          // Update prepared spells if we got new known spells. #2327: not for a class that prepares
+          // from the class list: there the server says what is prepared today.
+          if (preparedSpells.length === 0 && !preparesFromClassList(characterData.class)) {
             preparedSpells = [...knownSpells];
           }
         }
@@ -296,6 +315,8 @@ export async function loadCharacterWithSpells(
         characterData.saving_throw_proficiencies,
       ),
       languages: parseOptionalProficiencyList(characterData.languages),
+      // #2261: a typed "quickened fire bolt" in a fight needs the options that the hero knows.
+      metamagicOptions: parsePersonalityEnvelope(characterData.personality_notes)?.metamagicOptions,
       personalityTraits: [],
       ideals: [],
       bonds: [],

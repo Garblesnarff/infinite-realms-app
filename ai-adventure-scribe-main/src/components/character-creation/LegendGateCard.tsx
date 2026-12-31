@@ -1,7 +1,8 @@
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { LegendPlanLink } from '@/features/own-hero/LegendPlanLink';
 
 /**
  * The Legend gate for custom hero creation (#1239). Shown on a free plan by the wizard
@@ -12,6 +13,7 @@ export const LegendGateCard: React.FC<{ backTarget: string; backLabel: string }>
   backLabel,
 }) => {
   const navigate = useNavigate();
+  const { pathname, search } = useLocation();
   return (
     <div className="container mx-auto px-4 py-8">
       <Card className="p-6">
@@ -21,7 +23,9 @@ export const LegendGateCard: React.FC<{ backTarget: string; backLabel: string }>
           free — pick one to start playing right away.
         </p>
         <div className="flex flex-wrap gap-3">
-          <Button onClick={() => navigate('/app/account')}>Upgrade to Legend</Button>
+          <Button asChild>
+            <LegendPlanLink goal={`${pathname}${search}`} />
+          </Button>
           <Button variant="outline" onClick={() => navigate('/explore')}>
             Browse premade heroes
           </Button>

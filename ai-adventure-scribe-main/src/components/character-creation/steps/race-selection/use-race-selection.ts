@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback } from 'react';
 
 import { buildRaceCategories, filterRaces } from './raceFilters';
+import { raceChange, subraceChange } from '../../wizard/changed-choice';
 
 import type { CharacterRace, Subrace } from '@/types/character';
 import type { AbilityScoreName } from '@/utils/racialAbilityBonuses';
@@ -65,7 +66,7 @@ export function useRaceSelection() {
       logger.info('Selecting base race:', baseRace);
       dispatch({
         type: 'UPDATE_CHARACTER',
-        payload: { race: baseRace, subrace: null },
+        payload: raceChange(state.character, baseRace),
       });
       setSelectedBaseRace(baseRace);
 
@@ -90,7 +91,7 @@ export function useRaceSelection() {
         scrollToNavigation();
       }
     },
-    [dispatch, toast, scrollToNavigation],
+    [dispatch, state.character, toast, scrollToNavigation],
   );
 
   const handleSubraceSelect = useCallback(
@@ -100,7 +101,7 @@ export function useRaceSelection() {
       if (subrace.id === 'variant-human') {
         dispatch({
           type: 'UPDATE_CHARACTER',
-          payload: { subrace },
+          payload: subraceChange(state.character, subrace),
         });
         setShowSubraces(false);
         setShowVariantHumanModal(true);
@@ -109,7 +110,7 @@ export function useRaceSelection() {
 
       dispatch({
         type: 'UPDATE_CHARACTER',
-        payload: { subrace },
+        payload: subraceChange(state.character, subrace),
       });
       setShowSubraces(false);
       toast({
@@ -119,7 +120,7 @@ export function useRaceSelection() {
       });
       scrollToNavigation();
     },
-    [dispatch, toast, scrollToNavigation],
+    [dispatch, state.character, toast, scrollToNavigation],
   );
 
   const handleHalfElfAbilityChoice = useCallback(

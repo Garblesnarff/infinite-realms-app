@@ -56,7 +56,15 @@ export type ClassFeatureName =
   | 'divine_sense'
   | 'martial_arts'
   | 'thieves_cant'
-  | 'druidic';
+  | 'druidic'
+  | 'danger_sense'
+  | 'reckless_attack'
+  | 'cunning_action'
+  | 'extra_attack'
+  | 'jack_of_all_trades'
+  | 'favored_enemy'
+  | 'natural_explorer'
+  | 'pact_magic';
 
 export interface ClassFeature {
   name: ClassFeatureName;

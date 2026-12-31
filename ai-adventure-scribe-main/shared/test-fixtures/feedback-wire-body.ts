@@ -18,7 +18,7 @@ export const versionBody = {
 export const feedbackWireBody = {
   message: 'The map is blank.',
   page: '/app/game/camp-1',
-  campaignSlug: 'camp-1',
+  campaignSlug: 'abyssal-descent',
   sessionId: 'b1c1a1f0-0000-4000-8000-000000000001',
   build: versionBody.short,
 };

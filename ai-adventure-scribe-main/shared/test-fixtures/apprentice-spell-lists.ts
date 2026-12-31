@@ -6,6 +6,7 @@
  * `src/services/character/starter-character-seeding.ts` (called through
  * `seedStarterCharacter()`), which posts these strings to the character-create route, which stores
  * them in `characters.cantrips`, `known_spells` (a wizard's spellbook) and `prepared_spells`.
+ * These are the picks of an Apprentice made before #1025; a new hero gets the starter spell order.
  *
  * Shared on purpose. The client test asserts the seeder emits exactly these values; the server
  * test seeds the character with them and plays casts through the real DM turn route.

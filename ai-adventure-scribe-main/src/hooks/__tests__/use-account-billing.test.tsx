@@ -7,18 +7,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 import { planHasPaidFeatures } from '../../../shared/plan-features';
 import {
-  LEGEND_RETURN_POLL_LIMIT,
+  LEGEND_RETURN_POLL_WAITS_MS,
   LEGEND_RETURN_WAITING_TOAST,
   LEGEND_RETURN_WELCOME_TOAST,
 } from '../legend-return-poll';
-import {
-  useAccountBilling,
-  ACCOUNT_UPGRADE_PRICE,
-  LEGEND_RETURN_POLL_MS,
-} from '../use-account-billing';
+import { useAccountBilling, ACCOUNT_UPGRADE_PRICE } from '../use-account-billing';
 
 import { AccountPlanCard } from '@/pages/account/AccountPlanCard';
-import { LegendReturnUnresolvedNote } from '@/pages/account/LegendReturnUnresolvedNote';
 import { analytics } from '@/services/analytics';
 
 // Mock react-router-dom
@@ -41,6 +36,9 @@ vi.mock('@/services/analytics', () => ({
     track: vi.fn(),
   },
 }));
+
+const [FIRST_WAIT, ...LATER_WAITS] = LEGEND_RETURN_POLL_WAITS_MS;
+const REST_OF_POLL = LATER_WAITS.reduce((sum, wait) => sum + wait, 0);
 
 describe('useAccountBilling', () => {
   const refreshUserPlan = vi.fn();
@@ -127,7 +125,7 @@ describe('useAccountBilling', () => {
       expect(window.location.href).toBe('');
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(LEGEND_RETURN_POLL_MS);
+        await vi.advanceTimersByTimeAsync(FIRST_WAIT);
       });
 
       expect(screen.getByText('Legend Tier')).toBeInTheDocument();
@@ -138,7 +136,7 @@ describe('useAccountBilling', () => {
       expect(toast.success).toHaveBeenNthCalledWith(2, LEGEND_RETURN_WELCOME_TOAST);
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(LEGEND_RETURN_POLL_MS * 3);
+        await vi.advanceTimersByTimeAsync(REST_OF_POLL);
       });
       expect(refreshCalls).toBe(2);
       view.unmount();
@@ -164,17 +162,15 @@ describe('useAccountBilling', () => {
     function UnpaidReturnHarness(): JSX.Element {
       const billing = useAccountBilling('free', refreshUserPlan);
       return (
-        <>
-          {billing.legendReturnUnresolved && <LegendReturnUnresolvedNote />}
-          <AccountPlanCard
-            isPro={false}
-            subscription={billing.subscription}
-            loading={billing.loading}
-            upgradePriceLabel={ACCOUNT_UPGRADE_PRICE.label}
-            onUpgrade={() => {}}
-            onManageSubscription={() => {}}
-          />
-        </>
+        <AccountPlanCard
+          isPro={false}
+          subscription={billing.subscription}
+          loading={billing.loading}
+          paymentNotSeen={billing.legendReturnUnresolved}
+          upgradePriceLabel={ACCOUNT_UPGRADE_PRICE.label}
+          onUpgrade={() => {}}
+          onManageSubscription={() => {}}
+        />
       );
     }
 
@@ -186,21 +182,23 @@ describe('useAccountBilling', () => {
       expect(toast.success).toHaveBeenCalledWith(LEGEND_RETURN_WAITING_TOAST);
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(LEGEND_RETURN_POLL_MS);
+        await vi.advanceTimersByTimeAsync(FIRST_WAIT);
       });
       expect(screen.queryByRole('status')).not.toBeInTheDocument();
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(LEGEND_RETURN_POLL_MS * (LEGEND_RETURN_POLL_LIMIT - 1));
+        await vi.advanceTimersByTimeAsync(REST_OF_POLL);
       });
 
-      expect(screen.getByRole('status').textContent?.replace(/\s+/g, ' ').trim()).toBe(
-        'Reload this page. If it still says Free, contact us.',
+      const note = screen.getByRole('status');
+      expect(note).toHaveTextContent('Thank you for your payment. Legend has not started yet.');
+      expect(note).toHaveTextContent(
+        'You do not need to pay again. Press the button, and we ask Stripe for your payment. If it takes long, contact us.',
       );
       expect(screen.getByRole('link', { name: 'contact us' })).toHaveAttribute('href', '/contact');
       expect(screen.getByText('Free Tier')).toBeInTheDocument();
       expect(toast.success).not.toHaveBeenCalledWith(LEGEND_RETURN_WELCOME_TOAST);
-      expect(refreshUserPlan).toHaveBeenCalledTimes(1 + LEGEND_RETURN_POLL_LIMIT);
+      expect(refreshUserPlan).toHaveBeenCalledTimes(1 + LEGEND_RETURN_POLL_WAITS_MS.length);
       view.unmount();
     } finally {
       vi.useRealTimers();
@@ -209,9 +207,10 @@ describe('useAccountBilling', () => {
 
   it('should handle canceled redirect param', () => {
     mockSearchParams.set('canceled', 'true');
-    renderHook(() => useAccountBilling('free', refreshUserPlan));
+    const { result } = renderHook(() => useAccountBilling('free', refreshUserPlan));
 
-    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('canceled'));
+    // The page says it, beside the way back (#2393).
+    expect(result.current.checkoutCanceled).toBe(true);
     expect(analytics.track).toHaveBeenCalledWith('checkout_canceled', {
       source: 'stripe_redirect',
     });
@@ -345,6 +344,34 @@ describe('useAccountBilling', () => {
       expect.stringContaining('/v1/billing/subscription'),
       expect.any(Object),
     );
+  });
+
+  it("shows no numbers of the old plan while the new plan's numbers load (#2393)", async () => {
+    window.localStorage.setItem('workos_access_token', 'test-token');
+    const answers: Array<(plan: string) => void> = [];
+    (global.fetch as any).mockImplementation((url: string) =>
+      url.endsWith('/v1/llm/quota')
+        ? new Promise((resolve) => {
+            answers.push((plan) =>
+              resolve({ ok: true, json: () => Promise.resolve({ plan, usage: 1, remaining: 14 }) }),
+            );
+          })
+        : Promise.resolve({ ok: true, json: () => Promise.resolve({ status: 'none' }) }),
+    );
+    const { result, rerender } = renderHook(
+      ({ userPlan }) => useAccountBilling(userPlan, refreshUserPlan),
+      { initialProps: { userPlan: 'free' as any } },
+    );
+    await act(async () => answers[0]('free'));
+    await waitFor(() => expect(result.current.quota?.plan).toBe('free'));
+
+    rerender({ userPlan: 'pro' as any });
+    await waitFor(() => expect(answers).toHaveLength(2));
+    expect(result.current).toMatchObject({ quota: null, subscription: null, quotaLoad: 'loading' });
+
+    await act(async () => answers[1]('pro'));
+    await waitFor(() => expect(result.current.quota?.plan).toBe('pro'));
+    expect(result.current.quotaLoad).toBe('ready');
   });
 
   it('should handle handleUpgrade successfully', async () => {

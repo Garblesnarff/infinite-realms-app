@@ -1,8 +1,9 @@
 /**
  * Progression Routes (Elysia/Bun)
  *
- * REST endpoint for D&D 5E XP threshold data:
+ * REST endpoints for D&D 5E XP data:
  * - GET /v1/progression/xp-table
+ * - GET /v1/progression/sessions/:sessionId/gains
  *
  * Ported from /server/src/routes/v1/progression.ts
  *
@@ -13,11 +14,12 @@
  * regression check.
  */
 
-import { Elysia } from 'elysia';
+import { Elysia, t } from 'elysia';
 
 import { mapAppRouteError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { requireAuth } from '../../middleware/auth.js';
+import { readAdventureGains } from '../../services/progression/adventure-gains.js';
 import { ProgressionService } from '../../services/progression-service.js';
 
 function mapProgressionError(set: { status?: unknown }, error: unknown, fallbackMessage: string) {
@@ -39,4 +41,21 @@ export const progressionRoutes = new Elysia({ prefix: '/v1/progression' })
       logger.error({ msg: 'PROGRESSION_XPTABLE error', error });
       return mapProgressionError(set, error, 'Failed to get XP table');
     }
-  });
+  })
+
+  /**
+   * GET /v1/progression/sessions/:sessionId/gains
+   * #2373: the XP, gold and items that this adventure gave the hero of the session
+   */
+  .get(
+    '/sessions/:sessionId/gains',
+    async ({ params, user, set }) => {
+      try {
+        return await readAdventureGains(params.sessionId, user!.userId);
+      } catch (error) {
+        logger.error({ msg: 'PROGRESSION_GAINS error', error });
+        return mapAppRouteError(set, error, 'Failed to read the gains', [404], 'Session not found');
+      }
+    },
+    { params: t.Object({ sessionId: t.String({ format: 'uuid' }) }) },
+  );

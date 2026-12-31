@@ -11,6 +11,10 @@ import {
   sheetEquipInventory,
   sheetEquipWireBody,
 } from '../../../shared/test-fixtures/sheet-equip-wire-body';
+import {
+  SHEET_SAVE_EVERY_FIELD,
+  sheetSaveEquipment,
+} from '../../../shared/test-fixtures/sheet-save-every-field';
 import { buildSheetUpdatePayload } from '../use-character-data';
 
 import type { Character } from '@/types/character';
@@ -40,6 +44,38 @@ const baseCharacter = (): Character =>
   }) as Character;
 
 describe('buildSheetUpdatePayload (#2701)', () => {
+  it('a save with every field the sheet can change is the body the server test sends (#2314)', () => {
+    const prev = {
+      ...baseCharacter(),
+      currency: { gp: 10 },
+      inventory: [],
+    } as unknown as Character;
+    const next = {
+      ...prev,
+      experience: 2_700,
+      sessionNotes: 'Met the innkeeper.',
+      appearance: 'Tall, scarred, silver hair.',
+      description: 'A soldier who came home.',
+      backstory_elements: 'Held the bridge alone.',
+      personality_traits: 'Gruff but loyal.',
+      personalityTraits: ['Brave'],
+      classFeatures: { second_wind: { maxUses: 1, currentUses: 0 } },
+      enhancementSelections: [],
+      inventory: sheetEquipInventory(['Longsword']),
+      currency: { gp: 3 },
+    } as unknown as Character;
+
+    const { personality_notes: envelope, ...payload } = buildSheetUpdatePayload(prev, next);
+    expect(payload).toEqual({
+      ...SHEET_SAVE_EVERY_FIELD,
+      equipment: sheetSaveEquipment('char-1'),
+    });
+    expect(envelope).toBe(serializePersonalityEnvelope(next));
+    // Who the hero is never goes on the wire.
+    for (const field of ['name', 'race', 'class', 'level', 'class_levels', 'total_level', 'stats'])
+      expect(payload).not.toHaveProperty(field);
+  });
+
   it('award XP produces exactly { experience_points }', () => {
     const prev = baseCharacter();
     const next = { ...prev, experience: 100 };

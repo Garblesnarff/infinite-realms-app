@@ -46,6 +46,7 @@ export interface VoiceProvider {
 /**
  * Status-aware provider errors. 429 means the premium allowance is used up;
  * 503 means the premium service is down. Both switch the session to Standard.
+ * A 429 from the rate limiter is only "too many calls this minute" (#1941).
  */
 export class VoiceProviderError extends Error {
   readonly status?: number;
@@ -80,7 +81,7 @@ export function voiceErrorForStatus(
   code?: string,
 ): VoiceProviderError {
   const message = `ElevenLabs API error: ${status} ${statusText}`;
-  if (status === 429) return new VoiceQuotaError(message);
+  if (status === 429 && code !== 'RATE_LIMIT_EXCEEDED') return new VoiceQuotaError(message);
   if (status === 503) return new VoiceUnavailableError(message, code);
   return new VoiceProviderError(message, status, code);
 }

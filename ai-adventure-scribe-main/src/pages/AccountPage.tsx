@@ -1,10 +1,11 @@
 import { Settings } from 'lucide-react';
 import React from 'react';
+import { Link } from 'react-router-dom';
 
 import { AccountInfoCard } from './account/AccountInfoCard';
 import { AccountPlanCard } from './account/AccountPlanCard';
 import { AccountUsageCard } from './account/AccountUsageCard';
-import { LegendReturnUnresolvedNote } from './account/LegendReturnUnresolvedNote';
+import { LegendWayOn } from './account/LegendWayOn';
 import { planHasPaidFeatures } from '../../shared/plan-features';
 
 import { SendFeedbackButton } from '@/components/feedback/SendFeedbackButton';
@@ -12,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Z_INDEX } from '@/constants/z-index';
 import { useAuth } from '@/contexts/AuthContext';
+import { readLegendWish, readWayBack } from '@/features/own-hero/legend-goal';
 import { ACCOUNT_UPGRADE_PRICE, useAccountBilling } from '@/hooks/use-account-billing';
 
 /**
@@ -31,11 +33,18 @@ const AccountPage: React.FC = () => {
     handleUpgrade,
     handleManageSubscription,
     legendReturnUnresolved,
+    legendReturnWaiting,
+    legendReturnDone,
+    checkoutCanceled,
+    handleCheckPayment,
+    paymentCheck,
   } = useAccountBilling(userPlan, refreshUserPlan);
 
   const isPro = planHasPaidFeatures(userPlan);
   const isTester = userPlan === 'tester';
   const planUnknown = userPlan === null;
+  const wish = React.useMemo(() => readLegendWish(user?.id), [user?.id]);
+  const back = React.useMemo(() => readWayBack(user?.id), [user?.id]);
 
   return (
     <div className="min-h-screen bg-[image:var(--gradient-cosmic)]">
@@ -54,8 +63,6 @@ const AccountPage: React.FC = () => {
         className="max-w-4xl mx-auto px-4 py-8 -mt-6 relative"
         style={{ zIndex: Z_INDEX.DROPDOWN }}
       >
-        {legendReturnUnresolved && <LegendReturnUnresolvedNote />}
-
         {planUnknown ? (
           userPlanError ? (
             <Card
@@ -85,6 +92,23 @@ const AccountPage: React.FC = () => {
             isTester={isTester}
             subscription={subscription}
             loading={loading}
+            waitingForLegend={legendReturnWaiting}
+            paymentNotSeen={legendReturnUnresolved && paymentCheck !== 'none'}
+            paymentCheck={paymentCheck}
+            onCheckPayment={handleCheckPayment}
+            wayOn={legendReturnDone ? <LegendWayOn /> : null}
+            checkoutCanceled={checkoutCanceled}
+            wish={wish}
+            wayBack={
+              <Button
+                asChild
+                variant="outline"
+                className="h-auto min-h-12 whitespace-normal px-6 py-3 text-base"
+              >
+                <Link to={back.path}>{back.label}</Link>
+              </Button>
+            }
+            quota={quota}
             upgradePriceLabel={ACCOUNT_UPGRADE_PRICE.label}
             onUpgrade={handleUpgrade}
             onManageSubscription={handleManageSubscription}

@@ -12,10 +12,15 @@ import { logger } from '../lib/logger';
 import type { VoiceSegment } from '@/services/voice-routing';
 
 import { readVoiceRate } from '@/features/settings/voice-preferences';
+import { createLiveSound } from '@/services/voice/live-sound';
 import {
   clearNarrationHighlight,
   setNarrationHighlight,
 } from '@/services/voice/narration-highlight';
+import {
+  VOICE_PREPARE_TIMEOUT_MESSAGE,
+  VOICE_START_TIMEOUT_MS,
+} from '@/services/voice/voice-prepare';
 
 export interface AudioControlProps {
   onSegmentStart?: (index: number) => void;
@@ -34,8 +39,25 @@ export const useVoiceAudioControl = (props: AudioControlProps = {}) => {
 
   // Audio refs
   const currentAudio = React.useRef<HTMLAudioElement | null>(null);
+  const [sound] = React.useState(() => createLiveSound(isMuted ? 0 : volume));
   const cancelCurrentSegment = React.useRef<(() => void) | null>(null);
-  const preCreatedAudio = React.useRef<HTMLAudioElement | null>(null);
+  // One player for every line. Safari plays a new element only right after a tap or after the line
+  // before it, so a line that came late was silent. An element from a tap stays allowed (#1941).
+  const tableAudio = React.useRef<HTMLAudioElement | null>(null);
+
+  /** iPhones keep `volume` at 1, so silence needs `muted` too (#1941). */
+  const applySound = React.useCallback(
+    (audio: HTMLAudioElement) => {
+      audio.volume = sound.level();
+      audio.muted = sound.level() === 0;
+    },
+    [sound],
+  );
+  // Each line of a running Listen reads the sound when it starts; the current one changes here.
+  React.useEffect(() => {
+    sound.set(isMuted ? 0 : volume);
+    if (currentAudio.current) applySound(currentAudio.current);
+  }, [isMuted, volume, sound, applySound]);
 
   /**
    * Initialize audio context during user interaction for browser autoplay compliance
@@ -43,14 +65,28 @@ export const useVoiceAudioControl = (props: AudioControlProps = {}) => {
   const initializeAudioContext = React.useCallback(() => {
     logger.info('🎵 Initializing audio context during user interaction');
 
-    if (!preCreatedAudio.current) {
-      preCreatedAudio.current = new Audio();
-      preCreatedAudio.current.volume = isMuted ? 0 : volume;
+    if (!tableAudio.current) {
+      const audio = new Audio();
+      applySound(audio);
+      // Safari marks the element as allowed when it is loaded in the tap, also with no address.
+      audio.load();
+      tableAudio.current = audio;
       logger.info('✅ Pre-created audio element during user interaction');
     }
 
-    return preCreatedAudio.current;
-  }, [isMuted, volume]);
+    return tableAudio.current;
+  }, [applySound]);
+
+  // "Read new DM messages aloud" has no tap of its own: the first tap on the page makes the player.
+  React.useEffect(() => {
+    const options = { capture: true, once: true };
+    window.addEventListener('click', initializeAudioContext, options);
+    window.addEventListener('keydown', initializeAudioContext, options);
+    return () => {
+      window.removeEventListener('click', initializeAudioContext, options);
+      window.removeEventListener('keydown', initializeAudioContext, options);
+    };
+  }, [initializeAudioContext]);
 
   /**
    * Play a single audio segment
@@ -68,26 +104,31 @@ export const useVoiceAudioControl = (props: AudioControlProps = {}) => {
           `▶️ Playing segment ${index + 1}: ${segment.character} - "${segment.text.substring(0, 50)}..."`,
         );
 
-        // Use pre-created audio element if available, otherwise create new one
-        const audio = preCreatedAudio.current || new Audio();
-        preCreatedAudio.current = null; // Reset for next use
+        cancelCurrentSegment.current?.();
+        // An element made here had no tap, so it is not kept: the next tap must make the player.
+        const audio = tableAudio.current ?? new Audio();
         currentAudio.current = audio;
+        // The lines share the element, so each one knows by itself if it still plays.
+        let isPlaying = true;
+        let isLoaded = false;
 
         const onLoadedData = () => {
-          if (currentAudio.current !== audio) return;
+          if (!isPlaying) return;
+          isLoaded = true;
           logger.info(`📦 Audio loaded for segment ${index + 1}`);
-          audio.volume = isMuted ? 0 : volume;
+          applySound(audio);
           audio.playbackRate = readVoiceRate();
 
           audio
             .play()
             .then(() => {
-              if (currentAudio.current !== audio) return;
+              if (!isPlaying) return;
+              clearTimeout(startTimer);
               onSegmentStart?.(index);
               logger.info(`🎵 Successfully started playing segment ${index + 1}`);
             })
             .catch((playError) => {
-              if (currentAudio.current !== audio) return;
+              if (!isPlaying) return;
               clearNarrationHighlight();
               logger.error(`❌ Failed to start playing segment ${index + 1}:`, playError);
               cleanup();
@@ -96,7 +137,7 @@ export const useVoiceAudioControl = (props: AudioControlProps = {}) => {
         };
 
         const onEnded = () => {
-          if (currentAudio.current !== audio) return;
+          if (!isPlaying) return;
           clearNarrationHighlight();
           logger.info(`✅ Segment ${index + 1} finished playing`);
 
@@ -113,7 +154,7 @@ export const useVoiceAudioControl = (props: AudioControlProps = {}) => {
         };
 
         const onError = (error: Event) => {
-          if (currentAudio.current !== audio) return;
+          if (!isPlaying) return;
           clearNarrationHighlight();
           logger.error(`❌ Audio error for segment ${index + 1}:`, error);
           cleanup();
@@ -121,18 +162,34 @@ export const useVoiceAudioControl = (props: AudioControlProps = {}) => {
         };
 
         const onAbort = () => {
-          if (currentAudio.current !== audio) return;
+          if (!isPlaying) return;
           clearNarrationHighlight();
           logger.info(`🛑 Audio aborted for segment ${index + 1}`);
           cleanup();
           resolve();
         };
 
+        // The load of this line aborts the line before it: that is not a stop of this one.
+        const onNativeAbort = () => {
+          if (isLoaded) onAbort();
+        };
+
+        // #1941: some phones neither load nor refuse a clip.
+        const startTimer = setTimeout(() => {
+          if (!isPlaying) return;
+          clearNarrationHighlight();
+          cleanup();
+          audio.pause();
+          reject(new Error(VOICE_PREPARE_TIMEOUT_MESSAGE));
+        }, VOICE_START_TIMEOUT_MS);
+
         const cleanup = () => {
+          isPlaying = false;
+          clearTimeout(startTimer);
           audio.removeEventListener('loadeddata', onLoadedData);
           audio.removeEventListener('ended', onEnded);
           audio.removeEventListener('error', onError);
-          audio.removeEventListener('abort', onAbort);
+          audio.removeEventListener('abort', onNativeAbort);
           currentAudio.current = null;
           cancelCurrentSegment.current = null;
         };
@@ -141,14 +198,14 @@ export const useVoiceAudioControl = (props: AudioControlProps = {}) => {
         audio.addEventListener('loadeddata', onLoadedData, { once: true });
         audio.addEventListener('ended', onEnded);
         audio.addEventListener('error', onError);
-        audio.addEventListener('abort', onAbort);
+        audio.addEventListener('abort', onNativeAbort);
 
-        setNarrationHighlight(index, segment.text);
+        setNarrationHighlight(segment.source?.index ?? index, segment.source?.text ?? segment.text);
         audio.src = segment.audioUrl;
         audio.load();
       });
     },
-    [isMuted, volume, onSegmentStart, onSegmentEnd],
+    [applySound, onSegmentStart, onSegmentEnd],
   );
 
   /**
@@ -218,11 +275,8 @@ export const useVoiceAudioControl = (props: AudioControlProps = {}) => {
     (newVolume: number) => {
       const clampedVolume = Math.max(0, Math.min(1, newVolume));
       setVolume(clampedVolume);
-      if (currentAudio.current) {
-        currentAudio.current.volume = isMuted ? 0 : clampedVolume;
-      }
     },
-    [isMuted, setVolume],
+    [setVolume],
   );
 
   /**
@@ -231,15 +285,13 @@ export const useVoiceAudioControl = (props: AudioControlProps = {}) => {
   const toggleMute = React.useCallback(() => {
     const newMutedState = !isMuted;
     setIsMuted(newMutedState);
-    if (currentAudio.current) {
-      currentAudio.current.volume = newMutedState ? 0 : volume;
-    }
-  }, [isMuted, volume, setIsMuted]);
+  }, [isMuted, setIsMuted]);
 
   return React.useMemo(
     () => ({
       volume,
       isMuted,
+      sound,
       currentAudio,
       initializeAudioContext,
       playAudioSegment,
@@ -252,6 +304,7 @@ export const useVoiceAudioControl = (props: AudioControlProps = {}) => {
     [
       volume,
       isMuted,
+      sound,
       currentAudio,
       initializeAudioContext,
       playAudioSegment,

@@ -150,6 +150,7 @@ const settle = async (): Promise<void> => {
 
 beforeEach(() => {
   heroAt = 'base-camp-alpha';
+  setSceneBackground.mockClear();
   vi.mocked(fetchWithAuth).mockImplementation(
     async () =>
       new Response(JSON.stringify(mapAt(heroAt)), {
@@ -241,6 +242,15 @@ describe('#1953 item 4: the newest scene band follows the hero on the story map'
     const view = render(scene(dm('dm-kept', lookAround, true)));
     await waitFor(() =>
       expect(screen.getByRole('img', { name: 'Base Camp Alpha' })).toBeInTheDocument(),
+    );
+    // The picture is on the page before the effect that sets the background has run. On a busy
+    // machine that call came after the clear below and was taken for one by the older reply.
+    await waitFor(() =>
+      expect(setSceneBackground).toHaveBeenLastCalledWith(
+        'camp.png',
+        'Base Camp Alpha',
+        'location',
+      ),
     );
     setSceneBackground.mockClear();
 

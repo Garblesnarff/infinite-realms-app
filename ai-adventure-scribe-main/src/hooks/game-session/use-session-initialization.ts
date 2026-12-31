@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react';
 
-import { type ExtendedGameSession, type SessionState, isSessionExpired } from './session-utils';
+import { type ExtendedGameSession, runningSession, type SessionState } from './session-utils';
 
+import { forgetGoneSession, noteGoneSession, noteIfSessionIsGone } from '@/hooks/gone-session';
 import logger from '@/lib/logger';
+import { isHeroFallenError, isLegendRequiredError } from '@/services/legend-gate';
 import { userDataApi } from '@/services/user-data-api';
 
 interface UseSessionInitializationProps {
@@ -18,7 +20,6 @@ interface UseSessionInitializationProps {
   setSessionData: (data: ExtendedGameSession | null) => void;
   setSessionState: (state: SessionState) => void;
   createGameSession: (campId: string, charId: string) => Promise<string | null>;
-  cleanupSession: (sessionIdToClean: string) => Promise<string>;
   toast: {
     (props: { title?: string; description?: string; variant?: 'default' | 'destructive' }): void;
   };
@@ -31,6 +32,8 @@ interface UseSessionInitializationProps {
    * new session because `forceNew` stays true forever).
    */
   onForceNewSessionCreated?: () => void;
+  /** #2344: called with the id of each session that this page started on the server. */
+  onSessionStarted?: (sessionId: string) => void;
 }
 
 /**
@@ -48,10 +51,10 @@ export const useSessionInitialization = ({
   setSessionData,
   setSessionState,
   createGameSession,
-  cleanupSession,
   toast,
   mountedRef,
   onForceNewSessionCreated,
+  onSessionStarted,
 }: UseSessionInitializationProps): void => {
   // Race condition prevention: track initialization status
   const initializingRef = useRef(false);
@@ -131,6 +134,7 @@ export const useSessionInitialization = ({
           return;
         }
 
+        forgetGoneSession();
         if (mountedRef.current) {
           setSessionState('loading');
         }
@@ -145,6 +149,12 @@ export const useSessionInitialization = ({
               variant: 'destructive',
             });
           }
+          sessionInitializedRef.current = false;
+        };
+
+        /** The screen says "We could not load your game session" and offers Retry (GameContent). */
+        const stopOnFailedRead = (): void => {
+          if (!abortSignal.aborted && mountedRef.current) setSessionState('error');
           sessionInitializedRef.current = false;
         };
 
@@ -172,15 +182,21 @@ export const useSessionInitialization = ({
           // ⚡ Bolt: Use explicit core columns to avoid over-fetching
           let specificSession: ExtendedGameSession | null = null;
           let specificError: unknown;
+          let gone = false;
           try {
             const candidate = (await userDataApi.getSession(
               specificSessionId,
             )) as ExtendedGameSession;
             if (candidate.campaign_id === campaignId && candidate.character_id === characterId)
               specificSession = candidate;
-            else specificError = new Error('Session does not match campaign and character');
+            else {
+              noteGoneSession(specificSessionId);
+              gone = true;
+              specificError = new Error('Session does not match campaign and character');
+            }
           } catch (error) {
             specificError = error;
+            gone = await noteIfSessionIsGone(error, { sessionId: specificSessionId, campaignId });
           }
 
           if (abortSignal.aborted || !mountedRef.current) {
@@ -193,11 +209,14 @@ export const useSessionInitialization = ({
             // #1669: a link to a session that cannot be opened must not quietly start a different one.
             if (mountedRef.current) {
               setSessionState('error');
-              toastRef.current({
-                title: 'Error',
-                description: 'Could not open that session.',
-                variant: 'destructive',
-              });
+              // The game screen says that a session is gone; for the rest there is this toast.
+              if (!gone) {
+                toastRef.current({
+                  title: 'Error',
+                  description: 'Could not open that session.',
+                  variant: 'destructive',
+                });
+              }
             }
             sessionInitializedRef.current = false;
             return;
@@ -231,53 +250,25 @@ export const useSessionInitialization = ({
         }
 
         if (existingSessionError) {
+          // #2320: a failed read is not an empty list. A session created here would close the running
+          // story and its open fight, so nothing is created: the player gets the Retry screen.
           logger.error('[Session Init] Error fetching existing sessions:', existingSessionError);
-          const newSessionId = await createGameSession(campaignId, characterId);
-          if (newSessionId && mountedRef.current) {
-            sessionInitializedRef.current = true;
-          } else {
-            handleSessionCreationFailure('fallback after existing session fetch error');
-          }
+          stopOnFailedRead();
           return;
         }
 
-        // Resume active session if available
-        let sessionToResume = existingSessions?.find((s) => s.status === 'active') as
-          | ExtendedGameSession
-          | undefined;
-        // An expired active session is completed by the cleanup below, so
-        // it becomes the most recent completed session — the in-memory list
-        // still shows it as active, and the completed-scan would otherwise
-        // miss it and pick an older run.
-        let cleanedUpSession: ExtendedGameSession | undefined;
-
+        // #2326: an active session is opened, however old it is. Only the player ends a story.
+        const sessionToResume = runningSession(existingSessions);
         if (sessionToResume) {
-          if (isSessionExpired(sessionToResume)) {
-            logger.info(
-              '[Session Init] Found active session but expired, cleaning up:',
-              sessionToResume.id,
-            );
-            await cleanupSession(sessionToResume.id);
-            if (abortSignal.aborted || !mountedRef.current) {
-              logger.info('[Session Init] Aborted after session cleanup');
-              return;
-            }
-            cleanedUpSession = sessionToResume;
-            sessionToResume = undefined;
-          } else {
-            logger.info('[Session Init] Resuming active session:', sessionToResume.id);
-            if (mountedRef.current && !abortSignal.aborted) {
-              setSessionData(sessionToResume);
-              setSessionState('active');
-              sessionInitializedRef.current = true;
-            }
-            return;
-          }
+          logger.info('[Session Init] Resuming active session:', sessionToResume.id);
+          setSessionData(sessionToResume);
+          setSessionState('active');
+          sessionInitializedRef.current = true;
+          return;
         }
 
         // Create continuation from last completed session
-        const lastCompletedSession =
-          cleanedUpSession ?? existingSessions?.find((s) => s.status === 'completed');
+        const lastCompletedSession = existingSessions?.find((s) => s.status === 'completed');
 
         if (lastCompletedSession) {
           // #2517: a fallen character resumes the session it died in — never a
@@ -291,7 +282,10 @@ export const useSessionInitialization = ({
           try {
             fallenState = await userDataApi.fetchSessionFallenState(lastCompletedSession.id);
           } catch (error) {
-            logger.warn('[Session Init] Fallen-state check failed, continuing normally:', error);
+            // #2320: unknown is not alive. A continuation would give a dead hero a new session.
+            logger.warn('[Session Init] Fallen-state check failed:', error);
+            stopOnFailedRead();
+            return;
           }
           if (abortSignal.aborted || !mountedRef.current) {
             logger.info('[Session Init] Aborted after fallen-state check');
@@ -320,10 +314,14 @@ export const useSessionInitialization = ({
           // the resumed session.
           let completionState = null;
           try {
-            completionState =
-              await userDataApi.fetchSessionCompletionState(lastCompletedSession.id);
+            completionState = await userDataApi.fetchSessionCompletionState(
+              lastCompletedSession.id,
+            );
           } catch (error) {
-            logger.warn('[Session Init] Completion-state check failed, continuing normally:', error);
+            // #2320: the same rule. A finished one-shot has no next session.
+            logger.warn('[Session Init] Completion-state check failed:', error);
+            stopOnFailedRead();
+            return;
           }
           if (abortSignal.aborted || !mountedRef.current) {
             logger.info('[Session Init] Aborted after completion-state check');
@@ -393,6 +391,7 @@ export const useSessionInitialization = ({
               session_notes: `Continuing from Session ${lastCompletedSession.session_number || 1}`,
               starter_campaign_id: starterCampaignId || null,
             });
+            if (mountedRef.current) onSessionStarted?.(data.id);
 
             if (abortSignal.aborted || !mountedRef.current) {
               logger.info('[Session Init] Aborted after continuation session insert');
@@ -408,6 +407,7 @@ export const useSessionInitialization = ({
             }
             return;
           } catch (error) {
+            if (isLegendRequiredError(error) || isHeroFallenError(error)) throw error;
             logger.error('[Session Init] Error creating continuation session:', error);
             setSessionState('error');
             toastRef.current({
@@ -428,6 +428,13 @@ export const useSessionInitialization = ({
           handleSessionCreationFailure('initial session creation');
         }
       } catch (error) {
+        if (isLegendRequiredError(error) || isHeroFallenError(error)) {
+          if (mountedRef.current) {
+            setSessionState(isHeroFallenError(error) ? 'hero_fallen' : 'legend_required');
+          }
+          sessionInitializedRef.current = true;
+          return;
+        }
         logger.error('[Session Init] Error in session initialization:', error);
         if (mountedRef.current) {
           setSessionState('error');
@@ -459,7 +466,6 @@ export const useSessionInitialization = ({
     campaignId,
     characterId,
     createGameSession,
-    cleanupSession,
     forceNew,
     specificSessionId,
     starterCampaignId,
@@ -468,5 +474,6 @@ export const useSessionInitialization = ({
     setSessionData,
     setSessionState,
     mountedRef,
+    onSessionStarted,
   ]);
 };

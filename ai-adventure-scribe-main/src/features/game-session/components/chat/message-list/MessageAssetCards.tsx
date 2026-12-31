@@ -3,6 +3,7 @@ import React from 'react';
 
 import type { CampaignAsset } from '@/hooks/use-campaign-assets';
 
+import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 import { cn } from '@/lib/utils';
 
 export function getAssetIcon(type: string): React.ReactNode {
@@ -79,8 +80,9 @@ export const AssetCard: React.FC<{
                 {getAssetIcon(asset.type)}
               </div>
             )}
-            <img
-              src={asset.imageUrl}
+            <SmallPicture
+              source={asset.imageUrl}
+              pixels={[288, 288]}
               alt={asset.name}
               className={cn(
                 'w-full h-full object-cover transition-opacity duration-300',

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
 import AccountPage from '@/pages/AccountPage';
@@ -38,7 +39,7 @@ const packageVersion = JSON.parse(
 
 describe('account page shows the release number (#227)', () => {
   it('renders the package version next to the build hash', () => {
-    render(<AccountPage />);
+    render(<AccountPage />, { wrapper: MemoryRouter });
 
     expect(screen.getByTestId('app-build').textContent).toBe(
       `${packageVersion} · build ${APP_BUILD_SHORT}`,

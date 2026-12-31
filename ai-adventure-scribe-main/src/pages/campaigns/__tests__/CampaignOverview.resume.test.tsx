@@ -11,11 +11,15 @@ const state = vi.hoisted(() => ({
     start_time: string;
     created_at: string;
   }>,
+  endedStories: [] as unknown[],
   navigatedTo: null as string | null,
 }));
 
 vi.mock('@tanstack/react-query', () => ({
-  useQuery: () => ({ data: state.activeSessions, isLoading: false }),
+  useQuery: ({ queryKey, enabled }: { queryKey: unknown[]; enabled: boolean }) =>
+    queryKey[2] === 'stories'
+      ? { data: enabled ? state.endedStories : undefined, isLoading: false }
+      : { data: state.activeSessions, isLoading: false },
 }));
 
 import type * as ReactRouterDom from 'react-router-dom';
@@ -51,7 +55,26 @@ function renderOverview(): void {
 describe('CampaignOverview resume (GP-024)', () => {
   beforeEach(() => {
     state.activeSessions = [];
+    state.endedStories = [];
     state.navigatedTo = null;
+  });
+
+  it('leads to the choice how to continue when the player ended the session (#2383)', () => {
+    state.endedStories = [
+      {
+        id: 'sess-1',
+        status: 'completed',
+        campaign_id: 'camp-1',
+        character_id: 'char-1',
+        starter_campaign_id: 'heir',
+      },
+    ];
+    renderOverview();
+
+    expect(screen.queryByText('Resume Session')).toBeNull();
+    fireEvent.click(screen.getByText('Continue your story'));
+
+    expect(state.navigatedTo).toBe('/app/game/camp-1?character=char-1&starterCampaign=heir');
   });
 
   it('navigates directly to the game for the most recent resumable session', () => {
@@ -72,9 +95,7 @@ describe('CampaignOverview resume (GP-024)', () => {
 
   it('falls back to the sessions tab when the session has no character', () => {
     const now = new Date().toISOString();
-    state.activeSessions = [
-      { id: 'sess-1', character_id: null, start_time: now, created_at: now },
-    ];
+    state.activeSessions = [{ id: 'sess-1', character_id: null, start_time: now, created_at: now }];
     renderOverview();
 
     fireEvent.click(screen.getByText('Resume Session'));
@@ -82,7 +103,7 @@ describe('CampaignOverview resume (GP-024)', () => {
     expect(state.navigatedTo).toBe('/app/campaigns/camp-1/sessions');
   });
 
-  it('ignores sessions past the expiry window', () => {
+  it('resumes a running session, however old it is (#2326)', () => {
     state.activeSessions = [
       {
         id: 'sess-expired',
@@ -93,7 +114,8 @@ describe('CampaignOverview resume (GP-024)', () => {
     ];
     renderOverview();
 
-    // No resumable session: the Resume button is not shown.
-    expect(screen.queryByText('Resume Session')).toBeNull();
+    fireEvent.click(screen.getByText('Resume Session'));
+
+    expect(state.navigatedTo).toBe('/app/game/camp-1?character=char-1&session=sess-expired');
   });
 });

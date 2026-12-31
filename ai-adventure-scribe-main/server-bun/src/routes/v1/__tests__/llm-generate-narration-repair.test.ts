@@ -62,6 +62,10 @@ mock.module('../../../services/session/session-message-service.js', () => ({
   },
 }));
 
+// The caller owns the session here; session-owner.real-db.test.ts has the owner check itself.
+mock.module('../../../services/session/session-owner.js', () => ({
+  ownsSession: async () => true,
+}));
 mock.module('../../../lib/auth.js', () => ({
   authenticateRequest: async () => ({
     user: { userId: 'repair-user', email: 'repair@example.test', plan: 'free' },
@@ -279,8 +283,7 @@ describe('#467 NT-013 /generate narration repair (strategist FIX)', () => {
     );
     // The contradicting sentence is replaced by the engine truth; the rest stays.
     expect(envelope.text).toBe(
-      `The ${NT013_DESCRIPTION} succeeded (22 vs AC 15). ` +
-        'You step back, wary of its reach.',
+      `The ${NT013_DESCRIPTION} succeeded (22 vs AC 15). ` + 'You step back, wary of its reach.',
     );
     expect(envelope.text).not.toContain('ignores your magical assault');
     expect(envelope.narration_segments).toEqual([]);
@@ -290,8 +293,7 @@ describe('#467 NT-013 /generate narration repair (strategist FIX)', () => {
     queueRollOutcome([
       rollEntry(nowIso(), { ...FAILED_STEALTH_PAYLOAD, success: true, total: 19 }),
     ]);
-    const narration =
-      'You succeed in climbing the shaft unheard, and the guards below never stir.';
+    const narration = 'You succeed in climbing the shaft unheard, and the guards below never stir.';
     const envelope = await postGenerate(narration);
     expect(envelope.text).toBe(narration);
   });

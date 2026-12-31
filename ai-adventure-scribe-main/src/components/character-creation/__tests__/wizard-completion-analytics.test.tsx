@@ -15,6 +15,7 @@ vi.mock('@/components/character-creation/wizard/constants', () => ({
 // Mock CharacterContext to provide a valid character
 vi.mock('@/contexts/CharacterContext', () => ({
   useCharacter: () => ({
+    dispatch: () => {},
     state: {
       character: {
         name: 'Test Hero',

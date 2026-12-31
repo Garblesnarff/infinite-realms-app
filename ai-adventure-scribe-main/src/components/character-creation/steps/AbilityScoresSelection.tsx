@@ -1,6 +1,7 @@
 import { RotateCcw, Shuffle } from 'lucide-react';
 import React from 'react';
 
+import { StepNeeds } from '../wizard/step-needs';
 import AbilityScoreCard from './ability-scores/AbilityScoreCard';
 import RollDetails from './ability-scores/RollDetails';
 import SummaryCard from './ability-scores/SummaryCard';
@@ -249,6 +250,7 @@ const AbilityScoresSelection: React.FC = () => {
           </TabsContent>
         </Tabs>
 
+        <StepNeeds at="abilityScores" />
         <ValidationAlerts
           pointBuyValid={pointBuyValid}
           pointBuyScoreRangeValid={pointBuyScoreRangeValid}

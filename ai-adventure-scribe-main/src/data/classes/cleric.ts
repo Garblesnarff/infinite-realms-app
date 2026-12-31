@@ -1,4 +1,5 @@
 import { classSubclasses } from './subclasses';
+import { FIRST_LEVEL_SUBCLASSES } from '../../../shared/class-feature-choices';
 
 import type { CharacterClass, AbilityScores } from '@/types/character';
 
@@ -7,7 +8,7 @@ export const cleric: CharacterClass = {
   id: 'cleric',
   name: 'Cleric',
   description: 'A priestly champion who wields divine magic in service of a higher power.',
-  backgroundImage: '/images/classes/cleric-class-card-background.png',
+  backgroundImage: '/images/classes/cleric-class-card-background.webp',
   hitDie: 8,
   primaryAbility: 'wisdom' as keyof AbilityScores,
   savingThrowProficiencies: ['wisdom', 'charisma'] as (keyof AbilityScores)[],
@@ -25,18 +26,10 @@ export const cleric: CharacterClass = {
       id: 'divine-domain',
       name: 'Divine Domain',
       description:
-        'Choose one domain related to your deity. Your choice grants you domain spells and other features when you choose it at 1st level.',
+        'Your domain shows what your deity stands for. A Cleric takes the Life Domain here, which gives you domain spells and other features from 1st level.',
       choices: {
         name: 'Divine Domain',
-        options: [
-          'Life Domain: Focuses on healing and protection',
-          'Light Domain: Harnesses the power of flame and radiance',
-          'War Domain: Guides warriors in battle',
-          'Storm Domain: Commands storms and lightning',
-          'Nature Domain: Connects with the natural world',
-        ],
-        description:
-          'Each domain provides additional spells and abilities that reflect the nature of your deity.',
+        options: [FIRST_LEVEL_SUBCLASSES.Cleric.option],
       },
     },
     {

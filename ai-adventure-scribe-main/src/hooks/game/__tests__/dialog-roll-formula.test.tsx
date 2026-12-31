@@ -5,7 +5,7 @@
  * same die: calculateCompanionRollModifier for saves, ability checks and skills,
  * resolveAttackRules for attacks.
  */
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import {
@@ -64,6 +64,29 @@ describe('dialog roll formula (#2614)', () => {
     expect(
       screen.getByRole('button', { name: /roll 1d20\+4 for dexterity saving throw/i }),
     ).toBeInTheDocument();
+  });
+
+  // #2383: the page shows "1d20" for a known bonus of 0 and "1d20+0" for a roll that names no
+  // ability, so the words of the formula do not say if the bonus is known.
+  it.each([
+    ['Constitution check', '1d20', 'Your roll is 1d20. Enter a total from 1 to 20.', '20'],
+    ['Luck check', '1d20+0', 'Your roll is 1d20 and your bonus. Enter a total from 1 to 37.', '23'],
+  ])('%s: a typed total has the limit of this roll', (purpose, formula, refusal, highest) => {
+    const request = dialogRequestFromQueue(
+      queueRoll(character, { type: 'check', formula: '1d20', purpose }),
+    );
+    expect(dialogFormula(character, request)).toBe(formula);
+    const onResult = vi.fn();
+    render(<DiceRollRequest request={request} onResult={onResult} />);
+    fireEvent.click(screen.getByRole('button', { name: /enter my own roll/i }));
+    const box = screen.getByLabelText(/Enter your roll result:/i);
+    fireEvent.change(box, { target: { value: '38' } });
+    fireEvent.click(screen.getByRole('button', { name: /Submit/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(refusal);
+    expect(onResult).not.toHaveBeenCalled();
+    fireEvent.change(box, { target: { value: highest } });
+    fireEvent.click(screen.getByRole('button', { name: /Submit/i }));
+    expect(onResult).toHaveBeenCalledWith(Number(highest));
   });
 
   it('uses the bare ability modifier for a WIS save without proficiency', () => {

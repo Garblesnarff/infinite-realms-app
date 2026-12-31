@@ -2,6 +2,7 @@ import React from 'react';
 
 import type { Spell } from '@/types/character';
 
+import { FightMark } from '@/components/spells/FightMark';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 
@@ -32,8 +33,9 @@ export const SpellCard: React.FC<SpellCardProps> = ({
   >
     <div className="flex items-start justify-between">
       <div className="flex-1">
-        <div className="flex items-center gap-2 mb-1">
+        <div className="flex flex-wrap items-center gap-2 mb-1">
           <span className="font-medium">{spell.name}</span>
+          <FightMark spell={spell} />
           <Badge variant="outline" className="text-xs">
             Level {spell.level}
           </Badge>
@@ -56,7 +58,7 @@ export const SpellCard: React.FC<SpellCardProps> = ({
         <p className="text-xs text-muted-foreground mb-2">
           {spell.school} • {spell.casting_time} • {spell.range_text}
         </p>
-        <p className="text-sm">{spell.description}</p>
+        <p className="whitespace-pre-line text-sm">{spell.description}</p>
       </div>
       <Checkbox
         checked={isSelected}

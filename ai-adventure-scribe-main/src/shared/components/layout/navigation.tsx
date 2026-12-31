@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Z_INDEX } from '@/constants/z-index';
 import { useAuth } from '@/contexts/AuthContext';
+import { LegendPlanLink } from '@/features/own-hero/LegendPlanLink';
 
 /**
  * Main navigation component that provides consistent navigation across the application
@@ -41,7 +42,7 @@ const Navigation: React.FC = () => {
   return (
     <nav
       id="app-nav"
-      className="sticky top-0 w-full border-b border-infinite-purple/30 bg-infinite-dark/95 shadow-nav-panel backdrop-blur supports-[backdrop-filter]:bg-infinite-dark/60"
+      className="sticky top-0 max-sm:relative w-full border-b border-infinite-purple/30 bg-infinite-dark/95 shadow-nav-panel backdrop-blur supports-[backdrop-filter]:bg-infinite-dark/60"
       style={{ zIndex: Z_INDEX.STICKY }}
     >
       <div className="container mx-auto min-w-0 max-w-full px-4">
@@ -90,22 +91,22 @@ const Navigation: React.FC = () => {
             {/* Account, plan, and sign out only when someone is signed in (#568). */}
             {user ? (
               <>
-                <div className="flex items-center space-x-2 border-l border-white/10 pl-4">
-                  {userPlan === 'free' ? (
-                    <Link
-                      to="/app/account"
-                      className="flex items-center gap-1.5 px-3 py-1.5 max-[699px]:min-h-11 rounded-full bg-gradient-to-r from-amber-500 to-amber-600 text-gray-900 font-bold text-sm hover:from-amber-600 hover:to-amber-700 transition-all shadow-md hover:shadow-lg"
-                    >
-                      <Crown className="h-4 w-4" />
-                      <span>Upgrade</span>
-                    </Link>
-                  ) : isPaidPlan ? (
-                    <span className="flex items-center gap-1.5 px-3 py-1.5 text-amber-400 text-sm font-medium">
-                      <Crown className="h-4 w-4" />
-                      <span>{userPlan === 'tester' ? 'Tester' : 'Legend'}</span>
-                    </span>
-                  ) : null}
-                </div>
+                {/* The plan page has its own button, so the menu does not offer Legend there too. */}
+                {!(userPlan === 'free' && isActive('/app/account')) && (
+                  <div className="flex items-center space-x-2 border-l border-white/10 pl-4">
+                    {userPlan === 'free' ? (
+                      <LegendPlanLink className="flex items-center gap-1.5 px-3 py-1.5 max-[699px]:min-h-11 rounded-full bg-gradient-to-r from-amber-500 to-amber-600 text-gray-900 font-bold text-sm hover:from-amber-600 hover:to-amber-700 transition-all shadow-md hover:shadow-lg">
+                        <Crown className="h-4 w-4" />
+                        <span>Upgrade</span>
+                      </LegendPlanLink>
+                    ) : isPaidPlan ? (
+                      <span className="flex items-center gap-1.5 px-3 py-1.5 text-amber-400 text-sm font-medium">
+                        <Crown className="h-4 w-4" />
+                        <span>{userPlan === 'tester' ? 'Tester' : 'Legend'}</span>
+                      </span>
+                    ) : null}
+                  </div>
+                )}
 
                 <div className="flex items-center space-x-2 border-l border-white/10 pl-4">
                   <Tooltip>

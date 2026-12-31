@@ -17,7 +17,7 @@
 
 /* eslint-disable max-lines */
 import { TRPCError } from '@trpc/server';
-import { and, count, eq, gt, inArray, or } from 'drizzle-orm';
+import { and, eq, or } from 'drizzle-orm';
 import { Elysia, t } from 'elysia';
 
 import {
@@ -29,25 +29,31 @@ import {
 import { db } from '../../../../db/client';
 import {
   characterEquipment,
-  characterSpells,
+  characterSubclasses,
   characters,
   combatEncounters,
   combatParticipants,
   inventoryItems,
-  spells,
 } from '../../../../db/schema/index';
-import { abilityModifier } from '../../../../shared/ability-modifier';
 import { checkHeroName } from '../../../../shared/hero-name';
-import { planHasPaidFeatures } from '../../../../shared/plan-features';
+import { preparesFromClassList } from '../../../../shared/prepared-spells';
 import { sql } from '../../lib/db.js';
 import { BusinessLogicError, NotFoundError, ValidationError } from '../../lib/errors.js';
+import {
+  legendPlanRefusal,
+  premadeIdentityRefusal,
+  type LegendRefusal,
+} from '../../lib/legend-gate.js';
 import { logger } from '../../lib/logger.js';
-import { resolveUserPlanStrict } from '../../lib/user-plan.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { CampaignService } from '../../services/campaign-service.js';
-import { CharacterSpellService } from '../../services/character/character-spell-service.js';
+import {
+  CharacterSpellService,
+  spellListReader,
+} from '../../services/character/character-spell-service.js';
 import { envelopeInspiration } from '../../services/character-envelope.js';
 import { CharacterService } from '../../services/character-service.js';
+import { preparedToday } from '../../services/dm/castable-spells.js';
 import { SpellSlotDataAccess } from '../../services/spell-slots/spell-slot-data-access.js';
 
 import type { Character, CharacterHitDice, CharacterStats } from '../../../../db/schema/index';
@@ -288,36 +294,16 @@ function heroNameRefusal(name: string, title: string): string | null {
   return check.name === name ? null : 'Use a name without spaces at either end.';
 }
 
-interface CreateRefusal {
-  status: 403 | 503;
-  body: { error: string; code: 'LEGEND_REQUIRED' | 'PLAN_UNAVAILABLE' };
-}
-
 /**
  * The Legend gate for hero creation (#1239, #1344). A starter hero is free. A custom or
- * imported hero needs a paid plan. The plan comes from the strict resolver: a lookup
- * error is a 503, never a silent Free.
+ * imported hero needs a paid plan.
  */
 async function legendGateRefusal(
   userId: string,
   origin: CharacterOrigin,
-): Promise<CreateRefusal | null> {
+): Promise<LegendRefusal | null> {
   if (origin === 'starter') return null;
-  let plan: string;
-  try {
-    plan = await resolveUserPlanStrict(userId);
-  } catch (error) {
-    logger.error({ msg: 'CHARACTER_CREATE plan lookup failed', error });
-    return {
-      status: 503,
-      body: { error: 'Plan unavailable. Try again.', code: 'PLAN_UNAVAILABLE' },
-    };
-  }
-  if (planHasPaidFeatures(plan)) return null;
-  return {
-    status: 403,
-    body: { error: 'Creating your own hero is a Legend feature', code: 'LEGEND_REQUIRED' },
-  };
+  return legendPlanRefusal(userId, 'Creating your own hero is a Legend feature');
 }
 
 /**
@@ -327,10 +313,12 @@ async function createCharacterFromBody(
   userId: string,
   body: typeof characterSchema.static,
   created: CreateOrigin,
+  heroId?: string,
 ): Promise<Character> {
   const character = await CharacterService.create(
     userId,
     {
+      ...(heroId ? { id: heroId } : {}),
       origin: created.origin,
       // #1741: only a verified premade start records its template and title.
       starterTemplateId: created.template?.id ?? null,
@@ -433,6 +421,23 @@ const characterImportSchema = t.Object({
 });
 
 const updateCharacterSchema = t.Partial(characterSchema);
+
+/**
+ * #2327: the wizard names the id of its new hero, and sends the same one again when the answer was
+ * lost. The second request then gets the hero that the first one made.
+ */
+const createCharacterSchema = t.Composite([
+  characterSchema,
+  t.Object({ hero_id: t.Optional(t.String({ format: 'uuid' })) }),
+]);
+
+/** Whether the database refused an insert because the row is there. Drizzle wraps the error. */
+function rowIsThere(error: unknown): boolean {
+  for (let current = error; current instanceof Error; current = current.cause) {
+    if ((current as { code?: unknown }).code === '23505') return true;
+  }
+  return false;
+}
 
 const omitUndefined = <T extends Record<string, unknown>>(record: T): Partial<T> =>
   Object.fromEntries(
@@ -674,10 +679,23 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
           return refusal.body;
         }
 
-        const character = await createCharacterFromBody(user!.userId, body, origin);
-
-        set.status = 201;
-        return mapCharacterToApi(character as Character & { stats?: CharacterStats });
+        const { hero_id: heroId, ...hero } = body;
+        const alreadySaved = async () => {
+          const saved = heroId && (await CharacterService.getById(heroId, user!.userId));
+          return saved ? { ...mapCharacterToApi(saved), already_saved: true } : null;
+        };
+        const before = await alreadySaved();
+        if (before) return before;
+        try {
+          const character = await createCharacterFromBody(user!.userId, hero, origin, heroId);
+          set.status = 201;
+          return mapCharacterToApi(character as Character & { stats?: CharacterStats });
+        } catch (error) {
+          // The first request was still at work when this one came.
+          const first = rowIsThere(error) ? await alreadySaved() : null;
+          if (!first) throw error;
+          return first;
+        }
       } catch (error) {
         logger.error({ msg: 'CHARACTER_CREATE error', error });
         // #1233: a stored Metamagic list the Sorcerer level cannot hold is a 400, with the rule.
@@ -689,7 +707,7 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
       }
     },
     {
-      body: characterSchema,
+      body: createCharacterSchema,
     },
   )
 
@@ -734,6 +752,11 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
     if (!resolved) return null;
     const mapped = mapCharacterToApi(resolved);
     if (!mapped) return mapped;
+    // #2327: most heroes have no list of prepared spells, or one that says less than their rows.
+    // The sheet shows what the hero can cast today.
+    if (preparesFromClassList(resolved.class)) {
+      mapped.prepared_spells = (await preparedToday(resolved)).join(',');
+    }
     // Serve the engine's slot table so the sheet shows the same source the
     // engine spends from (#2459).
     const withSlots = await overlayEngineSpellSlots(mapped, resolved.id, user!.userId);
@@ -776,12 +799,23 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
       .select()
       .from(inventoryItems)
       .where(eq(inventoryItems.characterId, resolved.id));
+    const [subclass] = await db
+      .select({ name: characterSubclasses.subclassName })
+      .from(characterSubclasses)
+      .where(
+        and(
+          eq(characterSubclasses.characterId, resolved.id),
+          eq(characterSubclasses.className, resolved.class ?? ''),
+        ),
+      )
+      .limit(1);
     const payload = buildCharacterExport({
       mapped: mapCharacterToApi(resolved) ?? {},
       characterKeys: Object.keys(characterSchema.properties),
       stats: resolved.stats
         ? (mapCharacterToApi(resolved)?.stats as Record<string, unknown>)
         : null,
+      subclass: subclass?.name,
       equipment,
       inventory,
     });
@@ -796,8 +830,22 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
    */
   .put(
     '/:id',
-    async ({ params, body, user, set }) => {
+    async ({ params, body, user, set, character }) => {
       try {
+        // #2314: on the Free plan a premade stays who he is.
+        const refusal = await premadeIdentityRefusal(user!.userId, character!, {
+          name: body.name,
+          race: body.race,
+          class: body.class,
+          level: body.level,
+          classLevels: body.class_levels,
+          totalLevel: body.total_level,
+        });
+        if (refusal) {
+          set.status = refusal.status;
+          return refusal.body;
+        }
+
         const updated = await CharacterService.update(
           params.id,
           user!.userId,
@@ -1324,7 +1372,12 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
 
   .put(
     '/:id/stats',
-    async ({ params, body, user }) => {
+    async ({ params, body, user, set, character }) => {
+      const refusal = await premadeIdentityRefusal(user!.userId, character!, {}, body);
+      if (refusal) {
+        set.status = refusal.status;
+        return refusal.body;
+      }
       const stats = omitUndefined({
         strength: body.strength,
         dexterity: body.dexterity,
@@ -1472,19 +1525,10 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
         preparedSpellCount: preparedSpells.length,
       });
 
-      // ⚡ Bolt: Use a Set for O(1) lookup complexity instead of O(N) array includes.
-      // This reduces overall mapping complexity from O(M*N) to O(M+N).
-      const preparedSet = new Set(preparedSpells);
-      const spellNames = [...new Set([...cantrips, ...knownSpells])];
-      const spellRows = spellNames.length
-        ? await db
-            .select({ id: spells.id, name: spells.name })
-            .from(spells)
-            .where(inArray(spells.name, spellNames))
-        : [];
-      const spellIdsByName = new Map(
-        spellRows.map((spell) => [spell.name.toLowerCase(), spell.id]),
-      );
+      const read = await spellListReader();
+      const heroCantrips = read(cantrips);
+      const heroSpells = read(knownSpells);
+      const prepared = read(preparedSpells);
 
       const response = {
         character: {
@@ -1492,17 +1536,12 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
           class: character.class,
           level: character.level,
         },
-        cantrips: cantrips.map((name) => ({
-          id: spellIdsByName.get(name.toLowerCase()) || name,
-          name,
-          level: 0,
+        cantrips: [...heroCantrips.values()].map((spell) => ({ ...spell, level: 0 })),
+        spells: [...heroSpells].map(([key, spell]) => ({
+          ...spell,
+          is_prepared: prepared.has(key),
         })),
-        spells: knownSpells.map((name) => ({
-          id: spellIdsByName.get(name.toLowerCase()) || name,
-          name,
-          is_prepared: preparedSet.has(name),
-        })),
-        total_spells: cantrips.length + knownSpells.length,
+        total_spells: heroCantrips.size + heroSpells.size,
       };
 
       logger.info({
@@ -1523,116 +1562,34 @@ export const charactersRoutes = new Elysia({ prefix: '/v1/characters' })
   )
 
   /**
-   * Toggle preparation of one known spell.
    * PATCH /v1/characters/:id/spells/:spellId/preparation
-   * #248: the preparation sheet calls this; without it the toggle 404s and prepared casters
-   * can never re-prepare. Ownership is already verified by the character resolve above (404
-   * on unauthorized, masking existence). The 2014 5e preparation rules are enforced here:
-   * only preparing classes may toggle, cantrips and always-prepared (domain/oath) spells are
-   * rejected, and preparing past the class limit is refused.
+   *
+   * Prepare a spell, or take it off the list (#248, #2327). The rule and the refusals live in
+   * prepareSpell.
    */
   .patch(
     '/:id/spells/:spellId/preparation',
-    async ({ params, character, set, body }) => {
-      if (!character) {
-        set.status = 404;
-        return { error: 'Character not found' };
-      }
-      const spellId = await CharacterSpellService.resolveSpellId(params.spellId);
-      if (!spellId) {
-        set.status = 404;
-        return { error: 'Spell not found on character' };
-      }
-      const heldSpell = () =>
-        db
-          .select({
-            id: characterSpells.id,
-            isPrepared: characterSpells.isPrepared,
-            isAlwaysPrepared: characterSpells.isAlwaysPrepared,
-            level: spells.level,
-          })
-          .from(characterSpells)
-          .innerJoin(spells, eq(characterSpells.spellId, spells.id))
-          .where(
-            and(
-              eq(characterSpells.characterId, character.id),
-              eq(characterSpells.spellId, spellId),
-            ),
-          );
-      let [row] = await heldSpell();
-      if (!row) {
-        // #2291: a premade's spells are only in its text columns until the first toggle.
-        await CharacterSpellService.addRowsForListedSpells(character);
-        [row] = await heldSpell();
-      }
-      if (!row) {
-        set.status = 404;
-        return { error: 'Spell not found on character' };
-      }
-
-      // 2014 5e: clerics and druids prepare WIS mod + level spells, wizards INT mod +
-      // level, paladins CHA mod + half level (min 1). Sorcerers, bards, warlocks and
-      // rangers know their spells and never prepare.
-      const cls = (character.class ?? '').trim().toLowerCase();
-      const stats = (character as Character & { stats?: CharacterStats | null }).stats;
-      const mod = (score: number | null | undefined): number => abilityModifier(score ?? 10);
-      let limit: number | null = null;
-      if (cls === 'cleric' || cls === 'druid') limit = mod(stats?.wisdom) + character.level;
-      else if (cls === 'wizard') limit = mod(stats?.intelligence) + character.level;
-      else if (cls === 'paladin') limit = mod(stats?.charisma) + Math.floor(character.level / 2);
-      if (limit === null) {
-        set.status = 422;
-        return { error: `${character.class ?? 'This class'} does not prepare spells` };
-      }
-      limit = Math.max(1, limit);
-
-      // Cantrips are never prepared or unprepared.
-      if (row.level === 0) {
-        set.status = 422;
-        return { error: 'Cantrips cannot have preparation toggled' };
-      }
-      // Domain/oath spells are always prepared; they cannot come off the list.
-      if (row.isAlwaysPrepared && !body.is_prepared) {
-        set.status = 422;
-        return { error: 'Always-prepared spells cannot be unprepared' };
-      }
-
-      if (body.is_prepared && !row.isPrepared) {
-        // Only spells the character prepared themselves count against the limit:
-        // always-prepared spells and cantrips don't.
-        const [{ count: preparedCount }] = await db
-          .select({ count: count() })
-          .from(characterSpells)
-          .innerJoin(spells, eq(characterSpells.spellId, spells.id))
-          .where(
-            and(
-              eq(characterSpells.characterId, character.id),
-              eq(characterSpells.isPrepared, true),
-              eq(characterSpells.isAlwaysPrepared, false),
-              gt(spells.level, 0),
-            ),
-          );
-        if (preparedCount >= limit) {
-          set.status = 409;
-          return { error: `Prepared spell limit reached (${limit})` };
+    async ({ params, user, set, body }) => {
+      const { prepareSpell } = await import('../../services/progression/spell-preparation.js');
+      try {
+        return await prepareSpell(params.id, user!.userId, params.spellId, body.is_prepared);
+      } catch (error) {
+        if (error instanceof BusinessLogicError) {
+          const reason = (error.details as { reason?: string } | undefined)?.reason;
+          set.status = reason === 'limit' ? 409 : reason === 'not_held' ? 404 : 422;
+          return { error: error.message };
         }
+        if (error instanceof NotFoundError) {
+          set.status = 404;
+          return { error: 'Character not found' };
+        }
+        throw error;
       }
-
-      const updated = await CharacterSpellService.setSpellPrepared(
-        character.id,
-        spellId,
-        body.is_prepared,
-      );
-      if (!updated) {
-        set.status = 404;
-        return { error: 'Spell not found on character' };
-      }
-      return { id: updated.id, prepared: updated.isPrepared };
     },
     {
       params: t.Object({
         id: t.String(),
-        spellId: t.String(),
+        spellId: t.String({ maxLength: 100 }),
       }),
       body: t.Object({
         is_prepared: t.Boolean(),

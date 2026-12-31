@@ -20,6 +20,8 @@ import { RestService } from './rest-service.js';
 import { getOwnedCampaignSessionNumbers } from './session/owned-campaign-session-numbers.js';
 import { getOwnershipCondition } from './session/session-authorization.js';
 import { SessionMessageService, type MessagePage } from './session/session-message-service.js';
+import { rollLogPreservingState, withoutRollLog } from './session/session-roll-log.js';
+import { endOldAdventureState, starterLinkOfCampaign } from './session/session-start.js';
 import { storyMapRollPlacePreservingState } from './story-map/story-map-roll-place.js';
 import { db } from '../../../db/client';
 import {
@@ -33,6 +35,7 @@ import {
   type GameSession,
   type DialogueHistory,
 } from '../../../db/schema/index';
+import { type HeroAdventures } from '../../../shared/hero-adventure-rule.js';
 import { isFinishedOneShotSession } from '../../../shared/one-shot-completion.js';
 import { mapSessionListApiRow } from '../../../shared/session-list-contract.js';
 import { resolveCatalogSpell } from '../data/spellData.js';
@@ -225,6 +228,17 @@ function completedPreservingEndTime(clientEndTime: Date | null): SQL {
 }
 
 /**
+ * #2344: a stored summary marks a one-shot as finished (`isFinishedOneShotSession`). An old tab
+ * still sends its whole copy of the session with `summary: null`, so a completed session keeps
+ * what it has, and an empty value never erases a stored one.
+ */
+function storedSummaryPreserving(clientSummary: string | null): SQL {
+  const written = clientSummary?.trim() ? clientSummary : null;
+  return sql`CASE WHEN ${gameSessions.status} = 'completed' THEN ${gameSessions.summary}
+    ELSE COALESCE(${written}::text, ${gameSessions.summary}) END`;
+}
+
+/**
  * Session Service
  * Provides type-safe database operations for game sessions and messages
  */
@@ -336,6 +350,28 @@ export class SessionService {
     };
   }
 
+  /** Where this person's hero belongs and has played (#2314). Null when he is not theirs. */
+  static async heroAdventures(characterId: string, userId: string): Promise<HeroAdventures | null> {
+    const [hero] = await db
+      // characters.campaign_id has no foreign key: a deleted campaign leaves its id. That is no home.
+      .select({ homeCampaignId: campaigns.id })
+      .from(characters)
+      .leftJoin(campaigns, eq(campaigns.id, characters.campaignId))
+      .where(
+        and(
+          eq(characters.id, characterId),
+          or(eq(characters.userId, userId), eq(characters.ownerId, userId)),
+        ),
+      )
+      .limit(1);
+    if (!hero) return null;
+    const played = await db
+      .selectDistinct({ campaignId: gameSessions.campaignId })
+      .from(gameSessions)
+      .where(eq(gameSessions.characterId, characterId));
+    return { ...hero, playedCampaignIds: played.map((row) => row.campaignId) };
+  }
+
   /**
    * Create a new game session
    */
@@ -380,13 +416,22 @@ export class SessionService {
         .limit(1);
 
       if (owned.length > 0) {
+        const starterCampaignId = await starterLinkOfCampaign(
+          data.campaignId,
+          userId,
+          data.starterCampaignId,
+          data.characterId,
+        );
         [session] = await db
           .insert(gameSessions)
           .values(
-            buildSessionInsertValues(data, {
-              campaignId: data.campaignId,
-              characterId: data.characterId,
-            }),
+            buildSessionInsertValues(
+              { ...data, starterCampaignId },
+              {
+                campaignId: data.campaignId,
+                characterId: data.characterId,
+              },
+            ),
           )
           .returning();
       }
@@ -398,13 +443,18 @@ export class SessionService {
         .limit(1);
 
       if (owned.length > 0) {
+        const starterCampaignId = await starterLinkOfCampaign(
+          data.campaignId,
+          userId,
+          data.starterCampaignId,
+        );
         [session] = await db
           .insert(gameSessions)
           .values(
-            buildSessionInsertValues(data, {
-              campaignId: data.campaignId,
-              characterId: null,
-            }),
+            buildSessionInsertValues(
+              { ...data, starterCampaignId },
+              { campaignId: data.campaignId, characterId: null },
+            ),
           )
           .returning();
       }
@@ -521,6 +571,7 @@ export class SessionService {
           session.id,
           'New campaign join rest (#1239 item 2)',
         );
+        await endOldAdventureState(data.characterId);
       } catch (error) {
         if (error instanceof BusinessLogicError || error instanceof NotFoundError) {
           logger.warn({
@@ -666,16 +717,22 @@ export class SessionService {
         ...(updates.endTime !== undefined
           ? { endTime: completedPreservingEndTime(updates.endTime) }
           : {}),
+        ...(updates.summary !== undefined
+          ? { summary: storedSummaryPreserving(updates.summary) }
+          : {}),
         ...(updates.sessionState !== undefined
           ? {
-              sessionState: storyMapRollPlacePreservingState(
-                pendingEndingXpPreservingState(
-                  trackerPreservingState(
-                    ammunitionPreservingSessionState(
-                      enginePreservingSessionState(
-                        combatTurnFlagsPreservingState(
-                          attackBudgetPreservingState(
-                            actionSurgePreservingState(updates.sessionState),
+              sessionState: rollLogPreservingState(
+                updates.sessionState,
+                storyMapRollPlacePreservingState(
+                  pendingEndingXpPreservingState(
+                    trackerPreservingState(
+                      ammunitionPreservingSessionState(
+                        enginePreservingSessionState(
+                          combatTurnFlagsPreservingState(
+                            attackBudgetPreservingState(
+                              actionSurgePreservingState(withoutRollLog(updates.sessionState)),
+                            ),
                           ),
                         ),
                       ),
@@ -877,7 +934,11 @@ export class SessionService {
       .set({
         endTime: new Date(),
         status: 'completed',
-        summary: summary || null,
+        // #2320: "End session" can be pressed while the last page of a finished one-shot is on the
+        // screen. The stored ending is what marks it as finished, so it stays.
+        summary:
+          summary ||
+          sql`CASE WHEN ${gameSessions.status} = 'completed' THEN ${gameSessions.summary} END`,
         updatedAt: new Date(),
       })
       .where(and(eq(gameSessions.id, sessionId), getOwnershipCondition(userId)))

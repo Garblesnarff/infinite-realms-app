@@ -15,7 +15,10 @@ const stable = vi.hoisted(() => ({
   characterValue: { state: { character: null }, dispatch: () => undefined },
 }));
 
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: stable.user }) }));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: stable.user }),
+  useOptionalAuth: () => ({ user: stable.user }),
+}));
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => stable.campaignValue,
   useOptionalCampaign: () => undefined,
@@ -47,19 +50,26 @@ vi.mock('@/utils/error-handler', () => ({ handleAsyncError: vi.fn() }));
 // it is given one, exactly as use-session-initialization does.
 vi.mock('@/hooks/use-game-session', () => ({
   useGameSession: (_campaignId: string, characterId?: string) =>
-    characterId
+    characterId === 'hero-of-another-campaign' || characterId === 'dead-hero'
       ? {
-          sessionId: 'session-1',
-          sessionData: { id: 'session-1', character_id: characterId },
-          sessionState: 'active',
-          updateGameSessionState: vi.fn(),
-        }
-      : {
           sessionId: null,
           sessionData: null,
-          sessionState: 'idle',
+          sessionState: characterId === 'dead-hero' ? 'hero_fallen' : 'legend_required',
           updateGameSessionState: vi.fn(),
-        },
+        }
+      : characterId
+        ? {
+            sessionId: 'session-1',
+            sessionData: { id: 'session-1', character_id: characterId },
+            sessionState: 'active',
+            updateGameSessionState: vi.fn(),
+          }
+        : {
+            sessionId: null,
+            sessionData: null,
+            sessionState: 'idle',
+            updateGameSessionState: vi.fn(),
+          },
 }));
 vi.mock('@/hooks/use-local-storage', () => ({ useLocalStorage: () => [true, vi.fn()] }));
 vi.mock('../game-content', () => ({
@@ -124,6 +134,30 @@ describe('GameContent without ?character', () => {
     );
     (userDataApi.getCampaign as any).mockResolvedValue(campaign);
     (userDataApi.listSessions as any).mockResolvedValue([]);
+  });
+
+  it('a hero who may not enter this campaign: what Legend gives, with the way to the plan (#2314)', async () => {
+    renderRoute('/game/camp-1?character=hero-of-another-campaign');
+
+    expect(await screen.findByRole('link', { name: 'See the Legend plan' })).toHaveAttribute(
+      'href',
+      '/app/account',
+    );
+    expect(screen.queryByTestId('game-open')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  it('a dead hero: the sentence of the server and a way out, no Retry (#2326)', async () => {
+    renderRoute('/game/camp-1?character=dead-hero');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This hero has fallen. Choose another hero.',
+    );
+    expect(screen.getByRole('link', { name: 'Choose another hero' })).toHaveAttribute(
+      'href',
+      '/app/campaigns/camp-1?startSession=true',
+    );
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
   it('opens the game with the only hero and adds ?character to the URL', async () => {

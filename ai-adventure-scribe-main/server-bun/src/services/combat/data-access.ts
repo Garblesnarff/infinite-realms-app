@@ -12,10 +12,12 @@
 /* eslint-disable max-lines */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { and, asc, desc, eq, exists, gt, inArray, or, isNotNull, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 
 import { ammunitionForWeapon, isAmmunition } from './ammunition.js';
 import { parseHealingDice } from './combat-healing-dice.js';
 import { isEquippedWeaponCandidate } from './combat-weapon-options.js';
+import { withRacialDefenses } from './resistance-resolver.js';
 import {
   catalogWeaponIsRanged,
   findCatalogWeapon,
@@ -25,6 +27,7 @@ import {
   UNARMED_STRIKE,
   weaponProfileMatches,
 } from './weapon-catalog.js';
+import { bestWeaponFirst } from './weapon-grounding.js';
 import { db } from '../../../../db/client';
 import {
   combatEncounters,
@@ -47,9 +50,11 @@ import {
 } from '../../../../db/schema/index';
 import { classLevelOf } from '../../../../shared/class-level';
 import { isWeaponProficientWithAny } from '../../../../shared/weapon-proficiency';
+import { resolveCatalogSpell } from '../../data/spellData.js';
 import { BusinessLogicError, NotFoundError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { isAlreadyOnSheet, sheetItemNameSet } from '../character/sheet-item-names.js';
+import { spellsNotPrepared, withSpellNames } from '../dm/castable-spells.js';
 
 import type { WeaponRuleProfile } from './combat-rules.js';
 import type { MonsterAttack } from './monster-attack-profile.js';
@@ -173,8 +178,8 @@ function candidateToProfile(
  * The ordering is explicit because callers pick `[0]` when nothing was requested, and an
  * unordered `SELECT` makes that pick whatever the heap happened to hand back — a character
  * with a bow and a sword would get a different "default weapon" depending on which row was
- * last rewritten. `created_at` first means the default is the oldest equipped weapon, and the
- * row id breaks ties so it never moves on its own.
+ * last rewritten. The better weapon of a hero comes first (#2396); equal ones keep the order of the
+ * rows (age or name, then the id), so the default never moves on its own.
  */
 export async function listEquippedWeaponProfiles(participant: any): Promise<WeaponRuleProfile[]> {
   if (participant.characterId) {
@@ -204,6 +209,7 @@ export async function listEquippedWeaponProfiles(participant: any): Promise<Weap
       db.query.characters.findFirst({
         where: eq(characters.id, participant.characterId),
         columns: { class: true, race: true, subrace: true },
+        with: { stats: { columns: { strength: true, dexterity: true } } },
       }),
     ]);
     const sheetNames = sheetItemNameSet(legacy.map((item) => item.itemName));
@@ -227,11 +233,21 @@ export async function listEquippedWeaponProfiles(participant: any): Promise<Weap
         quantity: Number(item.quantity ?? 1),
       })),
     ];
-    return noteOtherWeapons(
-      candidates
-        .filter(isEquippedWeaponCandidate)
-        .map((candidate) => candidateToProfile(candidate, character ?? undefined)),
+    const profiles = noteOtherWeapons(
+      bestWeaponFirst(
+        candidates
+          .filter(isEquippedWeaponCandidate)
+          .map((candidate) => candidateToProfile(candidate, character ?? undefined)),
+        character?.stats,
+      ),
     );
+    if (!profiles.some((profile) => ammunitionForWeapon(profile.name))) return profiles;
+    // #2383: ammunition is carried, not equipped, so the carried list says which weapon has none.
+    const carried = await listCarriedWeaponProfiles(participant);
+    return profiles.map((profile) => {
+      const missingAmmunition = carried.find((row) => row.id === profile.id)?.missingAmmunition;
+      return missingAmmunition ? { ...profile, missingAmmunition } : profile;
+    });
   }
 
   // Scene-grounded attacks are resolved once at seating and stored on the participant. They
@@ -484,7 +500,10 @@ export interface AbilityProfile {
   savingThrowProficiencies: string[];
   scores: Record<string, number>;
   saveBonuses: Record<string, number>;
+  /** What the hero can cast now. A spell that is held but not prepared is in the next list (#2327). */
   spellIds: string[];
+  /** Catalog ids. Optional as below. */
+  unpreparedSpellIds?: string[];
   /**
    * The character's `skill_proficiencies` column, parsed and lowercased (#2420).
    *
@@ -569,6 +588,19 @@ export async function getParticipantAbilityProfile(participant: any): Promise<Ab
       .split(',')
       .map((value) => value.trim().toLowerCase())
       .filter(Boolean);
+    const heldSpells = await withSpellNames(
+      [
+        ...[
+          result.character.cantrips,
+          result.character.knownSpells,
+          result.character.preparedSpells,
+        ]
+          .filter(Boolean)
+          .flatMap((value) => String(value).split(',')),
+        ...spellRows.flatMap((spell) => [spell.id, spell.name]),
+      ].map((value) => value.trim().toLowerCase()),
+    );
+    const unpreparedSpellIds = await spellsNotPrepared(result.character);
     return {
       level: result.character.level,
       className: result.character.class,
@@ -586,16 +618,10 @@ export async function getParticipantAbilityProfile(participant: any): Promise<Ab
         cha: result.stats?.charisma ?? 10,
       },
       saveBonuses: {},
-      spellIds: [
-        ...[
-          result.character.cantrips,
-          result.character.knownSpells,
-          result.character.preparedSpells,
-        ]
-          .filter(Boolean)
-          .flatMap((value) => String(value).split(',')),
-        ...spellRows.flatMap((spell) => [spell.id, spell.name]),
-      ].map((value) => value.trim().toLowerCase()),
+      spellIds: heldSpells.filter(
+        (ref) => !unpreparedSpellIds.includes(resolveCatalogSpell(ref, ref)?.id ?? ref),
+      ),
+      unpreparedSpellIds,
     };
   }
 
@@ -676,6 +702,9 @@ export async function verifyEncounterAccess(encounterId: string, userId: string)
   }
 }
 
+/** The participant's own character. `characters` in these queries is the one of the session. */
+const heroOfParticipant = () => alias(characters, 'participant_hero');
+
 /**
  * Fetch participant with their base creature stats, status, and encounter
  * in a single joined query. This eliminates redundant database round-trips when
@@ -686,12 +715,14 @@ export async function getParticipantWithStats(
   encounterId: string,
   userId: string,
 ): Promise<{ participant: any; stats: CreatureStats | null } | null> {
+  const hero = heroOfParticipant();
   const [result] = await db
     .select({
       participant: combatParticipants,
       stats: creatureStats,
       status: combatParticipantStatus,
       encounter: combatEncounters,
+      hero: { race: hero.race, subrace: hero.subrace },
     })
     .from(combatParticipants)
     .leftJoin(
@@ -712,6 +743,7 @@ export async function getParticipantWithStats(
     .innerJoin(gameSessions, eq(combatEncounters.sessionId, gameSessions.id))
     .leftJoin(campaigns, eq(gameSessions.campaignId, campaigns.id))
     .leftJoin(characters, eq(gameSessions.characterId, characters.id))
+    .leftJoin(hero, eq(combatParticipants.characterId, hero.id))
     .where(
       and(
         eq(combatParticipants.id, participantId),
@@ -729,7 +761,7 @@ export async function getParticipantWithStats(
 
   return {
     participant: {
-      ...result.participant,
+      ...withRacialDefenses(result.participant, result.hero, result.stats as CreatureStats | null),
       status: result.status,
       encounter: result.encounter,
     },
@@ -749,12 +781,14 @@ export async function getParticipantsWithStatsBatch(
 ): Promise<Map<string, { participant: any; stats: CreatureStats | null }>> {
   if (participantIds.length === 0) return new Map();
 
+  const hero = heroOfParticipant();
   const results = await db
     .select({
       participant: combatParticipants,
       stats: creatureStats,
       status: combatParticipantStatus,
       encounter: combatEncounters,
+      hero: { race: hero.race, subrace: hero.subrace },
     })
     .from(combatParticipants)
     .leftJoin(
@@ -775,6 +809,7 @@ export async function getParticipantsWithStatsBatch(
     .innerJoin(gameSessions, eq(combatEncounters.sessionId, gameSessions.id))
     .leftJoin(campaigns, eq(gameSessions.campaignId, campaigns.id))
     .leftJoin(characters, eq(gameSessions.characterId, characters.id))
+    .leftJoin(hero, eq(combatParticipants.characterId, hero.id))
     .where(
       and(
         inArray(combatParticipants.id, participantIds),
@@ -791,7 +826,7 @@ export async function getParticipantsWithStatsBatch(
   results.forEach((r) => {
     resultMap.set(r.participant.id, {
       participant: {
-        ...r.participant,
+        ...withRacialDefenses(r.participant, r.hero, r.stats as CreatureStats | null),
         status: r.status,
         encounter: r.encounter,
       },

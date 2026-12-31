@@ -1,6 +1,7 @@
 import type { Character } from '@/types/character';
 import type { SpellValidationResult, SpellValidationError } from '@/utils/spell-validation/types';
 
+import { getClassSpells } from '@/data/spellOptions';
 import { getRacialSpells } from '@/utils/spell-validation/racial-spells';
 import { getSpellcastingInfo } from '@/utils/spell-validation/spellcasting-info';
 
@@ -117,17 +118,16 @@ export async function validateSpellSelectionAsync(
     });
   }
 
-  // Validate each selected cantrip against available list
+  // Validate each selected cantrip against available list. #2327: the bonus cantrip of a High Elf
+  // comes from the wizard list, so the list of the hero's own class does not decide it.
+  const bonusIds = getClassSpells(racialSpells.bonusCantripSource ?? '').cantrips.map((s) => s.id);
+  let bonusLeft = racialSpells.bonusCantrips;
   cantrips.forEach((cantripId) => {
     // Check if it's a racial cantrip
     const isRacialCantrip = racialSpells.cantrips.includes(cantripId);
-
-    // Check if it's a bonus cantrip from racial feature
-    let isValidBonusCantrip = false;
-    if (racialSpells.bonusCantrips > 0 && racialSpells.bonusCantripSource === 'wizard') {
-      isValidBonusCantrip =
-        availableCantripIds.length === 0 || availableCantripIds.includes(cantripId);
-    }
+    const isValidBonusCantrip =
+      !availableCantripIds.includes(cantripId) && bonusLeft > 0 && bonusIds.includes(cantripId);
+    if (isValidBonusCantrip) bonusLeft -= 1;
 
     // Validate availability using API data
     if (

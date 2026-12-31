@@ -1,5 +1,6 @@
-import { sql } from '../lib/db.js';
 import { env } from '../lib/env.js';
+
+import type { ISql } from 'postgres';
 
 function getAllowedPricePlans(): ReadonlyMap<string, string> {
   return new Map(
@@ -39,13 +40,18 @@ export function validateCheckoutUrl(value: string | undefined, fallbackPath: str
   return parsed.toString();
 }
 
+/** The claim row. Written on the caller's transaction, so it exists only if the event's own write does. */
+export const insertStripeEvent =
+  (db: ISql) =>
+  async (id: string, type: string): Promise<ReadonlyArray<unknown>> => db`
+  INSERT INTO processed_stripe_events (event_id, event_type) VALUES (${id}, ${type})
+  ON CONFLICT (event_id) DO NOTHING RETURNING event_id
+`;
+
 export async function claimStripeEvent(
   eventId: string,
   eventType: string,
-  insert: (id: string, type: string) => Promise<ReadonlyArray<unknown>> = async (id, type) => sql`
-  INSERT INTO processed_stripe_events (event_id, event_type) VALUES (${id}, ${type})
-  ON CONFLICT (event_id) DO NOTHING RETURNING event_id
-`,
+  insert: (id: string, type: string) => Promise<ReadonlyArray<unknown>>,
 ): Promise<boolean> {
   return (await insert(eventId, eventType)).length > 0;
 }

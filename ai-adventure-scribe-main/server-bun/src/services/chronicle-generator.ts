@@ -1,7 +1,7 @@
 /* eslint-disable max-lines */
 /* eslint-disable import/order */
 import { randomBytes } from 'crypto';
-import { and, asc, eq, exists, or } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, or } from 'drizzle-orm';
 
 import { db } from '../../../db/client';
 import {
@@ -9,12 +9,15 @@ import {
   gameSessions,
   campaigns,
   characters,
+  characterStats,
   sessionChronicles,
 } from '../../../db/schema/index';
 import { NotFoundError } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 import { AIUsageService } from './ai-usage-service.js';
 import { LLMProviderService } from './llm-provider-service.js';
+import { chroniclesOfEnd, sessionChronicleId } from './session/chronicle-rows.js';
+import { storyEnd, type StoryEnd } from './session/story-end.js';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -25,6 +28,8 @@ interface SessionData {
   characterRace: string;
   characterClass: string;
   sceneDescription: string;
+  /** When and how the story ended for good; null while it can go on. */
+  end: (StoryEnd & { words: string }) | null;
   keyDialogue: string[];
 }
 
@@ -77,6 +82,8 @@ const IMAGE_TIMEOUT_MS = 120_000;
 
 // Row cap applied at the DB query level — keeps the query cheap even for very
 // long sessions; sampling/truncation below decides what actually makes the cut.
+// #2336: these are the newest rows. A longer story also gets its first
+// TRANSCRIPT_FIRST_N rows, so the recap knows how it began and how it stands.
 const TRANSCRIPT_ROW_LIMIT = 400;
 
 // Overall character budget for the sampled transcript fed into the prompt.
@@ -229,32 +236,10 @@ class ChronicleGenerator {
     // messages (issue #1681), bounded by TRANSCRIPT_ROW_LIMIT rows — the
     // budget-based selection in `sampleTranscript` decides what actually gets
     // used, so we don't need to fetch more than that cap.
-    const [sessionRows, transcriptRows] = await Promise.all([
+    const turns = (order: typeof asc | typeof desc, limit: number) =>
       db
         .select({
-          sessionNumber: gameSessions.sessionNumber,
-          currentSceneDescription: gameSessions.currentSceneDescription,
-          campaignName: campaigns.name,
-          characterName: characters.name,
-          characterRace: characters.race,
-          characterClass: characters.class,
-        })
-        .from(gameSessions)
-        .leftJoin(campaigns, eq(gameSessions.campaignId, campaigns.id))
-        .leftJoin(characters, eq(gameSessions.characterId, characters.id))
-        .where(
-          and(
-            eq(gameSessions.id, sessionId),
-            or(
-              eq(campaigns.userId, userId),
-              eq(characters.userId, userId),
-              eq(characters.ownerId, userId),
-            ),
-          ),
-        )
-        .limit(1),
-      db
-        .select({
+          id: dialogueHistory.id,
           message: dialogueHistory.message,
           speakerType: dialogueHistory.speakerType,
           createdAt: dialogueHistory.createdAt,
@@ -288,8 +273,40 @@ class ChronicleGenerator {
             ),
           ),
         )
-        .orderBy(asc(dialogueHistory.createdAt))
-        .limit(TRANSCRIPT_ROW_LIMIT),
+        .orderBy(order(dialogueHistory.createdAt), order(dialogueHistory.sequenceNumber))
+        .limit(limit);
+    const [sessionRows, newestRows] = await Promise.all([
+      db
+        .select({
+          sessionNumber: gameSessions.sessionNumber,
+          currentSceneDescription: gameSessions.currentSceneDescription,
+          campaignName: campaigns.name,
+          characterName: characters.name,
+          characterRace: characters.race,
+          characterClass: characters.class,
+          status: gameSessions.status,
+          summary: gameSessions.summary,
+          campaignLength: campaigns.campaignLength,
+          characterId: gameSessions.characterId,
+          vitalState: characterStats.vitalState,
+          diedAt: characterStats.diedAt,
+        })
+        .from(gameSessions)
+        .leftJoin(campaigns, eq(gameSessions.campaignId, campaigns.id))
+        .leftJoin(characters, eq(gameSessions.characterId, characters.id))
+        .leftJoin(characterStats, eq(characterStats.characterId, gameSessions.characterId))
+        .where(
+          and(
+            eq(gameSessions.id, sessionId),
+            or(
+              eq(campaigns.userId, userId),
+              eq(characters.userId, userId),
+              eq(characters.ownerId, userId),
+            ),
+          ),
+        )
+        .limit(1),
+      turns(desc, TRANSCRIPT_ROW_LIMIT),
     ]);
 
     const session = sessionRows[0];
@@ -299,7 +316,14 @@ class ChronicleGenerator {
       throw new NotFoundError('Session', sessionId);
     }
 
-    const keyMoments = sampleTranscript(transcriptRows);
+    const end = await storyEnd(db, { sessionId, ...session });
+    const firstRows =
+      newestRows.length < TRANSCRIPT_ROW_LIMIT ? [] : await turns(asc, TRANSCRIPT_FIRST_N);
+    const newestIds = new Set(newestRows.map((row) => row.id));
+    const keyMoments = sampleTranscript([
+      ...firstRows.filter((row) => !newestIds.has(row.id)),
+      ...[...newestRows].reverse(),
+    ]);
 
     return {
       sessionNumber: session?.sessionNumber ?? null,
@@ -308,8 +332,36 @@ class ChronicleGenerator {
       characterRace: session?.characterRace ?? 'Unknown Race',
       characterClass: session?.characterClass ?? 'Unknown Class',
       sceneDescription: session?.currentSceneDescription ?? '',
+      end: end && {
+        ...end,
+        // The dying blow is an engine line, so no message above tells it (#2373).
+        words:
+          end.kind === 'death'
+            ? `${session.characterName ?? 'The hero'} died. The story ends here.`
+            : (session.summary ?? '').trim(),
+      },
       keyDialogue: keyMoments,
     };
+  }
+
+  /**
+   * #2373: the chronicle of this end is there, or in work. "End session" can still be pressed on the
+   * last page, and makes a row of its own first.
+   */
+  private async hasOtherChronicle(
+    sessionId: string,
+    userId: string,
+    end: StoryEnd,
+  ): Promise<boolean> {
+    const rows = await db
+      .select()
+      .from(sessionChronicles)
+      .where(and(eq(sessionChronicles.sessionId, sessionId), eq(sessionChronicles.userId, userId)));
+    const ofEnd = chroniclesOfEnd(rows, end, sessionChronicleId(sessionId, userId, end));
+    return (
+      ofEnd.some((row) => row.status === 'ready' && row.chapterTitle !== null) ||
+      ofEnd.filter((row) => row.status === 'generating').length > 1
+    );
   }
 
   // ── Pro chronicle ──────────────────────────────────────────────────────────
@@ -318,8 +370,13 @@ class ChronicleGenerator {
     sessionId: string,
     userId: string,
     plan = 'free',
+    /** The caller holds the session's one chronicle row (session-chronicle.ts). */
+    claimed = false,
   ): Promise<ProChronicleContent> {
     const data = await this.fetchSessionData(sessionId, userId);
+    if (!claimed && data.end && (await this.hasOtherChronicle(sessionId, userId, data.end))) {
+      throw new Error('The chronicle of this finished story is written already');
+    }
 
     const sessionLabel = data.sessionNumber ? `Session ${data.sessionNumber}` : 'Latest Session';
 
@@ -331,7 +388,7 @@ SESSION DETAILS:
 - Campaign: ${data.campaignName}
 - Session: ${sessionLabel}
 - Hero: ${data.characterName} (${data.characterRace} ${data.characterClass})
-- Scene: ${data.sceneDescription ? data.sceneDescription.slice(0, 400) : 'An adventure unfolds in the realm'}
+- Scene: ${data.sceneDescription ? data.sceneDescription.slice(0, 400) : 'An adventure unfolds in the realm'}${data.end ? `\n- Ending: ${data.end.words}` : ''}
 
 KEY MOMENTS FROM THE SESSION (DM narration and player actions):
 ${data.keyDialogue.length > 0 ? data.keyDialogue.map((d, i) => `${i + 1}. ${d}`).join('\n') : '(No recorded dialogue — conjure a fitting chronicle from the session details above)'}
@@ -380,7 +437,7 @@ SESSION DETAILS:
 - Campaign: ${data.campaignName}
 - Session: ${sessionLabel}
 - Hero: ${data.characterName} (${data.characterRace} ${data.characterClass})
-- Scene: ${data.sceneDescription ? data.sceneDescription.slice(0, 400) : 'An adventure unfolds in the realm'}
+- Scene: ${data.sceneDescription ? data.sceneDescription.slice(0, 400) : 'An adventure unfolds in the realm'}${data.end ? `\n- Ending: ${data.end.words}` : ''}
 
 KEY MOMENTS FROM THE SESSION (DM narration and player actions):
 ${data.keyDialogue.length > 0 ? data.keyDialogue.map((d, i) => `${i + 1}. ${d}`).join('\n') : '(No recorded dialogue — write a fitting summary from the session details above)'}

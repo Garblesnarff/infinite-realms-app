@@ -17,7 +17,13 @@
 import { beforeEach, describe, expect, it, mock } from 'bun:test';
 import { Elysia } from 'elysia';
 
-const noopLogger = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {}, child: () => noopLogger };
+const noopLogger = {
+  debug: () => {},
+  info: () => {},
+  warn: () => {},
+  error: () => {},
+  child: () => noopLogger,
+};
 
 mock.module('../../../lib/env.js', () => ({
   env: {
@@ -100,21 +106,21 @@ const selectChain = () => {
   return chain;
 };
 const mockDb = {
-    execute: async () => [],
-    select: () => selectChain(),
-    insert: (table: unknown) => ({
-      values: (values: Record<string, unknown>) => ({
-        returning: async () => {
-          const row = {
-            id: 'journal-1',
-            createdAt: new Date('2026-10-19T00:00:00.000Z'),
-            ...values,
-          };
-          if (table === campaignJournalEntries) insertedJournalRows.push(row);
-          return [row];
-        },
-      }),
+  execute: async () => [],
+  select: () => selectChain(),
+  insert: (table: unknown) => ({
+    values: (values: Record<string, unknown>) => ({
+      returning: async () => {
+        const row = {
+          id: 'journal-1',
+          createdAt: new Date('2026-10-19T00:00:00.000Z'),
+          ...values,
+        };
+        if (table === campaignJournalEntries) insertedJournalRows.push(row);
+        return [row];
+      },
     }),
+  }),
 };
 mock.module('../../../../../db/client', () => ({
   db: { ...mockDb, transaction: (work: (tx: typeof mockDb) => unknown) => work(mockDb) },
@@ -156,8 +162,9 @@ mock.module('../../../services/ai-usage-service.js', () => ({
       resetAt: '2026-10-20T00:00:00.000Z',
     }),
     checkQuotaAndConsume: async (opts: Record<string, unknown>) => {
-      quotaConsumes.push(opts);
-      return { allowed: true, remaining: 499, resetAt: '', usageId: 1 };
+      const allowed = opts.type !== 'llm_system' || quotaRemaining > 0;
+      if (allowed) quotaConsumes.push(opts);
+      return { allowed, remaining: 499, resetAt: '', usageId: 1 };
     },
     refundQuota: async () => {},
     recordProviderUsage: async (opts: Record<string, unknown>) => {
@@ -177,9 +184,8 @@ mock.module('../../../lib/user-plan.js', () => ({
 }));
 const { llmRoutes } = await import('../llm.js');
 const { handoutRoutes } = await import('../handouts.js');
-const { __resetDmTurnActionRegistryForTests } = await import(
-  '../../../services/dm/dm-turn-action-registry.js'
-);
+const { __resetDmTurnActionRegistryForTests } =
+  await import('../../../services/dm/dm-turn-action-registry.js');
 
 const app = createRequestPipelineApp().use(llmRoutes).use(handoutRoutes);
 
@@ -301,9 +307,7 @@ describe('#841 end-to-end: generate -> bound corrective handout call', () => {
 
     // The turn charged 'llm'; the correction charged 'llm_system' exactly once.
     expect(quotaConsumes).toContainEqual(expect.objectContaining({ type: 'llm', units: 1 }));
-    expect(quotaConsumes).toContainEqual(
-      expect.objectContaining({ type: 'llm_system', units: 1 }),
-    );
+    expect(quotaConsumes).toContainEqual(expect.objectContaining({ type: 'llm_system', units: 1 }));
     expect(providerUsageRows).toContainEqual(
       expect.objectContaining({
         type: 'llm_system',
@@ -354,8 +358,6 @@ describe('#841 end-to-end: generate -> bound corrective handout call', () => {
     expect(payload.degraded[0]!.reason).toBe('unknown_handout_key');
     // The turn itself still happened; the corrective call never did.
     expect(providerCalls).toHaveLength(1);
-    expect(quotaConsumes).not.toContainEqual(
-      expect.objectContaining({ type: 'llm_system' }),
-    );
+    expect(quotaConsumes).not.toContainEqual(expect.objectContaining({ type: 'llm_system' }));
   });
 });

@@ -131,6 +131,23 @@ describe('use-combat-legal-actions check chips (#1635)', () => {
     expect(onSendText).not.toHaveBeenCalled();
   });
 
+  it('Hide by Cunning Action shows its roll and result, as the Hide action does (#2373)', async () => {
+    const onSendMessage = vi.fn(async (_message: ChatMessage) => {});
+    const line = 'Hero Stealth 15 vs passive Perception 10 — success, Hero is hidden';
+    mockFetch([{ type: 'cunning_action', mode: 'hide', label: 'Cunning Action: Hide' }], 200, {
+      result: { engineLine: line, dmFact: 'hidden' },
+    });
+    const { result } = renderHook(() =>
+      useCombatLegalActions({ enabled: true, onSendText: vi.fn(), onSendMessage }),
+    );
+    await waitFor(() => expect(result.current.actions).toHaveLength(1));
+    await act(async () => {
+      await result.current.runAction(result.current.actions[0]);
+    });
+    expect(onSendMessage).toHaveBeenCalledTimes(1);
+    expect(onSendMessage.mock.calls[0][0].text).toContain(line);
+  });
+
   it('Hide chip POSTs the shared menu intent body without targetId', async () => {
     const onSendText = vi.fn(async () => {});
     const onSendMessage = vi.fn(async (_message: ChatMessage) => {});
